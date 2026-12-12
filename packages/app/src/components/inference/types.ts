@@ -4,6 +4,7 @@ import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/quer
 import type { HardwareEntry } from '@/lib/catalog/constants';
 import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 import type { ActiveTokenEnergy } from '@/lib/power/active-token-energy';
+import type { QueryEnergy } from '@/lib/power/query-energy';
 import type { PowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerEstimate } from '@/lib/power/modeled-system-power';
 import type { MetricKey } from './metric-registry';
@@ -98,6 +99,8 @@ export interface AggDataEntry {
   joules_per_total_token?: number;
   /** AgentX only: window GPU energy per uncached prompt plus output token. */
   active_token_energy?: ActiveTokenEnergy;
+  /** Median and P90 GPU joules per query, from window energy split by active-token share. */
+  query_energy?: QueryEnergy;
   prefill_avg_power_w?: number;
   decode_avg_power_w?: number;
   joules_per_input_token?: number;
@@ -234,6 +237,10 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   measuredDecodeJPerOutputToken?: { y: number; roof: boolean };
   measuredJPerSuccessfulQuery?: { y: number; roof: boolean };
   measuredWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  measuredMedianJPerSuccessfulQuery?: { y: number; roof: boolean };
+  measuredP90JPerSuccessfulQuery?: { y: number; roof: boolean };
+  measuredMedianWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  measuredP90WhPerSuccessfulQuery?: { y: number; roof: boolean };
   measuredPowerPercentTdp?: { y: number; roof: boolean };
   measuredPowerTimeline?: { y: number; roof: boolean };
   /** VideoGenX: GPU-board kJ per valid clip (the `video` scenario kind). */
@@ -250,9 +257,15 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   itModeledWatts?: { y: number; roof: boolean };
   itModeledJPerOutputToken?: { y: number; roof: boolean };
   itModeledJPerTotalToken?: { y: number; roof: boolean };
+  itModeledWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  itModeledMedianWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  itModeledP90WhPerSuccessfulQuery?: { y: number; roof: boolean };
   utilityModeledWatts?: { y: number; roof: boolean };
   utilityModeledJPerOutputToken?: { y: number; roof: boolean };
   utilityModeledJPerTotalToken?: { y: number; roof: boolean };
+  utilityModeledWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  utilityModeledMedianWhPerSuccessfulQuery?: { y: number; roof: boolean };
+  utilityModeledP90WhPerSuccessfulQuery?: { y: number; roof: boolean };
   gpuProvisionedKjPerClip?: { y: number; roof: boolean };
   utilityProvisionedKjPerClip?: { y: number; roof: boolean };
   itModeledKjPerClip?: { y: number; roof: boolean };
@@ -298,9 +311,15 @@ export type PowerBasisFieldKey =
   | 'itModeledWatts'
   | 'itModeledJPerOutputToken'
   | 'itModeledJPerTotalToken'
+  | 'itModeledWhPerSuccessfulQuery'
+  | 'itModeledMedianWhPerSuccessfulQuery'
+  | 'itModeledP90WhPerSuccessfulQuery'
   | 'utilityModeledWatts'
   | 'utilityModeledJPerOutputToken'
-  | 'utilityModeledJPerTotalToken';
+  | 'utilityModeledJPerTotalToken'
+  | 'utilityModeledWhPerSuccessfulQuery'
+  | 'utilityModeledMedianWhPerSuccessfulQuery'
+  | 'utilityModeledP90WhPerSuccessfulQuery';
 
 export type { PowerBasis } from '@/lib/power/power-basis';
 
@@ -349,6 +368,17 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  /** Median or P90 energy per query: what Mean shows that has no request split. */
+  queryEnergyOmitted?: QueryEnergyOmitted;
+}
+/** The rows the mean per query shows that a median or P90 cannot draw: no request split. */
+export interface QueryEnergyOmitted {
+  /** Mean's plotted points. */
+  readonly drawn: readonly InferenceData[];
+  /** Those of `drawn` on Mean's per-series frontier, the ones Optimal Only keeps. */
+  readonly optimal: readonly InferenceData[];
+  /** Mean's table rows: plotted and clipped. */
+  readonly listed: readonly InferenceData[];
 }
 export interface OverlayData {
   data: InferenceData[];

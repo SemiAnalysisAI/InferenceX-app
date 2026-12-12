@@ -77,6 +77,10 @@ function dirtyPowerPayload(): Record<string, any> {
     p90_power_w: 710,
     p90_total_gpu_power_w: 5680,
     joules_per_successful_query: 1542.75,
+    active_token_joules_per_query_p50: 980.5,
+    active_token_joules_per_query_p90: 3120.25,
+    active_token_request_count: 40,
+    active_token_weight_source: 'per_request',
     joules_per_output_token: 8.4,
     joules_per_total_token: 0.8,
     prefill_avg_power_w: 612.3,
@@ -555,6 +559,40 @@ describe('mapBenchmarkRow', () => {
         exporter_image_sha256: null,
       });
     });
+
+    it.each([
+      ['a valid verdict', { power_valid: 1 }, 'per_request'],
+      ['an invalid verdict, which strips the percentiles', { power_valid: 0 }, undefined],
+      ['an unknown source', { power_valid: 1, active_token_weight_source: 'mean' }, undefined],
+      ['a negative median', { power_valid: 1, active_token_joules_per_query_p50: -5 }, undefined],
+      [
+        'a P90 below the median',
+        { power_valid: 1, active_token_joules_per_query_p90: 1 },
+        undefined,
+      ],
+      ['no request count', { power_valid: 1, active_token_request_count: undefined }, undefined],
+      ['a zero request count', { power_valid: 1, active_token_request_count: 0 }, undefined],
+      [
+        'a fractional request count',
+        { power_valid: 1, active_token_request_count: 1.5 },
+        undefined,
+      ],
+    ])(
+      'keeps the per-query weight source outside metrics only beside both percentiles: %s',
+      (_case, patch, expected) => {
+        const result = mapBenchmarkRow(
+          makeV2Row({
+            power_metric_schema_version: 2,
+            ...dirtyPowerPayload(),
+            ...patch,
+          }),
+          createSkipTracker(),
+        );
+
+        expect(result!.activeTokenWeightSource).toBe(expected);
+        expect(result!.metrics).not.toHaveProperty('active_token_weight_source');
+      },
+    );
   });
 
   describe('skip tracking', () => {

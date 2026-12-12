@@ -1,6 +1,12 @@
+import type { Locale } from '@/lib/i18n/i18n';
 import { CLIP_BASIS_FIELDS, POWER_BASIS_FIELDS } from '@/lib/power/power-basis';
+import type { QueryStatistic } from '@/lib/power/query-energy';
 
-import { getMeasuredMetricConfig } from '../measured-metric-config';
+import {
+  changeMeasuredMetricConfig,
+  getMeasuredMetricConfig,
+  queryStatisticOf,
+} from '../measured-metric-config';
 import type { PowerCompare } from '../types';
 import { powerCompareVariants } from '../utils/power-compare';
 
@@ -36,8 +42,8 @@ type BoundaryMetrics = Record<PowerXBoundary, string>;
 
 /**
  * The Energy view's metric for each Energy per unit and boundary. Total and output tokens and
- * video clips have IT and facility boundaries; input tokens, AgentX active tokens and queries are
- * GPU-only readings.
+ * queries and video clips have IT and facility boundaries; input tokens and AgentX active tokens
+ * are GPU-only readings.
  */
 const ENERGY_METRICS = {
   total: {
@@ -52,7 +58,11 @@ const ENERGY_METRICS = {
   },
   input: { gpu: 'y_measuredJPerInputToken' },
   active: { gpu: 'y_measuredJPerActiveToken' },
-  query: { gpu: 'y_measuredWhPerSuccessfulQuery' },
+  query: {
+    gpu: 'y_measuredWhPerSuccessfulQuery',
+    it: 'y_itModeledWhPerSuccessfulQuery',
+    system: 'y_utilityModeledWhPerSuccessfulQuery',
+  },
   clip: {
     gpu: 'y_measuredKjPerClip',
     it: 'y_itModeledKjPerClip',
@@ -76,20 +86,52 @@ export const VIEW_METRICS: Record<Exclude<PowerXView, 'time'>, BoundaryMetrics> 
   breakdown: { gpu: 'y_measuredAvgPower', it: 'y_measuredAvgPower', system: 'y_measuredAvgPower' },
 };
 
-/** True when the unit has IT and facility boundaries (and the all-in provisioned bound). */
+/** True when the unit has IT and facility boundaries; only token units also have the provisioned bound. */
 export function energyPerHasBoundaries(per: EnergyPer): boolean {
   return 'it' in ENERGY_METRICS[per];
 }
 
-function energyMetric(per: EnergyPer, boundary: PowerXBoundary): string {
+function energyMetric(per: EnergyPer, boundary: PowerXBoundary, from?: string): string {
   const metrics: Partial<BoundaryMetrics> = ENERGY_METRICS[per];
-  return metrics[boundary] ?? ENERGY_METRICS[per].gpu;
+  const metric = metrics[boundary] ?? ENERGY_METRICS[per].gpu;
+  // A boundary switch keeps the per-query median or P90.
+  const statistic = from === undefined ? 'average' : queryStatisticOf(from);
+  return per === 'query' && statistic !== 'average'
+    ? changeMeasuredMetricConfig(metric, { statistic })
+    : metric;
+}
+
+const MEAN_QUERY_TITLE = {
+  en: 'Measured Wh per Query (Mean)',
+  zh: '每次请求实测瓦时能耗（均值）',
+} as const satisfies Record<Locale, string>;
+
+/** PowerX names the per-query statistic in the GPU mean's title too; /infx keeps the shared title. */
+export function powerXChartTitle(metric: string, title: string, locale: Locale): string {
+  return metric === ENERGY_METRICS.query.gpu ? MEAN_QUERY_TITLE[locale] : title;
+}
+
+/** The Energy view's per-query statistic toggle: the mean, or the request median or P90. */
+export function selectPowerXQueryStatistic(
+  next: QueryStatistic,
+  current: PowerXSelection,
+): PowerXSelection {
+  return {
+    metric: changeMeasuredMetricConfig(current.metric, { statistic: next }),
+    compare: current.compare,
+  };
 }
 
 /** The unit an overlay of boundaries draws on: the current one, or the default when it has none. */
 function boundaryEnergyPer(metric: string): EnergyPer {
   const per = energyPerFor(metric);
   return energyPerHasBoundaries(per) ? per : DEFAULT_ENERGY_PER;
+}
+
+/** The unit the rated pair draws on: queries have boundaries but no provisioned bound. */
+function ratedEnergyPer(metric: string): EnergyPer {
+  const per = boundaryEnergyPer(metric);
+  return powerXRatedAvailable(ENERGY_METRICS[per].gpu) ? per : DEFAULT_ENERGY_PER;
 }
 
 /** The compare mode behind the Breakdown view (`i_pcompare=breakdown`). */
@@ -156,13 +198,13 @@ export function selectPowerXCount(next: PowerXCount, current: PowerXSelection): 
       metric:
         view === 'power'
           ? VIEW_METRICS.power.gpu
-          : ENERGY_METRICS[boundaryEnergyPer(current.metric)].gpu,
+          : energyMetric(boundaryEnergyPer(current.metric), 'gpu', current.metric),
       compare: 'boundaries',
     };
   }
   if (view === 'power') return { metric: VIEW_METRICS.power[next], compare: 'none' };
   const per = next === 'gpu' ? energyPerFor(current.metric) : boundaryEnergyPer(current.metric);
-  return { metric: energyMetric(per, next), compare: 'none' };
+  return { metric: energyMetric(per, next, current.metric), compare: 'none' };
 }
 
 /**
@@ -194,7 +236,7 @@ export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerX
       metric:
         view === 'power'
           ? VIEW_METRICS.power.gpu
-          : ENERGY_METRICS[boundaryEnergyPer(current.metric)].gpu,
+          : ENERGY_METRICS[ratedEnergyPer(current.metric)].gpu,
       compare: 'provisioned',
     };
   }
@@ -209,10 +251,14 @@ export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerX
 export function selectPowerXPer(next: EnergyPer, current: PowerXSelection): PowerXSelection {
   if (next === energyPerFor(current.metric)) return current;
   const keepsBoundaries = energyPerHasBoundaries(next);
-  return {
-    metric: energyMetric(next, keepsBoundaries ? powerXBoundaryFor(current.metric) : 'gpu'),
-    compare: keepsBoundaries ? current.compare : 'none',
-  };
+  const metric = energyMetric(next, keepsBoundaries ? powerXBoundaryFor(current.metric) : 'gpu');
+  if (!keepsBoundaries) return { metric, compare: 'none' };
+  if (!powerXRatedOn(current.compare) || powerXRatedAvailable(metric)) {
+    return { metric, compare: current.compare };
+  }
+  // Queries have no rated bound, so the rated pair turns off as the Provisioned bound toggle
+  // does: a share link's `all` keeps its three boundaries, `provisioned` its one GPU line.
+  return { metric, compare: current.compare === 'all' ? 'boundaries' : 'none' };
 }
 
 export type PowerXShowAs = 'watts' | 'tdp';
@@ -235,7 +281,8 @@ export function powerXShowsHeadroom(metric: string, compare: PowerCompare): bool
 /**
  * How many PowerX Chart Config controls are off their default, for the mobile
  * "More chart controls (N changed)" fold: Boundary (GPU only), Energy per (all tokens, or
- * per clip, video's only unit), Show as (W per GPU), Power statistic (average) and
+ * per clip, video's only unit), the per-query Statistic (mean), Show as (W per GPU), Power
+ * statistic (average) and
  * Provisioned bound (off). The GPU role is counted by the caller.
  */
 export function powerXChangedCount(selection: PowerXSelection): number {
@@ -246,6 +293,7 @@ export function powerXChangedCount(selection: PowerXSelection): number {
   if (view === 'energy') {
     const per = energyPerFor(selection.metric);
     if (per !== DEFAULT_ENERGY_PER && per !== 'clip') changed += 1;
+    if (queryStatisticOf(selection.metric) !== 'average') changed += 1;
     if (powerXRatedOn(selection.compare)) changed += 1;
   } else {
     if (powerXShowAsFor(selection.metric) === 'tdp') changed += 1;

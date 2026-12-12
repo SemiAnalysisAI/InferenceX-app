@@ -19,7 +19,11 @@ import chartDefinitions, {
   type MetricKey,
 } from '@/components/inference/metric-registry';
 import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  queryMeanMetric,
+  shownQueryEnergyOmitted,
+} from '@/components/inference/measured-metric-config';
 import {
   DEFAULT_Y_AXIS_METRIC,
   readUrlParams,
@@ -70,6 +74,7 @@ import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
   POWERX_DEFAULT_METRIC,
+  powerXChartTitle,
   powerXShowsHeadroom,
   powerXViewFor,
   type PowerXSelection,
@@ -412,6 +417,7 @@ export default function ChartDisplay({
     tokenBasis,
     memoryBasis,
     highContrast,
+    hideNonOptimal,
     video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
@@ -997,6 +1003,41 @@ export default function ChartDisplay({
     return filtered.length > 0 ? filtered : effectiveGraphs;
   }, [effectiveGraphs, selectedXAxisMode]);
 
+  // The PowerX note counts what Mean would show in the same view that the median or P90 cannot.
+  const queryEnergyOmitted = useMemo(() => {
+    const meanMetric = queryMeanMetric(selectedYAxisMetric);
+    if (!meanMetric) return 0;
+    const dateComparison =
+      selectedGPUs.length > 0 &&
+      Boolean(
+        (selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0,
+      );
+    const graph = visibleGraphs[0];
+    return shownQueryEnergyOmitted(
+      graph && 'queryEnergyOmitted' in graph ? graph.queryEnergyOmitted : undefined,
+      { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal },
+      (rows) => {
+        const shown = (dateComparison ? visibleDateComparisonRows : visibleComparisonRows)(
+          rows,
+          null,
+        ).officialRows;
+        return powerXSurface ? powerRoleTableRows(shown, powerRole, meanMetric) : shown;
+      },
+    );
+  }, [
+    selectedYAxisMetric,
+    selectedGPUs,
+    selectedDateRange,
+    selectedDates,
+    visibleGraphs,
+    viewModes,
+    hideNonOptimal,
+    visibleComparisonRows,
+    visibleDateComparisonRows,
+    powerXSurface,
+    powerRole,
+  ]);
+
   const isAgenticScenario = scenarioKind(selectedScenario) === 'agentic';
   const residentPointIds = useMemo(() => {
     if (!isAgenticScenario) return [] as number[];
@@ -1416,6 +1457,11 @@ export default function ChartDisplay({
                   >
                     {!minimalChrome && renderChartButtons(graph, graphIndex)}
                     {(() => {
+                      const metricTitle = metricChartTitle(
+                        graph.chartDefinition,
+                        selectedYAxisMetric,
+                        locale,
+                      );
                       const chartHeading = (
                         <>
                           <div
@@ -1437,11 +1483,9 @@ export default function ChartDisplay({
                               {getScenarioLabel(graph.sequence as Scenario, locale)}{' '}
                               {powerXRoleTitle(
                                 surfaceMetricText(
-                                  metricChartTitle(
-                                    graph.chartDefinition,
-                                    selectedYAxisMetric,
-                                    locale,
-                                  ),
+                                  powerXSurface
+                                    ? powerXChartTitle(selectedYAxisMetric, metricTitle, locale)
+                                    : metricTitle,
                                   powerXSurface,
                                   locale,
                                 ),
@@ -1948,6 +1992,7 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
+                              queryEnergyOmitted={queryEnergyOmitted}
                               slots={slots}
                               video={video !== null}
                               breakdown={{

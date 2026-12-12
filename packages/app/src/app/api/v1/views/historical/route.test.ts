@@ -471,6 +471,15 @@ describe('GET /api/v1/views/historical', () => {
     expect(activeToken.status).toBe(400);
     const activeTokenBody = await activeToken.json();
     expect(activeTokenBody.param).toBe('metric');
+    // The per-query median and P90 likewise label their token weights Measured or Assumed per point.
+    const queryP90 = await GET(
+      request(
+        '/api/v1/views/historical?model=DeepSeek-R1-0528&metric=itModeledP90WhPerSuccessfulQuery',
+      ),
+    );
+    expect(queryP90.status).toBe(400);
+    const queryP90Body = await queryP90.json();
+    expect(queryP90Body.param).toBe('metric');
 
     const badTarget = await GET(
       request('/api/v1/views/historical?model=DeepSeek-R1-0528&target=0'),

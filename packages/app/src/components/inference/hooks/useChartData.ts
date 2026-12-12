@@ -67,7 +67,7 @@ import {
   transformBenchmarkRows,
   type TokenBasis,
 } from '@/lib/benchmarks/benchmark-transform';
-import { remapInferencePoint } from '@/lib/charts/chart-utils';
+import { remapInferencePoint, type ParetoDirection } from '@/lib/charts/chart-utils';
 import {
   CHIP_BASIS_METRICS,
   DEFAULT_CHIP_BASIS,
@@ -83,6 +83,7 @@ import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catal
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
+import { queryEnergyOmittedRows, queryMeanMetric } from '../measured-metric-config';
 import { VIDEO_X_FIELDS, type VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
 import { useVideoPowerXModule, type VideoPowerXModule } from '@/lib/power/use-video-powerx-module';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
@@ -686,35 +687,47 @@ export function useChartData(
           compareGpuPair,
         );
 
-        const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
-        const metricData = filteredData.filter(
-          (d) => metricKey in d && supportsPointTokenMetric(d, tokenType),
-        );
-        const hasMetric = metricData.length > 0;
         const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
-        const mappedData = hasMetric
-          ? expandPowerCompareSeries(
-              metricData.map((d) => remapInferencePoint(d, metricKey, xAxisField)),
-              selectedYAxisMetric,
-              powerCompare,
-            )
-          : [];
-
         const isAgentic = selectedScenario === Scenario.AgenticTraces;
+        const plot = (configKey: string) => {
+          const key = configKey.slice(2);
+          const tokenType = tokenMetricTypeForConfigKey(configKey);
+          const metricData = filteredData.filter(
+            (d) => key in d && supportsPointTokenMetric(d, tokenType),
+          );
+          const mappedData =
+            metricData.length > 0
+              ? expandPowerCompareSeries(
+                  metricData.map((d) => remapInferencePoint(d, key as YAxisMetricKey, xAxisField)),
+                  configKey,
+                  powerCompare,
+                )
+              : [];
+          return partitionChartDataByLimits(mappedData, chartDefinition, configKey, {
+            isTtftX,
+            isAgentic,
+          });
+        };
 
-        const { data: processedData, clippedData } = partitionChartDataByLimits(
-          mappedData,
-          chartDefinition,
-          selectedYAxisMetric,
-          { isTtftX, isAgentic },
-        );
-
+        const { data: processedData, clippedData } = plot(selectedYAxisMetric);
+        // A median or P90 per query leaves out what Mean shows without a request split.
+        const meanMetric = queryMeanMetric(selectedYAxisMetric);
+        const queryEnergyOmitted =
+          meanMetric &&
+          queryEnergyOmittedRows(
+            plot(meanMetric),
+            selectedYAxisMetric,
+            (chartDefinition as ChartDefinition)[
+              `${meanMetric}_roofline` as keyof ChartDefinition
+            ] as ParetoDirection | undefined,
+          );
         return {
           model: selectedModel,
           sequence: selectedScenario,
           chartDefinition,
           data: processedData,
           clippedData,
+          ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
           ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
             ? {
                 tableData: expandPowerCompareSeries(

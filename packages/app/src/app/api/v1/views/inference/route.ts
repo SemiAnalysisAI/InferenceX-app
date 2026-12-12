@@ -272,6 +272,7 @@ function csvRows(data: { result: Pick<InferenceSeriesResult, 'series' | 'tableRo
       runId: point.runId ?? '',
       frontier: point.frontier,
       bestPerSku: point.bestPerSku,
+      ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),
       ),
@@ -765,6 +766,9 @@ export function GET(request: NextRequest) {
         ? {}
         : { roleAggregated: data.result.roleAggregated }),
       ...(data.result.tableRows === undefined ? {} : { tableRows: data.result.tableRows }),
+      ...(data.result.queryEnergyOmitted === undefined
+        ? {}
+        : { queryEnergyOmitted: data.result.queryEnergyOmitted }),
       count: data.result.count,
       comparisons,
       overlays,

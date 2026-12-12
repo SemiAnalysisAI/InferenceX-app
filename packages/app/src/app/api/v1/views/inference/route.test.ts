@@ -176,6 +176,35 @@ describe('GET /api/v1/views/inference', () => {
     expect(body.overlays[0].series[0].points[0].y).toBeCloseTo((21089.85878 * 3600) / 0.78);
   });
 
+  it('writes the per-query weight source into the CSV beside the P90', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({
+        active_token_weight_source: 'uniform_share',
+        metrics: {
+          ...makeRow().metrics,
+          avg_power_w: 500,
+          power_valid: 1,
+          power_metric_schema_version: 2,
+          joules_per_successful_query: 3600,
+          active_token_joules_per_query_p50: 1800,
+          active_token_joules_per_query_p90: 7200,
+          active_token_request_count: 40,
+        },
+      }),
+    ]);
+    const response = await GET(
+      request(
+        '/api/v1/views/inference?model=DeepSeek-R1-0528&metric=measuredP90WhPerSuccessfulQuery&format=csv',
+      ),
+    );
+    const csv = await response.text();
+    const [header, line] = csv.trim().split('\r\n');
+    const columns = header.split(',');
+    const values = line.split(',');
+    expect(values[columns.indexOf('queryWeightSource')]).toBe('uniform_share');
+    expect(values[columns.indexOf('metric_queryRequestCount')]).toBe('40');
+  });
+
   it('keeps unavailable all-in table rows in official, compared and unofficial scopes and CSV', async () => {
     const untiled = makeRow({
       hardware: 'gb200',

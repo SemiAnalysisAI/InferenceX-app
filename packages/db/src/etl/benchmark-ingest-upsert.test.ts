@@ -84,6 +84,31 @@ describe('bulkIngestBenchmarkRows — power_audit on conflict', () => {
   });
 });
 
+describe('bulkIngestBenchmarkRows — per-query weight source', () => {
+  it('replaces the stored source on re-ingest and latest_benchmarks carries it', async () => {
+    const metrics = {
+      power_valid: 1,
+      active_token_joules_per_query_p50: 10,
+      active_token_joules_per_query_p90: 30,
+      active_token_request_count: 64,
+    };
+    for (const activeTokenWeightSource of ['per_request', 'uniform_share']) {
+      await bulkIngestBenchmarkRows(
+        sql,
+        [row({ metrics, activeTokenWeightSource })],
+        1,
+        '2026-09-11',
+      );
+    }
+    expect(await sql`select active_token_weight_source from benchmark_results`).toEqual([
+      { active_token_weight_source: 'uniform_share' },
+    ]);
+    expect(await sql`select active_token_weight_source from latest_benchmarks`).toEqual([
+      { active_token_weight_source: 'uniform_share' },
+    ]);
+  });
+});
+
 describe('insertServerLog', () => {
   it('publishes log presence for the rows it links', async () => {
     const { insertedIds } = await bulkIngestBenchmarkRows(

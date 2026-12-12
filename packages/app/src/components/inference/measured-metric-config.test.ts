@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import {
+import chartDefinitions, {
   MEASURED_ENERGY_METRIC_CONFIG_KEYS,
   METRIC_CONFIG_KEYS,
   POWER_BASIS_METRIC_CONFIG_KEYS,
@@ -11,7 +11,11 @@ import {
   getMeasuredMetricConfig,
   MEASURED_METRIC_DEFAULTS,
   measuredMetricBases,
+  queryEnergyOmittedRows,
+  shownQueryEnergyOmitted,
 } from './measured-metric-config';
+import type { ChartDefinition, InferenceData } from './types';
+import type { ParetoDirection } from '@/lib/charts/chart-utils';
 
 describe('measured metric configuration', () => {
   it.each([
@@ -29,7 +33,7 @@ describe('measured metric configuration', () => {
 
   it('does not group unrelated metrics or unknown persisted values', () => {
     const grouped = METRIC_CONFIG_KEYS.filter((key) => getMeasuredMetricConfig(key));
-    expect(grouped).toHaveLength(30);
+    expect(grouped).toHaveLength(40);
     expect(new Set(grouped)).toEqual(
       new Set([...MEASURED_ENERGY_METRIC_CONFIG_KEYS, ...POWER_BASIS_METRIC_CONFIG_KEYS]),
     );
@@ -184,4 +188,53 @@ describe('measured metric configuration', () => {
       );
     },
   );
+});
+
+/** A point of the Mean per-query chart; `split` adds the P90 the request split gives. */
+const meanPoint = (id: number, precision: string, x: number, y: number, split: boolean) =>
+  ({
+    id,
+    hwKey: 'h200_trt',
+    precision,
+    date: '2026-03-01',
+    x,
+    y,
+    measuredWhPerSuccessfulQuery: { y },
+    ...(split ? { measuredP90WhPerSuccessfulQuery: { y: 2 * y } } : {}),
+  }) as unknown as InferenceData;
+
+/** The legend and precision selection of a view showing fp8 only. */
+const fp8 = (rows: InferenceData[]) => rows.filter((row) => row.precision === 'fp8');
+
+describe('per-query points left out of the median and P90', () => {
+  it('counts what Mean shows in the same view, with Optimal Only on by default', () => {
+    const metric = 'y_measuredP90WhPerSuccessfulQuery';
+    const direction = (chartDefinitions as ChartDefinition[]).find(
+      (definition) => definition.chartType === 'interactivity',
+    )!['y_measuredWhPerSuccessfulQuery_roofline' as keyof ChartDefinition] as ParetoDirection;
+    // `lead` has the split and hides `behind`; `faster` is on Mean's frontier without one.
+    const lead = meanPoint(1, 'fp8', 15, 1, true);
+    const behind = meanPoint(2, 'fp8', 10, 2, false);
+    const faster = meanPoint(3, 'fp8', 20, 3, false);
+    // The IT line of a boundary comparison is the same row drawn again.
+    const fasterIt = { ...faster, powerVariant: { id: 'it-modeled', kind: 'basis' } as const };
+    const fp4 = meanPoint(4, 'fp4', 20, 3, false);
+    const clipped = meanPoint(5, 'fp8', 5, 9, false);
+    const omitted = queryEnergyOmittedRows(
+      {
+        data: [lead, behind, faster, fasterIt, fp4],
+        clippedData: [{ point: clipped, reasons: [] }],
+      },
+      metric,
+      direction,
+    );
+    const chart = { table: false, optimalOnly: true };
+    expect(shownQueryEnergyOmitted(omitted, chart, fp8)).toBe(1);
+    expect(shownQueryEnergyOmitted(omitted, { ...chart, optimalOnly: false }, fp8)).toBe(2);
+    // The table also lists what the plot limits clip.
+    expect(shownQueryEnergyOmitted(omitted, { ...chart, table: true }, fp8)).toBe(3);
+    expect(shownQueryEnergyOmitted(omitted, chart, (rows) => rows)).toBe(2);
+    // Mean shows nothing without a split, so there is no note.
+    expect(queryEnergyOmittedRows({ data: [lead] }, metric, direction)).toBeUndefined();
+  });
 });

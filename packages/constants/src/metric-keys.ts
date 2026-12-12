@@ -23,6 +23,9 @@ export const MEASURED_POWER_METRIC_KEY_LIST = [
   'p90_power_w',
   'p90_total_gpu_power_w',
   'joules_per_successful_query',
+  'active_token_joules_per_query_p50',
+  'active_token_joules_per_query_p90',
+  'active_token_request_count',
   'joules_per_output_token',
   'joules_per_total_token',
   'prefill_avg_power_w',
@@ -40,6 +43,22 @@ export const MEASURED_POWER_METRIC_KEY_LIST = [
 export const MEASURED_POWER_METRIC_KEYS: ReadonlySet<string> = new Set(
   MEASURED_POWER_METRIC_KEY_LIST,
 );
+
+/**
+ * How the producer weighted each request when it split window GPU energy into the
+ * `active_token_joules_per_query_*` percentiles: per-request cached counts (Measured),
+ * the point's engine cache share for every request (Assumed), or all prompt tokens (Assumed).
+ */
+export const ACTIVE_TOKEN_WEIGHT_SOURCES = [
+  'per_request',
+  'uniform_share',
+  'total_tokens',
+] as const;
+export type ActiveTokenWeightSource = (typeof ACTIVE_TOKEN_WEIGHT_SOURCES)[number];
+
+export function isActiveTokenWeightSource(value: unknown): value is ActiveTokenWeightSource {
+  return (ACTIVE_TOKEN_WEIGHT_SOURCES as readonly unknown[]).includes(value);
+}
 
 export const POWER_METRIC_KEYS = [
   'power_valid',

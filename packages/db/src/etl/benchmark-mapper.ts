@@ -3,9 +3,11 @@ import { resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
+  isActiveTokenWeightSource,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
+  type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
 import { hasRealPoolSplit, perPoolThroughputPatch } from './disagg-throughput';
@@ -74,6 +76,7 @@ const NON_METRIC_KEYS = new Set([
   'workers',
   'power_invalid_reasons',
   'power_audit',
+  'active_token_weight_source',
   'benchmark_outcome',
   'require_power',
 ]);
@@ -141,6 +144,8 @@ export interface BenchmarkParams {
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   powerAudit?: PowerAudit;
+  /** Set only when the row also keeps both per-query energy percentiles. */
+  activeTokenWeightSource?: ActiveTokenWeightSource;
 }
 
 export interface MapBenchmarkRowOptions {
@@ -288,6 +293,23 @@ export function mapBenchmarkRow(
   const workers = powerWithheld ? undefined : extractWorkers(row.workers);
   const powerInvalidReasons = extractPowerInvalidReasons(row.power_invalid_reasons);
   const powerAudit = extractPowerAudit(row.power_audit);
+  const p50 = metrics.active_token_joules_per_query_p50;
+  const p90 = metrics.active_token_joules_per_query_p90;
+  const requestCount = metrics.active_token_request_count;
+  // The app's `queryEnergy` test, so the label is never stored without a split the app draws.
+  const activeTokenWeightSource =
+    isActiveTokenWeightSource(row.active_token_weight_source) &&
+    p50 !== undefined &&
+    p90 !== undefined &&
+    Number.isFinite(p50) &&
+    p50 > 0 &&
+    Number.isFinite(p90) &&
+    p90 >= p50 &&
+    requestCount !== undefined &&
+    Number.isSafeInteger(requestCount) &&
+    requestCount > 0
+      ? row.active_token_weight_source
+      : undefined;
 
   return {
     config: {
@@ -309,6 +331,7 @@ export function mapBenchmarkRow(
     workers,
     powerInvalidReasons,
     powerAudit,
+    activeTokenWeightSource,
   };
 }
 

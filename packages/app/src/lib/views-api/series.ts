@@ -1,4 +1,8 @@
-import { GPU_VENDORS, rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  GPU_VENDORS,
+  rowToScenario,
+  type ActiveTokenWeightSource,
+} from '@semianalysisai/inferencex-constants';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
@@ -9,8 +13,13 @@ import {
   supportsPointTokenMetric,
   type RooflineDirection,
 } from '@/components/inference/hooks/chart-data-core';
+import {
+  queryEnergyOmittedPoints,
+  queryMeanMetric,
+} from '@/components/inference/measured-metric-config';
 import chartDefinitions, {
   isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
   tokenMetricTypeForConfigKey,
   type MetricConfigKey,
@@ -128,6 +137,8 @@ export interface InferenceSeriesPoint {
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
   readonly metrics: Readonly<Record<string, number>>;
+  /** Median and P90 per query: how the request split counted cached tokens (per_request is Measured). */
+  readonly queryWeightSource?: ActiveTokenWeightSource;
 }
 
 export interface InferenceSeriesEntry {
@@ -188,6 +199,8 @@ export interface InferenceSeriesResult {
   readonly roleAggregated?: readonly InferenceRoleAggregatedEntry[];
   /** All in Measured table population, including unavailable system estimates. */
   readonly tableRows?: readonly InferenceTableRow[];
+  /** Median or P90 per query: points Mean returns for the same request that have no split. */
+  readonly queryEnergyOmitted?: number;
   readonly hardware: readonly { key: string; label: string; vendor?: string }[];
   readonly frontier: { direction: ParetoDirection | null; points: number };
   readonly metric: InferenceSeriesMetricMeta;
@@ -230,6 +243,9 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
     const value = extractMetricValue(point, key);
     if (value !== undefined) metrics[key] = value;
   }
+  // The mean per query does not depend on the request split, so only the median and P90 carry it.
+  const split = querySplit(point, metricKey);
+  if (split) metrics.queryRequestCount = split.requestCount;
   const active = point.active_token_energy;
   if (metricKey === 'measuredJPerActiveToken' && active) {
     const total = extractMetricValue(point, 'measuredJPerTotalToken');
@@ -239,6 +255,18 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
     ] = active.cachedShare;
   }
   return metrics;
+}
+
+function querySplit(point: InferenceData, metricKey: MetricKey) {
+  return isQueryPercentileConfigKey(`y_${metricKey}`) ? point.query_energy : undefined;
+}
+
+function queryWeightSource(
+  point: InferenceData,
+  metricKey: MetricKey,
+): { queryWeightSource?: ActiveTokenWeightSource } {
+  const split = querySplit(point, metricKey);
+  return split ? { queryWeightSource: split.weightSource } : {};
 }
 
 /**
@@ -271,6 +299,23 @@ export function buildInferenceSeries(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,
 ): InferenceSeriesResult {
+  // A median or P90 per query leaves out what Mean returns for the same request without a split.
+  const meanMetric = queryMeanMetric(options.metricConfigKey);
+  const queryEnergyOmitted = meanMetric
+    ? queryEnergyOmittedPoints(
+        buildSeries(rows, { ...options, metricConfigKey: meanMetric }, 0).returned,
+        options.metricConfigKey,
+      ).length
+    : 0;
+  return buildSeries(rows, options, queryEnergyOmitted).result;
+}
+
+/** `returned` holds the points behind `result.series`, after the frontier and best-only filters. */
+function buildSeries(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  queryEnergyOmitted: number,
+): { result: InferenceSeriesResult; returned: InferenceData[] } {
   const {
     sequence: scenario,
     percentile,
@@ -454,12 +499,14 @@ export function buildInferenceSeries(
   );
 
   const series: InferenceSeriesEntry[] = [];
+  const returned: InferenceData[] = [];
   for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
 
     const kept = optimal ? allPoints.filter((point) => frontierPoints.has(point)) : allPoints;
     if (kept.length === 0) continue;
+    returned.push(...kept);
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
@@ -497,6 +544,7 @@ export function buildInferenceSeries(
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
             metrics: pointMetrics(point, metricKey),
+            ...queryWeightSource(point, metricKey),
           };
         }),
     });
@@ -553,6 +601,7 @@ export function buildInferenceSeries(
             frontier: unavailableReason === null && frontierMetrics.has(point[metricKey]),
             bestPerSku: bestHwKeys.has(point.hwKey),
             metrics: pointMetrics(point, metricKey),
+            ...queryWeightSource(point, metricKey),
             measuredGpuWatts: point.measuredAvgPower!.y,
             status: unavailableReason === null ? 'available' : 'unavailable',
             unavailableReason,
@@ -562,10 +611,11 @@ export function buildInferenceSeries(
 
   const roleAggregated = roleView ? aggregatedEntries(roleView.aggregated, best, bestHwKeys) : null;
 
-  return {
+  const result: InferenceSeriesResult = {
     series,
     ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
+    ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
     // One entry per chip: its pool series under a role sit next to each other.
     hardware: series
       .filter((entry, index) => entry.hwKey !== series[index - 1]?.hwKey)
@@ -607,6 +657,7 @@ export function buildInferenceSeries(
     roleSplit: scoped.some(hasPowerRoleData),
     count,
   };
+  return { result, returned };
 }
 
 /** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */

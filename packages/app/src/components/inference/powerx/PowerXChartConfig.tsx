@@ -7,6 +7,7 @@ import { useInferenceAnalyticsContext } from '@/components/inference/InferenceCo
 import {
   changeMeasuredMetricConfig,
   getMeasuredMetricConfig,
+  queryStatisticOf,
 } from '@/components/inference/measured-metric-config';
 import type { PowerBreakdownView } from '@/components/inference/ui/PowerBreakdownPanel';
 import { powerBreakdownAxis } from '@/components/inference/utils/power-breakdown';
@@ -29,6 +30,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
+import { QUERY_STATISTICS, type QueryStatistic } from '@/lib/power/query-energy';
 import { cn } from '@/lib/shared/utils';
 
 import {
@@ -63,6 +65,7 @@ import {
   powerXViewFor,
   selectPowerXCount,
   selectPowerXPer,
+  selectPowerXQueryStatistic,
   selectPowerXRated,
   selectPowerXShowAs,
   selectPowerXView,
@@ -117,7 +120,7 @@ const STRINGS = {
       system: 'IT × PUE: GPU measured, rest of server and the facility overhead modeled',
       both: 'GPU (solid), IT (dashed) and Facility (dash-dot) per GPU on one chart',
     } satisfies Record<PowerXCount, string>,
-    systemTokensOnly: 'IT and Facility are available for All tokens and Output only',
+    systemTokensOnly: 'IT and Facility are available for All tokens, Output and Query only',
     energyPer: POWERX_VOCAB.en.energyPer,
     energyPerHelp:
       'What one unit of energy is charged to: every token including the prompt (the default), an active token (AgentX only: uncached prompt plus output, with the cached share measured by the engine or assumed from the trace), an output token, an input token, or one successful query in watt-hours.',
@@ -134,6 +137,15 @@ const STRINGS = {
     statisticHelp:
       'The average draw over the serving window, or its time-weighted P75 or P90 across the fleet.',
     statistics: { average: 'Avg', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatistic: 'Per-Query Statistic',
+    queryStatisticHelp:
+      'Mean is window energy ÷ completed queries. Median and P90 (Inference) split that measured GPU energy across queries by active tokens (uncached prompt + output) and leave out points without a split. Split by: per-request cache (Measured) uses each request’s cached tokens; point cache share (Assumed) gives every request the point’s cached share; all tokens (Assumed) ignores the cache.',
+    queryStatistics: { average: 'Mean', median: 'Median', p90: 'P90' } satisfies Record<
+      QueryStatistic,
+      string
+    >,
+    queryOmitted: (count: number) =>
+      `${count} point${count === 1 ? '' : 's'} without a per-query split ${count === 1 ? 'is' : 'are'} left out; Mean shows ${count === 1 ? 'it' : 'them'}.`,
     provisioned: POWERX_VOCAB.en.provisioned,
     provisionedHelp:
       'Draws two lines per GPU: measured GPU power (solid) and the all-in provisioned bound (dashed), nothing else.',
@@ -215,7 +227,7 @@ const STRINGS = {
       system: 'IT × PUE：GPU 为实测，服务器其他组件与数据中心开销为模型估算',
       both: '在同一图中按 GPU 对比 GPU（实线）、IT（虚线）与数据中心（点划线）',
     } satisfies Record<PowerXCount, string>,
-    systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”和“输出”',
+    systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”“输出”和“每次查询”',
     energyPer: POWERX_VOCAB.zh.energyPer,
     energyPerHelp:
       '能耗的计量单位：含提示词的全部 Token（默认）、每未缓存 Token（仅 AgentX：未命中缓存的提示词加输出，缓存占比取引擎实测值或 trace 假设值）、每输出 Token、每输入 Token，或每次成功查询（以 Wh 计）。',
@@ -230,6 +242,15 @@ const STRINGS = {
     statistic: '统计量',
     statisticHelp: '服务窗口内的平均功耗，或整个集群按时间加权的 P75 / P90。',
     statistics: { average: '平均', p75: 'P75', p90: 'P90' } satisfies Record<Statistic, string>,
+    queryStatistic: '单次请求能耗统计',
+    queryStatisticHelp:
+      '均值 = 窗口能耗 ÷ 完成的查询数。中位数与 P90（推算）按活跃 token（未缓存提示词 + 输出）分摊 GPU 实测能耗，无分摊的点不显示。分摊依据：逐请求缓存（实测）取各请求的缓存 token；数据点缓存占比（假设）各请求均取该点占比；全部 token（假设）不计缓存。',
+    queryStatistics: { average: '均值', median: '中位数', p90: 'P90' } satisfies Record<
+      QueryStatistic,
+      string
+    >,
+    queryOmitted: (count: number) =>
+      `${count} 个数据点没有逐查询分摊结果，未显示；选择均值可查看。`,
     provisioned: POWERX_VOCAB.zh.provisioned,
     provisionedHelp: '每块 GPU 仅绘制两条线：GPU 实测功耗（实线）与整体预配上限（虚线）。',
     provisionedOff: '关闭',
@@ -603,6 +624,8 @@ interface PowerXChartConfigProps {
   onRoleChange: (role: PowerXRole) => void;
   /** True on the AgentX scenario, the only one whose points have active tokens. */
   agentic?: boolean;
+  /** Points a median or P90 per-query chart leaves out for lack of a request split. */
+  queryEnergyOmitted?: number;
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
   breakdown?: {
@@ -628,6 +651,7 @@ export function PowerXChartConfig({
   roleSplit,
   onRoleChange,
   agentic = false,
+  queryEnergyOmitted = 0,
   slots,
   breakdown,
   video = false,
@@ -639,8 +663,10 @@ export function PowerXChartConfig({
   // Video's Advanced holds the rated bound: on, it opens Advanced or names itself there.
   const videoRatedOn =
     video && powerXRatedAvailable(selection.metric) && powerXRatedOn(selection.compare);
-  // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all' || videoRatedOn);
+  // A link that arrives with a role or a per-query median or P90 opens Advanced on it.
+  const [advancedOpen, setAdvancedOpen] = useState(
+    pickedRole !== 'all' || queryStatisticOf(selection.metric) !== 'average' || videoRatedOn,
+  );
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -766,6 +792,39 @@ export function PowerXChartConfig({
                 };
               })}
             />
+          </Field>,
+        );
+      }
+      if (!video && energyPer === 'query') {
+        const queryStatistic = queryStatisticOf(effective.metric);
+        advancedCells.unshift(
+          <Field key="query-statistic" label={t.queryStatistic} tooltip={t.queryStatisticHelp}>
+            <SegmentedToggle<QueryStatistic>
+              {...toggle}
+              value={queryStatistic}
+              ariaLabel={t.queryStatistic}
+              testId="powerx-query-statistic"
+              onValueChange={(next) => {
+                if (next === queryStatistic) return;
+                const nextSelection = selectPowerXQueryStatistic(next, selection);
+                track('inference_powerx_measured_metric_selected', {
+                  ...analyticsContext,
+                  metric: nextSelection.metric,
+                  previous_metric: selection.metric,
+                });
+                onSelectionChange(nextSelection);
+              }}
+              options={QUERY_STATISTICS.map((value) => ({
+                value,
+                label: t.queryStatistics[value],
+                testId: `powerx-query-statistic-${value}`,
+              }))}
+            />
+            {queryEnergyOmitted > 0 && (
+              <p className="text-muted-foreground text-xs" data-testid="powerx-query-omitted">
+                {t.queryOmitted(queryEnergyOmitted)}
+              </p>
+            )}
           </Field>,
         );
       }
@@ -947,7 +1006,10 @@ export function PowerXChartConfig({
             )}
           </div>
           {advancedOpen && (
-            <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
+            <div
+              id={advancedId}
+              className="ml-1 flex min-w-0 flex-col gap-3 border-l border-border/50 pl-3 sm:flex-row sm:flex-wrap sm:items-start"
+            >
               {advancedCells}
             </div>
           )}

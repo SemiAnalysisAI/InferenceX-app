@@ -31,6 +31,7 @@ export interface BenchmarkPersistenceInput {
   metrics: Record<string, number>;
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
+  activeTokenWeightSource?: string;
   powerAudit?: PowerAudit;
 }
 
@@ -83,12 +84,13 @@ export async function bulkIngestBenchmarkRows(
   const powerAuditJsons = deduped.map((r) =>
     r.powerAudit === undefined ? null : JSON.stringify(r.powerAudit),
   );
+  const activeTokenWeightSources = deduped.map((r) => r.activeTokenWeightSource ?? null);
 
   const result = await sql<{ inserted: boolean; id: number }[]>`
     insert into benchmark_results (
       workflow_run_id, config_id, benchmark_type, offload_mode, date,
       isl, osl, conc, image, recipe_fingerprint, metrics, workers,
-      power_invalid_reasons, power_audit
+      power_invalid_reasons, power_audit, active_token_weight_source
     )
     select
       ${workflowRunId},
@@ -104,7 +106,8 @@ export async function bulkIngestBenchmarkRows(
       unnest(${metricsJsons}::text[])::jsonb,
       unnest(${workersJsons}::text[])::jsonb,
       unnest(${powerInvalidReasonsJsons}::text[])::jsonb,
-      unnest(${powerAuditJsons}::text[])::jsonb
+      unnest(${powerAuditJsons}::text[])::jsonb,
+      unnest(${activeTokenWeightSources}::text[])
     on conflict (
       workflow_run_id, config_id, benchmark_type, isl, osl, conc, offload_mode,
       recipe_fingerprint
@@ -132,6 +135,7 @@ export async function bulkIngestBenchmarkRows(
       -- Like workers, the fresh artifact is authoritative for provenance: a
       -- re-ingest from an artifact without the fields deliberately nulls them.
       power_invalid_reasons = excluded.power_invalid_reasons,
+      active_token_weight_source = excluded.active_token_weight_source,
       -- Except AgentX provenance, which no result row carries: it is derived
       -- from the telemetry bundle and attached to the per-job sibling before
       -- insert, so an aggregate copy or a re-ingest without it must not clear it.

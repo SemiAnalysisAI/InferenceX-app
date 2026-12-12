@@ -201,6 +201,35 @@ describe('PowerXChartConfig', () => {
       'every result runs aggregated. Showing All GPUs.',
     );
   });
+
+  it('opens Advanced on a per-query median link, switches the statistic on the same boundary and counts points it leaves out', () => {
+    const onSelectionChange = vi.fn();
+    const view = render(
+      <TooltipProvider>
+        <PowerXChartConfig
+          selection={{
+            metric: 'y_itModeledMedianWhPerSuccessfulQuery',
+            compare: 'none',
+          }}
+          onSelectionChange={onSelectionChange}
+          role="all"
+          roleSplit
+          onRoleChange={noop}
+          agentic
+          queryEnergyOmitted={3}
+        />
+      </TooltipProvider>,
+    );
+    expect(pressed(document.body, 'powerx-query-statistic')).toEqual(['Median']);
+    expect(pressed(document.body, 'powerx-boundary')).toEqual(['IT']);
+    expect(get('[data-testid="powerx-query-omitted"]').textContent).toContain('3');
+    click(get('[data-testid="powerx-query-statistic-p90"]'));
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      metric: 'y_itModeledP90WhPerSuccessfulQuery',
+      compare: 'none',
+    });
+    view.unmount();
+  });
 });
 
 describe('powerXPinFor', () => {

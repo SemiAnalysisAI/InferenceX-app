@@ -11,6 +11,7 @@ import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { PowerBasisLabelStyle } from '@/lib/power/power-basis';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { QUERY_WEIGHT_SOURCE_LABELS } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import {
@@ -36,6 +37,7 @@ import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
 } from '@/components/inference/metric-registry';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import { powerVariantLabel } from '@/components/inference/utils/power-compare';
@@ -481,6 +483,10 @@ const MEASURED_POWER_STRINGS = {
     totalToken: 'J/total token',
     inputToken: 'J/input token',
     query: 'J/query',
+    perQuery: 'Per query (Inference)',
+    median: 'median',
+    queries: (n: number) => `${n.toLocaleString('en-US')} queries`,
+    splitBy: 'split by',
     avgTemp: (v: string) => `${v} °C avg`,
     peakTemp: (v: string) => `${v} °C peak`,
     util: (v: string) => `${v}% util`,
@@ -497,6 +503,10 @@ const MEASURED_POWER_STRINGS = {
     totalToken: 'J/总 token',
     inputToken: 'J/输入 token',
     query: 'J/请求',
+    perQuery: '每次请求（推算）',
+    median: '中位数',
+    queries: (n: number) => `${n.toLocaleString('en-US')} 次请求`,
+    splitBy: '分摊依据',
     avgTemp: (v: string) => `平均 ${v} °C`,
     peakTemp: (v: string) => `峰值 ${v} °C`,
     util: (v: string) => `利用率 ${v}%`,
@@ -574,6 +584,14 @@ const measuredPowerHTML = (d: InferenceData, locale: Locale): string => {
       joulesFact(d.prefill_joules_per_input_token, t.inputToken, t.prefill),
       joulesFact(d.decode_joules_per_output_token, t.outputToken, t.decode),
     ]) +
+    (d.query_energy
+      ? factsLineHTML(t.perQuery, [
+          joulesFact(d.query_energy.medianJ, t.query, t.median),
+          joulesFact(d.query_energy.p90J, t.query, 'P90'),
+          t.queries(d.query_energy.requestCount),
+          `${t.splitBy} ${escapeHtml(QUERY_WEIGHT_SOURCE_LABELS[d.query_energy.weightSource][locale])}`,
+        ])
+      : '') +
     factsLineHTML(t.telemetry, [
       isRate(d.avg_temp_c) && t.avgTemp(fmt(d.avg_temp_c)),
       isRate(d.peak_temp_c) && t.peakTemp(fmt(d.peak_temp_c)),
@@ -1316,6 +1334,14 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
   // J per active token sits beside the J per total token it came from, then the cached share.
   const cachedNote = activeEnergy && cachedShareLabel(d, locale, 'cached');
+  // A median or P90 per query names how the window energy was split, Measured or Assumed.
+  const queryEnergy = isQueryPercentileConfigKey(selectedYAxisMetric) ? d.query_energy : undefined;
+  const queryNote =
+    queryEnergy &&
+    [
+      `${MEASURED_POWER_STRINGS[locale].splitBy} ${QUERY_WEIGHT_SOURCE_LABELS[queryEnergy.weightSource][locale]}`,
+      MEASURED_POWER_STRINGS[locale].queries(queryEnergy.requestCount),
+    ].join(' · ');
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)
@@ -1349,7 +1375,11 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     body:
       (cachedNote
         ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(cachedNote)}</div>`
-        : '') + (cache ? hoverCacheHTML(cache, color) : ''),
+        : '') +
+      (queryNote
+        ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>`
+        : '') +
+      (cache ? hoverCacheHTML(cache, color) : ''),
     hint: SCATTER_HOVER_HINT[locale],
   });
 };

@@ -12,11 +12,13 @@ import { metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
 } from '@/components/inference/metric-registry';
 import {
   allInMeasuredStatusLabel,
   cachedShareLabel,
   inferenceTableYValue,
+  querySplitLabel,
 } from '@/components/inference/utils/inference-table-data';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
 import { sortRowsByYMetric } from '@/components/inference/ui/inference-table-sort';
@@ -88,6 +90,8 @@ export function inferenceTableHeaderLabels(
     estimateStatus: locale === 'zh' ? '整体估算状态' : 'All-in Estimate Status',
     totalTokenEnergy: locale === 'zh' ? 'J/总 token' : 'J/total token',
     cachedShare: locale === 'zh' ? '提示词缓存占比' : 'Cached prompt share',
+    querySplit: locale === 'zh' ? '分摊依据' : 'Split by',
+    queryRequests: locale === 'zh' ? '请求数' : 'Queries',
     reproduce: locale === 'zh' ? '复现' : 'Reproduce',
   };
   // PowerX says GPU where the shared headers say Chip; /infx keeps the shared headers.
@@ -112,6 +116,8 @@ export default function InferenceTable({
   const showAllInMeasured = isAllInMeasuredConfigKey(selectedYAxisMetric);
   // J per active token sits beside the J per total token it came from and its cached share's source.
   const showActiveToken = selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
+  // A median or P90 per query sits beside the request split it came from, Measured or Assumed.
+  const showQuerySplit = isQueryPercentileConfigKey(selectedYAxisMetric);
   const headers = useMemo(
     () => inferenceTableHeaderLabels(chartDefinition, selectedYAxisMetric, locale, powerX),
     [chartDefinition, selectedYAxisMetric, locale, powerX],
@@ -236,6 +242,26 @@ export default function InferenceTable({
             },
           ]
         : []),
+      ...(showQuerySplit
+        ? [
+            {
+              header: headers.querySplit,
+              cell: (row: InferenceData) => querySplitLabel(row, locale),
+              sortValue: (row: InferenceData) => querySplitLabel(row, locale),
+              className: 'whitespace-nowrap',
+              importance: 'key' as const,
+            },
+            {
+              header: headers.queryRequests,
+              align: 'right' as const,
+              cell: (row: InferenceData) =>
+                formatInferenceTableNumber(row.query_energy?.requestCount ?? null, 0),
+              sortValue: (row: InferenceData) => row.query_energy?.requestCount ?? '',
+              className: 'tabular-nums',
+              importance: 'key' as const,
+            },
+          ]
+        : []),
       ...(showRoleGpus
         ? (['prefill', 'decode'] as const).map((pool) => ({
             header: pool === 'prefill' ? headers.prefillGpus : headers.decodeGpus,
@@ -296,6 +322,7 @@ export default function InferenceTable({
       headers,
       showAllInMeasured,
       showActiveToken,
+      showQuerySplit,
       powerCompare,
       showRoleGpus,
       selectedYAxisMetric,

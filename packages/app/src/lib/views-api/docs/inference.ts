@@ -1,4 +1,7 @@
-import { TOKEN_SCENARIO_KEYS } from '@semianalysisai/inferencex-constants';
+import {
+  ACTIVE_TOKEN_WEIGHT_SOURCES,
+  TOKEN_SCENARIO_KEYS,
+} from '@semianalysisai/inferencex-constants';
 
 import type { ApiOperation, ApiParameter, ApiResponse } from '@/lib/api/api-documentation';
 import {
@@ -400,6 +403,12 @@ const pointSchema = objectSchema(
       description:
         'The selected metric plus tpPerGpu, outputTputPerGpu and inputTputPerGpu. With metric=measuredJPerActiveToken (AgentX only) it also holds measuredJPerTotalToken and the cached prompt share removed from the denominator, as cachedShareMeasured (the engine hit rate, where its counters check out) or cachedShareAssumed (the trace’s theoretical hit rate).',
     },
+    queryWeightSource: {
+      type: 'string',
+      enum: [...ACTIVE_TOKEN_WEIGHT_SOURCES],
+      description:
+        'Median and P90 per-query metrics only: how the request split counted cached prompt tokens. per_request uses each request’s own cached tokens (Measured); uniform_share applies the point’s cached share to every request and total_tokens ignores the cache (both Assumed). metrics.queryRequestCount holds the successful requests behind the median or P90.',
+    },
   },
   ['x', 'y', 'concurrency', 'topologyKey', 'tp', 'date', 'frontier', 'bestPerSku', 'metrics'],
 );
@@ -640,6 +649,11 @@ const responseSchema = objectSchema(
       ...arraySchema(tableRowSchema),
       description:
         'All in Measured only: GPU-valid observations in the selected scope, including unavailable estimates. Honors hardware/best selection; under best=true, SKUs with no rankable estimate keep their rows. Not clipped by optimal or chart axes. Also returned per comparison and overlay. count remains the numeric series point count.',
+    },
+    queryEnergyOmitted: {
+      ...integerSchema,
+      description:
+        'Median or P90 per query only: points the mean per query returns with the same parameters, after optimal, best and the chart limits, that have no per-request split, so the median or P90 series leaves them out. Absent when 0.',
     },
     count: integerSchema,
     serviceSources: arraySchema(sourceSchema),

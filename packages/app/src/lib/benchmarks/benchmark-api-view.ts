@@ -25,6 +25,7 @@ interface BenchmarkViewRow {
   workers?: unknown;
   power_invalid_reasons?: unknown;
   power_audit?: unknown;
+  active_token_weight_source?: unknown;
 }
 
 export function toCalculatorBenchmarkRows<T extends BenchmarkViewRow>(
@@ -38,6 +39,7 @@ export function toCalculatorBenchmarkRows<T extends BenchmarkViewRow>(
         workers: _workers,
         power_invalid_reasons: _powerInvalidReasons,
         power_audit: _powerAudit,
+        active_token_weight_source: _activeTokenWeightSource,
         ...rest
       } = row;
       return {

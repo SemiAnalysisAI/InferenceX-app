@@ -349,6 +349,9 @@ All fields below are inside `row.metrics` and may be absent on individual rows.
 | `avg_power_w`                               | Mean measured power per GPU during the load window, in W.                    |
 | `prefill_avg_power_w`, `decode_avg_power_w` | Mean measured W per GPU in the named role.                                   |
 | `joules_per_successful_query`               | Whole-deployment GPU energy divided by successful requests, in J/query.      |
+| `active_token_joules_per_query_p50`         | Median request share of that energy, split by active tokens, in J/query.     |
+| `active_token_joules_per_query_p90`         | P90 request share of that energy, split by active tokens, in J/query.        |
+| `active_token_request_count`                | Successful requests behind that median and P90.                              |
 | `joules_per_output_token`                   | Whole-deployment GPU energy divided by generated output tokens, in J/token.  |
 | `joules_per_total_token`                    | Whole-deployment GPU energy divided by input plus output tokens, in J/token. |
 | `joules_per_input_token`                    | Whole-deployment GPU energy divided by input tokens, in J/token.             |
@@ -364,6 +367,17 @@ check out (Measured), otherwise `theoretical_cache_hit_rate` (Assumed). Each poi
 (CSV `metric_*` columns) adds `measuredJPerTotalToken` and `cachedShareMeasured` or
 `cachedShareAssumed`; the `historical` view returns 400 for it. Report it with its label and
 J per total token beside it.
+
+The per-request split gives request `i` the energy `E × a_i ÷ Σa`, where `a_i` is its uncached
+prompt plus output tokens, so the split's mean equals `joules_per_successful_query`.
+
+- The row's `active_token_weight_source` column (beside `metrics`, not inside it) says how `a_i`
+  counted the cache: `per_request` uses each request's own cached tokens (Measured),
+  `uniform_share` applies the row's cached share to every request and `total_tokens` ignores the
+  cache (both Assumed).
+- The `inference` view serves the median and P90 as `measuredMedianWhPerSuccessfulQuery` and
+  `measuredP90WhPerSuccessfulQuery` (J, IT and Facility forms too); the `historical` view returns
+  400 for them. Report them with that label and the mean beside them.
 
 For `joules_per_output_token`, GPU energy across the whole deployment is the
 numerator; generated output-token count is the denominator. "Whole deployment"

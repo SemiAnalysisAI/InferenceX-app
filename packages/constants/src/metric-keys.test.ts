@@ -50,6 +50,9 @@ describe('MEASURED_POWER_METRIC_KEYS', () => {
         'p90_power_w',
         'p90_total_gpu_power_w',
         'joules_per_successful_query',
+        'active_token_joules_per_query_p50',
+        'active_token_joules_per_query_p90',
+        'active_token_request_count',
         'joules_per_output_token',
         'joules_per_total_token',
         'prefill_avg_power_w',
@@ -72,7 +75,7 @@ describe('MEASURED_POWER_METRIC_KEYS', () => {
         'total_cpu_sysio_energy_j',
       ]),
     );
-    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(28);
+    expect(MEASURED_POWER_METRIC_KEYS.size).toBe(31);
   });
 
   it('never contains the contract discriminators or invalid-verdict companion fields', () => {
@@ -108,6 +111,6 @@ describe('POWER_METRIC_KEYS', () => {
         ...MEASURED_POWER_METRIC_KEY_LIST,
       ]),
     );
-    expect(POWER_METRIC_KEYS).toHaveLength(31);
+    expect(POWER_METRIC_KEYS).toHaveLength(34);
   });
 });
