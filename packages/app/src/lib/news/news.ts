@@ -1,26 +1,54 @@
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { type ModelName, SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import { type Locale, localePath } from '@/lib/i18n/i18n';
+import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
 export interface NewsCopy {
   title: string;
   summary: string;
 }
 
+/** Two snapshots of the same systems on the inference dashboard, drawn as before and after curves. */
+export interface NewsComparison {
+  model: ModelName;
+  precision: string;
+  /** Dashboard hardware keys (`<hardware>_<framework>`). */
+  gpus: readonly string[];
+  before: string;
+  after: string;
+}
+
 export interface NewsEntry {
   /** Stable anchor and notification key. Never rename one after it ships. */
   id: string;
   date: string;
+  /** Public path of the logo shown next to the entry. */
+  logo: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */
   href?: string;
+  /** Major improvement. The entry links to its before and after curves instead of `href`. */
+  compare?: NewsComparison;
   en: NewsCopy;
   zh: NewsCopy;
 }
+
+const LOGO = {
+  semianalysis: '/favicon-192.webp',
+  nvidia: '/logos/nvidia-color.svg',
+  google: '/logos/google-color.svg',
+  amazon: '/logos/amazon-color.svg',
+  huawei: '/logos/huawei-color.svg',
+  deepseek: '/logos/deepseek-color.svg',
+  kimi: '/logos/kimi-color.svg',
+  zai: '/logos/zai-color.svg',
+  vllm: '/logos/vllm.svg',
+} as const;
 
 const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'agentx-launch',
     date: '2026-08-24',
+    logo: LOGO.semianalysis,
     href: '/blog/agentx-inferencexv3-does-cuda-moat',
     en: {
       title: 'AgentX launches: agentic inference benchmarks',
@@ -36,6 +64,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'jalapeno-vera-rubin-results',
     date: '2026-08-26',
+    logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
       title: 'OpenAI Jalapeño and Vera Rubin NVL72 results added',
@@ -51,6 +80,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'tpuv7-results',
     date: '2026-09-08',
+    logo: LOGO.google,
     href: '/blog/tpu-inferencex-full-steam',
     en: {
       title: 'Google TPUv7 Ironwood results added',
@@ -66,6 +96,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'deepseek-v41-flash',
     date: '2026-09-11',
+    logo: LOGO.deepseek,
     href: '/infx/inference/deepseek-v41-flash',
     en: {
       title: 'DeepSeek V4.1 Flash added',
@@ -81,6 +112,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'operatorx-launch',
     date: '2026-09-26',
+    logo: LOGO.semianalysis,
     href: '/opx',
     en: {
       title: 'OperatorX launches: kernel performance across hardware',
@@ -96,6 +128,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
+    logo: LOGO.semianalysis,
     href: '/ubx/mem-bw',
     en: {
       title: 'uBenchX adds HBM bandwidth and TPC Skyline',
@@ -111,6 +144,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'tpuv7-agentx',
     date: '2026-10-14',
+    logo: LOGO.google,
     href: '/hardware/tpu-v7-ironwood-vs-gb300-nvl72-agentx-results',
     en: {
       title: 'Google TPUv7 joins AgentX',
@@ -124,8 +158,31 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     },
   },
   {
+    id: 'dsv41-flash-gb300-wide-ep',
+    date: '2026-10-20',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['gb300_dynamo-vllm'],
+      before: '2026-10-16',
+      after: '2026-10-20',
+    },
+    en: {
+      title: 'Wide EP lifts DeepSeek V4.1 Flash on GB300 NVL72',
+      summary:
+        'Inferact submitted a Dynamo and vLLM setup that spreads DeepSeek V4.1 Flash experts across GB300 NVL72 with ultra wide expert parallelism. Throughput per GPU rose about 1.5x at 200 tok/s/user and more than 2x at 250 tok/s/user, and the curve now reaches past 300 tok/s/user.',
+    },
+    zh: {
+      title: 'Wide EP 大幅提升 GB300 NVL72 上的 DeepSeek V4.1 Flash',
+      summary:
+        'Inferact 提交了基于 Dynamo 和 vLLM 的方案，通过超宽专家并行（ultra wide EP）将 DeepSeek V4.1 Flash 的专家分布到整个 GB300 NVL72 上。在 200 tok/s/user 时每 GPU 吞吐提升约 1.5 倍，在 250 tok/s/user 时提升超过 2 倍，曲线也延伸到 300 tok/s/user 以上。',
+    },
+  },
+  {
     id: 'hardware-results-pages',
     date: '2026-10-22',
+    logo: LOGO.nvidia,
     href: '/hardware/vera-rubin-nvl72-vs-gb300-nvl72-agentx-results',
     en: {
       title: 'Hardware results pages for Vera Rubin NVL72 and TPUv7',
@@ -141,6 +198,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'ascend-950pr-ubenchx',
     date: '2026-10-27',
+    logo: LOGO.huawei,
     href: '/ubx/core-memory-profiles',
     en: {
       title: 'Huawei Ascend 950PR on uBenchX',
@@ -156,6 +214,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'kimi-k31-pro',
     date: '2026-11-05',
+    logo: LOGO.kimi,
     href: '/infx/inference/kimi-k31-pro',
     en: {
       title: 'Kimi K3.1 Pro added',
@@ -171,6 +230,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'reproduce-drawer',
     date: '2026-11-11',
+    logo: LOGO.semianalysis,
     href: '/infx/inference',
     en: {
       title: 'Reproduce any benchmark point',
@@ -186,6 +246,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'overview-api-prices',
     date: '2026-11-14',
+    logo: LOGO.semianalysis,
     href: '/overview',
     en: {
       title: 'Official API prices on the overview',
@@ -199,8 +260,31 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     },
   },
   {
+    id: 'dsv41-flash-gb300-vllm-1-7x',
+    date: '2026-11-20',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['gb300_dynamo-vllm'],
+      before: '2026-10-16',
+      after: '2026-11-20',
+    },
+    en: {
+      title: 'vLLM makes DeepSeek V4.1 Flash on GB300 NVL72 1.7x faster',
+      summary:
+        'Five weeks of Dynamo and vLLM tuning by Inferact and NVIDIA raised DeepSeek V4.1 Flash throughput per GPU on GB300 NVL72 by 1.7x at 200 tok/s/user compared with mid-October, on the same agentic long-context workload.',
+    },
+    zh: {
+      title: 'vLLM 让 GB300 NVL72 上的 DeepSeek V4.1 Flash 提速 1.7 倍',
+      summary:
+        '经过 Inferact 与 NVIDIA 五周的 Dynamo 和 vLLM 调优，在相同的智能体长上下文负载下，GB300 NVL72 上 DeepSeek V4.1 Flash 在 200 tok/s/user 时的每 GPU 吞吐比 10 月中旬提升 1.7 倍。',
+    },
+  },
+  {
     id: 'trainium3-results',
     date: '2026-11-25',
+    logo: LOGO.amazon,
     href: '/infx/inference/glm-5-3',
     en: {
       title: 'Amazon Trainium3 UltraServer results added',
@@ -216,6 +300,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   {
     id: 'glm-53-flash',
     date: '2026-12-01',
+    logo: LOGO.zai,
     href: '/infx/inference/glm-5-3-flash',
     en: {
       title: 'GLM-5.3 Flash added',
@@ -228,8 +313,31 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     },
   },
   {
+    id: 'trainium3-glm-53-1-8x',
+    date: '2026-12-04',
+    logo: LOGO.amazon,
+    compare: {
+      model: 'GLM-5.2',
+      precision: 'fp4',
+      gpus: ['trn3_vllm'],
+      before: '2026-11-25',
+      after: '2026-12-04',
+    },
+    en: {
+      title: 'Trainium3 up to 1.8x faster in nine days',
+      summary:
+        'Amazon’s second Trainium3 UltraServer submission on GLM-5.3 keeps the ultra wide expert parallelism setup and adds further NKI kernel tuning. Throughput per GPU is up to 1.8x higher than the first submission at high interactivity.',
+    },
+    zh: {
+      title: 'Trainium3 九天内提速最高 1.8 倍',
+      summary:
+        'Amazon 在 GLM-5.3 上的第二次 Trainium3 UltraServer 提交沿用超宽专家并行方案，并进一步优化了 NKI kernel。在高交互性区间，每 GPU 吞吐比首次提交最高提升 1.8 倍。',
+    },
+  },
+  {
     id: 'tpuv7-kimi-k31-pro',
     date: '2026-12-06',
+    logo: LOGO.google,
     href: '/infx/inference/kimi-k31-pro',
     en: {
       title: 'TPUv7 results on Kimi K3.1 Pro',
@@ -243,8 +351,31 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     },
   },
   {
+    id: 'vera-rubin-muse-spark-2x',
+    date: '2026-12-08',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'Muse-Spark-Open',
+      precision: 'fp4',
+      gpus: ['vr200_dynamo-trt'],
+      before: '2026-11-03',
+      after: '2026-12-08',
+    },
+    en: {
+      title: 'Vera Rubin NVL72 up to 2.2x faster on Muse Spark in five weeks',
+      summary:
+        'NVIDIA’s updated Dynamo and TensorRT-LLM submission for Muse Spark on Vera Rubin NVL72 delivers 1.6x to 2.2x the throughput per GPU of its early November results across most of the interactivity range.',
+    },
+    zh: {
+      title: 'Vera Rubin NVL72 在 Muse Spark 上五周内提速最高 2.2 倍',
+      summary:
+        'NVIDIA 为 Vera Rubin NVL72 上的 Muse Spark 更新了基于 Dynamo 和 TensorRT-LLM 的提交，在大部分交互性区间内，每 GPU 吞吐达到 11 月初结果的 1.6 至 2.2 倍。',
+    },
+  },
+  {
     id: 'amazon-ergo',
     date: '2026-12-11',
+    logo: LOGO.amazon,
     href: '/infx/inference/amazon-ergo',
     en: {
       title: 'Amazon Ergo added',
@@ -267,8 +398,27 @@ export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
   return `${SITE_URL}${localePath('/news', locale)}#${id}`;
 }
 
+export function newsComparisonHref(compare: NewsComparison): string {
+  const query = new URLSearchParams({
+    g_model: compare.model,
+    g_rundate: compare.after,
+    i_seq: 'agentic-traces',
+    i_prec: compare.precision,
+    i_xmode: 'interactivity',
+    i_gpus: compare.gpus.join(','),
+    i_dates: `${compare.before},${compare.after}`,
+  });
+  return `${getDashboardRoute('inference').path}?${query}`;
+}
+
+/** Site path or absolute URL the entry opens, if any. */
+export function newsEntryHref(entry: NewsEntry): string | undefined {
+  return entry.compare ? newsComparisonHref(entry.compare) : entry.href;
+}
+
 /** Where a feed item or Slack message sends the reader: the entry's target, else its anchor. */
 export function newsEntryUrl(entry: NewsEntry): string {
-  if (!entry.href) return newsAnchorUrl(entry.id);
-  return entry.href.startsWith('/') ? `${SITE_URL}${entry.href}` : entry.href;
+  const href = newsEntryHref(entry);
+  if (!href) return newsAnchorUrl(entry.id);
+  return href.startsWith('/') ? `${SITE_URL}${href}` : href;
 }
