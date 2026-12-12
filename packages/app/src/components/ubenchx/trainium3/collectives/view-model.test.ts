@@ -11,8 +11,6 @@ import {
   collectivesCsvTable,
   collectivesSeries,
   drawnRuns,
-  leftOutRuns,
-  missingRuns,
   selectedRuns,
   sizesWithoutResult,
   sweepKey,
@@ -31,10 +29,18 @@ const DEFAULT: CollectivesSelection = {
 const TWO_NODES: CollectivesSelection = { ...DEFAULT, comparison: 'two-node-connection' };
 const keys = (selection: CollectivesSelection) =>
   collectivesSeries(COLLECTIVES_RESULT, selection, 'bus_bandwidth_gbps').map((entry) => entry.key);
+/** The sweeps a selection asks for that have no result: every size failed, or it was not run. */
 const missing = (selection: CollectivesSelection) =>
-  missingRuns(COLLECTIVES_RESULT, selection).map((entry) => [entry.series, entry.status]);
-const leftOut = (selection: CollectivesSelection) =>
-  leftOutRuns(COLLECTIVES_RESULT, selection).map((entry) => entry.series);
+  selectedRuns(COLLECTIVES_RESULT, selection)
+    .filter((entry) => entry.sizes_passed === 0)
+    .map((entry) => [entry.series, entry.status]);
+/** The sweeps that have a result and are not drawn, because the other switch tray has none. */
+const leftOut = (selection: CollectivesSelection) => {
+  const shown = new Set(drawnRuns(COLLECTIVES_RESULT, selection).map((entry) => entry.series));
+  return selectedRuns(COLLECTIVES_RESULT, selection)
+    .filter((entry) => entry.sizes_passed > 0 && !shown.has(entry.series))
+    .map((entry) => entry.series);
+};
 /** One switch tray alone, then both: every choice the Switch tray control offers. */
 const TRAY_CHOICES = [['trainium3'], ['trainium3n'], COLLECTIVE_GENERATIONS] as const;
 

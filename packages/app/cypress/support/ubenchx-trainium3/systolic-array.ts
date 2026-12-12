@@ -3,13 +3,10 @@ import {
   SYSTOLIC_ARRAY_MODELS,
   type SystolicColumns,
 } from '@/components/ubenchx/trainium3/systolic-array/result';
-import { hasTrainium3Test } from '@/components/ubenchx/trainium3/tests';
 
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const id = (name: string) => `[data-testid="${name}"]`;
-/** The notes link to the measured values once the matmul performance view is in the menu. */
-const HAS_MATMUL_VIEW = hasTrainium3Test('matmul-performance');
 const diagram = () => cy.get(id('systolic-array'));
 const pe = (row: number, column: number) => cy.get(id(`systolic-pe-${row}-${column}`));
 const output = (i: number, j: number) => cy.get(id(`systolic-z-${i}-${j}`));
@@ -335,19 +332,9 @@ export function systolicArrayTests() {
       assertFrame(3, 10);
       cy.get(id('systolic-cycle')).should('have.text', 'Cycle: 8/8');
 
-      cy.get(id('trainium3-systolic-array-notes'))
-        .should('contain', 'not a measurement')
-        .and('contain', 'N + K + M − 2 cycles')
-        .and('contain', 'N + 254 cycles')
-        .and('contain', 'leaves out the engine’s pipelining');
-      if (HAS_MATMUL_VIEW)
-        cy.contains(`${id('trainium3-systolic-array-notes')} a`, 'Matmul Performance').should(
-          'have.attr',
-          'href',
-          '/ubx/trainium3/matmul-performance',
-        );
-      else cy.get(`${id('trainium3-systolic-array-notes')} a`).should('not.exist');
-      // A model has no source files to link.
+      // Nothing under the model: no notes, no methodology fold, and a model has no source files.
+      cy.get(id('trainium3-systolic-array-notes')).should('not.exist');
+      cy.get(id('trainium3-systolic-array-methodology-toggle')).should('not.exist');
       cy.get(id('trainium3-systolic-array-sources')).should('not.exist');
     });
 

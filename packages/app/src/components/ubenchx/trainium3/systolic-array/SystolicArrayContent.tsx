@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react';
 import {
   Fragment,
@@ -15,14 +14,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { track } from '@/lib/analytics/analytics';
-import { localePath } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
-import { hasTrainium3Test } from '../tests';
 import { Trn3Select } from '../Trn3Select';
 import {
   SYSTOLIC_ROLE_CLASSES,
@@ -42,11 +37,6 @@ import { SYSTOLIC_ARRAY_COLUMNS, SYSTOLIC_ARRAY_MODELS, type SystolicColumns } f
 import { SystolicArrayDiagram } from './SystolicArrayDiagram';
 
 const TEST = 'systolic-array';
-const TEST_ID = `trainium3-${TEST}`;
-const MATMUL_TEST = 'matmul-performance';
-const MATMUL_PATH = `/ubx/trainium3/${MATMUL_TEST}`;
-/** The notes point to the measured values only once that view is in the menu. */
-const HAS_MATMUL_VIEW = hasTrainium3Test(MATMUL_TEST);
 
 /** The shared Button draws no focus indicator of its own. */
 const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-ring';
@@ -116,25 +106,6 @@ const STRINGS = {
       writtenAt: 'Written to PSUM row {i}, column {j} at the end of cycle {cycle}.',
       writtenDone: ' (written)',
     },
-    notes: {
-      model:
-        'An explanatory model of one Tensor Engine matmul, not a measurement. LoadStationary parks {xt} in the array’s processing elements (PEs), MultiplyMoving streams y through them one column per cycle, partial sums move down, and finished outputs are written to PSUM.',
-      count:
-        'In the model one matmul takes N + K + M − 2 cycles: N to stream y, K − 1 to fill the rows and M − 1 to drain the columns. For the Tensor Engine’s 128 × 128 array that is N + 254 cycles.',
-      measured: ' The measured latency and initiation interval are in ',
-      matmulLink: 'Matmul Performance',
-      measuredAfter: '.',
-      omitted:
-        'The model leaves out the engine’s pipelining, its fixed per-instruction overhead, tiling, the FP8 and MX modes and precision.',
-    },
-    methodologyTitle: 'Methodology',
-    methodology: [
-      'nki.isa.nc_matmul(stationary[K, M], moving[K, N]) computes stationary.T @ moving and writes the M × N result to PSUM. Both inputs sit in SBUF with the contraction dimension K on the partition axis. The Tensor Engine runs the call as two instructions, LoadStationary and MultiplyMoving, which the Neuron profiler lists as LDWEIGHTS and MATMUL.',
-      'The model is a weight-stationary systolic array of K rows and M columns of processing elements (PEs). LoadStationary puts the stored element x[k][i], read as {xt}[i][k], into the PE at row k, column i. MultiplyMoving then feeds y in from the left: y[k][j] enters row k at cycle j + k and moves one column to the right per cycle, so it reaches column i at cycle i + j + k.',
-      'There the PE adds {xt}[i][k] · y[k][j] to the partial sum of z[i][j] and passes the sum down one row. The queue is skewed, each row starting one cycle after the row above, so that the sum arriving from above meets the matching y in every row. After row K − 1 the sum holds all K products and is written to PSUM row i, column j, at the end of cycle i + j + K − 1.',
-      'The last output, z[M − 1][N − 1], is written in cycle N + K + M − 3, so one matmul takes N + K + M − 2 cycles: 11 in the drawing at N = 5, and N + 254 for a 128 × 128 array. Each PE handles one moving value per cycle, so a second matmul with the same stationary matrix could start N cycles after the first.',
-      'The drawing is 4 × 4 where the engine’s array is 128 × 128, and one step is one idealized cycle. The model has no pipeline stages inside a PE, no fixed per-instruction overhead, no time for LoadStationary and no overlap between instructions, although the engine keeps several matmuls in flight and can load the next stationary matrix during a multiply. It shows one tile at one precision: row tiling, the FP8 double-row and MX modes, data types, accumulation of several matmuls in PSUM and throttling are not modelled.',
-    ],
   },
   zh: {
     aria: 'Trainium3 Tensor Engine 脉动阵列模型：逐步演示一次矩阵乘法',
@@ -193,25 +164,6 @@ const STRINGS = {
       writtenAt: '在周期 {cycle} 结束时写入 PSUM 的第 {i} 行、第 {j} 列。',
       writtenDone: '（已写入）',
     },
-    notes: {
-      model:
-        '这是 Tensor Engine 一次矩阵乘法的示意模型，并非实测数据。LoadStationary 将 {xt} 载入阵列的各个处理单元（PE），MultiplyMoving 让 y 以每周期一列的速度流过阵列，部分和逐行向下传递，完成的输出写入 PSUM。',
-      count:
-        '在该模型中，一次矩阵乘法需要 N + K + M − 2 个周期：N 个周期让 y 流入，K − 1 个周期填充各行，M − 1 个周期排空各列。对 Tensor Engine 的 128 × 128 阵列而言，即 N + 254 个周期。',
-      measured: '实测的延迟和发射间隔见 ',
-      matmulLink: 'Matmul 性能',
-      measuredAfter: '。',
-      omitted:
-        '该模型没有体现 Tensor Engine 的流水线、每条指令的固定开销、tiling、FP8 与 MX 模式以及精度。',
-    },
-    methodologyTitle: '方法说明',
-    methodology: [
-      'nki.isa.nc_matmul(stationary[K, M], moving[K, N]) 计算 stationary.T @ moving，并将 M × N 的结果写入 PSUM。两个输入都存放在 SBUF 中，收缩维度 K 位于 partition 轴上。Tensor Engine 用 LoadStationary 和 MultiplyMoving 两条指令完成这次调用，它们在 Neuron profiler 中分别显示为 LDWEIGHTS 和 MATMUL。',
-      '该模型是一个 weight-stationary 脉动阵列，由 K 行、M 列处理单元（PE）组成。LoadStationary 将存储的元素 x[k][i]（读作 {xt}[i][k]）放入第 k 行、第 i 列的 PE。随后 MultiplyMoving 让 y 从左侧流入：y[k][j] 在周期 j + k 进入第 k 行，之后每个周期右移一列，因此在周期 i + j + k 到达第 i 列。',
-      '到达后，PE 将 {xt}[i][k] · y[k][j] 加到 z[i][j] 的部分和上，再把部分和向下传递一行。队列之所以错位排列（每一行比上一行晚一个周期开始），是为了让从上方传来的部分和在每一行都恰好遇到对应的 y。经过第 K − 1 行后，部分和已包含全部 K 个乘积，并在周期 i + j + K − 1 结束时写入 PSUM 的第 i 行、第 j 列。',
-      '最后一个输出 z[M − 1][N − 1] 在周期 N + K + M − 3 写入，因此一次矩阵乘法需要 N + K + M − 2 个周期：图中 N = 5 时为 11 个周期，128 × 128 的阵列则为 N + 254 个周期。每个 PE 每周期处理一个 moving 值，所以使用同一 stationary 矩阵的下一次矩阵乘法可以在 N 个周期后开始。',
-      '图中的阵列为 4 × 4，而 Tensor Engine 的阵列为 128 × 128；图中的一步是一个理想化的周期。模型不包含 PE 内部的流水级、每条指令的固定开销、LoadStationary 的耗时以及指令之间的重叠，而实际的 Tensor Engine 会同时执行多次矩阵乘法，并能在乘法进行时载入下一个 stationary 矩阵。模型只展示单一精度下的一个 tile：行方向的 tiling、FP8 double-row 与 MX 模式、数据类型、多次矩阵乘法在 PSUM 中的累加以及限速均未建模。',
-    ],
   },
 } as const;
 
@@ -613,34 +565,6 @@ export function SystolicArrayContent() {
                 t={t}
                 onJump={(to) => go(to, 'jump')}
               />
-            </div>
-
-            <div className="mt-3">
-              <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-              <div
-                className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground"
-                data-testid={`${TEST_ID}-notes`}
-              >
-                <p>{fill(t.notes.model)}</p>
-                <p>
-                  {t.notes.count}
-                  {HAS_MATMUL_VIEW && (
-                    <>
-                      {t.notes.measured}
-                      <Link href={localePath(MATMUL_PATH, locale)} className={sourceLinkClassName}>
-                        {t.notes.matmulLink}
-                      </Link>
-                      {t.notes.measuredAfter}
-                    </>
-                  )}
-                </p>
-                <p>{t.notes.omitted}</p>
-                <MethodologyFold title={t.methodologyTitle} testId={TEST_ID}>
-                  {t.methodology.map((paragraph) => (
-                    <p key={paragraph}>{fill(paragraph)}</p>
-                  ))}
-                </MethodologyFold>
-              </div>
             </div>
           </Card>
         </figure>

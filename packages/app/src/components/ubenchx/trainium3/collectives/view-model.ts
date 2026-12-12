@@ -1,7 +1,7 @@
 /**
- * What the collectives graph draws for one choice of its controls: the series, the runs that
- * have no line, and the table behind the CSV export. Pure, and every value is a column of the
- * result module, so the page, its tests and the read-only API cannot disagree.
+ * What the collectives graph draws for one choice of its controls: the series, the comparisons
+ * on offer and the table behind the CSV export. Pure, and every value is a column of the result
+ * module, so the page, its tests and the read-only API cannot disagree.
  */
 import {
   trainium3Chart,
@@ -101,20 +101,6 @@ export function drawnRuns(
 }
 
 /**
- * The sweeps that have a result and are still not drawn, because another checked switch tray has
- * none for the same job. Empty with one switch tray.
- */
-export function leftOutRuns(
-  result: Trainium3Result,
-  selection: CollectivesSelection,
-): CollectiveRun[] {
-  const drawn = new Set(drawnRuns(result, selection).map((run) => run.series));
-  return selectedRuns(result, selection).filter(
-    (run) => run.sizes_passed > 0 && !drawn.has(run.series),
-  );
-}
-
-/**
  * The comparisons a collective offers for the checked switch trays. One tray offers both. Two
  * trays offer a comparison only while at least two of its jobs have a result on both; between two
  * nodes Trainium3n ran the same-rack job alone, which leaves nothing to compare.
@@ -163,17 +149,6 @@ export function collectivesSeries(
       })),
     };
   });
-}
-
-/**
- * The sweeps of a selection that draw no line: every requested size failed (`failed`), or the
- * sweep does not exist in the public files (`not_run`).
- */
-export function missingRuns(
-  result: Trainium3Result,
-  selection: CollectivesSelection,
-): CollectiveRun[] {
-  return selectedRuns(result, selection).filter((run) => run.sizes_passed === 0);
 }
 
 /** The requested sizes of a sweep that have no result, smallest first. */

@@ -29,7 +29,7 @@ The schedule has `steps + 2` frames: the empty array, LoadStationary, then one f
 
 ## Presentation
 
-One card holds the diagram, the controls, a step readout and the notes.
+One card holds the diagram, the controls and a step readout. Nothing follows them: the view has no notes, no methodology fold and, being a model, no source files to link.
 
 - **Diagram.** The stationary matrix (K by M) sits above the queue, the moving matrix (K by N) above the array, PSUM (M by N) below it. Cells are labelled with their index pair. x is green, y is orange, z is purple; `colors.ts` defines fill, outline, label and text colour per role for the light and the dark theme, and a unit test holds labels and text to 4.5:1 contrast and outlines to 3:1. The colours reach the drawing as CSS custom properties that the `dark:` variant switches, so the server-rendered page already has the right theme and does not repaint when it hydrates. Surfaces, lines and other text use theme tokens. A legend names the three roles.
 - **Controls.** Reset, Back, Next, Play or Pause, and Show all, with a cycle counter. Play advances one step every 1.7 s and stops on the last frame; pressed on the last frame it starts over from the empty array. The left and right arrow keys step back and forward, and Esc shows everything again. The arrow keys are left alone while focus is in a control that uses them itself, such as an open select.

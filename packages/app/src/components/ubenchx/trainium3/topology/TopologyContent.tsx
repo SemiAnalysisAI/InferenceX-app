@@ -480,11 +480,7 @@ export function TopologyContent() {
               </div>
             </div>
 
-            <Trn3Footer
-              result={TOPOLOGY_RESULT}
-              notes={[t.notes.classMeasurement, t.notes.separate, t.notes.article]}
-              methodology={t.methodology}
-            />
+            <Trn3Footer result={TOPOLOGY_RESULT} />
           </Card>
         </figure>
       </section>

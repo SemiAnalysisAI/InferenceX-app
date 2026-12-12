@@ -2,15 +2,13 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   CHIP_MASK_ROWS,
-  classRow,
-  GPSIMD_ROW,
   offScaleLatencyRange,
   TOPOLOGY_CLASS_ROWS,
   TOPOLOGY_EXTRAS,
 } from './measure';
 import { STRINGS } from './strings';
 import { LINK_CLASSES, TOPOLOGY_CLASSES } from './structure';
-import { formatCycles, formatGbps } from './view-model';
+import { formatCycles } from './view-model';
 
 type Tree = string | ((...args: never[]) => unknown) | readonly Tree[] | { [key: string]: Tree };
 
@@ -68,39 +66,6 @@ describe('topology copy', () => {
     }
   });
 
-  it('quotes numbers that are in the data', () => {
-    const methodology = en.methodology.join(' ');
-    const methodologyZh = zh.methodology.join(' ');
-    // GPSIMD against the default DMA engine at 512 B.
-    const gpsimd = formatCycles(GPSIMD_ROW.latency_cycles);
-    const dma = formatCycles(classRow('seng').latency_cycles);
-    expect([gpsimd, dma]).toEqual(['858', '2,254']);
-    for (const text of [methodology, methodologyZh]) {
-      expect(text).toContain(gpsimd);
-      expect(text).toContain(dma);
-    }
-    // The five steady-state rates entered by hand upstream.
-    const rates = (['tray', 'plane-node', 'twohop-node', 'plane-rack', 'cable'] as const).map(
-      (name) => formatGbps(classRow(name).bandwidth_gbps),
-    );
-    expect(rates).toEqual(['385', '245', '112', '149', '100']);
-    expect(methodology).toContain('385, 245, 112, 149 and 100 GB/s');
-    expect(methodologyZh).toContain('385、245、112、149 和 100 GB/s');
-    // The second 512 B clock inside a node.
-    const chain = (['tray', 'plane-node', 'twohop-node'] as const).map((name) =>
-      formatCycles(classRow(name).chain_latency_cycles!),
-    );
-    expect(chain).toEqual(['6,943', '5,817', '7,935']);
-    for (const text of [methodology, methodologyZh])
-      for (const cycles of chain) expect(text).toContain(cycles);
-    // "About 1,800 cycles higher than nccom-test": 1,777, 1,759 and 1,827.
-    for (const name of ['tray', 'plane-node', 'twohop-node'] as const) {
-      const row = classRow(name);
-      expect(Math.abs(row.chain_latency_cycles! - row.latency_cycles - 1800)).toBeLessThan(60);
-    }
-    expect(methodology).toContain('about 1,800 cycles higher');
-  });
-
   it('quotes the link budgets and the structure from the dataset', () => {
     const budget = TOPOLOGY_EXTRAS.link_budget;
     expect([budget.tray_gbps, budget.plane_gbps, budget.cable_gbps]).toEqual([512, 512, 128]);
@@ -110,16 +75,9 @@ describe('topology copy', () => {
     expect(zh.heatmapCaptions.ultraserver).toContain(
       '托盘链路 512 GB/s，到交换平面 512 GB/s，机柜间 128 GB/s',
     );
-    expect(en.methodology.at(-1)).toContain(
-      '512 GB/s tray link, 512 GB/s to the switch plane, 128 GB/s',
-    );
     const { structure } = TOPOLOGY_EXTRAS;
     expect(structure.racks * 2 * structure.chips_per_node * structure.cores_per_chip).toBe(512);
-    expect(en.methodology[0]).toContain(
-      '2 racks × 2 nodes × 16 chips × 8 NeuronCores = 512 NeuronCores',
-    );
     expect(en.scene3d).toContain('512 NeuronCores on 64 chips, in 32 trays, 4 nodes and 2 racks');
-    expect(en.methodology[0]).toContain(`${TOPOLOGY_EXTRAS.clock_ghz} GHz`);
   });
 
   it('names the nodes the 512 B chip-to-chip runs were launched on', () => {
@@ -156,16 +114,9 @@ describe('topology copy', () => {
 
   it('says on the page what the numbers are not', () => {
     for (const t of [en, zh]) {
-      expect(t.notes.article).toContain('0.47%');
-      expect(t.notes.article).toContain('Trainium3n');
       expect(t.articleNote).toContain('0.47%');
       expect(t.trainium3nNote).toContain('Trainium3n');
     }
-    expect(en.notes.classMeasurement).toContain(
-      'class measurement, not a measurement of that link',
-    );
-    expect(en.notes.classMeasurement).toContain('switch trays are not drawn');
-    expect(en.notes.separate).toContain('Do not compare or subtract across the two');
     expect(en.panelEmpty).toBe('Select an element to see its details');
     expect(en.panelTitle).toBe('Selection details');
   });

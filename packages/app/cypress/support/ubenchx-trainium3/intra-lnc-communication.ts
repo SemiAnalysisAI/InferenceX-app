@@ -1,7 +1,4 @@
-import {
-  INTRA_LNC_COMMUNICATION_RESULT as RESULT,
-  INTRA_LNC_COMMUNICATION_SUMMARY as SUMMARY,
-} from '@/components/ubenchx/trainium3/intra-lnc-communication/result';
+import { INTRA_LNC_COMMUNICATION_RESULT as RESULT } from '@/components/ubenchx/trainium3/intra-lnc-communication/result';
 
 import {
   chartPoint,
@@ -15,7 +12,6 @@ import {
 const SLUG = 'intra-lnc-communication';
 const COMPARISON = 'trainium3-intra-lnc-comparison';
 const METRIC = 'trainium3-intra-lnc-metric';
-const NOTES = '[data-testid="trainium3-intra-lnc-communication-notes"]';
 const KIB = 1024;
 const MIB = 1024 * 1024;
 
@@ -98,11 +94,10 @@ function expectApiParity(state: (typeof STATES)[number], metric: Metric) {
 
 const cycles = (value: number) => Math.round(value).toLocaleString('en-US');
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
-const unsigned = (value: number) => `${Math.abs(value).toFixed(1)}%`;
 
 export function intraLncCommunicationTests() {
   describe('Trainium3 intra-LNC communication', () => {
-    it('draws the sendrecv figure with every measured point, exact tooltips, notes and sources', () => {
+    it('draws the sendrecv figure with every measured point, exact tooltips and sources', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
@@ -179,17 +174,6 @@ export function intraLncCommunicationTests() {
         .and('contain', '128 × 57,344 bf16')
         .and('contain', 'Source: 2026-11-11_lnc2_comm_8_14MiB.csv');
 
-      cy.get(NOTES)
-        .should('contain', 'one logical NeuronCore (LNC=2)')
-        .and('contain', 'cycles of the 1.2 GHz NeuronCore clock')
-        .and('contain', 'At 512 B the main DMA takes 2.60× as long as GpSimd’s internal DMA')
-        .and('contain', 'its line ends there. No point failed.')
-        .and('contain', 'Output data are not checked on hardware')
-        .and(
-          'contain',
-          `holds only from 8 KiB to 128 KiB (${unsigned(SUMMARY.barrier_8_kib_to_128_kib.min)} to ${unsigned(SUMMARY.barrier_8_kib_to_128_kib.max)} here)`,
-        )
-        .and('contain', '(15.6% to 19.4% here)');
       cy.get('[data-testid="trainium3-intra-lnc-communication-sources"] a')
         .should('have.length', 5)
         .first()
@@ -237,10 +221,6 @@ export function intraLncCommunicationTests() {
         .should('contain', '82,594 cycles')
         .and('not.contain', 'fp32 at this size')
         .and('not.contain', 'sendrecv_compute vs sendrecv + add');
-      cy.get(NOTES).should(
-        'contain',
-        'takes 8.0% to 10.0% less time than sendrecv followed by a VectorE add up to 32 KiB, and 12.8% to 36.3% more from 512 KiB to 8 MiB',
-      );
 
       // Shared HBM: the measured range behind the article's "10 to 20%".
       chooseOption(COMPARISON, STATES[2].option);
@@ -258,15 +238,6 @@ export function intraLncCommunicationTests() {
           ),
         )
         .and('contain', '+19.0%');
-      cy.get(NOTES)
-        .should(
-          'contain',
-          'From 8 KiB to 128 KiB the all-gather through shared HBM takes 15.6% to 19.4% longer',
-        )
-        .and('contain', 'the article’s “10 to 20%” cost of the core barrier')
-        .and('contain', '+7.2% at 512 B, +60.4% at 2 KiB, +4.0% at 512 KiB')
-        .and('contain', '4.4% to 14.7% less time than the local copy from 2 MiB to 14 MiB')
-        .and('not.contain', 'Where the public data and the article differ');
 
       // Tile shape: the annotation, the ringed points and the undrawn shared-HBM twin.
       chooseOption(COMPARISON, STATES[3].option);
@@ -295,10 +266,6 @@ export function intraLncCommunicationTests() {
         .and('contain', '16 × 16 bf16')
         .and('not.contain', 'Timed from DMA queue family')
         .and('not.contain', 'Shared HBM + core_barrier, same tile');
-      cy.get(NOTES)
-        .should('contain', 'the latency is 2.71× (512 B) and 2.30× (2 KiB) that at 32 B')
-        .and('contain', 'is an annotation, not a measurement')
-        .and('contain', 'Ringed points (2 and 4 partitions)');
 
       // Bytes per partition: two classes of one method, and the points that pool two runs.
       chooseOption(COMPARISON, STATES[4].option);
@@ -318,10 +285,6 @@ export function intraLncCommunicationTests() {
           'Median of 12 observations (2 NeuronCores × 3 profiled executions × 2 runs) on chips 6, 7.',
         )
         .and('contain', 'Source: 2026-11-11_lnc2_comm.csv, 2026-11-12_lnc2_tile_shape.csv');
-      cy.get(NOTES).should(
-        'contain',
-        'takes 1,655 to 1,685 cycles when each partition holds a multiple of 32 B, and 2,443 to 9,592 cycles at every other size measured',
-      );
     });
 
     it('switches the y axis to bandwidth, and hides a series', () => {

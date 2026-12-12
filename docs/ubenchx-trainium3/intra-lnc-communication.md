@@ -2,7 +2,7 @@
 
 `/ubx/trainium3/intra-lnc-communication` and its `/zh` sibling show how fast the two physical NeuronCores of one AWS Trainium3 logical NeuronCore (LNC=2) exchange a message. The view redraws the five intra-LNC figures of the Trainium3 article as states of one interactive line chart. The read-only API returns the same result as `hardware=trainium3&test=intra-lnc-communication`.
 
-The view is not in the Microbenchmark menu (`unlisted` in `tests.ts`). Its `sendrecv` series over the standard DMA is drawn on the Collectives view as the intra-LNC world size of all-gather, and the note under that graph links here for the other kernels. The page, its `/zh` sibling and the API test are unchanged, and on this page the selector still names the view.
+The view is not in the Microbenchmark menu (`unlisted` in `tests.ts`). Its `sendrecv` series over the standard DMA is drawn on the Collectives view as the intra-LNC world size of all-gather. No page links here. The page, its `/zh` sibling and the API test are unchanged, and on this page the selector still names the view.
 
 ## Source
 
@@ -81,7 +81,7 @@ Each row carries `message_bytes`, `partitions`, `elements_per_partition`, `parti
 | `other_method_latency_cycles`                            | `tile-shape`               | The other method's latency for the same message and tile                              |
 | `latency_over_32_byte_partition_ratio`                   | `tile-shape`               | Latency divided by the same series' latency at 32 B per partition                     |
 
-A derived value is null where its counterpart was not measured. `extras.summary` holds the ranges the page's notes quote (for example the shared-HBM difference from 8 KiB to 128 KiB), each with its chart, series, column and the x range it covers. `extras.annotations` records the two marks the upstream figures draw: the 16 to 32 B band of the tile-shape figure and the 32 B grid of the 128-partition figure. They are annotations, not measurements.
+A derived value is null where its counterpart was not measured. `extras.summary` holds named ranges of the comparisons (for example the shared-HBM difference from 8 KiB to 128 KiB), each with its chart, series, column and the x range it covers. `extras.annotations` records the two marks the upstream figures draw: the 16 to 32 B band of the tile-shape figure and the 32 B grid of the 128-partition figure. They are annotations, not measurements.
 
 ## Presentation
 
@@ -107,13 +107,13 @@ Colour follows the method: each of the six methods keeps one palette slot in eve
 
 Points are joined by straight segments; nothing is smoothed or interpolated. The x ticks of the message-size charts follow the article: every other measured size, then 14 MiB. On narrow screens every other x tick is labelled.
 
-The tile-shape state draws a dotted vertical line at 32 B per partition, where the slowdown ends, labelled as such and described in the note as an annotation. Its points with 2 and 4 partitions were timed from DMA queue family `qSyncSpillReload0-Q0` instead of `Q1`; they are ringed, their tooltips say so, and the note says they read higher than the points beside them.
+The tile-shape state draws a dotted vertical line at 32 B per partition, where the slowdown ends, labelled as such; it is an annotation, not a measurement. Its points with 2 and 4 partitions were timed from DMA queue family `qSyncSpillReload0-Q0` instead of `Q1`; they are ringed and their tooltips say so. They read 13% to 19% above the points beside them.
 
 A legend entry is the name of its series and quotes no value, on either y axis. The card title carries the build name, "Neuron SDK 2.33 build", and the qualifier carries the instance, silicon revision, LNC, data type, partitions, container and NKI versions and the run date. These runs predate the pre-release build that the collective views plot, and no later run of this family is public.
 
 A tooltip gives the message size, the method and data type, op latency in cycles with its range, the time per operation in nanoseconds, bandwidth, the tile as partitions by elements with the bytes per partition, the transfer window, the state's comparison value, the number of observations, the chip or chips, and the source files.
 
-Three notes are always visible: what the numbers mean, including that LNC=2 presents two physical NeuronCores as one logical NeuronCore and that cycles use the 1.2 GHz NeuronCore clock recorded in each profile; what the selected comparison shows, with measured ranges; and the caveats. The methodology fold holds the full method.
+Under the graph the page shows only the links to the source files; it has no notes and no methodology fold. What the numbers mean is in this page and in the API's `metadata`: LNC=2 presents two physical NeuronCores as one logical NeuronCore, and cycles use the 1.2 GHz NeuronCore clock recorded in each profile.
 
 The view draws with the shared `Trn3LineChart`, whose log axis labels 1, 2 and 5 times each power of ten on a short range such as these latencies.
 

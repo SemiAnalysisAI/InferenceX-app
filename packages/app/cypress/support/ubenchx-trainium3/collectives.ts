@@ -295,22 +295,6 @@ export function collectivesTests() {
         .and('contain', 'EFA transmit over the whole sweep');
       cy.get('body').type('{esc}');
 
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'Bus bandwidth is the nccl-tests figure that nccom-test reports')
-        .and('contain', '4 ranks on one chip, 64 on one node, 128 on the two nodes of one rack')
-        .and('contain', 'Here it moves to RDH at 1 MiB and to Ring at 4 GiB')
-        .and('not.contain', 'A legend entry gives')
-        .and('not.contain', 'No line here')
-        .and('not.contain', 'Not run on');
-      cy.get(`[data-testid="${ID}-intra-lnc-note"]`)
-        .should('contain', 'The Intra-LNC line is not an nccom-test run')
-        .and('contain', 'which is the bus bandwidth formula with n = 2')
-        .and('contain', 'It ends at 14 MiB per NeuronCore')
-        .find('a')
-        .should('have.text', 'Intra-LNC Communication')
-        .and('have.attr', 'href', '/ubx/trainium3/intra-lnc-communication');
-      cy.get(`[data-testid="${ID}-missing"]`).should('not.exist');
-      cy.get(`[data-testid="${ID}-left-out"]`).should('not.exist');
       cy.get(`[data-testid="trainium3-${SLUG}-sources"] a`)
         .should('have.length', 8)
         .each(($link, index) => {
@@ -331,11 +315,6 @@ export function collectivesTests() {
       cy.contains(`#${CHART} text`, 'Message size (buffer bytes per rank)').should('exist');
       expectApiParity('all-reduce', 'World size', ['trainium3'], FROM_CHIP, 'bus_bandwidth_gbps');
       expectLegend(['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)']);
-      cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`).should(
-        'contain',
-        'Here the library switches to RDH at 128 MiB and to Ring at 384 MiB',
-      );
 
       chooseOption(`${ID}-collective`, 'Reduce-scatter');
       cy.contains(`#${CHART} text`, 'Message size (input bytes)').should('exist');
@@ -361,10 +340,6 @@ export function collectivesTests() {
         'bus_bandwidth_gbps',
       );
       expectLegend(['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)']);
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'No line here, because every requested size failed: Server (256 ranks).',
-      );
 
       // Between two nodes, all-to-all ran across racks only with one rank per node, over EFA.
       chooseOption(`${ID}-comparison`, '2-node connection');
@@ -385,13 +360,6 @@ export function collectivesTests() {
         'Cross-rack EFA, 2-rank groups',
       ]);
       cy.get(`#${CHART} circle.trn3-open-marker`).should('have.length', 30 + 29);
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'No line here, because every requested size failed: Cross-rack NeuronLink; Cross-rack NeuronLink, 2-rank groups; Cross-rack EFA.',
-      );
-      cy.get(`[data-testid="${ID}-state-note"]`)
-        .should('contain', 'compare a grouped line only with another grouped line')
-        .and('contain', 'Over EFA the grouped run went up to 2 GiB and peaks at 7.23 GB/s');
       chartPoint(CHART, 'trainium3_2n_efa_g2', 2 * GIB).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-to-all at 2 GiB')
@@ -415,9 +383,6 @@ export function collectivesTests() {
         'Rack (128 ranks)',
         'Server (256 ranks)',
       ]);
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'Latency is the average time of one collective over 50 timed iterations')
-        .and('not.contain', 'Bus bandwidth is the nccl-tests figure');
       chartPoint(CHART, 'trainium3_lnc_sbuf', 1024).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-gather at 1 KiB')
@@ -447,10 +412,6 @@ export function collectivesTests() {
         'bus_bandwidth_gbps',
       );
       expectLegend(['Same-rack NeuronLink', 'Cross-rack NeuronLink', 'Cross-rack EFA']);
-      cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`)
-        .should('contain', 'Every line is the same 128-rank job on two nodes')
-        .and('not.contain', 'Each world size from chip to server');
       chartPoint(CHART, 'trainium3_2n_efa', 4 * GIB).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-gather at 4 GiB')
@@ -513,21 +474,6 @@ export function collectivesTests() {
           expect(new Set(strokes).size).to.eq(3);
         },
       );
-      // The lines only Trainium3 has are named once, and nothing is reported as merely missing.
-      cy.get(`[data-testid="${ID}-left-out"]`).should(
-        'have.text',
-        'Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: Trainium3 intra-LNC (2 ranks); Trainium3 chip (4 ranks).',
-      );
-      cy.get(`[data-testid="${ID}-missing"]`).should('not.exist');
-      cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
-      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`).should(
-        'not.contain',
-        'appears to describe a newer chip-scale run',
-      );
-      cy.get(`[data-testid="${ID}-state-note"]`).should(
-        'contain',
-        'ran different pre-release Neuron builds on different UltraServers',
-      );
       chartPoint(CHART, 'trainium3n_2n_rack', GIB).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-gather at 1 GiB')
@@ -566,14 +512,6 @@ export function collectivesTests() {
         ['trainium3_1n', 'trainium3n_1n', 'trainium3_2n_rack', 'trainium3n_2n_rack'],
         'bus_bandwidth_gbps',
       );
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'No line here, because every requested size failed: Trainium3 server (256 ranks). Not run on Trainium3n: server (256 ranks).',
-      );
-      cy.get(`[data-testid="${ID}-left-out"]`).should(
-        'have.text',
-        'Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: Trainium3 chip (4 ranks).',
-      );
       chooseOption(`${ID}-collective`, 'All-gather');
 
       // Trainium3n alone, by the remove button of the Trainium3 chip: the comparison the reader
@@ -599,11 +537,6 @@ export function collectivesTests() {
         'bus_bandwidth_gbps',
       );
       expectLegend(['Same-rack NeuronLink']);
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'Not run on Trainium3n: cross-rack NeuronLink; cross-rack EFA.',
-      );
-      cy.get(`[data-testid="${ID}-left-out"]`).should('not.exist');
 
       // Trainium3n by world size: three world sizes, its own build, and no intra-LNC line.
       chooseOption(`${ID}-comparison`, 'World size');
@@ -623,11 +556,6 @@ export function collectivesTests() {
         'bus_bandwidth_gbps',
       );
       expectLegend(['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)']);
-      cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'Not run on Trainium3n: intra-LNC (2 ranks); chip (4 ranks).',
-      );
       // The last selected switch tray stays: its chip has no remove button, and its entry in the
       // list cannot be picked.
       cy.get(

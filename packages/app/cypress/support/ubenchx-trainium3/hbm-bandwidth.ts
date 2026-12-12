@@ -186,13 +186,6 @@ export function hbmBandwidthTests() {
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(600, 999));
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 0);
 
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
-        .should('contain', 'each byte counted once')
-        .and('contain', 'The lines are 1 NeuronCore running alone')
-        .and('contain', 'Add Chip under Scope')
-        .and('contain', 'one eighth (612.5 GB/s) of the 4.9 TB/s AWS gives for 1 chip')
-        .and('not.contain', 'ringed');
-      cy.contains('a', 'HBM copy bandwidth').should('have.attr', 'href', '/ubx/mem-bw');
       cy.get('[data-testid="trainium3-hbm-bandwidth-sources"] a')
         .should('have.length', 2)
         .first()
@@ -250,11 +243,6 @@ export function hbmBandwidthTests() {
         .and('have.text', '100% MBU: 4.9 TB/s per chip, 612.5 GB/s per NeuronCore')
         .and(($line) => expect(datum<{ value: number }>($line[0]).value).to.eq(100));
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(100, 120));
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
-        .should('contain', 'Solid lines are 1 chip')
-        .and('contain', 'Dashed lines are 1 NeuronCore running alone')
-        .and('contain', 'With both scopes selected the y axis is MBU')
-        .and('contain', 'MBU is each series’ bandwidth as a percentage of its own reference');
 
       // 1 chip alone, by the remove button of the NeuronCore chip: Bandwidth is offered again and,
       // as the reader's last choice, drawn again.
@@ -279,9 +267,6 @@ export function hbmBandwidthTests() {
       expectApiParity('load', 'bandwidth_gbps', ['full-chip']);
       references().should('have.length', 1).and('have.text', 'Chip HBM (AWS): 4.9 TB/s');
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
-        .should('contain', 'The lines are 1 chip: all eight NeuronCores')
-        .and('contain', 'AWS’s specification for 1 chip (4.9 TB/s), not a measured limit');
 
       // MBU stays a choice for one scope, with that scope's own reference in the label.
       chooseOption('trainium3-hbm-metric', MBU);
@@ -312,10 +297,6 @@ export function hbmBandwidthTests() {
       // The half-captured static store of the drawn scope, and only it, carries a ring.
       expect(flaggedRows('store', ['one-neuroncore'])).to.eq(1);
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 1);
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should(
-        'contain',
-        'The ringed point (the static store at 128 KiB) is a partial capture',
-      );
       chartPoint(CHART, 'one-neuroncore/store_static', 131072).trigger('mouseenter', {
         force: true,
       });
@@ -328,16 +309,11 @@ export function hbmBandwidthTests() {
       expectApiParity('store', 'mbu_pct', SCOPES);
       expect(flaggedRows('store')).to.eq(2);
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 2);
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should(
-        'contain',
-        'The ringed points (static stores at 128 KiB, 1 chip and 1 NeuronCore) are partial captures',
-      );
 
       chooseOption('trainium3-hbm-access', 'Load (HBM → SBUF)');
       expectScopes(SCOPES);
       expectApiParity('load', 'mbu_pct', SCOPES);
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 0);
-      cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]').should('not.contain', 'ringed');
     });
 
     it('hides series from the legend without moving or recolouring the others', () => {

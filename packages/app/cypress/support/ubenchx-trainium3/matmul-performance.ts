@@ -1,5 +1,4 @@
 import { MATMUL_PERFORMANCE_RESULT } from '@/components/ubenchx/trainium3/matmul-performance/result';
-import { hasTrainium3Test } from '@/components/ubenchx/trainium3/tests';
 
 import {
   chartPoint,
@@ -11,7 +10,6 @@ import {
 } from './common';
 
 const SLUG = 'matmul-performance';
-const NOTES = '[data-testid="trainium3-matmul-performance-notes"]';
 const ALTERNATING = 'trainium3-matmul-n-sweep-alternating';
 const BACK_TO_BACK = 'trainium3-matmul-n-sweep-back-to-back';
 const M_SWEEP = 'trainium3-matmul-m-sweep-back-to-back';
@@ -46,7 +44,7 @@ const expectPlotted = ($point: JQuery<HTMLElement>, value: number) =>
 
 export function matmulPerformanceTests() {
   describe('Trainium3 matmul performance', () => {
-    it('draws all seven modes of the alternating workload with peaks, flags and notes', () => {
+    it('draws all seven modes of the alternating workload with peaks and flags', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
@@ -108,29 +106,6 @@ export function matmulPerformanceTests() {
         .and('contain', 'BF16 not measured at this N')
         .and('not.contain', 'Re-throttled');
 
-      cy.get('[data-testid="trainium3-matmul-performance-notes"]')
-        .should('contain', 'They are not sustained or whole-chip rates')
-        .and('contain', 'The public data has no N sweep for MXFP4, so it is not in this chart')
-        .and('contain', 'The grey dotted lines are models, not measurements')
-        .and('contain', 'BF16 at N = 8 plots 13.7 TFLOP/s (46 cycles per matmul)')
-        .and('contain', 'sustains 7.86 TFLOP/s (80 cycles)')
-        .and('contain', '4 row tiles at N = 2,048 and 4,096, and 2 row tiles at N = 4,096')
-        .and('contain', 'Untiled Kp=32 has no full-rate value at N = 2,048 or 4,096')
-        // The row-tiling interval caveat belongs to the interval metric only.
-        .and('not.contain', 'A row-tiled mode issues 2 or 4 side by side');
-      // The sustained rates are linked once the power throttling view is in the menu.
-      if (hasTrainium3Test('power-throttling'))
-        cy.contains(`${NOTES} a`, 'Power Throttling').should(
-          'have.attr',
-          'href',
-          '/ubx/trainium3/power-throttling',
-        );
-      else cy.get(NOTES).should('not.contain', 'Power Throttling');
-      cy.contains(`${NOTES} a`, 'Systolic Array Model').should(
-        'have.attr',
-        'href',
-        '/ubx/trainium3/systolic-array',
-      );
       cy.get('[data-testid="trainium3-matmul-performance-sources"] a')
         .should('have.length', 10)
         .first()
@@ -155,11 +130,6 @@ export function matmulPerformanceTests() {
         'have.length',
         3,
       );
-      cy.get('[data-testid="trainium3-matmul-performance-notes"]')
-        .should('contain', 'MXFP8 at N ≥ 1,024 runs at 272 TFLOP/s back-to-back')
-        .and('contain', '10%–11% below the alternating kernel at the same N (303–306 TFLOP/s)')
-        .and('contain', 'about 15% above N + 6')
-        .and('not.contain', 'Ringed points');
       chartPoint(BACK_TO_BACK, 'mxfp8_full_array', 1024).trigger('mouseenter', { force: true });
       cy.get(`[data-chart-tooltip="${BACK_TO_BACK}"]`)
         .should('contain', 'N = 1,024')
@@ -232,10 +202,6 @@ export function matmulPerformanceTests() {
         .and('contain', 'Model: N')
         .and('contain', 'Fit: N + 6');
       // Row-tiled intervals sit below both lines; the note says why, and the tooltip gives both.
-      cy.get('[data-testid="trainium3-matmul-performance-notes"]').should(
-        'contain',
-        'A row-tiled mode issues 2 or 4 side by side and its interval is counted across all tiles',
-      );
       chartPoint(ALTERNATING, 'mxfp8_kp32_tiled', 1024)
         .should(($point) => {
           expectPlotted($point, cell(alternating, 'mxfp8_kp32_tiled', 1024, 'ii_cycles'));
@@ -279,10 +245,6 @@ export function matmulPerformanceTests() {
       cy.get(`#${M_SWEEP} g.trn3-reference`)
         .should('have.length', 3)
         .and('contain', 'Fit N + 6 at N=512: 518 cycles');
-      cy.get('[data-testid="trainium3-matmul-performance-notes"]').should(
-        'not.contain',
-        'A row-tiled mode issues 2 or 4 side by side',
-      );
       chartPoint(M_SWEEP, 'bf16_n512', 64).trigger('mouseenter', { force: true });
       cy.get(`[data-chart-tooltip="${M_SWEEP}"]`)
         .should('contain', 'M = 64')
@@ -291,10 +253,6 @@ export function matmulPerformanceTests() {
         .and('contain', 'Share of the 39.3 TFLOP/s peak')
         .and('contain', '518 cycles')
         .and('contain', 'K=128 · M=64 · N=512');
-      cy.get('[data-testid="trainium3-matmul-performance-notes"]').should(
-        'contain',
-        'Only BF16 was swept over the stationary width M',
-      );
       chooseOption('trainium3-matmul-metric', 'Share of the mode’s peak (%)');
       chartPoints(M_SWEEP).should('have.length', 15);
       cy.get(`#${M_SWEEP} g.trn3-reference`)

@@ -181,7 +181,7 @@ const ROW_TILED_PAIRS = [
   { tiled: 'mxfp8_kp32_tiled', untiled: 'mxfp8_kp32_untiled' },
 ] as const;
 
-/** The facts the notes quote, read from the result so the copy cannot drift from the data. */
+/** Headline facts of the result, read from the data so that the tests can pin them. */
 export const MATMUL_HIGHLIGHTS = (() => {
   const alternating = trainium3Chart(MATMUL_PERFORMANCE_RESULT, 'n-sweep-alternating');
   const backToBack = trainium3Chart(MATMUL_PERFORMANCE_RESULT, 'n-sweep-back-to-back');
