@@ -322,6 +322,23 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: 'a100-results',
+    date: '2026-12-09',
+    tag: 'new-accelerator',
+    logo: LOGO.nvidia,
+    href: '/infx/inference/deepseek-v41-flash',
+    en: {
+      title: 'NVIDIA A100 results added',
+      summary:
+        'A100 is on AgentX with DeepSeek V4.1 Flash results on vLLM with MTP, so the Ampere generation can be compared with Hopper, Blackwell and newer accelerators on the same agentic workload.',
+    },
+    zh: {
+      title: '新增 NVIDIA A100 结果',
+      summary:
+        'A100 已上线 AgentX，结果为基于 vLLM 并启用 MTP 的 DeepSeek V4.1 Flash，可在相同智能体负载下将 Ampere 架构与 Hopper、Blackwell 及更新的加速器直接对比。',
+    },
+  },
+  {
     id: 'trainium3-results',
     date: '2026-11-25',
     tag: 'new-accelerator',

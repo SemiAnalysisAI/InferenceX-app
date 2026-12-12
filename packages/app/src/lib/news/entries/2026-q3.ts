@@ -174,37 +174,71 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'jalapeno-vera-rubin-results',
-    date: '2026-08-26',
+    id: 'vera-rubin-nvl72-results',
+    date: '2026-07-01',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
-      title: 'OpenAI Jalapeño and Vera Rubin NVL72 results added',
+      title: 'NVIDIA Vera Rubin NVL72 results added',
       summary:
-        'Results for OpenAI Jalapeño and NVIDIA Vera Rubin NVL72 are on the dashboard, so both can be compared with Blackwell and AMD systems on the same workloads. Jalapeño results cover DeepSeek R1 at 8K/1K in FP4.',
+        'Vera Rubin NVL72 is on the dashboard, with first results for DeepSeek R1 at 8K/1K in FP4. Agentic results followed in September, starting with DeepSeek V4 Pro on TensorRT-LLM.',
     },
     zh: {
-      title: '新增 OpenAI Jalapeño 与 Vera Rubin NVL72 结果',
+      title: '新增 NVIDIA Vera Rubin NVL72 结果',
       summary:
-        'OpenAI Jalapeño 和 NVIDIA Vera Rubin NVL72 的结果已上线仪表板，可在相同工作负载下与 Blackwell 和 AMD 系统直接对比。Jalapeño 的结果覆盖 FP4 精度下 8K/1K 的 DeepSeek R1。',
+        'Vera Rubin NVL72 已上线仪表板，首批结果为 FP4 精度下 8K/1K 的 DeepSeek R1。9 月起又加入智能体推理结果，首个为基于 TensorRT-LLM 的 DeepSeek V4 Pro。',
+    },
+  },
+  {
+    id: 'rtx-pro-6000-results',
+    date: '2026-07-30',
+    tag: 'new-accelerator',
+    logo: LOGO.nvidia,
+    href: '/infx/inference/qwen-3-5',
+    en: {
+      title: 'NVIDIA RTX PRO 6000 results added',
+      summary:
+        'RTX PRO 6000 Blackwell is on the dashboard with Qwen3.5 397B results at 8K/1K in FP4 on SGLang, with and without MTP, so it can be compared with B200 and other datacenter systems on the same workload.',
+    },
+    zh: {
+      title: '新增 NVIDIA RTX PRO 6000 结果',
+      summary:
+        'RTX PRO 6000 Blackwell 已上线仪表板，结果为基于 SGLang、FP4 精度下 8K/1K 的 Qwen3.5 397B，并分别测试了启用与不启用 MTP 的配置，可在相同工作负载下与 B200 等数据中心系统直接对比。',
+    },
+  },
+  {
+    id: 'jalapeno-vera-rubin-results',
+    date: '2026-08-17',
+    tag: 'new-accelerator',
+    logo: LOGO.openai,
+    href: '/infx/inference/deepseek-r1',
+    en: {
+      title: 'OpenAI Jalapeño results added',
+      summary:
+        'OpenAI’s Jalapeño accelerator is on the dashboard. Its first results cover DeepSeek R1 at 8K/1K in FP4, followed days later by gpt-oss 120B and Kimi K2.5, so it can be compared with Blackwell and AMD systems on the same workloads.',
+    },
+    zh: {
+      title: '新增 OpenAI Jalapeño 结果',
+      summary:
+        'OpenAI 的 Jalapeño 加速器已上线仪表板。首批结果为 FP4 精度下 8K/1K 的 DeepSeek R1，几天后又加入 gpt-oss 120B 和 Kimi K2.5，可在相同工作负载下与 Blackwell 和 AMD 系统直接对比。',
     },
   },
   {
     id: 'tpuv7-results',
-    date: '2026-09-08',
+    date: '2026-08-26',
     tag: 'new-accelerator',
     logo: LOGO.google,
-    href: '/blog/tpu-inferencex-full-steam',
+    href: '/infx/inference/qwen-3-5',
     en: {
       title: 'Google TPUv7 Ironwood results added',
       summary:
-        'Google TPUv7 Ironwood results are on the dashboard. Perf per dollar can use either Google’s internal cost to own and run the chip or the owning cost for an external buyer.',
+        'Google TPUv7 Ironwood is on the dashboard, with first results for Qwen3.5 397B at 8K/1K in FP8 on vLLM. Perf per dollar can use either Google’s internal cost to own and run the chip or the owning cost for an external buyer.',
     },
     zh: {
       title: '新增 Google TPUv7 Ironwood 结果',
       summary:
-        'Google TPUv7 Ironwood 的结果已上线仪表板。单位成本性能可按 Google 自身拥有和运行芯片的内部成本计算，也可按外部买家的拥有成本计算。',
+        'Google TPUv7 Ironwood 已上线仪表板，首批结果为基于 vLLM、FP8 精度下 8K/1K 的 Qwen3.5 397B。单位成本性能可按 Google 自身拥有和运行芯片的内部成本计算，也可按外部买家的拥有成本计算。',
     },
   },
   {

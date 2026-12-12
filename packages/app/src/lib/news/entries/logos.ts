@@ -13,4 +13,5 @@ export const LOGO = {
   qwen: '/logos/qwen-color.svg',
   minimax: '/logos/minimax-color.svg',
   meta: '/logos/meta-color.svg',
+  openai: '/logos/openai.svg',
 } as const;
