@@ -1,18 +1,17 @@
 import { COLLECTIVES_RESULT } from '@/components/ubenchx/trainium3/collectives/result';
 
 import {
-  chartLegend,
   chartPoint,
   chartPoints,
   chooseOption,
+  dismissStarModal,
   expectLegendSections,
   expectSelected,
-  expectView,
   legendLabel,
+  type LegendSection,
   openMultiSelect,
   toggleMultiSelectOption,
-  visitView,
-  type LegendSection,
+  trainium3Path,
 } from './common';
 
 const SLUG = 'collectives';
@@ -92,7 +91,7 @@ function expectComparisonOptions(shown: Comparison, offered: readonly Comparison
  */
 const expectLegend = (entries: Record<string, readonly string[]>) => {
   const sections: LegendSection[] = Object.entries(entries);
-  expectLegendSections(CHART, sections);
+  expectLegendSections(sections);
   for (const [, labels] of sections)
     for (const label of labels) expect(label).not.to.match(/GB\/s|µs|@/u);
 };
@@ -172,9 +171,12 @@ const CONNECTIONS = ['trainium3_2n_rack', 'trainium3_2n_cable', 'trainium3_2n_ef
 export function collectivesTests() {
   describe('Trainium3 collectives', () => {
     it('draws all-gather by world size on Trainium3, as the read-only API serves it', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView(SLUG, 'Collectives', [`${ID}-collective`, `${ID}-comparison`, `${ID}-metric`]);
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', `/zh/ubx/trainium3/${SLUG}`);
+      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Collectives');
 
       // The four controls with their defaults, and no other control.
       cy.get(`[data-testid="${ID}-collective"]`).should('contain', 'All-gather');
@@ -211,7 +213,7 @@ export function collectivesTests() {
       cy.get('body').type('{esc}');
 
       cy.contains(
-        'h3',
+        'h2',
         'All-gather bus bandwidth by world size on Trainium3: pre-release build, Neuron runtime 2.35+',
       )
         .should('be.visible')
@@ -308,12 +310,12 @@ export function collectivesTests() {
     });
 
     it('switches the collective and the y axis, and says which runs have no line', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
 
       // The intra-LNC exchange is an all-gather; the other collectives start at one chip.
       chooseOption(`${ID}-collective`, 'All-reduce');
-      cy.contains('h3', 'All-reduce bus bandwidth by world size on Trainium3')
+      cy.contains('h2', 'All-reduce bus bandwidth by world size on Trainium3')
         .should('be.visible')
         .invoke('text')
         .should('not.contain', 'Intra-LNC');
@@ -336,7 +338,7 @@ export function collectivesTests() {
       // All-to-all failed at every size on four nodes: no line, no legend entry, one sentence.
       chooseOption(`${ID}-collective`, 'All-to-all');
       cy.contains(
-        'h3',
+        'h2',
         'All-to-all bus bandwidth by world size on Trainium3: pre-release build, Neuron runtime 2.35+',
       ).should('be.visible');
       expectApiParity(
@@ -351,7 +353,7 @@ export function collectivesTests() {
       // Between two nodes, all-to-all ran across racks only with one rank per node, over EFA.
       chooseOption(`${ID}-comparison`, '2-node connection');
       cy.contains(
-        'h3',
+        'h2',
         'All-to-all bus bandwidth by 2-node connection on Trainium3: pre-release build, Neuron runtime 2.35+',
       ).should('be.visible');
       expectApiParity(
@@ -382,7 +384,7 @@ export function collectivesTests() {
       chooseOption(`${ID}-collective`, 'All-gather');
       chooseOption(`${ID}-comparison`, 'World size');
       chooseOption(`${ID}-metric`, 'Latency (µs)');
-      cy.contains('h3', 'All-gather latency by world size on Trainium3').should('be.visible');
+      cy.contains('h2', 'All-gather latency by world size on Trainium3').should('be.visible');
       cy.contains(`#${CHART} text`, 'Average time per collective (µs, log scale)').should('exist');
       expectApiParity('all-gather', 'World size', ['trainium3'], WORLD_SIZES, 'time_us');
       expectLegend({
@@ -403,13 +405,13 @@ export function collectivesTests() {
     });
 
     it('compares the connections between two nodes, and the two switch trays on the jobs both ran', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
 
       // The same 128-rank job on two nodes, by what joins them.
       chooseOption(`${ID}-comparison`, '2-node connection');
       cy.contains(
-        'h3',
+        'h2',
         'All-gather bus bandwidth by 2-node connection on Trainium3: pre-release build, Neuron runtime 2.35+',
       )
         .should('be.visible')
@@ -445,7 +447,7 @@ export function collectivesTests() {
         'Both selected: World size only, with the jobs both ran: node, rack and server.',
       );
       cy.contains(
-        'h3',
+        'h2',
         'All-gather bus bandwidth by world size on Trainium3 and Trainium3n: pre-release builds',
       )
         .should('be.visible')
@@ -471,7 +473,7 @@ export function collectivesTests() {
       const jobs = ['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)'];
       expectLegend({ Trainium3: jobs, Trainium3n: jobs });
       // Trainium3 is solid and Trainium3n dashed, in the colour of the same job.
-      cy.get(`${chartLegend(CHART)} [data-testid="legend-line-swatch"] line`).should(
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
@@ -498,7 +500,7 @@ export function collectivesTests() {
       cy.get('body').type('{esc}');
 
       // A legend entry hides its series, and the reset brings it back.
-      cy.get(legendLabel(CHART, 'trainium3_1n')).click();
+      cy.get(legendLabel('trainium3_1n')).click();
       chartPoints(CHART, 'trainium3_1n').should('have.length', 0);
       chartPoints(CHART).should('have.length', 150 - 26);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).click();
@@ -533,7 +535,7 @@ export function collectivesTests() {
         'Trainium3n has no cross-rack run.',
       );
       cy.contains(
-        'h3',
+        'h2',
         'All-gather bus bandwidth by 2-node connection on Trainium3n: pre-release build',
       ).should('be.visible');
       expectApiParity(
@@ -551,7 +553,7 @@ export function collectivesTests() {
         'have.text',
         'Trainium3n has no run below one node.',
       );
-      cy.contains('h3', 'All-gather bus bandwidth by world size on Trainium3n: pre-release build')
+      cy.contains('h2', 'All-gather bus bandwidth by world size on Trainium3n: pre-release build')
         .should('be.visible')
         .invoke('text')
         .should('not.match', /Neuron runtime 2\.35\+|Intra-LNC/u);
@@ -577,16 +579,16 @@ export function collectivesTests() {
 
     it('draws the chart on /zh and on a phone-width screen', () => {
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
-      visitView(SLUG, 'zh');
+      cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
       for (const control of ['collective', 'comparison', 'tray', 'metric'])
         cy.get(`[data-testid="${ID}-${control}"]`).should('be.visible');
       chartPoints(CHART).should('have.length', 118);
-      cy.get(`${chartLegend(CHART)} li label`).should('have.length', 5);
+      cy.get('[data-testid="chart-legend"] li label').should('have.length', 5);
       toggleTray('trainium3n');
       chartPoints(CHART).should('have.length', 150);
 
       cy.viewport(390, 760);
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
       cy.get(`[data-testid="${ID}-tray"]`).scrollIntoView().should('be.visible');
       toggleTray('trainium3n');

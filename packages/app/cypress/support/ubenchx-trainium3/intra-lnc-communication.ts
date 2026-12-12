@@ -1,13 +1,12 @@
 import { INTRA_LNC_COMMUNICATION_RESULT as RESULT } from '@/components/ubenchx/trainium3/intra-lnc-communication/result';
 
 import {
-  chartLegend,
   chartPoint,
   chartPoints,
   chooseOption,
-  expectView,
+  dismissStarModal,
   legendLabel,
-  visitView,
+  trainium3Path,
 } from './common';
 
 const SLUG = 'intra-lnc-communication';
@@ -99,25 +98,24 @@ const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 export function intraLncCommunicationTests() {
   describe('Trainium3 intra-LNC communication', () => {
     it('draws the sendrecv figure with every measured point, exact tooltips and sources', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView(SLUG, 'Intra-LNC Communication', [COMPARISON, METRIC]);
-      // The view is on no page of the menu. On its own page the selector still names it, after
-      // the three pages, so the reader sees where they are.
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', `/zh/ubx/trainium3/${SLUG}`);
+      // The view is out of the menu of the other pages. On its own page the selector still names
+      // it, in its place before Collectives, so the reader sees where they are.
       cy.get('[data-testid="ubenchx-test-select"]')
-        .should('have.text', 'Intra-LNC Communication')
+        .should('contain', 'Intra-LNC Communication')
         .click();
       cy.get('[role="listbox"] [role="option"]').should(($options) => {
-        expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-          'Memory Bandwidth',
-          'Compute Throughput',
-          'Communication Bandwidth',
-          'Intra-LNC Communication',
-        ]);
+        const labels = [...$options].map((option) => option.textContent?.trim());
+        expect(labels).to.have.length(10);
+        expect(labels.slice(6, 8)).to.deep.eq(['Intra-LNC Communication', 'Collectives']);
       });
       cy.get('body').type('{esc}');
       cy.get('[role="option"]').should('not.exist');
-      cy.contains('h3', STATES[0].title)
+      cy.contains('h2', STATES[0].title)
         .should('be.visible')
         .and('contain', 'torch-neuronx 2.14.0 container (Neuron SDK 2.33.0), NKI 0.7');
 
@@ -130,8 +128,8 @@ export function intraLncCommunicationTests() {
       chartPoints(id, 'sr_gpsimd_bf16').should('have.length', 5);
       cy.get(`#${id} g.trn3-reference`).should('not.exist');
       cy.get(`#${id} circle.trn3-flag`).should('not.exist');
-      cy.get(legendLabel(id, 'sr_dma_bf16')).should('have.text', 'Main DMA');
-      cy.get(legendLabel(id, 'sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA');
+      cy.get(legendLabel('sr_dma_bf16')).should('have.text', 'Main DMA');
+      cy.get(legendLabel('sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA');
       // A log axis ticked at 1, 2 and 5 times each power of ten.
       cy.contains(`#${id} text`, 'Op latency (cycles at 1.2 GHz)').should('exist');
       for (const tick of ['1,000', '2,000', '5,000', '10,000', '20,000'])
@@ -187,18 +185,18 @@ export function intraLncCommunicationTests() {
     });
 
     it('reaches every figure of the article from the Comparison selector', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       for (const state of STATES) {
         if (state.id !== 'sendrecv') chooseOption(COMPARISON, state.option);
         const id = chartId(state.id);
-        cy.contains('h3', state.title).should('be.visible');
+        cy.contains('h2', state.title).should('be.visible');
         chartPoints(id).should(
           'have.length',
           state.series.reduce((total, series) => total + rowsOf(state.id, series).length, 0),
         );
         for (const series of state.series)
           chartPoints(id, series).should('have.length', rowsOf(state.id, series).length);
-        cy.get(`${chartLegend(id)} label[for^="checkbox-"]`).should('have.length', 2);
+        cy.get('[data-testid="chart-legend"] label[for^="checkbox-"]').should('have.length', 2);
         expectApiParity(state, 'latency_cycles');
       }
 
@@ -272,8 +270,11 @@ export function intraLncCommunicationTests() {
       // Bytes per partition: two classes of one method, and the points that pool two runs.
       chooseOption(COMPARISON, STATES[4].option);
       const fine = chartId('partition-bytes');
-      cy.get(`${chartLegend(fine)} [data-testid="legend-line-swatch"]`).should('have.length', 2);
-      cy.get(legendLabel(fine, 'local_copy_bf16_p128_other')).should('have.text', 'Other sizes');
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"]').should(
+        'have.length',
+        2,
+      );
+      cy.get(legendLabel('local_copy_bf16_p128_other')).should('have.text', 'Other sizes');
       chartPoint(fine, 'local_copy_bf16_p128_other', 4).trigger('mouseenter', { force: true });
       cy.get(tooltipOf('partition-bytes'))
         .should('contain', '512 B message')
@@ -287,14 +288,14 @@ export function intraLncCommunicationTests() {
     });
 
     it('switches the y axis to bandwidth, and hides a series', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       const id = chartId('sendrecv');
       chartPoints(id).should('have.length', 16);
       chooseOption(METRIC, 'Bandwidth (GB/s)');
       cy.contains(`#${id} text`, 'Bandwidth per NeuronCore (GB/s)').should('exist');
       // A legend entry names its series and quotes no value, whatever the y axis.
-      cy.get(legendLabel(id, 'sr_dma_bf16')).should('have.text', 'Main DMA');
-      cy.get(legendLabel(id, 'sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA');
+      cy.get(legendLabel('sr_dma_bf16')).should('have.text', 'Main DMA');
+      cy.get(legendLabel('sr_gpsimd_bf16')).should('have.text', 'GpSimd DMA');
       chartPoint(id, 'sr_dma_bf16', 14 * MIB).should(($point) => {
         const { y } = ($point[0] as unknown as { __data__: { y: number } }).__data__;
         expect(y).to.equal(cell('sendrecv', 'sr_dma_bf16', 14 * MIB, 'bandwidth_gbps'));
@@ -302,7 +303,7 @@ export function intraLncCommunicationTests() {
       });
       expectApiParity(STATES[0], 'bandwidth_gbps');
 
-      cy.get(legendLabel(id, 'sr_gpsimd_bf16')).click();
+      cy.get(legendLabel('sr_gpsimd_bf16')).click();
       chartPoints(id, 'sr_gpsimd_bf16').should('have.length', 0);
       chartPoints(id).should('have.length', 11);
       cy.get(`[data-testid="${id}-reset-filter"]`).click();
@@ -311,36 +312,21 @@ export function intraLncCommunicationTests() {
       // The metric stays when the comparison changes.
       chooseOption(COMPARISON, STATES[3].option);
       cy.get(`[data-testid="${METRIC}"]`).should('contain', 'Bandwidth (GB/s)');
-      cy.get(legendLabel(chartId(STATES[3].id), 'local_copy_bf16_512')).should(
-        'have.text',
-        '512 B message',
-      );
-      cy.get(legendLabel(chartId(STATES[3].id), 'local_copy_bf16_2048')).should(
-        'have.text',
-        '2 KiB message',
-      );
+      cy.get(legendLabel('local_copy_bf16_512')).should('have.text', '512 B message');
+      cy.get(legendLabel('local_copy_bf16_2048')).should('have.text', '2 KiB message');
       chooseOption(COMPARISON, STATES[2].option);
-      cy.get(legendLabel(chartId(STATES[2].id), 'shm_barrier_bf16')).should(
-        'have.text',
-        'Shared HBM + core_barrier',
-      );
+      cy.get(legendLabel('shm_barrier_bf16')).should('have.text', 'Shared HBM + core_barrier');
       chooseOption(METRIC, 'Op latency (cycles)');
-      cy.get(legendLabel(chartId(STATES[2].id), 'shm_barrier_bf16')).should(
-        'have.text',
-        'Shared HBM + core_barrier',
-      );
+      cy.get(legendLabel('shm_barrier_bf16')).should('have.text', 'Shared HBM + core_barrier');
     });
 
     it('draws the chart on /zh', () => {
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
-      visitView(SLUG, 'zh');
+      cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
       cy.get(`[data-testid="${COMPARISON}"]`).should('be.visible');
       cy.get(`[data-testid="${METRIC}"]`).should('be.visible');
       chartPoints(chartId('sendrecv')).should('have.length', 16);
-      cy.get(`${chartLegend(chartId('sendrecv'))} label[for^="checkbox-"]`).should(
-        'have.length',
-        2,
-      );
+      cy.get('[data-testid="chart-legend"] label[for^="checkbox-"]').should('have.length', 2);
     });
   });
 }

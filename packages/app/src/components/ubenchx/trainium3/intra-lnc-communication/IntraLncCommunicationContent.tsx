@@ -6,6 +6,7 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import {
   trainium3Chart,
@@ -24,7 +25,6 @@ import {
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
-import { Trn3View } from '../Trn3View';
 import { INTRA_LNC_COMMUNICATION_RESULT } from './result';
 
 const TEST = 'intra-lnc-communication';
@@ -449,34 +449,36 @@ export function IntraLncCommunicationContent() {
   };
 
   return (
-    <Trn3View
-      test={TEST}
-      label={t.aria}
-      controls={
-        <>
-          <Trn3Select
-            id="trainium3-intra-lnc-comparison"
-            label={t.comparison}
-            tooltip={t.comparisonTooltip}
-            value={comparison}
-            options={COMPARISONS.map((value) => ({ value, label: t.comparisons[value] }))}
-            onChange={setComparison}
-            test={TEST}
-            control="comparison"
-          />
-          <Trn3Select
-            id="trainium3-intra-lnc-metric"
-            label={t.metric}
-            tooltip={t.metricTooltip}
-            value={metric}
-            options={METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-            onChange={setMetric}
-            test={TEST}
-            control="metric"
-          />
-        </>
-      }
-    >
+    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
+      <UbenchxHub
+        hardware="trainium3"
+        current={TEST}
+        chartControls={
+          <>
+            <Trn3Select
+              id="trainium3-intra-lnc-comparison"
+              label={t.comparison}
+              tooltip={t.comparisonTooltip}
+              value={comparison}
+              options={COMPARISONS.map((value) => ({ value, label: t.comparisons[value] }))}
+              onChange={setComparison}
+              test={TEST}
+              control="comparison"
+            />
+            <Trn3Select
+              id="trainium3-intra-lnc-metric"
+              label={t.metric}
+              tooltip={t.metricTooltip}
+              value={metric}
+              options={METRICS.map((value) => ({ value, label: t.metrics[value] }))}
+              onChange={setMetric}
+              test={TEST}
+              control="metric"
+            />
+          </>
+        }
+      />
+
       <Trn3LineChart
         key={`${comparison}-${metric}`}
         chartId={`trainium3-intra-lnc-${comparison}`}
@@ -506,7 +508,7 @@ export function IntraLncCommunicationContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h3" level="card">
+            <Heading as="h2" level="card">
               {t.titles[comparison]}
               <HeadingQualifier>{t.subtitles[comparison]}</HeadingQualifier>
             </Heading>
@@ -514,6 +516,6 @@ export function IntraLncCommunicationContent() {
         }
         footer={<Trn3Footer result={INTRA_LNC_COMMUNICATION_RESULT} />}
       />
-    </Trn3View>
+    </div>
   );
 }

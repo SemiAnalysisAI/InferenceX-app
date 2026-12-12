@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { UbenchxHub } from '../../UbenchxHub';
 import { trainium3Chart, trainium3ChartTable, trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
@@ -15,7 +16,6 @@ import {
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
-import { Trn3View } from '../Trn3View';
 import { MatmulChart, type MatmulReference } from './MatmulChart';
 import {
   MATMUL_BURST_MATMULS,
@@ -440,34 +440,36 @@ export function MatmulPerformanceContent() {
   };
 
   return (
-    <Trn3View
-      test={TEST}
-      label={t.aria}
-      controls={
-        <>
-          <Trn3Select
-            id="trainium3-matmul-metric"
-            label={t.metric}
-            tooltip={t.metricTooltip}
-            value={metric}
-            options={METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-            onChange={setMetric}
-            test={TEST}
-            control="metric"
-          />
-          <Trn3Select
-            id="trainium3-matmul-workload"
-            label={t.workload}
-            tooltip={t.workloadTooltip}
-            value={workload}
-            options={MATMUL_WORKLOADS.map((value) => ({ value, label: t.workloads[value] }))}
-            onChange={setWorkload}
-            test={TEST}
-            control="workload"
-          />
-        </>
-      }
-    >
+    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
+      <UbenchxHub
+        hardware="trainium3"
+        current={TEST}
+        chartControls={
+          <>
+            <Trn3Select
+              id="trainium3-matmul-metric"
+              label={t.metric}
+              tooltip={t.metricTooltip}
+              value={metric}
+              options={METRICS.map((value) => ({ value, label: t.metrics[value] }))}
+              onChange={setMetric}
+              test={TEST}
+              control="metric"
+            />
+            <Trn3Select
+              id="trainium3-matmul-workload"
+              label={t.workload}
+              tooltip={t.workloadTooltip}
+              value={workload}
+              options={MATMUL_WORKLOADS.map((value) => ({ value, label: t.workloads[value] }))}
+              onChange={setWorkload}
+              test={TEST}
+              control="workload"
+            />
+          </>
+        }
+      />
+
       <MatmulChart
         key={`${workload}-${metric}`}
         chartId={`trainium3-matmul-${chart.id}`}
@@ -492,7 +494,7 @@ export function MatmulPerformanceContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h3" level="card">
+            <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>
             </Heading>
@@ -500,6 +502,6 @@ export function MatmulPerformanceContent() {
         }
         footer={<Trn3Footer result={MATMUL_PERFORMANCE_RESULT} />}
       />
-    </Trn3View>
+    </div>
   );
 }

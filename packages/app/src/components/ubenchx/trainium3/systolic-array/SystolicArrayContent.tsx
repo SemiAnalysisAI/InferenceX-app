@@ -17,8 +17,8 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { UbenchxHub } from '../../UbenchxHub';
 import { Trn3Select } from '../Trn3Select';
-import { Trn3View } from '../Trn3View';
 import { SYSTOLIC_ROLE_CLASSES, SYSTOLIC_ROLE_COLORS, SYSTOLIC_ROLE_STYLE } from './colors';
 import {
   INITIAL_PLAYER,
@@ -202,30 +202,32 @@ export function SystolicArrayContent() {
   };
 
   return (
-    <Trn3View
-      test={TEST}
-      label={t.aria}
-      controls={
-        <Trn3Select
-          id="trainium3-systolic-columns"
-          label={t.columns}
-          tooltip={t.columnsTooltip}
-          value={String(n)}
-          options={SYSTOLIC_ARRAY_COLUMNS.map((value) => ({
-            value: String(value),
-            label: t.columnsOption(value, SYSTOLIC_ARRAY_MODELS[value].steps),
-          }))}
-          onChange={(value) => dispatch({ type: 'columns', n: Number(value) as SystolicColumns })}
-          test={TEST}
-          control="columns"
-        />
-      }
-    >
+    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
+      <UbenchxHub
+        hardware="trainium3"
+        current={TEST}
+        chartControls={
+          <Trn3Select
+            id="trainium3-systolic-columns"
+            label={t.columns}
+            tooltip={t.columnsTooltip}
+            value={String(n)}
+            options={SYSTOLIC_ARRAY_COLUMNS.map((value) => ({
+              value: String(value),
+              label: t.columnsOption(value, SYSTOLIC_ARRAY_MODELS[value].steps),
+            }))}
+            onChange={(value) => dispatch({ type: 'columns', n: Number(value) as SystolicColumns })}
+            test={TEST}
+            control="columns"
+          />
+        }
+      />
+
       <section>
         <figure className="relative min-w-0">
           <Card className={SYSTOLIC_ROLE_CLASSES} style={SYSTOLIC_ROLE_STYLE as CSSProperties}>
             <figcaption>
-              <Heading as="h3" level="card">
+              <Heading as="h2" level="card">
                 {fill(t.title)}
                 <HeadingQualifier>{t.subtitle(model.n, model.steps)}</HeadingQualifier>
               </Heading>
@@ -330,6 +332,6 @@ export function SystolicArrayContent() {
           </Card>
         </figure>
       </section>
-    </Trn3View>
+    </div>
   );
 }

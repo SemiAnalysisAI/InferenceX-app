@@ -1,8 +1,8 @@
 # Trainium3 heatmap
 
-`/ubx/trainium3/communication-bandwidth#heatmap` and its `/zh` sibling draw the latency and bandwidth between every two NeuronCores of one chip, and between every two chips of one node and of the whole AWS Trainium3 UltraServer, as three matrices. It is the result of the [UltraServer topology](./topology.md) view read cell by cell: the same run, the same measurements, nothing measured anew. The read-only API returns the cells as `hardware=trainium3&test=heatmap`.
+`/ubx/trainium3/heatmap` and its `/zh` sibling draw the latency and bandwidth between every two NeuronCores of one chip, and between every two chips of one node and of the whole AWS Trainium3 UltraServer, as three matrices. It is the result of the [UltraServer topology](./topology.md) view read cell by cell: the same run, the same measurements, nothing measured anew. The read-only API returns the cells as `hardware=trainium3&test=heatmap`.
 
-The view is the last section of the Communication Bandwidth page, after UltraServer Topology.
+The menu lists the view as Heatmap in the Communication section, after UltraServer Topology.
 
 ## Source
 

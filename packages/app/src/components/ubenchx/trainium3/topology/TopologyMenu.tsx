@@ -138,7 +138,7 @@ export function TopologyMenu({
         </Button>
       </div>
       <section className="shrink-0 rounded-lg border border-border/60">
-        <h4>
+        <h3>
           <button
             type="button"
             className="flex w-full items-center gap-1.5 rounded-lg px-3 py-2 text-left text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -153,7 +153,7 @@ export function TopologyMenu({
             <Chevron className="size-4 shrink-0" aria-hidden="true" />
             {t.menuSettings}
           </button>
-        </h4>
+        </h3>
         {settingsOpen && (
           <div id={`${ID}-menu-settings`} className="space-y-3 px-3 pb-3">
             <div className="grid min-w-0 gap-3 sm:grid-cols-3 lg:grid-cols-1">

@@ -1,12 +1,11 @@
 import {
-  chartLegend,
   chartPoint,
   chartPoints,
+  dismissStarModal,
   emulateReducedMotion,
   expectLegendSections,
-  expectView,
   legendLabel,
-  visitView,
+  trainium3Path,
 } from './common';
 
 const SLUG = 'power-throttling';
@@ -158,9 +157,12 @@ export function powerThrottlingTests() {
     });
 
     it('draws the whole chip under the default profile: each precision a line with a band up to what the chip allowed, as the read-only API serves it', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView(SLUG, 'Power Throttling', [PROFILE, METRIC, SCOPE]);
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', `/zh/ubx/trainium3/${SLUG}`);
+      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Power Throttling');
 
       // Three selectors: the profile, the y axis and the scope.
       cy.get(`[data-testid="${PROFILE}"]`).should('have.text', 'Default');
@@ -176,7 +178,7 @@ export function powerThrottlingTests() {
       ]);
       expectOptions(SCOPE, ['Chip (8× NeuronCores)', 'NeuronCore']);
       ready();
-      cy.contains('h3', 'Matmul throughput over time')
+      cy.contains('h2', 'Matmul throughput over time')
         .should('be.visible')
         .and('contain', '1 chip, 8 NeuronCores at once')
         .and('contain', 'Default profile: 2.4 GHz Tensor Engine')
@@ -194,9 +196,12 @@ export function powerThrottlingTests() {
 
       // One legend entry per precision under the scope's heading, and a key for the marks: the
       // allowed rate is the shaded region, not an entry. An entry carries no value.
-      expectLegendSections(CHART, CHIP_LEGEND);
-      cy.get(`${chartLegend(CHART)} [data-testid="legend-line-swatch"]`).should('have.length', 4);
-      cy.get(`${chartLegend(CHART)} li label`).should('have.length', 4);
+      expectLegendSections(CHIP_LEGEND);
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"]').should(
+        'have.length',
+        4,
+      );
+      cy.get('[data-testid="chart-legend"] li label').should('have.length', 4);
       cy.get('[data-testid="trainium3-power-key"]')
         .should('contain', 'Line: achieved')
         .and('contain', 'Shaded: up to what the chip allows');
@@ -224,19 +229,19 @@ export function powerThrottlingTests() {
     });
 
     it('switches the profile to the clock-limited one on the same y axis', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       visibleTicks('y').then((ticks) => {
         choose(PROFILE, 'Clock-limited');
         ready();
-        cy.contains('h3', 'Matmul throughput over time')
+        cy.contains('h2', 'Matmul throughput over time')
           .should('contain', 'Clock-limited profile: 2.0 GHz Tensor Engine')
           .and('not.contain', 'Default profile');
         // The axis does not move, so the two profiles compare by eye.
         visibleTicks('y').should('deep.eq', ticks);
       });
       visibleTicks('x').should('deep.eq', CHIP_SECONDS);
-      expectLegendSections(CHART, CHIP_LEGEND);
+      expectLegendSections(CHIP_LEGEND);
       expectRuns(CHIP);
       // A precision is the same series under both profiles: its points are now the other run's.
       chartPoints(CHART, MXFP8).should('have.length', 335);
@@ -250,13 +255,13 @@ export function powerThrottlingTests() {
     });
 
     it('switches the y axis to FLOP Utilization and to Normalized FLOP Utilization', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
 
       // Against the 2.4 GHz peak, under both profiles.
       choose(METRIC, 'FLOP Utilization (%)');
       ready();
-      cy.contains('h3', 'Matmul FLOP utilization over time').should('be.visible');
+      cy.contains('h2', 'Matmul FLOP utilization over time').should('be.visible');
       cy.contains(
         `#${CHART} text`,
         'FLOP Utilization (% of the Tensor Engine peak at 2.4 GHz)',
@@ -277,7 +282,7 @@ export function powerThrottlingTests() {
       // Against the peak at the clock of the profile.
       choose(METRIC, 'Normalized FLOP Utilization (%)');
       ready();
-      cy.contains('h3', 'Normalized matmul FLOP utilization over time').should('be.visible');
+      cy.contains('h2', 'Normalized matmul FLOP utilization over time').should('be.visible');
       cy.contains(
         `#${CHART} text`,
         'Normalized FLOP Utilization (% of the Tensor Engine peak at 2.0 GHz)',
@@ -291,19 +296,19 @@ export function powerThrottlingTests() {
         'Normalized FLOP Utilization (% of the Tensor Engine peak at 2.4 GHz)',
       ).should('exist');
       expectApiParity(CHIP, '2400mhz', 'normalized-flop-utilization');
-      expectLegendSections(CHART, CHIP_LEGEND);
+      expectLegendSections(CHIP_LEGEND);
     });
 
     it('switches the scope to 1 NeuronCore alone, which the chip does not throttle', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       choose(SCOPE, 'NeuronCore');
-      cy.contains('h3', 'Matmul throughput over time')
+      cy.contains('h2', 'Matmul throughput over time')
         .should('be.visible')
         .and('contain', '1 NeuronCore alone');
       // Four runs of 95 samples up to the probe at 48 s, less one where a run is short.
       chartPoints(CHART).should('have.length', 4 * 95 - 1);
-      expectLegendSections(CHART, CORE_LEGEND);
+      expectLegendSections(CORE_LEGEND);
       cy.contains(`#${CHART} text`, 'Seconds since the NeuronCore started').should('exist');
       visibleTicks('x').should('deep.eq', ['0', '10', '20', '30', '40']);
       expectRuns(CORE);
@@ -326,11 +331,11 @@ export function powerThrottlingTests() {
 
       choose(SCOPE, 'Chip (8× NeuronCores)');
       ready();
-      expectLegendSections(CHART, CHIP_LEGEND);
+      expectLegendSections(CHIP_LEGEND);
     });
 
     it('gives a sample’s achieved and allowed values on all three y axes, the means and the probe’s sources in a tooltip', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       chartPoint(CHART, MXFP8, 20.503).trigger('mouseenter', { force: true });
       cy.get(TOOLTIP)
@@ -421,7 +426,7 @@ export function powerThrottlingTests() {
           .should('have.attr', 'data-trn3-motion', 'idle')
           .then(() => [d(line(MXFP8)), d(`${band(MXFP8)} path.trn3-band-fill`)]);
       emulateReducedMotion('no-preference');
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       cy.get(MOTION).should('have.attr', 'data-trn3-motion-runs', '0');
       paths().then((defaultPaths) => {
@@ -441,7 +446,7 @@ export function powerThrottlingTests() {
           // With reduced motion the same switch draws the same paths at once.
           emulateReducedMotion('reduce');
           choose(PROFILE, 'Clock-limited');
-          cy.contains('h3', 'Matmul throughput over time').should(
+          cy.contains('h2', 'Matmul throughput over time').should(
             'contain',
             'Clock-limited profile',
           );
@@ -456,12 +461,12 @@ export function powerThrottlingTests() {
     });
 
     it('hides a precision, its line and its band, from its legend entry', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
 
       visibleTicks('y').then((ticks) => {
-        cy.get(legendLabel(CHART, MXFP8)).click();
+        cy.get(legendLabel(MXFP8)).click();
         chartPoints(CHART).should('have.length', 3 * 335);
         chartPoints(CHART, MXFP8).should('have.length', 0);
         cy.get(line(MXFP8)).should('not.exist');
@@ -485,7 +490,7 @@ export function powerThrottlingTests() {
 
     it('draws the four runs on a phone and keeps the page inside the screen', () => {
       cy.viewport(390, 844);
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       ready();
       cy.get(`#${CHART} path[data-line-key]`).should('have.length', 4);
       cy.get(`#${CHART} g.trn3-band`).should('have.length', 4);
@@ -502,9 +507,9 @@ export function powerThrottlingTests() {
     });
 
     it('draws the chart on /zh', () => {
-      visitView(SLUG, 'zh');
+      cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
       ready();
-      cy.get(`${chartLegend(CHART)} li label`).should('have.length', 4);
+      cy.get('[data-testid="chart-legend"] li label').should('have.length', 4);
       cy.get(`#${CHART} path[data-line-key]`).should('have.length', 4);
       cy.get(`#${CHART} g.trn3-band`).should('have.length', 4);
       for (const selector of [PROFILE, METRIC, SCOPE])

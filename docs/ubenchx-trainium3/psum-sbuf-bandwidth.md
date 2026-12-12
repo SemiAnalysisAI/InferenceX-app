@@ -1,6 +1,6 @@
 # Trainium3 PSUM to SBUF bandwidth
 
-`/ubx/trainium3/memory-bandwidth#psum-sbuf-bandwidth` and its `/zh` sibling show how many bytes per engine clock cycle VectorE and ScalarE read from PSUM into SBUF with `tensor_copy`: each engine alone, both engines at once, and the two rates added, all on one graph. The view is in cycle units. The HBM views stay in GB/s.
+`/ubx/trainium3/psum-sbuf-bandwidth` and its `/zh` sibling show how many bytes per engine clock cycle VectorE and ScalarE read from PSUM into SBUF with `tensor_copy`: each engine alone, both engines at once, and the two rates added, all on one graph. The view is in cycle units. The HBM views stay in GB/s.
 
 ## Source
 

@@ -85,7 +85,7 @@ A derived value is null where its counterpart was not measured. `extras.summary`
 
 ## Presentation
 
-One chart card with two selectors in the view's "Chart config" panel.
+One chart card with two selectors in the hub's "Chart config" panel.
 
 **Comparison** picks one of the five article figures:
 

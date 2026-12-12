@@ -1,15 +1,14 @@
 import { PSUM_SBUF_BANDWIDTH_RESULT } from '@/components/ubenchx/trainium3/psum-sbuf-bandwidth/result';
 
 import {
-  chartLegend,
   chartPoint,
   chartPoints,
   chooseOption,
+  dismissStarModal,
   expectLegendSections,
-  expectView,
   legendLabel,
-  visitView,
   type LegendSection,
+  trainium3Path,
 } from './common';
 
 const SLUG = 'psum-sbuf-bandwidth';
@@ -48,7 +47,7 @@ const one = (value: number) =>
 const references = () => cy.get(`#${CHART} g.trn3-reference`);
 const reference = (key: string) => `#${CHART} g.trn3-reference[data-reference="${key}"]`;
 const datum = <T>(element: Element) => (element as unknown as { __data__: T }).__data__;
-const legendLabels = () => cy.get(`${chartLegend(CHART)} li label`);
+const legendLabels = () => cy.get('[data-testid="chart-legend"] li label');
 const yTicks = () => cy.get(`#${CHART} g.y-axis g.tick text`);
 const tickValues = ($ticks: JQuery<HTMLElement>) =>
   [...$ticks].map((tick) => Number(tick.textContent!.replaceAll(',', '')));
@@ -119,21 +118,24 @@ function expectApiParity(metric: Metric) {
 export function psumSbufBandwidthTests() {
   describe('Trainium3 PSUM and SBUF bandwidth', () => {
     it('draws each engine alone, both at once and their sum on one graph, as the read-only API serves it', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      expectView(SLUG, 'PSUM and SBUF Bandwidth', [METRIC]);
+      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
+        .invoke('attr', 'href')
+        .should('include', `/zh/ubx/trainium3/${SLUG}`);
+      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'PSUM and SBUF Bandwidth');
 
       // One graph: the Y-axis is the only selector.
       cy.get('[data-testid="trainium3-psum-view"]').should('not.exist');
       cy.get(`[data-testid="${METRIC}"]`).should('contain', 'Bytes per cycle');
-      cy.contains('h3', 'PSUM to SBUF bandwidth by engine')
+      cy.contains('h2', 'PSUM to SBUF bandwidth by engine')
         .should('be.visible')
         .and('contain', 'cycles of the 1.2 GHz engine clock')
         .and('contain', 'alone 2026-11-05, both engines at once 2026-11-06');
 
-      expectLegendSections(CHART, legend(true));
+      expectLegendSections(legend(true));
       // The condition is the line style: alone solid, both engines at once dashed.
-      cy.get(`${chartLegend(CHART)} [data-testid="legend-line-swatch"] line`).should(
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
@@ -209,7 +211,7 @@ export function psumSbufBandwidthTests() {
     });
 
     it('switches the y axis to memory bandwidth utilization and to cycles per copy', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 32);
       cy.get(`[data-testid="${METRIC}"]`).click();
       cy.get('[role="listbox"] [role="option"]').should(($options) => {
@@ -222,7 +224,7 @@ export function psumSbufBandwidthTests() {
       cy.get('body').type('{esc}');
 
       chooseOption(METRIC, 'Memory bandwidth utilization (MBU)');
-      cy.contains('h3', 'PSUM to SBUF memory bandwidth utilization (MBU) by engine').should(
+      cy.contains('h2', 'PSUM to SBUF memory bandwidth utilization (MBU) by engine').should(
         'be.visible',
       );
       cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
@@ -242,13 +244,13 @@ export function psumSbufBandwidthTests() {
         .and('contain', '84.7%');
 
       chooseOption(METRIC, 'Cycles per copy');
-      cy.contains('h3', 'PSUM to SBUF time per copy by engine').should('be.visible');
+      cy.contains('h2', 'PSUM to SBUF time per copy by engine').should('be.visible');
       cy.contains(`#${CHART} text`, 'Cycles per copy').should('exist');
       // Time per copy belongs to one engine: the two engines’ sum is not drawn.
       chartPoints(CHART).should('have.length', 26);
       chartPoints(CHART, COMBINED).should('have.length', 0);
       expectApiParity('copy_time_cycles');
-      expectLegendSections(CHART, legend(false));
+      expectLegendSections(legend(false));
       references().should('not.exist');
       // The log axis labels 1, 2 and 5 of each decade, not the decades alone.
       yTicks().should(($ticks) => {
@@ -269,7 +271,7 @@ export function psumSbufBandwidthTests() {
     });
 
     it('hides series from the legend and rescales the y axis and its references to what is shown', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 32);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
 
@@ -277,7 +279,7 @@ export function psumSbufBandwidthTests() {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
         // Without the two engines’ sum, its ceiling leaves and the axis ends above 512.
-        cy.get(legendLabel(CHART, COMBINED)).click();
+        cy.get(legendLabel(COMBINED)).click();
         chartPoints(CHART).should('have.length', 26);
         chartPoints(CHART, COMBINED).should('have.length', 0);
         cy.get(reference('both_engines_ceiling')).should('not.exist');
@@ -293,8 +295,8 @@ export function psumSbufBandwidthTests() {
       });
 
       // The one-engine ceiling stays while any per-engine series is shown.
-      cy.get(legendLabel(CHART, SCALAR_ALONE)).click();
-      cy.get(`${legendLabel(CHART, VECTOR_ALONE)} [role="button"]`).click({ force: true });
+      cy.get(legendLabel(SCALAR_ALONE)).click();
+      cy.get(`${legendLabel(VECTOR_ALONE)} [role="button"]`).click({ force: true });
       chartPoints(CHART).should('have.length', 12);
       cy.get(`#${CHART} circle.trn3-open-marker`).should('have.length', 12);
       references().should('have.length', 1);
@@ -302,7 +304,7 @@ export function psumSbufBandwidthTests() {
       cy.contains(`#${CHART} .x-axis text`, '2 MiB').should('exist');
 
       // A hidden entry comes back with a click; "Reset filter" brings back the rest.
-      cy.get(legendLabel(CHART, COMBINED)).click();
+      cy.get(legendLabel(COMBINED)).click();
       chartPoints(CHART).should('have.length', 18);
       cy.get(reference('both_engines_ceiling')).should('exist');
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.enabled').click();
@@ -314,7 +316,7 @@ export function psumSbufBandwidthTests() {
     });
 
     it('shows exact values in tooltips, stays readable on a phone, and draws the chart on /zh', () => {
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 32);
 
       chartPoint(CHART, SCALAR_ALONE, 2 * MIB).trigger('mouseenter', { force: true });
@@ -373,7 +375,7 @@ export function psumSbufBandwidthTests() {
         .and('contain', 'burst of 2,048 copies');
 
       cy.viewport(390, 800);
-      visitView(SLUG);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 32);
       references().should('have.length', 2);
       labelsFitInsidePlot();
@@ -385,7 +387,7 @@ export function psumSbufBandwidthTests() {
 
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
       cy.viewport(1280, 800);
-      visitView(SLUG, 'zh');
+      cy.visit(trainium3Path(SLUG, 'zh'), dismissStarModal);
       cy.get(`[data-testid="${METRIC}"]`).should('be.visible');
       chartPoints(CHART).should('have.length', 32);
       legendLabels().should('have.length', 5);
