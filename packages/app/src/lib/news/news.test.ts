@@ -18,6 +18,13 @@ describe('news entries', () => {
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
   });
 
+  it('use date-prefixed kebab-case ids', () => {
+    const malformed = entries.filter(
+      (entry) => !/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.id),
+    );
+    expect(malformed.map((entry) => entry.id)).toEqual([]);
+  });
+
   it('link to models, articles and hardware pages that exist', () => {
     const broken = entries.flatMap((entry) => {
       const href = entry.href ?? '';

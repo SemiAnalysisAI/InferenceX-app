@@ -4,7 +4,7 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
-    id: 'simplified-chinese-site',
+    id: '2026-07-04-simplified-chinese-site',
     date: '2026-07-04',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -21,7 +21,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vera-rubin-vs-gb200-article',
+    id: '2026-07-23-vera-rubin-vs-gb200-article',
     date: '2026-07-23',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -38,7 +38,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'kimi-k3-day-0',
+    id: '2026-07-29-kimi-k3-day-0',
     date: '2026-07-29',
     tag: 'new-model',
     logo: LOGO.kimi,
@@ -55,7 +55,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'glm-52-agentic',
+    id: '2026-08-07-glm-52-agentic',
     date: '2026-08-07',
     tag: 'new-model',
     logo: LOGO.zai,
@@ -72,7 +72,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'tilert-ultra-high-interactivity',
+    id: '2026-08-10-tilert-ultra-high-interactivity',
     date: '2026-08-10',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -89,7 +89,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'agentx-launch',
+    id: '2026-08-24-agentx-launch',
     date: '2026-08-24',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -106,7 +106,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'agentx-deep-dives',
+    id: '2026-08-25-agentx-deep-dives',
     date: '2026-08-25',
     tag: 'article',
     logo: LOGO.semianalysis,
@@ -123,7 +123,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'model-architecture-pages',
+    id: '2026-08-25-model-architecture-pages',
     date: '2026-08-25',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -140,7 +140,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'gpu-rankings',
+    id: '2026-08-26-gpu-rankings',
     date: '2026-08-26',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -157,7 +157,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'qwen38-flash-next',
+    id: '2026-08-27-qwen38-flash-next',
     date: '2026-08-27',
     tag: 'new-model',
     logo: LOGO.qwen,
@@ -174,41 +174,75 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'jalapeno-vera-rubin-results',
-    date: '2026-08-26',
+    id: '2026-07-01-vera-rubin-nvl72-results',
+    date: '2026-07-01',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
-      title: 'OpenAI Jalapeño and Vera Rubin NVL72 results added',
+      title: 'NVIDIA Vera Rubin NVL72 results added',
       summary:
-        'Results for OpenAI Jalapeño and NVIDIA Vera Rubin NVL72 are on the dashboard, so both can be compared with Blackwell and AMD systems on the same workloads. Jalapeño results cover DeepSeek R1 at 8K/1K in FP4.',
+        'Vera Rubin NVL72 is on the dashboard, with first results for DeepSeek R1 at 8K/1K in FP4. Agentic results followed in September, starting with DeepSeek V4 Pro on TensorRT-LLM.',
     },
     zh: {
-      title: '新增 OpenAI Jalapeño 与 Vera Rubin NVL72 结果',
+      title: '新增 NVIDIA Vera Rubin NVL72 结果',
       summary:
-        'OpenAI Jalapeño 和 NVIDIA Vera Rubin NVL72 的结果已上线仪表板，可在相同工作负载下与 Blackwell 和 AMD 系统直接对比。Jalapeño 的结果覆盖 FP4 精度下 8K/1K 的 DeepSeek R1。',
+        'Vera Rubin NVL72 已上线仪表板，首批结果为 FP4 精度下 8K/1K 的 DeepSeek R1。9 月起又加入智能体推理结果，首个为基于 TensorRT-LLM 的 DeepSeek V4 Pro。',
     },
   },
   {
-    id: 'tpuv7-results',
-    date: '2026-09-08',
+    id: '2026-07-30-rtx-pro-6000-results',
+    date: '2026-07-30',
+    tag: 'new-accelerator',
+    logo: LOGO.nvidia,
+    href: '/infx/inference/qwen-3-5',
+    en: {
+      title: 'NVIDIA RTX PRO 6000 results added',
+      summary:
+        'RTX PRO 6000 Blackwell is on the dashboard with Qwen3.5 397B results at 8K/1K in FP4 on SGLang, with and without MTP, so it can be compared with B200 and other datacenter systems on the same workload.',
+    },
+    zh: {
+      title: '新增 NVIDIA RTX PRO 6000 结果',
+      summary:
+        'RTX PRO 6000 Blackwell 已上线仪表板，结果为基于 SGLang、FP4 精度下 8K/1K 的 Qwen3.5 397B，并分别测试了启用与不启用 MTP 的配置，可在相同工作负载下与 B200 等数据中心系统直接对比。',
+    },
+  },
+  {
+    id: '2026-08-17-jalapeno-results',
+    date: '2026-08-17',
+    tag: 'new-accelerator',
+    logo: LOGO.openai,
+    href: '/infx/inference/deepseek-r1',
+    en: {
+      title: 'OpenAI Jalapeño results added',
+      summary:
+        'OpenAI’s Jalapeño accelerator is on the dashboard. Its first results cover DeepSeek R1 at 8K/1K in FP4, followed days later by gpt-oss 120B and Kimi K2.5, so it can be compared with Blackwell and AMD systems on the same workloads.',
+    },
+    zh: {
+      title: '新增 OpenAI Jalapeño 结果',
+      summary:
+        'OpenAI 的 Jalapeño 加速器已上线仪表板。首批结果为 FP4 精度下 8K/1K 的 DeepSeek R1，几天后又加入 gpt-oss 120B 和 Kimi K2.5，可在相同工作负载下与 Blackwell 和 AMD 系统直接对比。',
+    },
+  },
+  {
+    id: '2026-08-26-tpuv7-results',
+    date: '2026-08-26',
     tag: 'new-accelerator',
     logo: LOGO.google,
-    href: '/blog/tpu-inferencex-full-steam',
+    href: '/infx/inference/qwen-3-5',
     en: {
       title: 'Google TPUv7 Ironwood results added',
       summary:
-        'Google TPUv7 Ironwood results are on the dashboard. Perf per dollar can use either Google’s internal cost to own and run the chip or the owning cost for an external buyer.',
+        'Google TPUv7 Ironwood is on the dashboard, with first results for Qwen3.5 397B at 8K/1K in FP8 on vLLM. Perf per dollar can use either Google’s internal cost to own and run the chip or the owning cost for an external buyer.',
     },
     zh: {
       title: '新增 Google TPUv7 Ironwood 结果',
       summary:
-        'Google TPUv7 Ironwood 的结果已上线仪表板。单位成本性能可按 Google 自身拥有和运行芯片的内部成本计算，也可按外部买家的拥有成本计算。',
+        'Google TPUv7 Ironwood 已上线仪表板，首批结果为基于 vLLM、FP8 精度下 8K/1K 的 Qwen3.5 397B。单位成本性能可按 Google 自身拥有和运行芯片的内部成本计算，也可按外部买家的拥有成本计算。',
     },
   },
   {
-    id: 'deepseek-v41-flash',
+    id: '2026-09-11-deepseek-v41-flash',
     date: '2026-09-11',
     tag: 'new-model',
     logo: LOGO.deepseek,
@@ -225,7 +259,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vera-rubin-agentic-results',
+    id: '2026-09-14-vera-rubin-agentic-results',
     date: '2026-09-14',
     tag: 'results',
     logo: LOGO.nvidia,
@@ -242,7 +276,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'first-token-limits',
+    id: '2026-09-18-first-token-limits',
     date: '2026-09-18',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -259,7 +293,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'engrams-article',
+    id: '2026-09-18-engrams-article',
     date: '2026-09-18',
     tag: 'article',
     logo: LOGO.semianalysis,
@@ -276,7 +310,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'glm-53-sparse-attention',
+    id: '2026-09-28-glm-53-sparse-attention',
     date: '2026-09-28',
     tag: 'article',
     logo: LOGO.zai,
@@ -293,7 +327,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'operatorx-launch',
+    id: '2026-09-26-operatorx-launch',
     date: '2026-09-26',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -310,7 +344,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mtp-qwen35-gb200-dynamo-sglang',
+    id: '2026-07-26-mtp-qwen35-gb200-dynamo-sglang',
     date: '2026-07-26',
     tag: 'optimization',
     logo: LOGO.sglang,
@@ -334,7 +368,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'eagle3-minimax-m3-gb300',
+    id: '2026-08-04-eagle3-minimax-m3-gb300',
     date: '2026-08-04',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -358,7 +392,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mtp-dsv4-pro-b200-dynamo-vllm',
+    id: '2026-08-07-mtp-dsv4-pro-b200-dynamo-vllm',
     date: '2026-08-07',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -382,7 +416,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'kimi-k3-b200-15x',
+    id: '2026-08-19-kimi-k3-b200',
     date: '2026-08-19',
     tag: 'optimization',
     logo: LOGO.vllm,
@@ -405,7 +439,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'sglang-0-5-18-qwen35-mi355x-agentic',
+    id: '2026-08-31-sglang-0-5-18-qwen35-mi355x-agentic',
     date: '2026-08-31',
     tag: 'optimization',
     logo: LOGO.sglang,
@@ -428,7 +462,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'dspark-dsv4-pro-mi355x',
+    id: '2026-09-17-dspark-dsv4-pro-mi355x',
     date: '2026-09-17',
     tag: 'optimization',
     logo: LOGO.amd,

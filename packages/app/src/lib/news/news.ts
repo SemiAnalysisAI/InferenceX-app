@@ -41,7 +41,10 @@ export const NEWS_TAGS = {
 export type NewsTag = keyof typeof NEWS_TAGS;
 
 export interface NewsEntry {
-  /** Stable anchor and notification key. Never rename one after it ships. */
+  /**
+   * Stable anchor, feed guid and notification key: `YYYY-MM-DD-<slug>` with the date the entry first
+   * shipped. Never rename one after it ships, even when `date` or the copy is corrected.
+   */
   id: string;
   date: string;
   tag: NewsTag;

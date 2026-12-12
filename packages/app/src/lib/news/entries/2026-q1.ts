@@ -4,7 +4,7 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
-    id: 'b300-results',
+    id: '2026-01-28-b300-results',
     date: '2026-01-28',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
@@ -21,7 +21,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'gb300-nvl72-results',
+    id: '2026-02-03-gb300-nvl72-results',
     date: '2026-02-03',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
@@ -38,7 +38,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'inferencex-v2-launch',
+    id: '2026-02-16-inferencex-v2-launch',
     date: '2026-02-16',
     tag: 'feature',
     logo: LOGO.semianalysis,
@@ -55,7 +55,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'qwen35-day-0',
+    id: '2026-02-17-qwen35-day-0',
     date: '2026-02-17',
     tag: 'new-model',
     logo: LOGO.qwen,
@@ -72,7 +72,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'kimi-k25-glm5-minimax-m25',
+    id: '2026-03-07-kimi-k25-glm5-minimax-m25',
     date: '2026-03-07',
     tag: 'new-model',
     logo: LOGO.semianalysis,
@@ -89,7 +89,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mi355x-kimi-k25-vllm-7-7x',
+    id: '2026-03-26-mi355x-kimi-k25-vllm',
     date: '2026-03-26',
     tag: 'optimization',
     logo: LOGO.amd,
@@ -113,7 +113,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'dissecting-blackwell',
+    id: '2026-03-31-dissecting-blackwell',
     date: '2026-03-31',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -130,7 +130,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'trt-llm-mtp-dsr1-b200-h200',
+    id: '2026-01-14-trt-llm-mtp-dsr1-b200-h200',
     date: '2026-01-14',
     tag: 'optimization',
     logo: LOGO.nvidia,
@@ -154,7 +154,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'atom-mtp-dsr1-mi355x',
+    id: '2026-02-11-atom-mtp-dsr1-mi355x',
     date: '2026-02-11',
     tag: 'optimization',
     logo: LOGO.amd,

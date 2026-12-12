@@ -4,7 +4,7 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
-    id: 'gb200-nvl72-kimi-k25-wide-ep',
+    id: '2026-04-23-gb200-nvl72-kimi-k25-wide-ep',
     date: '2026-04-23',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -21,7 +21,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'dsv4-pro-day-0',
+    id: '2026-04-24-dsv4-pro-day-0',
     date: '2026-04-24',
     tag: 'new-model',
     logo: LOGO.deepseek,
@@ -38,7 +38,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mi355x-qwen35-sglang-19x',
+    id: '2026-05-19-mi355x-qwen35-sglang',
     date: '2026-05-19',
     tag: 'optimization',
     logo: LOGO.amd,
@@ -62,7 +62,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mi355x-dsv4-pro-sglang-110x',
+    id: '2026-05-21-mi355x-dsv4-pro-sglang',
     date: '2026-05-21',
     tag: 'optimization',
     logo: LOGO.amd,
@@ -86,7 +86,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'gb200-nvl72-vs-b200-dsr1-disagg',
+    id: '2026-05-23-gb200-nvl72-vs-b200-dsr1-disagg',
     date: '2026-05-23',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -103,7 +103,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'mi355x-glm5-cheaper-than-b200',
+    id: '2026-05-25-mi355x-vs-b200-glm5',
     date: '2026-05-25',
     tag: 'article',
     logo: LOGO.amd,
@@ -120,7 +120,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'b200-nvfp4-perf-per-dollar',
+    id: '2026-05-26-b200-nvfp4-perf-per-dollar',
     date: '2026-05-26',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -137,7 +137,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'gb300-vs-gb200-dsv4-pro',
+    id: '2026-05-27-gb300-vs-gb200-dsv4-pro',
     date: '2026-05-27',
     tag: 'article',
     logo: LOGO.nvidia,
@@ -154,7 +154,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'dsv4-day-0-to-day-43',
+    id: '2026-06-09-dsv4-day-0-to-day-43',
     date: '2026-06-09',
     tag: 'article',
     logo: LOGO.deepseek,
@@ -171,7 +171,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'minimax-m3-day-0',
+    id: '2026-06-12-minimax-m3-day-0',
     date: '2026-06-12',
     tag: 'new-model',
     logo: LOGO.minimax,
@@ -188,7 +188,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'sglang-0-5-12-dsr1-b300',
+    id: '2026-05-17-sglang-0-5-12-dsr1-b300',
     date: '2026-05-17',
     tag: 'optimization',
     logo: LOGO.sglang,
@@ -212,7 +212,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     },
   },
   {
-    id: 'vllm-0-21-kimi-k25-mi325x',
+    id: '2026-05-18-vllm-0-21-kimi-k25-mi325x',
     date: '2026-05-18',
     tag: 'optimization',
     logo: LOGO.vllm,
