@@ -19,6 +19,7 @@ describe('measured metric configuration', () => {
     'y_measuredPowerTimeline',
     'y_measuredJPerOutputToken',
     'y_measuredWhPerSuccessfulQuery',
+    'y_measuredKjPerClip',
   ] as const)('round-trips the existing share-link metric %s', (key) => {
     const config = getMeasuredMetricConfig(key);
     expect(config).toBeDefined();
@@ -28,7 +29,7 @@ describe('measured metric configuration', () => {
 
   it('does not group unrelated metrics or unknown persisted values', () => {
     const grouped = METRIC_CONFIG_KEYS.filter((key) => getMeasuredMetricConfig(key));
-    expect(grouped).toHaveLength(25);
+    expect(grouped).toHaveLength(30);
     expect(new Set(grouped)).toEqual(
       new Set([...MEASURED_ENERGY_METRIC_CONFIG_KEYS, ...POWER_BASIS_METRIC_CONFIG_KEYS]),
     );

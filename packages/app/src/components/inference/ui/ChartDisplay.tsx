@@ -1,4 +1,5 @@
 'use client';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
@@ -194,6 +195,18 @@ const PowerXHeadroomTable = dynamic(() =>
   import('@/components/inference/powerx/PowerXHeadroomTable').then(
     (module) => module.PowerXHeadroomTable,
   ),
+);
+const PowerXVideoHeadroom = dynamic(() =>
+  import('@/components/inference/powerx/PowerXVideoHeadroom').then(
+    (module) => module.PowerXVideoHeadroom,
+  ),
+);
+const PowerXVideoDeployment = dynamic(
+  () =>
+    import('@/components/inference/powerx/PowerXVideoDeployment').then(
+      (module) => module.PowerXVideoDeployment,
+    ),
+  { loading: chartViewSkeleton },
 );
 const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
@@ -399,6 +412,7 @@ export default function ChartDisplay({
     tokenBasis,
     memoryBasis,
     highContrast,
+    video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
   const highContrastKeys = useMemo(
@@ -1223,9 +1237,10 @@ export default function ChartDisplay({
       ),
     [powerXVisibleRows, renderableGraphs],
   );
+  const powerXCompareAxis = video?.x ?? 'tokens';
   useEffect(() => {
-    setPowerXCompareRange?.(powerXCoveredInteractivity);
-  }, [setPowerXCompareRange, powerXCoveredInteractivity]);
+    setPowerXCompareRange?.(powerXCoveredInteractivity, powerXCompareAxis);
+  }, [setPowerXCompareRange, powerXCoveredInteractivity, powerXCompareAxis]);
   // The PUEs Breakdown's Facility switch names: one per visible system with a modeled stack.
   const powerXBreakdownPues = useMemo(
     () =>
@@ -1412,7 +1427,7 @@ export default function ChartDisplay({
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               {getModelLabel(graph.model as Model)}
-                              {isRegisteredModel(graph.model) ? (
+                              {isRegisteredModel(graph.model) || isVideoModelId(graph.model) ? (
                                 ' '
                               ) : (
                                 <span data-testid="unregistered-model-label">
@@ -1439,7 +1454,8 @@ export default function ChartDisplay({
                                   if (isPowerTimeline || powerXBreakdownOnly) return null;
                                   if (!isAgenticScenario) {
                                     const heading = String(graph.chartDefinition.heading);
-                                    return locale === 'zh' ? zhHeading(heading) : heading;
+                                    if (locale !== 'zh') return heading;
+                                    return graph.chartDefinition.headingZh ?? zhHeading(heading);
                                   }
                                   const xField = graph.chartDefinition.x_scale_field;
                                   if (xField?.endsWith('_ttft')) {
@@ -1703,6 +1719,18 @@ export default function ChartDisplay({
                         );
                       }
 
+                      if (video && isPowerTimeline) {
+                        return (
+                          <>
+                            <div className="order-first md:min-h-12">{chartCaption}</div>
+                            <PowerXVideoDeployment
+                              points={graph.data.filter((point) => !point.powerVariant)}
+                            />
+                            {chartFooter}
+                          </>
+                        );
+                      }
+
                       if (isPowerTimeline) {
                         return (
                           <div className="relative">
@@ -1802,6 +1830,13 @@ export default function ChartDisplay({
                         const { officialRows, overlayRows } = isGpuComparison
                           ? visibleDateComparisonRows(graph.data, footerOverlay)
                           : visibleComparisonRows(graph.data, footerOverlay);
+                        if (video)
+                          return (
+                            <>
+                              {scatter}
+                              <PowerXVideoHeadroom points={officialRows} />
+                            </>
+                          );
                         return (
                           <>
                             {scatter}
@@ -1865,7 +1900,9 @@ export default function ChartDisplay({
                     title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
                     level={headerLevel}
                     description={
-                      powerXSurface ? POWERX_VOCAB[locale].description : t.inferencePerformanceDesc
+                      powerXSurface
+                        ? POWERX_VOCAB[locale][video === null ? 'description' : 'videoDescription']
+                        : t.inferencePerformanceDesc
                     }
                     actions={
                       powerXSurface ? (
@@ -1887,12 +1924,20 @@ export default function ChartDisplay({
                     <PowerXViewTabs
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
+                      video={video !== null}
                     />
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
                     showXAxisMode
-                    runContext={selectedGPUs.length === 0 ? <WorkflowInfoDisplay /> : undefined}
+                    // Run date and Compare history pick benchmark runs; the video scenario reads
+                    // VideoGenX History, so neither applies to it.
+                    runContext={
+                      video === null && selectedGPUs.length === 0 ? (
+                        <WorkflowInfoDisplay />
+                      ) : undefined
+                    }
+                    hideGpuComparison={video !== null}
                     powerXControls={
                       powerXLayout && powerXMounted
                         ? (slots) => (
@@ -1904,6 +1949,7 @@ export default function ChartDisplay({
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
                               slots={slots}
+                              video={video !== null}
                               breakdown={{
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,

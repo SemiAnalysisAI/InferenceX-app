@@ -1,0 +1,44 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'bun:test';
+
+import { MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
+
+import { getAllNews } from './news';
+
+const CONTENT = path.join(import.meta.dirname, '../../../content');
+const PUBLIC = path.join(import.meta.dirname, '../../../public');
+const MODEL_SLUGS = new Set(Object.values(MODEL_REGISTRY).map((model) => model.slug));
+
+describe('news entries', () => {
+  const entries = getAllNews();
+
+  it('use unique ids', () => {
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
+  });
+
+  it('link to models, articles and hardware pages that exist', () => {
+    const broken = entries.flatMap((entry) => {
+      const href = entry.href ?? '';
+      const model = /^\/infx\/inference\/(?<slug>[^/?#]+)/u.exec(href)?.groups?.slug;
+      if (model) return MODEL_SLUGS.has(model) ? [] : [href];
+      const page = /^\/(?<dir>blog|hardware)\/(?<slug>[^/?#]+)/u.exec(href)?.groups;
+      if (page) return existsSync(path.join(CONTENT, page.dir, `${page.slug}.mdx`)) ? [] : [href];
+      return [];
+    });
+    expect(broken).toEqual([]);
+  });
+
+  it('show logos that exist', () => {
+    const missing = entries.filter((entry) => !existsSync(path.join(PUBLIC, entry.logo)));
+    expect(missing.map((entry) => entry.logo)).toEqual([]);
+  });
+
+  it('compare an earlier snapshot with one published by the entry date', () => {
+    const misordered = entries.filter(
+      ({ compare, date }) => compare && !(compare.before < compare.after && compare.after <= date),
+    );
+    expect(misordered.map((entry) => entry.id)).toEqual([]);
+  });
+});

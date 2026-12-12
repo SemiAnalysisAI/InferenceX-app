@@ -330,9 +330,10 @@ describe('history projection version', () => {
       // Re-pinned after powerTrace samples gained their Unix time and per-GPU watts for the
       // telemetry view; entries keep only the sample count, so they are unchanged.
       // Re-pinned after a point gained the optional preview flag, which no recorded entry carries.
+      // Re-pinned after video model and results modules gained PowerX copy; entries read neither.
       // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
       // Re-pinned after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
-      sources: '77358652915682c2c430c383038b469a2232a641c6d12f6b51a545a64a138efd',
+      sources: '91c8daf81846b306ea7a2f9a35320427f26b91d48ca7f91768e6a6d48d50ad7e',
     });
   });
 });

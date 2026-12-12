@@ -8,11 +8,14 @@ import {
   powerXCountFor,
   powerXRatedOn,
   powerXViewFor,
+  resolvePowerXScenarioKind,
   selectPowerXCount,
   selectPowerXPer,
   selectPowerXRated,
   selectPowerXView,
 } from './powerx-views';
+import { getMeasuredMetricConfig } from '../measured-metric-config';
+import { METRIC_REGISTRY } from '../metric-registry';
 
 describe('powerXViewFor', () => {
   it('maps every measured metric to a view so the tabs never disappear', () => {
@@ -181,6 +184,7 @@ describe('powerXChangedCount', () => {
   it('counts nothing on the default Energy and Power draw selections', () => {
     expect(powerXChangedCount({ metric: POWERX_DEFAULT_METRIC, compare: 'none' })).toBe(0);
     expect(powerXChangedCount({ metric: 'y_measuredAvgPower', compare: 'none' })).toBe(0);
+    expect(powerXChangedCount({ metric: 'y_measuredKjPerClip', compare: 'none' })).toBe(0);
   });
 
   it('counts each Energy control off its default: Boundary, Energy per and Provisioned bound', () => {
@@ -195,5 +199,36 @@ describe('powerXChangedCount', () => {
       1,
     );
     expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'all' })).toBe(2);
+  });
+});
+
+describe('resolvePowerXScenarioKind', () => {
+  it('opens every metric on a scenario kind that draws it, at the same basis', () => {
+    const wrong: string[] = [];
+    const compares = ['none', 'boundaries', 'provisioned', 'all', 'roles', 'breakdown'] as const;
+    for (const metric of Object.keys(METRIC_REGISTRY).map((key) => `y_${key}`)) {
+      const from = getMeasuredMetricConfig(metric);
+      if (!from) continue;
+      const clip = from.family === 'energy' && from.denominator === 'clip';
+      for (const compare of compares) {
+        const next = resolvePowerXScenarioKind({ metric, compare }, clip ? 'agentic' : 'video');
+        const to = getMeasuredMetricConfig(next.metric)!;
+        // Video rows carry each basis per clip and its average watts, but no GPU role or
+        // percentile; Breakdown always stacks on the GPU watts.
+        const plain =
+          from.family === 'power' &&
+          from.scope === 'all' &&
+          from.statistic === 'average' &&
+          compare !== 'breakdown';
+        const basis = to.family === 'energy' || plain ? from.basis : 'gpu-measured';
+        const unit =
+          to.family === 'power'
+            ? to.scope === 'all' && to.statistic === 'average'
+            : to.denominator === (clip ? 'total' : 'clip');
+        if (to.basis !== basis || !unit || (!clip && next.compare === 'roles'))
+          wrong.push(`${metric} ${compare} -> ${next.metric} ${next.compare}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

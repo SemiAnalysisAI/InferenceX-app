@@ -9,7 +9,9 @@ import {
   getMeasuredMetricConfig,
 } from '@/components/inference/measured-metric-config';
 import type { PowerBreakdownView } from '@/components/inference/ui/PowerBreakdownPanel';
+import { powerBreakdownAxis } from '@/components/inference/utils/power-breakdown';
 import {
+  usePowerXCompareAxis,
   usePowerXCompareBounds,
   usePowerXCompareTarget,
   useSetPowerXCompareTarget,
@@ -33,7 +35,11 @@ import {
   POWERX_COMPARE_AT_DEFAULT,
   powerXCompareAtBounds,
   POWERX_COMPARE_AT_PRESETS,
+  powerXCompareAtStep,
+  roundVideoCompareAt,
+  videoCompareAtDefault,
 } from './powerx-compare-at';
+import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx-axis';
 import { PowerXFacilitySwitch } from './PowerXFacilitySwitch';
 import { PowerXRoleNoData } from './PowerXRoleNoData';
 import {
@@ -83,6 +89,13 @@ const STRINGS = {
       breakdown: 'GPU, server and facility at Compare At',
       time: 'Power trace through a run',
     } satisfies Record<PowerXView, string>,
+    videoTabs: { energy: 'Energy per Clip' },
+    videoTabHints: {
+      energy: 'Kilojoules per clip vs the X-axis metric',
+      power: 'Watts per GPU vs the X-axis metric',
+      breakdown: 'GPU, server and facility at Compare At',
+      time: 'One deployment’s power trace, GPU by GPU',
+    } satisfies Record<PowerXView, string>,
     advanced: 'Advanced',
     role: POWERX_VOCAB.en.role,
     roleHelp:
@@ -129,7 +142,8 @@ const STRINGS = {
     compareAt: POWERX_VOCAB.en.compareAt,
     compareAtHelp:
       'The interactivity Breakdown reads at: each GPU’s bar uses its point nearest this value.',
-    tokPerUser: 'tok/s/user',
+    compareAtVideoHelp:
+      'Where Breakdown compares the GPUs on the X-Axis Metric: each GPU’s bar is its deployment nearest this value.',
     presets: 'Presets',
     facility: POWERX_VOCAB.en.boundaries.system,
     chartStyle: 'Chart Style',
@@ -173,6 +187,13 @@ const STRINGS = {
       breakdown: '对比点处的 GPU、服务器与数据中心功耗',
       time: '运行期间的功耗曲线',
     } satisfies Record<PowerXView, string>,
+    videoTabs: { energy: '每条视频能耗' },
+    videoTabHints: {
+      energy: '每条视频千焦数 vs 横轴指标',
+      power: '每 GPU 瓦数 vs 横轴指标',
+      breakdown: '对比点处的 GPU、服务器与数据中心功耗',
+      time: '单个部署逐块 GPU 的功耗曲线',
+    } satisfies Record<PowerXView, string>,
     advanced: '高级',
     role: POWERX_VOCAB.zh.role,
     roleHelp:
@@ -215,7 +236,8 @@ const STRINGS = {
     provisionedOn: '整体预配',
     compareAt: POWERX_VOCAB.zh.compareAt,
     compareAtHelp: '功耗构成读取的交互性：每块 GPU 的条形取最接近该值的数据点。',
-    tokPerUser: 'tok/s/user',
+    compareAtVideoHelp:
+      '功耗构成在 X 轴指标的这个取值处对比各 GPU：每块 GPU 的条形取该 GPU 最接近此值的部署。',
     presets: '预设',
     facility: POWERX_VOCAB.zh.boundaries.system,
     chartStyle: '图表样式',
@@ -302,9 +324,12 @@ export function powerXPinFor(
 export function PowerXViewTabs({
   selection,
   onSelectionChange,
+  video = false,
 }: {
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
+  /** The video scenario: energy is per clip and each view reads against the video X axis. */
+  video?: boolean;
 }) {
   const t = STRINGS[useLocale()];
   const analyticsContext = useInferenceAnalyticsContext();
@@ -334,12 +359,14 @@ export function PowerXViewTabs({
           <TabsTrigger
             key={value}
             value={value}
-            title={t.tabHints[value]}
+            title={(video ? t.videoTabHints : t.tabHints)[value]}
             data-testid={`powerx-tab-${value}`}
             className="-mb-px min-h-11 shrink-0 cursor-pointer px-3 py-0 md:min-h-9 max-md:flex-1 max-md:px-1.5"
           >
             <span className="md:hidden">{t.tabsShort[value]}</span>
-            <span className="max-md:hidden">{t.tabs[value]}</span>
+            <span className="max-md:hidden">
+              {value === 'energy' && video ? t.videoTabs.energy : t.tabs[value]}
+            </span>
           </TabsTrigger>
         ))}
       </TabsList>
@@ -464,11 +491,13 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
  * the value never widens, so a drag cannot move the bounds or leave every GPU without a bar.
  */
 export function PowerXCompareAtPicker() {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
-  const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
+  const compareAt = usePowerXCompareAt();
+  const { value, axis, video } = compareAt;
   const setValue = useSetPowerXCompareTarget();
-  const [lo, hi] = usePowerXCompareBounds() ?? powerXCompareAtBounds(null);
+  const [lo, hi] = compareAt.bounds;
   const [draft, setDraft] = useState<string | null>(null);
   const trackChange = (at: number, how: 'preset' | 'slider' | 'input') =>
     track('powerx_compare_at_changed', { ...analyticsContext, at, how, source: 'config' });
@@ -479,33 +508,37 @@ export function PowerXCompareAtPicker() {
   const commitDraft = () => {
     if (draft === null) return;
     setDraft(null);
-    const parsed = Math.round(Number(draft));
-    if (draft.trim() === '' || !Number.isFinite(parsed)) return;
+    const parsed = video ? roundVideoCompareAt(Number(draft), video) : Math.round(Number(draft));
+    if (draft.trim() === '' || parsed === null || !Number.isFinite(parsed)) return;
     const next = Math.min(hi, Math.max(lo, parsed));
     if (next !== value) change(next, 'input');
   };
   const preset = POWERX_COMPARE_AT_PRESETS.find((option) => option === value);
   return (
     <div className="flex flex-col gap-3" data-testid="powerx-compare-at-picker">
-      <SegmentedToggle<string>
-        value={preset === undefined ? '' : String(preset)}
-        ariaLabel={t.presets}
-        role="group"
-        size="default"
-        testId="powerx-compare-at-presets"
-        className="self-start"
-        buttonClassName="tabular-nums"
-        onValueChange={(next) => change(Number(next), 'preset')}
-        options={POWERX_COMPARE_AT_PRESETS.map((option) => ({
-          value: String(option),
-          label: String(option),
-          testId: `powerx-compare-at-preset-${option}`,
-        }))}
-      />
+      {/* The presets are interactivities; a video axis has only its covered span. */}
+      {!video && (
+        <SegmentedToggle<string>
+          value={preset === undefined ? '' : String(preset)}
+          ariaLabel={t.presets}
+          role="group"
+          size="default"
+          testId="powerx-compare-at-presets"
+          className="self-start"
+          buttonClassName="tabular-nums"
+          onValueChange={(next) => change(Number(next), 'preset')}
+          options={POWERX_COMPARE_AT_PRESETS.map((option) => ({
+            value: String(option),
+            label: String(option),
+            testId: `powerx-compare-at-preset-${option}`,
+          }))}
+        />
+      )}
       <RangeField
-        label={`${t.compareAt} (${t.tokPerUser})`}
+        label={`${t.compareAt} (${axis.unit.trim()})`}
         min={lo}
         max={hi}
+        step={powerXCompareAtStep(video ?? 'tokens')}
         value={value}
         onSliderChange={(next) => {
           // The slider is a new choice: a typed draft must not land on top of it.
@@ -520,6 +553,8 @@ export function PowerXCompareAtPicker() {
           value: draft ?? String(value),
           min: lo,
           max: hi,
+          // The number field steps as the slider does: tenths of a video per GPU-hour.
+          step: powerXCompareAtStep(video ?? 'tokens'),
           onChange: (event) => setDraft(event.target.value),
           onBlur: commitDraft,
           onKeyDown: (event) => {
@@ -529,9 +564,28 @@ export function PowerXCompareAtPicker() {
           'data-testid': 'powerx-compare-at-input',
         }}
       />
-      <p className="text-xs text-muted-foreground">{t.compareAtHelp}</p>
+      <p className="text-xs text-muted-foreground">
+        {video ? t.compareAtVideoHelp : t.compareAtHelp}
+      </p>
     </div>
   );
+}
+
+/**
+ * Compare at as the picker and its cell read it: the value (a video axis without a pick sits
+ * at its default), the span, and the axis that names its unit.
+ */
+function usePowerXCompareAt() {
+  const locale = useLocale();
+  const compareAxis = usePowerXCompareAxis();
+  const video = compareAxis === 'tokens' ? null : compareAxis;
+  const axis = powerBreakdownAxis(video ? VIDEO_X_FIELDS[video] : undefined, locale);
+  const known = usePowerXCompareBounds();
+  const bounds = known ?? powerXCompareAtBounds(null);
+  const target = usePowerXCompareTarget();
+  const value =
+    target ?? (video ? videoCompareAtDefault(bounds, video) : POWERX_COMPARE_AT_DEFAULT);
+  return { value, bounds, axis, video };
 }
 
 /** The X-Axis Metric cell ChartControls hands PowerX. */
@@ -556,6 +610,8 @@ interface PowerXChartConfigProps {
     onViewChange: (next: PowerBreakdownView) => void;
     pues: readonly number[];
   };
+  /** The video scenario: energy per clip, no GPU roles and no power percentiles. */
+  video?: boolean;
 }
 
 /**
@@ -574,13 +630,17 @@ export function PowerXChartConfig({
   agentic = false,
   slots,
   breakdown,
+  video = false,
 }: PowerXChartConfigProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
+  // Video's Advanced holds the rated bound: on, it opens Advanced or names itself there.
+  const videoRatedOn =
+    video && powerXRatedAvailable(selection.metric) && powerXRatedOn(selection.compare);
   // A link that arrives with a role opens Advanced on it.
-  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all');
+  const [advancedOpen, setAdvancedOpen] = useState(pickedRole !== 'all' || videoRatedOn);
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
@@ -597,6 +657,7 @@ export function PowerXChartConfig({
 
   const roleCell = (
     <Field
+      key="role"
       label={t.role}
       tooltip={t.roleHelp}
       aside={pin && <PowerXPinLine pin={pin} />}
@@ -631,6 +692,8 @@ export function PowerXChartConfig({
   );
 
   const cells: ReactNode[] = [];
+  // Video has no GPU roles; its Advanced holds the rated bound most visitors leave off.
+  const advancedCells: ReactNode[] = video ? [] : [roleCell];
   if (view === 'energy' || view === 'power') {
     const pinned = powerXPinnedControls(view, role);
     const effective = resolvePowerXRole(selection, role);
@@ -671,42 +734,45 @@ export function PowerXChartConfig({
       </Field>,
     );
     if (view === 'energy') {
-      const rolePers = powerXRoleEnergyPers(role);
-      const perLocked = pinned.includes('per');
-      cells.push(
-        <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
-          <SegmentedToggle<EnergyPer>
-            {...toggle}
-            value={energyPer}
-            ariaLabel={t.energyPer}
-            testId="powerx-energy-per"
-            onValueChange={(next) => {
-              // Under a role the drawn unit may differ from the stored one; re-picking it
-              // must not overwrite the choice All GPUs brings back.
-              if (role !== 'all' && next === energyPer) return;
-              track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
-              onSelectionChange(selectPowerXPer(next, selection));
-            }}
-            options={(agentic
-              ? (['total', 'active', 'output', 'input', 'query'] as const)
-              : (['total', 'output', 'input', 'query'] as const)
-            ).map((value) => {
-              const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
-              return {
-                value,
-                label: t.pers[value],
-                title: off ? (perLocked ? t.reasons.per : t.reasons.perPrefill) : undefined,
-                disabled: off,
-                testId: `powerx-energy-per-${value}`,
-              };
-            })}
-          />
-        </Field>,
-      );
+      // A video clip is the only unit, which the tab and axis already name: no one-option toggle.
+      if (!video) {
+        const rolePers = powerXRoleEnergyPers(role);
+        const perLocked = pinned.includes('per');
+        cells.push(
+          <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
+            <SegmentedToggle<EnergyPer>
+              {...toggle}
+              value={energyPer}
+              ariaLabel={t.energyPer}
+              testId="powerx-energy-per"
+              onValueChange={(next) => {
+                // Under a role the drawn unit may differ from the stored one; re-picking it
+                // must not overwrite the choice All GPUs brings back.
+                if (role !== 'all' && next === energyPer) return;
+                track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
+                onSelectionChange(selectPowerXPer(next, selection));
+              }}
+              options={(agentic
+                ? (['total', 'active', 'output', 'input', 'query'] as const)
+                : (['total', 'output', 'input', 'query'] as const)
+              ).map((value) => {
+                const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
+                return {
+                  value,
+                  label: t.pers[value],
+                  title: off ? (perLocked ? t.reasons.per : t.reasons.perPrefill) : undefined,
+                  disabled: off,
+                  testId: `powerx-energy-per-${value}`,
+                };
+              })}
+            />
+          </Field>,
+        );
+      }
       const ratedPinned = pinned.includes('rated');
       if (ratedPinned || powerXRatedAvailable(selection.metric)) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
-        cells.push(
+        (video ? advancedCells : cells).push(
           <Field key="provisioned" label={t.provisioned} tooltip={t.provisionedHelp}>
             <SegmentedToggle<'none' | 'provisioned'>
               {...toggle}
@@ -766,11 +832,12 @@ export function PowerXChartConfig({
       const statisticLocked = pinned.includes('statistic');
       const statistic: Statistic =
         statisticLocked || config?.family !== 'power' ? 'average' : config.statistic;
-      // Percentiles exist for the single GPU-only power series.
+      // Percentiles exist for the single GPU-only power series; video publishes none.
       if (
-        statisticLocked ||
-        (selection.compare === 'none' &&
-          getMeasuredMetricConfig(selection.metric)?.basis === 'gpu-measured')
+        !video &&
+        (statisticLocked ||
+          (selection.compare === 'none' &&
+            getMeasuredMetricConfig(selection.metric)?.basis === 'gpu-measured'))
       ) {
         cells.push(
           <Field key="statistic" label={t.statistic} tooltip={t.statisticHelp}>
@@ -840,40 +907,52 @@ export function PowerXChartConfig({
         <div className="min-w-0 sm:w-56">{slots.xAxisSelector}</div>
       )}
       {cells}
-      <div className="flex min-w-0 flex-col gap-2 sm:basis-full" data-testid="powerx-advanced">
-        <div className="flex min-w-0 items-center gap-3">
-          <DisclosureToggle
-            open={advancedOpen}
-            aria-controls={advancedId}
-            data-testid="powerx-advanced-toggle"
-            className="text-sm"
-            onClick={() => {
-              track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
-              setAdvancedOpen(!advancedOpen);
-            }}
-          >
-            {t.advanced}
-          </DisclosureToggle>
-          {!advancedOpen &&
-            role !== 'all' &&
-            (pin ? (
-              <PowerXPinLine pin={pin} />
-            ) : (
+      {advancedCells.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-2 sm:basis-full" data-testid="powerx-advanced">
+          <div className="flex min-w-0 items-center gap-3">
+            <DisclosureToggle
+              open={advancedOpen}
+              aria-controls={advancedId}
+              data-testid="powerx-advanced-toggle"
+              className="text-sm"
+              onClick={() => {
+                track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
+                setAdvancedOpen(!advancedOpen);
+              }}
+            >
+              {t.advanced}
+            </DisclosureToggle>
+            {!advancedOpen &&
+              role !== 'all' &&
+              (pin ? (
+                <PowerXPinLine pin={pin} />
+              ) : (
+                <span
+                  className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+                  data-testid="powerx-advanced-role"
+                >
+                  <RoleSwatch role={role} />
+                  {t.roleBy[role]}
+                </span>
+              ))}
+            {!advancedOpen && videoRatedOn && (
               <span
-                className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-                data-testid="powerx-advanced-role"
+                className="min-w-0 text-xs text-muted-foreground"
+                data-testid="powerx-advanced-provisioned"
               >
-                <RoleSwatch role={role} />
-                {t.roleBy[role]}
+                {t.provisioned}
+                {locale === 'zh' ? '：' : ': '}
+                {t.provisionedOn}
               </span>
-            ))}
-        </div>
-        {advancedOpen && (
-          <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
-            {roleCell}
+            )}
           </div>
-        )}
-      </div>
+          {advancedOpen && (
+            <div id={advancedId} className="ml-1 min-w-0 border-l border-border/50 pl-3">
+              {advancedCells}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -881,9 +960,9 @@ export function PowerXChartConfig({
 /** Compare at as a Chart Config cell: a select-styled trigger that opens the picker. */
 function PowerXCompareAtCell() {
   const t = STRINGS[useLocale()];
-  const value = usePowerXCompareTarget() ?? POWERX_COMPARE_AT_DEFAULT;
+  const { value, axis, video } = usePowerXCompareAt();
   return (
-    <Field label={t.compareAt} tooltip={t.compareAtHelp}>
+    <Field label={t.compareAt} tooltip={video ? t.compareAtVideoHelp : t.compareAtHelp}>
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -894,7 +973,8 @@ function PowerXCompareAtCell() {
           >
             <span className="flex min-w-0 items-center gap-2">
               <span aria-hidden className="h-3.5 w-0.5 shrink-0 rounded-full bg-powerx-at" />
-              {value} {t.tokPerUser}
+              {video ? axis.format(value) : value}
+              {axis.unit}
             </span>
             <ChevronDown aria-hidden className="size-4 opacity-50" />
           </Button>

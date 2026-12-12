@@ -10,7 +10,7 @@ import type { VideoHistoryData } from './initial-data';
 type NamedRunSource = 'none' | 'pending' | 'history' | 'live';
 
 /** One read of `VIDEO_HISTORY_MAX_PAGES` History pages starting at `page`. */
-async function readHistory(page: number, signal: AbortSignal) {
+export async function readHistory(page: number, signal: AbortSignal) {
   const response = await fetch(
     `/api/video-runs?format=history&page=${page}&pages=${VIDEO_HISTORY_MAX_PAGES}`,
     { signal, cache: 'no-store' },
