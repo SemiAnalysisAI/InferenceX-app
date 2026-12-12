@@ -6,12 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Heading } from '@/components/ui/heading';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { type Locale, localePath } from '@/lib/i18n/i18n';
-import { type NewsEntry, newsEntryHref } from '@/lib/news/news';
+import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
-  en: { open: 'Open', compare: 'Before vs after', optimization: 'Optimization' },
-  zh: { open: '查看', compare: '前后对比', optimization: '性能优化' },
+  en: { open: 'Open', compare: 'Before vs after' },
+  zh: { open: '查看', compare: '前后对比' },
 } as const;
 
 const STRETCHED_LINK_CLASS =
@@ -142,7 +142,7 @@ export function NewsRow({
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
-          {entry.compare && <Badge variant="secondary">{STRINGS[locale].optimization}</Badge>}
+          <Badge variant="secondary">{NEWS_TAGS[entry.tag][locale]}</Badge>
         </p>
         <Heading as={headingAs} level="card" className="text-balance group-hover:text-brand">
           <EntryTitle entry={entry} locale={locale} analyticsEvent={analyticsEvent} />

@@ -6,6 +6,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'gb200-nvl72-kimi-k25-wide-ep',
     date: '2026-04-23',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb200-nvl72-kimi-k2-5-vllm-wide-ep-3x-vs-b200',
     en: {
@@ -22,6 +23,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'dsv4-pro-day-0',
     date: '2026-04-24',
+    tag: 'new-model',
     logo: LOGO.deepseek,
     href: '/infx/inference/deepseek-v4',
     en: {
@@ -38,6 +40,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'mi355x-qwen35-sglang-19x',
     date: '2026-05-19',
+    tag: 'optimization',
     logo: LOGO.amd,
     compare: {
       model: 'Qwen-3.5-397B-A17B',
@@ -61,6 +64,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'mi355x-dsv4-pro-sglang-110x',
     date: '2026-05-21',
+    tag: 'optimization',
     logo: LOGO.amd,
     compare: {
       model: 'DeepSeek-V4-Pro',
@@ -84,6 +88,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'gb200-nvl72-vs-b200-dsr1-disagg',
     date: '2026-05-23',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb200-nvl72-vs-b200-disagg-deepseek-r1-fp4-dynamo-trt',
     en: {
@@ -100,6 +105,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'mi355x-glm5-cheaper-than-b200',
     date: '2026-05-25',
+    tag: 'article',
     logo: LOGO.amd,
     href: '/blog/mi355x-glm5-fp8-sglang-40-cheaper-than-b200',
     en: {
@@ -116,6 +122,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'b200-nvfp4-perf-per-dollar',
     date: '2026-05-26',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/b200-minimax-m2-5-vllm-nvfp4-vs-h100-fp8-perf-per-dollar',
     en: {
@@ -132,6 +139,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'gb300-vs-gb200-dsv4-pro',
     date: '2026-05-27',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb300-nvl72-vs-gb200-nvl72-dsv4-pro-vllm-fp4',
     en: {
@@ -148,6 +156,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'dsv4-day-0-to-day-43',
     date: '2026-06-09',
+    tag: 'article',
     logo: LOGO.deepseek,
     href: '/blog/deepseekv4-16t-day-0-to-day-43-performance',
     en: {
@@ -164,6 +173,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: 'minimax-m3-day-0',
     date: '2026-06-12',
+    tag: 'new-model',
     logo: LOGO.minimax,
     href: '/infx/inference/minimax-m3',
     en: {
@@ -175,6 +185,54 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
       title: 'MiniMax M3 首日即开始测试',
       summary:
         'MiniMax M3 发布当天即有 B300 的结果上线，两天内又覆盖 B200、H100、H200、MI300X、MI325X 和 MI355X，均基于 vLLM FP8，并分别测试开启和关闭多 token 预测（MTP）的情况。此后一直持续测试。',
+    },
+  },
+  {
+    id: 'sglang-0-5-12-dsr1-b300',
+    date: '2026-05-17',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      gpus: ['b300_sglang'],
+      before: '2026-05-13',
+      after: '2026-05-17',
+    },
+    en: {
+      title: 'SGLang 0.5.12 makes DeepSeek R1 up to 4.6x faster on B300',
+      summary:
+        'Moving B300 from SGLang 0.5.11 to 0.5.12 raised DeepSeek R1 FP8 throughput per GPU on 8K/1K by 4.2x to 4.6x across the whole curve, from 8 to 71 tok/s/user. Peak throughput rose from 582 to 2,829 tok/s/GPU. Without MTP the gain is still 3.8x to 4.4x.',
+    },
+    zh: {
+      title: 'SGLang 0.5.12 让 B300 上的 DeepSeek R1 提速最高 4.6 倍',
+      summary:
+        'B300 从 SGLang 0.5.11 升级到 0.5.12 后，DeepSeek R1 FP8 在 8K/1K 上的每 GPU 吞吐在 8 至 71 tok/s/user 的整条曲线上提升 4.2 至 4.6 倍，峰值从 582 提升到 2,829 tok/s/GPU。不开启 MTP 时也提升了 3.8 至 4.4 倍。',
+    },
+  },
+  {
+    id: 'vllm-0-21-kimi-k25-mi325x',
+    date: '2026-05-18',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'Kimi-K2.5',
+      sequence: '1k/1k',
+      precision: 'int4',
+      gpus: ['mi325x_vllm'],
+      before: '2026-03-27',
+      after: '2026-05-18',
+    },
+    en: {
+      title: 'vLLM 0.21 makes Kimi K2.5 up to 7.5x faster on MI325X',
+      summary:
+        'Moving the ROCm vLLM image from 0.18 to 0.21 raised Kimi K2.5 INT4 throughput per GPU on 1K/1K by 5.8x to 7.5x on MI325X, between 15 and 24 tok/s/user. MI300X gained 4.5x to 5.8x from the same upgrade a day earlier.',
+    },
+    zh: {
+      title: 'vLLM 0.21 让 MI325X 上的 Kimi K2.5 提速最高 7.5 倍',
+      summary:
+        'ROCm vLLM 镜像从 0.18 升级到 0.21 后，MI325X 上 Kimi K2.5 INT4 在 1K/1K、15 至 24 tok/s/user 区间的每 GPU 吞吐提升 5.8 至 7.5 倍。前一天完成同样升级的 MI300X 提升 4.5 至 5.8 倍。',
     },
   },
 ];

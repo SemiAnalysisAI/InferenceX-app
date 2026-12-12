@@ -6,6 +6,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: 'inferencemax-v1-launch',
     date: '2025-10-09',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/blog/inferencemax-open-source-inference-benchmarking',
     en: {
@@ -22,6 +23,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: 'sglang-0-5-6-b200-dsr1',
     date: '2025-12-31',
+    tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
       model: 'DeepSeek-R1-0528',

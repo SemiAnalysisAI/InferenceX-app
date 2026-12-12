@@ -23,14 +23,28 @@ export interface NewsComparison {
   precision: string;
   /** Dashboard hardware keys (`<hardware>_<framework>`). */
   gpus: readonly string[];
+  /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
+  engine?: string;
   before: string;
   after: string;
 }
+
+export const NEWS_TAGS = {
+  optimization: { en: 'Optimization', zh: '性能优化' },
+  'new-model': { en: 'New model', zh: '新模型' },
+  'new-accelerator': { en: 'New accelerator', zh: '新加速器' },
+  results: { en: 'Results', zh: '结果' },
+  feature: { en: 'Feature', zh: '新功能' },
+  article: { en: 'Article', zh: '文章' },
+} as const;
+
+export type NewsTag = keyof typeof NEWS_TAGS;
 
 export interface NewsEntry {
   /** Stable anchor and notification key. Never rename one after it ships. */
   id: string;
   date: string;
+  tag: NewsTag;
   /** Public path of the logo shown next to the entry. */
   logo: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */
@@ -67,6 +81,7 @@ export function newsComparisonHref(compare: NewsComparison): string {
     i_gpus: compare.gpus.join(','),
     i_dates: `${compare.before},${compare.after}`,
   });
+  if (compare.engine) query.set('g_engine', compare.engine);
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 

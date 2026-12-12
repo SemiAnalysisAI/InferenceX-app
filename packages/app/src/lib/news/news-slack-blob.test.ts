@@ -27,6 +27,7 @@ function entry(id: string, date: string): NewsEntry {
   return {
     id,
     date,
+    tag: 'feature',
     logo: '/favicon-192.webp',
     en: { title: id, summary: id },
     zh: { title: id, summary: id },

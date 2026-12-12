@@ -6,6 +6,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'simplified-chinese-site',
     date: '2026-07-04',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/zh',
     en: {
@@ -22,6 +23,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'vera-rubin-vs-gb200-article',
     date: '2026-07-23',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/vera-rubin-nvl72-vs-gb200-nvl72-inference',
     en: {
@@ -38,6 +40,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'kimi-k3-day-0',
     date: '2026-07-29',
+    tag: 'new-model',
     logo: LOGO.kimi,
     href: '/infx/inference/kimi-k3',
     en: {
@@ -54,6 +57,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'glm-52-agentic',
     date: '2026-08-07',
+    tag: 'new-model',
     logo: LOGO.zai,
     href: '/infx/inference/glm-5-3',
     en: {
@@ -70,6 +74,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'tilert-ultra-high-interactivity',
     date: '2026-08-10',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/ultra-high-interactivity-on-nvidia',
     en: {
@@ -86,6 +91,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'agentx-launch',
     date: '2026-08-24',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/blog/agentx-inferencexv3-does-cuda-moat',
     en: {
@@ -102,6 +108,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'agentx-deep-dives',
     date: '2026-08-25',
+    tag: 'article',
     logo: LOGO.semianalysis,
     href: '/blog',
     en: {
@@ -118,6 +125,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'model-architecture-pages',
     date: '2026-08-25',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/model',
     en: {
@@ -134,6 +142,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'gpu-rankings',
     date: '2026-08-26',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/rankings',
     en: {
@@ -150,6 +159,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'qwen38-flash-next',
     date: '2026-08-27',
+    tag: 'new-model',
     logo: LOGO.qwen,
     href: '/infx/inference/qwen-3-8-flash-next',
     en: {
@@ -166,6 +176,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'jalapeno-vera-rubin-results',
     date: '2026-08-26',
+    tag: 'new-accelerator',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
@@ -182,6 +193,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'tpuv7-results',
     date: '2026-09-08',
+    tag: 'new-accelerator',
     logo: LOGO.google,
     href: '/blog/tpu-inferencex-full-steam',
     en: {
@@ -198,6 +210,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'deepseek-v41-flash',
     date: '2026-09-11',
+    tag: 'new-model',
     logo: LOGO.deepseek,
     href: '/infx/inference/deepseek-v41-flash',
     en: {
@@ -214,6 +227,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'vera-rubin-agentic-results',
     date: '2026-09-14',
+    tag: 'results',
     logo: LOGO.nvidia,
     href: '/blog/vera-rubin-nvl72-agentic-inference',
     en: {
@@ -230,6 +244,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'first-token-limits',
     date: '2026-09-18',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/first-token',
     en: {
@@ -246,6 +261,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'engrams-article',
     date: '2026-09-18',
+    tag: 'article',
     logo: LOGO.semianalysis,
     href: '/blog/engrams-embedding-entendre-codesign',
     en: {
@@ -262,6 +278,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'glm-53-sparse-attention',
     date: '2026-09-28',
+    tag: 'article',
     logo: LOGO.zai,
     href: '/blog/sparse-savings-persistent-demand-inside-glm53',
     en: {
@@ -278,6 +295,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
     id: 'operatorx-launch',
     date: '2026-09-26',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/opx',
     en: {
@@ -289,6 +307,147 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       title: 'OperatorX 上线：跨硬件的 kernel 性能对比',
       summary:
         'OperatorX 可跨加速器对比 GEMM、attention 和 routed MoE kernel 的性能。每项结果都会标注分片形状，kernel 时间线则展示耗时分布。',
+    },
+  },
+  {
+    id: 'mtp-qwen35-gb200-dynamo-sglang',
+    date: '2026-07-26',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'Qwen-3.5-397B-A17B',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      gpus: ['gb200_dynamo-sglang'],
+      before: '2026-06-22',
+      after: '2026-07-26',
+    },
+    en: {
+      title: 'MTP makes Qwen3.5 up to 4.8x faster on GB200 NVL72',
+      summary:
+        'A disaggregated Dynamo and SGLang setup with EAGLE speculative decoding and Mooncake KV transfer came to Qwen3.5 397B FP8 on GB200 NVL72. On 8K/1K, throughput per GPU rose 2.7x at 67 tok/s/user, 4.3x at 92 tok/s/user and 4.8x at 126 tok/s/user.',
+    },
+    zh: {
+      title: 'MTP 让 GB200 NVL72 上的 Qwen3.5 提速最高 4.8 倍',
+      summary:
+        'GB200 NVL72 上的 Qwen3.5 397B FP8 加入了基于 Dynamo 和 SGLang 的分离式部署，采用 EAGLE 投机解码和 Mooncake KV 传输。在 8K/1K 上，每 GPU 吞吐在 67 tok/s/user 时提升 2.7 倍，92 tok/s/user 时提升 4.3 倍，126 tok/s/user 时提升 4.8 倍。',
+    },
+  },
+  {
+    id: 'eagle3-minimax-m3-gb300',
+    date: '2026-08-04',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'MiniMax-M3',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      gpus: ['gb300_dynamo-vllm'],
+      before: '2026-07-29',
+      after: '2026-08-04',
+    },
+    en: {
+      title: 'EAGLE3 makes MiniMax M3 up to 5x faster on GB300 NVL72',
+      summary:
+        'A disaggregated Dynamo and vLLM setup with EAGLE3 speculative decoding and the CUTLASS sparse attention decode backend came to MiniMax M3 FP8 on GB300 NVL72. On 8K/1K, throughput per GPU rose 3.1x at 62 tok/s/user, 4.7x at 82 tok/s/user and 5x at 108 tok/s/user.',
+    },
+    zh: {
+      title: 'EAGLE3 让 GB300 NVL72 上的 MiniMax M3 提速最高 5 倍',
+      summary:
+        'GB300 NVL72 上的 MiniMax M3 FP8 加入了基于 Dynamo 和 vLLM 的分离式部署，采用 EAGLE3 投机解码和 CUTLASS 稀疏 attention 解码后端。在 8K/1K 上，每 GPU 吞吐在 62 tok/s/user 时提升 3.1 倍，82 tok/s/user 时提升 4.7 倍，108 tok/s/user 时提升 5 倍。',
+    },
+  },
+  {
+    id: 'mtp-dsv4-pro-b200-dynamo-vllm',
+    date: '2026-08-07',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'DeepSeek-V4-Pro',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['b200_dynamo-vllm'],
+      before: '2026-07-01',
+      after: '2026-08-07',
+    },
+    en: {
+      title: 'Disaggregated MTP makes DeepSeek V4 Pro up to 22x faster on B200',
+      summary:
+        'A disaggregated Dynamo and vLLM setup with multi-token prediction came to DeepSeek V4 Pro FP4 on B200. On 8K/1K, throughput per GPU rose 6.5x at 37 tok/s/user, 11x at 46 tok/s/user and 22x at 58 tok/s/user, and peak throughput doubled to 10,261 tok/s/GPU.',
+    },
+    zh: {
+      title: '分离式 MTP 让 B200 上的 DeepSeek V4 Pro 提速最高 22 倍',
+      summary:
+        'B200 上的 DeepSeek V4 Pro FP4 加入了基于 Dynamo 和 vLLM、带多 token 预测（MTP）的分离式部署。在 8K/1K 上，每 GPU 吞吐在 37 tok/s/user 时提升 6.5 倍，46 tok/s/user 时提升 11 倍，58 tok/s/user 时提升 22 倍，峰值翻倍至 10,261 tok/s/GPU。',
+    },
+  },
+  {
+    id: 'kimi-k3-b200-15x',
+    date: '2026-08-19',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'Kimi-K3',
+      precision: 'fp4',
+      gpus: ['b200_dynamo-vllm'],
+      before: '2026-07-29',
+      after: '2026-08-19',
+    },
+    en: {
+      title: 'Kimi K3 up to 15x faster on B200 three weeks after launch',
+      summary:
+        'New multi-node Dynamo and vLLM configurations with pipeline parallelism and decode context parallelism, on a vLLM nightly build, raised Kimi K3 agentic throughput per GPU on B200 by 11x to 15x between 9 and 51 tok/s/user compared with the launch-day results.',
+    },
+    zh: {
+      title: 'Kimi K3 发布三周后，B200 上提速最高 15 倍',
+      summary:
+        '基于 vLLM nightly 的多节点 Dynamo 和 vLLM 新配置采用流水线并行和解码上下文并行。与发布当天的结果相比，B200 上 Kimi K3 智能体负载在 9 至 51 tok/s/user 区间的每 GPU 吞吐提升 11 至 15 倍。',
+    },
+  },
+  {
+    id: 'sglang-0-5-18-qwen35-mi355x-agentic',
+    date: '2026-08-31',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'Qwen-3.5-397B-A17B',
+      precision: 'fp4',
+      gpus: ['mi355x_sglang'],
+      before: '2026-08-20',
+      after: '2026-08-31',
+    },
+    en: {
+      title: 'SGLang 0.5.18 makes Qwen3.5 agentic inference up to 6.6x faster on MI355X',
+      summary:
+        'Moving MI355X from SGLang 0.5.17 to 0.5.18 and routing collectives through INT8 quick all-reduce raised Qwen3.5 397B MXFP4 agentic throughput per GPU by 2.9x at 35 tok/s/user, 5.1x at 53 tok/s/user and 6.6x at 65 tok/s/user. Peak throughput rose 2.4x.',
+    },
+    zh: {
+      title: 'SGLang 0.5.18 让 MI355X 上的 Qwen3.5 智能体推理提速最高 6.6 倍',
+      summary:
+        'MI355X 从 SGLang 0.5.17 升级到 0.5.18，并改用 INT8 quick all-reduce 处理集合通信。Qwen3.5 397B MXFP4 智能体负载的每 GPU 吞吐在 35 tok/s/user 时提升 2.9 倍，53 tok/s/user 时提升 5.1 倍，65 tok/s/user 时提升 6.6 倍，峰值提升 2.4 倍。',
+    },
+  },
+  {
+    id: 'dspark-dsv4-pro-mi355x',
+    date: '2026-09-17',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'DeepSeek-V4-Pro',
+      precision: 'fp4',
+      gpus: ['mi355x_mori-sglang'],
+      before: '2026-08-21',
+      after: '2026-09-17',
+    },
+    en: {
+      title: 'DSpark makes DeepSeek V4 Pro up to 8.7x faster on MI355X',
+      summary:
+        'AMD’s disaggregated MoRI and SGLang setup for DeepSeek V4 Pro switched from EAGLE to the DSpark drafter on a newer SGLang ROCm build. Agentic throughput per GPU rose 3.9x at 45 tok/s/user, 6.2x at 70 tok/s/user and 8.7x at 88 tok/s/user, and peak throughput doubled.',
+    },
+    zh: {
+      title: 'DSpark 让 MI355X 上的 DeepSeek V4 Pro 提速最高 8.7 倍',
+      summary:
+        'AMD 基于 MoRI 和 SGLang 的 DeepSeek V4 Pro 分离式部署从 EAGLE 改用 DSpark drafter，并升级了 SGLang ROCm 版本。智能体负载的每 GPU 吞吐在 45 tok/s/user 时提升 3.9 倍，70 tok/s/user 时提升 6.2 倍，88 tok/s/user 时提升 8.7 倍，峰值翻倍。',
     },
   },
 ];

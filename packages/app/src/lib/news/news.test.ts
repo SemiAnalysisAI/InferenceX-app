@@ -41,4 +41,11 @@ describe('news entries', () => {
     );
     expect(misordered.map((entry) => entry.id)).toEqual([]);
   });
+
+  it('tag exactly the before-and-after entries as optimizations', () => {
+    const mismatched = entries.filter(
+      (entry) => (entry.compare !== undefined) !== (entry.tag === 'optimization'),
+    );
+    expect(mismatched.map((entry) => entry.id)).toEqual([]);
+  });
 });

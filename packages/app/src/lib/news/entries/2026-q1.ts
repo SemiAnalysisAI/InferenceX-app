@@ -6,6 +6,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'b300-results',
     date: '2026-01-28',
+    tag: 'new-accelerator',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
@@ -22,6 +23,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'gb300-nvl72-results',
     date: '2026-02-03',
+    tag: 'new-accelerator',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-r1',
     en: {
@@ -38,6 +40,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'inferencex-v2-launch',
     date: '2026-02-16',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/blog/inferencex-v2-nvidia-blackwell-vs-amd-vs-hopper',
     en: {
@@ -54,6 +57,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'qwen35-day-0',
     date: '2026-02-17',
+    tag: 'new-model',
     logo: LOGO.qwen,
     href: '/infx/inference/qwen-3-5',
     en: {
@@ -70,6 +74,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'kimi-k25-glm5-minimax-m25',
     date: '2026-03-07',
+    tag: 'new-model',
     logo: LOGO.semianalysis,
     href: '/infx/inference/kimi-k26',
     en: {
@@ -86,6 +91,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'mi355x-kimi-k25-vllm-7-7x',
     date: '2026-03-26',
+    tag: 'optimization',
     logo: LOGO.amd,
     compare: {
       model: 'Kimi-K2.5',
@@ -109,6 +115,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: 'dissecting-blackwell',
     date: '2026-03-31',
+    tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/dissecting-nvidia-blackwell-tensor',
     en: {
@@ -120,6 +127,54 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
       title: 'Blackwell 微基准测试深度解析',
       summary:
         '深入解析 Blackwell SM100，涵盖 PTX 与 SASS 指令、Tensor Core 形状、内存拷贝、cluster 调度以及 floorsweeping 的微基准测试。',
+    },
+  },
+  {
+    id: 'trt-llm-mtp-dsr1-b200-h200',
+    date: '2026-01-14',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '1k/8k',
+      precision: 'fp8',
+      gpus: ['b200_trt', 'h200_trt'],
+      before: '2025-12-15',
+      after: '2026-01-14',
+    },
+    en: {
+      title: 'MTP makes DeepSeek R1 up to 7x faster on B200 with TensorRT-LLM',
+      summary:
+        'Multi-token prediction came to the single-node TensorRT-LLM recipes on the same TensorRT-LLM 1.1 image. On DeepSeek R1 FP8 1K/8K, B200 throughput per GPU rose 5.6x to 7.2x between 48 and 62 tok/s/user, from 214 to 1,547 tok/s/GPU at 48 tok/s/user. H200 rose 4x to 4.8x.',
+    },
+    zh: {
+      title: 'MTP 让 B200 上 TensorRT-LLM 运行 DeepSeek R1 提速最高 7 倍',
+      summary:
+        '单节点 TensorRT-LLM 方案加入了多 token 预测（MTP），镜像仍为 TensorRT-LLM 1.1。在 DeepSeek R1 FP8 1K/8K 上，B200 在 48 至 62 tok/s/user 区间的每 GPU 吞吐提升 5.6 至 7.2 倍，48 tok/s/user 时从 214 提升到 1,547 tok/s/GPU。H200 提升 4 至 4.8 倍。',
+    },
+  },
+  {
+    id: 'atom-mtp-dsr1-mi355x',
+    date: '2026-02-11',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '1k/8k',
+      precision: 'fp8',
+      gpus: ['mi355x_atom'],
+      before: '2026-01-14',
+      after: '2026-02-11',
+    },
+    en: {
+      title: 'ATOM with MTP makes DeepSeek R1 up to 4.5x faster on MI355X',
+      summary:
+        'AMD’s ATOM recipe for DeepSeek R1 added multi-token prediction and moved to ROCm 7.2. On FP8 1K/8K, MI355X throughput per GPU rose 1.9x at 37 tok/s/user, 3.3x at 59 tok/s/user and 4.5x at 75 tok/s/user.',
+    },
+    zh: {
+      title: 'ATOM 加入 MTP，让 MI355X 上的 DeepSeek R1 提速最高 4.5 倍',
+      summary:
+        'AMD 的 DeepSeek R1 ATOM 方案加入了多 token 预测（MTP），并升级到 ROCm 7.2。在 FP8 1K/8K 上，MI355X 的每 GPU 吞吐在 37 tok/s/user 时提升 1.9 倍，59 tok/s/user 时提升 3.3 倍，75 tok/s/user 时提升 4.5 倍。',
     },
   },
 ];

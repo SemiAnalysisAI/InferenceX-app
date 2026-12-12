@@ -6,6 +6,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/ubx/mem-bw',
     en: {
@@ -22,6 +23,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'agentx-quickstart',
     date: '2026-10-12',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/agentx/quickstart',
     en: {
@@ -38,6 +40,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tpuv7-agentx',
     date: '2026-10-14',
+    tag: 'results',
     logo: LOGO.google,
     href: '/hardware/tpu-v7-ironwood-vs-gb300-nvl72-agentx-results',
     en: {
@@ -54,6 +57,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'muse-spark-open',
     date: '2026-10-16',
+    tag: 'new-model',
     logo: LOGO.meta,
     href: '/infx/inference/muse-spark-open',
     en: {
@@ -70,6 +74,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'kimi-k3-vllm-megakernel',
     date: '2026-10-18',
+    tag: 'results',
     logo: LOGO.nvidia,
     href: '/infx/inference/kimi-k3',
     en: {
@@ -86,6 +91,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tpuv7-kimi-k3-preview',
     date: '2026-10-18',
+    tag: 'results',
     logo: LOGO.google,
     href: '/infx/inference/kimi-k3',
     en: {
@@ -102,6 +108,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'dsv41-flash-gb300-wide-ep',
     date: '2026-10-20',
+    tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
       model: 'DeepSeek-V4.1-Flash',
@@ -124,6 +131,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'huawei-deepseek-article',
     date: '2026-10-21',
+    tag: 'article',
     logo: LOGO.huawei,
     href: '/blog/huawei-deepseek',
     en: {
@@ -140,6 +148,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'minimax-m31-flash-day-0',
     date: '2026-10-23',
+    tag: 'new-model',
     logo: LOGO.minimax,
     href: '/infx/inference/minimax-m31-flash',
     en: {
@@ -156,6 +165,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'hardware-results-pages',
     date: '2026-10-22',
+    tag: 'feature',
     logo: LOGO.nvidia,
     href: '/hardware/vera-rubin-nvl72-vs-gb300-nvl72-agentx-results',
     en: {
@@ -172,6 +182,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'ascend-950pr-ubenchx',
     date: '2026-10-27',
+    tag: 'new-accelerator',
     logo: LOGO.huawei,
     href: '/ubx/core-memory-profiles',
     en: {
@@ -188,6 +199,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'mi355x-kimi-k3-2x-b200',
     date: '2026-10-31',
+    tag: 'results',
     logo: LOGO.amd,
     href: '/infx/inference/kimi-k3',
     en: {
@@ -204,6 +216,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tpu-strikes-the-king-article',
     date: '2026-11-05',
+    tag: 'article',
     logo: LOGO.google,
     href: '/blog/tpu-strikes-the-king',
     en: {
@@ -220,6 +233,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'kimi-k31-pro',
     date: '2026-11-05',
+    tag: 'new-model',
     logo: LOGO.kimi,
     href: '/infx/inference/kimi-k31-pro',
     en: {
@@ -236,6 +250,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'reproduce-drawer',
     date: '2026-11-11',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/inference',
     en: {
@@ -252,6 +267,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'overview-api-prices',
     date: '2026-11-14',
+    tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/overview',
     en: {
@@ -268,6 +284,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'vera-rubin-dsv41-flash',
     date: '2026-11-16',
+    tag: 'results',
     logo: LOGO.vllm,
     href: '/infx/inference/deepseek-v41-flash',
     en: {
@@ -284,6 +301,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'dsv41-flash-gb300-vllm-1-7x',
     date: '2026-11-20',
+    tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
       model: 'DeepSeek-V4.1-Flash',
@@ -306,6 +324,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'trainium3-results',
     date: '2026-11-25',
+    tag: 'new-accelerator',
     logo: LOGO.amazon,
     href: '/infx/inference/glm-5-3',
     en: {
@@ -322,6 +341,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'glm-53-flash',
     date: '2026-12-01',
+    tag: 'new-model',
     logo: LOGO.zai,
     href: '/infx/inference/glm-5-3-flash',
     en: {
@@ -337,6 +357,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'trainium3-glm-53-1-8x',
     date: '2026-12-04',
+    tag: 'optimization',
     logo: LOGO.amazon,
     compare: {
       model: 'GLM-5.2',
@@ -359,6 +380,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tpuv7-glm-53-flash-sglang',
     date: '2026-12-03',
+    tag: 'results',
     logo: LOGO.google,
     href: '/infx/inference/glm-5-3-flash',
     en: {
@@ -375,6 +397,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tpuv7-kimi-k31-pro',
     date: '2026-12-06',
+    tag: 'results',
     logo: LOGO.google,
     href: '/infx/inference/kimi-k31-pro',
     en: {
@@ -391,6 +414,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'tokenspeed-dsv41-flash-gb200',
     date: '2026-12-07',
+    tag: 'results',
     logo: LOGO.nvidia,
     href: '/infx/inference/deepseek-v41-flash',
     en: {
@@ -407,6 +431,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'vera-rubin-muse-spark-2x',
     date: '2026-12-08',
+    tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
       model: 'Muse-Spark-Open',
@@ -429,6 +454,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: 'amazon-ergo',
     date: '2026-12-11',
+    tag: 'new-model',
     logo: LOGO.amazon,
     href: '/infx/inference/amazon-ergo',
     en: {
@@ -440,6 +466,122 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title: '新增 Amazon Ergo',
       summary:
         'Amazon Ergo 已上线仪表板。这是一款总参数 1.1 万亿、激活参数 550 亿的 MoE 模型，专家层原生采用 MXFP4，并配套用于投机解码的 DSpark drafter。',
+    },
+  },
+  {
+    id: 'dspark-dsv4-pro-gb200',
+    date: '2026-10-14',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'DeepSeek-V4-Pro',
+      precision: 'fp4',
+      gpus: ['gb200_dynamo-vllm'],
+      before: '2026-08-18',
+      after: '2026-10-14',
+    },
+    en: {
+      title: 'DSpark makes DeepSeek V4 Pro up to 14x faster on GB200 NVL72',
+      summary:
+        'The Dynamo and vLLM setup for DeepSeek V4 Pro on GB200 NVL72 switched from MTP to the DSpark drafter. Agentic throughput per GPU rose about 14x between 81 and 99 tok/s/user, 6.4x at 121 tok/s/user and 3.8x at 148 tok/s/user.',
+    },
+    zh: {
+      title: 'DSpark 让 GB200 NVL72 上的 DeepSeek V4 Pro 提速最高 14 倍',
+      summary:
+        'GB200 NVL72 上 DeepSeek V4 Pro 的 Dynamo 和 vLLM 部署从 MTP 改用 DSpark drafter。智能体负载的每 GPU 吞吐在 81 至 99 tok/s/user 区间提升约 14 倍，121 tok/s/user 时提升 6.4 倍，148 tok/s/user 时提升 3.8 倍。',
+    },
+  },
+  {
+    id: 'minimax-m31-flash-gb300-6x',
+    date: '2026-11-25',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'MiniMax-M3.1-Flash',
+      precision: 'fp4',
+      gpus: ['gb300_dynamo-vllm'],
+      before: '2026-11-12',
+      after: '2026-11-25',
+    },
+    en: {
+      title: 'MiniMax M3.1 Flash up to 6x faster on GB300 NVL72',
+      summary:
+        'New Dynamo and vLLM points for MiniMax M3.1 Flash on GB300 NVL72 use a DSpark draft length of 7, DEP16 decode and the Mooncake store. Agentic throughput per GPU rose 2.4x at 315 tok/s/user and about 6x between 379 and 549 tok/s/user.',
+    },
+    zh: {
+      title: 'GB300 NVL72 上的 MiniMax M3.1 Flash 提速最高 6 倍',
+      summary:
+        'GB300 NVL72 上 MiniMax M3.1 Flash 新增的 Dynamo 和 vLLM 测试点采用长度为 7 的 DSpark 草稿、DEP16 解码和 Mooncake store。智能体负载的每 GPU 吞吐在 315 tok/s/user 时提升 2.4 倍，在 379 至 549 tok/s/user 区间提升约 6 倍。',
+    },
+  },
+  {
+    id: 'vllm-kimi-k31-pro-gb200',
+    date: '2026-11-27',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      gpus: ['gb200_vllm'],
+      engine: 'vllm',
+      before: '2026-11-08',
+      after: '2026-11-27',
+    },
+    en: {
+      title: 'vLLM makes Kimi K3.1 Pro up to 9x faster on GB200 NVL72',
+      summary:
+        'A new vLLM build for Kimi K3.1 Pro with tuned parallel configurations, including decode context parallelism and pipeline parallelism, raised agentic throughput per GPU on GB200 NVL72 by 5.9x at 54 tok/s/user, 7.9x at 82 tok/s/user and 9.2x at 101 tok/s/user.',
+    },
+    zh: {
+      title: 'vLLM 让 GB200 NVL72 上的 Kimi K3.1 Pro 提速最高 9 倍',
+      summary:
+        '针对 Kimi K3.1 Pro 的新 vLLM 版本调优了并行配置，包括解码上下文并行和流水线并行。GB200 NVL72 上智能体负载的每 GPU 吞吐在 54 tok/s/user 时提升 5.9 倍，82 tok/s/user 时提升 7.9 倍，101 tok/s/user 时提升 9.2 倍。',
+    },
+  },
+  {
+    id: 'sglang-1-0-glm-53-flash-mi325x',
+    date: '2026-12-08',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp8',
+      gpus: ['mi325x_sglang'],
+      before: '2026-11-20',
+      after: '2026-12-08',
+    },
+    en: {
+      title: 'SGLang 1.0 makes GLM-5.3 Flash up to 12x faster on MI325X',
+      summary:
+        'Moving MI325X from SGLang 0.5.23 to 1.0 raised GLM-5.3 Flash FP8 agentic throughput per GPU by 4x at 29 tok/s/user, 7.4x at 39 tok/s/user and 12x at 46 tok/s/user. MI300X gained 3.3x to 9.4x from the same upgrade.',
+    },
+    zh: {
+      title: 'SGLang 1.0 让 MI325X 上的 GLM-5.3 Flash 提速最高 12 倍',
+      summary:
+        'MI325X 从 SGLang 0.5.23 升级到 1.0 后，GLM-5.3 Flash FP8 智能体负载的每 GPU 吞吐在 29 tok/s/user 时提升 4 倍，39 tok/s/user 时提升 7.4 倍，46 tok/s/user 时提升 12 倍。MI300X 完成同样升级后提升 3.3 至 9.4 倍。',
+    },
+  },
+  {
+    id: 'sglang-muse-spark-h200',
+    date: '2026-12-09',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'Muse-Spark-Open',
+      precision: 'fp4',
+      gpus: ['h200_sglang'],
+      before: '2026-10-19',
+      after: '2026-12-09',
+    },
+    en: {
+      title: 'Muse Spark Open up to 7.7x faster on H200',
+      summary:
+        'H200 moved from an early Muse Spark Open branch of SGLang to a current SGLang nightly build. Agentic throughput per GPU rose 4.6x at 112 tok/s/user, 6.7x at 146 tok/s/user and 7.7x at 166 tok/s/user, and peak throughput nearly doubled.',
+    },
+    zh: {
+      title: 'H200 上的 Muse Spark Open 提速最高 7.7 倍',
+      summary:
+        'H200 从早期的 Muse Spark Open 专用 SGLang 分支改用最新的 SGLang nightly 版本。智能体负载的每 GPU 吞吐在 112 tok/s/user 时提升 4.6 倍，146 tok/s/user 时提升 6.7 倍，166 tok/s/user 时提升 7.7 倍，峰值接近翻倍。',
     },
   },
 ];
