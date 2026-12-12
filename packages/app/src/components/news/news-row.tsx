@@ -33,6 +33,7 @@ function EntryTitle({
     <NewsEntryLink
       href={localePath(href, locale)}
       analyticsEvent={analyticsEvent}
+      fullPageLoad={entry.compare !== undefined}
       className={STRETCHED_LINK_CLASS}
     >
       {title}
