@@ -1,8 +1,10 @@
 /**
- * What the power-throttling graph draws for one Y-axis and one clock: the 1 chip and 1 NeuronCore
- * runs of the four precisions on one graph, the value each legend entry carries, the reference
- * lines and the table behind the CSV export. Pure, and every plotted value is a column of the
- * result the read-only API returns, so the page, its tests and the API cannot disagree.
+ * What the power-throttling graph draws: the figure of the article. For one scope, the four
+ * precisions under the default profile and under the clock-limited profile, side by side on one
+ * x axis and one y axis. A run is a line, its utilization (MFU), with a band above it up to the
+ * rate the chip allows, both as a percentage of the Tensor Engine peak at the reference clock
+ * (2.4 GHz), so that the two profiles are on one scale. Pure, and every plotted value is a column
+ * of the result the read-only API returns, so the page, its tests and the API cannot disagree.
  */
 import {
   trainium3ChartTable,
@@ -12,25 +14,47 @@ import {
   type Trainium3Row,
 } from '../dataset';
 import {
+  POWER_CLOCKS,
+  POWER_COLUMNS,
+  POWER_LEVEL_SETTLED_FROM_S,
   POWER_PRECISIONS,
   powerRun,
   powerRunKey,
   type PowerClock,
-  type PowerPrecision,
   type PowerRun,
   type PowerScope,
 } from './result';
 
-/** The Y-axis choices; each is a column of every row of the API's `timeline` chart. */
-export const POWER_METRICS = ['utilization_pct', 'allowed_pct', 'tflops_per_neuroncore'] as const;
-export type PowerMetric = (typeof POWER_METRICS)[number];
+/** The scopes the page offers, the article's first: 1 chip (all eight NeuronCores), then 1 NeuronCore. */
+export const POWER_VIEW_SCOPES = [
+  'eight-neuroncores',
+  'one-neuroncore',
+] as const satisfies readonly PowerScope[];
 
-/** Legend order within a precision: 1 chip (all eight NeuronCores), then 1 NeuronCore alone. */
-const DRAWN_SCOPES: readonly PowerScope[] = ['eight-neuroncores', 'one-neuroncore'];
+/** The plotted columns: both on the scale of the reference clock. */
+export const POWER_PLOTTED = POWER_COLUMNS['reference-clock'];
+
+/** The space between two panels, as a share of a panel's time span. */
+const PANEL_GAP_SHARE = 0.07;
+/**
+ * The top of the y axis: room above 100% for the label of an unthrottled run. 1 NeuronCore alone
+ * is never throttled, so all four of a panel's labels stack above one allowed rate of 99.2% and
+ * need more of it.
+ */
+const Y_TOP_PCT: Record<PowerScope, number> = { 'eight-neuroncores': 104, 'one-neuroncore': 108 };
+
+export interface PowerPanel {
+  clock: PowerClock;
+  /** Where the panel starts on the shared x axis: a sample is drawn at `offset + time_s`. */
+  offset: number;
+}
 
 export interface PowerPoint {
   x: number;
+  /** Utilization (MFU) against the peak at the reference clock. */
   y: number;
+  /** The allowed rate on the same scale: the upper edge of the run's band. */
+  bandTo: number;
   seriesKey: string;
   row: Trainium3Row;
 }
@@ -39,29 +63,26 @@ export interface PowerSeries {
   /** The series key of the API's `timeline` chart: `<precision>_<scope>_<clock>`. */
   key: string;
   run: PowerRun;
+  panel: PowerPanel;
   /**
-   * The mean of the plotted column over the rows flagged `in_average`, after the throttle has
-   * settled: 90 s to the probe for 1 chip, 3 s to the probe for 1 NeuronCore.
+   * The highest allowed rate over the rows flagged `in_average`, after the throttle has settled:
+   * where the run's label sits, as in the published figure (plot_mfu.py:98).
    */
-  mean: number;
-  /** How many rows that mean covers. */
+  labelY: number;
+  /** How many rows the run's means cover. */
   samples: number;
   points: PowerPoint[];
 }
 
-export interface PowerReference {
-  key: string;
-  value: number;
-  axis?: 'x';
-  /**
-   * `full`: the 100% line of a percentage axis. `peak`: a precision's model peak in TFLOP/s per
-   * NeuronCore. `window`: where the 1 chip means start.
-   */
-  kind: 'full' | 'peak' | 'window';
-  /** The precisions whose peak the line is; `peak` only. */
-  precisions?: PowerPrecision[];
-  /** The series the line belongs to; absent when it applies to every series. */
-  series?: string[];
+export interface PowerFigure {
+  scope: PowerScope;
+  /** How long a panel is, in seconds: every run of the scope is drawn up to its probe. */
+  span: number;
+  panels: PowerPanel[];
+  /** Panel by panel, and in each the four precisions. */
+  series: PowerSeries[];
+  xDomain: [number, number];
+  yDomain: [number, number];
 }
 
 const number = (row: Trainium3Row, column: string): number => {
@@ -81,84 +102,84 @@ export function powerSampleDrawn(row: Trainium3Row): boolean {
   return row.probe_active !== true && row.partial_interval !== true;
 }
 
-/** The eight runs at one clock: per precision, 1 chip and then 1 NeuronCore. */
-export function powerSeries(
-  timeline: Trainium3Chart,
-  metric: PowerMetric,
-  clock: PowerClock,
-): PowerSeries[] {
-  return POWER_PRECISIONS.flatMap((precision) =>
-    DRAWN_SCOPES.map((scope) => {
-      const key = powerRunKey(precision, scope, clock);
-      const entry = timeline.series.find((candidate) => candidate.key === key);
-      if (!entry) throw new Error(`Trainium3 power throttling: no timeline for ${key}`);
-      const rows = entry.rows.filter(powerSampleDrawn);
-      const averaged = rows.filter((row) => row.in_average === true);
-      return {
-        key,
-        run: powerRun(key),
-        mean: averaged.reduce((sum, row) => sum + number(row, metric), 0) / averaged.length,
-        samples: averaged.length,
-        points: rows.map((row) => ({
-          x: number(row, 'time_s'),
-          y: number(row, metric),
-          seriesKey: key,
-          row,
-        })),
-      };
-    }),
+/** The figure for one scope: both profiles, the four precisions in each. */
+export function powerFigure(timeline: Trainium3Chart, scope: PowerScope): PowerFigure {
+  const runs = POWER_CLOCKS.flatMap((clock) =>
+    POWER_PRECISIONS.map((precision) => powerRun(powerRunKey(precision, scope, clock))),
+  );
+  const spans = new Set(runs.map((run) => number(run.row, 'window_to_s')));
+  if (spans.size !== 1)
+    throw new Error(`Trainium3 power throttling: the ${scope} runs do not end at one time`);
+  const [span] = spans;
+  const gap = span * PANEL_GAP_SHARE;
+  const panels = POWER_CLOCKS.map((clock, index) => ({ clock, offset: index * (span + gap) }));
+
+  const series = runs.map((run) => {
+    const entry = timeline.series.find((candidate) => candidate.key === run.key);
+    if (!entry) throw new Error(`Trainium3 power throttling: no timeline for ${run.key}`);
+    const panel = panels.find((candidate) => candidate.clock === run.clock)!;
+    const rows = entry.rows.filter(powerSampleDrawn);
+    const averaged = rows.filter((row) => row.in_average === true);
+    return {
+      key: run.key,
+      run,
+      panel,
+      labelY: Math.max(...averaged.map((row) => number(row, POWER_PLOTTED.allowed))),
+      samples: averaged.length,
+      points: rows.map((row) => ({
+        x: panel.offset + number(row, 'time_s'),
+        y: number(row, POWER_PLOTTED.utilization),
+        bandTo: number(row, POWER_PLOTTED.allowed),
+        seriesKey: run.key,
+        row,
+      })),
+    };
+  });
+
+  // The y axis starts below the lowest utilization once the throttle has settled, as upstream's
+  // does (plot_mfu.py:76-77): the dip of the first two seconds runs out of the plot.
+  const lowest = Math.min(
+    ...series.flatMap((entry) =>
+      entry.points
+        .filter((point) => number(point.row, 'time_s') >= POWER_LEVEL_SETTLED_FROM_S)
+        .map((point) => point.y),
+    ),
+  );
+  const pad = span * 0.012;
+  return {
+    scope,
+    span,
+    panels,
+    series,
+    xDomain: [-pad, panels.at(-1)!.offset + span + pad],
+    yDomain: [10 * Math.floor(lowest / 10) - 5, Y_TOP_PCT[scope]],
+  };
+}
+
+/** The y ticks: every 10% from the first ten above the axis' start to 100%. */
+export function powerYTicks(figure: PowerFigure): number[] {
+  const ticks: number[] = [];
+  for (let tick = 10 * Math.ceil(figure.yDomain[0] / 10); tick <= 100; tick += 10) ticks.push(tick);
+  return ticks;
+}
+
+/** The x ticks: in every panel, one every `step` seconds from the start of its runs. */
+export function powerXTicks(figure: PowerFigure, step: number): number[] {
+  return figure.panels.flatMap((panel) =>
+    Array.from(
+      { length: Math.floor(figure.span / step) + 1 },
+      (_, index) => panel.offset + index * step,
+    ),
   );
 }
 
-/** A NeuronCore's model peak at the run's clock: 2 K M FLOPs in every Tensor Engine cycle. */
-export function powerPeakPerNeuronCore(run: PowerRun): number {
-  return number(run.row, 'peak_tflops') / number(run.row, 'neuroncores');
+/** The seconds into its run that an x value stands for: the label of an x tick. */
+export function powerPanelTime(figure: PowerFigure, x: number): number {
+  const panel = figure.panels.findLast((candidate) => x >= candidate.offset) ?? figure.panels[0];
+  return x - panel.offset;
 }
 
-/**
- * The dotted lines. A percentage axis has its 100%. The throughput axis has each precision's
- * model peak, one line for the precisions that share it, shown while one of their series is. The
- * vertical line marks where the 1 chip means start.
- */
-export function powerReferences(
-  series: readonly PowerSeries[],
-  metric: PowerMetric,
-): PowerReference[] {
-  const lines: PowerReference[] = [];
-  if (metric === 'tflops_per_neuroncore') {
-    const peaks = new Map<number, PowerReference & { precisions: PowerPrecision[] }>();
-    for (const entry of series) {
-      const value = powerPeakPerNeuronCore(entry.run);
-      const line = peaks.get(value) ?? {
-        key: `peak-${entry.run.precision}`,
-        value,
-        kind: 'peak' as const,
-        precisions: [],
-        series: [],
-      };
-      if (!line.precisions.includes(entry.run.precision)) line.precisions.push(entry.run.precision);
-      line.series!.push(entry.key);
-      peaks.set(value, line);
-    }
-    lines.push(...peaks.values());
-  } else {
-    lines.push({ key: 'full', value: 100, kind: 'full' });
-  }
-  const chip = series.filter((entry) => entry.run.scope === 'eight-neuroncores');
-  const starts = new Set(chip.map((entry) => number(entry.run.row, 'window_from_s')));
-  if (starts.size !== 1)
-    throw new Error('Trainium3 power throttling: the 1 chip runs do not share one window');
-  lines.push({
-    key: 'window',
-    value: [...starts][0],
-    axis: 'x',
-    kind: 'window',
-    series: chip.map((entry) => entry.key),
-  });
-  return lines;
-}
-
-/** The CSV table: every sample of the sixteen runs, whatever the Y-axis and the clock. */
+/** The CSV table: every sample of the sixteen runs, whatever the scope on the graph. */
 export function powerCsvTable(timeline: Trainium3Chart): {
   headers: string[];
   rows: Trainium3Cell[][];

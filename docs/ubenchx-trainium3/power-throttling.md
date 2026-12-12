@@ -1,6 +1,6 @@
 # Trainium3 power throttling (TensorE utilization under full-chip matmul)
 
-`/ubx/trainium3/power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. One graph draws the eight runs of one clock over time; a point's tooltip and the notes give each run's mean after the throttle has settled.
+`/ubx/trainium3/power-throttling` and its `/zh` sibling show how much of the TensorE peak a Trainium3 delivers when its NeuronCores run matmuls continuously: one NeuronCore alone and all eight together (1 chip), for four precisions, at the 2.4 GHz TensorE clock and under the 2.0 GHz clock-limited profile. The page draws the figure of the article: for one scope, the four precisions under the default profile and under the clock-limited profile side by side, each run as a line (its utilization, MFU) with a band above it up to the rate the chip allows, on one scale, the TensorE peak at 2.4 GHz. A label at the end of each run gives its means after the throttle has settled.
 
 ## Source
 
@@ -48,35 +48,38 @@ The generator computes only what upstream computes (`plot_mfu.py`, `parse.py`, `
 
 ## Presentation
 
-One graph (`trainium3-power-throttling`) with two selectors. `view-model.ts` holds what it draws as pure functions (`powerSeries`, `powerReferences`, `powerCsvTable`), so the page, its unit tests and the API read the same rows.
+One graph (`trainium3-power-throttling`) with one selector. It follows the published figure (`plot_mfu.py`, `trn3n_48xlarge_rev2_2026-11-24_full_chip_mfu.png`). `view-model.ts` holds what it draws as pure functions (`powerFigure`, `powerXTicks`, `powerYTicks`, `powerPanelTime`, `powerCsvTable`), so the page, its unit tests and the API read the same rows.
 
-- **Series.** The eight runs of the selected clock, in legend order per precision: `<precision> (1 chip)`, all eight NeuronCores, as a solid line, then `<precision> (1 NeuronCore)` as a dashed line of the same colour. BF16, FP8 double-row and MXFP8 keep the colours they have on the Matmul Performance graph. The samples are 0.5 s apart, so the lines carry no markers; every sample still has a tooltip.
-- **Run means.** A legend entry is the name of its run and no value, as on the other Trainium3 graphs. The mean of the plotted column over the run's `in_average` rows (90 to 168 s for 1 chip, 3 to 48 s for 1 NeuronCore) is in the tooltip of every point of the run. For utilization and the allowed rate the mean is the run's `overview` value (68.6% for MXFP8 on 1 chip at 2.4 GHz).
+- **Two panels on one axis pair.** The left panel is the default profile (2.4 GHz TensorE), the right one the clock-limited profile (2.0 GHz TensorE). Both share the y axis, so a height means the same in both, as in the figure's `sharey` panels. The panels are two stretches of one x axis with a gap of 7% of a panel between them; each is titled inside the plot, a rule stands in the gap, and the x ticks of each panel count from the start of its own runs. Zoom and pan move both panels together. On a narrow screen the plot keeps a width of 720 px and scrolls sideways.
+- **Y axis.** `% of the Tensor Engine peak at 2.4 GHz`: a run at 2.0 GHz that streams a matmul column in every cycle reads 83.3%. The axis starts below the lowest utilization after the first 2 s, as upstream's does (`10 x floor(lowest / 10) - 5`: 55 for 1 chip), so the dip of the first two seconds runs out of the plot; it ends at 104 (at 108 for 1 NeuronCore, where the four labels of a panel stack above one allowed rate of 99.2%), and the ticks are every 10 up to 100.
+- **Series.** A run is a 2 px line of `utilization_ref_pct`, and above it a band filled up to `allowed_ref_pct` with a thin upper edge: the gap between what the chip allows and what the kernel uses. Colour is the precision, the same in both panels and for both scopes; BF16, FP8 double-row and MXFP8 keep the colours they have on the Matmul Performance graph. The samples are 0.5 s apart, so the lines carry no markers; every sample still has a tooltip.
+- **Labels.** At the right end of each panel (the end of its longest run, so the labels of a panel form one column), above the highest point of its band from 90 s on (3 s on for 1 NeuronCore), stands the run's means over its `in_average` rows, with a short line in the run's colour: `MFU 68.6% · allowed 73.9%`. A run at 2.0 GHz gives both against its own clock's rate first, then the MFU on the axis' scale: `MFU 84.5%, allowed 91.3% of the 2.0 GHz rate · MFU 70.5%`. These are the labels of the published figure. Labels of one panel that would overlap are moved apart upwards, and a column that would rise above the plot moves down as a whole (`end-labels.ts`), and a label wider than its panel falls back to `MFU <value>`. The numbers are the run's `overview` values, which are the means of the plotted columns.
+- **Legend.** One entry per precision with its K (`BF16 (K=128)`, `FP8 double-row (K=256)`, `MXFP8 (K=512)`, `MXFP4 (K=512)`) under a small heading that names the scope; an entry shows or hides the precision's run in both panels. Under the entries a key says what the line and the band are. An entry carries no value.
+- **Scope** (`trainium3-power-scope`): Chip (8x NeuronCores), the article's figure and the default, or NeuronCore, the same runs with one NeuronCore alone for 60 s. One NeuronCore alone is not throttled (allowed 99.2% in all eight runs), which is the control for the full-chip result.
 - **What is drawn.** A line stops where the profiler probe of its run starts (168 s and 48 s), as the published figure does, and the partial first sample of a one-NeuronCore run is left out. Both kinds of sample stay in the API and in the CSV export with their flags.
-- **Y-axis** (`trainium3-power-metric`): Tensor Engine utilization (MFU) `utilization_pct`, the allowed rate `allowed_pct`, or throughput per NeuronCore `tflops_per_neuroncore`. Percentages are of the peak at the selected clock.
-- **Tensor Engine clock** (`trainium3-power-clock`): 2.4 GHz or 2.0 GHz. The two clocks are compared in TFLOP/s: MXFP8 on 1 chip delivers 215.9 TFLOP/s per NeuronCore at 2.4 GHz and 221.6 at 2.0 GHz.
-- **Reference lines.** On the percentage axes a dotted line at 100%. On the throughput axis each precision's model peak per NeuronCore at the selected clock (2 K M FLOPs per cycle: 78.6, 157.3 and 314.6 TFLOP/s at 2.4 GHz; MXFP8 and MXFP4 share one line), shown while a series of that precision is. A vertical dotted line at 90 s marks where the 1 chip means start; it leaves with the 1 chip series.
-- **Tooltip.** Time, run, the three quantities with the plotted one first, the throttle level out of 255, the spread over the eight NeuronCores (1 chip), the run's mean and the sources the profiler probe of that run named. A sample of the first 2 s says that the driver's level still includes idle time.
+- **Tooltip.** Time, run and profile; MFU and the allowed rate against the 2.4 GHz peak; for a 2.0 GHz run the same two against the 2.0 GHz rate; the throttle level out of 255; throughput per NeuronCore; the spread over the eight NeuronCores (1 chip); the run's means, as its label gives them; and the sources the profiler probe of that run named. A sample of the first 2 s says that the driver's level still includes idle time.
 - **Under the graph.** Only the links to the source files; the page has no notes and no methodology fold. The API's `metadata` and this page carry the rest: what utilization and the allowed rate are, what the probe names as the cause (power_3 for 87.1% to 99.1% of the probe in the four throttled runs), that power and temperature themselves were not measured, and where the public data differ from the article.
 
-The 2.4 GHz scale of the published figure (`utilization_ref_pct`, `allowed_ref_pct`) is not a selector: with one clock on the graph at a time, percentages of that clock's peak read directly, and TFLOP/s compares the clocks. Both columns stay in the API.
+The shared chart (`Trn3LineChart.tsx`) gained what the figure needs, each optional: a band per series (`bandTo` on a point), a direct label at a series' end (`endLabel`), titled panels (`panels`), series that share one legend entry (`group`), a fixed axis range, a key under the legend and a sideways-scrolling plot.
 
 ## View/API coverage
 
 `GET /api/v1/views/ubenchx?hardware=trainium3&test=power-throttling` returns `POWER_THROTTLING_FULL_RESULT` from `timelines.ts`: the summary's metadata and tables with the charts `overview` and `timeline`. Every control is presentation-only:
 
-- Y-axis: presentation-only; it picks `utilization_pct`, `allowed_pct` or `tflops_per_neuroncore`, columns of every `timeline` row.
-- Tensor Engine clock: presentation-only; it picks the eight `timeline` series whose `clock` dimension is `2400mhz` or `2000mhz`.
+- Scope: presentation-only; it picks the eight `timeline` series whose `scope` dimension is `eight-neuroncores` or `one-neuroncore`. Both profiles (`clock` `2400mhz` and `2000mhz`) are drawn at once.
+- The line is `utilization_ref_pct` and the upper edge of the band is `allowed_ref_pct`, columns of every `timeline` row. A point is drawn at its panel's offset plus `time_s`; the offset is presentation only.
 - Legend toggles: presentation-only.
-- The lines leave out the rows with `probe_active` or `partial_interval`; the mean in a tooltip is the mean of the plotted column over the rows with `in_average`.
-- Throughput reference lines are `overview` `peak_tflops` over `neuroncores`.
-- Tooltip fields are columns of the same rows, of the run's `overview` row, or of the table `probe_sources`.
-- The CSV export writes every row of chart `timeline` (3,830 samples of the sixteen runs, whatever the selectors) with the source file URLs.
+- The lines leave out the rows with `probe_active` or `partial_interval`.
+- A label quotes `utilization_ref_pct` and `allowed_ref_pct` of the run's `overview` row, and for a 2.0 GHz run also `utilization_pct` and `allowed_pct`; each is the mean of that column over the `timeline` rows with `in_average`. It stands at the largest `allowed_ref_pct` of those rows.
+- Tooltip fields are columns of the same rows, of the run's `overview` row, or of the table `probe_sources`. Throughput (`tflops_per_neuroncore`) has no graph: it is a tooltip line and an API column.
+- The CSV export writes every row of chart `timeline` (3,830 samples of the sixteen runs, whatever the scope) with the source file URLs.
 
 ## Not included
 
 - A per-source breakdown of the throttle over time. The sysfs record does not attribute it, and the probe covers about 2 s of one core per run. The probe's sources are listed in each point's tooltip and returned as tables.
-- A bar overview of the sixteen runs, and the allowed rate on the same graph as utilization. The tooltips carry the means, the `overview` table of the API has all sixteen, and the Y-axis selector switches between the two quantities.
+- A bar overview of the sixteen runs: the labels carry the means, and the `overview` table of the API has all sixteen.
+- Graphs of the percentages against each run's own clock, and of throughput in TFLOP/s. The tooltips carry them and the API has the columns (`utilization_pct`, `allowed_pct`, `tflops_per_neuroncore`).
+- The published figure's other panels (`_full_chip_n4096_mfu.png`, the timeline figures): their runs are not in this dataset.
 - The driver's `min_255` and `max_255` per sample, the host's 5 s throughput bins (`_timeline.csv`) and the probe's 100 ms bins (`_probe_throttle.csv`).
 - The second node upstream measured, which was throttled more in every mode, and the other profiles and sessions of the result directory.
 - Power and temperature: they were not measured.
@@ -87,6 +90,6 @@ The 2.4 GHz scale of the published figure (`utilization_ref_pct`, `allowed_ref_p
 - MXFP4 with eight NeuronCores at 2.4 GHz is 86.1% in the public data; the article says FP8 double-row and MXFP4 run at around 90% (FP8 double-row is 90.0%).
 - "Throttled at around 80% of the original MFU" at 2.0 GHz: BF16, FP8 double-row and MXFP4 read 81.4% to 81.5% of the 2.4 GHz peak. They are not throttled at 2.0 GHz (level 99.2%); the clock is lower. Against each one's own 2.4 GHz utilization the ratio is 83% to 94%.
 - "Boosting the true MFU at 1.9%": on the 2.4 GHz scale MXFP8 goes from 68.63% to 70.45%, 1.82 points. 1.9 is the difference of the rounded labels 70.5 and 68.6.
-- The README table and `_report.md` print 68.7% and 84.3% for MXFP8. Those are host-timed over the whole window; the article's 68.6% and 84.5% are the counter-based means over 90 to 168 s, which the tooltips show.
+- The README table and `_report.md` print 68.7% and 84.3% for MXFP8. Those are host-timed over the whole window; the article's 68.6% and 84.5% are the counter-based means over 90 to 168 s, which the labels show.
 - Upstream's figure groups samples on a time grid and this view groups them by sampler sweep. The values differ by at most 0.004 point and every printed label is the same.
 - One NeuronCore: samples are timed by the running core's own timestamp, as upstream's `parse.py` selects them, not by the sweep's first row (at most 2 ms earlier). With the first row's time one run would average 89 samples instead of upstream's 90.

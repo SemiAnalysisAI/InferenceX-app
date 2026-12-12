@@ -15,14 +15,13 @@ import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
   useTrainium3Theme,
+  type Trn3Panel,
   type Trn3Point,
-  type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
 import {
-  POWER_CLOCKS,
   POWER_THROTTLING_RESULT,
   type PowerClock,
   type PowerPrecision,
@@ -30,22 +29,29 @@ import {
   type PowerScope,
 } from './result';
 import {
-  POWER_METRICS,
+  POWER_PLOTTED,
+  POWER_VIEW_SCOPES,
   powerCsvTable,
-  powerReferences,
-  powerSeries,
-  type PowerMetric,
+  powerFigure,
+  powerPanelTime,
+  powerXTicks,
+  powerYTicks,
   type PowerSeries,
 } from './view-model';
 
 const TEST = 'power-throttling';
 const CHART_ID = 'trainium3-power-throttling';
 const CHIP: PowerScope = 'eight-neuroncores';
+/** The clock whose peak is 100% on the y axis: the runs at it need no second scale in a label. */
+const REFERENCE_CLOCK: PowerClock = '2400mhz';
+/** One x tick every this many seconds of a panel. */
+const TICK_STEP_S: Record<PowerScope, number> = { 'eight-neuroncores': 20, 'one-neuroncore': 10 };
+/** Below this width two panels are too narrow to read, so a narrow screen scrolls the plot. */
+const MIN_PLOT_WIDTH = 720;
 
 /**
- * A precision keeps one colour for 1 chip and for 1 NeuronCore; BF16, FP8 double-row and MXFP8
- * have the slots they have on the Matmul Performance graph. The scope is the line style, as on
- * the HBM graph: 1 chip solid, 1 NeuronCore dashed.
+ * A precision keeps one colour in both panels and for both scopes; BF16, FP8 double-row and MXFP8
+ * have the slots they have on the Matmul Performance graph.
  */
 const PRECISION_SLOT: Record<PowerPrecision, number> = {
   bf16: 0,
@@ -53,7 +59,6 @@ const PRECISION_SLOT: Record<PowerPrecision, number> = {
   mxfp8: 2,
   mxfp4: 3,
 };
-const ONE_NEURONCORE_DASH = '6 4';
 
 const one = (value: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -64,39 +69,28 @@ const number = (run: PowerRun, column: string) => trainium3Number(run.row, colum
 
 const STRINGS = {
   en: {
-    aria: 'Trainium3 power throttling chart: Tensor Engine utilization, allowed rate and throughput over time for 1 chip and 1 NeuronCore',
-    metric: 'Y-axis',
-    metricTooltip:
-      'Utilization (MFU) is the share of Tensor Engine clock cycles that stream a matmul column, read from the chip’s own counters. The allowed rate is the driver’s throttle level, where 255 of 255 is full rate. Throughput is the counters’ TFLOP/s divided by the NeuronCores that run.',
-    metrics: {
-      utilization_pct: 'Tensor Engine utilization (MFU)',
-      allowed_pct: 'Allowed rate (throttle level)',
-      tflops_per_neuroncore: 'Throughput per NeuronCore (TFLOP/s)',
-    },
-    clock: 'Tensor Engine clock',
-    clockTooltip:
-      'The Tensor Engine clock of the runs on the graph: 2.4 GHz, the node as it was found, or 2.0 GHz under the clock-limited profile 2.0ghz_tpb_1.2ghz_soc. Percentages are of the peak at the selected clock; throughput in TFLOP/s compares the two clocks directly.',
-    clocks: { '2400mhz': '2.4 GHz', '2000mhz': '2.0 GHz' },
+    aria: 'Trainium3 power throttling chart: Tensor Engine utilization and the allowed rate over time, under the default profile and the clock-limited profile',
+    scope: 'Scope',
+    scopeTooltip:
+      'What runs matmuls: all eight NeuronCores of 1 chip at once, which the chip throttles, or 1 NeuronCore alone, which it does not.',
+    scopeOptions: { 'eight-neuroncores': 'Chip (8× NeuronCores)', 'one-neuroncore': 'NeuronCore' },
     titles: {
-      utilization_pct: (clock: string) =>
-        `Tensor Engine utilization (MFU) under sustained matmul at ${clock}`,
-      allowed_pct: (clock: string) =>
-        `Tensor Engine allowed rate (throttle level) under sustained matmul at ${clock}`,
-      tflops_per_neuroncore: (clock: string) =>
-        `Sustained matmul throughput per NeuronCore at ${clock}`,
+      'eight-neuroncores': 'Full-chip matmul utilization (MFU) over time: 8 NeuronCores at once',
+      'one-neuroncore': 'Matmul utilization (MFU) over time: 1 NeuronCore alone',
     },
-    subtitles: {
-      '2400mhz':
-        'trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · node as found (MXFP4: profile 2.4ghz_tpb_1.2ghz_soc) · 2026-11-24',
-      '2000mhz':
-        'trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · profile 2.0ghz_tpb_1.2ghz_soc · 2026-11-24',
+    subtitle: (from: string) =>
+      `trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · 2026-11-24 · labels: means from ${from} s on`,
+    panels: {
+      '2400mhz': 'Default profile: 2.4 GHz Tensor Engine',
+      '2000mhz': 'Clock-limited profile: 2.0 GHz Tensor Engine',
     },
-    xLabel: 'Seconds since the kernels started',
-    yLabels: {
-      utilization_pct: 'Tensor Engine utilization (MFU, % of peak)',
-      allowed_pct: 'Allowed rate (% of full rate)',
-      tflops_per_neuroncore: 'Throughput per NeuronCore (TFLOP/s)',
+    profiles: { '2400mhz': 'default profile', '2000mhz': 'clock-limited profile' },
+    clocks: { '2400mhz': '2.4 GHz', '2000mhz': '2.0 GHz' },
+    xLabels: {
+      'eight-neuroncores': 'Seconds since all 8 NeuronCores started',
+      'one-neuroncore': 'Seconds since the NeuronCore started',
     },
+    yLabel: (clock: string) => `% of the Tensor Engine peak at ${clock}`,
     precisions: {
       bf16: 'BF16',
       'fp8-double-row': 'FP8 double-row',
@@ -104,79 +98,66 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (precision: string, scope: string) => `${precision} (${scope})`,
-    values: {
-      utilization_pct: percent,
-      allowed_pct: percent,
-      tflops_per_neuroncore: (value: number) => `${one(value)} TFLOP/s`,
-    },
-    references: {
-      full: {
-        utilization_pct: '100% MFU: the model peak',
-        allowed_pct: '100%: throttle level 255 of 255',
-      },
-      peak: (names: string, value: string) => `${names} peak: ${value} TFLOP/s`,
-      window: (from: string) => `1 chip: mean from ${from} s`,
-    },
-    and: ' and ',
+    legend: (precision: string, k: string) => `${precision} (K=${k})`,
+    keyLine: (clock: string) => `Line: MFU, the TFLOP/s over the peak at ${clock}`,
+    keyBand: 'Band: up to the rate the chip allows',
+    endLabel: (mfu: string, allowed: string) => `MFU ${mfu} · allowed ${allowed}`,
+    endLabelOwnClock: (ownMfu: string, ownAllowed: string, clock: string, mfu: string) =>
+      `MFU ${ownMfu}, allowed ${ownAllowed} of the ${clock} rate · MFU ${mfu}`,
+    endLabelShort: (mfu: string) => `MFU ${mfu}`,
     tooltipTitle: (time: string) => `${time} s`,
-    tooltipSubtitle: (precision: string, scope: string, clock: string) =>
-      `${precision} · ${scope} · ${clock}`,
-    utilizationLabel: 'Utilization (MFU)',
-    allowedLabel: 'Allowed rate',
+    tooltipSubtitle: (precision: string, scope: string, profile: string) =>
+      `${precision} · ${scope} · ${profile}`,
+    utilizationLabel: (clock: string) => `MFU (of the ${clock} peak)`,
+    allowedLabel: (clock: string) => `Allowed rate (of the ${clock} peak)`,
+    ownUtilizationLabel: (clock: string) => `MFU, of the ${clock} rate`,
+    ownAllowedLabel: (clock: string) => `Allowed, of the ${clock} rate`,
     levelLabel: 'Throttle level',
     levelValue: (value: string) => `${value} / 255`,
-    coreRangeLabel: 'Across the eight NeuronCores',
+    coreRangeLabel: (clock: string) => `MFU across the eight NeuronCores (of the ${clock} rate)`,
     throughputLabel: 'Throughput per NeuronCore',
-    meanLabel: (from: string, to: string) => `Mean, ${from} to ${to} s`,
-    probeLabel: (start: string) => `Profiler probe at ${start} s`,
+    throughputValue: (value: string) => `${value} TFLOP/s`,
+    meanLabel: (from: string, to: string) => `Mean MFU, ${from} to ${to} s`,
+    probe: (start: string, sources: string) => `Profiler probe at ${start} s: ${sources}.`,
     probeSource: (name: string, share: string) => `${name} ${share}`,
     probeSeparator: ' · ',
+    sentenceSeparator: ' ',
     flagSettling:
       'For about 1.5 s after a start the driver’s throttle level still includes idle time.',
     instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
+    scrollHint: 'Scroll sideways to see both profiles',
     loading: 'Loading the run timelines…',
     loadError: 'The run timelines could not be loaded.',
     retry: 'Try again',
     csvNote:
       'Trainium3 power throttling: every 0.5 s sample of the sixteen runs (four precisions, 1 chip and 1 NeuronCore, 2.4 GHz and 2.0 GHz)',
   },
-  // zh pending: the English of this view is still being settled. Keys whose text is new or
-  // changed hold the English text until the one translation pass at the end.
+  // zh pending: the English of this view is still being settled, so the Chinese page shows the
+  // English text for everything but a few unchanged strings until the one translation pass at
+  // the end.
   zh: {
-    aria: 'Trainium3 power throttling chart: Tensor Engine utilization, allowed rate and throughput over time for 1 chip and 1 NeuronCore',
-    metric: 'Y-axis',
-    metricTooltip:
-      'Utilization (MFU) is the share of Tensor Engine clock cycles that stream a matmul column, read from the chip’s own counters. The allowed rate is the driver’s throttle level, where 255 of 255 is full rate. Throughput is the counters’ TFLOP/s divided by the NeuronCores that run.',
-    metrics: {
-      utilization_pct: 'Tensor Engine utilization (MFU)',
-      allowed_pct: 'Allowed rate (throttle level)',
-      tflops_per_neuroncore: 'Throughput per NeuronCore (TFLOP/s)',
-    },
-    clock: 'Tensor Engine clock',
-    clockTooltip:
-      'The Tensor Engine clock of the runs on the graph: 2.4 GHz, the node as it was found, or 2.0 GHz under the clock-limited profile 2.0ghz_tpb_1.2ghz_soc. Percentages are of the peak at the selected clock; throughput in TFLOP/s compares the two clocks directly.',
-    clocks: { '2400mhz': '2.4 GHz', '2000mhz': '2.0 GHz' },
+    aria: 'Trainium3 power throttling chart: Tensor Engine utilization and the allowed rate over time, under the default profile and the clock-limited profile',
+    scope: 'Scope',
+    scopeTooltip:
+      'What runs matmuls: all eight NeuronCores of 1 chip at once, which the chip throttles, or 1 NeuronCore alone, which it does not.',
+    scopeOptions: { 'eight-neuroncores': 'Chip (8× NeuronCores)', 'one-neuroncore': 'NeuronCore' },
     titles: {
-      utilization_pct: (clock: string) =>
-        `Tensor Engine utilization (MFU) under sustained matmul at ${clock}`,
-      allowed_pct: (clock: string) =>
-        `Tensor Engine allowed rate (throttle level) under sustained matmul at ${clock}`,
-      tflops_per_neuroncore: (clock: string) =>
-        `Sustained matmul throughput per NeuronCore at ${clock}`,
+      'eight-neuroncores': 'Full-chip matmul utilization (MFU) over time: 8 NeuronCores at once',
+      'one-neuroncore': 'Matmul utilization (MFU) over time: 1 NeuronCore alone',
     },
-    subtitles: {
-      '2400mhz':
-        'trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · node as found (MXFP4: profile 2.4ghz_tpb_1.2ghz_soc) · 2026-11-24',
-      '2000mhz':
-        'trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · profile 2.0ghz_tpb_1.2ghz_soc · 2026-11-24',
+    subtitle: (from: string) =>
+      `trn3n.48xlarge, Trainium3 silicon revision v2 · Neuron SDK 2.33, NKI 0.7 · M = 128, N = 512, LNC=1 · 2026-11-24 · labels: means from ${from} s on`,
+    panels: {
+      '2400mhz': 'Default profile: 2.4 GHz Tensor Engine',
+      '2000mhz': 'Clock-limited profile: 2.0 GHz Tensor Engine',
     },
-    xLabel: 'Seconds since the kernels started',
-    yLabels: {
-      utilization_pct: 'Tensor Engine utilization (MFU, % of peak)',
-      allowed_pct: 'Allowed rate (% of full rate)',
-      tflops_per_neuroncore: 'Throughput per NeuronCore (TFLOP/s)',
+    profiles: { '2400mhz': 'default profile', '2000mhz': 'clock-limited profile' },
+    clocks: { '2400mhz': '2.4 GHz', '2000mhz': '2.0 GHz' },
+    xLabels: {
+      'eight-neuroncores': 'Seconds since all 8 NeuronCores started',
+      'one-neuroncore': 'Seconds since the NeuronCore started',
     },
+    yLabel: (clock: string) => `% of the Tensor Engine peak at ${clock}`,
     precisions: {
       bf16: 'BF16',
       'fp8-double-row': 'FP8 double-row',
@@ -184,36 +165,33 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (precision: string, scope: string) => `${precision} (${scope})`,
-    values: {
-      utilization_pct: percent,
-      allowed_pct: percent,
-      tflops_per_neuroncore: (value: number) => `${one(value)} TFLOP/s`,
-    },
-    references: {
-      full: {
-        utilization_pct: '100% MFU: the model peak',
-        allowed_pct: '100%: throttle level 255 of 255',
-      },
-      peak: (names: string, value: string) => `${names} peak: ${value} TFLOP/s`,
-      window: (from: string) => `1 chip: mean from ${from} s`,
-    },
-    and: ' and ',
+    legend: (precision: string, k: string) => `${precision} (K=${k})`,
+    keyLine: (clock: string) => `Line: MFU, the TFLOP/s over the peak at ${clock}`,
+    keyBand: 'Band: up to the rate the chip allows',
+    endLabel: (mfu: string, allowed: string) => `MFU ${mfu} · allowed ${allowed}`,
+    endLabelOwnClock: (ownMfu: string, ownAllowed: string, clock: string, mfu: string) =>
+      `MFU ${ownMfu}, allowed ${ownAllowed} of the ${clock} rate · MFU ${mfu}`,
+    endLabelShort: (mfu: string) => `MFU ${mfu}`,
     tooltipTitle: (time: string) => `${time} s`,
-    tooltipSubtitle: (precision: string, scope: string, clock: string) =>
-      `${precision} · ${scope} · ${clock}`,
-    utilizationLabel: 'Utilization (MFU)',
-    allowedLabel: 'Allowed rate',
+    tooltipSubtitle: (precision: string, scope: string, profile: string) =>
+      `${precision} · ${scope} · ${profile}`,
+    utilizationLabel: (clock: string) => `MFU (of the ${clock} peak)`,
+    allowedLabel: (clock: string) => `Allowed rate (of the ${clock} peak)`,
+    ownUtilizationLabel: (clock: string) => `MFU, of the ${clock} rate`,
+    ownAllowedLabel: (clock: string) => `Allowed, of the ${clock} rate`,
     levelLabel: '降频等级',
     levelValue: (value: string) => `${value} / 255`,
-    coreRangeLabel: '八个 NeuronCore 的范围',
+    coreRangeLabel: (clock: string) => `MFU across the eight NeuronCores (of the ${clock} rate)`,
     throughputLabel: 'Throughput per NeuronCore',
-    meanLabel: (from: string, to: string) => `Mean, ${from} to ${to} s`,
-    probeLabel: (start: string) => `Profiler probe at ${start} s`,
+    throughputValue: (value: string) => `${value} TFLOP/s`,
+    meanLabel: (from: string, to: string) => `Mean MFU, ${from} to ${to} s`,
+    probe: (start: string, sources: string) => `Profiler probe at ${start} s: ${sources}.`,
     probeSource: (name: string, share: string) => `${name} ${share}`,
     probeSeparator: ' · ',
+    sentenceSeparator: ' ',
     flagSettling: '启动后约 1.5 s 内，驱动给出的降频等级仍包含空闲时间。',
     instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
+    scrollHint: 'Scroll sideways to see both profiles',
     loading: '正在加载各次运行的时间线…',
     loadError: '各次运行的时间线加载失败。',
     retry: '重试',
@@ -269,113 +247,130 @@ function TimelinesPending({
   );
 }
 
+/** What the marks mean, under the legend's entries: a line with a band above it. */
+function MarkKey({ t }: { t: Strings }) {
+  return (
+    <div
+      className="mt-2 space-y-1 text-3xs leading-tight text-muted-foreground"
+      data-testid="trainium3-power-key"
+    >
+      <div className="flex items-center gap-2">
+        <svg width="24" height="10" viewBox="0 0 24 10" className="shrink-0" aria-hidden="true">
+          <line x1="1" y1="5" x2="23" y2="5" stroke="currentColor" strokeWidth="2.25" />
+        </svg>
+        <span>{t.keyLine(t.clocks[REFERENCE_CLOCK])}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <svg width="24" height="10" viewBox="0 0 24 10" className="shrink-0" aria-hidden="true">
+          <rect x="1" y="1" width="22" height="8" fill="currentColor" fillOpacity="0.26" />
+          <line x1="1" y1="1" x2="23" y2="1" stroke="currentColor" strokeWidth="1" />
+        </svg>
+        <span>{t.keyBand}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A run's means after the throttle has settled, as the published figure labels them: MFU and the
+ * allowed rate. A run at another clock than the reference gives both against its own clock's
+ * rate first, then the MFU on the axis' scale (plot_mfu.py:93-97).
+ */
+function runLabel(t: Strings, run: PowerRun): { text: string; short: string } {
+  const mfu = percent(number(run, POWER_PLOTTED.utilization));
+  const text =
+    run.clock === REFERENCE_CLOCK
+      ? t.endLabel(mfu, percent(number(run, POWER_PLOTTED.allowed)))
+      : t.endLabelOwnClock(
+          percent(number(run, 'utilization_pct')),
+          percent(number(run, 'allowed_pct')),
+          t.clocks[run.clock],
+          mfu,
+        );
+  return { text, short: t.endLabelShort(mfu) };
+}
+
 function PowerChart({
   t,
   timeline,
-  metric,
-  clock,
+  scope,
 }: {
   t: Strings;
   timeline: Trainium3Chart;
-  metric: PowerMetric;
-  clock: PowerClock;
+  scope: PowerScope;
 }) {
   const theme = useTrainium3Theme();
-  const phone = useIsMobileViewport();
+  const narrow = useIsMobileViewport();
 
-  const model = useMemo(() => powerSeries(timeline, metric, clock), [timeline, metric, clock]);
-  const modelByKey = useMemo(() => new Map(model.map((entry) => [entry.key, entry])), [model]);
-  const value = t.values[metric];
+  const figure = useMemo(() => powerFigure(timeline, scope), [timeline, scope]);
+  const modelByKey = useMemo(
+    () => new Map(figure.series.map((entry) => [entry.key, entry])),
+    [figure],
+  );
+  const reference = t.clocks[REFERENCE_CLOCK];
 
   const series = useMemo<Trn3Series[]>(
     () =>
-      model.map((entry) => ({
+      figure.series.map((entry) => ({
         key: entry.key,
-        label: t.legend(t.precisions[entry.run.precision], t.scopeNames[entry.run.scope]),
+        // One legend entry per precision, for its run in each panel.
+        group: entry.run.precision,
+        label: t.legend(t.precisions[entry.run.precision], String(number(entry.run, 'k'))),
+        section: t.scopeNames[scope],
         color: trainium3SeriesColor(PRECISION_SLOT[entry.run.precision], theme),
-        dash: entry.run.scope === CHIP ? undefined : ONE_NEURONCORE_DASH,
-        // Sampled every 0.5 s: markers would cover the line and its dash pattern.
+        // Sampled every 0.5 s: markers would cover the line.
         marker: 'none',
+        endLabel: { y: entry.labelY, ...runLabel(t, entry.run) },
         points: entry.points,
       })),
-    [model, theme, t, value],
+    [figure, scope, theme, t],
   );
 
-  const references = useMemo<Trn3ReferenceLine[]>(
+  const panels = useMemo<Trn3Panel[]>(
     () =>
-      powerReferences(model, metric).map((reference) => {
-        if (reference.kind === 'window')
-          return {
-            key: reference.key,
-            value: reference.value,
-            axis: 'x',
-            label: t.references.window(seconds(reference.value)),
-            series: reference.series,
-          };
-        if (reference.kind === 'peak')
-          return {
-            key: reference.key,
-            value: reference.value,
-            label: t.references.peak(
-              reference.precisions!.map((precision) => t.precisions[precision]).join(t.and),
-              one(reference.value),
-            ),
-            series: reference.series,
-          };
-        return {
-          key: reference.key,
-          value: reference.value,
-          label: t.references.full[metric === 'allowed_pct' ? 'allowed_pct' : 'utilization_pct'],
-        };
-      }),
-    [model, metric, t],
+      figure.panels.map((panel) => ({
+        key: panel.clock,
+        title: t.panels[panel.clock],
+        from: panel.offset,
+        to: panel.offset + figure.span,
+      })),
+    [figure, t],
   );
 
-  // A tick every 30 s (every 60 s on a phone) up to the last drawn sample.
-  const ticks = useMemo(() => {
-    const last = Math.max(...model.flatMap((entry) => entry.points.map((point) => point.x)));
-    const step = phone ? 60 : 30;
-    return Array.from({ length: Math.floor(last / step) + 1 }, (_, index) => index * step);
-  }, [model, phone]);
+  const xTicks = useMemo(() => powerXTicks(figure, TICK_STEP_S[scope]), [figure, scope]);
+  const yTicks = useMemo(() => powerYTicks(figure), [figure]);
 
   const tooltip = (point: Trn3Point, drawn: Trn3Series): Trn3TooltipContent => {
     const { row } = point;
     const cell = (column: string) => trainium3Number(row, column)!;
     const entry: PowerSeries = modelByKey.get(drawn.key)!;
     const { run } = entry;
-    const chip = run.scope === CHIP;
-    const utilization = { label: t.utilizationLabel, value: percent(cell('utilization_pct')) };
-    const allowed = { label: t.allowedLabel, value: percent(cell('allowed_pct')) };
-    const throughput = {
-      label: t.throughputLabel,
-      value: t.values.tflops_per_neuroncore(cell('tflops_per_neuroncore')),
-    };
-    const rest = {
-      utilization_pct: [allowed, throughput],
-      allowed_pct: [utilization, throughput],
-      tflops_per_neuroncore: [utilization, allowed],
-    }[metric];
-    // The plotted quantity leads.
-    const lead = {
-      utilization_pct: utilization,
-      allowed_pct: allowed,
-      tflops_per_neuroncore: throughput,
-    }[metric];
+    const own = t.clocks[run.clock];
     return {
       title: t.tooltipTitle(cell('time_s').toFixed(1)),
       subtitle: t.tooltipSubtitle(
         t.precisions[run.precision],
         t.scopeNames[run.scope],
-        t.clocks[run.clock],
+        t.panels[run.clock],
       ),
       metrics: [
-        lead,
-        ...rest,
+        { label: t.utilizationLabel(reference), value: percent(cell(POWER_PLOTTED.utilization)) },
+        { label: t.allowedLabel(reference), value: percent(cell(POWER_PLOTTED.allowed)) },
+        ...(run.clock === REFERENCE_CLOCK
+          ? []
+          : [
+              { label: t.ownUtilizationLabel(own), value: percent(cell('utilization_pct')) },
+              { label: t.ownAllowedLabel(own), value: percent(cell('allowed_pct')) },
+            ]),
         { label: t.levelLabel, value: t.levelValue(level(cell('level_255'))) },
-        ...(chip
+        {
+          label: t.throughputLabel,
+          value: t.throughputValue(one(cell('tflops_per_neuroncore'))),
+        },
+        ...(run.scope === CHIP
           ? [
               {
-                label: t.coreRangeLabel,
+                label: t.coreRangeLabel(own),
                 value: `${percent(cell('utilization_min_pct'))}–${percent(cell('utilization_max_pct'))}`,
               },
             ]
@@ -385,31 +380,48 @@ function PowerChart({
             seconds(number(run, 'window_from_s')),
             seconds(number(run, 'window_to_s')),
           ),
-          value: value(entry.mean),
-        },
-        {
-          label: t.probeLabel(seconds(number(run, 'window_to_s'))),
-          value: run.probe.sources
-            .map((source) => t.probeSource(source.source, percent(source.sharePct)))
-            .join(t.probeSeparator),
+          value: percent(number(run, POWER_PLOTTED.utilization)),
         },
       ],
-      summary: row.level_settling === true ? t.flagSettling : undefined,
+      // The sources are a long line, so they go where the card wraps its text.
+      summary: [
+        t.probe(
+          seconds(number(run, 'window_to_s')),
+          run.probe.sources
+            .map((source) => t.probeSource(source.source, percent(source.sharePct)))
+            .join(t.probeSeparator),
+        ),
+        ...(row.level_settling === true ? [t.flagSettling] : []),
+      ].join(t.sentenceSeparator),
     };
   };
 
   return (
     <Trn3LineChart
-      key={`${metric}-${clock}`}
+      key={scope}
       chartId={CHART_ID}
       test={TEST}
       series={series}
       curve="linear"
-      x={{ label: t.xLabel, scale: 'linear', tickValues: ticks, tickFormat: String }}
-      y={{ label: t.yLabels[metric], scale: 'linear', tickFormat: String }}
-      references={references}
+      panels={panels}
+      x={{
+        label: t.xLabels[scope],
+        scale: 'linear',
+        domain: figure.xDomain,
+        tickValues: xTicks,
+        tickFormat: (value) => String(powerPanelTime(figure, value)),
+      }}
+      y={{
+        label: t.yLabel(reference),
+        scale: 'linear',
+        domain: figure.yDomain,
+        tickValues: yTicks,
+        tickFormat: String,
+      }}
       tooltip={tooltip}
       instructions={t.instructions}
+      legendKey={<MarkKey t={t} />}
+      scrollable={{ minWidth: MIN_PLOT_WIDTH, label: t.scrollHint, enabled: narrow }}
       csv={() => ({
         ...powerCsvTable(timeline),
         notes: [t.csvNote, ...POWER_THROTTLING_RESULT.metadata.sources.map((source) => source.url)],
@@ -417,8 +429,10 @@ function PowerChart({
       caption={
         <div className="md:pr-24">
           <Heading as="h2" level="card">
-            {t.titles[metric](t.clocks[clock])}
-            <HeadingQualifier>{t.subtitles[clock]}</HeadingQualifier>
+            {t.titles[scope]}
+            <HeadingQualifier>
+              {t.subtitle(seconds(number(figure.series[0].run, 'window_from_s')))}
+            </HeadingQualifier>
           </Heading>
         </div>
       }
@@ -430,8 +444,7 @@ function PowerChart({
 export function PowerThrottlingContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const [metric, setMetric] = useState<PowerMetric>('utilization_pct');
-  const [clock, setClock] = useState<PowerClock>('2400mhz');
+  const [scope, setScope] = useState<PowerScope>(CHIP);
   const [timelines, setTimelines] = useState<Timelines>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -462,33 +475,21 @@ export function PowerThrottlingContent() {
         hardware="trainium3"
         current={TEST}
         chartControls={
-          <>
-            <Trn3Select
-              id="trainium3-power-metric"
-              label={t.metric}
-              tooltip={t.metricTooltip}
-              value={metric}
-              options={POWER_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-              onChange={setMetric}
-              test={TEST}
-              control="metric"
-            />
-            <Trn3Select
-              id="trainium3-power-clock"
-              label={t.clock}
-              tooltip={t.clockTooltip}
-              value={clock}
-              options={POWER_CLOCKS.map((value) => ({ value, label: t.clocks[value] }))}
-              onChange={setClock}
-              test={TEST}
-              control="clock"
-            />
-          </>
+          <Trn3Select
+            id="trainium3-power-scope"
+            label={t.scope}
+            tooltip={t.scopeTooltip}
+            value={scope}
+            options={POWER_VIEW_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
+            onChange={setScope}
+            test={TEST}
+            control="scope"
+          />
         }
       />
 
       {timelines.status === 'ready' ? (
-        <PowerChart t={t} timeline={timelines.chart} metric={metric} clock={clock} />
+        <PowerChart t={t} timeline={timelines.chart} scope={scope} />
       ) : (
         <TimelinesPending
           t={t}
