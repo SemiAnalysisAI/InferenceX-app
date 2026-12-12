@@ -403,9 +403,56 @@ export function powerThrottlingTests() {
         expect($scroller[0].scrollWidth).to.be.greaterThan($scroller[0].clientWidth);
         expect($scroller[0].getBoundingClientRect().right).to.be.at.most(390);
       });
+      // A sideways swipe that starts on the drawing pans the scroller.
+      cy.get(`#${CHART} [data-testid="d3-chart-svg"]`).should(
+        'have.css',
+        'touch-action',
+        'pan-x pan-y',
+      );
       cy.get(`#${CHART} g.trn3-panel text`).should('have.length', 2);
       cy.document().then((document) => {
         expect(document.documentElement.scrollWidth).to.be.at.most(390);
+      });
+    });
+
+    it('scrolls wherever the chart has less room than the plot needs, and only there', () => {
+      // Wider than a phone, and still narrower than the two panels need.
+      cy.viewport(768, 900);
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
+      ready();
+      cy.get(`[data-testid="${CHART}-room"]`).should(($room) => {
+        expect($room.attr('data-scrolls')).to.eq('true');
+        expect($room[0].getBoundingClientRect().width).to.be.lessThan(720);
+      });
+      cy.contains('Scroll sideways to see both profiles').should('be.visible');
+      cy.get(`#${CHART} [data-chart-scroll]`).should(($scroller) => {
+        expect($scroller.attr('role')).to.eq('region');
+        expect($scroller[0].scrollWidth).to.be.greaterThan($scroller[0].clientWidth);
+        expect($scroller[0].getBoundingClientRect().right).to.be.at.most(768);
+      });
+      cy.get(`#${CHART} [data-testid="d3-chart-svg"]`).should(
+        'have.css',
+        'touch-action',
+        'pan-x pan-y',
+      );
+      cy.document().then((document) => {
+        expect(document.documentElement.scrollWidth).to.be.at.most(768);
+      });
+
+      // With room for the plot there is no scroller, and the plot is as wide as its chart.
+      cy.viewport(1280, 900);
+      cy.get(`[data-testid="${CHART}-room"]`).should(($room) => {
+        expect($room.attr('data-scrolls')).to.eq('false');
+        expect($room[0].getBoundingClientRect().width).to.be.at.least(720);
+      });
+      cy.contains('Scroll sideways to see both profiles').should('not.exist');
+      cy.get(`#${CHART} [data-chart-scroll]`).should(($scroller) => {
+        expect($scroller.attr('role')).to.eq(undefined);
+        expect($scroller[0].scrollWidth).to.be.at.most($scroller[0].clientWidth);
+      });
+      cy.get(`#${CHART} [data-testid="d3-chart-svg"]`).should('have.css', 'touch-action', 'pan-y');
+      cy.document().then((document) => {
+        expect(document.documentElement.scrollWidth).to.be.at.most(1280);
       });
     });
 

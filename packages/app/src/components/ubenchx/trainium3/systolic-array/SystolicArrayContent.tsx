@@ -75,6 +75,7 @@ const STRINGS = {
     pause: 'Pause',
     showAll: 'Show all',
     cycle: (cycle: string, last: number) => `Cycle: ${cycle}/${last}`,
+    step: (instruction: string) => `${instruction}. `,
     scrollHint: 'Scroll the drawing sideways to see the whole array.',
   },
   zh: {
@@ -110,6 +111,7 @@ const STRINGS = {
     pause: '暂停',
     showAll: '显示全部',
     cycle: (cycle: string, last: number) => `周期：${cycle}/${last}`,
+    step: (instruction: string) => `${instruction}。`,
     scrollHint: '左右滑动可查看整个阵列。',
   },
 } as const;
@@ -308,14 +310,23 @@ export function SystolicArrayContent() {
               >
                 {t.showAll}
               </Button>
-              {/* The live region that announces a step. The card has no text under its controls. */}
+              {/*
+                The live region that announces a step. The card has no text under its controls, so
+                the instruction of the step is read out only: the empty array and LoadStationary
+                show the same cycle counter, and the name is what tells them apart.
+              */}
               <span
                 role="status"
                 aria-live="polite"
                 className="ml-1 text-sm text-muted-foreground tabular-nums"
-                data-testid="systolic-cycle"
+                data-testid="systolic-status"
               >
-                {cycleText}
+                {frame.phase !== 'empty' && (
+                  <span className="sr-only" data-testid="systolic-step">
+                    {t.step(frame.phase)}
+                  </span>
+                )}
+                <span data-testid="systolic-cycle">{cycleText}</span>
               </span>
             </div>
           </Card>

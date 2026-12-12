@@ -12,11 +12,15 @@ import type { CustomLayerConfig, LayerConfig, RenderContext } from '@/lib/d3-cha
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { exportToCsv } from '@/lib/export/csv-export';
+import { useLocale } from '@/lib/i18n/use-locale';
 import { isDarkTheme } from '@/lib/themes/themes';
+import { cn } from '@/lib/shared/utils';
+import { useResponsiveChartDimensions } from '@/hooks/useResponsiveChartDimensions';
 
 import type { Trainium3Row } from './dataset';
 import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 import { stackTrainium3Labels } from './end-labels';
+import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import type { Trainium3Theme } from './palette';
 
@@ -215,10 +219,19 @@ export function Trn3LineChart({
   panels?: readonly Trn3Panel[];
   /** What the marks mean, under the legend's entries. */
   legendKey?: ReactNode;
-  /** Lets a narrow screen scroll a plot that needs more width than it has. */
-  scrollable?: { minWidth: number; label: string; enabled: boolean };
+  /**
+   * The least width the plot is drawn at, and the hint shown when it scrolls. The plot scrolls
+   * sideways wherever the chart has less room than that, at any screen size.
+   */
+  scrollable?: { minWidth: number; label: string };
 }) {
+  const locale = useLocale();
   const theme = useTrainium3Theme();
+  // The room the chart has, measured outside the plot so that a plot held at its least width does
+  // not count as room.
+  const { dimensions: chartRoom, setContainerRef: setRoomRef } = useResponsiveChartDimensions();
+  const scrolls =
+    scrollable !== undefined && chartRoom.width > 0 && scrollable.minWidth > chartRoom.width;
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -719,6 +732,119 @@ export function Trn3LineChart({
     endLabelLayer,
   ];
 
+  const chart = (
+    <D3Chart<Trn3Point>
+      chartId={chartId}
+      caption={caption}
+      footer={footer}
+      displayIdentity={theme}
+      data={visiblePoints}
+      height={height}
+      margin={PLOT_MARGIN}
+      watermark="logo"
+      grabCursor
+      instructions={instructions}
+      scrollablePlot={scrollable && { ...scrollable, enabled: scrolls }}
+      xScale={{ type: x.scale, domain: xDomain, nice: false }}
+      yScale={{
+        type: y.scale,
+        domain: yDomain,
+        nice: y.scale === 'linear' && y.domain === undefined,
+      }}
+      xAxis={{
+        label: x.label,
+        tickCount: 8,
+        tickValues: x.tickValues ? [...x.tickValues] : undefined,
+        tickFormat: (value) => x.tickFormat(Number(value)),
+      }}
+      yAxis={{
+        label: y.label,
+        tickCount: 6,
+        tickValues: yTickValues,
+        tickFormat: (value) => (y.tickFormat ?? formatTrainium3Tick)(Number(value)),
+      }}
+      layers={layers}
+      zoom={{ enabled: true, resetEventName: `ubenchx_zoom_reset_${chartId}` }}
+      tooltip={{
+        rulerType: 'crosshair',
+        getRulerX: (point, scale) => (scale as Scale)(point.x),
+        getRulerY: (point, scale) => scale(point.y),
+        // The tooltip belongs to the markers.
+        attachToLayer: layers.indexOf(pointLayer),
+        content: (point, isPinned) => {
+          const entry = seriesByKey.get(point.seriesKey);
+          if (!entry) return '';
+          const card = chartHoverCard(
+            { ...tooltip(point, entry), color: entry.color },
+            { pinned: isPinned },
+          );
+          // Points of other series under this one cannot be reached by the pointer, so each
+          // follows as a short card: its heading and its first value. The markers are read
+          // where they are drawn, so the zoom level and the axis' rounding are accounted for.
+          const circles = [
+            ...document.querySelectorAll<SVGCircleElement>(`#${CSS.escape(chartId)} circle.point`),
+          ];
+          const frame = circles[0]?.ownerSVGElement?.getBoundingClientRect();
+          const placed = circles
+            .map((element) => {
+              const box = element.getBoundingClientRect();
+              return {
+                point: (element as unknown as { __data__: Trn3Point }).__data__,
+                x: box.left + box.width / 2,
+                y: box.top + box.height / 2,
+              };
+            })
+            // A marker that zoom moved out of the plot is clipped: it is not under anything.
+            .filter((marker) => !frame || insideTrainium3Plot(marker, frame, PLOT_MARGIN));
+          const self = placed.find(
+            (marker) => marker.point.seriesKey === point.seriesKey && marker.point.x === point.x,
+          );
+          const under = (
+            self ? coincidentTrainium3Points(self, placed, COINCIDENT_RADIUS) : []
+          ).map((other) => {
+            const owner = seriesByKey.get(other.seriesKey)!;
+            const { title, subtitle, metrics } = tooltip(other, owner);
+            return `<div data-coincident="${owner.key}" style="margin-top: 6px;">${chartHoverCard(
+              { title, subtitle, color: owner.color, metrics: metrics.slice(0, 1) },
+              { pinned: isPinned },
+            )}</div>`;
+          });
+          return card + under.join('');
+        },
+      }}
+      legendElement={
+        <ChartLegend
+          variant="sidebar"
+          disableActiveSort
+          isLegendExpanded={legendExpanded}
+          onExpandedChange={setLegendExpanded}
+          legendItems={legendSeries.map((entry) => ({
+            name: legendName(entry),
+            label: entry.label,
+            // The same label can stand under two headings; the heading tells them apart.
+            accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
+            section: entry.section,
+            color: entry.color,
+            lineDasharray: entry.dash ?? 'none',
+            forceLineSwatch: lineSwatches,
+            isActive: !hidden.has(legendName(entry)),
+            onClick: toggleSeries,
+          }))}
+          onItemRemove={toggleSeries}
+          keyIndicators={legendKey}
+          reset={{
+            id: `${chartId}-reset-filter`,
+            disabled: hidden.size === 0,
+            onClick: () => {
+              setHidden(new Set());
+              track('ubenchx_legend_filter_reset');
+            },
+          }}
+        />
+      }
+    />
+  );
+
   return (
     <ChartSection
       chartId={chartId}
@@ -736,116 +862,24 @@ export function Trn3LineChart({
           : undefined
       }
     >
-      <D3Chart<Trn3Point>
-        chartId={chartId}
-        caption={caption}
-        footer={footer}
-        displayIdentity={theme}
-        data={visiblePoints}
-        height={height}
-        margin={PLOT_MARGIN}
-        watermark="logo"
-        grabCursor
-        instructions={instructions}
-        scrollablePlot={scrollable}
-        xScale={{ type: x.scale, domain: xDomain, nice: false }}
-        yScale={{
-          type: y.scale,
-          domain: yDomain,
-          nice: y.scale === 'linear' && y.domain === undefined,
-        }}
-        xAxis={{
-          label: x.label,
-          tickCount: 8,
-          tickValues: x.tickValues ? [...x.tickValues] : undefined,
-          tickFormat: (value) => x.tickFormat(Number(value)),
-        }}
-        yAxis={{
-          label: y.label,
-          tickCount: 6,
-          tickValues: yTickValues,
-          tickFormat: (value) => (y.tickFormat ?? formatTrainium3Tick)(Number(value)),
-        }}
-        layers={layers}
-        zoom={{ enabled: true, resetEventName: `ubenchx_zoom_reset_${chartId}` }}
-        tooltip={{
-          rulerType: 'crosshair',
-          getRulerX: (point, scale) => (scale as Scale)(point.x),
-          getRulerY: (point, scale) => scale(point.y),
-          // The tooltip belongs to the markers.
-          attachToLayer: layers.indexOf(pointLayer),
-          content: (point, isPinned) => {
-            const entry = seriesByKey.get(point.seriesKey);
-            if (!entry) return '';
-            const card = chartHoverCard(
-              { ...tooltip(point, entry), color: entry.color },
-              { pinned: isPinned },
-            );
-            // Points of other series under this one cannot be reached by the pointer, so each
-            // follows as a short card: its heading and its first value. The markers are read
-            // where they are drawn, so the zoom level and the axis' rounding are accounted for.
-            const circles = [
-              ...document.querySelectorAll<SVGCircleElement>(
-                `#${CSS.escape(chartId)} circle.point`,
-              ),
-            ];
-            const frame = circles[0]?.ownerSVGElement?.getBoundingClientRect();
-            const placed = circles
-              .map((element) => {
-                const box = element.getBoundingClientRect();
-                return {
-                  point: (element as unknown as { __data__: Trn3Point }).__data__,
-                  x: box.left + box.width / 2,
-                  y: box.top + box.height / 2,
-                };
-              })
-              // A marker that zoom moved out of the plot is clipped: it is not under anything.
-              .filter((marker) => !frame || insideTrainium3Plot(marker, frame, PLOT_MARGIN));
-            const self = placed.find(
-              (marker) => marker.point.seriesKey === point.seriesKey && marker.point.x === point.x,
-            );
-            const under = (
-              self ? coincidentTrainium3Points(self, placed, COINCIDENT_RADIUS) : []
-            ).map((other) => {
-              const owner = seriesByKey.get(other.seriesKey)!;
-              const { title, subtitle, metrics } = tooltip(other, owner);
-              return `<div data-coincident="${owner.key}" style="margin-top: 6px;">${chartHoverCard(
-                { title, subtitle, color: owner.color, metrics: metrics.slice(0, 1) },
-                { pinned: isPinned },
-              )}</div>`;
-            });
-            return card + under.join('');
-          },
-        }}
-        legendElement={
-          <ChartLegend
-            variant="sidebar"
-            disableActiveSort
-            isLegendExpanded={legendExpanded}
-            onExpandedChange={setLegendExpanded}
-            legendItems={legendSeries.map((entry) => ({
-              name: legendName(entry),
-              label: entry.label,
-              section: entry.section,
-              color: entry.color,
-              lineDasharray: entry.dash ?? 'none',
-              forceLineSwatch: lineSwatches,
-              isActive: !hidden.has(legendName(entry)),
-              onClick: toggleSeries,
-            }))}
-            onItemRemove={toggleSeries}
-            keyIndicators={legendKey}
-            reset={{
-              id: `${chartId}-reset-filter`,
-              disabled: hidden.size === 0,
-              onClick: () => {
-                setHidden(new Set());
-                track('ubenchx_legend_filter_reset');
-              },
-            }}
-          />
-        }
-      />
+      {scrollable ? (
+        // `contain` keeps the plot's least width from widening the chart's own box, so the room
+        // measured here is the card's. While the plot scrolls, a sideways swipe on the drawing pans
+        // the scroller: the drawing itself only asks the browser for vertical panning.
+        <div
+          ref={setRoomRef}
+          data-testid={`${chartId}-room`}
+          data-scrolls={scrolls}
+          className={cn(
+            '[contain:inline-size]',
+            scrolls && '[&_[data-testid=d3-chart-svg]]:[touch-action:pan-x_pan-y]!',
+          )}
+        >
+          {chart}
+        </div>
+      ) : (
+        chart
+      )}
     </ChartSection>
   );
 }

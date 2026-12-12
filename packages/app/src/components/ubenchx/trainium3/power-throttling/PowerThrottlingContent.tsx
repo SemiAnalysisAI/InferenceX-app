@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Card } from '@/components/ui/card';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -46,7 +45,7 @@ const CHIP: PowerScope = 'eight-neuroncores';
 const REFERENCE_CLOCK: PowerClock = '2400mhz';
 /** One x tick every this many seconds of a panel. */
 const TICK_STEP_S: Record<PowerScope, number> = { 'eight-neuroncores': 20, 'one-neuroncore': 10 };
-/** Below this width two panels are too narrow to read, so a narrow screen scrolls the plot. */
+/** Below this width two panels are too narrow to read, so a chart with less room scrolls the plot. */
 const MIN_PLOT_WIDTH = 720;
 
 /**
@@ -300,7 +299,6 @@ function PowerChart({
   scope: PowerScope;
 }) {
   const theme = useTrainium3Theme();
-  const narrow = useIsMobileViewport();
 
   const figure = useMemo(() => powerFigure(timeline, scope), [timeline, scope]);
   const modelByKey = useMemo(
@@ -421,7 +419,7 @@ function PowerChart({
       tooltip={tooltip}
       instructions={t.instructions}
       legendKey={<MarkKey t={t} />}
-      scrollable={{ minWidth: MIN_PLOT_WIDTH, label: t.scrollHint, enabled: narrow }}
+      scrollable={{ minWidth: MIN_PLOT_WIDTH, label: t.scrollHint }}
       csv={() => ({
         ...powerCsvTable(timeline),
         notes: [t.csvNote, ...POWER_THROTTLING_RESULT.metadata.sources.map((source) => source.url)],
