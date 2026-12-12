@@ -1,7 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 
 import ChartLegend from '@/components/ui/chart-legend';
@@ -19,6 +19,7 @@ import type { Trainium3Row } from './dataset';
 import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
+import { TRAINIUM3_MOTION_MS, trainium3MotionFrame, trainium3MotionStart } from './motion';
 import type { Trainium3Theme } from './palette';
 
 export interface Trn3Point {
@@ -118,6 +119,26 @@ export function formatTrainium3Tick(value: number): string {
 
 type Scale = d3.ScaleContinuousNumeric<number, number>;
 
+/** One series on its way from the values it had to the values it has now. */
+interface Trn3Motion {
+  /** The eased share of the way, 0 to 1. */
+  progress: number;
+  paint: () => void;
+  timer: d3.Timer;
+}
+
+/** What the motion layer keeps between two draws of a chart. */
+interface Trn3MotionState {
+  /** The points last drawn of every visible series: as given, and sorted by x. */
+  drawn: Map<string, { source: readonly Trn3Point[]; sorted: Trn3Point[] }>;
+  running: Map<string, Trn3Motion>;
+  /** The scales and the plot of the latest draw or zoom, which a running motion paints with. */
+  scales: { x: Scale; y: Scale } | null;
+  group: d3.Selection<SVGGElement, unknown, null, undefined> | null;
+  /** How many times a change of the series has started a motion, for tests. */
+  runs: number;
+}
+
 const DENSE_SERIES_POINTS = 64;
 const MARKER_RADIUS = 4;
 const OPEN_MARKER_RADIUS = 6;
@@ -145,6 +166,7 @@ export function Trn3LineChart({
   height = 440,
   curve = 'monotone',
   legendKey,
+  motion = false,
 }: {
   chartId: string;
   /** The Trainium3 test slug, for analytics. */
@@ -183,6 +205,13 @@ export function Trn3LineChart({
   curve?: keyof typeof CURVES;
   /** What the marks mean, under the legend's entries. */
   legendKey?: ReactNode;
+  /**
+   * When the points of a series change while the chart stays on the page (another run of the same
+   * thing on the same axes), its line and its band glide from the old values to the new ones in
+   * half a second. For series drawn as a line without markers: markers are placed at once. A
+   * reader who asks for reduced motion gets the new values at once, as without this.
+   */
+  motion?: boolean;
 }) {
   const locale = useLocale();
   const theme = useTrainium3Theme();
@@ -460,6 +489,139 @@ export function Trn3LineChart({
     };
   }, [visibleSeries, curve, chartId]);
 
+  // The motion of a series whose points were replaced. It is the last layer: the line and band
+  // layers have written the new paths by then, and this one starts them again from the old values.
+  const motionRef = useRef<Trn3MotionState>({
+    drawn: new Map(),
+    running: new Map(),
+    scales: null,
+    group: null,
+    runs: 0,
+  });
+  useEffect(() => {
+    const state = motionRef.current;
+    return () => {
+      for (const run of state.running.values()) run.timer.stop();
+      state.running.clear();
+    };
+  }, []);
+  const motionLayer = useMemo<CustomLayerConfig | null>(() => {
+    if (!motion) return null;
+    const next: Trn3MotionState['drawn'] = new Map(
+      visibleSeries
+        .filter((entry) => entry.line !== false && entry.points.length > 1)
+        .map((entry) => [
+          entry.key,
+          { source: entry.points, sorted: entry.points.toSorted((a, b) => a.x - b.x) },
+        ]),
+    );
+    const mark = (state: Trn3MotionState) =>
+      state.group
+        ?.attr('data-trn3-motion', state.running.size > 0 ? 'running' : 'idle')
+        .attr('data-trn3-motion-runs', state.runs);
+    const start = (
+      state: Trn3MotionState,
+      key: string,
+      before: Trn3Point[],
+      after: Trn3Point[],
+    ) => {
+      const from = trainium3MotionStart(before, after);
+      const banded = after.some((point) => point.bandTo !== undefined);
+      const run: Trn3Motion = {
+        progress: 0,
+        paint: () => {
+          const { scales, group } = state;
+          if (!scales || !group) return;
+          // The last frame is the new points themselves, so it is the path the layers wrote.
+          const frame = run.progress >= 1 ? after : trainium3MotionFrame(from, after, run.progress);
+          const line = d3
+            .line<Trn3Point>()
+            .x((point) => scales.x(point.x))
+            .y((point) => scales.y(point.y))
+            .curve(CURVES[curve]);
+          group
+            .selectAll<SVGPathElement, unknown>('path.line-path')
+            .filter(function () {
+              return this.dataset.lineKey === key;
+            })
+            .attr('d', line(frame));
+          if (!banded) return;
+          const edges = frame.filter((_, index) => after[index].bandTo !== undefined);
+          const band = group.selectAll<SVGGElement, unknown>('g.trn3-band').filter(function () {
+            return this.dataset.band === key;
+          });
+          band.select('path.trn3-band-fill').attr(
+            'd',
+            d3
+              .area<Trn3Point>()
+              .x((point) => scales.x(point.x))
+              .y0((point) => scales.y(point.y))
+              .y1((point) => scales.y(point.bandTo!))
+              .curve(CURVES[curve])(edges),
+          );
+          band.select('path.trn3-band-edge').attr(
+            'd',
+            d3
+              .line<Trn3Point>()
+              .x((point) => scales.x(point.x))
+              .y((point) => scales.y(point.bandTo!))
+              .curve(CURVES[curve])(edges),
+          );
+        },
+        timer: d3.timer((elapsed) => {
+          const share = Math.min(1, elapsed / TRAINIUM3_MOTION_MS);
+          run.progress = d3.easeCubicInOut(share);
+          run.paint();
+          if (share < 1) return;
+          run.timer.stop();
+          if (state.running.get(key) === run) state.running.delete(key);
+          mark(state);
+        }),
+      };
+      state.running.get(key)?.timer.stop();
+      state.running.set(key, run);
+      // The first frame now, so the new paths are never on screen before they have moved.
+      run.paint();
+    };
+    return {
+      type: 'custom',
+      key: `trn3-motion-${chartId}`,
+      render: (group, ctx: RenderContext) => {
+        const state = motionRef.current;
+        state.group = group;
+        state.scales = { x: ctx.xScale as Scale, y: ctx.yScale as Scale };
+        const still =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let started = false;
+        for (const [key, run] of state.running)
+          if (!next.has(key)) {
+            run.timer.stop();
+            state.running.delete(key);
+          }
+        for (const [key, { source, sorted }] of next) {
+          const before = state.drawn.get(key);
+          if (before && before.source !== source && !still) {
+            start(state, key, before.sorted, sorted);
+            started = true;
+          } else {
+            // The same points drawn again (a resize, a theme change): a motion on its way goes
+            // on from where it is, over the paths the layers have just rewritten.
+            state.running.get(key)?.paint();
+          }
+        }
+        state.drawn = next;
+        if (started) state.runs += 1;
+        mark(state);
+      },
+      onZoom: (_, ctx) => {
+        const state = motionRef.current;
+        state.scales = { x: ctx.newXScale as Scale, y: ctx.newYScale as Scale };
+        for (const run of state.running.values()) run.paint();
+      },
+    };
+  }, [motion, visibleSeries, curve, chartId]);
+
   // When a dash pattern carries meaning, or a series is a line with a band, every legend swatch
   // is a line sample, not a dot.
   const lineSwatches = series.some(
@@ -521,6 +683,7 @@ export function Trn3LineChart({
     openMarkerLayer,
     pointLayer,
     flagLayer,
+    ...(motionLayer ? [motionLayer] : []),
   ];
 
   const chart = (
@@ -610,6 +773,8 @@ export function Trn3LineChart({
           onExpandedChange={setLegendExpanded}
           legendItems={series.map((entry) => ({
             name: entry.key,
+            // A page draws several charts, and two of them may name a series alike.
+            idScope: chartId,
             label: entry.label,
             // The same label can stand under two headings; the heading tells them apart.
             accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),

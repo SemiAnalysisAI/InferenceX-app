@@ -18,6 +18,7 @@ import {
   POWER_VIEW_SCOPES,
   powerCsvTable,
   powerFigure,
+  powerSeriesKey,
   powerMetricIsPercent,
   powerSampleDrawn,
   powerXTicks,
@@ -96,14 +97,19 @@ describe('Trainium3 power throttling view model', () => {
       }
   });
 
-  it('draws the four precisions of one scope and profile, keyed as the API keys their runs', () => {
+  it('draws the four precisions of one scope and profile, each keyed alike under both profiles', () => {
     expect(FIGURES).toHaveLength(12);
     for (const drawn of FIGURES) {
+      // The key on the graph has no clock: a precision is one series whatever the profile.
       expect(drawn.series.map((series) => series.key)).toEqual(
+        POWER_PRECISIONS.map((precision) => `${precision}_${drawn.scope}`),
+      );
+      // The run behind it is the API's series of that precision, scope and profile.
+      expect(drawn.series.map((series) => series.run.key)).toEqual(
         POWER_PRECISIONS.map((precision) => `${precision}_${drawn.scope}_${drawn.clock}`),
       );
       for (const series of drawn.series) {
-        expect(series.run.key).toBe(series.key);
+        expect(series.key).toBe(powerSeriesKey(series.run.precision, series.run.scope));
         expect(series.run.scope).toBe(drawn.scope);
         expect(series.run.clock).toBe(drawn.clock);
         expect(series.columns).toBe(POWER_METRIC_COLUMNS[drawn.metric]);
@@ -114,7 +120,7 @@ describe('Trainium3 power throttling view model', () => {
   it('plots columns of the API rows: a line of what was achieved, a band up to what was allowed', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
-        const rows = apiRows(series.key).filter(powerSampleDrawn);
+        const rows = apiRows(series.run.key).filter(powerSampleDrawn);
         expect(series.points).toHaveLength(rows.length);
         for (const [index, point] of series.points.entries()) {
           expect(point.row).toBe(rows[index]);
@@ -130,7 +136,7 @@ describe('Trainium3 power throttling view model', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
         const windowTo = value(series.run.row, 'window_to_s');
-        const all = apiRows(series.key);
+        const all = apiRows(series.run.key);
         // 1 chip: 335 sweeps before the probe at 168 s. 1 NeuronCore: every sample up to 48 s
         // but the first, which is partly idle time.
         const kept = all.filter((row) =>
@@ -168,7 +174,7 @@ describe('Trainium3 power throttling view model', () => {
   it('takes a run’s means over the settled samples: the overview values of the run', () => {
     for (const drawn of FIGURES)
       for (const series of drawn.series) {
-        const rows = apiRows(series.key)
+        const rows = apiRows(series.run.key)
           .filter(powerSampleDrawn)
           .filter((row) => row.in_average === true);
         expect(series.samples).toBe(value(series.run.row, 'samples'));

@@ -7,7 +7,6 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { trainium3Chart, trainium3Number, type Trainium3Chart } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
@@ -19,6 +18,7 @@ import {
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
+import { Trn3View } from '../Trn3View';
 import {
   POWER_THROTTLING_RESULT,
   type PowerClock,
@@ -405,7 +405,10 @@ function PowerChart({
 
   return (
     <Trn3LineChart
-      key={`${scope}-${clock}-${metric}`}
+      // The chart stays when the profile changes, so the lines and bands move to the other
+      // profile's values on the same axes; another scope or y axis is another chart.
+      key={`${scope}-${metric}`}
+      motion
       chartId={CHART_ID}
       test={TEST}
       series={series}
@@ -438,7 +441,7 @@ function PowerChart({
       })}
       caption={
         <div className="md:pr-24">
-          <Heading as="h2" level="card">
+          <Heading as="h3" level="card">
             {t.titles[metric]}
             <HeadingQualifier>{t.subtitle(t.scopeTitles[scope], t.panels[clock])}</HeadingQualifier>
           </Heading>
@@ -480,49 +483,47 @@ export function PowerThrottlingContent() {
   }, [attempt]);
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      <UbenchxHub
-        hardware="trainium3"
-        current={TEST}
-        chartControls={
-          <>
-            <Trn3Select
-              id="trainium3-power-profile"
-              label={t.profile}
-              tooltip={t.profileTooltip}
-              value={clock}
-              options={POWER_VIEW_PROFILES.map((value) => ({
-                value,
-                label: t.profileOptions[value],
-              }))}
-              onChange={setClock}
-              test={TEST}
-              control="profile"
-            />
-            <Trn3Select
-              id="trainium3-power-metric"
-              label={t.metric}
-              tooltip={t.metricTooltip}
-              value={metric}
-              options={POWER_METRICS.map((value) => ({ value, label: t.metricOptions[value] }))}
-              onChange={setMetric}
-              test={TEST}
-              control="metric"
-            />
-            <Trn3Select
-              id="trainium3-power-scope"
-              label={t.scope}
-              tooltip={t.scopeTooltip}
-              value={scope}
-              options={POWER_VIEW_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
-              onChange={setScope}
-              test={TEST}
-              control="scope"
-            />
-          </>
-        }
-      />
-
+    <Trn3View
+      test={TEST}
+      label={t.aria}
+      controls={
+        <>
+          <Trn3Select
+            id="trainium3-power-profile"
+            label={t.profile}
+            tooltip={t.profileTooltip}
+            value={clock}
+            options={POWER_VIEW_PROFILES.map((value) => ({
+              value,
+              label: t.profileOptions[value],
+            }))}
+            onChange={setClock}
+            test={TEST}
+            control="profile"
+          />
+          <Trn3Select
+            id="trainium3-power-metric"
+            label={t.metric}
+            tooltip={t.metricTooltip}
+            value={metric}
+            options={POWER_METRICS.map((value) => ({ value, label: t.metricOptions[value] }))}
+            onChange={setMetric}
+            test={TEST}
+            control="metric"
+          />
+          <Trn3Select
+            id="trainium3-power-scope"
+            label={t.scope}
+            tooltip={t.scopeTooltip}
+            value={scope}
+            options={POWER_VIEW_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
+            onChange={setScope}
+            test={TEST}
+            control="scope"
+          />
+        </>
+      }
+    >
       {timelines.status === 'ready' ? (
         <PowerChart t={t} timeline={timelines.chart} scope={scope} clock={clock} metric={metric} />
       ) : (
@@ -536,6 +537,6 @@ export function PowerThrottlingContent() {
           }}
         />
       )}
-    </div>
+    </Trn3View>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { IntraLncCommunicationContent } from '@/components/ubenchx/trainium3/intra-lnc-communication/IntraLncCommunicationContent';
+import { Trn3Shell } from '@/components/ubenchx/trainium3/Trn3Page';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
@@ -23,10 +24,8 @@ export const metadata: Metadata = {
 
 export default function UbenchxTrainium3IntraLncCommunicationPage() {
   return (
-    <main className="relative">
-      <div className="container mx-auto px-4 lg:px-8">
-        <IntraLncCommunicationContent />
-      </div>
-    </main>
+    <Trn3Shell current="intra-lnc-communication">
+      <IntraLncCommunicationContent />
+    </Trn3Shell>
   );
 }

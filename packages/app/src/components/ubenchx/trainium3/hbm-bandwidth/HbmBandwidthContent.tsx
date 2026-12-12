@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
@@ -20,6 +19,7 @@ import {
 } from '../Trn3LineChart';
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
+import { Trn3View } from '../Trn3View';
 import { HBM_BANDWIDTH_RESULT } from './result';
 import {
   HBM_DIRECTIONS,
@@ -268,47 +268,45 @@ export function HbmBandwidthContent() {
   };
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      <UbenchxHub
-        hardware="trainium3"
-        current={TEST}
-        chartControls={
-          <>
-            <Trn3Select
-              id="trainium3-hbm-access"
-              label={t.access}
-              tooltip={t.accessTooltip}
-              value={direction}
-              options={HBM_DIRECTIONS.map((value) => ({ value, label: t.directions[value] }))}
-              onChange={setDirection}
-              test={TEST}
-              control="memory_access"
-            />
-            <Trn3MultiSelect
-              id="trainium3-hbm-scope"
-              label={t.scope}
-              tooltip={t.scopeTooltip}
-              values={scopes}
-              options={HBM_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
-              onChange={setScopes}
-              hint={scopes.length > 1 ? t.metricHint : undefined}
-              test={TEST}
-              control="scope"
-            />
-            <Trn3Select
-              id="trainium3-hbm-metric"
-              label={t.metric}
-              tooltip={t.metricTooltip}
-              value={metric}
-              options={hbmMetrics(scopes).map((value) => ({ value, label: t.metrics[value] }))}
-              onChange={setPreferredMetric}
-              test={TEST}
-              control="metric"
-            />
-          </>
-        }
-      />
-
+    <Trn3View
+      test={TEST}
+      label={t.aria}
+      controls={
+        <>
+          <Trn3Select
+            id="trainium3-hbm-access"
+            label={t.access}
+            tooltip={t.accessTooltip}
+            value={direction}
+            options={HBM_DIRECTIONS.map((value) => ({ value, label: t.directions[value] }))}
+            onChange={setDirection}
+            test={TEST}
+            control="memory_access"
+          />
+          <Trn3MultiSelect
+            id="trainium3-hbm-scope"
+            label={t.scope}
+            tooltip={t.scopeTooltip}
+            values={scopes}
+            options={HBM_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
+            onChange={setScopes}
+            hint={scopes.length > 1 ? t.metricHint : undefined}
+            test={TEST}
+            control="scope"
+          />
+          <Trn3Select
+            id="trainium3-hbm-metric"
+            label={t.metric}
+            tooltip={t.metricTooltip}
+            value={metric}
+            options={hbmMetrics(scopes).map((value) => ({ value, label: t.metrics[value] }))}
+            onChange={setPreferredMetric}
+            test={TEST}
+            control="metric"
+          />
+        </>
+      }
+    >
       <Trn3LineChart
         key={`${direction}-${metric}-${scopes.join('+')}`}
         chartId="trainium3-hbm-bandwidth"
@@ -328,7 +326,7 @@ export function HbmBandwidthContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h2" level="card">
+            <Heading as="h3" level="card">
               {t.title(t.titles[metric], t.titleAccess[direction], scopeNames)}
               <HeadingQualifier>
                 {[t.subtitle, scopes.map((scope) => t.runDates[scope]).join(', ')].join(' · ')}
@@ -338,6 +336,6 @@ export function HbmBandwidthContent() {
         }
         footer={<Trn3Footer result={HBM_BANDWIDTH_RESULT} />}
       />
-    </div>
+    </Trn3View>
   );
 }

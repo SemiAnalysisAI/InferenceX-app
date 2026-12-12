@@ -6,7 +6,6 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../dataset';
 import { trainium3SeriesColor } from '../palette';
@@ -20,6 +19,7 @@ import {
 } from '../Trn3LineChart';
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
+import { Trn3View } from '../Trn3View';
 import {
   COLLECTIVE_GENERATIONS,
   COLLECTIVES,
@@ -685,65 +685,63 @@ export function CollectivesContent() {
   };
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      <UbenchxHub
-        hardware="trainium3"
-        current={TEST}
-        chartControls={
-          <>
-            <Trn3Select
-              id="trainium3-collectives-collective"
-              label={t.collective}
-              tooltip={t.collectiveTooltip}
-              value={collective}
-              options={COLLECTIVES.map((value) => ({ value, label: t.collectives[value] }))}
-              onChange={setCollective}
-              test={TEST}
-              control="collective"
-            />
-            <Trn3Select
-              id="trainium3-collectives-comparison"
-              label={t.comparison}
-              tooltip={t.comparisonTooltip}
-              value={comparison}
-              options={comparisons.map((value) => ({ value, label: t.comparisons[value] }))}
-              onChange={setPreferredComparison}
-              test={TEST}
-              control="comparison"
-            />
-            <Trn3MultiSelect
-              id="trainium3-collectives-tray"
-              label={t.tray}
-              tooltip={t.trayTooltip}
-              values={generations}
-              options={COLLECTIVE_GENERATIONS.map((value) => ({ value, label: t.trays[value] }))}
-              onChange={setGenerations}
-              hint={
-                generations.length > 1
-                  ? t.bothTraysHint(t.comparisons[comparison], sharedNames)
-                  : generations.includes('trainium3n')
-                    ? t.trayHints[comparison]
-                    : undefined
-              }
-              // Both chips with their full names on one line.
-              className="sm:col-span-2"
-              test={TEST}
-              control="switch_tray"
-            />
-            <Trn3Select
-              id="trainium3-collectives-metric"
-              label={t.metric}
-              tooltip={t.metricTooltip}
-              value={metric}
-              options={COLLECTIVE_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-              onChange={setMetric}
-              test={TEST}
-              control="metric"
-            />
-          </>
-        }
-      />
-
+    <Trn3View
+      test={TEST}
+      label={t.aria}
+      controls={
+        <>
+          <Trn3Select
+            id="trainium3-collectives-collective"
+            label={t.collective}
+            tooltip={t.collectiveTooltip}
+            value={collective}
+            options={COLLECTIVES.map((value) => ({ value, label: t.collectives[value] }))}
+            onChange={setCollective}
+            test={TEST}
+            control="collective"
+          />
+          <Trn3Select
+            id="trainium3-collectives-comparison"
+            label={t.comparison}
+            tooltip={t.comparisonTooltip}
+            value={comparison}
+            options={comparisons.map((value) => ({ value, label: t.comparisons[value] }))}
+            onChange={setPreferredComparison}
+            test={TEST}
+            control="comparison"
+          />
+          <Trn3MultiSelect
+            id="trainium3-collectives-tray"
+            label={t.tray}
+            tooltip={t.trayTooltip}
+            values={generations}
+            options={COLLECTIVE_GENERATIONS.map((value) => ({ value, label: t.trays[value] }))}
+            onChange={setGenerations}
+            hint={
+              generations.length > 1
+                ? t.bothTraysHint(t.comparisons[comparison], sharedNames)
+                : generations.includes('trainium3n')
+                  ? t.trayHints[comparison]
+                  : undefined
+            }
+            // Both chips with their full names on one line.
+            className="sm:col-span-2"
+            test={TEST}
+            control="switch_tray"
+          />
+          <Trn3Select
+            id="trainium3-collectives-metric"
+            label={t.metric}
+            tooltip={t.metricTooltip}
+            value={metric}
+            options={COLLECTIVE_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
+            onChange={setMetric}
+            test={TEST}
+            control="metric"
+          />
+        </>
+      }
+    >
       <Trn3LineChart
         key={JSON.stringify([selection, metric])}
         chartId={CHART}
@@ -772,7 +770,7 @@ export function CollectivesContent() {
         })}
         caption={
           <div className="md:pr-24">
-            <Heading as="h2" level="card">
+            <Heading as="h3" level="card">
               {title}
               <HeadingQualifier>{unbroken(qualifier)}</HeadingQualifier>
             </Heading>
@@ -780,6 +778,6 @@ export function CollectivesContent() {
         }
         footer={<Trn3Footer result={COLLECTIVES_RESULT} />}
       />
-    </div>
+    </Trn3View>
   );
 }

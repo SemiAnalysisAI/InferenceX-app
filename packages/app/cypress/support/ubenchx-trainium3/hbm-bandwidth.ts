@@ -1,17 +1,18 @@
 import { HBM_BANDWIDTH_RESULT } from '@/components/ubenchx/trainium3/hbm-bandwidth/result';
 
 import {
+  chartLegend,
   chartPoint,
   chartPoints,
   chooseOption,
-  dismissStarModal,
   expectLegendSections,
   expectSelected,
+  expectView,
   legendLabel,
-  type LegendSection,
   openMultiSelect,
   toggleMultiSelectOption,
-  trainium3Path,
+  visitView,
+  type LegendSection,
 } from './common';
 
 const CHART = 'trainium3-hbm-bandwidth';
@@ -132,11 +133,13 @@ function expectApiParity(direction: Direction, metric: Metric, scopes: Scope[]) 
 export function hbmBandwidthTests() {
   describe('Trainium3 HBM bandwidth', () => {
     it('draws load for 1 NeuronCore in GB/s, as the read-only API serves it', () => {
-      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      visitView('hbm-bandwidth');
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      cy.get('link[rel="alternate"][hreflang="zh-CN"]')
-        .invoke('attr', 'href')
-        .should('include', '/zh/ubx/trainium3/hbm-bandwidth');
+      expectView('hbm-bandwidth', 'HBM Bandwidth', [
+        'trainium3-hbm-access',
+        'trainium3-hbm-scope',
+        'trainium3-hbm-metric',
+      ]);
 
       // Three controls: two single-choice dropdowns and a multi-select dropdown for the scope,
       // which shows a chip per selected scope and lists both scopes when opened.
@@ -164,11 +167,11 @@ export function hbmBandwidthTests() {
       cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
       expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
 
-      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 NeuronCore')
+      cy.contains('h3', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 NeuronCore')
         .should('be.visible')
         .and('contain', '1 NeuronCore 2026-11-04')
         .and('not.contain', '1 chip');
-      expectLegendSections(legend(['one-neuroncore']));
+      expectLegendSections(CHART, legend(['one-neuroncore']));
       // One scope alone is drawn solid.
       cy.get(`#${CHART} path[data-line-key="one-neuroncore/load_swdge"]`).should(
         'have.attr',
@@ -195,7 +198,7 @@ export function hbmBandwidthTests() {
     });
 
     it('adds 1 chip to the graph, which leaves only MBU on the Y-axis, and returns to GB/s for one scope', () => {
-      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      visitView('hbm-bandwidth');
       chartPoints(CHART).should('have.length', 21);
 
       toggleScope('full-chip');
@@ -207,15 +210,15 @@ export function hbmBandwidthTests() {
         .should('be.visible')
         .and('have.text', HINT);
       cy.contains(
-        'h2',
+        'h3',
         'Memory bandwidth utilization (MBU) by DMA descriptor mode: load (HBM → SBUF), 1 NeuronCore and 1 chip',
       )
         .should('be.visible')
         .and('contain', '1 NeuronCore 2026-11-04, 1 chip 2026-11-05');
       cy.contains(`#${CHART} text`, 'Memory bandwidth utilization (MBU, %)').should('exist');
-      expectLegendSections(legend(SCOPES));
+      expectLegendSections(CHART, legend(SCOPES));
       // With both scopes drawn the scope is the line style: 1 NeuronCore dashed, 1 chip solid.
-      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
+      cy.get(`${chartLegend(CHART)} [data-testid="legend-line-swatch"] line`).should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
@@ -250,11 +253,11 @@ export function hbmBandwidthTests() {
       chartPoints(CHART).should('have.length', 21);
       expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
       cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
-      cy.contains('h2', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 chip')
+      cy.contains('h3', 'HBM bandwidth by DMA descriptor mode: load (HBM → SBUF), 1 chip')
         .should('be.visible')
         .and('contain', '1 chip 2026-11-05')
         .and('not.contain', '1 NeuronCore');
-      expectLegendSections(legend(['full-chip']));
+      expectLegendSections(CHART, legend(['full-chip']));
       expectApiParity('load', 'bandwidth_gbps', ['full-chip']);
       references().should('have.length', 1).and('have.text', 'Chip HBM (AWS): 4.9 TB/s');
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
@@ -274,12 +277,12 @@ export function hbmBandwidthTests() {
     });
 
     it('switches the memory access to store and rings the partial captures', () => {
-      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      visitView('hbm-bandwidth');
       chartPoints(CHART).should('have.length', 21);
 
       chooseOption('trainium3-hbm-access', 'Store (SBUF → HBM)');
       cy.contains(
-        'h2',
+        'h3',
         'HBM bandwidth by DMA descriptor mode: store (SBUF → HBM), 1 NeuronCore',
       ).should('be.visible');
       chartPoints(CHART).should('have.length', 21);
@@ -308,7 +311,7 @@ export function hbmBandwidthTests() {
     });
 
     it('hides series from the legend without moving or recolouring the others', () => {
-      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      visitView('hbm-bandwidth');
       chartPoints(CHART).should('have.length', 21);
       toggleScope('full-chip');
       chartPoints(CHART).should('have.length', 42);
@@ -318,12 +321,12 @@ export function hbmBandwidthTests() {
       chartPoint(CHART, 'one-neuroncore/load_static', 65536).then(($point) => {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
-        cy.get(legendLabel(staticChip)).click();
-        cy.get(`${legendLabel(hwdgeChip)} [role="button"]`).click({ force: true });
+        cy.get(legendLabel(CHART, staticChip)).click();
+        cy.get(`${legendLabel(CHART, hwdgeChip)} [role="button"]`).click({ force: true });
         chartPoints(CHART).should('have.length', 28);
         chartPoints(CHART, staticChip).should('have.length', 0);
         chartPoints(CHART, hwdgeChip).should('have.length', 0);
-        cy.get(legendLabel(swdgeChip)).click();
+        cy.get(legendLabel(CHART, swdgeChip)).click();
         chartPoints(CHART).should('have.length', 21);
         for (const key of seriesKeys('one-neuroncore', 'load'))
           chartPoints(CHART, key).should('have.length', 7);
@@ -336,7 +339,7 @@ export function hbmBandwidthTests() {
       });
 
       // A hidden entry comes back with a click; "Reset filter" brings back the rest.
-      cy.get(legendLabel(swdgeChip)).click();
+      cy.get(legendLabel(CHART, swdgeChip)).click();
       chartPoints(CHART).should('have.length', 28);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.enabled').click();
       chartPoints(CHART).should('have.length', 42);
@@ -344,7 +347,7 @@ export function hbmBandwidthTests() {
     });
 
     it('pins exact values for a 1 chip and a 1 NeuronCore point, and draws the chart on /zh', () => {
-      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      visitView('hbm-bandwidth');
       chartPoints(CHART).should('have.length', 21);
       toggleScope('full-chip');
       chartPoints(CHART).should('have.length', 42);
@@ -396,12 +399,12 @@ export function hbmBandwidthTests() {
         .and('not.contain', 'DMA engines');
 
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
-      cy.visit(trainium3Path('hbm-bandwidth', 'zh'), dismissStarModal);
+      visitView('hbm-bandwidth', 'zh');
       cy.get('[data-testid="trainium3-hbm-access"]').should('be.visible');
       cy.get(`[data-testid="${SCOPE_CONTROL}"] [data-slot="select-chip"]`).should('have.length', 1);
       cy.get('[data-testid="trainium3-hbm-metric"]').should('be.visible');
       chartPoints(CHART).should('have.length', 21);
-      cy.get('[data-testid="chart-legend"] li label').should('have.length', 3);
+      cy.get(`${chartLegend(CHART)} li label`).should('have.length', 3);
       references().should('have.length', 1);
     });
   });

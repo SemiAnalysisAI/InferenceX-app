@@ -507,9 +507,9 @@ export function TopologyPanel({
       data-selection={selectionKey(selection)}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
-        <h3 id={`${PANEL}-title`} className="text-sm font-semibold">
+        <h4 id={`${PANEL}-title`} className="text-sm font-semibold">
           {t.panelTitle}
-        </h3>
+        </h4>
         {selection && (
           <Button
             type="button"

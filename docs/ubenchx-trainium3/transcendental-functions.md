@@ -1,6 +1,6 @@
 # Trainium3 transcendental functions
 
-`/ubx/trainium3/transcendental-functions` and its `/zh` sibling plot how fast one Trainium3 NeuronCore issues softmax exp and activation-function instructions on its Vector Engine (VectorE) and Scalar Engine (ScalarE), as the instruction width `fdim` grows from 8 to 4,096 elements per partition. The view and the read-only API both read `TRANSCENDENTAL_FUNCTIONS_RESULT` from `packages/app/src/components/ubenchx/trainium3/transcendental-functions/result.ts`.
+`/ubx/trainium3/compute-throughput#transcendental-functions` and its `/zh` sibling plot how fast one Trainium3 NeuronCore issues softmax exp and activation-function instructions on its Vector Engine (VectorE) and Scalar Engine (ScalarE), as the instruction width `fdim` grows from 8 to 4,096 elements per partition. The view and the read-only API both read `TRANSCENDENTAL_FUNCTIONS_RESULT` from `packages/app/src/components/ubenchx/trainium3/transcendental-functions/result.ts`.
 
 ## Source
 

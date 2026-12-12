@@ -9,13 +9,13 @@ import { track } from '@/lib/analytics/analytics';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { offScaleLatencyRange, TOPOLOGY_EXTRAS, type HeatmapKind } from '../topology/measure';
 import { STRINGS, type TopologyStrings } from '../topology/strings';
 import { RampLegend } from '../topology/TopologyLegend';
 import { formatCycles } from '../topology/view-model';
 import { Trn3Footer } from '../Trn3Footer';
 import { Trn3Select } from '../Trn3Select';
+import { Trn3View } from '../Trn3View';
 import { HeatmapMatrix, type HeatmapPin } from './HeatmapMatrix';
 import { HEATMAP_KINDS, HEATMAP_RESULT } from './result';
 import { heatmapCsv } from './view-model';
@@ -88,28 +88,26 @@ export function HeatmapContent() {
   };
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.heatmapPageAria}>
-      <UbenchxHub
-        hardware="trainium3"
-        current={TEST}
-        chartControls={
-          <Trn3Select
-            id={`${ID}-scope`}
-            label={t.heatmapScope}
-            tooltip={t.heatmapScopeTooltip}
-            value={kind}
-            options={HEATMAP_KINDS.map((value) => ({ value, label: t.heatmapScopes[value] }))}
-            onChange={(value) => {
-              setKind(value);
-              // A pinned cell belongs to the matrix it was pinned in.
-              setPinned(null);
-            }}
-            test={TEST}
-            control="scope"
-          />
-        }
-      />
-
+    <Trn3View
+      test={TEST}
+      label={t.heatmapPageAria}
+      controls={
+        <Trn3Select
+          id={`${ID}-scope`}
+          label={t.heatmapScope}
+          tooltip={t.heatmapScopeTooltip}
+          value={kind}
+          options={HEATMAP_KINDS.map((value) => ({ value, label: t.heatmapScopes[value] }))}
+          onChange={(value) => {
+            setKind(value);
+            // A pinned cell belongs to the matrix it was pinned in.
+            setPinned(null);
+          }}
+          test={TEST}
+          control="scope"
+        />
+      }
+    >
       <section>
         <figure className="relative min-w-0" data-testid={`${ID}-figure`}>
           <Card className="relative">
@@ -123,7 +121,7 @@ export function HeatmapContent() {
               className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
             />
             <figcaption className="md:pr-24">
-              <Heading as="h2" level="card">
+              <Heading as="h3" level="card">
                 {t.heatmapTitles[kind]}
                 <HeadingQualifier>{t.qualifier}</HeadingQualifier>
               </Heading>
@@ -195,6 +193,6 @@ export function HeatmapContent() {
           </Card>
         </figure>
       </section>
-    </div>
+    </Trn3View>
   );
 }

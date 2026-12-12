@@ -1,6 +1,6 @@
 # Trainium3 HBM bandwidth (DMA load and store)
 
-`/ubx/trainium3/hbm-bandwidth` and its `/zh` sibling show how fast a Trainium3 NeuronCore moves data between HBM and the on-chip SBUF with DMA, by descriptor mode, for one NeuronCore alone and for all eight NeuronCores of a chip at once.
+`/ubx/trainium3/memory-bandwidth#hbm-bandwidth` and its `/zh` sibling show how fast a Trainium3 NeuronCore moves data between HBM and the on-chip SBUF with DMA, by descriptor mode, for one NeuronCore alone and for all eight NeuronCores of a chip at once.
 
 ## Source
 

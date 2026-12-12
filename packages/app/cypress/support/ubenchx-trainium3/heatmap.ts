@@ -1,6 +1,6 @@
 import { rampColor } from '@/components/ubenchx/trainium3/topology/colors';
 
-import { chooseOption, dismissStarModal, trainium3Path } from './common';
+import { chooseOption, expectView, visitView } from './common';
 
 const SLUG = 'heatmap';
 const ID = 'trainium3-heatmap';
@@ -90,7 +90,7 @@ const leave = () => {
   cy.get(MATRIX).should('have.attr', 'data-active', 'none');
 };
 const visit = (locale: 'en' | 'zh' = 'en') => {
-  cy.visit(trainium3Path(SLUG, locale), dismissStarModal);
+  visitView(SLUG, locale);
   cy.get(`${MATRIX} rect.trn3-heat-cell`).should('have.length', 56);
 };
 
@@ -98,7 +98,7 @@ const visit = (locale: 'en' | 'zh' = 'en') => {
 function expectMatrix(kind: Kind, body: ApiBody) {
   const { rows } = body.tables.find((table) => table.id === kind)!;
   const scales = body.extras.heatmap_scales;
-  cy.contains('h2', TITLES[kind]).should('be.visible');
+  cy.contains('h3', TITLES[kind]).should('be.visible');
   cy.get(MATRIX).should('have.attr', 'data-kind', kind);
   cy.get(`${MATRIX} rect.trn3-heat-cell`).should(($cells) => {
     expect($cells).to.have.length(rows.length);
@@ -119,26 +119,23 @@ function expectMatrix(kind: Kind, body: ApiBody) {
 
 export function heatmapTests() {
   describe('Trainium3 heatmap', () => {
-    it('is its own view under Communication, and the topology page no longer draws it', () => {
+    it('is its own section of the Communication Bandwidth page, after the topology', () => {
       visit();
-      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Heatmap').click();
-      cy.get('[role="listbox"] [role="group"]')
-        .last()
-        .find('[data-slot="select-label"], [role="option"]')
-        .should(($items) => {
-          expect([...$items].map((item) => item.textContent?.trim())).to.deep.eq([
-            'Communication',
-            'Collectives',
-            'UltraServer Topology',
-            'Heatmap',
-          ]);
-        });
-      // The menu leads to the topology, which is now the scene alone.
-      cy.contains('[role="option"]', 'UltraServer Topology').click();
-      cy.location('pathname').should('equal', trainium3Path('topology'));
-      cy.get('[data-testid="trainium3-topology-scene"]').should('exist');
-      cy.get('[data-testid$="-heatmap-figure"]').should('not.exist');
-      cy.get('rect.trn3-heat-cell').should('not.exist');
+      expectView(SLUG, 'Heatmap', [`${ID}-scope`]);
+      // The page draws the views of the group in order, each in a section of its own.
+      cy.get(
+        '[data-testid="trainium3-page-communication-bandwidth"] > section[data-testid^="trainium3-view-"]',
+      ).should(($sections) => {
+        expect([...$sections].map((section) => section.id)).to.deep.eq([
+          'collectives',
+          'topology',
+          'heatmap',
+        ]);
+      });
+      // The topology's section is the scene alone; the matrices are in the heatmap's.
+      cy.get('section#topology [data-testid="trainium3-topology-scene"]').should('exist');
+      cy.get('section#topology rect.trn3-heat-cell').should('not.exist');
+      cy.get('section#heatmap rect.trn3-heat-cell').should('have.length', 56);
     });
 
     it('draws the three matrices as the read-only API serves them', () => {
