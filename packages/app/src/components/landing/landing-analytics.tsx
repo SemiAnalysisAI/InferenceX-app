@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import { placementFor } from '@/lib/analytics/placement';
-import { navigateInApp, navigateWithUrlState } from '@/lib/routing/client-navigation';
+import { navigateInApp } from '@/lib/routing/client-navigation';
 
 export function LandingPageAnalytics() {
   useEffect(() => {
@@ -23,15 +23,12 @@ interface LandingTrackedLinkProps extends Omit<
   href: string;
   analyticsEvent: string;
   appNavigation?: boolean;
-  /** Client navigation that carries the href's dashboard URL state, such as comparison dates. */
-  urlState?: boolean;
 }
 
 export function LandingTrackedLink({
   href,
   analyticsEvent,
   appNavigation = false,
-  urlState = false,
   onClick,
   ...props
 }: LandingTrackedLinkProps) {
@@ -45,8 +42,7 @@ export function LandingTrackedLink({
         onClick?.(event);
         if (event.defaultPrevented) return;
         track(analyticsEvent, { placement: placementFor(event.currentTarget) });
-        if (urlState) navigateWithUrlState(event, router, href);
-        else if (appNavigation) navigateInApp(event, router, href);
+        if (appNavigation) navigateInApp(event, router, href);
       }}
     />
   );
