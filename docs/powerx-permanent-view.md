@@ -318,9 +318,10 @@ selects it (`?view=power`, a measured `i_metric`).
 
 VideoGenX measured power is a third scenario kind, Video (`video-clip`, `scenarios.ts`), next to
 fixed-seq and agentic. Picking a video model in the model selector (its own "Video generation"
-group, offered on `/pwx` only) selects it; picking a token model leaves it. The inference views
-API rejects `scenario=video-clip` and points at `GET /api/v1/views/video?view=powerx`, which
-returns the same rows from the same transforms (`videoPowerXView`).
+group, offered on `/pwx` only, behind the feature gate) selects it; picking a token model leaves
+it. The inference views API rejects `scenario=video-clip` and points at
+`GET /api/v1/views/video?view=powerx`, which returns the same rows from the same transforms
+(`videoPowerXView`).
 
 - Rows come from `video-powerx.ts`: `videoPowerXCells` is `/vgx`'s `resultProjection` cut by
   `chartedCells` under its default selection, so each GPU shows one engine, its BF16 winner's
