@@ -5,7 +5,10 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectSelected,
   legendLabel,
+  openMultiSelect,
+  toggleMultiSelectOption,
   trainium3Path,
 } from './common';
 
@@ -34,6 +37,9 @@ interface ApiRun {
   collective: string;
   series: string;
   generation: string;
+  configuration: string;
+  buffer: string;
+  replica_groups: string;
   sizes_passed: number;
   world_size_comparison: boolean;
   two_node_comparison: boolean;
@@ -54,17 +60,29 @@ const pointsOf = (collective: Collective, key: string) =>
     .find((chart) => chart.id === collective)!
     .series.find((series) => series.key === key)!.rows.length;
 
-const option = (control: string, value: string) =>
-  cy.get(`[data-testid="${ID}-${control}-${value}"]`);
-const toggle = (control: string, value: string) => option(control, value).click();
-const checked = (control: string, values: readonly string[], all: readonly string[]) => {
-  for (const value of all)
-    option(control, value).should(
-      'have.attr',
-      'data-state',
-      values.includes(value) ? 'checked' : 'unchecked',
-    );
-};
+const TRAY_CONTROL = `${ID}-tray`;
+const TRAYS = {
+  trainium3: 'Trainium3 (dual switch plane)',
+  trainium3n: 'Trainium3n (single switch plane)',
+} as const;
+type Tray = keyof typeof TRAYS;
+/** Adds or removes one switch tray in the Switch tray dropdown. */
+const toggleTray = (tray: Tray) => toggleMultiSelectOption(TRAY_CONTROL, tray);
+/** The Switch tray dropdown shows one chip per selected tray, Trainium3 first. */
+const expectTrays = (trays: readonly Tray[]) =>
+  expectSelected(
+    TRAY_CONTROL,
+    trays.map((tray) => TRAYS[tray]),
+  );
+/** The choices the Comparison type select offers, and the one it shows. */
+function expectComparisonOptions(shown: Comparison, offered: readonly Comparison[]) {
+  cy.get(`[data-testid="${ID}-comparison"]`).should('contain', shown).click();
+  cy.get('[role="option"]').should(($options) => {
+    expect([...$options].map((entry) => entry.textContent?.trim())).to.deep.eq(offered);
+  });
+  cy.get('body').type('{esc}');
+  cy.get('[role="option"]').should('not.exist');
+}
 /** The legend lists exactly these entries, in this order, and none quotes a value. */
 const expectLegend = (entries: readonly string[]) =>
   cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
@@ -77,8 +95,9 @@ const tooltipText = ($tooltip: JQuery) => $tooltip.text().replaceAll('​', '');
 
 /**
  * The graph draws exactly these series of one API chart, they are the sweeps the API's `runs`
- * table marks for the comparison and the checked switch trays, and every drawn point is a row of
- * the read-only API, value for value.
+ * table marks for the comparison and the selected switch trays, and every drawn point is a row of
+ * the read-only API, value for value. With both switch trays selected a sweep is drawn only when
+ * the same job (configuration, buffer and replica grouping) has a result on both.
  */
 function expectApiParity(
   collective: Collective,
@@ -99,14 +118,20 @@ function expectApiParity(
     const runs = (body.tables as { id: string; rows: ApiRun[] }[]).find(
       (table) => table.id === 'runs',
     )!.rows;
+    const measured = runs.filter(
+      (run) =>
+        run.collective === collective &&
+        generations.includes(run.generation) &&
+        run[COMPARISON_COLUMN[comparison]] &&
+        run.sizes_passed > 0,
+    );
+    const job = (run: ApiRun) => `${run.configuration}/${run.buffer}/${run.replica_groups}`;
     expect(
-      runs
-        .filter(
-          (run) =>
-            run.collective === collective &&
-            generations.includes(run.generation) &&
-            run[COMPARISON_COLUMN[comparison]] &&
-            run.sizes_passed > 0,
+      measured
+        .filter((run) =>
+          generations.every((generation) =>
+            measured.some((other) => other.generation === generation && job(other) === job(run)),
+          ),
         )
         .map((run) => run.series),
     ).to.deep.eq(keys);
@@ -152,10 +177,24 @@ export function collectivesTests() {
       cy.get(`[data-testid="${ID}-collective"]`).should('contain', 'All-gather');
       cy.get(`[data-testid="${ID}-comparison"]`).should('contain', 'World size');
       cy.get(`[data-testid="${ID}-metric"]`).should('contain', 'Bus bandwidth (GB/s)');
-      checked('tray', ['trainium3'], ['trainium3', 'trainium3n']);
-      option('tray', 'trainium3').should('have.text', 'Trainium3 (dual switch plane)');
-      option('tray', 'trainium3n').should('have.text', 'Trainium3n (single switch plane)');
+      // Switch tray is a multi-select dropdown: a chip per selected tray, both trays in its list.
+      cy.get(`label[for="${TRAY_CONTROL}"]`).should('have.text', 'Switch tray');
+      expectTrays(['trainium3']);
+      openMultiSelect(TRAY_CONTROL);
+      cy.get('[role="listbox"]').should('have.attr', 'aria-multiselectable', 'true');
+      cy.get('[role="option"]').should(($options) => {
+        expect([...$options].map((entry) => entry.textContent?.trim())).to.deep.eq(
+          Object.values(TRAYS),
+        );
+        expect([...$options].map((entry) => entry.getAttribute('aria-selected'))).to.deep.eq([
+          'true',
+          'false',
+        ]);
+      });
+      cy.get('body').type('{esc}');
+      cy.get('[role="option"]').should('not.exist');
       cy.get(`[data-testid="${ID}-tray-hint"]`).should('not.exist');
+      expectComparisonOptions('World size', ['World size', '2-node connection']);
       for (const absent of ['scale', 'generation', 'variant'])
         cy.get(`[data-testid="${ID}-${absent}"]`).should('not.exist');
       // The y axis offers bus bandwidth and latency only.
@@ -271,6 +310,7 @@ export function collectivesTests() {
         .should('have.text', 'Intra-LNC Communication')
         .and('have.attr', 'href', '/ubx/trainium3/intra-lnc-communication');
       cy.get(`[data-testid="${ID}-missing"]`).should('not.exist');
+      cy.get(`[data-testid="${ID}-left-out"]`).should('not.exist');
       cy.get(`[data-testid="trainium3-${SLUG}-sources"] a`)
         .should('have.length', 8)
         .each(($link, index) => {
@@ -386,7 +426,7 @@ export function collectivesTests() {
       cy.get('body').type('{esc}');
     });
 
-    it('compares the connections between two nodes, and the two switch trays', () => {
+    it('compares the connections between two nodes, and the two switch trays on the jobs both ran', () => {
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
 
@@ -420,55 +460,30 @@ export function collectivesTests() {
         .and('contain', 'EFA transmit over the whole sweep');
       cy.get('body').type('{esc}');
 
-      // Both switch trays: Trainium3n is dashed and was measured inside one rack only.
-      toggle('tray', 'trainium3n');
-      checked('tray', ['trainium3', 'trainium3n'], ['trainium3', 'trainium3n']);
+      // Both switch trays: Trainium3n ran a subset of the Trainium3 jobs, so the graph keeps to
+      // what both ran. Between two nodes that is the same-rack job alone, which is no comparison:
+      // the control offers World size only and the graph draws it.
+      toggleTray('trainium3n');
+      expectTrays(['trainium3', 'trainium3n']);
+      expectComparisonOptions('World size', ['World size']);
       cy.get(`[data-testid="${ID}-tray-hint"]`).should(
         'have.text',
-        'Trainium3n has no cross-rack run.',
+        'Both selected: World size only, with the jobs both ran: node, rack and server.',
       );
       cy.contains(
         'h2',
-        'All-gather bus bandwidth by 2-node connection on Trainium3 and Trainium3n: pre-release builds',
+        'All-gather bus bandwidth by world size on Trainium3 and Trainium3n: pre-release builds',
       )
         .should('be.visible')
         .and('contain', 'Trainium3n (trn3n.48xlarge): driver 2.x.13454.0')
-        .and('contain', '2026-11-24');
-      expectApiParity(
-        'all-gather',
-        '2-node connection',
-        ['trainium3', 'trainium3n'],
-        ['trainium3_2n_rack', 'trainium3n_2n_rack', 'trainium3_2n_cable', 'trainium3_2n_efa'],
-        'bus_bandwidth_gbps',
-      );
-      expectLegend([
-        'Trainium3 same-rack NeuronLink',
-        'Trainium3n same-rack NeuronLink',
-        'Trainium3 cross-rack NeuronLink',
-        'Trainium3 cross-rack EFA',
-      ]);
-      cy.get(`[data-testid="${ID}-missing"]`).should(
-        'have.text',
-        'Not run on Trainium3n: cross-rack NeuronLink; cross-rack EFA.',
-      );
-      cy.get(`[data-testid="${ID}-state-note"]`).should(
-        'contain',
-        'ran different pre-release Neuron builds on different UltraServers',
-      );
-
-      // Both switch trays by world size: eight lines, two world sizes not run on Trainium3n.
-      chooseOption(`${ID}-comparison`, 'World size');
-      cy.get(`[data-testid="${ID}-tray-hint"]`).should(
-        'have.text',
-        'Trainium3n has no run below one node.',
-      );
+        .and('contain', '2026-11-24')
+        .invoke('text')
+        .should('not.contain', 'Intra-LNC');
       expectApiParity(
         'all-gather',
         'World size',
         ['trainium3', 'trainium3n'],
         [
-          'trainium3_lnc_sbuf',
-          'trainium3_chip',
           'trainium3_1n',
           'trainium3n_1n',
           'trainium3_2n_rack',
@@ -478,9 +493,8 @@ export function collectivesTests() {
         ],
         'bus_bandwidth_gbps',
       );
+      chartPoints(CHART).should('have.length', 150);
       expectLegend([
-        'Trainium3 intra-LNC (2 ranks)',
-        'Trainium3 chip (4 ranks)',
         'Trainium3 node (64 ranks)',
         'Trainium3n node (64 ranks)',
         'Trainium3 rack (128 ranks)',
@@ -488,13 +502,31 @@ export function collectivesTests() {
         'Trainium3 server (256 ranks)',
         'Trainium3n server (256 ranks)',
       ]);
-      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"]').should(
-        'have.length',
-        8,
+      // Trainium3 is solid and Trainium3n dashed, in the colour of the same job.
+      cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
+        ($swatches) => {
+          expect(
+            [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
+          ).to.deep.eq([null, '7 4', null, '7 4', null, '7 4']);
+          const strokes = [...$swatches].map((swatch) => swatch.getAttribute('stroke'));
+          for (const index of [0, 2, 4]) expect(strokes[index]).to.eq(strokes[index + 1]);
+          expect(new Set(strokes).size).to.eq(3);
+        },
       );
-      cy.get(`[data-testid="${ID}-missing"]`).should(
+      // The lines only Trainium3 has are named once, and nothing is reported as merely missing.
+      cy.get(`[data-testid="${ID}-left-out"]`).should(
         'have.text',
-        'Not run on Trainium3n: intra-LNC (2 ranks); chip (4 ranks).',
+        'Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: Trainium3 intra-LNC (2 ranks); Trainium3 chip (4 ranks).',
+      );
+      cy.get(`[data-testid="${ID}-missing"]`).should('not.exist');
+      cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
+      cy.get(`[data-testid="trainium3-${SLUG}-notes"]`).should(
+        'not.contain',
+        'appears to describe a newer chip-scale run',
+      );
+      cy.get(`[data-testid="${ID}-state-note"]`).should(
+        'contain',
+        'ran different pre-release Neuron builds on different UltraServers',
       );
       chartPoint(CHART, 'trainium3n_2n_rack', GIB).click({ force: true });
       cy.get(TOOLTIP)
@@ -513,14 +545,72 @@ export function collectivesTests() {
       cy.get('body').type('{esc}');
 
       // A legend entry hides its series, and the reset brings it back.
-      cy.get(legendLabel('trainium3_chip')).click();
-      chartPoints(CHART, 'trainium3_chip').should('have.length', 0);
-      chartPoints(CHART).should('have.length', 193 - 32);
+      cy.get(legendLabel('trainium3_1n')).click();
+      chartPoints(CHART, 'trainium3_1n').should('have.length', 0);
+      chartPoints(CHART).should('have.length', 150 - 26);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).click();
-      chartPoints(CHART).should('have.length', 193);
+      chartPoints(CHART).should('have.length', 150);
 
-      // Trainium3n alone: three world sizes, its own build, and no intra-LNC line.
-      toggle('tray', 'trainium3');
+      // All-to-all on four nodes failed on Trainium3 and was not run on Trainium3n: both trays
+      // share the node and the rack, and the sentences say what happened to the rest.
+      chooseOption(`${ID}-collective`, 'All-to-all');
+      expectComparisonOptions('World size', ['World size']);
+      cy.get(`[data-testid="${ID}-tray-hint"]`).should(
+        'have.text',
+        'Both selected: World size only, with the jobs both ran: node and rack.',
+      );
+      expectApiParity(
+        'all-to-all',
+        'World size',
+        ['trainium3', 'trainium3n'],
+        ['trainium3_1n', 'trainium3n_1n', 'trainium3_2n_rack', 'trainium3n_2n_rack'],
+        'bus_bandwidth_gbps',
+      );
+      cy.get(`[data-testid="${ID}-missing"]`).should(
+        'have.text',
+        'No line here, because every requested size failed: Trainium3 server (256 ranks). Not run on Trainium3n: server (256 ranks).',
+      );
+      cy.get(`[data-testid="${ID}-left-out"]`).should(
+        'have.text',
+        'Both switch trays are selected, so the graph draws only the jobs with a result on both. Left out: Trainium3 chip (4 ranks).',
+      );
+      chooseOption(`${ID}-collective`, 'All-gather');
+
+      // Trainium3n alone, by the remove button of the Trainium3 chip: the comparison the reader
+      // chose before comes back, with the one connection Trainium3n ran.
+      cy.get(
+        `[data-testid="${TRAY_CONTROL}"] [aria-label="Remove Trainium3 (dual switch plane)"]`,
+      ).click();
+      expectTrays(['trainium3n']);
+      expectComparisonOptions('2-node connection', ['World size', '2-node connection']);
+      cy.get(`[data-testid="${ID}-tray-hint"]`).should(
+        'have.text',
+        'Trainium3n has no cross-rack run.',
+      );
+      cy.contains(
+        'h2',
+        'All-gather bus bandwidth by 2-node connection on Trainium3n: pre-release build',
+      ).should('be.visible');
+      expectApiParity(
+        'all-gather',
+        '2-node connection',
+        ['trainium3n'],
+        ['trainium3n_2n_rack'],
+        'bus_bandwidth_gbps',
+      );
+      expectLegend(['Same-rack NeuronLink']);
+      cy.get(`[data-testid="${ID}-missing"]`).should(
+        'have.text',
+        'Not run on Trainium3n: cross-rack NeuronLink; cross-rack EFA.',
+      );
+      cy.get(`[data-testid="${ID}-left-out"]`).should('not.exist');
+
+      // Trainium3n by world size: three world sizes, its own build, and no intra-LNC line.
+      chooseOption(`${ID}-comparison`, 'World size');
+      cy.get(`[data-testid="${ID}-tray-hint"]`).should(
+        'have.text',
+        'Trainium3n has no run below one node.',
+      );
       cy.contains('h2', 'All-gather bus bandwidth by world size on Trainium3n: pre-release build')
         .should('be.visible')
         .invoke('text')
@@ -534,11 +624,20 @@ export function collectivesTests() {
       );
       expectLegend(['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)']);
       cy.get(`[data-testid="${ID}-intra-lnc-note"]`).should('not.exist');
-      // The last checked switch tray stays checked.
-      option('tray', 'trainium3n')
-        .should('have.attr', 'title', 'One switch tray always stays checked')
-        .click();
-      checked('tray', ['trainium3n'], ['trainium3', 'trainium3n']);
+      cy.get(`[data-testid="${ID}-missing"]`).should(
+        'have.text',
+        'Not run on Trainium3n: intra-LNC (2 ranks); chip (4 ranks).',
+      );
+      // The last selected switch tray stays: its chip has no remove button, and its entry in the
+      // list cannot be picked.
+      cy.get(
+        `[data-testid="${TRAY_CONTROL}"] [aria-label="Remove Trainium3n (single switch plane)"]`,
+      ).should('not.be.visible');
+      openMultiSelect(TRAY_CONTROL);
+      cy.get(`[data-testid="${TRAY_CONTROL}-trainium3n"]`).should('be.disabled');
+      cy.get('[data-slot="select-summary"]').should('contain', 'Minimum: 1');
+      cy.get('body').type('{esc}');
+      expectTrays(['trainium3n']);
     });
 
     it('draws the chart on /zh and on a phone-width screen', () => {
@@ -548,15 +647,15 @@ export function collectivesTests() {
         cy.get(`[data-testid="${ID}-${control}"]`).should('be.visible');
       chartPoints(CHART).should('have.length', 118);
       cy.get('[data-testid="chart-legend"] li label').should('have.length', 5);
-      toggle('tray', 'trainium3n');
-      chartPoints(CHART).should('have.length', 193);
+      toggleTray('trainium3n');
+      chartPoints(CHART).should('have.length', 150);
 
       cy.viewport(390, 760);
       cy.visit(trainium3Path(SLUG), dismissStarModal);
       chartPoints(CHART).should('have.length', 118);
       cy.get(`[data-testid="${ID}-tray"]`).scrollIntoView().should('be.visible');
-      toggle('tray', 'trainium3n');
-      chartPoints(CHART).should('have.length', 193);
+      toggleTray('trainium3n');
+      chartPoints(CHART).should('have.length', 150);
       cy.document().then((document) => {
         // Nothing makes the page scroll sideways.
         expect(document.documentElement.scrollWidth).to.be.at.most(

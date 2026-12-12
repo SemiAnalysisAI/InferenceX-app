@@ -32,8 +32,8 @@ Bandwidth is the burst's payload bytes divided by the time from its first DMA pa
 One graph, with three controls in the Chart config panel:
 
 - **Memory access** (a dropdown): load (HBM to SBUF, the default) or store (SBUF to HBM).
-- **Scope** (a group of checkboxes, so that it reads as multi-select; at least one stays ticked): NeuronCore (1 NeuronCore running alone, the default) and Chip (8× NeuronCores) (all eight NeuronCores of one chip running at once).
-- **Y-axis** (a dropdown): GB/s, or memory bandwidth utilization (MBU, the bandwidth as a percentage of its reference; the same name as on `/ubx/mem-bw`). GB/s is offered for one scope only: 1 chip carries about eight times 1 NeuronCore, so on one GB/s axis the NeuronCore curves flatten against the bottom. With both scopes ticked the Y-axis offers only MBU, and a line under the Scope control says so. Unticking one scope brings GB/s back, and the graph returns to GB/s if that was the reader's last choice.
+- **Scope** (a multi-select dropdown: one removable chip per selected scope, and at least one stays selected): NeuronCore (1 NeuronCore running alone, the default) and Chip (8× NeuronCores) (all eight NeuronCores of one chip running at once).
+- **Y-axis** (a dropdown): GB/s, or memory bandwidth utilization (MBU, the bandwidth as a percentage of its reference; the same name as on `/ubx/mem-bw`). GB/s is offered for one scope only: 1 chip carries about eight times 1 NeuronCore, so on one GB/s axis the NeuronCore curves flatten against the bottom. With both scopes selected the Y-axis offers only MBU, and a line under the Scope control says so. Removing one scope brings GB/s back, and the graph returns to GB/s if that was the reader's last choice.
 
 The graph draws the three descriptor modes for each ticked scope: three series for one scope, six for both. Colour is the descriptor mode, so a mode keeps its colour in both scopes and both directions. With both scopes drawn the scope is the line style (1 chip solid, 1 NeuronCore dashed); one scope alone is drawn solid, so that dashes are not read as an estimate. Legend entries read `<mode> (1 NeuronCore)` and `<mode> (1 chip)`. As on the cross-hardware chart of `/ubx/mem-bw`, clicking an entry or its × hides or shows that series and "Reset filter" shows all. The y axis is linear from 0 and rescales to the series shown.
 
@@ -41,7 +41,7 @@ The dotted lines are references. In GB/s the graph draws the ticked scope's: AWS
 
 Always-visible notes say what the drawn scopes are and how to add the other one, and separate this view from the HBM copy bandwidth on `/ubx/mem-bw`: that benchmark copies HBM to HBM, counts each byte twice (read and write) and times the whole kernel, so the two are not comparable point for point.
 
-`view-model.ts` builds the drawn series, the Y-axis choices of a scope selection, the references and the CSV table from the result module; the page computes no displayed value itself. The Scope control is the shared `Trn3CheckGroup`.
+`view-model.ts` builds the drawn series, the Y-axis choices of a scope selection, the references and the CSV table from the result module; the page computes no displayed value itself. The Scope control is the shared `Trn3MultiSelect`.
 
 ## View/API coverage
 

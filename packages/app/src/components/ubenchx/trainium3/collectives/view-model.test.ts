@@ -5,12 +5,17 @@ import { COLLECTIVE_GENERATIONS, COLLECTIVES, COLLECTIVES_RESULT, type Collectiv
 import {
   COLLECTIVE_COMPARISONS,
   COLLECTIVE_METRICS,
+  collectiveComparison,
+  collectiveComparisons,
   collectiveRuns,
   collectivesCsvTable,
   collectivesSeries,
+  drawnRuns,
+  leftOutRuns,
   missingRuns,
   selectedRuns,
   sizesWithoutResult,
+  sweepKey,
   type CollectivesSelection,
 } from './view-model';
 
@@ -28,6 +33,10 @@ const keys = (selection: CollectivesSelection) =>
   collectivesSeries(COLLECTIVES_RESULT, selection, 'bus_bandwidth_gbps').map((entry) => entry.key);
 const missing = (selection: CollectivesSelection) =>
   missingRuns(COLLECTIVES_RESULT, selection).map((entry) => [entry.series, entry.status]);
+const leftOut = (selection: CollectivesSelection) =>
+  leftOutRuns(COLLECTIVES_RESULT, selection).map((entry) => entry.series);
+/** One switch tray alone, then both: every choice the Switch tray control offers. */
+const TRAY_CHOICES = [['trainium3'], ['trainium3n'], COLLECTIVE_GENERATIONS] as const;
 
 /** The rows the read-only API serves as `charts[collective].series[series].rows`. */
 const apiRows = (collective: Collective, series: string) =>
@@ -125,11 +134,45 @@ describe('Trainium3 collectives view model', () => {
     ]);
   });
 
-  it('pairs Trainium3 with Trainium3n and reports what Trainium3n lacks', () => {
+  it('draws one switch tray alone with every job it ran, and says what Trainium3n lacks', () => {
+    expect(keys({ ...DEFAULT, generations: ['trainium3n'] })).toEqual([
+      'trainium3n_1n',
+      'trainium3n_2n_rack',
+      'trainium3n_4n',
+    ]);
+    expect(missing({ ...DEFAULT, generations: ['trainium3n'] })).toEqual([
+      ['trainium3n_lnc_sbuf', 'not_run'],
+      ['trainium3n_chip', 'not_run'],
+    ]);
+    expect(missing({ ...DEFAULT, collective: 'all-reduce', generations: ['trainium3n'] })).toEqual([
+      ['trainium3n_chip', 'not_run'],
+    ]);
+    // Trainium3n has the two-node job inside one rack only.
+    expect(keys({ ...TWO_NODES, generations: ['trainium3n'] })).toEqual(['trainium3n_2n_rack']);
+    expect(missing({ ...TWO_NODES, generations: ['trainium3n'] })).toEqual([
+      ['trainium3n_2n_cable', 'not_run'],
+      ['trainium3n_2n_efa', 'not_run'],
+    ]);
+    expect(
+      missing({ ...TWO_NODES, collective: 'all-to-all', generations: ['trainium3n'] }),
+    ).toEqual([
+      ['trainium3n_2n_rack_g2', 'not_run'],
+      ['trainium3n_2n_cable', 'not_run'],
+      ['trainium3n_2n_cable_g2', 'not_run'],
+      ['trainium3n_2n_efa', 'not_run'],
+      ['trainium3n_2n_efa_g2', 'not_run'],
+    ]);
+    // One tray never leaves a measured job out.
+    for (const collective of COLLECTIVES)
+      for (const comparison of COLLECTIVE_COMPARISONS)
+        for (const generation of COLLECTIVE_GENERATIONS)
+          expect(leftOut({ collective, comparison, generations: [generation] })).toEqual([]);
+  });
+
+  it('draws both switch trays with the jobs both ran, and names the lines it leaves out', () => {
     const both: CollectivesSelection = { ...DEFAULT, generations: COLLECTIVE_GENERATIONS };
+    // Trainium3n has no run inside one logical NeuronCore or on one chip.
     expect(keys(both)).toEqual([
-      'trainium3_lnc_sbuf',
-      'trainium3_chip',
       'trainium3_1n',
       'trainium3n_1n',
       'trainium3_2n_rack',
@@ -137,76 +180,126 @@ describe('Trainium3 collectives view model', () => {
       'trainium3_4n',
       'trainium3n_4n',
     ]);
+    expect(leftOut(both)).toEqual(['trainium3_lnc_sbuf', 'trainium3_chip']);
     expect(missing(both)).toEqual([
       ['trainium3n_lnc_sbuf', 'not_run'],
       ['trainium3n_chip', 'not_run'],
     ]);
-    expect(keys({ ...DEFAULT, generations: ['trainium3n'] })).toEqual([
+    for (const collective of ['all-reduce', 'reduce-scatter'] as const) {
+      expect(keys({ ...both, collective })).toEqual([
+        'trainium3_1n',
+        'trainium3n_1n',
+        'trainium3_2n_rack',
+        'trainium3n_2n_rack',
+        'trainium3_4n',
+        'trainium3n_4n',
+      ]);
+      expect(leftOut({ ...both, collective })).toEqual(['trainium3_chip']);
+    }
+    // All-to-all on four nodes failed on Trainium3 and was not run on Trainium3n.
+    const allToAll: CollectivesSelection = { ...both, collective: 'all-to-all' };
+    expect(keys(allToAll)).toEqual([
+      'trainium3_1n',
       'trainium3n_1n',
-      'trainium3n_2n_rack',
-      'trainium3n_4n',
-    ]);
-    expect(missing({ ...DEFAULT, collective: 'all-reduce', generations: ['trainium3n'] })).toEqual([
-      ['trainium3n_chip', 'not_run'],
-    ]);
-    // Trainium3n has the two-node job inside one rack only.
-    const twoNodes: CollectivesSelection = { ...TWO_NODES, generations: COLLECTIVE_GENERATIONS };
-    expect(keys(twoNodes)).toEqual([
       'trainium3_2n_rack',
       'trainium3n_2n_rack',
-      'trainium3_2n_cable',
-      'trainium3_2n_efa',
     ]);
-    expect(missing(twoNodes)).toEqual([
-      ['trainium3n_2n_cable', 'not_run'],
-      ['trainium3n_2n_efa', 'not_run'],
+    expect(leftOut(allToAll)).toEqual(['trainium3_chip']);
+    expect(missing(allToAll)).toEqual([
+      ['trainium3n_chip', 'not_run'],
+      ['trainium3_4n', 'failed'],
+      ['trainium3n_4n', 'not_run'],
     ]);
-    expect(missing({ ...twoNodes, collective: 'all-to-all', generations: ['trainium3n'] })).toEqual(
-      [
-        ['trainium3n_2n_rack_g2', 'not_run'],
-        ['trainium3n_2n_cable', 'not_run'],
-        ['trainium3n_2n_cable_g2', 'not_run'],
-        ['trainium3n_2n_efa', 'not_run'],
-        ['trainium3n_2n_efa_g2', 'not_run'],
-      ],
-    );
+    // Every drawn job has one line per tray, and the two lines are the same job.
+    for (const collective of COLLECTIVES)
+      for (const comparison of COLLECTIVE_COMPARISONS) {
+        const drawn = drawnRuns(COLLECTIVES_RESULT, {
+          collective,
+          comparison,
+          generations: COLLECTIVE_GENERATIONS,
+        });
+        for (const generation of COLLECTIVE_GENERATIONS)
+          expect(
+            drawn.filter((run) => run.generation === generation).map((run) => sweepKey(run)),
+          ).toEqual([...new Set(drawn.map((run) => sweepKey(run)))]);
+        expect(drawn.every((run) => run.sizes_passed > 0)).toBe(true);
+      }
+  });
+
+  it('offers with both switch trays only a comparison that has two jobs on both', () => {
+    for (const collective of COLLECTIVES) {
+      for (const generation of COLLECTIVE_GENERATIONS)
+        expect(collectiveComparisons(COLLECTIVES_RESULT, collective, [generation])).toEqual([
+          ...COLLECTIVE_COMPARISONS,
+        ]);
+      // Between two nodes Trainium3n ran the same-rack job alone: nothing to compare.
+      expect(collectiveComparisons(COLLECTIVES_RESULT, collective, COLLECTIVE_GENERATIONS)).toEqual(
+        ['world-size'],
+      );
+      expect(
+        keys({
+          collective,
+          comparison: 'two-node-connection',
+          generations: COLLECTIVE_GENERATIONS,
+        }),
+      ).toEqual(['trainium3_2n_rack', 'trainium3n_2n_rack']);
+      // The reader's choice is drawn where it is offered and gives way to World size where not.
+      expect(
+        collectiveComparison(
+          COLLECTIVES_RESULT,
+          collective,
+          COLLECTIVE_GENERATIONS,
+          'two-node-connection',
+        ),
+      ).toBe('world-size');
+      expect(
+        collectiveComparison(COLLECTIVES_RESULT, collective, ['trainium3n'], 'two-node-connection'),
+      ).toBe('two-node-connection');
+      expect(
+        collectiveComparison(COLLECTIVES_RESULT, collective, COLLECTIVE_GENERATIONS, 'world-size'),
+      ).toBe('world-size');
+    }
   });
 
   it('has a line for every choice of the controls, so the page needs no empty state', () => {
-    const generationChoices = [['trainium3'], ['trainium3n'], COLLECTIVE_GENERATIONS] as const;
     for (const collective of COLLECTIVES)
-      for (const comparison of COLLECTIVE_COMPARISONS)
-        for (const generations of generationChoices)
+      for (const generations of TRAY_CHOICES) {
+        const offered = collectiveComparisons(COLLECTIVES_RESULT, collective, generations);
+        expect(offered.length).toBeGreaterThan(0);
+        for (const comparison of offered)
           expect(keys({ collective, comparison, generations }).length).toBeGreaterThan(0);
+      }
   });
 
   it('plots the API rows of a series, value for value, for both metrics', () => {
     const drawnKeys = new Set<string>();
-    for (const collective of COLLECTIVES)
-      for (const comparison of COLLECTIVE_COMPARISONS)
-        for (const metric of COLLECTIVE_METRICS) {
-          const drawn = collectivesSeries(
-            COLLECTIVES_RESULT,
-            { collective, comparison, generations: COLLECTIVE_GENERATIONS },
-            metric,
+    const states = COLLECTIVES.flatMap((collective) =>
+      COLLECTIVE_COMPARISONS.flatMap((comparison) =>
+        TRAY_CHOICES.map((generations) => ({ collective, comparison, generations })),
+      ),
+    );
+    for (const selection of states) {
+      const { collective } = selection;
+      for (const metric of COLLECTIVE_METRICS) {
+        const drawn = collectivesSeries(COLLECTIVES_RESULT, selection, metric);
+        // In the order of the collective's API chart.
+        const order = trainium3Chart(COLLECTIVES_RESULT, collective).series.map(
+          (series) => series.key,
+        );
+        expect(drawn.map((entry) => entry.key)).toEqual(
+          order.filter((key) => drawn.some((entry) => entry.key === key)),
+        );
+        for (const entry of drawn) {
+          drawnKeys.add(`${collective}/${entry.key}`);
+          const rows = apiRows(collective, entry.key);
+          expect(entry.points.map((point) => [point.x, point.y])).toEqual(
+            rows.map((row) => [row.message_bytes as number, row[metric] as number]),
           );
-          // In the order of the collective's API chart.
-          const order = trainium3Chart(COLLECTIVES_RESULT, collective).series.map(
-            (series) => series.key,
-          );
-          expect(drawn.map((entry) => entry.key)).toEqual(
-            order.filter((key) => drawn.some((entry) => entry.key === key)),
-          );
-          for (const entry of drawn) {
-            drawnKeys.add(`${collective}/${entry.key}`);
-            const rows = apiRows(collective, entry.key);
-            expect(entry.points.map((point) => [point.x, point.y])).toEqual(
-              rows.map((row) => [row.message_bytes as number, row[metric] as number]),
-            );
-            expect(entry.points.every((point) => point.seriesKey === entry.key)).toBe(true);
-            expect(entry.points.map((point) => point.row)).toEqual([...rows]);
-          }
+          expect(entry.points.every((point) => point.seriesKey === entry.key)).toBe(true);
+          expect(entry.points.map((point) => point.row)).toEqual([...rows]);
         }
+      }
+    }
     // The series of the API that no comparison draws are the ten with the buffers in SBUF.
     const undrawn = COLLECTIVES_RESULT.charts.flatMap((chart) =>
       chart.series
@@ -291,5 +384,12 @@ describe('Trainium3 collectives view model', () => {
     expect(peak[column('benchmark')]).toBe('nki-sendrecv');
     const twoNodes = collectivesCsvTable(COLLECTIVES_RESULT, TWO_NODES);
     expect(twoNodes.rows).toHaveLength(25 * 3);
+    // Both switch trays: node, rack and server of each, and nothing of the lines left out.
+    const both = collectivesCsvTable(COLLECTIVES_RESULT, {
+      ...DEFAULT,
+      generations: COLLECTIVE_GENERATIONS,
+    });
+    expect(both.rows).toHaveLength(2 * (26 + 25 + 24));
+    expect(both.rows.some((row) => row.includes('trainium3_chip'))).toBe(false);
   });
 });

@@ -5,7 +5,10 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectSelected,
   legendLabel,
+  openMultiSelect,
+  toggleMultiSelectOption,
   trainium3Path,
 } from './common';
 
@@ -57,18 +60,20 @@ const largestYTick = ($ticks: JQuery<HTMLElement>) =>
   Math.max(...[...$ticks].map((tick) => Number(tick.textContent!.replaceAll(',', ''))));
 const yTicks = () => cy.get(`#${CHART} g.y-axis g.tick text`);
 
-const scopeOption = (scope: Scope) => `[data-testid="trainium3-hbm-scope-${scope}"]`;
-/** Ticks or unticks one checkbox of the Scope control. */
-const toggleScope = (scope: Scope) => cy.get(scopeOption(scope)).click();
-const expectScopes = (ticked: Scope[]) => {
-  for (const scope of SCOPES) {
-    const state = ticked.includes(scope) ? 'checked' : 'unchecked';
-    cy.get(scopeOption(scope)).should('have.attr', 'data-state', state);
-    cy.get(`${scopeOption(scope)} input[type="checkbox"]`).should(
-      ticked.includes(scope) ? 'be.checked' : 'not.be.checked',
-    );
-  }
+const SCOPE_CONTROL = 'trainium3-hbm-scope';
+const SCOPE_OPTION: Record<Scope, string> = {
+  'one-neuroncore': 'NeuronCore',
+  'full-chip': 'Chip (8× NeuronCores)',
 };
+const scopeOption = (scope: Scope) => `[data-testid="${SCOPE_CONTROL}-${scope}"]`;
+/** Adds or removes one scope in the Scope dropdown. */
+const toggleScope = (scope: Scope) => toggleMultiSelectOption(SCOPE_CONTROL, scope);
+/** The Scope dropdown shows one chip per selected scope, in option order. */
+const expectScopes = (selected: Scope[]) =>
+  expectSelected(
+    SCOPE_CONTROL,
+    SCOPES.filter((scope) => selected.includes(scope)).map((scope) => SCOPE_OPTION[scope]),
+  );
 
 /** The choices the Y-axis select offers, and the one it shows. */
 function expectMetricOptions(shown: string, offered: string[]) {
@@ -91,8 +96,8 @@ interface ApiChart {
 }
 
 /**
- * Every drawn point is a row of the read-only API, value for value: the ticked scopes are the
- * API's charts of the same id, and an unticked scope draws nothing.
+ * Every drawn point is a row of the read-only API, value for value: the selected scopes are the
+ * API's charts of the same id, and a scope that is not selected draws nothing.
  */
 function expectApiParity(direction: Direction, metric: Metric, scopes: Scope[]) {
   cy.request(API).then(({ body }) => {
@@ -132,19 +137,28 @@ export function hbmBandwidthTests() {
         .invoke('attr', 'href')
         .should('include', '/zh/ubx/trainium3/hbm-bandwidth');
 
-      // Three controls: two single-choice dropdowns and a group of checkboxes for the scope.
+      // Three controls: two single-choice dropdowns and a multi-select dropdown for the scope,
+      // which shows a chip per selected scope and lists both scopes when opened.
       cy.get('[data-testid="trainium3-hbm-access"]').should('contain', 'Load (HBM → SBUF)');
-      cy.get('[data-testid="trainium3-hbm-scope"]')
-        .should('have.attr', 'role', 'group')
-        .and('have.attr', 'aria-label', 'Scope')
-        .find('label')
-        .should(($labels) => {
-          expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq([
-            'NeuronCore',
-            'Chip (8× NeuronCores)',
-          ]);
-        });
-      cy.get('[data-testid="trainium3-hbm-scope"] input[type="checkbox"]').should('have.length', 2);
+      cy.get(`label[for="${SCOPE_CONTROL}"]`).should('have.text', 'Scope');
+      expectScopes(['one-neuroncore']);
+      openMultiSelect(SCOPE_CONTROL);
+      cy.get('[role="listbox"]').should('have.attr', 'aria-multiselectable', 'true');
+      cy.get('[role="option"]').should(($options) => {
+        expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
+          'NeuronCore',
+          'Chip (8× NeuronCores)',
+        ]);
+        expect([...$options].map((option) => option.getAttribute('aria-selected'))).to.deep.eq([
+          'true',
+          'false',
+        ]);
+      });
+      // The only selected scope cannot be removed: the graph never goes empty.
+      cy.get(scopeOption('one-neuroncore')).should('be.disabled');
+      cy.get('[data-slot="select-summary"]').should('contain', 'Minimum: 1');
+      cy.get('body').type('{esc}');
+      cy.get('[role="option"]').should('not.exist');
       expectScopes(['one-neuroncore']);
       cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
       expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
@@ -175,7 +189,7 @@ export function hbmBandwidthTests() {
       cy.get('[data-testid="trainium3-hbm-bandwidth-notes"]')
         .should('contain', 'each byte counted once')
         .and('contain', 'The lines are 1 NeuronCore running alone')
-        .and('contain', 'Tick Chip under Scope')
+        .and('contain', 'Add Chip under Scope')
         .and('contain', 'one eighth (612.5 GB/s) of the 4.9 TB/s AWS gives for 1 chip')
         .and('not.contain', 'ringed');
       cy.contains('a', 'HBM copy bandwidth').should('have.attr', 'href', '/ubx/mem-bw');
@@ -187,10 +201,6 @@ export function hbmBandwidthTests() {
           'match',
           /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_dma_bw\/results\/trn3_48xlarge_rev2_2026-11-04_single_core\.csv$/u,
         );
-
-      // The only ticked scope cannot be unticked: the graph never goes empty.
-      toggleScope('one-neuroncore');
-      expectScopes(['one-neuroncore']);
       chartPoints(CHART).should('have.length', 21);
     });
 
@@ -246,9 +256,14 @@ export function hbmBandwidthTests() {
         .and('contain', 'With both scopes selected the y axis is MBU')
         .and('contain', 'MBU is each series’ bandwidth as a percentage of its own reference');
 
-      // 1 chip alone: Bandwidth is offered again and, as the reader's last choice, drawn again.
-      toggleScope('one-neuroncore');
+      // 1 chip alone, by the remove button of the NeuronCore chip: Bandwidth is offered again and,
+      // as the reader's last choice, drawn again.
+      cy.get(`[data-testid="${SCOPE_CONTROL}"] [aria-label="Remove NeuronCore"]`).click();
       expectScopes(['full-chip']);
+      // The last chip has no remove button.
+      cy.get(`[data-testid="${SCOPE_CONTROL}"] [aria-label="Remove Chip (8× NeuronCores)"]`).should(
+        'not.be.visible',
+      );
       chartPoints(CHART).should('have.length', 21);
       expectMetricOptions(BANDWIDTH, [BANDWIDTH, MBU]);
       cy.get('[data-testid="trainium3-hbm-scope-hint"]').should('not.exist');
@@ -416,7 +431,7 @@ export function hbmBandwidthTests() {
       // Chinese copy is pending the translation pass: check only that the page draws the chart.
       cy.visit(trainium3Path('hbm-bandwidth', 'zh'), dismissStarModal);
       cy.get('[data-testid="trainium3-hbm-access"]').should('be.visible');
-      cy.get('[data-testid="trainium3-hbm-scope"] input[type="checkbox"]').should('have.length', 2);
+      cy.get(`[data-testid="${SCOPE_CONTROL}"] [data-slot="select-chip"]`).should('have.length', 1);
       cy.get('[data-testid="trainium3-hbm-metric"]').should('be.visible');
       chartPoints(CHART).should('have.length', 21);
       cy.get('[data-testid="chart-legend"] li label').should('have.length', 3);
