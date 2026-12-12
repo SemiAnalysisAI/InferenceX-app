@@ -55,12 +55,12 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     en: {
       title: 'Google TPUv7 Ironwood results added',
       summary:
-        'Google TPUv7 Ironwood results are on the dashboard. Perf per dollar can use either an internal TCO basis or the external rental rate of $2 per chip-hour.',
+        'Google TPUv7 Ironwood results are on the dashboard. Perf per dollar can use either Google’s internal cost to own and run the chip or the owning cost for an external buyer.',
     },
     zh: {
       title: '新增 Google TPUv7 Ironwood 结果',
       summary:
-        'Google TPUv7 Ironwood 的结果已上线仪表板。单位成本性能可选择内部 TCO 口径，或按每芯片每小时 2 美元的外部租用价格计算。',
+        'Google TPUv7 Ironwood 的结果已上线仪表板。单位成本性能可按 Google 自身拥有和运行芯片的内部成本计算，也可按外部买家的拥有成本计算。',
     },
   },
   {
@@ -115,12 +115,12 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
     en: {
       title: 'Google TPUv7 joins AgentX',
       summary:
-        'Google submitted its first TPUv7 results to AgentX, running FP8 on vLLM. They show 1.67x better perf per dollar than GB300 NVL72 running FP4.',
+        'Google submitted its first TPUv7 results to AgentX, running FP8 on vLLM. On Qwen3.5-397B at 200 tok/s/user, TPUv7 delivers 1.85x the tokens per dollar of GB300 NVL72 FP8 on external TCO, while GB300 NVL72 FP4 leads at every matched point.',
     },
     zh: {
       title: 'Google TPUv7 加入 AgentX',
       summary:
-        'Google 向 AgentX 提交了首批 TPUv7 结果，基于 vLLM 以 FP8 运行，单位成本性能比 FP4 精度的 GB300 NVL72 高 1.67 倍。',
+        'Google 向 AgentX 提交了首批 TPUv7 结果，基于 vLLM 以 FP8 运行。在 Qwen3.5-397B、200 tok/s/user 下，按外部 TCO 计算，TPUv7 每美元可生成的 token 数是 GB300 NVL72 FP8 的 1.85 倍；而 GB300 NVL72 FP4 在所有可对比的点上均保持领先。',
     },
   },
   {

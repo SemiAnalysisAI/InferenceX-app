@@ -1298,7 +1298,7 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
 }
 
 .news-ticker {
-  overflow: hidden;
+  overflow: clip;
   mask-image: linear-gradient(
     to right,
     transparent,
@@ -1317,7 +1317,7 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   animation-play-state: paused;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce), (hover: none) {
   .news-ticker {
     overflow-x: auto;
     mask-image: none;
