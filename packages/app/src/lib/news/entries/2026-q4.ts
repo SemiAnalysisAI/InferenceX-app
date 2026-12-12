@@ -343,7 +343,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-11-25',
     tag: 'new-accelerator',
     logo: LOGO.amazon,
-    href: '/infx/inference/glm-5-3',
+    snapshot: {
+      model: 'GLM-5.2',
+      precision: 'fp4',
+      gpus: ['trn3_vllm', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      date: '2026-11-25',
+    },
     en: {
       title: 'Amazon Trainium3 UltraServer results added',
       summary:

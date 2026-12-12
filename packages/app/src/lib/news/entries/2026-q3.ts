@@ -178,7 +178,13 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-07-01',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
-    href: '/infx/inference/deepseek-r1',
+    snapshot: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['vr200_rubin-july', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      date: '2026-07-01',
+    },
     en: {
       title: 'NVIDIA Vera Rubin NVL72 results added',
       summary:
@@ -212,7 +218,13 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-08-17',
     tag: 'new-accelerator',
     logo: LOGO.openai,
-    href: '/infx/inference/deepseek-r1',
+    snapshot: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['jalapeno_teacup', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      date: '2026-08-17',
+    },
     en: {
       title: 'OpenAI Jalapeño results added',
       summary:
@@ -229,7 +241,13 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-08-26',
     tag: 'new-accelerator',
     logo: LOGO.google,
-    href: '/infx/inference/qwen-3-5',
+    snapshot: {
+      model: 'Qwen-3.5-397B-A17B',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      gpus: ['tpuv7_vllm', 'gb300_dynamo-sglang'],
+      date: '2026-08-26',
+    },
     en: {
       title: 'Google TPUv7 Ironwood results added',
       summary:

@@ -10,8 +10,8 @@ import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
-  en: { open: 'Open', compare: 'Before vs after' },
-  zh: { open: '查看', compare: '前后对比' },
+  en: { open: 'Open', compare: 'Before vs after', snapshot: 'Compare that day' },
+  zh: { open: '查看', compare: '前后对比', snapshot: '当日对比' },
 } as const;
 
 const STRETCHED_LINK_CLASS =
@@ -33,7 +33,7 @@ function EntryTitle({
     <NewsEntryLink
       href={isZhPathname(href) ? href : localePath(href, locale)}
       analyticsEvent={analyticsEvent}
-      fullPageLoad={entry.compare !== undefined}
+      fullPageLoad={entry.compare !== undefined || entry.snapshot !== undefined}
       className={STRETCHED_LINK_CLASS}
     >
       {title}
@@ -58,7 +58,7 @@ function EntryAction({
 }) {
   const t = STRINGS[locale];
   const labelClass = compact ? 'max-sm:sr-only' : undefined;
-  if (entry.compare) {
+  if (entry.compare || entry.snapshot) {
     return (
       <span
         className={cn(
@@ -67,7 +67,7 @@ function EntryAction({
         )}
       >
         <ChartSpline aria-hidden="true" className="size-3.5" />
-        <span className={labelClass}>{t.compare}</span>
+        <span className={labelClass}>{entry.compare ? t.compare : t.snapshot}</span>
       </span>
     );
   }
