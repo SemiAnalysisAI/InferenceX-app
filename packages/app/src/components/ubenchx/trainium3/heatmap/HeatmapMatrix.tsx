@@ -16,6 +16,7 @@ import {
 } from '../topology/measure';
 import type { TopologyStrings } from '../topology/strings';
 import { formatCycles, formatGbps } from '../topology/view-model';
+import { shownHeatmapCell } from './view-model';
 
 const HEATMAP = 'trainium3-heatmap-matrix';
 
@@ -349,8 +350,9 @@ export function HeatmapMatrix({
     }
   };
 
-  // The values shown are those of the cell under the pointer or the keys, else the pinned one's.
-  const shown = active ?? pinned;
+  // The values shown are those of the pair under the pointer or the keys, else the pinned one's.
+  const shown = shownHeatmapCell(active, pinned);
+  const onPair = active !== null && shown === active;
   const entry = shown ? heatmapCell(kind, shown.row, shown.column) : null;
   const title = shown ? `${nameOf(shown.row)} ↔ ${nameOf(shown.column)}` : '';
   const text = entry ? cellText(t, kind, entry) : [];
@@ -448,7 +450,7 @@ export function HeatmapMatrix({
         </div>
       )}
       <output className="sr-only" aria-live="polite" data-testid={`${HEATMAP}-readout`}>
-        {active && entry ? [title, t.classes[entry.class], ...both].join(t.sentenceSeparator) : ''}
+        {onPair && entry ? [title, t.classes[entry.class], ...both].join(t.sentenceSeparator) : ''}
       </output>
     </div>
   );

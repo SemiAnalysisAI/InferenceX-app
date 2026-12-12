@@ -8,3 +8,15 @@ export function heatmapCsv(kind: HeatmapKind): { headers: string[]; rows: Traini
   const headers = Object.keys(rows[0]);
   return { headers, rows: rows.map((row) => headers.map((header) => row[header])) };
 }
+
+/**
+ * The cell whose values are on show: the pair under the pointer or the keys, else the pinned
+ * pair. A cell on the diagonal is no pair and has no values, so over it the pinned pair stays on
+ * show instead of the tooltip going blank.
+ */
+export function shownHeatmapCell<Cell extends { row: number; column: number }>(
+  active: Cell | null,
+  pinned: Cell | null,
+): Cell | null {
+  return active && active.row !== active.column ? active : pinned;
+}
