@@ -1283,6 +1283,32 @@ describe('Overview page', () => {
     }
   });
 
+  it('draws the tablet column divider only between two cards', () => {
+    cy.viewport(900, 1000);
+    cy.visit('/overview?tier=50&compare=hardware&models=all');
+    // The fixtures hold an even number of models; drop one card so a lone card ends the grid.
+    cy.get('[data-testid="overview-mobile-list"] > li').should('have.length.at.least', 3);
+    cy.get('[data-testid="overview-mobile-list"] > li').then(($cards) => {
+      if ($cards.length % 2 === 0) $cards.last().remove();
+    });
+    cy.get('[data-testid="overview-mobile-list"] > li').should(($cards) => {
+      expect($cards.length % 2, 'odd card count').to.equal(1);
+      const boxes = [...$cards].map((card) => card.getBoundingClientRect());
+      [...$cards].forEach((card, index) => {
+        const hasRightNeighbor = boxes.some(
+          (box, other) =>
+            other !== index &&
+            Math.abs(box.top - boxes[index].top) < 1 &&
+            box.left > boxes[index].left,
+        );
+        const divider = Number.parseFloat(getComputedStyle(card).borderRightWidth);
+        expect(divider > 0, `card ${index + 1} of ${$cards.length} divider`).to.equal(
+          hasRightNeighbor,
+        );
+      });
+    });
+  });
+
   it('aligns every platform to the same compact row axes on phones', () => {
     for (const width of [390, 320]) {
       cy.viewport(width, 844);
