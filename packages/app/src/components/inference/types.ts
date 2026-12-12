@@ -90,6 +90,8 @@ export interface AggDataEntry {
   power_metric_schema_version?: number;
   power_tier?: PowerTier;
   avg_power_w?: number;
+  /** Mean per-GPU watts over the validated idle window before the first request. */
+  idle_avg_power_w?: number;
   p75_power_w?: number;
   p90_power_w?: number;
   modeledSystemPower?: SystemPowerEstimate;
@@ -174,6 +176,14 @@ type AggDataConflictKeys =
   | 'num_prefill_gpu'
   | 'num_decode_gpu';
 
+/** The utilization a point's energy was scaled to, and the factor per boundary (null without idle data). */
+export interface PointUtilization {
+  pct: number;
+  multipliers: { gpu: number | null; it: number | null };
+  /** Energy fields the point carried at 100% and lost for want of an idle ratio. */
+  removed: readonly string[];
+}
+
 export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflictKeys>> {
   x: number;
   y: number;
@@ -242,6 +252,8 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   video?: VideoPowerXIdentity;
   reconstructedPrefillJPerOutputToken?: { y: number; roof: boolean };
   powerVariant?: PowerVariant;
+  /** Set when a utilization below 100% scaled this point's energy-per-work fields. */
+  utilization?: PointUtilization;
 
   gpuProvisionedJPerOutputToken?: { y: number; roof: boolean };
   gpuProvisionedJPerTotalToken?: { y: number; roof: boolean };
@@ -349,11 +361,22 @@ export interface RenderableGraph {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  utilizationBaseline?: UtilizationBaseline;
+}
+/**
+ * Below 100% utilization: the points the chart draws at 100%, and those of them the chosen
+ * utilization drops for want of an idle window. Each view counts the hidden points it would draw.
+ */
+export interface UtilizationBaseline {
+  data: InferenceData[];
+  /** Entries of `data`, by identity. */
+  hidden: InferenceData[];
 }
 export interface OverlayData {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  utilizationBaseline?: UtilizationBaseline;
   hardwareConfig: HardwareConfig;
   label: string;
   runUrl?: string;
@@ -382,6 +405,9 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
+  utilizationBaseline?: UtilizationBaseline;
+  /** Reports how many points this view draws at 100% that the chosen utilization hides; null on unmount. */
+  onUtilizationHiddenChange?: (chartId: string, points: number | null) => void;
 }
 
 export interface LegendItemProps {
@@ -487,6 +513,8 @@ export interface InferenceDisplayContextType {
   tokenBasis: TokenBasis;
   /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
   memoryBasis: MemoryBasis;
+  /** Percent of wall time serving at the measured load (`i_putil`); 100 leaves energy as measured. */
+  utilization: number;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
@@ -505,6 +533,8 @@ export interface InferenceDisplayContextType {
   storedPowerRole: PowerXRole;
   /** Whether a row of the selection carries per-pool telemetry, so a role can draw. */
   powerRoleSplit: boolean;
+  /** Whether a row of the selection has an idle ratio at the drawn metric's boundary, so Utilization can scale it. */
+  selectionHasIdleWindow: boolean;
   isLegendExpanded: boolean;
   hideNonOptimal: boolean;
   showPointLabels: boolean;
@@ -545,6 +575,7 @@ export interface InferenceActionsContextType {
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
   setMemoryBasis: (basis: MemoryBasis) => void;
+  setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
   setVideoXAxisMetric: (metric: VideoPowerXXMetric) => void;

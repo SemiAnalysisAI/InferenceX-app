@@ -19,6 +19,7 @@
 
 .inferencex-pinned-tooltip .pinned-topology td {
   padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent);
 }
@@ -44,6 +45,18 @@
   color: var(--muted-foreground);
   font-size: 12px;
   white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-idle td:first-child {
+  white-space: nowrap;
+}
+
+.inferencex-pinned-tooltip .pinned-idle .pinned-idle-energy {
+  white-space: normal;
+}
+
+.inferencex-pinned-tooltip .pinned-idle-energy > span {
+  white-space: nowrap;
 }
 
 .inferencex-pinned-tooltip .pinned-latency-unit {
@@ -158,4 +171,77 @@
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+
+.inferencex-pinned-tooltip .pinned-subheading {
+  margin-bottom: 2px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.inferencex-pinned-tooltip .pinned-note {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table {
+  margin: 4px 0;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table + .pinned-power-table {
+  margin-top: 8px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-table td {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-table td:first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.inferencex-pinned-tooltip .pinned-worker-table td.pinned-worker-host {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-status {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.inferencex-pinned-tooltip .pinned-power-status-legacy {
+  color: var(--foreground);
+}
+
+.inferencex-pinned-tooltip .pinned-power-details {
+  margin-top: 4px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-details > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.inferencex-pinned-tooltip .pinned-power-details > summary:hover {
+  color: var(--foreground);
+}
+
+.inferencex-pinned-tooltip .pinned-power-details[open] > summary {
+  margin-bottom: 4px;
 }

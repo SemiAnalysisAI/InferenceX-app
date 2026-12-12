@@ -10,6 +10,7 @@ import {
   SYSTEM_POWER_MODEL_SOURCE_URL,
 } from '@/lib/power/system-power-categories';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { applyUtilization } from '@/components/inference/utils/utilization';
 import {
   buildPointDetails,
   generateHoverTooltipContent,
@@ -78,13 +79,28 @@ function tooltipConfig(overrides: Partial<TooltipConfig> = {}): TooltipConfig {
   };
 }
 
-function latencyCells(config: TooltipConfig) {
+function tableCells(config: TooltipConfig, selector: string) {
   const table = new DOMParser()
     .parseFromString(detailsHtml(config), 'text/html')
-    .querySelector('[data-pinned-latency]')!;
+    .querySelector(selector)!;
   return [...table.querySelectorAll('tr')].map((tr) =>
     [...tr.children].map((cell) => cell.textContent),
   );
+}
+
+const latencyCells = (config: TooltipConfig) => tableCells(config, '[data-pinned-latency]');
+const idleCells = (config: TooltipConfig) =>
+  tableCells(config, '[data-testid="tooltip-idle-power"]');
+const perGpuCells = (config: TooltipConfig) =>
+  tableCells(config, '[data-testid="tooltip-power-per-gpu"]');
+const workerCells = (config: TooltipConfig) =>
+  tableCells(config, '[data-testid="tooltip-worker-power"] table');
+
+/** The modeled power section from its heading through the topology line. */
+function modeledPowerLines(config: TooltipConfig) {
+  const html = detailsHtml(config);
+  const start = html.indexOf('<div data-testid="tooltip-modeled-system-power"');
+  return html.slice(start, html.indexOf('<details', start));
 }
 
 const systemPower = {
@@ -122,6 +138,7 @@ const systemPower = {
   telemetryBasis: 'validated-v2',
   cpuBasis: 'modeled',
   measuredCpuSocketWatts: null,
+  idle: null,
 } satisfies SystemPowerEstimate;
 
 describe('run-specific framework tooltip labels', () => {
@@ -170,12 +187,15 @@ const makeTooltipConfig = (overrides: Partial<TooltipConfig> = {}) =>
 describe('modeled system-power tooltip', () => {
   it('separates measured input, normalized IT power, and whole-deployment facility power', () => {
     const html = detailsText(makeTooltipConfig());
-    expect(html).toContain('500 W/GPU');
-    expect(html).toContain('750 W/GPU');
+    expect(perGpuCells(makeTooltipConfig())).toEqual([
+      ['W/GPU', ''],
+      ['GPU measured', '500'],
+      ['IT modeled, no PUE', '750'],
+      ['Facility modeled', '900'],
+    ]);
     expect(html).toContain('12,000 W');
     expect(html).toContain('14,400 W');
     expect(html).toContain('PUE 1.2');
-    expect(html).toContain('Modeled IT power per GPU (no PUE)');
     expect(html).toContain('Modeled facility power');
     expect(html).not.toMatch(/Measured (?:deployment )?(?:IT|facility)/u);
     expect(html).toContain('2 full eight-GPU chassis · 16 GPUs');
@@ -241,7 +261,7 @@ describe('modeled system-power tooltip', () => {
 
   it('preserves the same model provenance in unofficial and date-comparison tooltips', () => {
     const cases: [InferenceData, string[]][] = [
-      [pt({ modeledSystemPower: systemPower }), ['500 W/GPU', '750 W/GPU', 'PUE 1.2']],
+      [pt({ modeledSystemPower: systemPower }), ['<td>500</td>', '<td>750</td>', 'PUE 1.2']],
       [
         pt({ hwKey: 'gb300', modeledSystemPower: modelSystemPower(gb300DisaggRow()) }),
         ['2 full NVL72 compute trays · 8 GPUs', '98 W/socket', 'PUE 1.1'],
@@ -273,9 +293,195 @@ describe('modeled system-power tooltip', () => {
       });
       for (const html of [overlay, detailsHtml({ ...official, comparisonDate: true })]) {
         for (const text of expected) expect(html).toContain(text);
-        expect(html).toContain(SYSTEM_POWER_MODEL_REVISION);
+        const link = new DOMParser()
+          .parseFromString(html, 'text/html')
+          .querySelector('[data-testid="tooltip-modeled-system-power"] a')!;
+        expect(link.textContent).toEndWith(` · ${SYSTEM_POWER_MODEL_REVISION.slice(0, 7)}`);
+        expect(link.getAttribute('title')).toBe(SYSTEM_POWER_MODEL_REVISION);
       }
     }
+  });
+
+  it('renders the power section of a point without a valid idle window', () => {
+    const rapl = {
+      ...systemPower,
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+    } as const;
+    expect(modeledPowerLines(makeTooltipConfig())).toMatchInlineSnapshot(`
+      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
+          <div class="pinned-subheading">InferenceX Power Model (beta)</div>
+          
+          <div class="tooltip-line"><strong>Operating state:</strong> agentic · scale-out on</div>
+          <div class="tooltip-line"><strong>Modeled deployment IT power:</strong> 12,000 W</div>
+          <div class="tooltip-line"><strong>Modeled facility power (PUE 1.2):</strong> 14,400 W</div>
+          <div class="pinned-note">2 full eight-GPU chassis · 16 GPUs</div>
+          "
+    `);
+    expect(
+      modeledPowerLines(
+        makeTooltipConfig({
+          data: pt({ modeledSystemPower: rapl }),
+          locale: 'zh',
+        }),
+      ),
+    ).toMatchInlineSnapshot(`
+      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
+          <div class="pinned-subheading">InferenceX 功耗模型（Beta）</div>
+          <div class="tooltip-line"><strong>CPU 封装实测功耗（RAPL）：</strong> 210 W/socket</div>
+          <div class="tooltip-line"><strong>运行状态：</strong> 智能体 · scale-out 开启</div>
+          <div class="tooltip-line"><strong>整个部署的 IT 功耗估算：</strong> 12,000 W</div>
+          <div class="tooltip-line"><strong>数据中心功耗估算 (PUE 1.2)：</strong> 14,400 W</div>
+          <div class="pinned-note">2 个完整八卡机箱 · 16 张 GPU</div>
+          "
+    `);
+    expect(detailsHtml(makeTooltipConfig())).not.toContain('tooltip-idle-power');
+  });
+
+  it('adds an Idle column to the per-GPU power table when the point has an idle window (en/zh)', () => {
+    const idle = {
+      itWattsPerGpu: 523.6,
+      facilityWattsPerGpu: 575.9,
+      measuredCpuSocketWatts: 94.8,
+    };
+    const data = pt({
+      idle_avg_power_w: 224,
+      modeledSystemPower: { ...systemPower, idle },
+    });
+    expect(idleCells(makeTooltipConfig({ data }))).toEqual([
+      ['W/GPU', 'Serving', 'Idle'],
+      ['GPU measured', '500', '224'],
+      ['IT modeled, no PUE', '750', '524'],
+      ['Facility modeled', '900', '576'],
+    ]);
+    expect(idleCells(makeTooltipConfig({ data, locale: 'zh' }))).toEqual([
+      ['W/GPU', '负载', '空闲'],
+      ['GPU 实测', '500', '224'],
+      ['IT 估算，不含 PUE', '750', '524'],
+      ['数据中心 估算', '900', '576'],
+    ]);
+    const text = detailsText(makeTooltipConfig({ data }));
+    expect(text).toContain('Idle: before the first request');
+    expect(text).not.toContain('Measured GPU power:');
+    expect(text).not.toContain('W/GPU GPU');
+
+    // The measured CPU socket line sits with the model inputs, behind Power details.
+    const rapl = {
+      ...systemPower,
+      idle,
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 210.25,
+    } as const;
+    const withSocket = detailsText(
+      makeTooltipConfig({
+        data: pt({ idle_avg_power_w: 224, modeledSystemPower: rapl }),
+      }),
+    );
+    expect(withSocket).toMatch(
+      /Facility modeled 900 576 Idle: before the first request\s*Power details\s*InferenceX Power Model \(beta\)\s*Measured CPU package power \(RAPL\): 210 W\/socket/u,
+    );
+  });
+
+  it('keeps the W/GPU readings visible and folds everything else into closed Power details', () => {
+    const doc = new DOMParser().parseFromString(
+      detailsHtml(
+        makeTooltipConfig({
+          data: pt({
+            modeledSystemPower: systemPower,
+            power_tier: 'certified',
+            avg_power_w: 500,
+            p90_power_w: 520,
+            joules_per_output_token: 0.5,
+          }),
+        }),
+      ),
+      'text/html',
+    );
+    const disclosure = doc.querySelector('[data-testid="tooltip-power-details"]')!;
+    expect(disclosure.hasAttribute('open')).toBe(false);
+    expect(
+      doc.querySelector('[data-testid="tooltip-power-per-gpu"]')!.closest('details'),
+    ).toBeNull();
+    for (const id of ['tooltip-chip-power', 'tooltip-energy', 'tooltip-modeled-system-power']) {
+      expect(disclosure.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    }
+  });
+
+  it('dashes idle the model cannot reach and keeps GPU alone without a supported model', () => {
+    const noModeledIdle = pt({
+      idle_avg_power_w: 224,
+      modeledSystemPower: systemPower,
+    });
+    expect(idleCells(makeTooltipConfig({ data: noModeledIdle })).slice(1)).toEqual([
+      ['GPU measured', '500', '224'],
+      ['IT modeled, no PUE', '750', '—'],
+      ['Facility modeled', '900', '—'],
+    ]);
+    const unsupported = {
+      status: 'unsupported',
+      reason: 'hardware',
+      modelRevision: systemPower.modelRevision,
+    } as const;
+    const gpuOnly = pt({
+      idle_avg_power_w: 224,
+      avg_power_w: 450,
+      modeledSystemPower: unsupported,
+    });
+    expect(idleCells(makeTooltipConfig({ data: gpuOnly }))).toEqual([
+      ['W/GPU', 'Serving', 'Idle'],
+      ['GPU measured', '450', '224'],
+    ]);
+  });
+
+  it('shows the selected energy at a utilization below 100% beside unscaled power and names it on the headline', () => {
+    const idle = { itWattsPerGpu: 523.6, facilityWattsPerGpu: 575.9, measuredCpuSocketWatts: 94.8 };
+    const point = pt({
+      idle_avg_power_w: 224,
+      avg_power_w: 500,
+      modeledSystemPower: { ...systemPower, idle },
+      joules_per_output_token: 2,
+      joules_per_total_token: 1.2,
+      measuredJPerOutputToken: { y: 2, roof: false },
+      itModeledJPerOutputToken: { y: 3, roof: false },
+      utilityModeledJPerOutputToken: { y: 3.6, roof: false },
+      active_token_energy: {
+        joulesPerToken: 1.5,
+        joulesPerTotalToken: 1.2,
+        cachedShare: 0.5,
+        cachedShareSource: 'measured',
+      },
+    });
+    const metric = 'y_measuredJPerOutputToken';
+    const [scaled] = applyUtilization([point], metric, 50).points;
+    const config = makeTooltipConfig({
+      data: scaled,
+      selectedYAxisMetric: metric,
+      yLabel: 'J per output token',
+    });
+    // GPU factor 1 + 224 / 500 = 1.448; IT and facility factor 1 + 523.6 / 750 ≈ 1.698.
+    expect(idleCells(config)).toEqual([
+      ['W/GPU', 'Serving', 'Idle', 'Energy at 50%'],
+      ['GPU measured', '500', '224', '2.9'],
+      ['IT modeled, no PUE', '750', '524', '5.09'],
+      ['Facility modeled', '900', '576', '6.11'],
+    ]);
+    const text = detailsText(config);
+    expect(text).toContain('J per output token at an assumed 50% utilization');
+    // The energy table keeps the measured J per active token and J per total token.
+    expect(text).toContain('Per total token 1.2');
+    expect(text).toMatch(/Per active token 50\.0% of prompt cached \(measured\) 1\.5/u);
+    const zh = makeTooltipConfig({ ...config, locale: 'zh', yLabel: '每输出 token 能耗' });
+    expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
+    expect(detailsText(zh)).toContain('每输出 token 能耗（假设服务时长占比 50%）');
+
+    // A point outside the power model draws its table from the GPU alone.
+    const [gpuOnly] = applyUtilization(
+      [{ ...point, modeledSystemPower: undefined }],
+      metric,
+      25,
+    ).points;
+    const gpuConfig = makeTooltipConfig({ data: gpuOnly, selectedYAxisMetric: metric });
+    expect(idleCells(gpuConfig).map((row) => row[3])).toEqual(['Energy at 25%', '4.69']);
   });
 
   it('explains unsupported hardware on the measured baseline without substituting zero', () => {
@@ -311,18 +517,21 @@ describe('modeled system-power tooltip', () => {
     expect([...sizes]).toEqual(['inherited']);
   });
 
-  it('keeps each power reading and its basis pill in the same grid cell', () => {
+  it('puts each basis pill in its row label, beside that row’s W/GPU reading', () => {
     const html = detailsHtml(makeTooltipConfig());
-    expect(html.split('<span data-power-reading>')).toHaveLength(4);
-    for (const [watts, basis] of [
-      [500, 'gpu'],
-      [750, 'it'],
-      [900, 'facility'],
-    ] as const) {
-      const pill = powerBasisPillHtml(basis, 'en');
-      expect(html).toContain(`<span data-power-reading>${watts} W/GPU${pill}</span>`);
-      expect(html).not.toContain(`<span data-power-reading>${watts} W/GPU</span>${pill}`);
-    }
+    const rows = new DOMParser()
+      .parseFromString(html, 'text/html')
+      .querySelectorAll('[data-testid="tooltip-power-per-gpu"] tbody tr');
+    expect(
+      [...rows].map((tr) => [
+        tr.firstElementChild?.querySelector('[data-testid="power-basis-pill"]')?.outerHTML,
+        tr.lastElementChild?.textContent,
+      ]),
+    ).toEqual([
+      [powerBasisPillHtml('gpu', 'en'), '500'],
+      [powerBasisPillHtml('it', 'en'), '750'],
+      [powerBasisPillHtml('facility', 'en'), '900'],
+    ]);
     // The pills label NVIDIA and AMD rows alike, so their tooltips name no collector.
     expect(html).not.toContain('DCGM');
   });
@@ -338,7 +547,7 @@ describe('modeled system-power tooltip', () => {
 
   it('localizes the measurement boundary and occupancy assumptions', () => {
     const html = detailsText(makeTooltipConfig({ locale: 'zh' }));
-    expect(html).toContain('GPU 实测功耗');
+    expect(html).toContain('GPU 实测');
     expect(html).toContain('整个部署的 IT 功耗估算');
     expect(html).toContain('数据中心功耗估算');
     expect(html).not.toMatch(/实测 ?(?:IT|数据中心)/u);
@@ -1282,26 +1491,30 @@ describe('worker power drilldown', () => {
     ];
     for (const html of outputs) {
       expect(html).toContain('data-testid="tooltip-worker-power"');
-      expect(html).toContain('Measured Worker Power');
-      expect(html).toContain('<strong>prefill[0]</strong>');
-      expect(html).toContain('612.3 W');
-      expect(html).toContain('<strong>decode[0]</strong>');
-      expect(html).toContain('701.5 W');
-      expect(html).toContain('<strong>frontend[0]</strong>');
-      expect(html).toContain('0 chips');
-      expect(html).toContain('pn0');
+      expect(html).toContain('Measured worker power');
     }
+    expect(workerCells(config)).toEqual([
+      ['Worker', 'Chips', 'W/GPU', '°C avg/peak', 'Util', 'GiB', 'Host'],
+      ['frontend 0', '0', '120', '—', '—', '—', 'fe0'],
+      ['prefill 0', '8', '612', '68.4/79.2', '88.5%', '69.565', 'pn0'],
+      ['decode 0', '8', '702', '—', '—', '—', 'dn0'],
+    ]);
   });
 
-  it('includes optional telemetry cells only when the worker carries them', () => {
-    const html = detailsHtml(tooltipConfig({ data: pt({ workers }) }));
-    expect(html).toContain('68.4/79.2°C');
-    expect(html).toContain('88.5%');
-    expect(html).toContain('69.565 GiB');
-    const decodeRow = html.split('<strong>decode[0]</strong>')[1].split('</div>')[0];
-    expect(decodeRow).not.toContain('°C');
-    expect(decodeRow).not.toContain('%');
-    expect(decodeRow).not.toContain('GiB');
+  it('adds telemetry columns only when some worker carries them', () => {
+    const plain = workers.map(({ role, worker_idx, hosts, num_gpus, avg_power_w }) => ({
+      role,
+      worker_idx,
+      hosts,
+      num_gpus,
+      avg_power_w,
+    }));
+    expect(workerCells(tooltipConfig({ data: pt({ workers: plain }) }))[0]).toEqual([
+      'Worker',
+      'Chips',
+      'W/GPU',
+      'Host',
+    ]);
   });
 
   it('leaves the worker table out of the hover card', () => {
@@ -1319,16 +1532,17 @@ describe('worker power drilldown', () => {
       num_gpus: 8,
       avg_power_w: 700 + i,
     }));
-    const html = detailsHtml(tooltipConfig({ data: pt({ workers: many }) }));
-    expect(html).toContain('<strong>decode[0]</strong>');
-    expect(html).toContain('<strong>decode[9]</strong>');
-    expect(html).not.toContain('more workers');
+    const rows = workerCells(tooltipConfig({ data: pt({ workers: many }) })).slice(1);
+    expect(rows.map((cells) => cells[0])).toEqual(many.map((w) => `decode ${w.worker_idx}`));
+    expect(detailsHtml(tooltipConfig({ data: pt({ workers: many }) }))).not.toContain(
+      'more workers',
+    );
   });
 
   it('renders the ZH strings under the zh locale', () => {
     const html = detailsText(tooltipConfig({ data: pt({ workers }), locale: 'zh' }));
     expect(html).toContain('各 Worker 实测功耗');
-    expect(html).toContain('8 芯片');
+    expect(html).toContain('Worker 芯片 W/GPU °C 平均/峰值 利用率 GiB 主机');
     const many = Array.from({ length: 9 }, (_, i) => ({
       role: 'decode',
       worker_idx: i,
@@ -1336,7 +1550,7 @@ describe('worker power drilldown', () => {
       avg_power_w: 700,
     }));
     const all = detailsText(tooltipConfig({ data: pt({ workers: many }), locale: 'zh' }));
-    expect(all).toContain('decode[8]');
+    expect(all).toContain('decode 8');
     expect(all).not.toContain('另有');
   });
 
@@ -1366,14 +1580,14 @@ describe('power tier tooltip line', () => {
         data: pt({ power_tier: 'certified' }),
       }),
     );
-    expect(html).toContain('Power Measurement: Validated (current PowerX method)');
+    expect(html).toContain('Power Validated');
   });
 
   it('omits the tier line when the point carries no tier', () => {
-    const html = detailsText(
+    const html = detailsHtml(
       tooltipConfig({ selectedYAxisMetric: 'y_measuredAvgPower', data: pt() }),
     );
-    expect(html).not.toContain('Power Measurement');
+    expect(html).not.toContain('tooltip-power-tier');
   });
 
   it('renders the ZH strings under the zh locale', () => {
@@ -1391,8 +1605,8 @@ describe('power tier tooltip line', () => {
         locale: 'zh',
       }),
     );
-    expect(legacy).toContain('功耗测量： 历史测量（尚未按当前方法验证）');
-    expect(certified).toContain('功耗测量： 已验证（采用当前 PowerX 方法）');
+    expect(legacy).toContain('功耗 历史测量，未验证');
+    expect(certified).toContain('功耗 已验证');
   });
 
   it('reaches overlay and GPU-graph tooltips on every axis', () => {
@@ -1421,15 +1635,9 @@ describe('power tier tooltip line', () => {
       }),
     );
 
-    expect(overlay).toContain(
-      'Power Measurement: Historical (not validated under the current method)',
-    );
-    expect(gpuGraph).toContain(
-      'Power Measurement: Historical (not validated under the current method)',
-    );
-    expect(gpuGraphOffAxis).toContain(
-      'Power Measurement: Historical (not validated under the current method)',
-    );
+    expect(overlay).toContain('Power Historical, not validated');
+    expect(gpuGraph).toContain('Power Historical, not validated');
+    expect(gpuGraphOffAxis).toContain('Power Historical, not validated');
   });
 });
 

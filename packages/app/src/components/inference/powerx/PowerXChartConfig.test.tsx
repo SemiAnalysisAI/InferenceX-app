@@ -40,6 +40,7 @@ const config = (
   roleSplit = true,
   video = false,
   agentic = false,
+  utilization?: { value: number; onChange: (next: number) => void; idleWindow: boolean },
 ) => (
   <TooltipProvider>
     <PowerXChartConfig
@@ -50,6 +51,7 @@ const config = (
       onRoleChange={noop}
       video={video}
       agentic={agentic}
+      utilization={utilization}
     />
   </TooltipProvider>
 );
@@ -66,10 +68,15 @@ const pressed = (container: Element, testId: string) =>
     .filter((button) => button.getAttribute('aria-pressed') === 'true')
     .map((button) => button.textContent);
 
+const utilizationCell = (container: Element) =>
+  container.querySelector('[data-testid="powerx-utilization"]');
+
 const facilityTotal: PowerXSelection = {
   metric: 'y_utilityModeledJPerTotalToken',
   compare: 'none',
 };
+const atUtilization = (value: number, idleWindow: boolean) =>
+  config(facilityTotal, 'all', true, false, false, { value, onChange: noop, idleWindow });
 
 describe('PowerXChartConfig', () => {
   it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
@@ -171,6 +178,44 @@ describe('PowerXChartConfig', () => {
     expect(pressed(all, 'powerx-energy-per')).toEqual(['All tokens']);
     expect(buttons(all, 'powerx-boundary').some((button) => button.disabled)).toBe(false);
     expect(all.querySelector('[data-testid="powerx-pin-line"]')).toBeNull();
+  });
+
+  it('keeps Utilization under Advanced on whole-deployment energy under All GPUs only', () => {
+    const atDefault = markup(facilityTotal, 'all', true, false, false, {
+      value: 100,
+      onChange: noop,
+      idleWindow: true,
+    });
+    expect(
+      atDefault.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="false"]'),
+    ).not.toBeNull();
+    expect(utilizationCell(atDefault)).toBeNull();
+    // A link below 100% opens Advanced on it.
+    const utilization = { value: 50, onChange: noop, idleWindow: true };
+    const scaled = markup(facilityTotal, 'all', true, false, false, utilization);
+    expect(
+      scaled.querySelector('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]'),
+    ).not.toBeNull();
+    // A GPU role draws per-pool energy, which stays as measured.
+    expect(
+      utilizationCell(markup(facilityTotal, 'decode', true, false, false, utilization)),
+    ).toBeNull();
+  });
+
+  it('hides Utilization when no point of the selection has an idle window', () => {
+    const { container, rerender } = render(atUtilization(100, true));
+    click(get('[data-testid="powerx-advanced-toggle"]'));
+    expect(utilizationCell(container)).not.toBeNull();
+    // Every value below 100% would empty the chart, so the input is not offered.
+    rerender(atUtilization(100, false));
+    expect(utilizationCell(container)).toBeNull();
+  });
+
+  it('keeps a shared link below 100% resettable when no point has an idle window', () => {
+    const { container, rerender } = render(atUtilization(50, false));
+    expect(utilizationCell(container)).not.toBeNull();
+    rerender(atUtilization(100, false));
+    expect(utilizationCell(container)).toBeNull();
   });
 
   it('keeps GPU Role under Advanced: closed on All GPUs, open on a picked role', () => {

@@ -368,13 +368,25 @@ const parameters: readonly ApiParameter[] = [
     example: '10',
   },
   {
+    name: 'utilization',
+    location: 'query',
+    required: false,
+    type: 'number',
+    description: text(
+      'Assumed percent u of wall time the deployment serves at each point’s measured load, idling the rest (10–100, default 100). Below 100, measured and modeled whole-deployment energy per unit of work is multiplied by 1 + ((100 − u) ÷ u) × idle ÷ serving watts, and points without idle data lose it (hiddenByUtilization); GPU-role views and panels stay as measured.',
+      '假设部署以各点实测负载服务的时长占比 u，其余空闲（10–100，默认 100）。低于 100 时，实测与估算的整个部署每单位工作能耗乘以 1 + ((100 − u) ÷ u) × 空闲功耗 ÷ 服务功耗，缺少空闲数据的点无此值（hiddenByUtilization）；GPU 角色视图与面板保持实测值。',
+    ),
+    schema: { type: 'integer', default: 100, minimum: 10, maximum: 100 },
+    example: '50',
+  },
+  {
     name: 'format',
     location: 'query',
     required: false,
     type: 'enum',
     description: text(
-      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
-      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
+      'Response encoding. csv returns plotted points, or tableRows for All in Measured with unavailable y cells blank; below utilization 100 every row adds utilization and hiddenByUtilization. serviceCompare, roleShare, powerFit, powerBreakdown, headroom and sizing analytical results require JSON and return 400 with CSV.',
+      '响应编码。csv 返回图表数据点；整体实测指标则导出 tableRows，不可用的 y 留空；utilization 低于 100 时每行另含 utilization 与 hiddenByUtilization。serviceCompare、roleShare、powerFit、powerBreakdown、headroom 和 sizing 分析结果仅支持 JSON，与 CSV 同用时返回 400。',
     ),
     schema: { type: 'string', enum: ['json', 'csv'], default: 'json' },
     example: 'csv',
@@ -461,6 +473,8 @@ const tableRowSchema = objectSchema(
     measuredGpuWatts: { ...numberSchema, description: 'Validated measured mean W/GPU.' },
     status: { type: 'string', enum: ['available', 'unavailable'] },
     unavailableReason: {
+      description:
+        'Why y is null. idle: a utilization below 100 removed the value because the point has no validated idle window; energy: the point has no measured energy to scale to IT or facility.',
       oneOf: [
         {
           type: 'string',
@@ -473,6 +487,7 @@ const tableRowSchema = objectSchema(
             'role-power',
             'model-domain',
             'energy',
+            'idle',
             'model-unavailable',
           ],
         },
@@ -642,6 +657,11 @@ const responseSchema = objectSchema(
         'All in Measured only: GPU-valid observations in the selected scope, including unavailable estimates. Honors hardware/best selection; under best=true, SKUs with no rankable estimate keep their rows. Not clipped by optimal or chart axes. Also returned per comparison and overlay. count remains the numeric series point count.',
     },
     count: integerSchema,
+    hiddenByUtilization: {
+      ...integerSchema,
+      description:
+        'Present only below utilization 100: how many points this view returns at 100 lose the selected energy metric for want of a valid idle window (or, at IT and Facility, an idle estimate); 0 where utilization changes nothing. Comparisons and overlays carry their own.',
+    },
     serviceSources: arraySchema(sourceSchema),
     equalServiceComparison: { ...comparisonSchema, type: ['object', 'null'] },
     equalServiceCurve: arraySchema(comparisonSchema),

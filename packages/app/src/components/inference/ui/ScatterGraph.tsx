@@ -312,6 +312,64 @@ function groupPointsByDate(points: InferenceData[]): Map<string, InferenceData[]
   return byDate;
 }
 
+function groupBySeries(points: InferenceData[]): Record<string, InferenceData[]> {
+  const groups: Record<string, InferenceData[]> = {};
+  for (const point of points) (groups[scatterSeriesKey(point)] ??= []).push(point);
+  return groups;
+}
+
+/** Each series' frontier, one per run date, as one list sorted by x. */
+function seriesFrontiers(
+  groups: Record<string, InferenceData[]>,
+  direction: ParetoDirection | undefined,
+): Record<string, InferenceData[]> {
+  const result: Record<string, InferenceData[]> = {};
+  for (const [key, points] of Object.entries(groups)) {
+    const combined: InferenceData[] = [];
+    for (const datePoints of groupPointsByDate(points).values()) {
+      combined.push(...chartFrontier(datePoints, direction));
+    }
+    result[key] = combined.sort((a, b) => a.x - b.x);
+  }
+  return result;
+}
+
+interface OverlayRunGroup {
+  hwKey: string;
+  runIndex: number;
+  variant: string | null;
+  points: InferenceData[];
+}
+
+function groupOverlayRuns(
+  points: InferenceData[],
+  runIndexByUrl: Record<string, number>,
+): Record<string, OverlayRunGroup> {
+  const groups: Record<string, OverlayRunGroup> = {};
+  for (const point of points) {
+    const runIndex = overlayRunIndex(point.run_url ?? null, runIndexByUrl);
+    (groups[`${scatterSeriesKey(point)}_run${runIndex}`] ??= {
+      hwKey: String(point.hwKey),
+      runIndex,
+      variant: point.powerVariant?.id ?? null,
+      points: [],
+    }).points.push(point);
+  }
+  return groups;
+}
+
+function overlayRunFrontiers(
+  groups: Record<string, OverlayRunGroup>,
+  direction: ParetoDirection | undefined,
+): Record<string, OverlayRunGroup> {
+  return Object.fromEntries(
+    Object.entries(groups).map(([key, group]) => [
+      key,
+      { ...group, points: chartFrontier(group.points, direction).toSorted((a, b) => a.x - b.x) },
+    ]),
+  );
+}
+
 const optimalPointKey = (d: InferenceData): string =>
   `${d.hwKey}_${d.precision}_${d.date}-${d.x}-${d.y}`;
 
@@ -531,6 +589,8 @@ const SCATTER_STRINGS = {
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
     noActiveTokenDataHint:
       'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
+    noIdleWindowHint: (pct: number) =>
+      `No point in this selection has a valid idle window, so none is drawn at ${pct}% utilization. Set Utilization to 100% for measured energy.`,
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
     branch: 'Branch',
@@ -572,6 +632,8 @@ const SCATTER_STRINGS = {
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
     noActiveTokenDataHint:
       '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
+    noIdleWindowHint: (pct: number) =>
+      `当前选择的数据点都缺少有效的空闲窗口，因此服务时长占比为 ${pct}% 时无法绘制。将服务时长占比设为 100% 即可查看实测能耗。`,
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
     branch: '分支',
@@ -615,6 +677,8 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    utilizationBaseline,
+    onUtilizationHiddenChange,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -651,6 +715,7 @@ const ScatterGraph = React.memo(
       paretoFrontierPlayful,
       powerCompare,
       powerRole,
+      utilization,
     } = useInferenceDisplay();
     const {
       setBestPerSku,
@@ -943,36 +1008,12 @@ const ScatterGraph = React.memo(
       [data, availableRuns, selectedScenario],
     );
 
-    const groupedData = useMemo(
-      () =>
-        data.reduce(
-          (acc, point) => {
-            const key = scatterSeriesKey(point);
-            if (!acc[key]) acc[key] = [];
-            acc[key].push(point);
-            return acc;
-          },
-          {} as Record<string, InferenceData[]>,
-        ),
-      [data],
-    );
+    const groupedData = useMemo(() => groupBySeries(data), [data]);
 
-    const rooflines = useMemo(() => {
-      const result: Record<string, InferenceData[]> = {};
-      const rooflineKey = `${selectedYAxisMetric}_roofline` as keyof ChartDefinition;
-      const dir = chartDefinition[rooflineKey] as ParetoDirection | undefined;
-      for (const hwKey of Object.keys(groupedData)) {
-        const combined: InferenceData[] = [];
-        for (const datePoints of groupPointsByDate(groupedData[hwKey]).values()) {
-          const front = chartFrontier(datePoints, dir);
-          if (front.length === 0) continue;
-          combined.push(...front);
-        }
-        combined.sort((a, b) => a.x - b.x);
-        result[hwKey] = combined;
-      }
-      return result;
-    }, [groupedData, selectedYAxisMetric, chartDefinition]);
+    const rooflines = useMemo(
+      () => seriesFrontiers(groupedData, paretoDirection),
+      [groupedData, paretoDirection],
+    );
 
     // Series the GPU role leaves out are never drawn: no curve, point or label, not even a
     // transparent one. The rows stay in `pointsData` for the legend's points table.
@@ -986,24 +1027,22 @@ const ScatterGraph = React.memo(
       );
     }, [showPowerEnvelope, groupedData, rooflines, roleHiddenVariants]);
 
-    const powerEnvelopePointKeys = useMemo(() => {
-      const keys = new Set<string>();
-      if (showPowerEnvelope) {
-        for (const points of Object.values(groupedData)) {
-          for (const segment of groupDisplayedPoints(points).values()) {
-            for (const point of segment) keys.add(optimalPointKey(point));
-          }
-        }
-      }
-      return keys;
-    }, [showPowerEnvelope, groupedData, groupDisplayedPoints]);
-
-    const optimalPointKeys = useMemo(() => {
-      if (showPowerEnvelope) return powerEnvelopePointKeys;
-      const keys = new Set<string>();
-      Object.values(rooflines).forEach((pts) => pts.forEach((p) => keys.add(optimalPointKey(p))));
-      return keys;
-    }, [rooflines, showPowerEnvelope, powerEnvelopePointKeys]);
+    // The points Optimal Only keeps: each series' frontier, or under a power envelope the envelope.
+    const optimalKeysOf = useCallback(
+      (grouped: Record<string, InferenceData[]>, frontiers: Record<string, InferenceData[]>) => {
+        const keys = new Set<string>();
+        const kept = showPowerEnvelope
+          ? Object.values(grouped).flatMap((points) => [...groupDisplayedPoints(points).values()])
+          : Object.values(frontiers);
+        for (const points of kept) for (const point of points) keys.add(optimalPointKey(point));
+        return keys;
+      },
+      [showPowerEnvelope, groupDisplayedPoints],
+    );
+    const optimalPointKeys = useMemo(
+      () => optimalKeysOf(groupedData, rooflines),
+      [optimalKeysOf, groupedData, rooflines],
+    );
 
     const effectiveActiveHwTypes = useMemo(() => {
       if (showAllHardwareTypes) {
@@ -1231,68 +1270,36 @@ const ScatterGraph = React.memo(
       locale,
     ]);
 
-    const overlayGroups = useMemo(() => {
-      interface Entry {
-        hwKey: string;
-        runIndex: number;
-        variant: string | null;
-        points: InferenceData[];
-      }
-      if (drawnOverlayData.length === 0) return {} as Record<string, Entry>;
-      const grouped = drawnOverlayData.reduce(
-        (acc, p) => {
-          const runIndex = overlayRunIndex(p.run_url ?? null, runIndexByUrl);
-          const key = `${scatterSeriesKey(p)}_run${runIndex}`;
-          if (!acc[key]) {
-            acc[key] = {
-              hwKey: String(p.hwKey),
-              runIndex,
-              variant: p.powerVariant?.id ?? null,
-              points: [],
-            };
-          }
-          acc[key].points.push(p);
-          return acc;
-        },
-        {} as Record<string, Entry>,
-      );
-      return grouped;
-    }, [drawnOverlayData, runIndexByUrl]);
+    const overlayGroups = useMemo(
+      () => groupOverlayRuns(drawnOverlayData, runIndexByUrl),
+      [drawnOverlayData, runIndexByUrl],
+    );
 
     const overlayRooflines = useMemo(
-      () =>
-        Object.fromEntries(
-          Object.entries(overlayGroups).map(([key, group]) => [
-            key,
-            {
-              ...group,
-              points: chartFrontier(group.points, paretoDirection).toSorted((a, b) => a.x - b.x),
-            },
-          ]),
-        ),
+      () => overlayRunFrontiers(overlayGroups, paretoDirection),
       [overlayGroups, paretoDirection],
     );
-    const displayedOverlayRooflines = useMemo(() => {
-      if (!showPowerEnvelope) return overlayRooflines;
-      return Object.fromEntries(
-        Object.entries(overlayGroups).flatMap(([key, group]) =>
-          [...groupDisplayedPoints(group.points)].map(([segment, points]) => [
-            `${key}__${encodeURIComponent(segment)}`,
-            { ...group, points },
-          ]),
+    const overlayEnvelopesOf = useCallback(
+      (groups: Record<string, OverlayRunGroup>): Record<string, OverlayRunGroup> =>
+        Object.fromEntries(
+          Object.entries(groups).flatMap(([key, group]) =>
+            [...groupDisplayedPoints(group.points)].map(([segment, points]) => [
+              `${key}__${encodeURIComponent(segment)}`,
+              { ...group, points },
+            ]),
+          ),
         ),
-      );
-    }, [showPowerEnvelope, overlayRooflines, overlayGroups, groupDisplayedPoints]);
+      [groupDisplayedPoints],
+    );
+    const displayedOverlayRooflines = useMemo(
+      () => (showPowerEnvelope ? overlayEnvelopesOf(overlayGroups) : overlayRooflines),
+      [showPowerEnvelope, overlayRooflines, overlayGroups, overlayEnvelopesOf],
+    );
 
-    const overlayOptimalPoints = useMemo(() => {
-      const set = new Set<InferenceData>();
-      for (const group of Object.values(
-        showPowerEnvelope ? displayedOverlayRooflines : overlayRooflines,
-      )) {
-        for (const p of group.points) set.add(p);
-      }
-      return set;
-    }, [overlayRooflines, showPowerEnvelope, displayedOverlayRooflines]);
+    const overlayOptimalPoints = useMemo(
+      () => new Set(Object.values(displayedOverlayRooflines).flatMap((group) => group.points)),
+      [displayedOverlayRooflines],
+    );
 
     const overlayGradientLabelPoints = useMemo(() => {
       const labels = new Set<InferenceData>();
@@ -1661,6 +1668,84 @@ const ScatterGraph = React.memo(
         optimalPointKeys,
       ],
     );
+
+    // The points this view draws at 100% that the chosen utilization hides, judged as at 100%:
+    // the same toggles, and Optimal Only on the 100% frontier. Leaving that frontier because
+    // scaling reordered points is not hiding.
+    const utilizationHidden = useMemo(() => {
+      const overlayBaseline = overlayData?.utilizationBaseline;
+      const shownVariant = (point: InferenceData) =>
+        !hiddenPowerVariants.has(powerVariantId(point.powerVariant));
+      let count = 0;
+      if (utilizationBaseline) {
+        // A series the utilization empties leaves `hwTypesWithData`, not the reader's selection.
+        // When it empties every series, Best per SKU has nothing to rank and selects no
+        // hardware; an empty selection excludes nothing.
+        const selection = localOfficialOverride ?? activeHwTypes;
+        const selected = (key: string) =>
+          showAllHardwareTypes ||
+          selection.size === 0 ||
+          (hwTypesWithData.has(key) ? effectiveActiveHwTypes.has(key) : selection.has(key));
+        const groups = groupBySeries(utilizationBaseline.data);
+        const optimal = hideNonOptimal
+          ? optimalKeysOf(groups, seriesFrontiers(groups, paretoDirection))
+          : null;
+        count += utilizationBaseline.hidden.filter(
+          (point) =>
+            selected(String(point.hwKey)) &&
+            selectedPrecisions.includes(point.precision) &&
+            shownVariant(point) &&
+            (!optimal || optimal.has(optimalPointKey(point))),
+        ).length;
+      }
+      if (overlayBaseline) {
+        const drawn = overlayBaseline.data.filter(
+          (point) =>
+            selectedPrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            providerActiveOverlayHwTypes.has(String(point.hwKey)) &&
+            !roleHiddenVariants.has(powerVariantId(point.powerVariant)),
+        );
+        const groups = groupOverlayRuns(drawn, runIndexByUrl);
+        const optimal = hideNonOptimal
+          ? new Set(
+              Object.values(
+                showPowerEnvelope
+                  ? overlayEnvelopesOf(groups)
+                  : overlayRunFrontiers(groups, paretoDirection),
+              ).flatMap((group) => group.points),
+            )
+          : null;
+        const drawnSet = new Set(drawn);
+        count += overlayBaseline.hidden.filter(
+          (point) => drawnSet.has(point) && shownVariant(point) && (!optimal || optimal.has(point)),
+        ).length;
+      }
+      return count;
+    }, [
+      utilizationBaseline,
+      overlayData,
+      hiddenPowerVariants,
+      localOfficialOverride,
+      activeHwTypes,
+      showAllHardwareTypes,
+      hwTypesWithData,
+      effectiveActiveHwTypes,
+      hideNonOptimal,
+      optimalKeysOf,
+      paretoDirection,
+      selectedPrecisions,
+      quickFilters,
+      providerActiveOverlayHwTypes,
+      roleHiddenVariants,
+      runIndexByUrl,
+      showPowerEnvelope,
+      overlayEnvelopesOf,
+    ]);
+    useEffect(() => {
+      onUtilizationHiddenChange?.(chartId, utilizationHidden);
+      return () => onUtilizationHiddenChange?.(chartId, null);
+    }, [onUtilizationHiddenChange, chartId, utilizationHidden]);
 
     const maximizeParetoX = paretoDirection !== undefined && paretoMaximizesX(paretoDirection);
     const maximizeParetoY = paretoDirection?.startsWith('upper') ?? true;
@@ -4293,16 +4378,18 @@ const ScatterGraph = React.memo(
         reason={emptyReason}
         description={
           emptyReason === 'selection'
-            ? isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
-              ? legendT.noRoleEnergyDataHint
-              : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
-                  selectedScenario !== Scenario.AgenticTraces
-                ? legendT.noActiveTokenDataHint
-                : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                  ? ALL_IN_MEASURED_EMPTY[locale]
-                  : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                    ? legendT.noMeasuredDataHint
-                    : undefined
+            ? utilizationHidden > 0
+              ? legendT.noIdleWindowHint(utilization)
+              : isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
+                ? legendT.noRoleEnergyDataHint
+                : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+                    selectedScenario !== Scenario.AgenticTraces
+                  ? legendT.noActiveTokenDataHint
+                  : isAllInMeasuredConfigKey(selectedYAxisMetric)
+                    ? ALL_IN_MEASURED_EMPTY[locale]
+                    : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                      ? legendT.noMeasuredDataHint
+                      : undefined
             : undefined
         }
         onShowChips={() => {

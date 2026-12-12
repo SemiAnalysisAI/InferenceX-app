@@ -1,5 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
-import { MEASURED_POWER_METRIC_KEYS } from '@semianalysisai/inferencex-constants';
+import {
+  IDLE_POWER_METRIC_KEY_LIST,
+  MEASURED_POWER_METRIC_KEYS,
+} from '@semianalysisai/inferencex-constants';
 import { isAgenticRow, type BenchmarkParams } from './benchmark-mapper';
 import type { ConfigParams } from './config-cache';
 import type { TelemetryReceipt } from './telemetry-receipt';
@@ -39,6 +42,8 @@ const POWER_FIELDS = [
   'power_valid',
   'power_metric_schema_version',
   'cpu_power_valid',
+  'idle_power_valid',
+  ...IDLE_POWER_METRIC_KEY_LIST,
 ];
 export const POWER_WORKLOADS = [
   { scenario: 'agentic', benchmarkType: 'agentic_traces', isl: null, osl: null },

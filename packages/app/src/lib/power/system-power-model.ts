@@ -33,7 +33,8 @@ export const isSystemPowerHardware = (hardware: string): hardware is SystemPower
 export const isRackPowerHardware = (hardware: string): hardware is RackPowerHardware =>
   Object.hasOwn(RACK_SYSTEMS, hardware);
 
-export type SystemPowerWorkload = 'fixed-seq-len' | 'agentic' | 'agentic-cpu-offloading';
+/** `idle` models a server between startup and its first request. */
+export type SystemPowerWorkload = 'fixed-seq-len' | 'agentic' | 'agentic-cpu-offloading' | 'idle';
 
 export interface SystemPowerOperatingState {
   workload: SystemPowerWorkload;

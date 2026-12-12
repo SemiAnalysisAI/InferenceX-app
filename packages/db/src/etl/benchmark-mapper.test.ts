@@ -447,6 +447,41 @@ describe('mapBenchmarkRow', () => {
       for (const key of GPU_SIDE_KEYS) expect(malformed!.metrics[key]).toBe(dirty[key]);
     });
 
+    it.each([
+      { power_valid: 0, idle_power_valid: 1, stored: 1, idleKept: true },
+      { power_valid: 1, idle_power_valid: 0, stored: 0, idleKept: false },
+      { power_valid: 1, idle_power_valid: 'garbage', stored: 0, idleKept: false },
+      { power_valid: 1, idle_power_valid: undefined, stored: undefined, idleKept: false },
+    ])(
+      'keeps idle keys only on idle_power_valid=1, whatever power_valid says: power_valid=$power_valid idle_power_valid=$idle_power_valid',
+      ({ power_valid, idle_power_valid, stored, idleKept }) => {
+        const idle = {
+          idle_duration_s: 25,
+          idle_avg_power_w: 118.2,
+          idle_avg_total_gpu_power_w: 945.4,
+          idle_avg_cpu_socket_power_w: 94.8,
+          idle_avg_total_module_power_w: 2156,
+        };
+        const tracker = createSkipTracker();
+        const result = mapBenchmarkRow(
+          makeV2Row({
+            power_valid,
+            power_metric_schema_version: 2,
+            ...(idle_power_valid === undefined ? {} : { idle_power_valid }),
+            ...idle,
+          }),
+          tracker,
+        );
+
+        expect(result!.metrics.idle_power_valid).toBe(stored);
+        for (const [key, value] of Object.entries(idle)) {
+          if (idleKept) expect(result!.metrics[key]).toBe(value);
+          else expect(result!.metrics).not.toHaveProperty(key);
+        }
+        expect(tracker.unexpectedMetrics.size).toBe(0);
+      },
+    );
+
     it('keeps every measured key and the workers payload on valid verdicts', () => {
       const tracker = createSkipTracker();
       const dirty = dirtyPowerPayload();
@@ -1375,6 +1410,30 @@ describe('extractPowerAudit', () => {
       exporter_image_sha256: null,
     });
     expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
+  });
+
+  it('keeps the idle window bounds, sample count and reasons and drops malformed ones', () => {
+    const idle = {
+      idle_window_start_unix: 1756174740.5,
+      idle_window_end_unix: 1756174780.5,
+      idle_sample_count: 320,
+      idle_reason_codes: [],
+    };
+    expect(extractPowerAudit({ ...fullAudit, ...idle })).toEqual({ ...fullAudit, ...idle });
+    expect(
+      extractPowerAudit({
+        sample_count: 1,
+        idle_window_start_unix: Number.POSITIVE_INFINITY,
+        idle_window_end_unix: 'junk',
+        idle_sample_count: -4,
+        idle_reason_codes: ['idle_gpu_busy', 'idle_gpu_busy', '<img>', 7],
+      }),
+    ).toEqual({
+      sample_count: 1,
+      producer_sha: null,
+      exporter_image_sha256: null,
+      idle_reason_codes: ['idle_gpu_busy'],
+    });
   });
 
   it('drops unknown keys (fixed 9-key shape bounds the stored object)', () => {

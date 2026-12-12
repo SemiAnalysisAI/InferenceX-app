@@ -25,13 +25,16 @@ export function RangeTicks({
   min,
   max,
   compact = false,
+  ticks: fixedTicks,
 }: {
   min: number;
   max: number;
   compact?: boolean;
+  /** Labels to show at every width, for a range whose generated ticks crowd its minimum. */
+  ticks?: readonly number[];
 }) {
-  const phoneTicks = rangeTicks(min, max, PHONE_RANGE_TICK_COUNT);
-  const ticks = compact ? phoneTicks : rangeTicks(min, max);
+  const phoneTicks = fixedTicks ? [...fixedTicks] : rangeTicks(min, max, PHONE_RANGE_TICK_COUNT);
+  const ticks = fixedTicks || compact ? phoneTicks : rangeTicks(min, max);
   const all = [...new Set([...ticks, ...phoneTicks])].toSorted((a, b) => a - b);
   return (
     <div

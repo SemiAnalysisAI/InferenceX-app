@@ -79,6 +79,11 @@ import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
+  hasIdleWindow,
+  parseUtilization,
+  UTILIZATION_DEFAULT,
+} from '@/components/inference/utils/utilization';
+import {
   hasPowerRoleRows,
   parsePowerXRole,
   resolvePowerXRole,
@@ -163,6 +168,7 @@ import {
   EMPTY_QUICK_FILTERS,
   parseDeploymentModes,
   parsePowerTiers,
+  matchesQuickFilters,
   type DeploymentMode,
   type PowerTier,
   type QuickFilters,
@@ -642,6 +648,14 @@ export function InferenceProvider({
     setMemoryBasis(getUrlParam('i_mem') === 'by-use' ? 'by-use' : 'provisioned');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const [storedUtilization, setUtilization] = useState(UTILIZATION_DEFAULT);
+  useEffect(() => {
+    setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Utilization applies only on PowerX under All GPUs; per-pool role energy stays as measured.
+  const utilization =
+    powerXSurface && powerRole === 'all' ? storedUtilization : UTILIZATION_DEFAULT;
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -900,6 +914,7 @@ export function InferenceProvider({
     chipBasis,
     selectedDrafter,
     memoryBasis,
+    utilization,
     videoChartSelection,
   );
   const video = useMemo(
@@ -1227,6 +1242,29 @@ export function InferenceProvider({
     [
       powerXSurface,
       hwSelectablePoints,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+    ],
+  );
+  // Whether an official or unofficial-run row of the PowerX selection has an idle ratio at the drawn
+  // metric's boundary, so a utilization below 100% leaves something to draw.
+  const selectionHasIdleWindow = useMemo(
+    () =>
+      powerXSurface &&
+      (hwSelectablePoints.some((point) => hasIdleWindow(point, selectedYAxisMetric)) ||
+        (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
+          (point) =>
+            effectivePrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            hasIdleWindow(point, selectedYAxisMetric),
+        )),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      selectedYAxisMetric,
       getOverlayData,
       selectedModel,
       effectiveScenario,
@@ -1820,6 +1858,7 @@ export function InferenceProvider({
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
       i_mem: requestedMemoryBasis,
+      i_putil: String(utilization),
       i_gpus: selectedGPUs.join(','),
       i_dates: selectedDates.join(','),
       i_dstart: selectedDateRange.startDate,
@@ -1874,6 +1913,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       requestedMemoryBasis,
+      utilization,
       scaleType,
       selectedGPUs,
       selectedDates,
@@ -2110,6 +2150,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       memoryBasis,
+      utilization,
       defaultXAxisMode,
       video,
       scaleType,
@@ -2119,6 +2160,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2147,6 +2189,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       memoryBasis,
+      utilization,
       defaultXAxisMode,
       video,
       scaleType,
@@ -2156,6 +2199,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2190,6 +2234,7 @@ export function InferenceProvider({
     setFixedSequenceStatistic,
     setTokenBasis,
     setMemoryBasis,
+    setUtilization,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
     setVideoXAxisMetric,

@@ -273,6 +273,17 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
     'Sum over Grace sockets of window-mean CPU core rail power in watts (ACPI CPU Power Socket sensor, no SysIO); emitted only when every socket reports a gap-free rail. A breakdown inside avg_total_cpu_power_w, not additive to it. NVL72 only.',
   total_cpu_rail_energy_j:
     'CPU core rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_rail_power_w and already included in total_cpu_energy_j.',
+  idle_power_valid:
+    "Idle-window verdict, independent of power_valid: 1 = the window recorded after startup and before the first request passed the producer's idle gate (GPUs near 0% utilization throughout, power settled); 0 = it failed; absent = the run recorded no idle window. The idle_* keys are present only when this is 1.",
+  idle_duration_s:
+    'Seconds of idle window averaged into the idle_* keys, after the first 15 seconds are dropped to let power settle.',
+  idle_avg_power_w: 'Mean per-GPU power draw in watts over the validated idle window.',
+  idle_avg_total_gpu_power_w:
+    'Mean total GPU power draw in watts across the deployment over the validated idle window.',
+  idle_avg_cpu_socket_power_w:
+    'Mean per-socket CPU-side power in watts over the validated idle window, from the same sensor as avg_cpu_socket_power_w (Grace side on NVL72, RAPL package on single-node AMD); emitted only when the CPU-side leg covered the idle window.',
+  idle_avg_total_module_power_w:
+    'Sum over sockets of mean compute-module power in watts over the validated idle window; includes the GPU-board watts, like avg_total_module_power_w.',
   avg_total_cpu_sysio_power_w:
     'Sum over Grace sockets of window-mean SysIO rail power in watts (ACPI SysIO Power Socket sensor); emitted only when every socket reports a gap-free rail. A breakdown inside avg_total_cpu_power_w, not additive to it. NVL72 only.',
   total_cpu_sysio_energy_j:
@@ -331,6 +342,14 @@ const powerAuditSchema: ApiSchema = {
       additionalProperties: true,
       description:
         'CPU-side leg provenance emitted alongside cpu_power_valid: the sensor kind that fed the CPU-side keys (on NVL72, module preferred over grace_socket over dcgm_cpu_rail; rapl_package on single-node AMD EPYC hosts), its collector, expected vs. observed sockets (two per compute tray or AMD host), stored sample rows, and the leg’s reason codes (empty when valid). Absent on runs without the CPU-side leg.',
+    },
+    idle_window_start_unix: numberSchema,
+    idle_window_end_unix: numberSchema,
+    idle_sample_count: integerSchema,
+    idle_reason_codes: {
+      ...arraySchema(stringSchema),
+      description:
+        'Reason codes of the idle window recorded before the first request (empty when idle_power_valid = 1), such as idle_gpu_busy or idle_not_settled.',
     },
     warnings: {
       ...arraySchema(stringSchema),
