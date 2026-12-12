@@ -8,6 +8,8 @@ import {
   TRAINIUM3_TEST_GROUPS,
   TRAINIUM3_TEST_SLUGS,
   TRAINIUM3_TESTS,
+  hasTrainium3Test,
+  trainium3MenuTests,
   trainium3TestPath,
 } from './tests';
 
@@ -25,10 +27,40 @@ describe('Trainium3 test registry', () => {
   });
 
   it('opens the first test of the menu by default', () => {
-    expect(TRAINIUM3_DEFAULT_TEST).toBe(TRAINIUM3_TESTS[0].slug);
+    expect(TRAINIUM3_DEFAULT_TEST).toBe(trainium3MenuTests()[0].slug);
+    expect(TRAINIUM3_DEFAULT_TEST).toBe('hbm-bandwidth');
     expect(trainium3TestPath(TRAINIUM3_DEFAULT_TEST)).toBe(
-      `${TRAINIUM3_ROUTE_PREFIX}/${TRAINIUM3_TESTS[0].slug}`,
+      `${TRAINIUM3_ROUTE_PREFIX}/${TRAINIUM3_DEFAULT_TEST}`,
     );
+  });
+
+  it('leaves the intra-LNC view out of the menu and keeps it as a page and an API test', () => {
+    const menu = trainium3MenuTests().map((test) => test.slug);
+    expect(menu).toEqual([
+      'hbm-bandwidth',
+      'psum-sbuf-bandwidth',
+      'systolic-array',
+      'matmul-performance',
+      'power-throttling',
+      'transcendental-functions',
+      'collectives',
+      'topology',
+    ]);
+    // The same menu on every listed page, whichever page it is drawn on.
+    for (const slug of menu)
+      expect(trainium3MenuTests(slug).map((test) => test.slug)).toEqual(menu);
+    // The Collectives view draws the intra-LNC measurement and links to the page, so the page and
+    // its result stay.
+    expect(TRAINIUM3_TEST_SLUGS).toContain('intra-lnc-communication');
+    expect(hasTrainium3Test('intra-lnc-communication')).toBe(true);
+    expect(hasTrainium3Test('intra-chip-collectives')).toBe(false);
+    // On its own page the selector still names it, in its place of the article's order.
+    expect(trainium3MenuTests('intra-lnc-communication').map((test) => test.slug)).toEqual(
+      TRAINIUM3_TEST_SLUGS,
+    );
+    // Every group of the menu still has a view.
+    for (const group of TRAINIUM3_TEST_GROUPS)
+      expect(trainium3MenuTests().some((test) => test.group === group)).toBe(true);
   });
 
   it('has an English and a Chinese page for every test', () => {

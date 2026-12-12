@@ -2,6 +2,8 @@
 
 `/ubx/trainium3/intra-lnc-communication` and its `/zh` sibling show how fast the two physical NeuronCores of one AWS Trainium3 logical NeuronCore (LNC=2) exchange a message. The view redraws the five intra-LNC figures of the Trainium3 article as states of one interactive line chart. The read-only API returns the same result as `hardware=trainium3&test=intra-lnc-communication`.
 
+The view is not in the Microbenchmark menu (`unlisted` in `tests.ts`). Its `sendrecv` series over the standard DMA is drawn on the Collectives view as the intra-LNC world size of all-gather, and the note under that graph links here for the other kernels. The page, its `/zh` sibling and the API test are unchanged, and on this page the selector still names the view.
+
 ## Source
 
 All data come from `ubenchX/trn3_lnc_comm/` in [InferenceX](https://github.com/SemiAnalysisAI/InferenceX) at commit `4998be6aaa5d45258471178082ee7935ceb4fa60`. The raw run directories are not tracked upstream, so the CSVs written by `parse.py` are the lowest level available.

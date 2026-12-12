@@ -6,17 +6,17 @@ The switcher is driven by `UBENCHX_SETS` in `UbenchxHub.tsx`, one entry per set 
 
 ## Views
 
-| Test                       | Page                                      | Notes                                                                       |
-| -------------------------- | ----------------------------------------- | --------------------------------------------------------------------------- |
-| `hbm-bandwidth`            | `/ubx/trainium3/hbm-bandwidth`            | [HBM bandwidth](./ubenchx-trainium3/hbm-bandwidth.md)                       |
-| `psum-sbuf-bandwidth`      | `/ubx/trainium3/psum-sbuf-bandwidth`      | [PSUM and SBUF bandwidth](./ubenchx-trainium3/psum-sbuf-bandwidth.md)       |
-| `systolic-array`           | `/ubx/trainium3/systolic-array`           | [Systolic array model](./ubenchx-trainium3/systolic-array.md)               |
-| `matmul-performance`       | `/ubx/trainium3/matmul-performance`       | [Matmul performance](./ubenchx-trainium3/matmul-performance.md)             |
-| `power-throttling`         | `/ubx/trainium3/power-throttling`         | [Power throttling](./ubenchx-trainium3/power-throttling.md)                 |
-| `transcendental-functions` | `/ubx/trainium3/transcendental-functions` | [Transcendental functions](./ubenchx-trainium3/transcendental-functions.md) |
-| `intra-lnc-communication`  | `/ubx/trainium3/intra-lnc-communication`  | [Intra-LNC communication](./ubenchx-trainium3/intra-lnc-communication.md)   |
-| `collectives`              | `/ubx/trainium3/collectives`              | [Collectives](./ubenchx-trainium3/collectives.md)                           |
-| `topology`                 | `/ubx/trainium3/topology`                 | [UltraServer topology](./ubenchx-trainium3/topology.md)                     |
+| Test                       | Page                                                       | Notes                                                                       |
+| -------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `hbm-bandwidth`            | `/ubx/trainium3/hbm-bandwidth`                             | [HBM bandwidth](./ubenchx-trainium3/hbm-bandwidth.md)                       |
+| `psum-sbuf-bandwidth`      | `/ubx/trainium3/psum-sbuf-bandwidth`                       | [PSUM and SBUF bandwidth](./ubenchx-trainium3/psum-sbuf-bandwidth.md)       |
+| `systolic-array`           | `/ubx/trainium3/systolic-array`                            | [Systolic array model](./ubenchx-trainium3/systolic-array.md)               |
+| `matmul-performance`       | `/ubx/trainium3/matmul-performance`                        | [Matmul performance](./ubenchx-trainium3/matmul-performance.md)             |
+| `power-throttling`         | `/ubx/trainium3/power-throttling`                          | [Power throttling](./ubenchx-trainium3/power-throttling.md)                 |
+| `transcendental-functions` | `/ubx/trainium3/transcendental-functions`                  | [Transcendental functions](./ubenchx-trainium3/transcendental-functions.md) |
+| `intra-lnc-communication`  | `/ubx/trainium3/intra-lnc-communication` (not in the menu) | [Intra-LNC communication](./ubenchx-trainium3/intra-lnc-communication.md)   |
+| `collectives`              | `/ubx/trainium3/collectives`                               | [Collectives](./ubenchx-trainium3/collectives.md)                           |
+| `topology`                 | `/ubx/trainium3/topology`                                  | [UltraServer topology](./ubenchx-trainium3/topology.md)                     |
 
 The two Trainium3 series on the cross-vendor `/ubx/mem-bw` chart (HBM-to-HBM copy) are documented in [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md).
 
@@ -24,7 +24,7 @@ The two Trainium3 series on the cross-vendor `/ubx/mem-bw` chart (HBM-to-HBM cop
 
 Everything lives under `packages/app/src/components/ubenchx/trainium3/`:
 
-- `tests.ts`: the menu. One `{ slug, group }` per test, in article order. It holds no data, so the hub can import it on every uBenchX route. `UbenchxHub.tsx` holds the English and Chinese titles.
+- `tests.ts`: the views. One `{ slug, group }` per test, in article order. It holds no data, so the hub can import it on every uBenchX route. `UbenchxHub.tsx` holds the English and Chinese titles. A view marked `unlisted: true` is left out of the Microbenchmark menu (`trainium3MenuTests`) and keeps its page, its `/zh` sibling and its API test; on its own page the selector still names it. Intra-LNC communication is unlisted: the Collectives view draws its `sendrecv` measurement as the intra-LNC world size of all-gather and links to the page for the other kernels.
 - `dataset.ts`: the shape of a result. A data file keeps rows as compact tuples; `parseTrainium3Dataset` validates it at module load and `buildTrainium3Result` expands it once into `{ test, metadata, charts, tables?, extras? }`. A chart has an x axis, metrics with units, dimensions, references and series whose rows are objects keyed by column. Derivations (a share of a reference, a ratio) are declared per chart and marked `derived`.
 - `<test>/data.json`, `<test>/result.ts`, `<test>/<Name>Content.tsx`: one folder per view. The view and the API both read the result module, so they cannot disagree; a view must not compute a displayed quantity anywhere else.
 - `results.ts`: every result by slug, for the API. No page may import it, because it pulls in every data file.

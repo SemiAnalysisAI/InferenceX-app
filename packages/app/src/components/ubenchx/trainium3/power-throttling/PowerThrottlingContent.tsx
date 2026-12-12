@@ -147,7 +147,7 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (precision: string, scope: string, mean: string) => `${precision} (${scope}): ${mean}`,
+    legend: (precision: string, scope: string) => `${precision} (${scope})`,
     values: {
       utilization_pct: percent,
       allowed_pct: percent,
@@ -187,7 +187,7 @@ const STRINGS = {
       matmulLink: 'Matmul Performance',
       definitionAfter: '.',
       series: (q: Quoted) =>
-        `Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel for ${q.runSeconds(CHIP)} s. Dashed lines are 1 NeuronCore running alone for ${q.runSeconds('one-neuroncore')} s. A line stops where the profiler probe of its run starts (${q.windowTo(CHIP)} s and ${q.windowTo('one-neuroncore')} s). The value in each legend entry is the mean after the throttle has settled: ${q.windowFrom(CHIP)} to ${q.windowTo(CHIP)} s for 1 chip, ${q.windowFrom('one-neuroncore')} to ${q.windowTo('one-neuroncore')} s for 1 NeuronCore. Click a legend entry to hide or show its series.`,
+        `Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel for ${q.runSeconds(CHIP)} s. Dashed lines are 1 NeuronCore running alone for ${q.runSeconds('one-neuroncore')} s. A line stops where the profiler probe of its run starts (${q.windowTo(CHIP)} s and ${q.windowTo('one-neuroncore')} s). A point’s tooltip gives the mean of its run after the throttle has settled: ${q.windowFrom(CHIP)} to ${q.windowTo(CHIP)} s for 1 chip, ${q.windowFrom('one-neuroncore')} to ${q.windowTo('one-neuroncore')} s for 1 NeuronCore. Click a legend entry to hide or show its series.`,
       finding: {
         '2400mhz': (q: Quoted) =>
           `At 2.4 GHz, 1 NeuronCore running alone is not throttled in any precision: its allowed rate reads ${q.unthrottledAllowed}, the value of a running, unthrottled NeuronCore. With the whole chip running, BF16 keeps ${q.utilization('bf16', CHIP, '2400mhz')}, while FP8 double-row, MXFP4 and MXFP8 are throttled to ${q.utilization('fp8-double-row', CHIP, '2400mhz')}, ${q.utilization('mxfp4', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2400mhz')}.`,
@@ -197,15 +197,15 @@ const STRINGS = {
       cause: (q: Quoted) =>
         `The sysfs record gives no cause for the throttle. A profiler probe of about 2 s on one NeuronCore near the end of each run does: in the ${q.throttledRuns} throttled runs it names power_3 for ${q.powerShareMin} to ${q.powerShareMax} of the probe and temp_0 for at most ${q.tempShareMax}; each point’s tooltip lists the sources of its run. The names are the profiler’s and are read as power and temperature by name. Power and temperature themselves were not measured. This is one Trainium3 of one node; upstream measured a second node that was throttled more in every mode.`,
       article: (q: Quoted) =>
-        `The article’s ${q.utilization('mxfp8', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2000mhz')} for MXFP8 are the 1 chip legend values at 2.4 GHz and 2.0 GHz. MXFP4 on 1 chip at 2.4 GHz is ${q.utilization('mxfp4', CHIP, '2400mhz')} in the public data; the article says around 90%.`,
+        `The article’s ${q.utilization('mxfp8', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2000mhz')} for MXFP8 are the 1 chip means at 2.4 GHz and 2.0 GHz. MXFP4 on 1 chip at 2.4 GHz is ${q.utilization('mxfp4', CHIP, '2400mhz')} in the public data; the article says around 90%.`,
     },
     methodology: (q: Quoted) => [
       'Each NeuronCore runs one NKI kernel that streams matmuls in an on-device loop with a fixed stationary tile, M = 128 and N = 512: BF16 (K = 128), FP8 double-row (K = 256), MXFP8 and MXFP4 (K = 512). One NeuronCore runs alone for 60 s, then all eight NeuronCores of the same Trainium3 run at once for 180 s.',
       'The 2.4 GHz runs are the node as found for BF16, FP8 double-row and MXFP8: its active profile cannot be read, and the TensorE clock was measured at 2.4 GHz. MXFP4 was measured in a separate session with the profile 2.4ghz_tpb_1.2ghz_soc set explicitly. The 2.0 GHz runs use 2.0ghz_tpb_1.2ghz_soc. The profile tool sets every Neuron device of the node; only one Trainium3 ran kernels.',
       'A host process reads two sysfs records per NeuronCore every 0.5 s. From the TensorE counters it takes the share of clock cycles that stream a matmul column since the previous sample, which does not depend on host timing, and the clock itself. From the driver’s throttle statistic it takes the mean level of its last window of about 0.9 s, out of 255. The counter units are inferred from the measurements, not documented by AWS.',
-      `For 1 chip each point is the mean over the eight NeuronCores of one 0.5 s sweep, and time counts from the first sweep of the run, which is left out because its interval straddles the start. A legend value is the mean of the sweeps from ${q.windowFrom(CHIP)} s to ${q.windowTo(CHIP)} s (${q.samples(CHIP)} samples). For 1 NeuronCore it is the running NeuronCore’s mean from ${q.windowFrom('one-neuroncore')} s to ${q.windowTo('one-neuroncore')} s (${q.samples('one-neuroncore')} samples). Throughput per NeuronCore is the counters’ TFLOP/s summed over the running NeuronCores and divided by their number.`,
-      'Twelve seconds before the end of each run core 0 runs one profiled execution. Arming the profiler pauses that core for about a second, the other cores speed up meanwhile, and the probed core’s sysfs level stops updating, so the lines stop at the probe and the legend values use only the time before it. The first sample of a one-NeuronCore run is not drawn either: the kernel started inside that 0.5 s interval, so the sample is partly idle time. Both kinds of sample are in the API and the CSV, flagged probe_active and partial_interval.',
-      'The throttle engages 1 to 2 s after the eight NeuronCores start, is deepest at about 15 to 25 s and settles by about 90 s, so the first minute sits below the legend value. Host wall-clock timing over the whole window gives slightly different numbers where the throttle was still settling: 68.7% and 84.3% for MXFP8 instead of 68.6% and 84.5%.',
+      `For 1 chip each point is the mean over the eight NeuronCores of one 0.5 s sweep, and time counts from the first sweep of the run, which is left out because its interval straddles the start. The mean of a run is the mean of the sweeps from ${q.windowFrom(CHIP)} s to ${q.windowTo(CHIP)} s (${q.samples(CHIP)} samples). For 1 NeuronCore it is the running NeuronCore’s mean from ${q.windowFrom('one-neuroncore')} s to ${q.windowTo('one-neuroncore')} s (${q.samples('one-neuroncore')} samples). Throughput per NeuronCore is the counters’ TFLOP/s summed over the running NeuronCores and divided by their number.`,
+      'Twelve seconds before the end of each run core 0 runs one profiled execution. Arming the profiler pauses that core for about a second, the other cores speed up meanwhile, and the probed core’s sysfs level stops updating, so the lines stop at the probe and the means use only the time before it. The first sample of a one-NeuronCore run is not drawn either: the kernel started inside that 0.5 s interval, so the sample is partly idle time. Both kinds of sample are in the API and the CSV, flagged probe_active and partial_interval.',
+      'The throttle engages 1 to 2 s after the eight NeuronCores start, is deepest at about 15 to 25 s and settles by about 90 s, so the first minute sits below that mean. Host wall-clock timing over the whole window gives slightly different numbers where the throttle was still settling: 68.7% and 84.3% for MXFP8 instead of 68.6% and 84.5%.',
       `A running, unthrottled NeuronCore reads level 253 of 255 (${q.unthrottledAllowed}), because the level drops to one half for about 20 µs between loop iterations. Measured on one Trainium3 of one trn3n.48xlarge with revision-v2 silicon on 2026-11-24, with Neuron SDK 2.33 and NKI 0.7. Results are not checked against a reference, and the host driver and firmware versions were not recorded.`,
     ],
     csvNote:
@@ -254,7 +254,7 @@ const STRINGS = {
       mxfp4: 'MXFP4',
     },
     scopeNames: { 'eight-neuroncores': '1 chip', 'one-neuroncore': '1 NeuronCore' },
-    legend: (precision: string, scope: string, mean: string) => `${precision} (${scope}): ${mean}`,
+    legend: (precision: string, scope: string) => `${precision} (${scope})`,
     values: {
       utilization_pct: percent,
       allowed_pct: percent,
@@ -293,7 +293,7 @@ const STRINGS = {
       matmulLink: 'Matmul Performance',
       definitionAfter: '.',
       series: (q: Quoted) =>
-        `Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel for ${q.runSeconds(CHIP)} s. Dashed lines are 1 NeuronCore running alone for ${q.runSeconds('one-neuroncore')} s. A line stops where the profiler probe of its run starts (${q.windowTo(CHIP)} s and ${q.windowTo('one-neuroncore')} s). The value in each legend entry is the mean after the throttle has settled: ${q.windowFrom(CHIP)} to ${q.windowTo(CHIP)} s for 1 chip, ${q.windowFrom('one-neuroncore')} to ${q.windowTo('one-neuroncore')} s for 1 NeuronCore. Click a legend entry to hide or show its series.`,
+        `Solid lines are 1 chip: all eight NeuronCores of one Trainium3 running the same kernel for ${q.runSeconds(CHIP)} s. Dashed lines are 1 NeuronCore running alone for ${q.runSeconds('one-neuroncore')} s. A line stops where the profiler probe of its run starts (${q.windowTo(CHIP)} s and ${q.windowTo('one-neuroncore')} s). A point’s tooltip gives the mean of its run after the throttle has settled: ${q.windowFrom(CHIP)} to ${q.windowTo(CHIP)} s for 1 chip, ${q.windowFrom('one-neuroncore')} to ${q.windowTo('one-neuroncore')} s for 1 NeuronCore. Click a legend entry to hide or show its series.`,
       finding: {
         '2400mhz': (q: Quoted) =>
           `At 2.4 GHz, 1 NeuronCore running alone is not throttled in any precision: its allowed rate reads ${q.unthrottledAllowed}, the value of a running, unthrottled NeuronCore. With the whole chip running, BF16 keeps ${q.utilization('bf16', CHIP, '2400mhz')}, while FP8 double-row, MXFP4 and MXFP8 are throttled to ${q.utilization('fp8-double-row', CHIP, '2400mhz')}, ${q.utilization('mxfp4', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2400mhz')}.`,
@@ -303,15 +303,15 @@ const STRINGS = {
       cause: (q: Quoted) =>
         `The sysfs record gives no cause for the throttle. A profiler probe of about 2 s on one NeuronCore near the end of each run does: in the ${q.throttledRuns} throttled runs it names power_3 for ${q.powerShareMin} to ${q.powerShareMax} of the probe and temp_0 for at most ${q.tempShareMax}; each point’s tooltip lists the sources of its run. The names are the profiler’s and are read as power and temperature by name. Power and temperature themselves were not measured. This is one Trainium3 of one node; upstream measured a second node that was throttled more in every mode.`,
       article: (q: Quoted) =>
-        `The article’s ${q.utilization('mxfp8', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2000mhz')} for MXFP8 are the 1 chip legend values at 2.4 GHz and 2.0 GHz. MXFP4 on 1 chip at 2.4 GHz is ${q.utilization('mxfp4', CHIP, '2400mhz')} in the public data; the article says around 90%.`,
+        `The article’s ${q.utilization('mxfp8', CHIP, '2400mhz')} and ${q.utilization('mxfp8', CHIP, '2000mhz')} for MXFP8 are the 1 chip means at 2.4 GHz and 2.0 GHz. MXFP4 on 1 chip at 2.4 GHz is ${q.utilization('mxfp4', CHIP, '2400mhz')} in the public data; the article says around 90%.`,
     },
     methodology: (q: Quoted) => [
       '每个 NeuronCore 运行一个 NKI kernel，在设备端循环中连续执行 matmul，stationary tile 固定，M = 128，N = 512：BF16（K = 128）、FP8 double-row（K = 256）、MXFP8 和 MXFP4（K = 512）。先由单个 NeuronCore 独立运行 60 s，再由同一颗 Trainium3 的全部八个 NeuronCore 同时运行 180 s。',
       '2.4 GHz 的运行中，BF16、FP8 double-row 和 MXFP8 取节点的原始状态：当前 profile 无法读取，实测 TensorE 时钟为 2.4 GHz。MXFP4 在另一个会话中测量，并显式设置了 profile 2.4ghz_tpb_1.2ghz_soc。2.0 GHz 的运行使用 2.0ghz_tpb_1.2ghz_soc。profile 工具会同时设置节点上的所有 Neuron 设备，但只有一颗 Trainium3 运行了 kernel。',
       '主机进程每 0.5 s 读取每个 NeuronCore 的两条 sysfs 记录。从 TensorE 计数器得到自上次采样以来用于输出 matmul 列的时钟周期占比（不依赖主机侧计时）以及时钟本身；从驱动的降频统计得到最近约 0.9 s 窗口内的平均等级，满值为 255。计数器的单位是根据测量结果推断的，AWS 没有提供文档。',
-      `For 1 chip each point is the mean over the eight NeuronCores of one 0.5 s sweep, and time counts from the first sweep of the run, which is left out because its interval straddles the start. A legend value is the mean of the sweeps from ${q.windowFrom(CHIP)} s to ${q.windowTo(CHIP)} s (${q.samples(CHIP)} samples). For 1 NeuronCore it is the running NeuronCore’s mean from ${q.windowFrom('one-neuroncore')} s to ${q.windowTo('one-neuroncore')} s (${q.samples('one-neuroncore')} samples). Throughput per NeuronCore is the counters’ TFLOP/s summed over the running NeuronCores and divided by their number.`,
-      'Twelve seconds before the end of each run core 0 runs one profiled execution. Arming the profiler pauses that core for about a second, the other cores speed up meanwhile, and the probed core’s sysfs level stops updating, so the lines stop at the probe and the legend values use only the time before it. The first sample of a one-NeuronCore run is not drawn either: the kernel started inside that 0.5 s interval, so the sample is partly idle time. Both kinds of sample are in the API and the CSV, flagged probe_active and partial_interval.',
-      'The throttle engages 1 to 2 s after the eight NeuronCores start, is deepest at about 15 to 25 s and settles by about 90 s, so the first minute sits below the legend value. Host wall-clock timing over the whole window gives slightly different numbers where the throttle was still settling: 68.7% and 84.3% for MXFP8 instead of 68.6% and 84.5%.',
+      `For 1 chip each point is the mean over the eight NeuronCores of one 0.5 s sweep, and time counts from the first sweep of the run, which is left out because its interval straddles the start. The mean of a run is the mean of the sweeps from ${q.windowFrom(CHIP)} s to ${q.windowTo(CHIP)} s (${q.samples(CHIP)} samples). For 1 NeuronCore it is the running NeuronCore’s mean from ${q.windowFrom('one-neuroncore')} s to ${q.windowTo('one-neuroncore')} s (${q.samples('one-neuroncore')} samples). Throughput per NeuronCore is the counters’ TFLOP/s summed over the running NeuronCores and divided by their number.`,
+      'Twelve seconds before the end of each run core 0 runs one profiled execution. Arming the profiler pauses that core for about a second, the other cores speed up meanwhile, and the probed core’s sysfs level stops updating, so the lines stop at the probe and the means use only the time before it. The first sample of a one-NeuronCore run is not drawn either: the kernel started inside that 0.5 s interval, so the sample is partly idle time. Both kinds of sample are in the API and the CSV, flagged probe_active and partial_interval.',
+      'The throttle engages 1 to 2 s after the eight NeuronCores start, is deepest at about 15 to 25 s and settles by about 90 s, so the first minute sits below that mean. Host wall-clock timing over the whole window gives slightly different numbers where the throttle was still settling: 68.7% and 84.3% for MXFP8 instead of 68.6% and 84.5%.',
       `A running, unthrottled NeuronCore reads level 253 of 255 (${q.unthrottledAllowed}), because the level drops to one half for about 20 µs between loop iterations. Measured on one Trainium3 of one trn3n.48xlarge with revision-v2 silicon on 2026-11-24, with Neuron SDK 2.33 and NKI 0.7. Results are not checked against a reference, and the host driver and firmware versions were not recorded.`,
     ],
     csvNote:
@@ -389,11 +389,7 @@ function PowerChart({
     () =>
       model.map((entry) => ({
         key: entry.key,
-        label: t.legend(
-          t.precisions[entry.run.precision],
-          t.scopeNames[entry.run.scope],
-          value(entry.mean),
-        ),
+        label: t.legend(t.precisions[entry.run.precision], t.scopeNames[entry.run.scope]),
         color: trainium3SeriesColor(PRECISION_SLOT[entry.run.precision], theme),
         dash: entry.run.scope === CHIP ? undefined : ONE_NEURONCORE_DASH,
         // Sampled every 0.5 s: markers would cover the line and its dash pattern.

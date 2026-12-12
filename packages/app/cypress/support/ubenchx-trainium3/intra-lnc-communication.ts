@@ -108,7 +108,18 @@ export function intraLncCommunicationTests() {
       cy.get('link[rel="alternate"][hreflang="zh-CN"]')
         .invoke('attr', 'href')
         .should('include', `/zh/ubx/trainium3/${SLUG}`);
-      cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Intra-LNC Communication');
+      // The view is out of the menu of the other pages. On its own page the selector still names
+      // it, in its place before Collectives, so the reader sees where they are.
+      cy.get('[data-testid="ubenchx-test-select"]')
+        .should('contain', 'Intra-LNC Communication')
+        .click();
+      cy.get('[role="listbox"] [role="option"]').should(($options) => {
+        const labels = [...$options].map((option) => option.textContent?.trim());
+        expect(labels).to.have.length(9);
+        expect(labels.slice(6, 8)).to.deep.eq(['Intra-LNC Communication', 'Collectives']);
+      });
+      cy.get('body').type('{esc}');
+      cy.get('[role="option"]').should('not.exist');
       cy.contains('h2', STATES[0].title)
         .should('be.visible')
         .and('contain', 'torch-neuronx 2.14.0 container (Neuron SDK 2.33.0), NKI 0.7');

@@ -24,8 +24,8 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
-  TRAINIUM3_TESTS,
   type Trainium3TestSlug,
+  trainium3MenuTests,
   trainium3TestPath,
 } from './trainium3/tests';
 
@@ -219,7 +219,9 @@ export function UbenchxHub({
                     <SelectContent>
                       {hardware === 'trainium3'
                         ? TRAINIUM3_TEST_GROUPS.map((group) => {
-                            const tests = TRAINIUM3_TESTS.filter((test) => test.group === group);
+                            const tests = trainium3MenuTests(current as Trainium3TestSlug).filter(
+                              (test) => test.group === group,
+                            );
                             return tests.length === 0 ? null : (
                               <SelectGroup key={group}>
                                 <SelectLabel>{t.trainium3Groups[group]}</SelectLabel>

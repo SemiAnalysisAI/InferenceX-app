@@ -45,6 +45,26 @@ const datum = <T>(element: Element) => (element as unknown as { __data__: T })._
 const legendLabels = () => cy.get('[data-testid="chart-legend"] li label');
 const legendText = ($labels: JQuery<HTMLElement>) =>
   [...$labels].map((label) => label.textContent?.trim());
+/** A legend entry names its run and carries no value, whatever the y axis and the clock are. */
+const LEGEND = ['BF16', 'FP8 double-row', 'MXFP8', 'MXFP4'].flatMap((name) => [
+  `${name} (1 chip)`,
+  `${name} (1 NeuronCore)`,
+]);
+const expectLegend = () =>
+  legendLabels().should(($labels) => {
+    expect(legendText($labels)).to.deep.eq(LEGEND);
+    for (const label of legendText($labels)) expect(label).not.to.match(/%|TFLOP|:/u);
+  });
+/**
+ * The mean of a run's settled samples in the plotted quantity. A point's tooltip gives it; the
+ * first drawn point of a run is used, which is sampled before the throttle engages.
+ */
+function expectMean(run: string, mean: string) {
+  chartPoints(CHART, run).first().trigger('mouseenter', { force: true });
+  cy.get(TOOLTIP)
+    .should('contain', run.includes('one-neuroncore') ? 'Mean, 3 to 48 s' : 'Mean, 90 to 168 s')
+    .and('contain', mean);
+}
 const yTicks = () => cy.get(`#${CHART} g.y-axis g.tick text`);
 const largestYTick = ($ticks: JQuery<HTMLElement>) =>
   Math.max(...[...$ticks].map((tick) => Number(tick.textContent!.replaceAll(',', ''))));
@@ -122,28 +142,13 @@ export function powerThrottlingTests() {
         .and('contain', 'node as found (MXFP4: profile 2.4ghz_tpb_1.2ghz_soc)')
         .and('contain', '2026-11-24');
 
-      // A legend entry carries the mean of its run after the throttle has settled.
-      legendLabels().should(($labels) => {
-        expect(legendText($labels)).to.deep.eq([
-          'BF16 (1 chip): 97.7%',
-          'BF16 (1 NeuronCore): 97.7%',
-          'FP8 double-row (1 chip): 90.0%',
-          'FP8 double-row (1 NeuronCore): 97.7%',
-          'MXFP8 (1 chip): 68.6%',
-          'MXFP8 (1 NeuronCore): 94.4%',
-          'MXFP4 (1 chip): 86.1%',
-          'MXFP4 (1 NeuronCore): 97.7%',
-        ]);
-        expect(legendText($labels)).to.deep.eq(
-          PRECISIONS.flatMap((precision, index) => {
-            const name = ['BF16', 'FP8 double-row', 'MXFP8', 'MXFP4'][index];
-            return [
-              `${name} (1 chip): ${percent(chip(precision, '2400mhz'), 'utilization_pct')}`,
-              `${name} (1 NeuronCore): ${percent(core(precision, '2400mhz'), 'utilization_pct')}`,
-            ];
-          }),
-        );
-      });
+      // A legend entry names its run. The mean after the throttle has settled is in the tooltip
+      // of every point of the run, and it is the run's overview value in the result module.
+      expectLegend();
+      for (const run of keys('2400mhz')) expectMean(run, percent(run, 'utilization_pct'));
+      expectMean(MXFP8_CHIP, '68.6%');
+      expectMean(MXFP8_CORE, '94.4%');
+      expectMean(MXFP4_CHIP, '86.1%');
       // The scope is the line style: 1 chip solid, 1 NeuronCore dashed.
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
@@ -201,7 +206,7 @@ export function powerThrottlingTests() {
         .and('contain', 'in the 4 throttled runs it names power_3 for 87.1% to 99.1% of the probe')
         .and('contain', 'temp_0 for at most 2.8%')
         .and('contain', 'Power and temperature themselves were not measured')
-        .and('contain', 'The article’s 68.6% and 84.5% for MXFP8 are the 1 chip legend values')
+        .and('contain', 'The article’s 68.6% and 84.5% for MXFP8 are the 1 chip means')
         .and('contain', 'MXFP4 on 1 chip at 2.4 GHz is 86.1% in the public data');
       cy.contains(`[data-testid="trainium3-${SLUG}-notes"] a`, 'Matmul Performance').should(
         'have.attr',
@@ -221,7 +226,7 @@ export function powerThrottlingTests() {
       cy.get(`[data-testid="trainium3-${SLUG}-methodology"]`)
         .should(
           'contain',
-          'A legend value is the mean of the sweeps from 90 s to 168 s (156 samples)',
+          'The mean of a run is the mean of the sweeps from 90 s to 168 s (156 samples)',
         )
         .and('contain', 'mean from 3 s to 48 s (90 samples)')
         .and('contain', 'The first sample of a one-NeuronCore run is not drawn either')
@@ -258,15 +263,13 @@ export function powerThrottlingTests() {
       cy.contains(`#${CHART} text`, 'Allowed rate (% of full rate)').should('exist');
       chartPoints(CHART).should('have.length', 1719);
       expectApiParity('allowed_pct', '2400mhz');
-      legendLabels().should(($labels) => {
-        expect(legendText($labels)).to.include.members([
-          'BF16 (1 chip): 99.2%',
-          'FP8 double-row (1 chip): 91.4%',
-          'MXFP8 (1 chip): 73.9%',
-          'MXFP8 (1 NeuronCore): 99.2%',
-          'MXFP4 (1 chip): 87.5%',
-        ]);
-      });
+      // The legend stays the same, and the tooltip's mean follows the y axis.
+      expectLegend();
+      expectMean(chip('bf16', '2400mhz'), '99.2%');
+      expectMean(chip('fp8-double-row', '2400mhz'), '91.4%');
+      expectMean(MXFP8_CHIP, '73.9%');
+      expectMean(MXFP8_CORE, '99.2%');
+      expectMean(MXFP4_CHIP, '87.5%');
       references().should('have.length', 2);
       cy.get(reference('full')).should('have.text', '100%: throttle level 255 of 255');
 
@@ -277,18 +280,18 @@ export function powerThrottlingTests() {
       cy.contains(`#${CHART} text`, 'Throughput per NeuronCore (TFLOP/s)').should('exist');
       chartPoints(CHART).should('have.length', 1719);
       expectApiParity('tflops_per_neuroncore', '2400mhz');
-      legendLabels().should(($labels) => {
-        expect(legendText($labels)).to.deep.eq([
-          'BF16 (1 chip): 76.9 TFLOP/s',
-          'BF16 (1 NeuronCore): 76.9 TFLOP/s',
-          'FP8 double-row (1 chip): 141.6 TFLOP/s',
-          'FP8 double-row (1 NeuronCore): 153.7 TFLOP/s',
-          'MXFP8 (1 chip): 215.9 TFLOP/s',
-          'MXFP8 (1 NeuronCore): 297.1 TFLOP/s',
-          'MXFP4 (1 chip): 271.0 TFLOP/s',
-          'MXFP4 (1 NeuronCore): 307.3 TFLOP/s',
-        ]);
-      });
+      expectLegend();
+      const throughput = [
+        '76.9 TFLOP/s',
+        '76.9 TFLOP/s',
+        '141.6 TFLOP/s',
+        '153.7 TFLOP/s',
+        '215.9 TFLOP/s',
+        '297.1 TFLOP/s',
+        '271.0 TFLOP/s',
+        '307.3 TFLOP/s',
+      ];
+      for (const [index, run] of keys('2400mhz').entries()) expectMean(run, throughput[index]);
       // Each precision's model peak, one line for the two precisions with K = 512.
       references().should('have.length', 4);
       cy.get(reference('peak-bf16')).should('have.text', 'BF16 peak: 78.6 TFLOP/s');
@@ -307,13 +310,10 @@ export function powerThrottlingTests() {
       chartPoints(CHART).should('have.length', 1720);
       chartPoints(CHART, MXFP8_CHIP).should('have.length', 0);
       expectApiParity('tflops_per_neuroncore', '2000mhz');
-      legendLabels().should(($labels) => {
-        expect(legendText($labels)).to.include.members([
-          'BF16 (1 chip): 64.1 TFLOP/s',
-          'MXFP8 (1 chip): 221.6 TFLOP/s',
-          'MXFP8 (1 NeuronCore): 248.4 TFLOP/s',
-        ]);
-      });
+      expectLegend();
+      expectMean(chip('bf16', '2000mhz'), '64.1 TFLOP/s');
+      expectMean(chip('mxfp8', '2000mhz'), '221.6 TFLOP/s');
+      expectMean(core('mxfp8', '2000mhz'), '248.4 TFLOP/s');
       cy.get(reference('peak-bf16')).should('have.text', 'BF16 peak: 65.5 TFLOP/s');
       cy.get(reference('peak-fp8-double-row')).should(
         'have.text',
@@ -330,18 +330,12 @@ export function powerThrottlingTests() {
         'be.visible',
       );
       expectApiParity('utilization_pct', '2000mhz');
-      legendLabels().should(($labels) => {
-        expect(legendText($labels)).to.deep.eq([
-          'BF16 (1 chip): 97.7%',
-          'BF16 (1 NeuronCore): 97.7%',
-          'FP8 double-row (1 chip): 97.8%',
-          'FP8 double-row (1 NeuronCore): 97.8%',
-          'MXFP8 (1 chip): 84.5%',
-          'MXFP8 (1 NeuronCore): 94.7%',
-          'MXFP4 (1 chip): 97.7%',
-          'MXFP4 (1 NeuronCore): 97.7%',
-        ]);
-      });
+      expectLegend();
+      const utilization = ['97.7%', '97.7%', '97.8%', '97.8%', '84.5%', '94.7%', '97.7%', '97.7%'];
+      for (const [index, run] of keys('2000mhz').entries()) {
+        expectMean(run, utilization[index]);
+        expectMean(run, percent(run, 'utilization_pct'));
+      }
     });
 
     it('names the run, its mean and the probe’s sources in a point’s tooltip', () => {
