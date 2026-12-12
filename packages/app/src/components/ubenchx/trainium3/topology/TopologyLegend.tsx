@@ -10,7 +10,7 @@ import {
 } from './colors';
 import { classRow } from './measure';
 import type { TopologyStrings } from './strings';
-import { LINK_CLASSES, type LinkClass } from './structure';
+import { isCoreClass, LINK_CLASSES, type LinkClass } from './structure';
 import { trainium3SeriesColor } from '../palette';
 import {
   formatCount,
@@ -23,6 +23,8 @@ import {
 } from './view-model';
 
 const LEGEND = 'trainium3-topology-legend';
+/** The legend lists the link classes inside a chip, then those between chips, each under a title. */
+const LEGEND_GROUPS = ['core', 'chip'] as const;
 const STOPS = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
 
 /** The CSS gradient of a ramp over a domain, low value on the left. */
@@ -126,59 +128,73 @@ export function TopologyLegend({
         <legend className="sr-only">
           {t.legendTitle}: {t.legendHint}
         </legend>
-        <span className="text-xs font-semibold" aria-hidden="true">
-          {t.legendTitle}
-        </span>
-        {LINK_CLASSES.map((name) => {
-          const group = classRow(name);
-          const shown = !hidden.has(name);
-          const color =
-            colorMode === 'class'
-              ? classColor(name)
-              : valueColor(name, colorMode, {
-                  latencyCycles: group.latency_cycles,
-                  bandwidthGbps: group.bandwidth_gbps,
-                });
-          const count = formatCount(group.links_drawn);
-          const detail =
-            colorMode === 'class'
-              ? count
-              : colorMode === 'latency'
-                ? formatCycles(group.latency_cycles)
-                : formatGbps(group.bandwidth_gbps);
-          return (
-            <label
-              key={name}
-              className="inline-flex cursor-pointer items-center gap-1.5 text-xs"
-              title={`${t.classes[name]} · ${group.route === 'switch' ? t.legendSwitched(count) : t.legendCount(count)}`}
-            >
-              <input
-                type="checkbox"
-                className="peer sr-only"
-                checked={shown}
-                onChange={() => onToggle(name)}
-                data-testid={`${LEGEND}-${name}`}
-              />
-              <span className="inline-flex items-center gap-1.5 rounded-sm opacity-45 outline-offset-2 outline-white/80 peer-checked:opacity-100 peer-focus-visible:outline-2">
-                <svg width={20} height={10} aria-hidden="true" className="shrink-0">
-                  <line
-                    x1={1}
-                    x2={19}
-                    y1={5}
-                    y2={5}
-                    stroke={color}
-                    strokeWidth={shown ? 3 : 1.5}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span className={shown ? undefined : 'line-through'}>{t.legendShort[name]}</span>
-                <span className="tabular-nums" style={{ color: SCENE_COLORS.labelMuted }}>
-                  {detail}
-                </span>
-              </span>
-            </label>
-          );
-        })}
+        {LEGEND_GROUPS.map((section) => (
+          <span
+            key={section}
+            role="group"
+            aria-label={t.legendGroups[section]}
+            className="inline-flex flex-wrap items-center gap-x-4 gap-y-1.5"
+            data-testid={`${LEGEND}-group-${section}`}
+          >
+            <span className="text-xs font-semibold" aria-hidden="true">
+              {t.legendGroups[section]}
+            </span>
+            {LINK_CLASSES.filter((name) => isCoreClass(name) === (section === 'core')).map(
+              (name) => {
+                const group = classRow(name);
+                const shown = !hidden.has(name);
+                const color =
+                  colorMode === 'class'
+                    ? classColor(name)
+                    : valueColor(name, colorMode, {
+                        latencyCycles: group.latency_cycles,
+                        bandwidthGbps: group.bandwidth_gbps,
+                      });
+                const count = formatCount(group.links_drawn);
+                const detail =
+                  colorMode === 'class'
+                    ? count
+                    : colorMode === 'latency'
+                      ? formatCycles(group.latency_cycles)
+                      : formatGbps(group.bandwidth_gbps);
+                return (
+                  <label
+                    key={name}
+                    className="inline-flex cursor-pointer items-center gap-1.5 text-xs"
+                    title={`${t.classes[name]} · ${group.route === 'switch' ? t.legendSwitched(count) : t.legendCount(count)}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={shown}
+                      onChange={() => onToggle(name)}
+                      data-testid={`${LEGEND}-${name}`}
+                    />
+                    <span className="inline-flex items-center gap-1.5 rounded-sm opacity-45 outline-offset-2 outline-white/80 peer-checked:opacity-100 peer-focus-visible:outline-2">
+                      <svg width={20} height={10} aria-hidden="true" className="shrink-0">
+                        <line
+                          x1={1}
+                          x2={19}
+                          y1={5}
+                          y2={5}
+                          stroke={color}
+                          strokeWidth={shown ? 3 : 1.5}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span className={shown ? undefined : 'line-through'}>
+                        {t.legendShort[name]}
+                      </span>
+                      <span className="tabular-nums" style={{ color: SCENE_COLORS.labelMuted }}>
+                        {detail}
+                      </span>
+                    </span>
+                  </label>
+                );
+              },
+            )}
+          </span>
+        ))}
         <span
           className="inline-flex items-center gap-1.5 text-xs"
           style={{ color: SCENE_COLORS.labelMuted }}

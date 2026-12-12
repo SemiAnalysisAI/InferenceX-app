@@ -63,13 +63,15 @@ The window ends when the last copy ends, so a copy's time includes a share of th
 
 One chart card draws the three API charts on one graph, as the HBM bandwidth view does for its two scopes. The legend picks what is shown; there is no selector for the measurement condition.
 
-| Legend entry                       | API series                           | Line and marker       |
-| ---------------------------------- | ------------------------------------ | --------------------- |
-| `ScalarE (alone)`                  | `each-engine-alone` / `scalar`       | solid, filled markers |
-| `ScalarE (both at once)`           | `both-engines` / `scalar`            | dashed, open markers  |
-| `VectorE (alone)`                  | `each-engine-alone` / `vector`       | solid, filled markers |
-| `VectorE (both at once)`           | `both-engines` / `vector`            | dashed, open markers  |
-| `ScalarE + VectorE (both at once)` | `both-engines-combined` / `combined` | dashed, open markers  |
+| Legend heading         | Legend entry        | API series                           | Line and marker       |
+| ---------------------- | ------------------- | ------------------------------------ | --------------------- |
+| `Each engine alone`    | `ScalarE`           | `each-engine-alone` / `scalar`       | solid, filled markers |
+| `Each engine alone`    | `VectorE`           | `each-engine-alone` / `vector`       | solid, filled markers |
+| `Both engines at once` | `ScalarE`           | `both-engines` / `scalar`            | dashed, open markers  |
+| `Both engines at once` | `VectorE`           | `both-engines` / `vector`            | dashed, open markers  |
+| `Both engines at once` | `ScalarE + VectorE` | `both-engines-combined` / `combined` | dashed, open markers  |
+
+The legend groups its entries under the two small headings; an entry names the engine.
 
 A drawn series key is `<API chart id>/<API series key>`. Colour follows the engine: VectorE, ScalarE and the two engines together each keep one palette slot (the blue, orange and purple of the upstream figures). The line style is the condition. With both engines running each engine keeps its single-engine rate within 0.21%, so the dashed per-engine lines lie on the solid ones; the open markers are rings around the filled markers of the alone series, and hiding an alone series from the legend leaves the both-at-once series on its own. Where the two coincide, the both-at-once point is on top, and its tooltip also gives the same engine alone and the change against it.
 

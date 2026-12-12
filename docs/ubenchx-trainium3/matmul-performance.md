@@ -61,7 +61,7 @@ One chart with two selectors. The page draws the sweep over N; the sweep over th
 - **Y-axis**: throughput (TFLOP/s, default), FLOP Utilization (%, the throughput as a percentage of the mode's peak), initiation interval (cycles, log axis), latency (cycles, log axis). The speed-up over BF16 has no graph: it is a line of each point's tooltip and the API column `speedup_over_bf16`.
 - **Workload**: alternating (default; it carries all seven modes) or back-to-back (BF16, FP8 double-row and MXFP8 on the full array).
 
-Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure.
+Colour follows the number format and array shape, in a fixed palette slot in every state: BF16, FP8 double-row, MXFP8 full array, MXFP8 Kp = 64 and MXFP8 Kp = 32. The untiled Kp = 64 and Kp = 32 kernels share the hue of their row-tiled twins and are dashed, as in the upstream row-tiling figure. The legend lists the modes in two groups under small headings: `Full array` (BF16, FP8 double-row, MXFP8 at Kp = 128) and `MXFP8 row tiling` (the row-tiled kernels and their untiled twins); a point's tooltip gives the mode's full name.
 
 Dotted lines are models, not measurements:
 

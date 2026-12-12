@@ -5,7 +5,9 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectLegendSections,
   legendLabel,
+  type LegendSection,
   trainium3Path,
 } from './common';
 
@@ -25,12 +27,10 @@ const VECTOR_ALONE = 'each-engine-alone/vector';
 const VECTOR_BOTH = 'both-engines/vector';
 const COMBINED = 'both-engines-combined/combined';
 const PER_ENGINE = [SCALAR_ALONE, SCALAR_BOTH, VECTOR_ALONE, VECTOR_BOTH];
-const LEGEND = [
-  'ScalarE (alone)',
-  'ScalarE (both at once)',
-  'VectorE (alone)',
-  'VectorE (both at once)',
-  'ScalarE + VectorE (both at once)',
+/** The legend's two groups; `combined` adds the two engines' sum to the second. */
+const legend = (combined: boolean): LegendSection[] => [
+  ['Each engine alone', ['ScalarE', 'VectorE']],
+  ['Both engines at once', ['ScalarE', 'VectorE', ...(combined ? ['ScalarE + VectorE'] : [])]],
 ];
 
 /** One value of the result module, by drawn series key (`<chart>/<series>`) and copy size. */
@@ -133,15 +133,13 @@ export function psumSbufBandwidthTests() {
         .and('contain', 'cycles of the 1.2 GHz engine clock')
         .and('contain', 'alone 2026-11-05, both engines at once 2026-11-06');
 
-      legendLabels().should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(LEGEND);
-      });
+      expectLegendSections(legend(true));
       // The condition is the line style: alone solid, both engines at once dashed.
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
-          ).to.deep.eq([null, '6 4', null, '6 4', '6 4']);
+          ).to.deep.eq([null, null, '6 4', '6 4', '6 4']);
         },
       );
       cy.get(`#${CHART} path[data-line-key="${SCALAR_ALONE}"]`).should(
@@ -252,11 +250,7 @@ export function psumSbufBandwidthTests() {
       chartPoints(CHART).should('have.length', 26);
       chartPoints(CHART, COMBINED).should('have.length', 0);
       expectApiParity('copy_time_cycles');
-      legendLabels().should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
-          LEGEND.slice(0, 4),
-        );
-      });
+      expectLegendSections(legend(false));
       references().should('not.exist');
       // The log axis labels 1, 2 and 5 of each decade, not the decades alone.
       yTicks().should(($ticks) => {

@@ -60,5 +60,29 @@ export function chartPoint(chartId: string, seriesKey: string, x: number) {
     .should('have.length', 1);
 }
 
+/** A group of a sidebar legend: its small heading and the entries listed under it. */
+export type LegendSection = readonly [heading: string, entries: readonly string[]];
+
+/**
+ * Asserts the sidebar legend as it reads from top to bottom: every heading with the entries
+ * under it, in order. Entries above the first heading would come under an empty heading.
+ */
+export function expectLegendSections(sections: readonly LegendSection[]) {
+  cy.get('[data-testid="chart-legend"] li').should(($items) => {
+    const read: [string, string[]][] = [];
+    for (const item of $items) {
+      if (item.dataset.testid === 'legend-section-heading') {
+        read.push([item.textContent!.trim(), []]);
+        continue;
+      }
+      const label = item.querySelector('label');
+      if (!label) continue;
+      if (read.length === 0) read.push(['', []]);
+      read.at(-1)![1].push(label.textContent!.trim());
+    }
+    expect(read).to.deep.eq(sections);
+  });
+}
+
 export const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;

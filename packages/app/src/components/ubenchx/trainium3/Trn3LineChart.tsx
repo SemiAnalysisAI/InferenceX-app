@@ -31,6 +31,11 @@ export interface Trn3Point {
 export interface Trn3Series {
   key: string;
   label: string;
+  /**
+   * The small heading this series is listed under in the legend. Series that share a heading
+   * form one group, in the order given, and `label` then names the series within its group.
+   */
+  section?: string;
   color: string;
   /** SVG dash pattern; solid when absent. */
   dash?: string;
@@ -526,6 +531,7 @@ export function Trn3LineChart({
             legendItems={series.map((entry) => ({
               name: entry.key,
               label: entry.label,
+              section: entry.section,
               color: entry.color,
               lineDasharray: entry.dash ?? 'none',
               forceLineSwatch: lineSwatches,

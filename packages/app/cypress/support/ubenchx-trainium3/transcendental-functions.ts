@@ -3,7 +3,9 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectLegendSections,
   legendLabel,
+  type LegendSection,
   trainium3Path,
 } from './common';
 
@@ -15,13 +17,18 @@ const API = '/api/v1/views/ubenchx?hardware=trainium3&test=transcendental-functi
 
 type Metric = 'throughput_elements_per_cycle' | 'datapath_utilization_pct' | 'interval_cycles';
 
-/** The four drawn curves in legend order: API chart id, API series key, legend label. */
+/** The four drawn curves in legend order: API chart id and API series key. */
 const DRAWN = [
-  ['softmax-bf16', 'exp_vector_softmax', 'Softmax exp, VectorE (FP32 in)'],
-  ['softmax-bf16', 'exp_vector_softmax_bf16', 'Softmax exp, VectorE (BF16 in)'],
-  ['softmax-bf16', 'exp_scalar_softmax', 'Softmax exp, ScalarE (FP32 in)'],
-  ['activations-mean', 'act_mean', 'Activations, ScalarE (FP32 in)'],
+  ['softmax-bf16', 'exp_vector_softmax'],
+  ['softmax-bf16', 'exp_vector_softmax_bf16'],
+  ['softmax-bf16', 'exp_scalar_softmax'],
+  ['activations-mean', 'act_mean'],
 ] as const;
+/** The legend: the curves of each engine under the engine's name. */
+const LEGEND: LegendSection[] = [
+  ['VectorE', ['Softmax exp (FP32 in)', 'Softmax exp (BF16 in)']],
+  ['ScalarE', ['Softmax exp (FP32 in)', 'Activations (FP32 in)']],
+];
 const VECTOR_FP32 = 'softmax-bf16/exp_vector_softmax';
 const VECTOR_BF16 = 'softmax-bf16/exp_vector_softmax_bf16';
 const SCALAR_FP32 = 'softmax-bf16/exp_scalar_softmax';
@@ -80,11 +87,7 @@ export function transcendentalFunctionsTests() {
         .and('contain', 'activation functions on trn3.48xlarge 2026-11-06');
 
       chartPoints(CHART).should('have.length', 40);
-      cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-        expect([...$labels].map((label) => label.textContent?.trim())).to.deep.eq(
-          DRAWN.map((curve) => curve[2]),
-        );
-      });
+      expectLegendSections(LEGEND);
       // The second curve of each pair that overlaps is dashed.
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {

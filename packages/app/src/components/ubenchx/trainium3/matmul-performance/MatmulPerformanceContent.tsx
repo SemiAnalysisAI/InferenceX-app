@@ -46,14 +46,16 @@ const UNTILED_DASH = '6 4';
  * A number format and array shape keeps one palette slot in every state. Untiled kernels, which
  * leave part of the array idle, share the hue of their row-tiled twin and are dashed.
  */
-const MODE_STYLE: Record<MatmulModeKey, { slot: number; dash?: string }> = {
-  bf16: { slot: 0 },
-  fp8_double_row: { slot: 1 },
-  mxfp8_full_array: { slot: 2 },
-  mxfp8_kp64_tiled: { slot: 6 },
-  mxfp8_kp64_untiled: { slot: 6, dash: UNTILED_DASH },
-  mxfp8_kp32_tiled: { slot: 4 },
-  mxfp8_kp32_untiled: { slot: 4, dash: UNTILED_DASH },
+/** The legend lists the three full-array modes, then the MXFP8 row-tiling comparison. */
+type ModeSection = 'full-array' | 'row-tiling';
+const MODE_STYLE: Record<MatmulModeKey, { slot: number; dash?: string; section: ModeSection }> = {
+  bf16: { slot: 0, section: 'full-array' },
+  fp8_double_row: { slot: 1, section: 'full-array' },
+  mxfp8_full_array: { slot: 2, section: 'full-array' },
+  mxfp8_kp64_tiled: { slot: 6, section: 'row-tiling' },
+  mxfp8_kp64_untiled: { slot: 6, dash: UNTILED_DASH, section: 'row-tiling' },
+  mxfp8_kp32_tiled: { slot: 4, section: 'row-tiling' },
+  mxfp8_kp32_untiled: { slot: 4, dash: UNTILED_DASH, section: 'row-tiling' },
 };
 
 const N_TICKS = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
@@ -123,6 +125,16 @@ const STRINGS = {
       mxfp8_kp64_untiled: 'MXFP8, Kp=64 untiled',
       mxfp8_kp32_tiled: 'MXFP8, 4 row tiles of Kp=32',
       mxfp8_kp32_untiled: 'MXFP8, Kp=32 untiled',
+    },
+    legendSections: { 'full-array': 'Full array', 'row-tiling': 'MXFP8 row tiling' },
+    legendModes: {
+      bf16: 'BF16 (K=128)',
+      fp8_double_row: 'FP8 double-row (K=256)',
+      mxfp8_full_array: 'MXFP8 (Kp=128, K=512)',
+      mxfp8_kp64_tiled: '2 row tiles of Kp=64',
+      mxfp8_kp64_untiled: 'Kp=64 untiled',
+      mxfp8_kp32_tiled: '4 row tiles of Kp=32',
+      mxfp8_kp32_untiled: 'Kp=32 untiled',
     },
     workloadsShort: { alternating: 'alternating', 'back-to-back': 'back-to-back' },
     peakLine: (values: number, peak: string) =>
@@ -220,6 +232,18 @@ const STRINGS = {
       mxfp8_kp32_tiled: 'MXFP8，4 个 Kp=32 的 row tile',
       mxfp8_kp32_untiled: 'MXFP8，Kp=32，不做 row tiling',
     },
+    // zh pending
+    legendSections: { 'full-array': 'Full array', 'row-tiling': 'MXFP8 row tiling' },
+    // zh pending
+    legendModes: {
+      bf16: 'BF16 (K=128)',
+      fp8_double_row: 'FP8 double-row (K=256)',
+      mxfp8_full_array: 'MXFP8 (Kp=128, K=512)',
+      mxfp8_kp64_tiled: '2 row tiles of Kp=64',
+      mxfp8_kp64_untiled: 'Kp=64 untiled',
+      mxfp8_kp32_tiled: '4 row tiles of Kp=32',
+      mxfp8_kp32_untiled: 'Kp=32 untiled',
+    },
     workloadsShort: { alternating: '交替', 'back-to-back': '连续' },
     peakLine: (values: number, peak: string) => `每个 PE ${values} 个值时的峰值：${peak} TFLOP/s`,
     ownPeak: '各模式自身的峰值：100%',
@@ -284,7 +308,8 @@ export function MatmulPerformanceContent() {
         const mode = entry.dimensions.mode as MatmulModeKey;
         return {
           key: entry.key,
-          label: t.modes[mode],
+          label: t.legendModes[mode],
+          section: t.legendSections[MODE_STYLE[mode].section],
           color: trainium3SeriesColor(MODE_STYLE[mode].slot, theme),
           dash: MODE_STYLE[mode].dash,
           points: entry.rows.flatMap((row) => {
@@ -348,7 +373,7 @@ export function MatmulPerformanceContent() {
     ].join(' · ');
     return {
       title: t.tooltipTitle(count(point.x)),
-      subtitle: `${entry.label} · ${t.workloadsShort[workload]}`,
+      subtitle: `${t.modes[mode.key]} · ${t.workloadsShort[workload]}`,
       metrics: [
         { label: t.throughput, value: `${rate(number('throughput_tflops'))} TFLOP/s` },
         {

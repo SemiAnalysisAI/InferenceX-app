@@ -360,6 +360,7 @@ export function MatmulChart({
             legendItems={series.map((entry) => ({
               name: entry.key,
               label: entry.label,
+              section: entry.section,
               color: entry.color,
               lineDasharray: entry.dash ?? 'none',
               forceLineSwatch: true,

@@ -5,8 +5,10 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  expectLegendSections,
   expectSelected,
   legendLabel,
+  type LegendSection,
   openMultiSelect,
   toggleMultiSelectOption,
   trainium3Path,
@@ -83,13 +85,16 @@ function expectComparisonOptions(shown: Comparison, offered: readonly Comparison
   cy.get('body').type('{esc}');
   cy.get('[role="option"]').should('not.exist');
 }
-/** The legend lists exactly these entries, in this order, and none quotes a value. */
-const expectLegend = (entries: readonly string[]) =>
-  cy.get('[data-testid="chart-legend"] li label').should(($labels) => {
-    const labels = [...$labels].map((label) => label.textContent?.trim() ?? '');
-    expect(labels).to.deep.eq(entries);
+/**
+ * The legend lists exactly these entries, in this order, under the name of their generation,
+ * and none quotes a value.
+ */
+const expectLegend = (entries: Record<string, readonly string[]>) => {
+  const sections: LegendSection[] = Object.entries(entries);
+  expectLegendSections(sections);
+  for (const [, labels] of sections)
     for (const label of labels) expect(label).not.to.match(/GB\/s|µs|@/u);
-  });
+};
 /** The tooltip's text without the zero-width spaces that let a file name wrap. */
 const tooltipText = ($tooltip: JQuery) => $tooltip.text().replaceAll('​', '');
 
@@ -223,13 +228,15 @@ export function collectivesTests() {
         11, 32, 26, 25, 24,
       ]);
       expectApiParity('all-gather', 'World size', ['trainium3'], WORLD_SIZES, 'bus_bandwidth_gbps');
-      expectLegend([
-        'Intra-LNC (2 ranks)',
-        'Chip (4 ranks)',
-        'Node (64 ranks)',
-        'Rack (128 ranks)',
-        'Server (256 ranks)',
-      ]);
+      expectLegend({
+        Trainium3: [
+          'Intra-LNC (2 ranks)',
+          'Chip (4 ranks)',
+          'Node (64 ranks)',
+          'Rack (128 ranks)',
+          'Server (256 ranks)',
+        ],
+      });
       // Nothing here is a specification line, a caveated point or an open marker.
       cy.get(`#${CHART} g.trn3-reference`).should('not.exist');
       cy.get(`#${CHART} circle.trn3-flag`).should('not.exist');
@@ -314,7 +321,9 @@ export function collectivesTests() {
         .should('not.contain', 'Intra-LNC');
       cy.contains(`#${CHART} text`, 'Message size (buffer bytes per rank)').should('exist');
       expectApiParity('all-reduce', 'World size', ['trainium3'], FROM_CHIP, 'bus_bandwidth_gbps');
-      expectLegend(['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)']);
+      expectLegend({
+        Trainium3: ['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)'],
+      });
 
       chooseOption(`${ID}-collective`, 'Reduce-scatter');
       cy.contains(`#${CHART} text`, 'Message size (input bytes)').should('exist');
@@ -339,7 +348,7 @@ export function collectivesTests() {
         ['trainium3_chip', 'trainium3_1n', 'trainium3_2n_rack'],
         'bus_bandwidth_gbps',
       );
-      expectLegend(['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)']);
+      expectLegend({ Trainium3: ['Chip (4 ranks)', 'Node (64 ranks)', 'Rack (128 ranks)'] });
 
       // Between two nodes, all-to-all ran across racks only with one rank per node, over EFA.
       chooseOption(`${ID}-comparison`, '2-node connection');
@@ -354,11 +363,13 @@ export function collectivesTests() {
         ['trainium3_2n_rack', 'trainium3_2n_rack_g2', 'trainium3_2n_efa_g2'],
         'bus_bandwidth_gbps',
       );
-      expectLegend([
-        'Same-rack NeuronLink',
-        'Same-rack NeuronLink, 2-rank groups',
-        'Cross-rack EFA, 2-rank groups',
-      ]);
+      expectLegend({
+        Trainium3: [
+          'Same-rack NeuronLink',
+          'Same-rack NeuronLink, 2-rank groups',
+          'Cross-rack EFA, 2-rank groups',
+        ],
+      });
       cy.get(`#${CHART} circle.trn3-open-marker`).should('have.length', 30 + 29);
       chartPoint(CHART, 'trainium3_2n_efa_g2', 2 * GIB).click({ force: true });
       cy.get(TOOLTIP)
@@ -376,13 +387,15 @@ export function collectivesTests() {
       cy.contains('h2', 'All-gather latency by world size on Trainium3').should('be.visible');
       cy.contains(`#${CHART} text`, 'Average time per collective (µs, log scale)').should('exist');
       expectApiParity('all-gather', 'World size', ['trainium3'], WORLD_SIZES, 'time_us');
-      expectLegend([
-        'Intra-LNC (2 ranks)',
-        'Chip (4 ranks)',
-        'Node (64 ranks)',
-        'Rack (128 ranks)',
-        'Server (256 ranks)',
-      ]);
+      expectLegend({
+        Trainium3: [
+          'Intra-LNC (2 ranks)',
+          'Chip (4 ranks)',
+          'Node (64 ranks)',
+          'Rack (128 ranks)',
+          'Server (256 ranks)',
+        ],
+      });
       chartPoint(CHART, 'trainium3_lnc_sbuf', 1024).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-gather at 1 KiB')
@@ -411,7 +424,9 @@ export function collectivesTests() {
         CONNECTIONS,
         'bus_bandwidth_gbps',
       );
-      expectLegend(['Same-rack NeuronLink', 'Cross-rack NeuronLink', 'Cross-rack EFA']);
+      expectLegend({
+        Trainium3: ['Same-rack NeuronLink', 'Cross-rack NeuronLink', 'Cross-rack EFA'],
+      });
       chartPoint(CHART, 'trainium3_2n_efa', 4 * GIB).click({ force: true });
       cy.get(TOOLTIP)
         .should('contain', 'All-gather at 4 GiB')
@@ -455,22 +470,16 @@ export function collectivesTests() {
         'bus_bandwidth_gbps',
       );
       chartPoints(CHART).should('have.length', 150);
-      expectLegend([
-        'Trainium3 node (64 ranks)',
-        'Trainium3n node (64 ranks)',
-        'Trainium3 rack (128 ranks)',
-        'Trainium3n rack (128 ranks)',
-        'Trainium3 server (256 ranks)',
-        'Trainium3n server (256 ranks)',
-      ]);
+      const jobs = ['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)'];
+      expectLegend({ Trainium3: jobs, Trainium3n: jobs });
       // Trainium3 is solid and Trainium3n dashed, in the colour of the same job.
       cy.get('[data-testid="chart-legend"] [data-testid="legend-line-swatch"] line').should(
         ($swatches) => {
           expect(
             [...$swatches].map((swatch) => swatch.getAttribute('stroke-dasharray')),
-          ).to.deep.eq([null, '7 4', null, '7 4', null, '7 4']);
+          ).to.deep.eq([null, null, null, '7 4', '7 4', '7 4']);
           const strokes = [...$swatches].map((swatch) => swatch.getAttribute('stroke'));
-          for (const index of [0, 2, 4]) expect(strokes[index]).to.eq(strokes[index + 1]);
+          for (const index of [0, 1, 2]) expect(strokes[index]).to.eq(strokes[index + 3]);
           expect(new Set(strokes).size).to.eq(3);
         },
       );
@@ -536,7 +545,7 @@ export function collectivesTests() {
         ['trainium3n_2n_rack'],
         'bus_bandwidth_gbps',
       );
-      expectLegend(['Same-rack NeuronLink']);
+      expectLegend({ Trainium3n: ['Same-rack NeuronLink'] });
 
       // Trainium3n by world size: three world sizes, its own build, and no intra-LNC line.
       chooseOption(`${ID}-comparison`, 'World size');
@@ -555,7 +564,7 @@ export function collectivesTests() {
         ['trainium3n_1n', 'trainium3n_2n_rack', 'trainium3n_4n'],
         'bus_bandwidth_gbps',
       );
-      expectLegend(['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)']);
+      expectLegend({ Trainium3n: ['Node (64 ranks)', 'Rack (128 ranks)', 'Server (256 ranks)'] });
       // The last selected switch tray stays: its chip has no remove button, and its entry in the
       // list cannot be picked.
       cy.get(

@@ -217,6 +217,7 @@ export const STRINGS = {
       plane: 'Through the switch plane',
     },
     legendTitle: 'Link classes',
+    legendGroups: { core: 'Inside a chip', chip: 'Between chips' },
     legendHint: 'Tick a class to draw its links.',
     legendShort: {
       seng: 'Same SEngine',
@@ -516,6 +517,8 @@ export const STRINGS = {
       plane: '经交换平面',
     },
     legendTitle: '链路类别',
+    // zh pending: English placeholder until the final translation pass.
+    legendGroups: { core: 'Inside a chip', chip: 'Between chips' },
     legendHint: '勾选某一类别以绘制其链路。',
     legendShort: {
       seng: '同一 SEngine',

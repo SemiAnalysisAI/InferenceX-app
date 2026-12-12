@@ -43,12 +43,13 @@ type ReferenceKey = 'vector_bf16_width' | 'vector_fp32_width' | 'scalar_fp32_wid
  * activation functions on ScalarE softmax exp. The second curve of each pair is dashed with open
  * markers and drawn after its partner, so both stay visible.
  */
-const CURVE_STYLE: Record<TranscendentalCurve, { slot: number; overlay: boolean }> = {
-  vector_fp32: { slot: 0, overlay: false },
-  vector_bf16: { slot: 2, overlay: true },
-  scalar_fp32: { slot: 1, overlay: false },
-  activations: { slot: 6, overlay: true },
-};
+const CURVE_STYLE: Record<TranscendentalCurve, { slot: number; overlay: boolean; engine: Engine }> =
+  {
+    vector_fp32: { slot: 0, overlay: false, engine: 'vector' },
+    vector_bf16: { slot: 2, overlay: true, engine: 'vector' },
+    scalar_fp32: { slot: 1, overlay: false, engine: 'scalar' },
+    activations: { slot: 6, overlay: true, engine: 'scalar' },
+  };
 const OVERLAY_DASH = '6 4';
 
 // Engine and precision names are identifiers and read the same in both languages.
@@ -96,6 +97,12 @@ const STRINGS = {
       vector_bf16: 'Softmax exp, VectorE (BF16 in)',
       scalar_fp32: 'Softmax exp, ScalarE (FP32 in)',
       activations: 'Activations, ScalarE (FP32 in)',
+    },
+    legendCurves: {
+      vector_fp32: 'Softmax exp (FP32 in)',
+      vector_bf16: 'Softmax exp (BF16 in)',
+      scalar_fp32: 'Softmax exp (FP32 in)',
+      activations: 'Activations (FP32 in)',
     },
     references: {
       vector_bf16_width: (width: string) => `VectorE BF16 width (model): ${width}/cycle`,
@@ -160,6 +167,12 @@ const STRINGS = {
       scalar_fp32: 'Softmax exp, ScalarE (FP32 in)',
       activations: 'Activations, ScalarE (FP32 in)',
     },
+    legendCurves: {
+      vector_fp32: 'Softmax exp (FP32 in)',
+      vector_bf16: 'Softmax exp (BF16 in)',
+      scalar_fp32: 'Softmax exp (FP32 in)',
+      activations: 'Activations (FP32 in)',
+    },
     references: {
       vector_bf16_width: (width: string) => `VectorE BF16 width (model): ${width}/cycle`,
       vector_fp32_width: (width: string) => `VectorE FP32 width (model): ${width}/cycle`,
@@ -208,10 +221,12 @@ export function TranscendentalFunctionsContent() {
   const series = useMemo<Trn3Series[]>(
     () =>
       model.map((entry) => {
-        const { slot, overlay } = CURVE_STYLE[entry.curve];
+        const { slot, overlay, engine } = CURVE_STYLE[entry.curve];
         return {
           key: entry.key,
-          label: t.curves[entry.curve],
+          // The engine is the heading of the curve's group in the legend.
+          label: t.legendCurves[entry.curve],
+          section: ENGINES[engine],
           color: trainium3SeriesColor(slot, theme),
           dash: overlay ? OVERLAY_DASH : undefined,
           marker: overlay ? 'open' : undefined,
