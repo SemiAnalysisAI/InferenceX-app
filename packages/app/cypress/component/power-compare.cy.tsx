@@ -274,6 +274,7 @@ describe('Modeled power source links', () => {
       }
       cy.get('[data-testid="point-details-panel"]').within(() => {
         if (overlay) cy.contains('powerx-compare').should('exist');
+        cy.get('[data-testid="tooltip-power-details"] > summary').click();
         cy.get('[data-testid="tooltip-modeled-system-power"]').within(() => {
           cy.get(`a[href="${SYSTEM_POWER_MODEL_SOURCE_URL}"]`)
             .should('have.attr', 'target', '_blank')
