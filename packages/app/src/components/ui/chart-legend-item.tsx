@@ -24,6 +24,12 @@ export interface CommonLegendItemProps {
   name: string;
   hw?: string;
   label: string;
+  /**
+   * The name assistive technology reads for the item, its hide control and its points control,
+   * when the visible label alone does not identify it (e.g. the same label under two sections).
+   * It should start with the visible label.
+   */
+  accessibleLabel?: string;
   color: string;
   lineDasharray?: string;
   isActive: boolean;
@@ -56,6 +62,7 @@ export interface CommonLegendItemProps {
 const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   name,
   label,
+  accessibleLabel,
   color,
   lineDasharray: requestedDasharray,
   title,
@@ -96,6 +103,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         id={id}
         checked={isActive}
         onChange={() => onClick(hw || name)}
+        aria-label={accessibleLabel}
         aria-disabled={isBlocked || undefined}
         aria-describedby={isBlocked ? blockedReasonId : undefined}
         className="sr-only peer"
@@ -179,7 +187,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
                 onRemove!(hw || name);
               }}
               className="absolute inset-0 inline-flex items-center justify-center opacity-0 group-hover/item:opacity-100"
-              aria-label={hideAriaLabel ?? t.hide(label)}
+              aria-label={hideAriaLabel ?? t.hide(accessibleLabel ?? label)}
               title={t.hide(label)}
             >
               <X size={14} strokeWidth={4} className="text-foreground" />
@@ -213,7 +221,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-testid={`legend-points-${hw || name}`}
-          aria-label={showPointsAriaLabel ?? t.showAllPoints(label)}
+          aria-label={showPointsAriaLabel ?? t.showAllPoints(accessibleLabel ?? label)}
           onClick={() => onShowPoints(hw || name)}
           className="ml-auto shrink-0 p-1 -my-1 rounded-sm text-muted-foreground hover:text-foreground opacity-35 group-hover/row:opacity-100 transition-opacity no-export"
         >

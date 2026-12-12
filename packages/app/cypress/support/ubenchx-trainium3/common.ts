@@ -66,10 +66,15 @@ export type LegendSection = readonly [heading: string, entries: readonly string[
 /**
  * Asserts the sidebar legend as it reads from top to bottom: every heading with the entries
  * under it, in order. Entries above the first heading would come under an empty heading.
+ *
+ * It also asserts how the entries read without the layout: an entry under a heading is named
+ * "<entry>, <heading>" (English pages), an entry under none by its visible label, and no two
+ * entries of the legend share a name.
  */
 export function expectLegendSections(sections: readonly LegendSection[]) {
   cy.get('[data-testid="chart-legend"] li').should(($items) => {
     const read: [string, string[]][] = [];
+    const names: string[] = [];
     for (const item of $items) {
       if (item.dataset.testid === 'legend-section-heading') {
         read.push([item.textContent!.trim(), []]);
@@ -78,9 +83,15 @@ export function expectLegendSections(sections: readonly LegendSection[]) {
       const label = item.querySelector('label');
       if (!label) continue;
       if (read.length === 0) read.push(['', []]);
-      read.at(-1)![1].push(label.textContent!.trim());
+      const [heading, entries] = read.at(-1)!;
+      const text = label.textContent!.trim();
+      entries.push(text);
+      const given = item.querySelector('input')!.getAttribute('aria-label');
+      expect(given, `accessible name of "${text}"`).to.eq(heading ? `${text}, ${heading}` : null);
+      names.push(given ?? text);
     }
     expect(read).to.deep.eq(sections);
+    expect(new Set(names).size, 'distinct accessible names').to.eq(names.length);
   });
 }
 

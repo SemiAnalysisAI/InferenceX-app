@@ -11,6 +11,7 @@ import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/ty
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { exportToCsv } from '@/lib/export/csv-export';
+import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   formatTrainium3Tick,
@@ -20,6 +21,7 @@ import {
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { trainium3LegendName } from '../legend-name';
 
 /**
  * A dotted model or ceiling line. `value` draws a horizontal line across the plot; `points` draws
@@ -89,6 +91,7 @@ export function MatmulChart({
   csv: () => Trn3Csv;
   instructions: string;
 }) {
+  const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
@@ -360,6 +363,7 @@ export function MatmulChart({
             legendItems={series.map((entry) => ({
               name: entry.key,
               label: entry.label,
+              accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
               section: entry.section,
               color: entry.color,
               lineDasharray: entry.dash ?? 'none',

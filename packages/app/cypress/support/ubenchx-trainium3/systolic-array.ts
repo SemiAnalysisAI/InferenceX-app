@@ -98,7 +98,8 @@ export function systolicArrayTests() {
       // The empty array: 16 dashed slots, the whole queue waiting, nothing in PSUM.
       assertFrame(5, 0);
       // The cycle counter is the one text under the drawing, and it announces each step.
-      cy.get(id('systolic-cycle'))
+      cy.get(id('systolic-cycle')).should('have.text', 'Cycle: –/10');
+      cy.get(id('systolic-status'))
         .should('have.text', 'Cycle: –/10')
         .and('have.attr', 'role', 'status')
         .and('have.attr', 'aria-live', 'polite');
@@ -127,7 +128,10 @@ export function systolicArrayTests() {
         .should('have.length', 1)
         .and('have.text', 'LoadStationary');
       cy.get(id('systolic-load-arrow')).should('have.attr', 'data-active', 'true');
+      // The counter reads as it did for the empty array, so the announcement names the step.
       cy.get(id('systolic-cycle')).should('have.text', 'Cycle: –/10');
+      cy.get(id('systolic-status')).should('have.text', 'LoadStationary. Cycle: –/10');
+      cy.get(id('systolic-step')).should('have.class', 'sr-only');
 
       // Cycle 0: y[0][0] enters and the top-left PE starts z[0][0].
       press('next');
@@ -141,6 +145,7 @@ export function systolicArrayTests() {
       cy.get(id('systolic-instruction')).should('have.text', 'MultiplyMoving');
       cy.get(id('systolic-multiply-arrow')).should('have.attr', 'data-active', 'true');
       cy.get(id('systolic-cycle')).should('have.text', 'Cycle: 0/10');
+      cy.get(id('systolic-status')).should('have.text', 'MultiplyMoving. Cycle: 0/10');
       cy.get('[data-testid^="systolic-z-"][data-fresh="true"]').should('have.length', 0);
 
       // Cycle 3: z[0][0] gets its fourth product in the bottom-left PE and is written.
