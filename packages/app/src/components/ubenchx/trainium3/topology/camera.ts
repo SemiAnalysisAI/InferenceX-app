@@ -146,6 +146,42 @@ export const sameView = (a: View, b: View, tolerance = 1e-3) =>
     (value, index) => Math.abs(value - [...b.position, ...b.target][index]) <= tolerance,
   );
 
+/**
+ * The direction from the target to the camera, at unit length, when the scene is fitted to its
+ * canvas. The first fit and a reset have no view to keep and take `home`. A later fit keeps the
+ * direction the camera already stands in, so that a sway in progress keeps its angle and only
+ * the distance changes; a camera that sits on its target takes `home` as well.
+ */
+export function refitDirection(view: View | null, home: Vec3): Vec3 {
+  const offset = view ? view.position.map((value, axis) => value - view.target[axis]) : home;
+  const [x, y, z] = Math.hypot(...offset) < 1e-6 ? home : offset;
+  const norm = Math.hypot(x, y, z);
+  return [x / norm, y / norm, z / norm];
+}
+
+/** The part of OrbitControls that the rest of a drag lives in. */
+export interface DampedControls {
+  enableDamping: boolean;
+  autoRotate: boolean;
+  update: () => boolean;
+}
+
+/**
+ * Ends a coasting drag at once. With damping, OrbitControls spreads the rest of a drag over its
+ * next updates. A camera that is about to travel does not update on the way, so it would carry
+ * that rest to its destination and drift off the view it was sent to. One update without damping
+ * applies what is left and clears it: the camera stands where the coast would have ended.
+ */
+export function settleControls(controls: DampedControls): void {
+  if (!controls.enableDamping) return;
+  const swaying = controls.autoRotate;
+  controls.enableDamping = false;
+  controls.autoRotate = false;
+  controls.update();
+  controls.enableDamping = true;
+  controls.autoRotate = swaying;
+}
+
 /** How many views "Return to last view" can go back through. */
 export const VIEW_HISTORY_LIMIT = 24;
 

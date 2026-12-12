@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'bun:test';
 
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
 import {
   boundingSphere,
   easeInOut,
   fitDistance,
   focusView,
+  refitDirection,
   rememberView,
   sameView,
   selectionPoints3D,
+  settleControls,
   travelView,
   VIEW_HISTORY_LIMIT,
   type FocusOptions,
@@ -166,5 +171,130 @@ describe('the views to return to', () => {
     expect(history).toHaveLength(VIEW_HISTORY_LIMIT);
     expect(history[0]).toEqual(view(5));
     expect(history.at(-1)).toEqual(view(VIEW_HISTORY_LIMIT + 4));
+  });
+});
+
+const HOME_DIRECTION: Vec3 = [0.34, 0.26, 1];
+/** A vector scaled to length 1. */
+const unit = (vector: Vec3) => {
+  const length = Math.hypot(...vector);
+  return vector.map((value) => value / length);
+};
+
+/** The little of a DOM element that OrbitControls touches when it connects. */
+const element = () => {
+  const listeners = { addEventListener() {}, removeEventListener() {} };
+  return {
+    ...listeners,
+    style: {},
+    ownerDocument: listeners,
+    getRootNode: () => listeners,
+  } as unknown as HTMLElement;
+};
+const controlsWith = (damping: boolean) => {
+  const camera = new THREE.PerspectiveCamera(32, 1.6, 0.1, 1000);
+  camera.position.set(30, 25, 80);
+  const controls = new OrbitControls(camera, element());
+  controls.target.set(16.6, 10, 0);
+  controls.enableDamping = damping;
+  controls.dampingFactor = 0.1;
+  controls.update();
+  return { camera, controls };
+};
+/** A drag as OrbitControls records it: an angle still to be turned, and a pan still to be made. */
+const drag = (controls: OrbitControls) => {
+  const internals = controls as unknown as {
+    _rotateLeft: (angle: number) => void;
+    _panOffset: THREE.Vector3;
+  };
+  internals._rotateLeft(0.5);
+  internals._panOffset.set(2, 0, 0);
+};
+
+describe('re-fitting the home view', () => {
+  it('keeps the direction the camera stands in, whatever its distance', () => {
+    // A camera that auto-rotate has turned away from the home direction.
+    const swayed: View = { position: [46.6, 22, 40], target: [16.6, 10, 0] };
+    const direction = refitDirection(swayed, HOME_DIRECTION);
+    expect(Math.hypot(...direction)).toBeCloseTo(1, 12);
+    for (const [axis, value] of unit([30, 12, 40]).entries())
+      expect(direction[axis]).toBeCloseTo(value, 12);
+    // Twice as far along the same line is the same direction.
+    const further: View = { position: [76.6, 34, 80], target: swayed.target };
+    for (const axis of [0, 1, 2])
+      expect(refitDirection(further, HOME_DIRECTION)[axis]).toBeCloseTo(direction[axis], 12);
+  });
+
+  it('takes the home direction, at unit length, for the first fit and for a reset', () => {
+    // The home direction is given as a slope, not as a unit vector: a fit that used it as it
+    // is would stand the camera 8.8% further away than the fit after it.
+    expect(Math.hypot(...HOME_DIRECTION)).toBeGreaterThan(1.08);
+    const direction = refitDirection(null, HOME_DIRECTION);
+    expect(Math.hypot(...direction)).toBeCloseTo(1, 12);
+    for (const [axis, value] of unit(HOME_DIRECTION).entries())
+      expect(direction[axis]).toBeCloseTo(value, 12);
+  });
+
+  it('takes the home direction for a camera that sits on its target', () => {
+    const unplaced: View = { position: [16.6, 10, 0], target: [16.6, 10, 0] };
+    const direction = refitDirection(unplaced, HOME_DIRECTION);
+    expect(Math.hypot(...direction)).toBeCloseTo(1, 12);
+    for (const [axis, value] of unit(HOME_DIRECTION).entries())
+      expect(direction[axis]).toBeCloseTo(value, 12);
+  });
+});
+
+describe('settling a coasting drag', () => {
+  it('applies the rest of a drag at once, so nothing is left to move the camera later', () => {
+    const { camera, controls } = controlsWith(true);
+    const start = controls.getAzimuthalAngle();
+    drag(controls);
+    // One damped update turns a tenth of the drag; the rest would follow over later updates.
+    controls.update();
+    expect(controls.getAzimuthalAngle()).toBeCloseTo(start - 0.05, 6);
+
+    settleControls(controls);
+    // The camera stands where the coast would have ended: the whole angle and the whole pan.
+    expect(controls.getAzimuthalAngle()).toBeCloseTo(start - 0.5, 6);
+    expect(controls.target.x).toBeCloseTo(18.6, 6);
+    expect(controls.enableDamping).toBe(true);
+
+    // What a travelling camera does on arrival: no later update moves it any further.
+    const position = camera.position.clone();
+    const target = controls.target.clone();
+    for (let frame = 0; frame < 30; frame++) controls.update();
+    expect(camera.position.distanceTo(position)).toBeLessThan(1e-9);
+    expect(controls.target.distanceTo(target)).toBeLessThan(1e-9);
+  });
+
+  it('shows the drift it prevents: without settling, the rest of the drag is applied later', () => {
+    const { camera, controls } = controlsWith(true);
+    drag(controls);
+    controls.update();
+    const position = camera.position.clone();
+    for (let frame = 0; frame < 30; frame++) controls.update();
+    expect(camera.position.distanceTo(position)).toBeGreaterThan(1);
+  });
+
+  it('leaves auto-rotate as it was and does not turn the model by a step of it', () => {
+    const { controls } = controlsWith(true);
+    controls.autoRotate = true;
+    const before = controls.getAzimuthalAngle();
+    settleControls(controls);
+    expect(controls.autoRotate).toBe(true);
+    expect(controls.getAzimuthalAngle()).toBeCloseTo(before, 9);
+  });
+
+  it('does nothing without damping, where no rest of a drag exists', () => {
+    const { controls } = controlsWith(false);
+    let updates = 0;
+    const update = controls.update.bind(controls);
+    controls.update = () => {
+      updates += 1;
+      return update();
+    };
+    settleControls(controls);
+    expect(updates).toBe(0);
+    expect(controls.enableDamping).toBe(false);
   });
 });

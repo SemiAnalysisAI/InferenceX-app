@@ -9,8 +9,10 @@ import {
   boundingSphere,
   easeInOut,
   focusView,
+  refitDirection,
   rememberView,
   sameView,
+  settleControls,
   travelView,
   type View,
 } from './camera';
@@ -39,6 +41,8 @@ import { linkColor, type ColorMode, type Highlight } from './view-model';
 /** How close, in screen pixels, the pointer must come to a thin line to pick it. */
 const PICK_PIXELS = 7;
 const FOV = 32;
+/** From the middle of the UltraServer to the camera of the home view: a little above and to the side. */
+const HOME_DIRECTION: Vec3 = [0.34, 0.26, 1];
 /** The camera sways this far to each side of where the reader left it, in radians. */
 const SWAY = 0.36;
 const SWAY_SPEED = 0.55;
@@ -369,17 +373,23 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   // A vertical swipe scrolls the page on a touch screen; a sideways one turns the model.
   canvas.style.touchAction = 'pan-y';
 
-  /** Places the camera so the whole UltraServer fits the canvas, a little above and to the side. */
-  const frame = () => {
+  /**
+   * Places the camera so the whole UltraServer fits the canvas, a little above and to the side.
+   * A re-fit, after the canvas or the free part of it changed, keeps the direction the camera
+   * stands in: a sway in progress is then not thrown back to where it started.
+   */
+  const frame = (refit = false) => {
     const vertical = THREE.MathUtils.degToRad(FOV) / 2;
     const horizontal = Math.atan(Math.tan(vertical) * freeAspect());
     // Room for the nearer rack at either end of the sway, and for the rack labels above.
     const halfWidth = layout.radius * 1.02;
     const halfHeight = layout.radius * 0.68;
     const distance = Math.max(halfWidth / Math.tan(horizontal), halfHeight / Math.tan(vertical));
-    camera.position
-      .copy(center)
-      .add(vector.set(0.34, 0.26, 1).normalize().multiplyScalar(distance));
+    const direction = refitDirection(
+      refit ? { position: camera.position.toArray(), target: center.toArray() } : null,
+      HOME_DIRECTION,
+    );
+    camera.position.copy(center).add(vector.set(...direction).multiplyScalar(distance));
     camera.lookAt(center);
     controls.update();
     controls.saveState();
@@ -414,13 +424,23 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     };
     renderer.setSize(size.width, size.height, false);
     project();
-    if (!moved) {
-      frame();
-      swayHome = controls.getAzimuthalAngle();
-    }
+    if (!moved) refitHome();
     dirty = true;
     requestFrame();
   };
+
+  let homeFitted = false;
+  /**
+   * Fits the untouched home view to the canvas: the first time from the home direction, later,
+   * after the canvas or the free part of it changed, from the direction the camera stands in.
+   * While auto-rotate is on, the camera so keeps its place in the sway and the angle the sway
+   * turns about.
+   */
+  function refitHome() {
+    frame(homeFitted);
+    homeFitted = true;
+    if (!autoRotate) swayHome = controls.getAzimuthalAngle();
+  }
 
   // ---- views: where the camera goes for a selection, and the way back --------------------------
   const currentView = (): View => ({
@@ -440,6 +460,8 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
   let travel: { from: View; to: View; start: number } | null = null;
   const travelTo = (to: View) => {
     moved = true;
+    // The rest of a drag must not ride along and be applied where the camera arrives.
+    settleControls(controls);
     const from = currentView();
     if (sameView(from, to)) return;
     if (options.reducedMotion) {
@@ -512,6 +534,8 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
     }
     container.dataset.frames = String(frames);
     container.dataset.distance = camera.position.distanceTo(controls.target).toFixed(2);
+    container.dataset.azimuth = controls.getAzimuthalAngle().toFixed(2);
+    container.dataset.polar = controls.getPolarAngle().toFixed(2);
     container.dataset.target = controls.target
       .toArray()
       .map((value) => value.toFixed(2))
@@ -760,14 +784,12 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       if (left === inset) return;
       inset = left;
       project();
-      if (!moved) {
-        frame();
-        swayHome = controls.getAzimuthalAngle();
-      }
+      if (!moved) refitHome();
       dirty = true;
       requestFrame();
     },
     focus: (points) => {
+      settleControls(controls);
       // The view to return to is where the camera stands, or where it was already heading.
       const from = travel?.to ?? currentView();
       const to = focusView(from, boundingSphere(points), {

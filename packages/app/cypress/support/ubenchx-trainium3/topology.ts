@@ -666,6 +666,13 @@ export function topologyTests() {
               target: $home.attr('data-target')!.split(',').map(Number),
             };
             expect($home.attr('data-views')).to.equal('0');
+            // The home view looks from a little above and to the side, also after the open
+            // menu made the scene fit itself again beside it.
+            expect(Number($home.attr('data-azimuth'))).to.be.closeTo(Math.atan2(0.34, 1), 0.01);
+            expect(Number($home.attr('data-polar'))).to.be.closeTo(
+              Math.acos(0.26 / Math.hypot(0.34, 0.26, 1)),
+              0.01,
+            );
 
             // A pair from the heatmap: the camera goes to the two NeuronCores and comes close.
             const first: Selection = { kind: 'pair', a: 0, b: 1 };
