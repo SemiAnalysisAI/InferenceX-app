@@ -8,7 +8,11 @@ import { childPointLabel } from '@/lib/d3-chart/layers/scatter-points';
 import { plotClipSize } from '@/lib/d3-chart/plot-bounds';
 import { svgBBox } from '@/lib/d3-chart/svg-measure';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
-import { drawEngineLogos, reserveEngineLogos } from '@/lib/d3-chart/engine-logos';
+import {
+  drawEngineLogos,
+  engineLogoWidthDelta,
+  reserveEngineLogos,
+} from '@/lib/d3-chart/engine-logos';
 
 export interface CartesianPoint {
   x: number;
@@ -126,6 +130,16 @@ const MAX_PILL_LINES = 3;
 
 type FittedSegment<TSegment> = TSegment & { lineBreak?: true };
 
+/** Width of pill text as drawn, with engine names swapped for or prefixed by their logos. */
+export function pillTextWidth(
+  text: string,
+  weight: string,
+  measureText: (text: string, weight: string) => number,
+): number {
+  const plain = (value: string) => measureText(value, weight);
+  return plain(text) + engineLogoWidthDelta(text, CHART_TYPE.lineLabel, plain);
+}
+
 /**
  * Fits a pill's segments into `maxWidth` on up to three lines. The first segment always stays. A
  * segment that overflows moves whole to the next line, or breaks between words when it is wider
@@ -138,9 +152,10 @@ export function fitPillSegments<
 >(
   segments: readonly TSegment[],
   maxWidth: number,
-  measure: (text: string, weight: string) => number,
+  measureText: (text: string, weight: string) => number,
 ): FittedSegment<TSegment>[] {
   if (segments.length === 0 || !Number.isFinite(maxWidth)) return [...segments];
+  const measure = (text: string, weight: string) => pillTextWidth(text, weight, measureText);
   const fitted: FittedSegment<TSegment>[] = [segments[0]];
   const state = {
     used: measure(segments[0].text, segments[0].weight),
@@ -169,8 +184,19 @@ export function fitPillSegments<
         newLine();
         continue;
       }
-      const last = !placed;
-      if (last) placed = shortenText(text, room, segment.weight, measure);
+      let consumed = placed.length;
+      let last = false;
+      if (!placed) {
+        // A line is free here but not even its first word fits: shorten that word alone and
+        // carry on with the next line, or shorten everything left on the last line.
+        const word = canWrap ? (/^\s*\S+/u.exec(text)?.[0] ?? text) : text;
+        placed = shortenText(word, room, segment.weight, measure);
+        // A word cut to a single letter mid-label reads as noise; drop the rest instead.
+        if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
+          placed = '';
+        consumed = word.length;
+        last = !placed || consumed === text.length || !canWrap;
+      }
       if (placed) {
         fitted.push({
           ...segment,
@@ -183,7 +209,7 @@ export function fitPillSegments<
         state.used += measure(placed, segment.weight);
       }
       if (last) return fitted;
-      rest = text.slice(placed.length);
+      rest = text.slice(consumed);
       if (rest) newLine();
     }
   }

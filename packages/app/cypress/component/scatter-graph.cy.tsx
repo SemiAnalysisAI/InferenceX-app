@@ -1414,6 +1414,17 @@ describe('ScatterGraph', () => {
         expect(label.textContent).not.to.contain('…');
         const lines = new Set(pieces.map((tspan) => Math.round(tspan.getBoundingClientRect().top)));
         expect(lines.size).to.be.greaterThan(1);
+        const pill = label.closest<SVGGElement>('.line-label')!;
+        const plotWidth = Number(
+          pill.ownerSVGElement!.querySelector('clipPath rect')!.getAttribute('width'),
+        );
+        // Only the GPU name may run past the phone share of the plot width; the wrapped engine
+        // lines, icon included, stay inside it.
+        const gpuLine = pieces[0].getBoundingClientRect();
+        const padding = Number(label.getAttribute('x') ?? 0) + 10;
+        expect(pill.querySelector('.ll-bg')!.getBoundingClientRect().width).to.be.at.most(
+          Math.max(plotWidth * 0.45, gpuLine.width + padding) + 1,
+        );
       });
     cy.get(
       `#test-scatter-phone-engine svg .line-label[data-hw-key="${hwKey}"] [data-engine="sglang"]`,
