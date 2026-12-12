@@ -5,18 +5,19 @@ import {
   type Trainium3Derivation,
   type Trainium3Result,
 } from '../dataset';
-import { POWER_THROTTLING_RESULT, powerPercentages, powerRun } from './result';
+import {
+  POWER_LEVEL_SETTLED_FROM_S,
+  POWER_THROTTLING_RESULT,
+  powerPercentages,
+  powerRun,
+} from './result';
 import data from './timelines.json';
 
 const CORES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /** The sampler reads sysfs every 0.5 s (upstream README.md:310-311, SAMPLE_S=0.5). */
 export const POWER_SAMPLE_INTERVAL_S = 0.5;
-/**
- * For about 1.5 s after a start the driver's level still includes idle time; upstream sets its
- * y range from 2 s for this reason (plot_mfu.py:76).
- */
-export const POWER_LEVEL_SETTLED_FROM_S = 2;
+export { POWER_LEVEL_SETTLED_FROM_S };
 
 const timelineRow: Trainium3Derivation['row'] = (row, series) => {
   const run = powerRun(series.key);

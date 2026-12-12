@@ -28,6 +28,12 @@ export const POWER_COLUMNS = {
   'reference-clock': { utilization: 'utilization_ref_pct', allowed: 'allowed_ref_pct' },
 } as const satisfies Record<PowerScale, { utilization: string; allowed: string }>;
 
+/**
+ * For about 1.5 s after a start the driver's level still includes idle time; upstream sets its
+ * y range from 2 s for this reason (plot_mfu.py:76).
+ */
+export const POWER_LEVEL_SETTLED_FROM_S = 2;
+
 export function powerRunKey(precision: PowerPrecision, scope: PowerScope, clock: PowerClock) {
   return `${precision}_${scope}_${clock}`;
 }
