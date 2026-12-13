@@ -8,6 +8,8 @@ export const LOGO = {
   kimi: '/logos/kimi-color.svg',
   zai: '/logos/zai-color.svg',
   vllm: '/logos/vllm.svg',
+  inferact: '/logos/inferact.png',
+  arxiv: '/logos/arxiv.png',
   sglang: '/logos/sglang.webp',
   amd: '/logos/amd-mark.svg',
   qwen: '/logos/qwen-color.svg',

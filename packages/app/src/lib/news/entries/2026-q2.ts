@@ -235,4 +235,23 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
         'ROCm vLLM 镜像从 0.18 升级到 0.21 后，MI325X 上 Kimi K2.5 INT4 在 1K/1K、15 至 24 tok/s/user 区间的每 GPU 吞吐提升 5.8 至 7.5 倍。前一天完成同样升级的 MI300X 提升 4.5 至 5.8 倍。',
     },
   },
+  {
+    id: '2026-05-28-lmsys-mori',
+    date: '2026-05-28',
+    tag: 'article',
+    logo: LOGO.sglang,
+    href: 'https://www.lmsys.org/blog/2026-05-28-mori/',
+    en: {
+      title:
+        'Win on TCO: How AMD Instinct™ MI355X Achieves Cost‑Competitive Distributed Inference Through SGLang with MoRI',
+      summary:
+        'LMSYS uses InferenceX data to compare the cost of serving DeepSeek-R1 on MI355X with MoRI and on B200 with Dynamo.',
+    },
+    zh: {
+      title:
+        '在总拥有成本（TCO）上胜出：AMD Instinct™ MI355X 如何借助 SGLang 和 MoRI 让分布式推理更具成本竞争力',
+      summary:
+        'LMSYS 根据 InferenceX 数据，对比了两种 DeepSeek-R1 推理方案的成本：MI355X 搭配 MoRI 和 B200 搭配 Dynamo。',
+    },
+  },
 ];
