@@ -22,6 +22,13 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
+  BLACKWELL_DEFAULT_TEST,
+  BLACKWELL_TEST_GROUPS,
+  BLACKWELL_TESTS,
+  type BlackwellTestSlug,
+  blackwellTestPath,
+} from './blackwell/tests';
+import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
   type Trainium3TestSlug,
@@ -59,6 +66,19 @@ const STRINGS = {
       topology: 'UltraServer Topology',
       heatmap: 'Heatmap',
     },
+    blackwellGroups: {
+      memory: 'Memory Subsystem',
+      compute: 'Compute',
+    },
+    blackwellTests: {
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
+      'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'TPC Skyline',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -94,6 +114,19 @@ const STRINGS = {
       heatmap: '热力图',
     },
     // zh pending: English placeholders below until the final translation pass.
+    blackwellGroups: {
+      memory: 'Memory Subsystem',
+      compute: 'Compute',
+    },
+    blackwellTests: {
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
+      'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'TPC Skyline',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -122,8 +155,9 @@ interface SetLogoFiles {
  * in every language; the cross-hardware set is named by the hub's strings) and `path` the page the
  * switcher opens, without the locale prefix.
  *
- * Adding a set is one entry here plus that set's own test registry (see `trainium3/tests.ts`).
- * This module holds no measurement data, so every uBenchX route can load it.
+ * Adding a set is one entry here, that set's own test registry (see `trainium3/tests.ts`) and its
+ * menu in `setMenu` below. This module holds no measurement data, so every uBenchX route can load
+ * it.
  */
 export const UBENCHX_SETS = [
   { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
@@ -139,6 +173,18 @@ export const UBENCHX_SETS = [
       selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
     },
     path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST),
+  },
+  {
+    key: 'blackwell',
+    label: 'Blackwell',
+    // The plain NVIDIA mark until the set is chosen, then the mark in NVIDIA green, which reads
+    // on both surfaces, so one file serves both.
+    logo: {
+      light: 'nvidia.svg',
+      dark: 'nvidia-dark.svg',
+      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    },
+    path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
   key: string;
@@ -200,7 +246,56 @@ type HubProps = {
 } & (
   | { hardware?: 'all'; current: UbenchxTestSlug }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
+  | { hardware: 'blackwell'; current: BlackwellTestSlug }
 );
+
+/**
+ * The microbenchmark menu of an accelerator set: its views under their sections, then the views
+ * that stand on their own at the level of the section titles, and their pages.
+ */
+interface SetMenu {
+  sections: { key: string; title: string; tests: { slug: string; title: string }[] }[];
+  standalone?: { slug: string; title: string }[];
+  path: (slug: string) => string;
+}
+
+/** The menu of the set a hub stands in; none for the cross-hardware set, whose menu is flat. */
+function setMenu(
+  hardware: UbenchxHardware,
+  current: string,
+  t: (typeof STRINGS)[keyof typeof STRINGS],
+): SetMenu | null {
+  if (hardware === 'trainium3') {
+    const tests = trainium3MenuTests(current as Trainium3TestSlug);
+    return {
+      sections: TRAINIUM3_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.trainium3Groups[group],
+        tests: tests
+          .filter((test) => test.group === group)
+          .map((test) => ({ slug: test.slug, title: t.trainium3Tests[test.slug] })),
+      })),
+      path: (slug) => trainium3TestPath(slug as Trainium3TestSlug),
+    };
+  }
+  if (hardware === 'blackwell')
+    return {
+      sections: BLACKWELL_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.blackwellGroups[group],
+        tests: BLACKWELL_TESTS.filter((test) => test.group === group).map((test) => ({
+          slug: test.slug,
+          title: t.blackwellTests[test.slug],
+        })),
+      })),
+      standalone: BLACKWELL_TESTS.filter((test) => test.group === null).map((test) => ({
+        slug: test.slug,
+        title: t.blackwellTests[test.slug],
+      })),
+      path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
+    };
+  return null;
+}
 
 export function UbenchxHub({
   hardware = UBENCHX_DEFAULT_SET,
@@ -212,10 +307,12 @@ export function UbenchxHub({
   const router = useRouter();
   const t = STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
-  const currentTitle =
-    hardware === 'trainium3'
-      ? t.trainium3Tests[current as Trainium3TestSlug]
-      : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
+  const menu = setMenu(hardware, current, t);
+  const currentTitle = menu
+    ? [...menu.sections.flatMap((section) => section.tests), ...(menu.standalone ?? [])].find(
+        (test) => test.slug === current,
+      )!.title
+    : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
 
   return (
     <section>
@@ -256,7 +353,10 @@ export function UbenchxHub({
           >
             <ControlPanel legend={t.controls}>
               <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col space-y-1.5">
+                <div
+                  // Beside a chart panel the Blackwell names are too long for half of this one.
+                  className={`flex min-w-0 flex-col space-y-1.5 ${hardware === 'blackwell' && controls === undefined && chartControls !== undefined ? 'sm:col-span-2' : ''}`}
+                >
                   <LabelWithTooltip
                     htmlFor="ubenchx-test-select"
                     label={t.test}
@@ -267,11 +367,7 @@ export function UbenchxHub({
                     onValueChange={(value) => {
                       if (value === current) return;
                       track('ubenchx_test_selected', { test: value });
-                      router.push(
-                        hardware === 'trainium3'
-                          ? `${prefix}${trainium3TestPath(value as Trainium3TestSlug)}`
-                          : `${prefix}/ubx/${value}`,
-                      );
+                      router.push(`${prefix}${menu ? menu.path(value) : `/ubx/${value}`}`);
                     }}
                   >
                     <SelectTrigger
@@ -282,23 +378,28 @@ export function UbenchxHub({
                       <SelectValue>{currentTitle}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {hardware === 'trainium3'
-                        ? TRAINIUM3_TEST_GROUPS.map((group) => {
-                            const tests = trainium3MenuTests(current as Trainium3TestSlug).filter(
-                              (test) => test.group === group,
-                            );
-                            return tests.length === 0 ? null : (
-                              <SelectGroup key={group}>
-                                <SelectLabel>{t.trainium3Groups[group]}</SelectLabel>
-                                {tests.map((test) => (
-                                  // A view stands a step in from the name of its section.
-                                  <SelectItem key={test.slug} value={test.slug} className="pl-4">
-                                    {t.trainium3Tests[test.slug]}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
-                            );
-                          })
+                      {menu
+                        ? [
+                            ...menu.sections.map((section) =>
+                              section.tests.length === 0 ? null : (
+                                <SelectGroup key={section.key}>
+                                  <SelectLabel>{section.title}</SelectLabel>
+                                  {section.tests.map((test) => (
+                                    // A view stands a step in from the name of its section.
+                                    <SelectItem key={test.slug} value={test.slug} className="pl-4">
+                                      {test.title}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              ),
+                            ),
+                            // A view of its own starts where the section names start.
+                            ...(menu.standalone ?? []).map((test) => (
+                              <SelectItem key={test.slug} value={test.slug} data-standalone="true">
+                                {test.title}
+                              </SelectItem>
+                            )),
+                          ]
                         : UBENCHX_TESTS.map((test) => (
                             <SelectItem key={test.slug} value={test.slug}>
                               {t[test.titleKey]}

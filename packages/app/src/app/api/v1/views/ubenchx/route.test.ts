@@ -1,5 +1,12 @@
 import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
 import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
+import {
+  MMA_DEFAULT_SELECTION,
+  MMA_METRICS,
+  mmaSeries,
+} from '@/components/ubenchx/blackwell/mma/view-model';
+import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
+import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -586,7 +593,10 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     });
     const set = await GET(request({ hardware: 'tpu' }));
     expect(set.status).toBe(400);
-    expect(await set.json()).toMatchObject({ param: 'hardware', allowed: ['all', 'trainium3'] });
+    expect(await set.json()).toMatchObject({
+      param: 'hardware',
+      allowed: ['all', 'trainium3', 'blackwell'],
+    });
   });
 
   it('documents the hardware parameter and every Trainium3 test in both languages', () => {
@@ -602,5 +612,385 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     }
     expect(operation.description.en).toContain('hardware=trainium3');
     expect(operation.description.zh).toContain('hardware=trainium3');
+  });
+});
+
+/** What a Blackwell page draws from: its result module without the test slug. */
+const drawnBlackwell = (slug: (typeof BLACKWELL_TEST_SLUGS)[number]) => {
+  const { test: _slug, ...result } = BLACKWELL_RESULTS[slug];
+  return result;
+};
+
+type BlackwellRow = Record<string, number | string | boolean>;
+interface BlackwellChart {
+  id: string;
+  references: { key: string; value: number }[];
+  series: { key: string; rows: BlackwellRow[] }[];
+}
+
+async function blackwellCharts(test: string): Promise<BlackwellChart[]> {
+  const body = await json({ hardware: 'blackwell', test });
+  return body.charts;
+}
+
+const seriesOf = (chart: BlackwellChart, key: string) =>
+  chart.series.find((entry) => entry.key === key)!;
+
+describe('ubenchx Blackwell set (hardware=blackwell)', () => {
+  it.each(BLACKWELL_TEST_SLUGS)('returns exactly what the %s page draws', async (slug) => {
+    const response = await GET(request({ hardware: 'blackwell', test: slug }));
+    expect(response.status).toBe(200);
+    const { apiVersion, view, hardware, test, params, ...result } = await response.json();
+    expect({ apiVersion, view, hardware, test }).toEqual({
+      apiVersion: 'v1',
+      view: 'ubenchx',
+      hardware: 'blackwell',
+      test: slug,
+    });
+    expect(params).toEqual({ hardware: 'blackwell', test: slug });
+    expect(result).toEqual(drawnBlackwell(slug));
+    // TPC Skyline has a table and a heatmap, each entry with its own source, and no charts.
+    if (slug === 'tpc-skyline') return;
+    for (const source of result.metadata.sources) {
+      expect(source.repository).toBe('SemiAnalysisAI/microbench-blackwell');
+      expect(source.url).toBe(
+        `https://github.com/${source.repository}/blob/${source.commit}/${source.path}`,
+      );
+    }
+  });
+
+  it('returns every Blackwell test keyed by slug by default, case-insensitively', async () => {
+    const body = await json({ hardware: 'Blackwell' });
+    expect(body.params).toEqual({ hardware: 'blackwell', test: 'all' });
+    expect(body.tests).toEqual([...BLACKWELL_TEST_SLUGS]);
+    expect(Object.keys(body.results)).toEqual([...BLACKWELL_TEST_SLUGS]);
+    for (const slug of BLACKWELL_TEST_SLUGS)
+      expect(body.results[slug]).toEqual(drawnBlackwell(slug));
+    expect(body).not.toHaveProperty('memBw');
+  });
+
+  it('keeps the tests of one set out of the others', async () => {
+    for (const slug of BLACKWELL_TEST_SLUGS) {
+      // The cross-hardware set has a tpc-skyline test of its own.
+      const crossHardware = await GET(request({ test: slug }));
+      expect(crossHardware.status).toBe(slug === 'tpc-skyline' ? 200 : 400);
+      const otherSet = await GET(request({ hardware: 'trainium3', test: slug }));
+      expect(otherSet.status).toBe(400);
+    }
+    const trainium = await GET(request({ hardware: 'blackwell', test: 'hbm-bandwidth' }));
+    expect(trainium.status).toBe(400);
+    expect(await trainium.json()).toMatchObject({
+      param: 'test',
+      allowed: ['all', ...BLACKWELL_TEST_SLUGS],
+    });
+    const gpu = await GET(request({ hardware: 'blackwell', gpu: 'B200 SXM' }));
+    expect(gpu.status).toBe(400);
+    expect(await gpu.json()).toEqual({
+      error: 'gpu does not apply to hardware=blackwell',
+      param: 'gpu',
+    });
+  });
+
+  it('serves the asynchronous copy charts: every configuration, the envelope rows marked', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'async-copy' });
+    expect(body.charts.map((chart: { id: string }) => chart.id)).toEqual([
+      'mha-throughput',
+      'mla-throughput',
+      'mha-latency',
+      'mla-latency',
+    ]);
+    type Row = Record<string, number | string | boolean>;
+    const [mha, mla, latency, mlaLatency] = body.charts as {
+      x: { scale: string };
+      metrics: { key: string }[];
+      references: { key: string; value: number }[];
+      series: { key: string; dimensions: Record<string, string>; rows: Row[] }[];
+    }[];
+    expect(mha.references[0]).toMatchObject({ key: 'hbm_peak', value: 8 });
+    expect(mha.metrics.map((metric) => metric.key)).toEqual(['throughput_tbps']);
+    expect(mha.x.scale).toBe('linear');
+    const wide = mha.series.find((series) => series.key === 'load_16b')!;
+    expect(wide.dimensions).toEqual({ load_type: 'float4', load_bytes: '16' });
+    const peak = wide.rows.find((row) => row.bytes_in_flight === 32768 && row.best)!;
+    expect(peak).toMatchObject({ ctas_per_sm: 4, stages: 2, load_warps: 8, load_type: 'float4' });
+    expect(peak.throughput_tbps).toBeCloseTo(6.553, 3);
+    expect(peak).not.toHaveProperty('mbu_pct');
+    // The MLA sweep is one series; its envelope is seven of the eleven rows.
+    expect(mla.series.map((series) => [series.key, series.rows.length])).toEqual([['ldgsts', 11]]);
+    expect(mla.series[0].rows.filter((row) => row.best)).toHaveLength(7);
+    // Latency is one series over every load size, and the MLA option reads four rows of it.
+    expect(latency.series.map((series) => series.key)).toEqual(['ldgsts']);
+    expect(latency.x.scale).toBe('log');
+    const first = latency.series[0].rows[0];
+    expect(first).toMatchObject({ bytes_in_flight: 128, latency_cycles: 1200, best: true });
+    expect(first.latency_ns).toBeCloseTo(1200 / 1.965, 9);
+    expect(mlaLatency.series[0].rows.map((row) => row.threads_per_cta)).toEqual([32, 64, 128, 256]);
+    expect(mlaLatency.series[0].rows[0].latency_ns).toBeCloseTo(1085 / 1.965, 9);
+    // What the plotted points of a chart have in common, and the MLA kernel's own row.
+    expect(body.extras.configuration['mla-throughput']).toEqual({
+      ctas_per_sm: [1],
+      threads_per_cta: [64, 128, 256],
+      stages: [4, 8, 12, 16],
+      load_bytes: [16],
+    });
+    expect(Object.keys(body.extras.configuration)).toEqual(
+      body.charts.map((chart: { id: string }) => chart.id),
+    );
+    expect(body.extras.mla_kernel).toEqual({ stages: 12, threads_per_cta: 64 });
+  });
+
+  it('serves the TMA, comparison and multicast rows with their derived columns', async () => {
+    const KIB = 1024;
+
+    const [tmaThroughput, tmaLatency] = await blackwellCharts('tma');
+    expect(tmaThroughput.series.map((entry) => entry.key)).toEqual([
+      'stages_1',
+      'stages_2',
+      'stages_4',
+    ]);
+    const tmaPeak = seriesOf(tmaThroughput, 'stages_1').rows.at(-1)!;
+    expect(tmaPeak).toMatchObject({ bytes_in_flight: 128 * KIB, box_height: 256, best: true });
+    expect(tmaPeak.throughput_tbps).toBeCloseTo(7.26, 2);
+    // One row per bytes in flight is the best: the line the page draws through the dots.
+    const tmaBest = tmaThroughput.series.flatMap((entry) =>
+      entry.rows.filter((row) => row.best === true),
+    );
+    expect(tmaBest).toHaveLength(9);
+    expect(new Set(tmaBest.map((row) => row.bytes_in_flight)).size).toBe(9);
+    // The text under the page title is served too.
+    const tmaBody = await json({ hardware: 'blackwell', test: 'tma' });
+    expect(tmaBody.extras.configuration.throughput).toMatchObject({
+      ctas_per_sm: 1,
+      threads_per_cta: 32,
+      tile_width_float32: 128,
+      pipeline_stages: [1, 2, 4],
+    });
+    expect(tmaBody.extras.configuration.latency).toMatchObject({
+      ctas_per_sm: 1,
+      threads_per_cta: 32,
+      loads_per_cta: 1,
+    });
+    expect(seriesOf(tmaLatency, 'tma').rows[1]).toMatchObject({
+      latency_cycles: 1413,
+      latency_min_cycles: 1521,
+    });
+
+    // The comparison serves every configuration; best marks the envelope the page joins.
+    const [compared, comparedLatency] = await blackwellCharts('async-copy-vs-tma');
+    expect(compared.series.map((entry) => [entry.key, entry.rows.length])).toEqual([
+      ['ldgsts', 116],
+      ['tma', 24],
+    ]);
+    expect(comparedLatency.series.map((entry) => [entry.key, entry.rows.length])).toEqual([
+      ['ldgsts', 48],
+      ['tma', 9],
+    ]);
+    expect(compared.references[0]).toMatchObject({ key: 'hbm_peak', value: 8 });
+    const tmaAt64 = seriesOf(compared, 'tma').rows.filter(
+      (row) => row.bytes_in_flight === 64 * KIB,
+    );
+    expect(tmaAt64).toHaveLength(3);
+    expect(tmaAt64.find((row) => row.best === true)).toMatchObject({
+      ctas_per_sm: 1,
+      threads_per_cta: 32,
+      stages: 4,
+      box_width: 128,
+      box_height: 32,
+      load_bytes: null,
+    });
+    const ldgstsAt3 = seriesOf(comparedLatency, 'ldgsts').rows.filter(
+      (row) => row.bytes_in_flight === 3 * KIB,
+    );
+    expect(ldgstsAt3.map((row) => [row.latency_cycles, row.best])).toEqual([
+      [1895, false],
+      [1958, false],
+      [1154, true],
+    ]);
+    expect(ldgstsAt3[2].latency_ns).toBeCloseTo(1154 / 1.965, 9);
+    expect(ldgstsAt3[2].latency_min_ns).toBeCloseTo(343 / 1.965, 9);
+    const comparison = await json({ hardware: 'blackwell', test: 'async-copy-vs-tma' });
+    expect(comparison.extras.configuration.latency).toEqual({
+      ldgsts: {
+        ctas_per_sm: [1, 2, 3, 4],
+        threads_per_cta: [32, 64, 128, 256],
+        load_bytes: [4, 8, 16],
+      },
+      tma: {
+        ctas_per_sm: [1],
+        threads_per_cta: [32],
+        box_width: [128],
+        box_height: [1, 2, 4, 8, 16, 32, 64, 128, 256],
+      },
+    });
+
+    const [multicast] = await blackwellCharts('tma-multicast');
+    expect(multicast.series.map((entry) => [entry.key, entry.rows.length])).toEqual([
+      ['baseline', 45],
+      ['explicit', 45],
+      ['implicit', 45],
+    ]);
+    const explicitBest = seriesOf(multicast, 'explicit').rows.filter((row) => row.best === true);
+    expect(explicitBest).toHaveLength(20);
+    expect(explicitBest.at(-1)).toMatchObject({
+      bytes_in_flight: 224 * KIB,
+      l2_bytes_per_smem_byte: 0.5,
+    });
+    expect(explicitBest.at(-1)!.smem_fill_tbps).toBeCloseTo(13.118, 3);
+    // As the source figure, the chart has no reference line, and the text under the page title
+    // is served too.
+    expect(multicast.references).toEqual([]);
+    const multicastBody = await json({ hardware: 'blackwell', test: 'tma-multicast' });
+    expect(multicastBody.extras.configuration.multicast).toEqual({
+      ctas_per_sm: 1,
+      threads_per_cta: 128,
+      load_warps_per_cta: 4,
+      tiles_in_flight_per_warp: 1,
+      tile_widths_float32: [32, 64, 128],
+      cluster_sizes: [1, 2],
+      kernel: 'tma2dmcast_throughput/tma2dmcast_tput.cu',
+    });
+  });
+
+  it('serves the in-flight MMA charts: one per precision and mode, the drawn rows marked', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'mma-in-flight' });
+    const charts = body.charts as BlackwellChart[];
+    expect(charts.map((chart) => chart.id)).toEqual([
+      '4-bit-1sm',
+      '4-bit-2sm',
+      '8-bit-1sm',
+      '8-bit-2sm',
+      '16-bit-1sm',
+      '16-bit-2sm',
+    ]);
+    // The peak of each panel of the source figures: 512 x K for 1SM, 1,024 x K for 2SM.
+    expect(charts.map((chart) => chart.references)).toEqual(
+      [32768, 65536, 16384, 32768, 8192, 16384].map((value) => [
+        expect.objectContaining({ key: 'peak', metric: 'throughput_flops_per_cycle', value }),
+      ]),
+    );
+    const eightBit = charts[2];
+    // Per N: 10 burst sizes of E4M3 and S8 at M 64 and 128 and of MXF8 at M 128.
+    expect(eightBit.series.map((entry) => [entry.key, entry.rows.length])).toEqual(
+      [64, 80, 96, 112, 128, 256].map((n) => [`n${n}`, 50]),
+    );
+    const drawnAtFour = eightBit.series.map((entry) =>
+      entry.rows.find((row) => row.best === true && row.in_flight_mmas === 4)!,
+    );
+    // The labels depth_scaling_8bit.png prints on its 1SM panel at 4 in-flight MMAs.
+    expect(
+      drawnAtFour.map((row) => Number((row.flop_utilization_pct as number).toFixed(1))),
+    ).toEqual([52.7, 58.2, 62.6, 66.1, 69, 81.7]);
+    // S8,TS,1,128,64,32,4,242794,60.6985,8637.577534864948
+    expect(drawnAtFour[0]).toMatchObject({
+      format: 'S8',
+      m: 128,
+      throughput_flops_per_cycle: 8637.577534864948,
+      cycles: 242794,
+      latency_cycles: 242.794,
+    });
+    expect(drawnAtFour[0].cycles_per_mma).toBeCloseTo(60.6985, 10);
+    expect(seriesOf(eightBit, 'n64').rows.filter((row) => row.best === true)).toHaveLength(10);
+    // The text under the page title is served too, per chart.
+    expect(body.extras.configuration['8-bit-2sm']).toEqual({
+      ab_layout: 'TS',
+      cluster_ctas: 2,
+      threads_per_cta: 128,
+      bursts_per_run: 1000,
+      formats: ['E4M3', 'S8', 'MXF8'],
+      format: 'S8',
+      m: 256,
+      k: 32,
+      kernel: 'umma_throughput/umma_tput.cu',
+    });
+    expect(Object.keys(body.extras.configuration)).toEqual(charts.map((chart) => chart.id));
+  });
+
+  it('serves the tensor core MMA sweep: every format of every measured combination, by N', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'mma' });
+    const [sweep] = body.charts as BlackwellChart[];
+    expect(body.charts).toHaveLength(1);
+    expect(sweep.id).toBe('n-sweep');
+    expect(sweep.references).toEqual([]);
+    // Eight combinations of MMA mode, AB layout and M: M = 64 exists for 1SM only, for four
+    // formats, and M = 256 for 2SM only.
+    expect(sweep.series).toHaveLength(44);
+    expect(body.extras.combinations).toHaveLength(8);
+    expect(seriesOf(sweep, 'bf16_1sm_ts_m64').rows[0]).toMatchObject({
+      throughput_flops_per_cycle: 4033.9651792281816,
+      latency_cycles: 136,
+      peak_flops_per_cycle: 8192,
+    });
+    const rows = seriesOf(sweep, 'e4m3_1sm_ss_m128').rows;
+    expect(rows.map((row) => row.n)).toEqual([64, 80, 96, 112, 128, 256]);
+    expect(rows[0]).toMatchObject({
+      throughput_flops_per_cycle: 10859.927957860113,
+      latency_cycles: 168,
+      peak_flops_per_cycle: 16384,
+      k: 32,
+      pipeline_depth: 512,
+    });
+    // FLOP utilization is the share of the peak of the row's format and MMA mode.
+    for (const series of sweep.series)
+      for (const row of series.rows)
+        expect(row.flop_utilization_pct).toBe(
+          ((row.throughput_flops_per_cycle as number) / (row.peak_flops_per_cycle as number)) * 100,
+        );
+    expect(rows[0].flop_utilization_pct).toBeCloseTo(66.28, 2);
+    // What the page draws for each Y-axis choice is a served series, value for value.
+    for (const metric of MMA_METRICS) {
+      const plotted = mmaSeries(BLACKWELL_RESULTS.mma, metric, MMA_DEFAULT_SELECTION);
+      expect(plotted).toHaveLength(12);
+      for (const entry of plotted)
+        expect(entry.points.map((point) => point.y)).toEqual(
+          seriesOf(sweep, entry.key.replace('n-sweep/', '')).rows.map(
+            (row) => row[metric] as number,
+          ),
+        );
+    }
+    // The text under the page title.
+    expect(body.extras.configuration).toMatchObject({
+      threads_per_cta: 128,
+      clusters: 1,
+      bursts_per_run: 1000,
+      latency_samples: 100,
+    });
+  });
+
+  it('serves the TPC Skyline page: every measured grouping, then the B200 SM-to-SM heatmap', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'tpc-skyline' });
+    expect(body).not.toHaveProperty('charts');
+    expect(body).not.toHaveProperty('skuConfigurations');
+    expect(body.tpcSkyline.gpus).toEqual(
+      Object.entries(TPC_SKYLINE_RUNS).map(([gpu, run]) => transformTpcSkylineRun(gpu, run)),
+    );
+    const b200 = body.tpcSkyline.gpus.find((run: { gpu: string }) => run.gpu === 'B200 SXM');
+    expect(b200).toMatchObject({ gpcCount: 11, tpcCount: 74, smCount: 148 });
+    expect(body.smL2Distance.gpus).toEqual([transformSmL2Run('B200 SXM', SM_L2_RUNS['B200 SXM'])]);
+    const [heatmap] = body.smL2Distance.gpus;
+    expect(heatmap.matrix).toHaveLength(heatmap.numSms);
+    expect(heatmap.metadata.sourceUrl).toStartWith('https://github.com/SemiAnalysisAI/');
+    // The cross-hardware requests return the same entries.
+    const groupings = await json({ test: 'tpc-skyline' });
+    expect(groupings.gpus).toEqual(body.tpcSkyline.gpus);
+    const distance = await json({ test: 'sm-l2-distance' });
+    expect(distance.gpus).toEqual(body.smL2Distance.gpus);
+    // The Huawei SKU table stays with the cross-hardware TPC Skyline request alone.
+    expect(groupings.skuConfigurations).toHaveLength(9);
+    expect(await json({ test: 'core-memory-profiles' })).not.toHaveProperty('skuConfigurations');
+  });
+
+  it('documents the Blackwell set and every test of it in both languages', () => {
+    const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
+    const hardware = operation.parameters!.find((parameter) => parameter.name === 'hardware')!;
+    for (const copy of [operation.description.en, operation.description.zh]) {
+      expect(copy).toContain('hardware=blackwell');
+      expect(copy).toContain('SemiAnalysisAI/microbench-blackwell');
+      for (const slug of BLACKWELL_TEST_SLUGS) expect(copy).toContain(slug);
+    }
+    for (const copy of [hardware.description.en, hardware.description.zh]) {
+      expect(copy).toContain('trainium3');
+      expect(copy).toContain('blackwell');
+      for (const slug of BLACKWELL_TEST_SLUGS) expect(copy).toContain(slug);
+    }
   });
 });

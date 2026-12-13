@@ -28,6 +28,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useScrollFade } from '@/hooks/useScrollFade';
 
 import { UbenchxHub } from './UbenchxHub';
+import { deviceSpecs } from './device-specs';
 import trainium3 from './data/trainium3-bandwidth.json';
 import { UBENCHX_GPU_KEYS, UBENCHX_RUNS, type UbenchxRunMetadata } from './ubenchx-data';
 import {
@@ -122,8 +123,6 @@ const STRINGS = {
     hardware: 'Hardware',
     driver: 'Driver',
     runtime: 'Runtime',
-    container: 'Container',
-    peak: 'Peak bandwidth',
     instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
     tooltipSize: 'Size',
     tooltipLatency: 'Latency',
@@ -168,8 +167,6 @@ const STRINGS = {
     hardware: '硬件',
     driver: '驱动',
     runtime: '运行时',
-    container: '容器',
-    peak: '峰值带宽',
     instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
     tooltipSize: '大小',
     tooltipLatency: '延迟',
@@ -233,13 +230,6 @@ function timeLabel(protocol: UbenchxRunMetadata['protocol'], t: (typeof STRINGS)
   if (protocol === 'rotating-pool-npu-graph') return t.amortized;
   if (protocol === 'nki-dma-copy-static-device-time') return t.deviceTime;
   return t.tooltipLatency;
-}
-
-/** The software stack shown in the device table's Runtime column. */
-function runtimeLabel(metadata: UbenchxRunMetadata): string {
-  if (metadata.cann) return `CANN ${metadata.cann} · torch_npu ${metadata.torchNpu}`;
-  if (metadata.nki) return `NKI ${metadata.nki} · ${metadata.runtimeLib}`;
-  return `Triton ${metadata.triton}`;
 }
 
 function formatTooltip(
@@ -590,7 +580,8 @@ export function UbenchxContent() {
   const gpuKeys = viewResults.map((r) => r.gpu);
 
   const sourceUrls = [...new Set(viewResults.map((r) => r.metadata.sourceUrl))];
-  const specHeaders = [t.device, t.hardware, t.driver, 'PyTorch', t.runtime, t.container, t.peak];
+  const specHeaders = [t.device, t.hardware, t.driver, t.runtime];
+  const specRows = deviceSpecs(viewResults);
 
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
@@ -632,14 +623,14 @@ export function UbenchxContent() {
               </MethodologyFold>
             </div>
             <DeviceSpecs>
-              <table className="w-full text-left text-xs text-muted-foreground tabular-nums max-md:[&_td]:pl-3">
+              <table className="text-left text-xs text-muted-foreground tabular-nums max-md:[&_td]:pl-3">
                 <thead>
                   <tr className={TABLE_HEAD_ROW_STYLE}>
                     {specHeaders.map((header, index) => (
                       <th
                         key={header}
                         scope="col"
-                        className={`${TABLE_HEAD_CELL_STYLE} py-1.5 ${index === specHeaders.length - 1 ? 'text-right' : 'pr-4'} ${index === 0 ? DEVICE_CELL : 'max-md:pl-3'}`}
+                        className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-6 last:pr-0 ${index === 0 ? DEVICE_CELL : 'max-md:pl-3'}`}
                       >
                         {header}
                       </th>
@@ -647,31 +638,22 @@ export function UbenchxContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {viewResults.map((r) => (
-                    <tr key={r.gpu} className="border-b border-border/30 last:border-b-0">
+                  {specRows.map((row) => (
+                    <tr key={row.device} className="border-b border-border/30 last:border-b-0">
                       <th
                         scope="row"
-                        className={`py-1.5 pr-4 font-medium whitespace-nowrap text-foreground ${DEVICE_CELL}`}
+                        className={`py-1.5 pr-6 font-medium whitespace-nowrap text-foreground ${DEVICE_CELL}`}
                       >
-                        {r.gpu}
+                        {row.device}
                       </th>
-                      <td className="py-1.5 pr-4 max-md:w-44 max-md:min-w-44 max-md:wrap-anywhere md:whitespace-nowrap">
-                        {r.metadata.gpu}
+                      <td className="py-1.5 pr-6 max-md:w-44 max-md:min-w-44 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.hardware}
                       </td>
-                      <td className="py-1.5 pr-4 max-md:w-28 max-md:min-w-28 max-md:wrap-anywhere md:whitespace-nowrap">
-                        {r.metadata.driver}
+                      <td className="py-1.5 pr-6 max-md:w-28 max-md:min-w-28 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.driver}
                       </td>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">
-                        {r.metadata.nki ? '—' : r.metadata.torch}
-                      </td>
-                      <td className="py-1.5 pr-4 max-md:w-36 max-md:min-w-36 max-md:wrap-anywhere md:whitespace-nowrap">
-                        {runtimeLabel(r.metadata)}
-                      </td>
-                      <td className="min-w-44 py-1.5 pr-4 break-all md:min-w-64">
-                        {r.metadata.cann ? '—' : r.metadata.container}
-                      </td>
-                      <td className="py-1.5 text-right whitespace-nowrap">
-                        {(r.peakBandwidthGbps / 1000).toFixed(2)} TB/s
+                      <td className="py-1.5 max-md:w-36 max-md:min-w-36 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.runtime}
                       </td>
                     </tr>
                   ))}

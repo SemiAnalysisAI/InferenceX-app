@@ -6,6 +6,8 @@ import {
   CORE_PROFILE_GPU_KEYS,
   coreMemoryProfileResults,
 } from '@/components/ubenchx/core-memory-profiles';
+import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
+import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -29,35 +31,53 @@ const AVAILABLE_TESTS = [
   'core-memory-profiles',
 ] as const;
 
-/** `all`: the cross-vendor tests. `trainium3`: the Trainium3 microbenchmark set. */
-const HARDWARE_SETS = ['all', 'trainium3'] as const;
+/**
+ * `all`: the cross-vendor tests. Every other value is the microbenchmark set of one accelerator,
+ * the tests of its `/ubx/<set>` pages.
+ */
+const HARDWARE_SETS = ['all', 'trainium3', 'blackwell'] as const;
 
 /**
- * The Trainium3 set (`hardware=trainium3`): one test, or every test keyed by slug. Each body is
- * the result module its page draws from, so the page and this response cannot disagree.
+ * The tests of each accelerator set, in menu order, and the result module of each. A result is
+ * what its page draws from: charts for most tests, and for Blackwell's `tpc-skyline` the TPC
+ * groupings table and the SM-to-SM heatmap.
  */
-function trainium3Response(request: NextRequest) {
+const SET_RESULTS: Record<
+  Exclude<(typeof HARDWARE_SETS)[number], 'all'>,
+  { slugs: readonly string[]; results: Readonly<Record<string, { test: string }>> }
+> = {
+  trainium3: { slugs: TRAINIUM3_TEST_SLUGS, results: TRAINIUM3_RESULTS },
+  blackwell: { slugs: BLACKWELL_TEST_SLUGS, results: BLACKWELL_RESULTS },
+};
+
+/**
+ * An accelerator set (`hardware=trainium3`, `hardware=blackwell`): one test, or every test keyed
+ * by slug. Each body is the result module its page draws from, so the page and this response
+ * cannot disagree.
+ */
+function setResponse(request: NextRequest, hardware: keyof typeof SET_RESULTS) {
   const s = request.nextUrl.searchParams;
   if (s.get('gpu') !== null)
-    throw new ViewsApiParamError('gpu', 'gpu does not apply to hardware=trainium3');
-  const test = parseEnumParam(s.get('test'), 'test', ['all', ...TRAINIUM3_TEST_SLUGS], 'all');
+    throw new ViewsApiParamError('gpu', `gpu does not apply to hardware=${hardware}`);
+  const { slugs, results } = SET_RESULTS[hardware];
+  const test = parseEnumParam(s.get('test'), 'test', ['all', ...slugs], 'all');
   const envelope = {
     apiVersion: 'v1',
     view: 'ubenchx',
-    hardware: 'trainium3',
+    hardware,
     test,
-    params: { hardware: 'trainium3', test },
+    params: { hardware, test },
   } as const;
   if (test !== 'all') {
-    const { test: _slug, ...result } = TRAINIUM3_RESULTS[test];
+    const { test: _slug, ...result } = results[test];
     return cachedJson(request, { ...envelope, ...result });
   }
   return cachedJson(request, {
     ...envelope,
-    tests: TRAINIUM3_TEST_SLUGS,
+    tests: slugs,
     results: Object.fromEntries(
-      TRAINIUM3_TEST_SLUGS.map((slug) => {
-        const { test: _slug, ...result } = TRAINIUM3_RESULTS[slug];
+      slugs.map((slug) => {
+        const { test: _slug, ...result } = results[slug];
         return [slug, result];
       }),
     ),
@@ -78,7 +98,7 @@ export function GET(request: NextRequest) {
     validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS.ubenchx);
     const s = request.nextUrl.searchParams;
     const hardware = parseEnumParam(s.get('hardware'), 'hardware', HARDWARE_SETS, 'all');
-    if (hardware === 'trainium3') return Promise.resolve(trainium3Response(request));
+    if (hardware !== 'all') return Promise.resolve(setResponse(request, hardware));
     const test = parseEnumParam(s.get('test'), 'test', ['all', ...AVAILABLE_TESTS], 'all');
     const rawGpu = s.get('gpu');
 
