@@ -10,9 +10,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
 const loadDialog = () => import('./site-search-dialog');
-const SiteSearchDialog = lazy(() =>
-  loadDialog().then((module) => ({ default: module.SiteSearchDialog })),
-);
+const SiteSearchDialog = lazy(loadDialog);
 
 const STRINGS = {
   en: { label: 'Search InferenceX' },
@@ -30,15 +28,9 @@ export function SiteSearchButton() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
   useDialogCloseTracking(open, 'header_search_closed');
 
   const openSearch = useCallback((method: 'click' | 'shortcut') => {
-    const active = document.activeElement;
-    opener.current =
-      method === 'shortcut' && active instanceof HTMLElement && active !== document.body
-        ? active
-        : trigger.current;
     setMounted(true);
     setOpen(true);
     track('header_search_opened', { method });
@@ -84,16 +76,7 @@ export function SiteSearchButton() {
       </button>
       {mounted && (
         <Suspense fallback={null}>
-          <SiteSearchDialog
-            open={open}
-            onOpenChange={setOpen}
-            locale={locale}
-            restoreFocus={() =>
-              (opener.current?.isConnected ? opener.current : trigger.current)?.focus({
-                preventScroll: true,
-              })
-            }
-          />
+          <SiteSearchDialog open={open} onOpenChange={setOpen} locale={locale} trigger={trigger} />
         </Suspense>
       )}
     </>

@@ -3,7 +3,7 @@
 import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { track } from '@/lib/analytics/analytics';
@@ -68,15 +68,15 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SiteSearchDialog({
+export default function SiteSearchDialog({
   open,
   onOpenChange,
-  restoreFocus,
+  trigger,
   locale,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  restoreFocus: () => void;
+  trigger: RefObject<HTMLButtonElement | null>;
   locale: Locale;
 }) {
   const strings = STRINGS[locale];
@@ -88,6 +88,7 @@ export function SiteSearchDialog({
   const [activeIndex, setActiveIndex] = useState(0);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const navigating = useRef(false);
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -169,12 +170,19 @@ export function SiteSearchDialog({
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           navigating.current = false;
+          const active = document.activeElement;
+          opener.current =
+            active instanceof HTMLElement && active !== document.body ? active : trigger.current;
           inputRef.current?.focus();
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           // Keep focus on a fragment target if the browser already moved it there.
-          if (!navigating.current && document.activeElement === document.body) restoreFocus();
+          if (!navigating.current && document.activeElement === document.body) {
+            (opener.current?.isConnected ? opener.current : trigger.current)?.focus({
+              preventScroll: true,
+            });
+          }
         }}
       >
         <DialogTitle className="sr-only">{strings.title}</DialogTitle>
