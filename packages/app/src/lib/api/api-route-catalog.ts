@@ -568,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '9a0d19efcf5a8ef8949fd0439740c16de2a59aa66be4f9e5e77e89927ada0475',
+    sourceSha256: 'e31944054d67ba1af05d47d0d612b2cb27f71d154493426e52e860b9dff78c3c',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '417a9645c187ef1d117d2f6b242d6fe2f600ff0342e5e4cdeae6bb0756744fa6',
+    sourceSha256: 'f09d8eb3d982e8b190b34b9fa56b8a0ac524506d483fe9800e29497716556380',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1472,21 +1472,37 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/ubenchx-transform.ts',
-    sourceSha256: '3a1cadb4113285742499a1faa3ea9d6c5c66f2459435a2a80ad0c17e4ceb138d',
+    sourceSha256: '72da600ee0395aeedf06ed978292f1ddc6378b7feab6719ba3cfaa994622424e',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
   {
     source: 'src/components/ubenchx/ubenchx-data.ts',
-    sourceSha256: '5d47b7e1a99601633494c932081cb71c912ddbb806503c897d8dbbaf1a6dfcba',
+    sourceSha256: 'a424797f6da5433461f4468dbd843a28bdf10f60b9f6a19a7f3f8c6b3aff1393',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
 
+  {
+    source: 'src/components/ubenchx/trainium3/results.ts',
+    sourceSha256: 'c06a1a4ba92fbb484422cfcbbbd029e4c29b2b40b4348353083f1dfed5617602',
+    reviewArea: {
+      en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
+      zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/trainium3/dataset.ts',
+    sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
+    reviewArea: {
+      en: 'Shape of a Trainium3 microbenchmark result (metadata, charts, tables, extras) shared by the pages and the API.',
+      zh: 'Trainium3 微基准测试结果的结构（metadata、charts、tables、extras），页面与 API 共用。',
+    },
+  },
   {
     source: 'src/components/ubenchx/huawei-sku-configurations.ts',
     sourceSha256: 'b1ef962920ae1127aba42421eb47411df26935bc600de2723a09754d482f0c85',
@@ -2066,7 +2082,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '0972d74c4cb8bcdc9cb4e10a33a8f1a2b7402fd58231d8b5deb2795ff9b83cdf',
+    sourceSha256: '5ce69803794b28ffa6655e1030c84ceb40ccc7d12b69539b427d1dc57557381e',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

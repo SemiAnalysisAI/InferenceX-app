@@ -1,3 +1,4 @@
+import { TRAINIUM3_TEST_SLUGS, trainium3TestPath } from '@/components/ubenchx/trainium3/tests';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -70,6 +71,7 @@ export const publicPages = [
   ...['mem-bw', 'sm-l2-distance', 'tpc-skyline', 'core-memory-profiles'].map((test) =>
     page(`${UBENCHX_ROUTE.path}/${test}`, view('ubenchx')),
   ),
+  ...TRAINIUM3_TEST_SLUGS.map((test) => page(trainium3TestPath(test), view('ubenchx'))),
   ...DASHBOARD_ROUTES.flatMap(({ key, path }) => {
     const coverage = DASHBOARD_API_COVERAGE[key];
     if (!('view' in coverage)) return [];

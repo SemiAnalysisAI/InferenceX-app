@@ -61,3 +61,32 @@ describe('ChartLegendItem blocked state', () => {
     expect(input.hasAttribute('aria-disabled')).toBe(false);
   });
 });
+
+describe('ChartLegendItem accessible name', () => {
+  it('names the checkbox by its visible label alone when no other name is given', () => {
+    const input = render({ isActive: true, onRemove: () => undefined });
+    expect(input.hasAttribute('aria-label')).toBe(false);
+    expect(container.querySelector('label')!.textContent).toBe('H100');
+    expect(container.querySelector('[role="button"]')!.getAttribute('aria-label')).toBe(
+      'Hide H100',
+    );
+  });
+
+  it('reads the given name on the checkbox and on its controls, and keeps the visible label', () => {
+    const input = render({
+      isActive: true,
+      label: 'bf16',
+      accessibleLabel: 'bf16, 1 NeuronCore',
+      onRemove: () => undefined,
+      onShowPoints: () => undefined,
+    });
+    expect(input.getAttribute('aria-label')).toBe('bf16, 1 NeuronCore');
+    expect(container.querySelector('label')!.textContent).toBe('bf16');
+    expect(container.querySelector('[role="button"]')!.getAttribute('aria-label')).toBe(
+      'Hide bf16, 1 NeuronCore',
+    );
+    expect(
+      container.querySelector('[data-testid="legend-points-h100"]')!.getAttribute('aria-label'),
+    ).toContain('bf16, 1 NeuronCore');
+  });
+});
