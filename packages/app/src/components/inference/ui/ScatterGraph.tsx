@@ -1,7 +1,10 @@
 'use client';
 
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  queryStatisticOf,
+} from '@/components/inference/measured-metric-config';
 import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
@@ -524,6 +527,8 @@ const SCATTER_STRINGS = {
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
     noActiveTokenDataHint:
       'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
+    noQuerySplitDataHint:
+      'No point in this selection has a per-query split, which the median and P90 need. Mean needs none: choose it under Per-Query Statistic.',
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
     branch: 'Branch',
@@ -565,6 +570,8 @@ const SCATTER_STRINGS = {
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
     noActiveTokenDataHint:
       '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
+    noQuerySplitDataHint:
+      '当前选择中没有带逐查询分摊结果的数据点，无法显示中位数与 P90。可在“单次请求能耗统计”中改选均值，均值无需分摊结果。',
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
     branch: '分支',
@@ -4278,11 +4285,13 @@ const ScatterGraph = React.memo(
               : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
                   selectedScenario !== Scenario.AgenticTraces
                 ? legendT.noActiveTokenDataHint
-                : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                  ? ALL_IN_MEASURED_EMPTY[locale]
-                  : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                    ? legendT.noMeasuredDataHint
-                    : undefined
+                : queryStatisticOf(selectedYAxisMetric) === 'average'
+                  ? isAllInMeasuredConfigKey(selectedYAxisMetric)
+                    ? ALL_IN_MEASURED_EMPTY[locale]
+                    : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                      ? legendT.noMeasuredDataHint
+                      : undefined
+                  : legendT.noQuerySplitDataHint
             : undefined
         }
         onShowChips={() => {

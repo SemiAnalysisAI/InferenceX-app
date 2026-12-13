@@ -203,3 +203,21 @@ describe('PowerX GPU role on the main chart', () => {
     unmount();
   });
 });
+
+/** The empty chart's text under `selectedYAxisMetric`. */
+const emptyHint = (selectedYAxisMetric: string) => {
+  inferenceState.current = { ...baseInferenceState(), selectedYAxisMetric };
+  const { container, unmount } = mountChart({ data: [] });
+  const text = container.querySelector('[data-testid="scatter-empty-state"]')?.textContent ?? '';
+  unmount();
+  return text;
+};
+
+describe('PowerX empty chart for energy per query', () => {
+  it('blames the missing per-query split at P90, not missing GPU power', () => {
+    const p90 = emptyHint('y_measuredP90WhPerSuccessfulQuery');
+    expect(p90).toContain('No point in this selection has a per-query split');
+    expect(p90).not.toContain('No measured GPU power');
+    expect(emptyHint('y_measuredWhPerSuccessfulQuery')).toContain('No measured GPU power');
+  });
+});
