@@ -129,7 +129,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
             'relative inline-flex h-3 items-center justify-center mr-2 flex-shrink-0',
             lineDasharray === undefined && swatch === undefined ? 'w-3 ml-1' : 'w-6',
             canRemove &&
-              'group-hover/row:invisible group-has-[[data-legend-remove]:focus-visible]/row:invisible',
+              'pointer-fine:group-hover/row:invisible pointer-fine:group-has-[[data-legend-remove]:focus-visible]/row:invisible',
           )}
         >
           {swatch === undefined ? (
@@ -216,7 +216,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           data-legend-remove=""
           aria-label={t.hide(accessibleLabel ?? label)}
           title={t.hide(label)}
-          className="no-export pointer-coarse:not-focus-visible:pointer-events-none absolute top-1/2 left-0 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+          className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:size-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
             // The hide button disappears when the series is deselected.
             checkbox.current?.focus({ preventScroll: true });
@@ -230,10 +230,10 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   );
 
   const wrapperClassName = cn(
-    'group/row relative',
+    'group/row relative flex items-center',
     !isActive && 'no-export',
     isHighlighted && 'text-red-900 dark:text-red-400 font-bold',
-    onShowPoints && 'flex w-full items-center',
+    onShowPoints && 'w-full',
   );
 
   const Row = asFragment ? 'div' : 'li';
