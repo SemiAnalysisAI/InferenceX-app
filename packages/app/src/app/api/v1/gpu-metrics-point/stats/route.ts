@@ -1,11 +1,15 @@
 import { getPayloadDb } from '@semianalysisai/inferencex-db/lib/payload-db';
+import { isRecord } from '@semianalysisai/inferencex-db/lib/records';
 import { getGpuMetricsPointRevision } from '@semianalysisai/inferencex-db/queries/gpu-metrics-revision';
 import type { NextRequest } from 'next/server';
 import {
   getGpuMetricsForPoint,
   type GpuMetricsPointPayload,
 } from '@semianalysisai/inferencex-db/queries/gpu-metrics';
-import { storedPowerSeries } from '@semianalysisai/inferencex-db/power-series/stored-power-series';
+import {
+  storedPowerSeries,
+  StoredTelemetryIncompleteError,
+} from '@semianalysisai/inferencex-db/power-series/stored-power-series';
 
 import type { GpuPowerRole, GpuPowerSeries } from '@/components/gpu-power/power-series';
 import {
@@ -108,17 +112,24 @@ export function windowForSeries(
   series: GpuPowerSeries,
   payload: GpuMetricsPointPayload,
 ): { startMs: number; endMs: number } | null {
-  const audits = payload.series
-    .filter((entry) => entry.artifactName === series.artifact)
-    .flatMap((entry) => entry.powerAudits ?? []);
-  const matching = series.source
-    ? audits.filter(
-        (audit) =>
-          typeof audit.source === 'string' &&
-          audit.source.slice(audit.source.lastIndexOf('/') + 1) === series.source,
+  const { source } = series;
+  const entries = payload.series.filter((entry) => entry.artifactName === series.artifact);
+  const audits = entries.flatMap((entry) => entry.powerAudits ?? []);
+  let audit = source
+    ? audits.find(
+        (candidate) =>
+          typeof candidate.source === 'string' &&
+          candidate.source.slice(candidate.source.lastIndexOf('/') + 1) === source,
       )
-    : audits;
-  const audit = matching.length === 1 ? matching[0] : (matching[0] ?? null);
+    : audits[0];
+  if (!audit && source) {
+    // An AgentX audit names its nested power_validation.json, a basename every
+    // concurrency shares; ingest keeps that path on the validation stored as `source`.
+    const path = entries
+      .map(({ sidecars }) => (isRecord(sidecars.validations) ? sidecars.validations[source] : null))
+      .find(isRecord)?.validation_path;
+    if (typeof path === 'string') audit = audits.find((candidate) => candidate.source === path);
+  }
   if (!audit) return null;
   const startMs = unixSecondsToMs(audit.window_start_unix);
   const endMs = unixSecondsToMs(audit.window_end_unix);
@@ -197,8 +208,8 @@ export function buildLoadSwingCsv(
  * dashboard and the API cannot diverge. `format=csv` returns the per-second
  * trace (per-GPU mean) instead. `role=prefill|decode` computes the same statistics over only
  * that worker pool's GPU rows (the Over time lane of the GPU role control); `split` returns
- * one row per pool. 404 when the point has no linked telemetry, or no trace carries the
- * requested pool (aggregated serving).
+ * one row per pool. 404 when the point has no linked telemetry, its stored telemetry is
+ * incomplete, or no trace carries the requested pool (aggregated serving).
  */
 export async function GET(request: NextRequest): Promise<Response> {
   const response = await handle(request);
@@ -240,6 +251,9 @@ async function handle(request: NextRequest): Promise<Response> {
     if (!body) return notFound();
     return cachedJson(request, body);
   } catch (error) {
+    if (error instanceof StoredTelemetryIncompleteError) {
+      return publicApiError(PUBLIC_API_ERRORS.notFound, 404);
+    }
     console.error('Error computing gpu metrics point load-swing stats:', error);
     return publicApiError(PUBLIC_API_ERRORS.internal, 500);
   }
