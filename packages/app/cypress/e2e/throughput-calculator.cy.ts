@@ -1,6 +1,7 @@
 import { TCO_SOURCE_TITLE, TCO_SOURCE_URL } from '@semianalysisai/inferencex-constants';
 
 import {
+  AGENTIC_DATE,
   availability as agenticAvailability,
   b300Rows as agenticB300Rows,
 } from '../support/overlay-fixtures';
@@ -408,6 +409,23 @@ describe('TCO Calculator', () => {
   });
 
   describe('direct URL navigation', () => {
+    it('requests only the resolved run and scenario on an undated cold load', () => {
+      cy.intercept('GET', '/api/v1/availability/compact', {
+        delay: 500,
+        body: availabilityBody(agenticAvailability),
+      });
+      cy.intercept('GET', '/api/v1/benchmarks?*', { body: agenticB300Rows(null) }).as('rows');
+      cy.visit('/infx/calculator?g_model=DeepSeek-V4-Pro', {
+        onBeforeLoad: unlockAgenticGate,
+      });
+      cy.wait('@rows').its('request.query').should('include', {
+        scenario: 'agentic-traces',
+        date: AGENTIC_DATE,
+      });
+      cy.get('[data-testid="calculator-bar-chart"] svg .bar').should('have.length.greaterThan', 0);
+      cy.get('@rows.all').should('have.length', 1);
+    });
+
     it('?g_model= seeds the model selector before client hydration', () => {
       cy.request('/infx/calculator?g_model=DeepSeek-V4-Pro').then((response) => {
         expect(response.body).to.contain('DeepSeek V4 Pro 0813 1.6T');
