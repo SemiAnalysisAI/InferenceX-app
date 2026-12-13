@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { NewsEntry } from './news';
-import { newsFacets } from './news-facets';
+import { LOGO } from './entries/logos';
+import { newsFacets, newsLogoBadge } from './news-facets';
 
 const BASE: NewsEntry = {
   id: '2026-12-07-example',
@@ -44,5 +45,31 @@ describe('newsFacets', () => {
 
   it('features nothing for an entry without a dashboard view', () => {
     expect(newsFacets({ ...BASE, href: '/blog/example' })).toEqual({ engines: [], vendors: [] });
+  });
+});
+
+const vllmOnGb300 = (logo: string): NewsEntry => ({
+  ...BASE,
+  logo,
+  compare: {
+    model: 'DeepSeek-V4.1-Flash',
+    precision: 'fp4',
+    gpus: ['gb300_dynamo-vllm'],
+    before: '2026-10-20',
+    after: '2026-11-20',
+  },
+});
+
+describe('newsLogoBadge', () => {
+  it('adds the engine beside a chip vendor logo and the vendor beside an engine logo', () => {
+    expect(newsLogoBadge(vllmOnGb300(LOGO.nvidia))).toBe(LOGO.vllm);
+    expect(newsLogoBadge(vllmOnGb300(LOGO.vllm))).toBe(LOGO.nvidia);
+  });
+
+  it('adds nothing when the entry spans several engines or uses another logo', () => {
+    expect(newsLogoBadge(vllmOnGb300(LOGO.semianalysis))).toBeNull();
+    const twoEngines = vllmOnGb300(LOGO.nvidia);
+    twoEngines.compare = { ...twoEngines.compare!, gpus: ['gb300_dynamo-vllm', 'h100_sglang'] };
+    expect(newsLogoBadge(twoEngines)).toBeNull();
   });
 });
