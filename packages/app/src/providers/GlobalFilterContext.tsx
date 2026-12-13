@@ -45,6 +45,7 @@ import {
 } from '@/lib/routing/url-state';
 import {
   modelRoutePathnameRewrite,
+  POWERX_DEFAULT_MODEL,
   routeModelForPathname,
   tabDefaultModelForPathname,
 } from '@/lib/routing/model-routes';
@@ -277,8 +278,9 @@ export function initialSelectedScenario(
   return Scenario.EightK_OneK;
 }
 
-/** A gated model renders as a public one until the gate unlocks. */
+/** A locked visitor gets a public model for a gated one and PowerX's default for a video one. */
 export function visibleSelectedModel(requested: Model, featureGateUnlocked: boolean): Model {
+  if (!featureGateUnlocked && isVideoModelId(requested)) return POWERX_DEFAULT_MODEL;
   return isModelVisible(requested, featureGateUnlocked) ? requested : Model.DeepSeek_V4_1_Flash;
 }
 

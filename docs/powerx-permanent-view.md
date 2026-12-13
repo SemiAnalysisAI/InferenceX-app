@@ -323,6 +323,9 @@ it. The inference views API rejects `scenario=video-clip` and points at
 `GET /api/v1/views/video?view=powerx`, which returns the same rows from the same transforms
 (`videoPowerXView`).
 
+A locked visitor's link that names a video model opens PowerX's default model
+(`visibleSelectedModel`).
+
 - Rows come from `video-powerx.ts`: `videoPowerXCells` is `/vgx`'s `resultProjection` cut by
   `chartedCells` under its default selection, so each GPU shows one engine, its BF16 winner's
   (else the first selected precision's), and no view compares engines. `videoPowerXPoint` maps a cell onto `InferenceData`; a cell
