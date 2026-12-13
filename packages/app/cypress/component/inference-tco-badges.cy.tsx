@@ -217,7 +217,8 @@ describe('InferenceTcoBadges', () => {
     cy.get('@setUserCosts').should('have.been.calledWith', { gb300: 3, mi355x: 1.5 });
   });
 
-  it('drops a typed draft once the shared costs are reseeded or edited elsewhere', () => {
+  it('fits a long mobile draft and drops it when shared costs change elsewhere', () => {
+    cy.viewport(375, 812);
     const base = createMockInferenceContextValues({ selectedYAxisMetric: 'y_costUser' });
     function Harness() {
       const [userCosts, setUserCosts] = useState<Record<string, number | undefined> | null>({
@@ -240,6 +241,18 @@ describe('InferenceTcoBadges', () => {
       );
     }
     mountWithProviders(<Harness />, { globalFilters: {} });
+    a().clear();
+    a().should(($input) => {
+      const field = $input[0];
+      const rect = field.getBoundingClientRect();
+      expect(rect.height).to.be.at.least(44);
+      expect(rect.width).to.be.at.least(44);
+      expect($input.css('font-size')).to.equal('16px');
+    });
+    a().type('123.456789');
+    a().should('have.value', '123.456789').and('have.focus');
+    a().should(([field]) => expect(field.scrollWidth).to.be.at.most(field.clientWidth));
+    b().should('have.value', '123.46');
     a().clear().type('2.50');
     a().should('have.value', '2.50');
     b().should('have.value', '2.50');
@@ -270,6 +283,7 @@ describe('InferenceTcoBadges', () => {
   });
 
   it('marks overridden prices and resets to the published tier they came from', () => {
+    cy.viewport(375, 812);
     const published = Object.fromEntries(
       REGISTRY_BASES.map((base) => [base, getGpuSpecs(base).costh]),
     );
@@ -294,6 +308,8 @@ describe('InferenceTcoBadges', () => {
       cy.get('[data-testid="inference-tco-reset"]').should(($reset) => {
         const table = $table[0].getBoundingClientRect();
         const reset = $reset[0].getBoundingClientRect();
+        expect(reset.width).to.be.at.least(44);
+        expect(reset.height).to.be.at.least(44);
         expect(reset.top).to.be.at.least(table.bottom);
         expect(Math.abs(reset.left - table.left)).to.be.lessThan(1);
       });
@@ -376,6 +392,10 @@ describe('InferenceTcoBadges', () => {
         .first()
         .should(($cell) => expect($cell[0].getBoundingClientRect().right).to.be.at.most(width));
       cy.get(GB300_INPUT).scrollIntoView().should('be.visible');
+      cy.get(GB300_INPUT).should(($input) => {
+        expect($input[0].getBoundingClientRect().height).to.equal(width < 640 ? 44 : 20);
+        expect($input.css('font-size')).to.equal(width < 640 ? '16px' : '12px');
+      });
       cy.document().should((doc) => {
         expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
       });
