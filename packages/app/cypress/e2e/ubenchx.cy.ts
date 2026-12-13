@@ -714,8 +714,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
     // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
-    // functions) and Communication (the collectives, the topology and its heatmaps). Intra-LNC
-    // Communication is not one of them: Collectives draws its measurement as a world size.
+    // functions, opening on Matmul Performance) and Communication (the collectives, the topology
+    // and its heatmaps). Intra-LNC Communication is not one of them: Collectives draws its
+    // measurement as a world size.
     cy.get('[role="listbox"] [role="group"]').should(($groups) => {
       const menu = [...$groups].map((group) =>
         [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
@@ -726,8 +727,8 @@ describe('Trainium3 microbenchmark set', () => {
         ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
         [
           'Compute',
-          'Systolic Array Model',
           'Matmul Performance',
+          'Systolic Array Model',
           'Power Throttling',
           'Transcendental Functions',
         ],
