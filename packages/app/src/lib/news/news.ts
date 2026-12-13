@@ -8,14 +8,15 @@ import { NEWS_2026_Q1 } from './entries/2026-q1';
 import { NEWS_2026_Q2 } from './entries/2026-q2';
 import { NEWS_2026_Q3 } from './entries/2026-q3';
 import { NEWS_2026_Q4 } from './entries/2026-q4';
+import { NEWS_PREVIEWS } from './entries/previews';
 
 export interface NewsCopy {
   title: string;
   summary: string;
 }
 
-/** Two snapshots of the same systems on the inference dashboard, drawn as before and after curves. */
-export interface NewsComparison {
+/** A view of the inference dashboard. */
+export interface NewsDashboardView {
   model: ModelName;
   /** Defaults to the agentic scenario. */
   sequence?: ScenarioKey;
@@ -25,11 +26,21 @@ export interface NewsComparison {
   gpus: readonly string[];
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
   engine?: string;
+}
+
+/** Two snapshots of the same systems, drawn as before and after curves. */
+export interface NewsComparison extends NewsDashboardView {
   before: string;
   after: string;
 }
 
+/** Systems as they stood on one run date, such as a submission next to its baseline. */
+export interface NewsSnapshot extends NewsDashboardView {
+  date: string;
+}
+
 export const NEWS_TAGS = {
+  preview: { en: 'New preview', zh: '新预览' },
   optimization: { en: 'Optimization', zh: '性能优化' },
   'new-model': { en: 'New model', zh: '新模型' },
   'new-accelerator': { en: 'New accelerator', zh: '新加速器' },
@@ -54,6 +65,8 @@ export interface NewsEntry {
   href?: string;
   /** Major optimization. The entry links to its before and after curves instead of `href`. */
   compare?: NewsComparison;
+  /** The entry links to the dashboard as it stood on its date instead of `href`. */
+  snapshot?: NewsSnapshot;
   en: NewsCopy;
   zh: NewsCopy;
 }
@@ -64,6 +77,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   ...NEWS_2026_Q2,
   ...NEWS_2026_Q3,
   ...NEWS_2026_Q4,
+  ...NEWS_PREVIEWS,
 ];
 
 export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEntry[] {
@@ -74,23 +88,33 @@ export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
   return `${SITE_URL}${localePath('/news', locale)}#${id}`;
 }
 
-export function newsComparisonHref(compare: NewsComparison): string {
+function dashboardHref(view: NewsDashboardView, runDate: string, dates?: string): string {
   const query = new URLSearchParams({
-    g_model: compare.model,
-    g_rundate: compare.after,
-    i_seq: compare.sequence ?? 'agentic-traces',
-    i_prec: compare.precision,
+    g_model: view.model,
+    g_rundate: runDate,
+    i_seq: view.sequence ?? 'agentic-traces',
+    i_prec: view.precision,
     i_xmode: 'interactivity',
-    i_gpus: compare.gpus.join(','),
-    i_dates: `${compare.before},${compare.after}`,
+    i_gpus: view.gpus.join(','),
   });
-  if (compare.engine) query.set('g_engine', compare.engine);
+  if (dates) query.set('i_dates', dates);
+  if (view.engine) query.set('g_engine', view.engine);
   return `${getDashboardRoute('inference').path}?${query}`;
+}
+
+export function newsComparisonHref(compare: NewsComparison): string {
+  return dashboardHref(compare, compare.after, `${compare.before},${compare.after}`);
+}
+
+export function newsSnapshotHref(snapshot: NewsSnapshot): string {
+  return dashboardHref(snapshot, snapshot.date);
 }
 
 /** Site path or absolute URL the entry opens, if any. */
 export function newsEntryHref(entry: NewsEntry): string | undefined {
-  return entry.compare ? newsComparisonHref(entry.compare) : entry.href;
+  if (entry.compare) return newsComparisonHref(entry.compare);
+  if (entry.snapshot) return newsSnapshotHref(entry.snapshot);
+  return entry.href;
 }
 
 /** Where a feed item or Slack message sends the reader: the entry's target, else its anchor. */

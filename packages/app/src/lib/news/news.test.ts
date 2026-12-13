@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'bun:test';
 
-import { MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import { getAllNews } from './news';
 
@@ -47,6 +47,20 @@ describe('news entries', () => {
       ({ compare, date }) => compare && !(compare.before < compare.after && compare.after <= date),
     );
     expect(misordered.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('open their dashboard snapshot on the entry date', () => {
+    const misdated = entries.filter(({ snapshot, date }) => snapshot && snapshot.date !== date);
+    expect(misdated.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('show only hardware the dashboard knows in comparisons and snapshots', () => {
+    const unknown = entries.flatMap((entry) =>
+      [...(entry.compare?.gpus ?? []), ...(entry.snapshot?.gpus ?? [])].filter(
+        (key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0]),
+      ),
+    );
+    expect(unknown).toEqual([]);
   });
 
   it('tag exactly the before-and-after entries as optimizations', () => {
