@@ -314,10 +314,10 @@ export function QuickFiltersDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[85vh] overflow-y-auto sm:max-w-xl"
+        className="max-h-[85vh] overflow-y-auto max-sm:flex max-sm:max-h-[calc(100dvh-2rem)] max-sm:flex-col sm:max-w-xl"
         data-testid="quick-filters-dialog"
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <ListFilter className="size-4 text-muted-foreground" />
             {t.title}
@@ -333,7 +333,11 @@ export function QuickFiltersDialog({
           <DialogDescription>{isAgentic ? t.agenticDescription : t.description}</DialogDescription>
         </DialogHeader>
 
-        <div className="divide-y divide-border rounded-md border">
+        {/* On very short screens let the whole dialog scroll rather than collapse the list. */}
+        <div
+          data-testid="quick-filters-body"
+          className="divide-y divide-border rounded-md border max-sm:min-h-24 max-sm:scroll-py-2 max-sm:overflow-y-auto [@media(max-height:24rem)]:shrink-0"
+        >
           {bestPerSku && (
             <section className="flex items-center justify-between gap-3 px-3 py-3">
               <div>
@@ -383,7 +387,8 @@ export function QuickFiltersDialog({
                 data-testid={`quick-filter-${group.key}-options`}
                 className={cn(
                   'flex min-w-0 flex-wrap gap-2',
-                  group.key === 'topology' && 'max-h-56 overflow-y-auto overscroll-contain pr-1',
+                  group.key === 'topology' &&
+                    'sm:max-h-56 sm:overflow-y-auto sm:overscroll-contain sm:pr-1',
                 )}
               >
                 {group.options.map((option) => {
@@ -415,7 +420,7 @@ export function QuickFiltersDialog({
           ))}
         </div>
 
-        <DialogFooter className="flex-row justify-between sm:justify-between">
+        <DialogFooter className="shrink-0 flex-row justify-between sm:justify-between">
           <Button
             type="button"
             variant="ghost"
