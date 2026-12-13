@@ -97,6 +97,23 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2025-12-04-aws-trainium3-deep-dive-article',
+    date: '2025-12-04',
+    tag: 'article',
+    logo: LOGO.amazon,
+    href: '/blog/aws-trainium3-deep-dive-a-potential',
+    en: {
+      title: 'AWS Trainium3 deep dive',
+      summary:
+        'A deep dive into Trainium3 silicon and microarchitecture, the NL32x2 and NL72x2 switched rack designs, scale-up and scale-out networking, the native PyTorch and NKI software stack, and the Trainium4 roadmap.',
+    },
+    zh: {
+      title: 'AWS Trainium3 深度分析',
+      summary:
+        '深入解析 Trainium3 的芯片与微架构、NL32x2 和 NL72x2 交换式机架设计、scale-up 与 scale-out 网络、原生 PyTorch 与 NKI 软件栈，以及 Trainium4 路线图。',
+    },
+  },
+  {
     id: '2025-12-17-vllm-deepseek-wide-ep',
     date: '2025-12-17',
     tag: 'article',
