@@ -1830,6 +1830,22 @@ Tests: `async-copy`.
 - Numbers to quote: 16 B loads reach 6.553 TB/s (81.9% MBU) at 32 KiB in flight with 4 CTAs per SM, 2 stages and 8 warps, and 6.692 TB/s at 48 KiB; 8 B loads end at 6.228 TB/s at 32 KiB and 4 B loads at 4.248 TB/s at 16 KiB. The MLA kernel's configuration (12 stages, 2 warps, 12 KiB in flight) reads 2.258 TB/s. The lowest median latency is 1,001 to 1,229 cycles (509 to 625 ns) at each of the 12 `bytes_in_flight` values up to 8 KiB, and 2,144 and 2,177 cycles (1,091 and 1,108 ns) at 12 and 16 KiB, which only 16 B loads reach. Eleven rows that are not `best`, between 256 B and 6 KiB in flight, take 1,726 to 2,063 cycles: read all rows, not only the `best` ones, before calling a latency typical.
 - Page controls: Y-axis (`throughput_tbps`, `mbu_pct` or `latency_ns`), Kernel config (`mha-throughput` or `mla-throughput`; not offered for latency) and, for the MLA sweep, Group by (lines by `stages` or by `load_warps` over the same 11 rows).
 
+### Ascend 950PR microbenchmark set
+
+`GET /api/v1/views/ubenchx?hardware=huawei&test=<slug>` returns one Huawei Ascend 950PR microbenchmark, the data of the `/ubx/huawei/<slug>` page. `test=all` (the default with `hardware=huawei`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`, and `tables` or `extras` where a test has them). The benchmark-set switcher names the set "Ascend 950PR"; its key in the API and in the page path is `huawei`. The Ascend 950PR results that are compared with other accelerators stay under `hardware=all`: `test=mem-bw` (key `Huawei 950PR`) and the SKU configurations of `test=tpc-skyline`.
+
+Tests: `core-memory-profile`.
+
+#### `core-memory-profile`
+
+The core memory-access profile of Ascend 950PR_9579, the data of `/ubx/huawei/core-memory-profile`. It has no chart: `charts` is `[]` and the four matrices are in `extras.profile`.
+
+- `extras.profile`: `gpu` (`Ascend 950PR_9579`), `metadata` (`device`, `footprintBytes`, `timer`, `passes`, `coreCounts`, `captureDates`, `cann`, `driver`), `panels`, `colorLimits` (one range for all four panels, 0 to 113.637), `metric`, `limitations`, `sourceUrl` and `sourceSha256`.
+- `panels`: `scalar_128MiB_cube_isolated`, `scalar_128MiB_cube_concurrent`, `scalar_128MiB_vector_isolated` and `scalar_128MiB_vector_concurrent`, in that order: 28 Cube and 56 Vector scalar controllers on a 128 MiB allocation, each with one active core and with concurrent launches. A panel has `condition`, `coreType`, `launchMode`, `coreIds` (the physical core ids, which have gaps), `dieGroups` (the runtime-ID group of each core), the full `matrix`, `unit` (`SYS_CNT ticks`) and `stats` (`withinDieGroupMean`, `betweenDieGroupMean`: means over unique off-diagonal pairs, `null` when a class has no pair).
+- A cell is the mean absolute difference between two cores' matched-address latency profiles after averaging six passes per address. It is not core-to-core latency, a distance or a floorplan, and raw `SYS_CNT ticks` are not `clock64` cycles or nanoseconds: do not compare them with the B200 matrix. Concurrent launches have no grid-wide start barrier. Quote `metadata.limitations` with any value.
+- `extras.profile` is the same object as the `Ascend 950PR_9579` entry of `hardware=all&test=core-memory-profiles`, which stays available. `metadata.sources` names the published data file with its `sha256`.
+- The page has no data selector. Cell hover, keyboard arrows, pinning and dismissal by outside click or Escape are presentation-only: every matrix cell is in the response.
+
 ### Disaggregated TRT-LLM cache metrics
 
 For disaggregated TRT-LLM, aggregate prompt throughput, cached-prompt throughput,

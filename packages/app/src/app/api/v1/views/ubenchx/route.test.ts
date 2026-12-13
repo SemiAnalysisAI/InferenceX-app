@@ -2,6 +2,9 @@ import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
 import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
 import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
 import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
+import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-memory-profile/result';
+import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
+import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -590,7 +593,7 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     expect(set.status).toBe(400);
     expect(await set.json()).toMatchObject({
       param: 'hardware',
-      allowed: ['all', 'trainium3', 'blackwell'],
+      allowed: ['all', 'trainium3', 'blackwell', 'huawei'],
     });
   });
 
@@ -704,6 +707,102 @@ describe('ubenchx Blackwell set (hardware=blackwell)', () => {
       expect(copy).toContain('trainium3');
       expect(copy).toContain('blackwell');
       for (const slug of BLACKWELL_TEST_SLUGS) expect(copy).toContain(slug);
+    }
+  });
+});
+
+/** What a Huawei page draws from: its result module without the test slug. */
+const drawnHuawei = (slug: (typeof HUAWEI_TEST_SLUGS)[number]) => {
+  const { test: _slug, ...result } = HUAWEI_RESULTS[slug];
+  return result;
+};
+
+describe('ubenchx Huawei set (hardware=huawei)', () => {
+  it.each(HUAWEI_TEST_SLUGS)('returns exactly what the %s page draws', async (slug) => {
+    const response = await GET(request({ hardware: 'huawei', test: slug }));
+    expect(response.status).toBe(200);
+    const { apiVersion, view, hardware, test, params, ...result } = await response.json();
+    expect({ apiVersion, view, hardware, test }).toEqual({
+      apiVersion: 'v1',
+      view: 'ubenchx',
+      hardware: 'huawei',
+      test: slug,
+    });
+    expect(params).toEqual({ hardware: 'huawei', test: slug });
+    expect(result).toEqual(drawnHuawei(slug));
+    expect(result.metadata.sources.length).toBeGreaterThan(0);
+    for (const source of result.metadata.sources)
+      expect(source.url).toBe(
+        `https://github.com/${source.repository}/blob/${source.commit}/${source.path}`,
+      );
+  });
+
+  it('returns every Huawei test keyed by slug by default, case-insensitively', async () => {
+    const body = await json({ hardware: 'Huawei' });
+    expect(body.params).toEqual({ hardware: 'huawei', test: 'all' });
+    expect(body.tests).toEqual([...HUAWEI_TEST_SLUGS]);
+    expect(Object.keys(body.results)).toEqual([...HUAWEI_TEST_SLUGS]);
+    for (const slug of HUAWEI_TEST_SLUGS) expect(body.results[slug]).toEqual(drawnHuawei(slug));
+    expect(body).not.toHaveProperty('memBw');
+  });
+
+  it('keeps the tests of one set out of the others', async () => {
+    for (const slug of HUAWEI_TEST_SLUGS) {
+      const crossHardware = await GET(request({ test: slug }));
+      expect(crossHardware.status).toBe(400);
+      const otherSet = await GET(request({ hardware: 'trainium3', test: slug }));
+      expect(otherSet.status).toBe(400);
+    }
+    const trainium = await GET(request({ hardware: 'huawei', test: 'hbm-bandwidth' }));
+    expect(trainium.status).toBe(400);
+    expect(await trainium.json()).toMatchObject({
+      param: 'test',
+      allowed: ['all', ...HUAWEI_TEST_SLUGS],
+    });
+    const crossVendor = await GET(request({ hardware: 'huawei', test: 'core-memory-profiles' }));
+    expect(crossVendor.status).toBe(400);
+    const gpu = await GET(request({ hardware: 'huawei', gpu: 'Ascend 950PR_9579' }));
+    expect(gpu.status).toBe(400);
+    expect(await gpu.json()).toEqual({
+      error: 'gpu does not apply to hardware=huawei',
+      param: 'gpu',
+    });
+  });
+
+  it('serves the Ascend profile the page draws, the same object as the cross-vendor read', async () => {
+    const body = await json({ hardware: 'huawei', test: 'core-memory-profile' });
+    expect(body.charts).toEqual([]);
+    const { profile } = body.extras;
+    expect(profile).toEqual(ASCEND_CORE_MEMORY_PROFILE);
+    expect(profile.gpu).toBe('Ascend 950PR_9579');
+    expect(profile.panels.map((panel: { condition: string }) => panel.condition)).toEqual([
+      'scalar_128MiB_cube_isolated',
+      'scalar_128MiB_cube_concurrent',
+      'scalar_128MiB_vector_isolated',
+      'scalar_128MiB_vector_concurrent',
+    ]);
+    const [cube] = profile.panels;
+    expect(cube.unit).toBe('SYS_CNT ticks');
+    // The cells the page shows as 19.03 and 15.30 for the core pairs 0 ↔ 1 and 0 ↔ 2.
+    expect(cube.coreIds.slice(0, 3)).toEqual([0, 1, 2]);
+    expect(cube.matrix[0][1]).toBe(19.027974446614582);
+    expect(cube.matrix[0][2]).toBe(15.300923665364582);
+    expect(profile.colorLimits).toEqual([0, 113.63708496093749]);
+    const crossVendor = await json({ test: 'core-memory-profiles', gpu: 'Ascend 950PR_9579' });
+    expect(crossVendor.gpus).toEqual([profile]);
+  });
+
+  it('documents the Huawei set and every test of it in both languages', () => {
+    const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
+    const hardware = operation.parameters!.find((parameter) => parameter.name === 'hardware')!;
+    for (const copy of [operation.description.en, operation.description.zh]) {
+      expect(copy).toContain('hardware=huawei');
+      expect(copy).toContain('/ubx/huawei');
+      for (const slug of HUAWEI_TEST_SLUGS) expect(copy).toContain(slug);
+    }
+    for (const copy of [hardware.description.en, hardware.description.zh]) {
+      expect(copy).toContain('huawei');
+      for (const slug of HUAWEI_TEST_SLUGS) expect(copy).toContain(slug);
     }
   });
 });

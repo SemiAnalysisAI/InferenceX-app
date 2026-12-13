@@ -88,6 +88,8 @@ describe('next.config custom routes', () => {
     ['/zh/ubx/trainium3', '/zh/ubx/trainium3/hbm-bandwidth'],
     ['/ubx/blackwell', '/ubx/blackwell/async-copy'],
     ['/zh/ubx/blackwell', '/zh/ubx/blackwell/async-copy'],
+    ['/ubx/huawei', '/ubx/huawei/core-memory-profile'],
+    ['/zh/ubx/huawei', '/zh/ubx/huawei/core-memory-profile'],
     ['/run/glm-5-2-on-b200', '/run/glm-5-3-on-b200'],
     ['/zh/run/glm-5-2-on-mi355x', '/zh/run/glm-5-3-on-mi355x'],
     ['/zh/rankings/cheapest-gpu-for-glm-5-2', '/zh/rankings/cheapest-gpu-for-glm-5-3'],
