@@ -7,7 +7,7 @@ import { Heading } from '@/components/ui/heading';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { isZhPathname, type Locale, localePath } from '@/lib/i18n/i18n';
 import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
-import { newsLogoBadge } from '@/lib/news/news-facets';
+import { newsLogos } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
@@ -121,13 +121,14 @@ export function NewsRow({
   /** One line per entry, without the summary. */
   compact?: boolean;
 }) {
+  const logos = newsLogos(entry);
   if (compact) {
     return (
       <article
         data-testid={`news-entry-${entry.id}`}
         className={cn(ROW_CLASS, 'flex items-center gap-3 px-4 py-2 sm:px-6')}
       >
-        <NewsLogo src={entry.logo} badge={newsLogoBadge(entry)} className="size-7 [&>img]:size-5" />
+        <NewsLogo {...logos} className="size-7 [&>img]:size-5" />
         <Heading
           as={headingAs}
           level="label"
@@ -161,7 +162,7 @@ export function NewsRow({
         'grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-6',
       )}
     >
-      <NewsLogo src={entry.logo} badge={newsLogoBadge(entry)} className="sm:self-start" />
+      <NewsLogo {...logos} className="sm:self-start" />
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>

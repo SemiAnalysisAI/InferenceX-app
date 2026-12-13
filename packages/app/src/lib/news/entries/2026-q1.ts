@@ -88,6 +88,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     date: '2026-03-07',
     tag: 'new-model',
     logo: LOGO.semianalysis,
+    accelerator: 'mi355x',
     href: '/infx/inference/kimi-k26',
     en: {
       title: 'Kimi K2.5, GLM-5 and MiniMax M2.5 added',

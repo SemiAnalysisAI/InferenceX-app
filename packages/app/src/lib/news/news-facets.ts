@@ -15,10 +15,10 @@ export const NEWS_ENGINES = {
 
 export type NewsEngine = keyof typeof NEWS_ENGINES;
 
+// TokenSpeed has only a wordmark, which no corner mark can show.
 const ENGINE_LOGO: Partial<Record<NewsEngine, string>> = {
   vllm: LOGO.vllm,
   sglang: LOGO.sglang,
-  tokenspeed: LOGO.tokenspeed,
   tilert: LOGO.tilert,
 };
 
@@ -62,16 +62,17 @@ export function newsFacets(entry: NewsEntry): NewsFacets {
 }
 
 /**
- * The other half of a one-engine, one-vendor entry beside its logo: the engine's mark when the logo
- * is the chip vendor's, the vendor's mark when the logo is the engine's.
+ * The marks an entry shows. A new model shows its maker's logo with the accelerator of its first
+ * results in the corner. An entry about one accelerator vendor shows that vendor's logo, with the
+ * engine in the corner when it features one engine. Any other entry keeps its own logo.
  */
-export function newsLogoBadge(entry: NewsEntry): string | null {
+export function newsLogos(entry: NewsEntry): { src: string; badge: string | null } {
+  if (entry.tag === 'new-model') {
+    const vendor = entry.accelerator && HW_REGISTRY[entry.accelerator]?.vendor;
+    return { src: entry.logo, badge: (vendor && VENDOR_LOGO[vendor]) || null };
+  }
   const { engines, vendors } = newsFacets(entry);
-  if (engines.length !== 1 || vendors.length !== 1) return null;
-  const engine = ENGINE_LOGO[engines[0]];
-  const vendor = VENDOR_LOGO[vendors[0]];
-  if (!engine || !vendor) return null;
-  if (entry.logo === vendor) return engine;
-  if (entry.logo === engine) return vendor;
-  return null;
+  const vendor = vendors.length === 1 ? VENDOR_LOGO[vendors[0]] : undefined;
+  if (!vendor) return { src: entry.logo, badge: null };
+  return { src: vendor, badge: (engines.length === 1 && ENGINE_LOGO[engines[0]]) || null };
 }

@@ -17,5 +17,4 @@ export const LOGO = {
   meta: '/logos/meta-color.svg',
   openai: '/logos/openai.svg',
   tilert: '/logos/tilert.webp',
-  tokenspeed: '/logos/tokenspeed.svg',
 } as const;

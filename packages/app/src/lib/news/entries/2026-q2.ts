@@ -25,6 +25,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     date: '2026-04-24',
     tag: 'new-model',
     logo: LOGO.deepseek,
+    accelerator: 'b200',
     href: '/infx/inference/deepseek-v4',
     en: {
       title: 'DeepSeek V4 Pro benchmarked from day 0',
@@ -175,6 +176,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     date: '2026-06-12',
     tag: 'new-model',
     logo: LOGO.minimax,
+    accelerator: 'b300',
     href: '/infx/inference/minimax-m3',
     en: {
       title: 'MiniMax M3 benchmarked from day 0',

@@ -25,6 +25,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-07-29',
     tag: 'new-model',
     logo: LOGO.kimi,
+    accelerator: 'b200',
     href: '/infx/inference/kimi-k3',
     en: {
       title: 'Kimi K3 2.8T benchmarked from day 0',
@@ -42,6 +43,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-08-07',
     tag: 'new-model',
     logo: LOGO.zai,
+    accelerator: 'b300',
     href: '/infx/inference/glm-5-3',
     en: {
       title: 'GLM-5.2 added with agentic results',
@@ -93,6 +95,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-08-27',
     tag: 'new-model',
     logo: LOGO.qwen,
+    accelerator: 'b300',
     href: '/infx/inference/qwen-3-8-flash-next',
     en: {
       title: 'Qwen3.8 Flash Next added',
@@ -206,6 +209,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-09-11',
     tag: 'new-model',
     logo: LOGO.deepseek,
+    accelerator: 'b200',
     href: '/infx/inference/deepseek-v41-flash',
     en: {
       title: 'DeepSeek V4.1 Flash added',

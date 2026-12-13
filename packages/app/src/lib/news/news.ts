@@ -73,8 +73,16 @@ export interface NewsEntry {
   id: string;
   date: string;
   tag: NewsTag;
-  /** Public path of the logo shown next to the entry. */
+  /**
+   * Public path of the logo shown next to the entry. An entry about one accelerator vendor shows
+   * that vendor's logo instead.
+   */
   logo: string;
+  /**
+   * Dashboard hardware key of the chip a new model first ran on, when all its first results ran on
+   * one vendor's chips. Its vendor's mark sits in the corner of the model logo.
+   */
+  accelerator?: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */
   href?: string;
   /** The entry links to before and after curves instead of `href`. Every optimization sets it. */
