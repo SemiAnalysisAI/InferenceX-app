@@ -10,11 +10,11 @@ export const LOGO = {
   vllm: '/logos/vllm.svg',
   inferact: '/logos/inferact.png',
   arxiv: '/logos/arxiv.png',
-  sglang: '/logos/sglang.webp',
+  sglang: '/logos/sglang-mark.svg',
   amd: '/logos/amd-mark.svg',
   qwen: '/logos/qwen-color.svg',
   minimax: '/logos/minimax-color.svg',
   meta: '/logos/meta-color.svg',
   openai: '/logos/openai.svg',
-  tilert: '/logos/tilert.webp',
+  tilert: '/logos/tilert-mark.webp',
 } as const;
