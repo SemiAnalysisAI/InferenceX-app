@@ -177,7 +177,7 @@ export function Trn3LineChart({
     scale: 'log' | 'linear';
     /** The whole range of the axis, in place of the range of the points. */
     domain?: readonly [number, number];
-    tickValues?: readonly number[];
+    tickValues?: readonly number[] | ((scale: Scale) => number[]);
     tickFormat: (value: number) => string;
   };
   y: {
@@ -686,6 +686,7 @@ export function Trn3LineChart({
     ...(motionLayer ? [motionLayer] : []),
   ];
 
+  const xTicks = x.tickValues;
   const chart = (
     <D3Chart<Trn3Point>
       chartId={chartId}
@@ -707,7 +708,8 @@ export function Trn3LineChart({
       xAxis={{
         label: x.label,
         tickCount: 8,
-        tickValues: x.tickValues ? [...x.tickValues] : undefined,
+        tickValues:
+          typeof xTicks === 'function' ? (scale) => xTicks(scale as Scale) : xTicks && [...xTicks],
         tickFormat: (value) => x.tickFormat(Number(value)),
       }}
       yAxis={{

@@ -80,6 +80,35 @@ describe('DatePicker', () => {
   });
 
   for (const locale of ['en', 'zh']) {
+    it(`keeps run date actions on screen while the calendar scrolls in ${locale}`, () => {
+      const zh = locale === 'zh';
+      const height = zh ? 568 : 480;
+      cy.viewport(375, height);
+      cy.mount(
+        <PathnameContext.Provider value={zh ? '/zh/infx/inference' : '/infx/inference'}>
+          <DatePickerWrapper initialDate="2025-11-15" />
+        </PathnameContext.Provider>,
+      );
+      cy.get('button span.tabular-nums').click();
+      const dialog = '[role="dialog"]';
+      const checkBounds = () =>
+        cy.get(dialog).should(($dialog) => {
+          const el = $dialog[0];
+          expect(el.getBoundingClientRect().top).to.be.at.least(0);
+          expect(el.getBoundingClientRect().bottom).to.be.at.most(height);
+          expect(el.scrollHeight).to.be.at.most(el.clientHeight + 1);
+          expect(el.scrollWidth).to.be.at.most(el.clientWidth);
+        });
+      checkBounds();
+      cy.get(`${dialog} > .overflow-y-auto`).scrollTo('bottom');
+      cy.contains('.grid-cols-7 button', /^20$/u).click({ scrollBehavior: false });
+      checkBounds();
+      cy.contains('button', zh ? '前往最新日期' : 'Go to Latest').click({ scrollBehavior: false });
+      cy.contains('button', zh ? '应用' : 'Apply').click({ scrollBehavior: false });
+      cy.get(dialog).should('not.exist');
+      cy.get('button span.tabular-nums').should('contain.text', '10');
+    });
+
     it(`keeps the full date readable and adjacent actions touch-sized in a narrow ${locale} panel`, () => {
       cy.viewport(375, 812);
       cy.mount(
