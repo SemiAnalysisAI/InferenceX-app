@@ -4,6 +4,23 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-10-03-rocm-vllm-gating',
+    date: '2026-10-03',
+    tag: 'article',
+    logo: LOGO.amd,
+    href: 'https://x.com/SemiAnalysis_/status/2106414027064693164',
+    en: {
+      title: 'ROCm reaches 93% parity compared CUDA vLLM gating product quality control',
+      summary:
+        'AMD, vLLM, Inferact maintainers reach 93%+ parity on vLLM CI following months of SemiAnalysis trying to convince AMD AI Software Tzar Anush of contributing enough compute towards OSS vLLM',
+    },
+    zh: {
+      title: 'ROCm 在 vLLM 产品质量门禁测试上的覆盖率达到 CUDA 的 93%',
+      summary:
+        'SemiAnalysis 花了数月时间，试图说服 AMD AI 软件掌门人 Anush 为开源 vLLM 提供足够的算力。如今，AMD、vLLM 和 Inferact 的维护者已将 ROCm 在 vLLM CI 上的覆盖率提升至 CUDA 的 93% 以上。',
+    },
+  },
+  {
     id: '2026-10-09-ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
     tag: 'feature',
