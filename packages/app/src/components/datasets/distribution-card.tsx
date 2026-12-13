@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { ChartHover, type HoverItem } from '@/components/inference/agentic-point/chart-hover';
 import type { Distribution } from '@/hooks/api/use-datasets';
-import { useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useResponsiveChartDimensions } from '@/hooks/useResponsiveChartDimensions';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { compact, localeNumber } from './format';
@@ -53,7 +53,8 @@ export function DistributionCard({
   const t = STRINGS[locale];
   const localizedUnit = unit === 'tokens' || unit === 'turns' ? t.units[unit] : unit;
 
-  const mobile = useIsMobileViewport();
+  // Match Tailwind's max-md exactly, including fractional viewport widths.
+  const mobile = useMediaQuery('(width < 48rem)');
   const { dimensions, setContainerRef } = useResponsiveChartDimensions();
   const width = mobile ? dimensions.width : 720;
   const height = mobile ? 180 : 240;
@@ -131,30 +132,28 @@ export function DistributionCard({
         )}
       </div>
       {subtitle && <div className="mb-1 text-xs text-muted-foreground">{subtitle}</div>}
-      {stats && !mobile && (
+      {stats && (
         <div className="mb-2 text-xs text-muted-foreground">
-          n={localeNumber(stats.count, locale)} · p50 {formatValue(stats.median)}
-          {typeof stats.p75 === 'number' && <> · p75 {formatValue(stats.p75)}</>} · p90{' '}
-          {formatValue(stats.p90)}
-          {typeof stats.p95 === 'number' && <> · p95 {formatValue(stats.p95)}</>} · {t.max}{' '}
-          {formatValue(stats.max)} {localizedUnit}
-        </div>
-      )}
-      {stats && mobile && (
-        <div className="mb-2 text-xs text-muted-foreground">
-          n={localeNumber(stats.count, locale)} · {t.max} {formatValue(stats.max)} {localizedUnit}
-          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums sm:grid-cols-4">
+          n={localeNumber(stats.count, locale)} ·{' '}
+          <span className="md:hidden">
+            {t.max} {formatValue(stats.max)} {localizedUnit}
+          </span>
+          <span className="max-md:mt-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:tabular-nums sm:max-md:grid-cols-4">
             {guides.map((g) => (
-              <span key={g.label} className="flex items-center gap-1.5">
+              <span key={g.label} className="max-md:flex max-md:items-center max-md:gap-1.5">
                 <span
                   aria-hidden="true"
-                  className="w-4 shrink-0 border-t-2 border-dashed"
+                  className="w-4 shrink-0 border-t-2 border-dashed md:hidden"
                   style={{ borderColor: g.color }}
                 />
                 {g.label} {formatValue(g.value)}
+                <span className="max-md:hidden"> · </span>
               </span>
             ))}
-          </div>
+          </span>
+          <span className="max-md:hidden">
+            {t.max} {formatValue(stats.max)} {localizedUnit}
+          </span>
         </div>
       )}
       {/* Reserve the phone plot before hydration without showing the desktop SVG. */}

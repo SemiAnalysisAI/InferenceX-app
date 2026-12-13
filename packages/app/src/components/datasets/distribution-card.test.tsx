@@ -60,7 +60,10 @@ describe('DistributionCard', () => {
       await eventually(() =>
         expect(slider.getAttribute('aria-valuetext')).toContain('300–400 tokens'),
       );
-      setViewport(1440, 900);
+      setViewport(767.5, 900);
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 308 180');
+      expect(isVisible(slider)).toBe(true);
+      setViewport(768, 900);
       expect(get('svg').getAttribute('viewBox')).toBe('0 0 720 240');
       expect(slider.getAttribute('width')).toBe('652');
       expect(get('svg').textContent).toContain('p95 360');
