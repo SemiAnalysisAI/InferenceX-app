@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { analyticsPlacement, placementFor } from '@/lib/analytics/placement';
 
@@ -126,8 +126,11 @@ export const Header = () => {
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
 
   const isZh = isZhPathname(pathname);
+  const menuLabel = isZh ? '导航菜单' : 'Navigation menu';
   const navLinks = isZh
     ? NAV_LINKS.map((link) => ({
         ...link,
@@ -145,6 +148,11 @@ export const Header = () => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
+  const dismissMenuAndFocusToggle = useCallback(() => {
+    setMobileMenuOpen(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const handleClick = (e: MouseEvent) => {
@@ -153,7 +161,7 @@ export const Header = () => {
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
+      if (e.key === 'Escape') dismissMenuAndFocusToggle();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);
@@ -161,7 +169,7 @@ export const Header = () => {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, dismissMenuAndFocusToggle]);
 
   const toggleMenu = useCallback(() => {
     setMobileMenuOpen((prev) => !prev);
@@ -243,12 +251,14 @@ export const Header = () => {
 
             <div ref={menuRef} className="relative min-[1120px]:hidden">
               <button
+                ref={toggleRef}
                 type="button"
                 data-testid="mobile-menu-toggle"
                 onClick={toggleMenu}
                 className={cn(HEADER_ACTION_STYLE, 'size-11')}
                 aria-expanded={mobileMenuOpen}
-                aria-label={isZh ? '导航菜单' : 'Navigation menu'}
+                aria-controls={mobileMenuOpen ? menuId : undefined}
+                aria-label={menuLabel}
               >
                 <svg
                   width="20"
@@ -319,7 +329,9 @@ export const Header = () => {
                 />
               )}
               {mobileMenuOpen && (
-                <div
+                <nav
+                  id={menuId}
+                  aria-label={menuLabel}
                   data-testid="mobile-menu"
                   {...analyticsPlacement('header_mobile')}
                   className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
@@ -340,6 +352,7 @@ export const Header = () => {
                         track(event, { placement: placementFor(e.currentTarget) });
                         if (isCurrentPage(pathname, displayHref)) {
                           e.preventDefault();
+                          dismissMenuAndFocusToggle();
                           return;
                         }
                         if (href === '/overview' || href === getDashboardRoute('inference').path) {
@@ -356,7 +369,7 @@ export const Header = () => {
                   >
                     <MinecraftTogglesLazy />
                   </span>
-                </div>
+                </nav>
               )}
             </div>
           </div>
