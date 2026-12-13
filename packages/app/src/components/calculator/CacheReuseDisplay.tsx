@@ -183,6 +183,7 @@ function CacheReuseInner() {
     tcoBasis,
     selectedModel,
     effectiveScenario: selectedScenario,
+    scenarioResolved,
     effectivePrecisions: selectedPrecisions,
     selectedDrafter,
   } = useGlobalFilterSelection();
@@ -190,7 +191,7 @@ function CacheReuseInner() {
     useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availablePrecisions, availableScenarios, availableModels } =
+  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
     useGlobalFilterAvailability();
 
   const [configInput, setConfigInput] = useState<string>(() => readUrlParams().c_cfg ?? '');
@@ -205,13 +206,16 @@ function CacheReuseInner() {
     [unofficialBenchmarkRows, runIndexByUrl],
   );
 
+  // A pinned date can still have a provisional 8k/1k scenario. Overlays may resolve it
+  // before availability arrives, and a failed lookup must still allow fallback rows.
+  const scenarioReady = scenarioResolved || availabilitySettled;
   const {
     gpuDataByGroupKey,
     gpuGroupMeta,
     overlayGpuDataByGroupKey,
     overlayGroupMeta,
     hardwareConfig,
-    loading,
+    loading: throughputLoading,
     error,
     hasData,
     hasOverlayData,
@@ -225,7 +229,7 @@ function CacheReuseInner() {
     overlayInput,
     Percentile.P90,
     undefined,
-    true,
+    scenarioReady,
     'total',
     tcoBasis,
     false,
@@ -233,6 +237,7 @@ function CacheReuseInner() {
     selectedDrafter,
   );
 
+  const loading = !scenarioReady || throughputLoading;
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
 
   const configOptions = useMemo<ConfigOption[]>(() => {
