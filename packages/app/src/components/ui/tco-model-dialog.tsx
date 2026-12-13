@@ -35,6 +35,7 @@ const STRINGS = {
     title: (tier: string) => `${tier} pricing is in the ${TCO_MODEL_TITLE}`,
     lead: (tier: string) =>
       `InferenceX publishes two TCO tiers: Owning at Large Hyperscaler Volume and Rent – 3-Year Commit. ${tier} and the other rental terms come from the same source, the SemiAnalysis ${TCO_MODEL_TITLE}.`,
+    detailsLabel: 'Pricing tiers and TCO model details',
     includesHeading: 'What the Model Covers',
     includes: [
       'Current market GPU rental prices and their variation across on-demand, 1 month, 6 month, 1 year, 2 year and 3 year terms.',
@@ -53,6 +54,7 @@ const STRINGS = {
     title: (tier: string) => `${tier}价格包含在 ${TCO_MODEL_TITLE} 中`,
     lead: (tier: string) =>
       `InferenceX 公开两档 TCO：“自有 · 超大规模云厂商批量采购”和“租赁 - 3 年承诺”。${tier}及其他租赁期限的价格来自同一来源：SemiAnalysis ${TCO_MODEL_TITLE}。`,
+    detailsLabel: '价格档位与 TCO 模型说明',
     includesHeading: '模型包含的内容',
     includes: [
       '当前市场 GPU 租赁价格及其在按需、1 个月、6 个月、1 年、2 年和 3 年期限之间的差异。',
@@ -109,7 +111,7 @@ export function TcoModelDialog({ tier, onClose, source }: TcoModelDialogProps) {
           className="min-h-16 overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           data-slot="tco-model-body"
           role="region"
-          aria-label={t.includesHeading}
+          aria-label={t.detailsLabel}
           tabIndex={0}
         >
           <DialogDescription className="mb-4 max-sm:text-center">

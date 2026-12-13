@@ -31,7 +31,9 @@ describe('CostTierSelector', () => {
         expect(bounds.bottom).to.be.at.most(height);
         expect($dialog[0].scrollWidth).to.be.at.most($dialog[0].clientWidth);
         const content = $dialog.find(body)[0];
-        expect(content.getAttribute('aria-label')?.length).to.be.greaterThan(0);
+        expect(content.getAttribute('aria-label')).to.equal(
+          zh ? '价格档位与 TCO 模型说明' : 'Pricing tiers and TCO model details',
+        );
         if (width < 768) {
           const title = $dialog.find('h2')[0].getBoundingClientRect();
           const close = $dialog.children('button')[0].getBoundingClientRect();
