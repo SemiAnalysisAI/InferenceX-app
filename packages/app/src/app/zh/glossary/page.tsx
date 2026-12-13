@@ -27,7 +27,7 @@ import { analyticsPlacement } from '@/lib/analytics/placement';
 import { cn } from '@/lib/shared/utils';
 import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
-const MORE_LINK = 'inline-flex items-center gap-1 text-brand hover:underline';
+const MORE_LINK = 'inline-flex items-center gap-1 text-brand-fill hover:underline';
 
 const title = 'AI 推理术语表';
 const description =

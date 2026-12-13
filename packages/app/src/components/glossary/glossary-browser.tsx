@@ -178,7 +178,7 @@ export function GlossaryBrowser({
               className={cn(
                 'flex h-8 min-w-10 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium transition-colors',
                 letter === null
-                  ? 'bg-brand/10 text-brand'
+                  ? 'bg-brand/10 text-brand-fill'
                   : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
               )}
             >
@@ -197,7 +197,7 @@ export function GlossaryBrowser({
                     'flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-medium transition-colors',
                     available ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
                     letter === item
-                      ? 'bg-brand/10 text-brand'
+                      ? 'bg-brand/10 text-brand-fill'
                       : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
                   )}
                 >
