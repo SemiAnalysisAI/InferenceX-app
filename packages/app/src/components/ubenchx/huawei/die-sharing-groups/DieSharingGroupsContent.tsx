@@ -336,7 +336,9 @@ export function DieSharingGroupsContent() {
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setPinnedGroup(null);
+      setHoveredGroup(null);
       setPinnedCell(null);
+      setActiveCell(null);
     };
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);

@@ -69,7 +69,7 @@ const EN = {
   whiskerFrom: (low: string) => `from ${low} µs; upper end hidden under the marker`,
   whiskerTo: (high: string) => `to ${high} µs; lower end hidden under the marker`,
   faster: 'Faster pipeline',
-  fasterValues: { aicpu: 'AICPU', host: 'Host CPU' },
+  fasterValues: { aicpu: 'AICPU', host: 'Host CPU', equal: 'Neither (equal)' },
   microseconds: (value: string) => `${value} µs`,
   pointName: (configuration: string, origin: string, value: string) =>
     `${configuration}, ${origin}: ${value}`,
@@ -360,7 +360,12 @@ export function AicpuOffloadContent() {
         ...(whisker === null ? [] : [{ label: t.whisker, value: whisker }]),
         {
           label: t.faster,
-          value: point.value > model.zero ? t.fasterValues.aicpu : t.fasterValues.host,
+          value:
+            point.value === model.zero
+              ? t.fasterValues.equal
+              : point.value > model.zero
+                ? t.fasterValues.aicpu
+                : t.fasterValues.host,
         },
       ],
       summary: provenanceNote,
