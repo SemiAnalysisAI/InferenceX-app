@@ -566,6 +566,20 @@ const assertSelectedSet = (set: BenchmarkSet) =>
     ]);
   });
 
+/** How bright a CSS color is once painted over an opaque backdrop (0 to 255), read from a canvas. */
+const brightnessOver = (doc: Document, backdrop: string, color: string) => {
+  const canvas = doc.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext('2d')!;
+  for (const fill of [backdrop, color]) {
+    context.fillStyle = fill;
+    context.fillRect(0, 0, 1, 1);
+  }
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+
 /** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
 const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
 const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
@@ -633,8 +647,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
     // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
-    // functions) and Communication (the collectives, the topology and its heatmaps). Intra-LNC
-    // Communication is not one of them: Collectives draws its measurement as a world size.
+    // functions, opening on Matmul Performance) and Communication (the collectives, the topology
+    // and its heatmaps). Intra-LNC Communication is not one of them: Collectives draws its
+    // measurement as a world size.
     cy.get('[role="listbox"] [role="group"]').should(($groups) => {
       const menu = [...$groups].map((group) =>
         [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
@@ -645,8 +660,8 @@ describe('Trainium3 microbenchmark set', () => {
         ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
         [
           'Compute',
-          'Systolic Array Model',
           'Matmul Performance',
+          'Systolic Array Model',
           'Power Throttling',
           'Transcendental Functions',
         ],
@@ -669,9 +684,61 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('body').type('{esc}');
   });
 
+<<<<<<< HEAD
   it('keeps the /zh prefix in the switcher', () => {
     cy.visit('/zh/ubx/tpc-skyline', dismiss);
     cy.get(`${SET_TOGGLE} button`).should('have.length', 4);
+=======
+  it('gives the selected set a lighter shade than the usual pressed segment, in the light and the dark theme', () => {
+    // Light last, so the tests after this one run in the default theme again.
+    for (const theme of ['dark', 'light'] as const) {
+      cy.visit('/ubx/trainium3/hbm-bandwidth', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
+          win.localStorage.setItem('theme', theme);
+        },
+      });
+      cy.get('html').should('have.class', theme);
+      setSegment('trainium3')
+        .should('have.attr', 'aria-pressed', 'true')
+        .should(($pressed) => {
+          const doc = $pressed[0].ownerDocument;
+          const view = doc.defaultView!;
+          const token = (name: string) =>
+            view.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+          const card = token('--card');
+          const surface = brightnessOver(doc, card, 'transparent');
+          const selected = brightnessOver(
+            doc,
+            card,
+            view.getComputedStyle($pressed[0]).backgroundColor,
+          );
+          // The shade of every other pressed segment of the app in this theme.
+          const usual = brightnessOver(doc, card, token(theme === 'light' ? '--muted' : '--input'));
+          expect(selected, 'lighter than the usual pressed segment').to.be.greaterThan(usual + 10);
+          // Still a shade of its own, apart from the card the unpressed segment shows.
+          expect(Math.abs(selected - surface), 'apart from the card').to.be.greaterThan(20);
+          const idle = doc.querySelector('[data-testid="ubenchx-set-all"]')!;
+          expect(
+            brightnessOver(doc, card, view.getComputedStyle(idle).backgroundColor),
+            'the unpressed segment has no shade',
+          ).to.equal(surface);
+        });
+    }
+    cy.window().then((win) => win.localStorage.removeItem('theme'));
+  });
+
+  it('keeps the /zh prefix in the switcher and leaves the core-profile hardware filter as it was', () => {
+    cy.visit('/zh/ubx/core-memory-profiles', dismiss);
+    cy.get('[data-testid="core-profile-hardware"]').click();
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      const labels = [...$options].map((option) => option.textContent?.trim());
+      expect(labels).to.have.length(3);
+      expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
+    });
+    cy.get('body').type('{esc}');
+    cy.get(`${SET_TOGGLE} button`).should('have.length', 3);
+>>>>>>> origin/main
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
     setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
