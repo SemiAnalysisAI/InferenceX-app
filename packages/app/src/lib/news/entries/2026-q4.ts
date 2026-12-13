@@ -325,12 +325,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       date: '2026-11-13',
     },
     en: {
-      title: 'First DeepSeek V4.1 Flash results on Vera Rubin NVL72',
+      title: 'First vLLM results for DeepSeek V4.1 Flash on Vera Rubin NVL72',
       summary:
         'Vera Rubin NVL72 has its first DeepSeek V4.1 Flash results on Dynamo and vLLM. Compared with GB300 NVL72 on the same stack, total token throughput per chip is 63.4x higher at 400 tok/s/user and 93.3x higher at 600 tok/s/user.',
     },
     zh: {
-      title: 'Vera Rubin NVL72 首批 DeepSeek V4.1 Flash 结果',
+      title: 'vLLM 在 Vera Rubin NVL72 上运行 DeepSeek V4.1 Flash 的首批结果',
       summary:
         'Vera Rubin NVL72 首批基于 Dynamo 和 vLLM 的 DeepSeek V4.1 Flash 结果已上线。与相同软件栈的 GB300 NVL72 相比，每芯片总 token 吞吐在 400 tok/s/user 时高 63.4 倍，在 600 tok/s/user 时高 93.3 倍。',
     },

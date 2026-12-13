@@ -285,7 +285,7 @@ export function ExpandableChart({
             <CardTitle>{title}</CardTitle>
             {subtitle && <div className="mt-1 text-xs text-muted-foreground">{subtitle}</div>}
           </div>
-          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {actions !== undefined && (
               <ExpandContext.Provider value={expandContext}>
                 <ChartIdContext.Provider value={chartId}>{actions}</ChartIdContext.Provider>
