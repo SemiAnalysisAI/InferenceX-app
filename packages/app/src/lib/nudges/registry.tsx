@@ -253,7 +253,7 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     id: 'landing-news-modal',
     type: 'modal',
     trigger: { type: 'idle' },
-    dismissal: { type: 'timed', durationMs: 3 * 24 * 60 * 60 * 1000 },
+    dismissal: { type: 'timed', durationMs: 24 * 60 * 60 * 1000 },
     storageKey: LAUNCH_MODAL_STORAGE_KEY,
     priority: 50,
     scope: 'landing',

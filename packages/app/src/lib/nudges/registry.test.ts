@@ -151,7 +151,7 @@ describe('NUDGE_REGISTRY integrity', () => {
     expect(modal?.content.centered).toBe(true);
     expect(modal?.storageKey).toBe(LAUNCH_MODAL_STORAGE_KEY);
     expect(LAUNCH_MODAL_STORAGE_KEY).toBe('inferencex-landing-news-modal-dismissed');
-    expect(modal?.dismissal).toEqual({ type: 'timed', durationMs: 3 * 24 * 60 * 60 * 1000 });
+    expect(modal?.dismissal).toEqual({ type: 'timed', durationMs: 24 * 60 * 60 * 1000 });
     expect(modal?.analytics).toEqual({
       shown: 'landing_news_modal_shown',
       dismissed: 'landing_news_modal_dismissed',
@@ -159,7 +159,7 @@ describe('NUDGE_REGISTRY integrity', () => {
     });
   });
 
-  it('ignores the old launch dismissal and waits exactly three days after each new dismissal', () => {
+  it('ignores the old launch dismissal and waits exactly 24 hours after each new dismissal', () => {
     const oldKey = 'inferencex-trainium3-agentx-modal-dismissed';
     const storage = new Map<string, string>([[oldKey, '1']]);
     stubGlobal('localStorage', {
@@ -174,7 +174,7 @@ describe('NUDGE_REGISTRY integrity', () => {
     expect(storage.has(modal.storageKey)).toBe(false);
     markDismissed(modal.storageKey, modal.dismissal);
     expect(storage.get(modal.storageKey)).toBe(String(now));
-    now += 3 * 24 * 60 * 60 * 1000 - 1;
+    now += 24 * 60 * 60 * 1000 - 1;
     expect(isDismissed(modal.storageKey, modal.dismissal)).toBe(true);
     now += 1;
     expect(isDismissed(modal.storageKey, modal.dismissal)).toBe(false);
