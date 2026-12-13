@@ -43,12 +43,14 @@ function monthLabel(month: NewsCalendarMonth, locale: Locale): string {
 
 function MonthGrid({
   month,
+  announce = false,
   byDate,
   locale,
   onSelectEntry,
   className,
 }: {
   month: NewsCalendarMonth;
+  announce?: boolean;
   byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>;
   locale: Locale;
   onSelectEntry: (id: string) => void;
@@ -62,8 +64,8 @@ function MonthGrid({
       data-testid={`news-calendar-month-${month}`}
     >
       <header
-        aria-live="polite"
-        aria-atomic="true"
+        aria-live={announce ? 'polite' : undefined}
+        aria-atomic={announce || undefined}
         className="flex min-h-11 flex-col items-center justify-center px-11 sm:min-h-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2 sm:px-0"
       >
         <h2 className="text-base font-semibold text-foreground sm:text-sm">
@@ -227,7 +229,7 @@ export function NewsCalendar({
       <div className="flex min-w-0 flex-1 gap-6">
         <MonthGrid month={months[0]} {...gridProps} className="max-lg:hidden" />
         <MonthGrid month={months[1]} {...gridProps} className="max-sm:hidden" />
-        <MonthGrid month={months[2]} {...gridProps} />
+        <MonthGrid month={months[2]} {...gridProps} announce />
       </div>
       <Button
         variant="ghost"

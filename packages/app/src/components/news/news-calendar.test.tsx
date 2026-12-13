@@ -23,7 +23,8 @@ it('moves one month per swipe and ignores pinches, cancellations and scroll drif
       ),
     );
     const calendar = container.querySelector('[data-testid="news-calendar"]')!;
-    const month = () => calendar.querySelector('section:last-child h2')?.textContent;
+    expect(calendar.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+    const month = () => calendar.querySelector('[aria-live="polite"] h2')?.textContent;
     const touch = (type: string, x = 0, y = 0, count = 1) => {
       const point = { clientX: x, clientY: y };
       const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
