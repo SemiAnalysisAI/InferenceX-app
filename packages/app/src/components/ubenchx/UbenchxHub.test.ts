@@ -70,15 +70,33 @@ describe('uBenchX benchmark sets', () => {
         dark: 'aws-dark.svg',
         selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
       },
-      // NVIDIA's green mark reads on a light and on a dark surface, selected or not.
-      { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+      {
+        light: 'nvidia.svg',
+        dark: 'nvidia-dark.svg',
+        // NVIDIA green reads on a light and on a dark surface.
+        selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+      },
     ]);
     // Every file is the site's own.
-    for (const logo of logos) {
-      if (!logo) continue;
-      const selected = 'selected' in logo ? [logo.selected.light, logo.selected.dark] : [];
-      for (const file of [logo.light, logo.dark, ...selected])
+    for (const logo of logos)
+      for (const file of logo
+        ? [logo.light, logo.dark, logo.selected.light, logo.selected.dark]
+        : [])
         expect(existsSync(path.join(LOGO_DIR, file))).toBe(true);
+  });
+
+  it('shows the Blackwell logo as the plain NVIDIA mark, and in NVIDIA green once selected', () => {
+    const [plain] = logoPaths(readLogo('nvidia.svg'));
+    for (const [file, ink] of [
+      // Black on a light surface and white on a dark one until the set is chosen.
+      ['nvidia.svg', '#000000'],
+      ['nvidia-dark.svg', '#FFFFFF'],
+      ['nvidia-color.svg', '#76B900'],
+    ] as const) {
+      const svg = readLogo(file);
+      // One ink per file, on the same drawing.
+      expect(svg.match(/fill="[^"]+"/gu)).toEqual([`fill="${ink}"`]);
+      expect(logoPaths(svg).map((drawn) => drawn.d)).toEqual([plain.d]);
     }
   });
 

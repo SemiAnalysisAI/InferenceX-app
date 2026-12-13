@@ -536,14 +536,18 @@ const assertSelectedSet = (set: BenchmarkSet) =>
 /** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
 const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
 const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
+/** The two forms of the Blackwell button's logo: the plain mark, and NVIDIA green while selected. */
+const PLAIN_NVIDIA_LOGO = /^\/logos\/nvidia(?:-dark)?\.svg$/u;
+const SELECTED_NVIDIA_LOGO = /^\/logos\/nvidia-color\.svg$/u;
 
 /**
- * The Trainium3 button shows one logo, of the given form (one file for a light surface and one for
- * a dark one), before its name. The logo is decoration, so the button is still named "Trainium3".
+ * The button of an accelerator set shows one logo, of the given form (one file for a light surface
+ * and one for a dark one), before its name. The logo is decoration, so the button is still named
+ * by its label.
  */
-const assertTrainium3Logo = (file: RegExp) =>
-  setSegment('trainium3')
-    .should('have.text', 'Trainium3')
+const assertSetLogo = (set: BenchmarkSet, label: string, file: RegExp) =>
+  setSegment(set)
+    .should('have.text', label)
     .find('img')
     .filter(':visible')
     .should('have.length', 1)
@@ -558,6 +562,7 @@ const assertTrainium3Logo = (file: RegExp) =>
       name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
       expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
     });
+const assertTrainium3Logo = (file: RegExp) => assertSetLogo('trainium3', 'Trainium3', file);
 
 /** Where the text of a menu row starts: the left edge of its box plus its left padding. */
 const textLeft = (element: Element) =>
@@ -721,24 +726,14 @@ describe('Blackwell microbenchmark set', () => {
   it('opens from the benchmark-set switcher with the NVIDIA mark and its own grouped menu', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     assertSelectedSet('all');
+    // Not selected, the Blackwell button carries the plain NVIDIA mark.
+    assertSetLogo('blackwell', 'Blackwell', PLAIN_NVIDIA_LOGO);
     setSegment('blackwell').click();
     cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     assertSelectedSet('blackwell');
-    // The mark is decoration before the name: the button is still named "Blackwell".
-    setSegment('blackwell')
-      .should('have.text', 'Blackwell')
-      .find('img')
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('have.attr', 'aria-hidden', 'true')
-      .should(($logo) => {
-        const logo = $logo[0] as HTMLImageElement;
-        expect(logo.getAttribute('src')).to.eq('/logos/nvidia-color.svg');
-        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
-        const name = logo.ownerDocument.createRange();
-        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
-        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
-      });
+    // Selected, the mark is in NVIDIA green, and the Trainium3 logo beside it stays plain.
+    assertSetLogo('blackwell', 'Blackwell', SELECTED_NVIDIA_LOGO);
+    assertTrainium3Logo(PLAIN_LOGO);
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy vs. TMA').click();
     cy.get('[role="listbox"]').should('not.contain', 'HBM Bandwidth');

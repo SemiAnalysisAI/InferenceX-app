@@ -177,8 +177,13 @@ export const UBENCHX_SETS = [
   {
     key: 'blackwell',
     label: 'Blackwell',
-    // NVIDIA's green mark reads on both surfaces, so one file serves both.
-    logo: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    // The plain NVIDIA mark until the set is chosen, then the mark in NVIDIA green, which reads
+    // on both surfaces, so one file serves both.
+    logo: {
+      light: 'nvidia.svg',
+      dark: 'nvidia-dark.svg',
+      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    },
     path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
