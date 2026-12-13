@@ -13,9 +13,15 @@ export const LEGACY_DASHBOARD_PATHS: ReadonlyMap<string, string> = new Map(
 
 const INFERENCEX_DEFAULT_PATH = getDashboardRoute('inference').path;
 const INFERENCEX_ROOT = INFERENCEX_DEFAULT_PATH.split('/')[1];
+// Each core memory-access profile is a page of its hardware's set; the pages that used to show
+// them redirect there, and an old /ubenchx link goes straight to the same place.
 const LEGACY_LANDING_PATHS: ReadonlyMap<string, string> = new Map([
   [UBENCHX_ROUTE.path, `${UBENCHX_ROUTE.path}/mem-bw`],
-  [`${UBENCHX_ROUTE.path}/sm-l2-distance`, `${UBENCHX_ROUTE.path}/core-memory-profiles`],
+  [`${UBENCHX_ROUTE.path}/sm-l2-distance`, `${UBENCHX_ROUTE.path}/blackwell/core-memory-profile`],
+  [
+    `${UBENCHX_ROUTE.path}/core-memory-profiles`,
+    `${UBENCHX_ROUTE.path}/huawei/core-memory-profile`,
+  ],
 ]);
 
 export function legacyDashboardPathname(pathname: string): string | null {

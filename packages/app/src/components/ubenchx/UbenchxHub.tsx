@@ -55,7 +55,6 @@ const STRINGS = {
     testTooltip: 'The uBenchX microbenchmark to display.',
     memBwTitle: 'HBM Bandwidth',
     tpcSkylineTitle: 'TPC Skyline & SKU Configurations',
-    coreProfilesTitle: 'Core Memory-Access Profiles',
     trainium3Groups: {
       memory: 'Memory',
       compute: 'Compute',
@@ -79,6 +78,7 @@ const STRINGS = {
     },
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
+      'core-memory-profile': 'Core Memory-Access Profile',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -102,7 +102,6 @@ const STRINGS = {
     testTooltip: '要显示的 uBenchX 微基准测试。',
     memBwTitle: 'HBM 带宽',
     tpcSkylineTitle: 'TPC Skyline 与 SKU 配置',
-    coreProfilesTitle: '核心访存特征',
     trainium3Groups: {
       memory: '内存',
       // zh pending: translated in the final pass.
@@ -128,6 +127,7 @@ const STRINGS = {
     },
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
+      'core-memory-profile': '核心访存特征',
     },
     huaweiGroups: {
       memory: '内存',
@@ -147,7 +147,6 @@ const STRINGS = {
 export const UBENCHX_TESTS = [
   { slug: 'mem-bw', titleKey: 'memBwTitle' },
   { slug: 'tpc-skyline', titleKey: 'tpcSkylineTitle' },
-  { slug: 'core-memory-profiles', titleKey: 'coreProfilesTitle' },
 ] as const;
 
 export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];

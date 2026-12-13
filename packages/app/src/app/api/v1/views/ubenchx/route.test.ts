@@ -1,5 +1,6 @@
 import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
 import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
+import { B200_CORE_MEMORY_PROFILE } from '@/components/ubenchx/blackwell/core-memory-profile/result';
 import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
 import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { ASCEND_CORE_MEMORY_PROFILE } from '@/components/ubenchx/huawei/core-memory-profile/result';
@@ -804,5 +805,62 @@ describe('ubenchx Huawei set (hardware=huawei)', () => {
       expect(copy).toContain('huawei');
       for (const slug of HUAWEI_TEST_SLUGS) expect(copy).toContain(slug);
     }
+  });
+});
+
+describe('core memory-access profiles under their hardware sets', () => {
+  it('serves the B200 SM matrix under hardware=blackwell, the same object as the cross-vendor read', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'core-memory-profile' });
+    expect(body.params).toEqual({ hardware: 'blackwell', test: 'core-memory-profile' });
+    expect(body.charts).toEqual([]);
+    // Published through an InferenceX pull request, so there is no pinned result file to name.
+    expect(body.metadata.sources).toEqual([]);
+    expect(body.metadata.run.source).toBe('https://github.com/SemiAnalysisAI/InferenceX/pull/3881');
+    const { profile } = body.extras;
+    expect(profile).toEqual(B200_CORE_MEMORY_PROFILE);
+    expect(profile.gpu).toBe('B200 SXM');
+    expect(profile.unit).toBe('clock64 cycles');
+    expect(profile.matrix).toHaveLength(148);
+    // The statistics the page prints are those of the shared transform.
+    const transformed = transformSmL2Run('B200 SXM', SM_L2_RUNS['B200 SXM']);
+    expect(profile.stats).toEqual(transformed.stats);
+    expect(profile.colorLimits).toEqual([0, transformed.stats.max]);
+    const crossVendor = await json({ test: 'core-memory-profiles', gpu: 'B200 SXM' });
+    expect(crossVendor.gpus).toEqual([profile]);
+    const legacy = await json({ test: 'sm-l2-distance', gpu: 'B200 SXM' });
+    expect(profile).toMatchObject(legacy.gpus[0]);
+  });
+
+  it('keeps the cross-vendor reads as they were: both devices, Huawei first', async () => {
+    const collection = await json({ test: 'core-memory-profiles' });
+    expect(collection.params).toEqual({
+      hardware: 'all',
+      test: 'core-memory-profiles',
+      gpu: 'all',
+    });
+    expect(collection.gpus.map((entry: { gpu: string }) => entry.gpu)).toEqual([
+      'Ascend 950PR_9579',
+      'B200 SXM',
+    ]);
+    expect(collection.gpus).toEqual([ASCEND_CORE_MEMORY_PROFILE, B200_CORE_MEMORY_PROFILE]);
+    const everything = await json();
+    expect(everything.tests).toEqual([
+      'mem-bw',
+      'sm-l2-distance',
+      'tpc-skyline',
+      'core-memory-profiles',
+    ]);
+    expect(everything.coreMemoryProfiles.gpus).toEqual(collection.gpus);
+    const unknown = await GET(request({ test: 'core-memory-profiles', gpu: 'H100 SXM' }));
+    expect(unknown.status).toBe(400);
+  });
+
+  it('names a different test in each set: the set tests are singular', async () => {
+    for (const hardware of ['huawei', 'blackwell']) {
+      const plural = await GET(request({ hardware, test: 'core-memory-profiles' }));
+      expect(plural.status).toBe(400);
+    }
+    const crossHardware = await GET(request({ test: 'core-memory-profile' }));
+    expect(crossHardware.status).toBe(400);
   });
 });

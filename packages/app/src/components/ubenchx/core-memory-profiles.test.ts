@@ -1,5 +1,6 @@
 import { expect, it } from 'bun:test';
 import { CORE_PROFILE_GPU_KEYS, coreMemoryProfileResults } from './core-memory-profiles';
+import { B200_CORE_MEMORY_PROFILE } from './blackwell/core-memory-profile/result';
 import { ASCEND_CORE_MEMORY_PROFILE } from './huawei/core-memory-profile/result';
 
 it('filters the unified collection without inventing absent measurements', () => {
@@ -12,6 +13,11 @@ it('filters the unified collection without inventing absent measurements', () =>
   expect(coreMemoryProfileResults('Ascend 950PR_9579')).toEqual([all[0]]);
 });
 
-it('serves each device with the object its own page draws', () => {
+it('serves each device with the profile of its own hardware set', () => {
   expect(coreMemoryProfileResults('Ascend 950PR_9579')[0]).toBe(ASCEND_CORE_MEMORY_PROFILE);
+  expect(coreMemoryProfileResults('B200 SXM')).toEqual([B200_CORE_MEMORY_PROFILE]);
+  expect(coreMemoryProfileResults()).toEqual([
+    ASCEND_CORE_MEMORY_PROFILE,
+    B200_CORE_MEMORY_PROFILE,
+  ]);
 });

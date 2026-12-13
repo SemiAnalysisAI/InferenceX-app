@@ -6,11 +6,12 @@ The segment carries NVIDIA's green mark (`nvidia-color.svg` for both surfaces, s
 
 ## Views
 
-| Test         | Page                        | Section | Notes                                                    |
-| ------------ | --------------------------- | ------- | -------------------------------------------------------- |
-| `async-copy` | `/ubx/blackwell/async-copy` | Memory  | [Async copy (LDGSTS)](./ubenchx-blackwell/async-copy.md) |
+| Test                  | Page                                 | Section | Notes                                                                    |
+| --------------------- | ------------------------------------ | ------- | ------------------------------------------------------------------------ |
+| `async-copy`          | `/ubx/blackwell/async-copy`          | Memory  | [Async copy (LDGSTS)](./ubenchx-blackwell/async-copy.md)                 |
+| `core-memory-profile` | `/ubx/blackwell/core-memory-profile` | Memory  | [Core memory-access profile](./ubenchx-blackwell/core-memory-profile.md) |
 
-The floorsweep and die-to-die figures of the article are not in this set: the TPCs per GPC of B200 are on the cross-hardware TPC Skyline page and the SM to L2 distances on `/ubx/sm-l2-distance`, both measured through InferenceX `ubenchX/`.
+The floorsweep figure of the article is not in this set: the TPCs per GPC of B200 are on the cross-hardware TPC Skyline page. The SM matrix of B200 is the set's Core Memory-Access Profile view; like the TPC groupings it was measured through InferenceX `ubenchX/`, not read from microbench-blackwell, so it names no result file, keeps the methodology fold it had on the former combined page, and is the exception to the conventions and to the data provenance below. The legacy `/ubx/sm-l2-distance` redirects to it.
 
 ## Layout
 
