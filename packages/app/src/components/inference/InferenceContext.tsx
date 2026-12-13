@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import {
@@ -406,7 +406,7 @@ export function InferenceProvider({
   const { availableRuns, workflowError } = useGlobalFilterWorkflow();
   // The requested flag is known on the first render. Waiting for overlay data would start the
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
-  const { isUnofficialRunRequested, getOverlayData } = useUnofficialRun();
+  const { isUnofficialRunRequested, getOverlayData, activeOverlayHwTypes } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
   const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested);
   const engineConsent = useEngineComparisonConsent(
@@ -653,9 +653,12 @@ export function InferenceProvider({
     setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Utilization applies only on PowerX under All GPUs; per-pool role energy stays as measured.
+  // Utilization applies only on PowerX under All GPUs; per-pool role energy stays as measured, and
+  // video, which has no Utilization control, draws at 100%.
   const utilization =
-    powerXSurface && powerRole === 'all' ? storedUtilization : UTILIZATION_DEFAULT;
+    powerXSurface && powerRole === 'all' && selectedScenarioKind !== 'video'
+      ? storedUtilization
+      : UTILIZATION_DEFAULT;
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -1249,27 +1252,36 @@ export function InferenceProvider({
       quickFilters,
     ],
   );
-  // Whether an official or unofficial-run row of the PowerX selection has an idle ratio at the drawn
-  // metric's boundary, so a utilization below 100% leaves something to draw.
+  // Whether a drawn official or unofficial-run row has an idle ratio at the drawn metric's boundary,
+  // so a utilization below 100% leaves something to draw: official rows of the selected hardware,
+  // overlay rows of the selected engine and of an overlay chip the legend shows.
   const selectionHasIdleWindow = useMemo(
     () =>
       powerXSurface &&
-      (hwSelectablePoints.some((point) => hasIdleWindow(point, selectedYAxisMetric)) ||
+      (hwSelectablePoints.some(
+        (point) =>
+          activeHwTypes.has(point.hwKey as string) && hasIdleWindow(point, selectedYAxisMetric),
+      ) ||
         (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
           (point) =>
             effectivePrecisions.includes(point.precision) &&
             matchesQuickFilters(point, quickFilters) &&
+            rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework) &&
+            activeOverlayHwTypes.has(String(point.hwKey)) &&
             hasIdleWindow(point, selectedYAxisMetric),
         )),
     [
       powerXSurface,
       hwSelectablePoints,
+      activeHwTypes,
       selectedYAxisMetric,
       getOverlayData,
       selectedModel,
       effectiveScenario,
       effectivePrecisions,
       quickFilters,
+      selectedDrafter,
+      activeOverlayHwTypes,
     ],
   );
   // The rows come from a hook the drawn role feeds, so this is adjusted during render.
