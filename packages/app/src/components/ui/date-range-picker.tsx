@@ -27,6 +27,7 @@ import {
 import { cn } from '@/lib/shared/utils';
 import { formatDisplayDate } from '@/lib/shared/display-date';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 
 const STRINGS = {
   en: {
@@ -197,8 +198,8 @@ export function DateRangePicker({
             <span className="min-w-0 truncate">{getDisplayText()}</span>
           </Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[900px]">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col overflow-y-auto sm:max-w-[900px] max-md:gap-3 max-md:p-4 max-md:[&>button]:size-11 max-md:[&>button]:top-1 max-md:[&>button]:right-1">
+          <DialogHeader className="shrink-0 pr-9 max-sm:pl-9">
             <DialogTitle>{t.title}</DialogTitle>
             <DialogDescription>
               {tempRange.startDate && tempRange.endDate ? (
@@ -222,64 +223,68 @@ export function DateRangePicker({
               )}
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4 relative">
-            <CalendarGrid
-              dateRange={tempRange}
-              onDateClick={handleDateClick}
-              selectingStart={selectingStart}
-              minDate={minDate}
-              maxDate={maxDate}
-              hoveredDate={hoveredDate}
-              onDateHover={setHoveredDate}
-              availableDates={availableDates}
-              isCheckingAvailableDates={isCheckingAvailableDates}
-            />
-            {isCheckingAvailableDates && (
-              <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
-                <div className="flex flex-col items-center gap-2">
-                  <Loader2 className="size-6 animate-spin text-primary" />
-                  <p className="text-sm text-muted-foreground">{t.checking}</p>
-                </div>
-              </div>
-            )}
-            {!isCheckingAvailableDates &&
-              availableDates !== undefined &&
-              availableDates.length === 0 && (
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <div className="relative py-1 md:py-4">
+              <CalendarGrid
+                dateRange={tempRange}
+                onDateClick={handleDateClick}
+                selectingStart={selectingStart}
+                minDate={minDate}
+                maxDate={maxDate}
+                hoveredDate={hoveredDate}
+                onDateHover={setHoveredDate}
+                availableDates={availableDates}
+                isCheckingAvailableDates={isCheckingAvailableDates}
+              />
+              {isCheckingAvailableDates && (
                 <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
-                  <div className="flex flex-col items-center gap-2 text-center px-4">
-                    <p className="text-sm font-medium text-foreground">{t.noAvailableDates}</p>
-                    <p className="text-xs text-muted-foreground">{t.noAvailableDatesDescription}</p>
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 className="size-6 animate-spin text-primary" />
+                    <p className="text-sm text-muted-foreground">{t.checking}</p>
                   </div>
                 </div>
               )}
-            {!isCheckingAvailableDates &&
-              availableDates !== undefined &&
-              availableDates.length === 1 && (
-                <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
-                  <div className="flex flex-col items-center gap-2 text-center px-4">
-                    <p className="text-sm font-medium text-foreground">{t.oneDateAvailable}</p>
-                    <p className="text-xs text-muted-foreground">{t.oneDateDescription}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-1"
-                      onClick={() => {
-                        const singleDate = availableDates[0];
-                        track('date_range_picker_view_single_date', { date: singleDate });
-                        onChange({ startDate: singleDate, endDate: singleDate });
-                        setOpen(false);
-                      }}
-                    >
-                      {t.viewAnyway}
-                    </Button>
+              {!isCheckingAvailableDates &&
+                availableDates !== undefined &&
+                availableDates.length === 0 && (
+                  <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
+                    <div className="flex flex-col items-center gap-2 text-center px-4">
+                      <p className="text-sm font-medium text-foreground">{t.noAvailableDates}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t.noAvailableDatesDescription}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              {!isCheckingAvailableDates &&
+                availableDates !== undefined &&
+                availableDates.length === 1 && (
+                  <div className="absolute inset-0 bg-background/80 flex items-center justify-center z-10 rounded-md">
+                    <div className="flex flex-col items-center gap-2 text-center px-4">
+                      <p className="text-sm font-medium text-foreground">{t.oneDateAvailable}</p>
+                      <p className="text-xs text-muted-foreground">{t.oneDateDescription}</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-1"
+                        onClick={() => {
+                          const singleDate = availableDates[0];
+                          track('date_range_picker_view_single_date', { date: singleDate });
+                          onChange({ startDate: singleDate, endDate: singleDate });
+                          setOpen(false);
+                        }}
+                      >
+                        {t.viewAnyway}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+            </div>
           </div>
           {error && <p className="text-sm text-center text-destructive">{error}</p>}
-          <DialogFooter className="flex-row justify-between sm:justify-between">
+          <DialogFooter className="shrink-0 flex-row flex-wrap justify-between sm:justify-between">
             {availableDates && availableDates.length >= 2 ? (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 max-md:[&>button]:px-2 max-md:[&>button]:text-xs">
                 {[
                   {
                     label: t.maxRange,
@@ -333,7 +338,7 @@ export function DateRangePicker({
             ) : (
               <div />
             )}
-            <div className="flex gap-2">
+            <div className="ml-auto flex gap-2">
               <DialogClose asChild>
                 <Button variant="outline" onClick={handleCancel}>
                   {t.cancel}
@@ -387,11 +392,13 @@ function CalendarGrid({
     availableDates,
     '2025-10-05',
   );
+  const singleMonth = useIsMobileViewport();
+  // Completing a range in a later month should leave that month on screen.
   const [currentMonth, setCurrentMonth] = useCalendarMonth(
     dateRange.startDate,
     availableDates,
     maxAllowedDate,
-    [dateRange.startDate, dateRange.endDate],
+    [dateRange.startDate, singleMonth ? undefined : dateRange.endDate],
   );
 
   const getEffectiveRange = () => {
@@ -447,7 +454,7 @@ function CalendarGrid({
     currentMonth,
     earliestMonth,
     latestMonth,
-    secondMonth,
+    singleMonth ? currentMonth : secondMonth,
   );
 
   const goToPreviousMonth = () => {
@@ -487,25 +494,30 @@ function CalendarGrid({
 
   return (
     <div className="space-y-4" onMouseLeave={() => !isCheckingAvailableDates && onDateHover(null)}>
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid gap-6 md:grid-cols-2">
         <CalendarMonthPanel
           month={currentMonth}
           onPreviousMonth={goToPreviousMonth}
           canGoPrevious={canGoPrevious}
-          isDisabled={isCheckingAvailableDates}
-          getDayState={getDayState}
-          onDateClick={onDateClick}
-          onDateHover={handleDateHover}
-        />
-        <CalendarMonthPanel
-          month={secondMonth}
-          onNextMonth={goToNextMonth}
+          onNextMonth={singleMonth ? goToNextMonth : undefined}
           canGoNext={canGoNext}
+          largeDays={singleMonth}
           isDisabled={isCheckingAvailableDates}
           getDayState={getDayState}
           onDateClick={onDateClick}
           onDateHover={handleDateHover}
         />
+        {!singleMonth && (
+          <CalendarMonthPanel
+            month={secondMonth}
+            onNextMonth={goToNextMonth}
+            canGoNext={canGoNext}
+            isDisabled={isCheckingAvailableDates}
+            getDayState={getDayState}
+            onDateClick={onDateClick}
+            onDateHover={handleDateHover}
+          />
+        )}
       </div>
     </div>
   );
