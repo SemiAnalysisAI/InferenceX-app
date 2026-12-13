@@ -158,6 +158,27 @@ export function asyncCopyVsTmaTests() {
         .and('contain', '48 KiB in flight per SM')
         .and('contain', 'LDGSTS: 1 CTA per SM, 256 threads per CTA, 12 pipeline stages, 16 B loads')
         .and('contain', '5.38 TB/s');
+      cy.get(`${TOOLTIP} [data-coincident]`).should('not.exist');
+      // A dot of the other instruction that lies under the pointed dot is named with it. At
+      // 8 KiB, 4 TMA2D stages of a 128 × 4 box (2.11 TB/s) cover 8 LDGSTS stages (2.12 TB/s).
+      drawn('throughput/tma', 'dots')
+        .filter((_, element) => {
+          const { x, y } = datum(element);
+          return x === 8 * KIB && y.toFixed(2) === '2.11';
+        })
+        .should('have.length', 1)
+        .trigger('mouseenter', { force: true });
+      cy.get(TOOLTIP)
+        .should('be.visible')
+        .and('contain', 'TMA2D: 1 CTA per SM, 32 threads per CTA, 4 pipeline stages')
+        .and('contain', '2.11 TB/s');
+      cy.get(`${TOOLTIP} [data-coincident]`).should('have.length', 1);
+      cy.get(`${TOOLTIP} [data-coincident="throughput/ldgsts"]`)
+        .should(
+          'contain',
+          'LDGSTS: 1 CTA per SM, 64 threads per CTA, 8 pipeline stages, 16 B loads',
+        )
+        .and('contain', '2.12 TB/s');
     });
 
     it('joins the lowest latency of each, with no reference, and hides a series with its dots', () => {

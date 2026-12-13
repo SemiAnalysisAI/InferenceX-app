@@ -880,11 +880,14 @@ export function Trn3LineChart({
             // A marker that zoom moved out of the plot is clipped: it is not under anything.
             .filter((marker) => !frame || insideTrainium3Plot(marker, frame, PLOT_MARGIN));
           const self = placed.find((marker) => pointKey(marker.point) === pointKey(point));
-          // A scatter dot under a marker is one of many configurations near it, so it is not
-          // listed: the dots that can be seen can be pointed at.
-          const others = placed.filter((marker) => !scatterPoints.has(marker.point));
+          // A faint dot is covered as a marker is, so it is listed too. Each series is named
+          // once: by its marker where that is under the pointer, else by its nearest dot.
           const under = (
-            self ? coincidentTrainium3Points(self, others, COINCIDENT_RADIUS) : []
+            self
+              ? coincidentTrainium3Points(self, placed, COINCIDENT_RADIUS, (other) =>
+                  scatterPoints.has(other),
+                )
+              : []
           ).map((other) => {
             const owner = seriesByKey.get(other.seriesKey)!;
             const { title, subtitle, metrics } = tooltip(other, owner);
