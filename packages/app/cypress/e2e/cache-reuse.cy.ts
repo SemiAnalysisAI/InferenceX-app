@@ -54,6 +54,14 @@ describe('Prefix Cache Reuse', () => {
       cy.intercept('GET', '/api/v1/benchmarks?*', { body: b300Rows(null) }).as('rows');
       cy.visit(`/infx/cache-reuse${query}`, { onBeforeLoad: dismissNudges });
       cy.get('[data-testid="cache-reuse-controls"]').should('be.visible');
+      const status = '[role="status"][aria-live="polite"]';
+      cy.contains(status, 'Loading cache reuse data…')
+        .should('be.visible')
+        .find('svg')
+        .should('have.attr', 'aria-hidden', 'true');
+      cy.contains(status, 'Loading cache reuse data…')
+        .siblings('[data-slot="skeleton"][aria-busy="true"]')
+        .should('have.css', 'height', '256px');
       cy.get('[data-testid="cache-reuse-no-data"], [data-testid="cache-reuse-no-tiers"]').should(
         'not.exist',
       );
@@ -64,6 +72,7 @@ describe('Prefix Cache Reuse', () => {
         scenario: 'agentic-traces',
       });
       cy.get(BARS).should('have.length', REAL_CONFIGS.length);
+      cy.contains(status, 'Loading cache reuse data…').should('not.exist');
       cy.get('@rows.all').should('have.length', 1);
     });
   }

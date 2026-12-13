@@ -38,7 +38,7 @@ import { Heading } from '@/components/ui/heading';
 import { ResultContext } from '@/components/ui/result-context';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartLoadingCard } from './ChartLoadingCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
@@ -71,6 +71,7 @@ import { useThroughputData, useWarmThroughputChange, type GroupMeta } from './us
 const STRINGS = {
   en: {
     title: 'Prefix Cache Reuse',
+    loadingChart: 'Loading cache reuse data…',
     benchmarkGroup: 'Benchmark Config',
     chartGroup: 'Chart Config',
     configLabel: 'Configuration',
@@ -105,6 +106,7 @@ const STRINGS = {
   },
   zh: {
     title: '前缀缓存复用',
+    loadingChart: '正在加载前缀缓存复用数据…',
     benchmarkGroup: '基准测试配置',
     chartGroup: '图表配置',
     configLabel: '配置',
@@ -711,11 +713,7 @@ function CacheReuseInner() {
         </Card>
       </section>
 
-      {loading && (
-        <Card>
-          <Skeleton className="h-64 w-full" />
-        </Card>
-      )}
+      {loading && <ChartLoadingCard label={t.loadingChart} />}
 
       {!loading && !hasAnyData && (
         <EmptyState className="h-64" data-testid="cache-reuse-no-data">
