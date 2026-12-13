@@ -689,6 +689,31 @@ describe('Blackwell microbenchmark set', () => {
   blackwellCoreMemoryProfileTests();
 });
 
+/**
+ * The Ascend 950PR button shows one logo of the given form before its name: the plain mark (one
+ * file for a light surface and one for a dark one) or Huawei's red mark. The set is named by the
+ * product; the mark is decoration.
+ */
+const assertHuaweiLogo = (file: RegExp) =>
+  setSegment('huawei')
+    .should('have.text', 'Ascend 950PR')
+    .find('img')
+    .filter(':visible')
+    .should('have.length', 1)
+    .and('have.attr', 'aria-hidden', 'true')
+    .should(($logo) => {
+      const logo = $logo[0] as HTMLImageElement;
+      expect(logo.getAttribute('src')).to.match(file);
+      expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+      expect(logo.getBoundingClientRect().height, 'logo height').to.be.closeTo(16, 0.5);
+      // It stands to the left of the name.
+      const name = logo.ownerDocument.createRange();
+      name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
+      expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+    });
+const PLAIN_HUAWEI_LOGO = /^\/logos\/huawei(?:-dark)?\.svg$/u;
+const RED_HUAWEI_LOGO = /^\/logos\/huawei-color\.svg$/u;
+
 describe('Ascend 950PR microbenchmark set', () => {
   /** The page the switcher opens: the first view of the set's menu. */
   const FIRST_PAGE = huaweiTestPath(HUAWEI_DEFAULT_TEST);
@@ -696,24 +721,12 @@ describe('Ascend 950PR microbenchmark set', () => {
   it('opens from the benchmark-set switcher with the Huawei mark and its own grouped menu', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     assertSelectedSet('all');
+    // Plain while another set is the selected one, red once this one is.
+    assertHuaweiLogo(PLAIN_HUAWEI_LOGO);
     setSegment('huawei').click();
     cy.location('pathname').should('equal', FIRST_PAGE);
     assertSelectedSet('huawei');
-    // The set is named by the product; the mark before the name is decoration.
-    setSegment('huawei')
-      .should('have.text', 'Ascend 950PR')
-      .find('img')
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('have.attr', 'aria-hidden', 'true')
-      .should(($logo) => {
-        const logo = $logo[0] as HTMLImageElement;
-        expect(logo.getAttribute('src')).to.eq('/logos/huawei-color.svg');
-        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
-        const name = logo.ownerDocument.createRange();
-        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
-        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
-      });
+    assertHuaweiLogo(RED_HUAWEI_LOGO);
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
@@ -744,8 +757,10 @@ describe('Ascend 950PR microbenchmark set', () => {
     setSegment('blackwell').click();
     cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
     assertSelectedSet('blackwell');
+    assertHuaweiLogo(PLAIN_HUAWEI_LOGO);
     setSegment('huawei').click();
     cy.location('pathname').should('equal', FIRST_PAGE);
+    assertHuaweiLogo(RED_HUAWEI_LOGO);
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');

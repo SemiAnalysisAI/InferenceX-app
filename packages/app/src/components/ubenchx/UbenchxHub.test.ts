@@ -11,6 +11,9 @@ import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
 const APP_DIR = path.resolve(import.meta.dirname, '../../app');
+const LOGO_DIR = path.resolve(APP_DIR, '../../public/logos');
+
+const readLogo = (file: string) => readFileSync(path.join(LOGO_DIR, file), 'utf8').trim();
 
 describe('uBenchX benchmark sets', () => {
   it('lists the cross-hardware set first and by default, then one set per accelerator', () => {
@@ -61,13 +64,33 @@ describe('uBenchX benchmark sets', () => {
       { light: 'aws.svg', dark: 'aws-dark.svg' },
       // NVIDIA's green mark reads on a light and on a dark surface.
       { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
-      // So does Huawei's red one.
-      { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+      // Huawei's mark is plain until the set is selected, then red on both surfaces.
+      {
+        light: 'huawei.svg',
+        dark: 'huawei-dark.svg',
+        selected: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+      },
     ]);
-    // Both files are the site's own.
+    // Every file is the site's own.
     for (const logo of logos)
-      for (const file of logo ? [logo.light, logo.dark] : [])
-        expect(existsSync(path.resolve(APP_DIR, '../../public/logos', file))).toBe(true);
+      for (const file of logo
+        ? [
+            logo.light,
+            logo.dark,
+            ...('selected' in logo ? [logo.selected.light, logo.selected.dark] : []),
+          ]
+        : [])
+        expect(existsSync(path.join(LOGO_DIR, file))).toBe(true);
+  });
+
+  it('shows the Ascend 950PR logo plain until the set is selected: the red mark in the ink of its surface', () => {
+    const red = readLogo('huawei-color.svg');
+    expect(red.match(/fill="[^"]+"/gu)).toEqual(['fill="#FF0000"']);
+    // The same drawing, in the ink the plain AWS logo uses on a light and on a dark surface.
+    expect(readLogo('huawei.svg')).toBe(red.replace('#FF0000', '#161D26'));
+    expect(readLogo('huawei-dark.svg')).toBe(red.replace('#FF0000', '#FFFFFF'));
+    expect(readLogo('aws.svg')).toContain('fill="#161D26"');
+    expect(readLogo('aws-dark.svg')).toContain('fill="#FFFFFF"');
   });
 
   it('keeps each core memory-access profile under its hardware’s set, not the cross-hardware one', () => {
