@@ -89,7 +89,9 @@ export function SiteSearchButton() {
             onOpenChange={setOpen}
             locale={locale}
             restoreFocus={() =>
-              (opener.current?.isConnected ? opener.current : trigger.current)?.focus()
+              (opener.current?.isConnected ? opener.current : trigger.current)?.focus({
+                preventScroll: true,
+              })
             }
           />
         </Suspense>

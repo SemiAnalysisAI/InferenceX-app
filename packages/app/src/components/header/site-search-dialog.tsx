@@ -173,7 +173,8 @@ export function SiteSearchDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (!navigating.current) restoreFocus();
+          // Keep focus on a fragment target if the browser already moved it there.
+          if (!navigating.current && document.activeElement === document.body) restoreFocus();
         }}
       >
         <DialogTitle className="sr-only">{strings.title}</DialogTitle>
@@ -265,12 +266,9 @@ export function SiteSearchDialog({
                     )}
                     onMouseMove={() => setActiveIndex(index)}
                     onClick={(event) => {
-                      navigating.current = !(
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      );
+                      navigating.current =
+                        event.currentTarget.pathname !== window.location.pathname &&
+                        !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
                       track('header_search_result_clicked', {
                         rank: index + 1,
                         source: result.source,

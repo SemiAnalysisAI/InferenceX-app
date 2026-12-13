@@ -84,6 +84,16 @@ describe('Site search', () => {
     cy.get('[data-testid="site-search-toggle"]').should('be.focused');
   });
 
+  it('returns focus when the chosen result is the current page', () => {
+    cy.visit('/about');
+    cy.get('[data-testid="site-search-toggle"]').click();
+    cy.get('[data-testid="site-search-input"]').type('about');
+    cy.get('[data-testid="site-search-result"]').first().should('have.attr', 'href', '/about');
+    cy.get('[data-testid="site-search-input"]').type('{enter}');
+    cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    cy.get('[data-testid="site-search-toggle"]').should('be.focused');
+  });
+
   it('opens with Ctrl+K, navigates results with the keyboard and closes on selection', () => {
     cy.visit('/about');
     // A document shortcut cannot be replayed if it fires before the header hydrates.
