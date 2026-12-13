@@ -209,6 +209,22 @@ export function mmaTests() {
       expectSelected(SIZE, ['64', '128', '256']);
     });
 
+    it('explains the rings only while an MX format is drawn', () => {
+      cy.visit(blackwellPath(SLUG), dismissStarModal);
+      cy.get(`[data-testid="${CHART}-key"]`).should('contain', 'Ring: MX block-scaled format');
+      // M = 64 was not measured for the MX formats: alone, it draws no ring and needs no key.
+      toggleMultiSelectOption(SIZE, '64');
+      toggleMultiSelectOption(SIZE, '128');
+      expectSelected(SIZE, ['64']);
+      expectLegendSections([
+        ['1SM · SS · M=64', HALF_PRECISIONS],
+        ['1SM · TS · M=64', HALF_PRECISIONS],
+      ]);
+      cy.get(`[data-testid="${CHART}-key"]`).should('not.exist');
+      toggleMultiSelectOption(SIZE, '128');
+      cy.get(`[data-testid="${CHART}-key"]`).should('be.visible');
+    });
+
     it('can be set as the figures of the article', () => {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       // "MMA Efficiency vs N", 1SM: TS (the better layout of every configuration), M = 64 and 128.

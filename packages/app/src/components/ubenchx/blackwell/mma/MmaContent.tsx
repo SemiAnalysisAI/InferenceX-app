@@ -334,7 +334,12 @@ export function MmaContent() {
         curve="linear"
         tooltip={tooltip}
         instructions={t.instructions}
-        legendKey={<RingKey label={t.keyRing} />}
+        // The key explains the rings, so it goes when no MX format is drawn (M = 64 alone).
+        legendKey={
+          series.some((entry) => entry.marker === 'open') ? (
+            <RingKey label={t.keyRing} />
+          ) : undefined
+        }
         csv={() => ({
           ...mmaCsvTable(MMA_RESULT, selection),
           notes: [t.csvNote(title), ...MMA_RESULT.metadata.sources.map((source) => source.url)],
