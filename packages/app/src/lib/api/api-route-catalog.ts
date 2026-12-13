@@ -46,6 +46,38 @@ export type ApiRouteCatalogEntry = PublishedApiRouteCatalogEntry | ExcludedApiRo
  */
 export const apiRouteCatalog = [
   {
+    source: 'src/app/api/v1/site/route.ts',
+    path: '/api/v1/site',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-site',
+    sourceSha256: '1fd431ea12d0fd40587ad9cbaad07523c91e2946e524ae2c515cf0ef189c29c6',
+  },
+  {
+    source: 'src/app/api/v1/content/route.ts',
+    path: '/api/v1/content',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-content',
+    sourceSha256: '693a90864a81ec845fa9d3f47483923f05665725ae46b7d7f7ea1237babb9dc0',
+  },
+  {
+    source: 'src/app/api/v1/news/route.ts',
+    path: '/api/v1/news',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-news',
+    sourceSha256: '5778f689b12ea53b7f942d15a49cb1f8169a24a98f59d24e7d474b89bb3fea92',
+  },
+  {
+    source: 'src/app/api/v1/run-pages/route.ts',
+    path: '/api/v1/run-pages',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-run-pages',
+    sourceSha256: 'a7be0329b67bc74b6a502de44724a8f1f0059d107c3d4378f62f7fa3e3765990',
+  },
+  {
     source: 'src/app/api/v1/views/model-architectures/route.ts',
     path: '/api/v1/views/model-architectures',
     method: 'GET',
@@ -536,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '9a0d19efcf5a8ef8949fd0439740c16de2a59aa66be4f9e5e77e89927ada0475',
+    sourceSha256: 'e31944054d67ba1af05d47d0d612b2cb27f71d154493426e52e860b9dff78c3c',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -931,7 +963,7 @@ export const apiRouteCatalog = [
       en: 'Secret-protected operator action that posts new news entries to the Slack webhooks configured on the deployment; it is not a public application contract.',
       zh: '供运维人员使用的密钥保护操作，将新的动态条目推送到部署中配置的 Slack webhook；它不是公开应用契约。',
     },
-    sourceSha256: 'a0bc920983ed7a8f64430edba9def60260ddb88df76110f0e98160112c6ba508',
+    sourceSha256: '0067277ad1775f672980cdeef76ae1981d26eb94bf5761830bc9e0b0d6e035e7',
   },
   {
     source: 'src/app/api/v1/openrouter-pricing/route.ts',
@@ -1311,6 +1343,110 @@ export interface ApiContractSourceDigest {
  */
 export const apiContractSourceDigests = [
   {
+    source: 'src/lib/api/public-pages.ts',
+    sourceSha256: 'f09d8eb3d982e8b190b34b9fa56b8a0ac524506d483fe9800e29497716556380',
+    reviewArea: {
+      en: 'Page patterns and their published GET paths.',
+      zh: '页面路径模板及其对应的公开 GET 接口。',
+    },
+  },
+  {
+    source: 'src/lib/api/site-params.ts',
+    sourceSha256: '9b9b72ce71a83b482828a8bd5ac625f058af6d738233ae801a227ad83fd8ce58',
+    reviewArea: {
+      en: 'Site query validation and cache lifetime.',
+      zh: '站点查询参数校验和缓存有效期。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-content.ts',
+    sourceSha256: '4f4369f24d7c81cc40cb41e09145bdb529dc0fcd45f527f44badce6f3ad59a9d',
+    reviewArea: {
+      en: 'Public content fields, selectors and visibility.',
+      zh: '公开内容的字段、筛选参数和可见范围。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-guides.ts',
+    sourceSha256: '88fe4a90e665f2e6b723981c89b8816117778bec0cff24aefb1cff919997a9a8',
+    reviewArea: {
+      en: 'Public guide text, figures and measured versus illustrative results.',
+      zh: '公开指南的正文、图表，以及实测结果与示例数据的区分。',
+    },
+  },
+  {
+    source: 'src/lib/blog/blog.ts',
+    sourceSha256: '2d0b727c89263d2daa1f764d98fa69771543aff3ac9ee19aa25b3217ad5aec6f',
+    reviewArea: {
+      en: 'Publication gate and locale pairing for blog articles.',
+      zh: '博客文章的发布条件与中英文版本对应关系。',
+    },
+  },
+  {
+    source: 'src/lib/hardware/hardware.ts',
+    sourceSha256: 'd838004ec211b55d2a46f187af24a3e40024d4f43174a273fcb01ee9d23d94e5',
+    reviewArea: {
+      en: 'Hardware results metadata and publication gate.',
+      zh: '硬件测试结果的元数据及发布条件。',
+    },
+  },
+  {
+    source: 'src/lib/content/glossary-search.ts',
+    sourceSha256: '324502cebb8a20d77c9e39523a32d645bc3767049e6f61d83efcfa38b2f8e454',
+    reviewArea: {
+      en: 'Glossary query, category and initial matching.',
+      zh: '术语表搜索及类别、首字母筛选。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-facets.ts',
+    sourceSha256: '87f42de150f3cfce0285eb8e0cf6590ed458b4dd9730eeaf947a3f55e7f33f54',
+    reviewArea: {
+      en: 'News engine and vendor filters, displayed logos and badges.',
+      zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-selection.ts',
+    sourceSha256: '78798c59295213e3aade4f3e972d03bb9f58fc5f0cc9c595b9911027fa2a97c0',
+    reviewArea: {
+      en: 'Resolution of news selections from share URLs.',
+      zh: '动态页分享链接中筛选参数的解析规则。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-pages.ts',
+    sourceSha256: '4c58be755034ef9c9420e292cf03225a04746b75a63bed537bdfb8ccc676d1e2',
+    reviewArea: {
+      en: 'Model and chip pairing, canonical run page slugs.',
+      zh: '模型与芯片的组合以及运行结果页的规范 slug。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-rankings-data.server.ts',
+    sourceSha256: '4b3662979ab1b416007491ce4a2d4d9c3efac65b514477775dfe1ee84ed7d43e',
+    reviewArea: {
+      en: 'Available model and GPU pairs, scenario selection and run measurements.',
+      zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
+    },
+  },
+  {
+    source: 'src/lib/video/reference-psnr-summary.ts',
+    sourceSha256: 'c10a6111f52436ec5f975ed155eb3c2c9c3d027b2dc9bccf7d0c6691adca62ce',
+    reviewArea: {
+      en: 'Published quality guide PSNR summary calculations.',
+      zh: '视频质量指南中实测 PSNR 的汇总方法。',
+    },
+  },
+  {
+    source: 'src/lib/video/quality-tradeoff.ts',
+    sourceSha256: '0184244a2665377251390dbd3c705456c21bb251ab3dfc82a33a6865495faf36',
+    reviewArea: {
+      en: 'Illustrative video quality tradeoff metrics and defaults.',
+      zh: '视频质量权衡示例的指标和默认选项。',
+    },
+  },
+  {
     source: '../constants/src/framework-aliases.ts',
     sourceSha256: 'd3eabfbf49ff0b099e6bb7293c692db5dbf65e02f39edffc6d7caff64162d0a8',
     reviewArea: {
@@ -1336,21 +1472,37 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/ubenchx-transform.ts',
-    sourceSha256: '3a1cadb4113285742499a1faa3ea9d6c5c66f2459435a2a80ad0c17e4ceb138d',
+    sourceSha256: '72da600ee0395aeedf06ed978292f1ddc6378b7feab6719ba3cfaa994622424e',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
   {
     source: 'src/components/ubenchx/ubenchx-data.ts',
-    sourceSha256: '5d47b7e1a99601633494c932081cb71c912ddbb806503c897d8dbbaf1a6dfcba',
+    sourceSha256: 'a424797f6da5433461f4468dbd843a28bdf10f60b9f6a19a7f3f8c6b3aff1393',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
 
+  {
+    source: 'src/components/ubenchx/trainium3/results.ts',
+    sourceSha256: 'c06a1a4ba92fbb484422cfcbbbd029e4c29b2b40b4348353083f1dfed5617602',
+    reviewArea: {
+      en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
+      zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/trainium3/dataset.ts',
+    sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
+    reviewArea: {
+      en: 'Shape of a Trainium3 microbenchmark result (metadata, charts, tables, extras) shared by the pages and the API.',
+      zh: 'Trainium3 微基准测试结果的结构（metadata、charts、tables、extras），页面与 API 共用。',
+    },
+  },
   {
     source: 'src/components/ubenchx/huawei-sku-configurations.ts',
     sourceSha256: 'b1ef962920ae1127aba42421eb47411df26935bc600de2723a09754d482f0c85',
@@ -1930,7 +2082,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '0972d74c4cb8bcdc9cb4e10a33a8f1a2b7402fd58231d8b5deb2795ff9b83cdf',
+    sourceSha256: '5ce69803794b28ffa6655e1030c84ceb40ccc7d12b69539b427d1dc57557381e',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

@@ -1,4 +1,16 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
+import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
+
+import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
+import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
+import { systolicArrayTests } from '../support/ubenchx-trainium3/systolic-array';
+import { matmulPerformanceTests } from '../support/ubenchx-trainium3/matmul-performance';
+import { powerThrottlingTests } from '../support/ubenchx-trainium3/power-throttling';
+import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/transcendental-functions';
+import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-lnc-communication';
+import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
+import { topologyTests } from '../support/ubenchx-trainium3/topology';
+import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -83,7 +95,7 @@ describe('uBenchX hub and test routes', () => {
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   });
 
-  it('collapses methodology notes by default on every uBenchX test and expands them on click', () => {
+  it('collapses methodology notes by default on every cross-hardware uBenchX test and expands them on click', () => {
     const cases = [
       ['/ubx/mem-bw', 'ubenchx', 'triton.testing.do_bench'],
       ['/ubx/tpc-skyline', 'tpc-skyline', null],
@@ -284,6 +296,132 @@ describe('Huawei copy-bandwidth evidence', () => {
   });
 });
 
+const TRAINIUM3_CHIP = 'Trainium3 (1 chip)';
+const TRAINIUM3_CORE = 'Trainium3 (1 NeuronCore)';
+const TRAINIUM3_KEYS = [TRAINIUM3_CHIP, TRAINIUM3_CORE] as const;
+
+const bandwidthSeriesPoints = (gpuKey: string) =>
+  cy
+    .get('#ubenchx-mbu circle.point')
+    .filter(
+      (_, element) =>
+        (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey === gpuKey,
+    );
+
+/** Densely sampled series are drawn first, so their markers sit underneath the other series. */
+const assertDenseMarkersFirst = () =>
+  cy.get('#ubenchx-mbu circle.point').should(($points) => {
+    const dense = [...$points].map((element) =>
+      (TRAINIUM3_KEYS as readonly string[]).includes(
+        (element as unknown as { __data__: { gpuKey: string } }).__data__.gpuKey,
+      ),
+    );
+    expect(dense.filter(Boolean)).to.have.length.above(800);
+    expect(dense.lastIndexOf(true)).to.be.lessThan(dense.indexOf(false));
+  });
+
+describe('Mobile memory bandwidth specifications', () => {
+  for (const [path, label, hint, peak] of [
+    ['/ubx/mem-bw', 'Device specifications', 'More columns', 'Peak bandwidth'],
+    ['/zh/ubx/mem-bw', '设备规格', '查看更多列', '峰值带宽'],
+  ]) {
+    it(`keeps device names beside the last column on ${path}`, () => {
+      cy.viewport(375, 812);
+      cy.visit(path, dismiss);
+      const specs = '[data-testid="ubenchx-device-specs"]';
+      cy.get(specs).scrollIntoView().focus().should('have.attr', 'aria-label', label);
+      cy.contains(hint).should('be.visible');
+      cy.get(specs).scrollTo('right');
+      cy.get(specs).should((region) => {
+        const box = region[0].getBoundingClientRect();
+        expect(region[0].scrollLeft).to.be.greaterThan(0);
+        const rows = region.find('tr').toArray();
+        expect(rows.length).to.be.greaterThan(1);
+        for (const row of rows) {
+          const device = row.firstElementChild!.getBoundingClientRect();
+          const last = row.lastElementChild!.getBoundingClientRect();
+          expect(device.left).to.be.closeTo(box.left, 1);
+          expect(last.left).to.be.at.least(device.right);
+          expect(last.right).to.be.closeTo(box.right, 1);
+        }
+      });
+      cy.contains(`${specs} th`, peak).should('be.visible');
+      cy.contains(hint).should('not.exist');
+    });
+  }
+});
+
+describe('Trainium3 copy-bandwidth evidence', () => {
+  it('draws every API row of both series and qualifies on-device timing and chip bins', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    cy.request('/api/v1/views/ubenchx?test=mem-bw&gpu=all').then(({ body }) => {
+      for (const key of TRAINIUM3_KEYS) {
+        const run = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === key);
+        expect(run.metadata.protocol).to.equal('nki-dma-copy-static-device-time');
+        cy.contains('[data-testid="ubenchx-device-specs"] tr', key)
+          .should('contain', 'NKI 0.7.0')
+          .and('contain', `${(run.peakBandwidthGbps / 1000).toFixed(2)} TB/s`);
+        bandwidthSeriesPoints(key).should('have.length', run.rows.length);
+        cy.get(`[data-testid="chart-legend"] label[for="checkbox-${key}"]`).should('contain', key);
+      }
+      const chip = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CHIP);
+      const core = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CORE);
+      expect(chip.metadata.unit).to.equal('chip');
+      expect(core.metadata).to.include({ unit: 'core', kernel: 'copy_h2h_static' });
+      const { survey } = chip.metadata.chipVariation;
+      cy.get('[data-testid="ubenchx-trainium3-bins"]')
+        .should('contain', `${survey.fastBinChips} of ${survey.chips} surveyed chips`)
+        .and('contain', '4,284 GB/s (87% MBU)')
+        .and('contain', '3,947 GB/s (81%)');
+      const endpoint = chip.rows.at(-1);
+      bandwidthSeriesPoints(TRAINIUM3_CHIP).last().trigger('mouseenter', { force: true });
+      cy.get('[data-chart-tooltip="ubenchx-mbu"]')
+        .should('contain', TRAINIUM3_CHIP)
+        .and('contain', '16 GiB')
+        .and('contain', 'On-device time (ms)')
+        .and('contain', `${endpoint.mbuPercent.toFixed(1)}%`)
+        .and('contain', 'Bandwidth reference 4.9 TB/s');
+    });
+    cy.contains('on-device profiler time for an NKI DMA copy').should('be.visible');
+    cy.contains('neuron-explorer profiler').should('not.exist');
+    cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+    cy.contains('neuron-explorer profiler').should('be.visible');
+    cy.contains('a quarter of it, 1,225 GB/s').should('be.visible');
+    cy.contains('one physical NeuronCore at LNC=1').should('be.visible');
+    cy.contains('a', 'mem-bw.json')
+      .should('have.attr', 'href')
+      .and(
+        'match',
+        /InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\/trn3_core_membw\/results\/mem-bw\.json$/u,
+      );
+  });
+
+  it('hides a Trainium3 series from the legend and keeps the Chinese notes', () => {
+    cy.visit('/zh/ubx/mem-bw', dismiss);
+    for (const key of TRAINIUM3_KEYS) bandwidthSeriesPoints(key).should('have.length.above', 300);
+    cy.get('[data-testid="ubenchx-trainium3-bins"]')
+      .should('contain', '48 颗')
+      .and('contain', '4,284 GB/s')
+      .and('contain', '3,947 GB/s');
+    cy.contains('Trainium3 使用 profiler 记录的 NKI DMA 拷贝设备端执行时间').should('be.visible');
+    cy.get(`[data-testid="chart-legend"] label[for="checkbox-${TRAINIUM3_CORE}"]`).click();
+    bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
+    bandwidthSeriesPoints(TRAINIUM3_CHIP).should('have.length.above', 300);
+    bandwidthSeriesPoints(TRAINIUM3_CHIP).last().trigger('mouseenter', { force: true });
+    cy.get('[data-chart-tooltip="ubenchx-mbu"]').should('contain', '设备端执行时间（ms）');
+  });
+
+  it('keeps the densely sampled markers underneath the others after a legend toggle', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    assertDenseMarkersFirst();
+    const legendLabel = `[data-testid="chart-legend"] label[for="checkbox-${TRAINIUM3_CORE}"]`;
+    cy.get(legendLabel).click();
+    bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
+    cy.get(legendLabel).click();
+    assertDenseMarkersFirst();
+  });
+});
+
 function assertBandwidthRuler(chart: string) {
   cy.get(`${chart} circle.point`)
     .filter((_, element) => {
@@ -397,4 +535,204 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
     );
     cy.viewport(1280, 720);
   });
+});
+
+/** The benchmark-set switcher at the top of the hub card, and which segment is selected. */
+const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
+const setSegment = (set: 'all' | 'trainium3') => cy.get(`[data-testid="ubenchx-set-${set}"]`);
+const topOf = (selector: string) => Cypress.$(selector)[0].getBoundingClientRect().top;
+const assertSelectedSet = (set: 'all' | 'trainium3') =>
+  cy.get(`${SET_TOGGLE} button`).should(($segments) => {
+    expect([...$segments].map((segment) => segment.textContent?.trim())).to.deep.eq([
+      'Cross-hardware',
+      'Trainium3',
+    ]);
+    expect([...$segments].map((segment) => segment.getAttribute('aria-pressed'))).to.deep.eq([
+      String(set === 'all'),
+      String(set === 'trainium3'),
+    ]);
+  });
+
+/** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
+const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
+const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
+
+/**
+ * The Trainium3 button shows one logo, of the given form (one file for a light surface and one for
+ * a dark one), before its name. The logo is decoration, so the button is still named "Trainium3".
+ */
+const assertTrainium3Logo = (file: RegExp) =>
+  setSegment('trainium3')
+    .should('have.text', 'Trainium3')
+    .find('img')
+    .filter(':visible')
+    .should('have.length', 1)
+    .and('have.attr', 'aria-hidden', 'true')
+    .should(($logo) => {
+      const logo = $logo[0] as HTMLImageElement;
+      expect(logo.getAttribute('src')).to.match(file);
+      expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+      expect(logo.getBoundingClientRect().height, 'logo height').to.be.closeTo(16, 0.5);
+      // It stands to the left of the name.
+      const name = logo.ownerDocument.createRange();
+      name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
+      expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+    });
+
+/** Where the text of a menu row starts: the left edge of its box plus its left padding. */
+const textLeft = (element: Element) =>
+  element.getBoundingClientRect().left +
+  Number.parseFloat(element.ownerDocument.defaultView!.getComputedStyle(element).paddingLeft);
+
+describe('Trainium3 microbenchmark set', () => {
+  it('opens from the benchmark-set switcher with its own grouped test menu and returns to cross-hardware', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    cy.get('[data-testid="ubenchx-hardware-select"]').should('not.exist');
+    cy.contains('label', 'Benchmark set').should('be.visible');
+    cy.get(SET_TOGGLE).should('be.visible').and('have.attr', 'aria-label', 'Benchmark set');
+    assertSelectedSet('all');
+    // Not selected, the Trainium3 button carries the plain AWS logo.
+    assertTrainium3Logo(PLAIN_LOGO);
+    // The switcher sits between the page header and the control panels.
+    cy.get(SET_TOGGLE).should(($toggle) => {
+      expect($toggle[0].getBoundingClientRect().top).to.be.within(
+        topOf('h1'),
+        topOf('[data-slot="control-panel"]'),
+      );
+    });
+    // The selected segment does nothing: only the Trainium3 click pushes a history entry.
+    cy.window().then((win) => cy.spy(win.history, 'pushState').as('pushState'));
+    setSegment('all').click();
+    setSegment('trainium3').click();
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    cy.get('@pushState').should('have.been.calledOnce');
+    assertSelectedSet('trainium3');
+    // Selected, the logo is in Amazon colors: the orange smile. The cross-hardware button has
+    // no logo.
+    assertTrainium3Logo(SELECTED_LOGO);
+    setSegment('all').find('img').should('not.exist');
+    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
+    cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
+    // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
+    // functions) and Communication (the collectives, the topology and its heatmaps). Intra-LNC
+    // Communication is not one of them: Collectives draws its measurement as a world size.
+    cy.get('[role="listbox"] [role="group"]').should(($groups) => {
+      const menu = [...$groups].map((group) =>
+        [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      );
+      expect(menu).to.deep.eq([
+        ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
+        [
+          'Compute',
+          'Systolic Array Model',
+          'Matmul Performance',
+          'Power Throttling',
+          'Transcendental Functions',
+        ],
+        ['Communication', 'Collectives', 'UltraServer Topology', 'Heatmap'],
+      ]);
+      // A view stands a step in from the name of its section.
+      for (const group of $groups) {
+        const title = textLeft(group.querySelector('[data-slot="select-label"]')!);
+        for (const option of group.querySelectorAll('[role="option"]'))
+          expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
+      }
+    });
+    cy.get('body').type('{esc}');
+    setSegment('all').click();
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    assertSelectedSet('all');
+    assertTrainium3Logo(PLAIN_LOGO);
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
+    cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
+    cy.get('body').type('{esc}');
+  });
+
+  it('keeps the /zh prefix in the switcher and leaves the core-profile hardware filter as it was', () => {
+    cy.visit('/zh/ubx/core-memory-profiles', dismiss);
+    cy.get('[data-testid="core-profile-hardware"]').click();
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      const labels = [...$options].map((option) => option.textContent?.trim());
+      expect(labels).to.have.length(3);
+      expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
+    });
+    cy.get('body').type('{esc}');
+    cy.get(`${SET_TOGGLE} button`).should('have.length', 2);
+    setSegment('trainium3').click();
+    cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
+    setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
+    setSegment('all').click();
+    cy.location('pathname').should('equal', '/zh/ubx/mem-bw');
+    setSegment('all').should('have.attr', 'aria-pressed', 'true');
+  });
+
+  it('switches sets from the keyboard and fits a phone screen', () => {
+    cy.viewport(390, 844);
+    cy.visit('/ubx/tpc-skyline', dismiss);
+    assertSelectedSet('all');
+    // Both segments are on the first screen, inside its width, as 44 px touch targets.
+    cy.get(`${SET_TOGGLE} button`).each(($segment) => {
+      const box = $segment[0].getBoundingClientRect();
+      expect(box.left).to.be.at.least(0);
+      expect(box.right).to.be.at.most(390);
+      expect(box.bottom).to.be.at.most(844);
+      expect(box.height).to.be.at.least(44);
+    });
+    // Real key presses: Tab moves from one segment to the next, Space activates the focused one.
+    setSegment('all').focus();
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    assertSelectedSet('trainium3');
+    setSegment('all').focus();
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    assertSelectedSet('all');
+    cy.viewport(1280, 720);
+  });
+
+  it('sends the bare Trainium3 path to its first microbenchmark', () => {
+    cy.visit('/ubx/trainium3', dismiss);
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+  });
+
+  it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
+    for (const slug of TRAINIUM3_TEST_SLUGS) {
+      cy.visit(`/ubx/trainium3/${slug}`, dismiss);
+      const sources = `[data-testid="trainium3-${slug}-sources"]`;
+      if (slug === 'systolic-array') {
+        // A model has no source files, so nothing follows its diagram.
+        cy.get('[data-testid="systolic-cycle"]').should('be.visible');
+        cy.get(sources).should('not.exist');
+      } else {
+        cy.get(sources)
+          .should('contain', 'Source data: ')
+          .find('a')
+          .should('have.length.at.least', 1)
+          .each(($link) => {
+            expect($link.attr('href')).to.match(
+              /^https:\/\/github\.com\/SemiAnalysisAI\/InferenceX\/blob\/[0-9a-f]{40}\/ubenchX\//u,
+            );
+          });
+      }
+      cy.get('[data-testid$="-notes"]').should('not.exist');
+      cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
+      cy.get('[data-testid$="-methodology"]').should('not.exist');
+    }
+  });
+
+  hbmBandwidthTests();
+  psumSbufBandwidthTests();
+  systolicArrayTests();
+  matmulPerformanceTests();
+  powerThrottlingTests();
+  transcendentalFunctionsTests();
+  intraLncCommunicationTests();
+  collectivesTests();
+  topologyTests();
+  heatmapTests();
 });

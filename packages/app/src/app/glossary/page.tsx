@@ -1,3 +1,4 @@
+import { glossarySearchText } from '@/lib/content/glossary-search';
 import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
@@ -54,17 +55,7 @@ export default function GlossaryPage() {
     ...(entry.abbreviation && { abbreviation: entry.abbreviation }),
     category: entry.category,
     plainEnglish: entry.plainEnglish,
-    searchText: [
-      entry.term,
-      entry.abbreviation,
-      ...(entry.aliases ?? []),
-      entry.category,
-      entry.plainEnglish,
-      entry.definition,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase(),
+    searchText: glossarySearchText(entry, entry.category),
   }));
   const glossaryUrl = `${SITE_URL}/glossary`;
   const jsonLd = {

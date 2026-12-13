@@ -1,4 +1,4 @@
-import { getAllNews, newsAnchorUrl, newsEntryUrl } from '@/lib/news/news';
+import { getAllNews, NEWS_TAGS, newsAnchorUrl, newsEntryUrl } from '@/lib/news/news';
 import { rssDate, rssResponse } from '@/lib/seo/rss';
 import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
@@ -15,6 +15,7 @@ export async function GET() {
       guid: newsAnchorUrl(entry.id),
       description: entry.en.summary,
       pubDate: rssDate(entry.date),
+      categories: [NEWS_TAGS[entry.tag].en],
     })),
   });
 }

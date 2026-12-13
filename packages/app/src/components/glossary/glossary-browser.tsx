@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { track } from '@/lib/analytics/analytics';
 import { useSearchTracking } from '@/lib/analytics/use-search-tracking';
 import type { GlossaryCategory, GlossaryPreview } from '@/lib/content/glossary';
+import { matchesGlossaryEntry } from '@/lib/content/glossary-search';
 import { cn } from '@/lib/shared/utils';
 
 export type GlossaryBrowserEntry = Pick<
@@ -79,13 +80,7 @@ export function GlossaryBrowser({
     [entries, groupBy],
   );
   const filteredEntries = useMemo(
-    () =>
-      entries.filter(
-        (entry) =>
-          (!deferredQuery || entry.searchText.includes(deferredQuery)) &&
-          (!category || entry.category === category) &&
-          (!letter || entry.term.toLocaleUpperCase().startsWith(letter)),
-      ),
+    () => entries.filter((entry) => matchesGlossaryEntry(entry, deferredQuery, category, letter)),
     [category, deferredQuery, entries, letter],
   );
   const groupedEntries = useMemo(() => {

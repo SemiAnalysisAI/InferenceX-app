@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     webhooks,
     store: blobSentStore,
     post: postToSlackWebhook,
+    today: new Date().toISOString().slice(0, 10),
   });
   const failed = results.some((result) => result.error);
   return NextResponse.json({ webhooks: results }, { status: failed ? 502 : 200 });

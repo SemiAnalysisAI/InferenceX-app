@@ -1,11 +1,14 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 
 import { LandingTrackedLink } from '@/components/landing/landing-analytics';
+import { NewsLogo } from '@/components/news/news-logo';
 import { NewsRow } from '@/components/news/news-row';
 import { Card } from '@/components/ui/card';
 import { analyticsPlacement } from '@/lib/analytics/placement';
+import { formatBlogDate } from '@/lib/blog/blog';
 import { type Locale, localePath } from '@/lib/i18n/i18n';
-import { getAllNews } from '@/lib/news/news';
+import { getAllNews, NEWS_TAGS } from '@/lib/news/news';
+import { newsLogos } from '@/lib/news/news-facets';
 
 const LANDING_ENTRIES = 5;
 
@@ -13,6 +16,51 @@ const STRINGS = {
   en: { title: 'Latest News', all: 'All news' },
   zh: { title: '最新动态', all: '查看全部动态' },
 } as const;
+
+/** Render on the server so the idle dialog doesn't download the full news archive. */
+export function LandingNewsFeed({ locale }: { locale: Locale }) {
+  const path = localePath('/news', locale);
+  return (
+    <>
+      <ol className="min-h-0 divide-y divide-border/50 overflow-y-auto overscroll-contain border-y border-border/50">
+        {getAllNews()
+          .slice(0, LANDING_ENTRIES)
+          .map((entry) => (
+            <li key={entry.id}>
+              <a
+                href={`${path}#${entry.id}`}
+                className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-offset-[-2px] sm:gap-4 sm:px-6"
+              >
+                <NewsLogo {...newsLogos(entry)} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
+                    <span aria-hidden="true">·</span>
+                    {NEWS_TAGS[entry.tag][locale]}
+                  </span>
+                  <span className="mt-1 block text-sm font-medium wrap-anywhere group-hover:text-brand">
+                    {entry[locale].title}
+                  </span>
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground group-hover:text-brand"
+                />
+              </a>
+            </li>
+          ))}
+      </ol>
+      <a
+        href={path}
+        data-testid="launch-modal-action"
+        className="flex min-h-12 shrink-0 items-center justify-center gap-2 text-sm font-medium text-brand hover:underline"
+      >
+        {STRINGS[locale].all}
+        <ArrowRight aria-hidden="true" className="size-4" />
+      </a>
+    </>
+  );
+}
 
 export function LatestNews({ locale = 'en' }: { locale?: Locale }) {
   const entries = getAllNews().slice(0, LANDING_ENTRIES);

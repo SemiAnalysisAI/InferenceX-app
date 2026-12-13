@@ -1,0 +1,67 @@
+'use client';
+
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { Bot, Check } from 'lucide-react';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { track } from '@/lib/analytics/analytics';
+import type { Locale } from '@/lib/i18n/i18n';
+
+const FEED_URL = `${SITE_URL}/news/feed.xml`;
+
+const STRINGS = {
+  en: {
+    copy: 'Copy setup prompt for AI agent',
+    copied: 'Prompt copied',
+    failed: 'Copy failed',
+    hint: 'Copies a prompt that asks your AI agent to deliver new InferenceX news wherever you want it.',
+    prompt: `Subscribe me to InferenceX news.
+
+Feed: ${FEED_URL} (RSS 2.0, newest first). Each item has a title, a summary, a publication date, a link to the dashboard view or page it is about, and a guid that never changes.
+
+Ask me where I want new items delivered, for example a Slack channel, Discord, email or an RSS reader. Then set it up with what that destination supports, such as Slack's /feed subscribe command, a reader subscription, or a small scheduled job that polls the feed and posts each item whose guid it has not seen before. Post every new item once, with its title, summary and link. Do not post older items unless I ask.`,
+  },
+  zh: {
+    copy: '复制 AI Agent 订阅提示词',
+    copied: '提示词已复制',
+    failed: '复制失败',
+    hint: '复制一段提示词，让你的 AI Agent 把 InferenceX 的新动态推送到你指定的地方。',
+    prompt: `帮我订阅 InferenceX 动态。
+
+订阅源：${FEED_URL}（RSS 2.0，按时间倒序）。每条动态包含标题、摘要、发布日期、指向相关仪表板视图或页面的链接，以及不会变化的 guid。
+
+先问我希望把新动态推送到哪里，例如 Slack 频道、Discord、邮箱或 RSS 阅读器。然后用该目标支持的方式完成设置，例如 Slack 的 /feed subscribe 命令、阅读器订阅，或一个定时轮询订阅源、推送此前未见过 guid 的条目的小任务。每条新动态只推送一次，附上标题、摘要和链接。除非我要求，不要推送旧动态。`,
+  },
+} as const;
+
+export function NewsFeedPromptButton({ locale }: { locale: Locale }) {
+  const t = STRINGS[locale];
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      title={t.hint}
+      className="self-start"
+      data-testid="news-feed-prompt"
+      onClick={() => {
+        // A missing clipboard throws synchronously; route it into the same failure path.
+        void Promise.resolve()
+          .then(() => navigator.clipboard.writeText(t.prompt))
+          .then(
+            () => {
+              setStatus('copied');
+              track('news_feed_prompt_copied', { locale });
+            },
+            () => setStatus('failed'),
+          );
+      }}
+    >
+      {status === 'copied' ? <Check aria-hidden="true" /> : <Bot aria-hidden="true" />}
+      <span aria-live="polite">
+        {status === 'copied' ? t.copied : status === 'failed' ? t.failed : t.copy}
+      </span>
+    </Button>
+  );
+}
