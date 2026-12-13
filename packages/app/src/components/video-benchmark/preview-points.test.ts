@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'bun:test';
+import { createHash } from 'node:crypto';
+
 import type { VideoHistoryPage } from './history';
 import { qualifies } from './points';
 import preview from './preview-ascend950pr.json';
-import { dashboardPoints } from './preview-points';
+import { dashboardPoints, previewsFor } from './preview-points';
+import { PREVIEWS, type PreviewEntry } from './previews/registry';
+import type { PreviewRun } from './vendor-preview';
 
 /** One approved H200 observation of `workloadKey`. */
-const history = (workloadKey: string, approved = true): VideoHistoryPage => ({
+const history = (
+  workloadKey: string,
+  approved = true,
+  observation: Partial<PreviewRun> = {},
+): VideoHistoryPage => ({
   schemaVersion: 1,
   nextPage: null,
   entries: [
@@ -32,6 +40,7 @@ const history = (workloadKey: string, approved = true): VideoHistoryPage => ({
               hardware: 'NVIDIA H200',
               workload: preview.workload,
               workloadKey,
+              ...observation,
             },
           ],
           fidelity: null,
@@ -59,5 +68,77 @@ describe('dashboardPoints', () => {
   it('leaves the preview out when no approved run shares its workload', () => {
     for (const pages of [[], [history('another-workload')], [history(preview.workloadKey, false)]])
       expect(dashboardPoints(pages).filter((p) => p.preview)).toEqual([]);
+  });
+});
+
+const stable = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const ascend = PREVIEWS.find((entry) => entry.id === 'ascend950pr')!;
+const entry = (overrides: Partial<PreviewEntry>): PreviewEntry => ({ ...ascend, ...overrides });
+
+describe('dashboardPoints regression', () => {
+  it('shows the Ascend 950PR preview exactly as before the registry', () => {
+    // Hash of the four preview points the pre-registry dashboardPoints returned for this history.
+    const added = dashboardPoints([history(preview.workloadKey)]).filter((p) => p.preview);
+    expect(stable(added)).toBe('b11fdc736aa8711546d70eea1ccd087eb34ab2aee766dd589d723658b32c1afe');
+    expect(new Set(added.map((p) => p.runId))).toEqual(new Set(['preview-ascend950pr']));
+  });
+
+  it('keeps previews out of History', () => {
+    const pages = [history(preview.workloadKey)];
+    const before = JSON.stringify(pages);
+    dashboardPoints(pages);
+    expect(JSON.stringify(pages)).toBe(before);
+    expect(pages[0].entries.flatMap((e) => e.sources.flatMap((s) => s.observations))).toHaveLength(
+      1,
+    );
+  });
+});
+
+describe('previewsFor', () => {
+  const official = dashboardPoints([history(preview.workloadKey)]).filter((p) => !p.preview);
+
+  it('shows only approved entries', () => {
+    expect(previewsFor(official, [entry({ approved: false })])).toEqual([]);
+  });
+
+  it('shows the newest submission of a cell only', () => {
+    const newer = entry({
+      id: 'ascend950pr-rerun',
+      submittedAt: '2026-12-20T00:00:00Z',
+      runs: ascend.runs.slice(0, 1).map((run) => ({ ...run, p50: 400 })),
+    });
+    const shown = previewsFor(official, [ascend, newer]);
+    expect(shown.map((p) => [p.runId, p.participating])).toEqual([
+      ['preview-ascend950pr-rerun', 1],
+      ['preview-ascend950pr', 2],
+      ['preview-ascend950pr', 4],
+      ['preview-ascend950pr', 8],
+    ]);
+  });
+
+  it('drops a preview cell once an official run measures it', () => {
+    const measured = dashboardPoints(
+      [
+        history(preview.workloadKey, true, {
+          id: 'official-950:c1',
+          hardware: 'Ascend 950PR',
+          participating: 2,
+        }),
+      ],
+      [],
+    );
+    expect(measured.filter((p) => !p.preview).map((p) => p.hardwareKey)).toEqual(['ascend950pr']);
+    expect(previewsFor(measured, [ascend]).map((p) => p.participating)).toEqual([1, 4, 8]);
+  });
+
+  it('matches each entry to its own workload', () => {
+    const other = entry({ id: 'other', workloadKey: 'another-workload' });
+    expect(new Set(previewsFor(official, [ascend, other]).map((p) => p.runId))).toEqual(
+      new Set(['preview-ascend950pr']),
+    );
+    const otherOfficial = dashboardPoints([history('another-workload')], []);
+    expect(new Set(previewsFor(otherOfficial, [ascend, other]).map((p) => p.runId))).toEqual(
+      new Set(['preview-other']),
+    );
   });
 });

@@ -1,25 +1,55 @@
+import { runtimeKey } from './deployment';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
-import { byHardware, toPoint, videoPoints } from './points';
-import preview from './preview-ascend950pr.json';
+import { byHardware, qualifies, toPoint, videoPoints } from './points';
+import { PREVIEWS, type PreviewEntry } from './previews/registry';
 
-const { workload, workloadKey, runs } = preview;
+/** One entry's points, labelled `preview-<id>` with no artifact behind them. */
+export function previewPoints(entry: PreviewEntry): VideoPoint[] {
+  const { workload, workloadKey } = entry;
+  return entry.runs.map(({ observedAt, ...observation }) => ({
+    ...toPoint({ ...observation, workload, workloadKey }, `preview-${entry.id}`, 0, observedAt),
+    preview: true,
+  }));
+}
 
-/** Huawei's vendor-run Ascend 950PR results, built by `scripts/build-video-preview.ts`. */
-const PREVIEW_POINTS: VideoPoint[] = runs.map(({ observedAt, ...observation }) => ({
-  ...toPoint({ ...observation, workload, workloadKey }, 'preview-ascend950pr', 0, observedAt),
-  preview: true,
-}));
+/** A cell is one hardware, runtime (engine, optimizations, precision) and chip count of a workload. */
+const cellKey = (p: VideoPoint) =>
+  `${p.workloadKey}:${p.hardwareKey}:${runtimeKey(p)}:${p.participating ?? 'na'}`;
 
 /**
- * What /vgx and its API chart: approved History, joined by the preview results once History holds
- * an approved point of their workload. Before that they would add only an empty legend row;
- * after it `resultProjection` decides when they show. History itself stays CI publications only.
+ * The preview points /vgx may chart beside `official`:
+ * - only approved registry entries;
+ * - only workloads that already hold an approved official point, so a preview never adds an
+ *   empty legend row or a workload of its own;
+ * - per cell, only the newest submission;
+ * - none for a cell an official run already measured, which supersedes it.
  */
-export function dashboardPoints(pages: VideoHistoryPage[]): VideoPoint[] {
+export function previewsFor(official: VideoPoint[], entries: PreviewEntry[] = PREVIEWS) {
+  const workloads = new Set(official.map((p) => p.workloadKey));
+  const measured = new Set(official.filter(qualifies).map(cellKey));
+  const seen = new Set<string>();
+  return entries
+    .filter((entry) => entry.approved)
+    .toSorted((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
+    .flatMap(previewPoints)
+    .filter((point) => {
+      const key = cellKey(point);
+      if (!workloads.has(point.workloadKey) || measured.has(key) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/**
+ * What /vgx and its API chart: approved History, joined by the approved previews of its
+ * workloads; `resultProjection` decides when they show. History itself stays CI publications only.
+ */
+export function dashboardPoints(
+  pages: VideoHistoryPage[],
+  entries: PreviewEntry[] = PREVIEWS,
+): VideoPoint[] {
   const official = videoPoints(pages);
-  const previewWorkload = PREVIEW_POINTS[0]?.workloadKey;
-  return official.some((point) => point.workloadKey === previewWorkload)
-    ? [...official, ...PREVIEW_POINTS].toSorted(byHardware)
-    : official;
+  const previews = previewsFor(official, entries);
+  return previews.length > 0 ? [...official, ...previews].toSorted(byHardware) : official;
 }

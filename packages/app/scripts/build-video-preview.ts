@@ -1,134 +1,80 @@
 /**
- * Rebuild preview-ascend950pr.json from a vendor H3 bundle (one folder per chip count, each with
- * its `run.json`). Only History's fields are written, keeping vendor hosts and paths out.
+ * Validate a vendor VideoGenX preview submission and write its reviewed snapshot.
  *
- * Usage, from packages/app (the formatter folds the latency arrays):
- *   bun scripts/build-video-preview.ts <bundle-dir>
- *   bunx oxfmt --write src/components/video-benchmark/preview-ascend950pr.json
+ * The folder, at any local path, holds `manifest.json`, one `<chips>/run.json` per chip count and
+ * the evidence files it lists, nothing else (see docs/videogenx-previews.md). Raw vendor bundles
+ * carry hosts and paths, so they are handed in privately and never committed. Every file is re-hashed against the manifest, each run is
+ * projected the way the Ascend 950PR import always was, and only History fields are written:
+ * no contact, hosts, paths or raw records.
+ *
+ * Usage, from packages/app:
+ *   bun run vgx:preview <submission-dir> --dry-run   # validate and print the report only
+ *   bun run vgx:preview <submission-dir>             # also write previews/<id>.json
+ *   bunx oxfmt --write src/components/video-benchmark/previews/<id>.json
+ *
+ * Writing a snapshot never publishes it. A reviewer adds the registry entry in
+ * src/components/video-benchmark/previews/registry.ts, and sets `approved: true` only after an
+ * owner approves display.
  */
 
-import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { relative, resolve, sep } from 'node:path';
 
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { importPreview, relativePath } from '../src/components/video-benchmark/vendor-preview';
 
-import {
-  at,
-  generationDuration,
-  number,
-  text,
-  type Json,
-} from '../src/components/video-benchmark/bundle';
-import type { VideoHistoryObservation } from '../src/components/video-benchmark/history';
-import { resultsEvidence } from '../src/components/video-benchmark/results-evidence';
-import {
-  latencyValue,
-  measurementInfo,
-  workloadInfo,
-} from '../src/components/video-benchmark/tradeoff';
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const source = args.find((arg) => !arg.startsWith('--'));
+if (!source) throw new Error('Pass the submission directory holding manifest.json');
 
-const source = process.argv[2];
-if (!source) throw new Error('Pass the bundle directory holding <chips>/run.json');
+const folder = resolve(source.endsWith('manifest.json') ? resolve(source, '..') : source);
+const manifest = JSON.parse(await readFile(resolve(folder, 'manifest.json'), 'utf8')) as unknown;
+const read = async (path: string) => {
+  if (!relativePath(path)) return null;
+  try {
+    return new Uint8Array(await readFile(resolve(folder, path)));
+  } catch {
+    return null;
+  }
+};
+
+const listing = await readdir(folder, { recursive: true, withFileTypes: true });
+const present = listing
+  .filter((entry) => entry.isFile())
+  .map((entry) => relative(folder, resolve(entry.parentPath, entry.name)).split(sep).join('/'));
+
+const { snapshot, warnings } = await importPreview(manifest, read, present).catch(
+  (error: Error) => {
+    console.error(error.message);
+    process.exit(1);
+  },
+);
 const output = resolve(
   import.meta.dirname,
   '..',
   'src',
   'components',
   'video-benchmark',
-  'preview-ascend950pr.json',
+  'previews',
+  `${snapshot.id}.json`,
 );
 
-const folders = await readdir(source);
-const chipCounts = folders
-  .filter((name) => /^[1-9]\d*$/u.test(name))
-  .map(Number)
-  .toSorted((a, b) => a - b);
-type Run = Omit<VideoHistoryObservation, 'workload' | 'workloadKey'> & {
-  observedAt: string | null;
-};
-const runs: Run[] = [];
-// The runs share one plan, so its workload is written once.
-const workloads = new Map<string | null, string>();
-for (const chips of chipCounts) {
-  const raw = await readFile(resolve(source, String(chips), 'run.json'));
-  // The point names the run document as received, so a reader holding the bundle can match it.
-  const sha256 = createHash('sha256').update(raw).digest('hex');
-  const run = JSON.parse(raw.toString('utf8')) as Json;
-  const label = /^(?<name>.+) x(?<chips>\d+) \/ (?<precision>\w+)$/u.exec(
-    text(at(run, 'configuration', 'hardware_label')),
-  )?.groups;
-  if (Number(label?.chips) !== chips)
-    throw new Error(`${chips}/run.json declares "${label?.chips ?? 'no'}" chips`);
-  const measurement = at(run, 'measurement');
-  const boundary = at(measurement, 'boundary');
-  const mode = at(run, 'serving', 'mode');
-  const complete = at(run, 'status') === 'complete';
-  const metrics = measurementInfo(at(run, 'records'), at(run, 'summary'), measurement, complete);
-  const info = workloadInfo(at(run, 'plan'), sha256, { boundary, mode, server: {} });
-  workloads.set(
-    info.completeWorkload &&
-      complete &&
-      mode === 'closed_loop' &&
-      boundary === 'submit_to_downloaded_media'
-      ? info.group
-      : null,
-    info.workloadLabel,
+console.log(
+  `Preview ${snapshot.id}: ${snapshot.vendor} ${snapshot.hardwareKey} ${snapshot.precision}`,
+);
+console.log(`Workload: ${snapshot.workload}`);
+for (const run of snapshot.runs)
+  console.log(
+    `  x${run.participating}: ${run.valid}/${run.scheduled} valid, p50 ${run.p50?.toFixed(1)} s, p90 ${run.p90?.toFixed(1) ?? 'n/a'} s, ${run.videoSecondsPerHour?.toFixed(1)} video-s/h`,
   );
-  const point = { latencies: complete ? metrics.latencies : [], medianSeconds: null };
-  const evidence = resultsEvidence(
-    { manifestSha256: sha256, documents: new Map() },
-    // The client records are projected as a sealed cell's are.
-    {
-      id: 'c1',
-      concurrency: 1,
-      cell: { verified: true },
-      run,
-      job: null,
-      power: null,
-      spec: null,
-      runPath: '',
-    },
+for (const warning of warnings) console.warn(`warning: ${warning}`);
+
+if (dryRun) {
+  console.log(`Dry run: nothing written. Without --dry-run this writes ${output}`);
+} else {
+  await writeFile(output, `${JSON.stringify(snapshot, null, 2)}\n`);
+  console.log(`Wrote ${snapshot.runs.length} preview runs to ${output}`);
+  console.log(
+    `Not published. To review, add fromSnapshot(${snapshot.id.replaceAll('-', '_')} as PreviewSnapshot, false) to previews/registry.ts`,
   );
-  runs.push({
-    observedAt: text(at(run, 'started_at')) || null,
-    // No InferenceX CI run sealed this cell, so it has no manifest either.
-    results: {
-      ...evidence,
-      verified: false,
-      manifestHash: '',
-      precision: label!.precision.toLowerCase(),
-    },
-    id: `${sha256}:c1`,
-    cell: 'c1',
-    hardware: HW_REGISTRY.ascend950pr.label,
-    concurrency: number(at(measurement, 'concurrency')),
-    runtime: text(at(run, 'configuration', 'runtime_revision')),
-    model: info.model,
-    status: text(at(run, 'status')),
-    valid: metrics.valid,
-    completed: metrics.completed,
-    scheduled: metrics.scheduled,
-    failed: metrics.failed,
-    samples: point.latencies.length,
-    p50: latencyValue(point, 'median'),
-    p90: latencyValue(point, 'p90'),
-    energyKj: null,
-    participating: chips,
-    allocated: null,
-    replicas: null,
-    wallSeconds: metrics.wall,
-    videoSecondsPerHour: metrics.secondsRate,
-    durationSeconds: generationDuration(at(run, 'plan', 'generation')),
-    frameCount: number(at(run, 'plan', 'generation', 'frame_count')),
-    avgPowerW: null,
-    enforcedLimitW: null,
-    // The client records no server launch, so the parallel split stays unrecorded.
-    server: null,
-  });
 }
-const [[workloadKey, workload] = [null, ''], ...others] = workloads;
-if (workloadKey === null || others.length > 0)
-  throw new Error(`Expected one complete workload under ${source}`);
-await writeFile(output, `${JSON.stringify({ workload, workloadKey, runs }, null, 2)}\n`);
-console.log(`Wrote ${runs.length} preview runs to ${output}`);
