@@ -10,14 +10,14 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.amd,
     href: 'https://x.com/SemiAnalysis_/status/2106414027064693164',
     en: {
-      title: 'ROCm covers over 90% of vLLM’s CUDA gating test groups',
+      title: 'ROCm reaches 93% parity compared CUDA vLLM gating product quality control',
       summary:
-        'The figure counts test groups that vLLM runs on both AMD and NVIDIA GPUs before merging code. It does not measure how often the tests pass.',
+        'AMD, vLLM, Inferact maintainers reach 93%+ parity on vLLM CI following months of trying to convince AMD AI Software Tzar Anush of contributing enough compute towards OSS vLLM',
     },
     zh: {
-      title: 'ROCm 已覆盖 vLLM 超过 90% 的 CUDA 门禁测试组',
+      title: 'ROCm 在 vLLM 产品质量门禁测试上的覆盖率达到 CUDA 的 93%',
       summary:
-        '这一比例反映的是 vLLM 在合并代码前同时在 AMD 和 NVIDIA GPU 上运行的测试组占比，并非测试通过率。',
+        'AMD、vLLM 和 Inferact 的维护者花了数月时间，试图说服 AMD AI 软件掌门人 Anush 为开源 vLLM 提供足够的算力。如今，ROCm 在 vLLM CI 上的覆盖率已达到 CUDA 的 93% 以上。',
     },
   },
   {
