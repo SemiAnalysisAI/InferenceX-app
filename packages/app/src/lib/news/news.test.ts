@@ -56,10 +56,9 @@ describe('news entries', () => {
 
   it('show only hardware the dashboard knows in comparisons and snapshots', () => {
     const unknown = entries.flatMap((entry) =>
-      [
-        ...(entry.compare?.gpus ?? []),
-        ...(entry.snapshot ? [entry.snapshot.system, ...(entry.snapshot.pinned ?? [])] : []),
-      ].filter((key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0])),
+      [...(entry.compare?.gpus ?? []), ...(entry.snapshot ? [entry.snapshot.system] : [])].filter(
+        (key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0]),
+      ),
     );
     expect(unknown).toEqual([]);
   });

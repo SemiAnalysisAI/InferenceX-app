@@ -91,14 +91,34 @@ function slugify(name: string): string {
     .replaceAll(/^-|-$/gu, '');
 }
 
+function formatDate(date: string, locale: 'en-US' | 'zh-CN'): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 function openText(submission: Submission): { en: string; zh: string } {
-  if (submission.alone) {
-    return { en: 'It opens the dashboard as of that day.', zh: '点击可查看当日的仪表板。' };
+  if (!submission.previous) {
+    return {
+      en: 'It opens the dashboard as of that day, next to every system with comparable results then.',
+      zh: '点击可查看当日的仪表板，并与当时所有具备可比结果的系统对比。',
+    };
   }
-  return {
-    en: 'It opens the dashboard as of that day, next to every system with comparable results then.',
-    zh: '点击可查看当日的仪表板，并与当时所有具备可比结果的系统对比。',
-  };
+  const en = formatDate(submission.previous, 'en-US');
+  const zh = formatDate(submission.previous, 'zh-CN');
+  const engine = submission.previousFramework && SUBMISSION_ENGINES[submission.previousFramework];
+  return engine
+    ? {
+        en: `It is compared with the previous submission from ${en}, which ran ${engine.en}.`,
+        zh: `点击可与 ${zh} 使用 ${engine.zh} 的上一次提交对比。`,
+      }
+    : {
+        en: `It is compared with the previous submission from ${en}.`,
+        zh: `点击可与 ${zh} 的上一次提交对比。`,
+      };
 }
 
 function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntry {
@@ -124,20 +144,41 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
     },
     submission.first === true,
   );
+  const system = `${submission.hardware}_${submission.frameworks[0]}`;
+  const view = {
+    model: submission.model,
+    sequence: submission.sequence,
+    engine: submission.engine,
+  };
+  const link: Pick<NewsEntry, 'compare' | 'snapshot'> = submission.previous
+    ? {
+        compare: {
+          ...view,
+          precision: submission.precision,
+          gpus: submission.previousFramework
+            ? [system, `${submission.hardware}_${submission.previousFramework}`]
+            : [system],
+          before: submission.previous,
+          after: submission.date,
+        },
+      }
+    : {
+        snapshot: {
+          ...view,
+          precision: [submission.precision, submission.comparablePrecision]
+            .filter(Boolean)
+            .join(','),
+          system,
+          spec: submission.spec,
+          date: submission.date,
+        },
+      };
   return {
     id: kind.id(submission, slugify(submission.name)),
     date: submission.date,
     tag: kind.tag,
     logo: kind.logo(submission),
-    snapshot: {
-      model: submission.model,
-      sequence: submission.sequence,
-      precision: [submission.precision, submission.comparablePrecision].filter(Boolean).join(','),
-      system: `${submission.hardware}_${submission.frameworks[0]}`,
-      pinned: submission.pinned,
-      engine: submission.engine,
-      date: submission.date,
-    },
+    ...link,
     en,
     zh,
   };

@@ -116,6 +116,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       precision: 'fp4',
       system: 'vr200_rubin-july',
       metric: 'y_outputTputPerGpu',
+      spec: 'stp',
       date: '2026-07-01',
     },
     en: {
@@ -162,6 +163,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       sequence: '8k/1k',
       precision: 'fp4',
       system: 'jalapeno_teacup',
+      spec: 'stp',
       date: '2026-08-17',
     },
     en: {
@@ -185,6 +187,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       sequence: '8k/1k',
       precision: 'fp8',
       system: 'tpuv7_vllm',
+      spec: 'stp',
       date: '2026-08-26',
     },
     en: {

@@ -7,6 +7,7 @@ import type { Submission } from './submission-systems';
 export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   {
     date: '2026-08-22',
+    previous: '2026-08-17',
     hardware: 'jalapeno',
     model: 'DeepSeek-R1-0528',
     name: 'DeepSeek R1',
@@ -22,6 +23,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp4',
     frameworks: ['teacup'],
+    spec: 'stp',
     first: true,
   },
   {
@@ -32,10 +34,12 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp4',
     frameworks: ['teacup'],
+    spec: 'stp',
     first: true,
   },
   {
     date: '2026-09-10',
+    previous: '2026-09-09',
     hardware: 'vr200',
     model: 'DeepSeek-V4-Pro',
     name: 'DeepSeek V4 Pro',
@@ -44,6 +48,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-05',
+    previous: '2026-09-10',
+    previousFramework: 'trt',
     hardware: 'vr200',
     model: 'DeepSeek-V4-Pro',
     name: 'DeepSeek V4 Pro',
@@ -70,6 +76,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-12',
+    previous: '2026-08-26',
     hardware: 'tpuv7',
     model: 'Qwen-3.5-397B-A17B',
     name: 'Qwen3.5 397B',
@@ -88,6 +95,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-19',
+    previous: '2026-10-08',
     hardware: 'vr200',
     model: 'MiniMax-M3',
     name: 'MiniMax M3',
@@ -96,6 +104,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-20',
+    previous: '2026-10-09',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -104,6 +113,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-21',
+    previous: '2026-10-13',
     hardware: 'vr200',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
@@ -121,6 +131,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-23',
+    previous: '2026-10-19',
+    previousFramework: 'dynamo-vllm',
     hardware: 'vr200',
     model: 'MiniMax-M3',
     name: 'MiniMax M3',
@@ -129,6 +141,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-28',
+    previous: '2026-10-13',
+    previousFramework: 'vllm',
     hardware: 'tpuv7',
     model: 'Qwen-3.5-397B-A17B',
     name: 'Qwen3.5 397B',
@@ -137,6 +151,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-30',
+    previous: '2026-10-21',
     hardware: 'vr200',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
@@ -145,6 +160,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-30',
+    previous: '2026-10-20',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -181,6 +197,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-05',
+    previous: '2026-10-30',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -189,6 +206,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-10',
+    previous: '2026-11-05',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -216,6 +234,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-14',
+    previous: '2026-11-11',
+    previousFramework: 'dynamo-vllm',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
@@ -224,6 +244,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-19',
+    previous: '2026-11-03',
     hardware: 'vr200',
     model: 'Muse-Spark-Open',
     name: 'Muse Spark Open',
@@ -242,6 +263,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-23',
+    previous: '2026-11-10',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -259,15 +281,17 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-26',
+    previous: '2026-11-23',
+    previousFramework: 'dynamo-sglang',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['tokenspeed'],
-    pinned: ['gb300_tokenspeed', 'b300_tokenspeed', 'mi355x_sglang', 'b200_sglang'],
   },
   {
     date: '2026-12-02',
+    previous: '2026-11-02',
     hardware: 'tpuv7',
     model: 'Muse-Spark-Open',
     name: 'Muse Spark Open',
@@ -276,6 +300,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-03',
+    previous: '2026-11-23',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -284,6 +309,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-07',
+    previous: '2026-11-25',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
     name: 'Kimi K3.1 Pro',
@@ -293,6 +319,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-09',
+    previous: '2026-11-14',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
