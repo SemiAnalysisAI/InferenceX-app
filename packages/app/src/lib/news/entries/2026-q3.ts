@@ -4,23 +4,6 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q3: readonly NewsEntry[] = [
   {
-    id: '2026-07-04-simplified-chinese-site',
-    date: '2026-07-04',
-    tag: 'feature',
-    logo: LOGO.semianalysis,
-    href: '/zh',
-    en: {
-      title: 'InferenceX in Simplified Chinese',
-      summary:
-        'The whole site now has a Simplified Chinese version under /zh, including the dashboard, articles and supporting pages, so it can be read and searched natively in Chinese.',
-    },
-    zh: {
-      title: 'InferenceX 推出简体中文版',
-      summary:
-        '全站现已在 /zh 下提供简体中文版，包括仪表板、文章和相关页面，可直接以中文阅读和搜索。',
-    },
-  },
-  {
     id: '2026-07-23-vera-rubin-vs-gb200-article',
     date: '2026-07-23',
     tag: 'article',
@@ -103,57 +86,6 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       title: 'AgentX 上线：智能体推理基准测试',
       summary:
         'InferenceX v3 推出 AgentX，测试对象从固定长度的单次请求扩展到长上下文、多轮的智能体会话。结果覆盖 GB300 NVL72、B300、B200、MI355X 等平台，并按单位成本性能和单位功耗性能归一化。',
-    },
-  },
-  {
-    id: '2026-08-25-agentx-deep-dives',
-    date: '2026-08-25',
-    tag: 'article',
-    logo: LOGO.semianalysis,
-    href: '/blog',
-    en: {
-      title: 'Ten AgentX deep dives',
-      summary:
-        'Ten articles break down the first AgentX results by model: DeepSeek V4 Pro, GLM 5.3, Kimi K3, MiniMax M3 and Qwen3.5 397B, comparing B200, B300, GB200 NVL72, GB300 NVL72, H100 and MI355X on performance per dollar.',
-    },
-    zh: {
-      title: '十篇 AgentX 深度分析',
-      summary:
-        '十篇文章按模型解读首批 AgentX 结果，涵盖 DeepSeek V4 Pro、GLM 5.3、Kimi K3、MiniMax M3 和 Qwen3.5 397B，从单位成本性能角度对比 B200、B300、GB200 NVL72、GB300 NVL72、H100 和 MI355X。',
-    },
-  },
-  {
-    id: '2026-08-25-model-architecture-pages',
-    date: '2026-08-25',
-    tag: 'feature',
-    logo: LOGO.semianalysis,
-    href: '/model',
-    en: {
-      title: 'Model architecture pages',
-      summary:
-        'Every benchmarked model now has its own page with its MoE and attention design, the vendor’s eval scores and live inference results embedded from the dashboard.',
-    },
-    zh: {
-      title: '模型架构页面上线',
-      summary:
-        '每个参与测试的模型现在都有独立页面，介绍其 MoE 与注意力设计、厂商公布的评测分数，并嵌入来自仪表板的实时推理结果。',
-    },
-  },
-  {
-    id: '2026-08-26-gpu-rankings',
-    date: '2026-08-26',
-    tag: 'feature',
-    logo: LOGO.semianalysis,
-    href: '/rankings',
-    en: {
-      title: 'Live GPU rankings',
-      summary:
-        'New leaderboards rank the fastest and cheapest chips for each open model by measured tokens per second per GPU and dollars per million tokens, with a results page for every model on every chip.',
-    },
-    zh: {
-      title: 'GPU 实时排行榜上线',
-      summary:
-        '新的排行榜按实测的每 GPU 每秒 token 数和每百万 token 成本，为每款开源模型列出最快和最便宜的芯片，并为每款模型在每种芯片上的结果提供独立页面。',
     },
   },
   {
@@ -303,23 +235,6 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       title: 'Vera Rubin NVL72 首批经验证的智能体推理结果',
       summary:
         'Vera Rubin NVL72 首批经验证的智能体推理结果已在 AgentX 上发布。在 170 tok/s/user 下，其单位成本吞吐约为基于 TensorRT-LLM 的 GB300 NVL72 的 67 倍；即使运行早期软件，预计每吉瓦利润也超过 Blackwell 的 2 倍。',
-    },
-  },
-  {
-    id: '2026-09-18-first-token-limits',
-    date: '2026-09-18',
-    tag: 'feature',
-    logo: LOGO.semianalysis,
-    href: '/infx/first-token',
-    en: {
-      title: 'First-token limits view',
-      summary:
-        'A new view shows the cheapest measured configuration from each chip vendor under each time-to-first-token cap, at a minimum interactivity. It uses measured points only, with no interpolation.',
-    },
-    zh: {
-      title: '新增首 token 延迟约束视图',
-      summary:
-        '新视图展示在满足最低交互性的前提下，各芯片厂商在每个首 token 延迟（TTFT）上限内成本最低的实测配置。只使用实测数据点，不做插值。',
     },
   },
   {
