@@ -1495,7 +1495,7 @@ describe('worker power drilldown', () => {
     }
     expect(workerCells(config)).toEqual([
       ['Worker', 'Chips', 'W/GPU', '°C avg/peak', 'Util', 'GiB', 'Host'],
-      ['frontend 0', '0', '120', '—', '—', '—', 'fe0'],
+      ['frontend 0', '0', '—', '—', '—', '—', 'fe0'],
       ['prefill 0', '8', '612', '68.4/79.2', '88.5%', '69.565', 'pn0'],
       ['decode 0', '8', '702', '—', '—', '—', 'dn0'],
     ]);

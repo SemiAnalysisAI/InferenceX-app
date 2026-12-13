@@ -662,7 +662,7 @@ const WORKER_TELEMETRY_COLUMNS = [
   },
 ] as const;
 
-/** One row per worker: role and index, chips, mean W per GPU, any telemetry, then its hosts. */
+/** One row per worker: role and index, chips, mean W per GPU (a dash without GPUs), any telemetry, then its hosts. */
 const workerPowerHTML = (d: InferenceData, locale: Locale): string => {
   if (!Array.isArray(d.workers) || d.workers.length === 0) return '';
   const t = WORKER_POWER_STRINGS[locale];
@@ -671,7 +671,7 @@ const workerPowerHTML = (d: InferenceData, locale: Locale): string => {
   const head = [t.worker, t.chips, t.watts, ...extra.map((col) => t[col.key]), t.host];
   const rows = workers.map((w) => {
     const hosts = Array.isArray(w.hosts) ? w.hosts.map(escapeHtml).join('<br/>') : '';
-    return `<tr><td>${escapeHtml(w.role)} ${w.worker_idx}</td><td>${w.num_gpus}</td><td>${fmtWatts(w.avg_power_w)}</td>${extra.map((col) => `<td>${col.cell(w)}</td>`).join('')}<td class="pinned-worker-host">${hosts || '—'}</td></tr>`;
+    return `<tr><td>${escapeHtml(w.role)} ${w.worker_idx}</td><td>${w.num_gpus}</td><td>${w.num_gpus > 0 ? fmtWatts(w.avg_power_w) : '—'}</td>${extra.map((col) => `<td>${col.cell(w)}</td>`).join('')}<td class="pinned-worker-host">${hosts || '—'}</td></tr>`;
   });
   return `<div data-testid="tooltip-worker-power" class="pinned-subsection">
       <div class="pinned-subheading">${t.heading}</div>
