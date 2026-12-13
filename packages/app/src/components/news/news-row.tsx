@@ -140,7 +140,15 @@ export function NewsRow({
         >
           {formatBlogDate(entry.date, locale)}
         </time>
-        <EntryAction entry={entry} locale={locale} className="shrink-0 max-sm:px-2" compact />
+        {/* Fixed-width slot so dates line up across rows whatever the action label. */}
+        <div className="flex shrink-0 sm:w-40">
+          <EntryAction
+            entry={entry}
+            locale={locale}
+            className="max-sm:px-2 sm:w-full sm:justify-center"
+            compact
+          />
+        </div>
       </article>
     );
   }
