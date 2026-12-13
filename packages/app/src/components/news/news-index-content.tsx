@@ -39,7 +39,11 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const { engines, vendors } = newsFilterOptions(rows);
   return (
     <div
-      className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-8 lg:gap-10')}
+      className={cn(
+        READING_PAGE_CLASS,
+        READING_TOP_CLASS,
+        'flex flex-col gap-5 sm:gap-8 lg:gap-10',
+      )}
       data-testid="news-index-page"
     >
       <header className="flex flex-col gap-3">
