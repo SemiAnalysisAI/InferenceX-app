@@ -33,7 +33,6 @@ export interface Submission {
   model: ModelName;
   /** Release that ran, as readers know it. */
   name: string;
-  title?: { en: string; zh: string };
   /** Defaults to the agentic scenario. */
   sequence?: ScenarioKey;
   /** One precision key, or several joined with commas. */

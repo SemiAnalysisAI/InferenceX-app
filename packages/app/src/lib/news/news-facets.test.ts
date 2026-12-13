@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import type { NewsEntry } from './news';
+import { getAllNews, type NewsEntry } from './news';
 import { LOGO } from './entries/logos';
 import { NEWS_SUBMISSIONS } from './entries/submissions';
 import { newsFacets, newsLogos } from './news-facets';
@@ -62,6 +62,23 @@ const vllmOnGb300 = (logo: string): NewsEntry => ({
 });
 
 describe('newsLogos', () => {
+  it('pairs Rubin engine headlines with the same badge on snapshots and comparisons', () => {
+    const entries = getAllNews();
+    for (const [date, system, prefix, engine, badge] of [
+      ['2026-10-08', 'vr200_dynamo-vllm', 'First', 'vLLM', LOGO.vllm],
+      ['2026-11-13', 'vr200_dynamo-vllm', 'First', 'vLLM', LOGO.vllm],
+      ['2026-12-03', 'vr200_dynamo-sglang', 'New', 'SGLang', LOGO.sglang],
+      ['2026-12-07', 'vr200_dynamo-vllm', 'New', 'vLLM', LOGO.vllm],
+    ] as const) {
+      const entry = entries.find(
+        (item) => item.date === date && (item.snapshot?.system ?? item.compare?.gpus[0]) === system,
+      )!;
+      expect(entry.en.title).toStartWith(`${prefix} ${engine} `);
+      expect(entry.zh.title).toContain(engine);
+      expect(newsLogos(entry)).toEqual({ src: LOGO.nvidia, badge });
+    }
+  });
+
   it('names TokenSpeed in both Vera Rubin headlines and pairs its mark with NVIDIA', () => {
     const entry = NEWS_SUBMISSIONS.find(
       (item) => item.date === '2026-11-26' && item.snapshot?.system === 'vr200_tokenspeed',
