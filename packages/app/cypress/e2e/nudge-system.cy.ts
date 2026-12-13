@@ -147,7 +147,7 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       });
   });
 
-  it('isolates the news dialog and restores idle focus on native Escape', () => {
+  it('isolates the news dialog and restores idle focus on a native close request', () => {
     cy.visit('/', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="launch-modal"]')
       .should('be.visible')
@@ -165,7 +165,11 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
     cy.get('[data-testid="launch-modal-action"]').should('be.focused');
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'aria-label', 'Close');
-    cy.press(Cypress.Keyboard.Keys.ESC);
+    // Escape in the Cypress runner targets the top-level window. Request the same
+    // native cancel event directly from the dialog inside the application iframe.
+    cy.get<HTMLDialogElement>('[data-testid="launch-modal"]').then(($dialog) => {
+      $dialog[0].requestClose();
+    });
     cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="header-brand"]').should('be.focused');
     cy.window().then((win) => {
