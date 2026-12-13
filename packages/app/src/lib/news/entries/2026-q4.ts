@@ -506,12 +506,14 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     accelerator: 'b200',
     href: '/infx/inference/amazon-ergo',
     en: {
-      title: 'Amazon Ergo added',
+      title:
+        '#1 American OSS Model, Amazon Ergo 1.1T MoE, added for MI355X, GB300 NVL72, GB200 NVL72, B300, B200, H200, H100 EFA',
       summary:
         'Amazon Ergo is on the dashboard. It is a 1.1T parameter MoE model with 55B active parameters and native MXFP4 experts, and it ships with a DSpark drafter for speculative decoding.',
     },
     zh: {
-      title: '新增 Amazon Ergo',
+      title:
+        '新增美国排名第一的开源模型 Amazon Ergo 1.1T MoE，覆盖 MI355X、GB300 NVL72、GB200 NVL72、B300、B200、H200、H100 EFA',
       summary:
         'Amazon Ergo 已上线仪表板。这是一款总参数 1.1 万亿、激活参数 550 亿的 MoE 模型，专家层原生采用 MXFP4，并配套用于投机解码的 DSpark drafter。',
     },
