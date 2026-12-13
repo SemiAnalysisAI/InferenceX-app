@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 
+import { blackwellTestPath } from '@/components/ubenchx/blackwell/tests';
+import { huaweiTestPath } from '@/components/ubenchx/huawei/tests';
+
 import { AGENTX_ROUTE, DASHBOARD_ROUTES, UBENCHX_ROUTE } from './dashboard-routes';
 import {
   LEGACY_DASHBOARD_PATHS,
@@ -82,17 +85,27 @@ describe('legacy dashboard redirect table', () => {
     expect(legacyDashboardPathname('/ubenchx')).toBe('/ubx/mem-bw');
     expect(legacyDashboardPathname('/ubenchx/')).toBe('/ubx/mem-bw');
     expect(legacyDashboardPathname('/zh/ubenchx')).toBe('/zh/ubx/mem-bw');
-    expect(legacyDashboardPathname('/ubenchx/sm-l2-distance')).toBe('/ubx/core-memory-profiles');
+    // Each core memory-access profile is under its hardware's set.
+    expect(legacyDashboardPathname('/ubenchx/sm-l2-distance')).toBe(
+      blackwellTestPath('core-memory-profile'),
+    );
     expect(legacyDashboardPathname('/zh/ubenchx/sm-l2-distance/')).toBe(
-      '/zh/ubx/core-memory-profiles',
+      '/zh/ubx/blackwell/core-memory-profile',
+    );
+    expect(legacyDashboardPathname('/ubenchx/core-memory-profiles')).toBe(
+      huaweiTestPath('core-memory-profile'),
+    );
+    expect(legacyDashboardPathname('/zh/ubenchx/core-memory-profiles/')).toBe(
+      '/zh/ubx/huawei/core-memory-profile',
     );
     expect(legacyDashboardPathname('/ubx')).toBeNull();
     expect(legacyDashboardPathname('/ubx/sm-l2-distance')).toBeNull();
+    expect(legacyDashboardPathname('/ubx/core-memory-profiles')).toBeNull();
     expect(
       legacyDashboardRedirectUrl(
         new URL('https://inferencex.semianalysis.com/zh/ubenchx/sm-l2-distance?gpu=all'),
       )?.href,
-    ).toBe('https://inferencex.semianalysis.com/zh/ubx/core-memory-profiles?gpu=all');
+    ).toBe('https://inferencex.semianalysis.com/zh/ubx/blackwell/core-memory-profile?gpu=all');
   });
 
   it.each([

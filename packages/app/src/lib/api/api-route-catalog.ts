@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/blackwell/results.ts',
-    sourceSha256: '15a672c59b38f93bfde5a97bebd867f084e049ce99d9a98811140307b6507152',
+    sourceSha256: 'cf494bc678443964712d2a255b75d4ad0753e7506485ccf76eb696ebd447ebd7',
     reviewArea: {
       en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
       zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',
@@ -1530,10 +1530,18 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/core-memory-profiles.ts',
-    sourceSha256: '7469b5fecc9721520ad6359e7123c91ba42fa7bb3f598857577e283db9e3a574',
+    sourceSha256: 'bc5f4a5081d030e4fcf194a93e5146d6f4a618059ce5c47356cadc37e4e67bae',
     reviewArea: {
       en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/blackwell/core-memory-profile/result.ts',
+    sourceSha256: '0476eff62a81f81c8ec20575e3f04c40153430b8a2f10d4b66612e9d9dde34a6',
+    reviewArea: {
+      en: 'uBenchX B200 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX B200 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
   {

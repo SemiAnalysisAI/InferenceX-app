@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 
 import { GET } from '@/app/api/v1/views/ubenchx/route';
 
-import { BLACKWELL_DEFAULT_TEST, blackwellTestPath } from './blackwell/tests';
-import { HUAWEI_DEFAULT_TEST, huaweiTestPath } from './huawei/tests';
+import { BLACKWELL_DEFAULT_TEST, BLACKWELL_TEST_SLUGS, blackwellTestPath } from './blackwell/tests';
+import { HUAWEI_DEFAULT_TEST, HUAWEI_TEST_SLUGS, huaweiTestPath } from './huawei/tests';
 import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
@@ -68,6 +68,20 @@ describe('uBenchX benchmark sets', () => {
     for (const logo of logos)
       for (const file of logo ? [logo.light, logo.dark] : [])
         expect(existsSync(path.resolve(APP_DIR, '../../public/logos', file))).toBe(true);
+  });
+
+  it('keeps each core memory-access profile under its hardware’s set, not the cross-hardware one', () => {
+    expect(UBENCHX_TESTS.map((test) => test.slug)).toEqual(['mem-bw', 'tpc-skyline']);
+    expect(HUAWEI_TEST_SLUGS).toContain('core-memory-profile');
+    expect(BLACKWELL_TEST_SLUGS).toContain('core-memory-profile');
+    // Blackwell still opens on its first view.
+    expect(BLACKWELL_DEFAULT_TEST).toBe('async-copy');
+    // The pages that used to show the profiles stay as redirects.
+    for (const legacy of ['core-memory-profiles', 'sm-l2-distance'])
+      for (const locale of ['', 'zh'])
+        expect(
+          readFileSync(path.join(APP_DIR, locale, 'ubx', legacy, 'page.tsx'), 'utf8'),
+        ).toContain('permanentRedirect(');
   });
 
   it('uses keys that the read-only API accepts as its hardware parameter', async () => {

@@ -281,8 +281,7 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
   );
 }
 
-/** The four panels of the Ascend 950PR profile on one card. `note` is a line under its source. */
-export function AscendCoreProfiles({ note }: { note?: string }) {
+function AscendCoreProfiles() {
   const locale = useLocale(),
     t = STRINGS[locale];
   const result = ASCEND_CORE_MEMORY_PROFILE;
@@ -320,7 +319,6 @@ export function AscendCoreProfiles({ note }: { note?: string }) {
           </div>
           <div className="mt-3">
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            {note && <p className="mt-2 text-xs leading-5 text-muted-foreground/70">{note}</p>}
             <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
               <MethodologyFold title={t.methodology} testId="core-profile">
                 <p>{t.method}</p>
