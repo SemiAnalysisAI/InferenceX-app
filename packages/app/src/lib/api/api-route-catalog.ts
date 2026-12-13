@@ -1505,7 +1505,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/huawei/results.ts',
-    sourceSha256: 'b11ac2d0c20f81d2bfb3c5442ecf085976950796372e0082379da1622332ca6c',
+    sourceSha256: '44861cf3f945b3fd2c9bf556d79fac4d45635277205f105b7d83dd25660ad00c',
     reviewArea: {
       en: 'The Ascend 950PR microbenchmark results the uBenchX API serves for hardware=huawei, one per test.',
       zh: 'uBenchX API 在 hardware=huawei 时返回的 Ascend 950PR 微基准测试结果，每个测试一项。',
