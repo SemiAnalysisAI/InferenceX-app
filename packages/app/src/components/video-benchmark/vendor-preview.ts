@@ -66,7 +66,11 @@ export interface PreviewSnapshot {
  * freezes it in video-generation/specs/.
  */
 export const KNOWN_WORKLOADS: Readonly<Record<string, string>> = {
+  'h3.yaml/release-v1': '83d0bee3463cd6fa2ea3bdc58453ba1e4eeb85e05b4a541edc0ccfa88235d082',
+  'h3-v2.yaml/release-v1': 'a5c800f14c801c74ff6902bdefcfa008d95fbcf98abe3b4920c7e525a4dba457',
   'h3-v2.yaml/release-v2': '2622ec83b24a841719992780607bf075efd31c2159df3ffb8b52f6acd85e193e',
+  'wan22.yaml/release-v1': 'd1f6d1d429e123c0b717f347510d4b72bb00b2d8fc839104ad6bef5033a52016',
+  'wan22-v2.yaml/release-v1': '87d8a2c9e3111ebbe404a7310c10dfcc66a9f145176fe0d91229653733e98005',
 };
 
 const MANIFEST_KEYS = [

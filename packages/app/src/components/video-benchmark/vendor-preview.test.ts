@@ -309,7 +309,7 @@ describe('manifestErrors', () => {
       }),
     ).toEqual([
       'unknown manifest key "notes"',
-      'workload.id h3-v2.yaml/release-v9 is not a frozen release set (h3-v2.yaml/release-v2)',
+      'workload.id h3-v2.yaml/release-v9 is not a frozen release set (h3.yaml/release-v1, h3-v2.yaml/release-v1, h3-v2.yaml/release-v2, wan22.yaml/release-v1, wan22-v2.yaml/release-v1)',
     ]);
     expect(
       manifestErrors({
