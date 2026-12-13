@@ -12,12 +12,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'ROCm reaches 93% parity compared CUDA vLLM gating product quality control',
       summary:
-        'AMD, vLLM, Inferact maintainers reach 93%+ parity on vLLM CI following months of trying to convince AMD AI Software Tzar Anush of contributing enough compute towards OSS vLLM',
+        'AMD, vLLM, Inferact maintainers reach 93%+ parity on vLLM CI following months of SemiAnalysis trying to convince AMD AI Software Tzar Anush of contributing enough compute towards OSS vLLM',
     },
     zh: {
       title: 'ROCm 在 vLLM 产品质量门禁测试上的覆盖率达到 CUDA 的 93%',
       summary:
-        'AMD、vLLM 和 Inferact 的维护者花了数月时间，试图说服 AMD AI 软件掌门人 Anush 为开源 vLLM 提供足够的算力。如今，ROCm 在 vLLM CI 上的覆盖率已达到 CUDA 的 93% 以上。',
+        'SemiAnalysis 花了数月时间，试图说服 AMD AI 软件掌门人 Anush 为开源 vLLM 提供足够的算力。如今，AMD、vLLM 和 Inferact 的维护者已将 ROCm 在 vLLM CI 上的覆盖率提升至 CUDA 的 93% 以上。',
     },
   },
   {
