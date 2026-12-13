@@ -432,4 +432,90 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
         'AMD 基于 MoRI 和 SGLang 的 DeepSeek V4 Pro 分离式部署从 EAGLE 改用 DSpark drafter，并升级了 SGLang ROCm 版本。智能体负载的每 GPU 吞吐在 45 tok/s/user 时提升 3.9 倍，70 tok/s/user 时提升 6.2 倍，88 tok/s/user 时提升 8.7 倍，峰值翻倍。',
     },
   },
+  {
+    id: '2026-07-13-vllm-eagle3-amd',
+    date: '2026-07-13',
+    tag: 'article',
+    logo: LOGO.vllm,
+    href: 'https://vllm.ai/blog/2026-07-13-eagle-3-amd-instinct',
+    en: {
+      title:
+        'EAGLE3 Speculative Decoding on AMD Instinct GPUs: Training and Serving with vLLM and AMD Quark',
+      summary:
+        'The authors benchmarked EAGLE3 speculative decoding in vLLM with InferenceX on MI355X for Kimi K2.5 and MiniMax M2.5.',
+    },
+    zh: {
+      title: '在 AMD Instinct GPU 上使用 EAGLE3 投机解码：用 vLLM 和 AMD Quark 训练和部署模型',
+      summary:
+        '作者在 MI355X 上用 InferenceX 测试了 vLLM 启用 EAGLE3 投机解码后运行 Kimi K2.5 和 MiniMax M2.5 的性能。',
+    },
+  },
+  {
+    id: '2026-07-22-vllm-kimi-k3-preview',
+    date: '2026-07-22',
+    tag: 'article',
+    logo: LOGO.vllm,
+    href: 'https://vllm.ai/blog/2026-07-22-kimi-k3-preview',
+    en: {
+      title: 'A Preview of Production-Scale Kimi K3 Support on vLLM',
+      summary:
+        'The vLLM preview of Kimi K3 briefly cites public InferenceX results for Kimi K2.5, not K3.',
+    },
+    zh: {
+      title: '抢先看：vLLM 为 Kimi K3 提供生产级大规模支持',
+      summary:
+        '这篇 vLLM 预览文章简要提到了 InferenceX 公开的测试结果，涉及的是 Kimi K2.5，并非 K3。',
+    },
+  },
+  {
+    id: '2026-09-08-vllm-agentx',
+    date: '2026-09-08',
+    tag: 'article',
+    logo: LOGO.vllm,
+    href: 'https://vllm.ai/blog/2026-09-08-vllm-agentx',
+    en: {
+      title: 'vLLM x AgentX: Optimizing for Real-World Agentic Serving',
+      summary:
+        'The vLLM team explains how AgentX replays real agent sessions and how to compare serving costs at a given per-user speed.',
+    },
+    zh: {
+      title: 'vLLM 与 AgentX：针对真实智能体工作负载优化推理服务',
+      summary:
+        'vLLM 团队介绍了 AgentX 如何回放真实的智能体会话，以及如何在单用户速度相同的情况下比较推理成本。',
+    },
+  },
+  {
+    id: '2026-09-10-vllm-minimax-m3-mi355x',
+    date: '2026-09-10',
+    tag: 'article',
+    logo: LOGO.vllm,
+    href: 'https://vllm.ai/blog/2026-09-10-minimax-m3-mi355x',
+    en: {
+      title: 'Following the Bottleneck: Optimizing MiniMax M3 on AMD Instinct MI355X',
+      summary:
+        'The vLLM team used InferenceX results to compare MI355X bottlenecks under fixed sequence lengths and AgentX workloads.',
+    },
+    zh: {
+      title: '从性能瓶颈入手，在 AMD Instinct MI355X 上优化 MiniMax M3',
+      summary:
+        'vLLM 团队根据 InferenceX 测试结果，对比了 MI355X 在固定序列长度测试和 AgentX 工作负载下的性能瓶颈。',
+    },
+  },
+  {
+    id: '2026-09-16-lmsys-nvfp4-kv-cache',
+    date: '2026-09-16',
+    tag: 'article',
+    logo: LOGO.sglang,
+    href: 'https://www.lmsys.org/blog/2026-09-16-nvfp4-kv-cache/',
+    en: {
+      title: 'Accelerating Long‑Context and Agentic Inference with NVFP4 KV Cache',
+      summary:
+        'LMSYS reports Qwen3.5 throughput and cache hit rates with NVFP4 KV cache in AgentX tests on eight RTX 6000D GPUs.',
+    },
+    zh: {
+      title: '用 NVFP4 KV Cache 加速长上下文推理和智能体推理',
+      summary:
+        'LMSYS 在 8 张 RTX 6000D 上用 AgentX 测试了 Qwen3.5 启用 NVFP4 KV Cache 后的吞吐量和缓存命中率。',
+    },
+  },
 ];

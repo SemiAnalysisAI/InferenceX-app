@@ -189,4 +189,37 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
         'AMD 的 DeepSeek R1 ATOM 方案加入了多 token 预测（MTP），并升级到 ROCm 7.2。在 FP8 1K/8K 上，MI355X 的每 GPU 吞吐在 37 tok/s/user 时提升 1.9 倍，59 tok/s/user 时提升 3.3 倍，75 tok/s/user 时提升 4.5 倍。',
     },
   },
+  {
+    id: '2026-02-01-vllm-gpt-oss-blackwell',
+    date: '2026-02-01',
+    tag: 'article',
+    logo: LOGO.vllm,
+    href: 'https://vllm.ai/blog/2026-02-01-gpt-oss-optimizations',
+    en: {
+      title: 'GPT-OSS Performance Optimizations on NVIDIA Blackwell: Pushing the Pareto Frontier',
+      summary:
+        'The vLLM team links to ongoing InferenceMAX benchmarks in its analysis of GPT-OSS performance on Blackwell.',
+    },
+    zh: {
+      title: '在 NVIDIA Blackwell 上优化 GPT-OSS 性能，拓展帕累托前沿',
+      summary:
+        'vLLM 团队分析了 GPT-OSS 在 Blackwell 上的性能，并附上了 InferenceMAX 持续更新的基准测试结果链接。',
+    },
+  },
+  {
+    id: '2026-02-20-lmsys-gb300-inferencex',
+    date: '2026-02-20',
+    tag: 'article',
+    logo: LOGO.sglang,
+    href: 'https://www.lmsys.org/blog/2026-02-20-gb300-inferencex/',
+    en: {
+      title: 'Unlocking 25x Inference Performance with SGLang on NVIDIA GB300 NVL72',
+      summary:
+        'LMSYS examines the SGLang optimizations behind the performance gap between GB300 and H200 in InferenceX v2.',
+    },
+    zh: {
+      title: 'SGLang 在 NVIDIA GB300 NVL72 上的推理性能达到 H200 的 25 倍',
+      summary: 'LMSYS 分析了哪些 SGLang 优化让 GB300 在 InferenceX v2 基准测试中领先于 H200。',
+    },
+  },
 ];
