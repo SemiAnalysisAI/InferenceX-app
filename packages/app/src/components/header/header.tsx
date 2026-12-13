@@ -161,7 +161,12 @@ export const Header = () => {
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismissMenuAndFocusToggle();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) {
+        dismissMenuAndFocusToggle();
+      } else {
+        setMobileMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKey);

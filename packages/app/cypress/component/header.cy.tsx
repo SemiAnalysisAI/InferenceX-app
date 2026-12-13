@@ -200,6 +200,14 @@ describe('Header', () => {
     });
   });
 
+  it('leaves focus outside the menu when Escape comes from another control', () => {
+    cy.viewport(390, 844);
+    cy.get('[data-testid="mobile-menu-toggle"]').click();
+    cy.get('[data-testid="language-toggle"]').focus().type('{esc}');
+    cy.get('[data-testid="mobile-menu"]').should('not.exist');
+    cy.get('[data-testid="language-toggle"]').should('be.focused');
+  });
+
   it('returns focus to the toggle on Escape from a mobile navigation link', () => {
     cy.viewport(375, 812);
     cy.get('[data-testid="mobile-menu-toggle"]').click();
