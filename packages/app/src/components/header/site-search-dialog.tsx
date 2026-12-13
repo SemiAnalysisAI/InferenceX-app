@@ -3,7 +3,15 @@
 import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { track } from '@/lib/analytics/analytics';
@@ -88,9 +96,24 @@ export default function SiteSearchDialog({
   const [activeIndex, setActiveIndex] = useState(0);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
   const navigating = useRef(false);
   const listRef = useRef<HTMLUListElement>(null);
+
+  // Reopening during the exit animation reuses the focus scope, so mount autofocus won't run.
+  useLayoutEffect(() => {
+    if (!open) return;
+    navigating.current = false;
+    const active = document.activeElement;
+    const input = inputRef.current;
+    if (!input?.closest('[role="dialog"]')?.contains(active)) {
+      opener.current =
+        (active instanceof HTMLElement || active instanceof SVGElement) && active !== document.body
+          ? active
+          : trigger.current;
+    }
+    input?.focus();
+  }, [open, trigger]);
 
   useEffect(() => engine.subscribe(setStatus), [engine]);
 
@@ -169,10 +192,6 @@ export default function SiteSearchDialog({
         className="top-[8vh] w-[calc(100%-1.5rem)] max-w-2xl translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:top-[12vh] [&>button:focus-visible]:outline-2 [&>button:focus-visible]:outline-solid [&>button:focus-visible]:outline-foreground"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          navigating.current = false;
-          const active = document.activeElement;
-          opener.current =
-            active instanceof HTMLElement && active !== document.body ? active : trigger.current;
           inputRef.current?.focus();
         }}
         onCloseAutoFocus={(event) => {
