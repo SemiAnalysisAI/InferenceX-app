@@ -7,6 +7,7 @@ Design rationale and non-obvious conventions. Repo-wide rules are in [AGENTS.md]
 - [App Source Organization](./source-organization.md) covers import and refactor conventions for app source.
 
 - [API Skill Examples](./inferencex-api-examples.md) shows how to install the public API skill, query benchmarks, and export measured PowerX data.
+- [Public Site API](./public-site-api.md) maps site pages to published GETs and records control coverage and exclusions.
 - [PowerX System Power](./powerx-system-power.md) covers the modeled chassis and rack power, its assumptions, and the offline comparison export.
 - [PowerX Permanent View](./powerx-permanent-view.md) covers the measured-energy power metrics, their share links, and the power timeline.
 - [PowerX Tutorial](./powerx-tutorial.md) covers the `.mdx` source behind `/pwx/tutorial`, its syntax, and its widgets.

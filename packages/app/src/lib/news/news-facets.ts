@@ -76,3 +76,15 @@ export function newsLogos(entry: NewsEntry): { src: string; badge: string | null
   if (!vendor) return { src: entry.logo, badge: null };
   return { src: vendor, badge: (engines.length === 1 && ENGINE_LOGO[engines[0]]) || null };
 }
+
+export function newsFilterOptions(entries: readonly { facets: NewsFacets }[]) {
+  const engines = Object.entries(NEWS_ENGINES)
+    .filter(([engine]) =>
+      entries.some(({ facets }) => (facets.engines as string[]).includes(engine)),
+    )
+    .map(([value, label]) => ({ value, label }));
+  const vendors = [...new Set(entries.flatMap(({ facets }) => facets.vendors))]
+    .toSorted()
+    .map((vendor) => ({ value: vendor.toLowerCase(), label: vendor }));
+  return { engines, vendors };
+}

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'bun:test';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { getAllNews, newsEntryUrl, newsAnchorUrl } from '@/lib/news/news';
+import { newsLogos } from '@/lib/news/news-facets';
+import { GET } from './route';
+
+const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
+
+describe('public news', () => {
+  it('retains every RSS identity and target in publication order', async () => {
+    const response = await read();
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=300');
+    const { entries } = await response.json();
+    const all = getAllNews();
+    expect(entries).toHaveLength(all.length);
+    for (const [i, entry] of all.entries()) {
+      const { src, badge } = newsLogos(entry);
+      expect(entries[i]).toMatchObject({
+        logo: new URL(src, SITE_URL).href,
+        badge: badge ? new URL(badge, SITE_URL).href : null,
+        accelerator: entry.accelerator ?? null,
+        id: entry.id,
+        date: entry.date,
+        ...entry.en,
+        anchor: newsAnchorUrl(entry.id),
+        url: newsEntryUrl(entry),
+      });
+      expect(entries[i].compare).toEqual(entry.compare ?? null);
+      expect(entries[i].snapshot).toEqual(entry.snapshot ?? null);
+    }
+  });
+  it('distinguishes the vendor mark from engine badges and the first accelerator on a new model', async () => {
+    const response = await read();
+    const { entries } = await response.json();
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        id: '2026-12-08-sglang-1-0-glm-53-flash-mi325x',
+        logo: `${SITE_URL}/logos/amd-mark.svg`,
+        badge: `${SITE_URL}/logos/sglang.webp`,
+        accelerator: null,
+      }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        id: '2026-12-11-amazon-ergo',
+        logo: `${SITE_URL}/logos/amazon-color.svg`,
+        badge: `${SITE_URL}/logos/nvidia-color.svg`,
+        accelerator: 'b200',
+        vendors: [],
+      }),
+    );
+  });
+  it('preserves external publication targets in both locales without presenting them as dashboard results', async () => {
+    const publications = getAllNews().filter((entry) => entry.href?.startsWith('https://'));
+    expect(publications.length).toBeGreaterThan(0);
+    for (const locale of ['en', 'zh'] as const) {
+      const response = await read(`?locale=${locale}`);
+      const { entries } = await response.json();
+      for (const entry of publications) {
+        expect(entries).toContainEqual(
+          expect.objectContaining({
+            ...entry[locale],
+            id: entry.id,
+            date: entry.date,
+            url: entry.href,
+            anchor: newsAnchorUrl(entry.id, locale),
+            compare: null,
+            snapshot: null,
+          }),
+        );
+      }
+    }
+  });
+  it('matches any selected engine and the selected vendor; unknown facet values are ignored', async () => {
+    const response = await read('?engine=vllm,sglang&vendor=amd,junk&locale=zh');
+    const { params, entries, options } = await response.json();
+    expect(params.vendor).toEqual(['amd']);
+    expect(options.engines).toContainEqual({ value: 'vllm', label: 'vLLM' });
+    expect(options.vendors).toContainEqual({ value: 'amd', label: 'AMD' });
+    expect(entries.length).toBeGreaterThan(0);
+    const engines = new Set();
+    for (const entry of entries) {
+      expect(entry.vendors).toContain('amd');
+      expect(entry.engines.some((value: string) => params.engine.includes(value))).toBe(true);
+      for (const engine of entry.engines) engines.add(engine);
+      expect(entry.anchor).toBe(newsAnchorUrl(entry.id, 'zh'));
+      expect(entry.url).toContain('/zh/infx/inference?');
+    }
+    expect(engines.has('vllm') && engines.has('sglang')).toBe(true);
+  });
+  it('supports permanent IDs, categories, localization and empty intersections', async () => {
+    const entry = getAllNews()[0];
+    const response = await read(`?locale=zh&id=${entry.id}&tag=${entry.tag}`);
+    const result = await response.json();
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0]).toMatchObject(entry.zh);
+    const missing = await read('?id=missing');
+    expect(await missing.json()).toMatchObject({ entries: [] });
+    for (const query of [
+      '?tag=constructor',
+      '?locale=zh&locale=en',
+      '?id=',
+      '?unofficialrun=123',
+    ]) {
+      const bad = await read(query);
+      expect(bad.status).toBe(400);
+    }
+  });
+});

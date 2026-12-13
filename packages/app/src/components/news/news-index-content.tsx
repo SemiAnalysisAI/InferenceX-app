@@ -10,7 +10,7 @@ import {
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
-import { NEWS_ENGINES, newsFacets } from '@/lib/news/news-facets';
+import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
 
 const LIST_ID = 'news-list';
@@ -36,12 +36,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const entries = getAllNews();
   const range = newsMonthRange(entries.map((entry) => entry.date));
   const rows = entries.map((entry) => ({ entry, facets: newsFacets(entry) }));
-  const engines = Object.entries(NEWS_ENGINES)
-    .filter(([engine]) => rows.some(({ facets }) => (facets.engines as string[]).includes(engine)))
-    .map(([value, label]) => ({ value, label }));
-  const vendors = [...new Set(rows.flatMap(({ facets }) => facets.vendors))]
-    .toSorted()
-    .map((vendor) => ({ value: vendor.toLowerCase(), label: vendor }));
+  const { engines, vendors } = newsFilterOptions(rows);
   return (
     <div
       className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-8 lg:gap-10')}

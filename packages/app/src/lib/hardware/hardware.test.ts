@@ -227,6 +227,13 @@ describe('reading hardware pages', () => {
     expect(getAllHardwarePages('zh').map((page) => page.slug)).toEqual([VR]);
   });
 
+  it('also hides future pages on public API reads from a preview server', () => {
+    stubEnv('NODE_ENV', 'development');
+    mockContent({ ...files, [`zh/${TPU}.mdx`]: files[`${VR}.mdx`] });
+    expect(getAllHardwarePages('en', true).map((page) => page.slug)).toEqual([VR]);
+    expect(getAllHardwarePages('zh', true).map((page) => page.slug)).toEqual([VR]);
+  });
+
   it('lists only translated pages in Chinese, with the Chinese frontmatter', () => {
     mockContent(files);
     expect(getAllHardwarePages('zh').map((page) => [page.slug, page.title])).toEqual([
