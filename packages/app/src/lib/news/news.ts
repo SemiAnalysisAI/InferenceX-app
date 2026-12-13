@@ -8,7 +8,7 @@ import { NEWS_2026_Q1 } from './entries/2026-q1';
 import { NEWS_2026_Q2 } from './entries/2026-q2';
 import { NEWS_2026_Q3 } from './entries/2026-q3';
 import { NEWS_2026_Q4 } from './entries/2026-q4';
-import { NEWS_PREVIEWS } from './entries/previews';
+import { NEWS_SUBMISSIONS } from './entries/submissions';
 
 export interface NewsCopy {
   title: string;
@@ -65,7 +65,7 @@ export interface NewsEntry {
   logo: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */
   href?: string;
-  /** Major optimization. The entry links to its before and after curves instead of `href`. */
+  /** The entry links to before and after curves instead of `href`. Every optimization sets it. */
   compare?: NewsComparison;
   /** The entry links to the dashboard as it stood on its date instead of `href`. */
   snapshot?: NewsSnapshot;
@@ -79,7 +79,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   ...NEWS_2026_Q2,
   ...NEWS_2026_Q3,
   ...NEWS_2026_Q4,
-  ...NEWS_PREVIEWS,
+  ...NEWS_SUBMISSIONS,
 ];
 
 export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEntry[] {

@@ -1,55 +1,10 @@
-import type { ModelName, ScenarioKey } from '@semianalysisai/inferencex-constants';
+import type { Submission } from './submission-systems';
 
-import { LOGO } from './logos';
-
-export const PREVIEW_HARDWARE = {
-  vr200: { name: 'Vera Rubin NVL72', slug: 'vera-rubin', logo: LOGO.nvidia },
-  tpuv7: { name: 'TPUv7', slug: 'tpuv7', logo: LOGO.google },
-  jalapeno: { name: 'Jalapeño', slug: 'jalapeno', logo: LOGO.openai },
-  trn3: { name: 'Trainium3', slug: 'trainium3', logo: LOGO.amazon },
-} as const;
-
-export const BASELINE_NAMES: Record<string, string> = {
-  gb300: 'GB300 NVL72',
-  b200: 'B200',
-};
-
-export const PREVIEW_ENGINES: Record<string, { en: string; zh: string }> = {
-  trt: { en: 'TensorRT-LLM', zh: 'TensorRT-LLM' },
-  vllm: { en: 'vLLM', zh: 'vLLM' },
-  sglang: { en: 'SGLang', zh: 'SGLang' },
-  tokenspeed: { en: 'TokenSpeed', zh: 'TokenSpeed' },
-  'dynamo-trt': { en: 'Dynamo and TensorRT-LLM', zh: 'Dynamo 和 TensorRT-LLM' },
-  'dynamo-vllm': { en: 'Dynamo and vLLM', zh: 'Dynamo 和 vLLM' },
-  'dynamo-sglang': { en: 'Dynamo and SGLang', zh: 'Dynamo 和 SGLang' },
-  'llmd-vllm': { en: 'llm-d and vLLM', zh: 'llm-d 和 vLLM' },
-};
-
-/** One preview submission in the public results, shown next to a baseline from the same date. */
-export interface PreviewSubmission {
-  date: string;
-  hardware: keyof typeof PREVIEW_HARDWARE;
-  model: ModelName;
-  /** Release that ran, as readers know it. */
-  name: string;
-  /** Defaults to the agentic scenario. */
-  sequence?: ScenarioKey;
-  /** One precision key, or several joined with commas. */
-  precision: string;
-  /** Baseline precisions the submission did not run, shown alongside it. */
-  baselinePrecision?: string;
-  /** Dashboard framework keys of the submission. */
-  frameworks: readonly string[];
-  /** Dashboard hardware keys (`<hardware>_<framework>`) of the baseline. */
-  baseline: readonly string[];
-  /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
-  engine?: string;
-  /** The hardware's first submission for this model. */
-  first?: true;
-}
-
-/** Launch submissions are announced by the accelerator's own entry, so they are not listed here. */
-export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
+/**
+ * Preview accelerator submissions. A launch submission, or one another entry already covers, is
+ * announced by that entry and is not listed here.
+ */
+export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   {
     date: '2026-08-22',
     hardware: 'jalapeno',
@@ -80,16 +35,6 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
     precision: 'fp4',
     frameworks: ['teacup'],
     baseline: ['gb300_dynamo-trt', 'gb300_dynamo-vllm'],
-    first: true,
-  },
-  {
-    date: '2026-09-09',
-    hardware: 'vr200',
-    model: 'DeepSeek-V4-Pro',
-    name: 'DeepSeek V4 Pro',
-    precision: 'fp4',
-    frameworks: ['trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt', 'gb300_dynamo-vllm'],
     first: true,
   },
   {
@@ -142,31 +87,12 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
   },
   {
     date: '2026-10-13',
-    hardware: 'tpuv7',
-    model: 'Qwen-3.5-397B-A17B',
-    name: 'Qwen3.5 397B',
-    precision: 'fp8',
-    frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-sglang'],
-  },
-  {
-    date: '2026-10-13',
     hardware: 'vr200',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
     baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
-    first: true,
-  },
-  {
-    date: '2026-10-17',
-    hardware: 'tpuv7',
-    model: 'Kimi-K3',
-    name: 'Kimi K3',
-    precision: 'fp4',
-    frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-vllm'],
     first: true,
   },
   {
@@ -313,22 +239,6 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
     first: true,
   },
   {
-    date: '2026-11-13',
-    hardware: 'vr200',
-    model: 'DeepSeek-V4.1-Flash',
-    name: 'DeepSeek V4.1 Flash',
-    precision: 'fp4',
-    frameworks: ['dynamo-vllm'],
-    baseline: [
-      'gb300_dynamo-sglang',
-      'gb300_dynamo-vllm',
-      'gb300_sglang',
-      'gb300_tilert',
-      'gb300_vllm',
-    ],
-    first: true,
-  },
-  {
     date: '2026-11-14',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
@@ -368,16 +278,6 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
   },
   {
     date: '2026-11-25',
-    hardware: 'tpuv7',
-    model: 'GLM-5.3-Flash',
-    name: 'GLM-5.3 Flash',
-    precision: 'fp8',
-    frameworks: ['sglang'],
-    baseline: ['gb300_sglang'],
-    first: true,
-  },
-  {
-    date: '2026-11-25',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
     name: 'Kimi K3.1 Pro',
@@ -414,26 +314,6 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
     baseline: ['gb300_sglang', 'gb300_tokenspeed'],
   },
   {
-    date: '2026-12-04',
-    hardware: 'tpuv7',
-    model: 'Kimi-K3.1-Pro',
-    name: 'Kimi K3.1 Pro',
-    precision: 'fp4',
-    frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-vllm', 'gb300_llmd-vllm'],
-    engine: 'vllm',
-    first: true,
-  },
-  {
-    date: '2026-12-04',
-    hardware: 'trn3',
-    model: 'GLM-5.2',
-    name: 'GLM-5.3',
-    precision: 'fp4',
-    frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
-  },
-  {
     date: '2026-12-07',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
@@ -442,15 +322,6 @@ export const PREVIEW_SUBMISSIONS: readonly PreviewSubmission[] = [
     frameworks: ['dynamo-vllm'],
     baseline: ['gb300_dynamo-vllm', 'gb300_llmd-vllm'],
     engine: 'vllm',
-  },
-  {
-    date: '2026-12-08',
-    hardware: 'vr200',
-    model: 'Muse-Spark-Open',
-    name: 'Muse Spark Open',
-    precision: 'fp4',
-    frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt', 'gb300_sglang', 'gb300_trt'],
   },
   {
     date: '2026-12-09',

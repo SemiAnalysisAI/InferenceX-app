@@ -39,10 +39,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   },
   {
     id: '2026-10-14-tpuv7-agentx',
-    date: '2026-10-14',
+    date: '2026-10-13',
     tag: 'results',
     logo: LOGO.google,
-    href: '/hardware/tpu-v7-ironwood-vs-gb300-nvl72-agentx-results',
+    snapshot: {
+      model: 'Qwen-3.5-397B-A17B',
+      precision: 'fp8,fp4',
+      gpus: ['tpuv7_vllm', 'gb300_dynamo-sglang'],
+      date: '2026-10-13',
+    },
     en: {
       title: 'Google TPUv7 joins AgentX',
       summary:
@@ -90,10 +95,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   },
   {
     id: '2026-10-18-tpuv7-kimi-k3-preview',
-    date: '2026-10-18',
+    date: '2026-10-17',
     tag: 'results',
     logo: LOGO.google,
-    href: '/infx/inference/kimi-k3',
+    snapshot: {
+      model: 'Kimi-K3',
+      precision: 'fp4',
+      gpus: ['tpuv7_vllm', 'gb300_dynamo-vllm'],
+      date: '2026-10-17',
+    },
     en: {
       title: 'First TPUv7 results on Kimi K3',
       summary:
@@ -201,7 +211,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-10-31',
     tag: 'results',
     logo: LOGO.amd,
-    href: '/infx/inference/kimi-k3',
+    snapshot: {
+      model: 'Kimi-K3',
+      precision: 'fp4',
+      gpus: ['mi355x_atom', 'mi355x_vllm', 'mi355x_vllm-disagg', 'b200_dynamo-vllm'],
+      date: '2026-10-31',
+    },
     en: {
       title: 'MI355X up to 2x the perf per dollar of B200 on Kimi K3',
       summary:
@@ -283,10 +298,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   },
   {
     id: '2026-11-16-vera-rubin-dsv41-flash',
-    date: '2026-11-16',
+    date: '2026-11-13',
     tag: 'results',
     logo: LOGO.vllm,
-    href: '/infx/inference/deepseek-v41-flash',
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['vr200_dynamo-vllm', 'gb300_dynamo-vllm'],
+      date: '2026-11-13',
+    },
     en: {
       title: 'First DeepSeek V4.1 Flash results on Vera Rubin NVL72',
       summary:
@@ -326,16 +346,22 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-12-09',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
-    href: '/infx/inference/deepseek-v41-flash',
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['a100_vllm', 'h100_vllm'],
+      before: '2026-10-21',
+      after: '2026-12-09',
+    },
     en: {
-      title: 'NVIDIA A100 results added',
+      title: 'A100 on December software beats October’s H100 by 1.7x on DeepSeek V4.1 Flash',
       summary:
-        'A100 is on AgentX with DeepSeek V4.1 Flash results on vLLM with MTP, so the Ampere generation can be compared with Hopper, Blackwell and newer accelerators on the same agentic workload.',
+        'A100 joins AgentX on DeepSeek V4.1 Flash. On December vLLM it delivers about 1.7x the total tokens per dollar of H100 on October vLLM at 200 tok/s/user, and up to 1.85x near 250 tok/s/user. With December software on both, H100 leads by about 1.8x.',
     },
     zh: {
-      title: '新增 NVIDIA A100 结果',
+      title: 'A100 搭配 12 月软件，在 DeepSeek V4.1 Flash 上以 1.7 倍领先 10 月的 H100',
       summary:
-        'A100 已上线 AgentX，结果为基于 vLLM 并启用 MTP 的 DeepSeek V4.1 Flash，可在相同智能体负载下将 Ampere 架构与 Hopper、Blackwell 及更新的加速器直接对比。',
+        'A100 已在 AgentX 上提交 DeepSeek V4.1 Flash 结果。使用 12 月的 vLLM 时，其在 200 tok/s/user 下的每美元总 token 数约为使用 10 月 vLLM 的 H100 的 1.7 倍，在 250 tok/s/user 附近最高达 1.85 倍。若两者都使用 12 月的软件，H100 约领先 1.8 倍。',
     },
   },
   {
@@ -401,10 +427,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   },
   {
     id: '2026-12-03-tpuv7-glm-53-flash-sglang',
-    date: '2026-12-03',
+    date: '2026-11-25',
     tag: 'results',
     logo: LOGO.google,
-    href: '/infx/inference/glm-5-3-flash',
+    snapshot: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp8',
+      gpus: ['tpuv7_sglang', 'gb300_sglang'],
+      date: '2026-11-25',
+    },
     en: {
       title: 'TPUv7 competitive with Blackwell on GLM-5.3 Flash',
       summary:
@@ -418,10 +449,16 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   },
   {
     id: '2026-12-06-tpuv7-kimi-k31-pro',
-    date: '2026-12-06',
+    date: '2026-12-04',
     tag: 'results',
     logo: LOGO.google,
-    href: '/infx/inference/kimi-k31-pro',
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      gpus: ['tpuv7_vllm', 'gb300_dynamo-vllm', 'gb300_llmd-vllm'],
+      engine: 'vllm',
+      date: '2026-12-04',
+    },
     en: {
       title: 'TPUv7 results on Kimi K3.1 Pro',
       summary:
@@ -438,7 +475,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-12-07',
     tag: 'results',
     logo: LOGO.nvidia,
-    href: '/infx/inference/deepseek-v41-flash',
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['gb200_tokenspeed', 'gb200_dynamo-vllm', 'gb200_sglang', 'gb200_vllm'],
+      date: '2026-12-07',
+    },
     en: {
       title: 'TokenSpeed results on GB200 NVL72',
       summary:

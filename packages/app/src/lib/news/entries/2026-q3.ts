@@ -202,7 +202,13 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     date: '2026-07-30',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
-    href: '/infx/inference/qwen-3-5',
+    snapshot: {
+      model: 'Qwen-3.5-397B-A17B',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['rtx6000pro_sglang', 'b200_sglang', 'b200_trt'],
+      date: '2026-07-30',
+    },
     en: {
       title: 'NVIDIA RTX PRO 6000 results added',
       summary:
@@ -279,10 +285,15 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
   },
   {
     id: '2026-09-14-vera-rubin-agentic-results',
-    date: '2026-09-14',
+    date: '2026-09-09',
     tag: 'results',
     logo: LOGO.nvidia,
-    href: '/blog/vera-rubin-nvl72-agentic-inference',
+    snapshot: {
+      model: 'DeepSeek-V4-Pro',
+      precision: 'fp4',
+      gpus: ['vr200_trt', 'gb300_dynamo-trt'],
+      date: '2026-09-09',
+    },
     en: {
       title: 'First verified Vera Rubin NVL72 agentic results',
       summary:

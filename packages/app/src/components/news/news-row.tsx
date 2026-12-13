@@ -10,8 +10,13 @@ import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
-  en: { open: 'Open', compare: 'Before vs after', snapshot: 'Compare that day' },
-  zh: { open: '查看', compare: '前后对比', snapshot: '当日对比' },
+  en: {
+    open: 'Open',
+    beforeAfter: 'Before vs after',
+    compare: 'Compare',
+    snapshot: 'Compare that day',
+  },
+  zh: { open: '查看', beforeAfter: '前后对比', compare: '对比', snapshot: '当日对比' },
 } as const;
 
 const STRETCHED_LINK_CLASS =
@@ -67,7 +72,9 @@ function EntryAction({
         )}
       >
         <ChartSpline aria-hidden="true" className="size-3.5" />
-        <span className={labelClass}>{entry.compare ? t.compare : t.snapshot}</span>
+        <span className={labelClass}>
+          {entry.compare ? (entry.tag === 'optimization' ? t.beforeAfter : t.compare) : t.snapshot}
+        </span>
       </span>
     );
   }

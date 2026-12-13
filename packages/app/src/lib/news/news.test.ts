@@ -63,10 +63,22 @@ describe('news entries', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('tag exactly the before-and-after entries as optimizations', () => {
-    const mismatched = entries.filter(
-      (entry) => (entry.compare !== undefined) !== (entry.tag === 'optimization'),
-    );
-    expect(mismatched.map((entry) => entry.id)).toEqual([]);
+  it('open every optimization on its before and after curves', () => {
+    const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
+    expect(missing.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('announce each system’s results for a model and date once', () => {
+    const owners = new Map<string, string>();
+    const repeated = entries.flatMap((entry) => {
+      const view =
+        entry.snapshot ?? (entry.compare && { ...entry.compare, date: entry.compare.after });
+      if (!view) return [];
+      const key = `${view.model} ${view.date} ${view.gpus[0].split('_')[0]}`;
+      const owner = owners.get(key);
+      owners.set(key, entry.id);
+      return owner ? [`${owner} / ${entry.id}`] : [];
+    });
+    expect(repeated).toEqual([]);
   });
 });
