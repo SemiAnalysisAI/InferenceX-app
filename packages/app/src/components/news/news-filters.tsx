@@ -137,6 +137,11 @@ export function NewsFilters({
                 closeOnSelect={false}
                 showClearAll={false}
                 plainSelectedText
+                contentClassName={
+                  facet === 'engine'
+                    ? 'max-sm:right-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                    : 'max-sm:left-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                }
               />
             </div>
           ))}
