@@ -616,6 +616,7 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    queryEnergyOmitted = 0,
   }: ScatterGraphProps) => {
     const {
       hardwareConfig: contextHardwareConfig,
@@ -4286,13 +4287,15 @@ const ScatterGraph = React.memo(
               : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
                   selectedScenario !== Scenario.AgenticTraces
                 ? legendT.noActiveTokenDataHint
-                : queryStatisticOf(selectedYAxisMetric) === 'average'
-                  ? isAllInMeasuredConfigKey(selectedYAxisMetric)
+                : // A median or P90 chart is empty for want of a split only when Mean would draw
+                  // the points it leaves out; otherwise Mean is empty too, for the reasons below.
+                  queryStatisticOf(selectedYAxisMetric) !== 'average' && queryEnergyOmitted > 0
+                  ? legendT.noQuerySplitDataHint
+                  : isAllInMeasuredConfigKey(selectedYAxisMetric)
                     ? ALL_IN_MEASURED_EMPTY[locale]
                     : isMeasuredEnergyConfigKey(selectedYAxisMetric)
                       ? legendT.noMeasuredDataHint
                       : undefined
-                  : legendT.noQuerySplitDataHint
             : undefined
         }
         onShowChips={() => {

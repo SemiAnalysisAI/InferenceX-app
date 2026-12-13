@@ -1881,6 +1881,7 @@ export default function ChartDisplay({
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
                             plotHeight={powerXChartHeight}
+                            queryEnergyOmitted={queryEnergyOmitted}
                           />
                         </div>
                       );

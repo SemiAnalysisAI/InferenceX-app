@@ -414,6 +414,8 @@ export interface ScatterGraphProps {
   runNumbering?: Map<string, number>;
   /** Plot height in px; the default is the shared 600 px chart height. */
   plotHeight?: number;
+  /** Points Mean would show that the median or P90 leaves out for lack of a per-query split. */
+  queryEnergyOmitted?: number;
 }
 
 export interface LegendItemProps {
