@@ -9,7 +9,7 @@ import { Model } from '@/lib/catalog/data-mappings';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
-import { inferenceEarlyFetch } from './inference-early-fetch';
+import { historicalEarlyFetch, inferenceEarlyFetch } from './inference-early-fetch';
 
 const AVAILABILITY = '/api/v1/availability/compact';
 const latest = (model: string) => `/api/v1/benchmarks?${new URLSearchParams({ model })}`;
@@ -119,6 +119,30 @@ describe('inference early fetch script', () => {
 });
 
 describe('early fetch keys', () => {
+  it.each(['', '?g_model=DeepSeek-R1-0528', '?g_rundate=2026-05-20', '?preset=gb200-vs-b200'])(
+    'hands Historical availability to the normal fetch without requesting rows: %s',
+    async (search) => {
+      const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
+      const fetch = vi.fn(() => Promise.resolve(Response.json({ available: true })));
+      stubGlobal('fetch', fetch);
+      const { script, preloads } = historicalEarlyFetch();
+      expect(preloads).toEqual([AVAILABILITY]);
+      expect(script).not.toContain('latest');
+      runInNewContext(script, {
+        window,
+        fetch,
+        location: { search },
+        performance,
+        URLSearchParams,
+      });
+      stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
+      expect(await fetchDashboardAvailability()).toEqual({ available: true } as never);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(AVAILABILITY);
+      expect(window.__infxEarlyFetch).toEqual({});
+    },
+  );
+
   it('equal the URLs the chart queries fetch, for every public model', async () => {
     for (const { model } of PUBLIC_INFERENCE_MODEL_SLUGS) {
       const { registry } = runScript(model, '', (url) => Promise.resolve(Response.json({ url })));
