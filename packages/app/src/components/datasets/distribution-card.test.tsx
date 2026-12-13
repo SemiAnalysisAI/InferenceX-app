@@ -1,8 +1,19 @@
 // @test-environment jsdom
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, vi } from 'bun:test';
 
 import type { Distribution } from '@/hooks/api/use-datasets';
-import { $, $$, contains, eventually, focus, get, isVisible, press, render } from '@/test/dom';
+import {
+  $,
+  $$,
+  contains,
+  eventually,
+  focus,
+  get,
+  isVisible,
+  press,
+  render,
+  setViewport,
+} from '@/test/dom';
 
 import { DistributionCard } from './distribution-card';
 
@@ -19,6 +30,37 @@ const distribution: Distribution = {
 const visibleText = (text: string) => expect(isVisible(contains(text))).toBe(true);
 
 describe('DistributionCard', () => {
+  it('fits the phone plot to its card and keeps percentile labels outside the SVG', async () => {
+    setViewport(375, 812);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 308, 180));
+    try {
+      render(<DistributionCard title="Input" unit="tokens" distribution={distribution} />);
+      const slider = get('rect[role="slider"]');
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 308 180');
+      expect(slider.getAttribute('width')).toBe('300');
+      expect($$('svg text').every((node) => node.getAttribute('font-size') === '12')).toBe(true);
+      expect($$('svg line[stroke-dasharray]')).toHaveLength(4);
+      expect(get('line[stroke="#3b82f6"]').getAttribute('x1')).toBe('116.5');
+      for (const label of ['p50 175', 'p75 250', 'p90 320', 'p95 360']) {
+        visibleText(label);
+        expect(get('svg').textContent).not.toContain(label);
+      }
+      focus(slider);
+      press('End', slider);
+      await eventually(() =>
+        expect(slider.getAttribute('aria-valuetext')).toContain('300–400 tokens'),
+      );
+      setViewport(1440, 900);
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 720 240');
+      expect(slider.getAttribute('width')).toBe('652');
+      expect(get('svg').textContent).toContain('p95 360');
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it('renders the title, summary stats, and one bar per bin', () => {
     render(
       <DistributionCard title="Input tokens per turn" unit="tok" distribution={distribution} />,
