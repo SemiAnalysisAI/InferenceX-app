@@ -16,6 +16,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { powerXVideoHref } from '@/lib/power/video-powerx-href';
+import { prepareNavigationUrlParams } from '@/lib/routing/url-state';
 import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
@@ -513,6 +514,7 @@ export default function VideoDeploymentDetail({
     () => (traced && stored ? videoPowerTelemetry(stored.bundle, stored.cell) : null),
     [traced, stored],
   );
+  const powerXHref = powerXVideoHref(cell, state.workload, locale);
   const peakMb = useMemo(
     () => (stored ? enginePeakMemoryMb(stored.bundle, stored.cell) : null),
     [stored],
@@ -870,12 +872,14 @@ export default function VideoDeploymentDetail({
                     statsScope={s.traceStatsScope}
                   />
                   <Link
-                    href={powerXVideoHref(cell, state.workload, locale)}
+                    href={powerXHref}
                     className="self-start text-xs text-primary underline-offset-4 hover:underline"
                     data-testid="results-power-trace-powerx"
                     onClick={() =>
                       track('video_results_power_powerx_opened', { gpu: point.hardwareKey ?? '' })
                     }
+                    // PowerX renders before the address bar changes, so it takes the view from here.
+                    onNavigate={() => prepareNavigationUrlParams(powerXHref)}
                   >
                     {s.powerX} →
                   </Link>
