@@ -282,10 +282,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['tokenspeed'],
-    title: {
-      en: 'New TokenSpeed Vera Rubin NVL72 preview on Qwen3.8 Flash Next',
-      zh: 'TokenSpeed 在 Vera Rubin NVL72 上运行 Qwen3.8 Flash Next 的新预览结果',
-    },
     pinned: ['gb300_tokenspeed', 'b300_tokenspeed', 'mi355x_sglang', 'b200_sglang'],
   },
   {
