@@ -199,16 +199,21 @@ function CacheReuseInner() {
   const [showCeiling, setShowCeiling] = useState(false);
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
 
-  const { isUnofficialRun, unofficialBenchmarkRows, unofficialRunInfos, runIndexByUrl } =
-    useUnofficialRun();
+  const {
+    isUnofficialRun,
+    unofficialBenchmarkRows,
+    unofficialRunInfos,
+    runIndexByUrl,
+    loading: overlayLoading,
+  } = useUnofficialRun();
   const overlayInput = useMemo(
     () => ({ rows: unofficialBenchmarkRows, runIndexByUrl }),
     [unofficialBenchmarkRows, runIndexByUrl],
   );
 
-  // A pinned date can still have a provisional 8k/1k scenario. Overlays may resolve it
-  // before availability arrives, and a failed lookup must still allow fallback rows.
-  const scenarioReady = scenarioResolved || availabilitySettled;
+  // Even a pinned date can have a provisional 8k/1k scenario. Fall back only when
+  // neither availability nor a pending overlay can still resolve the scenario.
+  const scenarioReady = scenarioResolved || (availabilitySettled && !overlayLoading);
   const {
     gpuDataByGroupKey,
     gpuGroupMeta,

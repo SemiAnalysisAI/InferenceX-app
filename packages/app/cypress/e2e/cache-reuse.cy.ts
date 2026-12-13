@@ -68,6 +68,23 @@ describe('Prefix Cache Reuse', () => {
     });
   }
 
+  it('lets a pending overlay resolve the scenario after availability fails', () => {
+    const held = Promise.withResolvers<void>();
+    interceptOverlayRun();
+    cy.intercept('GET', '/api/unofficial-run*', () => held.promise);
+    cy.intercept('GET', '/api/v1/availability/compact', {
+      statusCode: 503,
+      body: { error: 'temporarily unavailable' },
+    }).as('unavailable');
+    cy.visit(`/infx/cache-reuse?unofficialrun=${OVERLAY_RUN_ID}`, { onBeforeLoad: dismissNudges });
+    cy.wait('@unavailable');
+    cy.wait('@unavailable');
+    cy.get('@benchmarks.all').should('have.length', 0);
+    cy.then(() => held.resolve());
+    cy.wait('@benchmarks').its('request.query.scenario').should('eq', 'agentic-traces');
+    cy.get(`${BARS}[data-series="run:0"]`).should('have.length', REAL_CONFIGS.length);
+  });
+
   it('loads fallback rows after an availability failure', () => {
     interceptCalculatorOverlayRun();
     cy.intercept('GET', '/api/v1/availability/compact', {
