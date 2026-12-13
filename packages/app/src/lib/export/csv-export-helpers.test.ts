@@ -52,6 +52,18 @@ const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   ...overrides,
 });
 
+const activeTokenPoint = (cachedShareSource: 'measured' | 'assumed') =>
+  makePoint({
+    measuredJPerActiveToken: { y: 2.44, roof: false },
+    measuredJPerTotalToken: { y: 0.0546, roof: false },
+    active_token_energy: {
+      joulesPerToken: 2.44,
+      joulesPerTotalToken: 0.0546,
+      cachedShare: 0.984,
+      cachedShareSource,
+    },
+  });
+
 describe('inferenceChartToCsv', () => {
   it.each(['34926284365', '35879254139', '37181045340'])(
     'preserves canonical CSV keys for UMBP run %s and overlays',
@@ -146,6 +158,23 @@ describe('inferenceChartToCsv', () => {
     expect(rows[1][headers.indexOf('Cost per Million Total Tokens ($)')]).toBe(0.431);
     expect(rows[1][headers.indexOf('Interactivity (tok/s/user)')]).toBe(37);
     expect(rows.every((row) => row.length === headers.length)).toBe(true);
+  });
+
+  it('exports J per active token beside J per total token and the cached share source', () => {
+    const data = [activeTokenPoint('measured'), activeTokenPoint('assumed')];
+    const csv = (yPath: string) =>
+      inferenceChartToCsv(data, 'dsv41flash', 'agentic-traces', [], {
+        yHeader: 'Y',
+        yPath,
+        xHeader: 'X',
+      });
+    const { headers, rows } = csv('measuredJPerActiveToken.y');
+    const column = (header: string) => rows.map((row) => row[headers.indexOf(header)]);
+    expect(column('Measured J per Total Token (J/tok)')).toEqual([0.0546, 0.0546]);
+    expect(column('Cached Prompt Share')).toEqual([0.984, 0.984]);
+    expect(column('Cached Share Source')).toEqual(['Measured', 'Assumed']);
+    // J per total token exports keep their columns.
+    expect(csv('measuredJPerTotalToken.y').headers).not.toContain('Cached Share Source');
   });
 
   it('does not duplicate an agentic P99 X metric already in the fixed schema', () => {

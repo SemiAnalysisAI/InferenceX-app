@@ -117,3 +117,33 @@ jobs:
               -o /dev/null -w "%{http_code} %{time_total}s $path\n" \
               "${APP_URL%/}$path" "${headers[@]}"
           done
+
+      # Last, so a Slack or Blob failure never skips cache warming, and after promotion so
+      # announced links already resolve on the production domain.
+      - name: Post new news entries to Slack
+        if: ${{ !cancelled() }}
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          INVALIDATE_SECRET: ${{ secrets.VERCEL_INVALIDATE_SECRET }}
+          VERCEL_PROTECTION_BYPASS_SECRET: ${{ secrets.VERCEL_PROTECTION_BYPASS_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$INVALIDATE_SECRET" ]; then
+            echo '::notice::APP_URL or VERCEL_INVALIDATE_SECRET is not set; skipped news notifications'
+            exit 0
+          fi
+          headers=(-H "Authorization: Bearer $INVALIDATE_SECRET")
+          if [ -n "$VERCEL_PROTECTION_BYPASS_SECRET" ]; then
+            headers+=(-H "x-vercel-protection-bypass: $VERCEL_PROTECTION_BYPASS_SECRET")
+          fi
+          status=$(curl -sS --retry 2 --retry-delay 5 --max-time 120 -X POST \
+            -o "$RUNNER_TEMP/news-notify.json" -w '%{http_code}' \
+            "${APP_URL%/}/api/v1/news/notify" "${headers[@]}")
+          cat "$RUNNER_TEMP/news-notify.json"
+          echo
+          # A rollback can promote a deployment that predates the route.
+          if [ "$status" = 404 ]; then
+            echo '::notice::This deployment has no news notification route; skipped'
+          elif [ "$status" != 200 ]; then
+            echo "::error::News notification returned HTTP $status"
+            exit 1
+          fi

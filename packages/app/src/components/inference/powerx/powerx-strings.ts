@@ -13,6 +13,8 @@ export const POWERX_VOCAB = {
     title: 'PowerX',
     description:
       'Measured GPU power and energy per token for every benchmark point, with a modeled IT and facility breakdown.',
+    videoDescription:
+      'Measured GPU power and energy per clip for every video deployment, with a modeled IT and facility breakdown.',
     tabs: {
       energy: 'Energy per Token',
       power: 'Power Draw',
@@ -38,9 +40,11 @@ export const POWERX_VOCAB = {
     energyPer: 'Energy Per',
     pers: {
       total: 'All tokens',
+      active: 'Active tokens',
       output: 'Output',
       input: 'Input',
       query: 'Query',
+      clip: 'Clip',
     } satisfies Record<EnergyPer, string>,
     wPerGpu: 'W per GPU',
     provisioned: 'Provisioned Bound',
@@ -50,6 +54,8 @@ export const POWERX_VOCAB = {
     title: 'PowerX 功耗',
     description:
       '每个基准测试点的实测 GPU 功耗与每 Token 能耗，并附模型估算的 IT 与数据中心功耗构成。',
+    videoDescription:
+      '每个视频部署的实测 GPU 功耗与每条视频能耗，并附模型估算的 IT 与数据中心功耗构成。',
     tabs: {
       energy: '每 Token 能耗',
       power: '功耗',
@@ -75,9 +81,11 @@ export const POWERX_VOCAB = {
     energyPer: '能耗计量',
     pers: {
       total: '全部 Token',
+      active: '未缓存 Token',
       output: '输出',
       input: '输入',
       query: '每次查询',
+      clip: '每条视频',
     } satisfies Record<EnergyPer, string>,
     wPerGpu: '每 GPU 瓦数',
     provisioned: '预配上限',

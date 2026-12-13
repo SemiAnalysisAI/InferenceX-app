@@ -27,9 +27,9 @@ describe('LegendLabel', () => {
     const [sglang, vllm] = el.querySelectorAll<SVGSVGElement>(
       'svg[data-testid="legend-engine-logo"]',
     );
-    expect(sglang.style.height).toBe('0.8em');
-    expect(sglang.style.verticalAlign).toBe('-0.05em');
-    expect(sglang.style.marginInlineEnd).toBe('0.25em');
+    expect(sglang.style.height).toBe('0.85em');
+    expect(sglang.style.verticalAlign).toBe('-0.075em');
+    expect(sglang.style.marginInlineEnd).toBe('0.2em');
     expect(vllm.style.height).toBe('0.7em');
     expect(vllm.style.marginInlineStart).toBe('0.05em');
   });

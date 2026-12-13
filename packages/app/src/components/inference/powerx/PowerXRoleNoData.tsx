@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAvailability } from '@/hooks/api/use-availability';
 import { track } from '@/lib/analytics/analytics';
-import { getModelLabel, type Model } from '@/lib/catalog/data-mappings';
+import { getModelLabel, scenarioKind, type Model } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import type { PowerXRole } from './powerx-role';
@@ -23,12 +23,15 @@ const STRINGS = {
     showingAll: (message: string) => `${message} Showing All GPUs.`,
     existsOn: 'Prefill/decode data exists on',
     switchTo: (model: string) => `Switch to ${model}`,
+    video: (model: string) =>
+      `${model} has no prefill/decode roles: every GPU of a video run generates the clip.`,
   },
   zh: {
     message: (model: string) => `${model} 在此场景下没有预填充/解码拆分：所有结果均为聚合式部署。`,
     showingAll: (message: string) => `${message}当前显示全部 GPU。`,
     existsOn: '以下模型有预填充/解码数据：',
     switchTo: (model: string) => `切换到 ${model}`,
+    video: (model: string) => `${model} 没有预填充/解码角色：视频运行中的每块 GPU 都参与生成视频。`,
   },
 } as const;
 
@@ -56,7 +59,9 @@ export function PowerXRoleNoData({ role }: { role: PowerXRole }) {
     track('powerx_role_nodata_model_selected', { role, from: selectedModel, model });
     setSelectedModel(model as Model);
   };
-  const message = t.message(getModelLabel(selectedModel as Model));
+  const modelLabel = getModelLabel(selectedModel as Model);
+  const message =
+    scenarioKind(selectedScenario) === 'video' ? t.video(modelLabel) : t.message(modelLabel);
   return (
     <div
       role="status"

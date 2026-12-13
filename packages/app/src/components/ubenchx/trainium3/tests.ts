@@ -1,0 +1,48 @@
+/**
+ * Trainium3 views in menu order. The first listed test is the default for both the
+ * benchmark-set switcher and the bare Trainium3 routes. Keep measurement data out of this module.
+ */
+export const TRAINIUM3_TEST_GROUPS = ['compute', 'memory', 'communication'] as const;
+
+export type Trainium3TestGroup = (typeof TRAINIUM3_TEST_GROUPS)[number];
+
+export const TRAINIUM3_TESTS = [
+  { slug: 'matmul-performance', group: 'compute' },
+  { slug: 'systolic-array', group: 'compute' },
+  { slug: 'power-throttling', group: 'compute' },
+  { slug: 'transcendental-functions', group: 'compute' },
+  { slug: 'hbm-bandwidth', group: 'memory' },
+  { slug: 'psum-sbuf-bandwidth', group: 'memory' },
+  { slug: 'intra-lnc-communication', group: 'communication', unlisted: true },
+  { slug: 'collectives', group: 'communication' },
+  { slug: 'topology', group: 'communication' },
+  { slug: 'heatmap', group: 'communication' },
+] as const satisfies readonly {
+  slug: string;
+  group: Trainium3TestGroup;
+  /** Out of the menu. The page stays at its URL and its result stays in the API. */
+  unlisted?: true;
+}[];
+
+export type Trainium3TestSlug = (typeof TRAINIUM3_TESTS)[number]['slug'];
+
+export const TRAINIUM3_TEST_SLUGS: readonly Trainium3TestSlug[] = TRAINIUM3_TESTS.map(
+  (test) => test.slug,
+);
+
+/**
+ * The views the menu of a page offers, in menu order: every listed view, and the page's own view
+ * when that one is unlisted, so the selector always names the page the reader is on.
+ */
+export function trainium3MenuTests(current?: Trainium3TestSlug) {
+  return TRAINIUM3_TESTS.filter((test) => !('unlisted' in test) || test.slug === current);
+}
+
+/** The view the hub's benchmark-set switcher opens when Trainium3 is chosen: the first of the menu. */
+export const TRAINIUM3_DEFAULT_TEST: Trainium3TestSlug = trainium3MenuTests()[0].slug;
+
+export const TRAINIUM3_ROUTE_PREFIX = '/ubx/trainium3';
+
+export function trainium3TestPath(slug: Trainium3TestSlug): string {
+  return `${TRAINIUM3_ROUTE_PREFIX}/${slug}`;
+}

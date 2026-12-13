@@ -1,10 +1,11 @@
 'use client';
+import { isVideoModelId } from '@/components/video-benchmark/models';
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { BarChart3, Table2 } from 'lucide-react';
@@ -165,6 +166,7 @@ import CustomPowers from './CustomPowers';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
 
 import WorkflowInfoDisplay from './WorkflowInfoDisplay';
+import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
 
@@ -173,6 +175,13 @@ const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
   source.tableData ?? [...source.data, ...(source.clippedData ?? []).map((entry) => entry.point)];
+const ReproduceLinkHost = dynamic(
+  () =>
+    import('@/components/inference/reproduce/ReproduceLinkHost').then(
+      (module) => module.ReproduceLinkHost,
+    ),
+  { ssr: false },
+);
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: chartViewSkeleton,
 });
@@ -187,6 +196,18 @@ const PowerXHeadroomTable = dynamic(() =>
   import('@/components/inference/powerx/PowerXHeadroomTable').then(
     (module) => module.PowerXHeadroomTable,
   ),
+);
+const PowerXVideoHeadroom = dynamic(() =>
+  import('@/components/inference/powerx/PowerXVideoHeadroom').then(
+    (module) => module.PowerXVideoHeadroom,
+  ),
+);
+const PowerXVideoDeployment = dynamic(
+  () =>
+    import('@/components/inference/powerx/PowerXVideoDeployment').then(
+      (module) => module.PowerXVideoDeployment,
+    ),
+  { loading: chartViewSkeleton },
 );
 const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
@@ -392,6 +413,7 @@ export default function ChartDisplay({
     tokenBasis,
     memoryBasis,
     highContrast,
+    video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
   const highContrastKeys = useMemo(
@@ -478,6 +500,12 @@ export default function ChartDisplay({
   const powerXTab = powerXViewFor(selectedYAxisMetric, powerCompare);
   // PowerX v2 owns the page frame; embeds and minimal chrome keep the shared layout.
   const powerXLayout = powerXSurface && !embedded && !minimalChrome;
+  // The tab strip follows the stored selection, even when a GPU role changes the plotted metric.
+  const powerXPanelId = useId();
+  const activeView =
+    powerXLayout && powerXMounted
+      ? powerXViewFor(powerXSelection.metric, powerXSelection.compare)
+      : null;
   // PowerX says GPU where the shared metric labels say Chip; /infx keeps the shared label.
   const yMetricLabel = (chartDefinition: ChartDefinition) =>
     surfaceMetricText(
@@ -601,8 +629,18 @@ export default function ChartDisplay({
     activeOverlayHwTypes,
     localOfficialOverride,
   } = useUnofficialRun();
-  const { tcoBasis, chipBasis, selectedDrafter } = useGlobalFilterSelection();
+  const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
   const { setChipBasis } = useGlobalFilterActions();
+  // Active tokens exist on AgentX only, so a fixed-sequence view falls back to all tokens.
+  useEffect(() => {
+    if (
+      scenarioResolved &&
+      selectedScenario !== Scenario.AgenticTraces &&
+      storedYAxisMetric === 'y_measuredJPerActiveToken'
+    ) {
+      setSelectedYAxisMetric('y_measuredJPerTotalToken');
+    }
+  }, [scenarioResolved, selectedScenario, storedYAxisMetric, setSelectedYAxisMetric]);
   const chipBasisControl = useMemo(
     () => ({ value: chipBasis, onChange: setChipBasis, source: 'inference' }),
     [chipBasis, setChipBasis],
@@ -1206,9 +1244,10 @@ export default function ChartDisplay({
       ),
     [powerXVisibleRows, renderableGraphs],
   );
+  const powerXCompareAxis = video?.x ?? 'tokens';
   useEffect(() => {
-    setPowerXCompareRange?.(powerXCoveredInteractivity);
-  }, [setPowerXCompareRange, powerXCoveredInteractivity]);
+    setPowerXCompareRange?.(powerXCoveredInteractivity, powerXCompareAxis);
+  }, [setPowerXCompareRange, powerXCoveredInteractivity, powerXCompareAxis]);
   // The PUEs Breakdown's Facility switch names: one per visible system with a modeled stack.
   const powerXBreakdownPues = useMemo(
     () =>
@@ -1395,7 +1434,7 @@ export default function ChartDisplay({
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               {getModelLabel(graph.model as Model)}
-                              {isRegisteredModel(graph.model) ? (
+                              {isRegisteredModel(graph.model) || isVideoModelId(graph.model) ? (
                                 ' '
                               ) : (
                                 <span data-testid="unregistered-model-label">
@@ -1422,7 +1461,8 @@ export default function ChartDisplay({
                                   if (isPowerTimeline || powerXBreakdownOnly) return null;
                                   if (!isAgenticScenario) {
                                     const heading = String(graph.chartDefinition.heading);
-                                    return locale === 'zh' ? zhHeading(heading) : heading;
+                                    if (locale !== 'zh') return heading;
+                                    return graph.chartDefinition.headingZh ?? zhHeading(heading);
                                   }
                                   const xField = graph.chartDefinition.x_scale_field;
                                   if (xField?.endsWith('_ttft')) {
@@ -1686,6 +1726,18 @@ export default function ChartDisplay({
                         );
                       }
 
+                      if (video && isPowerTimeline) {
+                        return (
+                          <>
+                            <div className="order-first md:min-h-12">{chartCaption}</div>
+                            <PowerXVideoDeployment
+                              points={graph.data.filter((point) => !point.powerVariant)}
+                            />
+                            {chartFooter}
+                          </>
+                        );
+                      }
+
                       if (isPowerTimeline) {
                         return (
                           <div className="relative">
@@ -1785,6 +1837,13 @@ export default function ChartDisplay({
                         const { officialRows, overlayRows } = isGpuComparison
                           ? visibleDateComparisonRows(graph.data, footerOverlay)
                           : visibleComparisonRows(graph.data, footerOverlay);
+                        if (video)
+                          return (
+                            <>
+                              {scatter}
+                              <PowerXVideoHeadroom points={officialRows} />
+                            </>
+                          );
                         return (
                           <>
                             {scatter}
@@ -1837,6 +1896,7 @@ export default function ChartDisplay({
       data-powerx-surface={powerXLayout ? '' : undefined}
       className="flex flex-col gap-4"
     >
+      <FocusCurveGlow />
       {!minimalChrome && (
         <section className="relative z-20">
           <Card>
@@ -1848,7 +1908,9 @@ export default function ChartDisplay({
                     title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
                     level={headerLevel}
                     description={
-                      powerXSurface ? POWERX_VOCAB[locale].description : t.inferencePerformanceDesc
+                      powerXSurface
+                        ? POWERX_VOCAB[locale][video === null ? 'description' : 'videoDescription']
+                        : t.inferencePerformanceDesc
                     }
                     actions={
                       powerXSurface ? (
@@ -1868,14 +1930,23 @@ export default function ChartDisplay({
                   )}
                   {powerXLayout && powerXMounted && (
                     <PowerXViewTabs
+                      panelId={powerXPanelId}
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
+                      video={video !== null}
                     />
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
                     showXAxisMode
-                    runContext={selectedGPUs.length === 0 ? <WorkflowInfoDisplay /> : undefined}
+                    // Run date and Compare history pick benchmark runs; the video scenario reads
+                    // VideoGenX History, so neither applies to it.
+                    runContext={
+                      video === null && selectedGPUs.length === 0 ? (
+                        <WorkflowInfoDisplay />
+                      ) : undefined
+                    }
+                    hideGpuComparison={video !== null}
                     powerXControls={
                       powerXLayout && powerXMounted
                         ? (slots) => (
@@ -1885,7 +1956,9 @@ export default function ChartDisplay({
                               role={storedPowerRole}
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
+                              agentic={selectedScenario === Scenario.AgenticTraces}
                               slots={slots}
+                              video={video !== null}
                               breakdown={{
                                 view: powerXBreakdownView,
                                 onViewChange: changePowerXBreakdownView,
@@ -1943,8 +2016,12 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
+      {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
+        id={powerXLayout && powerXMounted ? powerXPanelId : undefined}
+        role={activeView ? 'tabpanel' : undefined}
+        aria-labelledby={activeView ? `${powerXPanelId}-tab-${activeView}` : undefined}
         data-stale={isRefetching || undefined}
         aria-busy={isRefetching || undefined}
       >

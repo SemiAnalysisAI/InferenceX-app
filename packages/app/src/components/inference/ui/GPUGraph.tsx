@@ -101,6 +101,7 @@ import {
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { renderOffloadHalo } from '@/components/inference/utils/offload-halo';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isMeasuredEnergyConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
 } from '@/components/inference/metric-registry';
@@ -212,6 +213,8 @@ const GPU_STRINGS = {
       'This dataset does not report role-level prefill/decode energy. Choose a different model, scenario, precision, date, or measured-energy metric.',
     noMeasuredDataHint:
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
+    noActiveTokenDataHint:
+      'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
   },
   zh: {
@@ -237,6 +240,8 @@ const GPU_STRINGS = {
       '当前数据集未提供 Prefill/Decode 各角色的能耗数据。请选择其他模型、场景、精度、日期或实测能耗指标。',
     noMeasuredDataHint:
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
+    noActiveTokenDataHint:
+      '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
     unofficialTitle: (branch: string) => `非官方：${branch}`,
   },
 } as const;
@@ -327,9 +332,12 @@ const GPUGraph = React.memo(
     );
     const noDataHint = isRoleLocalMeasuredEnergyConfigKey(selectedYAxisMetric)
       ? legendT.noRoleEnergyDataHint
-      : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-        ? legendT.noMeasuredDataHint
-        : legendT.noDataHint;
+      : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
+          selectedScenario !== Scenario.AgenticTraces
+        ? legendT.noActiveTokenDataHint
+        : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+          ? legendT.noMeasuredDataHint
+          : legendT.noDataHint;
     const ephemeralUrlState = useEphemeralUrlState();
     const chartRef = useRef<D3ChartHandle>(null);
     const [quickFiltersOpen, setQuickFiltersOpen] = useState(false);

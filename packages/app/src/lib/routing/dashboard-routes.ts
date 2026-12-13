@@ -358,6 +358,11 @@ export function dashboardRouteForPathname(pathname: string): DashboardRoute | un
   );
 }
 
+/** True on /pwx and /zh/pwx, where the filters also offer VideoGenX models. */
+export function isPowerXPathname(pathname: string | null | undefined): boolean {
+  return pathname ? dashboardRouteForPathname(pathname)?.key === 'powerx' : false;
+}
+
 const MERGED_DASHBOARD_TABS: Partial<Record<DashboardRouteKey, DashboardRouteKey>> = {
   'profit-estimator-per-gigawatt': 'profit-estimator',
 };

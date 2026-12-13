@@ -87,6 +87,26 @@ function fixtureRows(): BenchmarkRow[] {
   ];
 }
 
+/** An AgentX row whose engine counted `totalPromptTokens` against a 500,000-token client total. */
+const activeTokenRow = (conc: number, totalPromptTokens: number) =>
+  makeRow({
+    benchmark_type: 'agentic_traces',
+    framework: 'vllm',
+    conc,
+    metrics: metrics({
+      median_intvty: 100 / conc,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      joules_per_total_token: 0.05,
+      joules_per_output_token: 9,
+      server_gpu_cache_hit_rate: 0.9,
+      theoretical_cache_hit_rate: 0.95,
+      total_prompt_tokens: totalPromptTokens,
+      total_requests_completed: 100,
+      mean_input_tokens: 5000,
+    }),
+  });
+
 function powerSweepRows(): BenchmarkRow[] {
   return [
     [1, 172.49, 252.22],
@@ -431,6 +451,39 @@ describe('buildInferenceSeries', () => {
       derivedMetrics: {},
     });
     expect(result.series.flatMap((entry) => entry.points.map((point) => point.x))).toEqual([30]);
+  });
+
+  it('ships J per total token and the labelled cached share beside J per active token', () => {
+    // The second row's engine prompt counter is double the client total.
+    const rows = [activeTokenRow(1, 500_000), activeTokenRow(2, 1_000_000)];
+    const result = buildInferenceSeries(rows, {
+      ...BASE_OPTIONS,
+      sequence: Scenario.AgenticTraces,
+      metricConfigKey: 'y_measuredJPerActiveToken',
+    });
+    const points = result.series.flatMap((entry) => entry.points);
+    const dashboard = transformBenchmarkRows(rows, 'p90').chartData[0];
+    expect(points.map((point) => point.y)).toEqual(
+      dashboard.map((point) => point.measuredJPerActiveToken!.y),
+    );
+    expect(points.map((point) => point.metrics)).toEqual([
+      {
+        measuredJPerActiveToken: points[0].y,
+        measuredJPerTotalToken: 0.05,
+        cachedShareMeasured: 0.9,
+        tpPerGpu: 450.5,
+        outputTputPerGpu: 400.2,
+        inputTputPerGpu: 50.3,
+      },
+      {
+        measuredJPerActiveToken: points[1].y,
+        measuredJPerTotalToken: 0.05,
+        cachedShareAssumed: 0.95,
+        tpPerGpu: 450.5,
+        outputTputPerGpu: 400.2,
+        inputTputPerGpu: 50.3,
+      },
+    ]);
   });
 
   it('assembles one series per hardware config with x-sorted points', () => {

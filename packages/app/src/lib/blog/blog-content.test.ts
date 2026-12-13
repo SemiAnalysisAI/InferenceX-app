@@ -224,3 +224,51 @@ describe('TPU AgentX newsletter port', () => {
     }
   });
 });
+
+describe('Trainium3 newsletter port', () => {
+  const slug = 'aws-trainium3-deep-dive-a-potential';
+  const original = 'https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential';
+
+  it.each(['en', 'zh'])('preserves the historical scope and all figures in %s', (locale) => {
+    const raw = read(path.join(locale === 'en' ? CONTENT_DIR : ZH_DIR, `${slug}.mdx`));
+    expect(frontmatterField(raw, 'date')).toBe("'2025-12-04'");
+    expect(frontmatterField(raw, 'publishDate')).toBe("'2025-12-04'");
+    expect(raw).toContain(original);
+    expect(raw).toContain('Dylan Patel');
+    expect(raw).toContain('Jeremie Eliahou Ontiveros');
+    expect(raw).toContain(locale === 'en' ? 'subscriber-only continuation' : '订阅者专享');
+    expect(raw).not.toMatch(/FIGURE(?:PLACEHOLDER|_)\d/u);
+    const figures = [...raw.matchAll(/<Figure\b[\s\S]*?\/>/gu)];
+    expect(figures).toHaveLength(90);
+    for (const [figure] of figures) {
+      expect(figure).toMatch(/alt="[^"]+"/u);
+      expect(figure).toMatch(/caption="[^"]*https:\/\//u);
+      const src = /src="(?<src>[^"]+)"/u.exec(figure)?.groups?.src ?? '';
+      expect(fs.existsSync(path.join(PUBLIC_DIR, src))).toBe(true);
+    }
+  });
+});
+
+describe('Trainium training newsletter port', () => {
+  const slug = 'amazons-trainium-takes-a-strike-at';
+  const original = 'https://newsletter.semianalysis.com/p/amazons-trainium-takes-a-strike-at';
+
+  it.each(['en', 'zh'])('preserves the historical scope and all figures in %s', (locale) => {
+    const raw = read(path.join(locale === 'en' ? CONTENT_DIR : ZH_DIR, `${slug}.mdx`));
+    expect(frontmatterField(raw, 'date')).toBe("'2026-10-23'");
+    expect(frontmatterField(raw, 'publishDate')).toBe("'2026-10-23'");
+    expect(raw).toContain(original);
+    expect(raw).toContain('Kimbo Chen');
+    expect(raw).toContain('Dylan Patel');
+    expect(raw).toContain(locale === 'en' ? 'subscriber-only continuation' : '订阅者专享');
+    expect(raw).not.toMatch(/FIGURE(?:PLACEHOLDER|_)\d/u);
+    const figures = [...raw.matchAll(/<Figure\b[\s\S]*?\/>/gu)];
+    expect(figures).toHaveLength(26);
+    for (const [figure] of figures) {
+      expect(figure).toMatch(/alt="[^"]+"/u);
+      expect(figure).toMatch(/caption="[^"]*https:\/\//u);
+      const src = /src="(?<src>[^"]+)"/u.exec(figure)?.groups?.src ?? '';
+      expect(fs.existsSync(path.join(PUBLIC_DIR, src))).toBe(true);
+    }
+  });
+});

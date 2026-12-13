@@ -658,6 +658,11 @@ describe('PowerTimeline', () => {
       cy.wait('@series');
       cy.get('[data-testid="powerx-load-swings-table"]').should('not.exist');
       cy.get('[data-testid="powerx-load-swings-row"]').should('have.length', 1);
+      cy.get('[data-testid="powerx-load-swings-unit"] [data-testid="power-basis-pill"]').should(
+        'have.attr',
+        'data-basis',
+        'gpu',
+      );
       cy.get('[data-testid="power-timeline-chart-svg"]').then(($chart) => {
         cy.get('[data-testid="powerx-load-swings"]').should(($swings) => {
           expect($swings[0].getBoundingClientRect().top).to.be.greaterThan(

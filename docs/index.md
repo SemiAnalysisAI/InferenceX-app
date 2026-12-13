@@ -7,6 +7,7 @@ Design rationale and non-obvious conventions. Repo-wide rules are in [AGENTS.md]
 - [App Source Organization](./source-organization.md) covers import and refactor conventions for app source.
 
 - [API Skill Examples](./inferencex-api-examples.md) shows how to install the public API skill, query benchmarks, and export measured PowerX data.
+- [Public Site API](./public-site-api.md) maps site pages to published GETs and records control coverage and exclusions.
 - [PowerX System Power](./powerx-system-power.md) covers the modeled chassis and rack power, its assumptions, and the offline comparison export.
 - [PowerX Permanent View](./powerx-permanent-view.md) covers the measured-energy power metrics, their share links, and the power timeline.
 - [PowerX Tutorial](./powerx-tutorial.md) covers the `.mdx` source behind `/pwx/tutorial`, its syntax, and its widgets.
@@ -37,4 +38,8 @@ Design rationale and non-obvious conventions. Repo-wide rules are in [AGENTS.md]
 
 - [Agentic Workload Explorer](./agentic-workload-explorer.md) covers the feature-gated explorer over a frozen, anonymized ProxyTrace snapshot and its separate read replica.
 - [Huawei SKU configurations](./ubenchx-huawei-skus.md) documents the 950PR table on TPC Skyline, source limitations and API coverage.
+- [Trainium3 copy bandwidth](./ubenchx-trainium3-bandwidth.md) documents the two Trainium3 series on HBM Bandwidth, their on-device timing, chip speed bins and API coverage.
+- [Trainium3 microbenchmark set](./ubenchx-trainium3.md) covers the benchmark-set switcher of the hub, the `/ubx/trainium3/*` views, the pinned data files and their generators, the shared result format and the `hardware=trainium3` API.
+- [Blackwell microbenchmark set](./ubenchx-blackwell.md) covers the `/ubx/blackwell/*` views of one NVIDIA B200, the pinned microbench-blackwell data files and their generators, what the set shares with the Trainium3 one, and the `hardware=blackwell` API.
+- [Ascend 950PR microbenchmark set](./ubenchx-huawei.md) covers the `/ubx/huawei/*` views of Huawei's Ascend 950PR, what the set shares with the Trainium3 and Blackwell ones, and the `hardware=huawei` API.
 - [OperatorX](./operatorx.md) covers the GEMM and routed MoE explorer, compact comparison reads, artifact persistence, deployment, and local verification.

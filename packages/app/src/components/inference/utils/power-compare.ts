@@ -1,11 +1,13 @@
 import type { Locale } from '@/lib/i18n/i18n';
 import {
+  CLIP_BASIS_FIELDS,
   POWER_BASES,
   POWER_BASIS_FIELDS,
   POWER_QUANTITIES,
   powerBasisLabel,
   type PowerBasis,
   type PowerBasisField,
+  type ClipBasisField,
   type PowerBasisLabelStyle,
   type PowerQuantity,
 } from '@/lib/power/power-basis';
@@ -34,6 +36,7 @@ export function parsePowerCompare(value: string | null | undefined): PowerCompar
 export type PowerSeriesField = keyof Pick<
   InferenceData,
   | PowerBasisField
+  | ClipBasisField
   | 'measuredPrefillAvgPower'
   | 'measuredDecodeAvgPower'
   | 'measuredDecodeJPerOutputToken'
@@ -99,12 +102,24 @@ function boundaryQuantity(metric: string, basis: PowerBasis): PowerQuantity | nu
   );
 }
 
+/** The metric's field at every basis: a token quantity's, or energy per video clip's. */
+function boundaryFields(
+  metric: string,
+  basis: PowerBasis,
+): Partial<Record<PowerBasis, PowerSeriesField>> | null {
+  if (metric === `y_${CLIP_BASIS_FIELDS[basis]}`) return CLIP_BASIS_FIELDS;
+  const quantity = boundaryQuantity(metric, basis);
+  return (
+    quantity && Object.fromEntries(POWER_BASES.map((b) => [b, POWER_BASIS_FIELDS[b][quantity]]))
+  );
+}
+
 export function powerCompareBase(metric: string, mode: PowerCompare): PowerVariant | null {
   const config = getMeasuredMetricConfig(metric);
   // The Breakdown view's breakdown stacks are panels, not sibling series on the chart.
   if (!config || mode === 'none' || mode === 'breakdown') return null;
   if (mode === 'boundaries' || mode === 'provisioned' || mode === 'all') {
-    return boundaryQuantity(metric, config.basis) ? { kind: 'basis', id: config.basis } : null;
+    return boundaryFields(metric, config.basis) ? { kind: 'basis', id: config.basis } : null;
   }
   if (config.basis !== 'gpu-measured') return null;
   if (config.family === 'power') {
@@ -151,12 +166,12 @@ export function powerCompareVariants(metric: string, mode: PowerCompare): PowerC
   const config = getMeasuredMetricConfig(metric);
   if (!base || !config) return [];
   if (base.kind === 'basis') {
-    const quantity = boundaryQuantity(metric, base.id);
-    if (!quantity) return [];
+    const fields = boundaryFields(metric, base.id);
+    if (!fields) return [];
     const bases = defaultCompareBases(mode);
     return POWER_BASES.flatMap((basis): PowerCompareSeries[] => {
       if (basis === base.id || !bases.includes(basis)) return [];
-      const field = POWER_BASIS_FIELDS[basis][quantity];
+      const field = fields[basis];
       return field ? [fieldSeries({ kind: 'basis', id: basis }, field)] : [];
     });
   }

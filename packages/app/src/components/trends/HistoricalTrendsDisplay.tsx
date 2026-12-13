@@ -42,7 +42,6 @@ import { ResultContext } from '@/components/ui/result-context';
 import { TcoPriceTable, plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { ModelLogo } from '@/components/ui/model-logo';
 import { exportToCsv } from '@/lib/export/csv-export';
-import { historicalTrendToCsv } from '@/lib/export/csv-export-helpers';
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import ChartLegend from '@/components/ui/chart-legend';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -71,6 +70,7 @@ import {
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
 import { frameworkDasharray } from '@/lib/charts/framework-dash';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   costTierOptionLabel,
   metricCostTier,
   METRIC_REGISTRY,
@@ -149,6 +149,7 @@ const STRINGS = {
     targetHint: 'Adjust the operating point used by the trend interpolation.',
     targetGroup: 'Trend target',
     targetNotUsed: 'Frontier views cover every interactivity, so this target does not apply.',
+    activeTokenUnavailable: 'J per active token has no trend. Choose another option under Per.',
   },
   zh: {
     chartView: '图表视图',
@@ -184,6 +185,7 @@ const STRINGS = {
     targetHint: '调整趋势插值所使用的交互性水平。',
     targetGroup: '趋势目标',
     targetNotUsed: '前沿视图覆盖全部交互性水平，因此该目标不适用。',
+    activeTokenUnavailable: '每未缓存 token 能耗没有趋势图，请在“能耗分母”中选择其他选项。',
   },
 };
 
@@ -239,6 +241,9 @@ export default function HistoricalTrendsDisplay() {
   const hasInteractivityChart =
     Object.keys(hardwareConfig).length > 0 &&
     graphs.some((g) => g.chartDefinition.chartType === 'interactivity');
+  // A selection carried over from PowerX: every trend view blends points whose cached share may be
+  // Measured or Assumed, so none of them can label it per point.
+  const activeTokenMetric = selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
 
   const currentYLabel = useMemo(() => {
     if (graphs.length === 0) return '';
@@ -299,11 +304,13 @@ export default function HistoricalTrendsDisplay() {
     targetInteractivity,
     availableDates,
     tokenRevenuePricing,
-    enabled: shouldRequestTrendHistory({
-      scenarioResolved,
-      chartDataLoading: loading,
-      hasInteractivityChart,
-    }),
+    enabled:
+      !activeTokenMetric &&
+      shouldRequestTrendHistory({
+        scenarioResolved,
+        chartDataLoading: loading,
+        hasInteractivityChart,
+      }),
     tcoBasis,
     chipBasis,
     drafter: selectedDrafter,
@@ -327,7 +334,7 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
-    enabled: frontierSection !== null && hasInteractivityChart,
+    enabled: !activeTokenMetric && frontierSection !== null && hasInteractivityChart,
     drafter: selectedDrafter,
   });
 
@@ -508,7 +515,7 @@ export default function HistoricalTrendsDisplay() {
       }
       setIsLegendExpanded={setIsLegendExpanded}
       exportFileName={`InferenceX_historical_${selectedModel}`}
-      onExportCsv={() => {
+      onExportCsv={async () => {
         if (frontierSection) {
           if (!frontierHistory) return;
           const { headers, rows } = frontierHistoryToCsv(
@@ -518,6 +525,7 @@ export default function HistoricalTrendsDisplay() {
           exportToCsv(`InferenceX_historical_frontier_${selectedModel}`, headers, rows);
           return;
         }
+        const { historicalTrendToCsv } = await import('@/lib/export/csv-export-helpers');
         const { headers, rows } = historicalTrendToCsv(
           trendLines,
           lineConfigs,
@@ -821,7 +829,9 @@ export default function HistoricalTrendsDisplay() {
         </div>
       </Card>
 
-      {hasInteractivityChart ? (
+      {activeTokenMetric ? (
+        <EmptyState>{t.activeTokenUnavailable}</EmptyState>
+      ) : hasInteractivityChart ? (
         <section>
           <figure data-testid="historical-trend-figure" className="relative min-w-0">
             {frontierSection ? (

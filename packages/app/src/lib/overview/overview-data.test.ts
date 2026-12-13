@@ -1400,6 +1400,7 @@ describe('assembleOverviewPageData over the overview-rows fixture', () => {
     );
 
     expect(page.models.map((m) => `${m.model}/${m.scenario}`)).toEqual([
+      `${Model.Ergo}/agentx`,
       `${Model.Muse_Spark_Open}/agentx`,
       `${Model.DeepSeek_V4_1_Flash}/agentx`,
       `${Model.Kimi_K3_1_Pro}/agentx`,

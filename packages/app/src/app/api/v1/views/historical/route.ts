@@ -39,6 +39,7 @@ import {
   trendMetricDependencies,
 } from '@/components/inference/hooks/interpolated-trend-core';
 import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   METRIC_REGISTRY,
   resolveMetricConfigKey,
   type MetricKey,
@@ -122,6 +123,14 @@ export function GET(request: NextRequest) {
     const engine = parseDrafterParam(displayName, search.get('engine'));
     const scenario = parseScenarioParam(search, Scenario.EightK_OneK);
     const metricConfigKey = parseMetricParam(search.get('metric'));
+    // Each point's cached share is Measured or Assumed; a trend value blends points, so it could
+    // not say which. The per-point metric stays on the inference view.
+    if (metricConfigKey === ACTIVE_TOKEN_ENERGY_CONFIG_KEY) {
+      throw new ViewsApiParamError(
+        'metric',
+        'measuredJPerActiveToken is reported per point only; use /api/v1/views/inference',
+      );
+    }
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {
       min: 1,
       max: 1000,

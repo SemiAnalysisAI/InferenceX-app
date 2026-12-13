@@ -67,6 +67,13 @@ operation.
 
 ## Read published benchmark results
 
+Amazon Ergo uses display model `Ergo`, raw DB key `ergo`, and dashboard route
+`/infx/inference/amazon-ergo` (also under `/zh`). Use
+`model=Ergo&scenario=agentic-traces` for the inference view. `Amazon-FMR/Ergo`
+(native MXFP4 routed experts) observations land in this bucket; precision
+remains a separate field. Ergo is AgentX-only, and every submission follows the
+Amazon Ergo precision policy in InferenceX `MODELS.md`.
+
 GLM-5.3-Flash uses display model `GLM-5.3-Flash`, raw DB key `glm5.3flash`,
 and dashboard route `/infx/inference/glm-5-3-flash` (also under `/zh`). Use
 `model=GLM-5.3-Flash&scenario=agentic-traces` for the inference view. Native

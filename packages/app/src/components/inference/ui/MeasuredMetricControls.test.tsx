@@ -84,6 +84,8 @@ describe('MeasuredMetricControls', () => {
     const denominator = [...container.querySelectorAll('select')].find((select) =>
       select.querySelector('option[value="query"]'),
     )!;
+    // Historical Trends cannot label a trend value Measured or Assumed, so it never offers active tokens.
+    expect(denominator.querySelector('option[value="active"]')).toBeNull();
     act(() => {
       modeled.click();
       denominator.value = 'output';

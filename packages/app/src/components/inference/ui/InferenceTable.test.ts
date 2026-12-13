@@ -93,6 +93,29 @@ describe('InferenceTable sorting logic', () => {
     },
   );
 
+  it('shows J per active token with its J per total token and cached share source', () => {
+    const point = makePoint({
+      hwKey: 'h200_vllm',
+      measuredJPerActiveToken: { y: 2.438, roof: false },
+      active_token_energy: {
+        joulesPerToken: 2.438,
+        joulesPerTotalToken: 0.0546,
+        cachedShare: 0.9836,
+        cachedShareSource: 'measured',
+      },
+    });
+    const html = renderToStaticMarkup(
+      createElement(InferenceTable, {
+        data: [point],
+        chartDefinition: chartDefinitions[0],
+        selectedYAxisMetric: 'y_measuredJPerActiveToken',
+      }),
+    );
+    expect(html).toContain('J/total token');
+    expect(html).toContain('0.055');
+    expect(html).toContain('98.4% (Measured)');
+  });
+
   it('provides locale-aware table headers without changing the English source', () => {
     const headerLabels = (
       inferenceTableModule as typeof inferenceTableModule & {

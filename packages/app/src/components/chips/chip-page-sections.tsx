@@ -5,6 +5,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { Card } from '@/components/ui/card';
 import { HwVendorLogo } from '@/components/ui/hw-vendor-logo';
 import { Heading } from '@/components/ui/heading';
+import { READING_LINK_CLASS } from '@/components/ui/reading-layout';
 import { CatalogLinkCard } from '@/components/catalog/catalog-link-card';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { analyticsPlacement } from '@/lib/analytics/placement';
@@ -242,7 +243,7 @@ const LiveResultsSection = ({ locale }: { locale: Locale }) => {
           <li key={link.href}>
             <IntentPrefetchLink
               href={link.href}
-              className="text-sm font-medium text-brand hover:underline"
+              className={`text-sm font-medium ${READING_LINK_CLASS}`}
             >
               {link.label}
             </IntentPrefetchLink>
@@ -533,14 +534,14 @@ export const ChipVsContent = ({ page, locale }: { page: ChipVsPage; locale: Loca
                 {t.vsIntroPrefix}{' '}
                 <IntentPrefetchLink
                   href={localePath(`/chips/${page.a.slug}`, locale)}
-                  className="text-brand hover:underline"
+                  className={READING_LINK_CLASS}
                 >
                   {page.a.title}
                 </IntentPrefetchLink>{' '}
                 {t.vsIntroAnd}{' '}
                 <IntentPrefetchLink
                   href={localePath(`/chips/${page.b.slug}`, locale)}
-                  className="text-brand hover:underline"
+                  className={READING_LINK_CLASS}
                 >
                   {page.b.title}
                 </IntentPrefetchLink>{' '}

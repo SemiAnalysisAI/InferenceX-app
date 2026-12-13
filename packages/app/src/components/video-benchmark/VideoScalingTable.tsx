@@ -80,8 +80,13 @@ export default function VideoScalingTable({
   );
   const columns = useMemo<DataTableColumn<Row>[]>(() => {
     const precisions = [...new Set(lines.map(({ series }) => series.precision))];
-    const chip = ({ series }: Row) =>
-      pillText(series, s, false, namedPrecision(series.precision, precisions));
+    const chip = ({ series, cell }: Row) =>
+      [
+        pillText(series, s, false, namedPrecision(series.precision, precisions)),
+        cell.point.preview ? s.preview : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
     const color = ({ series }: Row) =>
       series.overlay ? overlayRunColor(0) : colorFor(series.hardwareKey);
     // Every bar shares one scale, so a 2× step is a quarter the length of an 8× one.

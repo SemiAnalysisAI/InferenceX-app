@@ -79,6 +79,7 @@ interface MultiSelectProps {
   minSelections?: number;
   showClearAll?: boolean;
   searchable?: boolean;
+  closeOnSelect?: boolean;
   plainSelectedText?: boolean;
   wrapSelectedChips?: boolean;
   showSelectionSummary?: boolean;
@@ -113,6 +114,7 @@ function MultiSelect({
   minSelections,
   showClearAll = true,
   searchable = true,
+  closeOnSelect = true,
   plainSelectedText = false,
   wrapSelectedChips = true,
   showSelectionSummary = true,
@@ -283,8 +285,10 @@ function MultiSelect({
       value: optionValue,
     });
     choose(newValue);
-    setIsOpen(false);
-    triggerRef.current?.focus();
+    if (closeOnSelect) {
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
   };
 
   const handleRemove = (optionValue: string, e: React.SyntheticEvent) => {

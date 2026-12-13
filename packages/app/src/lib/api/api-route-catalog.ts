@@ -46,6 +46,38 @@ export type ApiRouteCatalogEntry = PublishedApiRouteCatalogEntry | ExcludedApiRo
  */
 export const apiRouteCatalog = [
   {
+    source: 'src/app/api/v1/site/route.ts',
+    path: '/api/v1/site',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-site',
+    sourceSha256: '1fd431ea12d0fd40587ad9cbaad07523c91e2946e524ae2c515cf0ef189c29c6',
+  },
+  {
+    source: 'src/app/api/v1/content/route.ts',
+    path: '/api/v1/content',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-content',
+    sourceSha256: '693a90864a81ec845fa9d3f47483923f05665725ae46b7d7f7ea1237babb9dc0',
+  },
+  {
+    source: 'src/app/api/v1/news/route.ts',
+    path: '/api/v1/news',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-news',
+    sourceSha256: '5778f689b12ea53b7f942d15a49cb1f8169a24a98f59d24e7d474b89bb3fea92',
+  },
+  {
+    source: 'src/app/api/v1/run-pages/route.ts',
+    path: '/api/v1/run-pages',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-run-pages',
+    sourceSha256: 'a7be0329b67bc74b6a502de44724a8f1f0059d107c3d4378f62f7fa3e3765990',
+  },
+  {
     source: 'src/app/api/v1/views/model-architectures/route.ts',
     path: '/api/v1/views/model-architectures',
     method: 'GET',
@@ -147,7 +179,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: '1efcb58b5f1fa8ca546291efd34aeb1dc23d1e23824c5ac21fb88be446f29360',
+    sourceSha256: '213f6613a1500cfc422a49b0a6c6a3551ad33c3045ade1dd762aa85bb0799b8b',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -221,7 +253,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '64e604282fdb469e4086e7612837b9b603ef318d026fa36df646f62c2faf77cb',
+    sourceSha256: 'af79b36a241d739be68a7bae12ad26f002edf49278c2938f4b716e87daf09859',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -536,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '9a0d19efcf5a8ef8949fd0439740c16de2a59aa66be4f9e5e77e89927ada0475',
+    sourceSha256: '0c2fb4abcb79b06162188cacd5f2a9f749cb0f7a656a3f08229c8742d11d552b',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -923,6 +955,17 @@ export const apiRouteCatalog = [
     sourceSha256: '6aed139b34cef1ff8390de220c9bd12f6fcee2263c8e337946491cb7a4842570',
   },
   {
+    source: 'src/app/api/v1/news/notify/route.ts',
+    path: '/api/v1/news/notify',
+    method: 'POST',
+    classification: 'admin',
+    exclusionReason: {
+      en: 'Secret-protected operator action that posts new news entries to the Slack webhooks configured on the deployment; it is not a public application contract.',
+      zh: '供运维人员使用的密钥保护操作，将新的动态条目推送到部署中配置的 Slack webhook；它不是公开应用契约。',
+    },
+    sourceSha256: '0067277ad1775f672980cdeef76ae1981d26eb94bf5761830bc9e0b0d6e035e7',
+  },
+  {
     source: 'src/app/api/v1/openrouter-pricing/route.ts',
     path: '/api/v1/openrouter-pricing',
     method: 'GET',
@@ -980,7 +1023,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: '9b772fb24ac3f9f3993b98f4d1daf28f8582bc71b419c60d1eeb1b4cf9410777',
+    sourceSha256: '36566f5929c80d2023afb6cc6a41f8c3ed2840577d51acec1c9fa64a45a8db47',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1300,8 +1343,112 @@ export interface ApiContractSourceDigest {
  */
 export const apiContractSourceDigests = [
   {
+    source: 'src/lib/api/public-pages.ts',
+    sourceSha256: 'a88406b456f123f784c28f8527797b0111e1b4182c029752ecc9891240c16f99',
+    reviewArea: {
+      en: 'Page patterns and their published GET paths.',
+      zh: '页面路径模板及其对应的公开 GET 接口。',
+    },
+  },
+  {
+    source: 'src/lib/api/site-params.ts',
+    sourceSha256: '9b9b72ce71a83b482828a8bd5ac625f058af6d738233ae801a227ad83fd8ce58',
+    reviewArea: {
+      en: 'Site query validation and cache lifetime.',
+      zh: '站点查询参数校验和缓存有效期。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-content.ts',
+    sourceSha256: '4f4369f24d7c81cc40cb41e09145bdb529dc0fcd45f527f44badce6f3ad59a9d',
+    reviewArea: {
+      en: 'Public content fields, selectors and visibility.',
+      zh: '公开内容的字段、筛选参数和可见范围。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-guides.ts',
+    sourceSha256: '88fe4a90e665f2e6b723981c89b8816117778bec0cff24aefb1cff919997a9a8',
+    reviewArea: {
+      en: 'Public guide text, figures and measured versus illustrative results.',
+      zh: '公开指南的正文、图表，以及实测结果与示例数据的区分。',
+    },
+  },
+  {
+    source: 'src/lib/blog/blog.ts',
+    sourceSha256: '2d0b727c89263d2daa1f764d98fa69771543aff3ac9ee19aa25b3217ad5aec6f',
+    reviewArea: {
+      en: 'Publication gate and locale pairing for blog articles.',
+      zh: '博客文章的发布条件与中英文版本对应关系。',
+    },
+  },
+  {
+    source: 'src/lib/hardware/hardware.ts',
+    sourceSha256: 'd838004ec211b55d2a46f187af24a3e40024d4f43174a273fcb01ee9d23d94e5',
+    reviewArea: {
+      en: 'Hardware results metadata and publication gate.',
+      zh: '硬件测试结果的元数据及发布条件。',
+    },
+  },
+  {
+    source: 'src/lib/content/glossary-search.ts',
+    sourceSha256: '324502cebb8a20d77c9e39523a32d645bc3767049e6f61d83efcfa38b2f8e454',
+    reviewArea: {
+      en: 'Glossary query, category and initial matching.',
+      zh: '术语表搜索及类别、首字母筛选。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-facets.ts',
+    sourceSha256: '87f42de150f3cfce0285eb8e0cf6590ed458b4dd9730eeaf947a3f55e7f33f54',
+    reviewArea: {
+      en: 'News engine and vendor filters, displayed logos and badges.',
+      zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-selection.ts',
+    sourceSha256: '78798c59295213e3aade4f3e972d03bb9f58fc5f0cc9c595b9911027fa2a97c0',
+    reviewArea: {
+      en: 'Resolution of news selections from share URLs.',
+      zh: '动态页分享链接中筛选参数的解析规则。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-pages.ts',
+    sourceSha256: '4c58be755034ef9c9420e292cf03225a04746b75a63bed537bdfb8ccc676d1e2',
+    reviewArea: {
+      en: 'Model and chip pairing, canonical run page slugs.',
+      zh: '模型与芯片的组合以及运行结果页的规范 slug。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-rankings-data.server.ts',
+    sourceSha256: '4b3662979ab1b416007491ce4a2d4d9c3efac65b514477775dfe1ee84ed7d43e',
+    reviewArea: {
+      en: 'Available model and GPU pairs, scenario selection and run measurements.',
+      zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
+    },
+  },
+  {
+    source: 'src/lib/video/reference-psnr-summary.ts',
+    sourceSha256: 'c10a6111f52436ec5f975ed155eb3c2c9c3d027b2dc9bccf7d0c6691adca62ce',
+    reviewArea: {
+      en: 'Published quality guide PSNR summary calculations.',
+      zh: '视频质量指南中实测 PSNR 的汇总方法。',
+    },
+  },
+  {
+    source: 'src/lib/video/quality-tradeoff.ts',
+    sourceSha256: '0184244a2665377251390dbd3c705456c21bb251ab3dfc82a33a6865495faf36',
+    reviewArea: {
+      en: 'Illustrative video quality tradeoff metrics and defaults.',
+      zh: '视频质量权衡示例的指标和默认选项。',
+    },
+  },
+  {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: '368126e95fccb5a8c684eef1e8ffb5a335e3b05c70f2bd0db7737e0aaf8a60e5',
+    sourceSha256: 'd3eabfbf49ff0b099e6bb7293c692db5dbf65e02f39edffc6d7caff64162d0a8',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1317,7 +1464,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'bb4d1e289b1c07a169899836898b14750f496373e5f43ce7d81e90ef79ae372b',
+    sourceSha256: 'e1b984a878a66fb465af939017065cfc76d4590448ce553ed3992213d5e3e89f',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1325,21 +1472,53 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/ubenchx-transform.ts',
-    sourceSha256: '3a1cadb4113285742499a1faa3ea9d6c5c66f2459435a2a80ad0c17e4ceb138d',
+    sourceSha256: '72da600ee0395aeedf06ed978292f1ddc6378b7feab6719ba3cfaa994622424e',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
   {
     source: 'src/components/ubenchx/ubenchx-data.ts',
-    sourceSha256: '5d47b7e1a99601633494c932081cb71c912ddbb806503c897d8dbbaf1a6dfcba',
+    sourceSha256: 'a424797f6da5433461f4468dbd843a28bdf10f60b9f6a19a7f3f8c6b3aff1393',
     reviewArea: {
-      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
-      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+      en: 'uBenchX Huawei and Trainium3 measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 与 Trainium3 测量单位、协议元数据及界面与 API 共用的计算。',
     },
   },
 
+  {
+    source: 'src/components/ubenchx/trainium3/results.ts',
+    sourceSha256: 'c06a1a4ba92fbb484422cfcbbbd029e4c29b2b40b4348353083f1dfed5617602',
+    reviewArea: {
+      en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
+      zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/blackwell/results.ts',
+    sourceSha256: 'ce45bc42759ca307f266698476bb9046b3e8fb7946fcbb76a2283baafc19a630',
+    reviewArea: {
+      en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
+      zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/huawei/results.ts',
+    sourceSha256: '44861cf3f945b3fd2c9bf556d79fac4d45635277205f105b7d83dd25660ad00c',
+    reviewArea: {
+      en: 'The Ascend 950PR microbenchmark results the uBenchX API serves for hardware=huawei, one per test.',
+      zh: 'uBenchX API 在 hardware=huawei 时返回的 Ascend 950PR 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/trainium3/dataset.ts',
+    sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
+    reviewArea: {
+      en: 'Shape of a Trainium3 microbenchmark result (metadata, charts, tables, extras) shared by the pages and the API.',
+      zh: 'Trainium3 微基准测试结果的结构（metadata、charts、tables、extras），页面与 API 共用。',
+    },
+  },
   {
     source: 'src/components/ubenchx/huawei-sku-configurations.ts',
     sourceSha256: 'b1ef962920ae1127aba42421eb47411df26935bc600de2723a09754d482f0c85',
@@ -1351,7 +1530,15 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/core-memory-profiles.ts',
-    sourceSha256: '96c51ab39b475653dac1e9c5d5dd42eb23c595b4e5e7f485d59a72a44afd99a4',
+    sourceSha256: '1122155f941b4889fd1fd3c7deb60733635251df364212fa9a58c338675fe8b6',
+    reviewArea: {
+      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/huawei/core-memory-profile/result.ts',
+    sourceSha256: '5009857d3e15c58f85b2c3ea12961400ce3ae81cd2d8c267afbd926845124414',
     reviewArea: {
       en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
@@ -1360,7 +1547,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/catalog/gpu-specs.ts',
-    sourceSha256: 'fb9dc719f347fb5b73ea73cf35a19d12c640b34a284f31cd70a8b9b2df76b4fd',
+    sourceSha256: '1c4b7681caff0b8ece737bf3520b068aaeabe74c38f5261acebacc13eb05cfe5',
     reviewArea: {
       en: 'GPU specifications shared by chip pages, GPU charts and the public GPU specs view; review NIC rates, unknown topology, ranking values and units.',
       zh: '芯片页、GPU 图表及公开 GPU 规格视图共用的数据；审核网卡速率、未指定的拓扑、排名数值及单位。',
@@ -1497,7 +1684,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '4096cecc5136874bd34f64847ac36ec81f0f165f28228e336af3e315b479c6c9',
+    sourceSha256: '93abda3f5ef3bb381973296c0fe328a43918a87ff44fd5a235939c03d6080aac',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1537,7 +1724,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '6ada191c0d246e0126f7332c083b53581b2ddc3f7a7f67988c2480fad336be80',
+    sourceSha256: '7d11d74606e07c7dcc9b2ee987d16871818f9501466fed52fbb2d6a694233add',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -1553,7 +1740,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '3c48140e328a02d9a3492d370f4c675823338d461d8a3b65a67c22afe7de9a21',
+    sourceSha256: '2bf42ee8461b0f69443dfdbe58b50f94bf81fc425b63d2609576489cdd260b9c',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1601,7 +1788,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: 'e69dfff67a10423ecf9526589b35099a12a720426b431b151e478dfd54feafa1',
+    sourceSha256: '6693e84fe1915f7735694b0d3182b4eeeee78bf734f60905b13743e246c3ce03',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -1688,6 +1875,22 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/lib/power/video-powerx.ts',
+    sourceSha256: 'e5b34eccd93f2c096d70184c9dbfef79bb6747466e006356e27b69d778b33e43',
+    reviewArea: {
+      en: 'VideoGenX measured GPU power as PowerX rows (view=powerx): /vgx charted cells with one engine per GPU, kJ per clip, W per GPU, % of TDP, IT and facility power and kJ per clip modeled from the chassis model at an assumed fixed-seq-len state, and headroom from the observed peak; invalid power keeps its row with null measurements, and the P90 and token-unit gaps are named.',
+      zh: 'VideoGenX 实测 GPU 功率作为 PowerX 数据行（view=powerx）：沿用 /vgx 绘制的数据点，每种 GPU 一个引擎，给出每条视频 kJ、每 GPU 瓦数、TDP 占比，按假定的 fixed-seq-len 运行状态由机箱模型估算的 IT 与数据中心功耗及每条视频能耗，以及按观测峰值计算的余量；功率无效时保留该行、实测值为 null，并说明 P90 与 token 单位不可用的原因。',
+    },
+  },
+  {
+    source: 'src/lib/power/video-powerx-axis.ts',
+    sourceSha256: '16b89e67be04f501d85827a534d8a890e18ab2b93152e091d120d498ea21e2fc',
+    reviewArea: {
+      en: 'PowerX video x-axis options (P50 clip time, videos per GPU-hour, GPUs per deployment) and the P90 statistic and token units a video row names as unavailable, with their reasons.',
+      zh: 'PowerX 视频场景的 X 轴选项（单条视频耗时 P50、每 GPU 小时视频数、每部署 GPU 数），以及视频数据行标为不可用的 P90 统计量与 token 单位及其原因。',
+    },
+  },
+  {
     source: 'src/components/video-benchmark/reference-quality.ts',
     sourceSha256: '7e9ae672c0c3749b61363ee0c00f50685890c9aa308401af1434ac73f86aee41',
     reviewArea: {
@@ -1729,7 +1932,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/tradeoff.ts',
-    sourceSha256: '9ea3811a506ab1ab6319ae88605fb911b7205acc02762058ad08382f7b11d5cd',
+    sourceSha256: 'f6773b9bff08e651b0c116cd74dc8a9e9a73aff1b4a0d3ffbd4a640bc0c225d8',
     reviewArea: {
       en: 'Video source metrics and GPU allocation evidence shared by history and API projections.',
       zh: '历史与 API 投影共用的视频来源指标及 GPU 分配证据。',
@@ -1753,10 +1956,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/points.ts',
-    sourceSha256: '154b3feb97a99aa222b6673d87115d1554af1649b644c96af05149477beb6cd2',
+    sourceSha256: 'f269664fc868e49b4887ebcdf6698eb1bdde75dc466781ec181f1d5bec5dd3d0',
     reviewArea: {
       en: 'VideoGenX public dashboard selectors, source identity and shared numerical projection.',
       zh: 'VideoGenX 公开仪表板的选择项、来源身份与共享数值投影。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/preview-points.ts',
+    sourceSha256: '6f2546331006e95cfba15e163988c3e9fa5622bdf063f26f1b33946f3da950d9',
+    reviewArea: {
+      en: 'VideoGenX InferenceX Official Preview points and the rule that joins them to approved History.',
+      zh: 'VideoGenX 的 InferenceX 官方预览数据点，以及把它们并入已批准 History 的规则。',
     },
   },
   {
@@ -1886,7 +2097,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: 'f286d705955af6df505dca4b9828f7e8207d2d341ca279647d751735b0784c16',
+    sourceSha256: '1fab6b682a2655cd91d9623faca01117f7b6f9ad3ee1e6a33a99d05d31a68f50',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1895,7 +2106,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '54497c3dea2bc16434db40c029ff2abc8f91cfec92cb454e71e2db6c3c80123c',
+    sourceSha256: '5ce69803794b28ffa6655e1030c84ceb40ccc7d12b69539b427d1dc57557381e',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -1904,7 +2115,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: 'dfd228fe3ce2e88bf4465bf5e6fa1d25d0d191bf58152265632db09b33e8ec9c',
+    sourceSha256: '23e3ab8c48c9bd1d4287006056eb0776ab3c8ee7fd862ede1edfd9aced8b3a49',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2068,7 +2279,9 @@ export const apiContractSourceDigests = [
     // Disaggregated rows now read the stored per-deployed-GPU tput_per_gpu without
     // a second decode ÷ total rescale. costPerMtok values change; parameters,
     // response shape and the documented cost formula are unchanged.
-    sourceSha256: '07d2955be215cefe2751bebaae45d6090518972b6be0068da4030ddbbcdb1d85',
+    // Ergo (InferenceX#5545) joins OVERVIEW_MODEL_SCENARIOS as AgentX-only. No
+    // parameter or response shape change, so the docs stand.
+    sourceSha256: '9474413afd11630ff17c4db092385e4360101bfd47f6865a63480ecfbd304e08',
     reviewArea: {
       en: 'Overview BFF tier, engine, comparison-window, reference, and model-scope parameters plus the OverviewPageData response shape.',
       zh: '概览 BFF 的档位、引擎、对比时间窗口、参考硬件和模型范围参数，以及 OverviewPageData 响应结构。',
@@ -2108,7 +2321,10 @@ export const apiContractSourceDigests = [
     // Reviewed for routing Kimi-K3.1-Pro's TokenSpeed rows by spec method: the
     // engine parameter descriptions and skill reference say which TokenSpeed rows
     // each engine keeps; names, aliases and parameter enums are unchanged.
-    sourceSha256: 'ae5be7bd6cadd4bfbf6a6a574fcfdb5fe1b91e05ea323cae1029802b539b44eb',
+    // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
+    // `ergo`, with its own display name, slug and release date. No endpoint or
+    // parameter shape changes; the AgentX skill reference names the model.
+    sourceSha256: '9c00a4c794a0995d5ec9a0eb79ffbec24390f6da7102bd4deb4315168c230590',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2116,7 +2332,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/scenarios.ts',
-    sourceSha256: '16ccd084bca8144be29f649a86c7fb23702277a2c4fa95112c65c14d5177fc87',
+    sourceSha256: 'e2ba406912a3ba9a96f9e34227a02511aa39c31fae6ef472fb4f9281342c5aa7',
     reviewArea: {
       en: 'Published scenario values, their URL-segment aliases, and ISL/OSL mappings.',
       zh: '已发布的场景取值、对应的 URL 路径段别名，以及 ISL/OSL 映射。',

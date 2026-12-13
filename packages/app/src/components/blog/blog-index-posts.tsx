@@ -103,7 +103,7 @@ export function BlogIndexPosts({
                 {...card}
                 locale={locale}
                 tagsLabel={t.tags}
-                priority={index < 3}
+                priority={!showFeatured && index < 3}
               />
             ))}
           </div>

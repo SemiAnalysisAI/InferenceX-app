@@ -1,5 +1,10 @@
 import { withPostHogConfig } from '@posthog/nextjs-config';
 import type { NextConfig } from 'next';
+import {
+  TRAINIUM3_DEFAULT_TEST,
+  TRAINIUM3_ROUTE_PREFIX,
+  trainium3TestPath,
+} from './src/components/ubenchx/trainium3/tests';
 import { allowedDevOriginsFromEnv } from './src/lib/runtime/allowed-dev-origins';
 import {
   DEFAULT_INFERENCE_MODEL_SLUG,
@@ -47,6 +52,18 @@ const SEO_REDIRECTS = [
     { source: `${prefix}/xvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/xxvideo`, destination: `${prefix}/vgx` },
     { source: `${prefix}/ubx`, destination: `${prefix}/ubx/mem-bw` },
+    {
+      source: `${prefix}${TRAINIUM3_ROUTE_PREFIX}`,
+      destination: `${prefix}${trainium3TestPath(TRAINIUM3_DEFAULT_TEST)}`,
+    },
+    {
+      source: `${prefix}/ubx/blackwell`,
+      destination: `${prefix}/ubx/blackwell/async-copy-vs-tma`,
+    },
+    {
+      source: `${prefix}/ubx/huawei`,
+      destination: `${prefix}/ubx/huawei/concurrent-pointer-chases`,
+    },
     { source: `${prefix}/run/glm-5-2-on-:chip`, destination: `${prefix}/run/glm-5-3-on-:chip` },
     {
       source: `${prefix}/rankings/fastest-gpu-for-glm-5-2`,

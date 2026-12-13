@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
   fitPillSegments,
+  pillTextWidth,
   pillShiftIntoBounds,
   pillWidthBudget,
   rectsStrictlyOverlap,
@@ -659,15 +660,71 @@ describe('phone pill width budget', () => {
     expect(pillWidthBudget(800)).toBe(Infinity);
   });
 
-  it('keeps the chip name and ellipsizes the framework inside its bracket', () => {
-    expect(fitPillSegments(segments, 120, measure).map((segment) => segment.text)).toEqual([
+  it('moves a framework that overflows the first line whole onto a second line', () => {
+    const fitted = fitPillSegments(segments, 120, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['GB300 NVL72', '(Dynamo vLLM)']);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true]);
+  });
+
+  it('breaks a framework wider than a line between words instead of cutting it', () => {
+    const fitted = fitPillSegments(segments, 72, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual(['GB300 NVL72', '(Dynamo', 'vLLM)']);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true, true]);
+    expect(new Set(fitted.map((segment) => segment.className)).size).toBe(fitted.length);
+  });
+
+  it('moves the first segment that overflows whole onto the next line', () => {
+    const withRun = [...segments, { className: 'll-run', text: ' · 2026-11-11 #1', weight: '400' }];
+    // The vLLM wordmark is wider than its name, so the framework no longer fits after the GPU.
+    const fitted = fitPillSegments(withRun, 150, measure);
+    expect(fitted.map((segment) => segment.text)).toEqual([
       'GB300 NVL72',
-      ' (Dynam…)',
+      '(Dynamo vLLM)',
+      '· 2026-11-11 #1',
+    ]);
+    expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true, true]);
+  });
+
+  it('shortens only what is left over on the third line', () => {
+    const withRun = [...segments, { className: 'll-run', text: ' · 2026-11-11 #1', weight: '400' }];
+    expect(fitPillSegments(withRun, 72, measure).map((segment) => segment.text)).toEqual([
+      'GB300 NVL72',
+      '(Dynamo',
+      'vLLM)',
+      ' · 2…',
     ]);
   });
 
+  it('shortens an overlong first word on a free line and keeps the words after it', () => {
+    const long = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-engine', text: ' (Supercalifragilistic vLLM)', weight: '400' },
+    ];
+    expect(fitPillSegments(long, 60, measure).map((segment) => segment.text)).toEqual([
+      'B300',
+      '(Supercal…',
+      'vLLM)',
+    ]);
+  });
+
+  it('counts the SGLang icon when fitting a line', () => {
+    const sglang = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-engine', text: ' (SGLang)', weight: '400' },
+    ];
+    const plain = measure('B300 (SGLang)');
+    // The text alone fits, but not once the icon is drawn before the name.
+    expect(pillTextWidth(' (SGLang)', '400', measure)).toBeGreaterThan(measure(' (SGLang)'));
+    expect(fitPillSegments(sglang, plain, measure).map((segment) => segment.text)).toEqual([
+      'B300',
+      '(SGLang)',
+    ]);
+    for (const segment of fitPillSegments(sglang, plain, measure))
+      expect(pillTextWidth(segment.text, segment.weight, measure)).toBeLessThanOrEqual(plain);
+  });
+
   it('drops the framework when not even one letter fits', () => {
-    expect(fitPillSegments(segments, 70, measure).map((segment) => segment.text)).toEqual([
+    expect(fitPillSegments(segments, 20, measure).map((segment) => segment.text)).toEqual([
       'GB300 NVL72',
     ]);
   });

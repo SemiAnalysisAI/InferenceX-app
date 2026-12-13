@@ -1,17 +1,26 @@
 // @test-environment jsdom
 
+import { setTimeout as wait } from 'node:timers/promises';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 
-import type { InferenceData } from '@/components/inference/types';
+import type { AggDataEntry, InferenceData } from '@/components/inference/types';
 import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
+import { modelVideoSystemPower } from '@/lib/power/video-system-power';
+import { modeledFacilityWattsPerGpu } from '@/lib/power/power-basis';
+import { VIDEO_X_FIELDS } from '@/lib/power/video-powerx';
 import { getDisplayLabel } from '@/lib/shared/utils';
-import { CompareAtProbe, resetCompareAt, setCompareAt } from '@/test/powerx-compare-at-probe';
+import {
+  compareAt,
+  CompareAtProbe,
+  resetCompareAt,
+  setCompareAt,
+} from '@/test/powerx-compare-at-probe';
 
 const urlState = {
   params: {} as Record<string, string | undefined>,
@@ -50,6 +59,11 @@ mock.module('@/hooks/useMediaQuery', () => ({
 mock.module('@/lib/d3-chart/D3Chart', () => import('./d3-chart-test-stub'));
 mock.module('@/components/ui/chart-buttons', () => ({
   ChartButtons: () => <div data-testid="chart-buttons" />,
+}));
+
+// The video drill-in reads its deployment's artifact; it stays loading here.
+mock.module('@/components/video-benchmark/use-published-cell', () => ({
+  usePublishedCell: () => ({ status: 'loading' }),
 }));
 
 import PowerAnalysisPanels from './PowerAnalysisPanels';
@@ -407,5 +421,87 @@ describe('PowerAnalysisPanels under a GPU role', () => {
       container.querySelector('[data-testid="power-chip-compare-unsplit-note"]')?.textContent,
     ).toContain('every GPU does both prefill and decode');
     expect(container.querySelector('[data-testid="power-chip-compare-role-note"]')).not.toBeNull();
+  });
+});
+
+/** A video deployment row as `videoPowerXData` draws it, on the GPU-count axis. */
+const videoPoint = (gpus: number, wattsPerGpu: number) => {
+  const modeledSystemPower = modelVideoSystemPower('h200', gpus, wattsPerGpu);
+  return {
+    hwKey: 'h200_sglang',
+    framework: 'sglang',
+    precision: 'bf16',
+    tp: gpus,
+    conc: 1,
+    x: gpus,
+    y: 400,
+    date: '2026-12-01',
+    measuredAvgPower: metric(wattsPerGpu),
+    modeledSystemPower,
+    utilityModeledWatts: metric(modeledFacilityWattsPerGpu({ modeledSystemPower })!),
+    video: {
+      key: `run:h200:${gpus}`,
+      id: `h200-${gpus}:c1`,
+      runId: 'run',
+      artifactId: 1,
+      cell: null,
+      allocated: gpus,
+      validClips: 20,
+      p50Seconds: 240 / gpus,
+      videosPerGpuHour: null,
+      powerValid: true,
+      powerSamples: 100,
+      peakWattsPerGpu: wattsPerGpu + 50,
+      tdpWatts: 700,
+    },
+  } as unknown as InferenceData;
+};
+
+describe('PowerAnalysisPanels for the video scenario', () => {
+  it('stacks the modeled parts of the deployment at Compare At, with its GPUs behind the GPU row', async () => {
+    unmount();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <PowerXSurfaceProvider>
+          <CompareAtProbe range={[4, 8]} axis="gpus" />
+          <PowerAnalysisPanels
+            breakdownView="bars"
+            data={[videoPoint(4, 500), videoPoint(8, 600)]}
+            overlayData={[]}
+            // The chart's video x field, cast as ChartDisplay casts x_scale_field.
+            xField={VIDEO_X_FIELDS.gpus as keyof AggDataEntry}
+            xLabel="GPUs per deployment"
+            chartId="chart-0"
+            placement="before"
+            role="all"
+          />
+        </PowerXSurfaceProvider>,
+      );
+    });
+    const row = container.querySelector('[data-testid="power-chip-compare-row"]')!;
+    // The default is the geometric middle of 4–8 GPUs, 6, nearest the 8-GPU deployment.
+    expect(compareAt.value).toBe(6);
+    expect(row.textContent).toContain('8 GPUs');
+    setCompareAt(4);
+    expect(row.textContent).toContain('4 GPUs');
+    const categories = partRows().map((part) => part.dataset.category);
+    expect(categories).toContain('cpu');
+    expect(categories).toContain('facility');
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '[data-testid="power-part-gpu-detail-toggle"]',
+    )!;
+    expect(
+      toggle.closest('li')?.querySelector<HTMLElement>('[data-testid="power-part-row"]')?.dataset
+        .category,
+    ).toBe('gpu');
+    act(() => toggle.click());
+    const split = () =>
+      document.querySelector(`[id="${toggle.getAttribute('aria-controls')}"] [role="status"]`);
+    // The per-GPU split is loaded on demand; wait for its chunk.
+    for (let i = 0; i < 50 && !split(); i++) await act(() => wait(10));
+    expect(split()).not.toBeNull();
   });
 });

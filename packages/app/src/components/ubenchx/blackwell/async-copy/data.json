@@ -1,0 +1,477 @@
+{
+  "test": "async-copy",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "ldgsts_throughput/ldgsts_tput_mha_results.csv",
+      "sha256": "11b10c6eeb49cb825464c1d327ad648e9ff82696aafec44bade1660072d6843b"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "ldgsts_throughput/ldgsts_tput_mla_results.csv",
+      "sha256": "4fc5592b04adff9187ee1c39356a597e75e99452c98956dce86015c259d6d2ba"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "ldgsts_latency/ldgsts_lat_results.csv",
+      "sha256": "18392f2af89a8aa722579b5fd9aad9a6d444a64d4e176dbea1463d48c6d001ea"
+    }
+  ],
+  "run": {
+    "gpu": "NVIDIA B200 (SM100), 148 SMs",
+    "providers": "B200 nodes from Nebius and Verda",
+    "repository_commit_date": "2026-05-10",
+    "instruction": "cp.async (SASS LDGSTS), __pipeline_memcpy_async from HBM to shared memory",
+    "clock": "1965 MHz SM clock for cycles to nanoseconds, as in the repository's plots",
+    "throughput_counters": "Nsight Compute: dram__bytes_read.sum.per_second, sm__cycles_elapsed.avg, sm__sass_inst_executed_op_ldgsts.sum",
+    "latency_timer": "%clock64 around one load and its wait, in each thread"
+  },
+  "method": "Throughput: every CTA runs a software pipeline of `stages` buffers; each thread issues one cp.async load of `load_bytes` per stage and waits for the oldest stage before reusing it, over about 2 GB of float data, on all 148 SMs, after a 126.5 MiB write that evicts the L2 cache. throughput_tbps is the DRAM read rate Nsight Compute reports (dram__bytes_read.sum.per_second) divided by 1e12. bytes_in_flight is CTAs per SM x stages x threads per CTA x load bytes. mha-throughput is the sweep over the configuration range of the FlashInfer MHA kernels (1 to 4 CTAs per SM, 1, 2 or 4 stages, 64 to 256 threads, float, float2 or float4 loads of 4, 8 or 16 B), one series per load type; mla-throughput is the sweep around the FlashInfer MLA kernel (1 CTA per SM, float4 loads, 4 to 16 stages, 64 to 256 threads), one series. Latency: every thread issues exactly one load and waits for it, with no pipeline; latency_cycles is the median over 10 launches of each launch's median thread, and latency_min_cycles and latency_max_cycles are the extremes over all threads. bytes_in_flight is then CTAs per SM x threads per CTA x load bytes. The latency kernel was run in one sweep (1 to 4 CTAs per SM, 32 to 256 threads, the three load types), which its driver describes as the union of the MLA and the MHA-range configurations: mha-latency is every row of it, as the repository's latency plot draws it, and mla-latency is its rows with 1 CTA per SM and float4 loads, the two things the MLA sweep holds fixed. best marks the row with the highest throughput, or the lowest median latency, among the rows of one series that share a bytes_in_flight: the envelope through the scatter of every configuration. extras.configuration lists, per chart, the values each parameter of a configuration takes among its rows, and extras.mla_kernel is the row of mla-throughput that the FlashInfer MLA kernel itself runs.",
+  "limitations": [
+    "One B200; the node, driver, CUDA and Nsight Compute versions and the run dates were not recorded with the result files.",
+    "Throughput is the DRAM read rate of a hardware counter over the whole kernel, not bytes delivered to shared memory divided by a timed window.",
+    "The 8 TB/s reference is the HBM bandwidth the repository's plots draw as the theoretical maximum, not a measured limit.",
+    "Nanoseconds are cycles divided by a fixed 1965 MHz clock; the clock was not measured per run.",
+    "mla-throughput has no row for 16 stages with 256 threads.",
+    "mla-latency is not a run of its own: its 4 rows are also in mha-latency. The latency kernel has no pipeline, so a latency row has no number of stages.",
+    "The latency sweep has 12 rows with 32 threads (1 load warp), which the MHA throughput sweep does not reach; mha-latency keeps them because the repository's plot draws them.",
+    "The kernels do not check the loaded data against a reference."
+  ],
+  "charts": [
+    {
+      "id": "mha-throughput",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "linear"
+      },
+      "metrics": [
+        {
+          "key": "throughput_tbps",
+          "unit": "TB/s"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "load_type",
+          "values": ["float", "float2", "float4"]
+        },
+        {
+          "key": "load_bytes",
+          "values": ["4", "8", "16"]
+        }
+      ],
+      "references": [
+        {
+          "key": "hbm_peak",
+          "metric": "throughput_tbps",
+          "value": 8.0,
+          "source": "B200 HBM bandwidth of 8 TB/s, the Theoretical Max line of the repository's plots"
+        }
+      ],
+      "columns": [
+        "bytes_in_flight",
+        "throughput_tbps",
+        "ctas_per_sm",
+        "stages",
+        "threads_per_cta",
+        "load_warps",
+        "load_type",
+        "load_bytes",
+        "sm_cycles",
+        "ldgsts_instructions",
+        "ldgsts_warp_instructions_per_cycle",
+        "best"
+      ],
+      "series": [
+        {
+          "key": "load_4b",
+          "dimensions": {
+            "load_type": "float",
+            "load_bytes": "4"
+          },
+          "rows": [
+            [256, 0.08735030664987, 1, 1, 64, 2, "float", 4, 48490119.59, 16776689, 0.35, true],
+            [512, 0.17486015172170002, 2, 1, 64, 2, "float", 4, 24151506.28, 16776097, 0.69, true],
+            [512, 0.17479795552246, 1, 1, 128, 4, "float", 4, 24132085.14, 16776097, 0.7, false],
+            [512, 0.1681183123097, 1, 2, 64, 2, "float", 4, 12567699.66, 8388049, 0.67, false],
+            [768, 0.26325046044846, 3, 1, 64, 2, "float", 4, 16033744.93, 16776097, 1.05, true],
+            [1024, 0.35250723245179, 4, 1, 64, 2, "float", 4, 11966023.49, 16774913, 1.4, true],
+            [
+              1024,
+              0.35234210236422997,
+              1,
+              1,
+              256,
+              8,
+              "float",
+              4,
+              11978376.69,
+              16774913,
+              1.4,
+              false
+            ],
+            [1024, 0.33739672962046996, 1, 2, 128, 4, "float", 4, 6248304.27, 8387457, 1.34, false],
+            [1024, 0.31217384198209996, 1, 4, 64, 2, "float", 4, 3383227.68, 4193729, 1.24, false],
+            [1024, 0.35217016638281, 2, 1, 128, 4, "float", 4, 11989778.49, 16774913, 1.4, false],
+            [1024, 0.33794581310557, 2, 2, 64, 2, "float", 4, 6238587.18, 8387457, 1.34, false],
+            [1536, 0.5287973585292199, 3, 1, 128, 4, "float", 4, 7973031.99, 16774321, 2.1, true],
+            [1536, 0.50748218225782, 3, 2, 64, 2, "float", 4, 4158227.03, 8387161, 2.02, false],
+            [2048, 0.70807268738728, 2, 1, 256, 8, "float", 4, 5957235.55, 16772548, 2.82, true],
+            [2048, 0.66594913707598, 1, 2, 256, 8, "float", 4, 3167192.34, 8386276, 2.65, false],
+            [2048, 0.62655488783547, 1, 4, 128, 4, "float", 4, 1683149.68, 4193140, 2.49, false],
+            [2048, 0.6650393232829499, 2, 2, 128, 4, "float", 4, 3171913.05, 8386276, 2.64, false],
+            [2048, 0.6281458957459599, 2, 4, 64, 2, "float", 4, 1677494.47, 4193140, 2.5, false],
+            [2048, 0.70799480864803, 4, 1, 128, 4, "float", 4, 5954017.7, 16772548, 2.82, false],
+            [2048, 0.6668236042122, 4, 2, 64, 2, "float", 4, 3162550.82, 8386276, 2.65, false],
+            [3072, 1.04934757652064, 3, 1, 256, 8, "float", 4, 4017105.14, 16772545, 4.18, true],
+            [3072, 0.9956661522023, 3, 2, 128, 4, "float", 4, 2116224.81, 8386273, 3.96, false],
+            [3072, 0.93473160945163, 3, 4, 64, 2, "float", 4, 1126606.19, 4193137, 3.72, false],
+            [4096, 1.38646036831118, 4, 1, 256, 8, "float", 4, 3037904.15, 16770177, 5.52, true],
+            [4096, 1.24461839762611, 1, 4, 256, 8, "float", 4, 846012.23, 4192545, 4.96, false],
+            [4096, 1.32259623117559, 2, 2, 256, 8, "float", 4, 1592437.54, 8385089, 5.27, false],
+            [4096, 1.2450622542108798, 2, 4, 128, 4, "float", 4, 845661.61, 4192545, 4.96, false],
+            [4096, 1.3252093243777199, 4, 2, 128, 4, "float", 4, 1588877.54, 8385089, 5.28, false],
+            [4096, 1.2491029346045, 4, 4, 64, 2, "float", 4, 842604.08, 4192545, 4.98, false],
+            [6144, 1.93472144011078, 3, 2, 256, 8, "float", 4, 1086818.27, 8382721, 7.71, true],
+            [6144, 1.7947497323913502, 3, 4, 128, 4, "float", 4, 585118.43, 4191361, 7.16, false],
+            [8192, 2.5505115996044703, 4, 2, 256, 8, "float", 4, 822929.91, 8382721, 10.19, true],
+            [8192, 2.3602015482054903, 2, 4, 256, 8, "float", 4, 444783.23, 4191361, 9.42, false],
+            [8192, 2.37818491208168, 4, 4, 128, 4, "float", 4, 441347.89, 4191361, 9.5, false],
+            [12288, 3.3604107501002796, 3, 4, 256, 8, "float", 4, 310870.03, 4187812, 13.47, true],
+            [16384, 4.2478133400963705, 4, 4, 256, 8, "float", 4, 244742.68, 4186625, 17.11, true]
+          ]
+        },
+        {
+          "key": "load_8b",
+          "dimensions": {
+            "load_type": "float2",
+            "load_bytes": "8"
+          },
+          "rows": [
+            [512, 0.17396831307325, 1, 1, 64, 2, "float2", 8, 24298588.15, 8388049, 0.35, true],
+            [1024, 0.34944309473892, 1, 1, 128, 4, "float2", 8, 12077735.01, 8387457, 0.69, true],
+            [1024, 0.33558117943035, 1, 2, 64, 2, "float2", 8, 6293147.53, 4193729, 0.67, false],
+            [1024, 0.34944267681494, 2, 1, 64, 2, "float2", 8, 12084826.26, 8387457, 0.69, false],
+            [1536, 0.5236997013854799, 3, 1, 64, 2, "float2", 8, 8058433.85, 8387161, 1.04, true],
+            [2048, 0.70074130080622, 2, 1, 128, 4, "float2", 8, 6016444.28, 8386276, 1.39, true],
+            [2048, 0.7005664440734599, 1, 1, 256, 8, "float2", 8, 6021756.7, 8386276, 1.39, false],
+            [2048, 0.65956207248998, 1, 2, 128, 4, "float2", 8, 3196782.97, 4193140, 1.31, false],
+            [2048, 0.62177502870477, 1, 4, 64, 2, "float2", 8, 1696381.5, 2096572, 1.24, false],
+            [2048, 0.6608420472006601, 2, 2, 64, 2, "float2", 8, 3189488.51, 4193140, 1.31, false],
+            [2048, 0.7006895860939201, 4, 1, 64, 2, "float2", 8, 6021984.15, 8386276, 1.39, false],
+            [3072, 1.04310966799758, 3, 1, 128, 4, "float2", 8, 4043940.42, 8386273, 2.07, true],
+            [3072, 0.9904717137120601, 3, 2, 64, 2, "float2", 8, 2127978.55, 4193137, 1.97, false],
+            [4096, 1.3870197383378502, 2, 1, 256, 8, "float2", 8, 3039404.72, 8385089, 2.76, true],
+            [4096, 1.31984766101428, 1, 2, 256, 8, "float2", 8, 1596483.11, 4192545, 2.63, false],
+            [4096, 1.23871638484826, 1, 4, 128, 4, "float2", 8, 850471.93, 2096273, 2.46, false],
+            [4096, 1.31959568945174, 2, 2, 128, 4, "float2", 8, 1596897.76, 4192545, 2.63, false],
+            [4096, 1.2459873765500902, 2, 4, 64, 2, "float2", 8, 845743.77, 2096273, 2.48, false],
+            [4096, 1.3836846185567, 4, 1, 128, 4, "float2", 8, 3046608.11, 8385089, 2.75, false],
+            [4096, 1.32089963381502, 4, 2, 64, 2, "float2", 8, 1595189.47, 4192545, 2.63, false],
+            [6144, 2.0366291111178603, 3, 1, 256, 8, "float2", 8, 2067100.95, 8382721, 4.06, true],
+            [6144, 1.9378557558945901, 3, 2, 128, 4, "float2", 8, 1086179.76, 4191361, 3.86, false],
+            [6144, 1.79533533190578, 3, 4, 64, 2, "float2", 8, 586107.31, 2095681, 3.58, false],
+            [8192, 2.68357454981993, 4, 1, 256, 8, "float2", 8, 1567928, 8382721, 5.35, true],
+            [8192, 2.37815602836879, 1, 4, 256, 8, "float2", 8, 442084.16, 2095681, 4.74, false],
+            [8192, 2.5469885301937003, 2, 2, 256, 8, "float2", 8, 825608.93, 4191361, 5.08, false],
+            [8192, 2.3720950764006803, 2, 4, 128, 4, "float2", 8, 443264.82, 2095681, 4.73, false],
+            [8192, 2.5596019232236897, 4, 2, 128, 4, "float2", 8, 821410.43, 4191361, 5.1, false],
+            [8192, 2.38969555302166, 4, 4, 64, 2, "float2", 8, 439940.2, 2095681, 4.76, false],
+            [12288, 3.63180054200542, 3, 2, 256, 8, "float2", 8, 577293.64, 4187812, 7.25, true],
+            [12288, 3.4176678906568703, 3, 4, 128, 4, "float2", 8, 306897.93, 2093908, 6.82, false],
+            [16384, 4.66844097560976, 4, 2, 256, 8, "float2", 8, 448258.61, 4186625, 9.34, true],
+            [16384, 4.30923797272961, 2, 4, 256, 8, "float2", 8, 242772.19, 2093313, 8.62, false],
+            [16384, 4.29443282051282, 4, 4, 128, 4, "float2", 8, 243683.38, 2093313, 8.59, false],
+            [24576, 5.636110437710441, 3, 4, 256, 8, "float2", 8, 184970.57, 2092129, 11.31, true],
+            [32768, 6.22830264629146, 4, 4, 256, 8, "float2", 8, 166774.85, 2088577, 12.52, true]
+          ]
+        },
+        {
+          "key": "load_16b",
+          "dimensions": {
+            "load_type": "float4",
+            "load_bytes": "16"
+          },
+          "rows": [
+            [
+              1024,
+              0.34125290060934005,
+              1,
+              1,
+              64,
+              2,
+              "float4",
+              16,
+              12363303.22,
+              4193729,
+              0.34,
+              true
+            ],
+            [2048, 0.6849872580249899, 2, 1, 64, 2, "float4", 16, 6153757.74, 4193140, 0.68, true],
+            [2048, 0.6836507703595, 1, 1, 128, 4, "float4", 16, 6165946.2, 4193140, 0.68, false],
+            [2048, 0.6438829350619499, 1, 2, 64, 2, "float4", 16, 3276131.51, 2096572, 0.64, false],
+            [3072, 1.01781664846499, 3, 1, 64, 2, "float4", 16, 4142327.11, 4193137, 1.01, true],
+            [4096, 1.3560969971305, 2, 1, 128, 4, "float4", 16, 3109128.76, 4192545, 1.35, true],
+            [
+              4096,
+              1.3516670963583601,
+              1,
+              1,
+              256,
+              8,
+              "float4",
+              16,
+              3119544.65,
+              4192545,
+              1.34,
+              false
+            ],
+            [4096, 1.28868917309982, 1, 2, 128, 4, "float4", 16, 1635875.04, 2096273, 1.28, false],
+            [4096, 1.2167986650221299, 1, 4, 64, 2, "float4", 16, 865990.68, 1048137, 1.21, false],
+            [4096, 1.287646020416, 2, 2, 64, 2, "float4", 16, 1637214.09, 2096273, 1.28, false],
+            [4096, 1.35585251035458, 4, 1, 64, 2, "float4", 16, 3109662.08, 4192545, 1.35, false],
+            [6144, 1.99900408211913, 3, 1, 128, 4, "float4", 16, 2108495.01, 4191361, 1.99, true],
+            [6144, 1.90448929524675, 3, 2, 64, 2, "float4", 16, 1106318.11, 2095681, 1.89, false],
+            [8192, 2.6250507612226497, 4, 1, 128, 4, "float4", 16, 1605233.42, 4191361, 2.61, true],
+            [8192, 2.48638861294388, 1, 2, 256, 8, "float4", 16, 846714.34, 2095681, 2.48, false],
+            [8192, 2.32183908045977, 1, 4, 128, 4, "float4", 16, 453242.09, 1047841, 2.31, false],
+            [8192, 2.62331104071336, 2, 1, 256, 8, "float4", 16, 1605778.19, 4191361, 2.61, false],
+            [8192, 2.49270367892977, 2, 2, 128, 4, "float4", 16, 844949.46, 2095681, 2.48, false],
+            [8192, 2.3315401084387597, 2, 4, 64, 2, "float4", 16, 451563.77, 1047841, 2.32, false],
+            [8192, 2.49943470483005, 4, 2, 64, 2, "float4", 16, 842420.27, 2095681, 2.49, false],
+            [12288, 3.78258711971553, 3, 1, 256, 8, "float4", 16, 1111704.24, 4187812, 3.77, true],
+            [12288, 3.55450344754429, 3, 2, 128, 4, "float4", 16, 591490.74, 2093908, 3.54, false],
+            [12288, 3.33948415387682, 3, 4, 64, 2, "float4", 16, 314694.78, 1046956, 3.33, false],
+            [16384, 4.78501364188272, 4, 1, 256, 8, "float4", 16, 877850.47, 4186625, 4.77, true],
+            [16384, 4.18158901373283, 1, 4, 256, 8, "float4", 16, 251105.68, 1046657, 4.17, false],
+            [16384, 4.55072843363673, 2, 2, 256, 8, "float4", 16, 461512.73, 2093313, 4.54, false],
+            [16384, 4.20479437609842, 2, 4, 128, 4, "float4", 16, 249714.49, 1046657, 4.19, false],
+            [16384, 4.57465064190112, 4, 2, 128, 4, "float4", 16, 459130.54, 2093313, 4.56, false],
+            [16384, 4.22854834637718, 4, 4, 64, 2, "float4", 16, 248372.76, 1046657, 4.21, false],
+            [24576, 5.92749150141643, 3, 2, 256, 8, "float4", 16, 353571.3, 2092129, 5.92, true],
+            [24576, 5.537151174330139, 3, 4, 128, 4, "float4", 16, 189260.8, 1046065, 5.53, false],
+            [32768, 6.55292705882353, 4, 2, 256, 8, "float4", 16, 318911.47, 2088577, 6.55, true],
+            [32768, 6.21647321428571, 2, 4, 256, 8, "float4", 16, 168179.69, 1044289, 6.21, false],
+            [32768, 6.260975646309481, 4, 4, 128, 4, "float4", 16, 166951.53, 1044289, 6.26, false],
+            [49152, 6.69216179415298, 3, 4, 256, 8, "float4", 16, 156146.74, 1044289, 6.69, true],
+            [65536, 6.6900160513643705, 4, 4, 256, 8, "float4", 16, 155761.69, 1041921, 6.69, true]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mla-throughput",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "linear"
+      },
+      "metrics": [
+        {
+          "key": "throughput_tbps",
+          "unit": "TB/s"
+        }
+      ],
+      "dimensions": [],
+      "references": [
+        {
+          "key": "hbm_peak",
+          "metric": "throughput_tbps",
+          "value": 8.0,
+          "source": "B200 HBM bandwidth of 8 TB/s, the Theoretical Max line of the repository's plots"
+        }
+      ],
+      "columns": [
+        "bytes_in_flight",
+        "throughput_tbps",
+        "ctas_per_sm",
+        "stages",
+        "threads_per_cta",
+        "load_warps",
+        "load_type",
+        "load_bytes",
+        "sm_cycles",
+        "ldgsts_instructions",
+        "ldgsts_warp_instructions_per_cycle",
+        "best"
+      ],
+      "series": [
+        {
+          "key": "ldgsts",
+          "dimensions": {},
+          "rows": [
+            [4096, 1.2140913235400501, 1, 4, 64, 2, "float4", 16, 868220.74, 1048137, 1.21, true],
+            [8192, 2.3161430741610296, 1, 4, 128, 4, "float4", 16, 454486.45, 1047841, 2.31, true],
+            [8192, 2.11943579373104, 1, 8, 64, 2, "float4", 16, 248206.53, 523921, 2.11, false],
+            [12288, 2.2583647391831803, 1, 12, 64, 2, "float4", 16, 155235.69, 348988, 2.25, true],
+            [16384, 4.23445562579014, 1, 4, 256, 8, "float4", 16, 248051.58, 1046657, 4.22, true],
+            [16384, 3.8149722095672, 1, 8, 128, 4, "float4", 16, 137618.34, 523329, 3.8, false],
+            [16384, 2.21538624338624, 1, 16, 64, 2, "float4", 16, 118599.59, 261665, 2.21, false],
+            [24576, 3.8937557571528303, 1, 12, 128, 4, "float4", 16, 89834.81, 348689, 3.88, true],
+            [32768, 5.6993997271487, 1, 8, 256, 8, "float4", 16, 91654.01, 522145, 5.7, true],
+            [32768, 3.7103374777975096, 1, 16, 128, 4, "float4", 16, 70563.77, 261073, 3.7, false],
+            [49152, 5.37687258687259, 1, 12, 256, 8, "float4", 16, 64754.66, 348097, 5.38, true]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mha-latency",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "latency_cycles",
+          "unit": "cycles"
+        }
+      ],
+      "dimensions": [],
+      "references": [],
+      "columns": [
+        "bytes_in_flight",
+        "latency_cycles",
+        "latency_min_cycles",
+        "latency_max_cycles",
+        "ctas_per_sm",
+        "threads_per_cta",
+        "load_warps",
+        "load_type",
+        "load_bytes",
+        "best"
+      ],
+      "series": [
+        {
+          "key": "ldgsts",
+          "dimensions": {},
+          "rows": [
+            [128, 1200, 658, 2162, 1, 32, 1, "float", 4, true],
+            [256, 1171, 648, 2153, 1, 32, 1, "float2", 8, true],
+            [256, 1175, 395, 2308, 1, 64, 2, "float", 4, false],
+            [256, 1936, 739, 3031, 2, 32, 1, "float", 4, false],
+            [384, 1159, 395, 2192, 3, 32, 1, "float", 4, true],
+            [512, 1065, 389, 2405, 2, 32, 1, "float2", 8, true],
+            [512, 1108, 395, 2503, 1, 128, 4, "float", 4, false],
+            [512, 1726, 1009, 2922, 2, 64, 2, "float", 4, false],
+            [512, 1147, 389, 2148, 4, 32, 1, "float", 4, false],
+            [512, 1891, 745, 2929, 1, 64, 2, "float2", 8, false],
+            [512, 1085, 403, 2419, 1, 32, 1, "float4", 16, false],
+            [768, 1001, 357, 2361, 3, 32, 1, "float2", 8, true],
+            [768, 1073, 340, 3167, 3, 64, 2, "float", 4, false],
+            [1024, 1127, 375, 2694, 4, 32, 1, "float2", 8, true],
+            [1024, 1891, 801, 3310, 1, 256, 8, "float", 4, false],
+            [1024, 1811, 1098, 3039, 2, 128, 4, "float", 4, false],
+            [1024, 1161, 352, 2835, 4, 64, 2, "float", 4, false],
+            [1024, 1147, 376, 2471, 1, 128, 4, "float2", 8, false],
+            [1024, 1949, 853, 3529, 2, 64, 2, "float2", 8, false],
+            [1024, 1190, 376, 2548, 1, 64, 2, "float4", 16, false],
+            [1024, 1196, 374, 2772, 2, 32, 1, "float4", 16, false],
+            [1536, 1131, 367, 2590, 3, 64, 2, "float2", 8, true],
+            [1536, 1158, 355, 2713, 3, 128, 4, "float", 4, false],
+            [1536, 1226, 352, 2813, 3, 32, 1, "float4", 16, false],
+            [2048, 1141, 363, 2779, 4, 128, 4, "float", 4, true],
+            [2048, 1148, 349, 2594, 2, 256, 8, "float", 4, false],
+            [2048, 1902, 1020, 3471, 1, 256, 8, "float2", 8, false],
+            [2048, 1173, 355, 2668, 2, 128, 4, "float2", 8, false],
+            [2048, 1150, 350, 2575, 4, 64, 2, "float2", 8, false],
+            [2048, 2063, 731, 4331, 1, 128, 4, "float4", 16, false],
+            [2048, 1187, 357, 2874, 2, 64, 2, "float4", 16, false],
+            [2048, 1204, 367, 2912, 4, 32, 1, "float4", 16, false],
+            [3072, 1154, 343, 2904, 3, 256, 8, "float", 4, true],
+            [3072, 1958, 720, 4067, 3, 128, 4, "float2", 8, false],
+            [3072, 1895, 1048, 3454, 3, 64, 2, "float4", 16, false],
+            [4096, 1158, 339, 3097, 4, 256, 8, "float", 4, true],
+            [4096, 1178, 356, 3134, 2, 256, 8, "float2", 8, false],
+            [4096, 1199, 370, 2559, 4, 128, 4, "float2", 8, false],
+            [4096, 1209, 356, 2718, 1, 256, 8, "float4", 16, false],
+            [4096, 1173, 354, 2721, 2, 128, 4, "float4", 16, false],
+            [4096, 1182, 337, 2647, 4, 64, 2, "float4", 16, false],
+            [6144, 1190, 341, 2910, 3, 256, 8, "float2", 8, true],
+            [6144, 2056, 752, 4068, 3, 128, 4, "float4", 16, false],
+            [8192, 1229, 361, 3154, 2, 256, 8, "float4", 16, true],
+            [8192, 1229, 341, 3198, 4, 256, 8, "float2", 8, false],
+            [8192, 1263, 377, 2861, 4, 128, 4, "float4", 16, false],
+            [12288, 2144, 954, 4085, 3, 256, 8, "float4", 16, true],
+            [16384, 2177, 908, 5900, 4, 256, 8, "float4", 16, true]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mla-latency",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "latency_cycles",
+          "unit": "cycles"
+        }
+      ],
+      "dimensions": [],
+      "references": [],
+      "columns": [
+        "bytes_in_flight",
+        "latency_cycles",
+        "latency_min_cycles",
+        "latency_max_cycles",
+        "ctas_per_sm",
+        "threads_per_cta",
+        "load_warps",
+        "load_type",
+        "load_bytes",
+        "best"
+      ],
+      "series": [
+        {
+          "key": "ldgsts",
+          "dimensions": {},
+          "rows": [
+            [512, 1085, 403, 2419, 1, 32, 1, "float4", 16, true],
+            [1024, 1190, 376, 2548, 1, 64, 2, "float4", 16, true],
+            [2048, 2063, 731, 4331, 1, 128, 4, "float4", 16, true],
+            [4096, 1209, 356, 2718, 1, 256, 8, "float4", 16, true]
+          ]
+        }
+      ]
+    }
+  ],
+  "extras": {
+    "configuration": {
+      "mha-throughput": {
+        "ctas_per_sm": [1, 2, 3, 4],
+        "threads_per_cta": [64, 128, 256],
+        "stages": [1, 2, 4],
+        "load_bytes": [4, 8, 16]
+      },
+      "mla-throughput": {
+        "ctas_per_sm": [1],
+        "threads_per_cta": [64, 128, 256],
+        "stages": [4, 8, 12, 16],
+        "load_bytes": [16]
+      },
+      "mha-latency": {
+        "ctas_per_sm": [1, 2, 3, 4],
+        "threads_per_cta": [32, 64, 128, 256],
+        "load_bytes": [4, 8, 16]
+      },
+      "mla-latency": {
+        "ctas_per_sm": [1],
+        "threads_per_cta": [32, 64, 128, 256],
+        "load_bytes": [16]
+      }
+    },
+    "mla_kernel": {
+      "stages": 12,
+      "threads_per_cta": 64
+    }
+  }
+}

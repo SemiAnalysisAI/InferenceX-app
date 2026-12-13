@@ -22,11 +22,13 @@ export function getPeakBandwidthGbps(gpuSpecName: string): number {
   return tbps * 1000;
 }
 
+/** Binary size label. Sizes between powers of two keep three significant digits. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${bytes / 1024} KiB`;
-  if (bytes < 1024 * 1024 * 1024) return `${bytes / (1024 * 1024)} MiB`;
-  return `${bytes / (1024 * 1024 * 1024)} GiB`;
+  const [divisor, unit] =
+    bytes < 1024 ** 2 ? [1024, 'KiB'] : bytes < 1024 ** 3 ? [1024 ** 2, 'MiB'] : [1024 ** 3, 'GiB'];
+  const value = bytes / divisor;
+  return `${Number.isInteger(value) ? value : Number(value.toPrecision(3))} ${unit}`;
 }
 
 export function transformUbenchxRun(gpuKey: string, run: UbenchxRun): UbenchxViewResult {

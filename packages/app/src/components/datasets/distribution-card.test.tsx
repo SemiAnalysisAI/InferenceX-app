@@ -1,8 +1,20 @@
 // @test-environment jsdom
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, vi } from 'bun:test';
 
 import type { Distribution } from '@/hooks/api/use-datasets';
-import { $, $$, contains, eventually, focus, get, isVisible, press, render } from '@/test/dom';
+import {
+  $,
+  $$,
+  contains,
+  dispatch,
+  eventually,
+  focus,
+  get,
+  isVisible,
+  press,
+  render,
+  setViewport,
+} from '@/test/dom';
 
 import { DistributionCard } from './distribution-card';
 
@@ -19,6 +31,58 @@ const distribution: Distribution = {
 const visibleText = (text: string) => expect(isVisible(contains(text))).toBe(true);
 
 describe('DistributionCard', () => {
+  it('waits for the phone card measurement before drawing the plot', () => {
+    setViewport(375, 812);
+    render(<DistributionCard title="Input" unit="tokens" distribution={distribution} />);
+    visibleText('p95 360');
+    expect($('svg')).toBeNull();
+  });
+
+  it('fits the phone plot to its card and keeps percentile labels outside the SVG', async () => {
+    setViewport(375, 812);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 308, 180));
+    try {
+      render(<DistributionCard title="Input" unit="tokens" distribution={distribution} />);
+      const slider = get('rect[role="slider"]');
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 308 180');
+      expect(slider.getAttribute('width')).toBe('300');
+      expect($$('svg text').every((node) => node.getAttribute('font-size') === '12')).toBe(true);
+      expect($$('svg line[stroke-dasharray]')).toHaveLength(4);
+      expect(get('line[stroke="#3b82f6"]').getAttribute('x1')).toBe('116.5');
+      for (const label of ['p50 175', 'p75 250', 'p90 320', 'p95 360']) {
+        visibleText(label);
+        expect(get('svg').textContent).not.toContain(label);
+      }
+      focus(slider);
+      press('End', slider);
+      await eventually(() =>
+        expect(slider.getAttribute('aria-valuetext')).toContain('300–400 tokens'),
+      );
+      setViewport(767.5, 900);
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 308 180');
+      expect(isVisible(slider)).toBe(true);
+      setViewport(768, 900);
+      expect(get('svg').getAttribute('viewBox')).toBe('0 0 720 240');
+      expect(slider.getAttribute('width')).toBe('652');
+      expect(get('svg').textContent).toContain('p95 360');
+      expect(document.activeElement).toBe(slider);
+      const cursor = get('line[pointer-events="none"]');
+      expect(cursor.getAttribute('x1')).toBe(String(52 + 652 * 0.875));
+      const svg = get('svg');
+      vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 720, 240));
+      dispatch(slider, new MouseEvent('mousemove', { bubbles: true, clientX: 215, clientY: 80 }));
+      expect(cursor.getAttribute('x1')).toBe('215');
+      setViewport(375, 812);
+      expect(cursor.getAttribute('x1')).toBe('79');
+      expect(cursor.getAttribute('x2')).toBe('79');
+      expect(slider.getAttribute('aria-valuetext')).toContain('100–200 tokens');
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it('renders the title, summary stats, and one bar per bin', () => {
     render(
       <DistributionCard title="Input tokens per turn" unit="tok" distribution={distribution} />,

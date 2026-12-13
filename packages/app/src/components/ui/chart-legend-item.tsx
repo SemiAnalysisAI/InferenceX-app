@@ -14,9 +14,9 @@ const STRINGS = {
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
-    hide: (label: string) => `隐藏 ${label}`,
+    hide: (label: string) => `隐藏${label}`,
     show: (label: string) => `显示 ${label}`,
-    showAllPoints: (label: string) => `显示 ${label} 的全部数据点`,
+    showAllPoints: (label: string) => `显示${label}的全部数据点`,
   },
 } as const;
 
@@ -24,6 +24,12 @@ export interface CommonLegendItemProps {
   name: string;
   hw?: string;
   label: string;
+  /**
+   * The name assistive technology reads for the item, its hide control and its points control,
+   * when the visible label alone does not identify it (e.g. the same label under two sections).
+   * It should start with the visible label.
+   */
+  accessibleLabel?: string;
   color: string;
   lineDasharray?: string;
   isActive: boolean;
@@ -37,10 +43,8 @@ export interface CommonLegendItemProps {
   isLegendExpanded?: boolean;
   sidebarMode?: boolean;
   onRemove?: (name: string) => void;
-  hideAriaLabel?: string;
   isRemovable?: boolean;
   onShowPoints?: (name: string) => void;
-  showPointsAriaLabel?: string;
   /** Items sharing a section render after the main list under that heading, in given order. */
   section?: string;
   /** Why enabling this inactive item is blocked; shown as its tooltip with a not-allowed cursor. */
@@ -56,6 +60,7 @@ export interface CommonLegendItemProps {
 const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   name,
   label,
+  accessibleLabel,
   color,
   lineDasharray: requestedDasharray,
   title,
@@ -70,8 +75,6 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   sidebarMode = false,
   onRemove,
   onShowPoints,
-  hideAriaLabel,
-  showPointsAriaLabel,
   blockedReason,
   idScope,
   forceLineSwatch = false,
@@ -88,14 +91,17 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   const isBlocked = !isActive && Boolean(blockedReason);
   const canRestore = !isActive && !isBlocked;
   const blockedReasonId = `${id}-blocked-reason`;
+  const checkbox = React.useRef<HTMLInputElement>(null);
 
   const content = (
     <>
       <input
+        ref={checkbox}
         type="checkbox"
         id={id}
         checked={isActive}
         onChange={() => onClick(hw || name)}
+        aria-label={accessibleLabel}
         aria-disabled={isBlocked || undefined}
         aria-describedby={isBlocked ? blockedReasonId : undefined}
         className="sr-only peer"
@@ -108,20 +114,22 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
       <label
         htmlFor={id}
         className={cn(
-          'group/item flex items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:outline-ring',
+          'group/item flex min-h-6 items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-foreground',
           isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline',
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
+          // Stretch to the points button on phones. Export hides the button, so rows stay compact.
+          onShowPoints && 'max-md:min-w-0 max-md:flex-1 max-md:self-stretch',
         )}
         title={isBlocked ? blockedReason : !isLegendExpanded && isLongText ? label : title}
         data-blocked={isBlocked || undefined}
-        onMouseEnter={onHover && isActive ? () => onHover(hw || name) : undefined}
-        onMouseLeave={onHoverEnd && isActive ? onHoverEnd : undefined}
       >
         <span
           className={cn(
             'relative inline-flex h-3 items-center justify-center mr-2 flex-shrink-0',
-            lineDasharray === undefined && swatch === undefined ? 'w-3' : 'w-6',
+            lineDasharray === undefined && swatch === undefined ? 'w-3 ml-1' : 'w-6',
+            canRemove &&
+              'pointer-fine:group-hover/row:invisible pointer-fine:group-has-[[data-legend-remove]:focus-visible]/row:invisible',
           )}
         >
           {swatch === undefined ? (
@@ -129,7 +137,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
               <span
                 className={cn(
                   'size-3 rounded-full transition-opacity',
-                  (canRemove || canRestore) && 'group-hover/item:opacity-0!',
+                  canRestore && 'group-hover/item:opacity-0!',
                 )}
                 style={{ backgroundColor: color, opacity: sidebarMode && !isActive ? 0.3 : 1 }}
               />
@@ -139,10 +147,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
                 height="12"
                 viewBox="0 0 24 12"
                 data-testid="legend-line-swatch"
-                className={cn(
-                  'transition-opacity',
-                  (canRemove || canRestore) && 'group-hover/item:opacity-0!',
-                )}
+                className={cn('transition-opacity', canRestore && 'group-hover/item:opacity-0!')}
                 style={{ opacity: sidebarMode && !isActive ? 0.3 : 1 }}
                 aria-hidden="true"
               >
@@ -162,27 +167,12 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
               data-testid="legend-custom-swatch"
               className={cn(
                 'inline-flex transition-opacity',
-                (canRemove || canRestore) && 'group-hover/item:opacity-0!',
+                canRestore && 'group-hover/item:opacity-0!',
               )}
               style={{ opacity: sidebarMode && !isActive ? 0.3 : 1 }}
               aria-hidden="true"
             >
               {swatch}
-            </span>
-          )}
-          {canRemove && (
-            <span
-              role="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onRemove!(hw || name);
-              }}
-              className="absolute inset-0 inline-flex items-center justify-center opacity-0 group-hover/item:opacity-100"
-              aria-label={hideAriaLabel ?? t.hide(label)}
-              title={t.hide(label)}
-            >
-              <X size={14} strokeWidth={4} className="text-foreground" />
             </span>
           )}
           {canRestore && (
@@ -203,7 +193,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
               : isLegendExpanded
                 ? 'whitespace-nowrap'
                 : 'whitespace-normal',
-            sidebarMode && !isActive && 'opacity-50',
+            !isActive && 'opacity-75',
           )}
         >
           <LegendLabel label={label} />
@@ -213,35 +203,49 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-testid={`legend-points-${hw || name}`}
-          aria-label={showPointsAriaLabel ?? t.showAllPoints(label)}
+          aria-label={t.showAllPoints(accessibleLabel ?? label)}
           onClick={() => onShowPoints(hw || name)}
-          className="ml-auto shrink-0 p-1 -my-1 rounded-sm text-muted-foreground hover:text-foreground opacity-35 group-hover/row:opacity-100 transition-opacity no-export"
+          className="no-export ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
         >
-          <Table2 size={13} />
+          <Table2 size={16} aria-hidden="true" />
+        </button>
+      )}
+      {canRemove && (
+        <button
+          type="button"
+          data-legend-remove=""
+          aria-label={t.hide(accessibleLabel ?? label)}
+          title={t.hide(label)}
+          className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:size-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+          onClick={() => {
+            // The hide button disappears when the series is deselected.
+            checkbox.current?.focus({ preventScroll: true });
+            onRemove!(hw || name);
+          }}
+        >
+          <X size={14} strokeWidth={4} aria-hidden="true" />
         </button>
       )}
     </>
   );
 
   const wrapperClassName = cn(
-    'transition-opacity duration-300',
-    isActive ? 'opacity-100' : sidebarMode ? 'no-export' : 'opacity-50 no-export',
+    'group/row relative flex items-center',
+    !isActive && 'no-export',
     isHighlighted && 'text-red-900 dark:text-red-400 font-bold',
-    onShowPoints && 'group/row flex w-full items-center',
+    onShowPoints && 'w-full',
   );
 
-  if (asFragment) {
-    return (
-      <div key={hw || name} className={wrapperClassName}>
-        {content}
-      </div>
-    );
-  }
-
+  const Row = asFragment ? 'div' : 'li';
   return (
-    <li key={hw || name} className={wrapperClassName}>
+    <Row
+      key={hw || name}
+      className={wrapperClassName}
+      onMouseEnter={onHover && isActive ? () => onHover(hw || name) : undefined}
+      onMouseLeave={isActive ? onHoverEnd : undefined}
+    >
       {content}
-    </li>
+    </Row>
   );
 };
 

@@ -55,10 +55,18 @@ export function getServerSearchSnapshot(): string {
   return '';
 }
 
-export function useClientSearch(): string {
+function getNewsLinkSnapshot(): string {
+  const { search, hash } = window.location;
+  // Both news locales use identical IDs. Look up the literal fragment without parsing it as CSS.
+  return (
+    search + (document.querySelector('#news-list')?.children.namedItem(hash.slice(1)) ? hash : '')
+  );
+}
+
+export function useClientSearch(includeNewsEntry = false): string {
   return useSyncExternalStore(
     subscribeClientSearch,
-    getClientSearchSnapshot,
+    includeNewsEntry ? getNewsLinkSnapshot : getClientSearchSnapshot,
     getServerSearchSnapshot,
   );
 }

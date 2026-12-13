@@ -12,6 +12,11 @@ import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
+import {
+  EXAMPLE_BAND,
+  referencePsnrRow,
+  referencePsnrSpread,
+} from '@/lib/video/reference-psnr-summary';
 
 import { hardwareLabel } from '../hardware';
 import type { ReferencePsnrScore } from '../quality-method';
@@ -55,8 +60,6 @@ const STRINGS = {
   },
 } as const;
 
-/** An example of the kind of cut-off this guide argues against, not a rule anyone adopted. */
-const EXAMPLE_BAND = { from: 10, to: 17 } as const;
 const DOT = 'video-quality-guide-psnr-dot';
 const ROW_HEIGHT = 76;
 const BAND_LABEL_HEIGHT = 22;
@@ -219,16 +222,13 @@ function Strip({
   const x = (value: number) => PAD + ((value - lo) / (hi - lo)) * (100 - 2 * PAD);
   const pct = (value: number) => `${x(value)}%`;
   const ticks = d3.range(lo, hi + 1, 2);
-  const rows: Row[] = hardware.map((lead) => {
-    const values = lead.scores.map((score) => score.psnrDb);
-    return {
-      hardwareKey: lead.hardwareKey,
-      label: hardwareLabel(lead.hardwareKey),
-      median: d3.median(values) ?? 0,
-      // Dots closer than 3.5 % of the axis share no lane; about 0.7 dB on a 20 dB axis.
-      dots: swarm(lead.scores, (hi - lo) * 0.035),
-    };
-  });
+  const rows: Row[] = hardware.map((lead) => ({
+    hardwareKey: lead.hardwareKey,
+    label: hardwareLabel(lead.hardwareKey),
+    median: referencePsnrRow(lead).medianDb ?? 0,
+    // Dots closer than 3.5 % of the axis share no lane; about 0.7 dB on a 20 dB axis.
+    dots: swarm(lead.scores, (hi - lo) * 0.035),
+  }));
   const band = (
     <>
       <rect
@@ -419,7 +419,7 @@ function PsnrTooltip({ active, hardware }: { active: Active; hardware: Hardware 
 function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware: Hardware }) {
   const t = STRINGS[locale];
   const all = hardware.flatMap((lead) => lead.scores);
-  const values = all.map((score) => score.psnrDb);
+  const spread = referencePsnrSpread(hardware);
   const prompts = [...new Set(all.map((score) => score.prompt))]
     .map((prompt) => {
       const row = hardware.map((lead) => lead.scores.find((score) => score.prompt === prompt));
@@ -436,20 +436,17 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
     <>
       {/* Three across only from 768 px: a narrower tile cannot hold "20 条（共 20 条）" at this size. */}
       <dl className="mt-5 grid gap-3 md:grid-cols-3">
-        {hardware.map((lead) => (
+        {hardware.map(referencePsnrRow).map((row) => (
           <Stat
-            key={lead.hardwareKey}
+            key={row.hardwareKey}
             boxed
             valueFirst
             size="lg"
-            style={hueStyle(hardware, lead.hardwareKey)}
+            style={hueStyle(hardware, row.hardwareKey)}
             className={HUE_CLASS}
             valueClassName="text-(--hw)"
-            label={t.wouldFail(hardwareLabel(lead.hardwareKey), EXAMPLE_BAND.to)}
-            value={t.failing(
-              lead.scores.filter((score) => score.psnrDb < EXAMPLE_BAND.to).length,
-              lead.scores.length,
-            )}
+            label={t.wouldFail(hardwareLabel(row.hardwareKey), EXAMPLE_BAND.to)}
+            value={t.failing(row.belowExampleCutoff, row.clips)}
           />
         ))}
         <Stat
@@ -457,7 +454,7 @@ function Scores({ locale, hardware }: { locale: WidgetProps['locale']; hardware:
           valueFirst
           size="lg"
           label={t.spread}
-          value={`${scoreLabel(Math.max(...values) - Math.min(...values))} dB`}
+          value={spread === null ? '–' : `${scoreLabel(spread)} dB`}
         />
       </dl>
       <details

@@ -112,7 +112,7 @@ describe('HardwarePageContent', () => {
     expect(links[0]).toContain('target="_blank"');
     expect(links[1]).not.toContain('bg-brand');
     expect(links[1]).not.toContain('data-slot="button"');
-    expect(links[1]).toContain('text-brand');
+    expect(links[1]).toContain('text-brand-fill');
     expect(links[1]).toContain('href="/infx/agentx/methodology"');
     expect(links[1]).not.toContain('target=');
   });
@@ -142,9 +142,9 @@ describe('HardwarePageContent', () => {
     expect(html).toContain('硬件结果');
     expect(html).toContain('2026年10月19日');
     expect(html).toContain('预计阅读 9 分钟');
-    expect(html.match(new RegExp(`<a [^>]*href="/hardware/${VR}"[^>]*>`, 'u'))?.[0]).toContain(
-      'hrefLang="en"',
-    );
+    const original = html.match(new RegExp(`<a [^>]*href="/hardware/${VR}"[^>]*>`, 'u'))?.[0];
+    expect(original).toContain('hrefLang="en"');
+    expect(original).toContain('text-brand-fill');
     expect(html).not.toContain('min read');
     expect(html).not.toContain('Hardware Results');
   });
@@ -163,6 +163,7 @@ describe('HardwareIndexContent', () => {
     expect(html).toContain('October 19, 2026');
     expect(html).toContain('1.8x to 2.0x as many tokens per dollar');
     expect(html).toContain('Read the results');
+    expect(html.match(/<span [^>]*text-brand-fill[^>]*>Read the results/gu)).toHaveLength(2);
     expect(html).toContain('"@type":"CollectionPage"');
     expect(html).not.toMatch(HAN);
   });

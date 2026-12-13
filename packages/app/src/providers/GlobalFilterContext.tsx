@@ -31,6 +31,8 @@ function isEnumValue<T extends Record<string, string>>(e: T, v: string): v is T[
 }
 
 import { useAvailability } from '@/hooks/api/use-availability';
+import { isVideoModelId } from '@/components/video-benchmark/models';
+import { isPowerXPathname } from '@/lib/routing/dashboard-routes';
 import { useWorkflowInfo, workflowInfoQueryOptions } from '@/hooks/api/use-workflow-info';
 import { useUrlState } from '@/hooks/useUrlState';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
@@ -122,6 +124,8 @@ export interface GlobalFilterActionsContextType {
   setSelectedRunId: (id: string) => void;
   /** The provider's request and selection after `change`, or null when it would ignore it. */
   previewFilterChange: (change: FilterChange) => FilterPreview | null;
+  /** PowerX's video page sets the VideoGenX models it offers; `undefined` when it unmounts. */
+  setVideoOffers: (offers: readonly AvailableModelScenario[] | undefined) => void;
 }
 
 export interface GlobalFilterRunContextType {
@@ -323,7 +327,11 @@ export function resolveFilterNavigationOverrides({
   // A tab with its own default ignores a model remembered from another page.
   if (isExplicit('g_model') || (pathModel === null && tabModel === null)) {
     const urlModel = getUrlParam('g_model');
-    if (urlModel !== undefined && isEnumValue(Model, urlModel)) overrides.model = urlModel;
+    if (
+      urlModel !== undefined &&
+      (isEnumValue(Model, urlModel) || (isPowerXPathname(pathname) && isVideoModelId(urlModel)))
+    )
+      overrides.model = urlModel as Model;
   }
 
   if (isExplicit('i_seq')) {
@@ -878,6 +886,13 @@ export function GlobalFilterProvider({
     void refetchAvailability();
   }, [refetchAvailability]);
   const { availableModelsAndScenarios: unofficialAvailable } = useUnofficialRun();
+  // PowerX's page sets its VideoGenX models here (`VideoPowerXOffers`); they join the model,
+  // scenario and precision selectors' offers, not the unofficial-run overlay logic.
+  const [videoOffers, setVideoOffers] = useState<readonly AvailableModelScenario[]>();
+  const offeredAvailable = useMemo<readonly AvailableModelScenario[]>(
+    () => (videoOffers ? [...unofficialAvailable, ...videoOffers] : unofficialAvailable),
+    [videoOffers, unofficialAvailable],
+  );
 
   const dbModelKeys = useMemo<string[]>(() => modelDbKeys(selectedModel), [selectedModel]);
 
@@ -905,8 +920,8 @@ export function GlobalFilterProvider({
   }, [unofficialAvailable, selectedModel]);
 
   const availableModels = useMemo(
-    () => resolveAvailableModels(availability, unofficialAvailable, featureGateUnlocked),
-    [availability, unofficialAvailable, featureGateUnlocked],
+    () => resolveAvailableModels(availability, offeredAvailable, featureGateUnlocked),
+    [availability, offeredAvailable, featureGateUnlocked],
   );
 
   const lastAutoSwitchKeyRef = useRef<string>('');
@@ -924,13 +939,13 @@ export function GlobalFilterProvider({
   }, [unofficialAvailable, selectedModel, featureGateUnlocked]);
 
   const availableScenarios = useMemo(
-    () => resolveAvailableScenarios(modelLines, unofficialAvailable, selectedModel),
-    [modelLines, unofficialAvailable, selectedModel],
+    () => resolveAvailableScenarios(modelLines, offeredAvailable, selectedModel),
+    [modelLines, offeredAvailable, selectedModel],
   );
 
   const availabilityLoaded = useMemo(
-    () => isAvailabilityLoaded(availability, unofficialAvailable, selectedModel),
-    [availability, unofficialAvailable, selectedModel],
+    () => isAvailabilityLoaded(availability, offeredAvailable, selectedModel),
+    [availability, offeredAvailable, selectedModel],
   );
 
   const resolvedScenario = useMemo(
@@ -952,8 +967,8 @@ export function GlobalFilterProvider({
   );
 
   const unofficialPrecisionsForSelection = useMemo(
-    () => unofficialPrecisionsFor(unofficialAvailable, selectedModel, effectiveScenario),
-    [unofficialAvailable, selectedModel, effectiveScenario],
+    () => unofficialPrecisionsFor(offeredAvailable, selectedModel, effectiveScenario),
+    [offeredAvailable, selectedModel, effectiveScenario],
   );
 
   const availablePrecisions = useMemo(
@@ -1110,7 +1125,7 @@ export function GlobalFilterProvider({
       requestedRunId,
     },
     availability,
-    unofficialAvailable,
+    unofficialAvailable: offeredAvailable,
     featureGateUnlocked,
     initialPrecisions: initialValidPrecisions,
   };
@@ -1142,6 +1157,7 @@ export function GlobalFilterProvider({
       setSelectedRunDate: setSelectedRunDateManual,
       setSelectedRunId,
       previewFilterChange,
+      setVideoOffers,
     }),
     [
       selectModel,

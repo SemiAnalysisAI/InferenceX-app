@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from 'react';
 
+import type { PowerXCompareAxis } from '../powerx/powerx-compare-at';
 import type { InferenceData } from '../types';
 
 /**
@@ -18,10 +19,12 @@ export const PowerXSurfaceContext = createContext(false);
  */
 export const CompareTargetContext = createContext<number | null>(null);
 export const SetCompareTargetContext = createContext<((value: number | null) => void) | null>(null);
-/** The page publishes the interactivity range its visible GPUs cover. */
+/** The page publishes the range its visible GPUs cover, on the axis Compare at reads. */
 export const SetCompareRangeContext = createContext<
-  ((range: readonly [number, number] | null) => void) | null
+  ((range: readonly [number, number] | null, axis?: PowerXCompareAxis) => void) | null
 >(null);
+/** The axis Compare at reads: interactivity, or the video scenario's X-Axis Metric. */
+export const CompareAxisContext = createContext<PowerXCompareAxis>('tokens');
 /** The span Compare at is read inside, and the one its slider shows. */
 export const CompareBoundsContext = createContext<readonly [number, number] | null>(null);
 
@@ -52,11 +55,16 @@ export function useSetPowerXCompareTarget(): ((value: number | null) => void) | 
   return useContext(SetCompareTargetContext);
 }
 
-/** Publishes the covered interactivity range Compare at clamps into. */
+/** Publishes the covered range Compare at clamps into, and the axis it is read on. */
 export function useSetPowerXCompareRange():
-  | ((range: readonly [number, number] | null) => void)
+  | ((range: readonly [number, number] | null, axis?: PowerXCompareAxis) => void)
   | null {
   return useContext(SetCompareRangeContext);
+}
+
+/** The axis Compare at reads; `tokens` outside PowerX. */
+export function usePowerXCompareAxis(): PowerXCompareAxis {
+  return useContext(CompareAxisContext);
 }
 
 /** The whole tok/s/user span of the Compare at slider; null outside PowerX. */

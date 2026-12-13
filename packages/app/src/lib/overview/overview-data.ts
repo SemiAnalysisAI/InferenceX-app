@@ -364,6 +364,8 @@ export function overviewScenarioForModel(
  * both get one matrix row each, in OVERVIEW_SCENARIOS order.
  */
 const OVERVIEW_MODEL_SCENARIOS: Partial<Record<Model, readonly OverviewScenario[]>> = {
+  // Ergo entered the fleet on AgentX only (first sweep 2026-12-11, InferenceX#5545).
+  [Model.Ergo]: ['agentx'],
   [Model.GLM_5_3_Flash]: ['agentx'],
   [Model.Muse_Spark_Open]: ['agentx'],
   // DeepSeek V4 Pro's single-turn 8k1k sweep ran for the last time on

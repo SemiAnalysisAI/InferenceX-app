@@ -6,6 +6,7 @@ import type {
 } from '@/components/inference/types';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import type { Locale } from '@/lib/i18n/i18n';
+import type { CachedShareSource } from '@/lib/power/active-token-energy';
 import type { SystemPowerUnsupportedReason } from '@/lib/power/modeled-system-power';
 
 /** Table candidates keep GPU measurements even when the all-in model cannot run. */
@@ -79,4 +80,22 @@ export function allInMeasuredStatusLabel(
       ? '可用'
       : 'Available'
     : allInMeasuredReasonLabel(reason, locale);
+}
+
+const CACHED_SHARE_SOURCE: Record<CachedShareSource, Record<Locale, string>> = {
+  measured: { en: 'Measured', zh: '实测' },
+  assumed: { en: 'Assumed', zh: '假设' },
+};
+
+export function cachedShareSourceLabel(source: CachedShareSource, locale: Locale): string {
+  return CACHED_SHARE_SOURCE[source][locale];
+}
+
+/** The prompt share a J per active token point drops as cached, with its source: `98.4% (Measured)`. */
+export function cachedShareLabel(point: InferenceData, locale: Locale): string {
+  const energy = point.active_token_energy;
+  if (!energy) return '';
+  const share = `${(energy.cachedShare * 100).toFixed(1)}%`;
+  const source = cachedShareSourceLabel(energy.cachedShareSource, locale);
+  return locale === 'zh' ? `${share}（${source}）` : `${share} (${source})`;
 }

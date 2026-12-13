@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { track } from '@/lib/analytics/analytics';
 import { useSearchTracking } from '@/lib/analytics/use-search-tracking';
 import type { GlossaryCategory, GlossaryPreview } from '@/lib/content/glossary';
+import { matchesGlossaryEntry } from '@/lib/content/glossary-search';
 import { cn } from '@/lib/shared/utils';
 
 export type GlossaryBrowserEntry = Pick<
@@ -79,13 +80,7 @@ export function GlossaryBrowser({
     [entries, groupBy],
   );
   const filteredEntries = useMemo(
-    () =>
-      entries.filter(
-        (entry) =>
-          (!deferredQuery || entry.searchText.includes(deferredQuery)) &&
-          (!category || entry.category === category) &&
-          (!letter || entry.term.toLocaleUpperCase().startsWith(letter)),
-      ),
+    () => entries.filter((entry) => matchesGlossaryEntry(entry, deferredQuery, category, letter)),
     [category, deferredQuery, entries, letter],
   );
   const groupedEntries = useMemo(() => {
@@ -183,7 +178,7 @@ export function GlossaryBrowser({
               className={cn(
                 'flex h-8 min-w-10 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium transition-colors',
                 letter === null
-                  ? 'bg-brand/10 text-brand'
+                  ? 'bg-brand/10 text-brand-fill'
                   : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
               )}
             >
@@ -202,7 +197,7 @@ export function GlossaryBrowser({
                     'flex size-8 shrink-0 items-center justify-center rounded-md text-xs font-medium transition-colors',
                     available ? 'cursor-pointer' : 'cursor-not-allowed opacity-50',
                     letter === item
-                      ? 'bg-brand/10 text-brand'
+                      ? 'bg-brand/10 text-brand-fill'
                       : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
                   )}
                 >

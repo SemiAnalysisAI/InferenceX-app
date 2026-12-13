@@ -1,9 +1,9 @@
 // @test-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
-import { eventually, get, render } from '@/test/dom';
+import { click, eventually, get, render } from '@/test/dom';
 
 import { ReproduceDrawer } from './ReproduceDrawer';
 
@@ -72,5 +72,74 @@ describe('ReproduceDrawer', () => {
     );
     expect(get('[data-testid="reproduce-drawer"]').textContent).not.toContain('python3 -m x');
     expect(document.querySelector('[data-testid="reproduce-copy"]')).toBeNull();
+  });
+
+  it('waits for the launch record, then copies agent instructions that include it', async () => {
+    const writeText = mock((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const response = Promise.withResolvers<Response>();
+    globalThis.fetch = (() => response.promise) as unknown as typeof fetch;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={point} source="scatter" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    expect(button.disabled).toBe(true);
+    response.resolve(Response.json(recorded));
+    await eventually(() => expect(button.disabled).toBe(false));
+    click(button);
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('python3 -m x --tp 8');
+    await eventually(() => expect(button.textContent).toBe('Prompt copied'));
+  });
+
+  it('copies at once for unofficial overlays, without fetching', async () => {
+    const writeText = mock((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const fetchSpy = mock(() => Promise.resolve(Response.json({})));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={{ ...point, id: -1 }} source="gpu_graph" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    click(get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]'));
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('unofficial run overlay');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('announces a failed copy and records no copy event', async () => {
+    const writeText = mock((_text: string) =>
+      Promise.reject(new DOMException('denied', 'NotAllowedError')),
+    );
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={{ ...point, id: -1 }} source="gpu_graph" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const button = get<HTMLButtonElement>('[data-testid="reproduce-copy-agent-instructions"]');
+    click(button);
+    await eventually(() => expect(button.textContent).toBe('Copy failed'));
+  });
+
+  it('names the open result in the address bar and shares a link that reopens it', async () => {
+    const writeText = mock((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    globalThis.fetch = (() => Promise.resolve(Response.json(recorded))) as unknown as typeof fetch;
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReproduceDrawer point={point} source="scatter" onClose={() => {}} initialTab="config" />
+      </QueryClientProvider>,
+    );
+    await eventually(() => expect(window.location.search).toContain('reproduce=5'));
+    expect(window.location.search).toContain('reproduce_tab=config');
+    click(get('[data-testid="reproduce-share"]'));
+    await eventually(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]?.[0]).toContain('reproduce=5&reproduce_tab=config');
+    view.unmount();
+    expect(window.location.search).not.toContain('reproduce=');
   });
 });

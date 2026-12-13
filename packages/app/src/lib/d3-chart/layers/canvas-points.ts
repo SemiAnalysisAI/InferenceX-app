@@ -1019,9 +1019,23 @@ export class CanvasPointLayer<T extends ScatterDatum> {
         dash && dash !== 'none' ? dash.split(/[\s,]+/u).map(Number.parseFloat) : [],
       );
       context.lineDashOffset = Number.parseFloat(style.strokeDashoffset) || 0;
+      // `--canvas-glow` (px) haloes a highlighted line in its own color, as an SVG glow would.
+      const glow = Number.parseFloat(style.getPropertyValue('--canvas-glow'));
+      if (glow > 0) {
+        context.shadowColor = this.glowColor(style.stroke);
+        context.shadowBlur = glow * ratio;
+      }
       context.stroke(geometry);
     }
     context.restore();
+  }
+
+  /** A plain stroke color, or a gradient stroke's first stop color. */
+  private glowColor(stroke: string): string {
+    const id = PAINT_URL.exec(stroke)?.groups?.id;
+    if (!id) return stroke;
+    const stop = this.element.ownerDocument.querySelector(`#${CSS.escape(id)} stop`);
+    return stop ? getComputedStyle(stop).stopColor : 'transparent';
   }
 
   private paintUnderlay(frame: UnderlayFrame, selector: string): void {

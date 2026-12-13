@@ -17,9 +17,11 @@ const hash = (data: Buffer) => createHash('md5').update(data).digest('hex');
 async function main(): Promise<void> {
   if (parseRunIdFlag() !== recovery.runId)
     throw new Error('No registered trace recovery for this run');
+  // The fingerprint leaves out server_cache_hit_rate_source: ingest labels a kept producer pair,
+  // which changes no benchmark value.
   const rows = await sql<{ id: number; trace_replay_id: number | null; fingerprint: string }[]>`
     select br.id, br.trace_replay_id,
-      md5((to_jsonb(br)-'trace_replay_id')::text) as fingerprint
+      md5(((to_jsonb(br)-'trace_replay_id') || jsonb_build_object('metrics', br.metrics-'server_cache_hit_rate_source'))::text) as fingerprint
     from benchmark_results br
     join workflow_runs w on w.id=br.workflow_run_id
     join configs c on c.id=br.config_id
@@ -89,7 +91,7 @@ async function main(): Promise<void> {
       chunk_count: number;
     }[]
   >`
-    select md5((to_jsonb(br)-'trace_replay_id')::text) as fingerprint, a.id as trace_id, a.profile_export_chunk_count as chunk_count,
+    select md5(((to_jsonb(br)-'trace_replay_id') || jsonb_build_object('metrics', br.metrics-'server_cache_hit_rate_source'))::text) as fingerprint, a.id as trace_id, a.profile_export_chunk_count as chunk_count,
       md5(a.profile_export_jsonl_gz) as profile_hash, md5(a.server_metrics_json_gz) as server_hash
     from benchmark_results br join agentic_trace_replay a on a.id=br.trace_replay_id
     where br.id=${row.id}

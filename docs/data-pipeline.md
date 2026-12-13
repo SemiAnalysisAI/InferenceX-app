@@ -505,10 +505,22 @@ When a disaggregated run's endpoints carry no role at all, the totals still
 count every endpoint, so ingest keeps the run's reported hit rate and records a
 warning instead of writing the doubled-denominator rate.
 
-The same scoped token totals produce chart data and the ingested
-`server_gpu_cache_hit_rate`. `db:backfill-chart-series` refreshes stored chart
-series and linked row rates atomically; failure leaves the previous chart version
-retryable. Merging changes to this parser triggers the existing
+The same scoped token totals produce chart data and the counter-derived row
+rates. Ingest picks each row's cache hit rates and records the choice in
+`server_cache_hit_rate_source`:
+
+- `producer`: the result's own `server_gpu_cache_hit_rate` and
+  `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
+  On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
+  reuse ratio, not a token ratio.
+- `trace_counters`: the counter-derived pair, written when the result's pair is
+  missing or invalid, and on every ATOM P/D run, whose result sums both roles.
+- No label: the row was ingested before the label existed, or neither source
+  gave a usable rate.
+
+`db:backfill-chart-series` refreshes stored chart series and linked row rates
+atomically and leaves `producer` rates as they are; failure leaves the previous
+chart version retryable. Merging changes to this parser triggers the existing
 `recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
 
 ### TokenSpeed Server Metrics
@@ -1209,6 +1221,11 @@ files, purged points, missing siblings, telemetry not collected), `unmapped` and
 write or telemetry errors). For
 dispatched merge ingests it also sends `ingest-results-completed` to `BENCHMARK_REPO`, whose
 `ingest-results-callback` workflow comments the counts on the merged PR.
+
+A staging ingest has no merged PR, so the workflow returns the report as its `ingest-report`
+output and `stage-results.yml` forwards it in `stage-results-completed`. A report of 32 KB or more
+is left out, because the dispatch refuses a 64 KB payload. The Slack failure message lists the
+unmapped names, because the separate unmapped notice is skipped once a step has failed.
 
 A dispatched ingest whose artifacts come from the dispatching run first polls that run every 10 s
 until GitHub reports it completed, for at most 300 s, and then proceeds either way.

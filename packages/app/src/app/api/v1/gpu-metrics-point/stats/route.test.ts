@@ -110,7 +110,7 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
       loadSwingStatsFromSeries(series, startMs + 7000, startMs + 16000),
     );
     expect(body.series[0].stats.peak).toBe(510);
-    expect(body.series[0].stats.idleFloor).toBe(90);
+    expect(body.series[0].stats.preWindowP5).toBe(90);
     expect(readCached).toHaveBeenCalledWith(7, 'rev-1');
   });
 
@@ -121,6 +121,7 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
     const body = await response.json();
     expect(body.unit).toBe('kW per NVL72 rack');
     expect(body.series[0].stats.peak).toBeCloseTo((510 * 72) / 1000, 9);
+    expect(body.series[0].stats.preWindowP5).toBeCloseTo((90 * 72) / 1000, 9);
     expect(body.series[0].stats.volatility).toBe(
       loadSwingStatsFromSeries(series, startMs + 7000, startMs + 16000)!.volatility,
     );

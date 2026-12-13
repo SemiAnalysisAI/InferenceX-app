@@ -87,6 +87,12 @@ describe('parseScenarioValue', () => {
     );
   });
 
+  it.each(['video-clip', 'video'])('sends the video scenario %s to the video view', (value) => {
+    expect(() => parseScenarioValue(value, Scenario.EightK_OneK, 'scenario')).toThrow(
+      /views\/video\?view=powerx/u,
+    );
+  });
+
   it.each(['__proto__', 'constructor'])('rejects inherited scenario name %s', (value) => {
     expect(() => parseScenarioValue(value, Scenario.EightK_OneK, 'scenario')).toThrow(
       ViewsApiParamError,

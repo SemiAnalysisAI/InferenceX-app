@@ -216,7 +216,11 @@ function extractMetricValue(point: InferenceData, metricKey: string): number | u
 
 const THROUGHPUT_METRIC_KEYS = ['tpPerGpu', 'outputTputPerGpu', 'inputTputPerGpu'] as const;
 
-/** Raw metric values shipped with each point: the selected metric + throughput bases. */
+/**
+ * Raw metric values shipped with each point: the selected metric + throughput bases. J per
+ * active token also ships J per total token and its cached prompt share, keyed by whether the
+ * share is the engine's measured hit rate or the trace's assumed theoretical rate.
+ */
 function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string, number> {
   const metrics: Record<string, number> = {};
   const selected = extractMetricValue(point, metricKey);
@@ -225,6 +229,14 @@ function pointMetrics(point: InferenceData, metricKey: MetricKey): Record<string
     if (key === metricKey) continue;
     const value = extractMetricValue(point, key);
     if (value !== undefined) metrics[key] = value;
+  }
+  const active = point.active_token_energy;
+  if (metricKey === 'measuredJPerActiveToken' && active) {
+    const total = extractMetricValue(point, 'measuredJPerTotalToken');
+    if (total !== undefined) metrics.measuredJPerTotalToken = total;
+    metrics[
+      active.cachedShareSource === 'measured' ? 'cachedShareMeasured' : 'cachedShareAssumed'
+    ] = active.cachedShare;
   }
   return metrics;
 }

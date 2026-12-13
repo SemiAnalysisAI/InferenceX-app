@@ -8,8 +8,9 @@ import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useLocale } from '@/lib/i18n/use-locale';
+import type { ReproduceTab } from '@/lib/reproduce/reproduce-link';
 
-export type ReproduceTab = 'command' | 'config' | 'environment';
+export type { ReproduceTab } from '@/lib/reproduce/reproduce-link';
 
 export interface ReproduceConfigSource {
   id: string;
@@ -54,7 +55,7 @@ function CopyButton({ text, onCopied }: { text: string; onCopied: () => void }) 
       size="xs"
       data-testid="reproduce-copy"
       title={status === 'failed' ? t.copyFailed : undefined}
-      className={status === 'failed' ? 'border-destructive/30 text-destructive' : undefined}
+      className={`absolute top-2 right-2 bg-background/90 shadow-xs backdrop-blur-sm ${status === 'failed' ? 'border-destructive/30 text-destructive' : ''}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -73,16 +74,36 @@ function CopyButton({ text, onCopied }: { text: string; onCopied: () => void }) 
   );
 }
 
-function CodeBlock({ children, label }: { children: string; label: string }) {
+/** A copy button pinned to the top right of the block it copies. */
+function Copyable({ children, copy }: { children: ReactNode; copy?: ReactNode }) {
   return (
-    <pre
-      tabIndex={0}
-      role="region"
-      aria-label={label}
-      className="overflow-auto whitespace-pre-wrap rounded-sm border border-border/50 bg-muted/30 p-3 font-mono text-xs leading-relaxed wrap-break-word focus-visible:outline-none"
-    >
+    <div className="relative">
       {children}
-    </pre>
+      {copy}
+    </div>
+  );
+}
+
+function CodeBlock({
+  children,
+  label,
+  copy,
+}: {
+  children: string;
+  label: string;
+  copy?: ReactNode;
+}) {
+  return (
+    <Copyable copy={copy}>
+      <pre
+        tabIndex={0}
+        role="region"
+        aria-label={label}
+        className="overflow-auto whitespace-pre-wrap rounded-sm border border-border/50 bg-muted/30 p-3 pr-24 font-mono text-xs leading-relaxed wrap-break-word focus-visible:outline-none"
+      >
+        {children}
+      </pre>
+    </Copyable>
   );
 }
 
@@ -160,6 +181,8 @@ export function ReproduceSheet({
     config: selectedConfig?.note ?? null,
     environment: environmentNote,
   };
+  const copyFor = (text: string | null | undefined, key: string) =>
+    text ? <CopyButton key={key} text={text} onCopied={() => onCopied(tab)} /> : undefined;
   const activeCopy = pending
     ? null
     : tab === 'config'
@@ -236,22 +259,15 @@ export function ReproduceSheet({
                 </TabsPrimitive.Trigger>
               ))}
             </TabsPrimitive.List>
-            {activeCopy && (
-              <div className="ml-auto">
-                <CopyButton
-                  key={tab === 'config' ? `config:${selectedConfig?.id}` : tab}
-                  text={activeCopy}
-                  onCopied={() => onCopied(tab)}
-                />
-              </div>
-            )}
           </div>
           <div className="min-h-0 overflow-auto px-4 py-4 sm:px-6">
             {pending ?? (
               <>
                 <TabsPrimitive.Content value="command" className="outline-none">
                   {command.fallback ?? (
-                    <CodeBlock label={t.tabs.command}>{command.text ?? ''}</CodeBlock>
+                    <CodeBlock label={t.tabs.command} copy={copyFor(activeCopy, 'command')}>
+                      {command.text ?? ''}
+                    </CodeBlock>
                   )}
                 </TabsPrimitive.Content>
                 <TabsPrimitive.Content value="config" className="outline-none">
@@ -279,41 +295,48 @@ export function ReproduceSheet({
                     </div>
                   )}
                   {selectedConfig && (
-                    <CodeBlock label={selectedConfig.label}>{selectedConfig.text}</CodeBlock>
+                    <CodeBlock
+                      label={selectedConfig.label}
+                      copy={copyFor(activeCopy, `config:${selectedConfig.id}`)}
+                    >
+                      {selectedConfig.text}
+                    </CodeBlock>
                   )}
                 </TabsPrimitive.Content>
                 <TabsPrimitive.Content value="environment" className="outline-none">
-                  <dl className="divide-y divide-border/50 rounded-md border border-border/70 bg-card/30">
-                    {environment.map((row) => (
-                      <div
-                        key={row.key}
-                        className="grid gap-1 px-3 py-2.5 sm:grid-cols-[13rem_1fr] sm:items-baseline sm:gap-4"
-                        data-testid={`reproduce-env-${row.key}`}
-                      >
-                        <dt className="text-xs leading-relaxed font-medium text-muted-foreground">
-                          {row.label}
-                        </dt>
-                        <dd className="min-w-0 font-mono text-xs leading-relaxed wrap-break-word">
-                          {row.value === null ? (
-                            <span className="font-sans text-muted-foreground">
-                              {t.notRecordedValue}
-                            </span>
-                          ) : row.href ? (
-                            <a
-                              href={row.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="underline decoration-border underline-offset-2 hover:decoration-foreground"
-                            >
-                              {row.value}
-                            </a>
-                          ) : (
-                            row.value
-                          )}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <Copyable copy={copyFor(activeCopy, 'environment')}>
+                    <dl className="divide-y divide-border/50 rounded-md [&>div:first-child]:pr-24 border border-border/70 bg-card/30">
+                      {environment.map((row) => (
+                        <div
+                          key={row.key}
+                          className="grid gap-1 px-3 py-2.5 sm:grid-cols-[13rem_1fr] sm:items-baseline sm:gap-4"
+                          data-testid={`reproduce-env-${row.key}`}
+                        >
+                          <dt className="text-xs leading-relaxed font-medium text-muted-foreground">
+                            {row.label}
+                          </dt>
+                          <dd className="min-w-0 font-mono text-xs leading-relaxed wrap-break-word">
+                            {row.value === null ? (
+                              <span className="font-sans text-muted-foreground">
+                                {t.notRecordedValue}
+                              </span>
+                            ) : row.href ? (
+                              <a
+                                href={row.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline decoration-border underline-offset-2 hover:decoration-foreground"
+                              >
+                                {row.value}
+                              </a>
+                            ) : (
+                              row.value
+                            )}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </Copyable>
                 </TabsPrimitive.Content>
               </>
             )}

@@ -31,8 +31,9 @@ import {
 } from '@/lib/catalog/data-mappings';
 
 describe('model selector ordering', () => {
-  it('puts DeepSeek V4.1 Flash first, followed by Kimi K3.1 Pro', () => {
+  it('puts Amazon Ergo first, followed by DeepSeek V4.1 Flash and Kimi K3.1 Pro', () => {
     expect(MODEL_OPTIONS.filter(isModelDefault)).toEqual([
+      Model.Ergo,
       Model.DeepSeek_V4_1_Flash,
       Model.Kimi_K3_1_Pro,
       Model.GLM_5_2,
@@ -124,6 +125,14 @@ describe('getModelAndScenario', () => {
   it('parses artifact name with kimik2.5 model prefix', () => {
     const result = getModelAndScenario('results_kimik2.5_1k1k');
     expect(result).toEqual({ model: Model.Kimi_K2_5, sequence: Scenario.OneK_OneK });
+  });
+
+  it('maps ergo AgentX artifacts to Amazon Ergo', () => {
+    expect(
+      getModelAndScenario(
+        'bmk_agentic_ergo_tp8_conc256_kvnone_spec-mtp_fp4_vllm_tp8-pp1-dcp1-pcp1-ep8-dpafalse_disagg-false_spec-mtp_conc-9d8e3e253bd339bfd9c0',
+      ),
+    ).toEqual({ model: Model.Ergo, sequence: Scenario.AgenticTraces });
   });
 
   it('keeps kimik3.1 artifacts out of the kimik3 bucket', () => {

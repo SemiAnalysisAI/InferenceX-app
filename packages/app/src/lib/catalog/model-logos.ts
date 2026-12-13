@@ -10,6 +10,7 @@ export function isMonochromeLogo(file: string): boolean {
 
 export const MODEL_DEVELOPER_LOGOS: Record<string, string> = {
   'Alibaba (Qwen)': 'qwen-color.svg',
+  Amazon: 'amazon-color.svg',
   DeepSeek: 'deepseek-color.svg',
   Meta: 'meta-color.svg',
   MiniMax: 'minimax-color.svg',

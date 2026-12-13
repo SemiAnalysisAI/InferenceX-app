@@ -1,0 +1,95 @@
+{
+  "test": "concurrent-pointer-chases",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX-app",
+      "commit": "6297b9689692ec18052d6fb9bb24ac1a527b7d31",
+      "path": "packages/app/public/images/huawei-deepseek/ascend-vector-pointer-chase.png",
+      "sha256": "3b4e512caf670e059ef59a4ab5badf8d0fc21205b18e646271e4ce2cc906be22"
+    }
+  ],
+  "run": {
+    "device": "Ascend 950PR_9579: 28 Cube cores, 56 Vector cores, 128 GiB HBM",
+    "article": "The Huawei-DeepSeek Symbiosis (SemiAnalysis, 2026-10-21)",
+    "article_url": "https://newsletter.semianalysis.com/p/huawei-deepseek",
+    "figure": "Ascend 950PR concurrent pointer chases",
+    "payload": "16 KiB of integer payload read per launch",
+    "provenance": "digitized from the published figure; the raw runs are not in a repository"
+  },
+  "method": "Pointer chases are launched as 1 to 64 concurrent blocks on the Vector cores of one Ascend 950PR, each launch reading 16 KiB of integer payload. whole_launch_ns_per_step is the time for the whole launch to complete, per chase step. The values are not the raw measurements: they are read back from the left panel of the figure (marker centres found by colour and shape, against axes calibrated by least squares on the panel's grid lines). launched_blocks is the marker's x rounded to the nearest integer, since a block count is an integer; no marker is further than 0.05 blocks from one. A value is stored to 0.1 ns per step, which is finer than the figure can be read. aggregate_mloads_per_s is derived: 1000 x launched_blocks / whole_launch_ns_per_step, which is what the figure's right panel draws; the right panel was digitized only to check this and is not part of the data.",
+  "limitations": [
+    "Digitized from a published figure, not raw measurements: one pixel of the figure is 0.56 ns per step, and a value is good to about one pixel (0.6 ns per step).",
+    "Aggregate throughput is computed from the digitized time, so it carries the same relative error; it is not read from the figure's right panel.",
+    "The figure gives one value per block count and no spread, sample count or run date; the software versions of the run were not published with it.",
+    "The article states the 56 Vector cores of this SKU and reads the jump at 64 blocks as a second wave; the figure does not show how blocks were assigned to cores.",
+    "Provisional: to be replaced by the raw runs when they are available."
+  ],
+  "charts": [
+    {
+      "id": "whole-launch",
+      "x": {
+        "key": "launched_blocks",
+        "unit": "blocks",
+        "scale": "linear"
+      },
+      "metrics": [
+        {
+          "key": "whole_launch_ns_per_step",
+          "unit": "ns/step"
+        }
+      ],
+      "dimensions": [],
+      "references": [],
+      "columns": ["launched_blocks", "whole_launch_ns_per_step"],
+      "series": [
+        {
+          "key": "ascend950pr",
+          "dimensions": {},
+          "rows": [
+            [1, 133.6],
+            [2, 133.6],
+            [3, 133.4],
+            [4, 133.7],
+            [6, 133.6],
+            [8, 133.6],
+            [10, 134.0],
+            [12, 133.4],
+            [14, 134.1],
+            [16, 134.1],
+            [18, 134.1],
+            [20, 134.7],
+            [22, 135.2],
+            [24, 136.1],
+            [26, 136.7],
+            [28, 138.8],
+            [32, 140.9],
+            [36, 145.9],
+            [40, 151.8],
+            [44, 158.3],
+            [48, 165.9],
+            [52, 173.9],
+            [56, 181.6],
+            [64, 390.5]
+          ]
+        }
+      ]
+    }
+  ],
+  "extras": {
+    "provenance": {
+      "kind": "digitized",
+      "digitized": true,
+      "figure": "ascend-vector-pointer-chase.png",
+      "columns": ["whole_launch_ns_per_step"],
+      "precision": {
+        "whole_launch_ns_per_step": 0.5575899417655918
+      },
+      "precision_note": "One pixel of the figure, in the unit of the column.",
+      "stored_decimals": 1
+    },
+    "vector_cores": {
+      "value": 56,
+      "source": "The dashed line of the figure: the 56 Vector cores of Ascend 950PR_9579."
+    }
+  }
+}

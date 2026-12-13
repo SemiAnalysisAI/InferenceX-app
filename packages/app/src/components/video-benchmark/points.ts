@@ -24,6 +24,11 @@ export function namedRunPoints(pages: VideoHistoryPage[], runId: string | null):
   );
 }
 
+/** Hardware in legend order, then concurrency. */
+export const byHardware = (a: VideoPoint, b: VideoPoint) =>
+  hardwareSort(a.hardwareKey ?? '') - hardwareSort(b.hardwareKey ?? '') ||
+  (a.concurrency ?? 0) - (b.concurrency ?? 0);
+
 function historyPoints(entries: VideoHistoryEntry[]): VideoPoint[] {
   const seen = new Set<string>();
   const points: VideoPoint[] = [];
@@ -40,11 +45,7 @@ function historyPoints(entries: VideoHistoryEntry[]): VideoPoint[] {
         });
       }
     }
-  return points.toSorted(
-    (a, b) =>
-      hardwareSort(a.hardwareKey ?? '') - hardwareSort(b.hardwareKey ?? '') ||
-      (a.concurrency ?? 0) - (b.concurrency ?? 0),
-  );
+  return points.toSorted(byHardware);
 }
 
 /**
@@ -61,7 +62,7 @@ function workloadIdentity(key: string | null | undefined): string | null {
 }
 
 /** Observations published before the additive fields existed read as null, never 0. */
-function toPoint(
+export function toPoint(
   o: Partial<VideoHistoryObservation> & Pick<VideoHistoryObservation, 'id' | 'hardware'>,
   runId: string,
   artifactId: number,
@@ -149,6 +150,7 @@ export const RESULTS_HARDWARE = [
   'a100',
   'rtx5090',
   'rtx4090',
+  'ascend950pr',
 ] as const;
 
 /** Valid clips a cell needs before the dashboard counts it, so a smoke run of a few clips stays in History only. */

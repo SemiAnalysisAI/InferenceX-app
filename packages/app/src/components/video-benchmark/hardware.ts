@@ -9,7 +9,7 @@ export type CostTier = 'h' | 'r' | 'u' | 'e';
 
 /** Registry keys and labels that can appear as a whole token in a GPU name, longest first. */
 const TOKENS = Object.entries(HW_REGISTRY)
-  .filter(([key]) => /^(?:a|h|b|gb|mi|rtx)\d/u.test(key))
+  .filter(([key]) => /^(?:a|h|b|gb|mi|rtx|ascend)\d/u.test(key))
   .flatMap(([key, { label }]) =>
     [...new Set([key, label.toLowerCase()])].map((token) => ({ key, token })),
   )

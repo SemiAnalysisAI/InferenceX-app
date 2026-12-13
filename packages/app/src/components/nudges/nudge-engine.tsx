@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -53,9 +53,10 @@ function isEligible(
 
 interface NudgeEngineProps {
   scope: NudgeScope;
+  modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope }: NudgeEngineProps) {
+export function NudgeEngine({ scope, modalBodies }: NudgeEngineProps) {
   const scopeNudges = useMemo(() => NUDGE_REGISTRY.filter((n) => n.scope === scope), [scope]);
 
   const initialBanners = useMemo(
@@ -378,6 +379,7 @@ export function NudgeEngine({ scope }: NudgeEngineProps) {
       {activeOverlay?.type === 'modal' && (
         <ModalRenderer
           def={activeOverlay}
+          body={modalBodies?.[activeOverlay.id]}
           onDismiss={dismissOverlay}
           onAction={handleOverlayAction}
         />
@@ -533,12 +535,25 @@ function ToastRenderer({
   );
 }
 
+function isBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX >= rect.right ||
+    event.clientY < rect.top ||
+    event.clientY >= rect.bottom
+  );
+}
+
 function ModalRenderer({
   def,
+  body,
   onDismiss,
   onAction,
 }: {
   def: NudgeDefinition;
+  body?: ReactNode;
   onDismiss: () => void;
   onAction: (action?: NudgeAction) => void;
 }) {
@@ -554,31 +569,48 @@ function ModalRenderer({
   const equalChoice = Boolean(
     centered && content.hideDismissButton && content.primaryAction && content.secondaryAction,
   );
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const onDismissRef = useRef(onDismiss);
-  onDismissRef.current = onDismiss;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
+  const openerRef = useRef<HTMLElement | SVGElement | null>(null);
+  const toastRef = useRef<HTMLDivElement>(null);
+
+  const dismiss = () => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      const opener = openerRef.current;
+      const home = document.querySelector<HTMLElement>('[data-testid="header-brand"]');
+      dialog.close();
+      // A native cancel can finish clearing focus after close() returns. Let the
+      // browser restore the opener first, then handle idle launches with no opener.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body || dialog.open) return;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        if (document.activeElement === document.body) home?.focus({ preventScroll: true });
+      });
+    }
+    onDismiss();
+  };
 
   useEffect(() => {
     if (!centered) return;
     const dialogEl = dialogRef.current;
     if (!dialogEl) return;
-    const previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = document.activeElement;
+    openerRef.current =
+      (previous instanceof HTMLElement || previous instanceof SVGElement) &&
+      previous !== document.body
+        ? previous
+        : null;
+    dialogEl.showModal();
     const focusable = () =>
       [
         ...dialogEl.querySelectorAll<HTMLElement>(
           'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       ].filter((el) => el.offsetParent !== null);
-    const primary = dialogEl.querySelector<HTMLElement>('[data-modal-primary]');
-    (primary ?? focusable()[0] ?? dialogEl).focus();
+    dialogEl.querySelector<HTMLElement>('[data-modal-primary]')?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onDismissRef.current();
-        return;
-      }
       if (event.key !== 'Tab') return;
       const items = focusable();
       if (items.length === 0) {
@@ -598,45 +630,53 @@ function ModalRenderer({
         first.focus();
       }
     };
-    document.addEventListener('keydown', onKeyDown);
+    dialogEl.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previouslyFocused?.focus();
+      dialogEl.removeEventListener('keydown', onKeyDown);
+      dialogEl.close();
     };
   }, [centered]);
 
   // Let other bottom-right toasts (the engine conflict notice) stack above this one.
   useEffect(() => {
-    const el = dialogRef.current;
+    const el = toastRef.current;
     if (centered || !el) return;
     return trackBottomRightToast(el);
   }, [centered]);
 
-  const dialog = (
-    <div
-      ref={dialogRef}
-      tabIndex={centered ? -1 : undefined}
-      data-testid={content.testId}
-      role="dialog"
-      aria-modal={centered ? 'true' : 'false'}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      className={
-        centered
-          ? 'relative z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg sm:p-8'
-          : 'fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg'
-      }
-    >
+  const contents = (
+    <>
       <button
         type="button"
-        onClick={onDismiss}
+        onClick={dismiss}
         className={`absolute flex size-9 items-center justify-center rounded-md opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${centered ? 'right-2 top-2' : 'right-3 top-5'}`}
         aria-label={rs.close}
       >
         <X className={centered ? 'size-5' : 'size-4'} />
       </button>
-      {content.renderContent ? (
-        content.renderContent({ dismiss: onDismiss, titleId, descriptionId })
+      {body ? (
+        <>
+          <h2
+            id={titleId}
+            className="flex shrink-0 items-center gap-2 py-4 pr-14 pl-4 text-lg font-semibold sm:pl-6"
+          >
+            <Icon className="size-5 text-brand" />
+            {localized(locale, content.title, content.titleZh)}
+          </h2>
+          <p id={descriptionId} className="sr-only">
+            {localized(locale, content.description, content.descriptionZh)}
+          </p>
+          <div
+            className="flex min-h-0 flex-col"
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a[href]')) onAction();
+            }}
+          >
+            {body}
+          </div>
+        </>
+      ) : content.renderContent ? (
+        content.renderContent({ dismiss, titleId, descriptionId })
       ) : (
         <div className={`flex flex-col ${centered ? 'gap-7' : 'gap-4'}`}>
           <div className={centered ? 'text-center' : 'space-y-1.5 pr-6'}>
@@ -683,7 +723,7 @@ function ModalRenderer({
             {!content.hideDismissButton && (
               <Button
                 variant="outline"
-                onClick={onDismiss}
+                onClick={dismiss}
                 data-testid={content.testId ? `${content.testId}-dismiss` : undefined}
               >
                 {localized(
@@ -733,25 +773,58 @@ function ModalRenderer({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 
+  const labels = {
+    'data-testid': content.testId,
+    'aria-labelledby': titleId,
+    'aria-describedby': descriptionId,
+  };
   if (centered) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <button
-          type="button"
-          aria-label={rs.close}
-          tabIndex={-1}
-          onClick={onDismiss}
-          className="absolute inset-0 cursor-default bg-black/50"
-        />
-        {dialog}
-      </div>
+      <dialog
+        {...labels}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        className={
+          body
+            ? 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl flex-col overflow-hidden rounded-xl border border-border/30 bg-card text-foreground shadow-lg open:flex backdrop:bg-black/50'
+            : 'fixed inset-0 m-auto w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 text-foreground shadow-lg backdrop:bg-black/50 sm:p-8'
+        }
+        onCancel={(event) => {
+          event.preventDefault();
+          dismiss();
+        }}
+        onPointerDownCapture={(event) => {
+          pressedBackdrop.current = isBackdrop(event);
+        }}
+        onPointerCancel={() => {
+          pressedBackdrop.current = false;
+        }}
+        onClick={(event) => {
+          const startedOutside = pressedBackdrop.current;
+          pressedBackdrop.current = false;
+          if (startedOutside && isBackdrop(event)) dismiss();
+        }}
+      >
+        {contents}
+      </dialog>
     );
   }
 
-  return dialog;
+  return (
+    <div
+      {...labels}
+      ref={toastRef}
+      role="dialog"
+      aria-modal="false"
+      className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg"
+    >
+      {contents}
+    </div>
+  );
 }
 
 function CoachMarkRenderer({

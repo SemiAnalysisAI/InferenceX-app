@@ -15,12 +15,11 @@ import type { OverviewLocale, OverviewStrings } from './overview-strings';
 /** Same ±5% band the −X% badges call "even". */
 const API_RATIO_EVEN_BAND = 0.05;
 
+/** Text tint only: the cell fill already carries the change color, so a second fill would compete. */
 const RATIO_CLASS = {
-  cheaper:
-    'text-[color-mix(in_oklch,var(--success)_60%,var(--foreground))] bg-[color-mix(in_oklch,var(--success)_12%,transparent)]',
-  pricier:
-    'text-[color-mix(in_oklch,var(--destructive)_60%,var(--foreground))] bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)]',
-  even: 'text-muted-foreground bg-muted/40',
+  cheaper: 'text-[color-mix(in_oklch,var(--success)_55%,var(--muted-foreground))]',
+  pricier: 'text-[color-mix(in_oklch,var(--destructive)_55%,var(--muted-foreground))]',
+  even: 'text-muted-foreground',
 } as const;
 
 const unitPrice = new Intl.NumberFormat('en-US', {
@@ -217,7 +216,7 @@ export function OverviewApiRatioBadge({
       data-hardware={hardware}
       data-api-polarity={polarity}
       title={tooltip}
-      className={`inline-flex w-fit cursor-help items-center whitespace-nowrap rounded-sm px-1 py-px text-2xs font-medium tabular-nums ${RATIO_CLASS[polarity]}`}
+      className={`inline-flex w-fit cursor-help items-center whitespace-nowrap text-2xs font-medium tabular-nums ${RATIO_CLASS[polarity]}`}
     >
       <span aria-hidden="true">{label}</span>
       <span className="sr-only">{tooltip}</span>

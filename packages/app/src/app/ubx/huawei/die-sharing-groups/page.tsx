@@ -1,0 +1,32 @@
+import type { Metadata } from 'next';
+
+import { DieSharingGroupsContent } from '@/components/ubenchx/huawei/die-sharing-groups/DieSharingGroupsContent';
+import { enAlternates } from '@/lib/i18n/i18n';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
+
+const TITLE = 'uBenchX: Ascend 950PR Die Sharing Groups';
+const DESCRIPTION =
+  'Huawei Ascend 950PR die sharing groups: the subsystems of the two AI dies by sharing group, with their Cube and Vector cores. Positions are schematic.';
+
+export const metadata: Metadata = {
+  title: TITLE,
+  description: DESCRIPTION,
+  alternates: enAlternates('/ubx/huawei/die-sharing-groups'),
+  robots: { index: false, follow: false },
+  openGraph: {
+    title: `${TITLE} | InferenceX`,
+    description: DESCRIPTION,
+    url: `${SITE_URL}/ubx/huawei/die-sharing-groups`,
+  },
+  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
+};
+
+export default function UbenchxHuaweiDieSharingGroupsPage() {
+  return (
+    <main className="relative">
+      <div className="container mx-auto px-4 lg:px-8">
+        <DieSharingGroupsContent />
+      </div>
+    </main>
+  );
+}

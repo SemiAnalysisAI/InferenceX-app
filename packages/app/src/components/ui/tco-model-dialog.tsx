@@ -35,6 +35,7 @@ const STRINGS = {
     title: (tier: string) => `${tier} pricing is in the ${TCO_MODEL_TITLE}`,
     lead: (tier: string) =>
       `InferenceX publishes two TCO tiers: Owning at Large Hyperscaler Volume and Rent – 3-Year Commit. ${tier} and the other rental terms come from the same source, the SemiAnalysis ${TCO_MODEL_TITLE}.`,
+    detailsLabel: 'Pricing tiers and TCO model details',
     includesHeading: 'What the Model Covers',
     includes: [
       'Current market GPU rental prices and their variation across on-demand, 1 month, 6 month, 1 year, 2 year and 3 year terms.',
@@ -53,6 +54,7 @@ const STRINGS = {
     title: (tier: string) => `${tier}价格包含在 ${TCO_MODEL_TITLE} 中`,
     lead: (tier: string) =>
       `InferenceX 公开两档 TCO：“自有 · 超大规模云厂商批量采购”和“租赁 - 3 年承诺”。${tier}及其他租赁期限的价格来自同一来源：SemiAnalysis ${TCO_MODEL_TITLE}。`,
+    detailsLabel: '价格档位与 TCO 模型说明',
     includesHeading: '模型包含的内容',
     includes: [
       '当前市场 GPU 租赁价格及其在按需、1 个月、6 个月、1 年、2 年和 3 年期限之间的差异。',
@@ -94,29 +96,45 @@ export function TcoModelDialog({ tier, onClose, source }: TcoModelDialogProps) {
 
   return (
     <Dialog open={tier !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl" data-testid="tco-model-dialog">
-        <DialogHeader>
+      <DialogContent
+        className="flex max-h-[calc(100dvh-1rem)] max-w-xl flex-col gap-0 overflow-y-auto max-md:p-4 max-md:[&>button]:top-1 max-md:[&>button]:right-1 max-md:[&>button]:size-11"
+        data-testid="tco-model-dialog"
+      >
+        <DialogHeader className="shrink-0 pb-1.5 max-md:px-9">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <Lock aria-hidden="true" className="size-3.5" />
             SemiAnalysis
           </div>
           <DialogTitle>{t.title(tierLabel)}</DialogTitle>
-          <DialogDescription>{t.lead(tierLabel)}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 text-sm">
-          <p className="font-medium">{t.includesHeading}</p>
-          <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-            {t.includes.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <p className="text-muted-foreground">{t.delivery}</p>
+        <div
+          className="min-h-16 overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          data-slot="tco-model-body"
+          role="region"
+          aria-label={t.detailsLabel}
+          tabIndex={0}
+        >
+          <DialogDescription className="mb-4 max-sm:text-center">
+            {t.lead(tierLabel)}
+          </DialogDescription>
+          <div className="space-y-3">
+            <p className="font-medium">{t.includesHeading}</p>
+            <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+              {t.includes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">{t.delivery}</p>
+          </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0 pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             {t.dismiss}
           </Button>
-          <Button asChild>
+          <Button
+            asChild
+            className="max-md:h-auto max-md:min-h-11 max-md:whitespace-normal max-md:text-center"
+          >
             <a
               href={TCO_SOURCE_URL}
               target="_blank"

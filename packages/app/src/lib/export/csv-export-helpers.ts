@@ -1,6 +1,10 @@
-import { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
+import {
+  ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isAllInMeasuredConfigKey,
+} from '@/components/inference/metric-registry';
 import {
   allInMeasuredStatusLabel,
+  cachedShareSourceLabel,
   inferenceTableYValue,
 } from '@/components/inference/utils/inference-table-data';
 import type { InferenceData, TrendDataPoint } from '@/components/inference/types';
@@ -63,6 +67,7 @@ export function inferenceChartToCsv(
   const showRoleGpus = showRoleGpuColumns(role, powerCompare);
   const plottedMetric = displayedMetrics ? `y_${displayedMetrics.yPath.split('.')[0]}` : '';
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
+  const showActiveToken = plottedMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
   const headers = [
     'Model',
     'ISL',
@@ -110,6 +115,9 @@ export function inferenceChartToCsv(
     ...(showPowerSeries ? ['Power Series'] : []),
     ...(showRoleGpus ? ['Prefill GPUs', 'Decode GPUs'] : []),
     ...(showAllInMeasured ? ['Measured GPU Power (W/chip)', 'All-in Estimate Status'] : []),
+    ...(showActiveToken
+      ? ['Measured J per Total Token (J/tok)', 'Cached Prompt Share', 'Cached Share Source']
+      : []),
   ];
 
   const displayedColumns = displayedMetrics
@@ -185,12 +193,24 @@ export function inferenceChartToCsv(
         ...(showAllInMeasured
           ? [d.measuredAvgPower?.y ?? '', allInMeasuredStatusLabel(d, plottedMetric.slice(2), 'en')]
           : []),
+        ...(showActiveToken ? activeTokenCsvValues(d) : []),
       ];
       row.splice(10, 0, ...displayedColumns.map((column) => column.value(d)));
       return row;
     });
 
   return { headers, rows };
+}
+
+function activeTokenCsvValues(point: InferenceData): (number | string)[] {
+  const energy = point.active_token_energy;
+  return energy
+    ? [
+        energy.joulesPerTotalToken,
+        energy.cachedShare,
+        cachedShareSourceLabel(energy.cachedShareSource, 'en'),
+      ]
+    : ['', '', ''];
 }
 
 export function evaluationChartToCsv(

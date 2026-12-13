@@ -13,6 +13,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import type { FixedSequenceStatistic } from '../utils/resolveXAxisField';
 import { NormalizedInteractivityHelpLink } from './NormalizedInteractivityHelpLink';
+import { VideoXAxisSelector } from './VideoPowerXSelectors';
 
 const X_AXIS_OPTIONS: { value: XAxisMode; kind: XAxisKind; label: string; labelZh: string }[] = [
   {
@@ -53,6 +54,7 @@ export function XAxisModeSelector({ className }: { className?: string } = {}) {
     selectedXAxisMode: value,
     selectedPercentile,
     fixedSequenceStatistic,
+    video,
   } = useInferenceDisplay();
   const { setSelectedXAxisMode, setFixedSequenceStatistic } = useInferenceActions();
   const { selectedScenario } = useInferenceFilters();
@@ -65,6 +67,7 @@ export function XAxisModeSelector({ className }: { className?: string } = {}) {
     ({ value: option }) => !mounted || isAgentic || !isAgenticOnlyXAxisMode(option),
   );
 
+  if (video) return <VideoXAxisSelector className={className} />;
   return (
     <TooltipProvider>
       <div className="flex w-full flex-wrap gap-3">

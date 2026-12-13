@@ -68,17 +68,23 @@ const MI300X: GpuSpec = {
 const ALL_SPECS = [H100_SXM, GB200_NVL72, MI300X];
 
 describe('ScaleUpTopologyDiagram', () => {
-  it('click opens dialog with expanded view', () => {
+  it('opens from the visible prompt and restores focus on Escape', () => {
     cy.mount(<ScaleUpTopologyDiagram spec={H100_SXM} allSpecs={ALL_SPECS} />);
-    cy.get('button[aria-label="Expand H100 SXM scale-up topology diagram"]').click();
+    cy.get('button[aria-label="Click to expand H100 SXM scale-up topology diagram"]')
+      .should('have.text', 'Click to expand')
+      .find('svg')
+      .should('not.exist');
+    cy.get('button[aria-label="Click to expand H100 SXM scale-up topology diagram"]').click();
     cy.contains('H100 SXM Scale-Up Topology').should('be.visible');
     cy.get('[role="dialog"] svg[role="img"]').should('exist');
+    cy.get('body').type('{esc}');
+    cy.focused().should('have.text', 'Click to expand');
   });
 
   it('tracks the dialog closing with how long it was open', () => {
     registerAnalyticsClient({ capture: cy.stub().as('capture') });
     cy.mount(<ScaleUpTopologyDiagram spec={H100_SXM} allSpecs={ALL_SPECS} />);
-    cy.get('button[aria-label="Expand H100 SXM scale-up topology diagram"]').click();
+    cy.get('button[aria-label="Click to expand H100 SXM scale-up topology diagram"]').click();
     cy.get('[role="dialog"]').should('be.visible');
     cy.get('body').type('{esc}');
     cy.get('[role="dialog"]').should('not.exist');
@@ -92,7 +98,7 @@ describe('ScaleUpTopologyDiagram', () => {
   it('tracks the closing with the GPU shown after Prev/Next, not the card that opened it', () => {
     registerAnalyticsClient({ capture: cy.stub().as('capture') });
     cy.mount(<ScaleUpTopologyDiagram spec={H100_SXM} allSpecs={ALL_SPECS} />);
-    cy.get('button[aria-label="Expand H100 SXM scale-up topology diagram"]').click();
+    cy.get('button[aria-label="Click to expand H100 SXM scale-up topology diagram"]').click();
     cy.get('[data-testid="scaleup-topology-nav-next"]').click();
     cy.contains('GB200 NVL72 Scale-Up Topology').should('be.visible');
     cy.get('body').type('{esc}');
@@ -111,7 +117,7 @@ describe('ScaleUpTopologyDiagram', () => {
 
   it('Prev/Next navigation works', () => {
     cy.mount(<ScaleUpTopologyDiagram spec={H100_SXM} allSpecs={ALL_SPECS} />);
-    cy.get('button[aria-label="Expand H100 SXM scale-up topology diagram"]').click();
+    cy.get('button[aria-label="Click to expand H100 SXM scale-up topology diagram"]').click();
     cy.contains('(1 / 3)').should('be.visible');
     cy.get('[data-testid="scaleup-topology-nav-next"]').click();
     cy.contains('GB200 NVL72 Scale-Up Topology').should('be.visible');

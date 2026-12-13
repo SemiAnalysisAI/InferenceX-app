@@ -60,6 +60,18 @@ describe('MiniMax M3.1 Flash ingestion', () => {
   });
 });
 
+describe('Amazon Ergo ingestion', () => {
+  // InferenceX#5545 (run 48714534532) emits the `ergo` prefix and the
+  // Amazon-FMR/Ergo path.
+  it.each([
+    { infmax_model_prefix: 'ergo' },
+    { infmax_model_prefix: 'ergo-fp4' },
+    { model: 'Amazon-FMR/Ergo' },
+  ])('resolves the recipe identity %j', (row) => {
+    expect(resolveModelKey(row)).toBe('ergo');
+  });
+});
+
 describe('Kimi K3.1 Pro ingestion', () => {
   // InferenceX#4803 (run 41932307764) emits the `kimik3.1` prefix and the
   // moonshotai/Kimi-K3.1-Pro path; neither may fall into the `kimik3` bucket.

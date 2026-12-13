@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, FileText } from 'lucide-react';
+import { Bot, Check, ExternalLink, FileText, Link2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { InferenceData } from '@/components/inference/types';
@@ -12,8 +12,14 @@ import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-trackin
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { buildAgentDeployInstructions } from '@/lib/reproduce/agent-deploy-instructions';
 import { buildLaunchCommand, type LaunchCommand } from '@/lib/reproduce/launch-command';
 import { buildReproduceConfig } from '@/lib/reproduce/reproduce-config';
+import {
+  replaceReproduceLink,
+  withReproduceLink,
+  REPRODUCE_OPENED_EVENT,
+} from '@/lib/reproduce/reproduce-link';
 import {
   buildReproduceEnvironment,
   type EnvironmentKey,
@@ -31,10 +37,16 @@ const STRINGS = {
     unofficial: 'Unofficial run',
     serverLog: 'Server log',
     run: 'Workflow Run',
+    copyAgent: 'Copy deploy prompt for AI agent',
+    copyAgentHint:
+      'Copies a prompt with this launch, its config and the steps to deploy it, ready to paste into a coding agent such as Claude Code or Codex.',
+    copiedAgent: 'Prompt copied',
+    copyFailed: 'Copy failed',
+    share: 'Share',
+    shareHint: 'Copy a link that opens this panel',
+    linkCopied: 'Link copied',
     loading: 'Loading launch record…',
     error: 'The launch record could not be loaded.',
-    recorded: (file: string) =>
-      `Exact environment and command for each process, as srtctl logged them in ${file}.`,
     engineArgs: (engine: string, file: string) =>
       `This run's logs record no launch command. These are the arguments ${engine} printed at startup in ${file}.`,
     noLogs: 'No logs are stored for this result, so its launch command is unknown.',
@@ -79,9 +91,16 @@ const STRINGS = {
     unofficial: '非官方运行',
     serverLog: '服务器日志',
     run: '工作流运行',
+    copyAgent: '复制 AI Agent 部署提示词',
+    copyAgentHint:
+      '复制一段包含本次启动命令、配置和部署步骤的提示词，可直接粘贴给 Claude Code、Codex 等 coding agent。',
+    copiedAgent: '提示词已复制',
+    copyFailed: '复制失败',
+    share: '分享',
+    shareHint: '复制可直接打开此面板的链接',
+    linkCopied: '链接已复制',
     loading: '正在加载启动记录…',
     error: '无法加载启动记录。',
-    recorded: (file: string) => `srtctl 在 ${file} 中记录的各进程完整环境变量和启动命令。`,
     engineArgs: (engine: string, file: string) =>
       `该运行的日志未记录启动命令。以下是 ${engine} 启动时在 ${file} 中输出的参数。`,
     noLogs: '该结果没有已存储的日志，因此无法得知其启动命令。',
@@ -132,25 +151,56 @@ const STORED_CONFIG = 'stored';
 
 interface Props {
   point: InferenceData | null;
-  source: ReproduceEntryPoint;
+  source: ReproduceEntryPoint | 'link';
   onClose: () => void;
+  /** The tab to open on, such as the one a shared link names. */
+  initialTab?: ReproduceTab;
 }
 
-export function ReproduceDrawer({ point, source, onClose }: Props) {
+export function ReproduceDrawer({ point, source, onClose, initialTab = 'command' }: Props) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const [tab, setTab] = useState<ReproduceTab>('command');
   const [configId, setConfigId] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [copies, setCopies] = useState(0);
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [shares, setShares] = useState(0);
+  // Identifies this drawer as the writer of the address-bar link.
+  const [linkOwner] = useState(() => ({}));
   const persistedId = point && isPersistedBenchmarkId(point.id) ? point.id : null;
   const { data: payload, isPending, isError } = useReproduce(persistedId, persistedId !== null);
   const open = point !== null;
   const framework = point?.framework ?? '';
 
   useDialogCloseTracking(open, 'inference_reproduce_closed', { source });
+  // One reset timer per status change; a newer copy or point cancels the previous one.
+  useEffect(() => {
+    if (copyStatus === 'idle') return;
+    const timer = setTimeout(() => setCopyStatus('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [copyStatus, copies, point]);
+  useEffect(() => {
+    if (shareStatus === 'idle') return;
+    const timer = setTimeout(() => setShareStatus('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [shareStatus, shares]);
+  // The address bar names the open drawer, so a reload or a copied address reopens it.
+  useEffect(() => {
+    if (persistedId === null) return;
+    replaceReproduceLink({ id: persistedId, tab }, linkOwner);
+  }, [persistedId, tab]);
+  useEffect(() => {
+    if (persistedId === null) return;
+    return () => replaceReproduceLink(null, linkOwner);
+  }, [persistedId]);
   useEffect(() => {
     if (!point) return;
-    setTab('command');
+    setTab(initialTab);
     setConfigId(null);
+    setCopyStatus('idle');
+    setShareStatus('idle');
+    if (source !== 'link') window.dispatchEvent(new Event(REPRODUCE_OPENED_EVENT));
     track('inference_reproduce_opened', {
       source,
       id: point.id,
@@ -158,6 +208,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
       framework: point.framework,
       overlay: !isPersistedBenchmarkId(point.id),
     });
+    // A linked drawer opens on the tab its link names; later points start on the command.
   }, [point, source]);
 
   if (!point) return null;
@@ -169,7 +220,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   const environment = buildReproduceEnvironment(point, payload ?? null);
   const command =
     persistedId !== null && payload !== undefined
-      ? buildLaunchCommand(payload?.logs ?? null)
+      ? buildLaunchCommand(payload?.logs ?? null, point.image ?? null)
       : null;
   const runUrl = payload?.run.run_url ?? point.run_url;
   const logHref =
@@ -192,10 +243,7 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
   } else if (isError) {
     commandFallback = <p className="py-8 text-center text-sm text-destructive">{t.error}</p>;
   } else if (command?.kind === 'recorded' || command?.kind === 'engine-args') {
-    commandNote =
-      command.kind === 'recorded'
-        ? t.recorded(command.file)
-        : t.engineArgs(command.engine, command.file);
+    commandNote = command.kind === 'recorded' ? null : t.engineArgs(command.engine, command.file);
   } else {
     commandFallback = (
       <EmptyState
@@ -237,32 +285,99 @@ export function ReproduceDrawer({ point, source, onClose }: Props) {
         </>
       }
       actions={
-        (logHref || runUrl) && (
-          <>
-            {logHref && (
-              <Button asChild variant="outline" size="xs">
-                <a
-                  href={logHref}
-                  data-testid="reproduce-server-log"
-                  onClick={() =>
-                    track('inference_reproduce_server_log_clicked', { framework, source })
-                  }
-                >
-                  <FileText aria-hidden="true" />
-                  {t.serverLog}
-                </a>
-              </Button>
-            )}
-            {runUrl && (
-              <Button asChild variant="outline" size="xs">
-                <a href={runUrl} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink aria-hidden="true" />
-                  {t.run}
-                </a>
-              </Button>
-            )}
-          </>
-        )
+        <>
+          <Button
+            size="xs"
+            title={t.copyAgentHint}
+            data-testid="reproduce-copy-agent-instructions"
+            // Persisted points wait for their launch record; a failed fetch copies without it.
+            disabled={persistedId !== null && payload === undefined && !isError}
+            onClick={() => {
+              const text = buildAgentDeployInstructions({
+                point,
+                payload: payload ?? null,
+                command,
+                origin: window.location.origin,
+              });
+              setCopies((count) => count + 1);
+              // A missing clipboard throws synchronously; route it into the same failure path.
+              void Promise.resolve()
+                .then(() => navigator.clipboard.writeText(text))
+                .then(
+                  () => {
+                    setCopyStatus('copied');
+                    track('inference_agent_deploy_instructions_copied', { source, framework });
+                  },
+                  () => setCopyStatus('failed'),
+                );
+            }}
+          >
+            {copyStatus === 'copied' ? <Check aria-hidden="true" /> : <Bot aria-hidden="true" />}
+            <span aria-live="polite">
+              {copyStatus === 'copied'
+                ? t.copiedAgent
+                : copyStatus === 'failed'
+                  ? t.copyFailed
+                  : t.copyAgent}
+            </span>
+          </Button>
+          {persistedId !== null && (
+            <Button
+              variant="outline"
+              size="xs"
+              title={t.shareHint}
+              data-testid="reproduce-share"
+              onClick={() => {
+                setShares((count) => count + 1);
+                const url = withReproduceLink(window.location.href, { id: persistedId, tab });
+                void Promise.resolve()
+                  .then(() => navigator.clipboard.writeText(url))
+                  .then(
+                    () => {
+                      setShareStatus('copied');
+                      track('inference_reproduce_link_copied', { tab, framework, source });
+                    },
+                    () => setShareStatus('failed'),
+                  );
+              }}
+            >
+              {shareStatus === 'copied' ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Link2 aria-hidden="true" />
+              )}
+              <span aria-live="polite">
+                {shareStatus === 'copied'
+                  ? t.linkCopied
+                  : shareStatus === 'failed'
+                    ? t.copyFailed
+                    : t.share}
+              </span>
+            </Button>
+          )}
+          {logHref && (
+            <Button asChild variant="outline" size="xs">
+              <a
+                href={logHref}
+                data-testid="reproduce-server-log"
+                onClick={() =>
+                  track('inference_reproduce_server_log_clicked', { framework, source })
+                }
+              >
+                <FileText aria-hidden="true" />
+                {t.serverLog}
+              </a>
+            </Button>
+          )}
+          {runUrl && (
+            <Button asChild variant="outline" size="xs">
+              <a href={runUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink aria-hidden="true" />
+                {t.run}
+              </a>
+            </Button>
+          )}
+        </>
       }
       tab={tab}
       onTabChange={(value) => {

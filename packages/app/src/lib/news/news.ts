@@ -1,0 +1,173 @@
+import { type ModelName, type ScenarioKey, SITE_URL } from '@semianalysisai/inferencex-constants';
+
+import { type Locale, localePath } from '@/lib/i18n/i18n';
+import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+
+import { NEWS_2025_Q4 } from './entries/2025-q4';
+import { NEWS_2026_Q1 } from './entries/2026-q1';
+import { NEWS_2026_Q2 } from './entries/2026-q2';
+import { NEWS_2026_Q3 } from './entries/2026-q3';
+import { NEWS_2026_Q4 } from './entries/2026-q4';
+import { NEWS_SUBMISSIONS } from './entries/submissions';
+import { NEWS_SUPPORTERS } from './entries/supporters';
+
+export interface NewsCopy {
+  title: string;
+  summary: string;
+}
+
+/** A view of the inference dashboard. */
+export interface NewsDashboardView {
+  model: ModelName;
+  /** Defaults to the agentic scenario. */
+  sequence?: ScenarioKey;
+  /** One precision key, or several joined with commas. */
+  precision: string;
+  /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
+  engine?: string;
+  /** Y-axis metric (`i_metric`) when the default cost metric cannot plot every system. */
+  metric?: string;
+  /** Spec decoding filter (`i_spec`): `stp` when the system ran without it, so chips compare like for like. */
+  spec?: 'stp';
+}
+
+/** Two snapshots of the same systems, drawn as before and after curves. */
+export interface NewsComparison extends NewsDashboardView {
+  /** Dashboard hardware keys (`<hardware>_<framework>`). */
+  gpus: readonly string[];
+  before: string;
+  after: string;
+  /** Systems whose `after` curve glows; defaults to every one in `gpus`. */
+  focus?: readonly string[];
+}
+
+/**
+ * The dashboard as it stood on one run date: the entry's system next to the best setup of every
+ * chip with comparable results then.
+ */
+export interface NewsSnapshot extends NewsDashboardView {
+  date: string;
+  /** Dashboard hardware key (`<hardware>_<framework>`) of the system the entry is about. */
+  system: string;
+  /**
+   * Every other chip's best setup that day, set only when another setup on `system`'s chip would
+   * otherwise hide it. That other setup is left out, so no two engines share a chip.
+   */
+  pinned?: readonly string[];
+}
+
+export const NEWS_TAGS = {
+  preview: { en: 'New preview', zh: '新预览' },
+  optimization: { en: 'Optimization', zh: '性能优化' },
+  'new-model': { en: 'New model', zh: '新模型' },
+  'new-accelerator': { en: 'New accelerator', zh: '新加速器' },
+  results: { en: 'Results', zh: '结果' },
+  feature: { en: 'Feature', zh: '新功能' },
+  article: { en: 'Article', zh: '文章' },
+  supporter: { en: 'Supporter', zh: '支持者' },
+} as const;
+
+export type NewsTag = keyof typeof NEWS_TAGS;
+
+export interface NewsEntry {
+  /**
+   * Stable anchor, feed guid and notification key: `YYYY-MM-DD-<slug>` with the date the entry first
+   * shipped. Never rename one after it ships, even when `date` or the copy is corrected.
+   */
+  id: string;
+  date: string;
+  tag: NewsTag;
+  /**
+   * Public path of the logo shown next to the entry. An entry about one accelerator vendor shows
+   * that vendor's logo instead, except for model announcements.
+   */
+  logo: string;
+  /**
+   * Dashboard hardware key of the chip a new model first ran on, when all its first results ran on
+   * one vendor's chips. This metadata does not affect the displayed logo.
+   */
+  accelerator?: string;
+  /** Site path (`/infx/...`) or absolute URL the entry points to. */
+  href?: string;
+  /** The entry links to before and after curves instead of `href`. Every optimization sets it. */
+  compare?: NewsComparison;
+  /** The entry links to the dashboard as it stood on its date instead of `href`. */
+  snapshot?: NewsSnapshot;
+  en: NewsCopy;
+  zh: NewsCopy;
+}
+
+const NEWS_ENTRIES: readonly NewsEntry[] = [
+  ...NEWS_2025_Q4,
+  ...NEWS_2026_Q1,
+  ...NEWS_2026_Q2,
+  ...NEWS_2026_Q3,
+  ...NEWS_2026_Q4,
+  ...NEWS_SUBMISSIONS,
+  ...NEWS_SUPPORTERS,
+];
+
+export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEntry[] {
+  return entries.toSorted((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+}
+
+export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
+  return `${SITE_URL}${localePath('/news', locale)}#${id}`;
+}
+
+function dashboardHref(
+  view: NewsDashboardView,
+  runDate: string,
+  {
+    gpus,
+    dates,
+    focus,
+    focusDate,
+  }: { gpus?: readonly string[]; dates?: string; focus?: string; focusDate?: string } = {},
+): string {
+  const query = new URLSearchParams({
+    g_model: view.model,
+    g_rundate: runDate,
+    i_seq: view.sequence ?? 'agentic-traces',
+    i_prec: view.precision,
+    i_xmode: 'interactivity',
+  });
+  if (gpus) query.set('i_gpus', gpus.join(','));
+  if (dates) query.set('i_dates', dates);
+  if (view.engine) query.set('g_engine', view.engine);
+  if (view.metric) query.set('i_metric', view.metric);
+  if (view.spec) query.set('i_spec', view.spec);
+  if (focus) query.set('i_focus', focus);
+  if (focusDate) query.set('i_focus_date', focusDate);
+  return `${getDashboardRoute('inference').path}?${query}`;
+}
+
+export function newsComparisonHref(compare: NewsComparison): string {
+  return dashboardHref(compare, compare.after, {
+    gpus: compare.gpus,
+    dates: `${compare.before},${compare.after}`,
+    focus: (compare.focus ?? compare.gpus).join(','),
+    focusDate: compare.after,
+  });
+}
+
+export function newsSnapshotHref(snapshot: NewsSnapshot): string {
+  return dashboardHref(snapshot, snapshot.date, {
+    gpus: snapshot.pinned && [snapshot.system, ...snapshot.pinned],
+    focus: snapshot.system,
+  });
+}
+
+/** Site path or absolute URL the entry opens, if any. */
+export function newsEntryHref(entry: NewsEntry): string | undefined {
+  if (entry.compare) return newsComparisonHref(entry.compare);
+  if (entry.snapshot) return newsSnapshotHref(entry.snapshot);
+  return entry.href;
+}
+
+/** Where a feed item or Slack message sends the reader: the entry's target, else its anchor. */
+export function newsEntryUrl(entry: NewsEntry): string {
+  const href = newsEntryHref(entry);
+  if (!href) return newsAnchorUrl(entry.id);
+  return href.startsWith('/') ? `${SITE_URL}${href}` : href;
+}

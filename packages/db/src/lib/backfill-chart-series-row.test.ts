@@ -43,7 +43,8 @@ beforeEach(async () => {
     insert into benchmark_results (id, trace_replay_id, metrics)
     values (10, 1, '{"server_gpu_cache_hit_rate":0.48,"other":42}'),
            (11, 1, '{"server_gpu_cache_hit_rate":0.48}'),
-           (12, 2, '{"server_gpu_cache_hit_rate":0.2}');
+           (12, 2, '{"server_gpu_cache_hit_rate":0.2}'),
+           (13, 1, '{"server_gpu_cache_hit_rate":0.85,"server_cache_hit_rate_source":"producer"}');
   `);
 });
 
@@ -68,7 +69,7 @@ describe('writeChartSeriesBackfill', () => {
       expect(row.chart_series_summary_gz).toBeNull();
       const rows =
         await sql`select metrics->>'server_gpu_cache_hit_rate' as rate from benchmark_results order by id`;
-      expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2']);
+      expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2', '0.85']);
     } finally {
       await db.exec('alter table benchmark_results drop constraint reject_repair');
     }
@@ -86,10 +87,12 @@ describe('writeChartSeriesBackfill', () => {
       prefixCacheHitRate: [],
     });
     const rows = await sql`select metrics from benchmark_results order by id`;
+    // Unlabelled rows linked before the label are updated as before; a producer label is kept.
     expect(rows.map((entry) => entry.metrics)).toEqual([
       { server_gpu_cache_hit_rate: 0.97, other: 42 },
       { server_gpu_cache_hit_rate: 0.97 },
       { server_gpu_cache_hit_rate: 0.2 },
+      { server_gpu_cache_hit_rate: 0.85, server_cache_hit_rate_source: 'producer' },
     ]);
   });
 
@@ -101,7 +104,7 @@ describe('writeChartSeriesBackfill', () => {
     expect(row.chart_series).toEqual(newer);
     const rows =
       await sql`select metrics->>'server_gpu_cache_hit_rate' as rate from benchmark_results order by id`;
-    expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2']);
+    expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2', '0.85']);
   });
 
   it('refreshes the chart without replacing row rates when counters cannot establish a rate', async () => {
@@ -111,6 +114,6 @@ describe('writeChartSeriesBackfill', () => {
     expect(Number(row.version)).toBe(CHART_SERIES_VERSION);
     const rows =
       await sql`select metrics->>'server_gpu_cache_hit_rate' as rate from benchmark_results order by id`;
-    expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2']);
+    expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2', '0.85']);
   });
 });

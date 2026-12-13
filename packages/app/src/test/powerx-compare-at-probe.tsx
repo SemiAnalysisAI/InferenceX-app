@@ -5,6 +5,7 @@ import {
   useSetPowerXCompareRange,
   useSetPowerXCompareTarget,
 } from '@/components/inference/ui/powerx-surface';
+import type { PowerXCompareAxis } from '@/components/inference/powerx/powerx-compare-at';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 
 /**
@@ -17,14 +18,21 @@ export const compareAt: {
   set: ((value: number | null) => void) | null;
 } = { value: null, set: null };
 
-export function CompareAtProbe({ range }: { range?: readonly [number, number] }) {
+export function CompareAtProbe({
+  range,
+  axis,
+}: {
+  range?: readonly [number, number];
+  /** The video X-Axis Metric the range is on; interactivity when omitted. */
+  axis?: PowerXCompareAxis;
+}) {
   compareAt.value = usePowerXCompareTarget();
   compareAt.set = useSetPowerXCompareTarget();
   const setRange = useSetPowerXCompareRange();
   const [low, high] = range ?? [null, null];
   useEffect(() => {
-    if (low !== null && high !== null) setRange?.([low, high]);
-  }, [low, high, setRange]);
+    if (low !== null && high !== null) setRange?.([low, high], axis);
+  }, [low, high, axis, setRange]);
   return null;
 }
 
@@ -35,7 +43,7 @@ export function setCompareAt(value: number): void {
 
 /** Clears `i_at` so each test starts at the default Compare at. */
 export function resetCompareAt(): void {
-  writeUrlParams({ i_at: '' });
+  writeUrlParams({ i_at: '', i_vat: '' });
   readUrlParams();
   compareAt.value = null;
   compareAt.set = null;

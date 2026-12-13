@@ -1,0 +1,457 @@
+import type { HardwareConfig, InferenceData } from '@/components/inference/types';
+import { detailLinks } from '@/components/video-benchmark/detail-links';
+import { hardwareLabel } from '@/components/video-benchmark/hardware';
+import { runtimeLabel } from '@/components/video-benchmark/optimizations';
+import { positive, wholeGpus, type VideoPoint } from '@/components/video-benchmark/metrics';
+import {
+  DEFAULT_RESULTS_STATE,
+  resultProjection,
+  workloadMenuLabels,
+  type ResultCell,
+} from '@/components/video-benchmark/results';
+import {
+  chartedCells,
+  resultsPointKey,
+  RESULTS_X_METRICS,
+  RESULTS_Y_METRICS,
+} from '@/components/video-benchmark/results-chart';
+import { mostCoveredConcurrency } from '@/components/inference/utils/powerTimeline';
+import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
+import { Scenario } from '@/lib/catalog/data-mappings';
+import { chartMetric } from '@/lib/charts/chart-utils';
+import type { Locale } from '@/lib/i18n/i18n';
+import { gpusPerGw, SIZING_DEFAULT_HEADROOM, sizedGpusPerGw } from '@/lib/power/gw-sizing';
+import { modelVideoSystemPower } from '@/lib/power/video-system-power';
+import { modeledFacilityWattsPerGpu, modeledItWattsPerGpu } from '@/lib/power/power-basis';
+
+import {
+  VIDEO_POWERX_UNAVAILABLE,
+  videoGpuCountName,
+  type VideoPowerXXMetric,
+} from './video-powerx-axis';
+
+// Named, not `export *`: Next rejects star re-exports in modules a page bundle reaches.
+export {
+  VIDEO_POWERX_X_METRICS,
+  type VideoPowerXXMetric,
+  VIDEO_POWERX_DEFAULT_X,
+  isVideoPowerXXMetric,
+  VIDEO_X_FIELDS,
+  videoXAxisOption,
+  VIDEO_POWERX_UNAVAILABLE,
+  videoGpuCountName,
+} from './video-powerx-axis';
+
+/**
+ * VideoGenX measured GPU power as PowerX rows (the `video` scenario kind), from /vgx's charted
+ * cells: one engine per GPU. A cell without valid power keeps its row with no measured field,
+ * so it is listed as unplotted, not drawn at zero. See docs/powerx-permanent-view.md.
+ */
+
+const X_METRICS = {
+  p50: RESULTS_X_METRICS.p50,
+  videosPerGpuHour: RESULTS_Y_METRICS.videosPerGpuHour,
+  gpus: RESULTS_X_METRICS.gpus,
+} as const;
+
+export function videoXAxisLabel(x: VideoPowerXXMetric, locale: 'en' | 'zh'): string {
+  const metric = X_METRICS[x];
+  return metric.unit ? `${metric.label[locale]} (${metric.unit})` : metric.label[locale];
+}
+
+export function videoXAxisName(x: VideoPowerXXMetric, locale: 'en' | 'zh'): string {
+  return X_METRICS[x].label[locale];
+}
+
+export const videoXBetter = (x: VideoPowerXXMetric) => X_METRICS[x].better;
+
+export type VideoWorkloadOption = ReturnType<
+  typeof resultProjection
+>['options']['workloads'][number];
+
+export interface VideoPowerXSelection {
+  model: string;
+  /** A /vgx workload key or model slug; null is /vgx's best-covered workload of the model. */
+  workload: string | null;
+  precisions: readonly string[];
+}
+
+/**
+ * One model's workload as /vgx projects it, cut to the engine /vgx draws on each GPU; its
+ * workloads carry the label /vgx's menu shows.
+ */
+export function videoPowerXCells(
+  points: VideoPoint[],
+  selection: VideoPowerXSelection,
+  locale: Locale = 'en',
+) {
+  const project = (workload: string | null) =>
+    resultProjection(points, {
+      ...DEFAULT_RESULTS_STATE,
+      model: selection.model,
+      workload,
+      precisions: [...selection.precisions],
+    });
+  let projection = project(selection.workload);
+  // Another model's workload (kept across a model switch) would chart none of this model's
+  // points, so open this model's default.
+  if (
+    selection.workload !== null &&
+    !projection.options.workloads.some(({ key }) => key === projection.state.workload)
+  )
+    projection = project(null);
+  const { workloads } = projection.options;
+  const byId = new Map(points.map((point) => [point.id, point]));
+  const labels = workloadMenuLabels(
+    workloads.map(({ key }) => byId.get(key)!),
+    locale,
+  );
+  return {
+    projection,
+    cells: chartedCells(projection, projection.state),
+    workloads: workloads.map((workload, index) => ({ ...workload, label: labels[index]! })),
+    workload: projection.state.workload,
+  };
+}
+
+/**
+ * The video models PowerX offers and each one's precisions across its workloads, as the
+ * `video-clip` scenario of the filter's availability.
+ */
+export function videoPowerXAvailability(
+  points: VideoPoint[],
+): { model: string; sequence: typeof Scenario.VideoClip; precisions: string[] }[] {
+  const all = resultProjection(points, DEFAULT_RESULTS_STATE);
+  return all.options.models.map((model) => {
+    const { workloads } = videoPowerXCells(points, { model, workload: null, precisions: [] });
+    const precisions = workloads.flatMap(
+      (workload) =>
+        videoPowerXCells(points, { model, workload: workload.key, precisions: [] }).projection
+          .options.precisions,
+    );
+    return { model, sequence: Scenario.VideoClip, precisions: [...new Set(precisions)] };
+  });
+}
+
+/** Per-GPU rates over the GPUs that generated the clip, as /vgx's default basis. */
+const BASIS = { basis: 'participating' } as const;
+
+/** Per-GPU W, the same denominator token rows use: the boards that generated the clip. */
+function powerPerGpu(cell: ResultCell): number | null {
+  const { avgPowerW, participating } = cell.point;
+  return positive(avgPowerW) && wholeGpus(participating) ? avgPowerW / participating : null;
+}
+
+/** The cell's power only when History recorded it valid; never a modeled or zero stand-in. */
+export function videoCellPowerValid(cell: ResultCell): boolean {
+  return (
+    cell.evidence?.powerValid !== false && cell.joulesPerClip !== null && powerPerGpu(cell) !== null
+  );
+}
+
+/** Video rows carry no token metrics; the chart reads a metric only where a row has its field. */
+type VideoInferenceData = Omit<
+  InferenceData,
+  'tpPerGpu' | 'tpPerMw' | 'costh' | 'costr' | 'costhi' | 'costri'
+>;
+
+/**
+ * Per-clip IT, facility and rated bounds: the measured kJ per clip scaled by each one's watts
+ * over the measured GPU watts, as token rows scale J per token.
+ */
+function videoBoundaryFields(
+  hardware: string,
+  gpus: number,
+  wattsPerGpu: number,
+  kjPerClip: number,
+  specs: { tdp: number | null; power: number },
+): Partial<InferenceData> {
+  const modeledSystemPower = modelVideoSystemPower(hardware, gpus, wattsPerGpu);
+  const it = modeledItWattsPerGpu({ modeledSystemPower });
+  const facility = modeledFacilityWattsPerGpu({ modeledSystemPower });
+  const perClip = (watts: number | null) =>
+    positive(watts) ? chartMetric((kjPerClip * watts) / wattsPerGpu) : undefined;
+  const fields: Partial<InferenceData> = {
+    modeledSystemPower,
+    gpuProvisionedKjPerClip: perClip(specs.tdp),
+    utilityProvisionedKjPerClip: perClip(specs.power * 1000),
+  };
+  if (it !== null) {
+    fields.itModeledWatts = chartMetric(it);
+    fields.itModeledKjPerClip = perClip(it);
+  }
+  if (facility !== null) {
+    fields.utilityModeledWatts = chartMetric(facility);
+    fields.utilityModeledKjPerClip = perClip(facility);
+  }
+  // The chart reads a metric where a row has its key, so an absent bound has no key at all.
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+
+export function videoPowerXPoint(cell: ResultCell, x: VideoPowerXXMetric): InferenceData | null {
+  const hardware = cell.point.hardwareKey;
+  const engine = cell.metadata.engine;
+  const xValue = X_METRICS[x].value(cell, BASIS);
+  if (!hardware || !engine || xValue === null || !Number.isFinite(xValue)) return null;
+  const hwKey = `${hardware}_${engine}`;
+  const watts = powerPerGpu(cell);
+  const specs = getGpuSpecs(hwKey);
+  const tdp = specs.tdp ?? 0;
+  const valid = videoCellPowerValid(cell);
+  const peak = cell.evidence?.peakPowerW;
+  const point: VideoInferenceData = {
+    x: xValue,
+    y: 0,
+    hwKey,
+    framework: engine,
+    model: cell.point.model,
+    date: cell.metadata.date ?? '',
+    tp: cell.point.participating ?? 0,
+    conc: cell.point.concurrency ?? 0,
+    precision: cell.metadata.precision,
+    run_url: detailLinks(cell.point).find((link) => link.action === 'run')?.href,
+    video: {
+      key: resultsPointKey(cell),
+      id: cell.point.id,
+      runId: cell.point.runId,
+      artifactId: cell.point.artifactId,
+      cell: cell.point.cell,
+      allocated: cell.point.allocated,
+      validClips: cell.point.valid,
+      p50Seconds: X_METRICS.p50.value(cell, BASIS),
+      videosPerGpuHour: X_METRICS.videosPerGpuHour.value(cell, BASIS),
+      powerValid: valid,
+      powerSamples: cell.evidence?.powerSamples ?? null,
+      peakWattsPerGpu:
+        valid && positive(peak) && wholeGpus(cell.point.participating)
+          ? peak / cell.point.participating
+          : null,
+      tdpWatts: tdp > 0 ? tdp : null,
+    },
+    ...(valid && watts !== null
+      ? {
+          measuredKjPerClip: chartMetric(cell.joulesPerClip! / 1000),
+          measuredAvgPower: chartMetric(watts),
+          // Over Time lists the deployments with a valid trace, as token rows do.
+          measuredPowerTimeline: chartMetric(watts),
+          ...(tdp > 0 ? { measuredPowerPercentTdp: chartMetric((watts / tdp) * 100) } : {}),
+          ...videoBoundaryFields(
+            hardware,
+            cell.point.participating!,
+            watts,
+            cell.joulesPerClip! / 1000,
+            specs,
+          ),
+        }
+      : {}),
+  };
+  return point as InferenceData;
+}
+
+/** The rows `useChartData` and the views API both read, in `transformBenchmarkRows`' shape. */
+export function videoPowerXData(
+  cells: readonly ResultCell[],
+  x: VideoPowerXXMetric,
+): { points: InferenceData[]; hardwareConfig: HardwareConfig } {
+  // The chart draws a line per GPU and run date; one workflow run that crosses midnight must
+  // stay one line, so every row carries its run's first date.
+  const runDates = new Map<string, string>();
+  for (const cell of cells) {
+    const date = cell.metadata.date ?? '';
+    const first = runDates.get(cell.point.runId);
+    if (first === undefined || (date !== '' && (first === '' || date < first)))
+      runDates.set(cell.point.runId, date);
+  }
+  const points = cells.flatMap((cell) => {
+    const point = videoPowerXPoint(cell, x);
+    return point ? [{ ...point, date: runDates.get(cell.point.runId) ?? point.date }] : [];
+  });
+  const hardwareConfig: HardwareConfig = {};
+  for (const point of points)
+    hardwareConfig[point.hwKey] ??= {
+      ...getHardwareConfig(point.hwKey, point.model),
+      name: point.hwKey,
+    };
+  return { points, hardwareConfig };
+}
+
+export interface VideoHeadroomRow {
+  key: string;
+  hwKey: string;
+  gpus: number;
+  precision: string;
+  avgWatts: number;
+  peakWatts: number | null;
+  tdpWatts: number;
+  peakPercentTdp: number | null;
+  /** 100 − peak % of TDP; null without a recorded peak. */
+  headroomPercent: number | null;
+  /** More GPUs per GW sized at peak × (1 + the token default margin) than at TDP, in percent. */
+  sizingGainPercent: number | null;
+}
+
+/**
+ * Headroom and sizing per deployment. History records an average and observed peak but no P90,
+ * so the peak stands in for P90; a deployment without a recorded peak keeps its row with the
+ * peak columns null.
+ */
+export function videoHeadroomRows(points: readonly InferenceData[]): VideoHeadroomRow[] {
+  return videoPowerDeployments(points).deployments.flatMap((point) => {
+    const avg = point.measuredAvgPower?.y;
+    const tdp = point.video?.tdpWatts;
+    if (!point.video?.powerValid || !positive(avg) || !positive(tdp)) return [];
+    const peak = positive(point.video.peakWattsPerGpu) ? point.video.peakWattsPerGpu : null;
+    const peakPercentTdp = peak === null ? null : (peak / tdp) * 100;
+    return [
+      {
+        key: point.video.key,
+        hwKey: point.hwKey,
+        gpus: point.tp,
+        precision: point.precision,
+        avgWatts: avg,
+        peakWatts: peak,
+        tdpWatts: tdp,
+        peakPercentTdp,
+        headroomPercent: peakPercentTdp === null ? null : 100 - peakPercentTdp,
+        sizingGainPercent:
+          peak === null
+            ? null
+            : (sizedGpusPerGw(peak, SIZING_DEFAULT_HEADROOM) / gpusPerGw(tdp) - 1) * 100,
+      },
+    ];
+  });
+}
+
+/** One GPU's share of a deployment's measured energy, from the artifact's `power.per_gpu`. */
+export interface VideoGpuBreakdownRow {
+  index: number;
+  uuid: string;
+  role: string | null;
+  kjPerClip: number;
+  sharePercent: number;
+}
+
+/**
+ * Breakdown by GPU and role: each GPU's window energy over the valid clips. Empty unless every
+ * GPU recorded its energy, so the shares always add up to the deployment's measured energy.
+ */
+export function videoGpuBreakdown(
+  chips: readonly { index: number; uuid: string; role: string | null; energyJ: number | null }[],
+  validClips: number | null,
+): VideoGpuBreakdownRow[] {
+  if (!positive(validClips) || chips.length === 0) return [];
+  if (chips.some((chip) => !positive(chip.energyJ))) return [];
+  const total = chips.reduce((sum, chip) => sum + chip.energyJ!, 0);
+  return chips.map((chip) => ({
+    index: chip.index,
+    uuid: chip.uuid,
+    role: chip.role,
+    kjPerClip: chip.energyJ! / validClips / 1000,
+    sharePercent: (chip.energyJ! / total) * 100,
+  }));
+}
+
+/** "B200 · SGLang · 2 GPUs · BF16": the deployment a video row stands for. */
+export function videoDeploymentLabel(
+  point: Pick<InferenceData, 'hwKey' | 'framework' | 'tp' | 'precision'>,
+  locale: 'en' | 'zh',
+): string {
+  const engine = point.framework ?? '';
+  const hardware = String(point.hwKey).slice(0, engine ? -(engine.length + 1) : undefined);
+  return [
+    hardwareLabel(hardware),
+    runtimeLabel(engine, []),
+    videoGpuCountName(point.tp, locale),
+    point.precision.toUpperCase(),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Deployments with valid measured power, in legend hardware order then GPU count, and the one
+ * Over Time opens on: the first GPU's deployment at the GPU count most GPUs ran.
+ */
+export function videoPowerDeployments<T extends Pick<InferenceData, 'hwKey' | 'tp' | 'video'>>(
+  points: readonly T[],
+): { deployments: T[]; preferred: T | null } {
+  const deployments = points
+    .filter((point) => point.video?.powerValid)
+    .toSorted(
+      (a, b) =>
+        getModelSortIndex(a.hwKey) - getModelSortIndex(b.hwKey) ||
+        a.hwKey.localeCompare(b.hwKey) ||
+        a.tp - b.tp,
+    );
+  const gpus = mostCoveredConcurrency(
+    deployments.map((point) => ({ conc: point.tp, hwKey: point.hwKey })),
+  );
+  return {
+    deployments,
+    preferred: deployments.find((point) => point.tp === gpus) ?? deployments[0] ?? null,
+  };
+}
+
+/**
+ * `/api/v1/views/video?view=powerx`: the rows and headroom PowerX draws for one video model and
+ * workload, from the same cells and transforms as the chart.
+ */
+export function videoPowerXView(
+  points: VideoPoint[],
+  selection: VideoPowerXSelection & { x: VideoPowerXXMetric },
+) {
+  const { projection, cells, workloads, workload } = videoPowerXCells(points, selection);
+  const { points: rows } = videoPowerXData(cells, selection.x);
+  return {
+    model: selection.model,
+    workload,
+    workloads: workloads.map(({ key, label }) => ({ key, label })),
+    precisions: projection.precisions,
+    x: {
+      metric: selection.x,
+      label: videoXAxisLabel(selection.x, 'en'),
+      better: videoXBetter(selection.x),
+    },
+    rows: rows.map((row) => ({
+      key: row.video!.key,
+      runId: row.video!.runId,
+      pointId: row.video!.id,
+      hwKey: row.hwKey,
+      engine: row.framework,
+      gpus: row.tp,
+      concurrency: row.conc,
+      precision: row.precision,
+      date: row.date,
+      x: row.x,
+      validClips: row.video!.validClips,
+      powerValid: row.video!.powerValid,
+      powerSamples: row.video!.powerSamples,
+      kjPerClip: row.measuredKjPerClip?.y ?? null,
+      itKjPerClip: row.itModeledKjPerClip?.y ?? null,
+      facilityKjPerClip: row.utilityModeledKjPerClip?.y ?? null,
+      wattsPerGpu: row.measuredAvgPower?.y ?? null,
+      itWattsPerGpu: row.itModeledWatts?.y ?? null,
+      facilityWattsPerGpu: row.utilityModeledWatts?.y ?? null,
+      systemPower: systemPowerSummary(row.modeledSystemPower),
+      percentTdp: row.measuredPowerPercentTdp?.y ?? null,
+      peakWattsPerGpu: row.video!.peakWattsPerGpu,
+      tdpWatts: row.video!.tdpWatts,
+    })),
+    headroom: videoHeadroomRows(rows),
+    unavailable: VIDEO_POWERX_UNAVAILABLE,
+  };
+}
+
+/** The model facts a row's IT and facility values rest on, or why it has none. */
+function systemPowerSummary(estimate: InferenceData['modeledSystemPower']) {
+  if (!estimate) return null;
+  if (estimate.status === 'unsupported')
+    return { status: estimate.status, reason: estimate.reason };
+  return {
+    status: estimate.status,
+    modelRevision: estimate.modelRevision,
+    operatingState: estimate.operatingState,
+    pue: estimate.pue,
+    chassisBasis: estimate.chassisBasis,
+  };
+}
