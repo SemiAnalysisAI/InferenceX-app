@@ -31,6 +31,12 @@ describe('CostTierSelector', () => {
         expect(bounds.bottom).to.be.at.most(height);
         expect($dialog[0].scrollWidth).to.be.at.most($dialog[0].clientWidth);
         const content = $dialog.find(body)[0];
+        expect(content.getAttribute('aria-label')?.length).to.be.greaterThan(0);
+        if (width < 768) {
+          const title = $dialog.find('h2')[0].getBoundingClientRect();
+          const close = $dialog.children('button')[0].getBoundingClientRect();
+          expect(title.right).to.be.at.most(close.left);
+        }
         expect(content.clientHeight).to.be.greaterThan(0);
         expect(content.scrollHeight).to.be.greaterThan(content.clientHeight);
       });

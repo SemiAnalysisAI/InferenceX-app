@@ -98,14 +98,20 @@ export function TcoModelDialog({ tier, onClose, source }: TcoModelDialogProps) {
         className="flex max-h-[calc(100dvh-1rem)] max-w-xl flex-col gap-0 overflow-y-auto max-md:p-4 max-md:[&>button]:top-1 max-md:[&>button]:right-1 max-md:[&>button]:size-11"
         data-testid="tco-model-dialog"
       >
-        <DialogHeader className="shrink-0 pb-1.5 max-md:px-7">
+        <DialogHeader className="shrink-0 pb-1.5 max-md:px-9">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <Lock aria-hidden="true" className="size-3.5" />
             SemiAnalysis
           </div>
           <DialogTitle>{t.title(tierLabel)}</DialogTitle>
         </DialogHeader>
-        <div className="min-h-16 overflow-y-auto text-sm" data-slot="tco-model-body" tabIndex={0}>
+        <div
+          className="min-h-16 overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          data-slot="tco-model-body"
+          role="region"
+          aria-label={t.includesHeading}
+          tabIndex={0}
+        >
           <DialogDescription className="mb-4 max-sm:text-center">
             {t.lead(tierLabel)}
           </DialogDescription>
