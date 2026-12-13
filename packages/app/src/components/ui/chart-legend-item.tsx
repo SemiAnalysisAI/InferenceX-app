@@ -14,9 +14,9 @@ const STRINGS = {
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
-    hide: (label: string) => `隐藏 ${label}`,
+    hide: (label: string) => `隐藏${label}`,
     show: (label: string) => `显示 ${label}`,
-    showAllPoints: (label: string) => `显示 ${label} 的全部数据点`,
+    showAllPoints: (label: string) => `显示${label}的全部数据点`,
   },
 } as const;
 
@@ -43,10 +43,8 @@ export interface CommonLegendItemProps {
   isLegendExpanded?: boolean;
   sidebarMode?: boolean;
   onRemove?: (name: string) => void;
-  hideAriaLabel?: string;
   isRemovable?: boolean;
   onShowPoints?: (name: string) => void;
-  showPointsAriaLabel?: string;
   /** Items sharing a section render after the main list under that heading, in given order. */
   section?: string;
   /** Why enabling this inactive item is blocked; shown as its tooltip with a not-allowed cursor. */
@@ -77,8 +75,6 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   sidebarMode = false,
   onRemove,
   onShowPoints,
-  hideAriaLabel,
-  showPointsAriaLabel,
   blockedReason,
   idScope,
   forceLineSwatch = false,
@@ -209,7 +205,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-testid={`legend-points-${hw || name}`}
-          aria-label={showPointsAriaLabel ?? t.showAllPoints(accessibleLabel ?? label)}
+          aria-label={t.showAllPoints(accessibleLabel ?? label)}
           onClick={() => onShowPoints(hw || name)}
           className="no-export ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
         >
@@ -220,7 +216,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-legend-remove=""
-          aria-label={hideAriaLabel ?? t.hide(accessibleLabel ?? label)}
+          aria-label={t.hide(accessibleLabel ?? label)}
           title={t.hide(label)}
           className="no-export absolute top-1/2 left-0 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
