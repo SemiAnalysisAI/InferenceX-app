@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：HBM 带宽';
 const DESCRIPTION =
-  '在 NVIDIA 和 AMD GPU 上测量显存拷贝带宽的微基准测试：展示从 8 B 到 16 GiB 各消息大小下的延迟、带宽和显存带宽利用率（MBU）。';
+  '在 NVIDIA 和 AMD GPU、Huawei 950PR 及 AWS Trainium3 上测量显存拷贝带宽的微基准测试：展示从 8 B 到 16 GiB 各消息大小下的延迟、带宽和显存带宽利用率（MBU）。';
 
 export const metadata: Metadata = {
   title: TITLE,

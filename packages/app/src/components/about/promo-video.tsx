@@ -6,9 +6,7 @@ import { useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-const PROMO_VIDEO_SRC =
-  'https://yig6saydz8oscerh.public.blob.vercel-storage.com/media/inferencex-promo-v1-1440p-B9VFFfZ9V0Hl7tciu0F0aLrRW4WbKD.mp4';
-const PROMO_POSTER_SRC = '/promo-poster.webp';
+import { PROMO_VIDEO_SRC, PROMO_POSTER_SRC } from './promo-assets';
 
 const STRINGS = {
   en: {

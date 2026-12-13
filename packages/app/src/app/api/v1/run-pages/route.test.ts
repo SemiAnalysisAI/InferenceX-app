@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it, mock, spyOn, vi } from 'bun:test';
+import { NextRequest } from 'next/server';
+
+import type { BenchmarkRow } from '@/lib/api/api';
+import * as models from '@/lib/catalog/data-mappings';
+import { getChipHw } from '@/lib/catalog/chip-pages';
+import { getRunPageEntry } from '@/lib/live-seo/run-pages';
+
+const benchmarks = vi.fn<(keys: string[]) => Promise<BenchmarkRow[]>>();
+const availability = vi.fn(() => Promise.resolve([{ model: 'qwen3.5', hardware: 'b200' }]));
+
+mock.module('@/lib/cache/api-cache', () => ({
+  cachedDerivedData: <T>(fn: T) => fn,
+  cachedJson: (_request: Request, data: unknown) => Response.json(data),
+  cachedQuery: () => availability,
+}));
+mock.module('@/lib/benchmarks/benchmark-data.server', () => ({ getCachedBenchmarks: benchmarks }));
+
+const { GET } = await import('./route');
+const { getRunPageData } = await import('@/lib/live-seo/run-rankings-data.server');
+
+const slug = 'qwen-3-5-on-b200';
+const pairing = {
+  slug,
+  path: '/run/qwen-3-5-on-b200',
+  model: 'Qwen-3.5-397B-A17B',
+  modelSlug: 'qwen-3-5',
+  modelLabel: 'Qwen3.5',
+  chip: 'b200',
+  hardware: 'b200',
+  hardwareLabel: 'B200',
+};
+
+function read(search = '') {
+  return GET(new NextRequest(`http://localhost/api/v1/run-pages${search}`));
+}
+
+function row(id: number, speed: number, throughput: number): BenchmarkRow {
+  return {
+    id,
+    model: 'qwen3.5',
+    hardware: 'b200',
+    framework: 'sglang',
+    precision: 'fp8',
+    spec_method: 'mtp',
+    disagg: false,
+    is_multinode: false,
+    prefill_tp: 8,
+    prefill_ep: 1,
+    prefill_dp_attention: false,
+    prefill_num_workers: 1,
+    decode_tp: 8,
+    decode_ep: 1,
+    decode_dp_attention: false,
+    decode_num_workers: 1,
+    num_prefill_gpu: 8,
+    num_decode_gpu: 8,
+    benchmark_type: 'single_turn',
+    isl: 8192,
+    osl: 1024,
+    conc: id,
+    offload_mode: 'off',
+    image: null,
+    metrics: {
+      median_intvty: speed,
+      tput_per_gpu: throughput,
+      median_ttft: (100 + id) / 1000,
+      median_tpot: 1 / speed,
+    },
+    date: '2026-07-20',
+    run_url: null,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  benchmarks.mockResolvedValue([]);
+});
+
+describe('GET /api/v1/run-pages', () => {
+  it('lists only available pairs without loading model benchmarks', async () => {
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      params: { slug: null },
+      entries: [{ ...pairing, data: null }],
+    });
+    expect(benchmarks).not.toHaveBeenCalled();
+  });
+
+  it('resolves a page alias and returns the same per-chip ladder and costs as the UI', async () => {
+    benchmarks.mockResolvedValue([
+      row(1, 30, 1400),
+      row(2, 50, 1000),
+      row(3, 75, 700),
+      row(4, 100, 500),
+      { ...row(5, 200, 9000), hardware: 'mi355x' },
+    ]);
+    const response = await read('?slug=Qwen3.5-on-B200');
+    expect(response.status).toBe(200);
+    expect(benchmarks).toHaveBeenCalledWith(['qwen3.5']);
+    const body = await response.json();
+    expect(body).toEqual({
+      params: { slug },
+      entries: [{ ...pairing, data: await getRunPageData(slug) }],
+    });
+    const { data } = body.entries[0];
+    expect(data).toMatchObject({
+      hasData: true,
+      configCount: 4,
+      scenario: 'single_turn_8k1k',
+      primaryTier: 50,
+      bestThroughputPerGpu: 1400,
+      bestMedianTtft: 0.101,
+      bestMedianTpot: 0.01,
+    });
+    const { costh, costr } = getChipHw(getRunPageEntry(slug)!.chip);
+    expect(data.tierLadder[1]).toMatchObject({ tier: 50, throughputPerGpu: 1000 });
+    expect(data.tierLadder[1].costPerMtok).toBeCloseTo(costh / 3.6);
+    expect(data.costTiers[0].costPerMtok).toBeCloseTo(costh / 3.6);
+    expect(data.costTiers[1].costPerMtok).toBeCloseTo(costr / 3.6);
+  });
+
+  it('keeps missing measurements null on a public page without results', async () => {
+    const response = await read(`?slug=${slug}`);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const { data } = body.entries[0];
+    expect(data).toMatchObject({
+      hasData: false,
+      configCount: 0,
+      bestThroughputPerGpu: null,
+      bestMedianTtft: null,
+      bestMedianTpot: null,
+      costTiers: [],
+      oldest: null,
+      newest: null,
+    });
+    expect(data.tierLadder).toHaveLength(6);
+    for (const tier of data.tierLadder) {
+      expect(tier).toMatchObject({ throughputPerGpu: null, costPerMtok: null });
+    }
+  });
+
+  it('omits gated models from the index and does not read their benchmarks via an alias', async () => {
+    const visible = spyOn(models, 'isModelVisible').mockReturnValue(false);
+    try {
+      const index = await read();
+      expect(await index.json()).toEqual({ params: { slug: null }, entries: [] });
+      const response = await read('?slug=qwen3.5-on-b200');
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ error: 'Not found' });
+      expect(benchmarks).not.toHaveBeenCalled();
+    } finally {
+      visible.mockRestore();
+    }
+  });
+
+  it.each([
+    ['?slug=unknown-on-b200', 404],
+    ['?slug=', 400],
+    ['?slug=%20', 400],
+    [`?slug=${slug}&slug=${slug}`, 400],
+    [`?slug=${slug}&unofficialrun=123`, 400],
+    ['?runId=123', 400],
+  ] as const)('rejects %s before loading data', async (query, status) => {
+    const response = await read(query);
+    expect(response.status).toBe(status);
+    expect(benchmarks).not.toHaveBeenCalled();
+    expect(availability).not.toHaveBeenCalled();
+  });
+
+  it('returns a generic error on a failed data read', async () => {
+    benchmarks.mockRejectedValueOnce(new Error('query failure'));
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await read(`?slug=${slug}`);
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'Internal server error' });
+    } finally {
+      log.mockRestore();
+    }
+  });
+});

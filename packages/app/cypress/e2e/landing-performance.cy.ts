@@ -122,7 +122,14 @@ describe('Landing page performance', () => {
 
     cy.window().then((win) => {
       const resourceNames = win.performance.getEntriesByType('resource').map((entry) => entry.name);
-      const landingLogos = new Set(resourceNames.filter((name) => name.includes('/logos/')));
+      const newsLogos = new Set(
+        [...win.document.querySelectorAll('[data-testid="landing-latest-news"] img')].map(
+          (img) => (img as HTMLImageElement).src,
+        ),
+      );
+      const landingLogos = new Set(
+        resourceNames.filter((name) => name.includes('/logos/') && !newsLogos.has(name)),
+      );
       expect(landingLogos.size).to.be.lessThan(6);
       expect(
         [...landingLogos].filter((name) => {

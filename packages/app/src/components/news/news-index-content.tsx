@@ -1,3 +1,5 @@
+import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
+import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
 import { Heading } from '@/components/ui/heading';
 import {
@@ -7,7 +9,11 @@ import {
 } from '@/components/ui/reading-layout';
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
+import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
+import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
+
+const LIST_ID = 'news-list';
 
 const STRINGS = {
   en: {
@@ -28,6 +34,9 @@ const STRINGS = {
 export function NewsIndexContent({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const entries = getAllNews();
+  const range = newsMonthRange(entries.map((entry) => entry.date));
+  const rows = entries.map((entry) => ({ entry, facets: newsFacets(entry) }));
+  const { engines, vendors } = newsFilterOptions(rows);
   return (
     <div
       className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-8 lg:gap-10')}
@@ -44,17 +53,36 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
         </p>
+        <NewsFeedPromptButton locale={locale} />
       </header>
-      {entries.length === 0 ? (
-        <p className="text-base text-muted-foreground">{t.empty}</p>
+      {range ? (
+        <>
+          <NewsFilters
+            listId={LIST_ID}
+            engines={engines}
+            vendors={vendors}
+            calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
+            locale={locale}
+          />
+          <ol
+            id={LIST_ID}
+            className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
+          >
+            {rows.map(({ entry, facets }) => (
+              <li
+                key={entry.id}
+                id={entry.id}
+                data-engines={facets.engines.join(' ')}
+                data-vendors={facets.vendors.join(' ').toLowerCase()}
+                className="scroll-mt-24"
+              >
+                <NewsRow entry={entry} locale={locale} headingAs="h2" />
+              </li>
+            ))}
+          </ol>
+        </>
       ) : (
-        <ol className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card">
-          {entries.map((entry) => (
-            <li key={entry.id} id={entry.id} className="scroll-mt-24">
-              <NewsRow entry={entry} locale={locale} headingAs="h2" />
-            </li>
-          ))}
-        </ol>
+        <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
     </div>
   );

@@ -274,7 +274,7 @@ export const VIEW_QUERY_PARAMS = {
   reliability: ['asOf', 'format', 'gpus', 'range'],
   submissions: ['direction', 'limit', 'lines', 'mode', 'offset', 'onChangeOnly', 'search', 'sort'],
   video: [...RESULTS_QUERY_PARAMS, 'format', 'view'],
-  ubenchx: ['gpu', 'test'],
+  ubenchx: ['gpu', 'hardware', 'test'],
 } as const;
 export type ReadonlyView = keyof typeof VIEW_QUERY_PARAMS;
 

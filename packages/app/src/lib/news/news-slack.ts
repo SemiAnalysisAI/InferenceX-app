@@ -6,6 +6,8 @@ import { type NewsEntry, newsEntryUrl } from './news';
 
 const BLOB_PREFIX = 'news-slack/v2';
 const POST_TIMEOUT_MS = 10_000;
+/** Unseen entries dated further back than this are backfill, so they are marked sent without a post. */
+const ANNOUNCE_WINDOW_DAYS = 7;
 
 export interface SentStore {
   /** Ids already announced to the webhook, or null until a seed has completed. */
@@ -41,24 +43,34 @@ export function newsSlackText(entry: NewsEntry): string {
   return `:newspaper: *<${newsEntryUrl(entry)}|${escapeSlack(entry.en.title)}>*\n${escapeSlack(entry.en.summary)}`;
 }
 
+function announceCutoff(today: string): string {
+  const cutoff = new Date(`${today}T00:00:00Z`);
+  cutoff.setUTCDate(cutoff.getUTCDate() - ANNOUNCE_WINDOW_DAYS);
+  return cutoff.toISOString().slice(0, 10);
+}
+
 /**
- * Post every entry a webhook has not seen, oldest first. A webhook seen for the first time is
- * seeded with the current entries instead, so adding a channel does not replay the archive.
+ * Post every recent entry a webhook has not seen, oldest first. A webhook seen for the first time
+ * is seeded with the current entries instead, so adding a channel does not replay the archive.
  */
 export function notifyNews({
   entries,
   webhooks,
   store,
   post,
+  today,
 }: {
   entries: readonly NewsEntry[];
   webhooks: readonly string[];
   store: SentStore;
   post: PostToWebhook;
+  /** `YYYY-MM-DD`. */
+  today: string;
 }): Promise<WebhookResult[]> {
   const oldestFirst = entries.toSorted(
     (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
   );
+  const cutoff = announceCutoff(today);
   return Promise.all(
     webhooks.map(async (url) => {
       const key = webhookKey(url);
@@ -73,8 +85,11 @@ export function notifyNews({
           result.seeded = oldestFirst.length;
           return result;
         }
-        for (const entry of oldestFirst) {
-          if (sent.has(entry.id)) continue;
+        const unseen = oldestFirst.filter((entry) => !sent.has(entry.id));
+        const backfill = unseen.filter((entry) => entry.date < cutoff).map((entry) => entry.id);
+        if (backfill.length > 0) await store.markSent(key, backfill);
+        for (const entry of unseen) {
+          if (entry.date < cutoff) continue;
           await post(url, { text: newsSlackText(entry) });
           await store.markSent(key, [entry.id]);
           result.posted.push(entry.id);
