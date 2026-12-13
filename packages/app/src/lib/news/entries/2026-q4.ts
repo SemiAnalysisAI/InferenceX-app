@@ -45,7 +45,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'Qwen-3.5-397B-A17B',
       precision: 'fp8,fp4',
-      gpus: ['tpuv7_vllm', 'gb300_dynamo-sglang'],
+      system: 'tpuv7_vllm',
       date: '2026-10-13',
     },
     en: {
@@ -101,7 +101,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'Kimi-K3',
       precision: 'fp4',
-      gpus: ['tpuv7_vllm', 'gb300_dynamo-vllm'],
+      system: 'tpuv7_vllm',
       date: '2026-10-17',
     },
     en: {
@@ -214,7 +214,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'Kimi-K3',
       precision: 'fp4',
-      gpus: ['mi355x_atom', 'mi355x_vllm', 'mi355x_vllm-disagg', 'b200_dynamo-vllm'],
+      system: 'mi355x_vllm',
       date: '2026-10-31',
     },
     en: {
@@ -304,7 +304,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'DeepSeek-V4.1-Flash',
       precision: 'fp4',
-      gpus: ['vr200_dynamo-vllm', 'gb300_dynamo-vllm'],
+      system: 'vr200_dynamo-vllm',
       date: '2026-11-13',
     },
     en: {
@@ -372,7 +372,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'GLM-5.2',
       precision: 'fp4',
-      gpus: ['trn3_vllm', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      system: 'trn3_vllm',
       date: '2026-11-25',
     },
     en: {
@@ -433,7 +433,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'GLM-5.3-Flash',
       precision: 'fp8',
-      gpus: ['tpuv7_sglang', 'gb300_sglang'],
+      system: 'tpuv7_sglang',
       date: '2026-11-25',
     },
     en: {
@@ -455,7 +455,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'Kimi-K3.1-Pro',
       precision: 'fp4',
-      gpus: ['tpuv7_vllm', 'gb300_dynamo-vllm', 'gb300_llmd-vllm'],
+      system: 'tpuv7_vllm',
       engine: 'vllm',
       date: '2026-12-04',
     },
@@ -478,7 +478,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     snapshot: {
       model: 'DeepSeek-V4.1-Flash',
       precision: 'fp4',
-      gpus: ['gb200_tokenspeed', 'gb200_dynamo-vllm', 'gb200_sglang', 'gb200_vllm'],
+      system: 'gb200_tokenspeed',
       date: '2026-12-07',
     },
     en: {

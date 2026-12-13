@@ -182,7 +182,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '8k/1k',
       precision: 'fp4',
-      gpus: ['vr200_rubin-july', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      system: 'vr200_rubin-july',
       metric: 'y_outputTputPerGpu',
       date: '2026-07-01',
     },
@@ -206,7 +206,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       model: 'Qwen-3.5-397B-A17B',
       sequence: '8k/1k',
       precision: 'fp4',
-      gpus: ['rtx6000pro_sglang', 'b200_sglang', 'b200_trt'],
+      system: 'rtx6000pro_sglang',
       date: '2026-07-30',
     },
     en: {
@@ -229,7 +229,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '8k/1k',
       precision: 'fp4',
-      gpus: ['jalapeno_teacup', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      system: 'jalapeno_teacup',
       date: '2026-08-17',
     },
     en: {
@@ -252,7 +252,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       model: 'Qwen-3.5-397B-A17B',
       sequence: '8k/1k',
       precision: 'fp8',
-      gpus: ['tpuv7_vllm', 'gb300_dynamo-sglang'],
+      system: 'tpuv7_vllm',
       date: '2026-08-26',
     },
     en: {
@@ -291,7 +291,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
     snapshot: {
       model: 'DeepSeek-V4-Pro',
       precision: 'fp4',
-      gpus: ['vr200_trt', 'gb300_dynamo-trt'],
+      system: 'vr200_trt',
       date: '2026-09-09',
     },
     en: {

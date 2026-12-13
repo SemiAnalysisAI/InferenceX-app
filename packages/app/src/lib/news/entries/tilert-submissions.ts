@@ -1,8 +1,8 @@
 import type { Submission } from './submission-systems';
 
 /**
- * TileRT submissions, each next to the other submissions on its hardware from the same date. The
- * first one is announced by the TileRT article entry and is not listed here.
+ * TileRT submissions. The first one is announced by the TileRT article entry and is not listed
+ * here.
  */
 export const TILERT_SUBMISSIONS: readonly Submission[] = [
   {
@@ -13,7 +13,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp8',
     frameworks: ['tilert_mtp'],
-    baseline: ['b200_dynamo-sglang', 'b200_sglang'],
   },
   {
     date: '2026-08-27',
@@ -22,7 +21,7 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.1',
     precision: 'fp8',
     frameworks: ['tilert'],
-    baseline: [],
+    alone: true,
   },
   {
     date: '2026-09-14',
@@ -32,7 +31,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp8',
     frameworks: ['tilert_mtp'],
-    baseline: ['b200_dynamo-sglang', 'b200_sglang'],
   },
   {
     date: '2026-09-23',
@@ -41,7 +39,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp8',
     frameworks: ['tilert'],
-    baseline: ['mi355x_sglang'],
     first: true,
   },
   {
@@ -51,7 +48,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp8',
     frameworks: ['tilert'],
-    baseline: ['mi355x_sglang'],
   },
   {
     date: '2026-10-07',
@@ -60,7 +56,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp8',
     frameworks: ['tilert'],
-    baseline: ['mi355x_sglang'],
   },
   {
     date: '2026-11-07',
@@ -69,7 +64,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4.1 Flash',
     precision: 'fp4',
     frameworks: ['tilert'],
-    baseline: ['mi355x_atom', 'mi355x_sglang', 'mi355x_vllm'],
     first: true,
   },
   {
@@ -79,7 +73,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4.1 Flash',
     precision: 'fp4',
     frameworks: ['tilert'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_sglang', 'gb300_vllm'],
     first: true,
   },
   {
@@ -89,7 +82,6 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4.1 Flash',
     precision: 'fp4',
     frameworks: ['tilert'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_sglang', 'gb300_vllm'],
   },
   {
     date: '2026-12-05',
@@ -98,6 +90,5 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4.1 Flash',
     precision: 'fp4',
     frameworks: ['tilert'],
-    baseline: ['mi355x_atom', 'mi355x_sglang', 'mi355x_vllm'],
   },
 ];

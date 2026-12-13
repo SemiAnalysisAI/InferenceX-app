@@ -12,7 +12,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '8k/1k',
       precision: 'fp4',
-      gpus: ['b300_dynamo-trt', 'b200_sglang', 'b200_trt'],
+      system: 'b300_dynamo-trt',
       date: '2026-01-28',
     },
     en: {
@@ -35,7 +35,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
       model: 'DeepSeek-R1-0528',
       sequence: '8k/1k',
       precision: 'fp4',
-      gpus: ['gb300_dynamo-trt', 'gb200_dynamo-sglang', 'gb200_dynamo-trt'],
+      system: 'gb300_dynamo-trt',
       date: '2026-02-03',
     },
     en: {

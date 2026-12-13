@@ -56,9 +56,10 @@ describe('news entries', () => {
 
   it('show only hardware the dashboard knows in comparisons and snapshots', () => {
     const unknown = entries.flatMap((entry) =>
-      [...(entry.compare?.gpus ?? []), ...(entry.snapshot?.gpus ?? [])].filter(
-        (key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0]),
-      ),
+      [
+        ...(entry.compare?.gpus ?? []),
+        ...(entry.snapshot ? [entry.snapshot.system, ...(entry.snapshot.pinned ?? [])] : []),
+      ].filter((key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0])),
     );
     expect(unknown).toEqual([]);
   });
@@ -71,10 +72,15 @@ describe('news entries', () => {
   it('announce each system’s results for a model and date once', () => {
     const owners = new Map<string, string>();
     const repeated = entries.flatMap((entry) => {
-      const view =
-        entry.snapshot ?? (entry.compare && { ...entry.compare, date: entry.compare.after });
+      const view = entry.snapshot
+        ? { ...entry.snapshot, subject: entry.snapshot.system }
+        : entry.compare && {
+            ...entry.compare,
+            date: entry.compare.after,
+            subject: entry.compare.gpus[0],
+          };
       if (!view) return [];
-      const key = `${view.model} ${view.date} ${view.gpus[0].split('_')[0]}`;
+      const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
       const owner = owners.get(key);
       owners.set(key, entry.id);
       return owner ? [`${owner} / ${entry.id}`] : [];

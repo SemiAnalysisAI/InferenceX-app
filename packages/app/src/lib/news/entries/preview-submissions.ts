@@ -13,7 +13,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp4',
     frameworks: ['teacup'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
   },
   {
     date: '2026-08-22',
@@ -23,7 +22,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp4',
     frameworks: ['teacup'],
-    baseline: ['b200_trt', 'b200_vllm'],
     first: true,
   },
   {
@@ -34,7 +32,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp4',
     frameworks: ['teacup'],
-    baseline: ['gb300_dynamo-trt', 'gb300_dynamo-vllm'],
     first: true,
   },
   {
@@ -44,7 +41,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4 Pro',
     precision: 'fp4',
     frameworks: ['trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt', 'gb300_dynamo-vllm'],
   },
   {
     date: '2026-10-05',
@@ -53,7 +49,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'DeepSeek V4 Pro',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt', 'gb300_dynamo-vllm'],
   },
   {
     date: '2026-10-08',
@@ -62,7 +57,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-vllm'],
     first: true,
   },
   {
@@ -72,7 +66,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang'],
     first: true,
   },
   {
@@ -83,7 +76,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     sequence: '8k/1k',
     precision: 'fp8',
     frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-sglang'],
   },
   {
     date: '2026-10-13',
@@ -92,7 +84,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
     first: true,
   },
   {
@@ -102,7 +93,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-vllm'],
   },
   {
     date: '2026-10-20',
@@ -111,7 +101,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang'],
   },
   {
     date: '2026-10-21',
@@ -120,7 +109,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
   },
   {
     date: '2026-10-23',
@@ -129,7 +117,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Kimi K3',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-vllm'],
     first: true,
   },
   {
@@ -139,7 +126,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-vllm'],
   },
   {
     date: '2026-10-28',
@@ -148,7 +134,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.5 397B',
     precision: 'fp8',
     frameworks: ['llmd-vllm'],
-    baseline: ['gb300_dynamo-sglang'],
   },
   {
     date: '2026-10-30',
@@ -157,7 +142,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'GLM-5.3',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
   },
   {
     date: '2026-10-30',
@@ -166,7 +150,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang'],
   },
   {
     date: '2026-11-02',
@@ -174,9 +157,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     model: 'GLM-5.2',
     name: 'GLM-5.2',
     precision: 'fp8',
-    baselinePrecision: 'fp4',
+    comparablePrecision: 'fp4',
     frameworks: ['vllm'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-trt'],
     first: true,
   },
   {
@@ -186,7 +168,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Muse Spark Open',
     precision: 'fp4',
     frameworks: ['sglang'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_sglang', 'gb300_trt'],
     first: true,
   },
   {
@@ -196,7 +177,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Muse Spark Open',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_sglang', 'gb300_trt'],
     first: true,
   },
   {
@@ -206,7 +186,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
   },
   {
     date: '2026-11-10',
@@ -215,7 +194,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
   },
   {
     date: '2026-11-11',
@@ -224,7 +202,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3.1 Flash',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_sglang', 'gb300_vllm'],
     first: true,
   },
   {
@@ -233,9 +210,8 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
     precision: 'fp8',
-    baselinePrecision: 'fp4',
+    comparablePrecision: 'fp4',
     frameworks: ['vllm'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
     first: true,
   },
   {
@@ -245,7 +221,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3.1 Flash',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_sglang', 'gb300_vllm'],
   },
   {
     date: '2026-11-19',
@@ -254,7 +229,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Muse Spark Open',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_sglang', 'gb300_trt'],
   },
   {
     date: '2026-11-20',
@@ -263,7 +237,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Kimi K3.1 Pro',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_dynamo-sglang'],
     engine: 'sglang',
     first: true,
   },
@@ -274,7 +247,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
   },
   {
     date: '2026-11-25',
@@ -283,7 +255,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Kimi K3.1 Pro',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-vllm', 'gb300_llmd-vllm'],
     engine: 'vllm',
   },
   {
@@ -293,7 +264,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['tokenspeed'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
+    pinned: ['gb300_tokenspeed', 'b300_tokenspeed', 'mi355x_sglang', 'b200_sglang'],
   },
   {
     date: '2026-12-02',
@@ -302,7 +273,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Muse Spark Open',
     precision: 'fp4',
     frameworks: ['sglang'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_sglang', 'gb300_trt'],
   },
   {
     date: '2026-12-03',
@@ -311,7 +281,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['dynamo-sglang'],
-    baseline: ['gb300_sglang', 'gb300_tokenspeed'],
   },
   {
     date: '2026-12-07',
@@ -320,7 +289,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'Kimi K3.1 Pro',
     precision: 'fp4',
     frameworks: ['dynamo-vllm'],
-    baseline: ['gb300_dynamo-vllm', 'gb300_llmd-vllm'],
     engine: 'vllm',
   },
   {
@@ -330,6 +298,5 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     name: 'MiniMax M3.1 Flash',
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
-    baseline: ['gb300_dynamo-sglang', 'gb300_dynamo-vllm', 'gb300_sglang', 'gb300_vllm'],
   },
 ];
