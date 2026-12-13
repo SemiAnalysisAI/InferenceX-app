@@ -21,7 +21,7 @@ const STRINGS = {
     label: 'News calendar',
     previous: 'Previous month',
     next: 'Next month',
-    weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
     count: (n: number) => (n === 1 ? '1 update' : `${n} updates`),
   },
   zh: {
@@ -88,7 +88,10 @@ function MonthGrid({
                       className="flex h-1.5 max-w-full items-center justify-center gap-0.5 overflow-hidden"
                     >
                       {cell.items.slice(0, MAX_BLIPS).map((item) => (
-                        <span key={item.id} className="size-1.5 shrink-0 rounded-full bg-brand" />
+                        <span
+                          key={item.id}
+                          className="size-1 shrink-0 rounded-full sm:size-1.5 bg-brand"
+                        />
                       ))}
                     </span>
                   </>
@@ -148,7 +151,7 @@ export function NewsCalendar({
       role="group"
       aria-label={t.label}
       data-testid="news-calendar"
-      className="flex items-start gap-2 rounded-xl border border-border/30 bg-card p-3 sm:gap-4 sm:p-4"
+      className="flex items-start gap-1 rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:p-4"
     >
       <Button
         variant="ghost"
