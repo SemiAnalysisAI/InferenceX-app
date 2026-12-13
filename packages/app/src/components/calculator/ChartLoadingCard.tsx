@@ -1,5 +1,3 @@
-import { Loader2 } from 'lucide-react';
-
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -13,7 +11,10 @@ export function ChartLoadingCard({ label }: { label: string }) {
         aria-live="polite"
         className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm font-medium"
       >
-        <Loader2 aria-hidden="true" className="size-7 motion-safe:animate-spin" />
+        <span
+          aria-hidden="true"
+          className="size-7 rounded-full border-[3px] border-current border-r-transparent motion-safe:animate-spin"
+        />
         {label}
       </div>
     </Card>

@@ -57,7 +57,7 @@ describe('Prefix Cache Reuse', () => {
       const status = '[role="status"][aria-live="polite"]';
       cy.contains(status, 'Loading cache reuse data…')
         .should('be.visible')
-        .find('svg')
+        .find('span')
         .should('have.attr', 'aria-hidden', 'true');
       cy.contains(status, 'Loading cache reuse data…')
         .siblings('[data-slot="skeleton"][aria-busy="true"]')
