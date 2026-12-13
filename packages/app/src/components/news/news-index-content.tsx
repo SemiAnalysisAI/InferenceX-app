@@ -1,4 +1,5 @@
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
+import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
 import { Heading } from '@/components/ui/heading';
 import {
@@ -8,7 +9,10 @@ import {
 } from '@/components/ui/reading-layout';
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
+import { NEWS_ENGINES, newsFacets } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
+
+const LIST_ID = 'news-list';
 
 const STRINGS = {
   en: {
@@ -28,7 +32,15 @@ const STRINGS = {
 
 export function NewsIndexContent({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
-  const entries = getAllNews();
+  const entries = getAllNews().map((entry) => ({ entry, facets: newsFacets(entry) }));
+  const engines = Object.entries(NEWS_ENGINES)
+    .filter(([engine]) =>
+      entries.some(({ facets }) => (facets.engines as string[]).includes(engine)),
+    )
+    .map(([value, label]) => ({ value, label }));
+  const vendors = [...new Set(entries.flatMap(({ facets }) => facets.vendors))]
+    .toSorted()
+    .map((vendor) => ({ value: vendor.toLowerCase(), label: vendor }));
   return (
     <div
       className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-8 lg:gap-10')}
@@ -50,13 +62,25 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
       {entries.length === 0 ? (
         <p className="text-base text-muted-foreground">{t.empty}</p>
       ) : (
-        <ol className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card">
-          {entries.map((entry) => (
-            <li key={entry.id} id={entry.id} className="scroll-mt-24">
-              <NewsRow entry={entry} locale={locale} headingAs="h2" />
-            </li>
-          ))}
-        </ol>
+        <>
+          <NewsFilters listId={LIST_ID} engines={engines} vendors={vendors} locale={locale} />
+          <ol
+            id={LIST_ID}
+            className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
+          >
+            {entries.map(({ entry, facets }) => (
+              <li
+                key={entry.id}
+                id={entry.id}
+                data-engines={facets.engines.join(' ')}
+                data-vendors={facets.vendors.join(' ').toLowerCase()}
+                className="scroll-mt-24"
+              >
+                <NewsRow entry={entry} locale={locale} headingAs="h2" />
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </div>
   );
