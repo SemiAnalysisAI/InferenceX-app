@@ -1079,6 +1079,77 @@ describe('ubenchx Huawei set (hardware=huawei)', () => {
     expect(crossVendor.gpus).toEqual([profile]);
   });
 
+  it('serves the views read from the article’s figures with how their values were obtained', async () => {
+    const kinds: Record<string, string> = {};
+    for (const slug of [
+      'concurrent-pointer-chases',
+      'die-sharing-groups',
+      'gemm',
+      'aicpu-offload',
+    ]) {
+      const body = await json({ hardware: 'huawei', test: slug });
+      kinds[slug] = body.extras.provenance.kind;
+    }
+    expect(kinds).toEqual({
+      'concurrent-pointer-chases': 'digitized',
+      'die-sharing-groups': 'transcribed',
+      gemm: 'transcribed',
+      'aicpu-offload': 'digitized',
+    });
+
+    // Digitized: the stored column, the derived one beside it, and the precision of the reading.
+    const chases = await json({ hardware: 'huawei', test: 'concurrent-pointer-chases' });
+    const [chart] = chases.charts;
+    expect(chart.id).toBe('whole-launch');
+    expect(chart.metrics).toEqual([
+      { key: 'whole_launch_ns_per_step', unit: 'ns/step' },
+      { key: 'aggregate_mloads_per_s', unit: 'M loads/s', derived: true },
+    ]);
+    const last = chart.series[0].rows.at(-1);
+    expect(last.launched_blocks).toBe(64);
+    expect(last.whole_launch_ns_per_step).toBe(390.5);
+    expect(last.aggregate_mloads_per_s).toBe((64 / 390.5) * 1000);
+    expect(chases.extras.provenance.columns).toEqual(['whole_launch_ns_per_step']);
+    expect(chases.extras.provenance.precision.whole_launch_ns_per_step).toBeGreaterThan(0.1);
+    expect(chases.extras.vector_cores.value).toBe(56);
+    expect(chases.metadata.limitations[0]).toContain('Digitized from a published figure');
+
+    // A whisker end the figure hides stays null, and batch and capacity are their own columns.
+    const aicpu = await json({ hardware: 'huawei', test: 'aicpu-offload' });
+    const host = aicpu.charts[0].series.find((entry: { key: string }) => entry.key === 'host');
+    expect(host.rows[4]).toMatchObject({
+      configuration: 'B4 | 32K capacity',
+      batch: 4,
+      capacity: '32K',
+      host_minus_aicpu_us: -21.08,
+      whisker_low_us: -21.44,
+      whisker_high_us: null,
+    });
+    expect(aicpu.charts[0].references[0]).toMatchObject({ key: 'no_difference', value: 0 });
+
+    // Transcribed: tables without a chart, as printed.
+    const gemm = await json({ hardware: 'huawei', test: 'gemm' });
+    expect(gemm.charts).toEqual([]);
+    const accelerators = gemm.tables.find((table: { id: string }) => table.id === 'accelerators');
+    expect(accelerators.rows).toHaveLength(8);
+    expect(accelerators.rows[0]).toMatchObject({
+      accelerator: 'ascend950pr',
+      median_flop_utilization_pct: 86,
+      best_flop_utilization_pct: 99.7,
+      median_tflops: 325,
+      best_tflops: 377,
+    });
+    const dies = await json({ hardware: 'huawei', test: 'die-sharing-groups' });
+    expect(dies.charts).toEqual([]);
+    expect(dies.tables.map((table: { id: string }) => table.id)).toEqual([
+      'subsystems',
+      'groups',
+      'ai_cpu_clusters',
+    ]);
+    expect(dies.tables[0].rows).toHaveLength(36);
+    expect(dies.metadata.limitations.join(' ')).toContain('Positions are schematic');
+  });
+
   it('documents the Huawei set and every test of it in both languages', () => {
     const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
     const hardware = operation.parameters!.find((parameter) => parameter.name === 'hardware')!;

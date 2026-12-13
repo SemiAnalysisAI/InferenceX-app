@@ -35,7 +35,7 @@ describe('uBenchX benchmark sets', () => {
       all: '/ubx/mem-bw',
       trainium3: '/ubx/trainium3/hbm-bandwidth',
       blackwell: '/ubx/blackwell/async-copy-vs-tma',
-      huawei: '/ubx/huawei/core-memory-profile',
+      huawei: '/ubx/huawei/concurrent-pointer-chases',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
     expect(paths.trainium3).toBe(trainium3TestPath(TRAINIUM3_DEFAULT_TEST));

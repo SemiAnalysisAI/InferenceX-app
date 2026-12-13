@@ -8,7 +8,11 @@ export const HUAWEI_TEST_GROUPS = ['memory', 'compute'] as const;
 export type HuaweiTestGroup = (typeof HUAWEI_TEST_GROUPS)[number];
 
 export const HUAWEI_TESTS = [
+  { slug: 'concurrent-pointer-chases', group: 'memory' },
   { slug: 'core-memory-profile', group: 'memory' },
+  { slug: 'die-sharing-groups', group: 'memory' },
+  { slug: 'gemm', group: 'compute' },
+  { slug: 'aicpu-offload', group: 'compute' },
 ] as const satisfies readonly {
   slug: string;
   group: HuaweiTestGroup;

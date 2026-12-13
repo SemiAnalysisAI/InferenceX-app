@@ -22,6 +22,10 @@ import { mmaTests } from '../support/ubenchx-blackwell/mma';
 import { tmaMulticastTests } from '../support/ubenchx-blackwell/tma-multicast';
 import { tmaTests } from '../support/ubenchx-blackwell/tma';
 import { tpcSkylineTests } from '../support/ubenchx-blackwell/tpc-skyline';
+import { concurrentPointerChasesTests } from '../support/ubenchx-huawei/concurrent-pointer-chases';
+import { dieSharingGroupsTests } from '../support/ubenchx-huawei/die-sharing-groups';
+import { gemmTests } from '../support/ubenchx-huawei/gemm';
+import { aicpuOffloadTests } from '../support/ubenchx-huawei/aicpu-offload';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -951,6 +955,11 @@ describe('Ascend 950PR microbenchmark set', () => {
       // Memory comes first and holds the core profile; a section without a view is not drawn.
       expect(menu[0][0]).to.eq('Memory');
       expect(menu[0]).to.include('Core Memory-Access Profile');
+      // The views of each section, in the order of the menu.
+      expect(menu).to.deep.eq([
+        ['Memory', 'Concurrent Pointer Chases', 'Core Memory-Access Profile', 'Die Sharing Groups'],
+        ['Compute', 'GEMM', 'AICPU vs Host CPU'],
+      ]);
       for (const section of menu) expect(section).to.have.length.above(1);
       // A view stands a step in from the name of its section.
       for (const group of $groups) {
@@ -981,4 +990,8 @@ describe('Ascend 950PR microbenchmark set', () => {
   });
 
   huaweiCoreMemoryProfileTests();
+  concurrentPointerChasesTests();
+  dieSharingGroupsTests();
+  gemmTests();
+  aicpuOffloadTests();
 });
