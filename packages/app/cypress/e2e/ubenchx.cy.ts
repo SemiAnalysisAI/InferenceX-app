@@ -320,6 +320,37 @@ const assertDenseMarkersFirst = () =>
     expect(dense.lastIndexOf(true)).to.be.lessThan(dense.indexOf(false));
   });
 
+describe('Mobile memory bandwidth specifications', () => {
+  for (const [path, label, hint, peak] of [
+    ['/ubx/mem-bw', 'Device specifications', 'More columns', 'Peak bandwidth'],
+    ['/zh/ubx/mem-bw', '设备规格', '查看更多列', '峰值带宽'],
+  ]) {
+    it(`keeps device names beside the last column on ${path}`, () => {
+      cy.viewport(375, 812);
+      cy.visit(path, dismiss);
+      const specs = '[data-testid="ubenchx-device-specs"]';
+      cy.get(specs).scrollIntoView().focus().should('have.attr', 'aria-label', label);
+      cy.contains(hint).should('be.visible');
+      cy.get(specs).scrollTo('right');
+      cy.get(specs).should((region) => {
+        const box = region[0].getBoundingClientRect();
+        expect(region[0].scrollLeft).to.be.greaterThan(0);
+        const rows = region.find('tr').toArray();
+        expect(rows.length).to.be.greaterThan(1);
+        for (const row of rows) {
+          const device = row.firstElementChild!.getBoundingClientRect();
+          const last = row.lastElementChild!.getBoundingClientRect();
+          expect(device.left).to.be.closeTo(box.left, 1);
+          expect(last.left).to.be.at.least(device.right);
+          expect(last.right).to.be.closeTo(box.right, 1);
+        }
+      });
+      cy.contains(`${specs} th`, peak).should('be.visible');
+      cy.contains(hint).should('not.exist');
+    });
+  }
+});
+
 describe('Trainium3 copy-bandwidth evidence', () => {
   it('draws every API row of both series and qualifies on-device timing and chip bins', () => {
     cy.visit('/ubx/mem-bw', dismiss);
