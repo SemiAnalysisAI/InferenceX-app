@@ -9,6 +9,7 @@ import { NEWS_2026_Q2 } from './entries/2026-q2';
 import { NEWS_2026_Q3 } from './entries/2026-q3';
 import { NEWS_2026_Q4 } from './entries/2026-q4';
 import { NEWS_SUBMISSIONS } from './entries/submissions';
+import { NEWS_SUPPORTERS } from './entries/supporters';
 
 export interface NewsCopy {
   title: string;
@@ -63,6 +64,7 @@ export const NEWS_TAGS = {
   results: { en: 'Results', zh: '结果' },
   feature: { en: 'Feature', zh: '新功能' },
   article: { en: 'Article', zh: '文章' },
+  supporter: { en: 'Supporter', zh: '支持者' },
 } as const;
 
 export type NewsTag = keyof typeof NEWS_TAGS;
@@ -102,6 +104,7 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
   ...NEWS_2026_Q3,
   ...NEWS_2026_Q4,
   ...NEWS_SUBMISSIONS,
+  ...NEWS_SUPPORTERS,
 ];
 
 export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEntry[] {

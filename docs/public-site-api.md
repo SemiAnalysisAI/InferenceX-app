@@ -8,6 +8,9 @@ patterns for both languages. Set `locale=zh` on site, news and content reads
 for Simplified Chinese. The default is English. These three reads have no
 pagination and allow five minutes of shared caching.
 
+Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
+to the quote in the requested language.
+
 ## Page and control inventory
 
 | Page family                                                                                                         | Read and selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |

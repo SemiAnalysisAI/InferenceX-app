@@ -94,6 +94,9 @@ For the landing news modal, read the first five `entries` from unfiltered
 `/api/v1/news` (add `?locale=zh` for Chinese). Use `anchor` for the headline
 link to the news page, not the article or benchmark destination in `url`.
 
+For supporter announcements use `/api/v1/news?tag=supporter`. Each `url` links
+to the localized quote. The date is the UTC merge date of the first quote PR.
+
 For updates use `/api/v1/news?engine=vllm,sglang&vendor=amd`. Check the resolved
 arrays in `params`: unknown engine/vendor keys are ignored. Values within a
 group are alternatives, and both groups must match when selected. Use `tag`

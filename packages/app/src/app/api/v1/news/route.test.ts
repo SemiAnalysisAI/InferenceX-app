@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { QUOTES, orgAnchorId } from '@/components/quotes/quotes-data';
 import { getAllNews, newsEntryUrl, newsAnchorUrl } from '@/lib/news/news';
 import { newsLogos } from '@/lib/news/news-facets';
 import { GET } from './route';
@@ -7,6 +8,44 @@ import { GET } from './route';
 const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
 
 describe('public news', () => {
+  it('links each supporter announcement to a distinct localized quote', async () => {
+    for (const locale of ['en', 'zh']) {
+      const response = await read(`?tag=supporter&locale=${locale}`);
+      const { entries } = await response.json();
+      const prefix = locale === 'zh' ? '/zh' : '';
+      const targets = new Set(
+        QUOTES.map(({ org }) => `${SITE_URL}${prefix}/quotes#${orgAnchorId(org)}`),
+      );
+      const seen = new Set<string>();
+      for (const entry of entries) {
+        expect(entry.tag).toBe('supporter');
+        expect(targets.has(entry.url)).toBe(true);
+        expect(seen.has(entry.url)).toBe(false);
+        seen.add(entry.url);
+      }
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          date: '2026-12-07',
+          title:
+            locale === 'zh'
+              ? 'TokenSpeed 成为 InferenceX 支持者和贡献者'
+              : 'TokenSpeed Joins InferenceX as an Supporter & Contributor',
+          url: `${SITE_URL}${prefix}/quotes#quote-tokenspeed`,
+        }),
+      );
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          date: '2026-03-20',
+          title:
+            locale === 'zh'
+              ? 'DatologyAI 成为 InferenceX 支持者'
+              : 'DatologyAI Joins InferenceX as an Supporter',
+          url: `${SITE_URL}${prefix}/quotes#quote-datologyai`,
+        }),
+      );
+    }
+  });
+
   it('finds disaggregated MI355X results by their underlying engines', async () => {
     for (const locale of ['en', 'zh']) {
       const vllm = await read(`?locale=${locale}&engine=vllm&vendor=amd`);
