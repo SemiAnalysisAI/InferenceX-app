@@ -768,13 +768,19 @@ describe('ChartLegend points-table icon + dialog', () => {
         open
         onOpenChange={() => {}}
         title="B300 (vLLM)"
-        subtitle="DeepSeek V4 Pro · Agentic"
+        subtitle="DeepSeek V4 Pro · Agentic · Long-context multi-turn inference benchmark"
         accentColor="#2b83ba"
         rows={buildLegendPointsRows(points, false)}
         isOverlay={false}
       />,
     );
     const table = '[data-testid="legend-points-dialog"] [role="table"]';
+    cy.get('[data-testid="legend-points-dialog"]').should(([dialog]) => {
+      const subtitle = dialog.querySelector('p')!.getBoundingClientRect();
+      const close = dialog.querySelector(':scope > button')!.getBoundingClientRect();
+      expect(subtitle.height).to.be.greaterThan(20);
+      expect(subtitle.right).to.be.at.most(close.left);
+    });
     cy.get(`${table} button, ${table} a`).should(($targets) => {
       for (const target of $targets) {
         expect(target.offsetHeight).to.be.at.least(44);

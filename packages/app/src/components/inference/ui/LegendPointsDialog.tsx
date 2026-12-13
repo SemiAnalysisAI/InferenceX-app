@@ -173,7 +173,9 @@ export default function LegendPointsDialog({
             />
             {title}
           </DialogTitle>
-          <DialogDescription>{subtitle}</DialogDescription>
+          <DialogDescription className="max-sm:mx-8 max-sm:wrap-anywhere">
+            {subtitle}
+          </DialogDescription>
         </DialogHeader>
 
         {sortedRows.length === 0 ? (
