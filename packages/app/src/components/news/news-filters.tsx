@@ -8,6 +8,7 @@ import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-cale
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
+import { newsSelection } from '@/lib/news/news-selection';
 
 const STRINGS = {
   en: {
@@ -102,11 +103,10 @@ export function NewsFilters({
   useEffect(() => {
     // Only known options are kept: the values land in a CSS selector.
     const params = new URLSearchParams(window.location.search);
-    const pick = (facet: Facet, options: readonly NewsFilterOption[]) =>
-      (params.get(facet) ?? '')
-        .split(',')
-        .filter((value) => options.some((option) => option.value === value));
-    setSelected({ engine: pick('engine', engines), vendor: pick('vendor', vendors) });
+    setSelected({
+      engine: newsSelection(params, 'engine', engines),
+      vendor: newsSelection(params, 'vendor', vendors),
+    });
   }, [engines, vendors]);
 
   useEffect(() => {

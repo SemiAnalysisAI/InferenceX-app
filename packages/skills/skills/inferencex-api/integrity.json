@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package_version": "1.2.0",
   "files": {
-    "SKILL.md": "3187c45e3d1c1eebde1b1b86024bc9f60f1b3e1d014965c8afc69fd683fc751f",
+    "SKILL.md": "fbe97582b17f461133759ff7d7c59f2bd609d95e9e6800f69df315d590f87a47",
     "references/agentic-interactivity.md": "d9917c71d455da3b5407d05f8688d0d91d7f25a353d4daaeaa22c3568df2556b",
     "references/agentx.md": "a0e354d30ecf8729ad49435cfe8a3ce4df4d537ebc810001769dbb3eaf2ef0b7",
     "references/chart-templates.md": "aed6854627142019a4a5df4a2d07523b1a64e5814dd2bbdcc74ee18beb083912",
@@ -14,7 +14,7 @@
     "references/pareto.md": "8c766d7dff1c82291e1d118135192add7b73114bce623935565d90d6b3c4706c",
     "references/powerx.md": "595c7abd3988759db32e75dc29bc9f25d7741bd156c3da985d6e6b1a1524166c",
     "references/provenance.md": "6d330b2c8fa4675ec4640e9b40d97bbec74fdf278eb6b01f0503926179e65ccc",
-    "references/public-api-examples.md": "76a84c2868102b25ec5ea3264fef9bfc703f2cf05db155a64afc70fb9393ce3c",
+    "references/public-api-examples.md": "c2c4f6cbb2c73b83a8b66fc4a196010a1ad189397b5168b4d03529a483fc457c",
     "references/releases.md": "c5ea79686433363f3c69eb9e578eb294ae0937111ca715f20994980952118e5d",
     "references/tco.md": "1098b61055ec7e2b6f430aeed9e8a17da35fa024b2c6d5329d6d65d1361e9441",
     "schemas.json": "623ee414f39aede8e81faf5981f2a90c49ad75e918923ad3e64c991da2d9c51a",

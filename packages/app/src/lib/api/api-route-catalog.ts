@@ -46,6 +46,38 @@ export type ApiRouteCatalogEntry = PublishedApiRouteCatalogEntry | ExcludedApiRo
  */
 export const apiRouteCatalog = [
   {
+    source: 'src/app/api/v1/site/route.ts',
+    path: '/api/v1/site',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-site',
+    sourceSha256: '1fd431ea12d0fd40587ad9cbaad07523c91e2946e524ae2c515cf0ef189c29c6',
+  },
+  {
+    source: 'src/app/api/v1/content/route.ts',
+    path: '/api/v1/content',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-content',
+    sourceSha256: '693a90864a81ec845fa9d3f47483923f05665725ae46b7d7f7ea1237babb9dc0',
+  },
+  {
+    source: 'src/app/api/v1/news/route.ts',
+    path: '/api/v1/news',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-news',
+    sourceSha256: 'f8bc1719870268d161ddcda6c9728361b65bafea2f72008163ad5ea3fa117a44',
+  },
+  {
+    source: 'src/app/api/v1/run-pages/route.ts',
+    path: '/api/v1/run-pages',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-run-pages',
+    sourceSha256: 'a7be0329b67bc74b6a502de44724a8f1f0059d107c3d4378f62f7fa3e3765990',
+  },
+  {
     source: 'src/app/api/v1/views/model-architectures/route.ts',
     path: '/api/v1/views/model-architectures',
     method: 'GET',
@@ -1310,6 +1342,110 @@ export interface ApiContractSourceDigest {
  * touching a route module. Digest changes require an explicit documentation review.
  */
 export const apiContractSourceDigests = [
+  {
+    source: 'src/lib/api/public-pages.ts',
+    sourceSha256: '417a9645c187ef1d117d2f6b242d6fe2f600ff0342e5e4cdeae6bb0756744fa6',
+    reviewArea: {
+      en: 'Page patterns and their published GET paths.',
+      zh: '页面路径模板及其对应的公开 GET 接口。',
+    },
+  },
+  {
+    source: 'src/lib/api/site-params.ts',
+    sourceSha256: '9b9b72ce71a83b482828a8bd5ac625f058af6d738233ae801a227ad83fd8ce58',
+    reviewArea: {
+      en: 'Site query validation and cache lifetime.',
+      zh: '站点查询参数校验和缓存有效期。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-content.ts',
+    sourceSha256: '4f4369f24d7c81cc40cb41e09145bdb529dc0fcd45f527f44badce6f3ad59a9d',
+    reviewArea: {
+      en: 'Public content fields, selectors and visibility.',
+      zh: '公开内容的字段、筛选参数和可见范围。',
+    },
+  },
+  {
+    source: 'src/lib/api/public-guides.ts',
+    sourceSha256: '88fe4a90e665f2e6b723981c89b8816117778bec0cff24aefb1cff919997a9a8',
+    reviewArea: {
+      en: 'Public guide text, figures and measured versus illustrative results.',
+      zh: '公开指南的正文、图表，以及实测结果与示例数据的区分。',
+    },
+  },
+  {
+    source: 'src/lib/blog/blog.ts',
+    sourceSha256: '2d0b727c89263d2daa1f764d98fa69771543aff3ac9ee19aa25b3217ad5aec6f',
+    reviewArea: {
+      en: 'Publication gate and locale pairing for blog articles.',
+      zh: '博客文章的发布条件与中英文版本对应关系。',
+    },
+  },
+  {
+    source: 'src/lib/hardware/hardware.ts',
+    sourceSha256: 'd838004ec211b55d2a46f187af24a3e40024d4f43174a273fcb01ee9d23d94e5',
+    reviewArea: {
+      en: 'Hardware results metadata and publication gate.',
+      zh: '硬件测试结果的元数据及发布条件。',
+    },
+  },
+  {
+    source: 'src/lib/content/glossary-search.ts',
+    sourceSha256: '324502cebb8a20d77c9e39523a32d645bc3767049e6f61d83efcfa38b2f8e454',
+    reviewArea: {
+      en: 'Glossary query, category and initial matching.',
+      zh: '术语表搜索及类别、首字母筛选。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-facets.ts',
+    sourceSha256: 'ccec312a9b971e6227608c19172eaeda73975d5bcb2504984fd89ffb75a5a7ae',
+    reviewArea: {
+      en: 'News engine and vendor keys and options.',
+      zh: '动态页的推理引擎与厂商筛选键及选项。',
+    },
+  },
+  {
+    source: 'src/lib/news/news-selection.ts',
+    sourceSha256: '78798c59295213e3aade4f3e972d03bb9f58fc5f0cc9c595b9911027fa2a97c0',
+    reviewArea: {
+      en: 'Resolution of news selections from share URLs.',
+      zh: '动态页分享链接中筛选参数的解析规则。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-pages.ts',
+    sourceSha256: '4c58be755034ef9c9420e292cf03225a04746b75a63bed537bdfb8ccc676d1e2',
+    reviewArea: {
+      en: 'Model and chip pairing, canonical run page slugs.',
+      zh: '模型与芯片的组合以及运行结果页的规范 slug。',
+    },
+  },
+  {
+    source: 'src/lib/live-seo/run-rankings-data.server.ts',
+    sourceSha256: '4b3662979ab1b416007491ce4a2d4d9c3efac65b514477775dfe1ee84ed7d43e',
+    reviewArea: {
+      en: 'Available model and GPU pairs, scenario selection and run measurements.',
+      zh: '有实测结果的模型与 GPU 组合、场景选择及测试数据。',
+    },
+  },
+  {
+    source: 'src/lib/video/reference-psnr-summary.ts',
+    sourceSha256: 'c10a6111f52436ec5f975ed155eb3c2c9c3d027b2dc9bccf7d0c6691adca62ce',
+    reviewArea: {
+      en: 'Published quality guide PSNR summary calculations.',
+      zh: '视频质量指南中实测 PSNR 的汇总方法。',
+    },
+  },
+  {
+    source: 'src/lib/video/quality-tradeoff.ts',
+    sourceSha256: '0184244a2665377251390dbd3c705456c21bb251ab3dfc82a33a6865495faf36',
+    reviewArea: {
+      en: 'Illustrative video quality tradeoff metrics and defaults.',
+      zh: '视频质量权衡示例的指标和默认选项。',
+    },
+  },
   {
     source: '../constants/src/framework-aliases.ts',
     sourceSha256: 'd3eabfbf49ff0b099e6bb7293c692db5dbf65e02f39edffc6d7caff64162d0a8',

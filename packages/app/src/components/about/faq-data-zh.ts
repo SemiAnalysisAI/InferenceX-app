@@ -1,6 +1,6 @@
 import { GITHUB_OWNER, GITHUB_REPO } from '@semianalysisai/inferencex-constants';
 
-import { GENERATED_FAQ_DATA, type FaqItem } from '@/components/about/faq';
+import { GENERATED_FAQ_DATA, type FaqItem } from '@/components/about/faq-shared';
 
 export const FAQ_ITEMS_ZH: readonly FaqItem[] = [
   {
