@@ -522,6 +522,32 @@ const assertSelectedSet = (set: 'all' | 'trainium3') =>
     ]);
   });
 
+/** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
+const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
+const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
+
+/**
+ * The Trainium3 button shows one logo, of the given form (one file for a light surface and one for
+ * a dark one), before its name. The logo is decoration, so the button is still named "Trainium3".
+ */
+const assertTrainium3Logo = (file: RegExp) =>
+  setSegment('trainium3')
+    .should('have.text', 'Trainium3')
+    .find('img')
+    .filter(':visible')
+    .should('have.length', 1)
+    .and('have.attr', 'aria-hidden', 'true')
+    .should(($logo) => {
+      const logo = $logo[0] as HTMLImageElement;
+      expect(logo.getAttribute('src')).to.match(file);
+      expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+      expect(logo.getBoundingClientRect().height, 'logo height').to.be.closeTo(16, 0.5);
+      // It stands to the left of the name.
+      const name = logo.ownerDocument.createRange();
+      name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
+      expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+    });
+
 /** Where the text of a menu row starts: the left edge of its box plus its left padding. */
 const textLeft = (element: Element) =>
   element.getBoundingClientRect().left +
@@ -534,6 +560,8 @@ describe('Trainium3 microbenchmark set', () => {
     cy.contains('label', 'Benchmark set').should('be.visible');
     cy.get(SET_TOGGLE).should('be.visible').and('have.attr', 'aria-label', 'Benchmark set');
     assertSelectedSet('all');
+    // Not selected, the Trainium3 button carries the plain AWS logo.
+    assertTrainium3Logo(PLAIN_LOGO);
     // The switcher sits between the page header and the control panels.
     cy.get(SET_TOGGLE).should(($toggle) => {
       expect($toggle[0].getBoundingClientRect().top).to.be.within(
@@ -548,24 +576,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     cy.get('@pushState').should('have.been.calledOnce');
     assertSelectedSet('trainium3');
-    // The Trainium3 button carries its maker's logo before the name; the logo is decoration, so
-    // the button is still named "Trainium3". The cross-hardware button has none.
-    setSegment('trainium3')
-      .should('have.text', 'Trainium3')
-      .find('img')
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('have.attr', 'aria-hidden', 'true')
-      .should(($logo) => {
-        const logo = $logo[0] as HTMLImageElement;
-        // One file for a light surface and one for a dark one.
-        expect(logo.getAttribute('src')).to.match(/^\/logos\/aws(?:-dark)?\.svg$/u);
-        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
-        // It stands to the left of the name.
-        const name = logo.ownerDocument.createRange();
-        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
-        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
-      });
+    // Selected, the logo is in Amazon colors: the orange smile. The cross-hardware button has
+    // no logo.
+    assertTrainium3Logo(SELECTED_LOGO);
     setSegment('all').find('img').should('not.exist');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
@@ -601,6 +614,7 @@ describe('Trainium3 microbenchmark set', () => {
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');
+    assertTrainium3Logo(PLAIN_LOGO);
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
     cy.get('body').type('{esc}');
