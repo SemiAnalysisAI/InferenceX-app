@@ -472,10 +472,18 @@ export async function importPreview(
       if (
         projected.run.valid !== projected.run.scheduled ||
         projected.run.samples !== projected.run.valid
-      )
-        problems.push(
-          `${entry.run_json} has ${projected.run.valid} valid clips (${projected.run.samples} timed) of ${projected.run.scheduled} scheduled; every clip must be valid and timed`,
+      ) {
+        const measured = rows(at(runJson, 'records')).filter(
+          (r) => at(r, 'phase') === 'measurement',
         );
+        const valid = measured.filter(
+          (r) => at(r, 'status') === 'succeeded' && at(r, 'media', 'valid') === true,
+        );
+        const timed = valid.filter((r) => (number(at(r, 'submit_to_media_seconds')) ?? 0) > 0);
+        problems.push(
+          `${entry.run_json} has ${valid.length} valid clip records (${timed.length} timed) of ${projected.run.scheduled} scheduled, summary.valid ${projected.run.valid}; every clip must be valid and timed`,
+        );
+      }
       const contradicted = rows(at(runJson, 'records')).filter(
         (r) =>
           at(r, 'phase') === 'measurement' &&

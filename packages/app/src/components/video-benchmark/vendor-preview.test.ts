@@ -164,7 +164,21 @@ describe('importPreview', () => {
           run.summary.valid = 19;
         }),
       ),
-    ).toContain('1/run.json has 19 valid clips (19 timed) of 20 scheduled');
+    ).toContain(
+      '1/run.json has 19 valid clip records (19 timed) of 20 scheduled, summary.valid 19',
+    );
+  });
+
+  it('counts clip records, not the summary, when one clip is invalid', async () => {
+    expect(
+      await fail((s) =>
+        rewrite(s, 2, (run) => {
+          run.records[3].media.valid = false;
+        }),
+      ),
+    ).toContain(
+      '2/run.json has 19 valid clip records (19 timed) of 20 scheduled, summary.valid 20',
+    );
   });
 
   it('rejects concurrency other than 1 and a plan hash off the frozen spec', async () => {
