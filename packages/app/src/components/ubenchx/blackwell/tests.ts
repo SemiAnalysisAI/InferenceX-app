@@ -11,6 +11,9 @@ export type BlackwellTestGroup = (typeof BLACKWELL_TEST_GROUPS)[number];
 
 export const BLACKWELL_TESTS = [
   { slug: 'async-copy', group: 'memory' },
+  { slug: 'tma', group: 'memory' },
+  { slug: 'async-copy-vs-tma', group: 'memory' },
+  { slug: 'tma-multicast', group: 'memory' },
 ] as const satisfies readonly {
   slug: string;
   group: BlackwellTestGroup;

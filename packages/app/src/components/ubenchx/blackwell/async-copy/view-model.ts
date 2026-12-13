@@ -10,9 +10,7 @@ import {
   type Trainium3Result,
   type Trainium3Row,
 } from '../../trainium3/dataset';
-
-export const ASYNC_COPY_METRICS = ['throughput_tbps', 'mbu_pct', 'latency_ns'] as const;
-export type AsyncCopyMetric = (typeof ASYNC_COPY_METRICS)[number];
+import type { BlackwellLoadMetric } from '../load';
 
 /** The two throughput sweeps, named for the FlashInfer kernels whose configurations they cover. */
 export const ASYNC_COPY_CONFIGS = ['mha', 'mla'] as const;
@@ -32,7 +30,7 @@ export type AsyncCopyChart = (typeof ASYNC_COPY_CHARTS)[number];
 export const MLA_KERNEL = { stages: 12, load_warps: 2 } as const;
 
 export interface AsyncCopySelection {
-  metric: AsyncCopyMetric;
+  metric: BlackwellLoadMetric;
   config: AsyncCopyConfig;
   grouping: AsyncCopyGrouping;
 }
@@ -132,18 +130,6 @@ export function asyncCopySeries(
           .toSorted((a, b) => a.x - b.x),
       };
     });
-}
-
-/** The HBM reference of a throughput selection: 8 TB/s, or 100% as MBU. None for latency. */
-export function asyncCopyReference(
-  result: Trainium3Result,
-  selection: AsyncCopySelection,
-): { key: string; value: number } | null {
-  if (selection.metric === 'latency_ns') return null;
-  const [reference] = trainium3Chart(result, asyncCopyChart(selection)).references;
-  return selection.metric === 'mbu_pct'
-    ? { key: 'mbu_reference', value: 100 }
-    : { key: reference.key, value: reference.value };
 }
 
 /** The CSV table: every measured configuration of the drawn chart, the best ones marked. */

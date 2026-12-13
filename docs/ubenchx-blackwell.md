@@ -6,9 +6,12 @@ The segment carries NVIDIA's green mark (`nvidia-color.svg` for both surfaces, s
 
 ## Views
 
-| Test         | Page                        | Section | Notes                                                    |
-| ------------ | --------------------------- | ------- | -------------------------------------------------------- |
-| `async-copy` | `/ubx/blackwell/async-copy` | Memory  | [Async copy (LDGSTS)](./ubenchx-blackwell/async-copy.md) |
+| Test                | Page                               | Section | Notes                                                          |
+| ------------------- | ---------------------------------- | ------- | -------------------------------------------------------------- |
+| `async-copy`        | `/ubx/blackwell/async-copy`        | Memory  | [Async copy (LDGSTS)](./ubenchx-blackwell/async-copy.md)       |
+| `tma`               | `/ubx/blackwell/tma`               | Memory  | [TMA](./ubenchx-blackwell/tma.md)                              |
+| `async-copy-vs-tma` | `/ubx/blackwell/async-copy-vs-tma` | Memory  | [Async copy vs. TMA](./ubenchx-blackwell/async-copy-vs-tma.md) |
+| `tma-multicast`     | `/ubx/blackwell/tma-multicast`     | Memory  | [TMA multicast](./ubenchx-blackwell/tma-multicast.md)          |
 
 The floorsweep and die-to-die figures of the article are not in this set: the TPCs per GPC of B200 are on the cross-hardware TPC Skyline page and the SM to L2 distances on `/ubx/sm-l2-distance`, both measured through InferenceX `ubenchX/`.
 
@@ -20,6 +23,8 @@ Everything particular to the set lives under `packages/app/src/components/ubench
 - `<test>/data.json`, `<test>/result.ts`, `<test>/view-model.ts`, `<test>/<Name>Content.tsx`: one folder per view. The view and the API both read the result module; `view-model.ts` holds the pure functions that pick the drawn series, the reference line and the CSV table for a selection, and the page computes no displayed value itself.
 - `results.ts`: every result by slug, for the API. No page may import it, because it pulls in every data file.
 - `units.ts`: the SM clock the source plots convert cycles to nanoseconds with (1,965 MHz), the power-of-two ticks of a bytes axis and the number formats.
+- `BytesInFlightView.tsx`: the page of a view drawn against bytes in flight per SM, which the four memory views share: the hub with a Y-axis select and the view's own selects, one line chart and the source links. A view supplies its series, words and tooltip.
+- `load.ts` and `load-strings.ts`: what the three views of loads from HBM share (async copy, TMA and their comparison): the Y-axis choices (throughput, MBU, latency), the derived columns `mbu_pct` and `latency_ns`, the HBM reference in the unit of the Y-axis, and the words of the Y-axis, the reference line and the tooltip.
 
 The set reuses the Trainium3 set's shared modules without copies, so those keep their names: the result format (`trainium3/dataset.ts`: `parseTrainium3Dataset`, `buildTrainium3Result`, `Trainium3Result`), the chart (`Trn3LineChart`), the selectors (`Trn3Select`, `Trn3MultiSelect`), the palette and the source-link footer (`Trn3Footer`, whose `set` prop starts the test id: `blackwell-<test>-sources`). A change to one of them changes both sets.
 
@@ -28,7 +33,8 @@ Conventions the views share:
 - Under its chart a view shows only the links to its source files at the pinned commit. What a result measures, how and with which limitations is in the API's `metadata` and in the view's page under `docs/ubenchx-blackwell/`.
 - A legend names the series only, under a small heading that says what the series stand for (for example "Load size"); it carries no values.
 - A reference is a dotted labelled line, not a legend entry. Throughput in TB/s has the 8 TB/s of B200 HBM, the "Theoretical Max" of the source plots; as memory bandwidth utilization (MBU, the name the Trainium3 memory views use) the line is at 100%.
-- Bytes are on a log axis with ticks at powers of two. Throughput is in TB/s, as in the article.
+- Bytes are on a log axis with ticks at powers of two; the multicast sweep, which runs in even steps, is on a linear axis. On a plot too narrow for every tick label, every second or third tick is kept. Throughput is in TB/s, as in the article.
+- Where several configurations were measured at one bytes in flight, a line goes through the best of them (the highest throughput, the lowest median latency), and the tooltip says how many there were.
 - The Chinese pages exist and are served, with English copy for now: the strings of a view are one `EN` object used for both locales (`STRINGS = { en: EN, zh: EN }`) until the copy is translated in one pass.
 
 ## Data provenance
@@ -37,6 +43,9 @@ Every data file is generated from result files of microbench-blackwell at one pi
 
 ```bash
 python3 packages/app/scripts/ubenchx-blackwell/async_copy.py /path/to/microbench-blackwell
+python3 packages/app/scripts/ubenchx-blackwell/tma.py /path/to/microbench-blackwell
+python3 packages/app/scripts/ubenchx-blackwell/async_copy_vs_tma.py /path/to/microbench-blackwell
+python3 packages/app/scripts/ubenchx-blackwell/tma_multicast.py /path/to/microbench-blackwell
 bun run fmt:fix
 ```
 

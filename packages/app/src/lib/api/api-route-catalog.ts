@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/blackwell/results.ts',
-    sourceSha256: '15a672c59b38f93bfde5a97bebd867f084e049ce99d9a98811140307b6507152',
+    sourceSha256: '8a4486e6e0c13e2957d74d4a62de7f53eac185f80193b7b8936f9e3d806610e9',
     reviewArea: {
       en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
       zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',

@@ -12,7 +12,7 @@
 | `ldgsts_throughput/ldgsts_tput_mla_results.csv` | 11   | chart `mla-throughput` |
 | `ldgsts_latency/ldgsts_lat_results.csv`         | 48   | chart `latency`        |
 
-`ldgsts_throughput/ldgsts_tput.csv` (the two throughput sweeps in one file) is used by the [async copy vs. TMA](../ubenchx-blackwell.md) comparison, not here. `ldgsts_latency/ldgsts_lat_mha_results.csv` and `ldgsts_lat_mla_results.csv` are an earlier latency run under Nsight Compute that the repository's plot does not read, and are not used.
+`ldgsts_throughput/ldgsts_tput.csv` (the two throughput sweeps in one file) is used by the [async copy vs. TMA](./async-copy-vs-tma.md) comparison, not here. `ldgsts_latency/ldgsts_lat_mha_results.csv` and `ldgsts_lat_mla_results.csv` are an earlier latency run under Nsight Compute that the repository's plot does not read, and are not used.
 
 ## Protocol
 

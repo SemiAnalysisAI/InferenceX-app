@@ -616,6 +616,21 @@ const drawnBlackwell = (slug: (typeof BLACKWELL_TEST_SLUGS)[number]) => {
   return result;
 };
 
+type BlackwellRow = Record<string, number | string | boolean>;
+interface BlackwellChart {
+  id: string;
+  references: { key: string; value: number }[];
+  series: { key: string; rows: BlackwellRow[] }[];
+}
+
+async function blackwellCharts(test: string): Promise<BlackwellChart[]> {
+  const body = await json({ hardware: 'blackwell', test });
+  return body.charts;
+}
+
+const seriesOf = (chart: BlackwellChart, key: string) =>
+  chart.series.find((entry) => entry.key === key)!;
+
 describe('ubenchx Blackwell set (hardware=blackwell)', () => {
   it.each(BLACKWELL_TEST_SLUGS)('returns exactly what the %s page draws', async (slug) => {
     const response = await GET(request({ hardware: 'blackwell', test: slug }));
@@ -690,6 +705,50 @@ describe('ubenchx Blackwell set (hardware=blackwell)', () => {
     const first = latency.series[0].rows[0];
     expect(first).toMatchObject({ bytes_in_flight: 128, latency_cycles: 1200, best: true });
     expect(first.latency_ns).toBeCloseTo(1200 / 1.965, 9);
+  });
+
+  it('serves the TMA, comparison and multicast rows with their derived columns', async () => {
+    const KIB = 1024;
+
+    const [tmaThroughput, tmaLatency] = await blackwellCharts('tma');
+    expect(tmaThroughput.series.map((entry) => entry.key)).toEqual([
+      'stages_1',
+      'stages_2',
+      'stages_4',
+    ]);
+    const tmaPeak = seriesOf(tmaThroughput, 'stages_1').rows.at(-1)!;
+    expect(tmaPeak).toMatchObject({ bytes_in_flight: 128 * KIB, box_height: 256 });
+    expect(tmaPeak.mbu_pct).toBeCloseTo(90.75, 2);
+    expect(seriesOf(tmaLatency, 'tma').rows[1]).toMatchObject({
+      latency_cycles: 1413,
+      latency_min_cycles: 1521,
+    });
+
+    const [compared, comparedLatency] = await blackwellCharts('async-copy-vs-tma');
+    expect(compared.series.map((entry) => entry.key)).toEqual(['ldgsts', 'tma']);
+    expect(compared.references[0]).toMatchObject({ key: 'hbm_peak', value: 8 });
+    const tmaAt64 = seriesOf(compared, 'tma').rows.find((row) => row.bytes_in_flight === 64 * KIB)!;
+    expect(tmaAt64.configuration).toBe('1 CTA per SM, 4 stages, 128 x 32 box');
+    expect(tmaAt64.configurations).toBe(3);
+    const ldgstsAt3 = seriesOf(comparedLatency, 'ldgsts').rows.find(
+      (row) => row.bytes_in_flight === 3 * KIB,
+    )!;
+    expect(ldgstsAt3).toMatchObject({ latency_cycles: 1154, configurations: 3 });
+    expect(ldgstsAt3.latency_ns).toBeCloseTo(1154 / 1.965, 9);
+
+    const [multicast] = await blackwellCharts('tma-multicast');
+    expect(multicast.series.map((entry) => [entry.key, entry.rows.length])).toEqual([
+      ['baseline', 45],
+      ['explicit', 45],
+      ['implicit', 45],
+    ]);
+    const explicitBest = seriesOf(multicast, 'explicit').rows.filter((row) => row.best === true);
+    expect(explicitBest).toHaveLength(20);
+    expect(explicitBest.at(-1)).toMatchObject({
+      bytes_in_flight: 224 * KIB,
+      l2_bytes_per_smem_byte: 0.5,
+    });
+    expect(explicitBest.at(-1)!.smem_fill_tbps).toBeCloseTo(13.118, 3);
   });
 
   it('documents the Blackwell set and every test of it in both languages', () => {

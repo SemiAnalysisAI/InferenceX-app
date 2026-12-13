@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 
 import { trainium3Chart } from '../../trainium3/dataset';
+import { blackwellLoadReference } from '../load';
 import { ASYNC_COPY_RESULT } from './result';
 import {
   ASYNC_COPY_CHARTS,
   ASYNC_COPY_CONFIGS,
   ASYNC_COPY_GROUPINGS,
-  ASYNC_COPY_METRICS,
   asyncCopyChart,
   asyncCopyControls,
   asyncCopyCsvTable,
   asyncCopyDimension,
-  asyncCopyReference,
   asyncCopySeries,
   type AsyncCopySelection,
 } from './view-model';
@@ -34,7 +33,6 @@ describe('async copy view model', () => {
     // Latency is one sweep, whatever the kernel config was left at.
     for (const config of ASYNC_COPY_CONFIGS)
       expect(asyncCopyChart(selection({ metric: 'latency_ns', config }))).toBe('latency');
-    expect(ASYNC_COPY_METRICS).toEqual(['throughput_tbps', 'mbu_pct', 'latency_ns']);
   });
 
   it('offers Kernel config for throughput and Group by for the MLA sweep only', () => {
@@ -150,16 +148,16 @@ describe('async copy view model', () => {
     for (const point of points) expect(point.flagged).toBe(false);
   });
 
-  it('gives the HBM reference in the unit of the Y-axis, and none for latency', () => {
-    expect(asyncCopyReference(ASYNC_COPY_RESULT, selection())).toEqual({
+  it('draws both throughput sweeps against the same 8 TB/s of HBM', () => {
+    for (const config of ASYNC_COPY_CONFIGS)
+      expect(blackwellLoadReference(ASYNC_COPY_RESULT, `${config}-throughput`, 'mbu_pct')).toEqual({
+        key: 'mbu_reference',
+        value: 100,
+      });
+    expect(blackwellLoadReference(ASYNC_COPY_RESULT, 'mha-throughput', 'throughput_tbps')).toEqual({
       key: 'hbm_peak',
       value: 8,
     });
-    expect(asyncCopyReference(ASYNC_COPY_RESULT, selection({ metric: 'mbu_pct' }))).toEqual({
-      key: 'mbu_reference',
-      value: 100,
-    });
-    expect(asyncCopyReference(ASYNC_COPY_RESULT, selection({ metric: 'latency_ns' }))).toBeNull();
   });
 
   it('exports every measured configuration of the drawn chart, not only the best ones', () => {

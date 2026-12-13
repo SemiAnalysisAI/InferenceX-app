@@ -2,48 +2,45 @@
 
 import { useMemo, useState } from 'react';
 
-import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { UbenchxHub } from '../../UbenchxHub';
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../../trainium3/dataset';
 import { trainium3SeriesColor } from '../../trainium3/palette';
-import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import {
-  Trn3LineChart,
   useTrainium3Theme,
   type Trn3Point,
-  type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
 import { Trn3Select } from '../../trainium3/Trn3Select';
+import { BytesInFlightView } from '../BytesInFlightView';
+import type { BlackwellLoadMetric } from '../load';
 import {
-  BLACKWELL_BYTES_TICK_SPACING,
-  blackwellCount,
-  blackwellPercent,
-  blackwellPowerOfTwoTicks,
-  blackwellTbps,
-} from '../units';
+  BLACKWELL_LOAD_STRINGS,
+  blackwellLatencyLine,
+  blackwellLoadMetricOptions,
+  blackwellLoadReferenceLines,
+  blackwellSpreadLine,
+  blackwellThroughputLines,
+} from '../load-strings';
+import { blackwellCount } from '../units';
 import { ASYNC_COPY_RESULT } from './result';
 import {
   ASYNC_COPY_CONFIGS,
   ASYNC_COPY_GROUPINGS,
-  ASYNC_COPY_METRICS,
   asyncCopyChart,
   asyncCopyControls,
   asyncCopyCsvTable,
   asyncCopyDimension,
-  asyncCopyReference,
   asyncCopySeries,
   type AsyncCopyConfig,
   type AsyncCopyGrouping,
-  type AsyncCopyMetric,
   type AsyncCopyPoint,
 } from './view-model';
 
 const TEST = 'async-copy';
+const CHART = 'blackwell-async-copy';
 
 /**
  * A palette slot per value of each thing a series can stand for, so a load size, a stage count
@@ -57,14 +54,6 @@ const SLOTS: Record<string, Record<number, number>> = {
 
 const EN = {
   aria: 'Blackwell async copy (LDGSTS) chart: throughput and latency by bytes in flight per SM',
-  metric: 'Y-axis',
-  metricTooltip:
-    'Throughput is the HBM read rate of the whole GPU in TB/s. Memory bandwidth utilization (MBU) is that rate as a percentage of the 8 TB/s of B200 HBM. Latency is the round trip of one load, from issuing it to its data being in shared memory.',
-  metrics: {
-    throughput_tbps: 'Throughput (TB/s)',
-    mbu_pct: 'Memory bandwidth utilization (MBU)',
-    latency_ns: 'Latency (ns)',
-  },
   config: 'Kernel config',
   configTooltip:
     'The two throughput sweeps. MHA covers the range of the FlashInfer MHA kernels: 1 to 4 CTAs per SM, 1, 2 or 4 pipeline stages, 2 to 8 load warps and 4, 8 or 16 B per load. MLA covers the range around the FlashInfer MLA kernel: 1 CTA per SM, 16 B loads, 4 to 16 stages and 2 to 8 load warps.',
@@ -90,12 +79,6 @@ const EN = {
     latency:
       'NVIDIA B200, all 148 SMs · one load per thread, no pipeline · best configuration at each bytes in flight',
   },
-  xLabel: 'Bytes in flight per SM',
-  yLabels: {
-    throughput_tbps: 'Throughput (TB/s)',
-    mbu_pct: 'Memory bandwidth utilization (MBU, %)',
-    latency_ns: 'Latency of one load (ns)',
-  },
   sections: { load_bytes: 'Load size', stages: 'Pipeline stages', load_warps: 'Load warps' },
   labels: {
     load_bytes: (value: number) => `${value} B`,
@@ -103,9 +86,6 @@ const EN = {
     load_warps: (value: number) => `${value} warps`,
   },
   latencySeries: 'LDGSTS',
-  hbmReference: 'B200 HBM: 8 TB/s',
-  mbuReference: '100% MBU: 8 TB/s',
-  inFlight: (size: string) => `${size} in flight per SM`,
   configuration: (ctas: number, stages: number | null, warps: number, bytes: number) =>
     [
       `${ctas} ${ctas === 1 ? 'CTA' : 'CTAs'} per SM`,
@@ -113,16 +93,9 @@ const EN = {
       `${warps} ${warps === 1 ? 'warp' : 'warps'}`,
       `${bytes} B loads`,
     ].join(' · '),
-  throughput: 'Throughput',
-  mbu: 'MBU (of 8 TB/s)',
   rate: 'LDGSTS per cycle (warp level)',
-  measured: 'Configurations measured here',
-  latency: 'Latency (median)',
-  latencyValue: (ns: string, cycles: string) => `${ns} ns (${cycles} cycles)`,
   spread: 'Fastest to slowest thread',
-  spreadValue: (min: string, max: string) => `${min} to ${max} cycles`,
   mlaKernel: 'The configuration of the FlashInfer MLA kernel: 2 load warps and 12 stages.',
-  instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
   csvNote: (title: string) => `Blackwell async copy (LDGSTS): ${title}`,
 } as const;
 
@@ -132,8 +105,9 @@ const STRINGS = { en: EN, zh: EN } as const;
 export function AsyncCopyContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const shared = BLACKWELL_LOAD_STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<AsyncCopyMetric>('throughput_tbps');
+  const [metric, setMetric] = useState<BlackwellLoadMetric>('throughput_tbps');
   const [config, setConfig] = useState<AsyncCopyConfig>('mha');
   const [grouping, setGrouping] = useState<AsyncCopyGrouping>('stages');
   const selection = useMemo(() => ({ metric, config, grouping }), [metric, config, grouping]);
@@ -160,58 +134,27 @@ export function AsyncCopyContent() {
     [model, theme, t],
   );
 
-  const references = useMemo<Trn3ReferenceLine[]>(() => {
-    const reference = asyncCopyReference(ASYNC_COPY_RESULT, selection);
-    if (!reference) return [];
-    return [
-      {
-        ...reference,
-        label: metric === 'mbu_pct' ? t.mbuReference : t.hbmReference,
-        labelAnchor: 'start',
-      },
-    ];
-  }, [selection, metric, t]);
-
-  const ticks = useMemo(() => {
-    const sizes = model.flatMap((entry) => entry.points.map((point) => point.x));
-    return blackwellPowerOfTwoTicks(Math.min(...sizes), Math.max(...sizes));
-  }, [model]);
-
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
     const { row, configurations, flagged } = point as AsyncCopyPoint;
     const number = (column: string) => trainium3Number(row, column)!;
-    const subtitle = t.configuration(
-      number('ctas_per_sm'),
-      chart === 'latency' ? null : number('stages'),
-      number('load_warps'),
-      number('load_bytes'),
-    );
-    const measured = { label: t.measured, value: blackwellCount(configurations) };
+    const measured = { label: shared.measured, value: blackwellCount(configurations) };
     return {
-      title: t.inFlight(formatBytes(point.x)),
-      subtitle,
+      title: shared.inFlight(formatBytes(point.x)),
+      subtitle: t.configuration(
+        number('ctas_per_sm'),
+        chart === 'latency' ? null : number('stages'),
+        number('load_warps'),
+        number('load_bytes'),
+      ),
       metrics:
         chart === 'latency'
           ? [
-              {
-                label: t.latency,
-                value: t.latencyValue(
-                  number('latency_ns').toFixed(0),
-                  blackwellCount(number('latency_cycles')),
-                ),
-              },
-              {
-                label: t.spread,
-                value: t.spreadValue(
-                  blackwellCount(number('latency_min_cycles')),
-                  blackwellCount(number('latency_max_cycles')),
-                ),
-              },
+              blackwellLatencyLine(row, shared),
+              blackwellSpreadLine(row, t.spread, shared),
               measured,
             ]
           : [
-              { label: t.throughput, value: `${blackwellTbps(number('throughput_tbps'))} TB/s` },
-              { label: t.mbu, value: blackwellPercent(number('mbu_pct')) },
+              ...blackwellThroughputLines(row, shared),
               { label: t.rate, value: number('ldgsts_warp_instructions_per_cycle').toFixed(2) },
               ...(dimension === 'load_bytes' ? [measured] : []),
             ],
@@ -220,86 +163,57 @@ export function AsyncCopyContent() {
   };
 
   return (
-    <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
-      <UbenchxHub
-        hardware="blackwell"
-        current={TEST}
-        chartControls={
-          <>
+    <BytesInFlightView
+      test={TEST}
+      result={ASYNC_COPY_RESULT}
+      chartId={CHART}
+      aria={t.aria}
+      metric={{
+        value: metric,
+        options: blackwellLoadMetricOptions(shared),
+        tooltip: shared.metricTooltip,
+        onChange: setMetric,
+      }}
+      controls={
+        <>
+          {controls.config && (
             <Trn3Select
-              id="blackwell-async-copy-metric"
-              label={t.metric}
-              tooltip={t.metricTooltip}
-              value={metric}
-              options={ASYNC_COPY_METRICS.map((value) => ({ value, label: t.metrics[value] }))}
-              onChange={setMetric}
+              id={`${CHART}-config`}
+              label={t.config}
+              tooltip={t.configTooltip}
+              value={config}
+              options={ASYNC_COPY_CONFIGS.map((value) => ({ value, label: t.configs[value] }))}
+              onChange={setConfig}
               test={TEST}
-              control="metric"
+              control="kernel_config"
             />
-            {controls.config && (
-              <Trn3Select
-                id="blackwell-async-copy-config"
-                label={t.config}
-                tooltip={t.configTooltip}
-                value={config}
-                options={ASYNC_COPY_CONFIGS.map((value) => ({ value, label: t.configs[value] }))}
-                onChange={setConfig}
-                test={TEST}
-                control="kernel_config"
-              />
-            )}
-            {controls.grouping && (
-              <Trn3Select
-                id="blackwell-async-copy-grouping"
-                label={t.grouping}
-                tooltip={t.groupingTooltip}
-                value={grouping}
-                options={ASYNC_COPY_GROUPINGS.map((value) => ({
-                  value,
-                  label: t.groupings[value],
-                }))}
-                onChange={setGrouping}
-                test={TEST}
-                control="group_by"
-              />
-            )}
-          </>
-        }
-      />
-
-      <Trn3LineChart
-        key={`${chart}-${metric}-${dimension}`}
-        chartId="blackwell-async-copy"
-        test={TEST}
-        series={series}
-        x={{
-          label: t.xLabel,
-          scale: 'log',
-          tickValues: ticks,
-          minTickSpacing: BLACKWELL_BYTES_TICK_SPACING,
-          tickFormat: formatBytes,
-        }}
-        y={{ label: t.yLabels[metric], scale: 'linear' }}
-        references={references}
-        tooltip={tooltip}
-        instructions={t.instructions}
-        csv={() => ({
-          ...asyncCopyCsvTable(ASYNC_COPY_RESULT, selection),
-          notes: [
-            t.csvNote(title),
-            ...ASYNC_COPY_RESULT.metadata.sources.map((source) => source.url),
-          ],
-        })}
-        caption={
-          <div className="md:pr-24">
-            <Heading as="h2" level="card">
-              {title}
-              <HeadingQualifier>{t.subtitles[chart]}</HeadingQualifier>
-            </Heading>
-          </div>
-        }
-        footer={<Trn3Footer result={ASYNC_COPY_RESULT} set="blackwell" />}
-      />
-    </div>
+          )}
+          {controls.grouping && (
+            <Trn3Select
+              id={`${CHART}-grouping`}
+              label={t.grouping}
+              tooltip={t.groupingTooltip}
+              value={grouping}
+              options={ASYNC_COPY_GROUPINGS.map((value) => ({
+                value,
+                label: t.groupings[value],
+              }))}
+              onChange={setGrouping}
+              test={TEST}
+              control="group_by"
+            />
+          )}
+        </>
+      }
+      chartKey={`${chart}-${metric}-${dimension}`}
+      title={title}
+      subtitle={t.subtitles[chart]}
+      yLabel={shared.yLabels[metric]}
+      series={series}
+      references={blackwellLoadReferenceLines(ASYNC_COPY_RESULT, chart, metric, shared)}
+      tooltip={tooltip}
+      csv={() => asyncCopyCsvTable(ASYNC_COPY_RESULT, selection)}
+      csvNote={t.csvNote(title)}
+    />
   );
 }

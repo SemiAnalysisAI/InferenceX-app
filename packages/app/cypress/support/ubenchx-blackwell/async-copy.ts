@@ -1,5 +1,4 @@
 import {
-  blackwellApi,
   blackwellPath,
   chartPoint,
   chartPoints,
@@ -10,6 +9,9 @@ import {
   expectSeriesPoints,
   legendLabel,
   referenceLines,
+  seriesPoints,
+  withBlackwellCharts,
+  type ApiChart,
 } from './common';
 
 const SLUG = 'async-copy';
@@ -26,26 +28,12 @@ const MBU = 'Memory bandwidth utilization (MBU)';
 const LATENCY = 'Latency (ns)';
 const LOAD_SIZES = ['4 B', '8 B', '16 B'];
 
-type ApiRow = Record<string, number | boolean>;
-interface ApiChart {
-  id: string;
-  references: { key: string; value: number }[];
-  series: { key: string; rows: ApiRow[] }[];
-}
-
 /** The `best` rows of one API series as `[bytes in flight, value]`, by rising bytes. */
 const bestPoints = (chart: ApiChart, series: string, column: string) =>
-  chart.series
-    .find((entry) => entry.key === series)!
-    .rows.filter((row) => row.best === true)
-    .map((row) => [row.bytes_in_flight as number, row[column] as number] as const)
-    .toSorted((a, b) => a[0] - b[0]);
+  seriesPoints(chart, series, column, true);
 
 const withCharts = (callback: (charts: Record<string, ApiChart>) => void) =>
-  cy.request(blackwellApi(SLUG)).then(({ body }) => {
-    expect(body.params).to.deep.eq({ hardware: 'blackwell', test: SLUG });
-    callback(Object.fromEntries((body.charts as ApiChart[]).map((chart) => [chart.id, chart])));
-  });
+  withBlackwellCharts(SLUG, callback);
 
 export function asyncCopyTests() {
   describe('Async copy (LDGSTS)', () => {

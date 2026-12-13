@@ -12,7 +12,10 @@ import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-l
 import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
 import { topologyTests } from '../support/ubenchx-trainium3/topology';
 import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
+import { asyncCopyVsTmaTests } from '../support/ubenchx-blackwell/async-copy-vs-tma';
 import { asyncCopyTests } from '../support/ubenchx-blackwell/async-copy';
+import { tmaMulticastTests } from '../support/ubenchx-blackwell/tma-multicast';
+import { tmaTests } from '../support/ubenchx-blackwell/tma';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -728,7 +731,9 @@ describe('Blackwell microbenchmark set', () => {
           item.textContent?.trim(),
         ),
       );
-      expect(menu).to.deep.eq([['Memory', 'Async Copy (LDGSTS)']]);
+      expect(menu).to.deep.eq([
+        ['Memory', 'Async Copy (LDGSTS)', 'TMA', 'Async Copy vs. TMA', 'TMA Multicast'],
+      ]);
       // A view stands a step in from the name of its section.
       for (const group of $groups) {
         const title = textLeft(group.querySelector('[data-slot="select-label"]')!);
@@ -774,4 +779,7 @@ describe('Blackwell microbenchmark set', () => {
   });
 
   asyncCopyTests();
+  tmaTests();
+  asyncCopyVsTmaTests();
+  tmaMulticastTests();
 });

@@ -1817,7 +1817,7 @@ Summary bars are the page-owned compare API's `rooflinePrecision`,
 
 `GET /api/v1/views/ubenchx?hardware=blackwell&test=<slug>` returns one Blackwell microbenchmark, the data of the `/ubx/blackwell/<slug>` page. `test=all` (the default with `hardware=blackwell`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`). Everything was measured on one NVIDIA B200 (148 SMs), and `metadata.sources` names result files of the public `SemiAnalysisAI/microbench-blackwell` repository at commit `9a068d853d5c3676939eb46fe21ff6d6a2a4133b` with their `sha256` and `url`. The result files record no driver, CUDA or Nsight Compute version and no run date: say so when asked for the software stack. The page selectors and legend toggles are presentation-only: one response holds every chart, column and row.
 
-Tests: `async-copy`.
+Tests: `async-copy`, `tma`, `async-copy-vs-tma`, `tma-multicast`.
 
 #### `async-copy`
 
@@ -1829,6 +1829,38 @@ Tests: `async-copy`.
 - `best` is `true` on the row the page draws at a `bytes_in_flight` of a series: the highest `throughput_tbps`, or the lowest `latency_cycles`, among that series' rows there. To reproduce a line of the page, keep the `best` rows; the other rows are the rest of the sweep. Every `mla-throughput` row is `best`. `latency` is one series, so its `best` rows are the lowest median over every load size: the page draws latency as that one line.
 - Numbers to quote: 16 B loads reach 6.553 TB/s (81.9% MBU) at 32 KiB in flight with 4 CTAs per SM, 2 stages and 8 warps, and 6.692 TB/s at 48 KiB; 8 B loads end at 6.228 TB/s at 32 KiB and 4 B loads at 4.248 TB/s at 16 KiB. The MLA kernel's configuration (12 stages, 2 warps, 12 KiB in flight) reads 2.258 TB/s. The lowest median latency is 1,001 to 1,229 cycles (509 to 625 ns) at each of the 12 `bytes_in_flight` values up to 8 KiB, and 2,144 and 2,177 cycles (1,091 and 1,108 ns) at 12 and 16 KiB, which only 16 B loads reach. Eleven rows that are not `best`, between 256 B and 6 KiB in flight, take 1,726 to 2,063 cycles: read all rows, not only the `best` ones, before calling a latency typical.
 - Page controls: Y-axis (`throughput_tbps`, `mbu_pct` or `latency_ns`), Kernel config (`mha-throughput` or `mla-throughput`; not offered for latency) and, for the MLA sweep, Group by (lines by `stages` or by `load_warps` over the same 11 rows).
+
+#### `tma`
+
+`cp.async.bulk.tensor` (TMA, SASS `UTMALDG`) 2D loads from HBM into shared memory, by `bytes_in_flight` per SM (B, log axis), with 1 CTA per SM and boxes 128 float32 wide.
+
+- Charts: `throughput` (series `stages_1`, `stages_2`, `stages_4` with 9, 8 and 7 rows: pipeline stages) and `latency` (one series `tma`, 9 rows; one load per CTA, no pipeline).
+- Throughput columns: `throughput_tbps`, derived `mbu_pct` (% of the reference `hbm_peak` = 8 TB/s), `stages`, `box_width`, `box_height`, `tile_bytes` (width x height x 4), `ctas_per_sm`, `sm_cycles`, `tma_instructions_per_sm`, `cycles_per_tma`. `bytes_in_flight` = CTAs per SM x stages x tile bytes.
+- Latency columns: `latency_cycles` (median over 10 launches of each launch's median CTA), `latency_min_cycles` and `latency_max_cycles` (fastest and slowest CTA of one further launch, so a minimum can exceed the median: 1,521 against 1,413 cycles for the 128 x 2 box), and derived `latency_ns`, `latency_min_ns`, `latency_max_ns` at a fixed 1,965 MHz clock. Here `bytes_in_flight` = CTAs per SM x tile bytes.
+- Numbers to quote: the highest row is 7.26 TB/s (90.7% MBU) with one stage of a 128 x 256 box (128 KiB in flight); 2 and 4 stages reach 7.17 and 7.22 TB/s at 64 KiB. At 8 KiB in flight the three stage counts read 1.89, 2.18 and 2.11 TB/s: bytes in flight, not the stage count, set the rate. Latency rises with the box: 1,413 cycles (719 ns) for 1 KiB, 2,088 (1,063 ns) for 8 KiB, 9,559 (4,865 ns) for 128 KiB.
+- Page control: Y-axis (`throughput_tbps`, `mbu_pct` or `latency_ns`). The page draws every row.
+
+#### `async-copy-vs-tma`
+
+The two load instructions on one `bytes_in_flight` axis (B, log), each reduced to its best configuration at a `bytes_in_flight`.
+
+- Charts: `throughput` and `latency`, each with series `ldgsts` and `tma` (16 and 9 rows; 14 and 9 rows).
+- Columns: `throughput_tbps` (the highest over the configurations measured at that `bytes_in_flight`) with derived `mbu_pct`, or `latency_cycles` (the lowest median) with derived `latency_ns`; `configurations` (how many configurations were measured there) and `configuration` (the one that reached the value, as text). The async copy throughput rows cover both of its sweeps (116 configurations).
+- Every configuration behind a row is in `test=async-copy` and `test=tma`; use those for anything but the best-against-best comparison.
+- Numbers to quote: at 32 KiB in flight async copy reads 6.553 TB/s and TMA 5.868; at 64 KiB async copy reads 6.690 and TMA 7.223; TMA alone reaches 128 KiB (7.260 TB/s). One async copy load takes 1,001 to 1,229 cycles up to 8 KiB in flight, where a TMA load of 8 KiB takes 2,088.
+- The article's latency comparison figure draws the median over the configurations at a `bytes_in_flight`, not the lowest: for async copy it reads 1,895 cycles at 3 KiB and 1,623 at 6 KiB, where these rows read 1,154 and 1,190. Say which reduction a quoted latency uses.
+- Page control: Y-axis (`throughput_tbps`, `mbu_pct` or `latency_ns`).
+
+#### `tma-multicast`
+
+One TMA load delivered to both CTAs of a cluster, against every CTA loading its own copy, by `bytes_in_flight` per SM (B, linear axis; 4 load warps x tile bytes).
+
+- Chart `multicast` with series `baseline` (clusters of 1 CTA), `explicit` (clusters of 2, one load with `.multicast::cluster`) and `implicit` (clusters of 2, both CTAs issue the same load and the hardware merges the requests); 45 rows each, over 20 `bytes_in_flight` values from 4 to 224 KiB.
+- Columns: `smem_fill_tbps` (bytes delivered to shared memory / kernel GPU time, TB/s; reference `hbm_peak` = 8 TB/s), `l2_bytes_per_smem_byte` (L2 read sectors x 32 / bytes delivered: 1 without sharing, 0.5 when a cluster of 2 shares every read), `cluster_size`, `box_width`, `box_height`, `tile_bytes`, `gpu_time_ns`, `smem_bytes`, `l2_read_sectors`, `dram_bytes_read`.
+- `best` is `true` on the box shape with the highest `smem_fill_tbps` at a `bytes_in_flight` of a series (up to three shapes were measured); the page draws those rows.
+- Numbers to quote: without sharing the fill rate peaks at 7.23 TB/s (128 KiB in flight), below the 8 TB/s of HBM. A cluster of 2 fills shared memory at 13.12 TB/s (explicit) and 13.30 TB/s (implicit) at 224 KiB, above HBM bandwidth because one read is delivered twice. `l2_bytes_per_smem_byte` is 0.5 for explicit multicast at every point; for implicit it is 0.5 up to 56 KiB and rises to 0.63 at 224 KiB.
+- The result file also holds clusters of 4; they are not in this result, as in the article's figure.
+- Page control: Y-axis (`smem_fill_tbps` or `l2_bytes_per_smem_byte`).
 
 ### Disaggregated TRT-LLM cache metrics
 

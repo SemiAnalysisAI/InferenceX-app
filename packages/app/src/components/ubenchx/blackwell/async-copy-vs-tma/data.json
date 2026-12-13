@@ -1,0 +1,181 @@
+{
+  "test": "async-copy-vs-tma",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "compare_mem_throughput/ldgsts_tput.csv",
+      "sha256": "bda8abd3a859d168944390ddb13abc29689b49b9676b71c56faf2dee715e8161"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "compare_mem_throughput/tma2d_tput_results.csv",
+      "sha256": "bbbead00b226e273f75a1c02fa410024c644078195b5ba524d48d0bab68eef5f"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "compare_mem_latency/ldgsts_lat_results.csv",
+      "sha256": "18392f2af89a8aa722579b5fd9aad9a6d444a64d4e176dbea1463d48c6d001ea"
+    },
+    {
+      "repository": "SemiAnalysisAI/microbench-blackwell",
+      "commit": "9a068d853d5c3676939eb46fe21ff6d6a2a4133b",
+      "path": "compare_mem_latency/tma2d_lat_results.csv",
+      "sha256": "f4acc39f4b604dc53f7c82a9413aa6d29b8f6cb383c5848c5a2b5c1ff24db9d3"
+    }
+  ],
+  "run": {
+    "gpu": "NVIDIA B200 (SM100), 148 SMs",
+    "providers": "B200 nodes from Nebius and Verda",
+    "repository_commit_date": "2026-05-10",
+    "instructions": "ldgsts: cp.async (SASS LDGSTS); tma: cp.async.bulk.tensor (SASS UTMALDG), 2D boxes 128 float32 wide",
+    "clock": "1965 MHz SM clock for cycles to nanoseconds, as in the repository's plots"
+  },
+  "method": "The two ways a Blackwell kernel loads HBM data into shared memory, on one axis of bytes in flight per SM. The rows come from the per-instruction results (tests async-copy and tma). throughput: for each instruction and each bytes_in_flight, the highest throughput_tbps (DRAM read rate from Nsight Compute, divided by 1e12) over the configurations that put that many bytes in flight; configurations is how many there are and configuration names the one that reached the value. The async copy rows cover both of its sweeps (116 configurations). latency: for each instruction and each bytes_in_flight, the lowest, over those configurations, of their median round-trip latency of one load, in SM cycles; configuration names the one that reached it.",
+  "limitations": [
+    "One B200; the node, driver, CUDA and Nsight Compute versions and the run dates were not recorded with the result files.",
+    "The two instructions were swept over different configurations, so a bytes_in_flight value of one may have no counterpart in the other: the throughput rows of TMA end at 128 KiB and those of async copy at 64 KiB; the latency rows of async copy end at 16 KiB.",
+    "The 8 TB/s reference is the HBM bandwidth the repository's plots draw as the theoretical maximum, not a measured limit.",
+    "Nanoseconds are cycles divided by a fixed 1965 MHz clock; the clock was not measured per run.",
+    "The repository's latency comparison plot draws the median over the configurations at a bytes_in_flight, not the lowest: for async copy it reads 1,895 cycles at 3 KiB and 1,623 at 6 KiB, where the lowest configurations take 1,154 and 1,190."
+  ],
+  "charts": [
+    {
+      "id": "throughput",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "throughput_tbps",
+          "unit": "TB/s"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "instruction",
+          "values": ["ldgsts", "tma"]
+        }
+      ],
+      "references": [
+        {
+          "key": "hbm_peak",
+          "metric": "throughput_tbps",
+          "value": 8.0,
+          "source": "B200 HBM bandwidth of 8 TB/s, the Theoretical Max line of the repository's plots"
+        }
+      ],
+      "columns": ["bytes_in_flight", "throughput_tbps", "configurations", "configuration"],
+      "series": [
+        {
+          "key": "ldgsts",
+          "dimensions": {
+            "instruction": "ldgsts"
+          },
+          "rows": [
+            [256, 0.08735030664987, 1, "1 CTA per SM, 1 stage, 2 warps, 4 B loads"],
+            [512, 0.17486015172170002, 4, "2 CTAs per SM, 1 stage, 2 warps, 4 B loads"],
+            [768, 0.26325046044846, 1, "3 CTAs per SM, 1 stage, 2 warps, 4 B loads"],
+            [1024, 0.35250723245179, 10, "4 CTAs per SM, 1 stage, 2 warps, 4 B loads"],
+            [1536, 0.5287973585292199, 3, "3 CTAs per SM, 1 stage, 4 warps, 4 B loads"],
+            [2048, 0.70807268738728, 16, "2 CTAs per SM, 1 stage, 8 warps, 4 B loads"],
+            [3072, 1.04934757652064, 6, "3 CTAs per SM, 1 stage, 8 warps, 4 B loads"],
+            [4096, 1.3870197383378502, 19, "2 CTAs per SM, 1 stage, 8 warps, 8 B loads"],
+            [6144, 2.0366291111178603, 7, "3 CTAs per SM, 1 stage, 8 warps, 8 B loads"],
+            [8192, 2.68357454981993, 17, "4 CTAs per SM, 1 stage, 8 warps, 8 B loads"],
+            [12288, 3.78258711971553, 7, "3 CTAs per SM, 1 stage, 8 warps, 16 B loads"],
+            [16384, 4.78501364188272, 12, "4 CTAs per SM, 1 stage, 8 warps, 16 B loads"],
+            [24576, 5.92749150141643, 4, "3 CTAs per SM, 2 stages, 8 warps, 16 B loads"],
+            [32768, 6.55292705882353, 6, "4 CTAs per SM, 2 stages, 8 warps, 16 B loads"],
+            [49152, 6.69216179415298, 2, "3 CTAs per SM, 4 stages, 8 warps, 16 B loads"],
+            [65536, 6.6900160513643705, 1, "4 CTAs per SM, 4 stages, 8 warps, 16 B loads"]
+          ]
+        },
+        {
+          "key": "tma",
+          "dimensions": {
+            "instruction": "tma"
+          },
+          "rows": [
+            [512, 0.16555504120171, 1, "1 CTA per SM, 1 stage, 128 x 1 box"],
+            [1024, 0.32121055705, 2, "1 CTA per SM, 1 stage, 128 x 2 box"],
+            [2048, 0.6168919776068, 3, "1 CTA per SM, 2 stages, 128 x 2 box"],
+            [4096, 1.1719848439873601, 3, "1 CTA per SM, 2 stages, 128 x 4 box"],
+            [8192, 2.181350757428, 3, "1 CTA per SM, 2 stages, 128 x 8 box"],
+            [16384, 3.78860549940715, 3, "1 CTA per SM, 4 stages, 128 x 8 box"],
+            [32768, 5.867612451906259, 3, "1 CTA per SM, 4 stages, 128 x 16 box"],
+            [65536, 7.22268605277329, 3, "1 CTA per SM, 4 stages, 128 x 32 box"],
+            [131072, 7.25999782253675, 3, "1 CTA per SM, 1 stage, 128 x 256 box"]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "latency",
+      "x": {
+        "key": "bytes_in_flight",
+        "unit": "B",
+        "scale": "log"
+      },
+      "metrics": [
+        {
+          "key": "latency_cycles",
+          "unit": "cycles"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "instruction",
+          "values": ["ldgsts", "tma"]
+        }
+      ],
+      "references": [],
+      "columns": ["bytes_in_flight", "latency_cycles", "configurations", "configuration"],
+      "series": [
+        {
+          "key": "ldgsts",
+          "dimensions": {
+            "instruction": "ldgsts"
+          },
+          "rows": [
+            [128, 1200, 1, "1 CTA per SM, 1 warp, 4 B loads"],
+            [256, 1171, 3, "1 CTA per SM, 1 warp, 8 B loads"],
+            [384, 1159, 1, "3 CTAs per SM, 1 warp, 4 B loads"],
+            [512, 1065, 6, "2 CTAs per SM, 1 warp, 8 B loads"],
+            [768, 1001, 2, "3 CTAs per SM, 1 warp, 8 B loads"],
+            [1024, 1127, 8, "4 CTAs per SM, 1 warp, 8 B loads"],
+            [1536, 1131, 3, "3 CTAs per SM, 2 warps, 8 B loads"],
+            [2048, 1141, 8, "4 CTAs per SM, 4 warps, 4 B loads"],
+            [3072, 1154, 3, "3 CTAs per SM, 8 warps, 4 B loads"],
+            [4096, 1158, 6, "4 CTAs per SM, 8 warps, 4 B loads"],
+            [6144, 1190, 2, "3 CTAs per SM, 8 warps, 8 B loads"],
+            [8192, 1229, 3, "2 CTAs per SM, 8 warps, 16 B loads"],
+            [12288, 2144, 1, "3 CTAs per SM, 8 warps, 16 B loads"],
+            [16384, 2177, 1, "4 CTAs per SM, 8 warps, 16 B loads"]
+          ]
+        },
+        {
+          "key": "tma",
+          "dimensions": {
+            "instruction": "tma"
+          },
+          "rows": [
+            [512, 1993, 1, "1 CTA per SM, 128 x 1 box"],
+            [1024, 1413, 1, "1 CTA per SM, 128 x 2 box"],
+            [2048, 1606, 1, "1 CTA per SM, 128 x 4 box"],
+            [4096, 1845, 1, "1 CTA per SM, 128 x 8 box"],
+            [8192, 2088, 1, "1 CTA per SM, 128 x 16 box"],
+            [16384, 3590, 1, "1 CTA per SM, 128 x 32 box"],
+            [32768, 4586, 1, "1 CTA per SM, 128 x 64 box"],
+            [65536, 5405, 1, "1 CTA per SM, 128 x 128 box"],
+            [131072, 9559, 1, "1 CTA per SM, 128 x 256 box"]
+          ]
+        }
+      ]
+    }
+  ]
+}

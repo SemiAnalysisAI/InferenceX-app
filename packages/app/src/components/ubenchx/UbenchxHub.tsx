@@ -72,6 +72,9 @@ const STRINGS = {
     },
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
+      tma: 'TMA',
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'tma-multicast': 'TMA Multicast',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -114,6 +117,9 @@ const STRINGS = {
     },
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
+      tma: 'TMA',
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'tma-multicast': 'TMA Multicast',
     },
     set: 'Benchmark set',
     setTooltip:

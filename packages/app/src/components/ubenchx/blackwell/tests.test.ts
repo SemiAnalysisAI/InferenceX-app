@@ -32,7 +32,13 @@ describe('Blackwell test registry', () => {
 
   it('groups the menu into memory and compute', () => {
     expect(BLACKWELL_TEST_GROUPS).toEqual(['memory', 'compute']);
-    expect(sectionOf('memory')).toEqual(['async-copy']);
+    expect(sectionOf('memory')).toEqual([
+      'async-copy',
+      'tma',
+      'async-copy-vs-tma',
+      'tma-multicast',
+    ]);
+    expect(sectionOf('compute')).toEqual([]);
   });
 
   it('opens the first test of the menu by default', () => {
