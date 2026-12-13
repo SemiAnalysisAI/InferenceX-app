@@ -151,6 +151,12 @@ export const UBENCHX_TESTS = [
 
 export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
 
+/** A logo as two files under `/logos`: one for a light surface and one for a dark one. */
+interface SetLogoFiles {
+  light: string;
+  dark: string;
+}
+
 /**
  * The benchmark sets of the hub's switcher, in display order. `all` is the cross-hardware set and
  * the default; every other entry is one accelerator's own, deeper set of microbenchmarks. `key` is
@@ -182,14 +188,20 @@ export const UBENCHX_SETS = [
   {
     key: 'huawei',
     label: 'Ascend 950PR',
-    // Huawei's red mark reads on both surfaces, so one file serves both.
-    logo: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+    // The plain mark until the set is the chosen one, then Huawei's red mark. `selected` is the
+    // pair shown while the set is selected; the red reads on both surfaces, so one file serves
+    // both.
+    logo: {
+      light: 'huawei.svg',
+      dark: 'huawei-dark.svg',
+      selected: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+    },
     path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
   key: string;
   label?: string;
-  logo?: { light: string; dark: string };
+  logo?: SetLogoFiles & { selected?: SetLogoFiles };
   path: string;
 }[];
 
@@ -200,25 +212,42 @@ export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
 
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 
-/**
- * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
- * The two files are read straight from `/logos`, so the hub does not load the logo catalog.
- */
-function SetLogo({ logo }: { logo: { light: string; dark: string } }) {
+/** One logo as two files: the theme shows the one for its surface. */
+function SetLogoPair({ files }: { files: SetLogoFiles }) {
   return (
     <>
       <img
-        src={`/logos/${logo.light}`}
+        src={`/logos/${files.light}`}
         alt=""
         aria-hidden="true"
         className={`inline-block dark:hidden ${SET_LOGO_CLASS}`}
       />
       <img
-        src={`/logos/${logo.dark}`}
+        src={`/logos/${files.dark}`}
         alt=""
         aria-hidden="true"
         className={`hidden dark:inline-block ${SET_LOGO_CLASS}`}
       />
+    </>
+  );
+}
+
+/**
+ * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
+ * The files are read straight from `/logos`, so the hub does not load the logo catalog. A logo
+ * with a `selected` pair shows that pair while its button is pressed, so the logo takes its
+ * maker's colors as soon as the set is clicked, and the plain pair otherwise.
+ */
+function SetLogo({ logo }: { logo: SetLogoFiles & { selected?: SetLogoFiles } }) {
+  if (logo.selected === undefined) return <SetLogoPair files={logo} />;
+  return (
+    <>
+      <span className="contents in-aria-pressed:hidden">
+        <SetLogoPair files={logo} />
+      </span>
+      <span className="hidden in-aria-pressed:contents">
+        <SetLogoPair files={logo.selected} />
+      </span>
     </>
   );
 }
