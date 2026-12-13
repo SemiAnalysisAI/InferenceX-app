@@ -4,11 +4,20 @@ import { it, expect } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { useLanguageHref } from '@/components/header/use-language-href';
 import { NewsFilters } from './news-filters';
+
+function LanguageLink() {
+  return <a href={useLanguageHref('/news')}>中文</a>;
+}
 
 it('reveals a calendar target by clearing only the filter hiding it', () => {
   const original = window.location.href;
-  window.history.replaceState(null, '', '/news?engine=vllm,sglang&vendor=amd&ref=rss');
+  window.history.replaceState(
+    null,
+    '',
+    '/news?engine=vllm,sglang&vendor=amd&ref=rss#2026-12-08-entry',
+  );
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -16,6 +25,7 @@ it('reveals a calendar target by clearing only the filter hiding it', () => {
     act(() =>
       root.render(
         <>
+          <LanguageLink />
           <NewsFilters
             listId="news-list"
             locale="en"
@@ -48,6 +58,9 @@ it('reveals a calendar target by clearing only the filter hiding it', () => {
     expect(new URLSearchParams(window.location.search).get('engine')).toBe('vllm,sglang');
     expect(window.location.search).not.toContain('vendor');
     expect(window.location.search).toContain('ref=rss');
+    expect(container.querySelector('a')?.getAttribute('href')).toBe(
+      `/zh/news${window.location.search}#2026-12-08-entry`,
+    );
     expect(container.querySelector('[aria-label="Engine"]')?.textContent).toBe('vLLM, SGLang');
     expect(container.querySelector('[aria-label="Accelerator Vendor"]')?.textContent).toBe('All');
   } finally {

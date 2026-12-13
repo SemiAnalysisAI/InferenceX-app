@@ -9,6 +9,7 @@ import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
 import { newsSelection } from '@/lib/news/news-selection';
+import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 
 const STRINGS = {
   en: {
@@ -89,6 +90,7 @@ export function NewsFilters({
       else url.searchParams.delete(facet);
     }
     window.history.replaceState(window.history.state, '', url);
+    notifyClientSearchChange(url.href);
   };
 
   const change = (facet: Facet, values: string[]) => {

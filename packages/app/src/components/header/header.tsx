@@ -19,15 +19,15 @@ import {
   getDashboardRoute,
 } from '@/lib/routing/dashboard-routes';
 import { useClientPathname } from '@/hooks/useClientPathname';
-import { useClientSearch } from '@/hooks/useClientSearch';
 import { isEmbedPathname } from '@/lib/embed/embed-route';
-import { hasZhSibling, isZhPathname, switchLocalePath, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
+import { hasZhSibling, isZhPathname, ZH_PREFIX, zhPath } from '@/lib/i18n/i18n';
 import { NAV_LABELS_ZH, type HeaderNavHref } from '@/lib/routing/tab-meta-zh';
 import { cn } from '@/lib/shared/utils';
 
 import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
+import { useLanguageHref } from './use-language-href';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -98,12 +98,11 @@ function LanguageToggle({
 }) {
   const pathname = useClientPathname(routerPathname);
   const isZh = isZhPathname(pathname);
-  const target = switchLocalePath(pathname);
-  const search = useClientSearch();
+  const href = useLanguageHref(pathname);
   const isOverview = isActive(pathname, '/overview');
   return (
     <Link
-      href={target + search}
+      href={href}
       prefetch={false}
       data-testid="language-toggle"
       hrefLang={isZh ? 'en' : 'zh-CN'}
@@ -113,7 +112,7 @@ function LanguageToggle({
           to: isZh ? 'en' : 'zh',
           placement: placementFor(event.currentTarget),
         });
-        if (!isOverview) navigateInApp(event, router, target + search);
+        if (!isOverview) navigateInApp(event, router, href);
       }}
     >
       {isZh ? 'EN' : '中文'}
