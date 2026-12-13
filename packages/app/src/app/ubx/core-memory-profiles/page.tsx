@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Core memory-access profiles';
 const DESCRIPTION =
-  'Compare B200 SM and Huawei 950PR Cube/Vector memory-access profiles, preserving each device’s native timer units and measurement conditions.';
+  'Huawei 950PR Cube/Vector memory-access profiles, preserving the device’s native timer units and measurement conditions.';
 
 export const metadata: Metadata = {
   title: TITLE,

@@ -59,7 +59,7 @@ describe('uBenchX hub and test routes', () => {
     cy.get('[data-testid="ubenchx-test-select"]').click();
     cy.contains('[role="option"]', 'Core Memory-Access Profiles').click();
     cy.url().should('include', '/ubx/core-memory-profiles');
-    cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
+    cy.get('[data-testid="ascend-core-profiles"]').should('be.visible');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Core Memory-Access Profiles');
   });
 
@@ -99,7 +99,6 @@ describe('uBenchX hub and test routes', () => {
     const cases = [
       ['/ubx/mem-bw', 'ubenchx', 'triton.testing.do_bench'],
       ['/ubx/tpc-skyline', 'tpc-skyline', null],
-      ['/ubx/core-memory-profiles', 'sm-l2', null],
       ['/ubx/core-memory-profiles', 'core-profile', 'Six passes are averaged'],
     ] as const;
     for (const [path, testId, text] of cases) {
@@ -118,25 +117,15 @@ describe('uBenchX hub and test routes', () => {
     }
   });
 
-  it('keeps a pinned sm-l2-distance tooltip on its cell while the pointer moves', () => {
+  it('redirects the legacy sm-l2-distance route to the core-profile page, which has no B200 heatmap', () => {
     cy.visit('/ubx/sm-l2-distance', dismissModal);
-    cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
+    cy.location('pathname').should('equal', '/ubx/core-memory-profiles');
+    cy.get('[data-testid="ascend-core-profiles"]').should('be.visible');
+    cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
     cy.get('link[rel="alternate"][hreflang="zh-CN"]')
       .invoke('attr', 'href')
       .should('include', '/zh/ubx/core-memory-profiles');
-
-    cy.get('[data-testid="sm-l2-heatmap"] svg rect').last().as('overlay');
-    cy.get('@overlay').click(520, 120, { force: true });
-    cy.get('[data-testid="sm-l2-tooltip"]')
-      .should('have.css', 'display', 'block')
-      .invoke('text')
-      .then((pinned) => {
-        cy.get('@overlay').trigger('mousemove', 60, 60, { force: true });
-        cy.get('[data-testid="sm-l2-tooltip"]')
-          .should('have.css', 'display', 'block')
-          .and('have.text', pinned);
-      });
   });
 });
 
@@ -146,37 +135,16 @@ const dismiss = {
   },
 };
 
-function assertProfileOrder() {
-  cy.get('[data-testid="ascend-core-profiles"], [data-testid="sm-l2-heatmap"]').should(
-    ($profiles) => {
-      expect([...$profiles].map((profile) => profile.dataset.testid)).to.deep.eq([
-        'ascend-core-profiles',
-        'sm-l2-heatmap',
-      ]);
-    },
-  );
-}
-
 describe('Ascend core memory-access profiles', () => {
-  it('shows Huawei before B200 by default and after restoring all hardware at /', () => {
-    cy.visit('/ubx/core-memory-profiles', dismiss);
-    cy.get('[data-testid="core-profile-hardware"]').should('contain.text', 'All hardware');
-    assertProfileOrder();
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      expect([...$options].map((option) => option.textContent?.trim())).to.deep.eq([
-        'All hardware',
-        'Huawei 950PR',
-        'B200 SXM',
-      ]);
-    });
-    cy.contains('[role="option"]', 'B200 SXM').click();
-    cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
-    cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.contains('[role="option"]', 'All hardware').click();
-    cy.get('[data-testid="core-profile-hardware"]').should('contain.text', 'All hardware');
-    assertProfileOrder();
+  it('shows only the Huawei 950PR profiles, without a hardware selector, in both languages', () => {
+    for (const prefix of ['', '/zh']) {
+      cy.visit(`${prefix}/ubx/core-memory-profiles`, dismiss);
+      cy.get('[data-testid="ascend-core-profiles"] h2').should('contain', 'Huawei 950PR');
+      cy.get('[data-testid="ascend-core-profiles"] output').should('have.length', 4);
+      cy.get('[data-testid="core-profile-hardware"]').should('not.exist');
+      cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
+      cy.contains('B200').should('not.exist');
+    }
   });
 
   it('navigates to all four profiles and inspects actual core IDs by keyboard', () => {
@@ -241,38 +209,36 @@ it('unpins core-profile cells by repeated click or Enter and clears them outside
   cy.get(value).should('be.empty').and('not.be.visible');
 });
 
-it('filters both devices on one page and preserves their API values and units', () => {
+it('matches the API, which returns only the Ascend profiles for this test', () => {
   cy.visit('/ubx/core-memory-profiles', dismiss);
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
   cy.get('[data-testid="ascend-core-profiles"]').should('exist');
-  cy.get('[data-testid="core-profile-hardware"]').should('contain', 'All hardware').click();
-  cy.contains('[role="option"]', 'B200 SXM').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('be.visible');
-  cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
-  cy.request('/api/v1/views/ubenchx?test=core-memory-profiles&gpu=B200%20SXM').then(({ body }) => {
-    expect(body.gpus).to.have.length(1);
-    expect(body.gpus[0].unit).to.equal('clock64 cycles');
-    cy.contains(`${body.gpus[0].stats.crossDieMean.toFixed(1)} cycles`).should('be.visible');
+  cy.request('/api/v1/views/ubenchx?test=core-memory-profiles').then(({ body }) => {
+    expect(body.gpus.map((run: { gpu: string }) => run.gpu)).to.deep.equal(['Ascend 950PR_9579']);
+    const panel = body.gpus[0].panels.find(
+      (candidate: { condition: string }) => candidate.condition === 'scalar_128MiB_cube_isolated',
+    );
+    expect(panel.unit).to.equal('SYS_CNT ticks');
+    cy.get('[data-testid="profile-scalar_128MiB_cube_isolated"] svg').focus().should('have.focus');
+    cy.get('[data-testid="profile-scalar_128MiB_cube_isolated-value"]').should(
+      'contain',
+      `0 ↔ 1: ${panel.matrix[0][1].toFixed(2)} SYS_CNT ticks`,
+    );
   });
-  cy.get('[data-testid="core-profile-hardware"]').click();
-  cy.contains('[role="option"]', 'Huawei 950PR').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
-  // Radix returns focus to the trigger after the close animation; focusing the chart earlier blurs it.
-  cy.get('[data-testid="core-profile-hardware"]').should('have.focus');
-  cy.get('[data-testid="profile-scalar_128MiB_cube_isolated"] svg').focus().should('have.focus');
-  cy.get('[data-testid="profile-scalar_128MiB_cube_isolated-value"]').should(
-    'contain',
-    '0 ↔ 1: 19.03 SYS_CNT ticks',
-  );
-  cy.get('[data-testid="core-profile-hardware"]').click();
-  cy.contains('[role="option"]', 'All hardware').click();
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
-  cy.get('[data-testid="ascend-core-profiles"]').should('exist');
+  // B200 SXM left this test; the legacy test still serves its SM matrix.
+  cy.request({
+    url: '/api/v1/views/ubenchx?test=core-memory-profiles&gpu=B200%20SXM',
+    failOnStatusCode: false,
+  })
+    .its('status')
+    .should('equal', 400);
+  cy.request('/api/v1/views/ubenchx?test=sm-l2-distance&gpu=B200%20SXM').then(({ body }) => {
+    expect(body.gpus.map((run: { gpu: string }) => run.gpu)).to.deep.equal(['B200 SXM']);
+  });
   cy.visit('/zh/ubx/sm-l2-distance', dismiss);
   cy.location('pathname').should('equal', '/zh/ubx/core-memory-profiles');
   cy.viewport(390, 844);
-  cy.get('[data-testid="core-profile-hardware"]').should('contain', '全部硬件');
-  cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+  cy.get('[data-testid="core-profile-hardware"]').should('not.exist');
+  cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
   cy.get('[data-testid="ascend-core-profiles"]').should('exist');
 });
 
@@ -606,15 +572,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('body').type('{esc}');
   });
 
-  it('keeps the /zh prefix in the switcher and leaves the core-profile hardware filter as it was', () => {
+  it('keeps the /zh prefix in the switcher on the core-profile page', () => {
     cy.visit('/zh/ubx/core-memory-profiles', dismiss);
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      const labels = [...$options].map((option) => option.textContent?.trim());
-      expect(labels).to.have.length(3);
-      expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
-    });
-    cy.get('body').type('{esc}');
+    cy.get('[data-testid="ascend-core-profiles"]').should('be.visible');
     cy.get(`${SET_TOGGLE} button`).should('have.length', 2);
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');

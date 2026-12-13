@@ -419,7 +419,7 @@ describe('OperatorX progressive rendering', { testIsolation: true }, () => {
         'have.text',
         `Huawei 950PR Ascend 950PR_9579 · 128 MiB · ${prefix ? 'Cube 与 Vector 标量控制器' : 'Cube and Vector scalar controllers'}`,
       );
-      cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+      cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
       cy.get('@operatorxIntent.all').should('have.length', 0);
     });
   }

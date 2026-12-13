@@ -1514,7 +1514,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/core-memory-profiles.ts',
-    sourceSha256: '96c51ab39b475653dac1e9c5d5dd42eb23c595b4e5e7f485d59a72a44afd99a4',
+    sourceSha256: '6dd0fa34b852dc4c90cd02f974df888e7adfa6377f4d5d2e4e7fb6b29cfa4866',
     reviewArea: {
       en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',

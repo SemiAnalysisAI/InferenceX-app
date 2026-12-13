@@ -52,12 +52,12 @@ it('preserves an absent pair class instead of inventing a zero measurement', () 
   ).toEqual({ withinDieGroupMean: null, betweenDieGroupMean: 8 });
 });
 
-it('filters the unified collection without inventing absent measurements', () => {
+it('filters the collection without inventing absent measurements', () => {
   expect(coreMemoryProfileResults('H100 SXM')).toEqual([]);
-  expect(coreMemoryProfileResults('Ascend 950PR_9579')).toHaveLength(1);
+  // The B200 SXM SM matrix is no longer part of this collection.
+  expect(coreMemoryProfileResults('B200 SXM')).toEqual([]);
   const all = coreMemoryProfileResults();
-  expect(all.map((run) => run.gpu)).toEqual(['Ascend 950PR_9579', 'B200 SXM']);
+  expect(all.map((run) => run.gpu)).toEqual(['Ascend 950PR_9579']);
   expect(CORE_PROFILE_GPU_KEYS).toEqual(all.map((run) => run.gpu));
-  expect(coreMemoryProfileResults('B200 SXM')).toEqual([all[1]]);
-  expect(coreMemoryProfileResults('Ascend 950PR_9579')).toEqual([all[0]]);
+  expect(coreMemoryProfileResults('Ascend 950PR_9579')).toEqual(all);
 });

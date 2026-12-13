@@ -12,7 +12,7 @@ export function MethodologyFold({
   children,
 }: {
   title: string;
-  /** Identifies the test in analytics and tests, e.g. `ubenchx`, `sm-l2`. */
+  /** Identifies the test in analytics and tests, e.g. `ubenchx`, `core-profile`. */
   testId: string;
   children: ReactNode;
 }) {
