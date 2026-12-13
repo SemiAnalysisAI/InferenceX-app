@@ -7,6 +7,7 @@ import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import { trainium3Number } from '../../trainium3/dataset';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import { useTrainium3Theme } from '../../trainium3/Trn3LineChart';
@@ -46,6 +47,14 @@ const EN = {
   title: 'Sparse index selection and gather: AICPU vs host CPU',
   subtitle:
     'Ascend 950PR · DSA planning, index selection and gather steps on the AICPUs or on the host CPU',
+  /** The end of the caption, by the provenance the data file states. */
+  provenanceTag: {
+    measured: undefined,
+    transcribed: undefined,
+    digitized: 'digitized from the article’s figure',
+  },
+  /** A row on a phone: batch and capacity, without the word the figure adds. */
+  shortConfiguration: (batch: number, capacity: string) => `B${batch} | ${capacity}`,
   xLabel: 'Pipeline time: host metadata − AICPU metadata (µs)',
   xLabelShort: 'Host − AICPU pipeline time (µs)',
   hostFaster: '← Host CPU faster',
@@ -62,6 +71,8 @@ const EN = {
   faster: 'Faster pipeline',
   fasterValues: { aicpu: 'AICPU', host: 'Host CPU' },
   microseconds: (value: string) => `${value} µs`,
+  pointName: (configuration: string, origin: string, value: string) =>
+    `${configuration}, ${origin}: ${value}`,
   /** How the values were obtained, by the provenance the data file states. */
   provenance: {
     measured: () => undefined,
@@ -98,6 +109,8 @@ function whiskerText(
 
 interface MarkStyle {
   color: (point: AicpuPoint) => string;
+  /** A point in words, with the full configuration label, for a screen reader. */
+  name: (point: AicpuPoint) => string;
   zero: number;
   cues: { start: string; end: string };
 }
@@ -114,7 +127,7 @@ function drawMarks(
   width: number,
   height: number,
   points: AicpuPoint[],
-  { color, zero, cues }: MarkStyle,
+  { color, name, zero, cues }: MarkStyle,
 ) {
   const centre = (point: AicpuPoint) =>
     (y(point.configuration) ?? 0) + y.bandwidth() * ROW_SHARE[point.origin];
@@ -165,6 +178,8 @@ function drawMarks(
       row.append('rect').attr('class', 'huawei-aicpu-hit').attr('fill', 'transparent');
       return row;
     })
+    .attr('role', 'img')
+    .attr('aria-label', name)
     .attr('data-origin', (point) => point.origin)
     .attr('data-configuration', (point) => point.configuration)
     .attr('data-value', (point) => point.value)
@@ -293,10 +308,31 @@ export function AicpuOffloadContent() {
     ) =>
       drawMarks(group, scales.x, scales.y, scales.width, scales.height, data, {
         color: (point) => colors[point.origin],
+        name: (point) =>
+          t.pointName(
+            point.configuration,
+            t.originTitles[point.origin],
+            t.microseconds(signed(point.value)),
+          ),
         zero: model.zero,
         cues: { start: t.hostFaster, end: t.aicpuFaster },
       }),
     [colors, model, t],
+  );
+
+  const shortLabels = useMemo(
+    () =>
+      new Map(
+        model.points.map((point) => [
+          point.configuration,
+          t.shortConfiguration(trainium3Number(point.row, 'batch')!, String(point.row.capacity)),
+        ]),
+      ),
+    [model, t],
+  );
+  const shortBandLabel = useCallback(
+    (band: string) => shortLabels.get(band) ?? band,
+    [shortLabels],
   );
 
   const ticks = useMemo(() => {
@@ -309,6 +345,9 @@ export function AicpuOffloadContent() {
   const provenanceNote = t.provenance[AICPU_OFFLOAD_PROVENANCE.kind](
     precision === undefined ? '' : precision.toFixed(2),
   );
+
+  const provenanceTag: string | undefined = t.provenanceTag[AICPU_OFFLOAD_PROVENANCE.kind];
+  const subtitle = provenanceTag ? `${t.subtitle} · ${provenanceTag}` : t.subtitle;
 
   const tooltip = (point: AicpuPoint) => {
     const whisker = whiskerText(t, point.low, point.high);
@@ -345,10 +384,13 @@ export function AicpuOffloadContent() {
           minTickSpacing: 34,
           tickFormat: tick,
         }}
+        shortBandLabel={shortBandLabel}
         draw={draw}
         tooltip={tooltip}
         legendKey={<WhiskerKey text={t.keyWhisker} />}
         instructions={t.instructions}
+        // The direction cues stand above the plot, so the hint stays under it.
+        hint="below"
         bandHeight={56}
         bandPadding={0.1}
         margin={MARGIN}
@@ -364,7 +406,7 @@ export function AicpuOffloadContent() {
           <div className="md:pr-24">
             <Heading as="h2" level="card">
               {t.title}
-              <HeadingQualifier>{t.subtitle}</HeadingQualifier>
+              <HeadingQualifier>{subtitle}</HeadingQualifier>
             </Heading>
           </div>
         }

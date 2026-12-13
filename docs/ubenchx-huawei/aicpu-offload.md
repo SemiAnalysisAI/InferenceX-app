@@ -4,7 +4,7 @@
 
 ## Source
 
-The raw runs are not in a repository. The values are **digitized from the published figure**, `packages/app/public/images/huawei-deepseek/aicpu-host-comparison.png` at commit `6297b9689692ec18052d6fb9bb24ac1a527b7d31` (SHA-256 `6c477f9e…87d966`), by `packages/app/scripts/ubenchx-huawei/aicpu_offload.py`. The result says so in `metadata.method`, in `metadata.limitations` and in `extras.provenance` (`kind: "digitized"`), and the page says so in every tooltip and in the notes of the CSV export. The data file is provisional in the same way as the [concurrent pointer chases](./concurrent-pointer-chases.md).
+The raw runs are not in a repository. The values are **digitized from the published figure**, `packages/app/public/images/huawei-deepseek/aicpu-host-comparison.png` at commit `6297b9689692ec18052d6fb9bb24ac1a527b7d31` (SHA-256 `6c477f9e…87d966`), by `packages/app/scripts/ubenchx-huawei/aicpu_offload.py`. The result says so in `metadata.method`, in `metadata.limitations` and in `extras.provenance` (`kind: "digitized"`), and the page says so in the chart's caption (it ends with "digitized from the article's figure"), in every tooltip and in the notes of the CSV export. The data file is provisional in the same way as the [concurrent pointer chases](./concurrent-pointer-chases.md).
 
 ## Protocol
 
@@ -29,7 +29,9 @@ Read from the figure: with lengths that originate on the NPU the difference is +
 
 One graph without a selector: a row per configuration, labelled as the figure labels it, and in each row a marker with its whisker for each series (a circle for lengths that originate on the NPU, above a square for lengths that originate on the host). The legend lists the two series under the heading "Sequence lengths"; an entry hides its series, and at least one stays. The key under the legend says what a whisker is: as drawn, interval not stated.
 
-The solid vertical line is zero (`references[0]`, `no_difference`). Above the two ends of the axis the chart says which side is which: "Host CPU faster" on the left, "AICPU faster" on the right. On a narrow plot the two cues stand one above the other and the axis label is kept inside the drawing.
+The solid vertical line is zero (`references[0]`, `no_difference`). Above the two ends of the axis the chart says which side is which: "Host CPU faster" on the left, "AICPU faster" on the right. Because the cues take the room above the plot, the chart's hint line stands under the axis title, not at the top right where the other charts of the set have it.
+
+On a phone a row is labelled "B1 | 4K" without the word "capacity", so the plot keeps its width; the row's accessible name and the tooltip keep the full label. Where the two cues would still meet they stand one above the other, the markers are smaller so the whiskers show, and the axis label is kept inside the drawing.
 
 A tooltip gives the configuration, the series, the difference, the whisker ends as drawn and the faster pipeline, and says that the values are read from the figure and how precisely.
 

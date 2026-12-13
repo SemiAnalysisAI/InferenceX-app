@@ -61,6 +61,12 @@ const EN = {
     aggregate_mloads_per_s: 'Concurrent pointer chases: aggregate throughput',
   },
   subtitle: 'Ascend 950PR · Vector cores · 16 KiB of integer payload read per launch',
+  /** The end of the caption, by the provenance the data file states. */
+  provenanceTag: {
+    measured: undefined,
+    transcribed: undefined,
+    digitized: 'digitized from the article’s figure',
+  },
   series: 'Ascend 950PR',
   xLabel: 'Launched blocks',
   yLabels: {
@@ -121,6 +127,10 @@ export function ConcurrentPointerChasesContent() {
   const provenanceNote = t.provenance[CONCURRENT_POINTER_CHASES_PROVENANCE.kind](
     precision === undefined ? '' : precision.toFixed(1),
   );
+
+  const provenanceTag: string | undefined =
+    t.provenanceTag[CONCURRENT_POINTER_CHASES_PROVENANCE.kind];
+  const subtitle = provenanceTag ? `${t.subtitle} · ${provenanceTag}` : t.subtitle;
 
   const tooltip = (point: Trn3Point): Trn3TooltipContent => ({
     title: t.blocks(point.x),
@@ -189,7 +199,7 @@ export function ConcurrentPointerChasesContent() {
           <div className="md:pr-24">
             <Heading as="h2" level="card">
               {t.titles[metric]}
-              <HeadingQualifier>{t.subtitle}</HeadingQualifier>
+              <HeadingQualifier>{subtitle}</HeadingQualifier>
             </Heading>
           </div>
         }

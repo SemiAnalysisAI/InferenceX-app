@@ -53,6 +53,11 @@ const MIN_LEFT_MARGIN = 64;
 const BAND_LABEL_GAP = 14;
 /** How close the x axis label may come to either edge of the drawing. */
 const AXIS_LABEL_EDGE = 2;
+/** A drawing narrower than this (a phone) names its rows by their short labels. */
+const NARROW_DRAWING = 480;
+/** The hint above the plot: the size and the place of the line chart's zoom hint. */
+const HINT_FONT_PX = 11;
+const HINT_RISE = 7;
 
 /** The CSS font of a drawn text, for measuring other texts set like it. */
 function fontOf(text: SVGTextElement | null): string {
@@ -102,6 +107,8 @@ export function HuaweiBandChart<T>({
   csv,
   legendKey,
   instructions,
+  hint = 'above',
+  shortBandLabel,
   bandHeight = 44,
   bandPadding = 0.3,
   margin,
@@ -114,6 +121,11 @@ export function HuaweiBandChart<T>({
   view: (shown: ReadonlySet<string>) => HuaweiBandView<T>;
   /** The text of a row's label on the y axis. */
   bandLabel?: (band: string) => string;
+  /**
+   * A shorter label for a row on a narrow drawing (a phone), so the plot keeps its width. The
+   * row is still named by `bandLabel` for a screen reader.
+   */
+  shortBandLabel?: (band: string) => string;
   x: {
     label: string;
     /** The label of a drawing too narrow for `label`. */
@@ -145,6 +157,12 @@ export function HuaweiBandChart<T>({
   /** What the marks mean, under the legend's entries. */
   legendKey?: ReactNode;
   instructions?: string;
+  /**
+   * Where the instructions stand. `above` (default): small and muted at the top right above the
+   * plot, where the line chart has its hint, and under the plot when the plot is too narrow for
+   * the line. `below`: under the plot, for a chart whose `draw` uses the room above it.
+   */
+  hint?: 'above' | 'below';
   /** Pixels per row. */
   bandHeight?: number;
   /** The share of a row left empty between its marks and the next row's. */
@@ -167,23 +185,65 @@ export function HuaweiBandChart<T>({
     () => view(new Set(entries.map((entry) => entry.key))).bands,
     [view, entries],
   );
-  const label = (band: string) => bandLabel?.(band) ?? band;
+  const fullLabel = (band: string) => bandLabel?.(band) ?? band;
+  const [narrow, setNarrow] = useState(false);
+  const label = (band: string) =>
+    narrow && shortBandLabel ? shortBandLabel(band) : fullLabel(band);
   const [left, setLeft] = useState(MIN_LEFT_MARGIN + 60);
-  // Text can only be measured in the browser, so the margin settles after the first draw.
+  const [hintAbove, setHintAbove] = useState(hint === 'above');
+  // Text can only be measured in the browser, so the margin, the row labels and the place of the
+  // hint settle after the first draw.
   const measureLayer = useMemo<CustomLayerConfig>(
     () => ({
       type: 'custom',
       key: `huawei-band-measure-${chartId}`,
-      render: (_group, ctx: RenderContext) => {
-        const font = fontOf(ctx.layout.yAxisGroup.select<SVGTextElement>('.tick text').node());
+      render: (group, ctx: RenderContext) => {
+        const { layout } = ctx;
+        const isNarrow = layout.margin.left + layout.width + layout.margin.right < NARROW_DRAWING;
+        if (isNarrow !== narrow) setNarrow(isNarrow);
+        const font = fontOf(layout.yAxisGroup.select<SVGTextElement>('.tick text').node());
         const widest = Math.max(...allBands.map((band) => measureTextWidth(label(band), font)));
         const next = Math.max(MIN_LEFT_MARGIN, Math.ceil(widest) + BAND_LABEL_GAP);
         if (next !== left) setLeft(next);
-        fitAxisLabel(ctx.layout, x.label, x.shortLabel);
+        fitAxisLabel(layout, x.label, x.shortLabel);
+
+        // The hint is part of the drawing only on screen: an exported image leaves it out.
+        const text = group
+          .selectAll<SVGTextElement, string>('text.huawei-band-hint')
+          .data(instructions && hint === 'above' ? [instructions] : [])
+          .join('text')
+          .attr('class', 'huawei-band-hint no-export')
+          .attr('data-testid', 'huawei-band-hint')
+          .attr('text-anchor', 'end')
+          .attr('font-size', HINT_FONT_PX)
+          .attr('fill', 'var(--muted-foreground)')
+          .attr('opacity', 0.8)
+          .attr('pointer-events', 'none')
+          .attr('x', ctx.width)
+          .attr('y', -HINT_RISE)
+          // A hidden text has no length, so it is shown while it is measured.
+          .attr('display', null)
+          .text((line) => line);
+        const node = text.node();
+        const fits = node !== null && node.getComputedTextLength() <= ctx.width;
+        text.attr('display', fits ? null : 'none');
+        if (fits !== hintAbove) setHintAbove(fits);
       },
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `label` follows bandLabel
-    [allBands, bandLabel, chartId, left, x.label, x.shortLabel],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `label` follows the two label props
+    [
+      allBands,
+      bandLabel,
+      shortBandLabel,
+      chartId,
+      left,
+      narrow,
+      hint,
+      hintAbove,
+      instructions,
+      x.label,
+      x.shortLabel,
+    ],
   );
 
   const markLayer = useMemo<CustomLayerConfig>(
@@ -269,7 +329,8 @@ export function HuaweiBandChart<T>({
               watermark="logo"
               grabCursor={false}
               clipContent={false}
-              instructions={instructions}
+              // Under the plot only when the hint is not drawn above it.
+              instructions={hintAbove ? '' : instructions}
               xScale={{ type: 'linear', domain: [x.domain[0], x.domain[1]], nice: false }}
               // The y range runs from the bottom up, so the first row is last in the domain.
               yScale={{ type: 'band', domain: bands.toReversed(), padding: bandPadding }}
@@ -279,7 +340,15 @@ export function HuaweiBandChart<T>({
                 tickValues: xTickValues,
                 tickFormat: (value) => x.tickFormat(Number(value)),
               }}
-              yAxis={{ tickFormat: (value) => label(String(value)), grid: false }}
+              yAxis={{
+                tickFormat: (value) => label(String(value)),
+                grid: false,
+                // A row keeps its full name for a screen reader when its label is the short one.
+                customize: (axis) =>
+                  axis
+                    .selectAll<SVGTextElement, string>('.tick text')
+                    .attr('aria-label', (band) => fullLabel(band)),
+              }}
               layers={layers}
               tooltip={{
                 rulerType: 'none',

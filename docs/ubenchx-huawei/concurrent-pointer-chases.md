@@ -4,7 +4,7 @@
 
 ## Source
 
-The raw runs are not in a repository. The values are **digitized from the published figure**, `packages/app/public/images/huawei-deepseek/ascend-vector-pointer-chase.png` at commit `6297b9689692ec18052d6fb9bb24ac1a527b7d31` (SHA-256 `3b4e512c…06be22`), by `packages/app/scripts/ubenchx-huawei/concurrent_pointer_chases.py`. The result says so in `metadata.method`, in `metadata.limitations` and in `extras.provenance` (`kind: "digitized"`), and the page says so in every tooltip and in the notes of the CSV export.
+The raw runs are not in a repository. The values are **digitized from the published figure**, `packages/app/public/images/huawei-deepseek/ascend-vector-pointer-chase.png` at commit `6297b9689692ec18052d6fb9bb24ac1a527b7d31` (SHA-256 `3b4e512c…06be22`), by `packages/app/scripts/ubenchx-huawei/concurrent_pointer_chases.py`. The result says so in `metadata.method`, in `metadata.limitations` and in `extras.provenance` (`kind: "digitized"`), and the page says so in the chart's caption (it ends with "digitized from the article's figure"), in every tooltip and in the notes of the CSV export.
 
 The data file is provisional. When the raw runs are available, a generator that reads them replaces this one with the same chart id and columns, and `extras.provenance.kind` becomes `measured`; the view reads the provenance from the result and needs no change.
 

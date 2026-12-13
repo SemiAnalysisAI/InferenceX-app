@@ -5,7 +5,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { contrastColors } from '@/lib/d3-chart/contrast-colors';
-import { measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -39,8 +38,15 @@ const SUBJECT_VENDOR: GemmVendor = 'huawei';
 const RECEDING_FILL_OPACITY = 0.6;
 /** The stroke of the outline that runs from the median to the best value. */
 const OUTLINE = 2;
-const VALUE_FONT = '12px sans-serif';
-const SUBJECT_VALUE_FONT = '700 12px sans-serif';
+/**
+ * The value labels of a bar: their size, and the room a median keeps from both ends of its fill.
+ * A plot narrower than `NARROW_PLOT` (a phone) takes the smaller set.
+ */
+const NARROW_PLOT = 300;
+const LABELS = {
+  wide: { size: 12, inset: 8, gap: 7 },
+  narrow: { size: 11, inset: 5, gap: 5 },
+} as const;
 
 const EN = {
   aria: 'Ascend 950PR GEMM chart: median and best BF16 GEMM of eight accelerators',
@@ -68,6 +74,8 @@ const EN = {
   medianThroughput: 'Median throughput',
   bestThroughput: 'Best throughput',
   tflops: (value: string) => `${value} TFLOPS`,
+  barName: (accelerator: string, median: string, best: string) =>
+    `${accelerator}: median ${median}, best ${best}`,
   /** How the values were obtained, by the provenance the data file states. */
   provenance: {
     measured: undefined,
@@ -97,6 +105,8 @@ const AXIS: Record<GemmMetric, { domain: [number, number]; ticks: number[] }> = 
 
 interface BarStyle {
   color: (bar: GemmBar) => string;
+  /** A bar in words, for a screen reader. */
+  name: (bar: GemmBar) => string;
   format: (value: number) => string;
 }
 
@@ -105,23 +115,20 @@ const fillOpacity = (bar: GemmBar) => (isSubject(bar) ? 1 : RECEDING_FILL_OPACIT
 
 /**
  * A row per accelerator: the outline runs to the best value and the fill to the median, with the
- * median printed inside the fill and the best after the outline, as the article draws them.
+ * median printed inside the fill and the best after the outline, as the article draws them. A
+ * median that does not fit inside its fill is not printed: the hover card and the CSV have it.
  */
 function drawBars(
   group: HuaweiBandGroup,
   x: HuaweiValueScale,
   y: HuaweiBandScale,
+  width: number,
   bars: GemmBar[],
-  { color, format }: BarStyle,
+  { color, name, format }: BarStyle,
 ) {
   const height = y.bandwidth();
   const start = x(0);
-  const labelWidth = (bar: GemmBar, value: number) =>
-    measureTextWidth(format(value), isSubject(bar) ? SUBJECT_VALUE_FONT : VALUE_FONT);
-  // A median that does not fit inside its fill goes just after it, and the best moves past it.
-  const fits = (bar: GemmBar) => x(bar.median) - start > labelWidth(bar, bar.median) + 12;
-  const medianEnd = (bar: GemmBar) =>
-    fits(bar) ? x(bar.median) : x(bar.median) + 5 + labelWidth(bar, bar.median);
+  const labels = width < NARROW_PLOT ? LABELS.narrow : LABELS.wide;
 
   const rows = group
     .selectAll<SVGGElement, GemmBar>('g.huawei-gemm-row')
@@ -134,17 +141,18 @@ function drawBars(
         .attr('class', 'huawei-gemm-best')
         .attr('fill', 'none')
         .attr('stroke-width', OUTLINE);
-      for (const name of ['huawei-gemm-median-label', 'huawei-gemm-best-label'])
+      for (const label of ['huawei-gemm-median-label', 'huawei-gemm-best-label'])
         row
           .append('text')
-          .attr('class', name)
+          .attr('class', label)
           .attr('dy', '0.35em')
-          .attr('font-size', 12)
           .style('font-variant-numeric', 'tabular-nums')
           .style('pointer-events', 'none');
       row.append('rect').attr('class', 'huawei-gemm-hit').attr('fill', 'transparent');
       return row;
     })
+    .attr('role', 'img')
+    .attr('aria-label', name)
     .attr('data-accelerator', (bar) => bar.accelerator)
     .attr('data-median', (bar) => bar.median)
     .attr('data-best', (bar) => bar.best)
@@ -170,17 +178,24 @@ function drawBars(
     });
   rows
     .select<SVGTextElement>('text.huawei-gemm-median-label')
-    .attr('x', (bar) => (fits(bar) ? x(bar.median) - 7 : x(bar.median) + 5))
+    .attr('font-size', labels.size)
+    .attr('x', (bar) => x(bar.median) - labels.inset)
     .attr('y', height / 2)
-    .attr('text-anchor', (bar) => (fits(bar) ? 'end' : 'start'))
+    .attr('text-anchor', 'end')
     .attr('font-weight', (bar) => (isSubject(bar) ? 700 : 500))
-    .style('fill', (bar) =>
-      fits(bar) ? contrastColors(color(bar), fillOpacity(bar)) : 'var(--foreground)',
-    )
-    .text((bar) => format(bar.median));
+    .style('fill', (bar) => contrastColors(color(bar), fillOpacity(bar)))
+    .text((bar) => format(bar.median))
+    // Measured as drawn, so the label keeps its inset from both ends of the fill or is left out.
+    // A hidden text has no length, so it is shown while it is measured.
+    .attr('display', null)
+    .attr('display', function (bar) {
+      const room = x(bar.median) - start - 2 * labels.inset;
+      return this.getComputedTextLength() <= room ? null : 'none';
+    });
   rows
     .select<SVGTextElement>('text.huawei-gemm-best-label')
-    .attr('x', (bar) => Math.max(x(bar.best), medianEnd(bar)) + 7)
+    .attr('font-size', labels.size)
+    .attr('x', (bar) => x(bar.best) + labels.gap)
     .attr('y', height / 2)
     .attr('font-weight', (bar) => (isSubject(bar) ? 700 : 400))
     .style('fill', (bar) => (isSubject(bar) ? 'var(--foreground)' : 'var(--muted-foreground)'))
@@ -268,14 +283,15 @@ export function GemmContent() {
   const draw = useCallback(
     (
       group: HuaweiBandGroup,
-      scales: { x: HuaweiValueScale; y: HuaweiBandScale },
+      scales: { x: HuaweiValueScale; y: HuaweiBandScale; width: number },
       data: GemmBar[],
     ) =>
-      drawBars(group, scales.x, scales.y, data, {
+      drawBars(group, scales.x, scales.y, scales.width, data, {
         color: (bar) => colors[bar.accelerator],
+        name: (bar) => t.barName(bar.label, FORMAT[metric](bar.median), FORMAT[metric](bar.best)),
         format: FORMAT[metric],
       }),
-    [colors, metric],
+    [colors, metric, t],
   );
 
   const provenanceNote: string | undefined = t.provenance[GEMM_PROVENANCE.kind];

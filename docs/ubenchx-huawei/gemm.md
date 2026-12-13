@@ -65,7 +65,7 @@ What reproduces and what does not:
 
 ## Presentation
 
-One graph of horizontal bars, a row per accelerator. The fill of a bar runs to the median and its outline on to the best value; the median is printed inside the fill and the best after the outline, as the article draws them. The Chart config panel has one control:
+One graph of horizontal bars, a row per accelerator. The fill of a bar runs to the median and its outline on to the best value; the median is printed inside the fill and the best after the outline, as the article draws them. A median is printed only where it fits inside its fill with room at both ends (the labels are a size smaller on a phone); where it does not, the bar has no median label and the tooltip and the CSV give the value. The Chart config panel has one control:
 
 - **Metric** (a dropdown): FLOP Utilization (%, the default) or Throughput (TFLOPS).
 

@@ -274,7 +274,7 @@ function Die({
                   </span>
                 </span>
               ) : (
-                <span className="flex flex-1 items-center justify-center bg-muted/50 px-0.5 text-2xs leading-tight text-muted-foreground sm:text-xs">
+                <span className="flex flex-1 items-center justify-center bg-muted/50 px-1.5 text-3xs leading-tight text-muted-foreground sm:text-xs">
                   {t.unobserved}
                 </span>
               )}
