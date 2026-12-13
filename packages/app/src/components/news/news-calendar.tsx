@@ -19,14 +19,14 @@ const STRINGS = {
     label: 'News calendar',
     previous: 'Previous month',
     next: 'Next month',
-    weekdays: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+    weekdays: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
     count: (n: number) => (n === 1 ? '1 update' : `${n} updates`),
   },
   zh: {
     label: '动态日历',
     previous: '上个月',
     next: '下个月',
-    weekdays: ['一', '二', '三', '四', '五', '六', '日'],
+    weekdays: ['日', '一', '二', '三', '四', '五', '六'],
     count: (n: number) => `${n} 条更新`,
   },
 } as const;
