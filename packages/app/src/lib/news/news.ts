@@ -36,6 +36,8 @@ export interface NewsComparison extends NewsDashboardView {
   gpus: readonly string[];
   before: string;
   after: string;
+  /** Systems whose `after` curve glows; defaults to every one in `gpus`. */
+  focus?: readonly string[];
 }
 
 /**
@@ -113,7 +115,12 @@ export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
 function dashboardHref(
   view: NewsDashboardView,
   runDate: string,
-  { gpus, dates, focus }: { gpus?: readonly string[]; dates?: string; focus?: string } = {},
+  {
+    gpus,
+    dates,
+    focus,
+    focusDate,
+  }: { gpus?: readonly string[]; dates?: string; focus?: string; focusDate?: string } = {},
 ): string {
   const query = new URLSearchParams({
     g_model: view.model,
@@ -128,6 +135,7 @@ function dashboardHref(
   if (view.metric) query.set('i_metric', view.metric);
   if (view.spec) query.set('i_spec', view.spec);
   if (focus) query.set('i_focus', focus);
+  if (focusDate) query.set('i_focus_date', focusDate);
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
@@ -135,6 +143,8 @@ export function newsComparisonHref(compare: NewsComparison): string {
   return dashboardHref(compare, compare.after, {
     gpus: compare.gpus,
     dates: `${compare.before},${compare.after}`,
+    focus: (compare.focus ?? compare.gpus).join(','),
+    focusDate: compare.after,
   });
 }
 

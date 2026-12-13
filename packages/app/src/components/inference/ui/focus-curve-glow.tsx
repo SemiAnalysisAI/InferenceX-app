@@ -6,21 +6,46 @@ import { useUrlState } from '@/hooks/useUrlState';
 
 const FILTER_ID = 'focus-curve-glow';
 const HARDWARE_KEY = /^[\w.-]+$/u;
+const RUN_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
+function focusTargets(
+  hwKeys: string[],
+  date: string,
+  precisions: string[],
+): { path: string; label: string } {
+  if (!date) {
+    const keys = hwKeys.map((hw) => `[data-hw-key="${hw}"]`);
+    return { path: keys.join(','), label: keys.join(',') };
+  }
+  // Comparison charts key each curve by run date: `<date>_<hw>` labels and `<date>_<hw>_<precision>` paths.
+  return {
+    path: hwKeys
+      .flatMap((hw) => precisions.map((prec) => `[class~="roofline-${date}_${hw}_${prec}"]`))
+      .join(','),
+    label: hwKeys.map((hw) => `[data-graph-id="${date}_${hw}"]`).join(','),
+  };
+}
 
 /**
- * Makes the curve and line label of `i_focus` (a dashboard hardware key such as
- * `gb200_tokenspeed`) glow in their own color and fades the other curves and labels. The label's
- * glow pulses unless the reader prefers reduced motion.
+ * Makes the curves and line labels of `i_focus` (comma-separated dashboard hardware keys such as
+ * `gb200_tokenspeed`) glow in their own color and fades the other curves and labels. With
+ * `i_focus_date`, only those systems' curves from that run date glow, as in a before vs after
+ * comparison. The label's glow pulses unless the reader prefers reduced motion.
  */
 export function FocusCurveGlow() {
   const { getUrlParam } = useUrlState();
   const focus = getUrlParam('i_focus');
+  const focusDate = getUrlParam('i_focus_date');
+  const precision = getUrlParam('i_prec');
   const [pulse, setPulse] = useState(false);
   useEffect(() => {
     setPulse(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }, []);
-  if (!focus || !HARDWARE_KEY.test(focus)) return null;
-  const target = `[data-hw-key="${focus}"]`;
+  const hwKeys = (focus ?? '').split(',').filter((key) => HARDWARE_KEY.test(key));
+  const date = focusDate && RUN_DATE.test(focusDate) ? focusDate : '';
+  const precisions = (precision ?? '').split(',').filter((key) => HARDWARE_KEY.test(key));
+  if (hwKeys.length === 0 || (date && precisions.length === 0)) return null;
+  const { path, label } = focusTargets(hwKeys, date, precisions);
   return (
     <>
       <svg aria-hidden="true" width="0" height="0" className="absolute">
@@ -43,10 +68,10 @@ export function FocusCurveGlow() {
         </filter>
       </svg>
       <style>
-        {`.roofline-path${target}{stroke-width:4px;--canvas-glow:12}` +
-          `.roofline-path:not(${target}){stroke-opacity:.3}` +
-          `.line-label${target}{filter:url(#${FILTER_ID})}` +
-          `.line-label[data-visible="1"]:not(${target}){opacity:.45!important}`}
+        {`.roofline-path:is(${path}){stroke-width:4px;--canvas-glow:12}` +
+          `.roofline-path:not(${path}){stroke-opacity:.3}` +
+          `.line-label:is(${label}){filter:url(#${FILTER_ID})}` +
+          `.line-label:not(${label}){filter:opacity(.45)}`}
       </style>
     </>
   );

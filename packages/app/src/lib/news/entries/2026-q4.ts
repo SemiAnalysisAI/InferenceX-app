@@ -352,6 +352,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       gpus: ['a100_vllm', 'h100_vllm'],
       before: '2026-10-21',
       after: '2026-12-09',
+      focus: ['a100_vllm'],
     },
     en: {
       title: 'A100 on December software beats October’s H100 by 1.7x on DeepSeek V4.1 Flash',
