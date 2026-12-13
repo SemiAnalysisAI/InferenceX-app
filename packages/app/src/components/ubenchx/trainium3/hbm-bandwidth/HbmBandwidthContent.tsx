@@ -21,6 +21,7 @@ import {
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import { HBM_BANDWIDTH_RESULT } from './result';
+import { hbmSizeTicks } from './size-ticks';
 import {
   HBM_DIRECTIONS,
   HBM_SCOPES,
@@ -314,7 +315,12 @@ export function HbmBandwidthContent() {
         chartId="trainium3-hbm-bandwidth"
         test={TEST}
         series={series}
-        x={{ label: t.xLabel, scale: 'log', tickValues: sizes, tickFormat: formatBytes }}
+        x={{
+          label: t.xLabel,
+          scale: 'log',
+          tickValues: (scale) => hbmSizeTicks(sizes, scale),
+          tickFormat: formatBytes,
+        }}
         y={{ label: t.yLabels[metric], scale: 'linear' }}
         references={references}
         tooltip={tooltip}
