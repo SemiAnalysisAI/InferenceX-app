@@ -285,13 +285,22 @@ describe('audited run backfills', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ set: {} })])).toThrow(
       /at least one field/u,
     );
-    // The applied row no longer holds a removed key, so pinning it fails every later apply.
+    // A pin the patch breaks fails every later apply, because the applied row no longer matches.
+    const powerPatch = { metricsMerge: { avg_power_w: 50 } };
+    for (const backfill of [
+      examplePointBackfill({ expectedMetrics: { stale_offload_field: 1 } }),
+      examplePointBackfill({ expectedMetrics: { avg_power_w: 100 }, set: powerPatch }),
+    ]) {
+      expect(() => validateRunBackfills([], [backfill])).toThrow(
+        /expectedMetrics pins metric .* the patch changes/u,
+      );
+    }
     expect(() =>
       validateRunBackfills(
         [],
-        [examplePointBackfill({ expectedMetrics: { stale_offload_field: 1 } })],
+        [examplePointBackfill({ expectedMetrics: { tput_per_gpu: 10 }, set: powerPatch })],
       ),
-    ).toThrow(/expectedMetrics.*removed/u);
+    ).not.toThrow();
   });
 
   it('rejects source-to-destination point identity collisions', () => {

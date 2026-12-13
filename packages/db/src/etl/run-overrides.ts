@@ -1236,12 +1236,18 @@ export function validateRunBackfills(
     }
     const overlap = mergeKeys.find((key) => removeKeys.includes(key));
     if (overlap) throw new Error(`${backfill.id}: metric ${overlap} is both merged and removed`);
-    // planBenchmarkPointBackfill checks expectedMetrics before it recognizes an applied row.
-    const pinnedRemoval = removeKeys.find((key) =>
-      Object.hasOwn(backfill.expectedMetrics ?? {}, key),
+    // planBenchmarkPointBackfill checks expectedMetrics before it recognizes an applied row,
+    // so a pin must still hold after the patch.
+    const pinnedChange = Object.entries(backfill.expectedMetrics ?? {}).find(
+      ([key, expected]) =>
+        removeKeys.includes(key) ||
+        (Object.hasOwn(backfill.set.metricsMerge ?? {}, key) &&
+          backfill.set.metricsMerge?.[key] !== expected),
     );
-    if (pinnedRemoval) {
-      throw new Error(`${backfill.id}: expectedMetrics pins removed metric ${pinnedRemoval}`);
+    if (pinnedChange) {
+      throw new Error(
+        `${backfill.id}: expectedMetrics pins metric ${pinnedChange[0]} the patch changes`,
+      );
     }
 
     const sourceIdentity = backfillPointIdentity(backfill);
