@@ -35,9 +35,12 @@ Chips fall into two speed bins about 8% apart. A survey of 48 chips on three nod
 
 Series with more than 64 points draw small markers without an outline, underneath the other series, so 16 points per octave do not cover their neighbours; this changes no data. Each one-NeuronCore size is a separate kernel load, and below about 16 MiB those points scatter by up to about 15% around the trend. They are plotted as measured. Size labels between powers of two keep three significant digits (`4.56 MiB`), which leaves every existing label unchanged. Trainium keys take the shared AWS orange family through `getVendor`.
 
+The device table under the chart has four columns, Device, Hardware, Driver and Runtime, and one row per device (`deviceSpecs`). The two Trainium3 series ran on the same chip, driver and runtime, so they share one `Trainium3` row; if those ever differ, each series keeps its own row. The PyTorch version, the container and the peak bandwidth are not on the page: they are in the API's `metadata` and `peakBandwidthGbps`.
+
 ## View/API coverage
 
 - The bandwidth/MBU/latency selector and the legend toggles are presentation-only.
+- The device table is presentation-only: it shows a subset of each run's `metadata`, and the API keeps a `gpus` entry for each Trainium3 series.
 - `test=mem-bw&gpu=Trainium3 (1 chip)` or `gpu=Trainium3 (1 NeuronCore)` returns one series; `gpu=all` returns them after `Huawei 950PR`. Keys match case-insensitively, and the bare `Trainium3` is not a key.
 - `test=all&gpu=<Trainium3 key>` leaves `smL2Distance`, `coreMemoryProfiles` and `tpcSkyline` empty; those tests reject the key when requested alone.
 - Rows keep `observations`, `bandwidthP10Gbps`, `bandwidthP90Gbps` and `bytesCapturedFraction`. `metadata` keeps the Neuron stack versions, `unit` (`chip` or `core`), `chipIndex`, `node`, `kernel`, `sourceSeries`, `sourceSha256`, `plateauGbps`, `method`, `comparability` and `chipVariation`.
