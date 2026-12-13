@@ -247,6 +247,9 @@ export function mmaTests() {
       // "1SM vs 2SM Scaling (TS Mode)": 1SM M = 128 beside 2SM M = 128 and M = 256.
       chooseOption(METRIC, THROUGHPUT);
       toggleMultiSelectOption(MODE, '1SM');
+      // M = 64, chosen for the first figure, returns with 1SM; this figure does not draw it.
+      expectSelected(SIZE, ['64', '128', '256']);
+      toggleMultiSelectOption(SIZE, '64');
       expectLegendSections([
         ['1SM · TS · M=128', PRECISIONS],
         ['2SM · TS · M=128', PRECISIONS],
