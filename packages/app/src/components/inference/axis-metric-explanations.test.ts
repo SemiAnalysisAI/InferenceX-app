@@ -30,6 +30,18 @@ describe('METRIC_EXPLANATIONS completeness', () => {
     expect(entry.formula.en).toMatch(/[÷×=]/u);
   });
 
+  it('calls the per-query IT and facility boundaries modeled in Chinese, as in English', () => {
+    for (const boundary of ['itModeled', 'utilityModeled'])
+      for (const statistic of ['', 'Median', 'P90']) {
+        const { en, zh } =
+          METRIC_EXPLANATIONS[`${boundary}${statistic}WhPerSuccessfulQuery` as MetricKey]
+            .description;
+        expect(en).toContain('modeled');
+        expect(zh).toContain('估算');
+        expect(zh).not.toMatch(/实测\s*(?:IT\s*)?功耗边界/u);
+      }
+  });
+
   it('per-MW metrics describe the per-MW normalization', () => {
     for (const key of ['tpPerMw', 'inputTputPerMw', 'outputTputPerMw', 'powerUser'] as const) {
       expect(METRIC_EXPLANATIONS[key].formula.en).toContain('all-in utility MW');

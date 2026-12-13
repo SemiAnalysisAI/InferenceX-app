@@ -335,7 +335,7 @@ function modeledQuery(
         } by the same power ratio as the per-token All in Measured metrics. Missing where the system ` +
         'power model, validated measured power or, for the median and P90, the request split is unavailable.',
       zh: `每次成功请求 GPU 能耗的${afterHan(stat.zh)}，按与每 token 整体实测能耗相同的功耗比例缩放到${
-        it ? '整体实测 IT 功耗边界（不含 PUE）' : '数据中心边界（IT 估算 × 假设 PUE）'
+        it ? '估算的 IT 功耗边界（不含 PUE）' : '数据中心边界（IT 估算 × 假设 PUE）'
       }。缺少系统功耗模型、通过验证的实测功耗，或缺少中位数与 P90 所需的请求分摊结果时不显示。`,
     },
     formula: {
