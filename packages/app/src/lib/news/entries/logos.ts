@@ -14,4 +14,5 @@ export const LOGO = {
   minimax: '/logos/minimax-color.svg',
   meta: '/logos/meta-color.svg',
   openai: '/logos/openai.svg',
+  tilert: '/logos/tilert.webp',
 } as const;

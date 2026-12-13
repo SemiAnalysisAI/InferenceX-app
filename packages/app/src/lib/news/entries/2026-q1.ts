@@ -8,7 +8,13 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     date: '2026-01-28',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
-    href: '/infx/inference/deepseek-r1',
+    snapshot: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['b300_dynamo-trt', 'b200_sglang', 'b200_trt'],
+      date: '2026-01-28',
+    },
     en: {
       title: 'NVIDIA B300 results added',
       summary:
@@ -25,7 +31,13 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
     date: '2026-02-03',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
-    href: '/infx/inference/deepseek-r1',
+    snapshot: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['gb300_dynamo-trt', 'gb200_dynamo-sglang', 'gb200_dynamo-trt'],
+      date: '2026-02-03',
+    },
     en: {
       title: 'GB300 NVL72 added and benchmarked continuously',
       summary:
