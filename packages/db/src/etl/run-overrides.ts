@@ -1174,6 +1174,13 @@ export function validateRunBackfills(
     }
     const overlap = mergeKeys.find((key) => removeKeys.includes(key));
     if (overlap) throw new Error(`${backfill.id}: metric ${overlap} is both merged and removed`);
+    // planBenchmarkPointBackfill checks expectedMetrics before it recognizes an applied row.
+    const pinnedRemoval = removeKeys.find((key) =>
+      Object.hasOwn(backfill.expectedMetrics ?? {}, key),
+    );
+    if (pinnedRemoval) {
+      throw new Error(`${backfill.id}: expectedMetrics pins removed metric ${pinnedRemoval}`);
+    }
 
     const sourceIdentity = backfillPointIdentity(backfill);
     if (pointSourceIdentities.has(sourceIdentity)) {

@@ -285,6 +285,13 @@ describe('audited run backfills', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ set: {} })])).toThrow(
       /at least one field/u,
     );
+    // The applied row no longer holds a removed key, so pinning it fails every later apply.
+    expect(() =>
+      validateRunBackfills(
+        [],
+        [examplePointBackfill({ expectedMetrics: { stale_offload_field: 1 } })],
+      ),
+    ).toThrow(/expectedMetrics.*removed/u);
   });
 
   it('rejects source-to-destination point identity collisions', () => {
