@@ -205,7 +205,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           data-testid={`legend-points-${hw || name}`}
           aria-label={t.showAllPoints(accessibleLabel ?? label)}
           onClick={() => onShowPoints(hw || name)}
-          className="no-export ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
+          className="no-export ml-auto inline-flex h-8 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground active:bg-muted md:size-6 md:rounded-sm md:opacity-75 md:group-hover/row:opacity-100 md:focus-visible:opacity-100"
         >
           <Table2 size={16} aria-hidden="true" />
         </button>
@@ -216,7 +216,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           data-legend-remove=""
           aria-label={t.hide(accessibleLabel ?? label)}
           title={t.hide(label)}
-          className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:size-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+          className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:h-8 pointer-coarse:max-md:w-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
             // The hide button disappears when the series is deselected.
             checkbox.current?.focus({ preventScroll: true });
