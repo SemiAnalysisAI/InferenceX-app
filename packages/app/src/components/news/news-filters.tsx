@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
@@ -67,15 +67,32 @@ export function NewsFilters({
   const t = STRINGS[locale];
   const [selected, setSelected] = useState<Record<Facet, string[]>>({ engine: [], vendor: [] });
   const [empty, setEmpty] = useState(false);
+  const pendingFragment = useRef('');
 
   useEffect(() => {
     // Only known options are kept: the values land in a CSS selector.
     const params = new URLSearchParams(window.location.search);
-    setSelected({
+    const next = {
       engine: newsSelection(params, 'engine', engines),
       vendor: newsSelection(params, 'vendor', vendors),
-    });
+    };
+    pendingFragment.current =
+      next.engine.length + next.vendor.length > 0 ? window.location.hash : '';
+    setSelected(next);
   }, [engines, vendors]);
+
+  useLayoutEffect(() => {
+    // Native fragment navigation can run before the URL filters hide preceding rows.
+    // Only realign the initial selection, never a subsequent in-page filter change.
+    if (selected.engine.length + selected.vendor.length === 0) return;
+    const hash = pendingFragment.current;
+    pendingFragment.current = '';
+    if (hash !== window.location.hash || !/^#[\w.-]+$/.test(hash)) return;
+    const entry = document.querySelector<HTMLElement>(`#${listId}>li[id="${hash.slice(1)}"]`);
+    if (entry && entry.offsetParent !== null) {
+      entry.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [listId, selected]);
 
   useEffect(() => {
     const rows = document.querySelectorAll<HTMLElement>(`#${listId}>li`);

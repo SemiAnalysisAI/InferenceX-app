@@ -11,6 +11,53 @@ function LanguageLink() {
   return <a href={useLanguageHref('/news')}>中文</a>;
 }
 
+it('aligns a visible fragment after the initial filter hides preceding entries', () => {
+  const original = window.location.href;
+  window.history.replaceState(null, '', '/news?vendor=amd#target');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const alignments: string[] = [];
+  try {
+    act(() =>
+      root.render(
+        <>
+          <NewsFilters
+            listId="news-list"
+            locale="en"
+            engines={[]}
+            vendors={[{ value: 'amd', label: 'AMD' }]}
+            calendar={{ first: '2026-12', last: '2026-12', byDate: {} }}
+          />
+          <ol id="news-list">
+            <li data-vendors="nvidia" />
+            <li
+              id="target"
+              data-vendors="amd"
+              ref={(row) => {
+                if (!row) return;
+                Object.defineProperty(row, 'offsetParent', { value: container });
+                row.scrollIntoView = () =>
+                  alignments.push(getComputedStyle(row.previousElementSibling!).display);
+              }}
+            />
+          </ol>
+        </>,
+      ),
+    );
+    expect(alignments).toEqual(['none']);
+    const clear = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Clear filters',
+    )!;
+    act(() => clear.click());
+    expect(alignments).toEqual(['none']);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', original);
+  }
+});
+
 it('reveals a calendar target by clearing only the filter hiding it', () => {
   const original = window.location.href;
   window.history.replaceState(
