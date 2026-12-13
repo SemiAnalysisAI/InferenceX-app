@@ -48,7 +48,7 @@ export function SiteSearchButton() {
         !isTypingTarget(event.target);
       if (!isModK && !isSlash) return;
       event.preventDefault();
-      if (!open) openSearch('shortcut');
+      if (!open && !document.querySelector('dialog:modal')) openSearch('shortcut');
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
