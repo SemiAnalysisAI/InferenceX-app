@@ -23,7 +23,10 @@ export const SUBMISSION_ENGINES: Record<string, { en: string; zh: string }> = {
   'llmd-vllm': { en: 'llm-d and vLLM', zh: 'llm-d 和 vLLM' },
 };
 
-/** One submission in the public results, shown with everything comparable from the same date. */
+/**
+ * One submission in the public results. A repeat submission is drawn against the previous one; any
+ * other opens the dashboard as of its date, next to everything comparable then.
+ */
 export interface Submission {
   date: string;
   hardware: keyof typeof SUBMISSION_HARDWARE;
@@ -39,12 +42,14 @@ export interface Submission {
   /** Dashboard framework keys; fixed-sequence speculative decoding adds `_mtp` (`tilert_mtp`). */
   frameworks: readonly string[];
   /**
-   * Other systems' dashboard keys, set only when the best setup per chip would hide the
-   * submission behind another setup on its own chip. Lists each other chip's best setup that day.
+   * Run date of this hardware's previous submission for the model, sequence and precision. Set on
+   * every repeat submission whose previous one can share its graph.
    */
-  pinned?: readonly string[];
-  /** No other system had comparable results that day. */
-  alone?: true;
+  previous?: string;
+  /** Dashboard framework key of the previous submission, when it ran another stack. */
+  previousFramework?: string;
+  /** Set when the submission ran without speculative decoding, so its snapshot compares STP only. */
+  spec?: 'stp';
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
   engine?: string;
   /** The first submission of this hardware and stack for this model. */

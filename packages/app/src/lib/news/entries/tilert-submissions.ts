@@ -7,6 +7,7 @@ import type { Submission } from './submission-systems';
 export const TILERT_SUBMISSIONS: readonly Submission[] = [
   {
     date: '2026-08-24',
+    previous: '2026-08-09',
     hardware: 'b200',
     model: 'GLM-5',
     name: 'GLM-5.1',
@@ -16,15 +17,16 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-08-27',
+    previous: '2026-08-24',
     hardware: 'b200',
     model: 'GLM-5',
     name: 'GLM-5.1',
     precision: 'fp8',
     frameworks: ['tilert'],
-    alone: true,
   },
   {
     date: '2026-09-14',
+    previous: '2026-08-24',
     hardware: 'b200',
     model: 'GLM-5',
     name: 'GLM-5.1',
@@ -43,6 +45,7 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-09-24',
+    previous: '2026-09-23',
     hardware: 'mi355x',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
@@ -51,6 +54,7 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-07',
+    previous: '2026-09-24',
     hardware: 'mi355x',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
@@ -77,6 +81,7 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-24',
+    previous: '2026-11-11',
     hardware: 'gb300',
     model: 'DeepSeek-V4.1-Flash',
     name: 'DeepSeek V4.1 Flash',
@@ -85,6 +90,7 @@ export const TILERT_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-05',
+    previous: '2026-11-07',
     hardware: 'mi355x',
     model: 'DeepSeek-V4.1-Flash',
     name: 'DeepSeek V4.1 Flash',

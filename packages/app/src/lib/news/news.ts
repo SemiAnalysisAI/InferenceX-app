@@ -26,6 +26,8 @@ export interface NewsDashboardView {
   engine?: string;
   /** Y-axis metric (`i_metric`) when the default cost metric cannot plot every system. */
   metric?: string;
+  /** Spec decoding filter (`i_spec`): `stp` when the system ran without it, so chips compare like for like. */
+  spec?: 'stp';
 }
 
 /** Two snapshots of the same systems, drawn as before and after curves. */
@@ -44,11 +46,6 @@ export interface NewsSnapshot extends NewsDashboardView {
   date: string;
   /** Dashboard hardware key (`<hardware>_<framework>`) of the system the entry is about. */
   system: string;
-  /**
-   * Every other chip's best setup that day, set only when another setup on `system`'s chip would
-   * otherwise hide it.
-   */
-  pinned?: readonly string[];
 }
 
 export const NEWS_TAGS = {
@@ -117,6 +114,7 @@ function dashboardHref(
   if (dates) query.set('i_dates', dates);
   if (view.engine) query.set('g_engine', view.engine);
   if (view.metric) query.set('i_metric', view.metric);
+  if (view.spec) query.set('i_spec', view.spec);
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
@@ -125,11 +123,7 @@ export function newsComparisonHref(compare: NewsComparison): string {
 }
 
 export function newsSnapshotHref(snapshot: NewsSnapshot): string {
-  return dashboardHref(
-    snapshot,
-    snapshot.date,
-    snapshot.pinned && [snapshot.system, ...snapshot.pinned],
-  );
+  return dashboardHref(snapshot, snapshot.date);
 }
 
 /** Site path or absolute URL the entry opens, if any. */
