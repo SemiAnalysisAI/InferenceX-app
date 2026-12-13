@@ -23,7 +23,7 @@ export const SUBMISSION_ENGINES: Record<string, { en: string; zh: string }> = {
   'llmd-vllm': { en: 'llm-d and vLLM', zh: 'llm-d 和 vLLM' },
 };
 
-/** One submission in the public results, shown next to a baseline from the same date. */
+/** One submission in the public results, shown with everything comparable from the same date. */
 export interface Submission {
   date: string;
   hardware: keyof typeof SUBMISSION_HARDWARE;
@@ -34,12 +34,17 @@ export interface Submission {
   sequence?: ScenarioKey;
   /** One precision key, or several joined with commas. */
   precision: string;
-  /** Baseline precisions the submission did not run, shown alongside it. */
-  baselinePrecision?: string;
+  /** Precisions other systems ran when none ran the submission's, shown alongside it. */
+  comparablePrecision?: string;
   /** Dashboard framework keys; fixed-sequence speculative decoding adds `_mtp` (`tilert_mtp`). */
   frameworks: readonly string[];
-  /** Dashboard hardware keys (`<hardware>_<framework>`) of the baseline; empty when none existed. */
-  baseline: readonly string[];
+  /**
+   * Other systems' dashboard keys, set only when the best setup per chip would hide the
+   * submission behind another setup on its own chip. Lists each other chip's best setup that day.
+   */
+  pinned?: readonly string[];
+  /** No other system had comparable results that day. */
+  alone?: true;
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
   engine?: string;
   /** The first submission of this hardware and stack for this model. */

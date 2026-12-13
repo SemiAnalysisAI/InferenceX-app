@@ -22,8 +22,6 @@ export interface NewsDashboardView {
   sequence?: ScenarioKey;
   /** One precision key, or several joined with commas. */
   precision: string;
-  /** Dashboard hardware keys (`<hardware>_<framework>`). */
-  gpus: readonly string[];
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
   engine?: string;
   /** Y-axis metric (`i_metric`) when the default cost metric cannot plot every system. */
@@ -32,13 +30,25 @@ export interface NewsDashboardView {
 
 /** Two snapshots of the same systems, drawn as before and after curves. */
 export interface NewsComparison extends NewsDashboardView {
+  /** Dashboard hardware keys (`<hardware>_<framework>`). */
+  gpus: readonly string[];
   before: string;
   after: string;
 }
 
-/** Systems as they stood on one run date, such as a submission next to its baseline. */
+/**
+ * The dashboard as it stood on one run date: the entry's system next to the best setup of every
+ * chip with comparable results then.
+ */
 export interface NewsSnapshot extends NewsDashboardView {
   date: string;
+  /** Dashboard hardware key (`<hardware>_<framework>`) of the system the entry is about. */
+  system: string;
+  /**
+   * Every other chip's best setup that day, set only when another setup on `system`'s chip would
+   * otherwise hide it.
+   */
+  pinned?: readonly string[];
 }
 
 export const NEWS_TAGS = {
@@ -90,15 +100,20 @@ export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
   return `${SITE_URL}${localePath('/news', locale)}#${id}`;
 }
 
-function dashboardHref(view: NewsDashboardView, runDate: string, dates?: string): string {
+function dashboardHref(
+  view: NewsDashboardView,
+  runDate: string,
+  gpus?: readonly string[],
+  dates?: string,
+): string {
   const query = new URLSearchParams({
     g_model: view.model,
     g_rundate: runDate,
     i_seq: view.sequence ?? 'agentic-traces',
     i_prec: view.precision,
     i_xmode: 'interactivity',
-    i_gpus: view.gpus.join(','),
   });
+  if (gpus) query.set('i_gpus', gpus.join(','));
   if (dates) query.set('i_dates', dates);
   if (view.engine) query.set('g_engine', view.engine);
   if (view.metric) query.set('i_metric', view.metric);
@@ -106,11 +121,15 @@ function dashboardHref(view: NewsDashboardView, runDate: string, dates?: string)
 }
 
 export function newsComparisonHref(compare: NewsComparison): string {
-  return dashboardHref(compare, compare.after, `${compare.before},${compare.after}`);
+  return dashboardHref(compare, compare.after, compare.gpus, `${compare.before},${compare.after}`);
 }
 
 export function newsSnapshotHref(snapshot: NewsSnapshot): string {
-  return dashboardHref(snapshot, snapshot.date);
+  return dashboardHref(
+    snapshot,
+    snapshot.date,
+    snapshot.pinned && [snapshot.system, ...snapshot.pinned],
+  );
 }
 
 /** Site path or absolute URL the entry opens, if any. */

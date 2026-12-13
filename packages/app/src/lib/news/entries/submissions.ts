@@ -92,21 +92,12 @@ function slugify(name: string): string {
 }
 
 function openText(submission: Submission): { en: string; zh: string } {
-  if (submission.baseline.length === 0) {
+  if (submission.alone) {
     return { en: 'It opens the dashboard as of that day.', zh: '点击可查看当日的仪表板。' };
   }
-  const baselineKey = submission.baseline[0].split('_')[0];
-  if (baselineKey === submission.hardware) {
-    const { name } = SUBMISSION_HARDWARE[submission.hardware];
-    return {
-      en: `It opens the dashboard as of that day, next to the other ${name} submissions from the same date.`,
-      zh: `点击可查看当日的仪表板，并与同日 ${name} 上的其他提交对比。`,
-    };
-  }
-  const { name } = SUBMISSION_HARDWARE[baselineKey as Submission['hardware']];
   return {
-    en: `It opens the dashboard as of that day, next to ${name} from the same date.`,
-    zh: `点击可查看当日的仪表板，并与同日的 ${name} 对比。`,
+    en: 'It opens the dashboard as of that day, next to every system with comparable results then.',
+    zh: '点击可查看当日的仪表板，并与当时所有具备可比结果的系统对比。',
   };
 }
 
@@ -141,11 +132,9 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
     snapshot: {
       model: submission.model,
       sequence: submission.sequence,
-      precision: [submission.precision, submission.baselinePrecision].filter(Boolean).join(','),
-      gpus: [
-        ...submission.frameworks.map((framework) => `${submission.hardware}_${framework}`),
-        ...submission.baseline,
-      ],
+      precision: [submission.precision, submission.comparablePrecision].filter(Boolean).join(','),
+      system: `${submission.hardware}_${submission.frameworks[0]}`,
+      pinned: submission.pinned,
       engine: submission.engine,
       date: submission.date,
     },
