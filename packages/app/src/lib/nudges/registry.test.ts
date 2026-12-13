@@ -4,6 +4,7 @@ import { NUDGE_SLOTS } from './inline-slot';
 import { isDismissed, markDismissed, markShown } from './persistence';
 
 import {
+  ACTIVE_NUDGES,
   NUDGE_REGISTRY,
   TELEMETRY_TUTORIAL_STORAGE_KEY,
   LAUNCH_MODAL_STORAGE_KEY,
@@ -114,7 +115,13 @@ describe('NUDGE_REGISTRY integrity', () => {
     }
   });
 
-  it('shows the Trainium3 banner on both A/B arms', () => {
+  it('pauses both Trainium3 arms without suppressing the landing news feed', () => {
+    expect(ACTIVE_NUDGES.filter((n) => n.scope === 'landing').map((n) => n.id)).toEqual([
+      'landing-news-modal',
+    ]);
+  });
+
+  it('keeps both Trainium3 banner definitions available for reactivation', () => {
     const arms = NUDGE_REGISTRY.filter((nudge) => nudge.variant);
     expect(arms.map((arm) => [arm.variant, arm.content.href])).toEqual([
       ['ubenchx', '/infx/inference/glm-5-3'],

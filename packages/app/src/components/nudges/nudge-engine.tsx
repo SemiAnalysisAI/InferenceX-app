@@ -14,7 +14,7 @@ import {
   markShown,
 } from '@/lib/nudges/persistence';
 import { dismissesOnAction } from '@/lib/nudges/policy';
-import { NUDGE_REGISTRY } from '@/lib/nudges/registry';
+import { ACTIVE_NUDGES } from '@/lib/nudges/registry';
 import type { NudgeAction, NudgeDefinition, NudgeScope, NudgeTrigger } from '@/lib/nudges/types';
 import {
   assignedLandingBannerVariant,
@@ -57,7 +57,7 @@ interface NudgeEngineProps {
 }
 
 export function NudgeEngine({ scope, modalBodies }: NudgeEngineProps) {
-  const scopeNudges = useMemo(() => NUDGE_REGISTRY.filter((n) => n.scope === scope), [scope]);
+  const scopeNudges = useMemo(() => ACTIVE_NUDGES.filter((n) => n.scope === scope), [scope]);
 
   const initialBanners = useMemo(
     () =>
