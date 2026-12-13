@@ -1033,4 +1033,20 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
     },
   },
+  {
+    id: '2026-12-13-blackwell-ubenchx',
+    date: '2026-12-13',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/blackwell',
+    en: {
+      title: 'Blackwell MicroBenchmark (UBenchX) now Live!',
+      summary:
+        'Hyperscalers and Tier 1 AI Labs have been asking us to benchmark at the ISA level, this is the answer',
+    },
+    zh: {
+      title: 'Blackwell 微基准测试（UBenchX）现已上线！',
+      summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
+    },
+  },
 ];
