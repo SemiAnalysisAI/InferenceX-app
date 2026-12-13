@@ -627,56 +627,62 @@ const RTX6000PRO_QWEN35_SGLANG_FP4_TP4 = {
   decodeNumWorkers: 0,
 } as const;
 
-const UNUSED_GPU_POWER_KEYS = ['avg_power_w', 'joules_per_total_token', 'joules_per_output_token'];
-
 export const BENCHMARK_POINT_BACKFILLS: readonly BenchmarkPointBackfill[] = [
   ...QWEN35_P90_POWER_BACKFILLS,
   ...SPEC_METHOD_BACKFILLS,
   // Run 30252251058 averaged power over all 8 GPUs of the node while each point served on 4.
-  // The last three values are the withheld UNUSED_GPU_POWER_KEYS; merge them back to undo.
+  // docs/data/power-unused-gpu-recompute.json holds the windows and the stored values to undo.
   ...(
     [
-      [438081, 'none', 1, 4, 64, 1483.8949427727398, 151.117, 0.203677, 1.835897],
-      [438082, 'mtp', 4, 16, 64, 1729.301171735782, 145.872, 0.168706, 1.521114],
-      [438083, 'mtp', 1, 4, 64, 1659.0147286009185, 149.093, 0.179737, 1.620576],
-      [438084, 'mtp', 1, 4, 1, 311.6246139366735, 129.911, 0.833764, 7.465335],
-      [438085, 'none', 1, 4, 1, 164.06050057219974, 117.999, 1.438481, 12.876596],
-      [438086, 'none', 4, 16, 64, 1524.8650098054575, 147.296, 0.193192, 1.741388],
-      [438087, 'mtp', 4, 16, 16, 1208.136822607933, 141.117, 0.233612, 2.10888],
-      [438088, 'mtp', 4, 16, 1, 300.54786122850635, 121.24, 0.806794, 7.223853],
-      [438089, 'mtp', 1, 4, 16, 1176.2736889757937, 144.643, 0.245935, 2.220124],
-      [438090, 'none', 4, 16, 1, 167.79131538052727, 115.129, 1.372283, 12.284021],
-      [438091, 'none', 1, 4, 16, 971.0737891004965, 143.979, 0.296536, 2.676163],
-      [438092, 'none', 1, 4, 4, 446.6350694883221, 126.926, 0.568365, 5.109264],
-      [438093, 'none', 4, 16, 16, 976.7864114162974, 137.234, 0.280991, 2.535872],
-      [438094, 'none', 4, 16, 4, 439.91236611725674, 120.41, 0.547429, 4.921064],
-      [438095, 'mtp', 4, 16, 4, 713.9168007183357, 133.612, 0.374307, 3.365718],
-      [438096, 'mtp', 1, 4, 4, 729.599247495074, 138.42, 0.379441, 3.411883],
+      [438081, 'none', 1, 4, 64, 1483.8949427727398, 265.858, 0.179163, 1.614936],
+      [438082, 'mtp', 4, 16, 64, 1729.301171735782, 257.428, 0.148862, 1.342197],
+      [438083, 'mtp', 1, 4, 64, 1659.0147286009185, 264.057, 0.159165, 1.43509],
+      [438084, 'mtp', 1, 4, 1, 311.6246139366735, 216.045, 0.693284, 6.207512],
+      [438085, 'none', 1, 4, 1, 164.06050057219974, 203.756, 1.241957, 11.117409],
+      [438086, 'none', 4, 16, 64, 1524.8650098054575, 259.847, 0.170406, 1.536002],
+      [438087, 'mtp', 4, 16, 16, 1208.136822607933, 251.014, 0.20777, 1.875601],
+      [438088, 'mtp', 4, 16, 1, 300.54786122850635, 210.51, 0.700422, 6.271421],
+      [438089, 'mtp', 1, 4, 16, 1176.2736889757937, 259.782, 0.220853, 1.993698],
+      [438090, 'none', 4, 16, 1, 167.79131538052727, 196.691, 1.172232, 10.493259],
+      [438091, 'none', 1, 4, 16, 971.0737891004965, 255.125, 0.262725, 2.371027],
+      [438092, 'none', 1, 4, 4, 446.6350694883221, 218.557, 0.489341, 4.398883],
+      [438093, 'none', 4, 16, 16, 976.7864114162974, 245.12, 0.250946, 2.264721],
+      [438094, 'none', 4, 16, 4, 439.91236611725674, 208.619, 0.47423, 4.263049],
+      [438095, 'mtp', 4, 16, 4, 713.9168007183357, 236.742, 0.33161, 2.981793],
+      [438096, 'mtp', 1, 4, 4, 729.599247495074, 246.842, 0.338326, 3.042182],
     ] as const
-  ).map(([productionBenchmarkId, specMethod, ep, gpus, conc, tputPerGpu]) => ({
-    id: `run-30252251058-row-${productionBenchmarkId}-withhold-unused-gpu-power`,
-    reason:
-      'Power was averaged over all 8 GPUs of the node while the deployment served on 4, so W per GPU and energy per token counted 4 idle GPUs, and no stored benchmark window allows recomputing them for the 4 serving GPUs.',
-    githubRunId: 30252251058,
-    runAttempt: 1,
-    productionBenchmarkId,
-    config: {
-      ...RTX6000PRO_QWEN35_SGLANG_FP4_TP4,
-      specMethod,
-      prefillEp: ep,
-      decodeEp: ep,
-      numPrefillGpu: gpus,
-      numDecodeGpu: gpus,
-    },
-    benchmarkType: 'single_turn',
-    isl: 8192,
-    osl: 1024,
-    conc,
-    offloadMode: 'off',
-    recipeFingerprint: null,
-    expectedMetrics: { tput_per_gpu: tputPerGpu },
-    set: { metricsRemove: UNUSED_GPU_POWER_KEYS },
-  })),
+  ).map(
+    ([productionBenchmarkId, specMethod, ep, gpus, conc, tputPerGpu, watts, jTotal, jOutput]) => ({
+      id: `run-30252251058-row-${productionBenchmarkId}-recompute-serving-gpu-power`,
+      reason:
+        'Power was averaged over all 8 GPUs of the node while the deployment served on 4; recompute W per GPU from GPUs 0-3 over the benchmark window and scale energy per token to 4 GPUs. See docs/data/power-unused-gpu-recompute.json for windows and stored values.',
+      githubRunId: 30252251058,
+      runAttempt: 1,
+      productionBenchmarkId,
+      config: {
+        ...RTX6000PRO_QWEN35_SGLANG_FP4_TP4,
+        specMethod,
+        prefillEp: ep,
+        decodeEp: ep,
+        numPrefillGpu: gpus,
+        numDecodeGpu: gpus,
+      },
+      benchmarkType: 'single_turn',
+      isl: 8192,
+      osl: 1024,
+      conc,
+      offloadMode: 'off',
+      recipeFingerprint: null,
+      expectedMetrics: { tput_per_gpu: tputPerGpu },
+      set: {
+        metricsMerge: {
+          avg_power_w: watts,
+          joules_per_total_token: jTotal,
+          joules_per_output_token: jOutput,
+        },
+      },
+    }),
+  ),
   // Run 34744300699 remeasured these exact same-image TP16 points with valid
   // power. The earlier run predates recipe fingerprints, so backfill its ten
   // audited identities; the existing snapshot DISTINCT then selects the newer

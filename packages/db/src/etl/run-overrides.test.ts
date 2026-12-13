@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   type BenchmarkPointBackfill,
   type ChangelogBackfill,
@@ -271,6 +272,30 @@ describe('audited run backfills', () => {
         expect(typeof value).toBe('number');
         expect(value).toBeGreaterThanOrEqual(0);
         expect(value).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('ties the RTX PRO 6000 serving-GPU power recompute to its derivation record', () => {
+    const evidence = JSON.parse(
+      readFileSync(
+        new URL('../../../../docs/data/power-unused-gpu-recompute.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const entries = BENCHMARK_POINT_BACKFILLS.filter(
+      (backfill) => backfill.githubRunId === 30252251058,
+    );
+    expect(entries.map((backfill) => String(backfill.productionBenchmarkId))).toEqual(
+      evidence.records.map((record: { row_id: string }) => record.row_id),
+    );
+    for (const [i, record] of evidence.records.entries()) {
+      expect(entries[i].expectedMetrics).toEqual({ tput_per_gpu: record.source.tput_per_gpu });
+      expect(entries[i].set.metricsMerge).toEqual(record.recomputed);
+      // The stored energy covered 8 GPUs at the old mean; the recompute covers 4 at the new one.
+      const scale = record.recomputed.avg_power_w / (2 * record.source.avg_power_w);
+      for (const key of ['joules_per_total_token', 'joules_per_output_token']) {
+        expect(record.recomputed[key]).toBeCloseTo(record.source[key] * scale, 4);
       }
     }
   });
