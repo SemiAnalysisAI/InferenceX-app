@@ -1017,4 +1017,20 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         'vLLM 与 Dynamo 配合运行 AgentX 基准测试时，在相同的单用户速度下，Vera Rubin NVL72 的单卡吞吐量最高达 GB300 NVL72 的 8.08 倍。',
     },
   },
+  {
+    id: '2026-12-13-trainium3-ubenchx',
+    date: '2026-12-13',
+    tag: 'feature',
+    logo: LOGO.semianalysis,
+    href: '/ubx/trainium3',
+    en: {
+      title: 'Trainium3 MicroBenchmark (UBenchX) now Live!',
+      summary:
+        'Hyperscalers and Tier 1 AI Labs have been asking us to benchmark at the ISA level, this is the answer',
+    },
+    zh: {
+      title: 'Trainium3 微基准测试（UBenchX）现已上线！',
+      summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
+    },
+  },
 ];
