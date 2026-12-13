@@ -7,7 +7,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const TITLE = 'uBenchX: Ascend 950PR AICPU vs Host CPU';
 const DESCRIPTION =
-  'Huawei Ascend 950PR sparse index selection and gather with the metadata steps on the AICPUs or on the host CPU: pipeline time difference by batch and capacity.';
+  'Huawei Ascend 950PR sparse index selection and gather: pipeline time with metadata steps on the AICPUs or the host CPU.';
 
 export const metadata: Metadata = {
   title: TITLE,

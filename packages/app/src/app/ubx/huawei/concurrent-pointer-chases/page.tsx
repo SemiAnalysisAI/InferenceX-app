@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Ascend 950PR Concurrent Pointer Chases';
 const DESCRIPTION =
-  'Huawei Ascend 950PR concurrent pointer chases on the Vector cores: whole-launch time per step and aggregate throughput by launched blocks, with the 56 Vector cores of the SKU marked.';
+  'Huawei Ascend 950PR concurrent pointer chases on the Vector cores: whole-launch time per step and aggregate throughput by launched blocks.';
 
 export const metadata: Metadata = {
   title: TITLE,

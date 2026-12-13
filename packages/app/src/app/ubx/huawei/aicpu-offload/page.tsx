@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Ascend 950PR AICPU vs Host CPU';
 const DESCRIPTION =
-  'Huawei Ascend 950PR sparse index selection and gather with the metadata steps on the AICPUs or on the host CPU: pipeline time difference by batch and capacity.';
+  'Huawei Ascend 950PR sparse index selection and gather with metadata steps on the AICPUs or the host CPU: pipeline time difference by batch and capacity.';
 
 export const metadata: Metadata = {
   title: TITLE,

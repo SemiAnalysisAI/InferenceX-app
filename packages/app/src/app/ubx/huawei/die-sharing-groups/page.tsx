@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Ascend 950PR Die Sharing Groups';
 const DESCRIPTION =
-  'Huawei Ascend 950PR die sharing groups: the subsystems of the two AI dies by sharing group, each with its Cube core and two Vector cores. Positions are schematic.';
+  'Huawei Ascend 950PR die sharing groups: the subsystems of the two AI dies by sharing group, with their Cube and Vector cores. Positions are schematic.';
 
 export const metadata: Metadata = {
   title: TITLE,

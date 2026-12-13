@@ -7,7 +7,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const TITLE = 'uBenchX: Ascend 950PR GEMM';
 const DESCRIPTION =
-  'BF16 GEMM on Huawei Ascend 950PR and seven GPUs: median and best FLOP utilization and throughput of stock torch.matmul over 1,055 shapes.';
+  'BF16 GEMM on Huawei Ascend 950PR and seven GPUs: median and best FLOP utilization and throughput over 1,055 shapes.';
 
 export const metadata: Metadata = {
   title: TITLE,
