@@ -49,7 +49,7 @@ it('reveals a calendar target by clearing only the filter hiding it', () => {
     expect(window.location.search).not.toContain('vendor');
     expect(window.location.search).toContain('ref=rss');
     expect(container.querySelector('[aria-label="Engine"]')?.textContent).toBe('vLLM, SGLang');
-    expect(container.querySelector('[aria-label="Accelerator vendor"]')?.textContent).toBe('All');
+    expect(container.querySelector('[aria-label="Accelerator Vendor"]')?.textContent).toBe('All');
   } finally {
     act(() => root.unmount());
     container.remove();
@@ -82,7 +82,12 @@ it('preserves the linked vendor when picking multiple engines from the news drop
       container.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${label}"]`)!;
     const engine = trigger('Engine');
     expect(engine?.textContent).toBe('All');
-    expect(trigger('Accelerator vendor')?.textContent).toBe('NVIDIA');
+    expect(trigger('Accelerator Vendor')?.textContent).toBe('NVIDIA');
+    expect(
+      [...container.querySelectorAll('[role="combobox"]')].map((el) =>
+        el.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Accelerator Vendor', 'Engine']);
 
     act(() => engine.click());
     expect(container.querySelector('input')).toBeNull();
