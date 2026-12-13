@@ -34,6 +34,7 @@ import {
 } from '@/lib/api/unofficial-run-unavailable';
 import { ExpectedQueryFailureError } from '@/lib/analytics/query-error-analytics';
 
+import { loadUnofficialChartData } from './load-unofficial-chart-data';
 import type * as UnofficialChartDataModule from './unofficial-chart-data';
 import type { UnofficialChartData } from './unofficial-chart-data';
 
@@ -428,10 +429,24 @@ export function UnofficialRunProvider({
     null,
   );
   const hasRunIds = runIds.length > 0;
+  const [failedChartKey, setFailedChartKey] = useState<string | null>(null);
   useEffect(() => {
-    if (hasRunIds && !chartDataModule)
-      void import('./unofficial-chart-data').then(setChartDataModule);
-  }, [hasRunIds, chartDataModule]);
+    if (chartDataModule) return;
+    setFailedChartKey(null);
+    if (!runIdsKey) return;
+    let current = true;
+    void loadUnofficialChartData().then(
+      (module) => {
+        if (current) setChartDataModule(module);
+      },
+      () => {
+        if (current) setFailedChartKey(runIdsKey);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [runIdsKey, chartDataModule]);
   const runData = chartDataModule ? query.data : undefined;
 
   const unofficialRunInfos = runData?.runInfos ?? EMPTY_UNOFFICIAL_RUN_INFOS;
@@ -565,8 +580,14 @@ export function UnofficialRunProvider({
     dispatchSelection({ type: 'selection', official, overlay });
   }, []);
 
-  const loading = hasRunIds && (query.isFetching || !chartDataModule);
-  const error = query.error instanceof Error ? query.error.message : null;
+  const chartLoadFailed = hasRunIds && failedChartKey === runIdsKey;
+  const loading = hasRunIds && !chartLoadFailed && (query.isFetching || !chartDataModule);
+  const error =
+    query.error instanceof Error
+      ? query.error.message
+      : chartLoadFailed
+        ? 'Failed to load unofficial chart data'
+        : null;
   const unavailable = useMemo(
     () =>
       query.error instanceof UnofficialRunUnavailableError
