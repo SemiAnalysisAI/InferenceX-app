@@ -4,6 +4,161 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
+    id: '2026-01-07-gpt-oss-gb200-disagg',
+    date: '2026-01-07',
+    tag: 'results',
+    logo: LOGO.openai,
+    snapshot: {
+      model: 'gpt-oss-120b',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      system: 'gb200_dynamo-trt',
+      date: '2026-01-07',
+    },
+    en: {
+      title: 'GB200 NVL72 adds disaggregated gpt-oss 120B results',
+      summary:
+        'Dynamo and TensorRT-LLM ran prefill and decode on separate GPUs. The first results cover 1K and 8K input tokens, both with 1K output tokens.',
+    },
+    zh: {
+      title: '新增 GB200 NVL72 上 gpt-oss 120B 的分离式部署结果',
+      summary:
+        'Dynamo 和 TensorRT-LLM 将预填充与解码分配到不同的 GPU。首批测试的输入长度分别为 1K 和 8K token，输出均为 1K token。',
+    },
+  },
+  {
+    id: '2026-01-08-dsr1-mi355x-mori-sglang',
+    date: '2026-01-08',
+    tag: 'results',
+    logo: LOGO.sglang,
+    snapshot: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      system: 'mi355x_mori-sglang',
+      date: '2026-01-08',
+    },
+    en: {
+      title: 'MoRI and SGLang run DeepSeek R1 on MI355X with separate prefill and decode',
+      summary:
+        'The first FP8 results cover 1K/1K, 1K/8K and 8K/1K workloads, each with and without multi-token prediction (MTP).',
+    },
+    zh: {
+      title: 'MI355X 上新增 MoRI 与 SGLang 的 DeepSeek R1 分离式部署结果',
+      summary:
+        '首批 FP8 测试将预填充与解码分开部署，在 1K/1K、1K/8K 和 8K/1K 三种负载下分别测试了开启和关闭多 token 预测（MTP）的性能。',
+    },
+  },
+  {
+    id: '2026-02-21-gb200-dynamo-trt-wide-ep',
+    date: '2026-02-21',
+    tag: 'optimization',
+    logo: LOGO.deepseek,
+    compare: {
+      model: 'DeepSeek-R1-0528',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['gb200_dynamo-trt'],
+      before: '2025-12-19',
+      after: '2026-01-31',
+    },
+    en: {
+      title: 'GB200 NVL72 delivers up to 2x its earlier throughput on DeepSeek R1 FP4',
+      summary:
+        'With separate prefill and decode and wide expert parallelism, output throughput per GPU rose by up to 2x in about 45 days. The Dynamo TensorRT-LLM image moved from 0.5.1-rc0.pre3 to 0.8.1.post2.',
+    },
+    zh: {
+      title: 'GB200 NVL72 运行 DeepSeek R1 FP4，吞吐最高达到原来的 2 倍',
+      summary:
+        '在预填充与解码分离并采用宽专家并行的配置下，约 45 天内每张 GPU 的输出吞吐最高达到原来的 2 倍。期间 Dynamo TensorRT-LLM 镜像从 0.5.1-rc0.pre3 升至 0.8.1.post2。',
+    },
+  },
+  {
+    id: '2026-02-21-mori-mi355x-dsr1',
+    date: '2026-02-21',
+    tag: 'results',
+    logo: LOGO.sglang,
+    href: 'https://x.com/SemiAnalysis_/status/2028953697388994787',
+    en: {
+      title: 'DeepSeek R1 throughput on MI355X reaches 1.5x its level a month earlier',
+      summary:
+        'Changes to MoRI and SGLang kernels raised throughput by 50% in 30 days on MI355X with disaggregated prefill and decode.',
+    },
+    zh: {
+      title: 'MI355X 上 DeepSeek R1 的吞吐在 30 天内提升 50%',
+      summary:
+        '在预填充与解码分离的部署中，MoRI 和 SGLang 算子的优化让 MI355X 的吞吐达到一个月前的 1.5 倍。',
+    },
+  },
+  {
+    id: '2026-03-02-dsr1-b200-fp4',
+    date: '2026-03-02',
+    tag: 'results',
+    logo: LOGO.deepseek,
+    href: 'https://www.linkedin.com/posts/semianalysis_nvidia-moat-alert-the-performance-of-blackwell-activity-7438343428247257088-b3bv',
+    en: {
+      title: 'B200 reaches 3.25x its October throughput on DeepSeek R1 FP4',
+      summary:
+        'At 95 tok/s per user, SGLang output throughput rose from 400 to 1,300 tok/s per GPU in four months.',
+    },
+    zh: {
+      title: 'B200 上 DeepSeek R1 FP4 的吞吐在四个月内达到原来的 3.25 倍',
+      summary:
+        '单用户生成速度为 95 tok/s 时，SGLang 的单卡输出吞吐在四个月内从 400 tok/s 增至 1,300 tok/s。',
+    },
+  },
+  {
+    id: '2026-03-16-gtc-inference-sweep',
+    date: '2026-03-16',
+    tag: 'results',
+    logo: LOGO.semianalysis,
+    href: 'https://www.nvidia.com/gtc/keynote/transcript.md',
+    en: {
+      title: 'Jensen Huang cites SemiAnalysis inference benchmarks at GTC 2026',
+      summary:
+        'In his keynote, Huang credited Dylan Patel and the SemiAnalysis team for measuring inference performance across a range of operating points.',
+    },
+    zh: {
+      title: '黄仁勋在 GTC 2026 引用 SemiAnalysis 的推理测试结果',
+      summary:
+        '黄仁勋在主题演讲中肯定了 Dylan Patel 和 SemiAnalysis 团队的工作，称他们在多个运行点上实测了推理性能。',
+    },
+  },
+  {
+    id: '2026-03-18-mi355x-b200-dsr1-fp8',
+    date: '2026-03-18',
+    tag: 'results',
+    logo: LOGO.deepseek,
+    href: 'https://x.com/SemiAnalysis_/status/2034343392503583021',
+    en: {
+      title: 'MI355X widens its lead over B200 on DeepSeek R1 FP8',
+      summary:
+        'With prefill and decode on separate GPUs, MI355X delivered higher throughput and lower cost per million tokens than B200, both with and without MTP.',
+    },
+    zh: {
+      title: 'MI355X 在 DeepSeek R1 FP8 上进一步拉开与 B200 的差距',
+      summary:
+        '在预填充与解码分离的部署中，无论是否开启 MTP，MI355X 的吞吐都高于 B200，每百万 token 成本也更低。',
+    },
+  },
+  {
+    id: '2026-03-23-dashboard-open-source',
+    date: '2026-03-23',
+    tag: 'feature',
+    logo: LOGO.semianalysis,
+    href: 'https://github.com/SemiAnalysisAI/InferenceX-app',
+    en: {
+      title: 'SemiAnalysis open-sources the InferenceX dashboard',
+      summary:
+        'The dashboard code is now on GitHub. You can run it locally, inspect how the charts use benchmark data and submit changes by pull request.',
+    },
+    zh: {
+      title: 'SemiAnalysis 开源 InferenceX 仪表板',
+      summary:
+        '仪表板代码已在 GitHub 上公开。可以在本地运行，查看图表如何使用基准测试数据，也可以通过 Pull Request提交修改。',
+    },
+  },
+  {
     id: '2026-01-28-b300-results',
     date: '2026-01-28',
     tag: 'new-accelerator',
