@@ -85,12 +85,13 @@ describe('legacy dashboard redirect table', () => {
     expect(legacyDashboardPathname('/ubenchx')).toBe('/ubx/mem-bw');
     expect(legacyDashboardPathname('/ubenchx/')).toBe('/ubx/mem-bw');
     expect(legacyDashboardPathname('/zh/ubenchx')).toBe('/zh/ubx/mem-bw');
-    // Each core memory-access profile is under its hardware's set.
+    // Each core memory-access profile is under its hardware's set: the B200 SM matrix is on
+    // the Blackwell TPC Skyline page.
     expect(legacyDashboardPathname('/ubenchx/sm-l2-distance')).toBe(
-      blackwellTestPath('core-memory-profile'),
+      blackwellTestPath('tpc-skyline'),
     );
     expect(legacyDashboardPathname('/zh/ubenchx/sm-l2-distance/')).toBe(
-      '/zh/ubx/blackwell/core-memory-profile',
+      '/zh/ubx/blackwell/tpc-skyline',
     );
     expect(legacyDashboardPathname('/ubenchx/core-memory-profiles')).toBe(
       huaweiTestPath('core-memory-profile'),
@@ -105,7 +106,7 @@ describe('legacy dashboard redirect table', () => {
       legacyDashboardRedirectUrl(
         new URL('https://inferencex.semianalysis.com/zh/ubenchx/sm-l2-distance?gpu=all'),
       )?.href,
-    ).toBe('https://inferencex.semianalysis.com/zh/ubx/blackwell/core-memory-profile?gpu=all');
+    ).toBe('https://inferencex.semianalysis.com/zh/ubx/blackwell/tpc-skyline?gpu=all');
   });
 
   it.each([

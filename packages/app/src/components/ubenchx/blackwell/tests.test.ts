@@ -34,7 +34,7 @@ describe('Blackwell test registry', () => {
     expect(groupOrder).toEqual(groupOrder.toSorted((a, b) => a - b));
   });
 
-  it('groups the menu into the memory subsystem and compute, with TPC Skyline and the core memory-access profile on their own after them', () => {
+  it('groups the menu into the memory subsystem and compute, with TPC Skyline on its own after them', () => {
     expect(BLACKWELL_TEST_GROUPS).toEqual(['memory', 'compute']);
     expect(sectionOf('memory')).toEqual([
       'async-copy-vs-tma',
@@ -45,9 +45,8 @@ describe('Blackwell test registry', () => {
     expect(sectionOf('compute')).toEqual(['mma', 'mma-in-flight']);
     expect(BLACKWELL_TESTS.filter((test) => test.group === null).map((test) => test.slug)).toEqual([
       'tpc-skyline',
-      'core-memory-profile',
     ]);
-    expect(BLACKWELL_TEST_SLUGS.slice(-2)).toEqual(['tpc-skyline', 'core-memory-profile']);
+    expect(BLACKWELL_TEST_SLUGS.at(-1)).toBe('tpc-skyline');
   });
 
   it('opens the first test of the menu by default', () => {
@@ -75,8 +74,6 @@ describe('Blackwell test registry', () => {
       // TPC Skyline is the app's own measurement, checked below.
       if (slug === 'tpc-skyline') continue;
       const result = BLACKWELL_RESULTS[slug];
-      // The SM matrix was measured through InferenceX ubenchX and names no result file.
-      if (slug === 'core-memory-profile') continue;
       expect(result.metadata.sources.length).toBeGreaterThan(0);
       for (const source of result.metadata.sources) {
         expect(source.repository).toBe('SemiAnalysisAI/microbench-blackwell');

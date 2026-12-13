@@ -15,7 +15,6 @@ import { topologyTests } from '../support/ubenchx-trainium3/topology';
 import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
 import { asyncCopyVsTmaTests } from '../support/ubenchx-blackwell/async-copy-vs-tma';
 import { asyncCopyTests } from '../support/ubenchx-blackwell/async-copy';
-import { coreMemoryProfileTests as blackwellCoreMemoryProfileTests } from '../support/ubenchx-blackwell/core-memory-profile';
 import { coreMemoryProfileTests as huaweiCoreMemoryProfileTests } from '../support/ubenchx-huawei/core-memory-profile';
 import { mmaInFlightTests } from '../support/ubenchx-blackwell/mma-in-flight';
 import { mmaTests } from '../support/ubenchx-blackwell/mma';
@@ -160,10 +159,11 @@ describe('core memory-access profiles under their hardware sets', () => {
   });
 
   it('sends the legacy SM matrix page and old /ubenchx links straight to their hardware page', () => {
+    // The B200 SM matrix is the heatmap of the Blackwell TPC Skyline page.
     for (const [from, to] of [
-      ['/ubx/sm-l2-distance', '/ubx/blackwell/core-memory-profile'],
-      ['/zh/ubx/sm-l2-distance', '/zh/ubx/blackwell/core-memory-profile'],
-      ['/ubenchx/sm-l2-distance', '/ubx/blackwell/core-memory-profile'],
+      ['/ubx/sm-l2-distance', '/ubx/blackwell/tpc-skyline'],
+      ['/zh/ubx/sm-l2-distance', '/zh/ubx/blackwell/tpc-skyline'],
+      ['/ubenchx/sm-l2-distance', '/ubx/blackwell/tpc-skyline'],
       ['/ubenchx/core-memory-profiles', '/ubx/huawei/core-memory-profile'],
       ['/zh/ubenchx/core-memory-profiles', '/zh/ubx/huawei/core-memory-profile'],
     ])
@@ -171,9 +171,13 @@ describe('core memory-access profiles under their hardware sets', () => {
         expect(response.status, from).to.eq(308);
         expect(response.redirectedToUrl, from).to.match(new RegExp(`${to}$`, 'u'));
       });
+    cy.visit('/ubx/sm-l2-distance', dismiss);
+    cy.location('pathname').should('equal', '/ubx/blackwell/tpc-skyline');
+    cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+    cy.get('[data-testid="ascend-core-profiles"]').should('not.exist');
   });
 
-  it('keeps the cross-vendor API collection: both devices, each the object of its set', () => {
+  it('keeps the cross-vendor API collection: both devices, each the data of its set', () => {
     cy.request('/api/v1/views/ubenchx?test=core-memory-profiles').then(({ body }) => {
       expect(body.params).to.deep.eq({
         hardware: 'all',
@@ -190,11 +194,13 @@ describe('core memory-access profiles under their hardware sets', () => {
       cy.request('/api/v1/views/ubenchx?hardware=huawei&test=core-memory-profile').then((set) => {
         expect(set.body.extras.profile).to.deep.eq(ascend);
       });
-      cy.request('/api/v1/views/ubenchx?hardware=blackwell&test=core-memory-profile').then(
-        (set) => {
-          expect(set.body.extras.profile).to.deep.eq(b200);
-        },
-      );
+      // The B200 matrix is the one the Blackwell TPC Skyline page draws.
+      cy.request('/api/v1/views/ubenchx?hardware=blackwell&test=tpc-skyline').then((set) => {
+        const [heatmap] = set.body.smL2Distance.gpus;
+        expect(heatmap.gpu).to.eq(b200.gpu);
+        expect(heatmap.matrix).to.deep.eq(b200.matrix);
+        expect(heatmap.stats).to.deep.eq(b200.stats);
+      });
     });
   });
 });
@@ -674,18 +680,15 @@ describe('Blackwell microbenchmark set', () => {
           expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
       }
     });
-    // After the sections, TPC Skyline and the core memory-access profile are entries of their own
-    // that start where the section names start.
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      const own = [...$options].filter((option) => option.closest('[role="group"]') === null);
-      expect(own.map((option) => option.textContent?.trim())).to.deep.eq([
-        'TPC Skyline',
-        'Core Memory-Access Profile',
-      ]);
-      expect([...$options].slice(-2)).to.deep.eq(own);
-      const title = Cypress.$('[role="listbox"] [data-slot="select-label"]')[0];
-      for (const option of own) expect(textLeft(option) - textLeft(title)).to.be.within(-0.5, 0.5);
-    });
+    // After the sections, TPC Skyline is an entry of its own that starts where their names start.
+    cy.get('[role="listbox"] [role="option"]')
+      .last()
+      .should(($own) => {
+        expect($own.text().trim()).to.eq('TPC Skyline');
+        expect($own[0].closest('[role="group"]')).to.eq(null);
+        const title = Cypress.$('[role="listbox"] [data-slot="select-label"]')[0];
+        expect(textLeft($own[0]) - textLeft(title)).to.be.within(-0.5, 0.5);
+      });
     cy.get('body').type('{esc}');
     // From one accelerator set straight to the other, and back to the cross-hardware one.
     setSegment('trainium3').click();
@@ -708,12 +711,7 @@ describe('Blackwell microbenchmark set', () => {
   it('shows only the source links under a Blackwell view: no notes and no methodology fold', () => {
     // TPC Skyline is not a chart of microbench-blackwell result files: it keeps the methodology
     // folds and the sources of its table and heatmap, which its own suite covers.
-    // The SM matrix of the core memory-access profile keeps the card of its former page as well:
-    // a pull request link and a fold.
-    const charted = BLACKWELL_TEST_SLUGS.filter(
-      (view) => view !== 'tpc-skyline' && view !== 'core-memory-profile',
-    );
-    for (const slug of charted) {
+    for (const slug of BLACKWELL_TEST_SLUGS.filter((view) => view !== 'tpc-skyline')) {
       cy.visit(`/ubx/blackwell/${slug}`, dismiss);
       cy.get(`[data-testid="blackwell-${slug}-sources"]`)
         .should('contain', 'Source data: ')
@@ -737,7 +735,6 @@ describe('Blackwell microbenchmark set', () => {
   mmaTests();
   mmaInFlightTests();
   tpcSkylineTests();
-  blackwellCoreMemoryProfileTests();
 });
 
 /**

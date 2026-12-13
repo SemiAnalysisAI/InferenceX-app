@@ -1,6 +1,5 @@
 import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
 import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
-import { B200_CORE_MEMORY_PROFILE } from '@/components/ubenchx/blackwell/core-memory-profile/result';
 import {
   MMA_DEFAULT_SELECTION,
   MMA_METRICS,
@@ -1167,26 +1166,27 @@ describe('ubenchx Huawei set (hardware=huawei)', () => {
 });
 
 describe('core memory-access profiles under their hardware sets', () => {
-  it('serves the B200 SM matrix under hardware=blackwell, the same object as the cross-vendor read', async () => {
-    const body = await json({ hardware: 'blackwell', test: 'core-memory-profile' });
-    expect(body.params).toEqual({ hardware: 'blackwell', test: 'core-memory-profile' });
-    expect(body.charts).toEqual([]);
-    // Published through an InferenceX pull request, so there is no pinned result file to name.
-    expect(body.metadata.sources).toEqual([]);
-    expect(body.metadata.run.source).toBe('https://github.com/SemiAnalysisAI/InferenceX/pull/3881');
-    const { profile } = body.extras;
-    expect(profile).toEqual(B200_CORE_MEMORY_PROFILE);
-    expect(profile.gpu).toBe('B200 SXM');
-    expect(profile.unit).toBe('clock64 cycles');
-    expect(profile.matrix).toHaveLength(148);
+  it('serves the B200 SM matrix under hardware=blackwell with TPC Skyline, the matrix of the cross-vendor read', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'tpc-skyline' });
+    expect(body.smL2Distance.gpus).toHaveLength(1);
+    const [heatmap] = body.smL2Distance.gpus;
+    expect(heatmap.gpu).toBe('B200 SXM');
+    expect(heatmap.matrix).toHaveLength(148);
     // The statistics the page prints are those of the shared transform.
     const transformed = transformSmL2Run('B200 SXM', SM_L2_RUNS['B200 SXM']);
-    expect(profile.stats).toEqual(transformed.stats);
-    expect(profile.colorLimits).toEqual([0, transformed.stats.max]);
+    expect(heatmap.stats).toEqual(transformed.stats);
+    // The cross-vendor collection serves the same matrix, with its own unit and colour limits.
     const crossVendor = await json({ test: 'core-memory-profiles', gpu: 'B200 SXM' });
-    expect(crossVendor.gpus).toEqual([profile]);
+    expect(crossVendor.gpus).toHaveLength(1);
+    const [profile] = crossVendor.gpus;
+    expect(profile).toMatchObject(heatmap);
+    expect(profile.unit).toBe('clock64 cycles');
+    expect(profile.colorLimits).toEqual([0, transformed.stats.max]);
     const legacy = await json({ test: 'sm-l2-distance', gpu: 'B200 SXM' });
     expect(profile).toMatchObject(legacy.gpus[0]);
+    // The Blackwell set has no profile test of its own: the matrix is part of TPC Skyline.
+    const own = await GET(request({ hardware: 'blackwell', test: 'core-memory-profile' }));
+    expect(own.status).toBe(400);
   });
 
   it('keeps the cross-vendor reads as they were: both devices, Huawei first', async () => {
@@ -1200,7 +1200,11 @@ describe('core memory-access profiles under their hardware sets', () => {
       'Ascend 950PR_9579',
       'B200 SXM',
     ]);
-    expect(collection.gpus).toEqual([ASCEND_CORE_MEMORY_PROFILE, B200_CORE_MEMORY_PROFILE]);
+    expect(collection.gpus).toHaveLength(2);
+    expect(collection.gpus[0]).toEqual(ASCEND_CORE_MEMORY_PROFILE);
+    expect(collection.gpus[1]).toMatchObject(
+      transformSmL2Run('B200 SXM', SM_L2_RUNS['B200 SXM']) as unknown as Record<string, unknown>,
+    );
     const everything = await json();
     expect(everything.tests).toEqual([
       'mem-bw',
@@ -1213,7 +1217,7 @@ describe('core memory-access profiles under their hardware sets', () => {
     expect(unknown.status).toBe(400);
   });
 
-  it('names a different test in each set: the set tests are singular', async () => {
+  it('keeps the cross-vendor collection out of the hardware sets, and the set test out of the cross-vendor read', async () => {
     for (const hardware of ['huawei', 'blackwell']) {
       const plural = await GET(request({ hardware, test: 'core-memory-profiles' }));
       expect(plural.status).toBe(400);

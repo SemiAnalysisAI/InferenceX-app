@@ -6,7 +6,7 @@ The cross-hardware TPC Skyline page (`/ubx/tpc-skyline`) is a separate page and 
 
 ## Menu
 
-"TPC Skyline" is an entry of its own in the Blackwell set's Microbenchmark menu, after the Memory Subsystem and Compute sections. It starts where the section titles start, not a step in like the views of a section. In `blackwell/tests.ts` it is the first of the two tests with `group: null` (the Core Memory-Access Profile follows it); `setMenu` in `UbenchxHub.tsx` puts such tests in `standalone`, and the menu renders them after the sections without the indent of a grouped item.
+"TPC Skyline" is an entry of its own in the Blackwell set's Microbenchmark menu, after the Memory Subsystem and Compute sections. It starts where the section titles start, not a step in like the views of a section. In `blackwell/tests.ts` it is the one test with `group: null`; `setMenu` in `UbenchxHub.tsx` puts such tests in `standalone`, and the menu renders them after the sections without the indent of a grouped item.
 
 ## Source
 
@@ -42,7 +42,7 @@ Where the page differs from the README figure:
 - **A different run.** The figure's own data is not published. The page draws the InferenceX run, whose largest cell is 290 cycles (the figure's scale ends near 350) and whose GPCs are numbered differently (die A holds GPC 0, 5, 6, 7 and the three single-TPC GPCs; in the figure die A holds GPC 2, 5, 6, 7). The pattern is the same: two blocks of low values on the diagonal, one per die, and high values between the dies.
 - **The diagonal is blank.** An SM compared with itself has no difference; the figure draws those cells in the darkest colour.
 - **The die names are above the plot**, over their columns, rather than inside the quadrants, so they do not cover cells a reader may hover.
-- **Round colour-bar ticks** (0, 50, ..., 250), as in the figure, through the `roundColorTicks` option of `SmL2Content`. The set's [Core Memory-Access Profile](./core-memory-profile.md) page, which draws the same heatmap, keeps its ticks at the two ends and the middle.
+- **Round colour-bar ticks** (0, 50, ..., 250), as in the figure, through the `roundColorTicks` option of `SmL2Content`. The Core Memory-Access Profiles page, which draws the same heatmap, keeps its ticks at the two ends and the middle.
 
 `SmL2Content` takes the results to draw through its `views` prop here; without it the component draws the cross-hardware collection as before.
 

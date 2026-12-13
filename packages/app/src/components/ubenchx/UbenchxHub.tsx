@@ -84,7 +84,6 @@ const STRINGS = {
       mma: 'Tensor Core 5th Generation MMA',
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'TPC Skyline',
-      'core-memory-profile': 'Core Memory-Access Profile',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -143,7 +142,6 @@ const STRINGS = {
       mma: 'Tensor Core 5th Generation MMA',
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'TPC Skyline',
-      'core-memory-profile': '核心访存特征',
     },
     huaweiGroups: {
       memory: '内存',
