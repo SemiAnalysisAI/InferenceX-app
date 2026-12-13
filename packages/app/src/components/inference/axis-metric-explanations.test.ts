@@ -42,6 +42,18 @@ describe('METRIC_EXPLANATIONS completeness', () => {
       }
   });
 
+  it("keeps another statistic's caveats out of each per-query help text", () => {
+    const foreign = { '': /split|median|P90|分摊|中位数/u, Median: /P90/u, P90: /median|中位数/u };
+    for (const [statistic, wrong] of Object.entries(foreign)) {
+      const keys = [`itModeled${statistic}Wh`, `utilityModeled${statistic}Wh`];
+      if (statistic) keys.push(`measured${statistic}J`, `measured${statistic}Wh`);
+      for (const key of keys) {
+        const { en, zh } = METRIC_EXPLANATIONS[`${key}PerSuccessfulQuery` as MetricKey].description;
+        expect(`${en} ${zh}`).not.toMatch(wrong);
+      }
+    }
+  });
+
   it('per-MW metrics describe the per-MW normalization', () => {
     for (const key of ['tpPerMw', 'inputTputPerMw', 'outputTputPerMw', 'powerUser'] as const) {
       expect(METRIC_EXPLANATIONS[key].formula.en).toContain('all-in utility MW');
