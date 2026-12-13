@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { NewsEntry } from './news';
 import { LOGO } from './entries/logos';
+import { NEWS_SUBMISSIONS } from './entries/submissions';
 import { newsFacets, newsLogos } from './news-facets';
 
 const BASE: NewsEntry = {
@@ -61,6 +62,15 @@ const vllmOnGb300 = (logo: string): NewsEntry => ({
 });
 
 describe('newsLogos', () => {
+  it('names TokenSpeed in both Vera Rubin headlines and pairs its mark with NVIDIA', () => {
+    const entry = NEWS_SUBMISSIONS.find(
+      (item) => item.date === '2026-11-26' && item.snapshot?.system === 'vr200_tokenspeed',
+    )!;
+    expect(entry.en.title).toBe('New TokenSpeed Vera Rubin NVL72 preview on Qwen3.8 Flash Next');
+    expect(entry.zh.title).toContain('TokenSpeed');
+    expect(newsLogos(entry)).toEqual({ src: LOGO.nvidia, badge: LOGO.tokenspeed });
+  });
+
   it('shows the accelerator vendor large and the engine small, whatever logo the entry set', () => {
     const expected = { src: LOGO.nvidia, badge: LOGO.vllm };
     expect(newsLogos(vllmOnGb300(LOGO.nvidia))).toEqual(expected);
