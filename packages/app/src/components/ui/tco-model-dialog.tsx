@@ -94,29 +94,43 @@ export function TcoModelDialog({ tier, onClose, source }: TcoModelDialogProps) {
 
   return (
     <Dialog open={tier !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl" data-testid="tco-model-dialog">
-        <DialogHeader>
+      <DialogContent
+        className="flex max-h-[calc(100dvh-1rem)] max-w-xl flex-col gap-0 overflow-y-auto max-md:p-4 max-md:[&>button]:top-1 max-md:[&>button]:right-1 max-md:[&>button]:size-11"
+        data-testid="tco-model-dialog"
+      >
+        <DialogHeader className="shrink-0 pb-1.5 max-md:px-7">
           <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
             <Lock aria-hidden="true" className="size-3.5" />
             SemiAnalysis
           </div>
           <DialogTitle>{t.title(tierLabel)}</DialogTitle>
-          <DialogDescription>{t.lead(tierLabel)}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 text-sm">
-          <p className="font-medium">{t.includesHeading}</p>
-          <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
-            {t.includes.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <p className="text-muted-foreground">{t.delivery}</p>
+        <div
+          className="min-h-16 overflow-y-auto text-sm"
+          data-slot="tco-model-body"
+          tabIndex={0}
+        >
+          <DialogDescription className="mb-4 max-sm:text-center">
+            {t.lead(tierLabel)}
+          </DialogDescription>
+          <div className="space-y-3">
+            <p className="font-medium">{t.includesHeading}</p>
+            <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
+              {t.includes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">{t.delivery}</p>
+          </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0 pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             {t.dismiss}
           </Button>
-          <Button asChild>
+          <Button
+            asChild
+            className="max-md:h-auto max-md:min-h-11 max-md:whitespace-normal max-md:text-center"
+          >
             <a
               href={TCO_SOURCE_URL}
               target="_blank"
