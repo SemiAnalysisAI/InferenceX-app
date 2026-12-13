@@ -535,6 +535,17 @@ function ToastRenderer({
   );
 }
 
+function isBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX >= rect.right ||
+    event.clientY < rect.top ||
+    event.clientY >= rect.bottom
+  );
+}
+
 function ModalRenderer({
   def,
   body,
@@ -559,6 +570,7 @@ function ModalRenderer({
     centered && content.hideDismissButton && content.primaryAction && content.secondaryAction,
   );
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
   const openerRef = useRef<HTMLElement | SVGElement | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
@@ -785,16 +797,16 @@ function ModalRenderer({
           event.preventDefault();
           dismiss();
         }}
+        onPointerDownCapture={(event) => {
+          pressedBackdrop.current = isBackdrop(event);
+        }}
+        onPointerCancel={() => {
+          pressedBackdrop.current = false;
+        }}
         onClick={(event) => {
-          if (event.target !== event.currentTarget) return;
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (
-            event.clientX < rect.left ||
-            event.clientX > rect.right ||
-            event.clientY < rect.top ||
-            event.clientY > rect.bottom
-          )
-            dismiss();
+          const startedOutside = pressedBackdrop.current;
+          pressedBackdrop.current = false;
+          if (startedOutside && isBackdrop(event)) dismiss();
         }}
       >
         {contents}

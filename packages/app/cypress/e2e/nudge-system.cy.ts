@@ -200,6 +200,13 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       const event = new win.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
       expect($close[0].dispatchEvent(event)).to.equal(true);
     });
+    // A drag from a headline can dispatch its click on the dialog at backdrop coordinates.
+    cy.get('[data-testid="launch-modal"] h2').trigger('pointerdown');
+    cy.get('[data-testid="launch-modal"]').trigger('click', { clientX: 1, clientY: 1 });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.window().then((win) => {
+      expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+    });
     cy.get('[data-testid="launch-modal"]').click(-5, -5, { force: true });
     cy.get('[data-testid="launch-modal"]').should('not.exist');
     for (const shortcut of shortcuts) {
