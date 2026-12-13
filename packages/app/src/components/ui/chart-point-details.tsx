@@ -5,6 +5,7 @@ import type * as React from 'react';
 import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
@@ -72,7 +73,13 @@ export function ChartPointDetails<A extends string = string>({
     const panel = ref.current;
     if (!panel) return;
     const { top, bottom } = panel.getBoundingClientRect();
-    if (bottom > 0 && top < window.innerHeight) return;
+    if (bottom > 0 && top < window.innerHeight) {
+      if (!window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches) return;
+      // A sliver of the header below the plot isn't enough to read a pinned point.
+      const first = panel.querySelector('[data-slot="point-details-body"] dl > div');
+      const visibleThrough = first?.getBoundingClientRect().bottom ?? bottom;
+      if (top >= 0 && visibleThrough <= window.innerHeight) return;
+    }
     panel.scrollIntoView?.({ block: 'nearest' });
   }, [title, subtitle, date]);
 
@@ -121,7 +128,7 @@ export function ChartPointDetails<A extends string = string>({
             size="icon-2xs"
             data-testid="point-details-close"
             aria-label={t.close}
-            className="-mr-1 -mt-1 shrink-0 text-muted-foreground"
+            className="-mr-1 -mt-1 shrink-0 text-muted-foreground max-md:size-11"
             onClick={onClose}
           >
             <X />

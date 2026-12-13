@@ -18,6 +18,30 @@ const expectChromeInView = () =>
   });
 
 describe('ChartPointDetails', () => {
+  for (const offset of [350, 793]) {
+    it(`only moves a phone page if the first metric is clipped at y=${offset}`, () => {
+      cy.viewport(375, 812);
+      cy.mount(
+        <div style={{ paddingTop: offset, paddingBottom: 900 }}>
+          <ChartPointDetails
+            title="GB300 NVL72"
+            metrics={[{ value: '47.47M', label: 'Total Tokens per $1 TCO' }]}
+            onClose={() => {}}
+          />
+        </div>,
+      );
+      cy.get('[data-testid="point-details-close"]').should(($button) => {
+        const box = $button[0].getBoundingClientRect();
+        expect(box.height).to.equal(44);
+        expect(box.top).to.be.at.least(0);
+      });
+      cy.get('.pinned-metrics > div').should(($metric) => {
+        expect($metric[0].getBoundingClientRect().bottom).to.be.at.most(812);
+      });
+      if (offset === 350) cy.window().its('scrollY').should('equal', 0);
+    });
+  }
+
   it('keeps the header and action buttons visible while the details scroll', () => {
     cy.viewport(1280, 720);
     const rows = Array.from({ length: 30 }, (_, index) => ({

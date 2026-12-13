@@ -276,6 +276,48 @@ describe('ChartLegend (sidebar variant)', () => {
     });
   });
 
+  it('separates the label and points targets through the last row on a phone', () => {
+    cy.viewport(375, 812);
+    const onShowPoints = cy.stub().as('points');
+    const items = Array.from({ length: 15 }, (_, i) => ({
+      ...MOCK_ITEMS[0],
+      hw: `gpu-${i}`,
+      name: `gpu-${i}`,
+      label: `Run ${i}`,
+      onShowPoints,
+    }));
+    cy.mount(<ChartLegendWrapper inChart items={items} />);
+    cy.get('[data-testid="legend-toolbar"] button').should(($buttons) => {
+      expect($buttons).to.have.length(3);
+      for (const button of $buttons)
+        expect(button.getBoundingClientRect().height).to.be.at.least(44);
+    });
+    cy.get('[data-testid="legend-overflow-strip"] svg').should('be.visible');
+    cy.get('.sidebar-legend li').should(($rows) => {
+      let previousBottom = 0;
+      for (const row of $rows) {
+        const label = row.querySelector('label')!.getBoundingClientRect();
+        const points = row.querySelector('button')!.getBoundingClientRect();
+        expect(label.height).to.be.at.least(44);
+        expect(label.right).to.be.at.most(points.left);
+        expect(points.height).to.be.at.least(44);
+        expect(points.width).to.be.at.least(44);
+        expect(points.top).to.be.at.least(previousBottom);
+        previousBottom = points.bottom;
+      }
+    });
+    cy.get('[data-testid="legend-points-gpu-0"]').click();
+    cy.get('@points').should('have.been.calledOnceWith', 'gpu-0');
+    cy.get('#checkbox-gpu-0').should('be.checked');
+    cy.get('label[for="checkbox-gpu-0"]').click();
+    cy.get('#checkbox-gpu-0').should('not.be.checked');
+    cy.get('@points').should('have.been.calledOnce');
+    cy.get('.sidebar-legend ul').scrollTo('bottom');
+    cy.get('[data-testid="legend-overflow-strip"] svg').should('not.exist');
+    cy.get('[data-testid="legend-points-gpu-0"]').should('be.visible').click();
+    cy.get('@points').should('have.been.calledTwice');
+  });
+
   it('fits the longest single-line name with a compact, aligned points-button column', () => {
     const showPoints = cy.stub().as('showPoints');
     const items = [
