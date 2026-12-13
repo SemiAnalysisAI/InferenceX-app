@@ -78,7 +78,15 @@ const STRINGS = {
 const MIN_CELL = 3;
 const MAX_CELL = 6;
 
-function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: Locale }) {
+function SmL2HeatmapChart({
+  result,
+  locale,
+  roundColorTicks = false,
+}: {
+  result: SmL2ViewResult;
+  locale: Locale;
+  roundColorTicks?: boolean;
+}) {
   const t = STRINGS[locale];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -212,7 +220,10 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         .attr('height', barHeight / barSteps + 1)
         .attr('fill', colorScale(val));
     }
-    const tickVals = [0, result.stats.max / 2, result.stats.max];
+    // Round values along the bar, or its two ends and its middle.
+    const tickVals = roundColorTicks
+      ? d3.ticks(0, result.stats.max, 6)
+      : [0, result.stats.max / 2, result.stats.max];
     for (const tv of tickVals) {
       const ty = ((result.stats.max - tv) / result.stats.max) * barHeight;
       barG
@@ -339,7 +350,7 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         sm_col: result.smInfo[j].sm,
       });
     });
-  }, [n, colorScale, cellsHref, result, t, pinnedCell]);
+  }, [n, colorScale, cellsHref, result, t, pinnedCell, roundColorTicks]);
 
   useEffect(() => {
     drawChart();
@@ -382,19 +393,34 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
   );
 }
 
-export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
+export function SmL2Content({
+  gpu = 'all',
+  views,
+  roundColorTicks = false,
+}: {
+  gpu?: string;
+  /**
+   * The results to draw, for a page that holds them already (the ones its read-only API serves).
+   * Without it, the runs that `gpu` selects are transformed here.
+   */
+  views?: readonly SmL2ViewResult[];
+  /** Labels the colour bar at round values (0, 50, 100, …) instead of its ends and its middle. */
+  roundColorTicks?: boolean;
+}) {
   const locale = useLocale();
   const t = STRINGS[locale];
 
   const results = useMemo(
     () =>
-      Object.entries(SM_L2_RUNS)
-        .filter(([key]) => gpu === 'all' || gpu === key)
-        .map(([key, run]) => ({
-          key,
-          view: transformSmL2Run(key, run),
-        })),
-    [gpu],
+      views
+        ? views.map((view) => ({ key: view.gpu, view }))
+        : Object.entries(SM_L2_RUNS)
+            .filter(([key]) => gpu === 'all' || gpu === key)
+            .map(([key, run]) => ({
+              key,
+              view: transformSmL2Run(key, run),
+            })),
+    [gpu, views],
   );
 
   if (results.length === 0) {
@@ -413,7 +439,7 @@ export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
                 </Heading>
               </figcaption>
               <div className="mt-3">
-                <SmL2HeatmapChart result={view} locale={locale} />
+                <SmL2HeatmapChart result={view} locale={locale} roundColorTicks={roundColorTicks} />
               </div>
 
               <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">

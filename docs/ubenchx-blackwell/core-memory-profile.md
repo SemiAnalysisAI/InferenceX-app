@@ -1,6 +1,6 @@
 # Blackwell core memory-access profile
 
-`/ubx/blackwell/core-memory-profile` and its `/zh` sibling show the SM matrix of one B200: how much the L2 latency profile of each SM differs from that of every other SM. It is the B200 half of the former combined page `/ubx/core-memory-profiles`; the Ascend 950PR half is [under the Ascend 950PR set](../ubenchx-ascend-core-profiles.md). The legacy `/ubx/sm-l2-distance` page and its Chinese sibling redirect here.
+`/ubx/blackwell/core-memory-profile` and its `/zh` sibling show the SM matrix of one B200: how much the L2 latency profile of each SM differs from that of every other SM. It is the B200 half of the former combined page `/ubx/core-memory-profiles`; the Ascend 950PR half is [under the Ascend 950PR set](../ubenchx-ascend-core-profiles.md). The legacy `/ubx/sm-l2-distance` page and its Chinese sibling redirect here. The set's [TPC Skyline](./tpc-skyline.md) page draws the same matrix under its TPC groupings table; this page is the matrix alone, with the methodology of the former combined page.
 
 ## Source
 

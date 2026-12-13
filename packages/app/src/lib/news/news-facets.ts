@@ -15,8 +15,8 @@ export const NEWS_ENGINES = {
 
 export type NewsEngine = keyof typeof NEWS_ENGINES;
 
-// TokenSpeed has only a wordmark, which no corner mark can show.
 const ENGINE_LOGO: Partial<Record<NewsEngine, string>> = {
+  tokenspeed: LOGO.tokenspeed,
   vllm: LOGO.vllm,
   sglang: LOGO.sglang,
   tilert: LOGO.tilert,

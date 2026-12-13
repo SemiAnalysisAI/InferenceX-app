@@ -12,7 +12,6 @@ import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
 import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
-import type { Trainium3Result } from '@/components/ubenchx/trainium3/dataset';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
@@ -40,10 +39,14 @@ const AVAILABLE_TESTS = [
  */
 const HARDWARE_SETS = ['all', 'trainium3', 'blackwell', 'huawei'] as const;
 
-/** The tests of each accelerator set, in menu order, and the result module of each. */
+/**
+ * The tests of each accelerator set, in menu order, and the result module of each. A result is
+ * what its page draws from: charts for most tests, and for Blackwell's `tpc-skyline` the TPC
+ * groupings table and the SM-to-SM heatmap.
+ */
 const SET_RESULTS: Record<
   Exclude<(typeof HARDWARE_SETS)[number], 'all'>,
-  { slugs: readonly string[]; results: Readonly<Record<string, Trainium3Result>> }
+  { slugs: readonly string[]; results: Readonly<Record<string, { test: string }>> }
 > = {
   trainium3: { slugs: TRAINIUM3_TEST_SLUGS, results: TRAINIUM3_RESULTS },
   blackwell: { slugs: BLACKWELL_TEST_SLUGS, results: BLACKWELL_RESULTS },

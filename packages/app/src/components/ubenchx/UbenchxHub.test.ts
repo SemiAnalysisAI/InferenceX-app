@@ -15,6 +15,13 @@ const LOGO_DIR = path.resolve(APP_DIR, '../../public/logos');
 
 const readLogo = (file: string) => readFileSync(path.join(LOGO_DIR, file), 'utf8').trim();
 
+/** The paths of a logo file, in drawing order: each one's fill and outline. */
+const logoPaths = (svg: string) =>
+  [...svg.matchAll(/<path(?<attrs>[^>]*) d="(?<d>[^"]+)"/gu)].map((match) => ({
+    fill: /fill="(?<fill>[^"]+)"/u.exec(match.groups!.attrs)?.groups?.fill,
+    d: match.groups!.d,
+  }));
+
 describe('uBenchX benchmark sets', () => {
   it('lists the cross-hardware set first and by default, then one set per accelerator', () => {
     expect(UBENCHX_SETS.map((set) => set.key)).toEqual(['all', 'trainium3', 'blackwell', 'huawei']);
@@ -27,7 +34,7 @@ describe('uBenchX benchmark sets', () => {
     expect(paths).toEqual({
       all: '/ubx/mem-bw',
       trainium3: '/ubx/trainium3/hbm-bandwidth',
-      blackwell: '/ubx/blackwell/async-copy',
+      blackwell: '/ubx/blackwell/async-copy-vs-tma',
       huawei: '/ubx/huawei/core-memory-profile',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
@@ -61,9 +68,17 @@ describe('uBenchX benchmark sets', () => {
     const logos = UBENCHX_SETS.map((set) => ('logo' in set ? set.logo : null));
     expect(logos).toEqual([
       null,
-      { light: 'aws.svg', dark: 'aws-dark.svg' },
-      // NVIDIA's green mark reads on a light and on a dark surface.
-      { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+      {
+        light: 'aws.svg',
+        dark: 'aws-dark.svg',
+        selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
+      },
+      {
+        light: 'nvidia.svg',
+        dark: 'nvidia-dark.svg',
+        // NVIDIA green reads on a light and on a dark surface.
+        selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+      },
       // Huawei's mark is plain until the set is selected, then red on both surfaces.
       {
         light: 'huawei.svg',
@@ -74,13 +89,44 @@ describe('uBenchX benchmark sets', () => {
     // Every file is the site's own.
     for (const logo of logos)
       for (const file of logo
-        ? [
-            logo.light,
-            logo.dark,
-            ...('selected' in logo ? [logo.selected.light, logo.selected.dark] : []),
-          ]
+        ? [logo.light, logo.dark, logo.selected.light, logo.selected.dark]
         : [])
         expect(existsSync(path.join(LOGO_DIR, file))).toBe(true);
+  });
+
+  it('shows the Blackwell logo as the plain NVIDIA mark, and in NVIDIA green once selected', () => {
+    const [plain] = logoPaths(readLogo('nvidia.svg'));
+    for (const [file, ink] of [
+      // Black on a light surface and white on a dark one until the set is chosen.
+      ['nvidia.svg', '#000000'],
+      ['nvidia-dark.svg', '#FFFFFF'],
+      ['nvidia-color.svg', '#76B900'],
+    ] as const) {
+      const svg = readLogo(file);
+      // One ink per file, on the same drawing.
+      expect(svg.match(/fill="[^"]+"/gu)).toEqual([`fill="${ink}"`]);
+      expect(logoPaths(svg).map((drawn) => drawn.d)).toEqual([plain.d]);
+    }
+  });
+
+  it('shows the selected Trainium3 logo in Amazon colors: the plain logo with an orange smile', () => {
+    const plain = logoPaths(readLogo('aws.svg'));
+    expect(plain).toHaveLength(1);
+    for (const [file, ink] of [
+      ['aws-color.svg', '#161D26'],
+      ['aws-color-dark.svg', '#FFFFFF'],
+    ] as const) {
+      const [letters, smile] = logoPaths(readLogo(file));
+      // The letters keep the plain logo's ink for that surface; the smile is Amazon orange.
+      expect(letters.fill).toBe(ink);
+      expect(smile.fill).toBe('#FF9900');
+      // The same drawing as the plain logo: its smile subpaths, then its letters.
+      expect(smile.d + letters.d).toBe(plain[0].d);
+      // The smile is the two subpaths under the letters.
+      expect(smile.d.match(/M/gu)).toHaveLength(2);
+    }
+    expect(readLogo('aws.svg')).toContain('fill="#161D26"');
+    expect(readLogo('aws-dark.svg')).toContain('fill="#FFFFFF"');
   });
 
   it('shows the Ascend 950PR logo plain until the set is selected: the red mark in the ink of its surface', () => {
@@ -98,7 +144,7 @@ describe('uBenchX benchmark sets', () => {
     expect(HUAWEI_TEST_SLUGS).toContain('core-memory-profile');
     expect(BLACKWELL_TEST_SLUGS).toContain('core-memory-profile');
     // Blackwell still opens on its first view.
-    expect(BLACKWELL_DEFAULT_TEST).toBe('async-copy');
+    expect(BLACKWELL_DEFAULT_TEST).toBe('async-copy-vs-tma');
     // The pages that used to show the profiles stay as redirects.
     for (const legacy of ['core-memory-profiles', 'sm-l2-distance'])
       for (const locale of ['', 'zh'])

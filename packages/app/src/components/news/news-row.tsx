@@ -159,21 +159,27 @@ export function NewsRow({
       data-testid={`news-entry-${entry.id}`}
       className={cn(
         ROW_CLASS,
-        'grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:px-6',
+        'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-6',
       )}
     >
       <NewsLogo {...logos} className="sm:self-start" />
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="contents sm:flex sm:min-w-0 sm:flex-col sm:gap-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
           <Badge variant="secondary">{NEWS_TAGS[entry.tag][locale]}</Badge>
         </p>
-        <Heading as={headingAs} level="card" className="text-balance group-hover:text-brand">
+        <Heading
+          as={headingAs}
+          level="card"
+          className="text-balance group-hover:text-brand max-sm:col-span-full max-sm:wrap-anywhere"
+        >
           <EntryTitle entry={entry} locale={locale} analyticsEvent={analyticsEvent} />
         </Heading>
-        <p className="text-sm leading-6 text-muted-foreground">{entry[locale].summary}</p>
+        <p className="text-sm leading-6 text-muted-foreground max-sm:col-span-full max-sm:wrap-anywhere">
+          {entry[locale].summary}
+        </p>
       </div>
-      <EntryAction entry={entry} locale={locale} className="col-start-2 sm:col-start-auto" />
+      <EntryAction entry={entry} locale={locale} className="max-sm:col-span-full" />
     </article>
   );
 }
