@@ -11,6 +11,14 @@ const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
 const MODEL_SLUGS = new Set(Object.values(MODEL_REGISTRY).map((model) => model.slug));
 
+/** Engine of a dashboard hardware key: `vr200_dynamo-trt` and `vr200_trt` both run TensorRT-LLM. */
+function engineOf(key: string): string {
+  return key
+    .slice(key.indexOf('_') + 1)
+    .replace(/^(?:dynamo|llmd)-/u, '')
+    .replace(/_mtp$/u, '');
+}
+
 describe('news entries', () => {
   const entries = getAllNews();
 
@@ -56,11 +64,29 @@ describe('news entries', () => {
 
   it('show only hardware the dashboard knows in comparisons and snapshots', () => {
     const unknown = entries.flatMap((entry) =>
-      [...(entry.compare?.gpus ?? []), ...(entry.snapshot ? [entry.snapshot.system] : [])].filter(
-        (key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0]),
-      ),
+      [
+        ...(entry.compare?.gpus ?? []),
+        ...(entry.snapshot ? [entry.snapshot.system, ...(entry.snapshot.pinned ?? [])] : []),
+      ].filter((key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0])),
     );
     expect(unknown).toEqual([]);
+  });
+
+  it('never draw two engines on one chip', () => {
+    const mixed = entries.filter((entry) => {
+      const keys =
+        entry.compare?.gpus ??
+        (entry.snapshot?.pinned && [entry.snapshot.system, ...entry.snapshot.pinned]) ??
+        [];
+      const engines = new Map<string, string>();
+      return keys.some((key) => {
+        const chip = key.slice(0, key.indexOf('_'));
+        const engine = engines.get(chip);
+        engines.set(chip, engineOf(key));
+        return engine !== undefined && engine !== engineOf(key);
+      });
+    });
+    expect(mixed.map((entry) => entry.id)).toEqual([]);
   });
 
   it('open every optimization on its before and after curves', () => {

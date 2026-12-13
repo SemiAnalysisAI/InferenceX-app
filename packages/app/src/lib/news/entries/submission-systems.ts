@@ -46,8 +46,16 @@ export interface Submission {
    * every repeat submission whose previous one can share its graph.
    */
   previous?: string;
-  /** Dashboard framework key of the previous submission, when it ran another stack. */
+  /**
+   * Dashboard framework key of the previous submission, when it ran another stack on the same
+   * engine. A change of engine is never drawn as before and after: leave `previous` unset.
+   */
   previousFramework?: string;
+  /**
+   * Other chips' best setups that day, set only when the best setup per chip would hide the
+   * submission behind another setup on its own chip.
+   */
+  pinned?: readonly string[];
   /** Set when the submission ran without speculative decoding, so its snapshot compares STP only. */
   spec?: 'stp';
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */

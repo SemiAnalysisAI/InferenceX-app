@@ -46,6 +46,11 @@ export interface NewsSnapshot extends NewsDashboardView {
   date: string;
   /** Dashboard hardware key (`<hardware>_<framework>`) of the system the entry is about. */
   system: string;
+  /**
+   * Every other chip's best setup that day, set only when another setup on `system`'s chip would
+   * otherwise hide it. That other setup is left out, so no two engines share a chip.
+   */
+  pinned?: readonly string[];
 }
 
 export const NEWS_TAGS = {
@@ -126,7 +131,10 @@ export function newsComparisonHref(compare: NewsComparison): string {
 }
 
 export function newsSnapshotHref(snapshot: NewsSnapshot): string {
-  return dashboardHref(snapshot, snapshot.date, { focus: snapshot.system });
+  return dashboardHref(snapshot, snapshot.date, {
+    gpus: snapshot.pinned && [snapshot.system, ...snapshot.pinned],
+    focus: snapshot.system,
+  });
 }
 
 /** Site path or absolute URL the entry opens, if any. */
