@@ -1,3 +1,4 @@
+import { runtimeLabel } from '@/components/ubenchx/device-specs';
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
 import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { HUAWEI_DEFAULT_TEST, huaweiTestPath } from '@/components/ubenchx/huawei/tests';
@@ -33,6 +34,13 @@ const dismissModal = {
     win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
   },
 };
+
+/** Where an element is drawn on the page. */
+const boxOf = (doc: Document, selector: string) =>
+  doc.querySelector(selector)!.getBoundingClientRect();
+
+/** Orders table rows by their first cell, to compare two tables whatever their row order. */
+const byFirstCell = (a: readonly string[], b: readonly string[]) => a[0].localeCompare(b[0]);
 
 describe('uBenchX hub and test routes', () => {
   it('opens /ubx on the mem-bw view with the Beta title badge and test selector', () => {
@@ -123,6 +131,34 @@ describe('uBenchX hub and test routes', () => {
       TPC_SKYLINE_GPU_COUNT,
     );
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  });
+
+  it('keeps the TPC groupings table as wide as its content, with the methodology on its right on a wide page and under it on a narrow one', () => {
+    const table = '[data-testid="tpc-skyline-table"]';
+    const fold = '[data-testid="tpc-skyline-methodology"]';
+    for (const path of ['/ubx/tpc-skyline', '/zh/ubx/tpc-skyline', '/ubx/blackwell/tpc-skyline']) {
+      cy.viewport(1600, 900);
+      cy.visit(path, dismissModal);
+      cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
+      cy.get('[data-testid="tpc-skyline-device-specs"]').should('be.visible');
+      cy.document().should((doc) => {
+        const card = boxOf(doc, '[data-testid="tpc-groupings"]');
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        // The table does not stretch across the card: the room it leaves holds the methodology.
+        expect(tableBox.width).to.be.lessThan(card.width * 0.6);
+        expect(foldBox.left).to.be.at.least(tableBox.right);
+        expect(foldBox.top).to.be.lessThan(tableBox.bottom);
+        expect(foldBox.right).to.be.at.most(card.right);
+      });
+      cy.viewport(900, 900);
+      cy.document().should((doc) => {
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        expect(foldBox.top).to.be.at.least(tableBox.bottom);
+        expect(foldBox.left).to.be.closeTo(tableBox.left, 1);
+      });
+    }
   });
 
   it('collapses methodology notes by default on every cross-hardware uBenchX test and expands them on click', () => {
@@ -263,9 +299,9 @@ const assertDenseMarkersFirst = () =>
   });
 
 describe('Mobile memory bandwidth specifications', () => {
-  for (const [path, label, hint, peak] of [
-    ['/ubx/mem-bw', 'Device specifications', 'More columns', 'Peak bandwidth'],
-    ['/zh/ubx/mem-bw', '设备规格', '查看更多列', '峰值带宽'],
+  for (const [path, label, hint, lastColumn] of [
+    ['/ubx/mem-bw', 'Device specifications', 'More columns', 'Runtime'],
+    ['/zh/ubx/mem-bw', '设备规格', '查看更多列', '运行时'],
   ]) {
     it(`keeps device names beside the last column on ${path}`, () => {
       cy.viewport(375, 812);
@@ -287,10 +323,43 @@ describe('Mobile memory bandwidth specifications', () => {
           expect(last.right).to.be.closeTo(box.right, 1);
         }
       });
-      cy.contains(`${specs} th`, peak).should('be.visible');
+      cy.contains(`${specs} th`, lastColumn).should('be.visible');
       cy.contains(hint).should('not.exist');
     });
   }
+});
+
+it('lists every device once under the HBM Bandwidth chart, with the hardware, driver and runtime the read-only API gives', () => {
+  cy.visit('/ubx/mem-bw', dismiss);
+  const specs = '[data-testid="ubenchx-device-specs"]';
+  cy.get(`${specs} thead th`).should(($th) => {
+    expect([...$th].map((th) => th.textContent)).to.deep.equal([
+      'Device',
+      'Hardware',
+      'Driver',
+      'Runtime',
+    ]);
+  });
+  cy.request('/api/v1/views/ubenchx?test=mem-bw&gpu=all').then(({ body }) => {
+    // The two Trainium3 series ran on one chip and one software stack, so they share a row. The
+    // page lists devices in legend order and the API in its own, so the rows are compared sorted.
+    const rows = new Map<string, string[]>();
+    for (const run of body.gpus) {
+      const device = (TRAINIUM3_KEYS as readonly string[]).includes(run.gpu)
+        ? 'Trainium3'
+        : run.gpu;
+      const row = [device, run.metadata.gpu, run.metadata.driver, runtimeLabel(run.metadata)];
+      if (rows.has(device)) expect(rows.get(device)).to.deep.equal(row);
+      rows.set(device, row);
+    }
+    expect(rows.size).to.equal(body.gpus.length - 1);
+    cy.get(`${specs} tbody tr`).should(($rows) => {
+      const drawn = [...$rows].map((row) =>
+        [...row.children].map((cell) => cell.textContent ?? ''),
+      );
+      expect(drawn.toSorted(byFirstCell)).to.deep.equal([...rows.values()].toSorted(byFirstCell));
+    });
+  });
 });
 
 describe('Trainium3 copy-bandwidth evidence', () => {
@@ -300,14 +369,15 @@ describe('Trainium3 copy-bandwidth evidence', () => {
       for (const key of TRAINIUM3_KEYS) {
         const run = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === key);
         expect(run.metadata.protocol).to.equal('nki-dma-copy-static-device-time');
-        cy.contains('[data-testid="ubenchx-device-specs"] tr', key)
-          .should('contain', 'NKI 0.7.0')
-          .and('contain', `${(run.peakBandwidthGbps / 1000).toFixed(2)} TB/s`);
         bandwidthSeriesPoints(key).should('have.length', run.rows.length);
         cy.get(`[data-testid="chart-legend"] label[for="checkbox-${key}"]`).should('contain', key);
       }
       const chip = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CHIP);
       const core = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CORE);
+      cy.contains('[data-testid="ubenchx-device-specs"] tbody tr', 'Trainium3')
+        .should('contain', 'NKI 0.7.0')
+        .find('th')
+        .should('have.text', 'Trainium3');
       expect(chip.metadata.unit).to.equal('chip');
       expect(core.metadata).to.include({ unit: 'core', kernel: 'copy_h2h_static' });
       const { survey } = chip.metadata.chipVariation;

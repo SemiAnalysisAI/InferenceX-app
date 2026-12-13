@@ -35,7 +35,6 @@ export function ChartHover({
   const tooltipId = useId();
   const [keyboardIndex, setKeyboardIndex] = useState(0);
   const [hover, setHover] = useState<{
-    xPx: number;
     yPx: number;
     fraction: number;
     items: HoverItem[];
@@ -64,7 +63,6 @@ export function ChartHover({
       return;
     }
     setHover({
-      xPx: pad.left + fraction * innerW,
       yPx: pad.top + innerH / 2,
       fraction,
       items: resolved.items,
@@ -87,7 +85,7 @@ export function ChartHover({
     if (accessible) {
       setKeyboardIndex(Math.min(steps - 1, Math.floor(fraction * steps)));
     }
-    setHover({ xPx: sx, yPx: sy, fraction, items: resolved.items, title: resolved.title });
+    setHover({ yPx: sy, fraction, items: resolved.items, title: resolved.title });
   };
 
   const onLeave = (e: React.MouseEvent<SVGRectElement>) => {
@@ -116,8 +114,8 @@ export function ChartHover({
         {children}
         {hover && (
           <line
-            x1={hover.xPx}
-            x2={hover.xPx}
+            x1={pad.left + hover.fraction * innerW}
+            x2={pad.left + hover.fraction * innerW}
             y1={pad.top}
             y2={pad.top + innerH}
             stroke="currentColor"

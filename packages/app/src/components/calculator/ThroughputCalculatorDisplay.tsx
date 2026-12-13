@@ -478,6 +478,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     [unofficialBenchmarkRows, runIndexByUrl],
   );
 
+  // An undated cold load needs availability to pick the run and scenario. Explicit dates
+  // and unofficial runs can start immediately; a failed availability lookup also settles.
+  const throughputEnabled = availabilitySettled || Boolean(selectedRunDate) || isUnofficialRun;
+
   const {
     gpuDataByGroupKey,
     hardwareConfig,
@@ -498,7 +502,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     overlayInput,
     selectedPercentile,
     undefined,
-    true,
+    throughputEnabled,
     costType,
     tcoBasis,
     false,

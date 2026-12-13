@@ -204,10 +204,12 @@ export function Trn3LineChart({
     scale: 'log' | 'linear';
     /** The whole range of the axis, in place of the range of the points. */
     domain?: readonly [number, number];
-    tickValues?: readonly number[];
+    /** The ticks, or a function that places them on the drawn scale. */
+    tickValues?: readonly number[] | ((scale: Scale) => number[]);
     /**
-     * Pixels a tick label needs. When the given ticks are drawn closer than this, every second
-     * (third, …) one is kept, so the labels do not run together on a narrow plot.
+     * Pixels a tick label needs. When the given ticks (a list, not a function) are drawn closer
+     * than this, every second (third, …) one is kept, so the labels do not run together on a
+     * narrow plot.
      */
     minTickSpacing?: number;
     /**
@@ -337,6 +339,8 @@ export function Trn3LineChart({
   const xTickValues = useMemo(() => {
     const { tickValues, minTickSpacing, tickThinning } = x;
     if (!tickValues) return undefined;
+    // A function places its own ticks on the drawn scale.
+    if (typeof tickValues === 'function') return (scale: unknown) => tickValues(scale as Scale);
     if (minTickSpacing === undefined) return [...tickValues];
     const thin = tickThinning === 'gap' ? gapSpacedTrainium3Ticks : spacedTrainium3Ticks;
     return (scale: unknown) => thin(tickValues, (value) => (scale as Scale)(value), minTickSpacing);

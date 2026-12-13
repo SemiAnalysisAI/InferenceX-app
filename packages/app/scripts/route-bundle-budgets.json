@@ -251,7 +251,7 @@
     "/zh/ubx/sm-l2-distance": 673792,
     "/zh/ubx/tpc-skyline": 915456,
     "/zh/ubx/trainium3/collectives": 1321984,
-    "/zh/ubx/trainium3/hbm-bandwidth": 1201152,
+    "/zh/ubx/trainium3/hbm-bandwidth": 1200128,
     "/zh/ubx/trainium3/heatmap": 1008640,
     "/zh/ubx/trainium3/intra-lnc-communication": 1216512,
     "/zh/ubx/trainium3/matmul-performance": 1214464,
