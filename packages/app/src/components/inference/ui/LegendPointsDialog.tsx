@@ -62,6 +62,9 @@ export default function LegendPointsDialog({
     locale === 'zh'
       ? {
           concurrency: '并发数',
+          details: '数据点详情',
+          run: 'GitHub Actions 运行记录（在新标签页中打开）',
+          trace: 'Trace 详情',
           parallelism: '并行配置',
           offload: 'offload',
           throughput: '单芯片吞吐量',
@@ -74,6 +77,9 @@ export default function LegendPointsDialog({
         }
       : {
           concurrency: 'Conc',
+          details: 'Point details',
+          run: 'GitHub Actions run (opens in a new tab)',
+          trace: 'Trace details',
           parallelism: 'Parallelism',
           offload: 'Offload',
           throughput: 'Tput/Chip',
@@ -113,7 +119,8 @@ export default function LegendPointsDialog({
     );
   };
 
-  const gridTemplateColumns = `${columns.map(() => 'auto').join(' ')} min-content`;
+  const hasLinks = rows.some((row) => row.href);
+  const gridTemplateColumns = `${columns.map(() => 'auto').join(' ')}${hasLinks ? ' min-content' : ''}`;
 
   const renderCells = (row: LegendPointsTableRow) => (
     <>
@@ -126,14 +133,28 @@ export default function LegendPointsDialog({
           {cellValue(row, col)}
         </span>
       ))}
-      <span role="cell" className="px-2 py-1 text-muted-foreground">
-        {row.href &&
-          (row.isExternal ? (
-            <ExternalLink size={12} aria-hidden="true" />
-          ) : (
-            <span aria-hidden="true">&rarr;</span>
-          ))}
-      </span>
+      {hasLinks && (
+        <span role="cell" className="px-2 py-1 text-muted-foreground">
+          {row.href && (
+            <a
+              href={row.href}
+              aria-label={`${row.isExternal ? t.run : t.trace}: ${t.concurrency} ${row.conc}, ${row.parallelism}, ${t.throughput} ${formatRowValue(row.tputPerGpu)}`}
+              {...(row.isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+              onClick={() => {
+                if (!row.isExternal && !ephemeralUrlState) rememberChartStateInUrl();
+                onRowClick?.(row);
+              }}
+              className="block scroll-mt-10 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
+            >
+              {row.isExternal ? (
+                <ExternalLink size={12} aria-hidden="true" />
+              ) : (
+                <span aria-hidden="true">&rarr;</span>
+              )}
+            </a>
+          )}
+        </span>
+      )}
     </>
   );
 
@@ -160,62 +181,58 @@ export default function LegendPointsDialog({
         ) : (
           <div
             role="table"
+            aria-label={title}
             className="grid content-start overflow-y-auto overflow-x-auto min-h-0 text-xs"
             style={{ gridTemplateColumns }}
           >
             <div
               role="row"
-              className="col-span-full grid grid-cols-subgrid items-center border-b border-border sticky top-0 bg-background"
+              className="col-span-full grid grid-cols-subgrid items-center border-b border-border sticky top-0 z-10 bg-background"
             >
               {columns.map((col) => {
                 const active = sort?.key === col.key;
                 return (
-                  <button
+                  <div
                     role="columnheader"
-                    aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    type="button"
+                    aria-sort={
+                      active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                    }
                     key={col.key}
-                    onClick={() => toggleSort(col.key)}
-                    className={cn(
-                      'flex items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap',
-                      col.numeric && 'justify-end',
-                    )}
                   >
-                    {col.label}
-                    {active &&
-                      (sort!.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col.key)}
+                      className={cn(
+                        'flex w-full items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                        col.numeric && 'justify-end',
+                      )}
+                    >
+                      {col.label}
+                      {active &&
+                        (sort!.dir === 'asc' ? <ArrowUp size={11} /> : <ArrowDown size={11} />)}
+                    </button>
+                  </div>
                 );
               })}
-              <span role="columnheader" className="px-2" />
+              {hasLinks && (
+                <span role="columnheader" className="px-2">
+                  <span className="sr-only">{t.details}</span>
+                </span>
+              )}
             </div>
-            {sortedRows.map((row) =>
-              row.href ? (
-                <a
-                  role="row"
-                  data-testid="legend-points-row"
-                  key={row.key}
-                  href={row.href}
-                  {...(row.isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                  onClick={() => {
-                    if (!row.isExternal && !ephemeralUrlState) rememberChartStateInUrl();
-                    onRowClick?.(row);
-                  }}
-                  className="col-span-full grid grid-cols-subgrid items-center rounded-sm hover:bg-accent whitespace-nowrap"
-                >
-                  {renderCells(row)}
-                </a>
-              ) : (
-                <div
-                  role="row"
-                  data-testid="legend-points-row"
-                  key={row.key}
-                  className="col-span-full grid grid-cols-subgrid items-center whitespace-nowrap"
-                >
-                  {renderCells(row)}
-                </div>
-              ),
-            )}
+            {sortedRows.map((row) => (
+              <div
+                role="row"
+                data-testid="legend-points-row"
+                key={row.key}
+                className={cn(
+                  'col-span-full grid grid-cols-subgrid items-center whitespace-nowrap',
+                  row.href && 'relative rounded-sm hover:bg-accent focus-within:bg-accent',
+                )}
+              >
+                {renderCells(row)}
+              </div>
+            ))}
           </div>
         )}
 
