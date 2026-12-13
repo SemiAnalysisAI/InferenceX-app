@@ -42,7 +42,7 @@ Where the page differs from the README figure:
 - **A different run.** The figure's own data is not published. The page draws the InferenceX run, whose largest cell is 290 cycles (the figure's scale ends near 350) and whose GPCs are numbered differently (die A holds GPC 0, 5, 6, 7 and the three single-TPC GPCs; in the figure die A holds GPC 2, 5, 6, 7). The pattern is the same: two blocks of low values on the diagonal, one per die, and high values between the dies.
 - **The diagonal is blank.** An SM compared with itself has no difference; the figure draws those cells in the darkest colour.
 - **The die names are above the plot**, over their columns, rather than inside the quadrants, so they do not cover cells a reader may hover.
-- **Round colour-bar ticks** (0, 50, ..., 250), as in the figure, through the `roundColorTicks` option of `SmL2Content`. The Core Memory-Access Profiles page, which draws the same heatmap, keeps its ticks at the two ends and the middle.
+- **Round colour-bar ticks** (0, 50, ..., 250), as in the figure, through the `roundColorTicks` option of `SmL2Content`. Without the option, the component's default, the colour bar has its ticks at the two ends and the middle.
 
 `SmL2Content` takes the results to draw through its `views` prop here; without it the component draws the cross-hardware collection as before.
 
