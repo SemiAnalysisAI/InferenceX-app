@@ -52,7 +52,8 @@ const SPEC_FIELDS = ['gpu', 'driver', 'cuda', 'container'] as const;
 /**
  * The measured TPC groupings of NVIDIA GPUs as one table: the TPCs of every GPC, and the GPC and
  * SM counts they add up to, with the method and the environment of the runs in the Methodology
- * fold under it. The page gives the results it also serves through the read-only API.
+ * fold. The table is as wide as its content, and the fold sits on its right when the card has the
+ * room and under it otherwise. The page gives the results it also serves through the read-only API.
  */
 export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResult[] }) {
   const locale = useLocale();
@@ -77,41 +78,63 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
               {t.nvidia}
             </Heading>
           </figcaption>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-sm" aria-label={t.aria} data-testid="tpc-skyline-table">
-              <thead>
-                <tr className={TABLE_HEAD_ROW_STYLE}>
-                  <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-4 py-2.5 text-left`}>
-                    {t.product}
-                  </th>
-                  <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-4 py-2.5 text-right`}>
-                    {t.gpcs}
-                  </th>
-                  <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-4 py-2.5 text-right`}>
-                    {t.sms}
-                  </th>
-                  <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-4 py-2.5 text-left`}>
-                    {t.grouping}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((r) => (
-                  <tr key={r.gpu} className="border-t border-border/30">
-                    <td className="px-4 py-2.5 whitespace-nowrap">{r.gpu}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{r.gpcCount}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{r.smCount}</td>
-                    <td className="px-4 py-2.5 font-mono whitespace-nowrap">
-                      [{r.tpcsPerGpc.join(', ')}]
-                    </td>
-                  </tr>
+          <div className="mt-3 flex flex-wrap items-start gap-x-10 gap-y-3">
+            <div className="max-w-full min-w-0">
+              <div className="overflow-x-auto">
+                <table className="text-sm" aria-label={t.aria} data-testid="tpc-skyline-table">
+                  <thead>
+                    <tr className={TABLE_HEAD_ROW_STYLE}>
+                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-left`}>
+                        {t.product}
+                      </th>
+                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-right`}>
+                        {t.gpcs}
+                      </th>
+                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-right`}>
+                        {t.sms}
+                      </th>
+                      <th scope="col" className={`${TABLE_HEAD_CELL_STYLE} px-3 py-2.5 text-left`}>
+                        {t.grouping}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {results.map((r) => (
+                      <tr key={r.gpu} className="border-t border-border/30">
+                        <td className="px-3 py-2.5 whitespace-nowrap">{r.gpu}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{r.gpcCount}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{r.smCount}</td>
+                        <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                          [{r.tpcsPerGpc.join(', ')}]
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3">
+                <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {t.source}
+                {sourceUrls.map((url, index) => (
+                  <span key={url}>
+                    {index > 0 && ' · '}
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={sourceLinkClassName}
+                    >
+                      {url.includes('/pull/')
+                        ? `PR #${url.slice(url.lastIndexOf('/') + 1)}`
+                        : url.slice(url.lastIndexOf('/') + 1)}
+                    </a>
+                  </span>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="mt-3">
-            <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
+              </p>
+            </div>
+            <div className="max-w-[80ch] min-w-0 flex-1 basis-80 space-y-1.5 pt-1 text-xs leading-5 text-muted-foreground">
               <MethodologyFold title={t.methodology} testId="tpc-skyline">
                 <p>{t.methodologyText}</p>
                 {sharedSpecs.size > 0 && (
@@ -163,24 +186,6 @@ export function TpcGroupings({ results }: { results: readonly TpcSkylineViewResu
                 )}
               </MethodologyFold>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              {t.source}
-              {sourceUrls.map((url, index) => (
-                <span key={url}>
-                  {index > 0 && ' · '}
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={sourceLinkClassName}
-                  >
-                    {url.includes('/pull/')
-                      ? `PR #${url.slice(url.lastIndexOf('/') + 1)}`
-                      : url.slice(url.lastIndexOf('/') + 1)}
-                  </a>
-                </span>
-              ))}
-            </p>
           </div>
         </Card>
       </figure>

@@ -28,6 +28,10 @@ const dismissModal = {
   },
 };
 
+/** Where an element is drawn on the page. */
+const boxOf = (doc: Document, selector: string) =>
+  doc.querySelector(selector)!.getBoundingClientRect();
+
 describe('uBenchX hub and test routes', () => {
   it('opens /ubx on the mem-bw view with the Beta title badge and test selector', () => {
     cy.visit('/ubx', dismissModal);
@@ -114,6 +118,34 @@ describe('uBenchX hub and test routes', () => {
       TPC_SKYLINE_GPU_COUNT,
     );
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  });
+
+  it('keeps the TPC groupings table as wide as its content, with the methodology on its right on a wide page and under it on a narrow one', () => {
+    const table = '[data-testid="tpc-skyline-table"]';
+    const fold = '[data-testid="tpc-skyline-methodology"]';
+    for (const path of ['/ubx/tpc-skyline', '/zh/ubx/tpc-skyline', '/ubx/blackwell/tpc-skyline']) {
+      cy.viewport(1600, 900);
+      cy.visit(path, dismissModal);
+      cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
+      cy.get('[data-testid="tpc-skyline-device-specs"]').should('be.visible');
+      cy.document().should((doc) => {
+        const card = boxOf(doc, '[data-testid="tpc-groupings"]');
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        // The table does not stretch across the card: the room it leaves holds the methodology.
+        expect(tableBox.width).to.be.lessThan(card.width * 0.6);
+        expect(foldBox.left).to.be.at.least(tableBox.right);
+        expect(foldBox.top).to.be.lessThan(tableBox.bottom);
+        expect(foldBox.right).to.be.at.most(card.right);
+      });
+      cy.viewport(900, 900);
+      cy.document().should((doc) => {
+        const tableBox = boxOf(doc, table);
+        const foldBox = boxOf(doc, fold);
+        expect(foldBox.top).to.be.at.least(tableBox.bottom);
+        expect(foldBox.left).to.be.closeTo(tableBox.left, 1);
+      });
+    }
   });
 
   it('collapses methodology notes by default on every cross-hardware uBenchX test and expands them on click', () => {
