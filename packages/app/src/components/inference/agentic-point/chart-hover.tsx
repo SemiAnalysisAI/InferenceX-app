@@ -92,8 +92,8 @@ export function ChartHover({
     setCursor(fraction);
   };
 
-  const onLeave = (e: React.MouseEvent<SVGRectElement>) => {
-    if (e.currentTarget.ownerDocument.activeElement !== e.currentTarget) setCursor(null);
+  const onLeave = () => {
+    setCursor((previous) => (previous === 'keyboard' ? previous : null));
   };
 
   const onKeyDown = (e: React.KeyboardEvent<SVGRectElement>) => {
@@ -156,7 +156,8 @@ export function ChartHover({
                 'aria-valuenow': keyboardIndex + 1,
                 'aria-valuetext': ariaValueText,
                 'aria-describedby': hover?.items.length ? tooltipId : undefined,
-                onFocus: () => showKeyboardStep(keyboardIndex),
+                onMouseDown: onMove,
+                onFocus: () => setCursor((previous) => previous ?? 'keyboard'),
                 onBlur: () => setCursor(null),
                 onKeyDown,
               }

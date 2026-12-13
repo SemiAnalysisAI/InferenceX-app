@@ -103,6 +103,28 @@ describe('ChartHover', () => {
     expect(tooltip()?.textContent).toContain('Time 80 s');
   });
 
+  it('keeps the click position through focus and only clears pointer tooltips on leave', () => {
+    const slider = renderChart(samples);
+    slider.ownerSVGElement!.getBoundingClientRect = () => new DOMRect(0, 0, 120, 60);
+    act(() => slider.blur());
+    act(() => {
+      slider.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 30 }));
+      slider.focus();
+    });
+    expect(tooltip()?.textContent).toContain('Time 20 s');
+    const leave = () => {
+      act(() => {
+        slider.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+      });
+    };
+    leave();
+    expect(tooltip()).toBeNull();
+    expect(document.activeElement).toBe(slider);
+    press(slider, 'ArrowRight');
+    leave();
+    expect(tooltip()?.textContent).toContain('Time 80 s');
+  });
+
   it('keeps uniform dataset bin centers and honors the custom announcement', () => {
     const slider = renderChart({
       formatAriaValueText: (items) => `Latency: ${items[0].value}`,
