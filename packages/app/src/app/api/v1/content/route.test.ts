@@ -88,7 +88,6 @@ describe('published content', () => {
       'https://example.org',
       '/feedback',
       '/api/v1/news/notify',
-      '/pwx/tutorial',
       '/hardware/not-published',
       '/blog/unpublished',
     ]) {

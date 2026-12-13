@@ -29,6 +29,7 @@ import {
   AGENTX_ROUTING,
 } from '@/lib/agentx/quickstart';
 import { localePath, type Locale } from '@/lib/i18n/i18n';
+import { POWERX_TUTORIAL } from '@/lib/powerx/tutorial';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 import { getTutorial } from '@/lib/tutorial/tutorial-content';
 import { VIDEO_QUALITY_GUIDE } from '@/lib/video/quality-guide';
@@ -93,6 +94,16 @@ function videoQualityGuide(locale: Locale): Guide {
         },
       };
     },
+  };
+}
+
+function powerXTutorialGuide(locale: Locale): Guide {
+  const { meta, raw } = getTutorial(POWERX_TUTORIAL, locale);
+  return {
+    path: POWERX_TUTORIAL.path,
+    title: meta.title,
+    summary: meta.description,
+    detail: () => ({ updated: meta.updated, mdx: raw }),
   };
 }
 
@@ -195,6 +206,7 @@ export function publicGuides(locale: Locale): Guide[] {
         sections: framework.sections.map(optimizationSection),
       }),
     })),
+    powerXTutorialGuide(locale),
     videoQualityGuide(locale),
   ];
 }

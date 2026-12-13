@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: 'f09d8eb3d982e8b190b34b9fa56b8a0ac524506d483fe9800e29497716556380',
+    sourceSha256: '52371e365d48b7f13c367b0ddceb1834af7927641a2a721e964fb77217795b68',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1368,7 +1368,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-guides.ts',
-    sourceSha256: '88fe4a90e665f2e6b723981c89b8816117778bec0cff24aefb1cff919997a9a8',
+    sourceSha256: 'e4a44e2d0185d4b31478ddba7ff4324194ab4756bec052810e7d61e1e176b3a8',
     reviewArea: {
       en: 'Public guide text, figures and measured versus illustrative results.',
       zh: '公开指南的正文、图表，以及实测结果与示例数据的区分。',

@@ -49,6 +49,7 @@ describe('public guide content', () => {
       '/infx/agentx/quickstart',
       '/infx/agentx/optimizations',
       ...AGENTX_OPTIMIZATION_SLUGS.map((slug) => `/infx/agentx/optimizations/${slug}`),
+      '/pwx/tutorial',
       '/vgx/quality',
     ];
     for (const locale of ['en', 'zh'] as const) {

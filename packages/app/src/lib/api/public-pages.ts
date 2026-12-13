@@ -1,4 +1,5 @@
 import { TRAINIUM3_TEST_SLUGS, trainium3TestPath } from '@/components/ubenchx/trainium3/tests';
+import { POWERX_TUTORIAL_PATH } from '@/lib/powerx/tutorial-path';
 import {
   AGENTX_ROUTE,
   DASHBOARD_ROUTES,
@@ -28,6 +29,8 @@ export const publicPages = [
       (key) => `${agentx}/${key}`,
     ),
   ].map((path) => page(path, content)),
+  // The tutorial's widgets draw the same published inference view as the dashboard.
+  page(POWERX_TUTORIAL_PATH, content, inference),
   ...['blog', 'glossary', 'whitepaper', 'hardware', 'chips', 'model'].flatMap((key) => {
     const reads = [content];
     if (key === 'model') reads.push(view('model-architectures'), inference);
