@@ -76,7 +76,9 @@ export function ChartPointDetails<A extends string = string>({
     if (bottom > 0 && top < window.innerHeight) {
       if (!window.matchMedia?.(MOBILE_VIEWPORT_QUERY).matches) return;
       // A sliver of the header below the plot isn't enough to read a pinned point.
-      const first = panel.querySelector('[data-slot="point-details-body"] dl > div');
+      const first = panel.querySelector(
+        '[data-slot="point-details-body"] :is(.pinned-metrics, dl) > div',
+      );
       const visibleThrough = first?.getBoundingClientRect().bottom ?? bottom;
       if (top >= 0 && visibleThrough <= window.innerHeight) return;
     }

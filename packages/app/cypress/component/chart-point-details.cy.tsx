@@ -18,6 +18,27 @@ const expectChromeInView = () =>
   });
 
 describe('ChartPointDetails', () => {
+  it('leaves readable inference metrics in place even when later details are clipped', () => {
+    cy.viewport(375, 812);
+    cy.mount(
+      <div style={{ paddingTop: 625, paddingBottom: 900 }}>
+        <ChartPointDetails title="GB300 NVL72" metrics={[]} onClose={() => {}}>
+          <div className="inferencex-pinned-tooltip">
+            <div className="pinned-metrics">
+              <div>1.94B tokens</div>
+            </div>
+            <div style={{ height: 240 }}>Configuration</div>
+          </div>
+        </ChartPointDetails>
+      </div>,
+    );
+    cy.get('[data-testid="point-details-panel"]').should(($panel) => {
+      expect($panel[0].getBoundingClientRect().bottom).to.be.greaterThan(812);
+      expect($panel.find('.pinned-metrics')[0].getBoundingClientRect().bottom).to.be.lessThan(812);
+    });
+    cy.window().its('scrollY').should('equal', 0);
+  });
+
   for (const offset of [350, 793]) {
     it(`only moves a phone page if the first metric is clipped at y=${offset}`, () => {
       cy.viewport(375, 812);
