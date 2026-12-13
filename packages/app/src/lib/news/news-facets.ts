@@ -40,7 +40,8 @@ function engineOf(key: string): NewsEngine | null {
   const family = key
     .slice(key.indexOf('_') + 1)
     .replace(/_mtp$/u, '')
-    .replace(/^(?:dynamo|llmd|mori)-/u, '');
+    .replace(/^(?:dynamo|llmd|mori|mooncake)-/u, '')
+    .replace(/-disagg$/u, '');
   return Object.hasOwn(NEWS_ENGINES, family) ? (family as NewsEngine) : null;
 }
 

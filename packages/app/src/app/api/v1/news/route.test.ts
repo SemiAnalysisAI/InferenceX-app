@@ -7,6 +7,28 @@ import { GET } from './route';
 const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
 
 describe('public news', () => {
+  it('finds disaggregated MI355X results by their underlying engines', async () => {
+    for (const locale of ['en', 'zh']) {
+      const vllm = await read(`?locale=${locale}&engine=vllm&vendor=amd`);
+      const atom = await read(`?locale=${locale}&engine=atom&vendor=amd`);
+      const { entries: vllmEntries } = await vllm.json();
+      expect(vllmEntries).toContainEqual(
+        expect.objectContaining({
+          id: '2026-05-27-mi355x-vllm-disagg',
+          engines: ['vllm'],
+          badge: `${SITE_URL}/logos/vllm.svg`,
+        }),
+      );
+      const { entries } = await atom.json();
+      for (const id of [
+        '2026-06-12-dsv4-mi355x-atom-disagg',
+        '2026-06-25-minimax-m3-mi355x-mooncake-atom',
+      ]) {
+        expect(entries).toContainEqual(expect.objectContaining({ id, engines: ['atom'] }));
+      }
+    }
+  });
+
   it('retains every RSS identity and target in publication order', async () => {
     const response = await read();
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=300');
