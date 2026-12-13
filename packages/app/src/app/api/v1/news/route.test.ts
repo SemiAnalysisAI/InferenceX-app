@@ -29,14 +29,14 @@ describe('public news', () => {
       expect(entries[i].snapshot).toEqual(entry.snapshot ?? null);
     }
   });
-  it('distinguishes the vendor mark from engine badges and the first accelerator on a new model', async () => {
+  it('keeps engine badges on results but returns a new model’s first chip as metadata only', async () => {
     const response = await read();
     const { entries } = await response.json();
     expect(entries).toContainEqual(
       expect.objectContaining({
         id: '2026-12-08-sglang-1-0-glm-53-flash-mi325x',
         logo: `${SITE_URL}/logos/amd-mark.svg`,
-        badge: `${SITE_URL}/logos/sglang.webp`,
+        badge: `${SITE_URL}/logos/sglang-mark.svg`,
         accelerator: null,
       }),
     );
@@ -44,7 +44,7 @@ describe('public news', () => {
       expect.objectContaining({
         id: '2026-12-11-amazon-ergo',
         logo: `${SITE_URL}/logos/amazon-color.svg`,
-        badge: `${SITE_URL}/logos/nvidia-color.svg`,
+        badge: null,
         accelerator: 'b200',
         vendors: [],
       }),

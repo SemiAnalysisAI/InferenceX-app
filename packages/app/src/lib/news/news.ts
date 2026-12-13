@@ -75,12 +75,12 @@ export interface NewsEntry {
   tag: NewsTag;
   /**
    * Public path of the logo shown next to the entry. An entry about one accelerator vendor shows
-   * that vendor's logo instead.
+   * that vendor's logo instead, except for model announcements.
    */
   logo: string;
   /**
    * Dashboard hardware key of the chip a new model first ran on, when all its first results ran on
-   * one vendor's chips. Its vendor's mark sits in the corner of the model logo.
+   * one vendor's chips. This metadata does not affect the displayed logo.
    */
   accelerator?: string;
   /** Site path (`/infx/...`) or absolute URL the entry points to. */

@@ -1400,7 +1400,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: '8f2a87ecf6af9e195894f0f763f22d205f2f8f25ac619d38819ad6a90a517e33',
+    sourceSha256: '76bbc62716a22d317a2a43df23f9a7111a904f32628c165476eea4d9e9adb043',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',

@@ -24,6 +24,7 @@ pagination and allow five minutes of shared caching.
 | API reference and machine feeds                                                                                     | `/api/openapi.json` covers both reference pages. RSS and LLM text feeds reformat articles, updates and links.                                                                                                                                                                                                                                                                                                                          |
 
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
+For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
 The nullable `accelerator` key identifies a new model's first chip when recorded.
 It does not add a vendor facet. External publication URLs stay the same in both languages.
 
