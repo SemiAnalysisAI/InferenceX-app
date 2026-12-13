@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 
@@ -9,6 +9,16 @@ import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
 const APP_DIR = path.resolve(import.meta.dirname, '../../app');
+const LOGO_DIR = path.resolve(APP_DIR, '../../public/logos');
+
+const readLogo = (file: string) => readFileSync(path.join(LOGO_DIR, file), 'utf8').trim();
+
+/** The paths of a logo file, in drawing order: each one's fill and outline. */
+const logoPaths = (svg: string) =>
+  [...svg.matchAll(/<path(?<attrs>[^>]*) d="(?<d>[^"]+)"/gu)].map((match) => ({
+    fill: /fill="(?<fill>[^"]+)"/u.exec(match.groups!.attrs)?.groups?.fill,
+    d: match.groups!.d,
+  }));
 
 describe('uBenchX benchmark sets', () => {
   it('lists the cross-hardware set first and by default, then one set per accelerator', () => {
@@ -50,11 +60,40 @@ describe('uBenchX benchmark sets', () => {
 
   it('puts its maker’s logo on the button of an accelerator set, and none on the cross-hardware one', () => {
     const logos = UBENCHX_SETS.map((set) => ('logo' in set ? set.logo : null));
-    expect(logos).toEqual([null, { light: 'aws.svg', dark: 'aws-dark.svg' }]);
-    // Both files are the site's own.
+    expect(logos).toEqual([
+      null,
+      {
+        light: 'aws.svg',
+        dark: 'aws-dark.svg',
+        selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
+      },
+    ]);
+    // Every file is the site's own.
     for (const logo of logos)
-      for (const file of logo ? [logo.light, logo.dark] : [])
-        expect(existsSync(path.resolve(APP_DIR, '../../public/logos', file))).toBe(true);
+      for (const file of logo
+        ? [logo.light, logo.dark, logo.selected.light, logo.selected.dark]
+        : [])
+        expect(existsSync(path.join(LOGO_DIR, file))).toBe(true);
+  });
+
+  it('shows the selected Trainium3 logo in Amazon colors: the plain logo with an orange smile', () => {
+    const plain = logoPaths(readLogo('aws.svg'));
+    expect(plain).toHaveLength(1);
+    for (const [file, ink] of [
+      ['aws-color.svg', '#161D26'],
+      ['aws-color-dark.svg', '#FFFFFF'],
+    ] as const) {
+      const [letters, smile] = logoPaths(readLogo(file));
+      // The letters keep the plain logo's ink for that surface; the smile is Amazon orange.
+      expect(letters.fill).toBe(ink);
+      expect(smile.fill).toBe('#FF9900');
+      // The same drawing as the plain logo: its smile subpaths, then its letters.
+      expect(smile.d + letters.d).toBe(plain[0].d);
+      // The smile is the two subpaths under the letters.
+      expect(smile.d.match(/M/gu)).toHaveLength(2);
+    }
+    expect(readLogo('aws.svg')).toContain('fill="#161D26"');
+    expect(readLogo('aws-dark.svg')).toContain('fill="#FFFFFF"');
   });
 
   it('uses keys that the read-only API accepts as its hardware parameter', async () => {
