@@ -180,8 +180,8 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
     tag: kind.tag,
     logo: kind.logo(submission),
     ...link,
-    en,
-    zh,
+    en: { ...en, title: submission.title?.en ?? en.title },
+    zh: { ...zh, title: submission.title?.zh ?? zh.title },
   };
 }
 
