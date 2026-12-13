@@ -51,12 +51,13 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2025-10-09-blackwell-inferencemax',
     en: {
-      title: 'SemiAnalysis InferenceMAX: vLLM and NVIDIA Accelerate Blackwell Inference',
+      title:
+        'Partner Blog: SemiAnalysis InferenceMAX: vLLM and NVIDIA Accelerate Blackwell Inference',
       summary:
         'The vLLM team compares Blackwell and Hopper on GPT-OSS and Llama using InferenceMAX results.',
     },
     zh: {
-      title: 'SemiAnalysis InferenceMAX：vLLM 与 NVIDIA 携手加速 Blackwell 推理',
+      title: '合作伙伴博客：SemiAnalysis InferenceMAX：vLLM 与 NVIDIA 携手加速 Blackwell 推理',
       summary:
         'vLLM 团队根据 InferenceMAX 测试结果，对比了 Blackwell 和 Hopper 运行 GPT-OSS 与 Llama 时的推理性能。',
     },
@@ -68,12 +69,14 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2025-10-14-sa-inference-max/',
     en: {
-      title: 'SGLang and NVIDIA Accelerating SemiAnalysis InferenceMAX and GB200 Together',
+      title:
+        'Partner Blog: SGLang and NVIDIA Accelerating SemiAnalysis InferenceMAX and GB200 Together',
       summary:
         'LMSYS explains which SGLang optimizations improved GB200 performance in SemiAnalysis’s InferenceMAX v1 benchmark.',
     },
     zh: {
-      title: 'SGLang 与 NVIDIA 携手提升 GB200 在 SemiAnalysis InferenceMAX 基准测试中的性能',
+      title:
+        '合作伙伴博客：SGLang 与 NVIDIA 携手提升 GB200 在 SemiAnalysis InferenceMAX 基准测试中的性能',
       summary:
         'LMSYS 介绍了哪些 SGLang 优化提升了 GB200 在 SemiAnalysis InferenceMAX v1 基准测试中的性能。',
     },
@@ -86,12 +89,12 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     href: 'https://www.lmsys.org/blog/2025-12-02-modelopt-quantization/',
     en: {
       title:
-        'Boost SGLang Inference: Native NVIDIA Model Optimizer Integration for Seamless Quantization and Deployment',
+        'Partner Blog: Boost SGLang Inference: Native NVIDIA Model Optimizer Integration for Seamless Quantization and Deployment',
       summary:
         'LMSYS cites InferenceMAX results to illustrate how NVIDIA Model Optimizer quantization affects SGLang inference performance.',
     },
     zh: {
-      title: 'SGLang 原生集成 NVIDIA Model Optimizer，简化量化和部署并加速推理',
+      title: '合作伙伴博客：SGLang 原生集成 NVIDIA Model Optimizer，简化量化和部署并加速推理',
       summary:
         'LMSYS 引用 InferenceMAX 的测试结果，说明使用 NVIDIA Model Optimizer 量化模型对 SGLang 推理性能的影响。',
     },
@@ -120,12 +123,12 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2025-12-17-large-scale-serving',
     en: {
-      title: 'vLLM Large Scale Serving: DeepSeek @ 2.2k tok/s/H200 with Wide-EP',
+      title: 'Partner Blog: vLLM Large Scale Serving: DeepSeek @ 2.2k tok/s/H200 with Wide-EP',
       summary:
         'The article notes that SemiAnalysis includes vLLM in its open-source InferenceMAX benchmarks.',
     },
     zh: {
-      title: 'vLLM 大规模推理：DeepSeek 借助 Wide-EP 达到 2.2k tok/s/H200',
+      title: '合作伙伴博客：vLLM 大规模推理：DeepSeek 借助 Wide-EP 达到 2.2k tok/s/H200',
       summary: '文中提到，SemiAnalysis 的开源基准测试 InferenceMAX 已将 vLLM 纳入测试范围。',
     },
   },
