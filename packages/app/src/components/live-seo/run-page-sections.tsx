@@ -7,6 +7,7 @@ import { Stat } from '@/components/ui/stat';
 import { getChipHw } from '@/lib/catalog/chip-pages';
 import type { RunPageData } from '@/lib/live-seo/run-rankings-data.server';
 import type { RunPageEntry } from '@/lib/live-seo/run-pages';
+import styles from './run-page-sections.module.css';
 
 export interface RunStrings {
   backHref: string;
@@ -37,9 +38,6 @@ export interface RunStrings {
   exploreHeading: string;
   exploreLinks: { href: string; label: string }[];
 }
-
-const targetColumn =
-  'max-sm:sticky max-sm:left-0 max-sm:bg-background max-sm:shadow-[inset_-1px_0_var(--border)]';
 
 export function RunDetailContent({
   entry,
@@ -133,7 +131,7 @@ export function RunDetailContent({
                   <table className="w-full min-w-[min(36rem,100%+8rem)] text-sm sm:min-w-[36rem] max-sm:[&_tr>*]:px-2">
                     <thead>
                       <tr className="border-b border-border/30 text-left text-xs font-medium text-muted-foreground">
-                        <th scope="col" className={`px-4 py-3 max-sm:w-28 ${targetColumn}`}>
+                        <th scope="col" className={`px-4 py-3 max-sm:w-28 ${styles.target}`}>
                           {t.colTier}
                         </th>
                         <th scope="col" className="px-4 py-3 text-right max-sm:w-32">
@@ -153,12 +151,12 @@ export function RunDetailContent({
                     <tbody>
                       {data.tierLadder.map((read) => (
                         <tr key={read.tier} className="border-b border-border/20 last:border-b-0">
-                          <th
-                            scope="row"
-                            className={`px-4 py-3 text-left font-normal whitespace-nowrap tabular-nums ${targetColumn}`}
+                          <td
+                            role="rowheader"
+                            className={`px-4 py-3 whitespace-nowrap tabular-nums ${styles.target}`}
                           >
                             {read.tier} tok/s
-                          </th>
+                          </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                             {read.throughputPerGpu === null
                               ? '-'

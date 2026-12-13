@@ -103,7 +103,8 @@ describe('Run detail tables', () => {
           expect(precision.right).to.be.at.most(viewport.right);
         }
       });
-    cy.get(`${ladder} tbody tr:last-child td`).should('have.text', '----');
+    cy.get(`${ladder} tbody tr:last-child td[role="rowheader"]`).should('have.text', '100 tok/s');
+    cy.get(`${ladder} tbody tr:last-child td:not([role="rowheader"])`).should('have.text', '----');
     cy.get('section[aria-labelledby="run-cost"] table').should(($table) => {
       const container = $table.parent()[0];
       expect(container.scrollWidth).to.equal(container.clientWidth);
