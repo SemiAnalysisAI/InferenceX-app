@@ -33,7 +33,7 @@ describe('uBenchX benchmark sets', () => {
     const paths = Object.fromEntries(UBENCHX_SETS.map((set) => [set.key, set.path]));
     expect(paths).toEqual({
       all: '/ubx/mem-bw',
-      trainium3: '/ubx/trainium3/hbm-bandwidth',
+      trainium3: '/ubx/trainium3/matmul-performance',
       blackwell: '/ubx/blackwell/async-copy-vs-tma',
       huawei: '/ubx/huawei/concurrent-pointer-chases',
     });

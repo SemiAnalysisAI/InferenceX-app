@@ -545,6 +545,7 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
   it('returns every Trainium3 test keyed by slug by default, case-insensitively', async () => {
     const body = await json({ hardware: 'Trainium3' });
     expect(body.params).toEqual({ hardware: 'trainium3', test: 'all' });
+    expect(body.tests[0]).toBe('matmul-performance');
     expect(body.tests).toEqual([...TRAINIUM3_TEST_SLUGS]);
     expect(Object.keys(body.results)).toEqual([...TRAINIUM3_TEST_SLUGS]);
     for (const slug of TRAINIUM3_TEST_SLUGS) expect(body.results[slug]).toEqual(drawn(slug));
