@@ -35,7 +35,7 @@ it('keeps the live news entry and query across calendar, filter and history chan
 
     window.history.replaceState(null, '', `#${second}`);
     act(() => {
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      notifyClientSearchChange(window.location.href);
     });
     expect(href()).toBe(`/zh/news?vendor=amd#${second}`);
 

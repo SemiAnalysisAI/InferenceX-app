@@ -130,18 +130,19 @@ export const Header = () => {
 
   const isZh = isZhPathname(pathname);
   const menuLabel = isZh ? '导航菜单' : 'Navigation menu';
-  const navLinks = isZh
-    ? NAV_LINKS.map((link) => ({
-        ...link,
-        label: NAV_LABELS_ZH[link.href] ?? link.label,
-        displayHref: hasZhSibling(link.href)
-          ? zhPath(link.path ?? link.href)
-          : (link.path ?? link.href),
-      }))
-    : NAV_LINKS.map((link) => ({
-        ...link,
-        displayHref: link.path ?? link.href,
-      }));
+  const navLinks = NAV_LINKS.map((link) => {
+    const path = link.path ?? link.href;
+    const active = isActive(pathname, link.href);
+    return {
+      ...link,
+      label: isZh ? (NAV_LABELS_ZH[link.href] ?? link.label) : link.label,
+      displayHref: isZh && hasZhSibling(link.href) ? zhPath(path) : path,
+      active,
+      colors: active
+        ? 'text-foreground bg-muted/60'
+        : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+    };
+  });
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -213,18 +214,16 @@ export const Header = () => {
             className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
             {...analyticsPlacement('header_desktop')}
           >
-            {navLinks.map(({ href, displayHref, label, testId, event }) => (
+            {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
               <IntentPrefetchLink
                 key={href}
                 data-testid={testId}
                 href={displayHref}
-                prefetch={isActive(pathname, href) ? false : undefined}
-                aria-current={isActive(pathname, href) ? 'page' : undefined}
+                prefetch={active ? false : undefined}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  isActive(pathname, href)
-                    ? 'text-foreground bg-muted/60'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+                  colors,
                 )}
                 onClick={(e) => {
                   track(event, { placement: placementFor(e.currentTarget) });
@@ -340,17 +339,15 @@ export const Header = () => {
                   {...analyticsPlacement('header_mobile')}
                   className="motion-pop-in fixed inset-x-3 top-[3.75rem] z-50 flex max-h-[calc(100dvh-4.5rem)] flex-col overflow-y-auto overscroll-contain rounded-xl border border-border/30 bg-popover p-1.5 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:min-w-40 sm:rounded-md sm:p-1"
                 >
-                  {navLinks.map(({ href, displayHref, label, event }) => (
+                  {navLinks.map(({ href, displayHref, label, event, active, colors }) => (
                     <IntentPrefetchLink
                       key={href}
                       href={displayHref}
-                      prefetch={isActive(pathname, href) ? false : undefined}
-                      aria-current={isActive(pathname, href) ? 'page' : undefined}
+                      prefetch={active ? false : undefined}
+                      aria-current={active ? 'page' : undefined}
                       className={cn(
                         'flex items-center min-h-12 px-4 rounded-md text-base font-medium transition-colors sm:min-h-11 sm:px-3 sm:rounded-sm sm:text-sm',
-                        isActive(pathname, href)
-                          ? 'text-foreground bg-muted/60'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/40',
+                        colors,
                       )}
                       onClick={(e) => {
                         track(event, { placement: placementFor(e.currentTarget) });

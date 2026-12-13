@@ -70,6 +70,12 @@ export function NewsFilters({
   const pendingFragment = useRef('');
 
   useEffect(() => {
+    const onHashChange = () => notifyClientSearchChange(window.location.href);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
     // Only known options are kept: the values land in a CSS selector.
     const params = new URLSearchParams(window.location.search);
     const next = {
