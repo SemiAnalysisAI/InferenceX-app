@@ -15,6 +15,7 @@ interface PointDetailsPanelProps {
 export function PointDetailsPanel({ details, color, onClose, onAction }: PointDetailsPanelProps) {
   return (
     <ChartPointDetails
+      pointKey={details.html}
       title={details.title}
       subtitle={details.subtitle}
       color={color}
