@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -21,6 +22,7 @@ import {
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import { HBM_BANDWIDTH_RESULT } from './result';
+import { hbmSizeTicks } from './size-ticks';
 import {
   HBM_DIRECTIONS,
   HBM_SCOPES,
@@ -314,7 +316,22 @@ export function HbmBandwidthContent() {
         chartId="trainium3-hbm-bandwidth"
         test={TEST}
         series={series}
-        x={{ label: t.xLabel, scale: 'log', tickValues: sizes, tickFormat: formatBytes }}
+        x={{
+          label: t.xLabel,
+          scale: 'log',
+          tickValues: (scale) => {
+            // PNGs use the page font, while the live D3 axis uses sans-serif.
+            const exportFont = chartFont(12);
+            return hbmSizeTicks(sizes, scale, (size) => {
+              const text = formatBytes(size);
+              return Math.max(
+                measureTextWidth(text, '12px sans-serif'),
+                measureTextWidth(text, exportFont),
+              );
+            });
+          },
+          tickFormat: formatBytes,
+        }}
         y={{ label: t.yLabels[metric], scale: 'linear' }}
         references={references}
         tooltip={tooltip}
