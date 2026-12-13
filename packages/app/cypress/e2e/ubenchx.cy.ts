@@ -640,7 +640,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.window().then((win) => cy.spy(win.history, 'pushState').as('pushState'));
     setSegment('all').click();
     setSegment('trainium3').click();
-    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    cy.location('pathname').should('equal', '/ubx/trainium3/matmul-performance');
     cy.get('@pushState').should('have.been.calledOnce');
     assertSelectedSet('trainium3');
     // Selected, the logo is in Amazon colors: the orange smile. The cross-hardware button has
@@ -648,12 +648,9 @@ describe('Trainium3 microbenchmark set', () => {
     assertTrainium3Logo(SELECTED_LOGO);
     setSegment('all').find('img').should('not.exist');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
-    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Matmul Performance').click();
     cy.get('[role="listbox"]').should('not.contain', 'TPC Skyline');
-    // Nine views in three sections: Memory, Compute (the tensor engine and the transcendental
-    // functions, opening on Matmul Performance) and Communication (the collectives, the topology
-    // and its heatmaps). Intra-LNC Communication is not one of them: Collectives draws its
-    // measurement as a world size.
+    // Collectives includes the unlisted intra-LNC measurement as a world size.
     cy.get('[role="listbox"] [role="group"]').should(($groups) => {
       const menu = [...$groups].map((group) =>
         [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
@@ -661,7 +658,6 @@ describe('Trainium3 microbenchmark set', () => {
         ),
       );
       expect(menu).to.deep.eq([
-        ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
         [
           'Compute',
           'Matmul Performance',
@@ -669,6 +665,7 @@ describe('Trainium3 microbenchmark set', () => {
           'Power Throttling',
           'Transcendental Functions',
         ],
+        ['Memory', 'HBM Bandwidth', 'PSUM and SBUF Bandwidth'],
         ['Communication', 'Collectives', 'UltraServer Topology', 'Heatmap'],
       ]);
       // A view stands a step in from the name of its section.
@@ -731,7 +728,8 @@ describe('Trainium3 microbenchmark set', () => {
     cy.visit('/zh/ubx/tpc-skyline', dismiss);
     cy.get(`${SET_TOGGLE} button`).should('have.length', 4);
     setSegment('trainium3').click();
-    cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
+    cy.location('pathname').should('equal', '/zh/ubx/trainium3/matmul-performance');
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Matmul 性能');
     setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
     setSegment('all').click();
     cy.location('pathname').should('equal', '/zh/ubx/mem-bw');
@@ -755,7 +753,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'data-testid', 'ubenchx-set-trainium3');
     cy.press(Cypress.Keyboard.Keys.SPACE);
-    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    cy.location('pathname').should('equal', '/ubx/trainium3/matmul-performance');
     assertSelectedSet('trainium3');
     setSegment('all').focus();
     cy.press(Cypress.Keyboard.Keys.SPACE);
@@ -764,9 +762,11 @@ describe('Trainium3 microbenchmark set', () => {
     cy.viewport(1280, 720);
   });
 
-  it('sends the bare Trainium3 path to its first microbenchmark', () => {
-    cy.visit('/ubx/trainium3', dismiss);
-    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+  it('opens Matmul Performance from both bare Trainium3 paths', () => {
+    for (const prefix of ['', '/zh']) {
+      cy.visit(`${prefix}/ubx/trainium3`, dismiss);
+      cy.location('pathname').should('equal', `${prefix}/ubx/trainium3/matmul-performance`);
+    }
   });
 
   it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
@@ -860,7 +860,7 @@ describe('Blackwell microbenchmark set', () => {
     cy.get('body').type('{esc}');
     // From one accelerator set straight to the other, and back to the cross-hardware one.
     setSegment('trainium3').click();
-    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    cy.location('pathname').should('equal', '/ubx/trainium3/matmul-performance');
     assertSelectedSet('trainium3');
     setSegment('blackwell').click();
     cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
