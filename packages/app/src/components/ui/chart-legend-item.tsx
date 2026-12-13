@@ -114,7 +114,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
       <label
         htmlFor={id}
         className={cn(
-          'group/item flex items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-foreground md:min-h-6',
+          'group/item flex min-h-6 items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-foreground',
           isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline',
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
