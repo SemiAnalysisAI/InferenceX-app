@@ -14,6 +14,7 @@ import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 import {
   EXAMPLE_BAND,
+  referencePsnrRange,
   referencePsnrRow,
   referencePsnrSpread,
 } from '@/lib/video/reference-psnr-summary';
@@ -157,11 +158,9 @@ export function ReferencePsnrWidget({
     };
   }, [touch, shown]);
   const hardware = evidence.hardware;
-  const values = hardware?.flatMap((lead) => lead.scores.map((score) => score.psnrDb));
-  // The finding, read off the plotted scores: whole dB that contain every clip.
-  const title = values
-    ? t.title(Math.floor(Math.min(...values)), Math.ceil(Math.max(...values)))
-    : t.titleWithoutScores;
+  // The finding, read off the plotted scores.
+  const range = hardware && referencePsnrRange(hardware);
+  const title = range ? t.title(range.from, range.to) : t.titleWithoutScores;
   const runUrl = `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${evidence.runId}`;
 
   return (

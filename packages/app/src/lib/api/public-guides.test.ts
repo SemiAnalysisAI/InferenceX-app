@@ -149,6 +149,7 @@ describe('public guide content', () => {
       referencePsnr: evidence,
       referenceStats: {
         exampleBandDb: { from: 10, to: 17 },
+        rangeDb: { from: 12, to: 21 },
         spreadDb: 9,
         hardware: [
           { hardwareKey: 'b200', medianDb: 14.5, belowExampleCutoff: 1, clips: 2 },

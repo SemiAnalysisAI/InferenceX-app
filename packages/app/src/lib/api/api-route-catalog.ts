@@ -1368,7 +1368,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-guides.ts',
-    sourceSha256: '88fe4a90e665f2e6b723981c89b8816117778bec0cff24aefb1cff919997a9a8',
+    sourceSha256: 'f5d9c39df993d2fec4712dd0fbe3695c7696fb6de04ae18c787e31c69c74c670',
     reviewArea: {
       en: 'Public guide text, figures and measured versus illustrative results.',
       zh: '公开指南的正文、图表，以及实测结果与示例数据的区分。',
@@ -1432,7 +1432,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/reference-psnr-summary.ts',
-    sourceSha256: 'c10a6111f52436ec5f975ed155eb3c2c9c3d027b2dc9bccf7d0c6691adca62ce',
+    sourceSha256: '3457d567d3bf9651aaebd4b1a1ef3abb319e8c908a18aa912e2855eae5b505c3',
     reviewArea: {
       en: 'Published quality guide PSNR summary calculations.',
       zh: '视频质量指南中实测 PSNR 的汇总方法。',

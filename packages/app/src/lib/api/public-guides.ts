@@ -65,7 +65,7 @@ function videoQualityGuide(locale: Locale): Guide {
       // Only the quality detail page needs the published video read path.
       const [
         { loadReferencePsnrEvidence },
-        { EXAMPLE_BAND, referencePsnrRow, referencePsnrSpread },
+        { EXAMPLE_BAND, referencePsnrRange, referencePsnrRow, referencePsnrSpread },
       ] = await Promise.all([
         import('@/lib/video/reference-psnr-evidence'),
         import('@/lib/video/reference-psnr-summary'),
@@ -78,6 +78,7 @@ function videoQualityGuide(locale: Locale): Guide {
         referencePsnr,
         referenceStats: hardware && {
           exampleBandDb: EXAMPLE_BAND,
+          rangeDb: referencePsnrRange(hardware),
           spreadDb: referencePsnrSpread(hardware),
           hardware: hardware.map(referencePsnrRow),
         },

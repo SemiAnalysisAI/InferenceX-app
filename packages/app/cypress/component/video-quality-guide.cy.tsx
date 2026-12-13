@@ -2,6 +2,7 @@ import { ReferencePsnrWidget } from '@/components/video-benchmark/quality-guide/
 import { TradeoffWidget } from '@/components/video-benchmark/quality-guide/tradeoff-widget';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
+import { referencePsnrRange, referencePsnrRow } from '@/lib/video/reference-psnr-summary';
 
 /** Test-only scores, not measurements; near-equal values force the strip into several lanes. */
 const PROMPTS = ['ping-pong', 'kettle-pour', 'paper-fold', 'zipper-close', 'candle-light'];
@@ -102,6 +103,17 @@ describe('VideoGenX quality guide widgets', () => {
         '2 of 5 | H100 lossless clips a 17 dB cut-off would fail',
         '3 条（共 5 条） | 若以 17 dB 为分档线，B200 上会被判不合格的无损视频',
         '2 条（共 5 条） | 若以 17 dB 为分档线，H100 上会被判不合格的无损视频',
+      ]);
+      // /api/v1/content serves /vgx/quality from these projections: it must state the same numbers.
+      const hardware = EVIDENCE.hardware ?? [];
+      expect(referencePsnrRange(hardware)).to.deep.equal({ from: 12, to: 28 });
+      expect(
+        hardware
+          .map(referencePsnrRow)
+          .map(({ belowExampleCutoff, clips }) => [belowExampleCutoff, clips]),
+      ).to.deep.equal([
+        [3, 5],
+        [2, 5],
       ]);
     });
   });
