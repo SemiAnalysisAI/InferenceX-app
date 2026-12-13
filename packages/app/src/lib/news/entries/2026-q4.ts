@@ -1021,7 +1021,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     id: '2026-12-13-trainium3-ubenchx',
     date: '2026-12-13',
     tag: 'feature',
-    logo: LOGO.semianalysis,
+    logo: LOGO.amazon,
     href: '/ubx/trainium3',
     en: {
       title: 'Trainium3 MicroBenchmark (UBenchX) now Live!',
