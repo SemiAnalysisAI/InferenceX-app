@@ -559,18 +559,22 @@ function ModalRenderer({
     centered && content.hideDismissButton && content.primaryAction && content.secondaryAction,
   );
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLElement | SVGElement | null>(null);
   const toastRef = useRef<HTMLDivElement>(null);
 
   const dismiss = () => {
     const dialog = dialogRef.current;
     if (dialog) {
+      const opener = openerRef.current;
+      const home = document.querySelector<HTMLElement>('[data-testid="header-brand"]');
       dialog.close();
-      // Idle launches have no opener for the browser to restore.
-      if (document.activeElement === document.body) {
-        document
-          .querySelector<HTMLElement>('[data-testid="header-brand"]')
-          ?.focus({ preventScroll: true });
-      }
+      // A native cancel can finish clearing focus after close() returns. Let the
+      // browser restore the opener first, then handle idle launches with no opener.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body || dialog.open) return;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        if (document.activeElement === document.body) home?.focus({ preventScroll: true });
+      });
     }
     onDismiss();
   };
@@ -579,6 +583,12 @@ function ModalRenderer({
     if (!centered) return;
     const dialogEl = dialogRef.current;
     if (!dialogEl) return;
+    const previous = document.activeElement;
+    openerRef.current =
+      (previous instanceof HTMLElement || previous instanceof SVGElement) &&
+      previous !== document.body
+        ? previous
+        : null;
     dialogEl.showModal();
     const focusable = () =>
       [
