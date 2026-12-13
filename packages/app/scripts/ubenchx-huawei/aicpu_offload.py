@@ -52,6 +52,8 @@ SERIES = [
 ]
 # Markers are 16 px across and whisker lines 5 px thick: this neighbourhood fits only a marker.
 EROSION_RADIUS = 6
+# One pixel is 0.026 µs, so a hundredth of a microsecond keeps all the figure can give.
+STORED_DECIMALS = 2
 # A cap is 19 or 20 px tall; the whisker line is 4 or 5 px and a marker at most 17 px.
 CAP_HEIGHT = 18
 BAND_HALF_HEIGHT = 14
@@ -123,7 +125,8 @@ def main() -> None:
                 # The end is somewhere under the marker and its rim (3 px on each side).
                 reach = slope * (right + 3 - cx) if high is None else slope * (cx - (left - 3))
                 hidden.append((series["key"], label, "upper" if high is None else "lower", reach))
-            rows.append([index, label, batch, capacity, value, low, high])
+            stored = lambda us: None if us is None else round(us, STORED_DECIMALS)
+            rows.append([index, label, batch, capacity, stored(value), stored(low), stored(high)])
             print(f"{series['key']:5s} {label:20s} {value:+8.3f}  [{'hidden' if low is None else f'{low:+8.3f}'}, {'hidden' if high is None else f'{high:+8.3f}'}]  marker px {cx:.1f}, {cy:.1f}")
         series_rows.append(rows)
 
@@ -146,7 +149,8 @@ def main() -> None:
             "The two series differ in where the sequence lengths originate: on the NPU or on the host. "
             "configuration is the row label of the figure as drawn; batch is the number after B in it and capacity the token before the word capacity. "
             "The values are not the raw measurements: they are read back from the figure (marker centres and whisker caps found by colour and shape, against an axis calibrated by least squares on the ten vertical grid lines). "
-            "whisker_low_us and whisker_high_us are the two ends of the whisker the figure draws through each marker."
+            "whisker_low_us and whisker_high_us are the two ends of the whisker the figure draws through each marker. "
+            f"A value is stored to {10 ** -STORED_DECIMALS:g} µs, which is finer than the figure can be read."
         ),
         "limitations": [
             f"Digitized from a published figure, not raw measurements: one pixel of the figure is {slope:.3f} µs, and a value is good to about one pixel ({slope:.2f} µs).",
@@ -197,6 +201,7 @@ def main() -> None:
                     "whisker_high_us": slope,
                 },
                 "precision_note": "One pixel of the figure, in the unit of the column.",
+                "stored_decimals": STORED_DECIMALS,
             },
             "series_labels": {series["key"]: series["label"] for series in SERIES},
         },

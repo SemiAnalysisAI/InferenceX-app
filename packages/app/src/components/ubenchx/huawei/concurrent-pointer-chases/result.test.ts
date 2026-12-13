@@ -66,10 +66,15 @@ describe('Huawei concurrent pointer chases result', () => {
     expect(Math.abs(ns.get(56)! - 182)).toBeLessThan(PIXEL);
     expect(Math.abs(ns.get(64)! - 391)).toBeLessThan(PIXEL);
     // The digitized values themselves, so a change of the digitizer shows.
-    expect(ns.get(1)).toBeCloseTo(133.6432, 4);
-    expect(ns.get(18)).toBeCloseTo(134.1142, 4);
-    expect(ns.get(56)).toBeCloseTo(181.5572, 4);
-    expect(ns.get(64)).toBeCloseTo(390.545, 4);
+    expect(ns.get(1)).toBe(133.6);
+    expect(ns.get(18)).toBe(134.1);
+    expect(ns.get(56)).toBe(181.6);
+    expect(ns.get(64)).toBe(390.5);
+  });
+
+  it('stores a value no finer than a tenth of a nanosecond, which one pixel cannot resolve', () => {
+    for (const value of ns.values()) expect(Number(value.toFixed(1))).toBe(value);
+    expect(PIXEL).toBeGreaterThan(0.1);
   });
 
   it('rises with the block count from 20 blocks on', () => {
@@ -95,8 +100,8 @@ describe('Huawei concurrent pointer chases result', () => {
         'aggregate_mloads_per_s',
       )!;
     // The peak of the figure's right panel is at 56 blocks, a little over 300 M loads/s.
-    expect(throughput(56)).toBeCloseTo(308.44, 2);
-    expect(throughput(64)).toBeCloseTo(163.87, 2);
+    expect(throughput(56)).toBeCloseTo(308.37, 2);
+    expect(throughput(64)).toBeCloseTo(163.89, 2);
     expect(Math.max(...rows.map((row) => trainium3Number(row, 'aggregate_mloads_per_s')!))).toBe(
       throughput(56),
     );

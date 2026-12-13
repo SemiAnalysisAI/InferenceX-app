@@ -17,7 +17,7 @@
     "workload": "DSA planning, index selection and gather steps, as vLLM-ascend runs them on the AICPUs",
     "provenance": "digitized from the published figure; the raw runs are not in a repository"
   },
-  "method": "For DeepSeek sparse attention (DSA), a small scheduling step reads the current sequence lengths and assigns indexer work to accelerator cores, and the planning, index selection and gather steps run either on the AICPUs of the NPU (as in vLLM-ascend) or on the host CPU. host_minus_aicpu_us is the pipeline time with the metadata steps on the host minus the pipeline time with them on the AICPUs, in microseconds: positive means the AICPU pipeline is faster, negative means the host pipeline is faster. The two series differ in where the sequence lengths originate: on the NPU or on the host. configuration is the row label of the figure as drawn; batch is the number after B in it and capacity the token before the word capacity. The values are not the raw measurements: they are read back from the figure (marker centres and whisker caps found by colour and shape, against an axis calibrated by least squares on the ten vertical grid lines). whisker_low_us and whisker_high_us are the two ends of the whisker the figure draws through each marker.",
+  "method": "For DeepSeek sparse attention (DSA), a small scheduling step reads the current sequence lengths and assigns indexer work to accelerator cores, and the planning, index selection and gather steps run either on the AICPUs of the NPU (as in vLLM-ascend) or on the host CPU. host_minus_aicpu_us is the pipeline time with the metadata steps on the host minus the pipeline time with them on the AICPUs, in microseconds: positive means the AICPU pipeline is faster, negative means the host pipeline is faster. The two series differ in where the sequence lengths originate: on the NPU or on the host. configuration is the row label of the figure as drawn; batch is the number after B in it and capacity the token before the word capacity. The values are not the raw measurements: they are read back from the figure (marker centres and whisker caps found by colour and shape, against an axis calibrated by least squares on the ten vertical grid lines). whisker_low_us and whisker_high_us are the two ends of the whisker the figure draws through each marker. A value is stored to 0.01 µs, which is finer than the figure can be read.",
   "limitations": [
     "Digitized from a published figure, not raw measurements: one pixel of the figure is 0.026 µs, and a value is good to about one pixel (0.03 µs).",
     "The article does not say what the whiskers are (a standard deviation, a confidence interval or a range), so they are given as drawn and not named.",
@@ -70,52 +70,12 @@
             "lengths_origin": "npu"
           },
           "rows": [
-            [0, "B1 | 4K capacity", 1, "4K", 7.938684018894847, 6.61446767215417, 8.67726102355585],
-            [
-              1,
-              "B1 | 32K capacity",
-              1,
-              "32K",
-              7.619753039609414,
-              6.6666902886453485,
-              8.598927098819075
-            ],
-            [
-              2,
-              "B1 | 128K capacity",
-              1,
-              "128K",
-              5.637904743769063,
-              4.316672546542165,
-              6.692801596890938
-            ],
-            [
-              3,
-              "B4 | 4K capacity",
-              4,
-              "4K",
-              2.6838454042512154,
-              1.9144321879478028,
-              3.2852758708413248
-            ],
-            [
-              4,
-              "B4 | 32K capacity",
-              4,
-              "32K",
-              3.0558693769693477,
-              1.2877607900536248,
-              4.525563012506893
-            ],
-            [
-              5,
-              "B4 | 128K capacity",
-              4,
-              "128K",
-              -2.903104183363716,
-              -3.4383860023983317,
-              -2.0283753571364187
-            ]
+            [0, "B1 | 4K capacity", 1, "4K", 7.94, 6.61, 8.68],
+            [1, "B1 | 32K capacity", 1, "32K", 7.62, 6.67, 8.6],
+            [2, "B1 | 128K capacity", 1, "128K", 5.64, 4.32, 6.69],
+            [3, "B4 | 4K capacity", 4, "4K", 2.68, 1.91, 3.29],
+            [4, "B4 | 32K capacity", 4, "32K", 3.06, 1.29, 4.53],
+            [5, "B4 | 128K capacity", 4, "128K", -2.9, -3.44, -2.03]
           ]
         },
         {
@@ -124,52 +84,12 @@
             "lengths_origin": "host"
           },
           "rows": [
-            [
-              0,
-              "B1 | 4K capacity",
-              1,
-              "4K",
-              -21.624912195452396,
-              -22.512696675802484,
-              -20.80240598571628
-            ],
-            [
-              1,
-              "B1 | 32K capacity",
-              1,
-              "32K",
-              -22.016581819136256,
-              -22.66936452527603,
-              -21.389910421242075
-            ],
-            [
-              2,
-              "B1 | 128K capacity",
-              1,
-              "128K",
-              -22.72158714176721,
-              -23.008811532468712,
-              -21.220186917645734
-            ],
-            [
-              3,
-              "B4 | 4K capacity",
-              4,
-              "4K",
-              -19.666564077033076,
-              -20.436847670278006,
-              -18.778779596682984
-            ],
-            [4, "B4 | 32K capacity", 4, "32K", -21.076574722294986, -21.442133037733257, null],
-            [
-              5,
-              "B4 | 128K capacity",
-              4,
-              "128K",
-              -24.614656989572552,
-              -25.411051891063074,
-              -23.72687250922246
-            ]
+            [0, "B1 | 4K capacity", 1, "4K", -21.62, -22.51, -20.8],
+            [1, "B1 | 32K capacity", 1, "32K", -22.02, -22.67, -21.39],
+            [2, "B1 | 128K capacity", 1, "128K", -22.72, -23.01, -21.22],
+            [3, "B4 | 4K capacity", 4, "4K", -19.67, -20.44, -18.78],
+            [4, "B4 | 32K capacity", 4, "32K", -21.08, -21.44, null],
+            [5, "B4 | 128K capacity", 4, "128K", -24.61, -25.41, -23.73]
           ]
         }
       ]
@@ -186,7 +106,8 @@
         "whisker_low_us": 0.0261113082455909,
         "whisker_high_us": 0.0261113082455909
       },
-      "precision_note": "One pixel of the figure, in the unit of the column."
+      "precision_note": "One pixel of the figure, in the unit of the column.",
+      "stored_decimals": 2
     },
     "series_labels": {
       "npu": "Lengths originate on NPU",

@@ -33,6 +33,8 @@ GRID = (225, 232, 235)
 # Channel sum under which a pixel in the columns of the dashed reference line counts as a mark.
 DARK = 600
 VECTOR_CORES = 56
+# One pixel is 0.56 ns per step, so a tenth of a nanosecond keeps all the figure can give.
+STORED_DECIMALS = 1
 
 # A panel: the columns it spans, its series colour, the tick values of its grid lines (left to
 # right, then top to bottom) and the rows that hold its plot.
@@ -139,6 +141,7 @@ def main() -> None:
             "The values are not the raw measurements: they are read back from the left panel of the figure (marker centres found by colour and shape, against axes calibrated by least squares on the panel's grid lines). "
             "launched_blocks is the marker's x rounded to the nearest integer, since a block count is an integer; no marker is further than "
             f"{latency_check['largest_x_snap_blocks']:.2f} blocks from one. "
+            f"A value is stored to {10 ** -STORED_DECIMALS:g} ns per step, which is finer than the figure can be read. "
             "aggregate_mloads_per_s is derived: 1000 x launched_blocks / whole_launch_ns_per_step, which is what the figure's right panel draws; the right panel was digitized only to check this and is not part of the data."
         ),
         "limitations": [
@@ -160,7 +163,7 @@ def main() -> None:
                     {
                         "key": "ascend950pr",
                         "dimensions": {},
-                        "rows": [[blocks, ns] for blocks, ns in latency],
+                        "rows": [[blocks, round(ns, STORED_DECIMALS)] for blocks, ns in latency],
                     }
                 ],
             }
@@ -173,6 +176,7 @@ def main() -> None:
                 "columns": ["whole_launch_ns_per_step"],
                 "precision": {"whole_launch_ns_per_step": ns_per_px},
                 "precision_note": "One pixel of the figure, in the unit of the column.",
+                "stored_decimals": STORED_DECIMALS,
             },
             "vector_cores": {
                 "value": VECTOR_CORES,

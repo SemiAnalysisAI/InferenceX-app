@@ -69,14 +69,10 @@ describe('Huawei AICPU vs host CPU result', () => {
   });
 
   it('reads the figure: the AICPU wins with lengths on the NPU except at B4 | 128K, the host with lengths on the host', () => {
-    // The digitized values, to a tenth of a pixel, so a change of the digitizer shows.
-    const expected = {
-      npu: [7.939, 7.62, 5.638, 2.684, 3.056, -2.903],
-      host: [-21.625, -22.017, -22.722, -19.667, -21.077, -24.615],
-    };
-    for (const key of ['npu', 'host'] as const)
-      for (const [index, digitized] of differences(key).entries())
-        expect(Math.abs(digitized - expected[key][index])).toBeLessThan(0.001);
+    // The digitized values as stored (to 0.01 µs), so a change of the digitizer shows.
+    expect(differences('npu')).toEqual([7.94, 7.62, 5.64, 2.68, 3.06, -2.9]);
+    expect(differences('host')).toEqual([-21.62, -22.02, -22.72, -19.67, -21.08, -24.61]);
+    expect(PIXEL).toBeGreaterThan(0.01);
     expect(differences('npu').map((entry) => entry > 0)).toEqual([
       true,
       true,
