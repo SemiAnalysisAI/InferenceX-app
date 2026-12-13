@@ -155,8 +155,11 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
         expect($dialog[0].matches(':modal')).to.equal(true);
       });
     cy.get('button[aria-label="Close"]').should('have.length', 1);
-    cy.get('[data-testid="header-brand"]').then(($brand) => $brand[0].focus());
     cy.focused().should('have.attr', 'aria-label', 'Close');
+    cy.get('[data-testid="header-brand"]').then(($brand) => {
+      $brand[0].focus();
+      expect($brand[0].ownerDocument.activeElement).not.to.equal($brand[0]);
+    });
     cy.get('[data-testid="launch-modal-action"]').focus();
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.focused().should('have.attr', 'aria-label', 'Close');
