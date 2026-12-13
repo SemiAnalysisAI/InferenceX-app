@@ -169,6 +169,7 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
             .filter(Boolean)
             .join(','),
           system,
+          pinned: submission.pinned,
           spec: submission.spec,
           date: submission.date,
         },

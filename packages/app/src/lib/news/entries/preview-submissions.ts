@@ -131,8 +131,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-23',
-    previous: '2026-10-19',
-    previousFramework: 'dynamo-vllm',
     hardware: 'vr200',
     model: 'MiniMax-M3',
     name: 'MiniMax M3',
@@ -234,8 +232,6 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-14',
-    previous: '2026-11-11',
-    previousFramework: 'dynamo-vllm',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
@@ -281,13 +277,12 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-26',
-    previous: '2026-11-23',
-    previousFramework: 'dynamo-sglang',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
     precision: 'fp4',
     frameworks: ['tokenspeed'],
+    pinned: ['gb300_tokenspeed', 'b300_tokenspeed', 'mi355x_sglang', 'b200_sglang'],
   },
   {
     date: '2026-12-02',
