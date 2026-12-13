@@ -1736,14 +1736,16 @@ class Stage {
     // Plot pins also bubble through the card. Only a stock control can start one
     // of these encounters; leave point and tooltip clicks to their own handlers.
     const action = target.closest<HTMLElement>(
-      "[data-testid^='scatter-'], [data-testid='legend-advanced-toggle'], [data-testid$='-pareto-frontier'], [data-testid='legend-close-button'], .legend-container label[for^='checkbox-'] [role='button']",
+      "[data-testid^='scatter-'], [data-testid='legend-advanced-toggle'], [data-testid$='-pareto-frontier'], [data-testid='legend-close-button'], .legend-container [data-legend-remove]",
     );
     if (!action) return;
     if (action.dataset.testid === 'legend-close-button') {
       this.plotEncore('villager-census', () => this.showEncore('villager-census'), 320);
       return;
     }
-    const swatch = action.closest<HTMLLabelElement>("label[for^='checkbox-']");
+    const swatch = Object.hasOwn(action.dataset, 'legendRemove')
+      ? action.parentElement?.querySelector<HTMLLabelElement>("label[for^='checkbox-']")
+      : null;
     if (swatch) {
       const hw = swatch.htmlFor.slice('checkbox-'.length);
       const before = this.plotSnapshot(hw);

@@ -63,11 +63,36 @@ describe('ChartLegendItem blocked state', () => {
 });
 
 describe('ChartLegendItem accessible name', () => {
+  it('keeps hide and points outside the label and returns focus before hide disappears', () => {
+    const onClick = mock();
+    const onRemove = mock();
+    const onShowPoints = mock();
+    const input = render({ isActive: true, onClick, onRemove, onShowPoints });
+    const hide = container.querySelector<HTMLButtonElement>('button[data-legend-remove]')!;
+    const points = container.querySelector<HTMLButtonElement>(
+      '[data-testid="legend-points-h100"]',
+    )!;
+    expect(container.querySelector('label :is(button, [role="button"])')).toBeNull();
+    expect(hide.tabIndex).toBe(0);
+    expect(points.tabIndex).toBe(0);
+    act(() => points.click());
+    expect(onShowPoints).toHaveBeenCalledWith('h100');
+    expect(onRemove).not.toHaveBeenCalled();
+    hide.focus();
+    act(() => hide.click());
+    expect(document.activeElement).toBe(input);
+    expect(onRemove).toHaveBeenCalledWith('h100');
+    expect(onClick).not.toHaveBeenCalled();
+    render({ isActive: false, onClick, onRemove, onShowPoints });
+    expect(container.querySelector('[data-legend-remove]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
   it('names the checkbox by its visible label alone when no other name is given', () => {
     const input = render({ isActive: true, onRemove: () => undefined });
     expect(input.hasAttribute('aria-label')).toBe(false);
     expect(container.querySelector('label')!.textContent).toBe('H100');
-    expect(container.querySelector('[role="button"]')!.getAttribute('aria-label')).toBe(
+    expect(container.querySelector('button[data-legend-remove]')!.getAttribute('aria-label')).toBe(
       'Hide H100',
     );
   });
@@ -82,7 +107,7 @@ describe('ChartLegendItem accessible name', () => {
     });
     expect(input.getAttribute('aria-label')).toBe('bf16, 1 NeuronCore');
     expect(container.querySelector('label')!.textContent).toBe('bf16');
-    expect(container.querySelector('[role="button"]')!.getAttribute('aria-label')).toBe(
+    expect(container.querySelector('button[data-legend-remove]')!.getAttribute('aria-label')).toBe(
       'Hide bf16, 1 NeuronCore',
     );
     expect(

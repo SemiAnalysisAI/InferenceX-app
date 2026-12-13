@@ -411,17 +411,7 @@ export default function ChartLegend({
     ) : null;
 
   const itemClassName = (item: CommonLegendItemProps) =>
-    cn(
-      'transition-opacity duration-300',
-      isSidebar
-        ? item.isActive
-          ? ''
-          : 'no-export'
-        : item.isActive
-          ? 'opacity-100'
-          : 'opacity-50 no-export',
-      itemsExpanded && 'md:w-full md:block',
-    );
+    cn(!item.isActive && 'no-export', itemsExpanded && 'md:w-full md:block');
 
   const renderItem = (item: CommonLegendItemProps) => {
     const legendItem = (
