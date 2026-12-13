@@ -392,11 +392,13 @@ function CalendarGrid({
     availableDates,
     '2025-10-05',
   );
+  const singleMonth = useIsMobileViewport();
+  // Completing a range in a later month should leave that month on screen.
   const [currentMonth, setCurrentMonth] = useCalendarMonth(
     dateRange.startDate,
     availableDates,
     maxAllowedDate,
-    [dateRange.startDate, dateRange.endDate],
+    [dateRange.startDate, singleMonth ? undefined : dateRange.endDate],
   );
 
   const getEffectiveRange = () => {
@@ -447,7 +449,6 @@ function CalendarGrid({
     };
   };
 
-  const singleMonth = useIsMobileViewport();
   const secondMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1);
   const { canGoPrevious, canGoNext } = getCalendarMonthNavState(
     currentMonth,

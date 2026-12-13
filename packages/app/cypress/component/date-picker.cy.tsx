@@ -131,6 +131,7 @@ describe('Date comparison on phones', () => {
       .click();
     cy.get('[aria-label="Next month"]').click().should('be.disabled');
     cy.contains('button', /^3$/).click();
+    cy.get('[role="dialog"] h3').should('have.length', 1).and('contain.text', 'December');
     cy.contains('button', 'Apply').click();
     cy.get('@selected').should('have.been.calledOnceWith', {
       startDate: '2025-11-25',
