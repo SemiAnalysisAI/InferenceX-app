@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'bun:test';
+
+import type { NewsEntry } from './news';
+import { addMonths, buildNewsMonthGrid, groupNewsByDate, newsMonthRange } from './news-calendar';
+
+function entry(id: string, date: string): NewsEntry {
+  return {
+    id,
+    date,
+    tag: 'feature',
+    logo: '/x.svg',
+    en: { title: `${id} en`, summary: '' },
+    zh: { title: `${id} zh`, summary: '' },
+  };
+}
+
+describe('news calendar', () => {
+  it('groups entries by day in feed order', () => {
+    const byDate = groupNewsByDate(
+      [entry('a', '2026-12-09'), entry('b', '2026-12-09'), entry('c', '2026-12-11')],
+      'zh',
+    );
+    expect(byDate['2026-12-09'].map((item) => item.id)).toEqual(['a', 'b']);
+    expect(byDate['2026-12-11'][0].title).toBe('c zh');
+  });
+
+  it('steps months across year boundaries', () => {
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(addMonths('2025-12', 1)).toBe('2026-01');
+    expect(addMonths('2026-12', -14)).toBe('2025-10');
+  });
+
+  it('finds the first and last month with news', () => {
+    expect(newsMonthRange([])).toBeNull();
+    expect(newsMonthRange(['2026-12-11', '2025-10-03', '2026-05-01'])).toEqual({
+      first: '2025-10',
+      last: '2026-12',
+    });
+  });
+
+  it('lays out Monday-first weeks and counts the month', () => {
+    const byDate = groupNewsByDate([entry('a', '2026-12-01'), entry('b', '2026-12-31')], 'en');
+    const grid = buildNewsMonthGrid('2026-12', byDate);
+    // December 1, 2026 is a Tuesday.
+    expect(grid.weeks[0][0]).toBeNull();
+    expect(grid.weeks[0][1]?.date).toBe('2026-12-01');
+    expect(grid.weeks.every((week) => week.length === 7)).toBe(true);
+    expect(grid.weeks.flat().filter(Boolean)).toHaveLength(31);
+    expect(grid.total).toBe(2);
+  });
+});

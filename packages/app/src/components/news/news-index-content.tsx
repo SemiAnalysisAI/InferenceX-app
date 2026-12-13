@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/reading-layout';
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
+import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
 import { NEWS_ENGINES, newsFacets } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
 
@@ -32,13 +33,13 @@ const STRINGS = {
 
 export function NewsIndexContent({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
-  const entries = getAllNews().map((entry) => ({ entry, facets: newsFacets(entry) }));
+  const entries = getAllNews();
+  const range = newsMonthRange(entries.map((entry) => entry.date));
+  const rows = entries.map((entry) => ({ entry, facets: newsFacets(entry) }));
   const engines = Object.entries(NEWS_ENGINES)
-    .filter(([engine]) =>
-      entries.some(({ facets }) => (facets.engines as string[]).includes(engine)),
-    )
+    .filter(([engine]) => rows.some(({ facets }) => (facets.engines as string[]).includes(engine)))
     .map(([value, label]) => ({ value, label }));
-  const vendors = [...new Set(entries.flatMap(({ facets }) => facets.vendors))]
+  const vendors = [...new Set(rows.flatMap(({ facets }) => facets.vendors))]
     .toSorted()
     .map((vendor) => ({ value: vendor.toLowerCase(), label: vendor }));
   return (
@@ -59,16 +60,20 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         </p>
         <NewsFeedPromptButton locale={locale} />
       </header>
-      {entries.length === 0 ? (
-        <p className="text-base text-muted-foreground">{t.empty}</p>
-      ) : (
+      {range ? (
         <>
-          <NewsFilters listId={LIST_ID} engines={engines} vendors={vendors} locale={locale} />
+          <NewsFilters
+            listId={LIST_ID}
+            engines={engines}
+            vendors={vendors}
+            calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
+            locale={locale}
+          />
           <ol
             id={LIST_ID}
             className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
           >
-            {entries.map(({ entry, facets }) => (
+            {rows.map(({ entry, facets }) => (
               <li
                 key={entry.id}
                 id={entry.id}
@@ -81,6 +86,8 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
             ))}
           </ol>
         </>
+      ) : (
+        <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
     </div>
   );
