@@ -255,6 +255,8 @@ const MORE = 40;
 const GAP = 8;
 /** The most tiles the collapsed strip shows, so the prompt beside it stays the row's subject. */
 const MAX_TILES = 3;
+/** Keep the initial phone viewport, including the cut tile, in the server markup. */
+const INITIAL_STRIP_TILES = 4;
 /** The longest the stage holds the last pair for the next pair's first frames, in ms. */
 const FRAME_WAIT_MS = 800;
 
@@ -1277,7 +1279,7 @@ function PromptTiles({
   failedPosters,
   onPosterError,
   onPick,
-  strip = false,
+  stripPosters,
 }: {
   items: readonly ResultsClipGroup[];
   groups: readonly ResultsClipGroup[];
@@ -1287,9 +1289,9 @@ function PromptTiles({
   failedPosters: ReadonlySet<string>;
   onPosterError: (url: string) => void;
   onPick: (group: ResultsClipGroup, index: number, poster: boolean) => void;
-  strip?: boolean;
+  stripPosters?: ReadonlySet<string>;
 }) {
-  return items.map((item) => {
+  return items.map((item, index) => {
     // The clip whose first frame a tile shows: the reference's, else the first clip's.
     const face = [resultsClipReference(item, NO_HIDDEN), [...item.clips.values()][0]].find(
       (clip) => clip?.posterUrl && !failedPosters.has(clip.posterUrl),
@@ -1305,7 +1307,13 @@ function PromptTiles({
         poster={poster}
         preview={face?.previewUrl}
         pressed={item === group}
-        strip={strip}
+        strip={stripPosters !== undefined}
+        deferPoster={
+          stripPosters !== undefined &&
+          index >= INITIAL_STRIP_TILES &&
+          item !== group &&
+          !stripPosters.has(promptKey(item))
+        }
         onPick={() => onPick(item, groups.indexOf(item), Boolean(poster))}
         onPosterError={onPosterError}
       />
@@ -1330,6 +1338,34 @@ function PromptStrip({
   onPick: (group: ResultsClipGroup, index: number, poster: boolean) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const [stripPosters, setStripPosters] = useState<ReadonlySet<string>>(new Set());
+  // Native lazy loading looks several screens ahead in a horizontal scroller. Give the
+  // stage a head start and admit one more tile on either side of the visible strip.
+  useEffect(() => {
+    const row = strip.current;
+    if (!row || groups.length <= INITIAL_STRIP_TILES) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setStripPosters(new Set(groups.map(promptKey)));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const nearby = entries.filter((entry) => entry.isIntersecting);
+        if (nearby.length === 0) return;
+        for (const { target } of nearby) observer.unobserve(target);
+        setStripPosters((previous) => {
+          const next = new Set(previous);
+          for (const { target } of nearby) next.add((target as HTMLElement).dataset.stripPrompt!);
+          return next;
+        });
+      },
+      { root: row, rootMargin: `0px ${TILE + GAP}px` },
+    );
+    row.querySelectorAll('[data-strip-prompt]').forEach((tile, index) => {
+      if (index >= INITIAL_STRIP_TILES) observer.observe(tile);
+    });
+    return () => observer.disconnect();
+  }, [groups]);
   const [failedPosters, setFailedPosters] = useState<ReadonlySet<string>>(new Set());
   const shown = group?.key;
   // The shown prompt's tile stays in view; only the row scrolls, never the page.
@@ -1358,7 +1394,7 @@ function PromptStrip({
         failedPosters={failedPosters}
         onPosterError={(url) => setFailedPosters((previous) => new Set([...previous, url]))}
         onPick={onPick}
-        strip
+        stripPosters={stripPosters}
       />
     </div>
   );
@@ -1376,6 +1412,7 @@ function PromptTile({
   preview,
   pressed,
   strip = false,
+  deferPoster,
   onPick,
   onPosterError,
 }: {
@@ -1389,6 +1426,7 @@ function PromptTile({
   pressed: boolean;
   /** A tile of the phone strip, which the prompt row's own tiles must not be mistaken for. */
   strip?: boolean;
+  deferPoster: boolean;
   onPick: () => void;
   onPosterError: (url: string) => void;
 }) {
@@ -1400,7 +1438,7 @@ function PromptTile({
   // A poster cached before hydration loaded before React listened for it.
   useLayoutEffect(() => {
     if (image.current?.complete && image.current.naturalWidth > 0) setLoadedPoster(poster);
-  }, [poster]);
+  }, [poster, deferPoster]);
   const start = () => {
     if (preview && !matchMedia('(prefers-reduced-motion: reduce)').matches) setPreviewing(true);
   };
@@ -1437,19 +1475,23 @@ function PromptTile({
               focus,
             )}
           >
-            <img
-              ref={image}
-              src={poster}
-              alt={caseId}
-              data-loaded={loadedPoster === poster}
-              onLoad={() => setLoadedPoster(poster)}
-              width={TILE}
-              height={Math.round((TILE * 768) / 1344)}
-              loading="lazy"
-              decoding="async"
-              className="motion-media absolute inset-0 size-full object-cover"
-              onError={() => onPosterError(poster)}
-            />
+            {deferPoster ? (
+              <span className="sr-only">{caseId}</span>
+            ) : (
+              <img
+                ref={image}
+                src={poster}
+                alt={caseId}
+                data-loaded={loadedPoster === poster}
+                onLoad={() => setLoadedPoster(poster)}
+                width={TILE}
+                height={Math.round((TILE * 768) / 1344)}
+                loading="lazy"
+                decoding="async"
+                className="motion-media absolute inset-0 size-full object-cover"
+                onError={() => onPosterError(poster)}
+              />
+            )}
             {previewing && (
               <video
                 src={preview}

@@ -108,6 +108,78 @@ it.each([true, false])(
   },
 );
 
+it('defers distant phone posters until their tiles approach the strip without changing the stage', async () => {
+  stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  let enter: (tile: Element) => void;
+  stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        if (
+          options?.root instanceof HTMLElement &&
+          options.root.dataset.testid === 'video-results-prompt-strip'
+        ) {
+          enter = (tile) =>
+            callback(
+              [{ target: tile, isIntersecting: true } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+        }
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const { stored } = referenceQualityFixture(20);
+  stored.sources[0].assets = Array.from({ length: 20 }, (_, index) => {
+    const slot = String(index + 1).padStart(3, '0');
+    return [
+      `gpu/c1/baseline/artifacts/measurement-r${slot}-c001.mp4`,
+      { url: `/${slot}.mp4`, downloadUrl: `/${slot}.mp4`, posterUrl: `/${slot}.jpg` },
+    ];
+  });
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((candidate) => candidate.cell === 'c1')!;
+  const tree = (
+    <QueryClientProvider client={new QueryClient()}>
+      <VideoResultsClips
+        points={[point]}
+        phone
+        initialSides={{ [videoClipSourceKey(point)]: publishedResultsSide(stored, point) }}
+        colorFor={() => 'black'}
+        against="reference"
+        onAgainstChange={() => {}}
+        onSubjectChange={() => {}}
+        onShow={() => {}}
+        reveal={0}
+      />
+    </QueryClientProvider>
+  );
+  container = document.createElement('div');
+  container.innerHTML = renderToString(tree);
+  document.body.append(container);
+  const tiles = container.querySelectorAll('[data-strip-prompt]');
+  expect(tiles).toHaveLength(20);
+  expect(tiles[0].querySelector('img')?.getAttribute('src')).toBe('/001.jpg');
+  expect(tiles[19].querySelector('img[src]')).toBeNull();
+  const hydrationError = vi.fn();
+  await act(() => {
+    root = hydrateRoot(container!, tree, { onRecoverableError: hydrationError });
+  });
+  expect(hydrationError).not.toHaveBeenCalled();
+  expect(tiles[19].querySelector('img[src]')).toBeNull();
+  act(() => enter(tiles[19]));
+  expect(tiles[19].querySelector('img')?.getAttribute('src')).toBe('/020.jpg');
+  expect(tiles[10].querySelector('img[src]')).toBeNull();
+  expect(tiles[0].getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('video')?.getAttribute('preload')).toBe('none');
+});
+
 it('shows a newly read clip while another selected source is still pending', async () => {
   stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
