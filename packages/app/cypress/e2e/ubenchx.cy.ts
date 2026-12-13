@@ -1,4 +1,5 @@
 import { TPC_SKYLINE_RUNS } from '@/components/ubenchx/tpc-skyline-data';
+import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
@@ -11,6 +12,7 @@ import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-l
 import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
 import { topologyTests } from '../support/ubenchx-trainium3/topology';
 import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
+import { asyncCopyTests } from '../support/ubenchx-blackwell/async-copy';
 
 const TPC_SKYLINE_GPU_COUNT = Object.keys(TPC_SKYLINE_RUNS).length;
 
@@ -508,17 +510,20 @@ describe('Huawei SKU configurations alongside measured TPC groups', () => {
 
 /** The benchmark-set switcher at the top of the hub card, and which segment is selected. */
 const SET_TOGGLE = '[data-testid="ubenchx-set-toggle"]';
-const setSegment = (set: 'all' | 'trainium3') => cy.get(`[data-testid="ubenchx-set-${set}"]`);
+type BenchmarkSet = 'all' | 'trainium3' | 'blackwell';
+const setSegment = (set: BenchmarkSet) => cy.get(`[data-testid="ubenchx-set-${set}"]`);
 const topOf = (selector: string) => Cypress.$(selector)[0].getBoundingClientRect().top;
-const assertSelectedSet = (set: 'all' | 'trainium3') =>
+const assertSelectedSet = (set: BenchmarkSet) =>
   cy.get(`${SET_TOGGLE} button`).should(($segments) => {
     expect([...$segments].map((segment) => segment.textContent?.trim())).to.deep.eq([
       'Cross-hardware',
       'Trainium3',
+      'Blackwell',
     ]);
     expect([...$segments].map((segment) => segment.getAttribute('aria-pressed'))).to.deep.eq([
       String(set === 'all'),
       String(set === 'trainium3'),
+      String(set === 'blackwell'),
     ]);
   });
 
@@ -615,7 +620,7 @@ describe('Trainium3 microbenchmark set', () => {
       expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
     });
     cy.get('body').type('{esc}');
-    cy.get(`${SET_TOGGLE} button`).should('have.length', 2);
+    cy.get(`${SET_TOGGLE} button`).should('have.length', 3);
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
     setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
@@ -628,7 +633,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.viewport(390, 844);
     cy.visit('/ubx/tpc-skyline', dismiss);
     assertSelectedSet('all');
-    // Both segments are on the first screen, inside its width, as 44 px touch targets.
+    // Every segment is on the first screen, inside its width, as a 44 px touch target.
     cy.get(`${SET_TOGGLE} button`).each(($segment) => {
       const box = $segment[0].getBoundingClientRect();
       expect(box.left).to.be.at.least(0);
@@ -690,4 +695,83 @@ describe('Trainium3 microbenchmark set', () => {
   collectivesTests();
   topologyTests();
   heatmapTests();
+});
+
+describe('Blackwell microbenchmark set', () => {
+  it('opens from the benchmark-set switcher with the NVIDIA mark and its own grouped menu', () => {
+    cy.visit('/ubx/mem-bw', dismiss);
+    assertSelectedSet('all');
+    setSegment('blackwell').click();
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    assertSelectedSet('blackwell');
+    // The mark is decoration before the name: the button is still named "Blackwell".
+    setSegment('blackwell')
+      .should('have.text', 'Blackwell')
+      .find('img')
+      .filter(':visible')
+      .should('have.length', 1)
+      .and('have.attr', 'aria-hidden', 'true')
+      .should(($logo) => {
+        const logo = $logo[0] as HTMLImageElement;
+        expect(logo.getAttribute('src')).to.eq('/logos/nvidia-color.svg');
+        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+        const name = logo.ownerDocument.createRange();
+        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
+        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+      });
+    cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy (LDGSTS)').click();
+    cy.get('[role="listbox"]').should('not.contain', 'HBM Bandwidth');
+    cy.get('[role="listbox"] [role="group"]').should(($groups) => {
+      const menu = [...$groups].map((group) =>
+        [...group.querySelectorAll('[data-slot="select-label"], [role="option"]')].map((item) =>
+          item.textContent?.trim(),
+        ),
+      );
+      expect(menu).to.deep.eq([['Memory', 'Async Copy (LDGSTS)']]);
+      // A view stands a step in from the name of its section.
+      for (const group of $groups) {
+        const title = textLeft(group.querySelector('[data-slot="select-label"]')!);
+        for (const option of group.querySelectorAll('[role="option"]'))
+          expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
+      }
+    });
+    cy.get('body').type('{esc}');
+    // From one accelerator set straight to the other, and back to the cross-hardware one.
+    setSegment('trainium3').click();
+    cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
+    assertSelectedSet('trainium3');
+    setSegment('blackwell').click();
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    setSegment('all').click();
+    cy.location('pathname').should('equal', '/ubx/mem-bw');
+    assertSelectedSet('all');
+  });
+
+  it('sends the bare Blackwell path to its first microbenchmark, in both locales', () => {
+    cy.visit('/ubx/blackwell', dismiss);
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    cy.visit('/zh/ubx/blackwell', dismiss);
+    cy.location('pathname').should('equal', '/zh/ubx/blackwell/async-copy');
+  });
+
+  it('shows only the source links under a Blackwell view: no notes and no methodology fold', () => {
+    for (const slug of BLACKWELL_TEST_SLUGS) {
+      cy.visit(`/ubx/blackwell/${slug}`, dismiss);
+      cy.get(`[data-testid="blackwell-${slug}-sources"]`)
+        .should('contain', 'Source data: ')
+        .find('a')
+        .should('have.length.at.least', 1)
+        .each(($link) => {
+          expect($link.attr('href')).to.match(
+            /^https:\/\/github\.com\/SemiAnalysisAI\/microbench-blackwell\/blob\/[0-9a-f]{40}\//u,
+          );
+        });
+      cy.get('[data-testid$="-notes"]').should('not.exist');
+      cy.get('[data-testid$="-methodology-toggle"]').should('not.exist');
+      cy.get('[data-testid$="-methodology"]').should('not.exist');
+    }
+  });
+
+  asyncCopyTests();
 });

@@ -21,6 +21,7 @@ import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import { TRAINIUM3_MOTION_MS, trainium3MotionFrame, trainium3MotionStart } from './motion';
 import type { Trainium3Theme } from './palette';
+import { spacedTrainium3Ticks } from './tick-spacing';
 
 export interface Trn3Point {
   x: number;
@@ -178,6 +179,11 @@ export function Trn3LineChart({
     /** The whole range of the axis, in place of the range of the points. */
     domain?: readonly [number, number];
     tickValues?: readonly number[];
+    /**
+     * Pixels a tick label needs. When the given ticks are drawn closer than this, every second
+     * (third, …) one is kept, so the labels do not run together on a narrow plot.
+     */
+    minTickSpacing?: number;
     tickFormat: (value: number) => string;
   };
   y: {
@@ -280,6 +286,14 @@ export function Trn3LineChart({
     if (min === undefined || max === undefined) return { domain: [0, 1], ticks };
     return { domain: [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)], ticks };
   }, [visiblePoints, shownReferences, y.scale, y.max, y.domain, y.tickValues]);
+
+  const xTickValues = useMemo(() => {
+    const { tickValues, minTickSpacing } = x;
+    if (!tickValues) return undefined;
+    if (minTickSpacing === undefined) return [...tickValues];
+    return (scale: unknown) =>
+      spacedTrainium3Ticks(tickValues, (value) => (scale as Scale)(value), minTickSpacing);
+  }, [x.tickValues, x.minTickSpacing]);
 
   const denseKeys = useMemo(
     () =>
@@ -707,7 +721,7 @@ export function Trn3LineChart({
       xAxis={{
         label: x.label,
         tickCount: 8,
-        tickValues: x.tickValues ? [...x.tickValues] : undefined,
+        tickValues: xTickValues,
         tickFormat: (value) => x.tickFormat(Number(value)),
       }}
       yAxis={{

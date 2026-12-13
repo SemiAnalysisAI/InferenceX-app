@@ -11,17 +11,21 @@ const STRINGS = {
 } as const;
 
 /**
- * The line under a Trainium3 chart: links to the upstream result files at the pinned InferenceX
+ * The line under a chart of a hardware set: links to the upstream result files at the pinned
  * commit. A view shows nothing else under its chart; what a result measures and how is in the
- * `metadata` of the read-only API and in `docs/ubenchx-trainium3/`.
+ * `metadata` of the read-only API and in the set's docs (`docs/ubenchx-trainium3/`,
+ * `docs/ubenchx-blackwell/`). `set` is the hardware set's key, which starts the test id.
  */
-export function Trn3Footer({ result }: { result: Trainium3Result }) {
+export function Trn3Footer({
+  result,
+  set = 'trainium3',
+}: {
+  result: Trainium3Result;
+  set?: string;
+}) {
   const t = STRINGS[useLocale()];
   return (
-    <p
-      className="mt-3 text-xs text-muted-foreground"
-      data-testid={`trainium3-${result.test}-sources`}
-    >
+    <p className="mt-3 text-xs text-muted-foreground" data-testid={`${set}-${result.test}-sources`}>
       {t.sources}
       {result.metadata.sources.map((source, index) => (
         <span key={source.path}>

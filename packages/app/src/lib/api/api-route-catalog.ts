@@ -568,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: 'e31944054d67ba1af05d47d0d612b2cb27f71d154493426e52e860b9dff78c3c',
+    sourceSha256: '2bf5228743c3d6206e674c1be909e52441b487c936290b2eed822695c4cbaed9',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: 'f09d8eb3d982e8b190b34b9fa56b8a0ac524506d483fe9800e29497716556380',
+    sourceSha256: '716d3ddd683018dc12ab45524bfc1fa5ebe8d38eaa9b8ec38eef8083afc198c8',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1493,6 +1493,14 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'The Trainium3 microbenchmark results the uBenchX API serves for hardware=trainium3, one per test.',
       zh: 'uBenchX API 在 hardware=trainium3 时返回的 Trainium3 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/blackwell/results.ts',
+    sourceSha256: '15a672c59b38f93bfde5a97bebd867f084e049ce99d9a98811140307b6507152',
+    reviewArea: {
+      en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
+      zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',
     },
   },
   {

@@ -1813,6 +1813,23 @@ Summary bars are the page-owned compare API's `rooflinePrecision`,
 `rooflineNormalized`, `rooflineSharedOnly` and `rooflineHardware` (the GPU picks).
 `scatterLog` and `baseline` are presentation only.
 
+### Blackwell microbenchmark set
+
+`GET /api/v1/views/ubenchx?hardware=blackwell&test=<slug>` returns one Blackwell microbenchmark, the data of the `/ubx/blackwell/<slug>` page. `test=all` (the default with `hardware=blackwell`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`). Everything was measured on one NVIDIA B200 (148 SMs), and `metadata.sources` names result files of the public `SemiAnalysisAI/microbench-blackwell` repository at commit `9a068d853d5c3676939eb46fe21ff6d6a2a4133b` with their `sha256` and `url`. The result files record no driver, CUDA or Nsight Compute version and no run date: say so when asked for the software stack. The page selectors and legend toggles are presentation-only: one response holds every chart, column and row.
+
+Tests: `async-copy`.
+
+#### `async-copy`
+
+`cp.async` (SASS `LDGSTS`) loads from HBM into shared memory, by `bytes_in_flight` per SM (B, log axis).
+
+- Charts: `mha-throughput` (series `load_4b`, `load_8b`, `load_16b`; 36 rows each; the configuration range of the FlashInfer MHA kernels: 1 to 4 CTAs per SM, 1, 2 or 4 stages, 64 to 256 threads), `mla-throughput` (series `stages_4`, `stages_8`, `stages_12`, `stages_16`; 11 rows; 1 CTA per SM, 16 B loads, 64 to 256 threads, around the FlashInfer MLA kernel, which uses 12 stages and 2 load warps) and `latency` (one series `ldgsts`; 48 rows over 4, 8 and 16 B loads; one load per thread, no pipeline).
+- Throughput columns: `throughput_tbps` (TB/s: the DRAM read rate of the whole GPU that Nsight Compute reports, divided by 1e12), derived `mbu_pct` (memory bandwidth utilization: % of the chart reference `hbm_peak` = 8 TB/s, a specification value and not a measured limit), `ctas_per_sm`, `stages`, `threads_per_cta`, `load_warps` (threads / 32), `load_bytes`, `sm_cycles`, `ldgsts_instructions`, `ldgsts_warp_instructions_per_cycle`. `bytes_in_flight` = CTAs per SM x stages x threads x load bytes.
+- Latency columns: `latency_cycles` (median over 10 launches of each launch's median thread, in SM clock cycles), `latency_min_cycles`, `latency_max_cycles` (fastest and slowest thread), and derived `latency_ns`, `latency_min_ns`, `latency_max_ns` at a fixed 1,965 MHz clock that was not measured per run. Here `bytes_in_flight` = CTAs per SM x threads x load bytes.
+- `best` is `true` on the row the page draws at a `bytes_in_flight` of a series: the highest `throughput_tbps`, or the lowest `latency_cycles`, among that series' rows there. To reproduce a line of the page, keep the `best` rows; the other rows are the rest of the sweep. Every `mla-throughput` row is `best`. `latency` is one series, so its `best` rows are the lowest median over every load size: the page draws latency as that one line.
+- Numbers to quote: 16 B loads reach 6.553 TB/s (81.9% MBU) at 32 KiB in flight with 4 CTAs per SM, 2 stages and 8 warps, and 6.692 TB/s at 48 KiB; 8 B loads end at 6.228 TB/s at 32 KiB and 4 B loads at 4.248 TB/s at 16 KiB. The MLA kernel's configuration (12 stages, 2 warps, 12 KiB in flight) reads 2.258 TB/s. The lowest median latency is 1,001 to 1,229 cycles (509 to 625 ns) at each of the 12 `bytes_in_flight` values up to 8 KiB, and 2,144 and 2,177 cycles (1,091 and 1,108 ns) at 12 and 16 KiB, which only 16 B loads reach. Eleven rows that are not `best`, between 256 B and 6 KiB in flight, take 1,726 to 2,063 cycles: read all rows, not only the `best` ones, before calling a latency typical.
+- Page controls: Y-axis (`throughput_tbps`, `mbu_pct` or `latency_ns`), Kernel config (`mha-throughput` or `mla-throughput`; not offered for latency) and, for the MLA sweep, Group by (lines by `stages` or by `load_warps` over the same 11 rows).
+
 ### Disaggregated TRT-LLM cache metrics
 
 For disaggregated TRT-LLM, aggregate prompt throughput, cached-prompt throughput,

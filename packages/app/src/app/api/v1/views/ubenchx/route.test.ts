@@ -1,5 +1,7 @@
 import originalHuawei from '@/components/ubenchx/data/huawei-bandwidth.json';
 import trainium3 from '@/components/ubenchx/data/trainium3-bandwidth.json';
+import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
+import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import { TRAINIUM3_RESULTS } from '@/components/ubenchx/trainium3/results';
@@ -586,7 +588,10 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     });
     const set = await GET(request({ hardware: 'tpu' }));
     expect(set.status).toBe(400);
-    expect(await set.json()).toMatchObject({ param: 'hardware', allowed: ['all', 'trainium3'] });
+    expect(await set.json()).toMatchObject({
+      param: 'hardware',
+      allowed: ['all', 'trainium3', 'blackwell'],
+    });
   });
 
   it('documents the hardware parameter and every Trainium3 test in both languages', () => {
@@ -602,5 +607,103 @@ describe('ubenchx Trainium3 set (hardware=trainium3)', () => {
     }
     expect(operation.description.en).toContain('hardware=trainium3');
     expect(operation.description.zh).toContain('hardware=trainium3');
+  });
+});
+
+/** What a Blackwell page draws from: its result module without the test slug. */
+const drawnBlackwell = (slug: (typeof BLACKWELL_TEST_SLUGS)[number]) => {
+  const { test: _slug, ...result } = BLACKWELL_RESULTS[slug];
+  return result;
+};
+
+describe('ubenchx Blackwell set (hardware=blackwell)', () => {
+  it.each(BLACKWELL_TEST_SLUGS)('returns exactly what the %s page draws', async (slug) => {
+    const response = await GET(request({ hardware: 'blackwell', test: slug }));
+    expect(response.status).toBe(200);
+    const { apiVersion, view, hardware, test, params, ...result } = await response.json();
+    expect({ apiVersion, view, hardware, test }).toEqual({
+      apiVersion: 'v1',
+      view: 'ubenchx',
+      hardware: 'blackwell',
+      test: slug,
+    });
+    expect(params).toEqual({ hardware: 'blackwell', test: slug });
+    expect(result).toEqual(drawnBlackwell(slug));
+    for (const source of result.metadata.sources) {
+      expect(source.repository).toBe('SemiAnalysisAI/microbench-blackwell');
+      expect(source.url).toBe(
+        `https://github.com/${source.repository}/blob/${source.commit}/${source.path}`,
+      );
+    }
+  });
+
+  it('returns every Blackwell test keyed by slug by default, case-insensitively', async () => {
+    const body = await json({ hardware: 'Blackwell' });
+    expect(body.params).toEqual({ hardware: 'blackwell', test: 'all' });
+    expect(body.tests).toEqual([...BLACKWELL_TEST_SLUGS]);
+    expect(Object.keys(body.results)).toEqual([...BLACKWELL_TEST_SLUGS]);
+    for (const slug of BLACKWELL_TEST_SLUGS)
+      expect(body.results[slug]).toEqual(drawnBlackwell(slug));
+    expect(body).not.toHaveProperty('memBw');
+  });
+
+  it('keeps the tests of one set out of the others', async () => {
+    for (const slug of BLACKWELL_TEST_SLUGS) {
+      const crossHardware = await GET(request({ test: slug }));
+      expect(crossHardware.status).toBe(400);
+      const otherSet = await GET(request({ hardware: 'trainium3', test: slug }));
+      expect(otherSet.status).toBe(400);
+    }
+    const trainium = await GET(request({ hardware: 'blackwell', test: 'hbm-bandwidth' }));
+    expect(trainium.status).toBe(400);
+    expect(await trainium.json()).toMatchObject({
+      param: 'test',
+      allowed: ['all', ...BLACKWELL_TEST_SLUGS],
+    });
+    const gpu = await GET(request({ hardware: 'blackwell', gpu: 'B200 SXM' }));
+    expect(gpu.status).toBe(400);
+    expect(await gpu.json()).toEqual({
+      error: 'gpu does not apply to hardware=blackwell',
+      param: 'gpu',
+    });
+  });
+
+  it('serves the async copy rows with their derived utilization and nanoseconds', async () => {
+    const body = await json({ hardware: 'blackwell', test: 'async-copy' });
+    expect(body.charts.map((chart: { id: string }) => chart.id)).toEqual([
+      'mha-throughput',
+      'mla-throughput',
+      'latency',
+    ]);
+    const [mha, , latency] = body.charts;
+    expect(mha.references[0]).toMatchObject({ key: 'hbm_peak', value: 8 });
+    const wide = mha.series.find((series: { key: string }) => series.key === 'load_16b');
+    const peak = wide.rows.find(
+      (row: { bytes_in_flight: number; best: boolean }) =>
+        row.bytes_in_flight === 32768 && row.best,
+    );
+    expect(peak).toMatchObject({ ctas_per_sm: 4, stages: 2, load_warps: 8 });
+    expect(peak.throughput_tbps).toBeCloseTo(6.553, 3);
+    expect(peak.mbu_pct).toBeCloseTo((peak.throughput_tbps / 8) * 100, 12);
+    // Latency is one series over every load size.
+    expect(latency.series.map((series: { key: string }) => series.key)).toEqual(['ldgsts']);
+    const first = latency.series[0].rows[0];
+    expect(first).toMatchObject({ bytes_in_flight: 128, latency_cycles: 1200, best: true });
+    expect(first.latency_ns).toBeCloseTo(1200 / 1.965, 9);
+  });
+
+  it('documents the Blackwell set and every test of it in both languages', () => {
+    const operation = operations.find((candidate) => candidate.id === 'get-ubenchx-view')!;
+    const hardware = operation.parameters!.find((parameter) => parameter.name === 'hardware')!;
+    for (const copy of [operation.description.en, operation.description.zh]) {
+      expect(copy).toContain('hardware=blackwell');
+      expect(copy).toContain('SemiAnalysisAI/microbench-blackwell');
+      for (const slug of BLACKWELL_TEST_SLUGS) expect(copy).toContain(slug);
+    }
+    for (const copy of [hardware.description.en, hardware.description.zh]) {
+      expect(copy).toContain('trainium3');
+      expect(copy).toContain('blackwell');
+      for (const slug of BLACKWELL_TEST_SLUGS) expect(copy).toContain(slug);
+    }
   });
 });
