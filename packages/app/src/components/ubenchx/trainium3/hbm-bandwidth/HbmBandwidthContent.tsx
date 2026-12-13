@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
+import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -319,10 +319,17 @@ export function HbmBandwidthContent() {
         x={{
           label: t.xLabel,
           scale: 'log',
-          tickValues: (scale) =>
-            hbmSizeTicks(sizes, scale, (size) =>
-              measureTextWidth(formatBytes(size), '12px sans-serif'),
-            ),
+          tickValues: (scale) => {
+            // PNGs use the page font, while the live D3 axis uses sans-serif.
+            const exportFont = chartFont(12);
+            return hbmSizeTicks(sizes, scale, (size) => {
+              const text = formatBytes(size);
+              return Math.max(
+                measureTextWidth(text, '12px sans-serif'),
+                measureTextWidth(text, exportFont),
+              );
+            });
+          },
           tickFormat: formatBytes,
         }}
         y={{ label: t.yLabels[metric], scale: 'linear' }}
