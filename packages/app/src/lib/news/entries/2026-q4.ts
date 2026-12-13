@@ -4,6 +4,23 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-10-03-rocm-vllm-gating',
+    date: '2026-10-03',
+    tag: 'article',
+    logo: LOGO.amd,
+    href: 'https://x.com/SemiAnalysis_/status/2106414027064693164',
+    en: {
+      title: 'ROCm covers over 90% of vLLM’s CUDA gating test groups',
+      summary:
+        'The figure counts test groups that vLLM runs on both AMD and NVIDIA GPUs before merging code. It does not measure how often the tests pass.',
+    },
+    zh: {
+      title: 'ROCm 已覆盖 vLLM 超过 90% 的 CUDA 门禁测试组',
+      summary:
+        '这一比例反映的是 vLLM 在合并代码前同时在 AMD 和 NVIDIA GPU 上运行的测试组占比，并非测试通过率。',
+    },
+  },
+  {
     id: '2026-10-09-ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
     tag: 'feature',
