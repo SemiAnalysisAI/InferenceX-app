@@ -60,8 +60,36 @@ describe('Site search', () => {
       .and('contain.text', 'Power');
   });
 
+  it('keeps results out of Tab order and returns focus to the search button on Escape', () => {
+    cy.visit('/about');
+    cy.get('[data-testid="site-search-toggle"]').click();
+    const input = '[data-testid="site-search-input"]';
+    cy.get(input).should('be.focused').and('have.attr', 'aria-label', 'Search InferenceX');
+    cy.get(input).should('not.have.attr', 'aria-controls');
+    cy.get(input).type('b200');
+    cy.get('[data-testid="site-search-results"]').should('be.visible');
+    cy.get('[data-testid="site-search-result"]').each(($result) => {
+      expect($result).to.match('a[href][role="option"][tabindex="-1"]');
+    });
+    cy.get(input).type('{downarrow}').should('be.focused');
+    cy.get('[data-testid="site-search-results"] [role="option"][aria-selected="true"]').should(
+      ($active) => {
+        const field = $active[0].ownerDocument.querySelector(input);
+        expect(field?.getAttribute('aria-activedescendant')).to.equal($active[0].id);
+      },
+    );
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.focused().should('match', '[data-testid="site-search-dialog"] button');
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get('[data-testid="site-search-toggle"]').should('be.focused');
+  });
+
   it('opens with Ctrl+K, navigates results with the keyboard and closes on selection', () => {
     cy.visit('/about');
+    // A document shortcut cannot be replayed if it fires before the header hydrates.
+    cy.get('[data-testid="site-search-toggle"]').should(($toggle) => {
+      expect(Object.keys($toggle[0]).some((key) => key.startsWith('__reactProps'))).to.equal(true);
+    });
     cy.get('body').type('{ctrl}k');
     cy.get('[data-testid="site-search-input"]').type('mi355x memory');
     cy.get('[data-testid="site-search-result"]')
@@ -81,6 +109,11 @@ describe('Site search', () => {
     cy.get('[data-testid="site-search-toggle"]')
       .should('have.attr', 'aria-label', '搜索 InferenceX')
       .click();
+    cy.get('[data-testid="site-search-input"]').should(
+      'have.attr',
+      'aria-label',
+      '搜索 InferenceX',
+    );
     cy.get('[data-testid="site-search-input"]').type('能耗');
     cy.wait('@zhB200');
     cy.get('[data-testid="site-search-result"]')

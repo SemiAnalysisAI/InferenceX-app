@@ -1,7 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 
 import { HEADER_ACTION_STYLE } from '@/components/ui/control-styles';
 import { track } from '@/lib/analytics/analytics';
@@ -29,9 +29,16 @@ export function SiteSearchButton() {
   const strings = STRINGS[locale];
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   useDialogCloseTracking(open, 'header_search_closed');
 
   const openSearch = useCallback((method: 'click' | 'shortcut') => {
+    const active = document.activeElement;
+    opener.current =
+      method === 'shortcut' && active instanceof HTMLElement && active !== document.body
+        ? active
+        : trigger.current;
     setMounted(true);
     setOpen(true);
     track('header_search_opened', { method });
@@ -49,22 +56,26 @@ export function SiteSearchButton() {
         !isTypingTarget(event.target);
       if (!isModK && !isSlash) return;
       event.preventDefault();
-      openSearch('shortcut');
+      if (!open) openSearch('shortcut');
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [openSearch]);
+  }, [open, openSearch]);
 
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         data-testid="site-search-toggle"
         aria-label={strings.label}
         aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K /"
         title={strings.label}
-        className={cn(HEADER_ACTION_STYLE, 'size-11')}
+        className={cn(
+          HEADER_ACTION_STYLE,
+          'size-11 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
+        )}
         onClick={() => openSearch('click')}
         onPointerEnter={() => void loadDialog()}
         onFocus={() => void loadDialog()}
@@ -73,7 +84,14 @@ export function SiteSearchButton() {
       </button>
       {mounted && (
         <Suspense fallback={null}>
-          <SiteSearchDialog open={open} onOpenChange={setOpen} locale={locale} />
+          <SiteSearchDialog
+            open={open}
+            onOpenChange={setOpen}
+            locale={locale}
+            restoreFocus={() =>
+              (opener.current?.isConnected ? opener.current : trigger.current)?.focus()
+            }
+          />
         </Suspense>
       )}
     </>
