@@ -1,3 +1,4 @@
+import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsRow } from '@/components/news/news-row';
 import { Heading } from '@/components/ui/heading';
 import {
@@ -44,6 +45,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
         </p>
+        <NewsFeedPromptButton locale={locale} />
       </header>
       {entries.length === 0 ? (
         <p className="text-base text-muted-foreground">{t.empty}</p>

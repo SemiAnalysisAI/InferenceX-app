@@ -19,6 +19,13 @@ const STRINGS = {
   zh: { open: '查看', beforeAfter: '前后对比', compare: '对比', snapshot: '当日对比' },
 } as const;
 
+/** An optimization, or one chip's runs on two dates, rather than two chips side by side. */
+function isBeforeAfter({ tag, compare }: NewsEntry): boolean {
+  if (tag === 'optimization') return true;
+  const chips = new Set(compare?.gpus.map((gpu) => gpu.split('_')[0]));
+  return chips.size === 1;
+}
+
 const STRETCHED_LINK_CLASS =
   "focus-visible:outline-none before:absolute before:inset-0 before:z-10 before:content-['']";
 
@@ -73,7 +80,7 @@ function EntryAction({
       >
         <ChartSpline aria-hidden="true" className="size-3.5" />
         <span className={labelClass}>
-          {entry.compare ? (entry.tag === 'optimization' ? t.beforeAfter : t.compare) : t.snapshot}
+          {entry.compare ? (isBeforeAfter(entry) ? t.beforeAfter : t.compare) : t.snapshot}
         </span>
       </span>
     );
