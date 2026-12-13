@@ -53,6 +53,25 @@ const assertNoHydrationMismatch = () => {
 
 describe('URL Parameter Persistence', () => {
   describe('Inference legend', () => {
+    it('keeps points and hide actions separate from the series label', () => {
+      cy.viewport(1440, 1000);
+      visitWithDismissedModal('/infx/inference/deepseek-r1');
+      const legend = '[data-testid="chart-legend"]';
+      cy.get(`${legend} button[data-legend-remove]`).should('exist');
+      cy.get(`${legend} button[data-testid^="legend-points-"]`).should('exist');
+      cy.get(
+        `${legend} button[data-legend-remove], ${legend} button[data-testid^="legend-points-"]`,
+      ).should(($buttons) => {
+        for (const button of $buttons) {
+          const rect = button.getBoundingClientRect();
+          expect(rect.width).to.be.at.least(24);
+          expect(rect.height).to.be.at.least(24);
+          expect(button.closest('label')).to.equal(null);
+          expect(button.getAttribute('aria-label')).to.have.length.greaterThan(0);
+        }
+      });
+    });
+
     it('i_legend=0 hides the sidebar legend on load and the reopen button restores it', () => {
       visitWithDismissedModal('/infx/inference?i_legend=0');
       cy.get('[data-testid="legend-open-button"]').first().should('be.visible');
@@ -70,7 +89,7 @@ describe('URL Parameter Persistence', () => {
         'have.length.greaterThan',
         1,
       );
-      cy.get('[data-testid="chart-legend"] [role="button"][aria-label^="Hide "]')
+      cy.get('[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide "]')
         .first()
         .closest('li')
         .find('input[type="checkbox"]')
@@ -80,7 +99,7 @@ describe('URL Parameter Persistence', () => {
           expect(hiddenInputId).to.have.length.greaterThan(0);
           const selector = `#${CSS.escape(hiddenInputId!)}`;
 
-          cy.get(selector).parent().find('[role="button"][aria-label^="Hide "]').click();
+          cy.get(selector).parent().find('button[data-legend-remove][aria-label^="Hide "]').click();
           cy.get(selector).should('not.be.checked');
 
           cy.get('[data-testid="yaxis-metric-selector"]').click('right', { force: true });

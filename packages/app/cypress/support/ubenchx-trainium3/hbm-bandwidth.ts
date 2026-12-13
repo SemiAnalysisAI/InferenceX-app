@@ -131,6 +131,21 @@ function expectApiParity(direction: Direction, metric: Metric, scopes: Scope[]) 
 
 export function hbmBandwidthTests() {
   describe('Trainium3 HBM bandwidth', () => {
+    it('keeps each Hide target within its own narrow legend row', () => {
+      cy.viewport(390, 844);
+      cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
+      cy.get('label + button[data-legend-remove]:visible').should(($buttons) => {
+        expect($buttons.length).to.be.greaterThan(1);
+        for (const button of $buttons) {
+          const target = button.getBoundingClientRect();
+          const row = button.parentElement!.getBoundingClientRect();
+          expect(target.height).to.be.at.least(24);
+          expect(target.top).to.be.at.least(row.top);
+          expect(target.bottom).to.be.at.most(row.bottom);
+        }
+      });
+    });
+
     it('draws load for 1 NeuronCore in GB/s, as the read-only API serves it', () => {
       cy.visit(trainium3Path('hbm-bandwidth'), dismissStarModal);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
@@ -319,7 +334,7 @@ export function hbmBandwidthTests() {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
         cy.get(legendLabel(staticChip)).click();
-        cy.get(`${legendLabel(hwdgeChip)} [role="button"]`).click({ force: true });
+        cy.get(`${legendLabel(hwdgeChip)} ~ button[data-legend-remove]`).click({ force: true });
         chartPoints(CHART).should('have.length', 28);
         chartPoints(CHART, staticChip).should('have.length', 0);
         chartPoints(CHART, hwdgeChip).should('have.length', 0);

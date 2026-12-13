@@ -32,8 +32,6 @@ const STRINGS = {
     moreInfo: (label: string) => `More info about ${label}`,
     hideLegend: 'Hide legend',
     showLegend: 'Show legend',
-    hide: (label: string) => `Hide ${label}`,
-    showPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
     advanced: '高级',
@@ -41,8 +39,6 @@ const STRINGS = {
     moreInfo: (label: string) => `查看${label}的更多信息`,
     hideLegend: '隐藏图例',
     showLegend: '显示图例',
-    hide: (label: string) => `隐藏${label}`,
-    showPoints: (label: string) => `显示${label}的全部数据点`,
   },
 } as const;
 
@@ -411,17 +407,7 @@ export default function ChartLegend({
     ) : null;
 
   const itemClassName = (item: CommonLegendItemProps) =>
-    cn(
-      'transition-opacity duration-300',
-      isSidebar
-        ? item.isActive
-          ? ''
-          : 'no-export'
-        : item.isActive
-          ? 'opacity-100'
-          : 'opacity-50 no-export',
-      itemsExpanded && 'md:w-full md:block',
-    );
+    cn(!item.isActive && 'no-export', itemsExpanded && 'md:w-full md:block');
 
   const renderItem = (item: CommonLegendItemProps) => {
     const legendItem = (
@@ -442,8 +428,6 @@ export default function ChartLegend({
         onHoverEnd={onItemHoverEnd}
         onRemove={removeFor(item)}
         onShowPoints={item.onShowPoints}
-        hideAriaLabel={t.hide(item.accessibleLabel ?? item.label)}
-        showPointsAriaLabel={t.showPoints(item.accessibleLabel ?? item.label)}
         asFragment
         isLegendExpanded={itemsExpanded}
         sidebarMode={isSidebar}
