@@ -115,6 +115,23 @@ export function mmaDrawnSizes(
 }
 
 /**
+ * The reader's M sizes after a change of the control. The control lists only the sizes the
+ * selected modes offer, so `chosen` says nothing about the others: an earlier choice the modes do
+ * not offer is kept, and is drawn again when its mode is selected.
+ */
+export function mmaPreferredSizes(
+  result: Trainium3Result,
+  modes: readonly MmaMode[],
+  preferred: readonly MmaSize[],
+  chosen: readonly MmaSize[],
+): MmaSize[] {
+  const offered = mmaSizes(result, modes);
+  return MMA_SIZES.filter((size) =>
+    offered.includes(size) ? chosen.includes(size) : preferred.includes(size),
+  );
+}
+
+/**
  * The combinations drawn, in the order of the controls (MMA mode, AB layout, M size): every
  * selected combination that was measured. Never empty for a selection with a mode and a layout.
  */

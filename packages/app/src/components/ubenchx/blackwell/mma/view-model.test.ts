@@ -13,6 +13,7 @@ import {
   mmaModesWithoutData,
   mmaNValues,
   mmaPeaks,
+  mmaPreferredSizes,
   mmaSeries,
   mmaSizes,
   mmaStyleRanks,
@@ -78,6 +79,18 @@ describe('Blackwell tensor core MMA view-model', () => {
     expect(mmaDrawnSizes(MMA_RESULT, ['2SM'], ['64'])).toEqual(['128']);
     expect(keys({ modes: ['1SM'], layouts: ['TS'], sizes: ['256'] })).toEqual(['1sm-ts-128']);
     expect(keys({ modes: ['2SM'], layouts: ['TS'], sizes: ['64'] })).toEqual(['2sm-ts-128']);
+  });
+
+  it('keeps a chosen size its mode hides when the reader edits the sizes shown', () => {
+    // 2SM with M = 128 and 256, then 1SM alone: 256 is not offered, and adding 64 keeps it.
+    const after = mmaPreferredSizes(MMA_RESULT, ['1SM'], ['128', '256'], ['64', '128']);
+    expect(after).toEqual(['64', '128', '256']);
+    // Back on 2SM the earlier choice is drawn again; 64 waits for 1SM in the same way.
+    expect(mmaDrawnSizes(MMA_RESULT, ['2SM'], after)).toEqual(['128', '256']);
+    expect(mmaPreferredSizes(MMA_RESULT, ['2SM'], after, ['128'])).toEqual(['64', '128']);
+    // A size the control shows follows the control: removing it removes it.
+    expect(mmaPreferredSizes(MMA_RESULT, ['1SM', '2SM'], after, ['256'])).toEqual(['256']);
+    expect(mmaPreferredSizes(MMA_RESULT, ['1SM'], ['64', '128'], ['64'])).toEqual(['64']);
   });
 
   it('draws every selected combination that was measured, in the order of the controls', () => {

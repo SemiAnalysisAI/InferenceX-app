@@ -32,6 +32,7 @@ import {
   mmaDrawnSizes,
   mmaNValues,
   mmaPeaks,
+  mmaPreferredSizes,
   mmaSeries,
   mmaSizes,
   mmaStyleRanks,
@@ -288,7 +289,9 @@ export function MmaContent() {
               tooltip={t.sizeTooltip}
               values={sizes}
               options={offeredSizes.map((value) => ({ value, label: value }))}
-              onChange={setPreferredSizes}
+              onChange={(chosen) =>
+                setPreferredSizes(mmaPreferredSizes(MMA_RESULT, modes, preferredSizes, chosen))
+              }
               hint={t.sizeHint}
               test={TEST}
               control="m_size"

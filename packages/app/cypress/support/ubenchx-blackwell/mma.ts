@@ -200,6 +200,13 @@ export function mmaTests() {
       toggleMultiSelectOption(MODE, '2SM');
       expectSelected(SIZE, ['256']);
       expectLegendSections([['2SM · TS · M=256', PRECISIONS]]);
+      // A size the modes hide survives an edit of the sizes shown: without 2SM, M = 256 is not
+      // offered, and choosing M = 64 there does not drop it.
+      toggleMultiSelectOption(MODE, '2SM');
+      toggleMultiSelectOption(SIZE, '64');
+      expectSelected(SIZE, ['64', '128']);
+      toggleMultiSelectOption(MODE, '2SM');
+      expectSelected(SIZE, ['64', '128', '256']);
     });
 
     it('can be set as the figures of the article', () => {
