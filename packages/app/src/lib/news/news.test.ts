@@ -1,0 +1,116 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'bun:test';
+
+import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
+
+import { getAllNews } from './news';
+
+const CONTENT = path.join(import.meta.dirname, '../../../content');
+const PUBLIC = path.join(import.meta.dirname, '../../../public');
+const MODEL_SLUGS = new Set(Object.values(MODEL_REGISTRY).map((model) => model.slug));
+
+/** Engine of a dashboard hardware key: `vr200_dynamo-trt` and `vr200_trt` both run TensorRT-LLM. */
+function engineOf(key: string): string {
+  return key
+    .slice(key.indexOf('_') + 1)
+    .replace(/^(?:dynamo|llmd)-/u, '')
+    .replace(/_mtp$/u, '');
+}
+
+describe('news entries', () => {
+  const entries = getAllNews();
+
+  it('use unique ids', () => {
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
+  });
+
+  it('use date-prefixed kebab-case ids', () => {
+    const malformed = entries.filter(
+      (entry) => !/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.id),
+    );
+    expect(malformed.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('link to models, articles and hardware pages that exist', () => {
+    const broken = entries.flatMap((entry) => {
+      const href = entry.href ?? '';
+      const model = /^\/infx\/inference\/(?<slug>[^/?#]+)/u.exec(href)?.groups?.slug;
+      if (model) return MODEL_SLUGS.has(model) ? [] : [href];
+      const page = /^\/(?<dir>blog|hardware)\/(?<slug>[^/?#]+)/u.exec(href)?.groups;
+      if (page) return existsSync(path.join(CONTENT, page.dir, `${page.slug}.mdx`)) ? [] : [href];
+      return [];
+    });
+    expect(broken).toEqual([]);
+  });
+
+  it('show logos that exist', () => {
+    const missing = entries.filter((entry) => !existsSync(path.join(PUBLIC, entry.logo)));
+    expect(missing.map((entry) => entry.logo)).toEqual([]);
+  });
+
+  it('compare an earlier snapshot with one published by the entry date', () => {
+    const misordered = entries.filter(
+      ({ compare, date }) => compare && !(compare.before < compare.after && compare.after <= date),
+    );
+    expect(misordered.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('open their dashboard snapshot on the entry date', () => {
+    const misdated = entries.filter(({ snapshot, date }) => snapshot && snapshot.date !== date);
+    expect(misdated.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('show only hardware the dashboard knows in comparisons and snapshots', () => {
+    const unknown = entries.flatMap((entry) =>
+      [
+        ...(entry.compare?.gpus ?? []),
+        ...(entry.snapshot ? [entry.snapshot.system, ...(entry.snapshot.pinned ?? [])] : []),
+        ...(entry.accelerator ? [`${entry.accelerator}_`] : []),
+      ].filter((key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0])),
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it('never draw two engines on one chip', () => {
+    const mixed = entries.filter((entry) => {
+      const keys =
+        entry.compare?.gpus ??
+        (entry.snapshot?.pinned && [entry.snapshot.system, ...entry.snapshot.pinned]) ??
+        [];
+      const engines = new Map<string, string>();
+      return keys.some((key) => {
+        const chip = key.slice(0, key.indexOf('_'));
+        const engine = engines.get(chip);
+        engines.set(chip, engineOf(key));
+        return engine !== undefined && engine !== engineOf(key);
+      });
+    });
+    expect(mixed.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('open every optimization on its before and after curves', () => {
+    const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
+    expect(missing.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('announce each system’s results for a model and date once', () => {
+    const owners = new Map<string, string>();
+    const repeated = entries.flatMap((entry) => {
+      const view = entry.snapshot
+        ? { ...entry.snapshot, subject: entry.snapshot.system }
+        : entry.compare && {
+            ...entry.compare,
+            date: entry.compare.after,
+            subject: entry.compare.gpus[0],
+          };
+      if (!view) return [];
+      const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
+      const owner = owners.get(key);
+      owners.set(key, entry.id);
+      return owner ? [`${owner} / ${entry.id}`] : [];
+    });
+    expect(repeated).toEqual([]);
+  });
+});

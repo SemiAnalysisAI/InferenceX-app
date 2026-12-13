@@ -21,6 +21,8 @@ import {
 
 import { POWER_VALIDITY_FILTERS } from '../benchmarks/benchmark-power-validity';
 import { PUBLIC_API_ERRORS } from './public-api-errors';
+import { operations as siteOperations } from './site-docs';
+import { operations as runPageOperations } from './run-pages-docs';
 import { MODEL_PARAM_FORMS } from './api-documentation-base';
 import { PARETO_DIRECTIONS } from './pareto-api';
 import { operations as calculatorViews } from '../views-api/docs/calculator';
@@ -40,7 +42,14 @@ import { operations as rankingsViews } from '../views-api/docs/rankings';
 import { operations as reliabilityViews } from '../views-api/docs/reliability';
 
 export type ApiDocumentationLocale = 'en' | 'zh';
-export type ApiGroupId = 'views' | 'core' | 'external' | 'datasets' | 'collectivex' | 'diagnostics';
+export type ApiGroupId =
+  | 'views'
+  | 'site'
+  | 'core'
+  | 'external'
+  | 'datasets'
+  | 'collectivex'
+  | 'diagnostics';
 export type ApiHttpMethod = 'GET';
 export type ApiParameterLocation = 'path' | 'query';
 export type ApiAudience = 'public';
@@ -825,6 +834,14 @@ export const apiDocumentationGroups: readonly ApiDocumentationGroup[] = [
     ),
   },
   {
+    id: 'site',
+    title: text('Site directory and publications', '站点目录与已发布内容'),
+    description: text(
+      'Find the public reads behind a page, or retrieve articles and news directly.',
+      '按页面查找公开的只读接口，或直接获取文章和动态。',
+    ),
+  },
+  {
     id: 'core',
     title: text('Core benchmark data', '核心基准数据'),
     description: text(
@@ -898,6 +915,8 @@ export const apiOperations: readonly ApiOperation[] = [
   ]),
   ...extensionViews,
   ...modelArchitectureViews,
+  ...siteOperations,
+  ...runPageOperations,
 
   {
     id: 'get-pareto',

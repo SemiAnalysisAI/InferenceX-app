@@ -202,6 +202,17 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: 1.05,
     costr: 1.05,
   },
+  ascend950pr: {
+    vendor: 'Huawei',
+    arch: 'Ascend',
+    label: 'Ascend 950PR',
+    sort: 13,
+    // No verified TDP, all-in power or cost tier yet.
+    tdp: null,
+    power: null,
+    costh: null,
+    costr: null,
+  },
 };
 
 export const GPU_KEYS = new Set(Object.keys(HW_REGISTRY));

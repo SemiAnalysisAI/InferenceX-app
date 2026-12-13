@@ -6,6 +6,7 @@ import { AgentXCompareHero } from '@/components/compare/agentx-compare-hero';
 import { IntroSection } from '@/components/landing/intro-section';
 import { LandingPageAnalytics, LandingTrackedLink } from '@/components/landing/landing-analytics';
 import { CuratedViewCard } from '@/components/landing/curated-view-card';
+import { LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { GITHUB_OWNER, GITHUB_REPO } from '@semianalysisai/inferencex-constants';
@@ -67,6 +68,8 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         <div className="contents" {...analyticsPlacement('landing_hero')}>
           <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
         </div>
+
+        <LatestNews locale={locale} />
 
         <IntroSection locale={locale} />
 

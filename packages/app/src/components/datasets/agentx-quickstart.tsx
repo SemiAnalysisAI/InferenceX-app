@@ -14,6 +14,7 @@ import {
   AGENTX_COMMANDS,
   AGENTX_GOLDEN_AL,
   AGENTX_GOLDEN_AL_URL,
+  AGENTX_HARNESS_URL,
   AGENTX_QUICKSTART,
   AGENTX_ROUTING,
 } from '@/lib/agentx/quickstart';
@@ -112,7 +113,7 @@ export function AgentXQuickstartArticle({ locale }: { locale: Locale }) {
               <ArrowRight aria-hidden="true" className="size-4" />
             </IntentPrefetchLink>
             <Link
-              href="https://github.com/SemiAnalysisAI/agentx-harness/tree/agentx-v1.0.14"
+              href={AGENTX_HARNESS_URL}
               className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
             >
               {t.repository}

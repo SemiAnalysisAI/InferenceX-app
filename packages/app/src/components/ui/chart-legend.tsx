@@ -428,6 +428,7 @@ export default function ChartLegend({
       <ChartLegendItem
         name={item.name}
         label={item.label}
+        accessibleLabel={item.accessibleLabel}
         color={item.color}
         lineDasharray={item.lineDasharray}
         forceLineSwatch={item.forceLineSwatch}
@@ -441,8 +442,8 @@ export default function ChartLegend({
         onHoverEnd={onItemHoverEnd}
         onRemove={removeFor(item)}
         onShowPoints={item.onShowPoints}
-        hideAriaLabel={t.hide(item.label)}
-        showPointsAriaLabel={t.showPoints(item.label)}
+        hideAriaLabel={t.hide(item.accessibleLabel ?? item.label)}
+        showPointsAriaLabel={t.showPoints(item.accessibleLabel ?? item.label)}
         asFragment
         isLegendExpanded={itemsExpanded}
         sidebarMode={isSidebar}

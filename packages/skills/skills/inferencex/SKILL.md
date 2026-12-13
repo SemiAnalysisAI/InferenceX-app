@@ -1,6 +1,6 @@
 ---
 name: inferencex
-description: 'Analyze InferenceX benchmark data, compare token costs and hardware, check spreadsheet TCO assumptions, query Pareto frontier/hinterland observations, inspect provenance and traces, export dashboard views, generate AgentX charts or tables, and verify saved evidence. Use for existing public InferenceX observations and related follow-up analysis.'
+description: 'Look up public InferenceX pages, news, articles, glossary definitions and model/GPU results. Analyze benchmarks, compare token costs and hardware, check spreadsheet TCO assumptions, query Pareto frontier/hinterland observations, inspect provenance and traces, export dashboard views, generate AgentX charts or tables, and verify saved evidence.'
 ---
 
 # InferenceX
@@ -8,6 +8,11 @@ description: 'Analyze InferenceX benchmark data, compare token costs and hardwar
 Use this skill for the user's InferenceX task and related follow-up questions.
 Choose the relevant CLI command or documented public-view recipe on the user's
 behalf; they can describe the result they want in natural language.
+
+For page lookups, start at `GET /api/v1/site`. Follow the
+[public site recipe](../inferencex-api/references/public-api-examples.md#public-site-lookup)
+to read news, articles, guides, chip profiles or model/GPU results as JSON.
+Use published reads rather than scraping HTML or calling internal page backends.
 
 For AgentX interactivity comparisons, historical trends, or efficiency-gain charts,
 read [the P90 definition](../inferencex-api/references/agentic-interactivity.md).

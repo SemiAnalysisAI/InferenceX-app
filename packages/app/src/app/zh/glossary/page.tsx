@@ -1,3 +1,4 @@
+import { glossarySearchText } from '@/lib/content/glossary-search';
 import { ArrowRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
@@ -76,17 +77,7 @@ export default function ZhGlossaryPage() {
     ...(entry.abbreviation && { abbreviation: entry.abbreviation }),
     category: entry.category,
     plainEnglish: entry.plainEnglish,
-    searchText: [
-      entry.term,
-      entry.abbreviation,
-      ...(entry.aliases ?? []),
-      GLOSSARY_CATEGORY_LABELS_ZH[entry.category],
-      entry.plainEnglish,
-      entry.definition,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLocaleLowerCase(),
+    searchText: glossarySearchText(entry, GLOSSARY_CATEGORY_LABELS_ZH[entry.category]),
   }));
   const glossaryUrl = `${SITE_URL}/zh/glossary`;
   const jsonLd = {

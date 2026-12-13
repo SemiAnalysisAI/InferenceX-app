@@ -158,7 +158,10 @@ export function getHardwarePageBySlug(slug: string, locale: Locale = 'en'): Hard
   };
 }
 
-export function getAllHardwarePages(locale: Locale = 'en'): HardwarePageMeta[] {
+export function getAllHardwarePages(
+  locale: Locale = 'en',
+  publishedOnly = false,
+): HardwarePageMeta[] {
   if (!fs.existsSync(CONTENT_DIR)) return [];
 
   const pages = fs
@@ -171,7 +174,7 @@ export function getAllHardwarePages(locale: Locale = 'en'): HardwarePageMeta[] {
 
   const now = new Date();
   const visible =
-    process.env.NODE_ENV === 'production'
+    publishedOnly || process.env.NODE_ENV === 'production'
       ? pages.filter((page) => new Date(`${page.publishDate}T00:00:00Z`) <= now)
       : pages;
   const sorted = visible.toSorted(

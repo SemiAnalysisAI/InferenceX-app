@@ -1,5 +1,7 @@
 import huawei from './data/huawei-bandwidth.json';
 import smallMessages from './data/huawei-bandwidth-small.json';
+import trainium3 from './data/trainium3-bandwidth.json';
+import { TRAINIUM3_CHIP_KEY, TRAINIUM3_CORE_KEY } from './trainium3-keys';
 
 export interface UbenchxRow {
   readonly bytes: number;
@@ -11,6 +13,8 @@ export interface UbenchxRow {
   readonly processBandwidthGbps?: readonly number[];
   readonly slots?: number;
   readonly combinedPoolBytes?: number;
+  /** Share of the copy's bytes that the device profile recorded as read and as written. */
+  readonly bytesCapturedFraction?: number;
 }
 
 export interface UbenchxRunMetadata {
@@ -21,12 +25,30 @@ export interface UbenchxRunMetadata {
   readonly container: string;
   readonly date: string;
   readonly sourceUrl: string;
-  readonly protocol?: 'rotating-pool-npu-graph';
-  readonly dtype?: 'float16';
+  readonly protocol?: 'rotating-pool-npu-graph' | 'nki-dma-copy-static-device-time';
+  readonly dtype?: 'float16' | 'float32';
   readonly cann?: string;
   readonly torchNpu?: string;
   readonly missingSizesBytes?: readonly number[];
   readonly smallMessageExtension?: typeof smallMessages.metadata;
+  /** Trainium3 only: the Neuron stack, the measured unit and the source series. */
+  readonly nki?: string;
+  readonly neuronxCc?: string;
+  readonly runtimeLib?: string;
+  readonly profiler?: string;
+  readonly timing?: string;
+  readonly method?: string;
+  readonly comparability?: string;
+  /** `chip`: the full chip. `core`: one NeuronCore (LNC=1) copying within its HBM stack. */
+  readonly unit?: 'chip' | 'core';
+  readonly kernel?: string;
+  /** Index of the measured chip on its node. */
+  readonly chipIndex?: number;
+  readonly node?: string;
+  readonly sourceSeries?: string;
+  readonly sourceSha256?: string;
+  readonly plateauGbps?: number;
+  readonly chipVariation?: typeof trainium3.chipVariation;
 }
 
 export interface UbenchxRun {
@@ -45,6 +67,8 @@ export const UBENCHX_GPU_KEYS = [
   'MI325X',
   'MI300X',
   'Huawei 950PR',
+  TRAINIUM3_CHIP_KEY,
+  TRAINIUM3_CORE_KEY,
 ] as const;
 
 export type UbenchxGpuKey = (typeof UBENCHX_GPU_KEYS)[number];
@@ -446,5 +470,61 @@ for (const [gpu, points] of Object.entries(huawei.curves)) {
       slots: point.slots,
       combinedPoolBytes: point.combined_pool_bytes,
     })),
+  };
+}
+
+const TRAINIUM3_SOURCE_URL = `https://github.com/${trainium3.source.repository}/blob/${trainium3.source.commit}/${trainium3.source.path}`;
+
+for (const series of trainium3.series) {
+  UBENCHX_RUNS[series.gpu] = {
+    metadata: {
+      gpu: trainium3.software.gpu,
+      driver: trainium3.software.driver,
+      torch: 'Not used',
+      triton: 'Not used',
+      container: trainium3.software.container,
+      date: trainium3.software.date,
+      dtype: 'float32',
+      protocol: 'nki-dma-copy-static-device-time',
+      nki: trainium3.software.nki,
+      neuronxCc: trainium3.software.neuronxCc,
+      runtimeLib: trainium3.software.runtimeLib,
+      profiler: trainium3.software.profiler,
+      timing: trainium3.software.timing,
+      method: trainium3.method,
+      comparability: trainium3.comparability,
+      unit: series.unit === 'chip' ? 'chip' : 'core',
+      kernel: series.kernel,
+      chipIndex: series.chip,
+      node: trainium3.chipVariation.node,
+      sourceSeries: series.sourceSeries,
+      sourceSha256: trainium3.source.sha256,
+      plateauGbps: series.plateauGbps,
+      chipVariation: trainium3.chipVariation,
+      sourceUrl: TRAINIUM3_SOURCE_URL,
+    },
+    bandwidthReference: {
+      gbps: series.peakBandwidthGbps,
+      source: series.peakBandwidthSource,
+    },
+    rows: series.rows.map(
+      ([
+        bytes,
+        timeMs,
+        bandwidthGbps,
+        bandwidthP10Gbps,
+        bandwidthP90Gbps,
+        observations,
+        bytesCapturedFraction,
+      ]) => ({
+        bytes,
+        timeMs,
+        bandwidthGbps,
+        observations,
+        bandwidthP10Gbps,
+        bandwidthP90Gbps,
+        bytesCapturedFraction,
+      }),
+    ),
   };
 }

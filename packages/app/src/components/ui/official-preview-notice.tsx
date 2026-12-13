@@ -61,6 +61,20 @@ export const TRAINIUM3_PREVIEW_STRINGS = {
   },
 } as const;
 
+export const ASCEND_950PR_PREVIEW_STRINGS = {
+  en: {
+    title: 'InferenceX Official Preview',
+    description:
+      'Ascend 950PR results are an official preview and may change as validation and publication continue.',
+    chartDetail: 'Results may change as validation and publication continue.',
+  },
+  zh: {
+    title: 'InferenceX 官方预览',
+    description: 'Ascend 950PR 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
+    chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
+  },
+} as const;
+
 export const OFFICIAL_PREVIEW_SERIES = [
   {
     id: 'jalapeno-official-preview',
@@ -81,6 +95,11 @@ export const OFFICIAL_PREVIEW_SERIES = [
     id: 'trainium3-official-preview',
     baseGpuKeys: ['trn3'],
     strings: TRAINIUM3_PREVIEW_STRINGS,
+  },
+  {
+    id: 'ascend950pr-official-preview',
+    baseGpuKeys: ['ascend950pr'],
+    strings: ASCEND_950PR_PREVIEW_STRINGS,
   },
 ] as const;
 

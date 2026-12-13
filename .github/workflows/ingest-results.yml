@@ -57,6 +57,10 @@ on:
       SLACK_WEBHOOK_URL:
         description: Failure and unmapped-entity notifications
         required: false
+    outputs:
+      ingest-report:
+        description: Ingest report counts, detail and unmapped names as compact JSON; empty when no report was written or it is 32 KB or larger
+        value: ${{ jobs.ingest.outputs.ingest-report }}
   workflow_dispatch:
     inputs:
       run-id:
@@ -107,6 +111,8 @@ jobs:
       'blacksmith-16vcpu-ubuntu-2404' }}
     permissions:
       contents: read
+    outputs:
+      ingest-report: ${{ steps.ingest_report.outputs.json }}
     env:
       REQUESTED_DATABASE_TARGET: ${{ github.event.client_payload.database-target ||
         inputs.database-target || 'production' }}
@@ -365,10 +371,13 @@ jobs:
           f="$UNMAPPED_ENTITIES_FILE"
           if [ -f "$f" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            models=$(jq -r '.models // [] | join(", ")' "$f")
-            hardware=$(jq -r '.hardware // [] | join(", ")' "$f")
-            precisions=$(jq -r '.precisions // [] | join(", ")' "$f")
-            datasets=$(jq -r '.datasets // [] | join(", ")' "$f")
+            # Names come from benchmark artifacts, so only plain identifier
+            # characters reach the step outputs and Slack.
+            clean='map(tostring | gsub("[^A-Za-z0-9._/:+@=,#() -]"; "?")) | join(", ")'
+            models=$(jq -r ".models // [] | $clean" "$f")
+            hardware=$(jq -r ".hardware // [] | $clean" "$f")
+            precisions=$(jq -r ".precisions // [] | $clean" "$f")
+            datasets=$(jq -r ".datasets // [] | $clean" "$f")
             msg=""
             [ -n "$models" ] && msg="${msg}Models: ${models}\n"
             [ -n "$hardware" ] && msg="${msg}Hardware: ${hardware}\n"
@@ -379,8 +388,30 @@ jobs:
               echo -e "$msg"
               echo 'EOF'
             } >> "$GITHUB_OUTPUT"
+            # The failure message carries the same names on one line.
+            line="${msg//\\n/; }"
+            echo "summary_line=${line%; }" >> "$GITHUB_OUTPUT"
           fi
 
+      # A staging ingest has no merged PR to report to, so the calling
+      # workflow forwards this output in its own callback.
+      - name: Export ingest report
+        if: always()
+        id: ingest_report
+        env:
+          INGEST_REPORT: ${{ github.workspace }}/ingest-report.json
+        run: |
+          if [ -f "$INGEST_REPORT" ]; then
+            json=$(jq -c '{counts, detail, unmapped}' "$INGEST_REPORT") || json=""
+            # repository_dispatch refuses a client_payload of 64 KB or more, so
+            # an oversized report is left out and the callback sends the status.
+            if [ -n "$json" ] && [ "$(printf '%s' "$json" | wc -c)" -lt 32768 ]; then
+              echo "json=$json" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      # Skipped once an earlier step has failed; the failure message below
+      # then carries the same names.
       - name: Notify Slack on unmapped entities
         if: >-
           github.repository == 'SemiAnalysisAI/InferenceX-app' && steps.unmapped.outputs.found == 'true'
@@ -404,7 +435,7 @@ jobs:
           webhook-type: incoming-webhook
           payload: |
             {
-              "text": ":rotating_light: *Ingest results workflow failed*\nRun ID: ${{ steps.artifacts.outputs.source-run-id || github.event.client_payload.source-run-id || github.event.client_payload.run-id || inputs.run-id }}\n${{ steps.migrations.outcome == 'failure' && 'Database has unrecorded migrations, nothing was written\n' || '' }}${{ steps.powerx.outcome == 'failure' && 'PowerX publication check failed\n' || '' }}${{ steps.database_writes.outputs.summary_json && format('```{0}```\n', steps.database_writes.outputs.summary_json) || '' }}<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
+              "text": ":rotating_light: *Ingest results workflow failed*\nRun ID: ${{ steps.artifacts.outputs.source-run-id || github.event.client_payload.source-run-id || github.event.client_payload.run-id || inputs.run-id }}\n${{ steps.migrations.outcome == 'failure' && 'Database has unrecorded migrations, nothing was written\n' || '' }}${{ steps.powerx.outcome == 'failure' && 'PowerX publication check failed\n' || '' }}${{ steps.unmapped.outputs.summary_line && format('Unrecognized entities: {0}\n', steps.unmapped.outputs.summary_line) || '' }}${{ steps.database_writes.outputs.summary_json && format('```{0}```\n', steps.database_writes.outputs.summary_json) || '' }}<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View run>"
             }
 
       # Report the outcome to InferenceX, whose callback comments on the PR that
