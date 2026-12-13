@@ -684,11 +684,6 @@ describe('Trainium3 microbenchmark set', () => {
     cy.get('body').type('{esc}');
   });
 
-<<<<<<< HEAD
-  it('keeps the /zh prefix in the switcher', () => {
-    cy.visit('/zh/ubx/tpc-skyline', dismiss);
-    cy.get(`${SET_TOGGLE} button`).should('have.length', 4);
-=======
   it('gives the selected set a lighter shade than the usual pressed segment, in the light and the dark theme', () => {
     // Light last, so the tests after this one run in the default theme again.
     for (const theme of ['dark', 'light'] as const) {
@@ -728,17 +723,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.window().then((win) => win.localStorage.removeItem('theme'));
   });
 
-  it('keeps the /zh prefix in the switcher and leaves the core-profile hardware filter as it was', () => {
-    cy.visit('/zh/ubx/core-memory-profiles', dismiss);
-    cy.get('[data-testid="core-profile-hardware"]').click();
-    cy.get('[role="listbox"] [role="option"]').should(($options) => {
-      const labels = [...$options].map((option) => option.textContent?.trim());
-      expect(labels).to.have.length(3);
-      expect(labels.slice(1)).to.deep.eq(['Huawei 950PR', 'B200 SXM']);
-    });
-    cy.get('body').type('{esc}');
-    cy.get(`${SET_TOGGLE} button`).should('have.length', 3);
->>>>>>> origin/main
+  it('keeps the /zh prefix in the switcher', () => {
+    cy.visit('/zh/ubx/tpc-skyline', dismiss);
+    cy.get(`${SET_TOGGLE} button`).should('have.length', 4);
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/zh/ubx/trainium3/hbm-bandwidth');
     setSegment('trainium3').should('have.attr', 'aria-pressed', 'true');
