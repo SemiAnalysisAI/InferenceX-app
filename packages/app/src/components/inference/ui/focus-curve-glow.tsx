@@ -69,9 +69,9 @@ export function FocusCurveGlow() {
       </svg>
       <style>
         {`.roofline-path:is(${path}){stroke-width:4px;--canvas-glow:12}` +
-          `.roofline-path:not(${path}){stroke-opacity:.3}` +
+          `.roofline-path:not(${path}){stroke-opacity:.65}` +
           `.line-label:is(${label}){filter:url(#${FILTER_ID})}` +
-          `.line-label:not(${label}){filter:opacity(.45)}`}
+          `.line-label:not(${label}){filter:opacity(.75)}`}
       </style>
     </>
   );
