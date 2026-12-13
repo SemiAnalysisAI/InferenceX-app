@@ -69,6 +69,25 @@ afterEach(() => {
   useRealTimers();
 });
 
+it('associates each Chip Config label with its own chart trigger', () => {
+  mount(
+    <>
+      {[0, 1, 2, 3].map((id) => (
+        <InferenceChartControls key={id} showXAxisMode />
+      ))}
+    </>,
+    { inference: {}, unofficial: {} },
+  );
+  const triggers = $$('[data-testid="gpu-multiselect"] [role="combobox"]');
+  expect(triggers).toHaveLength(4);
+  expect(new Set(triggers.map((trigger) => trigger.id)).size).toBe(4);
+  for (const trigger of triggers) {
+    const label = trigger.closest('fieldset')?.querySelector('label');
+    expect(label?.textContent).toBe('Chip Config');
+    expect(label?.control).toBe(trigger);
+  }
+});
+
 describe('Inference ChartControls', () => {
   beforeEach(() => {
     mountControls();
