@@ -55,7 +55,7 @@ export function DistributionCard({
 
   const mobile = useIsMobileViewport();
   const { dimensions, setContainerRef } = useResponsiveChartDimensions();
-  const width = mobile && dimensions.width > 0 ? dimensions.width : 720;
+  const width = mobile ? dimensions.width : 720;
   const height = mobile ? 180 : 240;
   const pad = mobile ? PHONE_PAD : DESKTOP_PAD;
 
@@ -63,7 +63,7 @@ export function DistributionCard({
     const bins = distribution?.bins ?? [];
     if (bins.length === 0) return null;
     const maxCount = Math.max(1, ...bins.map((b) => b.count));
-    const innerW = width - pad.left - pad.right;
+    const innerW = Math.max(0, width - pad.left - pad.right);
     const innerH = height - pad.top - pad.bottom;
     const n = bins.length;
     const barW = innerW / n;
@@ -157,108 +157,114 @@ export function DistributionCard({
           </div>
         </div>
       )}
-      <div ref={mobile ? setContainerRef : undefined} className="w-full text-muted-foreground">
-        <ChartHover
-          pad={pad}
-          width={width}
-          height={height}
-          resolve={resolve}
-          ariaLabel={title}
-          keyboardSteps={n}
-          formatAriaValueText={
-            locale === 'zh'
-              ? (items) => items.map((item) => `${item.label}：${item.value}`).join('；')
-              : undefined
-          }
-        >
-          {bins.map((b, i) => {
-            const h = (b.count / maxCount) * innerH;
-            const x = pad.left + i * barW;
-            const y = pad.top + (innerH - h);
-            return (
-              <rect
-                key={i}
-                x={x}
-                y={y}
-                width={Math.max(0, barW - 1)}
-                height={h}
-                className="fill-primary/55"
-              />
-            );
-          })}
-
-          {guides.map((g) => {
-            const x = valueToX(g.value);
-            return (
-              <line
-                key={g.label}
-                x1={x}
-                x2={x}
-                y1={pad.top}
-                y2={pad.top + innerH}
-                stroke={g.color}
-                strokeWidth={2}
-                strokeDasharray="5 3"
-                opacity={0.95}
-              />
-            );
-          })}
-
-          <line
-            x1={pad.left}
-            x2={pad.left + innerW}
-            y1={pad.top + innerH}
-            y2={pad.top + innerH}
-            stroke="currentColor"
-            opacity={0.2}
-          />
-          {tickIdxs.map((i, k) => {
-            const anchor = k === 0 ? 'start' : k === tickIdxs.length - 1 ? 'end' : 'middle';
-            const x = pad.left + (i + 0.5) * barW;
-            return (
-              <text
-                key={i}
-                x={x}
-                y={pad.top + innerH + 14}
-                fontSize={mobile ? 12 : 11}
-                fill="currentColor"
-                opacity={mobile ? 0.85 : 0.7}
-                textAnchor={anchor}
-              >
-                {formatValue(bins[i].x0)}
-              </text>
-            );
-          })}
-          <text
-            data-testid="distribution-unit"
-            x={width / 2}
-            y={height - 16}
-            fontSize={mobile ? 12 : 11}
-            fill="currentColor"
-            opacity={mobile ? 0.8 : 0.55}
-            textAnchor="middle"
+      {/* Reserve the phone plot before hydration without showing the desktop SVG. */}
+      <div
+        ref={setContainerRef}
+        className={`w-full text-muted-foreground max-md:h-[180px] ${mobile ? '' : 'max-md:invisible'}`}
+      >
+        {innerW > 0 && (
+          <ChartHover
+            pad={pad}
+            width={width}
+            height={height}
+            resolve={resolve}
+            ariaLabel={title}
+            keyboardSteps={n}
+            formatAriaValueText={
+              locale === 'zh'
+                ? (items) => items.map((item) => `${item.label}：${item.value}`).join('；')
+                : undefined
+            }
           >
-            {localizedUnit}
-          </text>
+            {bins.map((b, i) => {
+              const h = (b.count / maxCount) * innerH;
+              const x = pad.left + i * barW;
+              const y = pad.top + (innerH - h);
+              return (
+                <rect
+                  key={i}
+                  x={x}
+                  y={y}
+                  width={Math.max(0, barW - 1)}
+                  height={h}
+                  className="fill-primary/55"
+                />
+              );
+            })}
 
-          {!mobile &&
-            guides.map((g, i) => (
-              <g key={g.label} transform={`translate(${pad.left + i * 110}, ${pad.top})`}>
+            {guides.map((g) => {
+              const x = valueToX(g.value);
+              return (
                 <line
-                  x1={0}
-                  x2={12}
-                  y1={4}
-                  y2={4}
+                  key={g.label}
+                  x1={x}
+                  x2={x}
+                  y1={pad.top}
+                  y2={pad.top + innerH}
                   stroke={g.color}
                   strokeWidth={2}
                   strokeDasharray="5 3"
+                  opacity={0.95}
                 />
-                <text x={16} y={7} fontSize={10} fill="currentColor" opacity={0.85}>
-                  {g.label} {formatValue(g.value)}
+              );
+            })}
+
+            <line
+              x1={pad.left}
+              x2={pad.left + innerW}
+              y1={pad.top + innerH}
+              y2={pad.top + innerH}
+              stroke="currentColor"
+              opacity={0.2}
+            />
+            {tickIdxs.map((i, k) => {
+              const anchor = k === 0 ? 'start' : k === tickIdxs.length - 1 ? 'end' : 'middle';
+              const x = pad.left + (i + 0.5) * barW;
+              return (
+                <text
+                  key={i}
+                  x={x}
+                  y={pad.top + innerH + 14}
+                  fontSize={mobile ? 12 : 11}
+                  fill="currentColor"
+                  opacity={mobile ? 0.85 : 0.7}
+                  textAnchor={anchor}
+                >
+                  {formatValue(bins[i].x0)}
                 </text>
-              </g>
-            ))}
-        </ChartHover>
+              );
+            })}
+            <text
+              data-testid="distribution-unit"
+              x={width / 2}
+              y={height - 16}
+              fontSize={mobile ? 12 : 11}
+              fill="currentColor"
+              opacity={mobile ? 0.8 : 0.55}
+              textAnchor="middle"
+            >
+              {localizedUnit}
+            </text>
+
+            {!mobile &&
+              guides.map((g, i) => (
+                <g key={g.label} transform={`translate(${pad.left + i * 110}, ${pad.top})`}>
+                  <line
+                    x1={0}
+                    x2={12}
+                    y1={4}
+                    y2={4}
+                    stroke={g.color}
+                    strokeWidth={2}
+                    strokeDasharray="5 3"
+                  />
+                  <text x={16} y={7} fontSize={10} fill="currentColor" opacity={0.85}>
+                    {g.label} {formatValue(g.value)}
+                  </text>
+                </g>
+              ))}
+          </ChartHover>
+        )}
       </div>
     </Card>
   );
