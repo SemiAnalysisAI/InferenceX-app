@@ -168,7 +168,10 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
     // Escape in the Cypress runner targets the top-level window. Request the same
     // native cancel event directly from the dialog inside the application iframe.
     cy.get<HTMLDialogElement>('[data-testid="launch-modal"]').then(($dialog) => {
+      const onCancel = cy.spy();
+      $dialog[0].addEventListener('cancel', onCancel, { once: true });
       $dialog[0].requestClose();
+      expect(onCancel.callCount).to.equal(1);
     });
     cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="header-brand"]').should('be.focused');
