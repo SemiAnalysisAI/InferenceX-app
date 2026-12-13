@@ -167,6 +167,7 @@ export function Trn3LineChart({
   height = 440,
   curve = 'monotone',
   legendKey,
+  legend = true,
   motion = false,
 }: {
   chartId: string;
@@ -211,6 +212,11 @@ export function Trn3LineChart({
   curve?: keyof typeof CURVES;
   /** What the marks mean, under the legend's entries. */
   legendKey?: ReactNode;
+  /**
+   * `false` leaves the legend out, for a chart of one series: its caption names the series and
+   * there is nothing to tell apart or to hide.
+   */
+  legend?: boolean;
   /**
    * When the points of a series change while the chart stays on the page (another run of the same
    * thing on the same axes), its line and its band glide from the old values to the new ones in
@@ -780,34 +786,36 @@ export function Trn3LineChart({
         },
       }}
       legendElement={
-        <ChartLegend
-          variant="sidebar"
-          disableActiveSort
-          isLegendExpanded={legendExpanded}
-          onExpandedChange={setLegendExpanded}
-          legendItems={series.map((entry) => ({
-            name: entry.key,
-            label: entry.label,
-            // The same label can stand under two headings; the heading tells them apart.
-            accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
-            section: entry.section,
-            color: entry.color,
-            lineDasharray: entry.dash ?? 'none',
-            forceLineSwatch: lineSwatches,
-            isActive: !hidden.has(entry.key),
-            onClick: toggleSeries,
-          }))}
-          onItemRemove={toggleSeries}
-          keyIndicators={legendKey}
-          reset={{
-            id: `${chartId}-reset-filter`,
-            disabled: hidden.size === 0,
-            onClick: () => {
-              setHidden(new Set());
-              track('ubenchx_legend_filter_reset');
-            },
-          }}
-        />
+        legend ? (
+          <ChartLegend
+            variant="sidebar"
+            disableActiveSort
+            isLegendExpanded={legendExpanded}
+            onExpandedChange={setLegendExpanded}
+            legendItems={series.map((entry) => ({
+              name: entry.key,
+              label: entry.label,
+              // The same label can stand under two headings; the heading tells them apart.
+              accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
+              section: entry.section,
+              color: entry.color,
+              lineDasharray: entry.dash ?? 'none',
+              forceLineSwatch: lineSwatches,
+              isActive: !hidden.has(entry.key),
+              onClick: toggleSeries,
+            }))}
+            onItemRemove={toggleSeries}
+            keyIndicators={legendKey}
+            reset={{
+              id: `${chartId}-reset-filter`,
+              disabled: hidden.size === 0,
+              onClick: () => {
+                setHidden(new Set());
+                track('ubenchx_legend_filter_reset');
+              },
+            }}
+          />
+        ) : undefined
       }
     />
   );

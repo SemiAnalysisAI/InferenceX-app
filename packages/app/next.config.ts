@@ -57,7 +57,7 @@ const SEO_REDIRECTS = [
     },
     {
       source: `${prefix}/ubx/huawei`,
-      destination: `${prefix}/ubx/huawei/core-memory-profile`,
+      destination: `${prefix}/ubx/huawei/concurrent-pointer-chases`,
     },
     { source: `${prefix}/run/glm-5-2-on-:chip`, destination: `${prefix}/run/glm-5-3-on-:chip` },
     {

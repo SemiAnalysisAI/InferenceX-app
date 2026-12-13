@@ -85,7 +85,11 @@ const STRINGS = {
       compute: 'Compute',
     },
     huaweiTests: {
+      'concurrent-pointer-chases': 'Concurrent Pointer Chases',
       'core-memory-profile': 'Core Memory-Access Profile',
+      'die-sharing-groups': 'Die Sharing Groups',
+      gemm: 'GEMM',
+      'aicpu-offload': 'AICPU vs Host CPU',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -135,7 +139,14 @@ const STRINGS = {
       compute: 'Compute',
     },
     huaweiTests: {
+      // zh pending: translated in the final pass.
+      'concurrent-pointer-chases': 'Concurrent Pointer Chases',
       'core-memory-profile': '核心访存特征',
+      // zh pending: translated in the final pass.
+      'die-sharing-groups': 'Die Sharing Groups',
+      gemm: 'GEMM',
+      // zh pending: translated in the final pass.
+      'aicpu-offload': 'AICPU vs Host CPU',
     },
     set: 'Benchmark set',
     setTooltip:
