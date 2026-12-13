@@ -128,4 +128,25 @@ describe('SubmissionsTable — Image diff in expanded row', () => {
       visible(contains('rocm/sgl-dev:rocm720', undefined, expanded));
     });
   });
+
+  it('keeps the right row open after sorting and refreshes its previous run', () => {
+    const { rerender } = render(<SubmissionsTable data={diffRows} />);
+    const current = bodyRows()[0];
+    click(get('button[aria-expanded]', current));
+    click(get('button', contains('th', 'Spec Method')));
+    expect(get('button[aria-expanded]', current).getAttribute('aria-expanded')).toBe('true');
+    const previousDate = () =>
+      new URL(
+        get<HTMLAnchorElement>('[data-testid="submissions-compare-runs-link-inline"]', current)
+          .href,
+      ).searchParams.get('i_dstart');
+    expect(previousDate()).toBe('2026-05-12');
+
+    const replacement = { ...diffRows[0], date: '2026-05-10', image: 'previous-build' };
+    rerender(<SubmissionsTable data={[replacement, diffRows[1], diffRows[2]]} />);
+    expect(previousDate()).toBe('2026-05-10');
+    visible(contains('previous-build', undefined, get('[data-testid="submissions-image-diff"]')));
+    click(current);
+    expect($('[data-testid="submissions-image-diff"]')).toBeNull();
+  });
 });

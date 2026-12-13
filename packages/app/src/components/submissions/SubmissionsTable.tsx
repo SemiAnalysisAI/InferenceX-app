@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
   DB_MODEL_TO_DISPLAY,
@@ -393,11 +393,12 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
               return (
                 <SubmissionRow
                   key={key}
+                  rowKey={key}
                   row={row}
                   isExpanded={isExpanded}
                   previousImage={previousImages.get(key) ?? null}
                   previousRun={previousRuns.get(key) ?? null}
-                  onToggle={() => toggleRow(key)}
+                  onToggle={toggleRow}
                   locale={locale}
                 />
               );
@@ -453,7 +454,8 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
   );
 }
 
-function SubmissionRow({
+function SubmissionRowContent({
+  rowKey,
   row,
   isExpanded,
   previousImage,
@@ -461,11 +463,12 @@ function SubmissionRow({
   onToggle,
   locale,
 }: {
+  rowKey: string;
   row: SubmissionSummaryRow;
   isExpanded: boolean;
   previousImage: string | null;
   previousRun: SubmissionSummaryRow | null;
-  onToggle: () => void;
+  onToggle: (key: string) => void;
   locale: Locale;
 }) {
   const t = STRINGS[locale];
@@ -475,7 +478,10 @@ function SubmissionRow({
 
   return (
     <>
-      <tr className="h-11 hover:bg-muted/30 cursor-pointer transition-colors" onClick={onToggle}>
+      <tr
+        className="h-11 hover:bg-muted/30 cursor-pointer transition-colors"
+        onClick={() => onToggle(rowKey)}
+      >
         <td className="px-2 py-1 text-muted-foreground">
           <button
             type="button"
@@ -484,7 +490,7 @@ function SubmissionRow({
             aria-label={isExpanded ? t.collapseRow : t.expandRow}
             onClick={(event) => {
               event.stopPropagation();
-              onToggle();
+              onToggle(rowKey);
             }}
           >
             {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
@@ -528,7 +534,7 @@ function SubmissionRow({
                       onClick={() => {
                         track('submissions_compare_runs_clicked', {
                           source: 'inline',
-                          config: submissionRowKey(row),
+                          config: rowKey,
                           model: row.model,
                           gpu: row.hardware,
                           framework: row.framework,
@@ -654,7 +660,7 @@ function SubmissionRow({
                         onClick={() => {
                           track('submissions_compare_runs_clicked', {
                             source: 'expanded',
-                            config: submissionRowKey(row),
+                            config: rowKey,
                             model: row.model,
                             gpu: row.hardware,
                             framework: row.framework,
@@ -681,3 +687,5 @@ function SubmissionRow({
     </>
   );
 }
+
+const SubmissionRow = memo(SubmissionRowContent);
