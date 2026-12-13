@@ -1,3 +1,4 @@
+import { checkA11y } from '../support/axe';
 import { expectNoPageOverflow, unlockAgenticGate } from '../support/e2e';
 
 const FRAMEWORK_SLUGS = [
@@ -91,6 +92,9 @@ describe('AgentX optimizations', () => {
         cy.viewport(viewport.width, viewport.height);
         cy.visit(`${locale}/infx/agentx/optimizations`, { onBeforeLoad: unlockAgenticGate });
         cy.get('[data-testid="agentx-optimizations-index"]').should('be.visible');
+        checkA11y('[data-testid="agentx-optimizations-index"]', {
+          runOnly: { type: 'rule', values: ['color-contrast'] },
+        });
         cy.get('[data-testid="agentx-optimizations-card"]').should(
           'have.length',
           FRAMEWORK_SLUGS.length,

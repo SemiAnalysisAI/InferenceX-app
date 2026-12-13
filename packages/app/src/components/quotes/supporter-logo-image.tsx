@@ -16,5 +16,19 @@ export function SupporterLogoImage({
       : logo === 'fireworks-purple.svg'
         ? ''
         : darkClassName;
-  return <img {...props} src={`/logos/${logo}`} className={`${className} ${treatment}`} />;
+  const image = <img {...props} src={`/logos/${logo}`} className={`${className} ${treatment}`} />;
+  if (logo !== 'periodic-labs.png' && logo !== 'doubleword.png') return image;
+
+  // Both placements share one lossless asset at the original aspect ratio, even at 4×.
+  return (
+    <picture className="contents">
+      <source
+        className="hidden"
+        media="(max-width: 767px)"
+        type="image/webp"
+        srcSet={`/logos/${logo.replace('.png', '-mobile.webp')}`}
+      />
+      {image}
+    </picture>
+  );
 }

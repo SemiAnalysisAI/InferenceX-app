@@ -34,6 +34,30 @@ const showTable = () => cy.get('[data-testid="calculator-lifecycle-table-view-bt
 
 const showChart = () => cy.get('[data-testid="calculator-lifecycle-chart-view-btn"]').click();
 
+function assertMobilePriceControls(locale: 'en' | 'zh') {
+  for (const [id, label] of [
+    ['calc-lifecycle-price', locale === 'zh' ? '输入' : 'Input'],
+    ['calc-lifecycle-output-price', locale === 'zh' ? '输出' : 'Output'],
+  ]) {
+    cy.get(`label[for="${id}"]`).should('be.visible').and('have.text', label).click();
+    cy.get(`#${id}`).should('be.focused').and('have.attr', 'inputmode', 'decimal');
+  }
+  cy.get('[data-testid="calc-lifecycle-price-reset"]').should(([reset]) => {
+    const doc = reset.ownerDocument;
+    const panel = reset.closest('fieldset')!.getBoundingClientRect();
+    const input = doc.querySelector('#calc-lifecycle-price')!.getBoundingClientRect();
+    const output = doc.querySelector('#calc-lifecycle-output-price')!.getBoundingClientRect();
+    const button = reset.getBoundingClientRect();
+    expect(input.right).to.be.at.most(output.left);
+    expect(button.top).to.be.at.least(Math.max(input.bottom, output.bottom));
+    for (const rect of [input, output, button]) {
+      expect(rect.left).to.be.at.least(panel.left);
+      expect(rect.right).to.be.at.most(panel.right);
+    }
+    expect(doc.documentElement.scrollWidth).to.equal(doc.documentElement.clientWidth);
+  });
+}
+
 function assertFleetControlLabels(locale: 'en' | 'zh' = 'en') {
   for (const [id, label] of [
     ['fleet-cost', locale === 'zh' ? '计价方式' : 'Cost Provider'],
@@ -210,8 +234,18 @@ describe('Fleet — Fleet Lifecycle', () => {
   });
 
   it('quotes both token prices in the caption, and tracks the fields', () => {
+    cy.viewport(1440, 900);
+    const peers = '#calc-lifecycle-horizon, #calc-lifecycle-ramp';
+    let initialTops: number[];
+    cy.get(peers).then(($fields) => {
+      initialTops = $fields.toArray().map((field) => field.offsetTop);
+    });
     cy.get('[data-testid="calc-lifecycle-price-input"]').clear().type('12');
     cy.get('[data-testid="calc-lifecycle-output-price-input"]').clear().type('48');
+    cy.get('[data-testid="calc-lifecycle-price-reset"]').should('be.visible');
+    cy.get(peers).should(($fields) => {
+      expect($fields.toArray().map((field) => field.offsetTop)).to.deep.equal(initialTops);
+    });
     cy.get('[data-testid="calculator-lifecycle-figure"]').should('not.contain', '$12.0000');
     cy.get('[data-testid="calculator-lifecycle-figure"]').within(() => {
       cy.contains('$12 in / $48 out per M tok').should('be.visible');
@@ -221,6 +255,16 @@ describe('Fleet — Fleet Lifecycle', () => {
     cy.get('[data-testid="calculator-lifecycle-figure"]').within(() => {
       cy.contains('$7.25 in / $48 out per M tok').should('be.visible');
     });
+    cy.get('[data-testid="share-button"]').click();
+    cy.get('[data-testid="share-url-input"]')
+      .invoke('val')
+      .should((url) => {
+        const params = new URL(String(url)).searchParams;
+        expect(params.get('c_price')).to.equal('7.25');
+        expect(params.get('c_oprice')).to.equal('48');
+      });
+    cy.get('body').type('{esc}');
+    cy.get('[data-testid="share-popover"]').should('not.exist');
 
     cy.get('[data-testid="calc-lifecycle-price-input"]').clear().type('7');
     cy.get('[data-testid="calculator-lifecycle-figure"]').within(() => {
@@ -255,9 +299,12 @@ describe('Fleet — Fleet Lifecycle', () => {
   });
 
   it('resets both prices together, keeping the ratio the user set', () => {
+    cy.viewport(375, 812);
     cy.get('[data-testid="calc-lifecycle-price-input"]').clear().type('10');
     cy.get('[data-testid="calc-lifecycle-output-price-input"]').clear().type('30');
+    assertMobilePriceControls('en');
     cy.get('[data-testid="calc-lifecycle-price-reset"]').click();
+    cy.get('[data-testid="calc-lifecycle-price-reset"]').should('not.exist');
     cy.get('[data-testid="calc-lifecycle-price-input"]')
       .invoke('val')
       .then((input) => {
@@ -723,6 +770,15 @@ describe('Fleet — Fleet Lifecycle in Chinese', () => {
       },
     });
     cy.get('[data-testid="calculator-lifecycle-section"]').should('exist');
+  });
+
+  it('keeps both price fields and reset in the assumptions panel on phones', () => {
+    cy.viewport(390, 844);
+    cy.get('[data-testid="calc-lifecycle-price-input"]').clear().type('1.25');
+    cy.get('[data-testid="calc-lifecycle-output-price-input"]').clear().type('5');
+    assertMobilePriceControls('zh');
+    cy.get('[data-testid="calc-lifecycle-price-reset"]').click();
+    cy.get('[data-testid="calc-lifecycle-price-reset"]').should('not.exist');
   });
 
   it('keeps token-type headers and exported assumptions in Chinese as selections change', () => {

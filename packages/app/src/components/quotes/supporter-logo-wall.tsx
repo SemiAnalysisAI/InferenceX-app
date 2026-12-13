@@ -103,7 +103,10 @@ export function SupporterLogoWall({
               data-testid={labelId}
               className="flex flex-col gap-2 lg:grid lg:grid-cols-[12rem_1fr] lg:items-center lg:gap-6"
             >
-              <h3 id={labelId} className="text-sm font-bold leading-snug text-brand lg:text-base">
+              <h3
+                id={labelId}
+                className="text-sm font-bold leading-snug text-brand-fill lg:text-base"
+              >
                 {group.label[locale]}
               </h3>
               <ul

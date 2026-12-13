@@ -2839,10 +2839,10 @@ export function mountChartCast(
           u,
         );
     }
-    const hideButton = t.closest('[data-testid="chart-legend"] label [role="button"]');
+    const hideButton = t.closest('[data-testid="chart-legend"] [data-legend-remove]');
     const legend =
       t.closest<HTMLInputElement>('[data-testid="chart-legend"] input[type=checkbox]') ??
-      (hideButton?.closest('label')?.control as HTMLInputElement | null);
+      hideButton?.parentElement?.querySelector<HTMLInputElement>('input[type=checkbox]');
     if (legend && e.type === 'click') {
       pendingFilter = Date.now() + 6500;
       crowd(u);

@@ -296,7 +296,7 @@ export function psumSbufBandwidthTests() {
 
       // The one-engine ceiling stays while any per-engine series is shown.
       cy.get(legendLabel(SCALAR_ALONE)).click();
-      cy.get(`${legendLabel(VECTOR_ALONE)} [role="button"]`).click({ force: true });
+      cy.get(`${legendLabel(VECTOR_ALONE)} ~ button[data-legend-remove]`).click({ force: true });
       chartPoints(CHART).should('have.length', 12);
       cy.get(`#${CHART} circle.trn3-open-marker`).should('have.length', 12);
       references().should('have.length', 1);

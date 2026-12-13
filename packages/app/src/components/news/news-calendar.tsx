@@ -58,6 +58,10 @@ function MonthGrid({
 }) {
   const t = STRINGS[locale];
   const grid = buildNewsMonthGrid(month, byDate);
+  const dateLabel = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
   return (
     <section
       className={cn('flex min-w-0 flex-1 flex-col gap-2', className)}
@@ -123,18 +127,18 @@ function MonthGrid({
                           }
                         }}
                         title={[t.count(count), ...cell.items.map((item) => item.title)].join('\n')}
-                        aria-label={`${cell.date}: ${t.count(count)}`}
+                        aria-label={`${dateLabel.format(new Date(cell.date))}${locale === 'zh' ? '：' : ': '}${t.count(count)}`}
                         data-testid={`news-calendar-day-${cell.date}`}
                         data-count={count}
                         className={cn(
                           cellClass,
-                          'font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none',
+                          'font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
                         )}
                       >
                         {content}
                       </a>
                     ) : (
-                      <span className={cn(cellClass, 'text-muted-foreground/60')}>{content}</span>
+                      <span className={cn(cellClass, 'text-muted-foreground/80')}>{content}</span>
                     )}
                   </td>
                 );

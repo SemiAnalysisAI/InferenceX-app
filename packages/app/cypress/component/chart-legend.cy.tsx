@@ -723,20 +723,84 @@ describe('ChartLegend points-table icon + dialog', () => {
       'DeepSeek V4 Pro · Agentic',
     );
     cy.get('[data-testid="legend-points-row"]').should('have.length', 2);
-    cy.get('a[data-testid="legend-points-row"]')
+    cy.get('[data-testid="legend-points-row"] [role="cell"] a')
+      .first()
+      .should(($link) => {
+        expect($link).not.to.have.attr('role');
+        expect($link.attr('aria-label')).to.include('Trace details: Conc 4');
+      });
+    cy.get('[data-testid="legend-points-row"] a')
       .first()
       .should('have.attr', 'href', '/infx/inference/agentic/206860');
-    cy.get('a[data-testid="legend-points-row"]').first().should('contain.text', '4');
+    cy.get('[data-testid="legend-points-row"]').first().should('contain.text', '4');
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', 'Offload');
   });
 
   it('overlay series opens a link-free table with the metrics-only caption', () => {
     cy.get('[data-testid="legend-points-overlay-run-99"]').click();
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', '✕ my-branch');
-    cy.get('a[data-testid="legend-points-row"]').should('not.exist');
+    cy.get('[data-testid="legend-points-row"] a').should('not.exist');
     cy.get('div[data-testid="legend-points-row"]').should('have.length', 1);
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', 'metrics only');
     cy.get('[data-testid="legend-points-dialog"]').should('contain.text', '1500.5');
+  });
+
+  it('keeps native sort buttons inside headers and marks only the sorted column', () => {
+    cy.get('[data-testid="legend-points-b300-sxm"]').click();
+    const header = '[data-testid="legend-points-dialog"] [role="columnheader"]';
+    cy.get(`${header} button`).should('have.length', 6).first().should('not.have.attr', 'role');
+    cy.get(`${header} button`).first().click();
+    cy.get(`${header}[aria-sort]`)
+      .should('have.length', 1)
+      .and('have.attr', 'aria-sort', 'ascending');
+    cy.get(`${header} button`).first().click();
+    cy.get(`${header}[aria-sort]`).should('have.attr', 'aria-sort', 'descending');
+    cy.get('[data-testid="legend-points-row"]').first().should('contain.text', '32');
+  });
+
+  it('keeps phone targets reachable and focused rows clear of the sticky header', () => {
+    cy.viewport(375, 568);
+    const points = Array.from({ length: 20 }, (_, i) =>
+      mockPoint({ conc: i + 1, benchmark_type: 'agentic_traces', id: 206860 + i }),
+    );
+    cy.mount(
+      <LegendPointsDialog
+        open
+        onOpenChange={() => {}}
+        title="B300 (vLLM)"
+        subtitle="DeepSeek V4 Pro · Agentic · Long-context multi-turn inference benchmark"
+        accentColor="#2b83ba"
+        rows={buildLegendPointsRows(points, false)}
+        isOverlay={false}
+      />,
+    );
+    const table = '[data-testid="legend-points-dialog"] [role="table"]';
+    cy.get('[data-testid="legend-points-dialog"]').should(([dialog]) => {
+      const subtitle = dialog.querySelector('p')!.getBoundingClientRect();
+      const close = dialog.querySelector(':scope > button')!.getBoundingClientRect();
+      expect(subtitle.height).to.be.greaterThan(20);
+      expect(subtitle.right).to.be.at.most(close.left);
+    });
+    cy.get(`${table} button, ${table} a`).should(($targets) => {
+      for (const target of $targets) {
+        expect(target.offsetHeight).to.be.at.least(44);
+        expect(target.offsetWidth).to.be.at.least(44);
+      }
+    });
+    cy.get(table).should(([el]) => {
+      expect(el.scrollWidth).to.be.greaterThan(el.clientWidth);
+      expect(el.scrollHeight).to.be.greaterThan(el.clientHeight);
+    });
+    cy.get(table).scrollTo('bottomRight');
+    cy.get(`${table} a`).last().should('be.visible');
+    cy.get(`${table} a`).first().focus();
+    cy.get(table).should(([el]) => {
+      const header = el.querySelector('[role="row"]')!.getBoundingClientRect();
+      const row = el.querySelector('[data-testid="legend-points-row"]')!.getBoundingClientRect();
+      expect(header.top).to.be.closeTo(el.getBoundingClientRect().top, 1);
+      expect(row.top).to.be.at.least(header.bottom);
+      expect(row.bottom).to.be.at.most(el.getBoundingClientRect().bottom);
+    });
   });
 
   it('shows only p90 latency columns, with interactivity spelled out', () => {
@@ -750,6 +814,7 @@ describe('ChartLegend points-table icon + dialog', () => {
         'Tput/Chip',
         'p90 Interactivity',
         'p90 TTFT',
+        'Point details',
       ]);
     });
     // p90 values render; the p50 (median) values from the same points do not.
@@ -789,6 +854,10 @@ describe('ChartLegend points-table icon + dialog', () => {
       .and('contain.text', 'p90 TTFT')
       .and('not.contain.text', 'p50')
       .and('not.contain.text', 'Interactivity');
+    cy.get('[data-testid="legend-points-row"] a')
+      .first()
+      .should('have.attr', 'aria-label')
+      .and('include', '并发数 4');
   });
 
   it('dialog closes and can be reopened', () => {

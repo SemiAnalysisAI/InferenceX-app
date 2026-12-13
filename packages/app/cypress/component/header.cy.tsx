@@ -218,6 +218,28 @@ describe('Header', () => {
       .and('have.attr', 'aria-expanded', 'false');
   });
 
+  for (const width of [390, 1440]) {
+    it(`shows a focus outline as Tab moves across the header actions at ${width}px`, () => {
+      cy.viewport(width, 844);
+      const actions = ['site-search-toggle', 'language-toggle', 'theme-toggle'];
+      if (width === 390) actions.push('mobile-menu-toggle');
+
+      const precedingLink = width === 390 ? 'header-brand' : 'header-star-button';
+      cy.get(`[data-testid="${precedingLink}"]`).focus();
+      for (const action of actions) {
+        cy.press(Cypress.Keyboard.Keys.TAB);
+        cy.get(`[data-testid="${action}"]`)
+          .should('be.focused')
+          .should(($control) => {
+            const style = getComputedStyle($control[0]);
+            expect(style.outlineStyle, action).to.equal('solid');
+            expect(style.outlineWidth, action).to.equal('2px');
+            expect(style.outlineOffset, action).to.equal('2px');
+          });
+      }
+    });
+  }
+
   it('uses the same resting icon color and shape for all three header utilities in light and dark', () => {
     cy.viewport(390, 844);
     for (const theme of ['light', 'dark']) {

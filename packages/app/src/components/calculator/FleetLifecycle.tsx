@@ -29,6 +29,7 @@ import { ControlPanel } from '@/components/ui/control-panel';
 import { type DataTableColumn, DataTable } from '@/components/ui/data-table';
 import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
@@ -146,6 +147,8 @@ const STRINGS = {
     noneMeasured:
       'No chip was measured at this interactivity on any run date. Move the target interactivity slider into a measured range. The ranges each chip has been measured over are listed below.',
     priceLabel: 'Input, output price ($/M tok)',
+    inputPrice: 'Input',
+    outputPrice: 'Output',
     priceInputLabel: 'Input token price, $ per million',
     outputPriceInputLabel: 'Output token price, $ per million',
     priceTooltip:
@@ -273,6 +276,8 @@ const STRINGS = {
     noneMeasured:
       '在任何运行日期下都没有芯片在该交互性下被实测过。请将目标交互性滑块移入已实测区间。各芯片的实测区间见下方列表。',
     priceLabel: '输入、输出价格 ($/M tok)',
+    inputPrice: '输入',
+    outputPrice: '输出',
     priceInputLabel: '输入 token 价格，$/百万',
     outputPriceInputLabel: '输出 token 价格，$/百万',
     priceTooltip:
@@ -1104,48 +1109,53 @@ export default function FleetLifecycle({
       legend={t.assumptionsGroup}
       className="items-end sm:grid-cols-2 lg:col-span-9 xl:col-span-10 xl:grid-cols-4"
     >
-      <div className="flex flex-col space-y-1.5">
-        <LabelWithTooltip
-          htmlFor="calc-lifecycle-price"
-          label={t.priceLabel}
-          tooltip={t.priceTooltip}
-        />
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-col space-y-1.5">
+        <LabelWithTooltip label={t.priceLabel} tooltip={t.priceTooltip} />
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+          <Label htmlFor="calc-lifecycle-price" className="text-xs text-muted-foreground">
+            {t.inputPrice}
+          </Label>
+          <Label htmlFor="calc-lifecycle-output-price" className="text-xs text-muted-foreground">
+            {t.outputPrice}
+          </Label>
           <Input
             id="calc-lifecycle-price"
             data-testid="calc-lifecycle-price-input"
             type="number"
+            inputMode="decimal"
             min={0}
             step="any"
             value={priceInput}
             onChange={handlePriceChange}
             aria-label={t.priceInputLabel}
-            className="w-24"
           />
           <Input
             id="calc-lifecycle-output-price"
             data-testid="calc-lifecycle-output-price-input"
             type="number"
+            inputMode="decimal"
             min={0}
             step="any"
             value={outputPriceInput}
             onChange={handleOutputPriceChange}
             aria-label={t.outputPriceInputLabel}
-            className="w-24"
           />
-          {priceEdited.current && breakEven !== null && (
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              onClick={handlePriceReset}
-              data-testid="calc-lifecycle-price-reset"
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              {t.priceReset}
-            </Button>
-          )}
         </div>
+      </div>
+      {/* Reserve the second grid row on wider panels so editing never moves adjacent controls. */}
+      <div className="col-span-full -mt-2 max-sm:empty:hidden sm:row-start-2 sm:h-11 md:h-8">
+        {priceEdited.current && breakEven !== null && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={handlePriceReset}
+            data-testid="calc-lifecycle-price-reset"
+            className="text-muted-foreground hover:text-foreground"
+          >
+            {t.priceReset}
+          </Button>
+        )}
       </div>
       <div className="flex flex-col space-y-1.5 sm:col-span-2">
         <LabelWithTooltip label={t.metricLabel} tooltip={t.metricTooltip} />
