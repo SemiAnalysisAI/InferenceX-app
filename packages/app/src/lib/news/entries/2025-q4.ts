@@ -4,6 +4,88 @@ import { LOGO } from './logos';
 
 export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
+    id: '2025-10-15-llama-70b-mi355x-vllm',
+    date: '2025-10-15',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'Llama-3.3-70B-Instruct-FP8',
+      sequence: '1k/1k',
+      precision: 'fp8',
+      gpus: ['mi355x_vllm'],
+      before: '2025-10-09',
+      after: '2025-10-14',
+    },
+    en: {
+      title: 'Llama 3.3 70B throughput rises 6–10% on MI355X',
+      summary:
+        'With vLLM running Llama 3.3 70B in FP8, MI355X delivered 6–10% more tokens per second than at the InferenceMAX launch.',
+    },
+    zh: {
+      title: 'MI355X 上 Llama 3.3 70B 的吞吐提升 6%–10%',
+      summary:
+        '用 vLLM 运行 FP8 版 Llama 3.3 70B 时，MI355X 的吞吐比 InferenceMAX 发布时高出 6%–10%。',
+    },
+  },
+  {
+    id: '2025-10-22-gpt-oss-b200-trt',
+    date: '2025-10-22',
+    tag: 'optimization',
+    logo: LOGO.openai,
+    compare: {
+      model: 'gpt-oss-120b',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['b200_trt'],
+      before: '2025-10-09',
+      after: '2025-10-21',
+    },
+    en: {
+      title: 'B200 gains 10–20% on gpt-oss 120B with TensorRT-LLM',
+      summary:
+        'Two weeks after InferenceMAX launched, B200 served gpt-oss 120B in MXFP4 at 10–20% higher throughput than at launch.',
+    },
+    zh: {
+      title: 'B200 用 TensorRT-LLM 运行 gpt-oss 120B，吞吐提升 10%–20%',
+      summary:
+        'InferenceMAX 发布两周后，B200 运行 MXFP4 版 gpt-oss 120B 的吞吐比发布时高出 10%–20%。',
+    },
+  },
+  {
+    id: '2025-10-28-gtc-dc-inferencemax',
+    date: '2025-10-28',
+    tag: 'results',
+    logo: LOGO.semianalysis,
+    href: 'https://www.linkedin.com/posts/semianalysis_at-gtc-dc-today-jensen-huang-presented-semianalysiss-activity-7389015377114034177--UxC',
+    en: {
+      title: 'Jensen Huang presents InferenceMAX results at GTC DC',
+      summary:
+        'Huang showed how throughput per megawatt changes with per-user token speed on a single H200 node in FP8 and a GB200 NVL72 rack in FP4.',
+    },
+    zh: {
+      title: '黄仁勋在 GTC DC 展示 InferenceMAX 测试结果',
+      summary:
+        '黄仁勋对比了 H200 单节点（FP8）与 GB200 NVL72 整机柜（FP4）在不同单用户生成速度下的每兆瓦吞吐。',
+    },
+  },
+  {
+    id: '2025-11-02-custom-tco',
+    date: '2025-11-02',
+    tag: 'feature',
+    logo: LOGO.semianalysis,
+    href: 'https://www.linkedin.com/posts/semianalysis_new-feature-drop-inferencemax-now-supports-activity-7390922187647512576-u4pH',
+    en: {
+      title: 'InferenceMAX adds custom GPU costs',
+      summary:
+        'You can enter an hourly cost for each GPU and compare cost per million tokens at the same per-user speed.',
+    },
+    zh: {
+      title: 'InferenceMAX 支持自定义 GPU 成本',
+      summary:
+        '可为不同型号的 GPU 分别设置每卡每小时成本，比较相同单用户生成速度下的每百万 token 成本。',
+    },
+  },
+  {
     id: '2025-10-09-inferencemax-v1-launch',
     date: '2025-10-09',
     tag: 'feature',

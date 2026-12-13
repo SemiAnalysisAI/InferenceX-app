@@ -4,6 +4,249 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
+    id: '2026-04-21-glm-51-mi355x',
+    date: '2026-04-21',
+    tag: 'new-model',
+    logo: LOGO.zai,
+    accelerator: 'mi355x',
+    href: '/infx/inference/glm-5-1',
+    en: {
+      title: 'GLM-5.1 joins InferenceX on MI355X',
+      summary:
+        'The first GLM-5.1 results use SGLang on MI355X in FP4. Both the 1K and 8K input tests generate 1K tokens.',
+    },
+    zh: {
+      title: 'InferenceX 新增 MI355X 上的 GLM-5.1 测试',
+      summary:
+        '首批 GLM-5.1 结果来自 MI355X，采用 SGLang 和 FP4 精度。两组测试分别输入 1K 和 8K token，均生成 1K token。',
+    },
+  },
+  {
+    id: '2026-04-26-dsv4-b300-sglang-mtp',
+    date: '2026-04-26',
+    tag: 'results',
+    logo: LOGO.sglang,
+    href: 'https://www.linkedin.com/posts/semianalysis_palisades-tahoe-april-26-2026-inferencex-activity-7454531867971747842-FR_d',
+    en: {
+      title: 'DeepSeek V4 Pro reaches 7x the throughput on B300 with MTP',
+      summary:
+        'At about 90 tok/s per user, SGLang with multi-token prediction delivered seven times the throughput of the B300 run without it on the 8K/1K workload.',
+    },
+    zh: {
+      title: 'B300 运行 DeepSeek V4 Pro，开启 MTP 后吞吐达到原来的 7 倍',
+      summary:
+        '在 8K/1K 负载下，单用户生成速度约为 90 tok/s 时，SGLang 开启多 token 预测后的吞吐是未开启时的 7 倍。',
+    },
+  },
+  {
+    id: '2026-04-27-dsv4-b300-h200-vllm',
+    date: '2026-04-27',
+    tag: 'results',
+    logo: LOGO.vllm,
+    href: 'https://www.linkedin.com/posts/semianalysis_8x-vllm-cuda-moat-alert-inferencex-has-added-activity-7454723372690616320-Mv6d',
+    en: {
+      title: 'B300 delivers up to 8x H200 throughput on DeepSeek V4 Pro',
+      summary:
+        'Three days after launch, the vLLM comparison included B200 and disaggregated GB200 NVL72 alongside B300 and H200.',
+    },
+    zh: {
+      title: 'B300 运行 DeepSeek V4 Pro 的吞吐最高达 H200 的 8 倍',
+      summary:
+        '模型发布三天后，vLLM 测试除了对比 B300 和 H200，还纳入了 B200 和分离式部署的 GB200 NVL72。',
+    },
+  },
+  {
+    id: '2026-04-29-dsv4-gb200-megamoe',
+    date: '2026-04-29',
+    tag: 'optimization',
+    logo: LOGO.vllm,
+    compare: {
+      model: 'DeepSeek-V4-Pro',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['gb200_dynamo-vllm'],
+      before: '2026-04-25',
+      after: '2026-04-29',
+    },
+    en: {
+      title: 'MegaMoE improves DeepSeek V4 Pro throughput on GB200 NVL72',
+      summary:
+        'The April 29 Dynamo run used the MegaMoE kernel in vLLM 0.20.0. It outperformed the April 25 setup on the same 8K/1K workload.',
+    },
+    zh: {
+      title: 'MegaMoE 提高了 GB200 NVL72 上 DeepSeek V4 Pro 的吞吐',
+      summary:
+        '4 月 29 日的 Dynamo 测试使用了 vLLM 0.20.0 中的 MegaMoE 算子。在相同的 8K/1K 负载下，吞吐高于 4 月 25 日的配置。',
+    },
+  },
+  {
+    id: '2026-04-29-dsv4-gb300-b200-sglang',
+    date: '2026-04-29',
+    tag: 'results',
+    logo: LOGO.sglang,
+    href: 'https://www.linkedin.com/posts/semianalysis_gb300-nvl72-rack-scale-dynamo-sglang-disaggregation-activity-7455523281790730240-_Qlt',
+    en: {
+      title: 'GB300 NVL72 reaches 6.5x B200 throughput on DeepSeek V4 Pro',
+      summary:
+        'At about 20 tok/s per user, disaggregated Dynamo and SGLang on GB300 delivered about 8,500 tok/s per GPU versus 1,300 on B200 with SGLang.',
+    },
+    zh: {
+      title: 'GB300 NVL72 运行 DeepSeek V4 Pro 的吞吐达到 B200 的 6.5 倍',
+      summary:
+        '单用户生成速度约为 20 tok/s 时，GB300 采用 Dynamo 和 SGLang 分离式部署，每张 GPU 的吞吐约为 8,500 tok/s，而使用 SGLang 的 B200 约为 1,300 tok/s。',
+    },
+  },
+  {
+    id: '2026-05-07-dsv4-gb300-sglang',
+    date: '2026-05-07',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'DeepSeek-V4-Pro',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-04-30',
+      after: '2026-05-07',
+    },
+    en: {
+      title: 'SGLang quadruples DeepSeek V4 Pro throughput on GB300 NVL72',
+      summary:
+        'At the same per-user speed, the May 7 run delivered four times the throughput of the April 30 run on the same hardware.',
+    },
+    zh: {
+      title: 'GB300 NVL72 用 SGLang 运行 DeepSeek V4 Pro，吞吐达到一周前的 4 倍',
+      summary: '在硬件和单用户生成速度相同的条件下，5 月 7 日测得的吞吐是 4 月 30 日的 4 倍。',
+    },
+  },
+  {
+    id: '2026-05-10-dsv4-b200-multinode',
+    date: '2026-05-10',
+    tag: 'results',
+    logo: LOGO.vllm,
+    href: 'https://www.linkedin.com/posts/semianalysis_the-more-u-buy-the-more-u-save-by-ganging-activity-7460010939279474688-5Q1S',
+    en: {
+      title: 'Multi-node B200 serving delivers up to 7x the throughput per GPU on DeepSeek V4 Pro',
+      summary:
+        'Dynamo and vLLM split prefill and decode across four eight-GPU nodes. Near 15 tok/s per user, each GPU delivered about 7,350 tok/s versus 1,020 on one node, cutting cost per million tokens to about one-seventh.',
+    },
+    zh: {
+      title: '多节点 B200 运行 DeepSeek V4 Pro，单卡吞吐最高达单节点的 7 倍',
+      summary:
+        'Dynamo 和 vLLM 在四个八卡节点上分开部署预填充与解码。单用户生成速度接近 15 tok/s 时，单卡吞吐从单节点的约 1,020 tok/s 提升至约 7,350 tok/s，每百万 token 成本降至约七分之一。',
+    },
+  },
+  {
+    id: '2026-05-27-mi355x-vllm-disagg',
+    date: '2026-05-27',
+    tag: 'results',
+    logo: LOGO.vllm,
+    snapshot: {
+      model: 'Kimi-K2.5',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      system: 'mi355x_vllm-disagg',
+      date: '2026-05-27',
+    },
+    en: {
+      title: 'Upstream vLLM adds disaggregated serving on MI355X',
+      summary:
+        'The first MI355X results with separate prefill and decode in upstream vLLM cover Kimi K2.5 in FP4 and MiniMax M2.5 in FP8.',
+    },
+    zh: {
+      title: '上游 vLLM 支持在 MI355X 上分离部署预填充与解码',
+      summary:
+        'MI355X 上首批采用上游 vLLM 分离式部署的测试涵盖 FP4 版 Kimi K2.5 和 FP8 版 MiniMax M2.5。',
+    },
+  },
+  {
+    id: '2026-06-12-dsv4-mi355x-atom-disagg',
+    date: '2026-06-12',
+    tag: 'results',
+    logo: LOGO.deepseek,
+    snapshot: {
+      model: 'DeepSeek-V4-Pro',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      system: 'mi355x_mooncake-atom',
+      date: '2026-06-12',
+    },
+    en: {
+      title: 'ATOM runs DeepSeek V4 Pro on MI355X with separate prefill and decode',
+      summary:
+        'The first disaggregated ATOM results on MI355X cover DeepSeek V4 Pro in FP4 at 1K/1K and 8K/1K.',
+    },
+    zh: {
+      title: 'MI355X 上新增 ATOM 分离式部署 DeepSeek V4 Pro 的结果',
+      summary:
+        'MI355X 上首批 ATOM 分离式部署结果覆盖 FP4 版 DeepSeek V4 Pro 的 1K/1K 和 8K/1K 负载。',
+    },
+  },
+  {
+    id: '2026-06-17-minimax-m3-vllm-eagle3',
+    date: '2026-06-17',
+    tag: 'results',
+    logo: LOGO.minimax,
+    href: 'https://x.com/SemiAnalysis_/status/2067366088266915991',
+    en: {
+      title: 'MiniMax M3 day-zero results with EAGLE3 on vLLM',
+      summary:
+        'The launch benchmarks show how EAGLE3 speculative decoding changes MiniMax M3 throughput at a given per-user token speed.',
+    },
+    zh: {
+      title: 'MiniMax M3 首日测试：vLLM 搭配 EAGLE3',
+      summary:
+        '首日 vLLM 测试展示了在相同单用户生成速度下，开启与关闭 EAGLE3 投机解码时 MiniMax M3 的吞吐差异。',
+    },
+  },
+  {
+    id: '2026-06-21-kimi-k25-gb200-cute-dsl',
+    date: '2026-06-21',
+    tag: 'optimization',
+    logo: LOGO.kimi,
+    compare: {
+      model: 'Kimi-K2.5',
+      sequence: '8k/1k',
+      precision: 'fp4',
+      gpus: ['gb200_dynamo-trt'],
+      before: '2026-04-18',
+      after: '2026-06-20',
+    },
+    en: {
+      title: 'Kimi K2.5 serving costs fall 60% on GB200 NVL72 in under 70 days',
+      summary:
+        'At 60 tok/s per user, throughput rose 2.5x on the same hardware. A CuTe-DSL rewrite of the NVFP4 MoE kernel added to earlier gains from wide expert parallelism.',
+    },
+    zh: {
+      title: '不到 70 天，GB200 NVL72 上 Kimi K2.5 的推理成本下降 60%',
+      summary:
+        '在硬件不变、单用户生成速度为 60 tok/s 的条件下，吞吐达到原来的 2.5 倍。继宽专家并行带来性能提升后，用 CuTe-DSL 重写 NVFP4 MoE 算子进一步提高了吞吐。',
+    },
+  },
+  {
+    id: '2026-06-25-minimax-m3-mi355x-mooncake-atom',
+    date: '2026-06-25',
+    tag: 'results',
+    logo: LOGO.minimax,
+    snapshot: {
+      model: 'MiniMax-M3',
+      sequence: '8k/1k',
+      precision: 'fp8',
+      system: 'mi355x_mooncake-atom',
+      date: '2026-06-25',
+    },
+    en: {
+      title: 'Mooncake and ATOM serve MiniMax M3 on MI355X',
+      summary:
+        'The first Mooncake-ATOM runs split prefill and decode for MiniMax M3 in FP8, with 1K or 8K input tokens and 1K output tokens.',
+    },
+    zh: {
+      title: 'MI355X 上新增 Mooncake 与 ATOM 运行 MiniMax M3 的结果',
+      summary:
+        '首批 Mooncake-ATOM 测试采用 FP8 精度，将 MiniMax M3 的预填充与解码分开部署。输入长度为 1K 或 8K token，输出均为 1K token。',
+    },
+  },
+  {
     id: '2026-04-23-gb200-nvl72-kimi-k25-wide-ep',
     date: '2026-04-23',
     tag: 'article',
