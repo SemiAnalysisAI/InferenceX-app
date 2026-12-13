@@ -83,7 +83,7 @@ const STRINGS = {
       'tma-multicast': 'TMA Multicast',
       mma: 'Tensor Core 5th Generation MMA',
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
-      'tpc-skyline': 'TPC Skyline',
+      'tpc-skyline': 'SM-to-SM Latency',
     },
     huaweiGroups: {
       memory: 'Memory',
@@ -141,7 +141,7 @@ const STRINGS = {
       'tma-multicast': 'TMA Multicast',
       mma: 'Tensor Core 5th Generation MMA',
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
-      'tpc-skyline': 'TPC Skyline',
+      'tpc-skyline': 'SM 间延迟',
     },
     huaweiGroups: {
       memory: '内存',

@@ -959,22 +959,25 @@ describe('ubenchx Blackwell set (hardware=blackwell)', () => {
     });
   });
 
-  it('serves the TPC Skyline page: every measured grouping, then the B200 SM-to-SM heatmap', async () => {
+  it('serves the SM-to-SM Latency page: the B200 TPC skyline, then its SM-to-SM heatmap', async () => {
     const body = await json({ hardware: 'blackwell', test: 'tpc-skyline' });
     expect(body).not.toHaveProperty('charts');
     expect(body).not.toHaveProperty('skuConfigurations');
-    expect(body.tpcSkyline.gpus).toEqual(
-      Object.entries(TPC_SKYLINE_RUNS).map(([gpu, run]) => transformTpcSkylineRun(gpu, run)),
-    );
-    const b200 = body.tpcSkyline.gpus.find((run: { gpu: string }) => run.gpu === 'B200 SXM');
+    expect(body.tpcSkyline.gpus).toEqual([
+      transformTpcSkylineRun('B200 SXM', TPC_SKYLINE_RUNS['B200 SXM']),
+    ]);
+    const [b200] = body.tpcSkyline.gpus;
     expect(b200).toMatchObject({ gpcCount: 11, tpcCount: 74, smCount: 148 });
     expect(body.smL2Distance.gpus).toEqual([transformSmL2Run('B200 SXM', SM_L2_RUNS['B200 SXM'])]);
     const [heatmap] = body.smL2Distance.gpus;
     expect(heatmap.matrix).toHaveLength(heatmap.numSms);
     expect(heatmap.metadata.sourceUrl).toStartWith('https://github.com/SemiAnalysisAI/');
-    // The cross-hardware requests return the same entries.
+    // The cross-hardware request keeps every NVIDIA product, the B200 entry among them.
     const groupings = await json({ test: 'tpc-skyline' });
-    expect(groupings.gpus).toEqual(body.tpcSkyline.gpus);
+    expect(groupings.gpus).toEqual(
+      Object.entries(TPC_SKYLINE_RUNS).map(([gpu, run]) => transformTpcSkylineRun(gpu, run)),
+    );
+    expect(groupings.gpus).toContainEqual(b200);
     const distance = await json({ test: 'sm-l2-distance' });
     expect(distance.gpus).toEqual(body.smL2Distance.gpus);
     // The Huawei SKU table stays with the cross-hardware TPC Skyline request alone.
