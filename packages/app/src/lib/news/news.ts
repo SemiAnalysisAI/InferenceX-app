@@ -100,8 +100,7 @@ export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {
 function dashboardHref(
   view: NewsDashboardView,
   runDate: string,
-  gpus?: readonly string[],
-  dates?: string,
+  { gpus, dates, focus }: { gpus?: readonly string[]; dates?: string; focus?: string } = {},
 ): string {
   const query = new URLSearchParams({
     g_model: view.model,
@@ -115,15 +114,19 @@ function dashboardHref(
   if (view.engine) query.set('g_engine', view.engine);
   if (view.metric) query.set('i_metric', view.metric);
   if (view.spec) query.set('i_spec', view.spec);
+  if (focus) query.set('i_focus', focus);
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
 export function newsComparisonHref(compare: NewsComparison): string {
-  return dashboardHref(compare, compare.after, compare.gpus, `${compare.before},${compare.after}`);
+  return dashboardHref(compare, compare.after, {
+    gpus: compare.gpus,
+    dates: `${compare.before},${compare.after}`,
+  });
 }
 
 export function newsSnapshotHref(snapshot: NewsSnapshot): string {
-  return dashboardHref(snapshot, snapshot.date);
+  return dashboardHref(snapshot, snapshot.date, { focus: snapshot.system });
 }
 
 /** Site path or absolute URL the entry opens, if any. */
