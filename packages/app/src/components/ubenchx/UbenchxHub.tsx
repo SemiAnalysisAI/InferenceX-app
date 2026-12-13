@@ -200,6 +200,15 @@ export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
 
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 
+/**
+ * The pressed segment of the set switch. In the light and the dark theme its shade is lighter
+ * than the app's other pressed segments, so that a logo in its maker's colors stands out on it:
+ * on the usual light-theme gray the Amazon orange is about as bright as its background. The
+ * other themes keep the usual shade.
+ */
+const SET_ACTIVE_CLASS =
+  'bg-muted text-foreground dark:bg-input [html.light_&]:bg-muted/50 [html.dark_&]:bg-white/25';
+
 /** One logo as two files: the theme shows the one for its surface. */
 function SetLogoPair({ files }: { files: SetLogoFiles }) {
   return (
@@ -334,6 +343,7 @@ export function UbenchxHub({
               role="group"
               size="default"
               buttonClassName="px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              activeButtonClassName={SET_ACTIVE_CLASS}
               value={hardware}
               options={UBENCHX_SETS.map((set) => ({
                 value: set.key,
