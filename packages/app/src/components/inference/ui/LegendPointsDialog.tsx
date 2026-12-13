@@ -134,7 +134,7 @@ export default function LegendPointsDialog({
         </span>
       ))}
       {hasLinks && (
-        <span role="cell" className="px-2 py-1 text-muted-foreground">
+        <span role="cell" className="text-muted-foreground sm:px-2 sm:py-1">
           {row.href && (
             <a
               href={row.href}
@@ -144,7 +144,7 @@ export default function LegendPointsDialog({
                 if (!row.isExternal && !ephemeralUrlState) rememberChartStateInUrl();
                 onRowClick?.(row);
               }}
-              className="block scroll-mt-10 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
+              className="block scroll-mt-10 max-sm:flex max-sm:min-h-11 max-sm:min-w-11 max-sm:scroll-mt-12 max-sm:items-center max-sm:justify-center after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
             >
               {row.isExternal ? (
                 <ExternalLink size={12} aria-hidden="true" />
@@ -162,10 +162,10 @@ export default function LegendPointsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="legend-points-dialog"
-        className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-3"
+        className="sm:max-w-3xl max-h-[80vh] flex flex-col gap-3 max-sm:max-h-[calc(100dvh-2rem)] max-sm:gap-2 max-sm:p-4"
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
+          <DialogTitle className="flex items-center gap-2 text-base max-sm:pr-7">
             <span
               className="size-3 shrink-0 rounded-full"
               style={{ backgroundColor: accentColor }}
@@ -173,7 +173,9 @@ export default function LegendPointsDialog({
             />
             {title}
           </DialogTitle>
-          <DialogDescription>{subtitle}</DialogDescription>
+          <DialogDescription className="max-sm:mx-8 max-sm:wrap-anywhere">
+            {subtitle}
+          </DialogDescription>
         </DialogHeader>
 
         {sortedRows.length === 0 ? (
@@ -182,7 +184,7 @@ export default function LegendPointsDialog({
           <div
             role="table"
             aria-label={title}
-            className="grid content-start overflow-y-auto overflow-x-auto min-h-0 text-xs"
+            className="grid content-start overflow-y-auto overflow-x-auto min-h-0 text-sm sm:text-xs"
             style={{ gridTemplateColumns }}
           >
             <div
@@ -203,7 +205,7 @@ export default function LegendPointsDialog({
                       type="button"
                       onClick={() => toggleSort(col.key)}
                       className={cn(
-                        'flex w-full items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                        'flex w-full max-sm:min-h-11 max-sm:min-w-11 items-center gap-0.5 px-2 py-1.5 font-medium text-muted-foreground hover:text-foreground whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
                         col.numeric && 'justify-end',
                       )}
                     >
@@ -226,7 +228,7 @@ export default function LegendPointsDialog({
                 data-testid="legend-points-row"
                 key={row.key}
                 className={cn(
-                  'col-span-full grid grid-cols-subgrid items-center whitespace-nowrap',
+                  'col-span-full grid grid-cols-subgrid items-center whitespace-nowrap max-sm:min-h-11',
                   row.href && 'relative rounded-sm hover:bg-accent focus-within:bg-accent',
                 )}
               >
@@ -236,7 +238,7 @@ export default function LegendPointsDialog({
           </div>
         )}
 
-        <p className="text-3xs text-muted-foreground/70 leading-tight">
+        <p className="text-xs text-muted-foreground sm:text-3xs sm:text-muted-foreground/70 sm:leading-tight">
           {isOverlay ? t.overlayFootnote : t.officialFootnote} {t.units}
         </p>
       </DialogContent>
