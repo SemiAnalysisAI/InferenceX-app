@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
@@ -9,6 +9,7 @@ import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
 import { newsSelection } from '@/lib/news/news-selection';
+import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 
 const STRINGS = {
   en: {
@@ -66,15 +67,38 @@ export function NewsFilters({
   const t = STRINGS[locale];
   const [selected, setSelected] = useState<Record<Facet, string[]>>({ engine: [], vendor: [] });
   const [empty, setEmpty] = useState(false);
+  const pendingFragment = useRef('');
+
+  useEffect(() => {
+    const onHashChange = () => notifyClientSearchChange(window.location.href);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     // Only known options are kept: the values land in a CSS selector.
     const params = new URLSearchParams(window.location.search);
-    setSelected({
+    const next = {
       engine: newsSelection(params, 'engine', engines),
       vendor: newsSelection(params, 'vendor', vendors),
-    });
+    };
+    pendingFragment.current =
+      next.engine.length + next.vendor.length > 0 ? window.location.hash : '';
+    setSelected(next);
   }, [engines, vendors]);
+
+  useLayoutEffect(() => {
+    // Native fragment navigation can run before the URL filters hide preceding rows.
+    // Only realign the initial selection, never a subsequent in-page filter change.
+    if (selected.engine.length + selected.vendor.length === 0) return;
+    const hash = pendingFragment.current;
+    pendingFragment.current = '';
+    if (hash !== window.location.hash || !/^#[\w.-]+$/.test(hash)) return;
+    const entry = document.querySelector<HTMLElement>(`#${listId}>li[id="${hash.slice(1)}"]`);
+    if (entry && entry.offsetParent !== null) {
+      entry.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }, [listId, selected]);
 
   useEffect(() => {
     const rows = document.querySelectorAll<HTMLElement>(`#${listId}>li`);
@@ -89,6 +113,7 @@ export function NewsFilters({
       else url.searchParams.delete(facet);
     }
     window.history.replaceState(window.history.state, '', url);
+    notifyClientSearchChange(url.href);
   };
 
   const change = (facet: Facet, values: string[]) => {

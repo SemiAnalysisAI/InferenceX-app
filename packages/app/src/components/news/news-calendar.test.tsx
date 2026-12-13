@@ -6,6 +6,39 @@ import { createRoot } from 'react-dom/client';
 
 import { NewsCalendar } from './news-calendar';
 
+it('includes the visible day in localized link names and keeps the first entry as the target', () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    for (const [locale, label] of [
+      ['en', 'December 7, 2026: 2 updates'],
+      ['zh', '2026年12月7日：2 条更新'],
+    ] as const) {
+      act(() =>
+        root.render(
+          <NewsCalendar
+            first="2026-12"
+            last="2026-12"
+            locale={locale}
+            byDate={{
+              '2026-12-07': [
+                { id: 'first', title: 'First', tag: 'feature' },
+                { id: 'second', title: 'Second', tag: 'results' },
+              ],
+            }}
+            onSelectEntry={() => {}}
+          />,
+        ),
+      );
+      const day = container.querySelector('a[href="#first"]');
+      expect(day?.textContent).toBe('7');
+      expect(day?.getAttribute('aria-label')).toBe(label);
+    }
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 it('moves one month per swipe and ignores pinches, cancellations and scroll drift', () => {
   const container = document.createElement('div');
   document.body.append(container);

@@ -105,7 +105,7 @@ export function BlogPostContent({
                   <IntentPrefetchLink
                     href={`/blog/${slug}`}
                     hrefLang="en"
-                    className="text-brand hover:underline"
+                    className="text-brand-fill hover:underline"
                   >
                     {t.readOriginal}
                   </IntentPrefetchLink>

@@ -52,7 +52,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         </Heading>
         <p className="max-w-measure text-base text-muted-foreground lg:text-lg">
           {t.intro}{' '}
-          <a href="/news/feed.xml" className={READING_LINK_CLASS}>
+          <a href="/news/feed.xml" className={cn(READING_LINK_CLASS, 'text-brand-fill')}>
             {t.feed}
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
@@ -78,7 +78,8 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
                 id={entry.id}
                 data-engines={facets.engines.join(' ')}
                 data-vendors={facets.vendors.join(' ').toLowerCase()}
-                className="scroll-mt-24"
+                tabIndex={-1}
+                className="scroll-mt-24 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
               >
                 <NewsRow entry={entry} locale={locale} headingAs="h2" />
               </li>

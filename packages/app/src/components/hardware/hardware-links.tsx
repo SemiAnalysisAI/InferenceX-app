@@ -24,7 +24,7 @@ export function HardwareHeroLinks({
         const anchorProps = {
           className: primary
             ? undefined
-            : 'inline-flex items-center gap-1 text-sm font-medium text-brand underline-offset-4 hover:underline',
+            : 'inline-flex items-center gap-1 text-sm font-medium text-brand-fill underline-offset-4 hover:underline',
           'data-testid': 'hardware-hero-link',
           onClick: () => track('hardware_hero_link_clicked', { slug, href: link.href, position }),
         };

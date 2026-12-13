@@ -940,8 +940,20 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   button {
     cursor: pointer;
   }
-  :focus {
-    outline: none;
+  /* Leave component focus treatments in control of the cascade. */
+  :where(:focus-visible) {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+    scroll-margin-block-start: 4rem;
+  }
+  /* The desktop navigation clips outlines outside the link box. */
+  :where(header nav a:focus-visible) {
+    outline-offset: -2px;
+  }
+  @media (forced-colors: active) {
+    :where(:focus-visible) {
+      outline-color: Highlight;
+    }
   }
 }
 .custom-scrollbar::-webkit-scrollbar {

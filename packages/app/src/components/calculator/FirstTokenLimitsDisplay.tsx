@@ -49,7 +49,7 @@ import { ResultContext } from '@/components/ui/result-context';
 import { Input } from '@/components/ui/input';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartLoadingCard } from './ChartLoadingCard';
 import { TcoBasisToggle, useShowsTcoBasisSelector } from '@/components/ui/tco-basis-toggle';
 import { ChipBasisNote } from '@/components/ui/chip-basis-note';
 import { lockedCostProviderOptions, useLockedTierDialog } from '@/components/ui/tco-model-dialog';
@@ -113,6 +113,7 @@ const COST_TYPE_OPTIONS: { value: CostType; label: string; labelZh: string }[] =
 const STRINGS = {
   en: {
     title: 'First-Token Limits',
+    loadingChart: 'Loading first-token data…',
     description:
       'Which chip wins depends on how long a user may wait for the first token. For each cap on time to first token, this reads the measured configurations that also clear the interactivity floor and keeps the cheapest one per vendor. Measured rows only: no interpolation, and every bar links to the run behind it.',
     benchmarkGroup: 'Benchmark Config',
@@ -169,6 +170,7 @@ const STRINGS = {
   },
   zh: {
     title: '首 token 延迟约束',
+    loadingChart: '正在加载首 token 延迟数据…',
     description:
       '哪款芯片最优，取决于用户能接受多长的首 token 等待。本页面按每一档首 token 延迟（TTFT）上限，从同时满足交互性下限的实测配置中，逐厂商选出成本最低的一个。仅使用实测数据，不做插值，每个柱形都可追溯到对应的运行记录。',
     benchmarkGroup: '基准测试配置',
@@ -1002,11 +1004,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         </Card>
       </section>
 
-      {loading && (
-        <Card>
-          <Skeleton className="h-64 w-full" />
-        </Card>
-      )}
+      {loading && <ChartLoadingCard label={t.loadingChart} />}
 
       {!loading && !hasAnyData && (
         <EmptyState className="h-64" data-testid="first-token-no-data">

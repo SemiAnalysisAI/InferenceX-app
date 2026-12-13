@@ -195,7 +195,7 @@ const openPoint = async (hardware: string, overlay = false) => {
 const toggleHardware = (hardware: string) => click(get(`label[for="checkbox-${hardware}"]`));
 /** The legend row's remove button, which hides only that GPU. */
 const removeHardware = (hardware: string) =>
-  click(get(`label[for="checkbox-${hardware}"] [role="button"]`));
+  click(get(`label[for="checkbox-${hardware}"] ~ button[data-legend-remove]`));
 /** A chart point as its table row names it: "b200", or "b200 · unofficial" for a named run. */
 const drawnChip = (point: HTMLElement) =>
   point.dataset.overlay === 'true'

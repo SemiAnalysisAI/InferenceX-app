@@ -17,6 +17,29 @@ describe('QuotesContent', () => {
     cy.mount(<QuotesContent />);
   });
 
+  it('uses the same small logo on phones for the wall and quote, retaining desktop PNGs', () => {
+    for (const width of [390, 1280]) {
+      cy.viewport(width, 844);
+      for (const name of ['periodic-labs', 'doubleword']) {
+        const original = `/logos/${name}.png`;
+        const expected = width === 390 ? `/logos/${name}-mobile.webp` : original;
+        for (const parent of ['[data-testid="supporter-logo-wall"]', `#quote-${name}`]) {
+          cy.get<HTMLImageElement>(`${parent} img[src="${original}"]`).should(($images) => {
+            const image = $images[0];
+            expect(image.naturalWidth).to.be.greaterThan(0);
+            expect(new URL(image.currentSrc).pathname).to.equal(expected);
+            const footer = image.closest('footer');
+            if (footer) {
+              expect(image.getBoundingClientRect().left).to.equal(
+                footer.getBoundingClientRect().left,
+              );
+            }
+          });
+        }
+      }
+    }
+  });
+
   it('shows supporter logos in full color in light mode', () => {
     cy.get('button[aria-label^="Jump to"] img').each(($logo) => {
       const style = getComputedStyle($logo[0]);

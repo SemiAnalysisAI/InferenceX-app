@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, ChevronRight, GitCompare } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
   DB_MODEL_TO_DISPLAY,
@@ -20,6 +20,7 @@ import {
   TABLE_HEAD_ROW_STYLE,
 } from '@/components/ui/control-styles';
 import { SortIndicator } from '@/components/ui/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
 import { InfoHelp } from '@/components/ui/option-info';
 import { SearchInput } from '@/components/ui/search-input';
 import { VendorDot } from '@/components/ui/vendor-dot';
@@ -252,6 +253,7 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('date');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(ROW_PAGE_SIZE);
 
@@ -302,6 +304,12 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
     setVisibleCount(ROW_PAGE_SIZE);
   };
 
+  const clearSearch = () => {
+    handleSearchChange('');
+    track('submissions_table_search_cleared');
+    searchRef.current?.focus();
+  };
+
   const visibleRows = useMemo(() => sorted.slice(0, visibleCount), [sorted, visibleCount]);
   const hiddenCount = Math.max(0, sorted.length - visibleRows.length);
 
@@ -327,6 +335,7 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
   return (
     <div className="flex flex-col gap-3">
       <SearchInput
+        ref={searchRef}
         value={search}
         onChange={(e) => handleSearchChange(e.target.value)}
         onBlur={() => {
@@ -339,7 +348,7 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
         }}
         placeholder={t.searchPlaceholder}
         aria-label={t.searchPlaceholder}
-        onClear={() => handleSearchChange('')}
+        onClear={clearSearch}
         clearLabel={t.clearSearch}
       />
       <p className="text-xs text-muted-foreground md:hidden">{t.scrollHint}</p>
@@ -384,25 +393,34 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
               return (
                 <SubmissionRow
                   key={key}
+                  rowKey={key}
                   row={row}
                   isExpanded={isExpanded}
                   previousImage={previousImages.get(key) ?? null}
                   previousRun={previousRuns.get(key) ?? null}
-                  onToggle={() => toggleRow(key)}
+                  onToggle={toggleRow}
                   locale={locale}
                 />
               );
             })}
-            {sorted.length === 0 && (
-              <tr>
-                <td colSpan={9} className="px-3 py-8 text-center text-muted-foreground">
-                  {search ? t.noMatch : t.noData}
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      {sorted.length === 0 && (
+        <EmptyState
+          bare
+          className="py-5"
+          action={
+            search.trim() ? (
+              <Button type="button" variant="outline" size="sm" onClick={clearSearch}>
+                {t.clearSearch}
+              </Button>
+            ) : undefined
+          }
+        >
+          <span role="status">{search.trim() ? t.noMatch : t.noData}</span>
+        </EmptyState>
+      )}
       {hiddenCount > 0 && (
         <div className="flex justify-center">
           <Button
@@ -436,7 +454,8 @@ export default function SubmissionsTable({ data }: SubmissionsTableProps) {
   );
 }
 
-function SubmissionRow({
+function SubmissionRowContent({
+  rowKey,
   row,
   isExpanded,
   previousImage,
@@ -444,11 +463,12 @@ function SubmissionRow({
   onToggle,
   locale,
 }: {
+  rowKey: string;
   row: SubmissionSummaryRow;
   isExpanded: boolean;
   previousImage: string | null;
   previousRun: SubmissionSummaryRow | null;
-  onToggle: () => void;
+  onToggle: (key: string) => void;
   locale: Locale;
 }) {
   const t = STRINGS[locale];
@@ -458,7 +478,10 @@ function SubmissionRow({
 
   return (
     <>
-      <tr className="h-11 hover:bg-muted/30 cursor-pointer transition-colors" onClick={onToggle}>
+      <tr
+        className="h-11 hover:bg-muted/30 cursor-pointer transition-colors"
+        onClick={() => onToggle(rowKey)}
+      >
         <td className="px-2 py-1 text-muted-foreground">
           <button
             type="button"
@@ -467,7 +490,7 @@ function SubmissionRow({
             aria-label={isExpanded ? t.collapseRow : t.expandRow}
             onClick={(event) => {
               event.stopPropagation();
-              onToggle();
+              onToggle(rowKey);
             }}
           >
             {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
@@ -511,7 +534,7 @@ function SubmissionRow({
                       onClick={() => {
                         track('submissions_compare_runs_clicked', {
                           source: 'inline',
-                          config: submissionRowKey(row),
+                          config: rowKey,
                           model: row.model,
                           gpu: row.hardware,
                           framework: row.framework,
@@ -637,7 +660,7 @@ function SubmissionRow({
                         onClick={() => {
                           track('submissions_compare_runs_clicked', {
                             source: 'expanded',
-                            config: submissionRowKey(row),
+                            config: rowKey,
                             model: row.model,
                             gpu: row.hardware,
                             framework: row.framework,
@@ -664,3 +687,5 @@ function SubmissionRow({
     </>
   );
 }
+
+const SubmissionRow = memo(SubmissionRowContent);

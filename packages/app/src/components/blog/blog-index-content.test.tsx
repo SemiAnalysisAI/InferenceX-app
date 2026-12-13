@@ -96,6 +96,9 @@ describe('BlogIndexContent', () => {
     expect(html).toContain('href="/blog/newest"');
     expect(html.match(/data-testid="blog-post-card"/gu)).toHaveLength(POSTS.length - 1);
     expect(html).toContain('href="/glossary"');
+    expect(html.match(/<a [^>]*href="\/glossary"[^>]*>/u)?.[0]).toContain(
+      'text-brand-fill underline',
+    );
     expect(html).not.toContain('opengraph-image');
     expect(html).toContain('4 min read');
   });
@@ -188,6 +191,9 @@ describe('BlogIndexContent', () => {
     expect(html).toContain('href="/zh/blog?tag=nvidia"');
     expect(html).toContain('href="/zh/blog/newest"');
     expect(html).toContain('href="/zh/glossary"');
+    expect(html.match(/<a [^>]*href="\/zh\/glossary"[^>]*>/u)?.[0]).toContain(
+      'text-brand-fill underline',
+    );
     expect(html).toContain('href="/zh/blog/newest"');
     expect(html).toContain('文章');
     expect(html).not.toContain('min read');
