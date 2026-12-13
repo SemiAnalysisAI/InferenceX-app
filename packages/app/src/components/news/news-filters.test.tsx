@@ -48,10 +48,58 @@ it('reveals a calendar target by clearing only the filter hiding it', () => {
     expect(new URLSearchParams(window.location.search).get('engine')).toBe('vllm,sglang');
     expect(window.location.search).not.toContain('vendor');
     expect(window.location.search).toContain('ref=rss');
-    expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(2);
+    expect(container.querySelector('[aria-label="Engine"]')?.textContent).toBe('vLLM, SGLang');
+    expect(container.querySelector('[aria-label="Accelerator vendor"]')?.textContent).toBe('All');
   } finally {
     act(() => root.unmount());
     container.remove();
     window.history.replaceState(null, '', original);
+  }
+});
+
+it('preserves the linked vendor when picking multiple engines from the news dropdown', async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, '', '/news?vendor=nvidia');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    act(() =>
+      root.render(
+        <NewsFilters
+          listId="news"
+          calendar={{ first: '2026-12', last: '2026-12', byDate: {} }}
+          locale="en"
+          engines={[
+            { value: 'vllm', label: 'vLLM' },
+            { value: 'sglang', label: 'SGLang' },
+          ]}
+          vendors={[{ value: 'nvidia', label: 'NVIDIA' }]}
+        />,
+      ),
+    );
+    const trigger = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`[role="combobox"][aria-label="${label}"]`)!;
+    const engine = trigger('Engine');
+    expect(engine?.textContent).toBe('All');
+    expect(trigger('Accelerator vendor')?.textContent).toBe('NVIDIA');
+
+    act(() => engine.click());
+    expect(container.querySelector('input')).toBeNull();
+    for (const label of ['vLLM', 'SGLang']) {
+      const option = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(
+        (item) => item.textContent === label,
+      )!;
+      await act(() => option.click());
+    }
+    expect(engine.textContent).toBe('vLLM, SGLang');
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      vendor: 'nvidia',
+      engine: 'vllm,sglang',
+    });
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    window.history.replaceState(null, '', originalUrl);
   }
 });

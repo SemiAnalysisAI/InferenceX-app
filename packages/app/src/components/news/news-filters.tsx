@@ -1,23 +1,25 @@
 'use client';
 
-import { Square, SquareCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
 import { Button } from '@/components/ui/button';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
 import { newsSelection } from '@/lib/news/news-selection';
 
 const STRINGS = {
   en: {
+    all: 'All',
     engine: 'Engine',
     vendor: 'Accelerator vendor',
     clear: 'Clear filters',
     none: 'No news matches these filters.',
   },
   zh: {
+    all: '全部',
     engine: '推理引擎',
     vendor: '加速器厂商',
     clear: '清除筛选',
@@ -41,41 +43,6 @@ function missingSelector(facet: Facet, values: readonly string[]): string {
 
 function hideRule(listId: string, facet: Facet, values: readonly string[]): string {
   return values.length === 0 ? '' : `#${listId}>li${missingSelector(facet, values)}{display:none}`;
-}
-
-function FilterGroup({
-  label,
-  options,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  options: readonly NewsFilterOption[];
-  selected: readonly string[];
-  onToggle: (value: string) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      {options.map((option) => {
-        const pressed = selected.includes(option.value);
-        return (
-          <Button
-            key={option.value}
-            type="button"
-            variant="outline"
-            size="xs"
-            aria-pressed={pressed}
-            onClick={() => onToggle(option.value)}
-            className="aria-pressed:bg-card aria-pressed:text-foreground dark:aria-pressed:bg-input/30"
-          >
-            {pressed ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />}
-            {option.label}
-          </Button>
-        );
-      })}
-    </div>
-  );
 }
 
 /**
@@ -124,13 +91,12 @@ export function NewsFilters({
     window.history.replaceState(window.history.state, '', url);
   };
 
-  const toggle = (facet: Facet) => (value: string) => {
-    const on = !selected[facet].includes(value);
-    update({
-      ...selected,
-      [facet]: on ? [...selected[facet], value] : selected[facet].filter((v) => v !== value),
-    });
-    if (on) track('news_filter_selected', { facet, value });
+  const change = (facet: Facet, values: string[]) => {
+    // MultiSelect defers changes, but the next pick or calendar click needs the current filters.
+    flushSync(() => update({ ...selected, [facet]: values }));
+    for (const value of values) {
+      if (!selected[facet].includes(value)) track('news_filter_selected', { facet, value });
+    }
   };
 
   const active = selected.engine.length + selected.vendor.length > 0;
@@ -157,29 +123,35 @@ export function NewsFilters({
           {hideRule(listId, 'engine', selected.engine) +
             hideRule(listId, 'vendor', selected.vendor)}
         </style>
-        <FilterGroup
-          label={t.engine}
-          options={engines}
-          selected={selected.engine}
-          onToggle={toggle('engine')}
-        />
-        <FilterGroup
-          label={t.vendor}
-          options={vendors}
-          selected={selected.vendor}
-          onToggle={toggle('vendor')}
-        />
-        {active && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="self-start"
-            onClick={() => update({ engine: [], vendor: [] })}
-          >
-            {t.clear}
-          </Button>
-        )}
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto]">
+          {(['engine', 'vendor'] as const).map((facet) => (
+            <div key={facet} className="min-w-0 space-y-1.5">
+              <span className="block text-sm text-muted-foreground">{t[facet]}</span>
+              <MultiSelect
+                ariaLabel={t[facet]}
+                options={[...(facet === 'engine' ? engines : vendors)]}
+                value={selected[facet]}
+                onChange={(values) => change(facet, values)}
+                placeholder={t.all}
+                searchable={false}
+                closeOnSelect={false}
+                showClearAll={false}
+                plainSelectedText
+              />
+            </div>
+          ))}
+          {active && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="justify-self-start self-end"
+              onClick={() => update({ engine: [], vendor: [] })}
+            >
+              {t.clear}
+            </Button>
+          )}
+        </div>
         {empty && <p className="text-base text-muted-foreground">{t.none}</p>}
       </div>
     </>

@@ -639,12 +639,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-07-deepseek-v41-flash',
     en: {
-      title: 'DeepSeek-V4.1-Flash on vLLM: 5x Agentic Throughput Since Day 0',
+      title: 'Partner Blog: DeepSeek-V4.1-Flash on vLLM: 5x Agentic Throughput Since Day 0',
       summary:
         'The vLLM team tracked a fivefold increase in AgentX throughput for DeepSeek-V4.1-Flash between launch and October 2.',
     },
     zh: {
-      title: 'vLLM 运行 DeepSeek-V4.1-Flash：智能体负载吞吐量达到发布首日的 5 倍',
+      title: '合作伙伴博客：vLLM 运行 DeepSeek-V4.1-Flash：智能体负载吞吐量达到发布首日的 5 倍',
       summary:
         'vLLM 团队的测试显示，截至 10 月 2 日，DeepSeek-V4.1-Flash 的 AgentX 吞吐量已达发布首日的 5 倍。',
     },
@@ -656,12 +656,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-09-vera-rubin-preview',
     en: {
-      title: 'vLLM Support for NVIDIA Vera Rubin NVL72: 7.8x Throughput over GB200 NVL72',
+      title:
+        'Partner Blog: vLLM Support for NVIDIA Vera Rubin NVL72: 7.8x Throughput over GB200 NVL72',
       summary:
         'On AgentX with MiniMax M3, vLLM delivered up to 7.8× the throughput per GPU on Vera Rubin NVL72 versus GB200 NVL72 at matched per-user speed.',
     },
     zh: {
-      title: 'vLLM 支持 NVIDIA Vera Rubin NVL72：吞吐量达 GB200 NVL72 的 7.8 倍',
+      title: '合作伙伴博客：vLLM 支持 NVIDIA Vera Rubin NVL72：吞吐量达 GB200 NVL72 的 7.8 倍',
       summary:
         'vLLM 运行 MiniMax M3 的 AgentX 测试结果显示，在相同的单用户速度下，Vera Rubin NVL72 的单卡吞吐量最高达 GB200 NVL72 的 7.8 倍。',
     },
@@ -673,12 +674,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-15-meta-muse-spark-open/',
     en: {
-      title: 'SGLang and Miles Add Day‑0 Support for Muse Spark Open',
+      title: 'Partner Blog: SGLang and Miles Add Day‑0 Support for Muse Spark Open',
       summary:
         'LMSYS shows how to reproduce its AgentX results for Muse Spark Open on eight B300 GPUs.',
     },
     zh: {
-      title: 'SGLang 和 Miles 在 Muse Spark Open 发布首日即提供支持',
+      title: '合作伙伴博客：SGLang 和 Miles 在 Muse Spark Open 发布首日即提供支持',
       summary: 'LMSYS 介绍了如何在 8 张 B300 上复现 Muse Spark Open 的 AgentX 基准测试结果。',
     },
   },
@@ -689,12 +690,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-16-beam/',
     en: {
-      title: 'SGLang Powers Beam in Production',
+      title: 'Partner Blog: SGLang Powers Beam in Production',
       summary:
         'LMSYS reports how Beam NVFP4 performs on four GB300 GPUs as concurrency rises in the AgentX coding benchmark.',
     },
     zh: {
-      title: 'SGLang 为 Beam 提供生产环境推理服务',
+      title: '合作伙伴博客：SGLang 为 Beam 提供生产环境推理服务',
       summary:
         'LMSYS 在 4 张 GB300 上运行 AgentX 编程基准测试，展示了 Beam NVFP4 的性能随并发量增加而变化的情况。',
     },
@@ -706,12 +707,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-megakernel',
     en: {
-      title: 'Hyper Optimizing Kimi K3 in vLLM: Moving Fast and Responsibly',
+      title: 'Partner Blog: Hyper Optimizing Kimi K3 in vLLM: Moving Fast and Responsibly',
       summary:
         'At concurrency one on AgentX, vLLM raised P90 per-user speed from 223.7 to 403.2 tokens/s/user, a 1.8× gain.',
     },
     zh: {
-      title: 'vLLM 如何兼顾优化速度与可靠性，进一步加速 Kimi K3 推理',
+      title: '合作伙伴博客：vLLM 如何兼顾优化速度与可靠性，进一步加速 Kimi K3 推理',
       summary:
         '在并发数为 1 的 AgentX 测试中，vLLM 将 P90 单用户速度从 223.7 tokens/s/user 提高到 403.2 tokens/s/user，达到原来的 1.8 倍。',
     },
@@ -724,13 +725,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-mi355x',
     en: {
       title:
-        'Scaling Kimi K3 on AMD Instinct MI355X: Matching NVIDIA HGX B300 Throughput per GPU on AgentX',
+        'Partner Blog: Scaling Kimi K3 on AMD Instinct MI355X: Matching NVIDIA HGX B300 Throughput per GPU on AgentX',
       summary:
         'At matched per-user speed on AgentX, vLLM served Kimi K3 at comparable throughput per GPU on MI355X and HGX B300.',
     },
     zh: {
       title:
-        '在 AMD Instinct MI355X 上扩展 Kimi K3 推理规模：AgentX 单卡吞吐量追平 NVIDIA HGX B300',
+        '合作伙伴博客：在 AMD Instinct MI355X 上扩展 Kimi K3 推理规模：AgentX 单卡吞吐量追平 NVIDIA HGX B300',
       summary:
         'vLLM 运行 Kimi K3 的 AgentX 测试结果显示，在相同的单用户速度下，MI355X 与 HGX B300 的单卡吞吐量相当。',
     },
@@ -742,12 +743,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-reflection-beam',
     en: {
-      title: 'Serving Reflection Beam on vLLM from Day 0',
+      title: 'Partner Blog: Serving Reflection Beam on vLLM from Day 0',
       summary:
         'The vLLM team benchmarked Reflection Beam in NVFP4 on GB300 across a range of AgentX concurrency levels.',
     },
     zh: {
-      title: 'vLLM 在 Reflection Beam 发布首日即支持推理部署',
+      title: '合作伙伴博客：vLLM 在 Reflection Beam 发布首日即支持推理部署',
       summary:
         'vLLM 团队在 GB300 上运行 NVFP4 版 Reflection Beam，用 AgentX 测试了不同并发数下的推理性能。',
     },
@@ -759,12 +760,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-18-sglang-low-latency-mode/',
     en: {
-      title: 'SGLang Low‑Latency Mode: Kernels and Runtime',
+      title: 'Partner Blog: SGLang Low‑Latency Mode: Kernels and Runtime',
       summary:
         'LMSYS uses AgentX to measure how low-latency mode affects DeepSeek-V4.1-Flash token generation speed on GB300 and MI355X.',
     },
     zh: {
-      title: 'SGLang 低延迟模式：kernel 与运行时',
+      title: '合作伙伴博客：SGLang 低延迟模式：kernel 与运行时',
       summary:
         'LMSYS 用 AgentX 测试了低延迟模式对 DeepSeek-V4.1-Flash 在 GB300 和 MI355X 上生成 token 速度的影响。',
     },
@@ -776,12 +777,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.inferact,
     href: 'https://inferact.ai/news/tpu-megakernels-vllm',
     en: {
-      title: 'Serving agentic workloads with TPU megakernels in vLLM',
+      title: 'Partner Blog: Serving agentic workloads with TPU megakernels in vLLM',
       summary:
         'Inferact compares Kimi K3 on TPU v7 and GB200 using AgentX and cites InferenceX data on tokens per dollar.',
     },
     zh: {
-      title: '在 vLLM 中用 TPU megakernel 运行智能体负载',
+      title: '合作伙伴博客：在 vLLM 中用 TPU megakernel 运行智能体负载',
       summary:
         'Inferact 用 AgentX 对比 Kimi K3 在 TPU v7 和 GB200 上的表现，并引用了 InferenceX 的每美元 token 数。',
     },
@@ -794,12 +795,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     href: 'https://vllm.ai/blog/2026-10-23-deepseek-v41-flash-pd-wide-ep',
     en: {
       title:
-        'Serving DeepSeek-V4.1-Flash at Scale: vLLM Matches DeepInfer and Scales to GB300 NVL72',
+        'Partner Blog: Serving DeepSeek-V4.1-Flash at Scale: vLLM Matches DeepInfer and Scales to GB300 NVL72',
       summary:
         'The vLLM team used AgentX to test disaggregated prefill and decode with Wide-EP on GB300 NVL72.',
     },
     zh: {
-      title: '大规模部署 DeepSeek-V4.1-Flash：vLLM 性能追平 DeepInfer，并扩展至 GB300 NVL72',
+      title:
+        '合作伙伴博客：大规模部署 DeepSeek-V4.1-Flash：vLLM 性能追平 DeepInfer，并扩展至 GB300 NVL72',
       summary: 'vLLM 团队在 GB300 NVL72 上用 AgentX 测试了结合 Wide-EP 的预填充与解码分离方案。',
     },
   },
@@ -810,12 +812,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-glm53-part2-pcp-dcp-hisparse',
     en: {
-      title: 'GLM-5.3 Optimizations, Part 2: PCP, DCP, and Hybrid HiSparse on 16 H200s',
+      title:
+        'Partner Blog: GLM-5.3 Optimizations, Part 2: PCP, DCP, and Hybrid HiSparse on 16 H200s',
       summary:
         'At equal AgentX throughput, vLLM with PCP8 × DCP8 prefill and Hybrid HiSparse decode delivered 1.7–3.2× the per-user speed of DP8.',
     },
     zh: {
-      title: 'GLM-5.3 优化（二）：在 16 张 H200 上使用 PCP、DCP 和 Hybrid HiSparse',
+      title: '合作伙伴博客：GLM-5.3 优化（二）：在 16 张 H200 上使用 PCP、DCP 和 Hybrid HiSparse',
       summary:
         '在 AgentX 吞吐量相同的情况下，vLLM 在预填充阶段采用 PCP8 × DCP8、解码阶段采用 Hybrid HiSparse，单用户速度达到 DP8 的 1.7 至 3.2 倍。',
     },
@@ -827,12 +830,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-minimax-m31-flash',
     en: {
-      title: 'vLLM Delivers Day-0 Support for MiniMax-M3.1-Flash',
+      title: 'Partner Blog: vLLM Delivers Day-0 Support for MiniMax-M3.1-Flash',
       summary:
         'The vLLM team plotted AgentX throughput against per-user speed for MiniMax-M3.1-Flash on GB300, Rubin and MI355X.',
     },
     zh: {
-      title: 'vLLM 在 MiniMax-M3.1-Flash 发布首日即提供支持',
+      title: '合作伙伴博客：vLLM 在 MiniMax-M3.1-Flash 发布首日即提供支持',
       summary:
         'vLLM 团队用 AgentX 测试了 MiniMax-M3.1-Flash 在 GB300、Rubin 和 MI355X 上的表现，绘出了吞吐量与单用户速度的关系曲线。',
     },
@@ -844,12 +847,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-04-kimi-k31-pro',
     en: {
-      title: 'vLLM Delivers Day-0 Support for Kimi K3.1 Pro',
+      title: 'Partner Blog: vLLM Delivers Day-0 Support for Kimi K3.1 Pro',
       summary:
         'The vLLM team published AgentX results for Kimi K3.1 Pro on GB300 and Vera Rubin at launch.',
     },
     zh: {
-      title: 'vLLM 在 Kimi K3.1 Pro 发布首日即提供支持',
+      title: '合作伙伴博客：vLLM 在 Kimi K3.1 Pro 发布首日即提供支持',
       summary:
         'vLLM 团队在 Kimi K3.1 Pro 发布当天公布了该模型在 GB300 和 Vera Rubin 上的 AgentX 测试结果。',
     },
@@ -862,13 +865,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     href: 'https://vllm.ai/blog/2026-11-12-deepseek-v41-flash-vera-rubin',
     en: {
       title:
-        'DeepSeek-V4.1-Flash on Vera Rubin NVL72: 58x Throughput vs. GB300 NVL72 at 387 tokens/s',
+        'Partner Blog: DeepSeek-V4.1-Flash on Vera Rubin NVL72: 58x Throughput vs. GB300 NVL72 at 387 tokens/s',
       summary:
         'At 387 tokens/s per user on AgentX, vLLM delivered 58× the throughput per GPU on Vera Rubin NVL72 versus GB300 NVL72.',
     },
     zh: {
       title:
-        'Vera Rubin NVL72 运行 DeepSeek-V4.1-Flash：单用户速度为 387 tokens/s 时，吞吐量达 GB300 NVL72 的 58 倍',
+        '合作伙伴博客：Vera Rubin NVL72 运行 DeepSeek-V4.1-Flash：单用户速度为 387 tokens/s 时，吞吐量达 GB300 NVL72 的 58 倍',
       summary:
         '在 AgentX 基准测试中，vLLM 的单用户速度达到 387 tokens/s 时，Vera Rubin NVL72 的单卡吞吐量为 GB300 NVL72 的 58 倍。',
     },
@@ -880,12 +883,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-18-flydsl-monokernels',
     en: {
-      title: 'Keeping Agents Fast: High-Interactivity Decode with FlyDSL MonoKernels in vLLM',
+      title:
+        'Partner Blog: Keeping Agents Fast: High-Interactivity Decode with FlyDSL MonoKernels in vLLM',
       summary:
         'The vLLM team compared FlyDSL MonoKernels on AMD GPUs with published InferenceX baselines for AgentX.',
     },
     zh: {
-      title: '用 FlyDSL MonoKernels 加速 vLLM 解码，提升智能体交互速度',
+      title: '合作伙伴博客：用 FlyDSL MonoKernels 加速 vLLM 解码，提升智能体交互速度',
       summary:
         'vLLM 团队在 AMD GPU 上测试了 FlyDSL MonoKernels，并与 InferenceX 公布的 AgentX 基线结果进行对比。',
     },
@@ -897,12 +901,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-23-skip-the-dram-tier',
     en: {
-      title: 'Skip the DRAM Tier: MoRI UMBP Runs the Agentic KV Cache on NVMe',
+      title: 'Partner Blog: Skip the DRAM Tier: MoRI UMBP Runs the Agentic KV Cache on NVMe',
       summary:
         'The authors replayed AgentX traces in vLLM to compare KV cache performance on NVMe and DRAM.',
     },
     zh: {
-      title: '跳过 DRAM 层：MoRI UMBP 直接在 NVMe 上存放智能体的 KV 缓存',
+      title: '合作伙伴博客：跳过 DRAM 层：MoRI UMBP 直接在 NVMe 上存放智能体的 KV 缓存',
       summary: '作者在 vLLM 中回放 AgentX 请求轨迹，对比了将 KV 缓存放在 NVMe 和 DRAM 上的性能。',
     },
   },
@@ -913,12 +917,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.arxiv,
     href: 'https://arxiv.org/html/2612.02898',
     en: {
-      title: 'μSmith: An Agentic Factory for the Fastest Specialized LLM Serving Engines',
+      title:
+        'Partner Paper: μSmith: An Agentic Factory for the Fastest Specialized LLM Serving Engines',
       summary:
         'In this arXiv paper, Yaoyao Ding and coauthors describe the 393 Claude Code sessions in AgentX and compare μSmith on GB300 with published InferenceX curves.',
     },
     zh: {
-      title: 'μSmith：用智能体工厂打造最快的专用 LLM 推理引擎',
+      title: '合作伙伴论文：μSmith：用智能体工厂打造最快的专用 LLM 推理引擎',
       summary:
         'Yaoyao Ding 等人在 arXiv 论文中介绍了 AgentX 回放的 393 个 Claude Code 会话，并将 μSmith 在 GB300 上的表现与 InferenceX 公布的性能曲线进行对比。',
     },
@@ -930,11 +935,11 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-12-01-amazon-ergo/',
     en: {
-      title: 'SGLang and Miles Add Day‑0 Support for Amazon Ergo',
+      title: 'Partner Blog: SGLang and Miles Add Day‑0 Support for Amazon Ergo',
       summary: 'LMSYS compares Amazon Ergo on Rubin and GB300 using AgentX coding traces.',
     },
     zh: {
-      title: 'SGLang 和 Miles 在 Amazon Ergo 发布首日即提供支持',
+      title: '合作伙伴博客：SGLang 和 Miles 在 Amazon Ergo 发布首日即提供支持',
       summary: 'LMSYS 用 AgentX 回放编程任务，对比 Amazon Ergo 在 Rubin 和 GB300 上的表现。',
     },
   },
@@ -946,12 +951,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     href: 'https://vllm.ai/blog/2026-12-01-inferact-redhat-speculative-decoding',
     en: {
       title:
-        'Inferact and Red Hat AI bring speculative decoding to Kimi K3.1 Pro and Muse Spark Open',
+        'Partner Blog: Inferact and Red Hat AI bring speculative decoding to Kimi K3.1 Pro and Muse Spark Open',
       summary:
         'The vLLM post reports AgentX results for Kimi K3.1 Pro with DSpark on 24 and 72 B300 GPUs.',
     },
     zh: {
-      title: 'Inferact 与 Red Hat AI 为 Kimi K3.1 Pro 和 Muse Spark Open 引入投机解码',
+      title:
+        '合作伙伴博客：Inferact 与 Red Hat AI 为 Kimi K3.1 Pro 和 Muse Spark Open 引入投机解码',
       summary:
         'vLLM 文章列出了 Kimi K3.1 Pro 启用 DSpark 后分别在 24 张和 72 张 B300 上的 AgentX 测试结果。',
     },
@@ -963,12 +969,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin',
     en: {
-      title: 'Optimizing Kimi K3.1 Pro on NVIDIA Vera Rubin: Up to 8× the Throughput of GB300',
+      title:
+        'Partner Blog: Optimizing Kimi K3.1 Pro on NVIDIA Vera Rubin: Up to 8× the Throughput of GB300',
       summary:
         'On AgentX, vLLM with Dynamo delivered up to 8.08× the throughput per GPU on Vera Rubin NVL72 versus GB300 NVL72 at the same per-user speed.',
     },
     zh: {
-      title: '在 NVIDIA Vera Rubin 上优化 Kimi K3.1 Pro：吞吐量最高达 GB300 的 8 倍',
+      title: '合作伙伴博客：在 NVIDIA Vera Rubin 上优化 Kimi K3.1 Pro：吞吐量最高达 GB300 的 8 倍',
       summary:
         'vLLM 与 Dynamo 配合运行 AgentX 基准测试时，在相同的单用户速度下，Vera Rubin NVL72 的单卡吞吐量最高达 GB300 NVL72 的 8.08 倍。',
     },

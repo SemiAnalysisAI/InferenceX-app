@@ -245,13 +245,13 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
     href: 'https://www.lmsys.org/blog/2026-05-28-mori/',
     en: {
       title:
-        'Win on TCO: How AMD Instinct™ MI355X Achieves Cost‑Competitive Distributed Inference Through SGLang with MoRI',
+        'Partner Blog: Win on TCO: How AMD Instinct™ MI355X Achieves Cost‑Competitive Distributed Inference Through SGLang with MoRI',
       summary:
         'LMSYS uses InferenceX data to compare the cost of serving DeepSeek-R1 on MI355X with MoRI and on B200 with Dynamo.',
     },
     zh: {
       title:
-        '在总拥有成本（TCO）上胜出：AMD Instinct™ MI355X 如何借助 SGLang 和 MoRI 让分布式推理更具成本竞争力',
+        '合作伙伴博客：在总拥有成本（TCO）上胜出：AMD Instinct™ MI355X 如何借助 SGLang 和 MoRI 让分布式推理更具成本竞争力',
       summary:
         'LMSYS 根据 InferenceX 数据，对比了两种 DeepSeek-R1 推理方案的成本：MI355X 搭配 MoRI 和 B200 搭配 Dynamo。',
     },
