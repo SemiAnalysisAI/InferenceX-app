@@ -183,6 +183,7 @@ function CacheReuseInner() {
     tcoBasis,
     selectedModel,
     effectiveScenario: selectedScenario,
+    scenarioResolved,
     effectivePrecisions: selectedPrecisions,
     selectedDrafter,
   } = useGlobalFilterSelection();
@@ -190,7 +191,7 @@ function CacheReuseInner() {
     useGlobalFilterActions();
   const warmThroughputChange = useWarmThroughputChange();
   const { selectedRunDate } = useGlobalFilterRun();
-  const { availablePrecisions, availableScenarios, availableModels } =
+  const { availablePrecisions, availableScenarios, availableModels, availabilitySettled } =
     useGlobalFilterAvailability();
 
   const [configInput, setConfigInput] = useState<string>(() => readUrlParams().c_cfg ?? '');
@@ -198,20 +199,28 @@ function CacheReuseInner() {
   const [showCeiling, setShowCeiling] = useState(false);
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
 
-  const { isUnofficialRun, unofficialBenchmarkRows, unofficialRunInfos, runIndexByUrl } =
-    useUnofficialRun();
+  const {
+    isUnofficialRun,
+    unofficialBenchmarkRows,
+    unofficialRunInfos,
+    runIndexByUrl,
+    loading: overlayLoading,
+  } = useUnofficialRun();
   const overlayInput = useMemo(
     () => ({ rows: unofficialBenchmarkRows, runIndexByUrl }),
     [unofficialBenchmarkRows, runIndexByUrl],
   );
 
+  // Even a pinned date can have a provisional 8k/1k scenario. Fall back only when
+  // neither availability nor a pending overlay can still resolve the scenario.
+  const scenarioReady = scenarioResolved || (availabilitySettled && !overlayLoading);
   const {
     gpuDataByGroupKey,
     gpuGroupMeta,
     overlayGpuDataByGroupKey,
     overlayGroupMeta,
     hardwareConfig,
-    loading,
+    loading: throughputLoading,
     error,
     hasData,
     hasOverlayData,
@@ -225,7 +234,7 @@ function CacheReuseInner() {
     overlayInput,
     Percentile.P90,
     undefined,
-    true,
+    scenarioReady,
     'total',
     tcoBasis,
     false,
@@ -233,6 +242,7 @@ function CacheReuseInner() {
     selectedDrafter,
   );
 
+  const loading = !scenarioReady || throughputLoading;
   const isAgenticScenario = selectedScenario === Scenario.AgenticTraces;
 
   const configOptions = useMemo<ConfigOption[]>(() => {
