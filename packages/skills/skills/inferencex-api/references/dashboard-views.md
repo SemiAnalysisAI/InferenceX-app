@@ -1843,7 +1843,18 @@ The SM matrix of one B200, the data of `/ubx/blackwell/core-memory-profile` (the
 
 `GET /api/v1/views/ubenchx?hardware=huawei&test=<slug>` returns one Huawei Ascend 950PR microbenchmark, the data of the `/ubx/huawei/<slug>` page. `test=all` (the default with `hardware=huawei`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`, and `tables` or `extras` where a test has them). The benchmark-set switcher names the set "Ascend 950PR"; its key in the API and in the page path is `huawei`. The Ascend 950PR results that are compared with other accelerators stay under `hardware=all`: `test=mem-bw` (key `Huawei 950PR`) and the SKU configurations of `test=tpc-skyline`.
 
-Tests: `core-memory-profile`.
+Tests: `concurrent-pointer-chases`, `core-memory-profile`, `die-sharing-groups`, `gemm`, `aicpu-offload`.
+
+Four of them (`concurrent-pointer-chases`, `die-sharing-groups`, `gemm`, `aicpu-offload`) are read from the figures of the SemiAnalysis article "The Huawei-DeepSeek Symbiosis" (2026-10-21), because the raw result files are not in a repository. `metadata.sources` names the figure PNG in `SemiAnalysisAI/InferenceX-app` at commit `6297b9689692ec18052d6fb9bb24ac1a527b7d31` with its `sha256` and `url`, and `extras.provenance.kind` says how the values were obtained: `transcribed` (printed in the figure as a label or number and copied exactly) or `digitized` (read back from the plotted marks; `extras.provenance.columns` lists the digitized columns and `extras.provenance.precision` gives one pixel of the figure in each column's unit). Never present a `digitized` or `transcribed` value as a raw measurement: say which it is, give the precision of a digitized value, and quote `metadata.limitations`. These figures give no sample counts, run dates or software versions. The digitized results are provisional and will be replaced by the raw runs under the same chart ids and columns, with `kind` `measured`.
+
+#### `concurrent-pointer-chases`
+
+Pointer chases launched as 1 to 64 concurrent blocks on the Vector cores of one Ascend 950PR (16 KiB of integer payload read per launch), the data of `/ubx/huawei/concurrent-pointer-chases`, the first page of the set. `extras.provenance.kind` is `digitized`.
+
+- Chart `whole-launch`: x `launched_blocks` (an integer; 24 launches: 1, 2, 3, 4, every 2 to 28, every 4 to 56, and 64), one series `ascend950pr`. Columns: `whole_launch_ns_per_step` (the time for the whole launch to complete, per chase step; digitized from the left panel of the figure, one pixel = 0.56 ns per step, stored to 0.1) and derived `aggregate_mloads_per_s` (1000 x `launched_blocks` / `whole_launch_ns_per_step`, million loads per second; computed, not read from the figure's right panel).
+- `extras.vector_cores.value` is 56, the Vector cores of the SKU (Ascend 950PR_9579), which the page draws as a dotted vertical line.
+- Numbers to quote, each "about", read from the figure: 133.4 to 134.1 ns per step through 18 blocks, 181.6 ns at 56 blocks and 390.5 ns at 64; throughput peaks near 308 M loads/s at 56 blocks and falls to about 164 at 64. The article reads the jump at 64 as a second wave beyond the 56 Vector cores; the figure does not show how blocks were assigned to cores.
+- Page control: Y-axis (`whole_launch_ns_per_step` or `aggregate_mloads_per_s`), presentation-only.
 
 #### `core-memory-profile` (Ascend 950PR)
 
@@ -1854,6 +1865,35 @@ The core memory-access profile of Ascend 950PR_9579, the data of `/ubx/huawei/co
 - A cell is the mean absolute difference between two cores' matched-address latency profiles after averaging six passes per address. It is not core-to-core latency, a distance or a floorplan, and raw `SYS_CNT ticks` are not `clock64` cycles or nanoseconds: do not compare them with the B200 matrix. Concurrent launches have no grid-wide start barrier. Quote `metadata.limitations` with any value.
 - `extras.profile` is the same object as the `Ascend 950PR_9579` entry of `hardware=all&test=core-memory-profiles`, which stays available. `metadata.sources` names the published data file with its `sha256`.
 - The page has no data selector. Cell hover, keyboard arrows, pinning and dismissal by outside click or Escape are presentation-only: every matrix cell is in the response.
+
+#### `die-sharing-groups`
+
+The subsystems of the two AI dies of one Ascend 950PR by sharing group, the data of `/ubx/huawei/die-sharing-groups`. `extras.provenance.kind` is `transcribed`: every value is a label printed in the article's figure. It has no chart: `charts` is `[]`.
+
+- Table `subsystems` (36 rows, 18 per die): `die` (0 or 1), `subsystem` (0 to 17, within the die), `group` (sharing group `A` to `F`), `row` and `column` (the cell the figure draws it in, from the top left of its die; die 1 is drawn mirrored), `observed`, and `cube`, `vector_a`, `vector_b` (the ids of its one Cube core and two Vector cores; `null` when not observed). Groups: A = subsystems 0, 2, 4; B = 1, 3, 5; C = 6, 8, 10; D = 7, 9, 11; E = 12, 14, 16; F = 13, 15, 17, on both dies.
+- Table `groups` (12 rows): `die`, `group`, `subsystems`, `observed_subsystems`, `dashed` (true when one subsystem of the group was observed: E on die 0, F on die 1). Table `ai_cpu_clusters`: the cells the figure labels "AI CPU cluster". `extras.layout` is the 5 x 4 grid of a die and `extras.observed_per_die` the 14 Cube and 28 Vector cores observed per die.
+- Caveats an agent must state: positions are schematic (`row` and `column` are where the figure draws a subsystem, not where it lies on the die; this is not a floorplan); the contention measurements behind the groups were not published; the figure does not say which resource a group shares; 4 of 18 subsystems per die were not observed and have no core ids.
+- The page has no data selector. Highlighting a group and the card of a cell are presentation-only.
+
+#### `gemm`
+
+Median and best BF16 GEMM of Ascend 950PR and seven GPUs, the data of `/ubx/huawei/gemm`. `extras.provenance.kind` is `transcribed`: the values are the numbers printed on the bars of the article's two figures. It has no chart: `charts` is `[]`.
+
+- Table `accelerators` (8 rows): `accelerator` (hardware key: `ascend950pr`, `h100`, `h200`, `b300`, `b200`, `mi355x`, `mi325x`, `mi300x`), `label`, `vendor`, `median_flop_utilization_pct` and `best_flop_utilization_pct` (achieved throughput as a percentage of the accelerator's dense BF16 peak, the article's "GEMM MFU"), `median_tflops`, `best_tflops`, `utilization_rank` and `throughput_rank` (the order of the bars in the two figures).
+- Printed values, median / best: Ascend 950PR 86.0% / 99.7% and 325 / 377 TFLOPS; H100 75.5% / 84.8% and 747 / 839; H200 74.3% / 82.7% and 735 / 818; B300 68.3% / 83.4% and 1,539 / 1,876; B200 65.4% / 74.4% and 1,472 / 1,674; MI355X 51.9% / 61.7% and 1,307 / 1,552; MI325X 45.3% / 58.9% and 592 / 770; MI300X 39.7% / 48.8% and 519 / 638.
+- Method as the article states it: stock `torch.matmul` over 1,055 BF16 GEMM shapes from several open-sourced models. The article does not state over which shapes a median is taken. `extras.peak_bf16_tflops` is the dense BF16 peak used only to check the transcription (378 TFLOPS for Ascend 950PR counts its 28 Cube cores).
+- Caveats an agent must state: the values are as printed, not recomputed; a reconstruction from stored OperatorX runs reproduces the seven GPU bars and the Ascend best but not the Ascend 950PR median (86.0% / 325 TFLOPS), whose run of the article's date is not stored, so that bar rests on the figure alone (`metadata.limitations`); some NVIDIA results were power-limited below the maximum SM clock; the per-shape measurements are OperatorX data (`GET /api/v1/operatorx/compare?op=gemm`), which holds newer runs and differs from these figures.
+- Page control: Metric (`flop_utilization_pct` or `tflops`), presentation-only; the legend toggles are too.
+
+#### `aicpu-offload`
+
+Sparse index selection and gather on one Ascend 950PR with the metadata steps on the AICPUs of the NPU or on the host CPU, the data of `/ubx/huawei/aicpu-offload`. `extras.provenance.kind` is `digitized`.
+
+- Chart `pipeline-time-difference`: x `configuration_index` (0 to 5, the rows of the figure), series `npu` and `host` by the dimension `lengths_origin` (where the sequence lengths originate). Columns: `configuration` (the label as drawn, "B1 | 4K capacity" to "B4 | 128K capacity"), `batch` (1 or 4), `capacity` (`4K`, `32K`, `128K`; text, because the article does not say whether K is 1,000 or 1,024), `host_minus_aicpu_us` (pipeline time with the metadata steps on the host minus pipeline time with them on the AICPUs, in µs), `whisker_low_us`, `whisker_high_us`. One pixel of the figure is 0.026 µs; values are stored to 0.01.
+- Sign: positive means the host pipeline takes longer, so the AICPU pipeline is faster; negative means the host pipeline is faster. The reference `no_difference` is 0.
+- Numbers to quote, each "about", read from the figure: with lengths that originate on the NPU, +7.94, +7.62, +5.64, +2.68, +3.06 and -2.90 µs down the six configurations (the AICPU is faster except at B4 | 128K); with lengths that originate on the host, -19.67 to -24.61 µs (the host is faster).
+- Caveats an agent must state: the article does not say what the whiskers are (do not call them a standard deviation or a confidence interval); one whisker end hidden under its marker is `null` (host, B4 | 32K capacity, upper end); the absolute pipeline times, sample counts and software versions were not published; B and the capacity are not defined further.
+- The page has no data selector; the legend toggles are presentation-only.
 
 ### Disaggregated TRT-LLM cache metrics
 
