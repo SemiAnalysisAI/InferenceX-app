@@ -218,7 +218,20 @@ describe('PowerX measured power timeline', () => {
 });
 
 const tab = (value: string) => cy.get(`[data-testid="powerx-tab-${value}"]`);
-const expectTab = (value: string) => tab(value).should('have.attr', 'aria-selected', 'true');
+const expectTab = (value: string) => {
+  tab(value).should('have.attr', 'aria-selected', 'true');
+  cy.get('[data-testid="powerx-tabs"] [role="tab"]').should(($tabs) => {
+    expect($tabs).to.have.length(4);
+    const active = $tabs.filter('[aria-selected="true"]')[0]!;
+    for (const trigger of $tabs) {
+      const panel = trigger.ownerDocument.querySelector(
+        `#${CSS.escape(trigger.getAttribute('aria-controls')!)}`,
+      );
+      expect(panel?.getAttribute('role')).to.equal('tabpanel');
+      expect(panel?.getAttribute('aria-labelledby')).to.equal(active.id);
+    }
+  });
+};
 
 describe('PowerX tabs and share links', () => {
   beforeEach(() => {

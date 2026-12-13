@@ -1,7 +1,7 @@
 'use client';
 
 import { ControlPanel } from '@/components/ui/control-panel';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 
 import { useSelectedDrafter, useSetSelectedModelDrafter } from '@/providers/GlobalFilterContext';
 import { track } from '@/lib/analytics/analytics';
@@ -215,6 +215,7 @@ export default function ChartControls({
   powerXControls,
   modelDetails,
 }: ChartControlsProps) {
+  const chipConfigId = useId();
   const locale = useLocale();
   const t = STRINGS[locale];
   const isMobile = useIsMobileViewport();
@@ -845,12 +846,13 @@ export default function ChartControls({
               <div className="grid min-w-0 gap-3">
                 <div className="flex min-w-0 flex-col space-y-1.5">
                   <LabelWithTooltip
-                    htmlFor="gpu-config-select"
+                    htmlFor={chipConfigId}
                     label={t.gpuConfig}
                     tooltip={t.gpuConfigTooltip}
                   />
                   <div data-testid="gpu-multiselect" className="min-w-0">
                     <MultiSelect
+                      triggerId={chipConfigId}
                       options={availableGPUs}
                       value={selectedGPUs}
                       onChange={handleGPUChange}

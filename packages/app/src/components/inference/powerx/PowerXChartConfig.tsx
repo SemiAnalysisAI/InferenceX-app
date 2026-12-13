@@ -322,10 +322,12 @@ export function powerXPinFor(
  * sideways scroll.
  */
 export function PowerXViewTabs({
+  panelId,
   selection,
   onSelectionChange,
   video = false,
 }: {
+  panelId: string;
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
   /** The video scenario: energy is per clip and each view reads against the video X axis. */
@@ -359,6 +361,8 @@ export function PowerXViewTabs({
           <TabsTrigger
             key={value}
             value={value}
+            id={`${panelId}-tab-${value}`}
+            aria-controls={panelId}
             title={(video ? t.videoTabHints : t.tabHints)[value]}
             data-testid={`powerx-tab-${value}`}
             className="-mb-px min-h-11 shrink-0 cursor-pointer px-3 py-0 md:min-h-9 max-md:flex-1 max-md:px-1.5"
