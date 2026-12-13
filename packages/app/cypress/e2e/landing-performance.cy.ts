@@ -43,6 +43,43 @@ function expectLowCls() {
 }
 
 describe('Landing page performance', () => {
+  it('balances and centers supporter rows without moving the quotes link', () => {
+    for (const path of ['/', '/zh']) {
+      cy.visit(path);
+      cy.document().then((doc) => doc.fonts.ready);
+      for (const width of [1440, 1024, 768, 430, 390, 375]) {
+        cy.viewport(width, 844);
+        cy.get('[data-testid="intro-section"]').should(($card) => {
+          const card = $card[0];
+          const bounds = card.getBoundingClientRect();
+          const rows = new Map<number, DOMRect[]>();
+          const links = card.querySelectorAll('a[href*="#quote-"]');
+          for (const link of links) {
+            const rect = link.getBoundingClientRect();
+            const y = Math.round(rect.top);
+            if (!rows.has(y)) rows.set(y, []);
+            rows.get(y)!.push(rect);
+          }
+          expect(rows.size).to.be.greaterThan(1);
+          const lengths = [...rows.values()].map((row) => {
+            const left = row[0].left;
+            const right = row.at(-1)!.right;
+            expect(left - bounds.left).to.be.closeTo(bounds.right - right, 1);
+            return right - left;
+          });
+          // A row should not trail its peers by more than one name and its gap.
+          const widest = Math.max(...[...links].map((link) => link.getBoundingClientRect().width));
+          expect(Math.max(...lengths) - Math.min(...lengths)).to.be.at.most(widest + 24);
+          const more = card.querySelector('[data-testid="supporters-more-row"]')!;
+          expect(more.querySelector('a')!.getBoundingClientRect().right).to.be.closeTo(
+            more.getBoundingClientRect().right,
+            1,
+          );
+        });
+      }
+    }
+  });
+
   it('features Google instead of Anyscale and links to its localized quote without loading a logo', () => {
     for (const prefix of ['', '/zh']) {
       cy.visit(prefix || '/');

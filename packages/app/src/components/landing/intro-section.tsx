@@ -31,7 +31,7 @@ export function IntroSection({ locale = 'en' }: { locale?: Locale } = {}) {
   return (
     <section {...analyticsPlacement('landing_section')}>
       <Card data-testid="intro-section">
-        <h2 className="mb-4 text-lg font-semibold text-balance">{HEADING[locale]}</h2>
+        <h2 className="mb-4 text-center text-lg font-semibold text-balance">{HEADING[locale]}</h2>
         <SupportersStrip
           orgs={supporterOrgs(isZh ? '/zh/quotes' : '/quotes')}
           moreHref={isZh ? '/zh/quotes' : '/quotes'}
