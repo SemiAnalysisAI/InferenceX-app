@@ -1,40 +1,22 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
-import {
-  coreMemoryProfiles,
-  CORE_PROFILE_GPU,
-  CORE_PROFILE_GPU_KEYS,
-  type CoreProfilePanel,
-} from './core-memory-profiles';
-import { heatmapDataUrl } from './heatmap-image';
-import { SmL2Content } from './SmL2Heatmap';
-import { UbenchxHub } from './UbenchxHub';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Card } from '@/components/ui/card';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
-import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
-import { MethodologyFold } from './MethodologyFold';
+import { heatmapDataUrl } from '../../heatmap-image';
+import { MethodologyFold } from '../../MethodologyFold';
+import { UbenchxHub } from '../../UbenchxHub';
+import { ASCEND_CORE_MEMORY_PROFILE, type CoreProfilePanel } from './result';
 
 const STRINGS = {
   en: {
     noPairs: 'No pairs',
     hardware: 'Hardware',
-    hardwareTooltip: 'The device whose memory-access profiles are shown, or all of them.',
-    allHardware: 'All hardware',
-    comparison:
-      'Compare memory-access grouping patterns on B200 and Huawei 950PR. Each device keeps its own color scale: B200 uses clock64 cycles; 950PR uses SYS_CNT ticks. Equal colors or numbers across devices do not mean equal latency.',
     subtitle: 'Ascend 950PR_9579 · 128 MiB · Cube and Vector scalar controllers',
     isolated: 'One active core',
     concurrent: 'Concurrent launch',
@@ -60,10 +42,6 @@ const STRINGS = {
   zh: {
     noPairs: '无核心对',
     hardware: '硬件',
-    hardwareTooltip: '要显示访存特征的硬件，或显示全部硬件。',
-    allHardware: '全部硬件',
-    comparison:
-      '对比 B200 与 Huawei 950PR 的访存分组模式。各设备使用独立色标：B200 以 clock64 周期计，950PR 以 SYS_CNT ticks 计。不同设备上颜色或数值相同，并不代表延迟相同。',
     subtitle: 'Ascend 950PR_9579 · 128 MiB · Cube 与 Vector 标量控制器',
     isolated: '单个核心执行',
     concurrent: '并发启动',
@@ -303,10 +281,10 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
   );
 }
 
-function AscendCoreProfiles({ note }: { note?: string }) {
+function AscendCoreProfiles() {
   const locale = useLocale(),
     t = STRINGS[locale];
-  const result = useMemo(coreMemoryProfiles, []);
+  const result = ASCEND_CORE_MEMORY_PROFILE;
   return (
     <div className="space-y-4">
       <figure className="relative min-w-0">
@@ -341,7 +319,6 @@ function AscendCoreProfiles({ note }: { note?: string }) {
           </div>
           <div className="mt-3">
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            {note && <p className="mt-2 text-xs leading-5 text-muted-foreground/70">{note}</p>}
             <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
               <MethodologyFold title={t.methodology} testId="core-profile">
                 <p>{t.method}</p>
@@ -395,55 +372,13 @@ function AscendCoreProfiles({ note }: { note?: string }) {
   );
 }
 
-export function CoreMemoryProfilesContent() {
-  const locale = useLocale();
-  const t = STRINGS[locale];
-  const [gpu, setGpu] = useState('all');
-  // The picker updates at once; the heatmaps below re-render in the background.
-  const shownGpu = useDeferredValue(gpu);
+export function CoreMemoryProfileContent() {
   return (
     <div className="flex flex-col gap-4">
-      <UbenchxHub
-        current="core-memory-profiles"
-        controls={
-          <div className="flex min-w-0 flex-col space-y-1.5">
-            <LabelWithTooltip
-              htmlFor="core-profile-hardware"
-              label={t.hardware}
-              tooltip={t.hardwareTooltip}
-            />
-            <Select
-              value={gpu}
-              onValueChange={(value) => {
-                setGpu(value);
-                track('ubenchx_core_profile_hardware_selected', { gpu: value });
-              }}
-            >
-              <SelectTrigger
-                id="core-profile-hardware"
-                data-testid="core-profile-hardware"
-                className="w-full"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t.allHardware}</SelectItem>
-                {CORE_PROFILE_GPU_KEYS.map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {key === CORE_PROFILE_GPU ? 'Huawei 950PR' : key}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        }
-      />
-      {(shownGpu === 'all' || shownGpu === CORE_PROFILE_GPU) && (
-        <section data-testid="ascend-core-profiles">
-          <AscendCoreProfiles note={shownGpu === 'all' ? t.comparison : undefined} />
-        </section>
-      )}
-      {shownGpu !== CORE_PROFILE_GPU && <SmL2Content gpu={shownGpu} />}
+      <UbenchxHub hardware="huawei" current="core-memory-profile" />
+      <section data-testid="ascend-core-profiles">
+        <AscendCoreProfiles />
+      </section>
     </div>
   );
 }

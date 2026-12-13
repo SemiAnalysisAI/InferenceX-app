@@ -409,17 +409,18 @@ describe('OperatorX progressive rendering', { testIsolation: true }, () => {
       cy.intercept('GET', '/api/v1/operatorx/**', gemm).as('operatorxIntent');
       cy.visit(prefix || '/');
       const link = '[data-testid="landing-huawei-results-link"]';
-      cy.get(link).should('have.attr', 'href', `${prefix}/ubx/core-memory-profiles`);
+      cy.get(link).should('have.attr', 'href', `${prefix}/ubx/huawei/core-memory-profile`);
       cy.get('@operatorxIntent.all').should('have.length', 0);
       cy.get(link).focus();
       cy.location('pathname').should('eq', prefix || '/');
       cy.get(link).trigger('mouseover').focus().click();
-      cy.location('pathname').should('eq', `${prefix}/ubx/core-memory-profiles`);
+      cy.location('pathname').should('eq', `${prefix}/ubx/huawei/core-memory-profile`);
       cy.get('[data-testid="ascend-core-profiles"] h2').should(
         'have.text',
         `Huawei 950PR Ascend 950PR_9579 · 128 MiB · ${prefix ? 'Cube 与 Vector 标量控制器' : 'Cube and Vector scalar controllers'}`,
       );
-      cy.get('[data-testid="sm-l2-heatmap"]').should('exist');
+      // The link opens the Ascend 950PR page of the Huawei set, which shows that device only.
+      cy.get('[data-testid="sm-l2-heatmap"]').should('not.exist');
       cy.get('@operatorxIntent.all').should('have.length', 0);
     });
   }

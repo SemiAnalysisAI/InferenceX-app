@@ -228,7 +228,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-10-27',
     tag: 'new-accelerator',
     logo: LOGO.huawei,
-    href: '/ubx/core-memory-profiles',
+    href: '/ubx/huawei/core-memory-profile',
     en: {
       title: 'Huawei Ascend 950PR on uBenchX',
       summary:

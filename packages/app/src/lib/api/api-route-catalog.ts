@@ -568,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: 'f79d3b7ede54cdcea7336e9b5074ab4413124a40922cf0e5183b6aab7f299c9c',
+    sourceSha256: '0c2fb4abcb79b06162188cacd5f2a9f749cb0f7a656a3f08229c8742d11d552b',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '716d3ddd683018dc12ab45524bfc1fa5ebe8d38eaa9b8ec38eef8083afc198c8',
+    sourceSha256: 'a88406b456f123f784c28f8527797b0111e1b4182c029752ecc9891240c16f99',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1504,6 +1504,14 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/components/ubenchx/huawei/results.ts',
+    sourceSha256: 'b11ac2d0c20f81d2bfb3c5442ecf085976950796372e0082379da1622332ca6c',
+    reviewArea: {
+      en: 'The Ascend 950PR microbenchmark results the uBenchX API serves for hardware=huawei, one per test.',
+      zh: 'uBenchX API 在 hardware=huawei 时返回的 Ascend 950PR 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
     source: 'src/components/ubenchx/trainium3/dataset.ts',
     sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
     reviewArea: {
@@ -1522,7 +1530,15 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/core-memory-profiles.ts',
-    sourceSha256: '96c51ab39b475653dac1e9c5d5dd42eb23c595b4e5e7f485d59a72a44afd99a4',
+    sourceSha256: '1122155f941b4889fd1fd3c7deb60733635251df364212fa9a58c338675fe8b6',
+    reviewArea: {
+      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/huawei/core-memory-profile/result.ts',
+    sourceSha256: '5009857d3e15c58f85b2c3ea12961400ce3ae81cd2d8c267afbd926845124414',
     reviewArea: {
       en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',

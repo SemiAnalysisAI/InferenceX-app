@@ -29,6 +29,13 @@ import {
   blackwellTestPath,
 } from './blackwell/tests';
 import {
+  HUAWEI_DEFAULT_TEST,
+  HUAWEI_TEST_GROUPS,
+  HUAWEI_TESTS,
+  type HuaweiTestSlug,
+  huaweiTestPath,
+} from './huawei/tests';
+import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
   type Trainium3TestSlug,
@@ -48,7 +55,6 @@ const STRINGS = {
     testTooltip: 'The uBenchX microbenchmark to display.',
     memBwTitle: 'HBM Bandwidth',
     tpcSkylineTitle: 'TPC Skyline & SKU Configurations',
-    coreProfilesTitle: 'Core Memory-Access Profiles',
     trainium3Groups: {
       memory: 'Memory',
       compute: 'Compute',
@@ -79,6 +85,13 @@ const STRINGS = {
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'TPC Skyline',
     },
+    huaweiGroups: {
+      memory: 'Memory',
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      'core-memory-profile': 'Core Memory-Access Profile',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -94,7 +107,6 @@ const STRINGS = {
     testTooltip: '要显示的 uBenchX 微基准测试。',
     memBwTitle: 'HBM 带宽',
     tpcSkylineTitle: 'TPC Skyline 与 SKU 配置',
-    coreProfilesTitle: '核心访存特征',
     trainium3Groups: {
       memory: '内存',
       // zh pending: translated in the final pass.
@@ -127,6 +139,14 @@ const STRINGS = {
       'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
       'tpc-skyline': 'TPC Skyline',
     },
+    huaweiGroups: {
+      memory: '内存',
+      // zh pending: translated in the final pass.
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      'core-memory-profile': '核心访存特征',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -137,7 +157,6 @@ const STRINGS = {
 export const UBENCHX_TESTS = [
   { slug: 'mem-bw', titleKey: 'memBwTitle' },
   { slug: 'tpc-skyline', titleKey: 'tpcSkylineTitle' },
-  { slug: 'core-memory-profiles', titleKey: 'coreProfilesTitle' },
 ] as const;
 
 export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
@@ -185,6 +204,19 @@ export const UBENCHX_SETS = [
       selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
     },
     path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
+  },
+  {
+    key: 'huawei',
+    label: 'Ascend 950PR',
+    // The plain mark until the set is the chosen one, then Huawei's red mark. `selected` is the
+    // pair shown while the set is selected; the red reads on both surfaces, so one file serves
+    // both.
+    logo: {
+      light: 'huawei.svg',
+      dark: 'huawei-dark.svg',
+      selected: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+    },
+    path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
   key: string;
@@ -256,6 +288,7 @@ type HubProps = {
   | { hardware?: 'all'; current: UbenchxTestSlug }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
   | { hardware: 'blackwell'; current: BlackwellTestSlug }
+  | { hardware: 'huawei'; current: HuaweiTestSlug }
 );
 
 /**
@@ -302,6 +335,18 @@ function setMenu(
         title: t.blackwellTests[test.slug],
       })),
       path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
+    };
+  if (hardware === 'huawei')
+    return {
+      sections: HUAWEI_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.huaweiGroups[group],
+        tests: HUAWEI_TESTS.filter((test) => test.group === group).map((test) => ({
+          slug: test.slug,
+          title: t.huaweiTests[test.slug],
+        })),
+      })),
+      path: (slug) => huaweiTestPath(slug as HuaweiTestSlug),
     };
   return null;
 }
