@@ -123,13 +123,11 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         )}
         title={isBlocked ? blockedReason : !isLegendExpanded && isLongText ? label : title}
         data-blocked={isBlocked || undefined}
-        onMouseEnter={onHover && isActive ? () => onHover(hw || name) : undefined}
-        onMouseLeave={onHoverEnd && isActive ? onHoverEnd : undefined}
       >
         <span
           className={cn(
             'relative inline-flex h-3 items-center justify-center mr-2 flex-shrink-0',
-            lineDasharray === undefined && swatch === undefined ? 'w-3 md:ml-1' : 'w-6',
+            lineDasharray === undefined && swatch === undefined ? 'w-3 ml-1' : 'w-6',
             canRemove &&
               'group-hover/row:invisible group-has-[[data-legend-remove]:focus-visible]/row:invisible',
           )}
@@ -218,7 +216,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           data-legend-remove=""
           aria-label={t.hide(accessibleLabel ?? label)}
           title={t.hide(label)}
-          className="no-export absolute top-1/2 left-0 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+          className="no-export pointer-coarse:not-focus-visible:pointer-events-none absolute top-1/2 left-0 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-foreground opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
             // The hide button disappears when the series is deselected.
             checkbox.current?.focus({ preventScroll: true });
@@ -238,18 +236,16 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
     onShowPoints && 'flex w-full items-center',
   );
 
-  if (asFragment) {
-    return (
-      <div key={hw || name} className={wrapperClassName}>
-        {content}
-      </div>
-    );
-  }
-
+  const Row = asFragment ? 'div' : 'li';
   return (
-    <li key={hw || name} className={wrapperClassName}>
+    <Row
+      key={hw || name}
+      className={wrapperClassName}
+      onMouseEnter={onHover && isActive ? () => onHover(hw || name) : undefined}
+      onMouseLeave={isActive ? onHoverEnd : undefined}
+    >
       {content}
-    </li>
+    </Row>
   );
 };
 

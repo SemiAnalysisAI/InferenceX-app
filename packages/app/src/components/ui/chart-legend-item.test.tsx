@@ -62,7 +62,28 @@ describe('ChartLegendItem blocked state', () => {
   });
 });
 
-describe('ChartLegendItem accessible name', () => {
+function move(from: Element, to: Element) {
+  from.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: to }));
+  to.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: from }));
+}
+
+describe('ChartLegendItem interactions and accessible names', () => {
+  it('keeps the series highlighted across the label and Hide', () => {
+    const onHover = mock();
+    const onHoverEnd = mock();
+    render({ isActive: true, onHover, onHoverEnd, onRemove: mock() });
+    const hide = container.querySelector('[data-legend-remove]')!;
+    const label = container.querySelector('label')!;
+    move(document.body, hide);
+    expect(onHover).toHaveBeenCalledWith('h100');
+    move(hide, label);
+    move(label, hide);
+    expect(onHover).toHaveBeenCalledTimes(1);
+    expect(onHoverEnd).not.toHaveBeenCalled();
+    move(hide, document.body);
+    expect(onHoverEnd).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps hide and points outside the label and returns focus before hide disappears', () => {
     const onClick = mock();
     const onRemove = mock();
