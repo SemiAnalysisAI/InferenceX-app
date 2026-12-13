@@ -4,7 +4,6 @@ import type { Trainium3Result } from '../trainium3/dataset';
 import {
   BLACKWELL_LATENCY_DERIVATION,
   BLACKWELL_LOAD_METRICS,
-  BLACKWELL_THROUGHPUT_DERIVATION,
   blackwellLoadReference,
 } from './load';
 
@@ -22,15 +21,8 @@ const RESULT: Trainium3Result = {
 };
 
 describe('Blackwell load metrics', () => {
-  it('offers throughput, utilization and latency, in that order', () => {
-    expect(BLACKWELL_LOAD_METRICS).toEqual(['throughput_tbps', 'mbu_pct', 'latency_ns']);
-  });
-
-  it('derives utilization as the share of the chart reference', () => {
-    expect(BLACKWELL_THROUGHPUT_DERIVATION.metrics).toEqual([{ key: 'mbu_pct', unit: '%' }]);
-    expect(
-      BLACKWELL_THROUGHPUT_DERIVATION.row({ throughput_tbps: 6 }, { key: 'any' }, CHART),
-    ).toEqual({ mbu_pct: 75 });
+  it('offers throughput and latency, in that order', () => {
+    expect(BLACKWELL_LOAD_METRICS).toEqual(['throughput_tbps', 'latency_ns']);
   });
 
   it('converts each latency column a row has to nanoseconds, and no other', () => {
@@ -48,14 +40,10 @@ describe('Blackwell load metrics', () => {
     ).toEqual({ latency_ns: 1000 });
   });
 
-  it('gives the HBM reference in the unit of the Y-axis, and none for latency', () => {
+  it('gives the HBM reference of a throughput chart, and none for latency', () => {
     expect(blackwellLoadReference(RESULT, 'throughput', 'throughput_tbps')).toEqual({
       key: 'hbm_peak',
       value: 8,
-    });
-    expect(blackwellLoadReference(RESULT, 'throughput', 'mbu_pct')).toEqual({
-      key: 'mbu_reference',
-      value: 100,
     });
     expect(blackwellLoadReference(RESULT, 'throughput', 'latency_ns')).toBeNull();
   });

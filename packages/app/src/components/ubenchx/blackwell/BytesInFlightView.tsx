@@ -6,7 +6,6 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../UbenchxHub';
-import { formatBytes } from '../ubenchx-transform';
 import type { Trainium3Cell, Trainium3Result } from '../trainium3/dataset';
 import { Trn3Footer } from '../trainium3/Trn3Footer';
 import {
@@ -18,11 +17,11 @@ import {
 } from '../trainium3/Trn3LineChart';
 import { Trn3Select } from '../trainium3/Trn3Select';
 import type { BlackwellTestSlug } from './tests';
-import { BLACKWELL_BYTES_TICK_SPACING, blackwellPowerOfTwoTicks } from './units';
+import { BLACKWELL_BYTES_TICK_SPACING, blackwellKibTick, blackwellPowerOfTwoTicks } from './units';
 
 const EN = {
   metric: 'Y-axis',
-  xLabel: 'Bytes in flight per SM',
+  xLabel: 'Bytes in flight per SM (KiB)',
   instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
 } as const;
 
@@ -40,15 +39,21 @@ export function BytesInFlightView<TMetric extends string>({
   chartId,
   aria,
   metric,
+  leadingControls,
   controls,
   chartKey,
   title,
   subtitle,
   yLabel,
+  xScale,
   xTicks,
+  xAxis,
+  yAxis,
+  curve,
   series,
   references,
   tooltip,
+  legendKey,
   csv,
   csvNote,
 }: {
@@ -63,6 +68,8 @@ export function BytesInFlightView<TMetric extends string>({
     tooltip: string;
     onChange: (value: TMetric) => void;
   };
+  /** A select the Y-axis choice sits under, such as which sweep is drawn: before the Y-axis. */
+  leadingControls?: ReactNode;
   /** The view's own selects, after the Y-axis select. */
   controls?: ReactNode;
   /** Changes whenever the axes change, so the zoom and the hidden series start over. */
@@ -70,14 +77,37 @@ export function BytesInFlightView<TMetric extends string>({
   title: string;
   subtitle: string;
   yLabel: string;
+  /** Logarithmic unless `xTicks` are given, when it is linear; this sets it either way. */
+  xScale?: 'log' | 'linear';
   /**
-   * A linear axis with these ticks, for a sweep in even steps of bytes. By default the axis is
-   * logarithmic and ticked at the powers of two inside the range of the points.
+   * The ticks of the axis, such as every measured size. By default the axis is logarithmic and
+   * ticked at the powers of two inside the range of the points.
    */
   xTicks?: readonly number[];
+  /**
+   * The label, tick format and tick spacing of the x axis, in place of "Bytes in flight per SM
+   * (KiB)" with bare KiB numbers at the ticks, as in the repository's figures.
+   */
+  xAxis?: {
+    label?: string;
+    tickFormat?: (value: number) => string;
+    minTickSpacing?: number;
+    /** `gap` thins ticks that are not evenly spaced one by one; every nth is kept by default. */
+    tickThinning?: 'nth' | 'gap';
+  };
+  /** The range and ticks of the y axis, in place of zero to the largest value. */
+  yAxis?: {
+    domain?: readonly [number, number];
+    tickValues?: readonly number[];
+    tickFormat?: (value: number) => string;
+  };
+  /** How a line joins its points; a smooth monotone curve by default. */
+  curve?: 'monotone' | 'linear' | 'step';
   series: readonly Trn3Series[];
   references?: readonly Trn3ReferenceLine[];
   tooltip: (point: Trn3Point) => Trn3TooltipContent;
+  /** What the marks mean (faint dots, whiskers), under the legend's entries. */
+  legendKey?: ReactNode;
   /** The table behind the graph; the title and the source URLs are added as notes. */
   csv: () => { headers: string[]; rows: Trainium3Cell[][] };
   csvNote: string;
@@ -86,7 +116,9 @@ export function BytesInFlightView<TMetric extends string>({
   const t = STRINGS[locale];
 
   const powerTicks = useMemo(() => {
-    const sizes = series.flatMap((entry) => entry.points.map((point) => point.x));
+    const sizes = series.flatMap((entry) =>
+      [...entry.points, ...(entry.scatter ?? [])].map((point) => point.x),
+    );
     return blackwellPowerOfTwoTicks(Math.min(...sizes), Math.max(...sizes));
   }, [series]);
 
@@ -97,6 +129,7 @@ export function BytesInFlightView<TMetric extends string>({
         current={test}
         chartControls={
           <>
+            {leadingControls}
             <Trn3Select
               id={`${chartId}-metric`}
               label={t.metric}
@@ -118,15 +151,18 @@ export function BytesInFlightView<TMetric extends string>({
         test={test}
         series={series}
         x={{
-          label: t.xLabel,
-          scale: xTicks ? 'linear' : 'log',
+          label: xAxis?.label ?? t.xLabel,
+          scale: xScale ?? (xTicks ? 'linear' : 'log'),
           tickValues: xTicks ?? powerTicks,
-          minTickSpacing: BLACKWELL_BYTES_TICK_SPACING,
-          tickFormat: formatBytes,
+          minTickSpacing: xAxis?.minTickSpacing ?? BLACKWELL_BYTES_TICK_SPACING,
+          tickThinning: xAxis?.tickThinning,
+          tickFormat: xAxis?.tickFormat ?? blackwellKibTick,
         }}
-        y={{ label: yLabel, scale: 'linear' }}
+        y={{ label: yLabel, scale: 'linear', ...yAxis }}
+        curve={curve}
         references={references}
         tooltip={tooltip}
+        legendKey={legendKey}
         instructions={t.instructions}
         csv={() => ({
           ...csv(),

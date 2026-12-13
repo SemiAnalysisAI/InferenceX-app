@@ -1,6 +1,6 @@
 # Blackwell async copy vs. TMA
 
-`/ubx/blackwell/async-copy-vs-tma` and its `/zh` sibling put the two ways a Blackwell kernel loads HBM data into shared memory, `cp.async` (LDGSTS) and TMA, on one axis of bytes in flight per SM. It follows the "Async Copy vs. TMA Comparison" part of the article's Memory Subsystem section.
+`/ubx/blackwell/async-copy-vs-tma` and its `/zh` sibling put the two ways a Blackwell kernel loads HBM data into shared memory, `cp.async` (LDGSTS) and TMA, on one axis of bytes in flight per SM. It is the first view of the Memory Subsystem section and the page the Blackwell set opens with. It follows the two comparison figures of the article's Memory Subsystem section, `compare_mem_throughput/mem_tput_comparison.png` and `compare_mem_latency/mem_lat_comparison.png` in the repository.
 
 ## Source
 
@@ -9,40 +9,51 @@
 | File                                            | Rows | Used for                   |
 | ----------------------------------------------- | ---- | -------------------------- |
 | `compare_mem_throughput/ldgsts_tput.csv`        | 116  | chart `throughput`, LDGSTS |
-| `compare_mem_throughput/tma2d_tput_results.csv` | 24   | chart `throughput`, TMA    |
+| `compare_mem_throughput/tma2d_tput_results.csv` | 24   | chart `throughput`, TMA2D  |
 | `compare_mem_latency/ldgsts_lat_results.csv`    | 48   | chart `latency`, LDGSTS    |
-| `compare_mem_latency/tma2d_lat_results.csv`     | 9    | chart `latency`, TMA       |
+| `compare_mem_latency/tma2d_lat_results.csv`     | 9    | chart `latency`, TMA2D     |
 
 The two TMA files and the LDGSTS latency file are byte-identical copies of the files behind the [TMA](./tma.md) and [async copy](./async-copy.md) views. `ldgsts_tput.csv` holds both async copy throughput sweeps (MHA and MLA) in one file: the 108 and 11 configurations share three, for which it keeps one of the two measurements, so it has 116 rows.
+
+The generator also reads the `THREADS_PER_CTA` constant of the two TMA kernel sources (`tma2d_throughput/tma2d_tput.cu`, `tma2d_latency/tma2d_lat.cu`, each checked against a pinned SHA-256), because the result files do not record the threads of a TMA launch. They are not listed as sources of the page.
 
 ## Protocol
 
 The measurements are those of the two per-instruction views; see their pages for the kernels, the counters and the definition of bytes in flight.
 
-## Reduction
+## Rows
 
-Each instruction is reduced to one row per bytes in flight, its best configuration there, as on its own page:
+Every line of the four files is a row, as the figures draw every configuration as a dot:
 
-- `throughput`: the highest `throughput_tbps` over the configurations that put that many bytes in flight. Async copy has 16 such values (256 B to 64 KiB), TMA 9 (512 B to 128 KiB).
-- `latency`: the lowest median `latency_cycles` over those configurations. Async copy has 14 values (128 B to 16 KiB), TMA 9 (512 B to 128 KiB).
+- `throughput`: `throughput_tbps` is the DRAM read rate divided by 1e12. Async copy has 116 rows over 16 bytes-in-flight values (256 B to 64 KiB), TMA 24 rows over 9 (512 B to 128 KiB).
+- `latency`: `latency_cycles` is the median round trip of one load, with `latency_min_cycles` and `latency_max_cycles`. Async copy has 48 rows over 14 values (128 B to 16 KiB), TMA 9 rows over 9 (512 B to 128 KiB).
 
-`configurations` is how many configurations were measured at that bytes in flight and `configuration` names the one that reached the value, for example `4 CTAs per SM, 2 stages, 8 warps, 16 B loads` or `1 CTA per SM, 128 x 16 box`. `result.ts` adds `mbu_pct` and `latency_ns` through the derivations the memory views share (`blackwell/load.ts`).
+A row names its configuration in `ctas_per_sm`, `threads_per_cta`, `stages` (throughput only), `load_bytes` (async copy) and `box_width` and `box_height` in float32 elements (TMA); a column that does not apply to an instruction is `null`. `best` marks the envelope: the highest throughput, or the lowest median latency, of an instruction at a bytes in flight. `result.ts` adds the latency columns in nanoseconds through the derivation the memory views share (`blackwell/load.ts`).
+
+`extras.configuration` lists, per chart and instruction, the values each of those parameters takes in the sweep. The text under the title is written from it.
 
 ## Presentation
 
-One graph with one control, **Y-axis** (a dropdown): Throughput (TB/s, the default), Memory bandwidth utilization (MBU) or Latency (ns).
+One graph with one control, **Y-axis** (a dropdown): Throughput (the default) or Latency.
 
-The graph draws two lines under the legend heading "Load instruction": "Async copy (LDGSTS)" and "TMA", against the dotted HBM reference for throughput and MBU. The x axis is bytes in flight per SM on a log scale with ticks at powers of two. A tooltip names the bytes in flight, the configuration behind the point, the value (TB/s and MBU, or ns and cycles) and how many configurations were measured there.
+- Two series, "LDGSTS" and "TMA2D", with no legend heading. Each is drawn as in the figures: every configuration is a faint dot in the series colour, and a line with markers joins the envelope (the `best` rows) with straight segments.
+- Throughput is in TB/s against the dotted "Theoretical max (8 TB/s)" line; latency is in nanoseconds at the fixed 1,965 MHz clock, with the cycles in the tooltip.
+- The x axis is bytes in flight per SM on a log scale, labelled in KiB, with a tick at every size either instruction was measured at (17 for each chart). On a narrow plot every second, third, … tick is kept.
+- Under the title, only the benchmark configuration: what each instruction's sweep covers, for example "LDGSTS: 1 to 4 CTAs per SM, 64 to 256 threads per CTA, 1 to 16 pipeline stages, 4 to 16 B loads · TMA2D: 1 CTA per SM, 32 threads per CTA, 1 to 4 pipeline stages, boxes of 128 × 1 to 256 float32". The latency text ends with "one load at a time, no pipeline".
+- A tooltip, for a dot and an envelope point alike, names the bytes in flight, the instruction and its configuration, the value (TB/s, or ns and cycles with the fastest and slowest load) and how many configurations of that instruction were measured at that bytes in flight.
 
 ## View/API coverage
 
-- The Y-axis and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=blackwell&test=async-copy-vs-tma` returns both charts with every row and column.
-- The Y-axis picks the chart (`throughput` or `latency`) and the column (`throughput_tbps`, `mbu_pct` or `latency_ns`).
-- A drawn series has the key `<API chart id>/<API series key>`: `throughput/ldgsts`, `latency/tma`.
-- Every configuration behind a point is in the results of `test=async-copy` and `test=tma`. A unit test checks that each row here is the best row of those results.
-- The CSV export writes both series of the drawn chart and the source file URLs.
+- The Y-axis and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=blackwell&test=async-copy-vs-tma` returns both charts with every row and column, and `extras.configuration`.
+- The Y-axis picks the chart (`throughput` or `latency`) and the column (`throughput_tbps` or `latency_ns`).
+- A drawn series has the key `<API chart id>/<API series key>`: `throughput/ldgsts`, `latency/tma`. Its line is the `best` rows of the API series and its dots are the other rows.
+- The CSV export writes every row of both series of the drawn chart and the source file URLs.
 
-## Differences from the article
+## Differences from the figures
 
-- The article's latency comparison draws, per instruction, the median over the configurations at a bytes in flight (`compare_mem_latency/plot_compare_mem_lat.py`). For async copy that median reads 1,895 cycles at 3 KiB and 1,623 at 6 KiB, where most of the configurations measured are the slow ones, while the lowest take 1,154 and 1,190. The page draws the lowest, the same line as the async copy page, so that each instruction is shown at its best configuration for throughput and for latency alike. TMA has one configuration per bytes in flight, so its line is the same either way.
+- Throughput is in TB/s, as on the other Blackwell memory views; the figure prints GB/s.
+- The figures space the measured sizes evenly; the page uses a log axis, which places them almost evenly (each step is a factor of 1.33, 1.5 or 2).
+- The latency figure has a second axis in SM cycles. The page has one axis, in nanoseconds, and gives the cycles in the tooltip.
+- The latency figure joins, per instruction, the median over the configurations at a bytes in flight (`compare_mem_latency/plot_compare_mem_lat.py`). For async copy that median reads 1,895 cycles at 3 KiB and 1,623 at 6 KiB, where most of the configurations measured are the slow ones, while the lowest take 1,154 and 1,190. The page joins the lowest, so that each instruction is shown by its envelope for throughput (the highest) and for latency (the lowest) alike. TMA has one configuration per bytes in flight, so its line is the same either way.
+- The theoretical maximum is a reference line with its label on the plot, not a legend entry.
 - The two instructions were swept over different configurations, so a bytes-in-flight value of one may have no counterpart in the other.

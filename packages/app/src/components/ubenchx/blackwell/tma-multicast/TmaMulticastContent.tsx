@@ -10,7 +10,6 @@ import { trainium3SeriesColor } from '../../trainium3/palette';
 import {
   useTrainium3Theme,
   type Trn3Point,
-  type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
@@ -19,47 +18,58 @@ import { blackwellCount, blackwellTbps } from '../units';
 import { TMA_MULTICAST_RESULT } from './result';
 import {
   MULTICAST_METRICS,
-  MULTICAST_SHARINGS,
+  multicastConfiguration,
   multicastCsvTable,
-  multicastReference,
   multicastSeries,
+  multicastTickLabel,
   multicastTicks,
+  multicastYAxis,
+  type MulticastConfiguration,
   type MulticastMetric,
   type MulticastPoint,
 } from './view-model';
 
 const TEST = 'tma-multicast';
 
+/**
+ * The figure's colours: red for the cluster of 1, and one blue for both lines of the cluster of
+ * 2, which the dash tells apart.
+ */
+const CLUSTER_SLOTS: Record<number, number> = { 1: 7, 2: 0 };
+/** Bare KiB ticks ("104") need this many pixels before the next one starts. */
+const TICK_SPACING = 26;
+
 const EN = {
-  aria: 'Blackwell TMA multicast chart: shared memory fill throughput and L2 traffic by bytes in flight per SM',
+  aria: 'Blackwell TMA multicast chart: SMEM fill throughput and L2 bytes per SMEM byte by bytes in flight per SM',
   metricTooltip:
-    'Shared memory fill throughput is the bytes the TMA loads delivered to shared memory per second, over the whole GPU. L2 bytes read per shared memory byte is the L2 traffic those loads caused: 1 when every CTA reads its own copy, 0.5 when the two CTAs of a cluster share every read.',
+    'SMEM fill throughput is the bytes the TMA loads delivered to shared memory (SMEM) per second, over the whole GPU. L2 bytes per SMEM byte is the L2 traffic those loads caused: 1 when every CTA reads its own copy, 0.5 when the two CTAs of a cluster share every read.',
   metrics: {
-    smem_fill_tbps: 'Shared memory fill throughput (TB/s)',
-    l2_bytes_per_smem_byte: 'L2 bytes read per shared memory byte',
+    smem_fill_tbps: 'SMEM fill throughput',
+    l2_bytes_per_smem_byte: 'L2 bytes per SMEM byte',
   },
-  titles: {
-    smem_fill_tbps: 'TMA multicast: shared memory fill throughput',
-    l2_bytes_per_smem_byte: 'TMA multicast: L2 bytes read per shared memory byte',
-  },
-  subtitle:
-    'NVIDIA B200, all 148 SMs · 4 load warps per CTA · best box shape at each bytes in flight',
+  title: 'TMA multicast: explicit vs. implicit',
+  subtitle: (c: MulticastConfiguration) =>
+    [
+      `${c.ctas_per_sm} ${c.ctas_per_sm === 1 ? 'CTA' : 'CTAs'} per SM`,
+      `${c.threads_per_cta} threads per CTA`,
+      `${c.load_warps_per_cta} load warps per CTA`,
+      `${c.tiles_in_flight_per_warp} ${c.tiles_in_flight_per_warp === 1 ? 'tile' : 'tiles'} in flight per warp`,
+    ].join(' · '),
+  xLabel: 'Bytes in flight per SM (KiB)',
   yLabels: {
-    smem_fill_tbps: 'Shared memory fill throughput (TB/s)',
-    l2_bytes_per_smem_byte: 'L2 bytes read per shared memory byte',
+    smem_fill_tbps: 'SMEM fill throughput (TB/s)',
+    l2_bytes_per_smem_byte: 'L2 bytes per SMEM byte',
   },
   sections: (size: number) => (size === 1 ? 'Cluster of 1 CTA' : `Cluster of ${size} CTAs`),
   sharings: {
-    baseline: 'No sharing',
-    explicit: 'Explicit multicast',
-    implicit: 'Implicit multicast',
+    baseline: 'Baseline',
+    explicit: 'Explicit',
+    implicit: 'Implicit',
   },
-  hbmReference: 'B200 HBM: 8 TB/s',
+  seriesName: (section: string, sharing: string) => `${section}: ${sharing}`,
   inFlight: (size: string) => `${size} in flight per SM`,
   box: (width: number, height: number, tile: string) =>
-    `${width} × ${height} box (${tile} per load)`,
-  fill: 'Shared memory fill',
-  l2: 'L2 bytes read per shared memory byte',
+    `${width} × ${height} box, ${tile} per tile`,
   shapes: 'Box shapes measured here',
   csvNote: (title: string) => `Blackwell ${title}`,
 } as const;
@@ -79,29 +89,35 @@ export function TmaMulticastContent() {
         key: entry.key,
         label: t.sharings[entry.sharing],
         section: t.sections(entry.clusterSize),
-        color: trainium3SeriesColor(MULTICAST_SHARINGS.indexOf(entry.sharing), theme),
+        color: trainium3SeriesColor(CLUSTER_SLOTS[entry.clusterSize], theme),
+        // Implicit lies on explicit wherever every request is merged: dashed, and with rings
+        // around the dots of explicit, it can be seen there too.
+        ...(entry.sharing === 'implicit' ? { dash: '6 4', marker: 'open' as const } : {}),
         points: entry.points,
       })),
     [metric, theme, t],
   );
 
-  const references = useMemo<Trn3ReferenceLine[]>(() => {
-    const reference = multicastReference(TMA_MULTICAST_RESULT, metric);
-    // The lines cross the reference at the left and part at the right, where its label has room.
-    return reference ? [{ ...reference, label: t.hbmReference }] : [];
-  }, [metric, t]);
-
   const ticks = useMemo(() => multicastTicks(TMA_MULTICAST_RESULT), []);
+  const subtitle = useMemo(() => t.subtitle(multicastConfiguration(TMA_MULTICAST_RESULT)), [t]);
 
   const tooltip = (point: Trn3Point): Trn3TooltipContent => {
-    const { row, shapes } = point as MulticastPoint;
+    const { row, shapes, sharing, clusterSize } = point as MulticastPoint;
     const number = (column: string) => trainium3Number(row, column)!;
+    const values: Record<MulticastMetric, string> = {
+      smem_fill_tbps: `${blackwellTbps(number('smem_fill_tbps'))} TB/s`,
+      l2_bytes_per_smem_byte: number('l2_bytes_per_smem_byte').toFixed(3),
+    };
+    // The value on the Y-axis first: a point under another one is listed with its first value.
+    const order = [metric, ...MULTICAST_METRICS.filter((other) => other !== metric)];
     return {
       title: t.inFlight(formatBytes(point.x)),
-      subtitle: t.box(number('box_width'), number('box_height'), formatBytes(number('tile_bytes'))),
+      subtitle: [
+        t.seriesName(t.sections(clusterSize), t.sharings[sharing]),
+        t.box(number('box_width'), number('box_height'), formatBytes(number('tile_bytes'))),
+      ].join(' · '),
       metrics: [
-        { label: t.fill, value: `${blackwellTbps(number('smem_fill_tbps'))} TB/s` },
-        { label: t.l2, value: number('l2_bytes_per_smem_byte').toFixed(2) },
+        ...order.map((key) => ({ label: t.metrics[key], value: values[key] })),
         { label: t.shapes, value: blackwellCount(shapes) },
       ],
     };
@@ -120,15 +136,23 @@ export function TmaMulticastContent() {
         onChange: setMetric,
       }}
       chartKey={metric}
-      title={t.titles[metric]}
-      subtitle={t.subtitle}
+      title={t.title}
+      subtitle={subtitle}
       yLabel={t.yLabels[metric]}
       xTicks={ticks}
+      xAxis={{
+        label: t.xLabel,
+        tickFormat: multicastTickLabel,
+        minTickSpacing: TICK_SPACING,
+        // The sizes are not evenly spaced: only the ticks that would collide are left out.
+        tickThinning: 'gap',
+      }}
+      yAxis={multicastYAxis(metric)}
+      curve="linear"
       series={series}
-      references={references}
       tooltip={tooltip}
       csv={() => multicastCsvTable(TMA_MULTICAST_RESULT)}
-      csvNote={t.csvNote(t.titles[metric])}
+      csvNote={t.csvNote(t.title)}
     />
   );
 }

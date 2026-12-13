@@ -67,14 +67,17 @@ const STRINGS = {
       heatmap: 'Heatmap',
     },
     blackwellGroups: {
-      memory: 'Memory',
+      memory: 'Memory Subsystem',
       compute: 'Compute',
     },
     blackwellTests: {
-      'async-copy': 'Async Copy (LDGSTS)',
-      tma: 'TMA',
       'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
       'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'TPC Skyline',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -112,14 +115,17 @@ const STRINGS = {
     },
     // zh pending: English placeholders below until the final translation pass.
     blackwellGroups: {
-      memory: 'Memory',
+      memory: 'Memory Subsystem',
       compute: 'Compute',
     },
     blackwellTests: {
-      'async-copy': 'Async Copy (LDGSTS)',
-      tma: 'TMA',
       'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
       'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'TPC Skyline',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -210,9 +216,13 @@ type HubProps = {
   | { hardware: 'blackwell'; current: BlackwellTestSlug }
 );
 
-/** The microbenchmark menu of an accelerator set: its views under their sections, and their pages. */
+/**
+ * The microbenchmark menu of an accelerator set: its views under their sections, then the views
+ * that stand on their own at the level of the section titles, and their pages.
+ */
 interface SetMenu {
   sections: { key: string; title: string; tests: { slug: string; title: string }[] }[];
+  standalone?: { slug: string; title: string }[];
   path: (slug: string) => string;
 }
 
@@ -245,6 +255,10 @@ function setMenu(
           title: t.blackwellTests[test.slug],
         })),
       })),
+      standalone: BLACKWELL_TESTS.filter((test) => test.group === null).map((test) => ({
+        slug: test.slug,
+        title: t.blackwellTests[test.slug],
+      })),
       path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
     };
   return null;
@@ -262,7 +276,9 @@ export function UbenchxHub({
   const prefix = locale === 'zh' ? '/zh' : '';
   const menu = setMenu(hardware, current, t);
   const currentTitle = menu
-    ? menu.sections.flatMap((section) => section.tests).find((test) => test.slug === current)!.title
+    ? [...menu.sections.flatMap((section) => section.tests), ...(menu.standalone ?? [])].find(
+        (test) => test.slug === current,
+      )!.title
     : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
 
   return (
@@ -304,7 +320,10 @@ export function UbenchxHub({
           >
             <ControlPanel legend={t.controls}>
               <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col space-y-1.5">
+                <div
+                  // Beside a chart panel the Blackwell names are too long for half of this one.
+                  className={`flex min-w-0 flex-col space-y-1.5 ${hardware === 'blackwell' && controls === undefined && chartControls !== undefined ? 'sm:col-span-2' : ''}`}
+                >
                   <LabelWithTooltip
                     htmlFor="ubenchx-test-select"
                     label={t.test}
@@ -327,19 +346,27 @@ export function UbenchxHub({
                     </SelectTrigger>
                     <SelectContent>
                       {menu
-                        ? menu.sections.map((section) =>
-                            section.tests.length === 0 ? null : (
-                              <SelectGroup key={section.key}>
-                                <SelectLabel>{section.title}</SelectLabel>
-                                {section.tests.map((test) => (
-                                  // A view stands a step in from the name of its section.
-                                  <SelectItem key={test.slug} value={test.slug} className="pl-4">
-                                    {test.title}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
+                        ? [
+                            ...menu.sections.map((section) =>
+                              section.tests.length === 0 ? null : (
+                                <SelectGroup key={section.key}>
+                                  <SelectLabel>{section.title}</SelectLabel>
+                                  {section.tests.map((test) => (
+                                    // A view stands a step in from the name of its section.
+                                    <SelectItem key={test.slug} value={test.slug} className="pl-4">
+                                      {test.title}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              ),
                             ),
-                          )
+                            // A view of its own starts where the section names start.
+                            ...(menu.standalone ?? []).map((test) => (
+                              <SelectItem key={test.slug} value={test.slug} data-standalone="true">
+                                {test.title}
+                              </SelectItem>
+                            )),
+                          ]
                         : UBENCHX_TESTS.map((test) => (
                             <SelectItem key={test.slug} value={test.slug}>
                               {t[test.titleKey]}

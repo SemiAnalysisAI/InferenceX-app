@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Blackwell TMA';
 const DESCRIPTION =
-  'NVIDIA Blackwell B200 TMA 2D tensor-map loads from HBM to shared memory: throughput by pipeline stages and latency of one load, by bytes in flight per SM.';
+  'NVIDIA Blackwell B200 TMA 2D loads from HBM to shared memory: throughput of every configuration and latency of one load, by bytes in flight per SM.';
 
 export const metadata: Metadata = {
   title: TITLE,

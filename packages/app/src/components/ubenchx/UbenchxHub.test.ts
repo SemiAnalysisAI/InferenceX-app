@@ -23,7 +23,7 @@ describe('uBenchX benchmark sets', () => {
     expect(paths).toEqual({
       all: '/ubx/mem-bw',
       trainium3: '/ubx/trainium3/hbm-bandwidth',
-      blackwell: '/ubx/blackwell/async-copy',
+      blackwell: '/ubx/blackwell/async-copy-vs-tma',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
     expect(paths.trainium3).toBe(trainium3TestPath(TRAINIUM3_DEFAULT_TEST));

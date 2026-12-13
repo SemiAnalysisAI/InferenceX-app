@@ -7,11 +7,12 @@ import { ASYNC_COPY_RESULT } from './result';
 const COMMIT = '9a068d853d5c3676939eb46fe21ff6d6a2a4133b';
 const mha = trainium3Chart(ASYNC_COPY_RESULT, 'mha-throughput');
 const mla = trainium3Chart(ASYNC_COPY_RESULT, 'mla-throughput');
-const latency = trainium3Chart(ASYNC_COPY_RESULT, 'latency');
+const latency = trainium3Chart(ASYNC_COPY_RESULT, 'mha-latency');
+const mlaLatency = trainium3Chart(ASYNC_COPY_RESULT, 'mla-latency');
 const value = (row: Trainium3Row, column: string) => trainium3Number(row, column)!;
 const rowsOf = (chart: typeof mha) => chart.series.flatMap((series) => series.rows);
 
-describe('Blackwell async copy result', () => {
+describe('Blackwell asynchronous copy result', () => {
   it('pins the three upstream result files by commit and sha256', () => {
     expect(ASYNC_COPY_RESULT.test).toBe('async-copy');
     expect(
@@ -48,18 +49,29 @@ describe('Blackwell async copy result', () => {
   });
 
   it('keeps every configuration of the three sweeps', () => {
-    expect(mha.series.map((series) => [series.key, series.rows.length])).toEqual([
-      ['load_4b', 36],
-      ['load_8b', 36],
-      ['load_16b', 36],
+    expect(ASYNC_COPY_RESULT.charts.map((chart) => chart.id)).toEqual([
+      'mha-throughput',
+      'mla-throughput',
+      'mha-latency',
+      'mla-latency',
     ]);
-    // 16 stages with 256 threads was not run.
-    expect(mla.series.map((series) => [series.key, series.rows.length])).toEqual([
-      ['stages_4', 3],
-      ['stages_8', 3],
-      ['stages_12', 3],
-      ['stages_16', 2],
+    expect(mha.series.map((series) => [series.key, series.dimensions, series.rows.length])).toEqual(
+      [
+        ['load_4b', { load_type: 'float', load_bytes: '4' }, 36],
+        ['load_8b', { load_type: 'float2', load_bytes: '8' }, 36],
+        ['load_16b', { load_type: 'float4', load_bytes: '16' }, 36],
+      ],
+    );
+    expect(mha.dimensions).toEqual([
+      { key: 'load_type', values: ['float', 'float2', 'float4'] },
+      { key: 'load_bytes', values: ['4', '8', '16'] },
     ]);
+    // One series of the whole MLA sweep; 16 stages with 256 threads was not run.
+    expect(mla.series.map((series) => [series.key, series.rows.length])).toEqual([['ldgsts', 11]]);
+    expect(mla.dimensions).toEqual([]);
+    expect(
+      [4, 8, 12, 16].map((stages) => rowsOf(mla).filter((row) => row.stages === stages).length),
+    ).toEqual([3, 3, 3, 2]);
     // One series of every latency row: the envelope is taken over all load sizes.
     expect(latency.series.map((series) => [series.key, series.rows.length])).toEqual([
       ['ldgsts', 48],
@@ -67,8 +79,70 @@ describe('Blackwell async copy result', () => {
     expect(latency.dimensions).toEqual([]);
     for (const size of [4, 8, 16])
       expect(latency.series[0].rows.filter((row) => row.load_bytes === size)).toHaveLength(16);
-    for (const chart of [mha, mla, latency])
+    // The repository's throughput figures have a linear bytes axis, its latency figure a tick per size.
+    for (const chart of [mha, mla])
+      expect(chart.x).toEqual({ key: 'bytes_in_flight', unit: 'B', scale: 'linear' });
+    for (const chart of [latency, mlaLatency])
       expect(chart.x).toEqual({ key: 'bytes_in_flight', unit: 'B', scale: 'log' });
+    // A load type is a size: float 4 B, float2 8 B, float4 16 B.
+    for (const row of [...rowsOf(mha), ...rowsOf(mla), ...rowsOf(latency)])
+      expect({ float: 4, float2: 8, float4: 16 }[String(row.load_type)]).toBe(
+        value(row, 'load_bytes'),
+      );
+  });
+
+  it('takes the latency of the MLA option from the latency sweep, at the MLA sweep’s fixed values', () => {
+    // The MLA sweep holds 1 CTA per SM and float4 loads; the latency sweep has four such rows.
+    expect(mlaLatency.series.map((series) => [series.key, series.rows.length])).toEqual([
+      ['ldgsts', 4],
+    ]);
+    const expected = rowsOf(latency)
+      .filter((row) => row.ctas_per_sm === 1 && row.load_type === 'float4')
+      .toSorted((a, b) => value(a, 'bytes_in_flight') - value(b, 'bytes_in_flight'));
+    expect(expected).toHaveLength(4);
+    // The same measurements; only `best` differs, since each is alone at its size here.
+    expect(rowsOf(mlaLatency).map(({ best: _best, ...row }) => row)).toEqual(
+      expected.map(({ best: _best, ...row }) => row),
+    );
+    expect(rowsOf(mlaLatency).every((row) => row.best === true)).toBe(true);
+    expect(rowsOf(mlaLatency).map((row) => [row.threads_per_cta, row.latency_cycles])).toEqual([
+      [32, 1085],
+      [64, 1190],
+      [128, 2063],
+      [256, 1209],
+    ]);
+    // The latency kernel issues one load per thread: no row has a number of stages.
+    for (const row of [...rowsOf(latency), ...rowsOf(mlaLatency)])
+      expect(row).not.toHaveProperty('stages');
+  });
+
+  it('lists the values each parameter takes in a chart, and the MLA kernel’s own row', () => {
+    expect(ASYNC_COPY_RESULT.extras).toEqual({
+      configuration: {
+        'mha-throughput': {
+          ctas_per_sm: [1, 2, 3, 4],
+          threads_per_cta: [64, 128, 256],
+          stages: [1, 2, 4],
+          load_bytes: [4, 8, 16],
+        },
+        'mla-throughput': {
+          ctas_per_sm: [1],
+          threads_per_cta: [64, 128, 256],
+          stages: [4, 8, 12, 16],
+          load_bytes: [16],
+        },
+        'mha-latency': {
+          ctas_per_sm: [1, 2, 3, 4],
+          threads_per_cta: [32, 64, 128, 256],
+          load_bytes: [4, 8, 16],
+        },
+        'mla-latency': { ctas_per_sm: [1], threads_per_cta: [32, 64, 128, 256], load_bytes: [16] },
+      },
+      mla_kernel: { stages: 12, threads_per_cta: 64 },
+    });
+    expect(
+      rowsOf(mla).filter((row) => row.stages === 12 && row.threads_per_cta === 64),
+    ).toHaveLength(1);
   });
 
   it('counts bytes in flight as CTAs x stages x threads x load bytes, and without stages for latency', () => {
@@ -87,32 +161,33 @@ describe('Blackwell async copy result', () => {
       );
   });
 
-  it('derives memory bandwidth utilization from the 8 TB/s HBM reference', () => {
+  it('gives throughput in TB/s against the 8 TB/s HBM reference', () => {
     for (const chart of [mha, mla]) {
       expect(chart.references).toEqual([
         expect.objectContaining({ key: 'hbm_peak', metric: 'throughput_tbps', value: 8 }),
       ]);
-      expect(chart.metrics).toEqual([
-        { key: 'throughput_tbps', unit: 'TB/s' },
-        { key: 'mbu_pct', unit: '%', derived: true },
-      ]);
-      for (const row of rowsOf(chart))
-        expect(value(row, 'mbu_pct')).toBeCloseTo((value(row, 'throughput_tbps') / 8) * 100, 12);
+      expect(chart.metrics).toEqual([{ key: 'throughput_tbps', unit: 'TB/s' }]);
+      for (const row of rowsOf(chart)) {
+        expect(value(row, 'throughput_tbps')).toBeGreaterThan(0);
+        expect(value(row, 'throughput_tbps')).toBeLessThan(8);
+      }
     }
   });
 
   it('derives nanoseconds from cycles at the fixed clock', () => {
-    expect(latency.references).toEqual([]);
-    expect(latency.metrics).toEqual([
-      { key: 'latency_cycles', unit: 'cycles' },
-      { key: 'latency_ns', unit: 'ns', derived: true },
-    ]);
-    for (const row of rowsOf(latency))
-      for (const column of ['latency', 'latency_min', 'latency_max'])
-        expect(value(row, `${column}_ns`)).toBeCloseTo(
-          (value(row, `${column}_cycles`) * 1000) / BLACKWELL_CLOCK_MHZ,
-          9,
-        );
+    for (const chart of [latency, mlaLatency]) {
+      expect(chart.references).toEqual([]);
+      expect(chart.metrics).toEqual([
+        { key: 'latency_cycles', unit: 'cycles' },
+        { key: 'latency_ns', unit: 'ns', derived: true },
+      ]);
+      for (const row of rowsOf(chart))
+        for (const column of ['latency', 'latency_min', 'latency_max'])
+          expect(value(row, `${column}_ns`)).toBeCloseTo(
+            (value(row, `${column}_cycles`) * 1000) / BLACKWELL_CLOCK_MHZ,
+            9,
+          );
+    }
   });
 
   it('marks as best exactly one configuration per series and bytes in flight: the highest throughput', () => {
@@ -127,8 +202,34 @@ describe('Blackwell async copy result', () => {
         );
       }
     }
-    // The MLA sweep has one configuration at each point of a stages series.
-    for (const row of rowsOf(mla)) expect(row.best).toBe(true);
+  });
+
+  it('marks as best the highest throughput of the MLA sweep at each bytes in flight', () => {
+    const [series] = mla.series;
+    const sizes = [...new Set(series.rows.map((row) => value(row, 'bytes_in_flight')))];
+    expect(sizes.map((size) => size / 1024)).toEqual([4, 8, 12, 16, 24, 32, 48]);
+    for (const size of sizes) {
+      const here = series.rows.filter((row) => row.bytes_in_flight === size);
+      const best = here.filter((row) => row.best === true);
+      expect(best).toHaveLength(1);
+      expect(value(best[0], 'throughput_tbps')).toBe(
+        Math.max(...here.map((row) => value(row, 'throughput_tbps'))),
+      );
+    }
+    // Fewer stages with more warps win wherever two configurations meet.
+    expect(
+      series.rows
+        .filter((row) => row.best === true)
+        .map((row) => [value(row, 'bytes_in_flight') / 1024, row.stages, row.load_warps]),
+    ).toEqual([
+      [4, 4, 2],
+      [8, 4, 4],
+      [12, 12, 2],
+      [16, 4, 8],
+      [24, 12, 4],
+      [32, 8, 8],
+      [48, 12, 8],
+    ]);
   });
 
   it('marks as best the lowest median latency at each bytes in flight, over every load size', () => {
@@ -174,7 +275,7 @@ describe('Blackwell async copy result', () => {
     expect(saturated).toMatchObject({ ctas_per_sm: 4, stages: 2, threads_per_cta: 256 });
     expect(value(saturated, 'throughput_tbps')).toBeCloseTo(6.553, 3);
     // ldgsts_tput_mla_results.csv: 12 stages, 64 threads, the MLA kernel's own configuration.
-    const kernel = mla.series[2].rows[0];
+    const kernel = mla.series[0].rows.find((row) => row.stages === 12 && row.load_warps === 2)!;
     expect(kernel).toMatchObject({
       stages: 12,
       threads_per_cta: 64,
@@ -194,6 +295,7 @@ describe('Blackwell async copy result', () => {
       ctas_per_sm: 1,
       threads_per_cta: 32,
       load_warps: 1,
+      load_type: 'float',
       load_bytes: 4,
     });
   });

@@ -53,7 +53,7 @@ const SEO_REDIRECTS = [
     },
     {
       source: `${prefix}/ubx/blackwell`,
-      destination: `${prefix}/ubx/blackwell/async-copy`,
+      destination: `${prefix}/ubx/blackwell/async-copy-vs-tma`,
     },
     { source: `${prefix}/run/glm-5-2-on-:chip`, destination: `${prefix}/run/glm-5-3-on-:chip` },
     {

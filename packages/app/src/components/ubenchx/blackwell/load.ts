@@ -1,7 +1,7 @@
 /**
- * What the Blackwell views of loads from HBM into shared memory share: the Y-axis choices, the
- * columns computed for them, and the HBM reference in the unit of the Y-axis. Pure, so the pages,
- * their tests and the read-only API read the same values.
+ * What the Blackwell views of loads from HBM into shared memory share: the two Y-axis choices
+ * (throughput and latency), the latency columns computed in nanoseconds, and the HBM reference of
+ * a throughput chart. Pure, so the pages, their tests and the read-only API read the same values.
  */
 import {
   trainium3Chart,
@@ -11,16 +11,8 @@ import {
 } from '../trainium3/dataset';
 import { blackwellCyclesToNs } from './units';
 
-export const BLACKWELL_LOAD_METRICS = ['throughput_tbps', 'mbu_pct', 'latency_ns'] as const;
+export const BLACKWELL_LOAD_METRICS = ['throughput_tbps', 'latency_ns'] as const;
 export type BlackwellLoadMetric = (typeof BLACKWELL_LOAD_METRICS)[number];
-
-/** Memory bandwidth utilization: throughput as a percentage of the chart's HBM reference. */
-export const BLACKWELL_THROUGHPUT_DERIVATION: Trainium3Derivation = {
-  metrics: [{ key: 'mbu_pct', unit: '%' }],
-  row: (row, _series, chart) => ({
-    mbu_pct: (trainium3Number(row, 'throughput_tbps')! / chart.references[0].value) * 100,
-  }),
-};
 
 const LATENCY_COLUMNS = ['latency', 'latency_min', 'latency_max'] as const;
 
@@ -39,7 +31,7 @@ export const BLACKWELL_LATENCY_DERIVATION: Trainium3Derivation = {
     ),
 };
 
-/** The HBM reference of a throughput chart: 8 TB/s, or 100% as MBU. None for latency. */
+/** The HBM reference of a throughput chart: the theoretical 8 TB/s. None for latency. */
 export function blackwellLoadReference(
   result: Trainium3Result,
   chartId: string,
@@ -47,7 +39,5 @@ export function blackwellLoadReference(
 ): { key: string; value: number } | null {
   if (metric === 'latency_ns') return null;
   const [reference] = trainium3Chart(result, chartId).references;
-  return metric === 'mbu_pct'
-    ? { key: 'mbu_reference', value: 100 }
-    : { key: reference.key, value: reference.value };
+  return { key: reference.key, value: reference.value };
 }

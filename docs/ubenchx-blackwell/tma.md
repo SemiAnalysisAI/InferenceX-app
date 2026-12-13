@@ -11,9 +11,11 @@
 | `tma2d_throughput/tma2d_tput_results.csv` | 24   | chart `throughput` |
 | `tma2d_latency/tma2d_lat_results.csv`     | 9    | chart `latency`    |
 
+The threads per CTA are not in the result files. The generator reads them from the two kernel sources, `tma2d_throughput/tma2d_tput.cu` and `tma2d_latency/tma2d_lat.cu`, which it also checks by SHA-256. They are not in `sources`, which lists the result files the page links to.
+
 ## Protocol
 
-Throughput (`tma2d_throughput`): the kernel runs on all 148 SMs with 1 CTA on each. One thread of a CTA issues TMA 2D loads through a software pipeline of `stages` shared-memory tiles, each with its own mbarrier, and waits for the oldest tile before reusing its slot, over about 2 GB of float32 data, after a 126.5 MiB write that evicts the L2 cache. A tile is a box 128 float32 wide and 1 to 256 rows high (`box_width` x `box_height`, `tile_bytes` = width x height x 4). Throughput is the DRAM read rate Nsight Compute reports (`dram__bytes_read.sum.per_second`).
+Throughput (`tma2d_throughput`): the kernel runs on all 148 SMs with 1 CTA of 32 threads (one warp) on each. One thread of a CTA issues TMA 2D loads through a software pipeline of `stages` shared-memory tiles, each with its own mbarrier, and waits for the oldest tile before reusing its slot, over about 2 GB of float32 data, after a 126.5 MiB write that evicts the L2 cache. A tile is 128 float32 wide and 1 to 256 rows high (`box_width` x `box_height`, `tile_bytes` = width x height x 4). Throughput is the DRAM read rate Nsight Compute reports (`dram__bytes_read.sum.per_second`).
 
 Latency (`tma2d_latency`): every CTA issues exactly one load and waits for it, with no pipeline, and reads `%clock64` before and after. `latency_cycles` is the median over 10 launches of each launch's median CTA; `latency_min_cycles` and `latency_max_cycles` are the fastest and the slowest CTA of one further launch.
 
@@ -23,33 +25,46 @@ Hardware: one NVIDIA B200 on nodes from Nebius and Verda. The result files recor
 
 ## Reduction
 
-The generator keeps every row and converts units: `throughput_tbps` is `DRAMBandwidthBps` / 1e12. It checks that the bytes in flight of a row are what its box and stages add up to.
+The generator keeps every row and converts units: `throughput_tbps` is `DRAMBandwidthBps` / 1e12. It checks that the bytes in flight of a row are what its tile and stages add up to.
 
-- `throughput`: three series by pipeline stages (`stages_1`, `stages_2`, `stages_4`) with 9, 8 and 7 rows: there is no 4-stage row for the 128 x 128 box and no 2- or 4-stage row for the 128 x 256 box.
-- `latency`: one series, `tma`, with one row per box height.
+- `throughput`: three series by pipeline stages (`stages_1`, `stages_2`, `stages_4`) with 9, 8 and 7 rows: there is no 4-stage row for the 128 x 128 tile and no 2- or 4-stage row for the 128 x 256 tile. `best` is `true` on the highest `throughput_tbps` among the rows that share a bytes in flight (9 of the 24 rows), the "Max throughput" line of the repository's plot.
+- `latency`: one series, `tma`, with one row per tile height.
+- `extras.configuration.throughput` and `extras.configuration.latency`: what every row of a sweep shares. `ctas_per_sm` (1) and `tile_width_float32` (128) are read from the rows, and the generator fails if a row differs; `threads_per_cta` (32) is the `THREADS_PER_CTA` constant of the kernel source named in `kernel` (`tma2d_tput.cu`, `tma2d_lat.cu`), whose SHA-256 the generator checks, because the result files do not record it. `tile_heights` and, for throughput, `pipeline_stages` list what is swept; latency has `loads_per_cta` 1.
 
-`result.ts` adds `mbu_pct` (throughput over the 8 TB/s reference) and `latency_ns`, `latency_min_ns` and `latency_max_ns` (cycles x 1,000 / 1,965 MHz) through the derivations the memory views share (`blackwell/load.ts`).
+`result.ts` adds `latency_ns`, `latency_min_ns` and `latency_max_ns` (cycles x 1,000 / 1,965 MHz) through the derivation the memory views share (`blackwell/load.ts`).
 
 ## Presentation
 
-One graph with one control, **Y-axis** (a dropdown): Throughput (TB/s, the default), Memory bandwidth utilization (MBU) or Latency (ns).
+One graph with two controls in the Chart config panel:
 
-For throughput and MBU the graph draws every row, as one line per number of pipeline stages (legend heading "Pipeline stages": 1 stage, 2 stages, 4 stages), against the dotted HBM reference (8 TB/s, or 100% MBU). For latency it draws one line, "TMA". The x axis is bytes in flight per SM on a log scale with ticks at powers of two.
+- **Y-axis** (a dropdown): Throughput (TB/s, the default) or Latency (ns).
+- **Connect points by** (a dropdown, offered for throughput only): Max envelope (the default) or Pipeline stages.
 
-A tooltip names the bytes in flight, the box and its tile size and, for throughput, the stages, the TB/s, the MBU and the SM cycles per TMA load; for latency, the median in ns and cycles and the fastest and slowest CTA of the further launch.
+Under the title the page prints the benchmark configuration every plotted point shares, from `extras.configuration`, and nothing else: "1 CTA per SM · 32 threads per CTA · tiles 128 float32 wide", with "· one load per CTA, no pipeline" for latency.
+
+Throughput draws every one of the 24 configurations, as `tma2d_throughput/tma2d_tput.png` does. With Max envelope one line, "Max throughput", joins the `best` row at each bytes in flight and the other 15 rows are faint dots of the same colour under it; a key under the legend names the dots "Other configurations". With Pipeline stages each stage count is a line (legend heading "Pipeline stages": 1 stage, 2 stages, 4 stages) and every row lies on a line. Both carry the dotted reference "Theoretical max (8 TB/s)".
+
+Latency draws one line, "Median latency", as `tma2d_latency/tma2d_lat.png` does: each median has a whisker from the fastest to the slowest CTA (key: "Fastest to slowest CTA"). A whisker starts at the median where the fastest CTA of the further launch is slower than the median.
+
+The x axis is bytes in flight per SM on a log scale with a tick at every measured size (512 B to 128 KiB, which are powers of two); points are joined by straight segments. The latency axis is in nanoseconds only; a tooltip gives SM cycles.
+
+A tooltip names the bytes in flight and the configuration of the point, the tile and its size and, for throughput, the stages ("128 × 32 tile (16 KiB) · 4 stages"), then the TB/s and the SM cycles per TMA load; for latency, the median in ns and cycles and the fastest and slowest CTA of the further launch.
 
 ## View/API coverage
 
-- The Y-axis and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=blackwell&test=tma` returns both charts with every row and column.
-- The Y-axis picks the chart (`throughput` or `latency`) and the column (`throughput_tbps`, `mbu_pct` or `latency_ns`).
-- A drawn series has the key `<API chart id>/<API series key>`: `throughput/stages_2`, `latency/tma`.
-- The CSV export writes every row of the drawn chart and the source file URLs.
+- The Y-axis, Connect points by and the legend toggles are presentation-only: `GET /api/v1/views/ubenchx?hardware=blackwell&test=tma` returns both charts with every row and column, and `extras.configuration`.
+- The Y-axis picks the chart (`throughput` or `latency`) and the column (`throughput_tbps` or `latency_ns`).
+- Connect points by picks which rows a line joins: the `best` rows of all three series (the drawn series `throughput/envelope`, which is not an API series), or the rows of each API series (`throughput/stages_1`, `throughput/stages_2`, `throughput/stages_4`). The latency line is `latency/tma`, and its whisker is `latency_min_ns` to `latency_max_ns`.
+- The text under the title is `extras.configuration.<chart>`: `ctas_per_sm`, `threads_per_cta`, `tile_width_float32` and, for latency, `loads_per_cta`.
+- The CSV export writes every row of the drawn chart, with `best`, and the source file URLs.
 
 ## Not included
 
 - `tma_throughput/`, the 1D TMA benchmark: the repository has its code but no result file.
 
-## Differences from the article
+## Differences from the repository's figures
 
-- The article's throughput figure draws one line, the highest throughput at each bytes in flight over all stage counts, above a scatter of every configuration. The page draws the three stage counts as lines, so every row is a point of a line; their upper edge is the article's line.
-- The latency minimum and maximum come from a launch of their own, so the 128 x 2 row reports a minimum (1,521 cycles) above its median (1,413 cycles).
+- Throughput is in TB/s, not GB/s, as on the other Blackwell memory views.
+- The throughput figure has no theoretical maximum; the page draws the 8 TB/s line the other throughput figures of the repository carry.
+- The latency figure has a second axis in cycles and prints each tile shape above its whisker. The page has one axis, in nanoseconds, and gives the cycles and the tile in the tooltip.
+- The latency minimum and maximum come from a launch of their own, so the 128 x 2 row reports a minimum (1,521 cycles) above its median (1,413 cycles). The figure and the page both start that whisker at the median.

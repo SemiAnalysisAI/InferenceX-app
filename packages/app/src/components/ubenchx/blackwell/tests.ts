@@ -1,22 +1,29 @@
 /**
- * The Blackwell microbenchmark views. They follow the order of the SemiAnalysis article
- * "Dissecting Nvidia Blackwell" and read the result files of the microbench-blackwell repository.
- * The menu lists them under two sections: memory (the ways a kernel loads HBM data into shared
- * memory) and compute (the tensor core). This module holds no measurement data, so the hub can
- * import it on every uBenchX route.
+ * The Blackwell microbenchmark views. They cover the SemiAnalysis article "Dissecting Nvidia
+ * Blackwell" and read the result files of the microbench-blackwell repository. The menu lists them
+ * under two sections: the memory subsystem (the ways a kernel loads HBM data into shared memory,
+ * led by the comparison of the two) and compute (the tensor core). After the sections comes TPC
+ * Skyline, a view of its own that stands at the level of the section titles: the measured TPC
+ * groupings and the SM-to-SM L2 latency differences, which the app measured itself rather than
+ * read from the repository. This module holds no measurement data, so the hub can import it on
+ * every uBenchX route.
  */
 export const BLACKWELL_TEST_GROUPS = ['memory', 'compute'] as const;
 
 export type BlackwellTestGroup = (typeof BLACKWELL_TEST_GROUPS)[number];
 
 export const BLACKWELL_TESTS = [
+  { slug: 'async-copy-vs-tma', group: 'memory' },
   { slug: 'async-copy', group: 'memory' },
   { slug: 'tma', group: 'memory' },
-  { slug: 'async-copy-vs-tma', group: 'memory' },
   { slug: 'tma-multicast', group: 'memory' },
+  { slug: 'mma', group: 'compute' },
+  { slug: 'mma-in-flight', group: 'compute' },
+  { slug: 'tpc-skyline', group: null },
 ] as const satisfies readonly {
   slug: string;
-  group: BlackwellTestGroup;
+  /** The menu section of the view; `null` for a view of its own, listed after the sections. */
+  group: BlackwellTestGroup | null;
 }[];
 
 export type BlackwellTestSlug = (typeof BLACKWELL_TESTS)[number]['slug'];
