@@ -183,6 +183,7 @@ export const NEWS_2026_Q3: readonly NewsEntry[] = [
       sequence: '8k/1k',
       precision: 'fp4',
       gpus: ['vr200_rubin-july', 'gb300_dynamo-sglang', 'gb300_dynamo-trt'],
+      metric: 'y_outputTputPerGpu',
       date: '2026-07-01',
     },
     en: {

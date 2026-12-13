@@ -26,6 +26,8 @@ export interface NewsDashboardView {
   gpus: readonly string[];
   /** Engine graph (`g_engine`) for a model whose engines never share a graph. */
   engine?: string;
+  /** Y-axis metric (`i_metric`) when the default cost metric cannot plot every system. */
+  metric?: string;
 }
 
 /** Two snapshots of the same systems, drawn as before and after curves. */
@@ -99,6 +101,7 @@ function dashboardHref(view: NewsDashboardView, runDate: string, dates?: string)
   });
   if (dates) query.set('i_dates', dates);
   if (view.engine) query.set('g_engine', view.engine);
+  if (view.metric) query.set('i_metric', view.metric);
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
