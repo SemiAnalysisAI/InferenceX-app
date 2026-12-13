@@ -255,8 +255,11 @@ function csvRows(
   utilization: number,
 ) {
   const hidden = data.result.hiddenByUtilization;
-  const marker = hidden === undefined ? {} : { utilization, hiddenByUtilization: hidden };
-  return rowsForCsv(data.result).map((row) => ({ ...row, ...marker }));
+  if (hidden === undefined) return rowsForCsv(data.result);
+  const marker = { utilization, hiddenByUtilization: hidden };
+  const rows = rowsForCsv(data.result);
+  // With every point hidden, the marker is the only row, so the CSV still reports the count.
+  return rows.length === 0 ? [marker] : rows.map((row) => ({ ...row, ...marker }));
 }
 
 function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>) {

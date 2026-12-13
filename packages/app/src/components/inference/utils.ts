@@ -18,6 +18,7 @@ import type {
   InferenceData,
   OverlayData,
   PowerCompare,
+  RenderableGraph,
   UtilizationBaseline,
   YAxisMetricKey,
 } from './types';
@@ -122,6 +123,38 @@ export function chartAtUtilization(
   const baseline = toChart(rows).data;
   const hidden = baseline.filter((point) => !present.has(datedPointId(point)));
   return hidden.length > 0 ? { ...chart, utilizationBaseline: { data: baseline, hidden } } : chart;
+}
+
+/**
+ * Moves a chart onto another x axis: `place` gives a point its x there, or null when it has none.
+ * The 100% baseline moves with it, so a point the axis cannot place is neither drawn nor hidden.
+ */
+export function placeChartOnX<T extends RenderableGraph>(
+  graph: T,
+  place: (point: InferenceData) => InferenceData | null,
+): T {
+  const placeAll = (points: InferenceData[]) =>
+    points.map(place).filter((point): point is InferenceData => point !== null);
+  const clippedData = (graph.clippedData ?? []).flatMap((entry) => {
+    const point = place(entry.point);
+    return point ? [{ ...entry, point }] : [];
+  });
+  const tableData = graph.tableData?.map((point) => place(point) ?? { ...point, x: NaN });
+  const baseline = graph.utilizationBaseline;
+  if (!baseline) return { ...graph, data: placeAll(graph.data), clippedData, tableData };
+  const placed = new Map(baseline.data.map((point) => [point, place(point)]));
+  const kept = (points: InferenceData[]) =>
+    points.flatMap((point) => {
+      const moved = placed.get(point);
+      return moved ? [moved] : [];
+    });
+  return {
+    ...graph,
+    data: placeAll(graph.data),
+    clippedData,
+    tableData,
+    utilizationBaseline: { data: kept(baseline.data), hidden: kept(baseline.hidden) },
+  };
 }
 
 export function processOverlayChartData(

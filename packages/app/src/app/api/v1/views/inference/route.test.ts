@@ -850,6 +850,38 @@ describe('GET /api/v1/views/inference', () => {
     }
   });
 
+  it('counts each point utilization hides once, in JSON and CSV', async () => {
+    const power = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 600,
+      avg_total_gpu_power_w: 4800,
+      joules_per_total_token: 0.5,
+    };
+    const idle = { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 };
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false&utilization=50');
+    // Every official point is hidden: the CSV has no data row to carry the count on.
+    mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: power })]);
+    const csv: string = await getResponse(`${url}&format=csv`, 'text');
+    const [header, row] = csv.trim().split('\r\n');
+    expect(row?.split(',')[header.split(',').indexOf('hiddenByUtilization')]).toBe('1');
+    // Two recipes of one unofficial run share the synthetic id 0; only the second has no idle window.
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: [
+          { metrics: { ...power, ...idle }, recipe_fingerprint: 'a' },
+          { metrics: power, recipe_fingerprint: 'b' },
+        ].map((recipe) =>
+          makeRow({ ...recipe, id: 0, run_url: 'https://github.com/org/repo/actions/runs/991' }),
+        ),
+        evaluations: [],
+      }),
+    );
+    const body = await getResponse(`${url}&unofficialrun=991`);
+    expect([drawnY(body.overlays[0]), body.overlays[0].hiddenByUtilization]).toEqual([[0.625], 1]);
+  });
+
   it('keeps the watts panels as measured below 100% utilization', async () => {
     const power = {
       ...makeRow().metrics,

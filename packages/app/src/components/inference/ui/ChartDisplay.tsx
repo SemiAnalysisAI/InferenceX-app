@@ -57,7 +57,7 @@ import type {
   OverlayData,
   RenderableGraph,
 } from '@/components/inference/types';
-import { overlayChartData } from '@/components/inference/utils';
+import { overlayChartData, placeChartOnX } from '@/components/inference/utils';
 import {
   isRunComparisonEntry,
   makeRunComparisonEntry,
@@ -1060,6 +1060,7 @@ export default function ChartDisplay({
         data: [],
         clippedData: [],
         tableData: graph.tableData ? [] : undefined,
+        utilizationBaseline: undefined,
       }));
     }
     return visibleGraphs.map((graph) => {
@@ -1079,20 +1080,8 @@ export default function ChartDisplay({
         return { ...point, x: derivedSpec.toX(raw) };
       };
 
-      const data = graph.data
-        .map(preparePoint)
-        .filter((point): point is InferenceData => point !== null);
-      const clippedData = (graph.clippedData ?? [])
-        .map((entry) => {
-          const point = preparePoint(entry.point);
-          return point ? { ...entry, point } : null;
-        })
-        .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-
-      const tableData = graph.tableData?.map(
-        (point) => preparePoint(point) ?? { ...point, x: NaN },
-      );
-      if (!derivedSpec) return { ...graph, data, clippedData, tableData };
+      const placed = placeChartOnX(graph, preparePoint);
+      if (!derivedSpec) return placed;
 
       const chartDefinition = {
         ...graph.chartDefinition,
@@ -1102,7 +1091,7 @@ export default function ChartDisplay({
         y_latency_limit: undefined,
         ...(derivedCorner ? { [rooflineKey]: derivedCorner } : {}),
       };
-      return { ...graph, chartDefinition, data, clippedData, tableData };
+      return { ...placed, chartDefinition };
     });
   }, [
     isAgenticScenario,

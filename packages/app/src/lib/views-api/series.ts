@@ -276,6 +276,14 @@ export function buildInferenceSeries(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,
 ): InferenceSeriesResult {
+  return buildSeries(rows, options).result;
+}
+
+/** The series payload and the points it draws, as rows. */
+function buildSeries(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+): { result: InferenceSeriesResult; drawn: readonly InferenceData[] } {
   const {
     sequence: scenario,
     percentile,
@@ -472,12 +480,14 @@ export function buildInferenceSeries(
   );
 
   const series: InferenceSeriesEntry[] = [];
+  const drawn: InferenceData[] = [];
   for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
 
     const kept = optimal ? allPoints.filter((point) => frontierPoints.has(point)) : allPoints;
     if (kept.length === 0) continue;
+    drawn.push(...kept);
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
@@ -580,7 +590,7 @@ export function buildInferenceSeries(
 
   const roleAggregated = roleView ? aggregatedEntries(roleView.aggregated, best, bestHwKeys) : null;
 
-  return {
+  const result: InferenceSeriesResult = {
     series,
     ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
@@ -628,16 +638,24 @@ export function buildInferenceSeries(
       ? {}
       : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
+  return { result, drawn };
 }
 
-/** A point's identity in a series, shared by the measured row and its scaled copy. */
-function seriesPointKey(
-  hwKey: string,
-  point: Pick<InferenceSeriesPoint, 'id' | 'precision' | 'date' | 'concurrency' | 'topologyKey'>,
-): string {
-  return [hwKey, point.id, point.precision, point.date, point.concurrency, point.topologyKey].join(
-    '|',
-  );
+/**
+ * A point's identity in a series, shared by the measured row and its scaled copy. Rows of an
+ * unofficial run all have id 0, so its recipe and run tell them apart.
+ */
+function seriesPointKey(point: InferenceData): string {
+  return [
+    point.hwKey,
+    point.id ?? null,
+    point.precision,
+    point.date ?? '',
+    point.conc ?? 0,
+    pointTopologyKey(point),
+    point.recipe_fingerprint ?? '',
+    point.run_url ?? '',
+  ].join('|');
 }
 
 /**
@@ -654,26 +672,13 @@ function hiddenInViewAt100(
   const field = options.metricConfigKey.slice(2);
   const lost = new Set(
     measured.flatMap((point, index) =>
-      field in point && !(field in scaled[index])
-        ? [
-            seriesPointKey(point.hwKey as string, {
-              id: point.id ?? null,
-              precision: point.precision,
-              date: point.date ?? '',
-              concurrency: point.conc ?? 0,
-              topologyKey: pointTopologyKey(point),
-            }),
-          ]
-        : [],
+      field in point && !(field in scaled[index]) ? [seriesPointKey(point)] : [],
     ),
   );
   if (lost.size === 0) return 0;
-  const atFull = buildInferenceSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT });
-  return atFull.series.reduce(
-    (total, entry) =>
-      total + entry.points.filter((point) => lost.has(seriesPointKey(entry.hwKey, point))).length,
-    0,
-  );
+  return buildSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT }).drawn.filter((point) =>
+    lost.has(seriesPointKey(point)),
+  ).length;
 }
 
 /** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */
