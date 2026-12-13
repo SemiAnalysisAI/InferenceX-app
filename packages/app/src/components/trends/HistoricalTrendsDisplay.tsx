@@ -42,7 +42,6 @@ import { ResultContext } from '@/components/ui/result-context';
 import { TcoPriceTable, plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { ModelLogo } from '@/components/ui/model-logo';
 import { exportToCsv } from '@/lib/export/csv-export';
-import { historicalTrendToCsv } from '@/lib/export/csv-export-helpers';
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import ChartLegend from '@/components/ui/chart-legend';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -521,7 +520,7 @@ export default function HistoricalTrendsDisplay() {
       }
       setIsLegendExpanded={setIsLegendExpanded}
       exportFileName={`InferenceX_historical_${selectedModel}`}
-      onExportCsv={() => {
+      onExportCsv={async () => {
         if (frontierSection) {
           if (!frontierHistory) return;
           const { headers, rows } = frontierHistoryToCsv(
@@ -531,6 +530,7 @@ export default function HistoricalTrendsDisplay() {
           exportToCsv(`InferenceX_historical_frontier_${selectedModel}`, headers, rows);
           return;
         }
+        const { historicalTrendToCsv } = await import('@/lib/export/csv-export-helpers');
         const { headers, rows } = historicalTrendToCsv(
           trendLines,
           lineConfigs,

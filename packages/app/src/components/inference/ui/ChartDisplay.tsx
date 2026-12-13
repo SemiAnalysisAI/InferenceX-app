@@ -5,7 +5,7 @@ import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { BarChart3, Table2 } from 'lucide-react';
@@ -507,6 +507,12 @@ export default function ChartDisplay({
   const powerXTab = powerXViewFor(selectedYAxisMetric, powerCompare);
   // PowerX v2 owns the page frame; embeds and minimal chrome keep the shared layout.
   const powerXLayout = powerXSurface && !embedded && !minimalChrome;
+  // The tab strip follows the stored selection, even when a GPU role changes the plotted metric.
+  const powerXPanelId = useId();
+  const activeView =
+    powerXLayout && powerXMounted
+      ? powerXViewFor(powerXSelection.metric, powerXSelection.compare)
+      : null;
   // PowerX says GPU where the shared metric labels say Chip; /infx keeps the shared label.
   const yMetricLabel = (chartDefinition: ChartDefinition) =>
     surfaceMetricText(
@@ -2019,6 +2025,7 @@ export default function ChartDisplay({
                   )}
                   {powerXLayout && powerXMounted && (
                     <PowerXViewTabs
+                      panelId={powerXPanelId}
                       selection={powerXSelection}
                       onSelectionChange={setPowerXSelection}
                       video={video !== null}
@@ -2108,6 +2115,9 @@ export default function ChartDisplay({
       {!embedded && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
+        id={powerXLayout && powerXMounted ? powerXPanelId : undefined}
+        role={activeView ? 'tabpanel' : undefined}
+        aria-labelledby={activeView ? `${powerXPanelId}-tab-${activeView}` : undefined}
         data-stale={isRefetching || undefined}
         aria-busy={isRefetching || undefined}
       >

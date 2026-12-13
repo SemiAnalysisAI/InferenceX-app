@@ -1,4 +1,5 @@
 import type { NewsCopy, NewsEntry, NewsTag } from '../news';
+import { NEWS_ENGINES, newsFacets } from '../news-facets';
 import { LOGO } from './logos';
 import { PREVIEW_SUBMISSIONS } from './preview-submissions';
 import { SUBMISSION_ENGINES, SUBMISSION_HARDWARE, type Submission } from './submission-systems';
@@ -174,7 +175,7 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
           date: submission.date,
         },
       };
-  return {
+  const entry: NewsEntry = {
     id: kind.id(submission, slugify(submission.name)),
     date: submission.date,
     tag: kind.tag,
@@ -183,6 +184,16 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
     en,
     zh,
   };
+  if (kind === PREVIEW && submission.hardware === 'vr200') {
+    const [engine, other] = newsFacets(entry).engines;
+    if (!other && (engine === 'vllm' || engine === 'sglang' || engine === 'tokenspeed')) {
+      const label = NEWS_ENGINES[engine];
+      const hardware = SUBMISSION_HARDWARE[submission.hardware].name;
+      en.title = `${submission.first ? 'First' : 'New'} ${label} ${hardware} preview on ${submission.name}`;
+      zh.title = `${label} 在 ${hardware} 上运行 ${submission.name} 的${submission.first ? '首批' : '新'}预览结果`;
+    }
+  }
+  return entry;
 }
 
 export const NEWS_SUBMISSIONS: readonly NewsEntry[] = [

@@ -181,6 +181,65 @@ describe('Header', () => {
     });
   });
 
+  ['/about', '/zh/about'].forEach((pathname) => {
+    it(`dismisses the mobile menu without navigating when reselecting ${pathname}`, () => {
+      cy.viewport(390, 844);
+      mountHeader(pathname);
+      cy.get('[data-testid="mobile-menu-toggle"]').click();
+      cy.get('nav[data-testid="mobile-menu"]').then(($menu) => {
+        cy.get('[data-testid="mobile-menu-toggle"]')
+          .should('have.attr', 'aria-controls', $menu.attr('id'))
+          .and('have.attr', 'aria-label', $menu.attr('aria-label'));
+      });
+      cy.get(`[data-testid="mobile-menu"] a[href="${pathname}"]`).click();
+      cy.get('[data-testid="mobile-menu"]').should('not.exist');
+      cy.get('[data-testid="mobile-menu-toggle"]')
+        .should('be.focused')
+        .and('have.attr', 'aria-expanded', 'false');
+      cy.wrap(mockRouter.push).should('not.have.been.called');
+    });
+  });
+
+  it('leaves focus outside the menu when Escape comes from another control', () => {
+    cy.viewport(390, 844);
+    cy.get('[data-testid="mobile-menu-toggle"]').click();
+    cy.get('[data-testid="language-toggle"]').focus().type('{esc}');
+    cy.get('[data-testid="mobile-menu"]').should('not.exist');
+    cy.get('[data-testid="language-toggle"]').should('be.focused');
+  });
+
+  it('returns focus to the toggle on Escape from a mobile navigation link', () => {
+    cy.viewport(375, 812);
+    cy.get('[data-testid="mobile-menu-toggle"]').click();
+    cy.get('[data-testid="mobile-menu"] a').first().focus().type('{esc}');
+    cy.get('[data-testid="mobile-menu"]').should('not.exist');
+    cy.get('[data-testid="mobile-menu-toggle"]')
+      .should('be.focused')
+      .and('have.attr', 'aria-expanded', 'false');
+  });
+
+  for (const width of [390, 1440]) {
+    it(`shows a focus outline as Tab moves across the header actions at ${width}px`, () => {
+      cy.viewport(width, 844);
+      const actions = ['site-search-toggle', 'language-toggle', 'theme-toggle'];
+      if (width === 390) actions.push('mobile-menu-toggle');
+
+      const precedingLink = width === 390 ? 'header-brand' : 'header-star-button';
+      cy.get(`[data-testid="${precedingLink}"]`).focus();
+      for (const action of actions) {
+        cy.press(Cypress.Keyboard.Keys.TAB);
+        cy.get(`[data-testid="${action}"]`)
+          .should('be.focused')
+          .should(($control) => {
+            const style = getComputedStyle($control[0]);
+            expect(style.outlineStyle, action).to.equal('solid');
+            expect(style.outlineWidth, action).to.equal('2px');
+            expect(style.outlineOffset, action).to.equal('2px');
+          });
+      }
+    });
+  }
+
   it('uses the same resting icon color and shape for all three header utilities in light and dark', () => {
     cy.viewport(390, 844);
     for (const theme of ['light', 'dark']) {

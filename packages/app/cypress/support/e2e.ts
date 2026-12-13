@@ -48,10 +48,7 @@ Cypress.on('window:before:load', (win) => {
   win.addEventListener('pagereveal', skipCrossDocumentTransition);
   try {
     if (suppressLaunchModal) {
-      win.localStorage.setItem(
-        'inferencex-trainium3-agentx-modal-dismissed',
-        String(win.Date.now()),
-      );
+      win.localStorage.setItem('inferencex-landing-news-modal-dismissed', String(win.Date.now()));
     }
     if (suppressTelemetryTutorial) {
       win.localStorage.setItem('inferencex-agentx-telemetry-tutorial-dismissed', '1');

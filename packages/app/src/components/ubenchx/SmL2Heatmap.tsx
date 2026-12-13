@@ -15,7 +15,7 @@ import {
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { Card } from '@/components/ui/card';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
-import { Heading } from '@/components/ui/heading';
+import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { Stat } from '@/components/ui/stat';
 
@@ -78,7 +78,15 @@ const STRINGS = {
 const MIN_CELL = 3;
 const MAX_CELL = 6;
 
-function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: Locale }) {
+function SmL2HeatmapChart({
+  result,
+  locale,
+  roundColorTicks = false,
+}: {
+  result: SmL2ViewResult;
+  locale: Locale;
+  roundColorTicks?: boolean;
+}) {
   const t = STRINGS[locale];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
@@ -212,7 +220,10 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         .attr('height', barHeight / barSteps + 1)
         .attr('fill', colorScale(val));
     }
-    const tickVals = [0, result.stats.max / 2, result.stats.max];
+    // Round values along the bar, or its two ends and its middle.
+    const tickVals = roundColorTicks
+      ? d3.ticks(0, result.stats.max, 6)
+      : [0, result.stats.max / 2, result.stats.max];
     for (const tv of tickVals) {
       const ty = ((result.stats.max - tv) / result.stats.max) * barHeight;
       barG
@@ -339,7 +350,7 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
         sm_col: result.smInfo[j].sm,
       });
     });
-  }, [n, colorScale, cellsHref, result, t, pinnedCell]);
+  }, [n, colorScale, cellsHref, result, t, pinnedCell, roundColorTicks]);
 
   useEffect(() => {
     drawChart();
@@ -382,19 +393,43 @@ function SmL2HeatmapChart({ result, locale }: { result: SmL2ViewResult; locale: 
   );
 }
 
-export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
+export function SmL2Content({
+  gpu = 'all',
+  views,
+  roundColorTicks = false,
+  title,
+  subtitle,
+  methodology = true,
+}: {
+  gpu?: string;
+  /** Replaces the card title, which is otherwise the device followed by the heatmap's name. */
+  title?: string;
+  /** A line under the card title. */
+  subtitle?: string;
+  /** Shows the Methodology fold and the device table under the heatmap; off on a page that keeps them out. */
+  methodology?: boolean;
+  /**
+   * The results to draw, for a page that holds them already (the ones its read-only API serves).
+   * Without it, the runs that `gpu` selects are transformed here.
+   */
+  views?: readonly SmL2ViewResult[];
+  /** Labels the colour bar at round values (0, 50, 100, …) instead of its ends and its middle. */
+  roundColorTicks?: boolean;
+}) {
   const locale = useLocale();
   const t = STRINGS[locale];
 
   const results = useMemo(
     () =>
-      Object.entries(SM_L2_RUNS)
-        .filter(([key]) => gpu === 'all' || gpu === key)
-        .map(([key, run]) => ({
-          key,
-          view: transformSmL2Run(key, run),
-        })),
-    [gpu],
+      views
+        ? views.map((view) => ({ key: view.gpu, view }))
+        : Object.entries(SM_L2_RUNS)
+            .filter(([key]) => gpu === 'all' || gpu === key)
+            .map(([key, run]) => ({
+              key,
+              view: transformSmL2Run(key, run),
+            })),
+    [gpu, views],
   );
 
   if (results.length === 0) {
@@ -409,11 +444,12 @@ export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
             <Card>
               <figcaption>
                 <Heading as="h2" level="card">
-                  {key}: {t.heatmapTitle}
+                  {title ?? `${key}: ${t.heatmapTitle}`}
+                  <HeadingQualifier>{subtitle}</HeadingQualifier>
                 </Heading>
               </figcaption>
               <div className="mt-3">
-                <SmL2HeatmapChart result={view} locale={locale} />
+                <SmL2HeatmapChart result={view} locale={locale} roundColorTicks={roundColorTicks} />
               </div>
 
               <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -429,44 +465,50 @@ export function SmL2Content({ gpu = 'all' }: { gpu?: string }) {
               </dl>
               <div className="mt-3">
                 <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-                <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
-                  <MethodologyFold title={t.methodology} testId="sm-l2">
-                    <p>{t.methodologyText}</p>
-                  </MethodologyFold>
-                </div>
-                <div className="mt-3 overflow-x-auto" data-testid="sm-l2-device-specs">
-                  <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
-                    <thead>
-                      <tr className={TABLE_HEAD_ROW_STYLE}>
-                        {[t.device, t.hardware, t.driver, 'CUDA', t.container].map((header) => (
-                          <th
-                            key={header}
-                            scope="col"
-                            className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
-                          >
-                            {header}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <th
-                          scope="row"
-                          className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
-                        >
-                          {key}
-                        </th>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.gpu}</td>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.driver}</td>
-                        <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.cuda}</td>
-                        <td className="min-w-64 py-1.5 pr-4 break-all">
-                          {view.metadata.container}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                {methodology && (
+                  <>
+                    <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
+                      <MethodologyFold title={t.methodology} testId="sm-l2">
+                        <p>{t.methodologyText}</p>
+                      </MethodologyFold>
+                    </div>
+                    <div className="mt-3 overflow-x-auto" data-testid="sm-l2-device-specs">
+                      <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+                        <thead>
+                          <tr className={TABLE_HEAD_ROW_STYLE}>
+                            {[t.device, t.hardware, t.driver, 'CUDA', t.container].map((header) => (
+                              <th
+                                key={header}
+                                scope="col"
+                                className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
+                              >
+                                {header}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <th
+                              scope="row"
+                              className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
+                            >
+                              {key}
+                            </th>
+                            <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.gpu}</td>
+                            <td className="py-1.5 pr-4 whitespace-nowrap">
+                              {view.metadata.driver}
+                            </td>
+                            <td className="py-1.5 pr-4 whitespace-nowrap">{view.metadata.cuda}</td>
+                            <td className="min-w-64 py-1.5 pr-4 break-all">
+                              {view.metadata.container}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
                 <p className="mt-3 text-xs text-muted-foreground">
                   {t.source}
                   <a

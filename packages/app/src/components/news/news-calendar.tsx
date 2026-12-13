@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -13,6 +13,7 @@ import { cn } from '@/lib/shared/utils';
 
 /** Blips drawn per day. Three fit the narrowest day column; busier days show the count on hover. */
 const MAX_BLIPS = 3;
+const SWIPE_DISTANCE = 44;
 
 const STRINGS = {
   en: {
@@ -42,12 +43,14 @@ function monthLabel(month: NewsCalendarMonth, locale: Locale): string {
 
 function MonthGrid({
   month,
+  announce = false,
   byDate,
   locale,
   onSelectEntry,
   className,
 }: {
   month: NewsCalendarMonth;
+  announce?: boolean;
   byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>;
   locale: Locale;
   onSelectEntry: (id: string) => void;
@@ -55,16 +58,26 @@ function MonthGrid({
 }) {
   const t = STRINGS[locale];
   const grid = buildNewsMonthGrid(month, byDate);
+  const dateLabel = new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
   return (
     <section
       className={cn('flex min-w-0 flex-1 flex-col gap-2', className)}
       data-testid={`news-calendar-month-${month}`}
     >
-      <header className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">{monthLabel(month, locale)}</h2>
+      <header
+        aria-live={announce ? 'polite' : undefined}
+        aria-atomic={announce || undefined}
+        className="flex min-h-11 flex-col items-center justify-center px-11 sm:min-h-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2 sm:px-0"
+      >
+        <h2 className="text-base font-semibold text-foreground sm:text-sm">
+          {monthLabel(month, locale)}
+        </h2>
         <span className="text-xs text-muted-foreground tabular-nums">{t.count(grid.total)}</span>
       </header>
-      <table className="w-full table-fixed border-separate border-spacing-0.5 text-center">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-center sm:border-spacing-0.5">
         <thead>
           <tr>
             {t.weekdays.map((weekday) => (
@@ -97,7 +110,7 @@ function MonthGrid({
                   </>
                 );
                 const cellClass =
-                  'flex h-10 flex-col items-center justify-center gap-0.5 rounded-md text-xs';
+                  'flex h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm sm:h-10 sm:text-xs';
                 return (
                   <td key={col}>
                     {count > 0 ? (
@@ -114,18 +127,18 @@ function MonthGrid({
                           }
                         }}
                         title={[t.count(count), ...cell.items.map((item) => item.title)].join('\n')}
-                        aria-label={`${cell.date}: ${t.count(count)}`}
+                        aria-label={`${dateLabel.format(new Date(cell.date))}${locale === 'zh' ? '：' : ': '}${t.count(count)}`}
                         data-testid={`news-calendar-day-${cell.date}`}
                         data-count={count}
                         className={cn(
                           cellClass,
-                          'font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none',
+                          'font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
                         )}
                       >
                         {content}
                       </a>
                     ) : (
-                      <span className={cn(cellClass, 'text-muted-foreground/60')}>{content}</span>
+                      <span className={cn(cellClass, 'text-muted-foreground/80')}>{content}</span>
                     )}
                   </td>
                 );
@@ -160,6 +173,13 @@ export function NewsCalendar({
 }) {
   const t = STRINGS[locale];
   const [end, setEnd] = useState(last);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  function moveMonth(delta: -1 | 1) {
+    setEnd((month) => {
+      const next = addMonths(month, delta);
+      return next < first || next > last ? month : next;
+    });
+  }
   const months = [addMonths(end, -2), addMonths(end, -1), end];
   const gridProps = { byDate, locale, onSelectEntry };
   return (
@@ -167,14 +187,45 @@ export function NewsCalendar({
       role="group"
       aria-label={t.label}
       data-testid="news-calendar"
-      className="flex items-start gap-1 rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:p-4"
+      className="relative flex touch-pan-y touch-pinch-zoom items-start rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:p-4"
+      onTouchStart={(event) => {
+        const touch = event.touches[0];
+        touchStart.current =
+          event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+      }}
+      onTouchMove={(event) => {
+        const start = touchStart.current;
+        if (!start) return;
+        const touch = event.touches[0];
+        const dy = Math.abs(touch.clientY - start.y);
+        // Once a scroll or pinch starts, horizontal drift must not change the month.
+        if (event.touches.length > 1 || (dy > 10 && dy > Math.abs(touch.clientX - start.x))) {
+          touchStart.current = null;
+        }
+      }}
+      onTouchCancel={() => {
+        touchStart.current = null;
+      }}
+      onTouchEnd={(event) => {
+        const start = touchStart.current;
+        touchStart.current = null;
+        if (!start || event.touches.length > 0) return;
+        const touch = event.changedTouches[0];
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+        // A swipe that starts on a date must not also follow its link.
+        if (event.cancelable) event.preventDefault();
+        moveMonth(dx < 0 ? 1 : -1);
+      }}
     >
       <Button
         variant="ghost"
         size="icon"
         aria-label={t.previous}
+        className="max-sm:absolute max-sm:top-2 max-sm:left-2"
         disabled={end <= first}
-        onClick={() => setEnd((month) => addMonths(month, -1))}
+        onClick={() => moveMonth(-1)}
         data-testid="news-calendar-previous"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
@@ -182,14 +233,15 @@ export function NewsCalendar({
       <div className="flex min-w-0 flex-1 gap-6">
         <MonthGrid month={months[0]} {...gridProps} className="max-lg:hidden" />
         <MonthGrid month={months[1]} {...gridProps} className="max-sm:hidden" />
-        <MonthGrid month={months[2]} {...gridProps} />
+        <MonthGrid month={months[2]} {...gridProps} announce />
       </div>
       <Button
         variant="ghost"
         size="icon"
         aria-label={t.next}
+        className="max-sm:absolute max-sm:top-2 max-sm:right-2"
         disabled={end >= last}
-        onClick={() => setEnd((month) => addMonths(month, 1))}
+        onClick={() => moveMonth(1)}
         data-testid="news-calendar-next"
       >
         <ChevronRight aria-hidden="true" className="size-4" />

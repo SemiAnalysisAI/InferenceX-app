@@ -173,6 +173,23 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2026-10-23-amazons-trainium-training-article',
+    date: '2026-10-23',
+    tag: 'article',
+    logo: LOGO.amazon,
+    href: '/blog/amazons-trainium-takes-a-strike-at',
+    en: {
+      title: 'Trainium takes a strike at training',
+      summary:
+        'Hands-on with native PyTorch on Trainium3 through TorchNeuron and TorchTitan, matmul and FlexAttention results, AWS’s automated quality testing and the Neuron Explorer profiler.',
+    },
+    zh: {
+      title: 'Trainium 向训练发起挑战',
+      summary:
+        '通过 TorchNeuron 和 TorchTitan 实测 Trainium3 上的原生 PyTorch，并介绍 matmul 与 FlexAttention 结果、AWS 的自动化质量测试以及 Neuron Explorer profiler。',
+    },
+  },
+  {
     id: '2026-10-23-minimax-m31-flash-day-0',
     date: '2026-10-23',
     tag: 'new-model',
@@ -211,7 +228,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-10-27',
     tag: 'new-accelerator',
     logo: LOGO.huawei,
-    href: '/ubx/core-memory-profiles',
+    href: '/ubx/huawei/core-memory-profile',
     en: {
       title: 'Huawei Ascend 950PR on uBenchX',
       summary:
@@ -308,12 +325,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       date: '2026-11-13',
     },
     en: {
-      title: 'First DeepSeek V4.1 Flash results on Vera Rubin NVL72',
+      title: 'First vLLM results for DeepSeek V4.1 Flash on Vera Rubin NVL72',
       summary:
         'Vera Rubin NVL72 has its first DeepSeek V4.1 Flash results on Dynamo and vLLM. Compared with GB300 NVL72 on the same stack, total token throughput per chip is 63.4x higher at 400 tok/s/user and 93.3x higher at 600 tok/s/user.',
     },
     zh: {
-      title: 'Vera Rubin NVL72 首批 DeepSeek V4.1 Flash 结果',
+      title: 'vLLM 在 Vera Rubin NVL72 上运行 DeepSeek V4.1 Flash 的首批结果',
       summary:
         'Vera Rubin NVL72 首批基于 Dynamo 和 vLLM 的 DeepSeek V4.1 Flash 结果已上线。与相同软件栈的 GB300 NVL72 相比，每芯片总 token 吞吐在 400 tok/s/user 时高 63.4 倍，在 600 tok/s/user 时高 93.3 倍。',
     },
@@ -352,6 +369,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       gpus: ['a100_vllm', 'h100_vllm'],
       before: '2026-10-21',
       after: '2026-12-09',
+      focus: ['a100_vllm'],
     },
     en: {
       title: 'A100 on December software beats October’s H100 by 1.7x on DeepSeek V4.1 Flash',
@@ -997,6 +1015,54 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title: '合作伙伴博客：在 NVIDIA Vera Rubin 上优化 Kimi K3.1 Pro：吞吐量最高达 GB300 的 8 倍',
       summary:
         'vLLM 与 Dynamo 配合运行 AgentX 基准测试时，在相同的单用户速度下，Vera Rubin NVL72 的单卡吞吐量最高达 GB300 NVL72 的 8.08 倍。',
+    },
+  },
+  {
+    id: '2026-12-13-trainium3-ubenchx',
+    date: '2026-12-13',
+    tag: 'feature',
+    logo: LOGO.amazon,
+    href: '/ubx/trainium3',
+    en: {
+      title: 'Trainium3 MicroBenchmark (UBenchX) now Live!',
+      summary:
+        'Hyperscalers and Tier 1 AI Labs have been asking us to benchmark at the ISA level, this is the answer',
+    },
+    zh: {
+      title: 'Trainium3 微基准测试（UBenchX）现已上线！',
+      summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
+    },
+  },
+  {
+    id: '2026-12-13-blackwell-ubenchx',
+    date: '2026-12-13',
+    tag: 'feature',
+    logo: LOGO.nvidia,
+    href: '/ubx/blackwell',
+    en: {
+      title: 'Blackwell (SM100) MicroBenchmark (UBenchX) now Live!',
+      summary:
+        'Hyperscalers and Tier 1 AI Labs have been asking us to benchmark at the ISA level, this is the answer',
+    },
+    zh: {
+      title: 'Blackwell（SM100）微基准测试（UBenchX）现已上线！',
+      summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
+    },
+  },
+  {
+    id: '2026-12-13-huawei-ubenchx',
+    date: '2026-12-13',
+    tag: 'feature',
+    logo: LOGO.huawei,
+    href: '/ubx/huawei',
+    en: {
+      title: 'Huawei MicroBenchmark (UBenchX) now Live!',
+      summary:
+        'Hyperscalers and Tier 1 AI Labs have been asking us to benchmark at the ISA level, this is the answer',
+    },
+    zh: {
+      title: 'Huawei 微基准测试（UBenchX）现已上线！',
+      summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
     },
   },
 ];

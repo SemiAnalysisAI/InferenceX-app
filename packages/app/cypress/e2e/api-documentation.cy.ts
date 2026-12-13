@@ -4,6 +4,35 @@ import PUBLISHED_SKILL from '../../src/lib/api/published-inferencex-skills.json'
 const SITE_URL = 'https://inferencex.semianalysis.com';
 
 describe('API documentation', () => {
+  it('keeps linked sections below the sticky header on mobile', () => {
+    cy.viewport(390, 844);
+    for (const path of ['/api', '/zh/api']) {
+      cy.visit(`${path}#get-view-options-request`);
+      cy.get('[data-testid="api-endpoint-get-view-options"]').should('have.attr', 'open');
+      for (const id of [
+        'get-view-options-request',
+        'get-view-options-responses',
+        'get-view-options-parameters',
+        'api-group-views',
+        'api-endpoints-heading',
+        'api-powerx-cookbook',
+      ]) {
+        if (id !== 'get-view-options-request') {
+          cy.window().then((win) => {
+            win.location.hash = id;
+          });
+        }
+        cy.get(`#${id}`).should(($target) => {
+          const target = $target[0];
+          const header = target.ownerDocument.querySelector('[data-testid="header"]')!;
+          const top = target.getBoundingClientRect().top;
+          expect(top, id).to.be.greaterThan(header.getBoundingClientRect().bottom);
+          expect(top, id).to.be.closeTo(96, 2);
+        });
+      }
+    }
+  });
+
   it('lists public run pages and returns the selected GPU’s benchmark measurements', () => {
     const endpoint = '/api/v1/run-pages';
     const slug = 'deepseek-r1-on-b200';

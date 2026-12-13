@@ -50,8 +50,88 @@ function stubExplorerApi() {
   }).as('sessions');
 }
 
+function checkMobileChartActions(title: string) {
+  cy.contains('[data-slot="card-title"]', title)
+    .closest('[data-slot="card-header"]')
+    .scrollIntoView()
+    .should(($header) => {
+      const bounds = $header[0].getBoundingClientRect();
+      const buttons = $header.find('button');
+      expect(buttons).to.have.length(4);
+      for (const button of buttons) {
+        const rect = button.getBoundingClientRect();
+        expect(rect.width).to.be.greaterThan(0);
+        expect(rect.left).to.be.at.least(bounds.left - 1);
+        expect(rect.right).to.be.at.most(bounds.right + 1);
+      }
+    });
+}
+
 describe('Agentic Workload Explorer', () => {
   beforeEach(stubExplorerApi);
+
+  it('keeps the faceted latency controls inside the mobile chart header', () => {
+    const stats = { avg: 800, p50: 700, p95: 1100, p99: 1400, count: 10 };
+    const empty = { n: 0, buckets: [] };
+    cy.intercept('GET', `${API}/models`, { tokensByModel: [] });
+    cy.intercept('GET', `${API}/latency*`, {
+      stats: { ...stats, streaming: stats, nonStreaming: stats },
+      hourly: [],
+      byModel: [],
+      cacheReadVsLatency: [],
+      cacheHeatmap: [],
+      cacheHeatmapByOutput: [
+        { readBucket: 0, writeBucket: 0, outputBucket: 0, count: 10, p90: 900 },
+      ],
+      cacheHeatmapTTFT: [],
+      cacheHeatmapPrefillSpeed: [],
+      cacheTotalVsOutputInteractivity: [],
+      distribution: empty,
+      ttftDistribution: empty,
+      tpotDistribution: empty,
+      prefillSpeedDistribution: empty,
+      interactivityDistribution: empty,
+    });
+    cy.viewport(375, 812);
+    cy.visit('/infx/agentic-workload-explorer/latency');
+    checkMobileChartActions('Cache × Output → p90 E2E Latency');
+  });
+
+  it('keeps the transition matrix actions inside the mobile chart header', () => {
+    cy.intercept(
+      { pathname: `${API}/tool-analytics` },
+      {
+        toolCounts: [{ toolName: 'Read', count: 10 }],
+        transitions: [{ fromTool: 'Read', toTool: 'Read', count: 9 }],
+        sessionToolStats: [],
+        toolErrorRates: [],
+        toolErrorRatesByOs: [],
+        verificationByKind: [],
+        sessionOutcomeCounts: [],
+        verificationSummary: {
+          sessionsAnalyzed: 1,
+          editedSessions: 0,
+          verifiedEditedSessions: 0,
+          verifiedPassSessions: 0,
+          failRecoveredSessions: 0,
+          failUnrecoveredSessions: 0,
+          verificationAttempts: 0,
+        },
+        toolTimings: {
+          perTool: [],
+          histogram: [],
+          bashByKind: [],
+          bashKindCounts: [],
+          bashByBinary: [],
+          bashBinaryCounts: [],
+        },
+      },
+    );
+    cy.intercept('GET', `${API}/tool-analytics/sequences*`, { warming: true, motifs: [] });
+    cy.viewport(375, 812);
+    cy.visit('/infx/agentic-workload-explorer/tool-analytics');
+    checkMobileChartActions('Transition Matrix');
+  });
 
   it('renders the overview inside the dashboard shell and navigates to sessions', () => {
     cy.visit('/infx/agentic-workload-explorer');

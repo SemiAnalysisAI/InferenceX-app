@@ -20,7 +20,7 @@ describe('official preview notices', () => {
     cy.get(VERA_RUBIN_NOTICE).should('be.visible');
 
     cy.get(
-      '[data-testid="chart-legend"] [role="button"][aria-label^="Hide"][aria-label*="Jalapeño"]',
+      '[data-testid="chart-legend"] button[data-legend-remove][aria-label^="Hide"][aria-label*="Jalapeño"]',
     )
       .first()
       .click({ force: true });

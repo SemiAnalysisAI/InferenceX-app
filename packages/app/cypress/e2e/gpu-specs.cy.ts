@@ -76,12 +76,11 @@ describe('GPU Specs Tab', () => {
     cy.contains('table tr', 'MI355X').should('contain.text', '4th Gen Infinity Fabric');
   });
 
-  it('preserves the English expand button label and identifies the scale-out SVG', () => {
-    cy.get('[data-testid="topology-h200-sxm"] button').should(
-      'have.attr',
-      'aria-label',
-      'Expand H200 SXM topology diagram',
-    );
+  it('keeps the diagram description separate from its visible expand prompt', () => {
+    cy.get('[data-testid="topology-h200-sxm"] button')
+      .should('have.text', 'Click to expand')
+      .and('have.attr', 'aria-label', 'Click to expand H200 SXM scale-out topology diagram');
+    cy.get('[data-testid="topology-h200-sxm"] button svg').should('not.exist');
     cy.get('[data-testid="topology-h200-sxm"] svg')
       .should('have.attr', 'aria-label')
       .and('contain', 'H200 SXM 8-rail optimized scale-out topology diagram');
@@ -320,7 +319,8 @@ describe('GPU Specs Chinese route', () => {
       .and('have.attr', 'aria-label')
       .and('contain', 'H200 SXM 8-rail 优化拓扑 横向扩展拓扑图');
     cy.get('[data-testid="topology-h200-sxm"] button')
-      .should('have.attr', 'aria-label', '展开 H200 SXM 横向扩展拓扑图')
+      .should('have.text', '点击展开')
+      .and('have.attr', 'aria-label', '点击展开 H200 SXM 横向扩展拓扑图')
       .click({ force: true });
     cy.get('[role="dialog"]')
       .should('contain.text', 'H200 SXM 横向扩展拓扑')

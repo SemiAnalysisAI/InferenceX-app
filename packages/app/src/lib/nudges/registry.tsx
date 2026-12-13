@@ -3,6 +3,7 @@ import {
   BookOpen,
   Download,
   MessageSquareText,
+  Newspaper,
   Palette,
   ShieldCheck,
   SlidersHorizontal,
@@ -14,6 +15,7 @@ import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { isZhPathname, localePath } from '@/lib/i18n/i18n';
 import {
   LANDING_BANNER_ANALYTICS_EVENTS,
+  LANDING_BANNER_ENABLED,
   LANDING_BANNER_EXPERIMENT,
   LANDING_BANNER_STORAGE_KEY,
   TRAINIUM3_GLM_5_2_AGENTX_URL,
@@ -22,8 +24,6 @@ import { GRADIENT_NUDGE_EVENT, NUDGE_SLOTS } from '@/lib/nudges/inline-slot';
 
 import { GitHubIcon } from '@/components/ui/github-icon';
 import { AmazonIcon } from '@/components/ui/amazon-icon';
-import { ModelLogo } from '@/components/ui/model-logo';
-import { Model } from '@/lib/catalog/data-mappings';
 import { STARRED_EVENT, STARRED_KEY } from '@/lib/github/star-storage';
 import type { NudgeDefinition } from './types';
 import { AGENTX_ROUTE, dashboardRouteForPathname } from '@/lib/routing/dashboard-routes';
@@ -54,7 +54,7 @@ function localizedNudgeHref(enPath: string): string {
   return localePath(enPath, isZhPathname(window.location.pathname) ? 'zh' : 'en');
 }
 
-export const LAUNCH_MODAL_STORAGE_KEY = 'inferencex-trainium3-agentx-modal-dismissed';
+export const LAUNCH_MODAL_STORAGE_KEY = 'inferencex-landing-news-modal-dismissed';
 
 export const TELEMETRY_TUTORIAL_STORAGE_KEY = 'inferencex-agentx-telemetry-tutorial-dismissed';
 
@@ -251,37 +251,26 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
   },
 
   {
-    id: 'trainium3-agentx-launch-modal',
+    id: 'landing-news-modal',
     type: 'modal',
     trigger: { type: 'idle' },
-    dismissal: { type: 'timed', durationMs: 3 * 24 * 60 * 60 * 1000 },
+    dismissal: { type: 'timed', durationMs: 24 * 60 * 60 * 1000 },
     storageKey: LAUNCH_MODAL_STORAGE_KEY,
     priority: 50,
     scope: 'landing',
     content: {
-      icon: AmazonIcon,
-      title: 'Amazon Trainium3 Preliminary Results',
-      titleZh: 'Amazon Trainium3 初步结果',
-      description: 'GLM 5.2 AgentX Preview Submission',
-      descriptionZh: 'GLM 5.2 AgentX 预览版提交结果',
+      icon: Newspaper,
+      title: 'Latest News',
+      titleZh: '最新动态',
+      description: 'Select a headline to read the full update.',
+      descriptionZh: '选择标题即可查看动态详情。',
       testId: 'launch-modal',
       centered: true,
-      badge: 'New',
-      badgeZh: '最新',
-      hideDismissButton: true,
-      primaryAction: {
-        label: 'GLM 5.2',
-        labelZh: 'GLM 5.2',
-        icon: <ModelLogo model={Model.GLM_5_2} />,
-        onClick: () => {
-          window.location.href = localizedNudgeHref(TRAINIUM3_GLM_5_2_AGENTX_URL);
-        },
-      },
     },
     analytics: {
-      shown: 'inference_trainium3_agentx_modal_shown',
-      dismissed: 'inference_trainium3_agentx_modal_dismissed',
-      action: 'inference_trainium3_agentx_modal_clicked',
+      shown: 'landing_news_modal_shown',
+      dismissed: 'landing_news_modal_dismissed',
+      action: 'landing_news_modal_clicked',
     },
   },
   {
@@ -394,3 +383,8 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     },
   },
 ];
+
+// Filter before the engine selects either server-rendered or client-triggered nudges.
+export const ACTIVE_NUDGES = NUDGE_REGISTRY.filter(
+  (nudge) => LANDING_BANNER_ENABLED || nudge.storageKey !== LANDING_BANNER_STORAGE_KEY,
+);

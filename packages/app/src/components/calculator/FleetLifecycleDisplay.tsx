@@ -37,7 +37,7 @@ import { Label } from '@/components/ui/label';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { lockedCostProviderOptions, useLockedTierDialog } from '@/components/ui/tco-model-dialog';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartLoadingCard } from './ChartLoadingCard';
 import { Switch } from '@/components/ui/switch';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useThemeColors } from '@/hooks/useThemeColors';
@@ -76,6 +76,7 @@ const COST_TYPE_OPTIONS: { value: CostType; label: string }[] = [
 const STRINGS = {
   en: {
     title: 'Fleet Lifecycle',
+    loadingChart: 'Loading fleet data…',
     description:
       'Pick the model, workload, and target interactivity. The projection below sizes a fixed fleet of each chip against a facility power budget and reads the full run history at this operating point — see the section itself for what the lines mean.',
     benchmarkGroup: 'Benchmark Config',
@@ -100,6 +101,7 @@ const STRINGS = {
   },
   zh: {
     title: '集群生命周期',
+    loadingChart: '正在加载集群数据…',
     description:
       '选择模型、工作负载和目标交互性。下方会根据设施功率预算，分别确定各款芯片的固定集群规模，并按目标交互性读取历次运行的数据。各条曲线的含义见下方说明。',
     benchmarkGroup: '基准测试配置',
@@ -615,11 +617,7 @@ function FleetLifecycleInner({ initialPercentile }: { initialPercentile: Percent
         </Card>
       </section>
 
-      {loading && (
-        <Card>
-          <Skeleton className="h-64 w-full" />
-        </Card>
-      )}
+      {loading && <ChartLoadingCard label={t.loadingChart} />}
 
       {!loading && hasData && (
         <FleetLifecycle

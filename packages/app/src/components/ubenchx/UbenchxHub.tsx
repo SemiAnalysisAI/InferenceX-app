@@ -22,6 +22,20 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
+  BLACKWELL_DEFAULT_TEST,
+  BLACKWELL_TEST_GROUPS,
+  BLACKWELL_TESTS,
+  type BlackwellTestSlug,
+  blackwellTestPath,
+} from './blackwell/tests';
+import {
+  HUAWEI_DEFAULT_TEST,
+  HUAWEI_TEST_GROUPS,
+  HUAWEI_TESTS,
+  type HuaweiTestSlug,
+  huaweiTestPath,
+} from './huawei/tests';
+import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
   type Trainium3TestSlug,
@@ -41,7 +55,6 @@ const STRINGS = {
     testTooltip: 'The uBenchX microbenchmark to display.',
     memBwTitle: 'HBM Bandwidth',
     tpcSkylineTitle: 'TPC Skyline & SKU Configurations',
-    coreProfilesTitle: 'Core Memory-Access Profiles',
     trainium3Groups: {
       memory: 'Memory',
       compute: 'Compute',
@@ -59,6 +72,30 @@ const STRINGS = {
       topology: 'UltraServer Topology',
       heatmap: 'Heatmap',
     },
+    blackwellGroups: {
+      memory: 'Memory Subsystem',
+      compute: 'Compute',
+    },
+    blackwellTests: {
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
+      'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'SM-to-SM Latency',
+    },
+    huaweiGroups: {
+      memory: 'Memory',
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      'concurrent-pointer-chases': 'Concurrent Pointer Chases',
+      'core-memory-profile': 'Core Memory-Access Profile',
+      'die-sharing-groups': 'Die Sharing Groups',
+      gemm: 'GEMM',
+      'aicpu-offload': 'AICPU vs Host CPU',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -74,7 +111,6 @@ const STRINGS = {
     testTooltip: '要显示的 uBenchX 微基准测试。',
     memBwTitle: 'HBM 带宽',
     tpcSkylineTitle: 'TPC Skyline 与 SKU 配置',
-    coreProfilesTitle: '核心访存特征',
     trainium3Groups: {
       memory: '内存',
       // zh pending: translated in the final pass.
@@ -94,6 +130,34 @@ const STRINGS = {
       heatmap: '热力图',
     },
     // zh pending: English placeholders below until the final translation pass.
+    blackwellGroups: {
+      memory: 'Memory Subsystem',
+      compute: 'Compute',
+    },
+    blackwellTests: {
+      'async-copy-vs-tma': 'Async Copy vs. TMA',
+      'async-copy': 'Asynchronous Copy',
+      tma: 'Tensor Memory Accelerator (TMA)',
+      'tma-multicast': 'TMA Multicast',
+      mma: 'Tensor Core 5th Generation MMA',
+      'mma-in-flight': 'Performance at Different In-Flight Instruction Count',
+      'tpc-skyline': 'SM 间延迟',
+    },
+    huaweiGroups: {
+      memory: '内存',
+      // zh pending: translated in the final pass.
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      // zh pending: translated in the final pass.
+      'concurrent-pointer-chases': 'Concurrent Pointer Chases',
+      'core-memory-profile': '核心访存特征',
+      // zh pending: translated in the final pass.
+      'die-sharing-groups': 'Die Sharing Groups',
+      gemm: 'GEMM',
+      // zh pending: translated in the final pass.
+      'aicpu-offload': 'AICPU vs Host CPU',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -104,10 +168,15 @@ const STRINGS = {
 export const UBENCHX_TESTS = [
   { slug: 'mem-bw', titleKey: 'memBwTitle' },
   { slug: 'tpc-skyline', titleKey: 'tpcSkylineTitle' },
-  { slug: 'core-memory-profiles', titleKey: 'coreProfilesTitle' },
 ] as const;
 
 export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
+
+/** A logo as two files under `/logos`: one for a light surface and one for a dark one. */
+interface SetLogoFiles {
+  light: string;
+  dark: string;
+}
 
 /**
  * The benchmark sets of the hub's switcher, in display order. `all` is the cross-hardware set and
@@ -116,8 +185,9 @@ export type UbenchxTestSlug = (typeof UBENCHX_TESTS)[number]['slug'];
  * in every language; the cross-hardware set is named by the hub's strings) and `path` the page the
  * switcher opens, without the locale prefix.
  *
- * Adding a set is one entry here plus that set's own test registry (see `trainium3/tests.ts`).
- * This module holds no measurement data, so every uBenchX route can load it.
+ * Adding a set is one entry here, that set's own test registry (see `trainium3/tests.ts`) and its
+ * menu in `setMenu` below. This module holds no measurement data, so every uBenchX route can load
+ * it.
  */
 export const UBENCHX_SETS = [
   { key: 'all', path: `/ubx/${UBENCHX_TESTS[0].slug}` },
@@ -125,14 +195,44 @@ export const UBENCHX_SETS = [
     key: 'trainium3',
     label: 'Trainium3',
     // The maker's logo stands before the name on the set's button: files under `/logos`, one
-    // for a light surface and one for a dark one.
-    logo: { light: 'aws.svg', dark: 'aws-dark.svg' },
+    // for a light surface and one for a dark one. `selected` is the pair shown while the set is
+    // the chosen one: the same logo in its maker's colors, here the Amazon orange smile.
+    logo: {
+      light: 'aws.svg',
+      dark: 'aws-dark.svg',
+      selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
+    },
     path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST),
+  },
+  {
+    key: 'blackwell',
+    label: 'Blackwell',
+    // The plain NVIDIA mark until the set is chosen, then the mark in NVIDIA green, which reads
+    // on both surfaces, so one file serves both.
+    logo: {
+      light: 'nvidia.svg',
+      dark: 'nvidia-dark.svg',
+      selected: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+    },
+    path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
+  },
+  {
+    key: 'huawei',
+    label: 'Ascend 950PR',
+    // The plain mark until the set is the chosen one, then Huawei's red mark. `selected` is the
+    // pair shown while the set is selected; the red reads on both surfaces, so one file serves
+    // both.
+    logo: {
+      light: 'huawei.svg',
+      dark: 'huawei-dark.svg',
+      selected: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+    },
+    path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
   key: string;
   label?: string;
-  logo?: { light: string; dark: string };
+  logo?: SetLogoFiles & { selected?: SetLogoFiles };
   path: string;
 }[];
 
@@ -144,24 +244,50 @@ export const UBENCHX_DEFAULT_SET = UBENCHX_SETS[0].key;
 const SET_LOGO_CLASS = 'h-4 w-auto shrink-0 object-contain';
 
 /**
- * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
- * The two files are read straight from `/logos`, so the hub does not load the logo catalog.
+ * The pressed segment of the set switch. In the light and the dark theme its shade is lighter
+ * than the app's other pressed segments, so that a logo in its maker's colors stands out on it:
+ * on the usual light-theme gray the Amazon orange is about as bright as its background. The
+ * other themes keep the usual shade.
  */
-function SetLogo({ logo }: { logo: { light: string; dark: string } }) {
+const SET_ACTIVE_CLASS =
+  'bg-muted text-foreground dark:bg-input [html.light_&]:bg-muted/50 [html.dark_&]:bg-white/25';
+
+/** One logo as two files: the theme shows the one for its surface. */
+function SetLogoPair({ files }: { files: SetLogoFiles }) {
   return (
     <>
       <img
-        src={`/logos/${logo.light}`}
+        src={`/logos/${files.light}`}
         alt=""
         aria-hidden="true"
         className={`inline-block dark:hidden ${SET_LOGO_CLASS}`}
       />
       <img
-        src={`/logos/${logo.dark}`}
+        src={`/logos/${files.dark}`}
         alt=""
         aria-hidden="true"
         className={`hidden dark:inline-block ${SET_LOGO_CLASS}`}
       />
+    </>
+  );
+}
+
+/**
+ * The maker's logo of an accelerator set. It is decoration: the button is named by its label.
+ * The files are read straight from `/logos`, so the hub does not load the logo catalog. A logo
+ * with a `selected` pair shows that pair while its button is pressed, so the logo takes its
+ * maker's colors as soon as the set is clicked, and the plain pair otherwise.
+ */
+function SetLogo({ logo }: { logo: SetLogoFiles & { selected?: SetLogoFiles } }) {
+  if (logo.selected === undefined) return <SetLogoPair files={logo} />;
+  return (
+    <>
+      <span className="contents in-aria-pressed:hidden">
+        <SetLogoPair files={logo} />
+      </span>
+      <span className="hidden in-aria-pressed:contents">
+        <SetLogoPair files={logo.selected} />
+      </span>
     </>
   );
 }
@@ -172,7 +298,69 @@ type HubProps = {
 } & (
   | { hardware?: 'all'; current: UbenchxTestSlug }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
+  | { hardware: 'blackwell'; current: BlackwellTestSlug }
+  | { hardware: 'huawei'; current: HuaweiTestSlug }
 );
+
+/**
+ * The microbenchmark menu of an accelerator set: its views under their sections, then the views
+ * that stand on their own at the level of the section titles, and their pages.
+ */
+interface SetMenu {
+  sections: { key: string; title: string; tests: { slug: string; title: string }[] }[];
+  standalone?: { slug: string; title: string }[];
+  path: (slug: string) => string;
+}
+
+/** The menu of the set a hub stands in; none for the cross-hardware set, whose menu is flat. */
+function setMenu(
+  hardware: UbenchxHardware,
+  current: string,
+  t: (typeof STRINGS)[keyof typeof STRINGS],
+): SetMenu | null {
+  if (hardware === 'trainium3') {
+    const tests = trainium3MenuTests(current as Trainium3TestSlug);
+    return {
+      sections: TRAINIUM3_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.trainium3Groups[group],
+        tests: tests
+          .filter((test) => test.group === group)
+          .map((test) => ({ slug: test.slug, title: t.trainium3Tests[test.slug] })),
+      })),
+      path: (slug) => trainium3TestPath(slug as Trainium3TestSlug),
+    };
+  }
+  if (hardware === 'blackwell')
+    return {
+      sections: BLACKWELL_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.blackwellGroups[group],
+        tests: BLACKWELL_TESTS.filter((test) => test.group === group).map((test) => ({
+          slug: test.slug,
+          title: t.blackwellTests[test.slug],
+        })),
+      })),
+      standalone: BLACKWELL_TESTS.filter((test) => test.group === null).map((test) => ({
+        slug: test.slug,
+        title: t.blackwellTests[test.slug],
+      })),
+      path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
+    };
+  if (hardware === 'huawei')
+    return {
+      sections: HUAWEI_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.huaweiGroups[group],
+        tests: HUAWEI_TESTS.filter((test) => test.group === group).map((test) => ({
+          slug: test.slug,
+          title: t.huaweiTests[test.slug],
+        })),
+      })),
+      path: (slug) => huaweiTestPath(slug as HuaweiTestSlug),
+    };
+  return null;
+}
 
 export function UbenchxHub({
   hardware = UBENCHX_DEFAULT_SET,
@@ -184,10 +372,12 @@ export function UbenchxHub({
   const router = useRouter();
   const t = STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
-  const currentTitle =
-    hardware === 'trainium3'
-      ? t.trainium3Tests[current as Trainium3TestSlug]
-      : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
+  const menu = setMenu(hardware, current, t);
+  const currentTitle = menu
+    ? [...menu.sections.flatMap((section) => section.tests), ...(menu.standalone ?? [])].find(
+        (test) => test.slug === current,
+      )!.title
+    : t[UBENCHX_TESTS.find((test) => test.slug === current)!.titleKey];
 
   return (
     <section>
@@ -209,6 +399,7 @@ export function UbenchxHub({
               role="group"
               size="default"
               buttonClassName="px-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              activeButtonClassName={SET_ACTIVE_CLASS}
               value={hardware}
               options={UBENCHX_SETS.map((set) => ({
                 value: set.key,
@@ -228,7 +419,10 @@ export function UbenchxHub({
           >
             <ControlPanel legend={t.controls}>
               <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
-                <div className="flex min-w-0 flex-col space-y-1.5">
+                <div
+                  // Beside a chart panel the Blackwell names are too long for half of this one.
+                  className={`flex min-w-0 flex-col space-y-1.5 ${hardware === 'blackwell' && controls === undefined && chartControls !== undefined ? 'sm:col-span-2' : ''}`}
+                >
                   <LabelWithTooltip
                     htmlFor="ubenchx-test-select"
                     label={t.test}
@@ -239,11 +433,7 @@ export function UbenchxHub({
                     onValueChange={(value) => {
                       if (value === current) return;
                       track('ubenchx_test_selected', { test: value });
-                      router.push(
-                        hardware === 'trainium3'
-                          ? `${prefix}${trainium3TestPath(value as Trainium3TestSlug)}`
-                          : `${prefix}/ubx/${value}`,
-                      );
+                      router.push(`${prefix}${menu ? menu.path(value) : `/ubx/${value}`}`);
                     }}
                   >
                     <SelectTrigger
@@ -254,23 +444,28 @@ export function UbenchxHub({
                       <SelectValue>{currentTitle}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {hardware === 'trainium3'
-                        ? TRAINIUM3_TEST_GROUPS.map((group) => {
-                            const tests = trainium3MenuTests(current as Trainium3TestSlug).filter(
-                              (test) => test.group === group,
-                            );
-                            return tests.length === 0 ? null : (
-                              <SelectGroup key={group}>
-                                <SelectLabel>{t.trainium3Groups[group]}</SelectLabel>
-                                {tests.map((test) => (
-                                  // A view stands a step in from the name of its section.
-                                  <SelectItem key={test.slug} value={test.slug} className="pl-4">
-                                    {t.trainium3Tests[test.slug]}
-                                  </SelectItem>
-                                ))}
-                              </SelectGroup>
-                            );
-                          })
+                      {menu
+                        ? [
+                            ...menu.sections.map((section) =>
+                              section.tests.length === 0 ? null : (
+                                <SelectGroup key={section.key}>
+                                  <SelectLabel>{section.title}</SelectLabel>
+                                  {section.tests.map((test) => (
+                                    // A view stands a step in from the name of its section.
+                                    <SelectItem key={test.slug} value={test.slug} className="pl-4">
+                                      {test.title}
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              ),
+                            ),
+                            // A view of its own starts where the section names start.
+                            ...(menu.standalone ?? []).map((test) => (
+                              <SelectItem key={test.slug} value={test.slug} data-standalone="true">
+                                {test.title}
+                              </SelectItem>
+                            )),
+                          ]
                         : UBENCHX_TESTS.map((test) => (
                             <SelectItem key={test.slug} value={test.slug}>
                               {t[test.titleKey]}

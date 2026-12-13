@@ -7,6 +7,7 @@ import { Stat } from '@/components/ui/stat';
 import { getChipHw } from '@/lib/catalog/chip-pages';
 import type { RunPageData } from '@/lib/live-seo/run-rankings-data.server';
 import type { RunPageEntry } from '@/lib/live-seo/run-pages';
+import styles from './run-page-sections.module.css';
 
 export interface RunStrings {
   backHref: string;
@@ -120,17 +121,23 @@ export function RunDetailContent({
                   {t.ladderHeading}
                 </h2>
                 <p className="mt-3 leading-7 text-muted-foreground">{t.ladderIntro}</p>
-                <div className="mt-4 overflow-x-auto rounded-xl border border-border/30">
-                  <table className="w-full min-w-[36rem] text-sm">
+                <div
+                  role="region"
+                  aria-labelledby="run-ladder"
+                  tabIndex={0}
+                  className="mt-4 overflow-x-auto rounded-xl border border-border/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {/* Scroll one throughput column on phones so cost stays beside the pinned target. */}
+                  <table className="w-full min-w-[min(36rem,100%+8rem)] text-sm sm:min-w-[36rem] max-sm:[&_tr>*]:px-2">
                     <thead>
                       <tr className="border-b border-border/30 text-left text-xs font-medium text-muted-foreground">
-                        <th scope="col" className="px-4 py-3">
+                        <th scope="col" className={`px-4 py-3 max-sm:w-28 ${styles.target}`}>
                           {t.colTier}
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right">
+                        <th scope="col" className="px-4 py-3 text-right max-sm:w-32">
                           {t.colThroughput}
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right">
+                        <th scope="col" className="px-4 py-3 text-right max-sm:w-24">
                           {t.colCost}
                         </th>
                         <th scope="col" className="px-4 py-3">
@@ -144,7 +151,10 @@ export function RunDetailContent({
                     <tbody>
                       {data.tierLadder.map((read) => (
                         <tr key={read.tier} className="border-b border-border/20 last:border-b-0">
-                          <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                          <td
+                            role="rowheader"
+                            className={`px-4 py-3 whitespace-nowrap tabular-nums ${styles.target}`}
+                          >
                             {read.tier} tok/s
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
@@ -174,7 +184,7 @@ export function RunDetailContent({
                   </h2>
                   <p className="mt-3 leading-7 text-muted-foreground">{t.costIntro}</p>
                   <div className="mt-4 overflow-x-auto rounded-xl border border-border/30">
-                    <table className="w-full min-w-[28rem] text-sm">
+                    <table className="w-full text-sm sm:min-w-[28rem] max-sm:[&_tr>*]:px-2 max-sm:[&_th]:whitespace-nowrap">
                       <thead>
                         <tr className="border-b border-border/30 text-left text-xs font-medium text-muted-foreground">
                           <th scope="col" className="px-4 py-3">

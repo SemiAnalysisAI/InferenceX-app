@@ -25,8 +25,10 @@ import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useScrollFade } from '@/hooks/useScrollFade';
 
 import { UbenchxHub } from './UbenchxHub';
+import { deviceSpecs } from './device-specs';
 import trainium3 from './data/trainium3-bandwidth.json';
 import { UBENCHX_GPU_KEYS, UBENCHX_RUNS, type UbenchxRunMetadata } from './ubenchx-data';
 import {
@@ -115,12 +117,12 @@ const STRINGS = {
     amortized: 'Amortized graph copy time',
     deviceTime: 'On-device time',
     sources: 'Sources: ',
+    specs: 'Device specifications',
+    moreColumns: 'More columns',
     device: 'Device',
     hardware: 'Hardware',
     driver: 'Driver',
     runtime: 'Runtime',
-    container: 'Container',
-    peak: 'Peak bandwidth',
     instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
     tooltipSize: 'Size',
     tooltipLatency: 'Latency',
@@ -159,12 +161,12 @@ const STRINGS = {
     amortized: '摊销后的图拷贝时间',
     deviceTime: '设备端执行时间',
     sources: '数据来源：',
+    specs: '设备规格',
+    moreColumns: '查看更多列',
     device: '设备',
     hardware: '硬件',
     driver: '驱动',
     runtime: '运行时',
-    container: '容器',
-    peak: '峰值带宽',
     instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
     tooltipSize: '大小',
     tooltipLatency: '延迟',
@@ -228,13 +230,6 @@ function timeLabel(protocol: UbenchxRunMetadata['protocol'], t: (typeof STRINGS)
   if (protocol === 'rotating-pool-npu-graph') return t.amortized;
   if (protocol === 'nki-dma-copy-static-device-time') return t.deviceTime;
   return t.tooltipLatency;
-}
-
-/** The software stack shown in the device table's Runtime column. */
-function runtimeLabel(metadata: UbenchxRunMetadata): string {
-  if (metadata.cann) return `CANN ${metadata.cann} · torch_npu ${metadata.torchNpu}`;
-  if (metadata.nki) return `NKI ${metadata.nki} · ${metadata.runtimeLib}`;
-  return `Triton ${metadata.triton}`;
 }
 
 function formatTooltip(
@@ -470,6 +465,43 @@ function UbenchxChart({
   );
 }
 
+const DEVICE_CELL =
+  'max-md:sticky max-md:left-0 max-md:z-10 max-md:w-24 max-md:min-w-24 max-md:max-w-24 max-md:bg-card max-md:pr-2 max-md:whitespace-normal max-md:wrap-anywhere max-md:shadow-[inset_-1px_0_var(--border)]';
+
+function DeviceSpecs({ children }: { children: ReactNode }) {
+  const t = STRINGS[useLocale()];
+  const { ref, fade, onScroll } = useScrollFade<HTMLDivElement>();
+  return (
+    <div className="relative mt-3">
+      <div className="mb-1 flex items-center justify-between gap-2 text-xs md:hidden">
+        <span className="font-medium">{t.specs}</span>
+        {fade && (
+          <span aria-hidden="true" className="text-muted-foreground">
+            {t.moreColumns} →
+          </span>
+        )}
+      </div>
+      <div
+        ref={ref}
+        onScroll={onScroll}
+        role="region"
+        aria-label={t.specs}
+        tabIndex={0}
+        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        data-testid="ubenchx-device-specs"
+      >
+        {children}
+      </div>
+      {fade && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-5 bottom-0 w-4 bg-linear-to-l from-card to-transparent md:hidden"
+        />
+      )}
+    </div>
+  );
+}
+
 export function UbenchxContent() {
   const { resolvedTheme } = useTheme();
   const hydrated = useSyncExternalStore(
@@ -548,7 +580,8 @@ export function UbenchxContent() {
   const gpuKeys = viewResults.map((r) => r.gpu);
 
   const sourceUrls = [...new Set(viewResults.map((r) => r.metadata.sourceUrl))];
-  const specHeaders = [t.device, t.hardware, t.driver, 'PyTorch', t.runtime, t.container, t.peak];
+  const specHeaders = [t.device, t.hardware, t.driver, t.runtime];
+  const specRows = deviceSpecs(viewResults);
 
   return (
     <div className="flex flex-col gap-4" role="group" aria-label={t.aria}>
@@ -589,15 +622,15 @@ export function UbenchxContent() {
                 <p>{t.trainiumReference}</p>
               </MethodologyFold>
             </div>
-            <div className="mt-3 overflow-x-auto" data-testid="ubenchx-device-specs">
-              <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+            <DeviceSpecs>
+              <table className="text-left text-xs text-muted-foreground tabular-nums max-md:[&_td]:pl-3">
                 <thead>
                   <tr className={TABLE_HEAD_ROW_STYLE}>
                     {specHeaders.map((header, index) => (
                       <th
                         key={header}
                         scope="col"
-                        className={`${TABLE_HEAD_CELL_STYLE} py-1.5 ${index === specHeaders.length - 1 ? 'text-right' : 'pr-4'}`}
+                        className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-6 last:pr-0 ${index === 0 ? DEVICE_CELL : 'max-md:pl-3'}`}
                       >
                         {header}
                       </th>
@@ -605,31 +638,28 @@ export function UbenchxContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {viewResults.map((r) => (
-                    <tr key={r.gpu} className="border-b border-border/30 last:border-b-0">
+                  {specRows.map((row) => (
+                    <tr key={row.device} className="border-b border-border/30 last:border-b-0">
                       <th
                         scope="row"
-                        className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
+                        className={`py-1.5 pr-6 font-medium whitespace-nowrap text-foreground ${DEVICE_CELL}`}
                       >
-                        {r.gpu}
+                        {row.device}
                       </th>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">{r.metadata.gpu}</td>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">{r.metadata.driver}</td>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">
-                        {r.metadata.nki ? '—' : r.metadata.torch}
+                      <td className="py-1.5 pr-6 max-md:w-44 max-md:min-w-44 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.hardware}
                       </td>
-                      <td className="py-1.5 pr-4 whitespace-nowrap">{runtimeLabel(r.metadata)}</td>
-                      <td className="min-w-64 py-1.5 pr-4 break-all">
-                        {r.metadata.cann ? '—' : r.metadata.container}
+                      <td className="py-1.5 pr-6 max-md:w-28 max-md:min-w-28 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.driver}
                       </td>
-                      <td className="py-1.5 text-right whitespace-nowrap">
-                        {(r.peakBandwidthGbps / 1000).toFixed(2)} TB/s
+                      <td className="py-1.5 max-md:w-36 max-md:min-w-36 max-md:wrap-anywhere md:whitespace-nowrap">
+                        {row.runtime}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </DeviceSpecs>
             <p className="mt-3 text-xs text-muted-foreground">
               {t.sources}
               {sourceUrls.map((url, index) => {

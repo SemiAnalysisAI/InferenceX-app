@@ -2446,7 +2446,7 @@ const entries = [
     benchmarkContext:
       'InferenceX tracks delivered tokens per chip over time rather than reporting MFU directly, and the repeated pattern of large gains on unchanged hardware, such as order of magnitude improvements within weeks of a model release, is utilization being recovered by better software.',
     relatedTerms: ['arithmetic-intensity', 'roofline', 'memory-bandwidth', 'throughput'],
-    articleSlugs: [MI355X_DSV4, DEEPSEEK_V4, INFERENCEX_V2],
+    articleSlugs: [MI355X_DSV4, DEEPSEEK_V4, INFERENCEX_V2, 'amazons-trainium-takes-a-strike-at'],
   },
   {
     slug: 'memory-bound-vs-compute-bound',
@@ -3879,7 +3879,7 @@ const entries = [
     benchmarkContext:
       'The Qwen3.5 397B numbers in the TPU InferenceX preview run through torch.compile into XLA. Low-concurrency tuning that bucketed request metadata by active requests rather than the configured maximum cut GDN scheduling overhead from 283 to 97 microseconds and raised 8k1k throughput from 2,328 to 2,516 tokens per chip per second at concurrency 64.',
     relatedTerms: ['torchtpu', 'xla', 'stablehlo', 'shape-bucketing', 'cuda-graphs', 'triton'],
-    articleSlugs: [TPU_IRONWOOD],
+    articleSlugs: [TPU_IRONWOOD, 'amazons-trainium-takes-a-strike-at'],
   },
   {
     slug: 'functionalization',

@@ -8,6 +8,8 @@ const at = (seriesKey: string, x: number, y: number, id = 0) => ({
   y,
 });
 const keys = (points: { seriesKey: string }[]) => points.map((entry) => entry.seriesKey);
+/** In these tests a point with an id of 10 or more is a faint dot off its series' line. */
+const faint = (point: { id: number }) => point.id >= 10;
 
 describe('coincidentTrainium3Points', () => {
   it('finds the points of other series within the radius', () => {
@@ -36,6 +38,31 @@ describe('coincidentTrainium3Points', () => {
     expect(coincidentTrainium3Points(hovered, placed, 3)).toEqual([
       { seriesKey: 'core', id: 2 },
       { seriesKey: 'other', id: 3 },
+    ]);
+  });
+
+  it('names a series by a faint dot only where its marker is not under the pointer', () => {
+    const hovered = at('a', 100, 200, 10);
+    const placed = [
+      hovered,
+      at('b', 100, 200, 11), // a dot at the same place...
+      at('b', 100, 202.5, 1), // ...and the marker of its line, further off but in reach
+      at('c', 101, 200, 12), // two dots of one series: the nearer one
+      at('c', 100.5, 200, 13),
+      at('d', 100, 204, 2), // a marker out of reach...
+      at('d', 100, 201, 14), // ...so the dot under the pointer stands for the series
+      at('a', 100, 200, 15), // a dot of its own series
+    ];
+    expect(coincidentTrainium3Points(hovered, placed, 3, faint)).toEqual([
+      { seriesKey: 'b', id: 1 },
+      { seriesKey: 'c', id: 13 },
+      { seriesKey: 'd', id: 14 },
+    ]);
+    // Without the distinction the nearest point of each series is taken.
+    expect(coincidentTrainium3Points(hovered, placed, 3)).toEqual([
+      { seriesKey: 'b', id: 11 },
+      { seriesKey: 'c', id: 13 },
+      { seriesKey: 'd', id: 14 },
     ]);
   });
 

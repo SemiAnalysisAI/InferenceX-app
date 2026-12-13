@@ -37,18 +37,31 @@ export function inferenceEarlyFetch(routeModel: Model | null): InferenceEarlyFet
   const preloads = routeLatest
     ? [DASHBOARD_AVAILABILITY_URL, routeLatest]
     : [DASHBOARD_AVAILABILITY_URL];
-  const config = JSON.stringify({
-    preloads,
-    latest: LATEST_BENCHMARKS_URLS,
-    model: routeModel,
-  }).replaceAll('<', String.raw`\u003c`);
+  return documentRequests(preloads, routeModel);
+}
+
+/** Historical needs the availability index, never the Inference chart's latest rows. */
+export function historicalEarlyFetch(): InferenceEarlyFetch {
+  return documentRequests([DASHBOARD_AVAILABILITY_URL]);
+}
+
+// A bare Inference route (null) still supports g_model. Historical (undefined) omits
+// both the model URL map and the code that reads the query string.
+function documentRequests(preloads: string[], model?: Model | null): InferenceEarlyFetch {
+  const config = JSON.stringify(
+    model === undefined ? { preloads } : { preloads, latest: LATEST_BENCHMARKS_URLS, model },
+  ).replaceAll('<', String.raw`\u003c`);
   const script = [
     '(function(c){try{',
     `var r=window.${EARLY_FETCH_GLOBAL}=window.${EARLY_FETCH_GLOBAL}||{};`,
     'function f(u){var p=fetch(u);p.catch(function(){});r[u]={startedAt:performance.now(),response:p}}',
     'c.preloads.forEach(f);',
-    'var q=new URLSearchParams(location.search),m=q.get("g_model");',
-    'if(m&&m!==c.model&&!q.has("g_rundate")&&!q.has("preset")&&Object.prototype.hasOwnProperty.call(c.latest,m))f(c.latest[m])',
+    ...(model === undefined
+      ? []
+      : [
+          'var q=new URLSearchParams(location.search),m=q.get("g_model");',
+          'if(m&&m!==c.model&&!q.has("g_rundate")&&!q.has("preset")&&Object.prototype.hasOwnProperty.call(c.latest,m))f(c.latest[m])',
+        ]),
     `}catch(e){}})(${config})`,
   ].join('');
   return { preloads, script };
