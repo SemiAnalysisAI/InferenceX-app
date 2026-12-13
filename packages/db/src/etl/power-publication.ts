@@ -76,6 +76,8 @@ export interface PowerPublicationPoint {
   workers: unknown;
   power_invalid_reasons: unknown;
   power_audit: unknown;
+  /** Which tokens split the run's energy across requests; Median and P90 draw only where it is set. */
+  active_token_weight_source: string | null;
   artifact: { path: string; sha256: string };
 }
 export interface PowerPublicationManifest {
@@ -185,6 +187,7 @@ export function powerPublicationPoint(
     workers: row.workers ?? null,
     power_invalid_reasons: row.powerInvalidReasons ?? null,
     power_audit: row.powerAudit ?? null,
+    active_token_weight_source: row.activeTokenWeightSource ?? null,
     artifact,
   };
 }
@@ -217,6 +220,11 @@ export function verifyPowerPublication(
     for (const key of ['workers', 'power_invalid_reasons', 'power_audit'] as const) {
       if (!isDeepStrictEqual(point[key], row[key] ?? null)) errors.push(`${label}: ${key} differs`);
     }
+    const split = row.active_token_weight_source ?? null;
+    if (point.active_token_weight_source !== split)
+      errors.push(
+        `${label}: active_token_weight_source expected ${point.active_token_weight_source ?? 'absent'}, got ${split ?? 'absent'}`,
+      );
   }
   return errors;
 }
