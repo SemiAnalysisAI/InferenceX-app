@@ -136,7 +136,7 @@ describe('uBenchX hub and test routes', () => {
   it('keeps the TPC groupings table as wide as its content, with the methodology on its right on a wide page and under it on a narrow one', () => {
     const table = '[data-testid="tpc-skyline-table"]';
     const fold = '[data-testid="tpc-skyline-methodology"]';
-    for (const path of ['/ubx/tpc-skyline', '/zh/ubx/tpc-skyline', '/ubx/blackwell/tpc-skyline']) {
+    for (const path of ['/ubx/tpc-skyline', '/zh/ubx/tpc-skyline']) {
       cy.viewport(1600, 900);
       cy.visit(path, dismissModal);
       cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
@@ -208,7 +208,7 @@ describe('core memory-access profiles under their hardware sets', () => {
   });
 
   it('sends the legacy SM matrix page and old /ubenchx links straight to their hardware page', () => {
-    // The B200 SM matrix is the heatmap of the Blackwell TPC Skyline page.
+    // The B200 SM matrix is the heatmap of the Blackwell SM-to-SM Latency page.
     for (const [from, to] of [
       ['/ubx/sm-l2-distance', '/ubx/blackwell/tpc-skyline'],
       ['/zh/ubx/sm-l2-distance', '/zh/ubx/blackwell/tpc-skyline'],
@@ -243,7 +243,7 @@ describe('core memory-access profiles under their hardware sets', () => {
       cy.request('/api/v1/views/ubenchx?hardware=huawei&test=core-memory-profile').then((set) => {
         expect(set.body.extras.profile).to.deep.eq(ascend);
       });
-      // The B200 matrix is the one the Blackwell TPC Skyline page draws.
+      // The B200 matrix is the one the Blackwell SM-to-SM Latency page draws.
       cy.request('/api/v1/views/ubenchx?hardware=blackwell&test=tpc-skyline').then((set) => {
         const [heatmap] = set.body.smL2Distance.gpus;
         expect(heatmap.gpu).to.eq(b200.gpu);
@@ -848,11 +848,11 @@ describe('Blackwell microbenchmark set', () => {
           expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
       }
     });
-    // After the sections, TPC Skyline is an entry of its own that starts where their names start.
+    // The standalone latency entry aligns with the section names.
     cy.get('[role="listbox"] [role="option"]')
       .last()
       .should(($own) => {
-        expect($own.text().trim()).to.eq('TPC Skyline');
+        expect($own.text().trim()).to.eq('SM-to-SM Latency');
         expect($own[0].closest('[role="group"]')).to.eq(null);
         const title = Cypress.$('[role="listbox"] [data-slot="select-label"]')[0];
         expect(textLeft($own[0]) - textLeft(title)).to.be.within(-0.5, 0.5);
@@ -877,8 +877,7 @@ describe('Blackwell microbenchmark set', () => {
   });
 
   it('shows only the source links under a Blackwell view: no notes and no methodology fold', () => {
-    // TPC Skyline is not a chart of microbench-blackwell result files: it keeps the methodology
-    // folds and the sources of its table and heatmap, which its own suite covers.
+    // The latency heatmap links to its own measurement PR, tested separately.
     for (const slug of BLACKWELL_TEST_SLUGS.filter((view) => view !== 'tpc-skyline')) {
       cy.visit(`/ubx/blackwell/${slug}`, dismiss);
       cy.get(`[data-testid="blackwell-${slug}-sources"]`)

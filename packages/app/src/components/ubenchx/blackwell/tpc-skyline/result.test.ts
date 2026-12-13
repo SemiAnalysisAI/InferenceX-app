@@ -6,20 +6,14 @@ import { TPC_SKYLINE_RUNS } from '../../tpc-skyline-data';
 import { transformTpcSkylineRun } from '../../tpc-skyline-transform';
 import { TPC_SKYLINE_HEATMAP_GPU, TPC_SKYLINE_RESULT } from './result';
 
-describe('Blackwell TPC Skyline result', () => {
-  it('lists the measured TPC groupings of every NVIDIA product, as the table shows them', () => {
+describe('Blackwell SM-to-SM Latency result', () => {
+  it('holds the measured TPC grouping of the heatmap device only, for the subtitle', () => {
     const { gpus } = TPC_SKYLINE_RESULT.tpcSkyline;
-    expect(gpus.map((entry) => entry.gpu)).toEqual([
-      'H100 SXM',
-      'H200 SXM',
-      'B200 SXM',
-      'B300 SXM',
-      'GB200 NVL72',
-    ]);
-    expect(gpus).toEqual(
-      Object.entries(TPC_SKYLINE_RUNS).map(([key, run]) => transformTpcSkylineRun(key, run)),
+    expect(gpus.map((entry) => entry.gpu)).toEqual([TPC_SKYLINE_HEATMAP_GPU]);
+    expect(gpus[0]).toEqual(
+      transformTpcSkylineRun(TPC_SKYLINE_HEATMAP_GPU, TPC_SKYLINE_RUNS[TPC_SKYLINE_HEATMAP_GPU]),
     );
-    const b200 = gpus.find((entry) => entry.gpu === 'B200 SXM')!;
+    const [b200] = gpus;
     expect(b200.tpcsPerGpc).toEqual([10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]);
     // 74 TPCs in 11 GPCs, two SMs each.
     expect([b200.gpcCount, b200.tpcCount, b200.smCount]).toEqual([11, 74, 148]);
@@ -33,7 +27,7 @@ describe('Blackwell TPC Skyline result', () => {
       transformSmL2Run(TPC_SKYLINE_HEATMAP_GPU, SM_L2_RUNS[TPC_SKYLINE_HEATMAP_GPU]),
     );
     expect(heatmap.gpu).toBe('B200 SXM');
-    // One row and one column per SM of the TPC table above.
+    // One row and one column per SM of the TPC skyline in the subtitle.
     const b200 = TPC_SKYLINE_RESULT.tpcSkyline.gpus.find((entry) => entry.gpu === 'B200 SXM')!;
     expect(heatmap.numSms).toBe(b200.smCount);
     expect(heatmap.matrix).toHaveLength(heatmap.numSms);

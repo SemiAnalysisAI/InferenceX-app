@@ -2,7 +2,7 @@
 
 "Blackwell" is the third segment of the uBenchX hub's benchmark-set switcher, after "Cross-hardware" and "Trainium3". It opens `/ubx/blackwell/async-copy-vs-tma`, the first view of its menu; `/ubx/blackwell` and `/zh/ubx/blackwell` redirect there. The set holds the microbenchmarks of one NVIDIA B200 that the SemiAnalysis article "Dissecting Nvidia Blackwell" discusses, read from the result files of the public [microbench-blackwell](https://github.com/SemiAnalysisAI/microbench-blackwell) repository. The switcher, the shared chart and the shape of a result are those of the [Trainium3 set](./ubenchx-trainium3.md); this page covers what is particular to Blackwell.
 
-The segment carries the NVIDIA mark: plain until the set is selected (`nvidia.svg`, black, on a light surface and `nvidia-dark.svg`, white, on a dark one), then in NVIDIA green (`nvidia-color.svg` for both surfaces, since it reads on light and on dark), as the AWS logo of the Trainium3 set takes its colors when selected. The Microbenchmark menu has two sections, Memory Subsystem and Compute, with a view a step in from the name of its section. After them comes TPC Skyline, an entry of its own that starts where the section names start. One menu entry is one page and one graph, with the view's selectors in the hub's Chart config panel.
+The segment carries the NVIDIA mark: plain until the set is selected (`nvidia.svg`, black, on a light surface and `nvidia-dark.svg`, white, on a dark one), then in NVIDIA green (`nvidia-color.svg` for both surfaces, since it reads on light and on dark), as the AWS logo of the Trainium3 set takes its colors when selected. The Microbenchmark menu has two sections, Memory Subsystem and Compute, with a view a step in from the name of its section. After them comes SM-to-SM Latency, an entry of its own that starts where the section names start. One menu entry is one page and one graph, with the view's selectors in the hub's Chart config panel.
 
 ## Views
 
@@ -14,9 +14,9 @@ The segment carries the NVIDIA mark: plain until the set is selected (`nvidia.sv
 | `tma-multicast`     | `/ubx/blackwell/tma-multicast`     | Memory Subsystem | [TMA Multicast](./ubenchx-blackwell/tma-multicast.md)                                        |
 | `mma`               | `/ubx/blackwell/mma`               | Compute          | [Tensor Core 5th Generation MMA](./ubenchx-blackwell/mma.md)                                 |
 | `mma-in-flight`     | `/ubx/blackwell/mma-in-flight`     | Compute          | [Performance at Different In-Flight Instruction Count](./ubenchx-blackwell/mma-in-flight.md) |
-| `tpc-skyline`       | `/ubx/blackwell/tpc-skyline`       | none             | [TPC Skyline](./ubenchx-blackwell/tpc-skyline.md)                                            |
+| `tpc-skyline`       | `/ubx/blackwell/tpc-skyline`       | none             | [SM-to-SM Latency](./ubenchx-blackwell/tpc-skyline.md)                                       |
 
-The floorsweep and die-to-die figures of the article are on the TPC Skyline page: the measured TPCs per GPC, then the heatmap of SM-to-SM L2 latency differences of the B200. Both were measured through InferenceX `ubenchX/`, not read from microbench-blackwell, so that page has a table and a heatmap in place of the shared chart and a result of its own shape. The cross-hardware TPC Skyline page (`/ubx/tpc-skyline`) stays as it was, with the same groupings table and the Huawei 950PR SKU configurations.
+The floorsweep and die-to-die figures of the article are on the SM-to-SM Latency page (slug `tpc-skyline`): the heatmap of SM-to-SM L2 latency differences of the B200, with its measured TPC skyline as the subtitle. Both were measured through InferenceX `ubenchX/`, not read from microbench-blackwell, so that page has a heatmap in place of the shared chart and a result of its own shape. The cross-hardware TPC Skyline page (`/ubx/tpc-skyline`) keeps the groupings table of every NVIDIA product and the Huawei 950PR SKU configurations.
 
 ## Layout
 

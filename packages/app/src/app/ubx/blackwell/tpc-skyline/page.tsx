@@ -4,9 +4,9 @@ import { TpcSkylineContent } from '@/components/ubenchx/blackwell/tpc-skyline/Tp
 import { enAlternates } from '@/lib/i18n/i18n';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
-const TITLE = 'uBenchX: Blackwell TPC Skyline';
+const TITLE = 'uBenchX: Blackwell SM-to-SM Latency';
 const DESCRIPTION =
-  'Measured TPC per GPC groupings of NVIDIA GPUs and the SM-to-SM L2 latency difference heatmap of the Blackwell B200, by GPC and die.';
+  'The SM-to-SM L2 latency difference heatmap of the Blackwell B200, by GPC and die, with its measured TPC skyline.';
 
 export const metadata: Metadata = {
   title: TITLE,
