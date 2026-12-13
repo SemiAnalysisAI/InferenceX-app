@@ -416,7 +416,7 @@ function LatencyCardHeader({
           </div>
         )}
         {children && (
-          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             {children}
           </div>
         )}
