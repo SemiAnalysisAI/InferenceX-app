@@ -60,6 +60,86 @@ export interface PreviewSnapshot {
   runs: PreviewRun[];
 }
 
+/**
+ * Frozen release sets a preview may run, by `workload.id`, with each set's `plan_sha256`. A
+ * preview of any other set has no official cells to sit beside. Add a set here when InferenceX
+ * freezes it in video-generation/specs/.
+ */
+export const KNOWN_WORKLOADS: Readonly<Record<string, string>> = {
+  'h3-v2.yaml/release-v2': '2622ec83b24a841719992780607bf075efd31c2159df3ffb8b52f6acd85e193e',
+};
+
+const MANIFEST_KEYS = [
+  'schema_version',
+  'preview',
+  'id',
+  'vendor',
+  'hardware',
+  'precision',
+  'engine',
+  'model',
+  'workload',
+  'runs',
+  'evidence',
+  'contact',
+  'submitted_at',
+];
+
+/**
+ * Paths of object keys repeated within one object. `JSON.parse` keeps the last value, so a
+ * document with a repeated key could read differently to another parser.
+ */
+export function duplicateKeys(source: string): string[] {
+  const found: string[] = [];
+  let i = 0;
+  const ws = () => {
+    while (i < source.length && ' \t\n\r'.includes(source[i])) i++;
+  };
+  const string = () => {
+    const start = i;
+    i++;
+    while (i < source.length && source[i] !== '"') i += source[i] === '\\' ? 2 : 1;
+    i++;
+    return JSON.parse(source.slice(start, i)) as string;
+  };
+  const value = (path: string): void => {
+    ws();
+    const c = source[i];
+    if (c === '{') {
+      i++;
+      const keys = new Set<string>();
+      ws();
+      if (source[i] === '}') return void i++;
+      for (;;) {
+        ws();
+        const key = string();
+        const keyPath = `${path}.${key}`;
+        if (keys.has(key)) found.push(keyPath);
+        keys.add(key);
+        ws();
+        i++; // ':'
+        value(keyPath);
+        ws();
+        if (source[i++] === '}') return;
+      }
+    }
+    if (c === '[') {
+      i++;
+      ws();
+      if (source[i] === ']') return void i++;
+      for (let n = 0; ; n++) {
+        value(`${path}[${n}]`);
+        ws();
+        if (source[i++] === ']') return;
+      }
+    }
+    if (c === '"') return void string();
+    while (i < source.length && !',}] \t\n\r'.includes(source[i])) i++;
+  };
+  value('$');
+  return found;
+}
+
 const SHA256 = /^[0-9a-f]{64}$/u;
 const GIT_SHA = /^[0-9a-f]{40}$/u;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -87,6 +167,8 @@ export function manifestErrors(input: unknown): string[] {
   };
   if (!isObject(input)) return ['manifest.json must be a JSON object'];
   const m = input;
+  for (const key of Object.keys(m).filter((k) => !MANIFEST_KEYS.includes(k)))
+    errors.push(`unknown manifest key ${JSON.stringify(key)}`);
   need(m.schema_version === PREVIEW_MANIFEST_VERSION, 'schema_version must be 1');
   need(m.preview === true, 'preview must be true');
   need(
@@ -130,6 +212,15 @@ export function manifestErrors(input: unknown): string[] {
     str(workload.frozen_spec_sha256) && SHA256.test(workload.frozen_spec_sha256),
     'workload.frozen_spec_sha256 must be a sha256',
   );
+  if (str(workload.id) && /^[\w.-]+\.ya?ml\/[\w.-]+$/u.test(workload.id)) {
+    const frozen = KNOWN_WORKLOADS[workload.id];
+    if (frozen === undefined)
+      errors.push(
+        `workload.id ${workload.id} is not a frozen release set (${Object.keys(KNOWN_WORKLOADS).join(', ')})`,
+      );
+    else if (workload.frozen_spec_sha256 !== frozen)
+      errors.push(`workload.frozen_spec_sha256 is not the plan_sha256 of ${workload.id}`);
+  }
   if (!Array.isArray(m.runs) || m.runs.length === 0) errors.push('runs must list at least one run');
   else {
     const chips = new Set<number>();
@@ -351,6 +442,11 @@ export async function importPreview(
       problems.push(`${entry.run_json} sha256 does not match the manifest`);
       continue;
     }
+    const repeated = duplicateKeys(new TextDecoder().decode(raw));
+    if (repeated.length > 0) {
+      problems.push(`${entry.run_json} repeats keys: ${repeated.join(', ')}`);
+      continue;
+    }
     try {
       const projected = projectPreviewRun(raw, entry.chip_count, m.hardware.sku, m.precision);
       const runJson = JSON.parse(new TextDecoder().decode(raw)) as Json;
@@ -374,7 +470,7 @@ export async function importPreview(
         projected.run.samples !== projected.run.valid
       )
         problems.push(
-          `${entry.run_json} has ${projected.run.samples} timed valid clips of ${projected.run.scheduled} scheduled; every clip must be valid`,
+          `${entry.run_json} has ${projected.run.valid} valid clips (${projected.run.samples} timed) of ${projected.run.scheduled} scheduled; every clip must be valid and timed`,
         );
       const contradicted = rows(at(runJson, 'records')).filter(
         (r) =>

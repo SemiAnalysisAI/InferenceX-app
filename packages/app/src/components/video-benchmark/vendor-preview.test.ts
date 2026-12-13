@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import preview from './preview-ascend950pr.json';
 import { ascend950prBundle, reader } from './vendor-preview.fixture';
 import {
+  duplicateKeys,
   importPreview,
   manifestErrors,
   privateFieldLeaks,
@@ -163,7 +164,7 @@ describe('importPreview', () => {
           run.summary.valid = 19;
         }),
       ),
-    ).toContain('1/run.json has 19 timed valid clips of 20 scheduled');
+    ).toContain('1/run.json has 19 valid clips (19 timed) of 20 scheduled');
   });
 
   it('rejects concurrency other than 1 and a plan hash off the frozen spec', async () => {
@@ -231,6 +232,20 @@ describe('importPreview', () => {
     );
   });
 
+  it('rejects a run.json that repeats a key', async () => {
+    expect(
+      await fail((s) => {
+        const path = '2/run.json';
+        const text = new TextDecoder().decode(s.files.get(path)!);
+        const bytes = encoder.encode(
+          text.replace('{"status":"complete",', '{"status":"failed","status":"complete",'),
+        );
+        s.files.set(path, bytes);
+        s.manifest.runs.find((r) => r.chip_count === 2)!.run_json_sha256 = sha256Hex(bytes);
+      }),
+    ).toContain('2/run.json repeats keys: $.status');
+  });
+
   it('rejects files the manifest does not list', async () => {
     const { manifest, files } = ascend950prBundle();
     const present = ['manifest.json', ...files.keys(), 'server.log'];
@@ -284,8 +299,37 @@ describe('manifestErrors', () => {
     ]);
   });
 
+  it('rejects unknown keys and release sets that are not frozen', () => {
+    const { manifest } = ascend950prBundle();
+    expect(
+      manifestErrors({
+        ...manifest,
+        notes: 'x',
+        workload: { ...manifest.workload, id: 'h3-v2.yaml/release-v9' },
+      }),
+    ).toEqual([
+      'unknown manifest key "notes"',
+      'workload.id h3-v2.yaml/release-v9 is not a frozen release set (h3-v2.yaml/release-v2)',
+    ]);
+    expect(
+      manifestErrors({
+        ...manifest,
+        workload: { ...manifest.workload, frozen_spec_sha256: 'b'.repeat(64) },
+      }),
+    ).toEqual(['workload.frozen_spec_sha256 is not the plan_sha256 of h3-v2.yaml/release-v2']);
+  });
+
   it('rejects a non-object', () => {
     expect(manifestErrors([])).toEqual(['manifest.json must be a JSON object']);
+  });
+});
+
+describe('duplicateKeys', () => {
+  it('finds keys repeated within one object at any depth', () => {
+    expect(
+      duplicateKeys(String.raw`{"a":1,"b":{"c":[{"d":1,"d":2}],"e":"}\"","e":3},"a":2}`),
+    ).toEqual(['$.b.c[0].d', '$.b.e', '$.a']);
+    expect(duplicateKeys('{"a":{"x":1},"b":{"x":1},"c":[]}')).toEqual([]);
   });
 });
 
