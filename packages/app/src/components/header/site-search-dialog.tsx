@@ -3,7 +3,15 @@
 import { Search } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { track } from '@/lib/analytics/analytics';
@@ -68,13 +76,15 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SiteSearchDialog({
+export default function SiteSearchDialog({
   open,
   onOpenChange,
+  trigger,
   locale,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  trigger: RefObject<HTMLButtonElement | null>;
   locale: Locale;
 }) {
   const strings = STRINGS[locale];
@@ -85,7 +95,25 @@ export function SiteSearchDialog({
   const [status, setStatus] = useState<SiteSearchStatus>(() => engine.status());
   const [activeIndex, setActiveIndex] = useState(0);
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
+  const navigating = useRef(false);
   const listRef = useRef<HTMLUListElement>(null);
+
+  // Reopening during the exit animation reuses the focus scope, so mount autofocus won't run.
+  useLayoutEffect(() => {
+    if (!open) return;
+    navigating.current = false;
+    const active = document.activeElement;
+    const input = inputRef.current;
+    if (!input?.closest('[role="dialog"]')?.contains(active)) {
+      opener.current =
+        (active instanceof HTMLElement || active instanceof SVGElement) && active !== document.body
+          ? active
+          : trigger.current;
+    }
+    input?.focus();
+  }, [open, trigger]);
 
   useEffect(() => engine.subscribe(setStatus), [engine]);
 
@@ -136,7 +164,7 @@ export function SiteSearchDialog({
   const close = () => onOpenChange(false);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (results.length === 0) return;
+    if (results.length === 0 || event.nativeEvent.isComposing) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex((selected + 1) % results.length);
@@ -161,10 +189,19 @@ export function SiteSearchDialog({
       <DialogContent
         data-testid="site-search-dialog"
         data-site-search-ignore
-        className="top-[8vh] w-[calc(100%-1.5rem)] max-w-2xl translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:top-[12vh]"
+        className="top-[8vh] w-[calc(100%-1.5rem)] max-w-2xl translate-y-0 gap-0 overflow-hidden p-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 sm:top-[12vh] [&>button:focus-visible]:outline-2 [&>button:focus-visible]:outline-solid [&>button:focus-visible]:outline-foreground"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          (event.currentTarget as HTMLElement).querySelector('input')?.focus();
+          inputRef.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          // Keep focus on a fragment target if the browser already moved it there.
+          if (!navigating.current && document.activeElement === document.body) {
+            (opener.current?.isConnected ? opener.current : trigger.current)?.focus({
+              preventScroll: true,
+            });
+          }
         }}
       >
         <DialogTitle className="sr-only">{strings.title}</DialogTitle>
@@ -173,11 +210,13 @@ export function SiteSearchDialog({
         <div className="flex items-center gap-3 border-b border-border/30 px-4 pr-12">
           <Search size={18} aria-hidden className="shrink-0 text-muted-foreground" />
           <input
+            ref={inputRef}
+            aria-label={strings.title}
             data-testid="site-search-input"
             type="search"
             role="combobox"
             aria-expanded={results.length > 0}
-            aria-controls={listId}
+            aria-controls={results.length > 0 ? listId : undefined}
             aria-activedescendant={results.length > 0 ? `${listId}-${selected}` : undefined}
             aria-autocomplete="list"
             autoComplete="off"
@@ -200,7 +239,8 @@ export function SiteSearchDialog({
           )}
         </div>
 
-        <div className="max-h-[min(60vh,32rem)] overflow-y-auto overscroll-contain">
+        {/* The combobox scrolls the active option. Skip the browser's extra scroll-region stop. */}
+        <div tabIndex={-1} className="max-h-[min(60vh,32rem)] overflow-y-auto overscroll-contain">
           {query.trim() === '' ? (
             <div className="space-y-3 px-4 py-5 text-sm text-muted-foreground">
               <p>{strings.empty}</p>
@@ -214,6 +254,7 @@ export function SiteSearchDialog({
                     className="min-h-9 rounded-md border border-border/40 px-3 text-xs text-foreground transition-colors hover:bg-muted/40"
                     onClick={() => {
                       setQuery(example);
+                      inputRef.current?.focus();
                       track('header_search_example_clicked', { example });
                     }}
                   >
@@ -236,13 +277,12 @@ export function SiteSearchDialog({
               className="p-2"
             >
               {results.map((result, index) => (
-                <li
-                  key={`${result.url}-${index}`}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === selected}
-                >
+                <li key={`${result.url}-${index}`} role="presentation">
                   <Link
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={index === selected}
+                    tabIndex={-1}
                     href={result.url}
                     prefetch={false}
                     data-index={index}
@@ -252,7 +292,10 @@ export function SiteSearchDialog({
                       index === selected ? 'bg-muted' : 'hover:bg-muted/60',
                     )}
                     onMouseMove={() => setActiveIndex(index)}
-                    onClick={() => {
+                    onClick={(event) => {
+                      navigating.current =
+                        event.currentTarget.pathname !== window.location.pathname &&
+                        !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
                       track('header_search_result_clicked', {
                         rank: index + 1,
                         source: result.source,
