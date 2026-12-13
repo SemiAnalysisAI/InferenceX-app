@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '417a9645c187ef1d117d2f6b242d6fe2f600ff0342e5e4cdeae6bb0756744fa6',
+    sourceSha256: 'f09d8eb3d982e8b190b34b9fa56b8a0ac524506d483fe9800e29497716556380',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
