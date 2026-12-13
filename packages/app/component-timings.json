@@ -2100,6 +2100,20 @@
       ]
     },
     {
+      "spec": "cypress/component/run-detail-tables.cy.tsx",
+      "duration": 771,
+      "tests": [
+        {
+          "title": [
+            "Run detail tables",
+            "keeps targets beside the engine and precision and fits both prices on a phone"
+          ],
+          "duration": 658,
+          "attempts": 1
+        }
+      ]
+    },
+    {
       "spec": "cypress/component/scale-up-topology.cy.tsx",
       "duration": 1516,
       "tests": [
