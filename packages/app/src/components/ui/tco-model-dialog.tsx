@@ -105,11 +105,7 @@ export function TcoModelDialog({ tier, onClose, source }: TcoModelDialogProps) {
           </div>
           <DialogTitle>{t.title(tierLabel)}</DialogTitle>
         </DialogHeader>
-        <div
-          className="min-h-16 overflow-y-auto text-sm"
-          data-slot="tco-model-body"
-          tabIndex={0}
-        >
+        <div className="min-h-16 overflow-y-auto text-sm" data-slot="tco-model-body" tabIndex={0}>
           <DialogDescription className="mb-4 max-sm:text-center">
             {t.lead(tierLabel)}
           </DialogDescription>
