@@ -201,8 +201,22 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       expect($close[0].dispatchEvent(event)).to.equal(true);
     });
     // A drag from a headline can dispatch its click on the dialog at backdrop coordinates.
-    cy.get('[data-testid="launch-modal"] h2').trigger('pointerdown');
-    cy.get('[data-testid="launch-modal"]').trigger('click', { clientX: 1, clientY: 1 });
+    cy.get('[data-testid="launch-modal"]').then(($dialog) => {
+      const dialog = $dialog[0];
+      const win = dialog.ownerDocument.defaultView!;
+      const title = dialog.querySelector('h2')!;
+      const rect = title.getBoundingClientRect();
+      title.dispatchEvent(
+        new win.PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: rect.left + 20,
+          clientY: rect.top + 20,
+        }),
+      );
+      const outside = { bubbles: true, clientX: 1, clientY: 1 };
+      dialog.dispatchEvent(new win.PointerEvent('pointerup', outside));
+      dialog.dispatchEvent(new win.MouseEvent('click', outside));
+    });
     cy.get('[data-testid="launch-modal"]').should('be.visible');
     cy.window().then((win) => {
       expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
