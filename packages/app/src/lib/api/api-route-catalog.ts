@@ -67,7 +67,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-news',
-    sourceSha256: 'f8bc1719870268d161ddcda6c9728361b65bafea2f72008163ad5ea3fa117a44',
+    sourceSha256: '5778f689b12ea53b7f942d15a49cb1f8169a24a98f59d24e7d474b89bb3fea92',
   },
   {
     source: 'src/app/api/v1/run-pages/route.ts',
@@ -1400,10 +1400,10 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: 'ccec312a9b971e6227608c19172eaeda73975d5bcb2504984fd89ffb75a5a7ae',
+    sourceSha256: '8f2a87ecf6af9e195894f0f763f22d205f2f8f25ac619d38819ad6a90a517e33',
     reviewArea: {
-      en: 'News engine and vendor keys and options.',
-      zh: '动态页的推理引擎与厂商筛选键及选项。',
+      en: 'News engine and vendor filters, displayed logos and badges.',
+      zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
     },
   },
   {

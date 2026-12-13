@@ -94,6 +94,9 @@ For updates use `/api/v1/news?engine=vllm,sglang&vendor=amd`. Check the resolved
 arrays in `params`: unknown engine/vendor keys are ignored. Values within a
 group are alternatives, and both groups must match when selected. Use `tag`
 or permanent `id` for narrower reads. Preserve the news anchor and the target URL.
+External articles retain their original URLs in both languages. Use `logo` and
+`badge` for the displayed images. A new model's `accelerator` can identify the
+chip used for its first results even when no vendor facet applies.
 
 For model/GPU results read `/api/v1/run-pages`, then repeat with a returned
 `slug`. Preserve the scenario, measurement dates and tier units. Median TTFT

@@ -64,6 +64,8 @@ const newsEntry = objectSchema({
   anchor: stringSchema,
   url: stringSchema,
   logo: stringSchema,
+  badge: nullableStringSchema,
+  accelerator: nullableStringSchema,
   engines: strings,
   vendors: strings,
   compare: nullable(
@@ -193,8 +195,8 @@ export const operations: ApiOperation[] = [
     responseShapeName: 'SiteNews',
     summary: text('Read news', '读取站点动态'),
     description: text(
-      'Newest first, with stable anchors and localized destinations. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
-      '按日期倒序返回动态，包含固定锚点及对应语言的目标链接。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
+      'Newest first. Site links follow the locale; external publications keep their original URLs. logo and badge are the displayed image URLs. accelerator identifies the chip used for a new model’s first results when specified. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
+      '按日期倒序返回动态。站内链接随语言切换，站外文章保留原始网址。logo 和 badge 分别为页面主图标和角标的图片地址。新模型首次测试的芯片如有注明，可从 accelerator 字段读取。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
     ),
     parameters: [
       locale,
@@ -276,7 +278,9 @@ export const operations: ApiOperation[] = [
               url: `${
                 API_BASE_URL
               }/infx/inference?g_model=GLM-5.3-Flash&g_rundate=2026-12-08&i_seq=agentic-traces&i_prec=fp8&i_xmode=interactivity&i_gpus=mi325x_sglang&i_dates=2026-11-20%2C2026-12-08`,
-              logo: `${API_BASE_URL}/logos/sglang.webp`,
+              logo: `${API_BASE_URL}/logos/amd-mark.svg`,
+              badge: `${API_BASE_URL}/logos/sglang.webp`,
+              accelerator: null,
               engines: ['sglang'],
               vendors: ['amd'],
               compare: {

@@ -2,7 +2,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 import { siteLocale, SITE_HEADERS } from '@/lib/api/site-params';
 import { isZhPathname, localePath } from '@/lib/i18n/i18n';
 import { getAllNews, NEWS_TAGS, newsAnchorUrl, newsEntryHref } from '@/lib/news/news';
-import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
+import { newsFacets, newsFilterOptions, newsLogos } from '@/lib/news/news-facets';
 import { newsSelection } from '@/lib/news/news-selection';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 
@@ -29,6 +29,7 @@ export function GET(request: Request): Promise<Response> {
             facets.vendors.some((value) => vendor.includes(value.toLowerCase()))),
       )
       .map(({ entry, facets }) => {
+        const { src, badge } = newsLogos(entry);
         const href = newsEntryHref(entry);
         const anchor = newsAnchorUrl(entry.id, locale);
         const target =
@@ -41,7 +42,9 @@ export function GET(request: Request): Promise<Response> {
           ...entry[locale],
           anchor,
           url: target ? new URL(target, SITE_URL).href : anchor,
-          logo: new URL(entry.logo, SITE_URL).href,
+          logo: new URL(src, SITE_URL).href,
+          badge: badge ? new URL(badge, SITE_URL).href : null,
+          accelerator: entry.accelerator ?? null,
           engines: facets.engines,
           vendors: facets.vendors.map((value) => value.toLowerCase()),
           compare: entry.compare ?? null,
