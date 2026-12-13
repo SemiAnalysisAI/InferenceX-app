@@ -34,10 +34,11 @@ describe('Trainium3 test registry', () => {
   it('groups the menu into memory, compute and communication', () => {
     expect(TRAINIUM3_TEST_GROUPS).toEqual(['memory', 'compute', 'communication']);
     expect(sectionOf('memory')).toEqual(['hbm-bandwidth', 'psum-sbuf-bandwidth']);
-    // The tensor engine views and the transcendental functions.
+    // The tensor engine views and the transcendental functions. The section opens on the matmul
+    // measurements; the model that explains them follows.
     expect(sectionOf('compute')).toEqual([
-      'systolic-array',
       'matmul-performance',
+      'systolic-array',
       'power-throttling',
       'transcendental-functions',
     ]);
@@ -58,8 +59,8 @@ describe('Trainium3 test registry', () => {
     expect(menu).toEqual([
       'hbm-bandwidth',
       'psum-sbuf-bandwidth',
-      'systolic-array',
       'matmul-performance',
+      'systolic-array',
       'power-throttling',
       'transcendental-functions',
       'collectives',
