@@ -28,6 +28,12 @@ describe('QuotesContent', () => {
             const image = $images[0];
             expect(image.naturalWidth).to.be.greaterThan(0);
             expect(new URL(image.currentSrc).pathname).to.equal(expected);
+            const footer = image.closest('footer');
+            if (footer) {
+              expect(image.getBoundingClientRect().left).to.equal(
+                footer.getBoundingClientRect().left,
+              );
+            }
           });
         }
       }

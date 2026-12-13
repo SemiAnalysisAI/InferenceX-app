@@ -23,6 +23,7 @@ export function SupporterLogoImage({
   return (
     <picture className="contents">
       <source
+        className="hidden"
         media="(max-width: 767px)"
         type="image/webp"
         srcSet={`/logos/${logo.replace('.png', '-mobile.webp')}`}
