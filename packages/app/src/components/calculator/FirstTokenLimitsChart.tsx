@@ -9,6 +9,9 @@ import {
   type ChartPointDetailsProps,
 } from '@/components/ui/chart-point-details';
 import { getHardwareConfig } from '@/lib/catalog/constants';
+import { useResponsiveChartDimensions } from '@/hooks/useResponsiveChartDimensions';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { chartFont, measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
@@ -27,6 +30,7 @@ import {
   type FirstTokenWinner,
 } from './first-token-limits';
 import { getCostTypeLabel } from './ThroughputBarChart';
+import styles from './first-token-scroll.module.css';
 import type { CostType } from './types';
 
 export interface FirstTokenBar {
@@ -43,6 +47,7 @@ const STRINGS = {
     yTitle: (tokenType: string) => `$ per million ${tokenType} tokens`,
     noConfig: 'No measured config',
     instructions: 'Hover a bar for the configuration',
+    scrollHint: 'Scroll sideways to compare time limits. Tap a bar for details.',
     lower: (pct: number) => `${pct}% lower`,
     only: (label: string) => `${label} only`,
     unofficialRun: 'Unofficial run',
@@ -65,6 +70,7 @@ const STRINGS = {
     yTitle: (tokenType: string) => `每百万${tokenType} token 成本（$）`,
     noConfig: '无实测配置',
     instructions: '悬停柱形查看配置',
+    scrollHint: '左右滑动比较不同的延迟上限，点按柱形查看详情。',
     lower: (pct: number) => `低 ${pct}%`,
     only: (label: string) => `仅 ${label}`,
     unofficialRun: '非官方运行',
@@ -205,6 +211,7 @@ interface FirstTokenLimitsChartProps {
 const MARGIN = { top: 24, right: 20, bottom: 104, left: 76 };
 const HEIGHT = 500;
 const SERIES_PADDING = 0.15;
+const CAP_PADDING = 0.28;
 
 const FirstTokenLimitsChart = React.memo(
   ({
@@ -222,11 +229,49 @@ const FirstTokenLimitsChart = React.memo(
     const locale = useLocale();
     const t = STRINGS[locale];
     const chartRef = useRef<D3ChartHandle | null>(null);
+    const { dimensions, setContainerRef } = useResponsiveChartDimensions();
+    const stacked = useMediaQuery('(width < 64rem)');
+    const fontsVersion = useFontsVersion();
 
     const caps = useMemo(() => [...new Set(result.cells.map((c) => c.cap))], [result.cells]);
     const seriesKeys = useMemo(() => result.series.map((s) => s.key), [result.series]);
     const bars = useMemo(() => barsFromCells(result.cells), [result.cells]);
     const emptyCells = useMemo(() => result.cells.filter((c) => !c.winner), [result.cells]);
+
+    const summaryLabel = useCallback(
+      (s: FirstTokenResult['summaries'][number]) => {
+        if (!s.best) return '';
+        const best = skuLabel(s.best.hwKey, hardwareConfig);
+        return s.runnerUp
+          ? `${best} vs ${skuLabel(s.runnerUp.hwKey, hardwareConfig)}`
+          : t.only(best);
+      },
+      [hardwareConfig, t],
+    );
+    const minWidth = useMemo(() => {
+      if (!stacked || caps.length === 0) return 0;
+      const valueFont = chartFont(CHART_TYPE.annotation, 600);
+      const summaryFont = chartFont(CHART_TYPE.axisLabelSub);
+      const valueStep = Math.max(
+        44,
+        ...bars.map((b) => measureTextWidth(formatCost(b.winner.cost), valueFont) + 6),
+      );
+      // Invert both D3 band scales: each cap contains one slot per series.
+      const capStep = Math.max(
+        (valueStep * (seriesKeys.length + SERIES_PADDING)) / (1 - CAP_PADDING),
+        ...result.summaries.map((s) => measureTextWidth(summaryLabel(s), summaryFont) + 14),
+      );
+      return MARGIN.left + MARGIN.right + Math.ceil((caps.length + CAP_PADDING) * capStep);
+    }, [
+      stacked,
+      caps.length,
+      bars,
+      seriesKeys.length,
+      result.summaries,
+      summaryLabel,
+      fontsVersion,
+    ]);
+    const scroll = dimensions.width > 0 && minWidth > dimensions.width;
 
     const maxCost = useMemo(() => d3.max(bars, (b) => b.winner.cost) ?? 0, [bars]);
 
@@ -239,7 +284,11 @@ const FirstTokenLimitsChart = React.memo(
     );
 
     const xScale = useMemo(
-      () => ({ type: 'band' as const, domain: caps.map((c) => t.capTick(c)), padding: 0.28 }),
+      () => ({
+        type: 'band' as const,
+        domain: caps.map((c) => t.capTick(c)),
+        padding: CAP_PADDING,
+      }),
       [caps, t],
     );
     const yScale = useMemo(
@@ -340,12 +389,7 @@ const FirstTokenLimitsChart = React.memo(
           .attr('text-anchor', 'middle')
           .attr('font-size', px(CHART_TYPE.axisLabelSub))
           .style('fill', 'var(--muted-foreground)')
-          .text((s) => {
-            if (!s.best) return '';
-            const best = skuLabel(s.best.hwKey, hardwareConfig);
-            if (!s.runnerUp) return t.only(best);
-            return `${best} vs ${skuLabel(s.runnerUp.hwKey, hardwareConfig)}`;
-          });
+          .text(summaryLabel);
 
         g.selectAll<SVGTextElement, (typeof result.summaries)[number]>('.ft-summary-gap')
           .data(result.summaries, (s) => String(s.cap))
@@ -370,7 +414,7 @@ const FirstTokenLimitsChart = React.memo(
           .style('fill', 'var(--foreground)')
           .text(t.xTitle(ttftStat));
       },
-      [result.summaries, hardwareConfig, t, ttftStat],
+      [result.summaries, summaryLabel, t, ttftStat],
     );
 
     const tooltipStateRef = useRef({
@@ -451,29 +495,32 @@ const FirstTokenLimitsChart = React.memo(
     const zoom = useMemo(() => ({ enabled: false }), []);
 
     return (
-      <D3Chart<FirstTokenBar>
-        ref={chartRef}
-        chartId="first-token-limits"
-        data={bars}
-        height={HEIGHT}
-        margin={MARGIN}
-        watermark={getChartWatermark()}
-        testId="first-token-chart"
-        clipContent={false}
-        xScale={xScale}
-        yScale={yScale}
-        xAxis={xAxis}
-        yAxis={yAxis}
-        layers={layers}
-        zoom={zoom}
-        instructions={t.instructions}
-        tooltip={tooltip}
-        onRender={onRender}
-        onExportRender={onRender}
-        legendElement={legendElement}
-        caption={caption}
-        footer={footer}
-      />
+      <div ref={setContainerRef} className={scroll ? styles.scrollable : undefined}>
+        <D3Chart<FirstTokenBar>
+          ref={chartRef}
+          chartId="first-token-limits"
+          data={bars}
+          height={HEIGHT}
+          margin={MARGIN}
+          watermark={getChartWatermark()}
+          testId="first-token-chart"
+          clipContent={false}
+          xScale={xScale}
+          yScale={yScale}
+          xAxis={xAxis}
+          yAxis={yAxis}
+          layers={layers}
+          zoom={zoom}
+          instructions={scroll ? t.xTitle(ttftStat) : t.instructions}
+          scrollablePlot={{ minWidth, label: t.scrollHint, enabled: scroll }}
+          tooltip={tooltip}
+          onRender={onRender}
+          onExportRender={onRender}
+          legendElement={legendElement}
+          caption={caption}
+          footer={footer}
+        />
+      </div>
     );
   },
 );
