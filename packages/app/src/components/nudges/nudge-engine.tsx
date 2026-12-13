@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowRight, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -53,9 +53,10 @@ function isEligible(
 
 interface NudgeEngineProps {
   scope: NudgeScope;
+  modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope }: NudgeEngineProps) {
+export function NudgeEngine({ scope, modalBodies }: NudgeEngineProps) {
   const scopeNudges = useMemo(() => NUDGE_REGISTRY.filter((n) => n.scope === scope), [scope]);
 
   const initialBanners = useMemo(
@@ -378,6 +379,7 @@ export function NudgeEngine({ scope }: NudgeEngineProps) {
       {activeOverlay?.type === 'modal' && (
         <ModalRenderer
           def={activeOverlay}
+          body={modalBodies?.[activeOverlay.id]}
           onDismiss={dismissOverlay}
           onAction={handleOverlayAction}
         />
@@ -535,10 +537,12 @@ function ToastRenderer({
 
 function ModalRenderer({
   def,
+  body,
   onDismiss,
   onAction,
 }: {
   def: NudgeDefinition;
+  body?: ReactNode;
   onDismiss: () => void;
   onAction: (action?: NudgeAction) => void;
 }) {
@@ -622,9 +626,11 @@ function ModalRenderer({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       className={
-        centered
-          ? 'relative z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg sm:p-8'
-          : 'fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg'
+        body
+          ? 'relative z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border/30 bg-card shadow-lg'
+          : centered
+            ? 'relative z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg sm:p-8'
+            : 'fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-md rounded-xl border border-border/30 bg-card p-6 shadow-lg'
       }
     >
       <button
@@ -635,7 +641,28 @@ function ModalRenderer({
       >
         <X className={centered ? 'size-5' : 'size-4'} />
       </button>
-      {content.renderContent ? (
+      {body ? (
+        <>
+          <h2
+            id={titleId}
+            className="flex shrink-0 items-center gap-2 py-4 pr-14 pl-4 text-lg font-semibold sm:pl-6"
+          >
+            <Icon className="size-5 text-brand" />
+            {localized(locale, content.title, content.titleZh)}
+          </h2>
+          <p id={descriptionId} className="sr-only">
+            {localized(locale, content.description, content.descriptionZh)}
+          </p>
+          <div
+            className="flex min-h-0 flex-col"
+            onClick={(event) => {
+              if (event.target instanceof Element && event.target.closest('a[href]')) onAction();
+            }}
+          >
+            {body}
+          </div>
+        </>
+      ) : content.renderContent ? (
         content.renderContent({ dismiss: onDismiss, titleId, descriptionId })
       ) : (
         <div className={`flex flex-col ${centered ? 'gap-7' : 'gap-4'}`}>
