@@ -83,12 +83,22 @@ describe('newsLogos', () => {
     });
   });
 
-  it('shows a new model with the vendor of the chip it first ran on', () => {
+  it('shows only the model maker, even for day-zero results on a single vendor', () => {
     const model: NewsEntry = { ...BASE, tag: 'new-model', logo: LOGO.kimi, accelerator: 'mi355x' };
-    expect(newsLogos(model)).toEqual({ src: LOGO.kimi, badge: LOGO.amd });
+    expect(newsLogos(model)).toEqual({ src: LOGO.kimi, badge: null });
     expect(newsLogos({ ...model, accelerator: undefined })).toEqual({
       src: LOGO.kimi,
       badge: null,
     });
+  });
+
+  it('keeps a vendor logo when the vendor made the model, without a second mark', () => {
+    const model: NewsEntry = {
+      ...vllmOnGb300(LOGO.nvidia),
+      tag: 'new-model',
+      accelerator: 'gb300',
+    };
+    expect(newsLogos(model)).toEqual({ src: LOGO.nvidia, badge: null });
+    expect(newsFacets(model)).toEqual({ engines: ['vllm'], vendors: ['NVIDIA'] });
   });
 });

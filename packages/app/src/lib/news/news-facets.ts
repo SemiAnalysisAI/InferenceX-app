@@ -62,15 +62,11 @@ export function newsFacets(entry: NewsEntry): NewsFacets {
 }
 
 /**
- * The marks an entry shows. A new model shows its maker's logo with the accelerator of its first
- * results in the corner. An entry about one accelerator vendor shows that vendor's logo, with the
- * engine in the corner when it features one engine. Any other entry keeps its own logo.
+ * Model announcements keep only their own logo. Other entries about one accelerator vendor
+ * show that vendor's logo, with the engine in the corner when they feature one engine.
  */
 export function newsLogos(entry: NewsEntry): { src: string; badge: string | null } {
-  if (entry.tag === 'new-model') {
-    const vendor = entry.accelerator && HW_REGISTRY[entry.accelerator]?.vendor;
-    return { src: entry.logo, badge: (vendor && VENDOR_LOGO[vendor]) || null };
-  }
+  if (entry.tag === 'new-model') return { src: entry.logo, badge: null };
   const { engines, vendors } = newsFacets(entry);
   const vendor = vendors.length === 1 ? VENDOR_LOGO[vendors[0]] : undefined;
   if (!vendor) return { src: entry.logo, badge: null };

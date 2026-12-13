@@ -279,7 +279,7 @@ export const operations: ApiOperation[] = [
                 API_BASE_URL
               }/infx/inference?g_model=GLM-5.3-Flash&g_rundate=2026-12-08&i_seq=agentic-traces&i_prec=fp8&i_xmode=interactivity&i_gpus=mi325x_sglang&i_dates=2026-11-20%2C2026-12-08`,
               logo: `${API_BASE_URL}/logos/amd-mark.svg`,
-              badge: `${API_BASE_URL}/logos/sglang.webp`,
+              badge: `${API_BASE_URL}/logos/sglang-mark.svg`,
               accelerator: null,
               engines: ['sglang'],
               vendors: ['amd'],
