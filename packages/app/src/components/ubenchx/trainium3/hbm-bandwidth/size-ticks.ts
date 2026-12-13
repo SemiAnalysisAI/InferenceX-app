@@ -1,24 +1,27 @@
 import type { ScaleContinuousNumeric } from 'd3';
 
-// Leave room for a three-digit KiB label at the chart's 12px tick size.
-const MIN_SPACING = 54;
+const LABEL_GAP = 10;
 
 export function hbmSizeTicks(
   sizes: readonly number[],
   scale: ScaleContinuousNumeric<number, number>,
+  labelWidth: (size: number) => number,
 ) {
   const [min, max] = scale.domain();
   const visible = sizes.filter((size) => size >= min && size <= max);
   if (visible.length <= 2) return visible;
 
-  // Reserve the last visible size before admitting intermediate labels.
-  const last = scale(visible.at(-1)!);
-  let previous = scale(visible[0]);
+  // The shared axis shifts the last label left if it would overhang the plot.
+  const last = visible.at(-1)!;
+  const lastWidth = labelWidth(last);
+  const lastLeft = Math.min(scale(last) + lastWidth / 2, scale.range().at(-1)!) - lastWidth;
+  let previousRight = scale(visible[0]) + labelWidth(visible[0]) / 2;
   return visible.filter((size, index) => {
     if (index === 0 || index === visible.length - 1) return true;
     const x = scale(size);
-    if (x - previous < MIN_SPACING || last - x < MIN_SPACING) return false;
-    previous = x;
+    const half = labelWidth(size) / 2;
+    if (x - half - previousRight < LABEL_GAP || lastLeft - (x + half) < LABEL_GAP) return false;
+    previousRight = x + half;
     return true;
   });
 }

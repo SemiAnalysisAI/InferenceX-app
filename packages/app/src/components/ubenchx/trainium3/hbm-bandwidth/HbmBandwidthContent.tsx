@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -318,7 +319,10 @@ export function HbmBandwidthContent() {
         x={{
           label: t.xLabel,
           scale: 'log',
-          tickValues: (scale) => hbmSizeTicks(sizes, scale),
+          tickValues: (scale) =>
+            hbmSizeTicks(sizes, scale, (size) =>
+              measureTextWidth(formatBytes(size), '12px sans-serif'),
+            ),
           tickFormat: formatBytes,
         }}
         y={{ label: t.yLabels[metric], scale: 'linear' }}
