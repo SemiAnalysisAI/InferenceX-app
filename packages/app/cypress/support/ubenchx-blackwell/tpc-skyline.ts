@@ -2,7 +2,8 @@ import { blackwellApi, blackwellPath, dismissStarModal } from './common';
 
 const SLUG = 'tpc-skyline';
 const SELECT = '[data-testid="ubenchx-test-select"]';
-const GROUPINGS = '[data-testid="tpc-groupings"]';
+const HEADING = 'figcaption h2';
+const TITLE = 'SM-to-SM Latency';
 const TABLE = '[data-testid="tpc-skyline-table"]';
 const HEATMAP = '[data-testid="sm-l2-heatmap"]';
 const TOOLTIP = '[data-testid="sm-l2-tooltip"]';
@@ -15,7 +16,6 @@ interface Grouping {
   gpcCount: number;
   tpcCount: number;
   smCount: number;
-  metadata: { sourceUrl: string; gpu: string; driver: string };
 }
 interface Heatmap {
   gpu: string;
@@ -28,12 +28,16 @@ interface Heatmap {
   metadata: { sourceUrl: string };
 }
 
-/** What the API serves for the page: the groupings of the table and the one heatmap. */
-const withResult = (callback: (groupings: Grouping[], heatmap: Heatmap) => void) =>
+/** What the API serves for the page: the B200 skyline and its heatmap. */
+const withResult = (callback: (skyline: Grouping, heatmap: Heatmap) => void) =>
   cy.request(blackwellApi(SLUG)).then(({ body }) => {
     expect(body.params).to.deep.eq({ hardware: 'blackwell', test: SLUG });
     expect(body.smL2Distance.gpus).to.have.length(1);
-    callback(body.tpcSkyline.gpus, body.smL2Distance.gpus[0]);
+    expect(body.tpcSkyline.gpus).to.have.length(1);
+    const [skyline] = body.tpcSkyline.gpus;
+    expect(skyline).to.include({ gpu: 'B200 SXM', gpcCount: 11, smCount: 148 });
+    expect(skyline.tpcsPerGpc).to.deep.eq([10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]);
+    callback(skyline, body.smL2Distance.gpus[0]);
   });
 
 /** Where the text of a menu row starts: the left edge of its box plus its left padding. */
@@ -60,55 +64,22 @@ const cellWords = (heatmap: Heatmap, i: number, j: number) => {
 };
 
 export function tpcSkylineTests() {
-  describe('TPC Skyline', () => {
-    it('shows the measured TPC groupings first and the B200 SM-to-SM heatmap below, as the API serves them', () => {
+  describe('SM-to-SM Latency', () => {
+    it('shows the B200 skyline as the latency heatmap subtitle, matching the API', () => {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       cy.get('[data-testid="ubenchx-set-blackwell"]').should('have.attr', 'aria-pressed', 'true');
-      cy.get(SELECT).should('contain', 'TPC Skyline');
+      cy.get(SELECT).should('contain', TITLE);
       cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-      cy.contains(`${GROUPINGS} h2`, 'NVIDIA Measured TPC Groupings').should('be.visible');
-      cy.get(`${TABLE} thead th`).should(($headers) => {
-        expect([...$headers].map((header) => header.textContent)).to.deep.eq([
-          'Product',
-          'Measured # of GPCs',
-          'Measured # of SMs',
-          'Measured TPC Groupings',
-        ]);
-      });
-      withResult((groupings, heatmap) => {
-        expect(groupings.map((grouping) => grouping.gpu)).to.include('B200 SXM');
-        cy.get(`${TABLE} tbody tr`).should(($rows) => {
-          const drawn = [...$rows].map((row) =>
-            [...row.querySelectorAll('td')].map((cell) => cell.textContent),
+      withResult((skyline, heatmap) => {
+        expect(heatmap.gpu).to.eq(skyline.gpu);
+        expect(heatmap.numSms).to.eq(skyline.smCount);
+        cy.contains(HEADING, TITLE)
+          .should('be.visible')
+          .and(
+            'contain',
+            `${skyline.gpu} · TPC skyline: ${skyline.gpcCount} GPCs, ${skyline.smCount} SMs, TPCs per GPC [${skyline.tpcsPerGpc.join(', ')}]`,
           );
-          expect(drawn).to.deep.eq(
-            groupings.map((grouping) => [
-              grouping.gpu,
-              String(grouping.gpcCount),
-              String(grouping.smCount),
-              `[${grouping.tpcsPerGpc.join(', ')}]`,
-            ]),
-          );
-        });
-        // The environment of the runs is in the Methodology fold, closed until asked; the source
-        // of the measurement is under the table.
-        cy.get('[data-testid="tpc-skyline-device-specs"]').should('not.exist');
-        cy.contains(`${GROUPINGS} a`, 'gpc_query').should(
-          'have.attr',
-          'href',
-          groupings[0].metadata.sourceUrl,
-        );
-
-        // One heatmap, of the B200, under the table.
-        expect(heatmap.gpu).to.eq('B200 SXM');
-        cy.contains('h2', 'SM-SM L2 Latency Difference').should('exist');
-        cy.get(HEATMAP)
-          .should('have.length', 1)
-          .should(($heatmap) => {
-            expect($heatmap[0].getBoundingClientRect().top).to.be.greaterThan(
-              Cypress.$(GROUPINGS)[0].getBoundingClientRect().bottom,
-            );
-          });
+        cy.get(HEATMAP).should('have.length', 1);
         cy.get(`${HEATMAP} svg image`)
           .should('have.attr', 'href')
           .and('match', /^data:image\//u);
@@ -147,7 +118,7 @@ export function tpcSkylineTests() {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       cy.get(`${HEATMAP} svg image`).should('exist');
       cy.get(TOOLTIP).should('have.css', 'display', 'none');
-      withResult((_groupings, heatmap) => {
+      withResult((_skyline, heatmap) => {
         // A pair on different dies, then a pair inside one GPC.
         const crossDie = [10, heatmap.dieACount + 30] as const;
         const sameGpc = [2, 5] as const;
@@ -210,20 +181,20 @@ export function tpcSkylineTests() {
         ]);
         // The last row of the menu, after both sections and outside them.
         const own = rows.at(-1)!;
-        expect(own.textContent?.trim()).to.eq('TPC Skyline');
+        expect(own.textContent?.trim()).to.eq(TITLE);
         expect(own.getAttribute('role')).to.eq('option');
         expect(own.closest('[role="group"]'), 'in no section').to.eq(null);
-        expect(rows.filter((row) => row.textContent?.trim() === 'TPC Skyline')).to.have.length(1);
+        expect(rows.filter((row) => row.textContent?.trim() === TITLE)).to.have.length(1);
         // It starts where the section titles start; a view of a section stands a step in.
         for (const title of titles)
           expect(textLeft(own) - textLeft(title), title.textContent ?? '').to.be.within(-0.5, 0.5);
         for (const option of $menu[0].querySelectorAll('[role="group"] [role="option"]'))
           expect(textLeft(option) - textLeft(own), option.textContent ?? '').to.be.within(6, 12);
       });
-      cy.contains('[role="option"]', 'TPC Skyline').click();
+      cy.contains('[role="option"]', TITLE).click();
       cy.location('pathname').should('equal', blackwellPath(SLUG));
-      cy.get(SELECT).should('contain', 'TPC Skyline');
-      cy.get(TABLE).should('be.visible');
+      cy.get(SELECT).should('contain', TITLE);
+      cy.contains(HEADING, TITLE).should('be.visible');
       // And back to a view of a section.
       cy.get(SELECT).click();
       cy.contains('[role="option"]', 'TMA Multicast').click();
@@ -237,11 +208,12 @@ export function tpcSkylineTests() {
       cy.get('[data-testid="ubenchx-set-all"]').should('have.attr', 'aria-pressed', 'true');
       cy.get('[data-testid="huawei-sku-configurations"]').should('exist');
       cy.get(HEATMAP).should('not.exist');
-      // Both pages draw the same groupings, and the cross-hardware requests return the same entries.
-      withResult((groupings, heatmap) => {
-        cy.get(`${TABLE} tbody tr`).should('have.length', groupings.length);
+      // Only the B200 grouping is shared with the single-device page.
+      withResult((skyline, heatmap) => {
         cy.request('/api/v1/views/ubenchx?test=tpc-skyline').then(({ body }) => {
-          expect(body.gpus).to.deep.eq(groupings);
+          expect(body.gpus.length).to.be.greaterThan(1);
+          expect(body.gpus).to.deep.include(skyline);
+          cy.get(`${TABLE} tbody tr`).should('have.length', body.gpus.length);
           expect(body.skuConfigurations).to.have.length(9);
         });
         cy.request('/api/v1/views/ubenchx?test=sm-l2-distance').then(({ body }) => {
@@ -250,62 +222,40 @@ export function tpcSkylineTests() {
       });
     });
 
-    it('folds the method of the table and of the heatmap until asked', () => {
+    it('keeps the source but omits comparison tables, methodology and device details', () => {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
-      for (const [testId, words] of [
-        ['tpc-skyline', 'gpc_query groups SMs that share a thread-block cluster'],
-        ['sm-l2', 'Each SM walks a linked list through L2 cache lines'],
-      ]) {
-        const toggle = `[data-testid="${testId}-methodology-toggle"]`;
-        cy.get(toggle).should('have.attr', 'aria-expanded', 'false').and('contain', 'Methodology');
-        cy.contains(words).should('not.exist');
-        cy.get(toggle).click();
-        cy.get(toggle).should('have.attr', 'aria-expanded', 'true');
-        cy.contains(`[data-testid="${testId}-methodology"] p`, words).should('be.visible');
-      }
-      // The table's fold also holds the environment of the runs: what every run shares on one
-      // line, then the hardware and driver of each device.
-      cy.get('[data-testid="tpc-skyline-shared-specs"]')
-        .should('contain', 'All devices: ')
-        .and('contain', 'CUDA');
-      cy.get('[data-testid="tpc-skyline-device-specs"] thead th').should(($headers) => {
-        expect([...$headers].map((header) => header.textContent)).to.deep.eq([
-          'Device',
-          'Hardware',
-          'Driver',
-        ]);
-      });
-      withResult((groupings) => {
-        cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(($rows) => {
-          expect(
-            [...$rows].map((row) => [...row.children].map((cell) => cell.textContent)),
-          ).to.deep.eq(
-            groupings.map((grouping) => [
-              grouping.gpu,
-              grouping.metadata.gpu,
-              grouping.metadata.driver,
-            ]),
-          );
-        });
-      });
+      cy.get(`${HEATMAP} svg image`).should('exist');
+      cy.contains('a', 'PR #3881').should('be.visible');
+      cy.get(TABLE).should('not.exist');
+      cy.get(
+        '[data-testid="tpc-groupings"], [data-testid="tpc-skyline-device-specs"], [data-testid="sm-l2-device-specs"]',
+      ).should('not.exist');
+      cy.get('[data-testid$="-methodology-toggle"], [data-testid$="-methodology"]').should(
+        'not.exist',
+      );
+      cy.get('figure table').should('not.exist');
     });
 
-    it('has a Chinese page with the same table and heatmap', () => {
+    it('shows the localized menu label and B200 skyline in Chinese', () => {
       cy.visit(blackwellPath(SLUG, 'zh'), dismissStarModal);
       cy.get('html').should('have.attr', 'lang', 'zh-CN');
-      cy.get(SELECT).should('contain', 'TPC Skyline');
-      cy.contains(`${GROUPINGS} h2`, 'NVIDIA 实测 TPC 分组').should('be.visible');
-      cy.contains('h2', 'SM 间 L2 延迟差异').should('exist');
-      withResult((groupings) => {
-        cy.get(`${TABLE} tbody tr`).should('have.length', groupings.length);
+      cy.get(SELECT).should('contain', 'SM 间延迟');
+      withResult((skyline) => {
+        cy.contains(HEADING, 'SM 间延迟')
+          .should('be.visible')
+          .and(
+            'contain',
+            `${skyline.gpu} · TPC Skyline：${skyline.gpcCount} 个 GPC，${skyline.smCount} 个 SM，各 GPC 的 TPC 数 [${skyline.tpcsPerGpc.join(', ')}]`,
+          );
       });
+      cy.get(TABLE).should('not.exist');
       cy.get(`${HEATMAP} svg image`).should('exist');
       cy.get('link[rel="alternate"][hreflang="en"]')
         .invoke('attr', 'href')
         .should('include', blackwellPath(SLUG));
     });
 
-    it('keeps the wide table and the heatmap inside their cards on a phone', () => {
+    it('wraps the skyline and scrolls only the heatmap on a phone', () => {
       cy.viewport(390, 844);
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       cy.get(`${HEATMAP} svg image`).should('exist');
@@ -317,8 +267,10 @@ export function tpcSkylineTests() {
         expect($heatmap[0].scrollWidth).to.be.greaterThan($heatmap[0].clientWidth);
         expect($heatmap[0].getBoundingClientRect().right).to.be.at.most(390);
       });
-      cy.get(TABLE).should(($table) => {
-        const box = $table[0].parentElement!;
+      cy.contains(HEADING, TITLE).should(($heading) => {
+        const box = $heading[0];
+        expect(box.scrollWidth).to.be.at.most(box.clientWidth);
+        expect(box.getBoundingClientRect().left).to.be.at.least(0);
         expect(box.getBoundingClientRect().right).to.be.at.most(390);
       });
       cy.viewport(1280, 720);
