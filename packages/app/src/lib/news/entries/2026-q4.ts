@@ -280,23 +280,6 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
-    id: '2026-11-14-overview-api-prices',
-    date: '2026-11-14',
-    tag: 'feature',
-    logo: LOGO.semianalysis,
-    href: '/overview',
-    en: {
-      title: 'Official API prices on the overview',
-      summary:
-        'The overview has a new reference column with each model’s official API price, so you can compare benchmark cost per token with what API providers charge.',
-    },
-    zh: {
-      title: '总览页新增官方 API 价格',
-      summary:
-        '总览页新增参考列，列出各模型的官方 API 价格，便于将基准测试得出的每 token 成本与 API 服务商的定价进行对比。',
-    },
-  },
-  {
     id: '2026-11-16-vera-rubin-dsv41-flash',
     date: '2026-11-13',
     tag: 'results',
