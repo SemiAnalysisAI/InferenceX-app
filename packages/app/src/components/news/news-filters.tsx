@@ -14,7 +14,7 @@ const STRINGS = {
   en: {
     all: 'All',
     engine: 'Engine',
-    vendor: 'Accelerator vendor',
+    vendor: 'Accelerator Vendor',
     clear: 'Clear filters',
     none: 'No news matches these filters.',
   },
@@ -124,7 +124,7 @@ export function NewsFilters({
             hideRule(listId, 'vendor', selected.vendor)}
         </style>
         <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto]">
-          {(['engine', 'vendor'] as const).map((facet) => (
+          {(['vendor', 'engine'] as const).map((facet) => (
             <div key={facet} className="min-w-0 space-y-1.5">
               <span className="block text-sm text-muted-foreground">{t[facet]}</span>
               <MultiSelect
@@ -137,6 +137,11 @@ export function NewsFilters({
                 closeOnSelect={false}
                 showClearAll={false}
                 plainSelectedText
+                contentClassName={
+                  facet === 'engine'
+                    ? 'max-sm:right-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                    : 'max-sm:left-0 max-sm:min-w-48 max-sm:max-h-[40dvh]'
+                }
               />
             </div>
           ))}
