@@ -67,6 +67,7 @@ describe('news entries', () => {
       [
         ...(entry.compare?.gpus ?? []),
         ...(entry.snapshot ? [entry.snapshot.system, ...(entry.snapshot.pinned ?? [])] : []),
+        ...(entry.accelerator ? [`${entry.accelerator}_`] : []),
       ].filter((key) => !Object.hasOwn(HW_REGISTRY, key.split('_')[0])),
     );
     expect(unknown).toEqual([]);

@@ -503,6 +503,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-12-11',
     tag: 'new-model',
     logo: LOGO.amazon,
+    accelerator: 'b200',
     href: '/infx/inference/amazon-ergo',
     en: {
       title: 'Amazon Ergo added',

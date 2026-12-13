@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { NewsEntry } from './news';
 import { LOGO } from './entries/logos';
-import { newsFacets, newsLogoBadge } from './news-facets';
+import { newsFacets, newsLogos } from './news-facets';
 
 const BASE: NewsEntry = {
   id: '2026-12-07-example',
@@ -60,16 +60,35 @@ const vllmOnGb300 = (logo: string): NewsEntry => ({
   },
 });
 
-describe('newsLogoBadge', () => {
-  it('adds the engine beside a chip vendor logo and the vendor beside an engine logo', () => {
-    expect(newsLogoBadge(vllmOnGb300(LOGO.nvidia))).toBe(LOGO.vllm);
-    expect(newsLogoBadge(vllmOnGb300(LOGO.vllm))).toBe(LOGO.nvidia);
+describe('newsLogos', () => {
+  it('shows the accelerator vendor large and the engine small, whatever logo the entry set', () => {
+    const expected = { src: LOGO.nvidia, badge: LOGO.vllm };
+    expect(newsLogos(vllmOnGb300(LOGO.nvidia))).toEqual(expected);
+    expect(newsLogos(vllmOnGb300(LOGO.vllm))).toEqual(expected);
   });
 
-  it('adds nothing when the entry spans several engines or uses another logo', () => {
-    expect(newsLogoBadge(vllmOnGb300(LOGO.semianalysis))).toBeNull();
-    const twoEngines = vllmOnGb300(LOGO.nvidia);
+  it('drops the engine mark when the entry spans several engines', () => {
+    const twoEngines = vllmOnGb300(LOGO.vllm);
     twoEngines.compare = { ...twoEngines.compare!, gpus: ['gb300_dynamo-vllm', 'h100_sglang'] };
-    expect(newsLogoBadge(twoEngines)).toBeNull();
+    expect(newsLogos(twoEngines)).toEqual({ src: LOGO.nvidia, badge: null });
+  });
+
+  it('keeps the entry logo when it spans several vendors or has no dashboard view', () => {
+    const twoVendors = vllmOnGb300(LOGO.vllm);
+    twoVendors.compare = { ...twoVendors.compare!, gpus: ['gb300_dynamo-vllm', 'mi355x_vllm'] };
+    expect(newsLogos(twoVendors)).toEqual({ src: LOGO.vllm, badge: null });
+    expect(newsLogos({ ...BASE, logo: LOGO.deepseek })).toEqual({
+      src: LOGO.deepseek,
+      badge: null,
+    });
+  });
+
+  it('shows a new model with the vendor of the chip it first ran on', () => {
+    const model: NewsEntry = { ...BASE, tag: 'new-model', logo: LOGO.kimi, accelerator: 'mi355x' };
+    expect(newsLogos(model)).toEqual({ src: LOGO.kimi, badge: LOGO.amd });
+    expect(newsLogos({ ...model, accelerator: undefined })).toEqual({
+      src: LOGO.kimi,
+      badge: null,
+    });
   });
 });
