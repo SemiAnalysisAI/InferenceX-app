@@ -14,8 +14,7 @@ function clearAllNudgeStorage(win: Cypress.AUTWindow) {
     win.localStorage.removeItem(key);
     win.sessionStorage.removeItem(key);
   }
-  // Pin the landing banner A/B arm so assertions on its copy are deterministic.
-  win.localStorage.setItem('inferencex-landing-banner-variant', 'ubenchx');
+  win.localStorage.removeItem('inferencex-landing-banner-variant');
 }
 
 beforeEach(() => {
@@ -53,14 +52,13 @@ function waitForRender() {
 }
 
 describe('Landing nudges — modals', { testIsolation: true }, () => {
-  it('shows the launch banner on fresh first load', () => {
+  it('keeps the remaining new badges aligned without a launch banner', () => {
     cy.visit('/', {
       onBeforeLoad: clearAllNudgeStorage,
     });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-new-badge="launch-banner"]').should('have.class', 'new-badge-flash');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-new-badge]:visible')
-      .should('have.length', 4)
+      .should('have.length', 3)
       .then(($badges) => {
         const sizes = [...$badges].map((badge) => {
           const rect = badge.getBoundingClientRect();
@@ -271,62 +269,20 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   }
 });
 
-describe('Landing nudges — banner', { testIsolation: true }, () => {
-  it('wraps the launch banner title and subtitle on mobile without clipping', () => {
+describe('Paused landing banner', { testIsolation: true }, () => {
+  it('stays absent after closing the news feed and reloading on mobile', () => {
     cy.viewport(375, 812);
-    cy.visit('/', { onBeforeLoad: clearAllNudgeStorage });
-    cy.get('[data-testid="launch-banner"] p')
-      .should('contain.text', 'Amazon Trainium3 Results')
-      .and('contain.text', 'GLM 5.2 AgentX Preview Results')
-      .and('have.css', 'white-space', 'normal')
-      .should(($paragraphs) => {
-        for (const text of $paragraphs) {
-          expect(text.scrollWidth).to.be.at.most(text.clientWidth);
-          expect(text.scrollHeight).to.be.at.most(text.clientHeight);
-        }
-      });
-    cy.get('[data-new-badge="launch-banner"]')
-      .parent()
-      .should('have.css', 'white-space', 'nowrap')
-      .and('contain.text', 'Results');
-    cy.get('[data-testid="launch-banner"] > svg').should('have.css', 'align-self', 'flex-start');
-  });
-
-  it('dismissing the banner persists across reloads', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-testid="launch-banner-dismiss"]:visible').click();
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').click();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-
-    cy.reload();
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-  });
-
-  it('clicking the banner body navigates without persisting dismissal', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
     cy.window().then((win) => {
       expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
+      expect(win.localStorage.getItem('inferencex-landing-banner-variant')).to.eq(null);
     });
-
-    cy.get('[data-testid="launch-banner"]')
-      .should('be.visible')
-      .and('have.attr', 'href', '/infx/inference/glm-5-3');
-    cy.get('[data-testid="launch-banner"]:visible').click();
-
-    cy.location('pathname').should('eq', '/infx/inference/glm-5-3');
-
-    cy.get('[data-testid="nav-link-home"]').click();
-    cy.location('pathname').should('eq', '/');
     cy.reload();
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
+    cy.get('[data-testid="intro-section"]').should('be.visible');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
   });
 });
 
