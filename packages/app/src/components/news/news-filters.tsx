@@ -92,7 +92,8 @@ export function NewsFilters({
   };
 
   const change = (facet: Facet, values: string[]) => {
-    update({ ...selected, [facet]: values });
+    // MultiSelect defers changes, but the next pick or calendar click needs the current filters.
+    flushSync(() => update({ ...selected, [facet]: values }));
     for (const value of values) {
       if (!selected[facet].includes(value)) track('news_filter_selected', { facet, value });
     }
@@ -125,11 +126,8 @@ export function NewsFilters({
         <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto]">
           {(['engine', 'vendor'] as const).map((facet) => (
             <div key={facet} className="min-w-0 space-y-1.5">
-              <label htmlFor={`${listId}-${facet}`} className="block text-sm text-muted-foreground">
-                {t[facet]}
-              </label>
+              <span className="block text-sm text-muted-foreground">{t[facet]}</span>
               <MultiSelect
-                triggerId={`${listId}-${facet}`}
                 ariaLabel={t[facet]}
                 options={[...(facet === 'engine' ? engines : vendors)]}
                 value={selected[facet]}
