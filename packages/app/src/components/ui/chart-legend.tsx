@@ -1,6 +1,6 @@
 'use client';
 
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import React, {
   startTransition,
   useId,
@@ -307,7 +307,7 @@ export default function ChartLegend({
             className={cn(
               'text-xs text-muted-foreground enabled:hover:text-foreground enabled:cursor-pointer disabled:opacity-80',
               isSidebar
-                ? 'min-h-8 rounded-md px-2 enabled:hover:bg-muted transition-colors'
+                ? 'min-h-11 rounded-md px-2 enabled:hover:bg-muted transition-colors md:min-h-8'
                 : 'mt-2 underline',
             )}
           >
@@ -326,7 +326,7 @@ export default function ChartLegend({
       aria-expanded={isLegendExpanded}
       aria-label={isLegendExpanded ? t.hideLegend : t.showLegend}
       title={isLegendExpanded ? t.hideLegend : t.showLegend}
-      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer md:size-8"
     >
       <LegendToggleIcon size={16} aria-hidden="true" />
     </button>
@@ -474,7 +474,7 @@ export default function ChartLegend({
 
   const hasBottomControls =
     switchElements || (!isSidebar && actionElements) || keyIndicators || hasAtomFootnote;
-  // Sidebar controls cap at the panel cap minus 6rem so the toolbar and one legend row stay visible.
+  // Leave room for a wrapped toolbar and a full points row on phones.
   // The mobile padding keeps the Advanced toggle's enlarged tap area inside the scroller.
   const bottomControls = hasBottomControls ? (
     <div
@@ -482,7 +482,7 @@ export default function ChartLegend({
       className={cn(
         'shrink-0 grow-0',
         isSidebar &&
-          'min-w-0 border-t border-border/50 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
+          'min-w-0 border-t border-border/50 [contain:inline-size] custom-scrollbar overflow-y-auto max-h-52 md:max-h-72 lg:max-h-[479px] max-md:pb-2.5 max-md:-mb-2.5',
       )}
     >
       {!isSidebar && actionElements}
@@ -505,14 +505,18 @@ export default function ChartLegend({
       <div
         aria-hidden="true"
         data-testid="legend-overflow-strip"
-        className="shrink-0"
+        className="flex shrink-0 justify-center"
         style={{
           height: OVERFLOW_STRIP_PX,
           background: hasMoreBelow
             ? 'linear-gradient(to bottom, color-mix(in srgb, var(--background) 0%, transparent), var(--background))'
             : undefined,
         }}
-      />
+      >
+        {hasMoreBelow && (
+          <ChevronDown className="no-export size-3.5 text-muted-foreground md:hidden" />
+        )}
+      </div>
     );
 
   const scrollContent =
