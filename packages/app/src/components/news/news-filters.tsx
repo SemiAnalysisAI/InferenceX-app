@@ -2,7 +2,9 @@
 
 import { Square, SquareCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
+import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -31,11 +33,13 @@ type Facet = 'engine' | 'vendor';
 
 const ATTRIBUTE: Record<Facet, string> = { engine: 'data-engines', vendor: 'data-vendors' };
 
-/** Hides every row of `listId` that features none of the selected values of a facet. */
+/** Matches rows that feature none of the selected values of a facet. */
+function missingSelector(facet: Facet, values: readonly string[]): string {
+  return values.map((value) => `:not([${ATTRIBUTE[facet]}~="${value}"])`).join('');
+}
+
 function hideRule(listId: string, facet: Facet, values: readonly string[]): string {
-  if (values.length === 0) return '';
-  const missing = values.map((value) => `:not([${ATTRIBUTE[facet]}~="${value}"])`).join('');
-  return `#${listId}>li${missing}{display:none}`;
+  return values.length === 0 ? '' : `#${listId}>li${missingSelector(facet, values)}{display:none}`;
 }
 
 function FilterGroup({
@@ -82,11 +86,13 @@ export function NewsFilters({
   listId,
   engines,
   vendors,
+  calendar,
   locale,
 }: {
   listId: string;
   engines: readonly NewsFilterOption[];
   vendors: readonly NewsFilterOption[];
+  calendar: NewsCalendarData;
   locale: Locale;
 }) {
   const t = STRINGS[locale];
@@ -128,35 +134,54 @@ export function NewsFilters({
   };
 
   const active = selected.engine.length + selected.vendor.length > 0;
+  const revealEntry = (id: string) => {
+    if (!active) return;
+    const row = document.querySelector(`#${listId}>li[id="${id}"]`);
+    if (!row) return;
+    const next = { ...selected };
+    for (const facet of ['engine', 'vendor'] as const) {
+      const missing = missingSelector(facet, selected[facet]);
+      if (missing && row.matches(missing)) next[facet] = [];
+    }
+    // Remove only the rules hiding this entry before the browser follows the fragment.
+    if (next.engine !== selected.engine || next.vendor !== selected.vendor) {
+      flushSync(() => update(next));
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-3" data-testid="news-filters">
-      <style>
-        {hideRule(listId, 'engine', selected.engine) + hideRule(listId, 'vendor', selected.vendor)}
-      </style>
-      <FilterGroup
-        label={t.engine}
-        options={engines}
-        selected={selected.engine}
-        onToggle={toggle('engine')}
-      />
-      <FilterGroup
-        label={t.vendor}
-        options={vendors}
-        selected={selected.vendor}
-        onToggle={toggle('vendor')}
-      />
-      {active && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="self-start"
-          onClick={() => update({ engine: [], vendor: [] })}
-        >
-          {t.clear}
-        </Button>
-      )}
-      {empty && <p className="text-base text-muted-foreground">{t.none}</p>}
-    </div>
+    <>
+      <NewsCalendar {...calendar} locale={locale} onSelectEntry={revealEntry} />
+      <div className="flex flex-col gap-3" data-testid="news-filters">
+        <style>
+          {hideRule(listId, 'engine', selected.engine) +
+            hideRule(listId, 'vendor', selected.vendor)}
+        </style>
+        <FilterGroup
+          label={t.engine}
+          options={engines}
+          selected={selected.engine}
+          onToggle={toggle('engine')}
+        />
+        <FilterGroup
+          label={t.vendor}
+          options={vendors}
+          selected={selected.vendor}
+          onToggle={toggle('vendor')}
+        />
+        {active && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="self-start"
+            onClick={() => update({ engine: [], vendor: [] })}
+          >
+            {t.clear}
+          </Button>
+        )}
+        {empty && <p className="text-base text-muted-foreground">{t.none}</p>}
+      </div>
+    </>
   );
 }

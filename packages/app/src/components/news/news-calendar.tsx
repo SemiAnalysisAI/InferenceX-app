@@ -1,5 +1,3 @@
-'use client';
-
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 
@@ -46,11 +44,13 @@ function MonthGrid({
   month,
   byDate,
   locale,
+  onSelectEntry,
   className,
 }: {
   month: NewsCalendarMonth;
   byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>;
   locale: Locale;
+  onSelectEntry: (id: string) => void;
   className?: string;
 }) {
   const t = STRINGS[locale];
@@ -103,6 +103,16 @@ function MonthGrid({
                     {count > 0 ? (
                       <a
                         href={`#${cell.items[0].id}`}
+                        onClick={(event) => {
+                          if (
+                            !event.metaKey &&
+                            !event.ctrlKey &&
+                            !event.shiftKey &&
+                            !event.altKey
+                          ) {
+                            onSelectEntry(cell.items[0].id);
+                          }
+                        }}
                         title={[t.count(count), ...cell.items.map((item) => item.title)].join('\n')}
                         aria-label={`${cell.date}: ${t.count(count)}`}
                         data-testid={`news-calendar-day-${cell.date}`}
@@ -128,6 +138,12 @@ function MonthGrid({
   );
 }
 
+export interface NewsCalendarData {
+  byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>;
+  first: NewsCalendarMonth;
+  last: NewsCalendarMonth;
+}
+
 /**
  * Month calendars with a blip for every news entry on its day. Three months show on wide screens,
  * two on tablets and one on phones; each day with news links to its first entry below.
@@ -137,15 +153,15 @@ export function NewsCalendar({
   first,
   last,
   locale,
-}: {
-  byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>;
-  first: NewsCalendarMonth;
-  last: NewsCalendarMonth;
+  onSelectEntry,
+}: NewsCalendarData & {
   locale: Locale;
+  onSelectEntry: (id: string) => void;
 }) {
   const t = STRINGS[locale];
   const [end, setEnd] = useState(last);
   const months = [addMonths(end, -2), addMonths(end, -1), end];
+  const gridProps = { byDate, locale, onSelectEntry };
   return (
     <div
       role="group"
@@ -164,9 +180,9 @@ export function NewsCalendar({
         <ChevronLeft aria-hidden="true" className="size-4" />
       </Button>
       <div className="flex min-w-0 flex-1 gap-6">
-        <MonthGrid month={months[0]} byDate={byDate} locale={locale} className="max-lg:hidden" />
-        <MonthGrid month={months[1]} byDate={byDate} locale={locale} className="max-sm:hidden" />
-        <MonthGrid month={months[2]} byDate={byDate} locale={locale} />
+        <MonthGrid month={months[0]} {...gridProps} className="max-lg:hidden" />
+        <MonthGrid month={months[1]} {...gridProps} className="max-sm:hidden" />
+        <MonthGrid month={months[2]} {...gridProps} />
       </div>
       <Button
         variant="ghost"

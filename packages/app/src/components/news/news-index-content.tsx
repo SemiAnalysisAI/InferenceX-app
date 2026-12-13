@@ -1,4 +1,3 @@
-import { NewsCalendar } from '@/components/news/news-calendar';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
@@ -61,19 +60,15 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         </p>
         <NewsFeedPromptButton locale={locale} />
       </header>
-      {range && (
-        <NewsCalendar
-          byDate={groupNewsByDate(entries, locale)}
-          first={range.first}
-          last={range.last}
-          locale={locale}
-        />
-      )}
-      {entries.length === 0 ? (
-        <p className="text-base text-muted-foreground">{t.empty}</p>
-      ) : (
+      {range ? (
         <>
-          <NewsFilters listId={LIST_ID} engines={engines} vendors={vendors} locale={locale} />
+          <NewsFilters
+            listId={LIST_ID}
+            engines={engines}
+            vendors={vendors}
+            calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
+            locale={locale}
+          />
           <ol
             id={LIST_ID}
             className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
@@ -91,6 +86,8 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
             ))}
           </ol>
         </>
+      ) : (
+        <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
     </div>
   );
