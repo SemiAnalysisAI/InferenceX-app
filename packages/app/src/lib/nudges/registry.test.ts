@@ -78,9 +78,9 @@ describe('NUDGE_REGISTRY integrity', () => {
       'export',
       'filter-hint',
       'gradient-label',
+      'landing-news-modal',
       'reproducibility',
       'star-nudge',
-      'trainium3-agentx-launch-modal',
       'trainium3-glm-5-2-banner',
       'trainium3-glm-5-2-banner-b',
     ]);
@@ -112,12 +112,6 @@ describe('NUDGE_REGISTRY integrity', () => {
       banner.content.onLinkClick?.();
       expect(location.href).toBe('/zh/infx/inference/glm-5-3');
     }
-
-    location.href = '';
-    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'trainium3-agentx-launch-modal');
-    if (modal?.type !== 'modal') throw new Error('Missing Trainium3 launch modal');
-    modal.content.primaryAction?.onClick();
-    expect(location.href).toBe('/zh/infx/inference/glm-5-3');
   });
 
   it('shows the Trainium3 banner on both A/B arms', () => {
@@ -149,37 +143,24 @@ describe('NUDGE_REGISTRY integrity', () => {
     }
   });
 
-  it.each(['', '/zh'])('opens Trainium3 GLM 5.2 results in the %s route tree', (prefix) => {
-    const location = { pathname: prefix || '/', href: '' };
-    stubGlobal('window', { location });
-    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'trainium3-agentx-launch-modal');
-    expect(modal?.content.title).toBe('Amazon Trainium3 Preliminary Results');
-    expect(modal?.content.titleZh).toBe('Amazon Trainium3 初步结果');
-    expect(modal?.content.description).toBe('GLM 5.2 AgentX Preview Submission');
-    expect(modal?.content.descriptionZh).toBe('GLM 5.2 AgentX 预览版提交结果');
-    expect(modal?.content.primaryAction?.label).toBe('GLM 5.2');
-    expect(modal?.content.secondaryAction).toBeUndefined();
-    expect(modal?.content.additionalActions).toBeUndefined();
-    modal?.content.primaryAction?.onClick();
-    expect(location.href).toBe(`${prefix}/infx/inference/glm-5-3`);
-  });
-
-  it('centers the Trainium3 launch modal on the landing page', () => {
-    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'trainium3-agentx-launch-modal');
+  it('centers the news feed on the landing page', () => {
+    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'landing-news-modal');
+    expect(modal?.trigger).toEqual({ type: 'idle' });
+    expect(modal?.content).toMatchObject({ title: 'Latest News', titleZh: '最新动态' });
     expect(modal?.scope).toBe('landing');
     expect(modal?.content.centered).toBe(true);
     expect(modal?.storageKey).toBe(LAUNCH_MODAL_STORAGE_KEY);
-    expect(LAUNCH_MODAL_STORAGE_KEY).toBe('inferencex-trainium3-agentx-modal-dismissed');
+    expect(LAUNCH_MODAL_STORAGE_KEY).toBe('inferencex-landing-news-modal-dismissed');
     expect(modal?.dismissal).toEqual({ type: 'timed', durationMs: 3 * 24 * 60 * 60 * 1000 });
     expect(modal?.analytics).toEqual({
-      shown: 'inference_trainium3_agentx_modal_shown',
-      dismissed: 'inference_trainium3_agentx_modal_dismissed',
-      action: 'inference_trainium3_agentx_modal_clicked',
+      shown: 'landing_news_modal_shown',
+      dismissed: 'landing_news_modal_dismissed',
+      action: 'landing_news_modal_clicked',
     });
   });
 
   it('ignores the old launch dismissal and waits exactly three days after each new dismissal', () => {
-    const oldKey = 'inferencex-tpuv7-agentx-multiple-model-modal-dismissed';
+    const oldKey = 'inferencex-trainium3-agentx-modal-dismissed';
     const storage = new Map<string, string>([[oldKey, '1']]);
     stubGlobal('localStorage', {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -187,7 +168,7 @@ describe('NUDGE_REGISTRY integrity', () => {
     });
     let now = Date.parse('2026-10-18T12:00:00Z');
     vi.spyOn(Date, 'now').mockImplementation(() => now);
-    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'trainium3-agentx-launch-modal')!;
+    const modal = NUDGE_REGISTRY.find((nudge) => nudge.id === 'landing-news-modal')!;
     expect(isDismissed(modal.storageKey, modal.dismissal)).toBe(false);
     markShown(modal.storageKey, modal.dismissal);
     expect(storage.has(modal.storageKey)).toBe(false);
