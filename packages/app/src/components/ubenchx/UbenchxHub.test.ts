@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/v1/views/ubenchx/route';
 
 import { BLACKWELL_DEFAULT_TEST, blackwellTestPath } from './blackwell/tests';
+import { HUAWEI_DEFAULT_TEST, huaweiTestPath } from './huawei/tests';
 import { TRAINIUM3_DEFAULT_TEST, trainium3TestPath } from './trainium3/tests';
 import { UBENCHX_DEFAULT_SET, UBENCHX_SETS, UBENCHX_TESTS } from './UbenchxHub';
 
@@ -13,7 +14,7 @@ const APP_DIR = path.resolve(import.meta.dirname, '../../app');
 
 describe('uBenchX benchmark sets', () => {
   it('lists the cross-hardware set first and by default, then one set per accelerator', () => {
-    expect(UBENCHX_SETS.map((set) => set.key)).toEqual(['all', 'trainium3', 'blackwell']);
+    expect(UBENCHX_SETS.map((set) => set.key)).toEqual(['all', 'trainium3', 'blackwell', 'huawei']);
     expect(UBENCHX_DEFAULT_SET).toBe('all');
     for (const set of UBENCHX_SETS) expect(set.key).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
   });
@@ -24,10 +25,12 @@ describe('uBenchX benchmark sets', () => {
       all: '/ubx/mem-bw',
       trainium3: '/ubx/trainium3/hbm-bandwidth',
       blackwell: '/ubx/blackwell/async-copy',
+      huawei: '/ubx/huawei/core-memory-profile',
     });
     expect(paths.all).toBe(`/ubx/${UBENCHX_TESTS[0].slug}`);
     expect(paths.trainium3).toBe(trainium3TestPath(TRAINIUM3_DEFAULT_TEST));
     expect(paths.blackwell).toBe(blackwellTestPath(BLACKWELL_DEFAULT_TEST));
+    expect(paths.huawei).toBe(huaweiTestPath(HUAWEI_DEFAULT_TEST));
   });
 
   it('has an English and a Chinese page behind every set', () => {
@@ -48,7 +51,7 @@ describe('uBenchX benchmark sets', () => {
 
   it('names an accelerator set by its product name and leaves the cross-hardware name to the hub strings', () => {
     const labels = UBENCHX_SETS.map((set) => ('label' in set ? set.label : null));
-    expect(labels).toEqual([null, 'Trainium3', 'Blackwell']);
+    expect(labels).toEqual([null, 'Trainium3', 'Blackwell', 'Ascend 950PR']);
   });
 
   it('puts its maker’s logo on the button of an accelerator set, and none on the cross-hardware one', () => {
@@ -58,6 +61,8 @@ describe('uBenchX benchmark sets', () => {
       { light: 'aws.svg', dark: 'aws-dark.svg' },
       // NVIDIA's green mark reads on a light and on a dark surface.
       { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
+      // So does Huawei's red one.
+      { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
     ]);
     // Both files are the site's own.
     for (const logo of logos)

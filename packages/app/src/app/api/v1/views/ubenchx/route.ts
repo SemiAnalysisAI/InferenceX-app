@@ -8,6 +8,8 @@ import {
 } from '@/components/ubenchx/core-memory-profiles';
 import { BLACKWELL_RESULTS } from '@/components/ubenchx/blackwell/results';
 import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
+import { HUAWEI_RESULTS } from '@/components/ubenchx/huawei/results';
+import { HUAWEI_TEST_SLUGS } from '@/components/ubenchx/huawei/tests';
 import { SM_L2_RUNS } from '@/components/ubenchx/sm-l2-data';
 import { transformSmL2Run } from '@/components/ubenchx/sm-l2-transform';
 import type { Trainium3Result } from '@/components/ubenchx/trainium3/dataset';
@@ -36,7 +38,7 @@ const AVAILABLE_TESTS = [
  * `all`: the cross-vendor tests. Every other value is the microbenchmark set of one accelerator,
  * the tests of its `/ubx/<set>` pages.
  */
-const HARDWARE_SETS = ['all', 'trainium3', 'blackwell'] as const;
+const HARDWARE_SETS = ['all', 'trainium3', 'blackwell', 'huawei'] as const;
 
 /** The tests of each accelerator set, in menu order, and the result module of each. */
 const SET_RESULTS: Record<
@@ -45,12 +47,13 @@ const SET_RESULTS: Record<
 > = {
   trainium3: { slugs: TRAINIUM3_TEST_SLUGS, results: TRAINIUM3_RESULTS },
   blackwell: { slugs: BLACKWELL_TEST_SLUGS, results: BLACKWELL_RESULTS },
+  huawei: { slugs: HUAWEI_TEST_SLUGS, results: HUAWEI_RESULTS },
 };
 
 /**
- * An accelerator set (`hardware=trainium3`, `hardware=blackwell`): one test, or every test keyed
- * by slug. Each body is the result module its page draws from, so the page and this response
- * cannot disagree.
+ * An accelerator set (`hardware=trainium3`, `hardware=blackwell`, `hardware=huawei`): one test, or
+ * every test keyed by slug. Each body is the result module its page draws from, so the page and
+ * this response cannot disagree.
  */
 function setResponse(request: NextRequest, hardware: keyof typeof SET_RESULTS) {
   const s = request.nextUrl.searchParams;

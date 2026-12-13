@@ -29,6 +29,13 @@ import {
   blackwellTestPath,
 } from './blackwell/tests';
 import {
+  HUAWEI_DEFAULT_TEST,
+  HUAWEI_TEST_GROUPS,
+  HUAWEI_TESTS,
+  type HuaweiTestSlug,
+  huaweiTestPath,
+} from './huawei/tests';
+import {
   TRAINIUM3_DEFAULT_TEST,
   TRAINIUM3_TEST_GROUPS,
   type Trainium3TestSlug,
@@ -73,6 +80,13 @@ const STRINGS = {
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
     },
+    huaweiGroups: {
+      memory: 'Memory',
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      'core-memory-profile': 'Core Memory-Access Profile',
+    },
     set: 'Benchmark set',
     setTooltip:
       'Cross-hardware compares accelerators on the same microbenchmarks. A hardware set is a deeper group of microbenchmarks for one accelerator.',
@@ -114,6 +128,14 @@ const STRINGS = {
     },
     blackwellTests: {
       'async-copy': 'Async Copy (LDGSTS)',
+    },
+    huaweiGroups: {
+      memory: '内存',
+      // zh pending: translated in the final pass.
+      compute: 'Compute',
+    },
+    huaweiTests: {
+      'core-memory-profile': '核心访存特征',
     },
     set: 'Benchmark set',
     setTooltip:
@@ -157,6 +179,13 @@ export const UBENCHX_SETS = [
     // NVIDIA's green mark reads on both surfaces, so one file serves both.
     logo: { light: 'nvidia-color.svg', dark: 'nvidia-color.svg' },
     path: blackwellTestPath(BLACKWELL_DEFAULT_TEST),
+  },
+  {
+    key: 'huawei',
+    label: 'Ascend 950PR',
+    // Huawei's red mark reads on both surfaces, so one file serves both.
+    logo: { light: 'huawei-color.svg', dark: 'huawei-color.svg' },
+    path: huaweiTestPath(HUAWEI_DEFAULT_TEST),
   },
 ] as const satisfies readonly {
   key: string;
@@ -202,6 +231,7 @@ type HubProps = {
   | { hardware?: 'all'; current: UbenchxTestSlug }
   | { hardware: 'trainium3'; current: Trainium3TestSlug }
   | { hardware: 'blackwell'; current: BlackwellTestSlug }
+  | { hardware: 'huawei'; current: HuaweiTestSlug }
 );
 
 /** The microbenchmark menu of an accelerator set: its views under their sections, and their pages. */
@@ -240,6 +270,18 @@ function setMenu(
         })),
       })),
       path: (slug) => blackwellTestPath(slug as BlackwellTestSlug),
+    };
+  if (hardware === 'huawei')
+    return {
+      sections: HUAWEI_TEST_GROUPS.map((group) => ({
+        key: group,
+        title: t.huaweiGroups[group],
+        tests: HUAWEI_TESTS.filter((test) => test.group === group).map((test) => ({
+          slug: test.slug,
+          title: t.huaweiTests[test.slug],
+        })),
+      })),
+      path: (slug) => huaweiTestPath(slug as HuaweiTestSlug),
     };
   return null;
 }
