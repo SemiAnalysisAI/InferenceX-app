@@ -1,5 +1,5 @@
 import type { InferenceData } from '../types';
-import { cachedShareSourceLabel } from './inference-table-data';
+import { cachedShareSourceLabel, querySplitLabel } from './inference-table-data';
 import { runAttemptFromUrl, runIdFromUrl } from './powerTimeline';
 import { pointTopologyKey } from './topology-filter';
 
@@ -55,4 +55,12 @@ export function frontierActiveTokenRow(point: InferenceData): (string | number |
         cachedShareSourceLabel(energy.cachedShareSource, 'en'),
       ]
     : [null, null, null];
+}
+
+/** Columns a median or P90 per query export adds: the request split's source and request count. */
+export const FRONTIER_QUERY_SPLIT_HEADERS = ['query_split', 'query_request_count'] as const;
+
+export function frontierQuerySplitRow(point: InferenceData): (string | number | null)[] {
+  const split = point.query_energy;
+  return split ? [querySplitLabel(point, 'en'), split.requestCount] : [null, null];
 }

@@ -3,7 +3,10 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '@/components/inference/types';
-import { frontierActiveTokenRow } from '@/components/inference/utils/frontier-points';
+import {
+  frontierActiveTokenRow,
+  frontierQuerySplitRow,
+} from '@/components/inference/utils/frontier-points';
 import { globalParetoFrontier } from '@/components/inference/utils/global-pareto';
 import { $$, get, render } from '@/test/dom';
 import { createMockInferenceData, withProviders } from '@/test/mock-providers';
@@ -135,5 +138,40 @@ describe('FrontierPointsPanel', () => {
     );
     expect(cells).toEqual(expect.arrayContaining(['0.0546', '97.3% (Assumed)']));
     expect(frontierActiveTokenRow(active)).toEqual([0.0546, 0.973, 'Assumed']);
+  });
+
+  it('lists and exports the split source and request count beside a P90 per query', () => {
+    const p90 = point({
+      id: 10,
+      conc: 1,
+      x: 120,
+      y: 2,
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'total_tokens' },
+    });
+    render(
+      withProviders(
+        <PathnameContext.Provider value="/pwx">
+          <FrontierPointsPanel
+            chartId="frontier-query"
+            eligible={[p90]}
+            frontier={[p90]}
+            xLabel="Interactivity (tok/s/user)"
+            yLabel="Measured P90 Wh per Query (Wh/query)"
+            overlayPoints={[]}
+            hardwareLabel={() => 'B200'}
+            hardwareColor={() => 'rgb(200, 0, 0)'}
+            querySplit
+          />
+        </PathnameContext.Provider>,
+        { unofficial: { runIndexByUrl: {} } },
+      ),
+    );
+    const headers = [...document.querySelectorAll('th')].map((th) => th.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['Split by', 'Queries']));
+    const cells = [...get('[data-testid="frontier-points-row"]').querySelectorAll('td')].map(
+      (td) => td.textContent,
+    );
+    expect(cells).toEqual(expect.arrayContaining(['all tokens (Assumed)', '40']));
+    expect(frontierQuerySplitRow(p90)).toEqual(['all tokens (Assumed)', 40]);
   });
 });

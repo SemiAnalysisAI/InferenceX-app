@@ -197,6 +197,7 @@ import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
   metricAxisCeiling,
 } from '@/components/inference/metric-registry';
@@ -4752,6 +4753,7 @@ const ScatterGraph = React.memo(
             hardwareLabel={frontierHardwareLabel}
             hardwareColor={frontierHardwareColor}
             cachedShare={selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY}
+            querySplit={isQueryPercentileConfigKey(selectedYAxisMetric)}
           />
         )}
         {powerTelemetryPoint === null ? null : (
