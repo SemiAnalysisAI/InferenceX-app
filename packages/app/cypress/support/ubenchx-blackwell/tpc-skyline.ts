@@ -210,11 +210,9 @@ export function tpcSkylineTests() {
           'Memory Subsystem',
           'Compute',
         ]);
-        // After both sections and outside them; only the core memory-access profile, the other
-        // entry of its own, comes after it.
-        const own = rows.at(-2)!;
+        // The last row of the menu, after both sections and outside them.
+        const own = rows.at(-1)!;
         expect(own.textContent?.trim()).to.eq('TPC Skyline');
-        expect(rows.at(-1)!.textContent?.trim()).to.eq('Core Memory-Access Profile');
         expect(own.getAttribute('role')).to.eq('option');
         expect(own.closest('[role="group"]'), 'in no section').to.eq(null);
         expect(rows.filter((row) => row.textContent?.trim() === 'TPC Skyline')).to.have.length(1);

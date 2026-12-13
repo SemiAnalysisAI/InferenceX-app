@@ -1817,7 +1817,7 @@ Summary bars are the page-owned compare API's `rooflinePrecision`,
 
 `GET /api/v1/views/ubenchx?hardware=blackwell&test=<slug>` returns one Blackwell microbenchmark, the data of the `/ubx/blackwell/<slug>` page. `test=all` (the default with `hardware=blackwell`) returns `tests` and `results` keyed by slug; `gpu` is rejected with 400, and so is a test of another set. A result has the shape of a Trainium3 one (`metadata.sources`, `metadata.run`, `metadata.method`, `metadata.limitations`, `charts`). Everything was measured on one NVIDIA B200 (148 SMs), and `metadata.sources` names result files of the public `SemiAnalysisAI/microbench-blackwell` repository at commit `9a068d853d5c3676939eb46fe21ff6d6a2a4133b` with their `sha256` and `url`. The result files record no driver, CUDA or Nsight Compute version and no run date: say so when asked for the software stack. The page selectors and legend toggles are presentation-only: one response holds every chart, column and row.
 
-Tests, in menu order: `async-copy-vs-tma`, `async-copy`, `tma`, `tma-multicast` (section Memory Subsystem), `mma`, `mma-in-flight` (section Compute), `tpc-skyline` (an entry of its own, and the one test without that shape: see its section), `core-memory-profile` (an entry of its own after it: the B200 SM matrix, with that shape but no chart).
+Tests, in menu order: `async-copy-vs-tma`, `async-copy`, `tma`, `tma-multicast` (section Memory Subsystem), `mma`, `mma-in-flight` (section Compute), `tpc-skyline` (an entry of its own, and the one test without that shape: see its section).
 
 #### `async-copy`
 
@@ -1903,15 +1903,6 @@ The TPC Skyline page (`/ubx/blackwell/tpc-skyline`), an entry of its own in the 
 - Numbers to quote for B200 SXM: pairs within one GPC differ by 75.6 cycles on average, pairs in different GPCs of the same die by 82.6, and pairs on different dies by 269.9; the largest cell is 290.0 and the smallest 37.2.
 - The cross-hardware set (`hardware=all`) returns the same entries as `test=tpc-skyline` (`gpus`, plus the Huawei `skuConfigurations`) and `test=sm-l2-distance` (`gpus`). The Blackwell response has no `skuConfigurations`: the Huawei table is on the cross-hardware TPC Skyline page only.
 - The page has no data controls. Hovering a cell shows the two SMs, their GPCs and dies and the value, clicking pins it, and the methodology fold opens the method: all presentation-only.
-
-#### `core-memory-profile` (Blackwell)
-
-The SM matrix of one B200, the data of `/ubx/blackwell/core-memory-profile` (the old `/ubx/sm-l2-distance` redirects there), an entry of its own after TPC Skyline in the Microbenchmark menu. Like `tpc-skyline` it was measured through InferenceX `ubenchX/`, not read from microbench-blackwell, so `metadata.sources` is `[]`, and `metadata.run` gives the GPU, driver (580.159.03), CUDA version (13.0), container, date (2026-10-09) and the InferenceX pull request (`source`). It has no chart: `charts` is `[]` and the matrix is in `extras.profile`.
-
-- `extras.profile`: `gpu` (`B200 SXM`), `numSms` (148), `dieACount` (74), `orderedSms`, `smInfo` (`sm`, `gpc`, `die` of each row and column), `gpcBounds`, the full `matrix`, `stats` (`min`, `max`, `mean`, `intraGpcMean`, `interGpcSameDieMean`, `crossDieMean` over off-diagonal cells), `unit` (`clock64 cycles`), `colorLimits` (0 to `stats.max`, this device's own range), `metric`, `limitations` and `metadata`.
-- Each SM walks a linked list through L2 cache lines and times every hop with `clock64()`; a cell is the mean absolute difference between two SMs' matched-address latency profiles. It is not SM-to-SM communication latency or a physical distance, and `clock64` cycles are not comparable with the Ascend profile's `SYS_CNT` ticks.
-- `extras.profile` is the same object as the `B200 SXM` entry of `hardware=all&test=core-memory-profiles`, and its matrix and statistics are those of the legacy `hardware=all&test=sm-l2-distance`; both stay available. The same matrix is the `B200 SXM` entry of `smL2Distance.gpus` in this set's `tpc-skyline`.
-- The page has no data selector. Cell hover and pinning are presentation-only: every matrix cell is in the response.
 
 ### Ascend 950PR microbenchmark set
 

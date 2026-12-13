@@ -5,9 +5,8 @@
  * led by the comparison of the two) and compute (the tensor core). After the sections comes TPC
  * Skyline, a view of its own that stands at the level of the section titles: the measured TPC
  * groupings and the SM-to-SM L2 latency differences, which the app measured itself rather than
- * read from the repository. The B200 core memory-access profile follows it, also on its own: the
- * SM-to-SM matrix as the page the former `/ubx/sm-l2-distance` opens. This module holds no
- * measurement data, so the hub can import it on every uBenchX route.
+ * read from the repository. This module holds no measurement data, so the hub can import it on
+ * every uBenchX route.
  */
 export const BLACKWELL_TEST_GROUPS = ['memory', 'compute'] as const;
 
@@ -21,7 +20,6 @@ export const BLACKWELL_TESTS = [
   { slug: 'mma', group: 'compute' },
   { slug: 'mma-in-flight', group: 'compute' },
   { slug: 'tpc-skyline', group: null },
-  { slug: 'core-memory-profile', group: null },
 ] as const satisfies readonly {
   slug: string;
   /** The menu section of the view; `null` for a view of its own, listed after the sections. */

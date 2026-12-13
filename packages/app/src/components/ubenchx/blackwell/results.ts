@@ -1,7 +1,6 @@
 import type { Trainium3Result } from '../trainium3/dataset';
 import { ASYNC_COPY_VS_TMA_RESULT } from './async-copy-vs-tma/result';
 import { ASYNC_COPY_RESULT } from './async-copy/result';
-import { CORE_MEMORY_PROFILE_RESULT } from './core-memory-profile/result';
 import { MMA_IN_FLIGHT_RESULT } from './mma-in-flight/result';
 import { MMA_RESULT } from './mma/result';
 import { TMA_MULTICAST_RESULT } from './tma-multicast/result';
@@ -26,5 +25,4 @@ export const BLACKWELL_RESULTS: Record<
   'mma-in-flight': MMA_IN_FLIGHT_RESULT,
   mma: MMA_RESULT,
   'tpc-skyline': TPC_SKYLINE_RESULT,
-  'core-memory-profile': CORE_MEMORY_PROFILE_RESULT,
 };

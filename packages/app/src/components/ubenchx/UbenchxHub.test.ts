@@ -142,7 +142,9 @@ describe('uBenchX benchmark sets', () => {
   it('keeps each core memory-access profile under its hardware’s set, not the cross-hardware one', () => {
     expect(UBENCHX_TESTS.map((test) => test.slug)).toEqual(['mem-bw', 'tpc-skyline']);
     expect(HUAWEI_TEST_SLUGS).toContain('core-memory-profile');
-    expect(BLACKWELL_TEST_SLUGS).toContain('core-memory-profile');
+    // The B200 SM matrix is part of the Blackwell TPC Skyline page, not a menu entry of its own.
+    expect(BLACKWELL_TEST_SLUGS).toContain('tpc-skyline');
+    expect(BLACKWELL_TEST_SLUGS as readonly string[]).not.toContain('core-memory-profile');
     // Blackwell still opens on its first view.
     expect(BLACKWELL_DEFAULT_TEST).toBe('async-copy-vs-tma');
     // The pages that used to show the profiles stay as redirects.

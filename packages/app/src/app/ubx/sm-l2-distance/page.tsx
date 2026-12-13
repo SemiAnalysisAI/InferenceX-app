@@ -3,5 +3,5 @@ import { permanentRedirect } from 'next/navigation';
 import { blackwellTestPath } from '@/components/ubenchx/blackwell/tests';
 
 export default function LegacySmL2Page() {
-  permanentRedirect(blackwellTestPath('core-memory-profile'));
+  permanentRedirect(blackwellTestPath('tpc-skyline'));
 }
