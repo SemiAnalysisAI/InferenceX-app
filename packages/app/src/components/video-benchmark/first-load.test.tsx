@@ -166,6 +166,8 @@ it('defers distant phone posters until their tiles approach the strip without ch
   const tiles = container.querySelectorAll('[data-strip-prompt]');
   expect(tiles).toHaveLength(20);
   expect(tiles[0].querySelector('img')?.getAttribute('src')).toBe('/001.jpg');
+  expect(tiles[4].querySelector('source')?.getAttribute('media')).toBe('(min-width: 25rem)');
+  expect(tiles[7].querySelector('source')?.getAttribute('srcset')).toBe('/008.jpg');
   expect(tiles[19].querySelector('img[src]')).toBeNull();
   const hydrationError = vi.fn();
   await act(() => {
@@ -178,6 +180,9 @@ it('defers distant phone posters until their tiles approach the strip without ch
   expect(tiles[10].querySelector('img[src]')).toBeNull();
   expect(tiles[0].getAttribute('aria-pressed')).toBe('true');
   expect(container.querySelector('video')?.getAttribute('preload')).toBe('none');
+  act(() => (tiles[10] as HTMLElement).click());
+  act(() => (tiles[0] as HTMLElement).click());
+  expect(tiles[10].querySelector('img')?.getAttribute('src')).toBe('/011.jpg');
 });
 
 it('shows a newly read clip while another selected source is still pending', async () => {
