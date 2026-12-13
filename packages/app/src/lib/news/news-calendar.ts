@@ -19,7 +19,7 @@ export interface NewsCalendarDay {
 
 export interface NewsCalendarMonthGrid {
   month: NewsCalendarMonth;
-  /** Monday-first weeks. Days outside the month are `null`. */
+  /** Sunday-first weeks. Days outside the month are `null`. */
   weeks: readonly (NewsCalendarDay | null)[][];
   total: number;
 }
@@ -61,8 +61,7 @@ export function buildNewsMonthGrid(
 ): NewsCalendarMonthGrid {
   const [year, m] = month.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(year, m, 0)).getUTCDate();
-  // getUTCDay is Sunday-first; shift so Monday is column 0.
-  const lead = (new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 6) % 7;
+  const lead = new Date(Date.UTC(year, m - 1, 1)).getUTCDay();
   const cells: (NewsCalendarDay | null)[] = Array.from({ length: lead }, () => null);
   let total = 0;
   for (let day = 1; day <= daysInMonth; day++) {

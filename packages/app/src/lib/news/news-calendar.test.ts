@@ -38,12 +38,20 @@ describe('news calendar', () => {
     });
   });
 
-  it('lays out Monday-first weeks and counts the month', () => {
+  it('starts a week on Sunday and ends it on Saturday', () => {
+    const { weeks } = buildNewsMonthGrid('2026-11', {});
+    expect(weeks[0][0]?.date).toBe('2026-11-01');
+    expect(weeks[0][6]?.date).toBe('2026-11-07');
+    expect(weeks[1][0]?.date).toBe('2026-11-08');
+  });
+
+  it('pads a partial first week and counts the month', () => {
     const byDate = groupNewsByDate([entry('a', '2026-12-01'), entry('b', '2026-12-31')], 'en');
     const grid = buildNewsMonthGrid('2026-12', byDate);
     // December 1, 2026 is a Tuesday.
     expect(grid.weeks[0][0]).toBeNull();
-    expect(grid.weeks[0][1]?.date).toBe('2026-12-01');
+    expect(grid.weeks[0][1]).toBeNull();
+    expect(grid.weeks[0][2]?.date).toBe('2026-12-01');
     expect(grid.weeks.every((week) => week.length === 7)).toBe(true);
     expect(grid.weeks.flat().filter(Boolean)).toHaveLength(31);
     expect(grid.total).toBe(2);
