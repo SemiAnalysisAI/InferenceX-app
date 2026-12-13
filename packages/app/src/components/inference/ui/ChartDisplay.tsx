@@ -21,6 +21,7 @@ import chartDefinitions, {
 import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
 import {
   getMeasuredMetricConfig,
+  queryEnergyOmittedRows,
   queryMeanMetric,
   shownQueryEnergyOmitted,
 } from '@/components/inference/measured-metric-config';
@@ -651,7 +652,7 @@ export default function ChartDisplay({
 
   const overlayDataByChartType = useMemo(() => {
     if (!unofficialRunInfo || !getOverlayData) {
-      return { e2e: null, interactivity: null };
+      return { e2e: null, interactivity: null, queryMean: null };
     }
 
     const overlayTokenBasis = tokenBasisForMetric(selectedYAxisMetric, tokenBasis);
@@ -688,6 +689,7 @@ export default function ChartDisplay({
     const processData = (
       rawData: { data: InferenceData[]; hardwareConfig: any } | null,
       chartType: 'e2e' | 'interactivity',
+      metric: string = selectedYAxisMetric,
     ): OverlayData | null => {
       if (!rawData || rawData.data.length === 0) return null;
 
@@ -707,7 +709,7 @@ export default function ChartDisplay({
       const processed = processOverlayChartDataWithClipping(
         capableData,
         chartType,
-        selectedYAxisMetric,
+        metric,
         effectiveXMetric,
         {
           isAgentic,
@@ -760,9 +762,17 @@ export default function ChartDisplay({
       };
     };
 
+    const meanMetric = queryMeanMetric(selectedYAxisMetric);
     return {
       e2e: processData(e2eRaw, 'e2e'),
       interactivity: processData(interactivityRaw, 'interactivity'),
+      // A median or P90 per query: what Mean draws from the run, for the left-out note.
+      queryMean: meanMetric
+        ? {
+            e2e: processData(e2eRaw, 'e2e', meanMetric),
+            interactivity: processData(interactivityRaw, 'interactivity', meanMetric),
+          }
+        : null,
     };
   }, [
     unofficialRunInfo,
@@ -915,7 +925,12 @@ export default function ChartDisplay({
   useOverlayScopeReconciliation(overlayScopeRegistration);
 
   const visibleComparisonRows = useCallback(
-    (officialRows: InferenceData[], overlay: OverlayData | null | undefined) => {
+    (
+      officialRows: InferenceData[],
+      overlay: Pick<OverlayData, 'data'> | null | undefined,
+      // Series to show in place of the legend's, as the left-out note's Best per SKU count needs.
+      series?: { official?: ReadonlySet<string>; overlay?: ReadonlySet<string> },
+    ) => {
       const eligibleOfficialRows = officialRows.filter(
         (point) =>
           selectedPrecisions.includes(point.precision) && matchesQuickFilters(point, quickFilters),
@@ -929,11 +944,15 @@ export default function ChartDisplay({
       );
       const availableOverlayKeys = new Set(eligibleOverlayRows.map((point) => String(point.hwKey)));
       const activeOfficialKeys = new Set(
-        [...selectedOfficialHwTypes].filter((key) => availableOfficialKeys.has(key)),
+        [...(series?.official ?? selectedOfficialHwTypes)].filter((key) =>
+          availableOfficialKeys.has(key),
+        ),
       );
       const officialKeys = activeOfficialKeys;
       const overlayKeys = new Set(
-        [...scopedActiveOverlayHwTypes].filter((key) => availableOverlayKeys.has(key)),
+        [...(series?.overlay ?? scopedActiveOverlayHwTypes)].filter((key) =>
+          availableOverlayKeys.has(key),
+        ),
       );
 
       return {
@@ -1003,33 +1022,64 @@ export default function ChartDisplay({
     return filtered.length > 0 ? filtered : effectiveGraphs;
   }, [effectiveGraphs, selectedXAxisMode]);
 
-  // The PowerX note counts what Mean would show in the same view that the median or P90 cannot.
+  // The PowerX note counts what Mean would show in the same view that the median or P90 cannot,
+  // from the official rows and the overlay run alike.
   const queryEnergyOmitted = useMemo(() => {
     const meanMetric = queryMeanMetric(selectedYAxisMetric);
-    if (!meanMetric) return 0;
+    const graph = visibleGraphs[0];
+    if (!meanMetric || !graph) return 0;
     const dateComparison =
       selectedGPUs.length > 0 &&
       Boolean(
         (selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0,
       );
-    const graph = visibleGraphs[0];
-    return shownQueryEnergyOmitted(
-      graph && 'queryEnergyOmitted' in graph ? graph.queryEnergyOmitted : undefined,
-      { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal },
-      (rows) => {
-        const shown = (dateComparison ? visibleDateComparisonRows : visibleComparisonRows)(
-          rows,
-          null,
-        ).officialRows;
-        return powerXSurface ? powerRoleTableRows(shown, powerRole, meanMetric) : shown;
-      },
+    const roofline = graph.chartDefinition[`${meanMetric}_roofline` as keyof ChartDefinition];
+    const direction =
+      roofline === 'upper_right' ||
+      roofline === 'upper_left' ||
+      roofline === 'lower_left' ||
+      roofline === 'lower_right'
+        ? roofline
+        : undefined;
+    const overlayMean =
+      overlayDataByChartType.queryMean?.[
+        graph.chartDefinition.chartType === 'e2e' ? 'e2e' : 'interactivity'
+      ];
+    const official = 'queryEnergyOmitted' in graph ? graph.queryEnergyOmitted : undefined;
+    const overlay = overlayMean
+      ? queryEnergyOmittedRows(overlayMean, selectedYAxisMetric, direction)
+      : undefined;
+    // Best per SKU ranks each SKU's series by the metric shown, so a SKU whose best series has no
+    // split drops out of the median's and P90's picks; Mean's picks are what Mean would show.
+    const meanBest = (rows: readonly InferenceData[] | undefined) => {
+      if (!bestPerSku || !rows || !direction) return undefined;
+      const best = bestSeriesPerSku(skuColumns(rows), direction, selectedPrecisions);
+      return best.size > 0 ? best : undefined;
+    };
+    const series = { official: meanBest(official?.mean), overlay: meanBest(overlay?.mean) };
+    const visible = (officialRows: InferenceData[], overlayRows: InferenceData[]) =>
+      dateComparison
+        ? visibleDateComparisonRows(
+            officialRows,
+            overlayMean && { ...overlayMean, data: overlayRows },
+          )
+        : visibleComparisonRows(officialRows, { data: overlayRows }, series);
+    const roles = (rows: InferenceData[]) =>
+      powerXSurface ? powerRoleTableRows(rows, powerRole, meanMetric) : rows;
+    const view = { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal };
+    return (
+      shownQueryEnergyOmitted(official, view, (rows) => roles(visible(rows, []).officialRows)) +
+      shownQueryEnergyOmitted(overlay, view, (rows) => roles(visible([], rows).overlayRows))
     );
   }, [
     selectedYAxisMetric,
     selectedGPUs,
     selectedDateRange,
     selectedDates,
+    selectedPrecisions,
     visibleGraphs,
+    overlayDataByChartType,
+    bestPerSku,
     viewModes,
     hideNonOptimal,
     visibleComparisonRows,

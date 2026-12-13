@@ -317,7 +317,7 @@ export function queryEnergyOmittedRows(
   for (const point of mean.data) (series[scatterSeriesKey(point)] ??= []).push(point);
   const frontier = new Set(Object.values(seriesRooflines(series, direction)).flat());
   const optimal = direction ? drawn.filter((point) => frontier.has(point)) : drawn;
-  return { drawn, optimal, listed };
+  return { drawn, optimal, listed, mean: mean.data };
 }
 
 /**

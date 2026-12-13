@@ -379,6 +379,8 @@ export interface QueryEnergyOmitted {
   readonly optimal: readonly InferenceData[];
   /** Mean's table rows: plotted and clipped. */
   readonly listed: readonly InferenceData[];
+  /** Every point Mean plots; Best per SKU picks Mean's series from these. */
+  readonly mean: readonly InferenceData[];
 }
 export interface OverlayData {
   data: InferenceData[];
