@@ -15,7 +15,7 @@ interface Grouping {
   gpcCount: number;
   tpcCount: number;
   smCount: number;
-  metadata: { sourceUrl: string };
+  metadata: { sourceUrl: string; gpu: string; driver: string };
 }
 interface Heatmap {
   gpu: string;
@@ -90,11 +90,9 @@ export function tpcSkylineTests() {
             ]),
           );
         });
-        // The device of each run with its TPC total, then the source of the measurement.
-        cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(
-          'have.length',
-          groupings.length,
-        );
+        // The environment of the runs is in the Methodology fold, closed until asked; the source
+        // of the measurement is under the table.
+        cy.get('[data-testid="tpc-skyline-device-specs"]').should('not.exist');
         cy.contains(`${GROUPINGS} a`, 'gpc_query').should(
           'have.attr',
           'href',
@@ -255,7 +253,7 @@ export function tpcSkylineTests() {
     it('folds the method of the table and of the heatmap until asked', () => {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       for (const [testId, words] of [
-        ['tpc-skyline', 'gpc_query launches thread-block clusters'],
+        ['tpc-skyline', 'gpc_query groups SMs that share a thread-block cluster'],
         ['sm-l2', 'Each SM walks a linked list through L2 cache lines'],
       ]) {
         const toggle = `[data-testid="${testId}-methodology-toggle"]`;
@@ -265,6 +263,31 @@ export function tpcSkylineTests() {
         cy.get(toggle).should('have.attr', 'aria-expanded', 'true');
         cy.contains(`[data-testid="${testId}-methodology"] p`, words).should('be.visible');
       }
+      // The table's fold also holds the environment of the runs: what every run shares on one
+      // line, then the hardware and driver of each device.
+      cy.get('[data-testid="tpc-skyline-shared-specs"]')
+        .should('contain', 'All devices: ')
+        .and('contain', 'CUDA');
+      cy.get('[data-testid="tpc-skyline-device-specs"] thead th').should(($headers) => {
+        expect([...$headers].map((header) => header.textContent)).to.deep.eq([
+          'Device',
+          'Hardware',
+          'Driver',
+        ]);
+      });
+      withResult((groupings) => {
+        cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(($rows) => {
+          expect(
+            [...$rows].map((row) => [...row.children].map((cell) => cell.textContent)),
+          ).to.deep.eq(
+            groupings.map((grouping) => [
+              grouping.gpu,
+              grouping.metadata.gpu,
+              grouping.metadata.driver,
+            ]),
+          );
+        });
+      });
     });
 
     it('has a Chinese page with the same table and heatmap', () => {

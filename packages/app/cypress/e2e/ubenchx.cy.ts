@@ -100,6 +100,19 @@ describe('uBenchX hub and test routes', () => {
       'contain',
       '[10, 10, 10, 9, 9, 9, 9, 5, 1, 1, 1]',
     );
+    // The environment sits under Methodology: shared values once, per-device values in a table.
+    cy.get('[data-testid="tpc-skyline-device-specs"]').should('not.exist');
+    cy.get('[data-testid="tpc-skyline-methodology-toggle"]').click();
+    cy.get('[data-testid="tpc-skyline-shared-specs"]')
+      .should('contain', 'CUDA 13.0 (V13.0.88)')
+      .and('contain', 'nvidia/cuda:13.0.3-devel-ubuntu24.04');
+    cy.get('[data-testid="tpc-skyline-device-specs"] thead th').then(($th) => {
+      expect([...$th].map((th) => th.textContent)).to.deep.equal(['Device', 'Hardware', 'Driver']);
+    });
+    cy.get('[data-testid="tpc-skyline-device-specs"] tbody tr').should(
+      'have.length',
+      TPC_SKYLINE_GPU_COUNT,
+    );
     cy.get('meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   });
 
