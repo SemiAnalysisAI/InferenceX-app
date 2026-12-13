@@ -120,6 +120,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline',
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
+          // Stretch to the points button on phones. Export hides the button, so rows stay compact.
+          onShowPoints && 'max-md:min-w-0 max-md:flex-1 max-md:self-stretch',
         )}
         title={isBlocked ? blockedReason : !isLegendExpanded && isLongText ? label : title}
         data-blocked={isBlocked || undefined}
@@ -223,9 +225,9 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           data-testid={`legend-points-${hw || name}`}
           aria-label={showPointsAriaLabel ?? t.showAllPoints(accessibleLabel ?? label)}
           onClick={() => onShowPoints(hw || name)}
-          className="ml-auto shrink-0 p-1 -my-1 rounded-sm text-muted-foreground hover:text-foreground opacity-35 group-hover/row:opacity-100 transition-opacity no-export"
+          className="no-export ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:text-foreground active:bg-muted md:-my-1 md:size-auto md:rounded-sm md:p-1 md:opacity-35 md:group-hover/row:opacity-100"
         >
-          <Table2 size={13} />
+          <Table2 size={13} className="max-md:size-4" />
         </button>
       )}
     </>
