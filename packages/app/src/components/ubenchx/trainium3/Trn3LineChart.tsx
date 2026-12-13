@@ -21,7 +21,7 @@ import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import { TRAINIUM3_MOTION_MS, trainium3MotionFrame, trainium3MotionStart } from './motion';
 import type { Trainium3Theme } from './palette';
-import { spacedTrainium3Ticks } from './tick-spacing';
+import { gapSpacedTrainium3Ticks, spacedTrainium3Ticks } from './tick-spacing';
 
 export interface Trn3Point {
   x: number;
@@ -31,6 +31,16 @@ export interface Trn3Point {
   flagged?: boolean;
   /** The upper edge of the series' band at this point: the band is filled from `y` up to it. */
   bandTo?: number;
+  /**
+   * The lowest and the highest value measured at this point: a whisker with a cap at each end,
+   * in the series colour under the marker, counted in the y range.
+   */
+  spread?: readonly [number, number];
+  /**
+   * Tells this point from the others of its series at the same x. The points of a series' line
+   * have one x each; its `scatter` usually does not.
+   */
+  id?: string;
   row: Trainium3Row;
 }
 
@@ -55,6 +65,13 @@ export interface Trn3Series {
    */
   marker?: 'open' | 'none';
   points: readonly Trn3Point[];
+  /**
+   * Measurements of the series that lie off its line, such as every configuration behind an
+   * envelope: faint dots in the series colour under the lines, each with its own tooltip. They
+   * share the series' legend entry and count towards both axis ranges. Give each an `id` where
+   * several share an x.
+   */
+  scatter?: readonly Trn3Point[];
 }
 
 export interface Trn3ReferenceLine {
@@ -145,6 +162,14 @@ const MARKER_RADIUS = 4;
 const OPEN_MARKER_RADIUS = 6;
 /** The unpainted hover target of a point whose series draws no marker. */
 const UNMARKED_HIT_RADIUS = 4;
+/** A scatter dot is smaller and fainter than a marker, so the line over it reads first. */
+const SCATTER_RADIUS = 3;
+const SCATTER_OPACITY = 0.4;
+/** The unpainted hover target over a scatter dot. */
+const SCATTER_HIT_RADIUS = 4;
+/** Half the width of the cap at each end of a point's whisker. */
+const SPREAD_CAP = 5;
+const pointKey = (point: Trn3Point) => `${point.seriesKey}-${point.id ?? point.x}`;
 const PLOT_MARGIN = { top: 24, right: 20, bottom: 62, left: 78 };
 /**
  * How close, in pixels, another series' point must be to count as under the hovered one: within
@@ -185,6 +210,12 @@ export function Trn3LineChart({
      * (third, …) one is kept, so the labels do not run together on a narrow plot.
      */
     minTickSpacing?: number;
+    /**
+     * How `minTickSpacing` thins the ticks. `nth` (default) keeps every second (third, …) one,
+     * for evenly spaced ticks. `gap` keeps each tick that is drawn far enough after the last one
+     * kept, for ticks that are not evenly spaced.
+     */
+    tickThinning?: 'nth' | 'gap';
     tickFormat: (value: number) => string;
   };
   y: {
@@ -231,7 +262,10 @@ export function Trn3LineChart({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
 
   const seriesByKey = useMemo(() => new Map(series.map((entry) => [entry.key, entry])), [series]);
-  const allPoints = useMemo(() => series.flatMap((entry) => entry.points), [series]);
+  const allPoints = useMemo(
+    () => series.flatMap((entry) => [...entry.points, ...(entry.scatter ?? [])]),
+    [series],
+  );
   const visibleSeries = useMemo(
     () => series.filter((entry) => !hidden.has(entry.key)),
     [series, hidden],
@@ -240,6 +274,11 @@ export function Trn3LineChart({
     () => visibleSeries.flatMap((entry) => entry.points),
     [visibleSeries],
   );
+  const visibleScatter = useMemo(
+    () => visibleSeries.flatMap((entry) => entry.scatter ?? []),
+    [visibleSeries],
+  );
+  const scatterPoints = useMemo(() => new Set(visibleScatter), [visibleScatter]);
 
   // A reference that names its series leaves the chart and the y range once all of them are hidden.
   const shownReferences = useMemo(() => {
@@ -285,21 +324,23 @@ export function Trn3LineChart({
       ...visiblePoints.flatMap((point) =>
         point.bandTo === undefined ? [point.y] : [point.y, point.bandTo],
       ),
+      ...visibleScatter.map((point) => point.y),
+      ...visiblePoints.flatMap((point) => point.spread ?? []),
       ...shownReferences.filter((r) => r.axis !== 'x').map((r) => r.value),
     ];
     const [min, max] = d3.extent(values);
     if (y.scale === 'log') return trainium3LogAxis(min ?? Number.NaN, max ?? Number.NaN);
     if (min === undefined || max === undefined) return { domain: [0, 1], ticks };
     return { domain: [Math.min(0, min), Math.max(y.max ?? 0, max * 1.08)], ticks };
-  }, [visiblePoints, shownReferences, y.scale, y.max, y.domain, y.tickValues]);
+  }, [visiblePoints, visibleScatter, shownReferences, y.scale, y.max, y.domain, y.tickValues]);
 
   const xTickValues = useMemo(() => {
-    const { tickValues, minTickSpacing } = x;
+    const { tickValues, minTickSpacing, tickThinning } = x;
     if (!tickValues) return undefined;
     if (minTickSpacing === undefined) return [...tickValues];
-    return (scale: unknown) =>
-      spacedTrainium3Ticks(tickValues, (value) => (scale as Scale)(value), minTickSpacing);
-  }, [x.tickValues, x.minTickSpacing]);
+    const thin = tickThinning === 'gap' ? gapSpacedTrainium3Ticks : spacedTrainium3Ticks;
+    return (scale: unknown) => thin(tickValues, (value) => (scale as Scale)(value), minTickSpacing);
+  }, [x.tickValues, x.minTickSpacing, x.tickThinning]);
 
   const denseKeys = useMemo(
     () =>
@@ -310,14 +351,45 @@ export function Trn3LineChart({
       ),
     [series],
   );
-  // Densely sampled series go first, so their markers sit underneath the others.
+  // Scatter dots and densely sampled series go first, so their markers sit underneath the others
+  // and a marker on a line answers to the pointer before a dot under it.
   const drawnPoints = useMemo(
     () => [
+      ...visibleScatter,
       ...visiblePoints.filter((point) => denseKeys.has(point.seriesKey)),
       ...visiblePoints.filter((point) => !denseKeys.has(point.seriesKey)),
     ],
-    [visiblePoints, denseKeys],
+    [visibleScatter, visiblePoints, denseKeys],
   );
+
+  // The faint dots of each series' scatter. The point layer's own circle over each is an unpainted
+  // hover target, as for an open marker.
+  const scatterLayer = useMemo<CustomLayerConfig>(() => {
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      group
+        .selectAll<SVGCircleElement, Trn3Point>('circle.trn3-scatter')
+        .data(visibleScatter, pointKey)
+        .join('circle')
+        .attr('class', 'trn3-scatter')
+        .attr('data-series', (point) => point.seriesKey)
+        .attr('r', SCATTER_RADIUS)
+        .attr('fill', (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888')
+        .attr('fill-opacity', SCATTER_OPACITY)
+        .attr('pointer-events', 'none')
+        .attr('cx', (point) => xScale(point.x))
+        .attr('cy', (point) => yScale(point.y));
+    };
+    return {
+      type: 'custom',
+      key: `trn3-scatter-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [visibleScatter, seriesByKey, chartId]);
 
   const referenceLayer = useMemo<CustomLayerConfig>(() => {
     const draw = (
@@ -374,6 +446,40 @@ export function Trn3LineChart({
         draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale, ctx.width),
     };
   }, [shownReferences, chartId]);
+
+  // The whiskers of the points that carry a spread, from the lowest to the highest value measured
+  // there. They lie under the lines and the markers.
+  const spreadLayer = useMemo<CustomLayerConfig>(() => {
+    const spread = visiblePoints.filter((point) => point.spread !== undefined);
+    const draw = (
+      group: d3.Selection<SVGGElement, unknown, null, undefined>,
+      xScale: Scale,
+      yScale: Scale,
+    ) => {
+      group
+        .selectAll<SVGPathElement, Trn3Point>('path.trn3-spread')
+        .data(spread, pointKey)
+        .join('path')
+        .attr('class', 'trn3-spread')
+        .attr('data-series', (point) => point.seriesKey)
+        .attr('fill', 'none')
+        .attr('stroke', (point) => seriesByKey.get(point.seriesKey)?.color ?? '#888')
+        .attr('stroke-width', 1.25)
+        .attr('pointer-events', 'none')
+        .attr('d', (point) => {
+          const at = xScale(point.x);
+          const [low, high] = point.spread!.map((value) => yScale(value));
+          const cap = (level: number) => `M${at - SPREAD_CAP},${level}H${at + SPREAD_CAP}`;
+          return `${cap(low)}${cap(high)}M${at},${low}V${high}`;
+        });
+    };
+    return {
+      type: 'custom',
+      key: `trn3-spread-${chartId}`,
+      render: (group, ctx: RenderContext) => draw(group, ctx.xScale as Scale, ctx.yScale as Scale),
+      onZoom: (group, ctx) => draw(group, ctx.newXScale as Scale, ctx.newYScale as Scale),
+    };
+  }, [visiblePoints, seriesByKey, chartId]);
 
   const flagLayer = useMemo<CustomLayerConfig>(() => {
     const flagged = visiblePoints.filter((point) => point.flagged);
@@ -667,28 +773,34 @@ export function Trn3LineChart({
       // An open marker's own circle is an unpainted hover target over its ring, and so
       // is the circle of a series that draws no marker.
       getColor: (point) =>
-        openKeys.has(point.seriesKey) || unmarkedKeys.has(point.seriesKey)
+        scatterPoints.has(point) ||
+        openKeys.has(point.seriesKey) ||
+        unmarkedKeys.has(point.seriesKey)
           ? 'transparent'
           : (seriesByKey.get(point.seriesKey)?.color ?? '#888'),
       getRadius: (point) => {
+        if (scatterPoints.has(point)) return SCATTER_HIT_RADIUS;
         if (openKeys.has(point.seriesKey)) return OPEN_MARKER_RADIUS;
         if (unmarkedKeys.has(point.seriesKey)) return UNMARKED_HIT_RADIUS;
         return denseKeys.has(point.seriesKey) ? 1.75 : MARKER_RADIUS;
       },
       stroke: 'var(--card)',
       getStrokeWidth: (point) =>
+        scatterPoints.has(point) ||
         denseKeys.has(point.seriesKey) ||
         openKeys.has(point.seriesKey) ||
         unmarkedKeys.has(point.seriesKey)
           ? 0
           : 1.5,
-      keyFn: (point) => `${point.seriesKey}-${point.x}`,
+      keyFn: pointKey,
       maxPoints: Infinity,
     },
   };
   const layers: LayerConfig<Trn3Point>[] = [
     referenceLayer,
     bandLayer,
+    scatterLayer,
+    spreadLayer,
     {
       type: 'line',
       key: `trn3-line-${chartId}`,
@@ -769,11 +881,12 @@ export function Trn3LineChart({
             })
             // A marker that zoom moved out of the plot is clipped: it is not under anything.
             .filter((marker) => !frame || insideTrainium3Plot(marker, frame, PLOT_MARGIN));
-          const self = placed.find(
-            (marker) => marker.point.seriesKey === point.seriesKey && marker.point.x === point.x,
-          );
+          const self = placed.find((marker) => pointKey(marker.point) === pointKey(point));
+          // A scatter dot under a marker is one of many configurations near it, so it is not
+          // listed: the dots that can be seen can be pointed at.
+          const others = placed.filter((marker) => !scatterPoints.has(marker.point));
           const under = (
-            self ? coincidentTrainium3Points(self, placed, COINCIDENT_RADIUS) : []
+            self ? coincidentTrainium3Points(self, others, COINCIDENT_RADIUS) : []
           ).map((other) => {
             const owner = seriesByKey.get(other.seriesKey)!;
             const { title, subtitle, metrics } = tooltip(other, owner);

@@ -24,6 +24,7 @@ export interface CalendarDayState {
 
 export interface CalendarMonthPanelProps {
   month: Date;
+  largeDays?: boolean;
   onPreviousMonth?: () => void;
   onNextMonth?: () => void;
   canGoPrevious?: boolean;
@@ -230,6 +231,7 @@ function getCalendarMonthDays(month: Date): (Date | null)[] {
 
 export function CalendarMonthPanel({
   month,
+  largeDays = false,
   onPreviousMonth,
   onNextMonth,
   canGoPrevious = true,
@@ -286,7 +288,7 @@ export function CalendarMonthPanel({
         )}
       </div>
 
-      <div className="grid grid-cols-7 gap-2">
+      <div className={cn('grid grid-cols-7', largeDays ? 'gap-1' : 'gap-2')}>
         {weekdays.map((weekday) => (
           <div key={weekday} className="text-center text-xs font-medium text-muted-foreground py-2">
             {weekday}
@@ -295,7 +297,7 @@ export function CalendarMonthPanel({
 
         {days.map((day, index) => {
           if (!day) {
-            return <div key={`empty-${index}`} className="h-9" />;
+            return <div key={`empty-${index}`} className={largeDays ? 'h-11' : 'h-9'} />;
           }
 
           const { selected, disabled, hovered, inRange, outOfRange } = getDayState(day);
@@ -310,7 +312,8 @@ export function CalendarMonthPanel({
               onMouseLeave={() => !isDisabled && onDateHover?.(null)}
               disabled={disabled || isDisabled}
               className={cn(
-                'h-9 w-full rounded-md text-sm transition-colors',
+                'w-full rounded-md text-sm transition-colors',
+                largeDays ? 'h-11' : 'h-9',
                 'focus-visible:outline-none',
                 selected && 'bg-primary text-primary-foreground hover:bg-primary/90',
                 hovered && !selected && 'bg-primary text-primary-foreground',

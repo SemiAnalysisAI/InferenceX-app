@@ -173,6 +173,23 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2026-10-23-amazons-trainium-training-article',
+    date: '2026-10-23',
+    tag: 'article',
+    logo: LOGO.amazon,
+    href: '/blog/amazons-trainium-takes-a-strike-at',
+    en: {
+      title: 'Trainium takes a strike at training',
+      summary:
+        'Hands-on with native PyTorch on Trainium3 through TorchNeuron and TorchTitan, matmul and FlexAttention results, AWS’s automated quality testing and the Neuron Explorer profiler.',
+    },
+    zh: {
+      title: 'Trainium 向训练发起挑战',
+      summary:
+        '通过 TorchNeuron 和 TorchTitan 实测 Trainium3 上的原生 PyTorch，并介绍 matmul 与 FlexAttention 结果、AWS 的自动化质量测试以及 Neuron Explorer profiler。',
+    },
+  },
+  {
     id: '2026-10-23-minimax-m31-flash-day-0',
     date: '2026-10-23',
     tag: 'new-model',
@@ -352,6 +369,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       gpus: ['a100_vllm', 'h100_vllm'],
       before: '2026-10-21',
       after: '2026-12-09',
+      focus: ['a100_vllm'],
     },
     en: {
       title: 'A100 on December software beats October’s H100 by 1.7x on DeepSeek V4.1 Flash',

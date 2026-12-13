@@ -18,8 +18,14 @@ export function blackwellPowerOfTwoTicks(min: number, max: number): number[] {
   return ticks;
 }
 
-/** Pixels a byte-size tick label ("16 KiB") needs before the next one starts. */
-export const BLACKWELL_BYTES_TICK_SPACING = 44;
+/**
+ * A bytes-in-flight tick as a bare number of KiB ("0.375", "64"), as in the repository's figures:
+ * the axis label carries the unit once.
+ */
+export const blackwellKibTick = (bytes: number) => `${bytes / 1024}`;
+
+/** Pixels such a tick label needs before the next one starts. */
+export const BLACKWELL_BYTES_TICK_SPACING = 32;
 
 export const blackwellTbps = (value: number) => value.toFixed(2);
 export const blackwellPercent = (value: number) => `${value.toFixed(1)}%`;

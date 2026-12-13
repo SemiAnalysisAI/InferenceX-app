@@ -13,9 +13,15 @@ import { intraLncCommunicationTests } from '../support/ubenchx-trainium3/intra-l
 import { collectivesTests } from '../support/ubenchx-trainium3/collectives';
 import { topologyTests } from '../support/ubenchx-trainium3/topology';
 import { heatmapTests } from '../support/ubenchx-trainium3/heatmap';
+import { asyncCopyVsTmaTests } from '../support/ubenchx-blackwell/async-copy-vs-tma';
 import { asyncCopyTests } from '../support/ubenchx-blackwell/async-copy';
 import { coreMemoryProfileTests as blackwellCoreMemoryProfileTests } from '../support/ubenchx-blackwell/core-memory-profile';
 import { coreMemoryProfileTests as huaweiCoreMemoryProfileTests } from '../support/ubenchx-huawei/core-memory-profile';
+import { mmaInFlightTests } from '../support/ubenchx-blackwell/mma-in-flight';
+import { mmaTests } from '../support/ubenchx-blackwell/mma';
+import { tmaMulticastTests } from '../support/ubenchx-blackwell/tma-multicast';
+import { tmaTests } from '../support/ubenchx-blackwell/tma';
+import { tpcSkylineTests } from '../support/ubenchx-blackwell/tpc-skyline';
 import { concurrentPointerChasesTests } from '../support/ubenchx-huawei/concurrent-pointer-chases';
 import { dieSharingGroupsTests } from '../support/ubenchx-huawei/die-sharing-groups';
 import { gemmTests } from '../support/ubenchx-huawei/gemm';
@@ -444,6 +450,37 @@ const assertSelectedSet = (set: BenchmarkSet) =>
     ]);
   });
 
+/** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
+const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
+const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
+/** The two forms of the Blackwell button's logo: the plain mark, and NVIDIA green while selected. */
+const PLAIN_NVIDIA_LOGO = /^\/logos\/nvidia(?:-dark)?\.svg$/u;
+const SELECTED_NVIDIA_LOGO = /^\/logos\/nvidia-color\.svg$/u;
+
+/**
+ * The button of an accelerator set shows one logo, of the given form (one file for a light surface
+ * and one for a dark one), before its name. The logo is decoration, so the button is still named
+ * by its label.
+ */
+const assertSetLogo = (set: BenchmarkSet, label: string, file: RegExp) =>
+  setSegment(set)
+    .should('have.text', label)
+    .find('img')
+    .filter(':visible')
+    .should('have.length', 1)
+    .and('have.attr', 'aria-hidden', 'true')
+    .should(($logo) => {
+      const logo = $logo[0] as HTMLImageElement;
+      expect(logo.getAttribute('src')).to.match(file);
+      expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
+      expect(logo.getBoundingClientRect().height, 'logo height').to.be.closeTo(16, 0.5);
+      // It stands to the left of the name.
+      const name = logo.ownerDocument.createRange();
+      name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
+      expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
+    });
+const assertTrainium3Logo = (file: RegExp) => assertSetLogo('trainium3', 'Trainium3', file);
+
 /** Where the text of a menu row starts: the left edge of its box plus its left padding. */
 const textLeft = (element: Element) =>
   element.getBoundingClientRect().left +
@@ -456,6 +493,8 @@ describe('Trainium3 microbenchmark set', () => {
     cy.contains('label', 'Benchmark set').should('be.visible');
     cy.get(SET_TOGGLE).should('be.visible').and('have.attr', 'aria-label', 'Benchmark set');
     assertSelectedSet('all');
+    // Not selected, the Trainium3 button carries the plain AWS logo.
+    assertTrainium3Logo(PLAIN_LOGO);
     // The switcher sits between the page header and the control panels.
     cy.get(SET_TOGGLE).should(($toggle) => {
       expect($toggle[0].getBoundingClientRect().top).to.be.within(
@@ -470,24 +509,9 @@ describe('Trainium3 microbenchmark set', () => {
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     cy.get('@pushState').should('have.been.calledOnce');
     assertSelectedSet('trainium3');
-    // The Trainium3 button carries its maker's logo before the name; the logo is decoration, so
-    // the button is still named "Trainium3". The cross-hardware button has none.
-    setSegment('trainium3')
-      .should('have.text', 'Trainium3')
-      .find('img')
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('have.attr', 'aria-hidden', 'true')
-      .should(($logo) => {
-        const logo = $logo[0] as HTMLImageElement;
-        // One file for a light surface and one for a dark one.
-        expect(logo.getAttribute('src')).to.match(/^\/logos\/aws(?:-dark)?\.svg$/u);
-        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
-        // It stands to the left of the name.
-        const name = logo.ownerDocument.createRange();
-        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
-        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
-      });
+    // Selected, the logo is in Amazon colors: the orange smile. The cross-hardware button has
+    // no logo.
+    assertTrainium3Logo(SELECTED_LOGO);
     setSegment('all').find('img').should('not.exist');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
@@ -523,6 +547,7 @@ describe('Trainium3 microbenchmark set', () => {
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');
+    assertTrainium3Logo(PLAIN_LOGO);
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
     cy.get('body').type('{esc}');
@@ -611,26 +636,16 @@ describe('Blackwell microbenchmark set', () => {
   it('opens from the benchmark-set switcher with the NVIDIA mark and its own grouped menu', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     assertSelectedSet('all');
+    // Not selected, the Blackwell button carries the plain NVIDIA mark.
+    assertSetLogo('blackwell', 'Blackwell', PLAIN_NVIDIA_LOGO);
     setSegment('blackwell').click();
-    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     assertSelectedSet('blackwell');
-    // The mark is decoration before the name: the button is still named "Blackwell".
-    setSegment('blackwell')
-      .should('have.text', 'Blackwell')
-      .find('img')
-      .filter(':visible')
-      .should('have.length', 1)
-      .and('have.attr', 'aria-hidden', 'true')
-      .should(($logo) => {
-        const logo = $logo[0] as HTMLImageElement;
-        expect(logo.getAttribute('src')).to.eq('/logos/nvidia-color.svg');
-        expect(logo.naturalWidth, 'the logo loaded').to.be.greaterThan(0);
-        const name = logo.ownerDocument.createRange();
-        name.selectNode([...logo.parentElement!.childNodes].find((node) => node.nodeType === 3)!);
-        expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
-      });
+    // Selected, the mark is in NVIDIA green, and the Trainium3 logo beside it stays plain.
+    assertSetLogo('blackwell', 'Blackwell', SELECTED_NVIDIA_LOGO);
+    assertTrainium3Logo(PLAIN_LOGO);
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
-    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy (LDGSTS)').click();
+    cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy vs. TMA').click();
     cy.get('[role="listbox"]').should('not.contain', 'HBM Bandwidth');
     cy.get('[role="listbox"] [role="group"]').should(($groups) => {
       const menu = [...$groups].map((group) =>
@@ -638,7 +653,20 @@ describe('Blackwell microbenchmark set', () => {
           item.textContent?.trim(),
         ),
       );
-      expect(menu).to.deep.eq([['Memory', 'Async Copy (LDGSTS)', 'Core Memory-Access Profile']]);
+      expect(menu).to.deep.eq([
+        [
+          'Memory Subsystem',
+          'Async Copy vs. TMA',
+          'Asynchronous Copy',
+          'Tensor Memory Accelerator (TMA)',
+          'TMA Multicast',
+        ],
+        [
+          'Compute',
+          'Tensor Core 5th Generation MMA',
+          'Performance at Different In-Flight Instruction Count',
+        ],
+      ]);
       // A view stands a step in from the name of its section.
       for (const group of $groups) {
         const title = textLeft(group.querySelector('[data-slot="select-label"]')!);
@@ -646,13 +674,25 @@ describe('Blackwell microbenchmark set', () => {
           expect(textLeft(option) - title, option.textContent ?? '').to.be.within(6, 12);
       }
     });
+    // After the sections, TPC Skyline and the core memory-access profile are entries of their own
+    // that start where the section names start.
+    cy.get('[role="listbox"] [role="option"]').should(($options) => {
+      const own = [...$options].filter((option) => option.closest('[role="group"]') === null);
+      expect(own.map((option) => option.textContent?.trim())).to.deep.eq([
+        'TPC Skyline',
+        'Core Memory-Access Profile',
+      ]);
+      expect([...$options].slice(-2)).to.deep.eq(own);
+      const title = Cypress.$('[role="listbox"] [data-slot="select-label"]')[0];
+      for (const option of own) expect(textLeft(option) - textLeft(title)).to.be.within(-0.5, 0.5);
+    });
     cy.get('body').type('{esc}');
     // From one accelerator set straight to the other, and back to the cross-hardware one.
     setSegment('trainium3').click();
     cy.location('pathname').should('equal', '/ubx/trainium3/hbm-bandwidth');
     assertSelectedSet('trainium3');
     setSegment('blackwell').click();
-    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');
@@ -660,15 +700,20 @@ describe('Blackwell microbenchmark set', () => {
 
   it('sends the bare Blackwell path to its first microbenchmark, in both locales', () => {
     cy.visit('/ubx/blackwell', dismiss);
-    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     cy.visit('/zh/ubx/blackwell', dismiss);
-    cy.location('pathname').should('equal', '/zh/ubx/blackwell/async-copy');
+    cy.location('pathname').should('equal', '/zh/ubx/blackwell/async-copy-vs-tma');
   });
 
   it('shows only the source links under a Blackwell view: no notes and no methodology fold', () => {
-    for (const slug of BLACKWELL_TEST_SLUGS) {
-      // The SM matrix keeps the card of its former page: a pull request link and a fold.
-      if (slug === 'core-memory-profile') continue;
+    // TPC Skyline is not a chart of microbench-blackwell result files: it keeps the methodology
+    // folds and the sources of its table and heatmap, which its own suite covers.
+    // The SM matrix of the core memory-access profile keeps the card of its former page as well:
+    // a pull request link and a fold.
+    const charted = BLACKWELL_TEST_SLUGS.filter(
+      (view) => view !== 'tpc-skyline' && view !== 'core-memory-profile',
+    );
+    for (const slug of charted) {
       cy.visit(`/ubx/blackwell/${slug}`, dismiss);
       cy.get(`[data-testid="blackwell-${slug}-sources"]`)
         .should('contain', 'Source data: ')
@@ -685,7 +730,13 @@ describe('Blackwell microbenchmark set', () => {
     }
   });
 
+  asyncCopyVsTmaTests();
   asyncCopyTests();
+  tmaTests();
+  tmaMulticastTests();
+  mmaTests();
+  mmaInFlightTests();
+  tpcSkylineTests();
   blackwellCoreMemoryProfileTests();
 });
 
@@ -755,7 +806,7 @@ describe('Ascend 950PR microbenchmark set', () => {
     cy.get('body').type('{esc}');
     // From one accelerator set straight to another, and back to the cross-hardware one.
     setSegment('blackwell').click();
-    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy');
+    cy.location('pathname').should('equal', '/ubx/blackwell/async-copy-vs-tma');
     assertSelectedSet('blackwell');
     assertHuaweiLogo(PLAIN_HUAWEI_LOGO);
     setSegment('huawei').click();

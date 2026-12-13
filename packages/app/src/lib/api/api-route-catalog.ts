@@ -568,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: '95960530387f29124cd57ff988d508346f10effc620d6975b1e02962051ecba1',
+    sourceSha256: '0c2fb4abcb79b06162188cacd5f2a9f749cb0f7a656a3f08229c8742d11d552b',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1400,7 +1400,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: '4d7fb2d0563daaba88bae6d40ffed3ac4b20d63ccdbda5b56f13d67e739658be',
+    sourceSha256: '87f42de150f3cfce0285eb8e0cf6590ed458b4dd9730eeaf947a3f55e7f33f54',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
@@ -1497,7 +1497,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/ubenchx/blackwell/results.ts',
-    sourceSha256: 'cf494bc678443964712d2a255b75d4ad0753e7506485ccf76eb696ebd447ebd7',
+    sourceSha256: '0324cc7d2ca214592be9978880bf279b52d1893cea4692a17fe97658e7272b54',
     reviewArea: {
       en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
       zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',

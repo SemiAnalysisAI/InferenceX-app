@@ -4,9 +4,9 @@ import { AsyncCopyContent } from '@/components/ubenchx/blackwell/async-copy/Asyn
 import { enAlternates } from '@/lib/i18n/i18n';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
-const TITLE = 'uBenchX: Blackwell Async Copy (LDGSTS)';
+const TITLE = 'uBenchX: Blackwell Asynchronous Copy (LDGSTS)';
 const DESCRIPTION =
-  'NVIDIA Blackwell B200 async copy (LDGSTS) from HBM to shared memory: throughput and latency by bytes in flight per SM, for MHA and MLA kernel shapes.';
+  'NVIDIA Blackwell B200 asynchronous copy (LDGSTS) from HBM to shared memory: throughput and latency by bytes in flight, FlashInfer MHA and MLA sweeps.';
 
 export const metadata: Metadata = {
   title: TITLE,

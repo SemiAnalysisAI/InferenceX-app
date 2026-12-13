@@ -5,9 +5,9 @@ import { zhAlternates, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
-const TITLE = 'uBenchX: Blackwell Async Copy (LDGSTS)';
+const TITLE = 'uBenchX: Blackwell Asynchronous Copy (LDGSTS)';
 const DESCRIPTION =
-  'NVIDIA Blackwell B200 async copy (LDGSTS): throughput and latency by bytes in flight per SM.';
+  'NVIDIA Blackwell B200 asynchronous copy (LDGSTS): throughput and latency by bytes in flight per SM.';
 
 export const metadata: Metadata = {
   title: TITLE,
