@@ -64,7 +64,7 @@ function MonthGrid({
   });
   return (
     <section
-      className={cn('flex min-w-0 flex-1 flex-col gap-2', className)}
+      className={cn('flex min-w-0 flex-1 flex-col gap-1', className)}
       data-testid={`news-calendar-month-${month}`}
     >
       <header
@@ -77,7 +77,7 @@ function MonthGrid({
         </h2>
         <span className="text-xs text-muted-foreground tabular-nums">{t.count(grid.total)}</span>
       </header>
-      <table className="w-full table-fixed border-separate border-spacing-0 text-center sm:border-spacing-0.5">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-center">
         <thead>
           <tr>
             {t.weekdays.map((weekday) => (
@@ -101,16 +101,13 @@ function MonthGrid({
                       className="flex h-1.5 max-w-full items-center justify-center gap-0.5 overflow-hidden"
                     >
                       {cell.items.slice(0, MAX_BLIPS).map((item) => (
-                        <span
-                          key={item.id}
-                          className="size-1 shrink-0 rounded-full sm:size-1.5 bg-brand"
-                        />
+                        <span key={item.id} className="size-1 shrink-0 rounded-full bg-brand" />
                       ))}
                     </span>
                   </>
                 );
                 const cellClass =
-                  'flex h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm sm:h-10 sm:text-xs';
+                  'flex h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm sm:h-7 sm:gap-0 sm:text-xs sm:pointer-coarse:h-10';
                 return (
                   <td key={col}>
                     {count > 0 ? (
@@ -187,7 +184,7 @@ export function NewsCalendar({
       role="group"
       aria-label={t.label}
       data-testid="news-calendar"
-      className="relative flex touch-pan-y touch-pinch-zoom items-start rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:p-4"
+      className="relative flex touch-pan-y touch-pinch-zoom items-start rounded-xl border border-border/30 bg-card p-2 sm:gap-4 sm:px-4"
       onTouchStart={(event) => {
         const touch = event.touches[0];
         touchStart.current =
