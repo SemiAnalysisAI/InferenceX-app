@@ -582,7 +582,7 @@ export function profitPointDetails(
       row.powerLabel,
       row.throughputPerChip === undefined
         ? undefined
-        : `${Math.round(row.throughputPerChip).toLocaleString('en-US')} tok/s/${locale === 'zh' ? '芯片' : 'chip'}`,
+        : `${Math.round(row.throughputPerChip).toLocaleString('en-US')} tok/s/chip`,
       row.measuredInteractivity === undefined
         ? undefined
         : `P90 ${row.measuredInteractivity.toFixed(2)} tok/s/user`,
