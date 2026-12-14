@@ -266,7 +266,7 @@ describe('importPreview', () => {
       s.files.set('2/server_command.txt', encoder.encode('vllm serve --changed'));
       for (const [chips, bytes] of [
         [4, encoder.encode('  \n')],
-        [8, new Uint8Array([0xff, 0xfe])],
+        [8, new Uint8Array([0xFF, 0xFE])],
       ] as const) {
         s.files.set(`${chips}/server_command.txt`, bytes);
         s.manifest.runs.find((r) => r.chip_count === chips)!.server_command_sha256 =
@@ -283,6 +283,20 @@ describe('importPreview', () => {
       s.manifest.runs[0].server_command_sha256 = sha256Hex(bytes);
     });
     expect(big).toContain('1/server_command.txt is over 64 KiB');
+  });
+
+  it('warns about private hosts and addresses in a server command', async () => {
+    const submission = ascend950prBundle();
+    const bytes = encoder.encode(
+      'vllm serve x --host 0.0.0.0 --api 127.0.0.1 --master npu-17.internal.huawei.com --dist-init-addr 10.12.0.5:5000\n',
+    );
+    submission.files.set('1/server_command.txt', bytes);
+    submission.manifest.runs[0].server_command_sha256 = sha256Hex(bytes);
+    const { warnings } = await importPreview(submission.manifest, reader(submission.files));
+    expect(warnings).toEqual([
+      'IPv4 address in 1/server_command.txt; keep the raw bundle private',
+      'internal hostname in 1/server_command.txt; keep the raw bundle private',
+    ]);
   });
 
   it('never copies the server command into the snapshot', async () => {

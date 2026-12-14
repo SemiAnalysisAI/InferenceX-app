@@ -469,6 +469,16 @@ export async function importPreview(
       }
       if (decoded !== null && decoded.trim() === '')
         problems.push(`${entry.server_command} is empty`);
+      // Never published, so private values only warn: the raw bundle must stay private.
+      else if (decoded !== null)
+        for (const leak of privateFieldLeaks(
+          // Loopback and bind-all addresses name no machine.
+          decoded.replaceAll(/\b(?:127(?:\.\d{1,3}){3}|0\.0\.0\.0)\b/gu, ''),
+          entry.server_command,
+        ))
+          warnings.push(
+            `${leak.replace(/ at .*$/u, '')} in ${entry.server_command}; keep the raw bundle private`,
+          );
     }
     const raw = await read(entry.run_json);
     if (raw === null) {
