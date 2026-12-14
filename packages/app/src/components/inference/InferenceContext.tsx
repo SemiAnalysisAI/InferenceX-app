@@ -153,7 +153,11 @@ import {
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import { powerXViewFor, resolvePowerXScenarioKind } from './powerx/powerx-views';
+import {
+  POWERX_DEFAULT_METRIC,
+  powerXViewFor,
+  resolvePowerXScenarioKind,
+} from './powerx/powerx-views';
 import {
   isVideoPowerXXMetric,
   VIDEO_POWERX_DEFAULT_X,
@@ -1858,7 +1862,8 @@ export function InferenceProvider({
   useUrlStateSync(
     {
       i_metric:
-        storedYAxisMetric === (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC)
+        storedYAxisMetric ===
+        (powerXSurface ? POWERX_DEFAULT_METRIC : (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC))
           ? ''
           : storedYAxisMetric,
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
@@ -1910,6 +1915,7 @@ export function InferenceProvider({
       storedPowerRole,
       selectedYAxisMetric,
       initialYAxisMetric,
+      powerXSurface,
       tokenRevenuePriceSource,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,

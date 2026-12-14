@@ -815,7 +815,7 @@ export function GlobalFilterProvider({
     ),
   );
   const [scenarioExplicit, setScenarioExplicit] = useState<boolean>(
-    () => initialScenario !== undefined,
+    () => initialScenario !== undefined || hasExplicitUrlParam('i_seq'),
   );
   const setSelectedScenario = useCallback((scenario: Scenario) => {
     setSelectedScenarioRaw(scenario);
@@ -1061,8 +1061,11 @@ export function GlobalFilterProvider({
       ...getRequestedRunUrlParams(requestedRunDate, requestedRunId),
       g_tco: tcoBasis,
       g_chips: chipBasis,
-      g_engine: selectedDrafter?.id,
-      i_seq: scenarioResolved ? effectiveScenario : undefined,
+      g_engine:
+        selectedDrafter?.id === resolveDrafterVariant(selectedModel, null)?.id
+          ? undefined
+          : selectedDrafter?.id,
+      i_seq: scenarioResolved && scenarioExplicit ? effectiveScenario : undefined,
       i_prec: precisionExplicit ? effectivePrecisions.join(',') : undefined,
     });
     // Canonicalizing a bare route and settling non-model filters also rewrite the path, but only a
@@ -1081,6 +1084,7 @@ export function GlobalFilterProvider({
     selectedDrafter,
     effectiveScenario,
     scenarioResolved,
+    scenarioExplicit,
     effectivePrecisions,
     precisionExplicit,
     setUrlParams,
