@@ -140,6 +140,16 @@ export const fmt = (v: number): string => {
   return String(rounded);
 };
 
+/**
+ * Energy figures at three significant digits, so values that differ by orders of magnitude
+ * keep the same precision: 3.54, 0.0274, 0.00653, and whole joules with separators from 1,000.
+ */
+const SIG_FORMAT = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+export const fmtSig = (v: number): string => {
+  if (!Number.isFinite(v)) return String(v);
+  return Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : SIG_FORMAT.format(v);
+};
+
 const TOOLTIP_STRINGS = {
   en: {
     unofficialRun: 'Unofficial run',
@@ -622,6 +632,8 @@ const WORKER_POWER_STRINGS = {
     util: 'Util',
     memory: 'GiB',
     host: 'Host',
+    hosts: (n: number) => `${n} hosts`,
+    perHost: 'Per host',
   },
   zh: {
     heading: '各 Worker 实测功耗',
@@ -632,46 +644,127 @@ const WORKER_POWER_STRINGS = {
     util: '利用率',
     memory: 'GiB',
     host: '主机',
+    hosts: (n: number) => `${n} 台主机`,
+    perHost: '按主机',
   },
 } as const;
 
 type Worker = NonNullable<InferenceData['workers']>[number];
+
+/** A worker with its per-host entries; the producer writes one entry per worker per host. */
+interface WorkerGroup {
+  role: string;
+  workerIdx: number;
+  entries: Worker[];
+  numGpus: number;
+}
+
+const groupWorkers = (workers: Worker[]): WorkerGroup[] => {
+  const groups = new Map<string, WorkerGroup>();
+  for (const w of workers) {
+    const key = `${w.role}\u0000${w.worker_idx}`;
+    const group = groups.get(key) ?? {
+      role: w.role,
+      workerIdx: w.worker_idx,
+      entries: [],
+      numGpus: 0,
+    };
+    group.entries.push(w);
+    group.numGpus += w.num_gpus;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+};
+
+/** The GPU-weighted mean of a per-GPU field over the entries that report it. */
+const gpuWeighted = (entries: Worker[], value: (w: Worker) => number | undefined) => {
+  let sum = 0;
+  let gpus = 0;
+  for (const w of entries) {
+    const v = value(w);
+    if (typeof v !== 'number' || !Number.isFinite(v) || w.num_gpus <= 0) continue;
+    sum += v * w.num_gpus;
+    gpus += w.num_gpus;
+  }
+  return gpus > 0 ? sum / gpus : undefined;
+};
+
+const groupPeak = (entries: Worker[]) => {
+  const peaks = entries.map((w) => w.peak_temp_c).filter((v) => typeof v === 'number');
+  return peaks.length > 0 ? Math.max(...peaks) : undefined;
+};
 
 /** Optional per-worker telemetry columns, shown only when some worker reports them. */
 const WORKER_TELEMETRY_COLUMNS = [
   {
     key: 'temp',
     has: (w: Worker) => typeof w.avg_temp_c === 'number',
-    cell: (w: Worker) => {
-      if (typeof w.avg_temp_c !== 'number') return '—';
-      return typeof w.peak_temp_c === 'number'
-        ? `${fmt(w.avg_temp_c)}/${fmt(w.peak_temp_c)}`
-        : fmt(w.avg_temp_c);
+    cell: (g: WorkerGroup) => {
+      const avg = gpuWeighted(g.entries, (w) => w.avg_temp_c);
+      if (avg === undefined) return '—';
+      const peak = groupPeak(g.entries);
+      return peak === undefined ? fmt(avg) : `${fmt(avg)}/${fmt(peak)}`;
     },
   },
   {
     key: 'util',
     has: (w: Worker) => typeof w.avg_util_pct === 'number',
-    cell: (w: Worker) => (typeof w.avg_util_pct === 'number' ? `${fmt(w.avg_util_pct)}%` : '—'),
+    cell: (g: WorkerGroup) => {
+      const util = gpuWeighted(g.entries, (w) => w.avg_util_pct);
+      return util === undefined ? '—' : `${fmt(util)}%`;
+    },
   },
   {
     key: 'memory',
     has: (w: Worker) => typeof w.avg_mem_used_mb === 'number',
-    cell: (w: Worker) =>
-      typeof w.avg_mem_used_mb === 'number' ? fmt(w.avg_mem_used_mb / 1024) : '—',
+    cell: (g: WorkerGroup) => {
+      const mb = gpuWeighted(g.entries, (w) => w.avg_mem_used_mb);
+      return mb === undefined ? '—' : fmt(mb / 1024);
+    },
   },
 ] as const;
 
-/** One row per worker: role and index, chips, mean W per GPU (a dash without GPUs), any telemetry, then its hosts. */
+const hostNames = (w: Worker) => (Array.isArray(w.hosts) ? w.hosts.join(', ') : '');
+
+/** A worker's host, or how many hosts it spans; the Per host disclosure lists them. */
+const workerHostCell = (g: WorkerGroup, locale: Locale): string =>
+  g.entries.length === 1
+    ? escapeHtml(hostNames(g.entries[0])) || '—'
+    : WORKER_POWER_STRINGS[locale].hosts(g.entries.length);
+
+/** Each host's share of a worker that spans hosts, as the producer records it, behind a disclosure. */
+const perHostHTML = (groups: WorkerGroup[], locale: Locale): string => {
+  if (!groups.some((g) => g.entries.length > 1)) return '';
+  const t = WORKER_POWER_STRINGS[locale];
+  const rows = groups.flatMap((g) =>
+    g.entries.map(
+      (w) =>
+        `<tr><td>${escapeHtml(g.role)} ${g.workerIdx}</td><td>${w.num_gpus}</td><td>${w.num_gpus > 0 ? fmtWatts(w.avg_power_w) : '—'}</td><td class="pinned-worker-host">${escapeHtml(hostNames(w)) || '—'}</td></tr>`,
+    ),
+  );
+  return `<details data-testid="tooltip-worker-hosts" class="pinned-worker-hosts">
+      <summary>${t.perHost}</summary>
+      <div class="pinned-table-scroll"><table class="pinned-topology pinned-worker-table" aria-label="${t.perHost}">
+      <thead><tr><th>${t.worker}</th><th>${t.chips}</th><th>${t.watts}</th><th>${t.host}</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+      </table></div>
+    </details>`;
+};
+
+/**
+ * One row per worker: role and index, chips, GPU-weighted W per GPU (a dash without GPUs), any
+ * telemetry, then its host. A worker that spans hosts shows how many, and Per host lists them.
+ */
 const workerPowerHTML = (d: InferenceData, locale: Locale): string => {
   if (!Array.isArray(d.workers) || d.workers.length === 0) return '';
   const t = WORKER_POWER_STRINGS[locale];
   const workers = d.workers;
+  const groups = groupWorkers(workers);
   const extra = WORKER_TELEMETRY_COLUMNS.filter((col) => workers.some(col.has));
   const head = [t.worker, t.chips, t.watts, ...extra.map((col) => t[col.key]), t.host];
-  const rows = workers.map((w) => {
-    const hosts = Array.isArray(w.hosts) ? w.hosts.map(escapeHtml).join('<br/>') : '';
-    return `<tr><td>${escapeHtml(w.role)} ${w.worker_idx}</td><td>${w.num_gpus}</td><td>${w.num_gpus > 0 ? fmtWatts(w.avg_power_w) : '—'}</td>${extra.map((col) => `<td>${col.cell(w)}</td>`).join('')}<td class="pinned-worker-host">${hosts || '—'}</td></tr>`;
+  const rows = groups.map((g) => {
+    const watts = gpuWeighted(g.entries, (w) => w.avg_power_w);
+    return `<tr><td>${escapeHtml(g.role)} ${g.workerIdx}</td><td>${g.numGpus}</td><td>${watts === undefined ? '—' : fmtWatts(watts)}</td>${extra.map((col) => `<td>${col.cell(g)}</td>`).join('')}<td class="pinned-worker-host">${workerHostCell(g, locale)}</td></tr>`;
   });
   return `<div data-testid="tooltip-worker-power" class="pinned-subsection">
       <div class="pinned-subheading">${t.heading}</div>
@@ -679,6 +772,7 @@ const workerPowerHTML = (d: InferenceData, locale: Locale): string => {
       <thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody>${rows.join('')}</tbody>
       </table></div>
+      ${perHostHTML(groups, locale)}
     </div>`;
 };
 
@@ -715,18 +809,37 @@ const ACTIVE_TOKEN_STRINGS = {
     source: { measured: 'measured', assumed: 'assumed' },
     /** On its own line in the hover card and under J per active token in the pinned card. */
     cached: (share: string, source: string) => `${share} of prompt cached (${source})`,
+    upperBound: 'upper bound',
+    whyUpperBound: 'Why an upper bound',
+    upperBoundBody:
+      'No engine cache hit rate fits this point, so it assumes the most of the prompt this trace can reuse. The real share is at most that, so the real J per active token is at most this value.',
   },
   zh: {
     unit: 'J/未缓存 token',
     source: { measured: '实测', assumed: '假设' },
     cached: (share: string, source: string) => `提示词缓存占比 ${share}（${source}）`,
+    upperBound: '上限',
+    whyUpperBound: '为什么是上限',
+    upperBoundBody:
+      '这个点没有可用的引擎缓存命中率，所以按这条 trace 最多能复用的提示词比例计算。实际比例不会更高，所以实际的每未缓存 token 能耗不会超过这个值。',
   },
 } as const;
 
-const cachedShareLabel = (d: InferenceData, locale: Locale): string | undefined => {
+/** An assumed cached share is the trace's maximum, so J per active token is an upper bound. */
+const isActiveUpperBound = (d: InferenceData): boolean =>
+  d.active_token_energy?.cachedShareSource === 'assumed';
+
+/** The hover card names an upper bound in the label; the pinned card marks the value with ≤. */
+const cachedShareLabel = (
+  d: InferenceData,
+  locale: Locale,
+  nameBound = true,
+): string | undefined => {
   const energy = d.active_token_energy;
   const t = ACTIVE_TOKEN_STRINGS[locale];
-  return energy && t.cached(formatPct(energy.cachedShare)!, t.source[energy.cachedShareSource]);
+  if (!energy) return undefined;
+  const label = t.cached(formatPct(energy.cachedShare)!, t.source[energy.cachedShareSource]);
+  return nameBound && isActiveUpperBound(d) ? `${label} · ${t.upperBound}` : label;
 };
 
 const factsLineHTML = (label: string, facts: (string | false | undefined)[]): string => {
@@ -749,6 +862,9 @@ const MEASURED_TABLE_STRINGS = {
     perQuery: 'Per query',
     prefillPerInput: 'Prefill, per input token',
     decodePerOutput: 'Decode, per output token',
+    byRole: 'By role',
+    chips: 'Chips',
+    energyShare: 'Energy',
   },
   zh: {
     measured: '实测功耗',
@@ -763,33 +879,52 @@ const MEASURED_TABLE_STRINGS = {
     perQuery: '每请求',
     prefillPerInput: '预填充，每输入 token',
     decodePerOutput: '解码，每输出 token',
+    byRole: '按角色',
+    chips: '芯片',
+    energyShare: '能耗占比',
   },
 } as const;
 
 const statCell = (v: number | undefined, format: (n: number) => string): string =>
   `<td>${isRate(v) ? format(v) : '—'}</td>`;
 
-const tableLabel = (label: string, unit: string, note?: string) =>
-  `<td>${escapeHtml(label)} <span class="pinned-latency-unit">${unit}</span>${note ? `<div class="pinned-note">${escapeHtml(note)}</div>` : ''}</td>`;
+const tableLabel = (label: string, unit: string, note?: string, extraHtml = '') =>
+  `<td>${escapeHtml(label)} <span class="pinned-latency-unit">${unit}</span>${note ? `<div class="pinned-note">${escapeHtml(note)}</div>` : ''}${extraHtml}</td>`;
 
-/** Chip power as avg/P75/P90 (prefill and decode pools as avg rows), like the latency table. */
+/** Chip power as avg/P75/P90, like the latency table, then the prefill and decode pools. */
 const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const m = MEASURED_TABLE_STRINGS[locale];
-  const rows = (
-    [
-      [m.chipPower, [d.avg_power_w, d.p75_power_w, d.p90_power_w]],
-      [m.prefill, [d.prefill_avg_power_w]],
-      [m.decode, [d.decode_avg_power_w]],
-    ] as const
-  ).filter(([, values]) => values.some(isRate));
-  if (rows.length === 0) return '';
-  return `<table data-testid="tooltip-chip-power" class="pinned-topology pinned-latency pinned-power-table" aria-label="${t.power}">
+  const values = [d.avg_power_w, d.p75_power_w, d.p90_power_w];
+  const chip = values.some(isRate)
+    ? `<table data-testid="tooltip-chip-power" class="pinned-topology pinned-latency pinned-power-table" aria-label="${t.power}">
       <thead><tr><th>${m.measured}</th><th>${m.avg}</th><th>P75</th><th>P90</th></tr></thead>
-      <tbody>${rows
+      <tbody><tr>${tableLabel(m.chipPower, 'W/GPU')}${values.map((v) => statCell(v, fmtWatts)).join('')}</tr></tbody>
+    </table>`
+    : '';
+  return chip + rolePowerTableHTML(d, locale);
+};
+
+/**
+ * Each pool's mean W/GPU over the window (its telemetry has no percentiles) and its share of
+ * the deployment's GPU energy, from the same reconstruction as the role energy chart.
+ */
+const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
+  const m = MEASURED_TABLE_STRINGS[locale];
+  const energy = reconstructedRoleEnergy(d);
+  const roles = (
+    [
+      [m.prefill, d.num_prefill_gpu, d.prefill_avg_power_w, energy?.prefillShare],
+      [m.decode, d.num_decode_gpu, d.decode_avg_power_w, energy && 100 - energy.prefillShare],
+    ] as const
+  ).filter((entry) => isRate(entry[2]));
+  if (roles.length === 0) return '';
+  return `<table data-testid="tooltip-role-power" class="pinned-topology pinned-latency pinned-power-table" aria-label="${m.byRole}">
+      <thead><tr><th>${m.byRole}</th><th>${m.chips}</th><th>W/GPU</th><th>${m.energyShare}</th></tr></thead>
+      <tbody>${roles
         .map(
-          ([label, values]) =>
-            `<tr>${tableLabel(label, 'W/GPU')}${[0, 1, 2].map((i) => statCell(values[i], fmtWatts)).join('')}</tr>`,
+          ([label, chips, watts, share]) =>
+            `<tr><td>${escapeHtml(label)}</td><td>${isRate(chips) && chips > 0 ? chips : '—'}</td>${statCell(watts, fmtWatts)}<td>${isRate(share) ? `${share.toFixed(1)}%` : '—'}</td></tr>`,
         )
         .join('')}</tbody>
     </table>`;
@@ -807,7 +942,7 @@ const energyTableHTML = (d: InferenceData, locale: Locale): string => {
     // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
     // the stored value, which the hover card, frontier table and CSV also show as J/total token.
     [m.perTotal, active ? active.joulesPerTotalToken / gpuFactor : d.joules_per_total_token],
-    [m.perActive, active && active.joulesPerToken / gpuFactor, cachedShareLabel(d, locale)],
+    [m.perActive, active && active.joulesPerToken / gpuFactor, cachedShareLabel(d, locale, false)],
     [m.perInput, d.joules_per_input_token],
     [m.perQuery, d.joules_per_successful_query],
     [m.prefillPerInput, d.prefill_joules_per_input_token],
@@ -815,10 +950,20 @@ const energyTableHTML = (d: InferenceData, locale: Locale): string => {
   ];
   const shown = rows.filter(([, v]) => isRate(v));
   if (shown.length === 0) return '';
+  const a = ACTIVE_TOKEN_STRINGS[locale];
+  const upperBound = isActiveUpperBound(d);
+  const cell = (label: string, v: number | undefined) =>
+    label === m.perActive && upperBound && isRate(v)
+      ? `<td data-upper-bound>≤ ${fmtSig(v)}</td>`
+      : statCell(v, fmtSig);
+  const why = `<details class="pinned-note-details"><summary>${a.whyUpperBound}</summary>${escapeHtml(a.upperBoundBody)}</details>`;
   return `<table data-testid="tooltip-energy" class="pinned-topology pinned-latency pinned-power-table" aria-label="${t.energy}">
       <thead><tr><th>${t.energy}</th><th>J</th></tr></thead>
       <tbody>${shown
-        .map(([label, v, note]) => `<tr>${tableLabel(label, '', note)}${statCell(v, fmt)}</tr>`)
+        .map(([label, v, note]) => {
+          const extra = label === m.perActive && upperBound ? why : '';
+          return `<tr>${tableLabel(label, '', note, extra)}${cell(label, v)}</tr>`;
+        })
         .join('')}</tbody>
     </table>`;
 };

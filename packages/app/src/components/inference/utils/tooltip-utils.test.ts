@@ -1659,3 +1659,146 @@ it.each(['en', 'zh'] as const)('keeps only the existing TPU log/chart actions in
     expect(html.match(/View [Ll]ogs|查看日志/g) ?? []).toHaveLength(available ? 1 : 0);
   }
 });
+
+const host = (role: string, worker_idx: number, name: string, avg_power_w: number) => ({
+  role,
+  worker_idx,
+  hosts: [name],
+  num_gpus: 4,
+  avg_power_w,
+});
+const energyCells = (config: TooltipConfig) =>
+  tableCells(config, '[data-testid="tooltip-energy"]').map(([label, value]) => [
+    label!.replaceAll(/\s+/gu, ' ').trim(),
+    value,
+  ]);
+
+// GLM-5.2 on GB200 NVL72, Dynamo SGLang, conc 96: one prefill worker of 8 chips and two decode
+// workers of 8, each worker on two 4-GPU hosts.
+const disagg = (overrides: Partial<InferenceData> = {}) =>
+  pt({
+    disagg: true,
+    power_valid: 1,
+    power_metric_schema_version: 2,
+    num_prefill_gpu: 8,
+    num_decode_gpu: 16,
+    avg_power_w: 619.114,
+    p75_power_w: 649.011,
+    p90_power_w: 705.389,
+    prefill_avg_power_w: 438.312,
+    decode_avg_power_w: 709.515,
+    joules_per_output_token: 3.542095,
+    joules_per_total_token: 0.027433,
+    joules_per_input_token: 0.027648,
+    joules_per_successful_query: 3673.810661,
+    prefill_joules_per_input_token: 0.006525,
+    decode_joules_per_output_token: 2.7062,
+    active_token_energy: {
+      joulesPerToken: 0.7331,
+      joulesPerTotalToken: 0.027433,
+      cachedShare: 0.97007,
+      cachedShareSource: 'assumed',
+    },
+    workers: [
+      host('decode', 0, 'cn09', 701.782),
+      host('decode', 0, 'cn10', 714.96),
+      host('decode', 1, 'cn11', 712.134),
+      host('decode', 1, 'cn12', 709.185),
+      host('prefill', 0, 'cn02', 440.343),
+      host('prefill', 0, 'cn06', 436.281),
+    ],
+    ...overrides,
+  });
+
+describe('pinned power tables on a disaggregated AgentX point', () => {
+  it('gives every energy figure three significant digits and marks an assumed share as a bound', () => {
+    const rows = energyCells(tooltipConfig({ data: disagg() }));
+    expect(rows.map(([, value]) => value)).toEqual([
+      'J',
+      '3.54',
+      '0.0274',
+      '≤ 0.733',
+      '0.0276',
+      '3,674',
+      '0.00653',
+      '2.71',
+    ]);
+    expect(rows[3]![0]).toContain('97.0% of prompt cached (assumed)');
+    expect(rows[3]![0]).toContain('Why an upper bound');
+    // A measured share is the share itself, so the value stands alone.
+    const measured = disagg({
+      active_token_energy: {
+        joulesPerToken: 0.7331,
+        joulesPerTotalToken: 0.027433,
+        cachedShare: 0.9,
+        cachedShareSource: 'measured',
+      },
+    });
+    const [, value] = energyCells(tooltipConfig({ data: measured }))[3]!;
+    expect(value).toBe('0.733');
+    expect(detailsText(tooltipConfig({ data: measured }))).not.toContain('Why an upper bound');
+  });
+
+  it('names the upper bound beside the cached share in the hover card', () => {
+    const html = generateHoverTooltipContent({
+      ...tooltipConfig({ data: disagg(), selectedYAxisMetric: 'y_measuredJPerActiveToken' }),
+      color: 'red',
+    });
+    expect(html).toContain('97.0% of prompt cached (assumed) · upper bound');
+  });
+
+  it('keeps P75 and P90 to chip power and splits GPU energy by role', () => {
+    const config = tooltipConfig({ data: disagg() });
+    expect(tableCells(config, '[data-testid="tooltip-chip-power"]')).toEqual([
+      ['Measured power', 'Avg', 'P75', 'P90'],
+      ['Chip power W/GPU', '619', '649', '705'],
+    ]);
+    // Prefill: 0.006525 J/input × (3.542 / 0.02765) input per output = 0.836 J of 3.542.
+    expect(tableCells(config, '[data-testid="tooltip-role-power"]')).toEqual([
+      ['By role', 'Chips', 'W/GPU', 'Energy'],
+      ['Prefill', '8', '438', '23.6%'],
+      ['Decode', '16', '710', '76.4%'],
+    ]);
+  });
+
+  it('folds a worker that spans hosts into one row and lists its hosts under Per host', () => {
+    const config = tooltipConfig({ data: disagg() });
+    expect(workerCells(config)).toEqual([
+      ['Worker', 'Chips', 'W/GPU', 'Host'],
+      ['decode 0', '8', '708', '2 hosts'],
+      ['decode 1', '8', '711', '2 hosts'],
+      ['prefill 0', '8', '438', '2 hosts'],
+    ]);
+    const perHost = tableCells(config, '[data-testid="tooltip-worker-hosts"] table');
+    expect(perHost[0]).toEqual(['Worker', 'Chips', 'W/GPU', 'Host']);
+    expect(perHost.slice(1).map((cells) => cells.join(' '))).toEqual([
+      'decode 0 4 702 cn09',
+      'decode 0 4 715 cn10',
+      'decode 1 4 712 cn11',
+      'decode 1 4 709 cn12',
+      'prefill 0 4 440 cn02',
+      'prefill 0 4 436 cn06',
+    ]);
+    const disclosure = new DOMParser()
+      .parseFromString(detailsHtml(config), 'text/html')
+      .querySelector('[data-testid="tooltip-worker-hosts"]')!;
+    expect(disclosure.tagName).toBe('DETAILS');
+    expect(disclosure.hasAttribute('open')).toBe(false);
+    const zh = detailsText(tooltipConfig({ data: disagg(), locale: 'zh' }));
+    expect(zh).toContain('2 台主机');
+    expect(zh).toContain('按主机');
+    expect(zh).toContain('按角色 芯片 W/GPU 能耗占比');
+  });
+
+  it('keeps one host per worker as a plain table with no Per host list', () => {
+    const single = disagg({
+      workers: [host('prefill', 0, 'cn02', 440), host('decode', 0, 'cn09', 700)],
+    });
+    const config = tooltipConfig({ data: single });
+    expect(workerCells(config).slice(1)).toEqual([
+      ['prefill 0', '4', '440', 'cn02'],
+      ['decode 0', '4', '700', 'cn09'],
+    ]);
+    expect(detailsHtml(config)).not.toContain('tooltip-worker-hosts');
+  });
+});
