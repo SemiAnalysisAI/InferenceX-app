@@ -7,6 +7,7 @@ import {
   dismissStarModal,
   expectLegendSections,
   expectSelected,
+  hideLegendSeries,
   legendLabel,
   type LegendSection,
   openMultiSelect,
@@ -333,12 +334,12 @@ export function hbmBandwidthTests() {
       chartPoint(CHART, 'one-neuroncore/load_static', 65536).then(($point) => {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
-        cy.get(legendLabel(staticChip)).click();
-        cy.get(`${legendLabel(hwdgeChip)} ~ button[data-legend-remove]`).click({ force: true });
+        hideLegendSeries(staticChip);
+        hideLegendSeries(hwdgeChip);
         chartPoints(CHART).should('have.length', 28);
         chartPoints(CHART, staticChip).should('have.length', 0);
         chartPoints(CHART, hwdgeChip).should('have.length', 0);
-        cy.get(legendLabel(swdgeChip)).click();
+        hideLegendSeries(swdgeChip);
         chartPoints(CHART).should('have.length', 21);
         for (const key of seriesKeys('one-neuroncore', 'load'))
           chartPoints(CHART, key).should('have.length', 7);

@@ -10,7 +10,7 @@ import {
   expectSeriesPoints,
   expectSources,
   expectXTicks,
-  legendLabel,
+  hideLegendSeries,
   referenceLines,
   withBlackwellCharts,
   type ApiChart,
@@ -195,7 +195,7 @@ export function mmaInFlightTests() {
         .and('contain', '151.5 cycles');
       chartPoint(CHART, '4-bit-1sm/n64', 1).trigger('mouseleave', { force: true });
       // A line leaves with its legend entry; the others stay.
-      cy.get(legendLabel('4-bit-1sm/n256')).click();
+      hideLegendSeries('4-bit-1sm/n256');
       chartPoints(CHART).should('have.length', 50);
       chartPoints(CHART, '4-bit-1sm/n256').should('have.length', 0);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).click();

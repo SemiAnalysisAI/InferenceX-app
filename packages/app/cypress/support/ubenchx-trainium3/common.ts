@@ -98,6 +98,10 @@ export function expectLegendSections(sections: readonly LegendSection[]) {
 export const legendLabel = (seriesKey: string) =>
   `[data-testid="chart-legend"] label[for="checkbox-${seriesKey}"]`;
 
+/** The Hide button is revealed by CSS hover on fine pointers. */
+export const hideLegendSeries = (seriesKey: string) =>
+  cy.get(`${legendLabel(seriesKey)} ~ button[data-legend-remove]`).click({ force: true });
+
 /**
  * Overrides the reduced-motion setting of the test browser through the DevTools protocol; an
  * empty value gives the browser's own setting back. Chromium only.

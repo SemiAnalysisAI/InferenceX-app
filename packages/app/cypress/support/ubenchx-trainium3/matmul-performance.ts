@@ -9,6 +9,7 @@ import {
   chooseOption,
   dismissStarModal,
   expectLegendSections,
+  hideLegendSeries,
   legendLabel,
   trainium3Path,
 } from './common';
@@ -163,7 +164,7 @@ export function matmulPerformanceTests() {
         .and('contain', 're-run, replaces 3 earlier executions');
 
       // Hiding MXFP8 removes its points and its peak; the other two peaks stay.
-      cy.get(legendLabel('mxfp8_full_array')).click();
+      hideLegendSeries('mxfp8_full_array');
       chartPoints(BACK_TO_BACK).should('have.length', 22);
       cy.get(`#${BACK_TO_BACK} g.trn3-reference`)
         .should('have.length', 2)

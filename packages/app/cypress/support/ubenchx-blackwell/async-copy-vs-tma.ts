@@ -7,7 +7,7 @@ import {
   expectOptions,
   expectSources,
   expectXTicks,
-  legendLabel,
+  hideLegendSeries,
   referenceLines,
   withBlackwellCharts,
   type ApiChart,
@@ -239,7 +239,7 @@ export function asyncCopyVsTmaTests() {
         .and('contain', '964 ns (1,895 cycles)');
 
       // A legend entry stands for the line and the dots of its instruction.
-      cy.get(legendLabel('latency/ldgsts')).click();
+      hideLegendSeries('latency/ldgsts');
       chartPoints(CHART, 'latency/ldgsts').should('not.exist');
       dots('latency/ldgsts').should('not.exist');
       cy.get(`#${CHART} path[data-line-key]`).should('have.length', 1);

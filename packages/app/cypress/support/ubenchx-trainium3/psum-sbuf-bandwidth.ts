@@ -6,6 +6,7 @@ import {
   chooseOption,
   dismissStarModal,
   expectLegendSections,
+  hideLegendSeries,
   legendLabel,
   type LegendSection,
   trainium3Path,
@@ -279,7 +280,7 @@ export function psumSbufBandwidthTests() {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
 
         // Without the two engines’ sum, its ceiling leaves and the axis ends above 512.
-        cy.get(legendLabel(COMBINED)).click();
+        hideLegendSeries(COMBINED);
         chartPoints(CHART).should('have.length', 26);
         chartPoints(CHART, COMBINED).should('have.length', 0);
         cy.get(reference('both_engines_ceiling')).should('not.exist');
@@ -295,8 +296,8 @@ export function psumSbufBandwidthTests() {
       });
 
       // The one-engine ceiling stays while any per-engine series is shown.
-      cy.get(legendLabel(SCALAR_ALONE)).click();
-      cy.get(`${legendLabel(VECTOR_ALONE)} ~ button[data-legend-remove]`).click({ force: true });
+      hideLegendSeries(SCALAR_ALONE);
+      hideLegendSeries(VECTOR_ALONE);
       chartPoints(CHART).should('have.length', 12);
       cy.get(`#${CHART} circle.trn3-open-marker`).should('have.length', 12);
       references().should('have.length', 1);

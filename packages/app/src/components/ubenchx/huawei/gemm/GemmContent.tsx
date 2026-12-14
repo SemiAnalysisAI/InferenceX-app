@@ -82,12 +82,15 @@ const EN = {
     transcribed: 'As printed on the bars of the published figures.',
     digitized: 'Read from the marks of the published figures, not raw measurements.',
   },
-  instructions: 'Hover or tap a bar for its values. Click a legend entry to hide an accelerator.',
   csvNote: 'Ascend 950PR GEMM: median and best BF16 GEMM of eight accelerators',
 } as const;
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const STRINGS = { en: EN, zh: EN } as const;
+const INSTRUCTIONS = {
+  en: 'Hover or tap a bar for its values. Select a legend name to isolate an accelerator, or × to hide it.',
+  zh: '悬停或轻点条形查看数值。选择图例名称可单独显示该加速器，选择 × 可隐藏该加速器。',
+} as const;
 
 const percent = (value: number) => `${value.toFixed(1)}%`;
 const whole = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -345,7 +348,7 @@ export function GemmContent() {
         draw={draw}
         tooltip={tooltip}
         legendKey={<BarKey median={t.keyMedian} best={t.keyBest} />}
-        instructions={t.instructions}
+        instructions={INSTRUCTIONS[locale]}
         csv={() => ({
           ...gemmCsvTable(GEMM_RESULT),
           notes: [

@@ -80,13 +80,16 @@ const EN = {
     digitized: (precision: string) =>
       `Read from the marks of the published figure, not raw measurements: good to about ${precision} µs.`,
   },
-  instructions: 'Hover or tap a marker for its values. Click a legend entry to hide a series.',
   csvNote:
     'Ascend 950PR AICPU vs host CPU: pipeline time difference, host metadata minus AICPU metadata',
 } as const;
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const STRINGS = { en: EN, zh: EN } as const;
+const INSTRUCTIONS = {
+  en: 'Hover or tap a marker for its values. Select a legend name to isolate a series, or × to hide it.',
+  zh: '悬停或轻点标记查看数值。选择图例名称可单独显示该系列，选择 × 可隐藏该系列。',
+} as const;
 
 /** A signed difference with a true minus sign, to the hundredth the data file stores. */
 const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(2)}`;
@@ -393,7 +396,7 @@ export function AicpuOffloadContent() {
         draw={draw}
         tooltip={tooltip}
         legendKey={<WhiskerKey text={t.keyWhisker} />}
-        instructions={t.instructions}
+        instructions={INSTRUCTIONS[locale]}
         // The direction cues stand above the plot, so the hint stays under it.
         hint="below"
         bandHeight={56}

@@ -7,7 +7,7 @@ import {
   dismissStarModal,
   expectLegendSections,
   expectSelected,
-  legendLabel,
+  hideLegendSeries,
   type LegendSection,
   openMultiSelect,
   toggleMultiSelectOption,
@@ -500,7 +500,7 @@ export function collectivesTests() {
       cy.get('body').type('{esc}');
 
       // A legend entry hides its series, and the reset brings it back.
-      cy.get(legendLabel('trainium3_1n')).click();
+      hideLegendSeries('trainium3_1n');
       chartPoints(CHART, 'trainium3_1n').should('have.length', 0);
       chartPoints(CHART).should('have.length', 150 - 26);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).click();
