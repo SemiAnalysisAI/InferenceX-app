@@ -110,9 +110,9 @@ describe('news entries', () => {
     expect(missing.map((entry) => entry.id)).toEqual([]);
   });
 
-  it('announce each system’s results for a model and date once', () => {
-    const owners = new Map<string, string>();
-    const repeated = entries.flatMap((entry) => {
+  it('allow only an optimization and a results snapshot to share a model, chip and date', () => {
+    const owners = new Map<string, typeof entries>();
+    for (const entry of entries) {
       const view = entry.snapshot
         ? { ...entry.snapshot, subject: entry.snapshot.system }
         : entry.compare && {
@@ -120,12 +120,22 @@ describe('news entries', () => {
             date: entry.compare.after,
             subject: entry.compare.gpus[0],
           };
-      if (!view) return [];
+      if (!view) continue;
       const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
-      const owner = owners.get(key);
-      owners.set(key, entry.id);
-      return owner ? [`${owner} / ${entry.id}`] : [];
-    });
-    expect(repeated).toEqual([]);
+      owners.set(key, [...(owners.get(key) ?? []), entry]);
+    }
+    for (const [key, group] of owners) {
+      if (group.length === 1) continue;
+      const context = `${key}: ${group.map((entry) => entry.id).join(', ')}`;
+      expect(group, context).toHaveLength(2);
+      expect(
+        group.some((entry) => entry.tag === 'optimization' && entry.compare),
+        context,
+      ).toBe(true);
+      expect(
+        group.some((entry) => entry.tag === 'results' && entry.snapshot),
+        context,
+      ).toBe(true);
+    }
   });
 });
