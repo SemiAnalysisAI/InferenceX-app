@@ -139,7 +139,7 @@ describe('importPreview', () => {
 
   it('rejects a model or engine revision the manifest does not name', async () => {
     const message = await fail((s) => {
-      s.manifest.model.revision = 'abc';
+      s.manifest.model.revision = 'a'.repeat(40);
       s.manifest.engine.revision = 'f'.repeat(40);
     });
     expect(message).toContain('model revision does not match');
@@ -266,7 +266,7 @@ describe('importPreview', () => {
       s.files.set('2/server_command.txt', encoder.encode('vllm serve --changed'));
       for (const [chips, bytes] of [
         [4, encoder.encode('  \n')],
-        [8, new Uint8Array([0xFF, 0xFE])],
+        [8, new Uint8Array([255, 254])],
       ] as const) {
         s.files.set(`${chips}/server_command.txt`, bytes);
         s.manifest.runs.find((r) => r.chip_count === chips)!.server_command_sha256 =
@@ -318,82 +318,52 @@ describe('importPreview', () => {
 });
 
 describe('manifestErrors', () => {
+  // Shape rules come from previews/manifest-rules.json and are covered by its conformance cases
+  // in manifest-rules.test.ts; these are the checks only the app makes.
+  const { manifest } = ascend950prBundle();
+
   it('accepts the sample manifest', () => {
-    expect(manifestErrors(ascend950prBundle().manifest)).toEqual([]);
+    expect(manifestErrors(manifest, 'huawei-ascend950pr-20261208')).toEqual([]);
   });
 
-  it('lists every shape problem at once', () => {
-    const { manifest } = ascend950prBundle();
-    const errors = manifestErrors({
-      ...manifest,
-      schema_version: 2,
-      preview: false,
-      id: 'Huawei 950PR',
-      hardware: { sku: 'h999' },
-      engine: { ...manifest.engine, revision: 'main' },
-      runs: [
-        {
-          chip_count: 1,
-          run_json: '../1/run.json',
-          run_json_sha256: 'x',
-          server_command: '1/server_command.txt',
-          server_command_sha256: 'c'.repeat(64),
-        },
-        { chip_count: 1, run_json: '/abs/run.json', run_json_sha256: 'a'.repeat(64) },
-        {
-          chip_count: 2,
-          run_json: 'two/run.json',
-          run_json_sha256: 'a'.repeat(64),
-          server_command: '2/server_command.txt',
-          server_command_sha256: 'c'.repeat(64),
-        },
-      ],
-      workload: { ...manifest.workload, id: 'release-v2' },
-      submitted_at: '2026-12-08T18:00:00',
-      contact: 'ops@vendor.com',
-    });
-    expect(errors).toEqual([
-      'schema_version must be 1',
-      'preview must be true',
-      'id must be a lowercase slug such as huawei-ascend950pr-20261208',
-      'hardware.sku must be an HW_REGISTRY key (got "h999")',
-      'hardware.sku "h999" is not in RESULTS_HARDWARE, so /vgx would not chart it',
-      'engine.revision must be a 40-hex commit',
-      'workload.id must be "<spec file>/<release set>", e.g. h3-v2.yaml/release-v2',
-      'runs[0].run_json must be a relative path inside the folder',
-      'runs[0].run_json_sha256 must be a sha256',
-      'runs[1].chip_count 1 is listed twice',
-      'runs[1].run_json must be a relative path inside the folder',
-      'runs[1].server_command must be "1/server_command.txt"',
-      'runs[1].server_command_sha256 must be a sha256',
-      'runs[2].run_json must be "2/run.json"',
-      'contact must be a team or GitHub handle, not an email address',
-      'submitted_at must be ISO 8601 with a UTC offset',
+  it('checks the hardware key against the registry and the charted hardware', () => {
+    expect(manifestErrors({ ...manifest, hardware: { sku: 'h999', interconnect: 'x' } })).toEqual([
+      'manifest.hardware.sku "h999" is not an HW_REGISTRY key',
+    ]);
+    expect(manifestErrors({ ...manifest, hardware: { sku: 'trn3', interconnect: 'x' } })).toEqual([
+      'manifest.hardware.sku "trn3" is not in RESULTS_HARDWARE, so /vgx would not chart it',
     ]);
   });
 
-  it('rejects unknown keys and release sets that are not frozen', () => {
-    const { manifest } = ascend950prBundle();
+  it('checks the folder name, the frozen hash, chip counts and evidence paths', () => {
     expect(
-      manifestErrors({
-        ...manifest,
-        notes: 'x',
-        workload: { ...manifest.workload, id: 'h3-v2.yaml/release-v9' },
-      }),
+      manifestErrors(
+        {
+          ...manifest,
+          workload: { ...manifest.workload, frozen_spec_sha256: 'b'.repeat(64) },
+          runs: [
+            manifest.runs[0],
+            {
+              ...manifest.runs[1],
+              chip_count: 1,
+              run_json: '1/run.json',
+              server_command: '1/server_command.txt',
+            },
+          ],
+          evidence: [{ path: '../secret.log', sha256: 'c'.repeat(64) }],
+        },
+        'other-folder-20261208',
+      ),
     ).toEqual([
-      'unknown manifest key "notes"',
-      'workload.id h3-v2.yaml/release-v9 is not a frozen release set (h3.yaml/release-v1, h3-v2.yaml/release-v1, h3-v2.yaml/release-v2, wan22.yaml/release-v1, wan22-v2.yaml/release-v1)',
+      'manifest.id must equal the folder name "other-folder-20261208"',
+      'manifest.workload.frozen_spec_sha256 is not the plan_sha256 of h3-v2.yaml/release-v2',
+      'manifest.runs[1].chip_count 1 is listed twice',
+      'manifest.evidence[0].path must be a relative path inside the folder',
     ]);
-    expect(
-      manifestErrors({
-        ...manifest,
-        workload: { ...manifest.workload, frozen_spec_sha256: 'b'.repeat(64) },
-      }),
-    ).toEqual(['workload.frozen_spec_sha256 is not the plan_sha256 of h3-v2.yaml/release-v2']);
   });
 
   it('rejects a non-object', () => {
-    expect(manifestErrors([])).toEqual(['manifest.json must be a JSON object']);
+    expect(manifestErrors([])).toEqual(['manifest must be an object']);
   });
 });
 

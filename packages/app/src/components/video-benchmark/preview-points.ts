@@ -2,7 +2,7 @@ import { runtimeKey } from './deployment';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
 import { byHardware, qualifies, toPoint, videoPoints } from './points';
-import { PREVIEWS, type PreviewEntry } from './previews/registry';
+import { PREVIEWS, validApproval, type PreviewEntry } from './previews/registry';
 
 /** One entry's points, labelled `preview-<id>` with no artifact behind them. */
 export function previewPoints(entry: PreviewEntry): VideoPoint[] {
@@ -19,7 +19,7 @@ const cellKey = (p: VideoPoint) =>
 
 /**
  * The preview points /vgx may chart beside `official`:
- * - only approved registry entries;
+ * - only registry entries with a core member's approval record;
  * - only workloads that already hold an approved official point, so a preview never adds an
  *   empty legend row or a workload of its own;
  * - per cell, only the newest submission;
@@ -30,7 +30,7 @@ export function previewsFor(official: VideoPoint[], entries: PreviewEntry[] = PR
   const measured = new Set(official.filter(qualifies).map(cellKey));
   const seen = new Set<string>();
   return entries
-    .filter((entry) => entry.approved)
+    .filter((entry) => validApproval(entry.approval))
     .toSorted((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
     .flatMap(previewPoints)
     .filter((point) => {

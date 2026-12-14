@@ -5,7 +5,7 @@ import type { VideoHistoryPage } from './history';
 import { qualifies } from './points';
 import preview from './preview-ascend950pr.json';
 import { dashboardPoints, previewsFor } from './preview-points';
-import { PREVIEWS, type PreviewEntry } from './previews/registry';
+import { PREVIEWS, validApproval, type PreviewEntry } from './previews/registry';
 import type { PreviewRun } from './vendor-preview';
 
 /** One approved H200 observation of `workloadKey`. */
@@ -97,8 +97,30 @@ describe('dashboardPoints regression', () => {
 describe('previewsFor', () => {
   const official = dashboardPoints([history(preview.workloadKey)]).filter((p) => !p.preview);
 
-  it('shows only approved entries', () => {
-    expect(previewsFor(official, [entry({ approved: false })])).toEqual([]);
+  it('shows only entries with a valid approval record', () => {
+    for (const approval of [
+      null,
+      { approvedBy: '', approvalUrl: 'https://github.com/SemiAnalysisAI/InferenceX-app/pull/1' },
+      { approvedBy: 'edwingao28', approvalUrl: 'https://example.com/ok' },
+      { approvedBy: 'edwingao28', approvalUrl: 'https://github.com/someone/fork/pull/1' },
+    ])
+      expect(previewsFor(official, [entry({ approval })])).toEqual([]);
+    expect(
+      previewsFor(official, [
+        entry({
+          approval: {
+            approvedBy: 'cquil11',
+            approvalUrl:
+              'https://github.com/SemiAnalysisAI/InferenceX-app/pull/2145#pullrequestreview-1',
+          },
+        }),
+      ]),
+    ).toHaveLength(4);
+  });
+
+  it('ships every registry entry with a valid approval or none', () => {
+    for (const item of PREVIEWS)
+      expect(item.approval === null || validApproval(item.approval)).toBe(true);
   });
 
   it('shows the newest submission of a cell only', () => {

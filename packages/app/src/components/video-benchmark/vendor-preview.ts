@@ -11,6 +11,7 @@ import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import { at, generationDuration, number, rows, text, type Json } from './bundle';
 import type { VideoHistoryObservation } from './history';
+import { MANIFEST_RULES, ruleErrors } from './manifest-rules';
 import { RESULTS_HARDWARE } from './points';
 import { resultsEvidence } from './results-evidence';
 import { latencyValue, measurementInfo, workloadInfo } from './tradeoff';
@@ -23,7 +24,7 @@ export interface PreviewManifest {
   preview: true;
   id: string;
   vendor: string;
-  hardware: { sku: string; interconnect?: string };
+  hardware: { sku: string; interconnect: string };
   precision: string;
   engine: { name: string; repo: string; revision: string };
   model: { id: string; revision: string };
@@ -67,34 +68,8 @@ export interface PreviewSnapshot {
   runs: PreviewRun[];
 }
 
-/**
- * Frozen release sets a preview may run, by `workload.id`, with each set's `plan_sha256`. A
- * preview of any other set has no official cells to sit beside. Add a set here when InferenceX
- * freezes it in video-generation/specs/.
- */
-export const KNOWN_WORKLOADS: Readonly<Record<string, string>> = {
-  'h3.yaml/release-v1': '83d0bee3463cd6fa2ea3bdc58453ba1e4eeb85e05b4a541edc0ccfa88235d082',
-  'h3-v2.yaml/release-v1': 'a5c800f14c801c74ff6902bdefcfa008d95fbcf98abe3b4920c7e525a4dba457',
-  'h3-v2.yaml/release-v2': '2622ec83b24a841719992780607bf075efd31c2159df3ffb8b52f6acd85e193e',
-  'wan22.yaml/release-v1': 'd1f6d1d429e123c0b717f347510d4b72bb00b2d8fc839104ad6bef5033a52016',
-  'wan22-v2.yaml/release-v1': '87d8a2c9e3111ebbe404a7310c10dfcc66a9f145176fe0d91229653733e98005',
-};
-
-const MANIFEST_KEYS = [
-  'schema_version',
-  'preview',
-  'id',
-  'vendor',
-  'hardware',
-  'precision',
-  'engine',
-  'model',
-  'workload',
-  'runs',
-  'evidence',
-  'contact',
-  'submitted_at',
-];
+/** Frozen release sets a preview may run, by `workload.id`, with each set's `plan_sha256`. */
+export const KNOWN_WORKLOADS: Readonly<Record<string, string>> = MANIFEST_RULES.known_workloads;
 
 /**
  * Paths of object keys repeated within one object. `JSON.parse` keeps the last value, so a
@@ -151,11 +126,7 @@ export function duplicateKeys(source: string): string[] {
   return found;
 }
 
-const SHA256 = /^[0-9a-f]{64}$/u;
-const SERVER_COMMAND_LIMIT = 64 * 1024;
-const GIT_SHA = /^[0-9a-f]{40}$/u;
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+const SERVER_COMMAND_LIMIT = MANIFEST_RULES.server_command_max_bytes;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -171,123 +142,48 @@ export function relativePath(path: unknown): path is string {
   );
 }
 
-/** Every problem with the manifest's shape, so a vendor sees them all in one pass. */
-export function manifestErrors(input: unknown): string[] {
-  const errors: string[] = [];
-  const need = (ok: boolean, message: string) => {
-    if (!ok) errors.push(message);
-  };
-  if (!isObject(input)) return ['manifest.json must be a JSON object'];
+/**
+ * Every problem with the manifest, so a vendor sees them all in one pass: the shared shape rules
+ * of `previews/manifest-rules.json`, then what only the app can check (hardware keys, distinct
+ * chip counts, the frozen workload hash and, given the folder name, the id).
+ */
+export function manifestErrors(input: unknown, folderName?: string): string[] {
+  const errors = ruleErrors(MANIFEST_RULES.manifest, input);
+  if (!isObject(input)) return errors;
   const m = input;
-  for (const key of Object.keys(m).filter((k) => !MANIFEST_KEYS.includes(k)))
-    errors.push(`unknown manifest key ${JSON.stringify(key)}`);
-  need(m.schema_version === PREVIEW_MANIFEST_VERSION, 'schema_version must be 1');
-  need(m.preview === true, 'preview must be true');
-  need(
-    str(m.id) && SLUG.test(m.id),
-    'id must be a lowercase slug such as huawei-ascend950pr-20261208',
-  );
-  need(str(m.vendor), 'vendor is required');
   const hardware = isObject(m.hardware) ? m.hardware : {};
-  need(
-    str(hardware.sku) && Object.hasOwn(HW_REGISTRY, hardware.sku),
-    `hardware.sku must be an HW_REGISTRY key (got ${JSON.stringify(hardware.sku)})`,
-  );
-  need(
-    str(hardware.sku) && (RESULTS_HARDWARE as readonly string[]).includes(hardware.sku),
-    `hardware.sku ${JSON.stringify(hardware.sku)} is not in RESULTS_HARDWARE, so /vgx would not chart it`,
-  );
-  need(
-    hardware.interconnect === undefined || str(hardware.interconnect),
-    'hardware.interconnect must be a string when present',
-  );
-  need(
-    str(m.precision) && /^[a-z0-9_]+$/u.test(m.precision),
-    'precision must be lowercase, e.g. bf16',
-  );
-  const engine = isObject(m.engine) ? m.engine : {};
-  need(str(engine.name), 'engine.name is required');
-  need(str(engine.repo), 'engine.repo is required');
-  need(
-    str(engine.revision) && GIT_SHA.test(engine.revision),
-    'engine.revision must be a 40-hex commit',
-  );
-  const model = isObject(m.model) ? m.model : {};
-  need(str(model.id), 'model.id is required');
-  need(str(model.revision), 'model.revision is required');
-  const workload = isObject(m.workload) ? m.workload : {};
-  need(
-    str(workload.id) && /^[\w.-]+\.ya?ml\/[\w.-]+$/u.test(workload.id),
-    'workload.id must be "<spec file>/<release set>", e.g. h3-v2.yaml/release-v2',
-  );
-  need(
-    str(workload.frozen_spec_sha256) && SHA256.test(workload.frozen_spec_sha256),
-    'workload.frozen_spec_sha256 must be a sha256',
-  );
-  if (str(workload.id) && /^[\w.-]+\.ya?ml\/[\w.-]+$/u.test(workload.id)) {
-    const frozen = KNOWN_WORKLOADS[workload.id];
-    if (frozen === undefined)
+  if (typeof hardware.sku === 'string' && hardware.sku) {
+    if (!Object.hasOwn(HW_REGISTRY, hardware.sku))
       errors.push(
-        `workload.id ${workload.id} is not a frozen release set (${Object.keys(KNOWN_WORKLOADS).join(', ')})`,
+        `manifest.hardware.sku ${JSON.stringify(hardware.sku)} is not an HW_REGISTRY key`,
       );
-    else if (workload.frozen_spec_sha256 !== frozen)
-      errors.push(`workload.frozen_spec_sha256 is not the plan_sha256 of ${workload.id}`);
+    else if (!(RESULTS_HARDWARE as readonly string[]).includes(hardware.sku))
+      errors.push(
+        `manifest.hardware.sku ${JSON.stringify(hardware.sku)} is not in RESULTS_HARDWARE, so /vgx would not chart it`,
+      );
   }
-  if (!Array.isArray(m.runs) || m.runs.length === 0) errors.push('runs must list at least one run');
-  else {
-    const chips = new Set<number>();
+  if (folderName !== undefined && m.id !== folderName)
+    errors.push(`manifest.id must equal the folder name ${JSON.stringify(folderName)}`);
+  const workload = isObject(m.workload) ? m.workload : {};
+  const frozen = typeof workload.id === 'string' ? KNOWN_WORKLOADS[workload.id] : undefined;
+  if (frozen !== undefined && workload.frozen_spec_sha256 !== frozen)
+    errors.push(`manifest.workload.frozen_spec_sha256 is not the plan_sha256 of ${workload.id}`);
+  if (Array.isArray(m.runs)) {
+    const seen = new Set<unknown>();
     m.runs.forEach((run, i) => {
-      if (!isObject(run)) return errors.push(`runs[${i}] must be an object`);
-      const count = run.chip_count;
-      need(
-        Number.isSafeInteger(count) && (count as number) >= 1,
-        `runs[${i}].chip_count must be a whole number ≥ 1`,
-      );
-      need(!chips.has(count as number), `runs[${i}].chip_count ${count} is listed twice`);
-      chips.add(count as number);
-      need(
-        relativePath(run.run_json),
-        `runs[${i}].run_json must be a relative path inside the folder`,
-      );
-      need(
-        !relativePath(run.run_json) || run.run_json === `${count}/run.json`,
-        `runs[${i}].run_json must be "${count}/run.json"`,
-      );
-      need(
-        run.server_command === `${count}/server_command.txt`,
-        `runs[${i}].server_command must be "${count}/server_command.txt"`,
-      );
-      need(
-        str(run.server_command_sha256) && SHA256.test(run.server_command_sha256),
-        `runs[${i}].server_command_sha256 must be a sha256`,
-      );
-      need(
-        str(run.run_json_sha256) && SHA256.test(run.run_json_sha256),
-        `runs[${i}].run_json_sha256 must be a sha256`,
-      );
+      if (!isObject(run)) return;
+      if (seen.has(run.chip_count))
+        errors.push(`manifest.runs[${i}].chip_count ${run.chip_count} is listed twice`);
+      seen.add(run.chip_count);
     });
   }
   if (Array.isArray(m.evidence))
     m.evidence.forEach((item, i) => {
-      need(
-        isObject(item) && relativePath(item.path),
-        `evidence[${i}].path must be a relative path`,
-      );
-      need(
-        isObject(item) && str(item.sha256) && SHA256.test(item.sha256),
-        `evidence[${i}].sha256 must be a sha256`,
-      );
+      if (isObject(item) && typeof item.path === 'string' && !relativePath(item.path))
+        errors.push(`manifest.evidence[${i}].path must be a relative path inside the folder`);
     });
-  else errors.push('evidence must be an array (it may be empty)');
-  need(str(m.contact), 'contact is required (it is never published)');
-  need(
-    !str(m.contact) || !/[^@\s]+@[^@\s]+\.[A-Za-z]{2,}/u.test(m.contact),
-    'contact must be a team or GitHub handle, not an email address',
-  );
-  need(
-    str(m.submitted_at) && ISO.test(m.submitted_at) && !Number.isNaN(Date.parse(m.submitted_at)),
-    'submitted_at must be ISO 8601 with a UTC offset',
-  );
+  if (typeof m.submitted_at === 'string' && Number.isNaN(Date.parse(m.submitted_at)))
+    errors.push('manifest.submitted_at is not a real date');
   return errors;
 }
 
@@ -429,8 +325,10 @@ export async function importPreview(
   read: (path: string) => Promise<Uint8Array | null>,
   /** Every file in the folder, relative; when given, any file the manifest does not list fails. */
   present?: string[],
+  /** The submission folder's name, which the manifest id must equal. */
+  folderName?: string,
 ): Promise<PreviewImport> {
-  const errors = manifestErrors(manifestInput);
+  const errors = manifestErrors(manifestInput, folderName);
   if (errors.length > 0) throw new Error(`Invalid manifest:\n- ${errors.join('\n- ')}`);
   const m = manifestInput as PreviewManifest;
   const warnings: string[] = [];

@@ -1964,7 +1964,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/preview-points.ts',
-    sourceSha256: 'ea25e27e4ac92a3ad9bb4c5b7195071ed1a3e1f01faa4ee4257bc84bf76f3f95',
+    sourceSha256: 'f06b8fb7486e260a9b341234f456b0fa0abccc426bd18fea825ce1a7462fddb6',
     reviewArea: {
       en: 'VideoGenX InferenceX Official Preview points and the rule that joins them to approved History.',
       zh: 'VideoGenX 的 InferenceX 官方预览数据点，以及把它们并入已批准 History 的规则。',
@@ -1972,7 +1972,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/previews/registry.ts',
-    sourceSha256: 'fbefff920aa4d90cdd0dd9071abd7b76af0115cee5870dc2ce00cf5b67e95998',
+    sourceSha256: '1a945bc897d10debfe34cf86a920f74276018e72a0b617d654539b4b37adc20f',
     reviewArea: {
       en: 'Which reviewed VideoGenX vendor previews are approved to join /api/v1/views/video.',
       zh: '哪些已审核的 VideoGenX 厂商预览获准加入 /api/v1/views/video。',

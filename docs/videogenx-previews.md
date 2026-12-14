@@ -23,18 +23,18 @@ The vendor hands in one folder per submission, named by its `id`. The InferenceX
 | `id`                          | lowercase slug `<vendor>-<hw>-<yyyymmdd>`, the folder name                                                                                                                                                                                                                                                                  |
 | `vendor`                      | display name                                                                                                                                                                                                                                                                                                                |
 | `hardware.sku`                | an `HW_REGISTRY` key that is also in `RESULTS_HARDWARE`                                                                                                                                                                                                                                                                     |
-| `hardware.interconnect`       | optional                                                                                                                                                                                                                                                                                                                    |
+| `hardware.interconnect`       | nonempty string                                                                                                                                                                                                                                                                                                             |
 | `precision`                   | lowercase, must match every `hardware_label` (`<name> x<chips> / <PRECISION>`)                                                                                                                                                                                                                                              |
 | `engine`                      | `name`, `repo`, `revision` (40-hex commit, equals every `runtime_revision`)                                                                                                                                                                                                                                                 |
 | `model`                       | `id` and `revision`, equal to each plan's `model_id`, `model_revision` and any `configuration.model`                                                                                                                                                                                                                        |
-| `workload.id`                 | `<spec file>/<release set>` listed in `KNOWN_WORKLOADS` (`vendor-preview.ts`), e.g. `h3-v2.yaml/release-v2`                                                                                                                                                                                                                 |
-| `workload.frozen_spec_sha256` | that set's `plan_sha256` in `KNOWN_WORKLOADS`, equal to each run's `plan_sha256`                                                                                                                                                                                                                                            |
+| `workload.id`                 | `<spec file>/<release set>` listed in `known_workloads` (`manifest-rules.json`), e.g. `h3-v2.yaml/release-v2`                                                                                                                                                                                                               |
+| `workload.frozen_spec_sha256` | that set's `plan_sha256` in `known_workloads`, equal to each run's `plan_sha256`                                                                                                                                                                                                                                            |
 | `runs[]`                      | `chip_count` (unique, ≥ 1), `run_json` = `<chip_count>/run.json`, `run_json_sha256`, `server_command` = `<chip_count>/server_command.txt` (the complete engine launch command, nonempty UTF-8, ≤ 64 KiB; hash-checked, never published; private hosts or addresses in it are reported as warnings), `server_command_sha256` |
 | `evidence[]`                  | `path` and `sha256` of each extra file; may be empty                                                                                                                                                                                                                                                                        |
 | `contact`                     | a team name or GitHub handle such as `@SemiAnalysisAI`, never an email; never published                                                                                                                                                                                                                                     |
 | `submitted_at`                | ISO 8601 with a UTC offset; orders resubmissions                                                                                                                                                                                                                                                                            |
 
-Any other manifest key is rejected. Every file must be a regular file (no symlinks), and no JSON object may repeat a key. Each run must be `status: complete`, closed loop, measured `submit_to_downloaded_media`, at concurrency 1, with every scheduled clip valid and timed, and all runs must share one complete workload.
+The shape rules (key sets, patterns, path templates, the command size limit and the frozen sets) live in `previews/manifest-rules.json`, a byte-identical copy of InferenceX `video-generation/previews/manifest-rules.json` whose sha256 `manifest-rules.test.ts` pins. `vgbench preview-check` reads the same file, and both run its conformance cases against the example bundle. To change a rule, change it in InferenceX, then copy the file and update the digest. Any other manifest key is rejected. Every file must be a regular file (no symlinks), and no JSON object may repeat a key. Each run must be `status: complete`, closed loop, measured `submit_to_downloaded_media`, at concurrency 1, with every scheduled clip valid and timed, and all runs must share one complete workload.
 
 ## Import
 
@@ -52,13 +52,13 @@ The script never edits the registry and never publishes. Nothing reads a databas
 
 ## Review and display
 
-1. Open an InferenceX-app PR with the snapshot and an entry in `previews/registry.ts`: `fromSnapshot(snapshot as PreviewSnapshot, false)`.
+1. Open an InferenceX-app PR with the snapshot and an entry in `previews/registry.ts`: `fromSnapshot(snapshot as PreviewSnapshot, null)`.
 2. Attach the dry-run report and before/after `/vgx` screenshots.
-3. Set `approved: true` only after an owner approves display, then merge with the usual approval.
+3. An InferenceX core member (`@SemiAnalysisAI/core`, the CODEOWNERS of `previews/` and `preview-ascend950pr.json`) must approve before the entry is enabled. The approval is recorded on the entry as `approval: { approvedBy: '<GitHub login>', approvalUrl: '<link to that PR review or comment>' }`, and the PR is merged only after that approval.
 
 `dashboardPoints` (`preview-points.ts`) adds preview points to the `/vgx` page and `GET /api/v1/views/video` only when:
 
-- the entry is approved;
+- the entry carries an approval record (`approvedBy` login and a SemiAnalysisAI GitHub `approvalUrl`);
 - approved History holds a point of the same workload, so a preview never adds a workload or an empty legend row of its own;
 - it is the newest submission (`submittedAt`) for its workload, hardware, runtime (engine, optimizations, precision) and chip count;
 - no qualified official cell measures that same cell, since an official run supersedes the preview.
@@ -94,18 +94,18 @@ The original Ascend 950PR snapshot, `preview-ascend950pr.json`, predates the man
 | `id`                          | 小写 `<vendor>-<hw>-<yyyymmdd>`，与文件夹同名                                                                                                                                                                                                                     |
 | `vendor`                      | 显示名称                                                                                                                                                                                                                                                          |
 | `hardware.sku`                | `HW_REGISTRY` 中且在 `RESULTS_HARDWARE` 中的键                                                                                                                                                                                                                    |
-| `hardware.interconnect`       | 可选                                                                                                                                                                                                                                                              |
+| `hardware.interconnect`       | 非空字符串                                                                                                                                                                                                                                                        |
 | `precision`                   | 小写，须与每个 `hardware_label`（`<name> x<chips> / <PRECISION>`）一致                                                                                                                                                                                            |
 | `engine`                      | `name`、`repo`、`revision`（40 位提交哈希，等于每个 `runtime_revision`）                                                                                                                                                                                          |
 | `model`                       | `id` 和 `revision`，等于每个计划的 `model_id`、`model_revision` 及 `configuration.model`（如有）                                                                                                                                                                  |
-| `workload.id`                 | `KNOWN_WORKLOADS`（`vendor-preview.ts`）中列出的 `<规格文件>/<发布集>`，例如 `h3-v2.yaml/release-v2`                                                                                                                                                              |
-| `workload.frozen_spec_sha256` | `KNOWN_WORKLOADS` 中该发布集的 `plan_sha256`，等于每个运行的 `plan_sha256`                                                                                                                                                                                        |
+| `workload.id`                 | `known_workloads`（`manifest-rules.json`）中列出的 `<规格文件>/<发布集>`，例如 `h3-v2.yaml/release-v2`                                                                                                                                                            |
+| `workload.frozen_spec_sha256` | `known_workloads` 中该发布集的 `plan_sha256`，等于每个运行的 `plan_sha256`                                                                                                                                                                                        |
 | `runs[]`                      | `chip_count`（唯一，≥ 1）、`run_json` = `<chip_count>/run.json`、`run_json_sha256`、`server_command` = `<chip_count>/server_command.txt`（完整引擎启动命令，非空 UTF-8，≤ 64 KiB；校验哈希，不公开；其中的私有主机或地址会作为警告报告）、`server_command_sha256` |
 | `evidence[]`                  | 每个附加文件的 `path` 和 `sha256`，可为空                                                                                                                                                                                                                         |
 | `contact`                     | 团队名称或 GitHub 账号（如 `@SemiAnalysisAI`），不得为邮箱，不会公开                                                                                                                                                                                              |
 | `submitted_at`                | 带 UTC 偏移的 ISO 8601，用于排序重新提交                                                                                                                                                                                                                          |
 
-不接受其他 manifest 字段。所有文件须为普通文件（不接受符号链接），JSON 对象内不得有重复键。每个运行须为 `status: complete`、闭环、按 `submit_to_downloaded_media` 计时、并发 1，所有计划视频均有效且有计时，且所有运行属于同一完整工作负载。
+结构规则（字段集合、格式、路径模板、命令大小上限和冻结发布集）保存在 `previews/manifest-rules.json`，它与 InferenceX 的 `video-generation/previews/manifest-rules.json` 逐字节相同，`manifest-rules.test.ts` 固定其 sha256。`vgbench preview-check` 读取同一文件，两边都对示例数据包运行其中的一致性用例。修改规则须先改 InferenceX，再复制文件并更新摘要。不接受其他 manifest 字段。所有文件须为普通文件（不接受符号链接），JSON 对象内不得有重复键。每个运行须为 `status: complete`、闭环、按 `submit_to_downloaded_media` 计时、并发 1，所有计划视频均有效且有计时，且所有运行属于同一完整工作负载。
 
 ## 导入
 
@@ -123,13 +123,13 @@ bunx oxfmt --write src/components/video-benchmark/previews/<id>.json
 
 ## 审核与展示
 
-1. 在 InferenceX-app 提交 PR，包含快照和 `previews/registry.ts` 中的条目：`fromSnapshot(snapshot as PreviewSnapshot, false)`。
+1. 在 InferenceX-app 提交 PR，包含快照和 `previews/registry.ts` 中的条目：`fromSnapshot(snapshot as PreviewSnapshot, null)`。
 2. 附上 dry-run 报告和 `/vgx` 前后截图。
-3. 仅在负责人批准展示后设置 `approved: true`，再按常规审批合并。
+3. 条目启用前须经 InferenceX 核心成员（`@SemiAnalysisAI/core`，即 `previews/` 和 `preview-ascend950pr.json` 的 CODEOWNERS）批准。批准记录写在条目上：`approval: { approvedBy: '<GitHub 账号>', approvalUrl: '<该 PR 审核或评论链接>' }`，获批后才能合并。
 
 `dashboardPoints`（`preview-points.ts`）仅在以下条件均满足时，才把预览点加入 `/vgx` 页面和 `GET /api/v1/views/video`：
 
-- 条目已批准；
+- 条目带有批准记录（`approvedBy` 账号和 SemiAnalysisAI GitHub 上的 `approvalUrl`）；
 - 已批准的 History 含同一工作负载的点，因此预览不会单独新增工作负载或空图例行；
 - 它是同一工作负载、硬件、运行时（引擎、优化项、精度）和芯片数下最新的提交（`submittedAt`）；
 - 没有合格的官方结果测量同一单元，官方运行会取代预览。
