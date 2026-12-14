@@ -413,6 +413,92 @@ describe('Profit Estimator per GW — chart height follows the viewport', () => 
   });
 });
 
+const prompt = () => cy.get('[data-testid="profit-price-prompt"]');
+const slider = () => cy.get('[data-testid="profit-target-slider"]');
+const target = () => cy.get('[data-testid="profit-target-input"]');
+const move = (value: string) => {
+  slider().focus();
+  cy.press(Cypress.Keyboard.Keys.RIGHT);
+  target().should('have.value', value);
+};
+const visit = (page: string) => {
+  cy.visit(`/infx/${page}/deepseek-v4/target/39`, { onBeforeLoad: suppressNudges });
+  waitForChart();
+};
+
+describe('Interactivity selling price prompt', { testIsolation: true }, () => {
+  const key = 'inferencex-profit-price-prompt-shown';
+
+  beforeEach(() => {
+    interceptVrPublicationData();
+    interceptOpenRouterPricing();
+  });
+
+  it('validates all three prices and applies the custom rates to chip-hour revenue', () => {
+    visit('profit-estimator');
+    slider().focus();
+    prompt().should('not.exist');
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
+    target().should('have.value', '40');
+    prompt().should('be.visible').find('input[type="number"]').should('have.length', 3);
+    for (const [field, initial, invalid, price] of [
+      ['input', '1.32', '', '2'],
+      ['cached', '0.044', '0', '0.5'],
+      ['output', '3.96', '-1', '6'],
+    ] as const) {
+      const input = () => cy.get(`#prompt-${field}`);
+      input().should('have.value', initial).clear();
+      if (invalid) input().type(invalid);
+      prompt().contains('button', 'Apply prices').click();
+      prompt().find('[role="alert"]').should('be.visible');
+      input().should('have.focus').and('have.attr', 'aria-invalid', 'true');
+      input().clear().type(price);
+    }
+    prompt().contains('button', 'Apply prices').click();
+    prompt().should('not.exist');
+    cy.get('[data-testid="profit-input-price"]').should('have.value', '2');
+    cy.get('[data-testid="profit-cached-price"]').should('have.value', '0.5');
+    cy.get('[data-testid="profit-output-price"]').should('have.value', '6');
+    // At target 40 the VR fixture has 97% cache hits and 60% utilization.
+    const expected = ((12_600 * (0.03 * 2 + 0.97 * 0.5) + 5_400 * 6) * 3600 * 0.6) / 1e6;
+    bars().should(($bars) => {
+      interface Bar {
+        __data__: { row: { hwKey: string; revenue: number } };
+      }
+      const vr = [...$bars]
+        .map((node) => (node as unknown as Bar).__data__.row)
+        .find((row) => row.hwKey.startsWith('vr200'));
+      expect(vr?.revenue).to.be.closeTo(expected, 0.001);
+    });
+    move('41');
+    prompt().should('not.exist');
+  });
+
+  it('ignores numeric edits and remembers Skip across reloads and both bases', () => {
+    visit('profit-estimator-per-gigawatt');
+    target().clear().type('40').blur();
+    slider().should('have.value', '40');
+    prompt().should('not.exist');
+    cy.window().should((win) => expect(win.localStorage.getItem(key)).to.equal(null));
+    move('41');
+    prompt().should('be.visible');
+    cy.get('#prompt-output').clear().type('99');
+    prompt().contains('button', 'Skip').click();
+    prompt().should('not.exist');
+    cy.get('[data-testid="profit-custom-prices"]').should('not.exist');
+    cy.get('[data-testid="profit-selling-prices"]').should('contain.text', 'Output: $3.96');
+    cy.window().should((win) => expect(win.localStorage.getItem(key)).to.equal('1'));
+    cy.location('pathname').should('include', '/target/41');
+    cy.reload();
+    waitForChart();
+    move('42');
+    prompt().should('not.exist');
+    visit('profit-estimator');
+    move('40');
+    prompt().should('not.exist');
+  });
+});
+
 describe('VR publication economics', () => {
   for (const basis of ['chip-hour', 'gw-year']) {
     it(`prices cached-input TRTLLM data per ${basis} under /en`, () => {
