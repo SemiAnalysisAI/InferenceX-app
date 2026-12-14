@@ -2078,7 +2078,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: 'a108ac62ed5941f4ec1c9c085c145337548c134af752888e151e1c354b1c7105',
+    sourceSha256: '7fbc7ccf6f018a1cdfc0e591c5d57b76b55ced0ff57410e901a67d5a7b9f0532',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

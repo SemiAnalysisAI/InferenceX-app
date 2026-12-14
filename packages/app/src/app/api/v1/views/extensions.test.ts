@@ -495,14 +495,14 @@ describe('new dashboard projections', () => {
         return response.json();
       };
       const implicit = await read();
-      const theoretical = await read('&cacheHitMode=theoretical');
-      const actual = await read('&cacheHitMode=actual');
       expect(implicit.params.cacheHitMode).toBe('theoretical');
       // At $1/M uncached tokens, charge 600 output tok/s plus 2% of 5,400 input tok/s.
       expect(implicit.data.rows[0].revenuePerGpuHour).toBeCloseTo((708 * 3600) / 1e6, 6);
-      expect(implicit.data).toEqual(theoretical.data);
-      expect(actual.params.cacheHitMode).toBe('theoretical');
-      expect(actual.data).toEqual(implicit.data);
+      for (const mode of ['theoretical', 'actual', 'Actual', 'THEORETICAL', '']) {
+        const legacy = await read(`&cacheHitMode=${mode}`);
+        expect(legacy.params.cacheHitMode).toBe('theoretical');
+        expect(legacy.data).toEqual(implicit.data);
+      }
 
       mocks.benchmarks.mockImplementation(() => Response.json([row]));
       const fallback = await read();

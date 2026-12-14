@@ -47,8 +47,10 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
     // Accept old profit links without letting them change pricing or bypass duplicate checks.
     if (view === 'profit-estimator' || view === 'profit-estimator-per-gigawatt') {
       const modes = search.getAll('cacheHitMode');
-      if (modes.length === 1 && (modes[0] === 'actual' || modes[0] === 'theoretical'))
+      if (modes.length === 1) {
+        parseEnumParam(modes[0], 'cacheHitMode', ['actual', 'theoretical'], 'theoretical');
         search.delete('cacheHitMode');
+      }
     }
     validateParams(search, VIEW_QUERY_PARAMS[view]);
     const params =
