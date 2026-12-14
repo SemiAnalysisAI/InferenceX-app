@@ -101,6 +101,9 @@ export function NudgeEngine({ scope, modalBodies }: NudgeEngineProps) {
 
   const showNudge = useCallback((def: NudgeDefinition) => {
     if (sessionDismissedRef.current.has(def.id)) return;
+    // A PNG download can trigger a delayed star prompt while its Neon action is still open.
+    // Skip this trigger before consuming the prompt's session allowance.
+    if (def.type === 'toast' && document.querySelector('[data-block-nudge-toasts]')) return;
     if (
       def.type === 'inline' &&
       !isNudgeSlotMounted(def.content.slot ?? '') &&
