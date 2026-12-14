@@ -22,23 +22,28 @@ const cellKey = (p: VideoPoint) =>
  * - only registry entries with a core member's approval record;
  * - only workloads that already hold an approved official point, so a preview never adds an
  *   empty legend row or a workload of its own;
- * - per cell, only the newest submission;
+ * - only points `qualifies` admits, and per cell only the newest of those;
  * - none for a cell an official run already measured, which supersedes it.
  */
 export function previewsFor(official: VideoPoint[], entries: PreviewEntry[] = PREVIEWS) {
   const workloads = new Set(official.map((p) => p.workloadKey));
   const measured = new Set(official.filter(qualifies).map(cellKey));
   const seen = new Set<string>();
-  return entries
-    .filter((entry) => validApproval(entry.approval))
-    .toSorted((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
-    .flatMap(previewPoints)
-    .filter((point) => {
-      const key = cellKey(point);
-      if (!workloads.has(point.workloadKey) || measured.has(key) || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  return (
+    entries
+      .filter((entry) => validApproval(entry.approval))
+      .toSorted((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
+      .flatMap(previewPoints)
+      // Only a chartable point may stand for its cell, so an unqualified resubmission never hides an
+      // older qualified one.
+      .filter(qualifies)
+      .filter((point) => {
+        const key = cellKey(point);
+        if (!workloads.has(point.workloadKey) || measured.has(key) || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+  );
 }
 
 /**

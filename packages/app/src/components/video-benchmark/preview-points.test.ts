@@ -138,6 +138,20 @@ describe('previewsFor', () => {
     ]);
   });
 
+  it('keeps an older qualified submission when the newer one does not qualify', () => {
+    const newer = entry({
+      id: 'ascend950pr-short',
+      submittedAt: '2026-12-20T00:00:00Z',
+      runs: ascend.runs.slice(0, 1).map((run) => ({ ...run, scheduled: 10 })),
+    });
+    expect(previewsFor(official, [ascend, newer]).map((p) => [p.runId, p.participating])).toEqual([
+      ['preview-ascend950pr', 1],
+      ['preview-ascend950pr', 2],
+      ['preview-ascend950pr', 4],
+      ['preview-ascend950pr', 8],
+    ]);
+  });
+
   it('drops a preview cell once an official run measures it', () => {
     const measured = dashboardPoints(
       [

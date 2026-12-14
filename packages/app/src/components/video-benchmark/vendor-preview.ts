@@ -283,14 +283,14 @@ export function projectPreviewRun(
 
 /** Strings that must never reach a committed snapshot. Prompts and hashes are allowed. */
 const PRIVATE_PATTERNS: [string, RegExp][] = [
-  [
-    'absolute path',
-    /(?:^|[\s"'(])\/(?:home|root|mnt|data|scratch|tmp|opt|var|nfs|lustre|Users)\//u,
-  ],
+  // Any absolute path of two or more segments; a URL's `//` and `:/` do not start one.
+  ['absolute path', /(?:^|[\s"'(=,])\/[\w.-]+\/[\w.-]+/u],
   ['IPv4 address', /\b(?:\d{1,3}\.){3}\d{1,3}\b/u],
-  ['email address', /[\w.+-]+@[\w-]+\.[\w.-]+/u],
+  // An SSH remote such as git@github.com:org/repo is not an address, so a trailing ':' excludes it.
+  ['email address', /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b(?!:)/u],
   ['internal hostname', /\b[\w-]+\.(?:internal|local|lan|corp|cluster)\b/u],
-  ['URL with credentials', /\/\/[^/\s:@]+:[^/\s@]+@/u],
+  // Any user info before the host: user:password@ or a bare token@.
+  ['URL with credentials', /\/\/[^/\s@]+@/u],
 ];
 
 /** Each leak found in the snapshot as `<pattern> at <json path>`. */
@@ -479,7 +479,9 @@ export async function importPreview(
     workloadKey,
     runs,
   };
-  const leaks = privateFieldLeaks(snapshot, '$', m.contact);
+  // The contact is never written; it may still equal the public vendor name, which is.
+  const contact = m.vendor.toLowerCase().includes(m.contact.toLowerCase()) ? undefined : m.contact;
+  const leaks = privateFieldLeaks(snapshot, '$', contact);
   if (leaks.length > 0)
     throw new Error(`Snapshot ${m.id} would publish private data:\n- ${leaks.join('\n- ')}`);
   return { snapshot, warnings };

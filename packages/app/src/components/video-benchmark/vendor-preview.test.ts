@@ -64,6 +64,13 @@ describe('importPreview', () => {
     });
   });
 
+  it('accepts a contact that is the public vendor name', async () => {
+    const { manifest, files } = ascend950prBundle();
+    manifest.contact = 'Huawei';
+    const { snapshot } = await importPreview(manifest, reader(files));
+    expect(snapshot.vendor).toBe('Huawei');
+  });
+
   it('never writes the contact, file paths or raw records', async () => {
     const { manifest, files } = ascend950prBundle();
     const { snapshot } = await importPreview(manifest, reader(files));
@@ -388,6 +395,24 @@ describe('relativePath', () => {
 describe('privateFieldLeaks', () => {
   it('passes the committed Ascend 950PR snapshot', () => {
     expect(privateFieldLeaks(preview)).toEqual([]);
+  });
+
+  it('flags any absolute path, token URLs and emails, but not URLs or SSH remotes', () => {
+    expect(
+      privateFieldLeaks({
+        a: '/workspace/models/h3',
+        b: 'https://token@host.example/repo',
+        c: 'see /srv/x',
+        d: 'https://github.com/vllm-project/vllm-omni',
+        e: 'git@github.com:org/repo.git',
+        f: 'MiniMaxAI/MiniMax-H3',
+      }),
+    ).toEqual([
+      'absolute path at $.a',
+      'email address at $.b',
+      'URL with credentials at $.b',
+      'absolute path at $.c',
+    ]);
   });
 
   it('names each leak and where it is', () => {
