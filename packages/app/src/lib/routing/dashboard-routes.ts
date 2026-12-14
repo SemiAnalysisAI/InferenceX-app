@@ -103,7 +103,7 @@ export const DASHBOARD_ROUTES = [
     indexable: false,
     localeMirrored: true,
     providers: STANDALONE_DASHBOARD_PROVIDERS,
-    shareParamScopes: ['v_', 'r_'],
+    shareParamScopes: ['g_', 'i_', 'v_'],
   },
   {
     key: 'inference',

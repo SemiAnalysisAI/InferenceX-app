@@ -68,9 +68,18 @@ describe('clip stage', () => {
         lineLabels: true,
         frameworkLabel: true,
       },
-      '?r_y=videosPerGpuHour&r_view=side&r_clip=1:old&r_vs=h200&r_swap=1&r_log=1&r_hc=1&r_linelabel=0',
+      '?i_metric=y_videosPerGpuHour&v_view=side&v_clip=1:old&r_vs=h200&v_swap=1&r_log=1&i_hc=1&i_linelabel=0',
     );
-    expect(Object.fromEntries(search)).toEqual({ r_y: 'videosPerGpuHour', r_prompt: 'crane' });
+    // Old links' r_ stage keys go too; the stage writes the site's names.
+    expect(Object.fromEntries(search)).toEqual({
+      i_metric: 'y_videosPerGpuHour',
+      v_prompt: 'crane',
+    });
+    expect(parseStage('?r_view=side&r_log=1&i_log=0&v_vs=twin')).toMatchObject({
+      view: 'side',
+      log: false,
+      vs: 'twin',
+    });
     expect(parseStage('?r_view=zoom&r_prompt=')).toEqual({
       prompt: null,
       view: 'wipe',
@@ -97,8 +106,8 @@ describe('clip stage', () => {
       '',
     );
     // Line Labels and Framework Line Label are on by default, so only switching one off is written.
-    expect(clip.get('r_linelabel')).toBe('0');
-    expect(clip.get('r_frameworklabel')).toBe('0');
+    expect(clip.get('i_linelabel')).toBe('0');
+    expect(clip.get('i_frameworklabel')).toBe('0');
     expect(parseStage(`?${clip}`)).toEqual({
       prompt: null,
       view: 'side',
