@@ -1964,10 +1964,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/preview-points.ts',
-    sourceSha256: '6f2546331006e95cfba15e163988c3e9fa5622bdf063f26f1b33946f3da950d9',
+    sourceSha256: '97c923d1e67c785a62720cccd8da854b6d20e97dcb185ffa173839fb0545df8f',
     reviewArea: {
       en: 'VideoGenX InferenceX Official Preview points and the rule that joins them to approved History.',
       zh: 'VideoGenX 的 InferenceX 官方预览数据点，以及把它们并入已批准 History 的规则。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/previews/registry.ts',
+    sourceSha256: '1a945bc897d10debfe34cf86a920f74276018e72a0b617d654539b4b37adc20f',
+    reviewArea: {
+      en: 'Which reviewed VideoGenX vendor previews are approved to join /api/v1/views/video.',
+      zh: '哪些已审核的 VideoGenX 厂商预览获准加入 /api/v1/views/video。',
     },
   },
   {
