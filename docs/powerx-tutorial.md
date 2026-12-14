@@ -108,6 +108,3 @@ after paint, so anything sized by either reserves its final box in CSS:
 3. Register it with a layout in `widgets/index.ts`.
 4. Add the `<Widget>` line to both `.mdx` files.
 5. Add it to the layout spec.
-
-Both pages stay `noindex` until the PowerX tab is indexable; flip
-`robots` in `lib/tutorial/tutorial-content.ts` and add the pair to the sitemap together.

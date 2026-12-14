@@ -2,8 +2,8 @@
 
 How the PowerX article's power-boundary figures live on the PowerX tab (`/pwx`), which reuses the
 `/infx/inference` chart engine with no second chart component. The measured-power UI, the four
-power boundaries and their share links sit in the **Measured Energy** metric group, hidden until a
-reader types ↑↑↓↓←→←→BA (the gate).
+power boundaries and their share links sit in the **Measured Energy** metric group
+(`POWER_BASIS_METRIC_CONFIG_KEYS` is spread into it in `metric-registry.ts`).
 
 ## Purpose
 
@@ -11,24 +11,10 @@ The article compares one deployment's power at four boundaries, where power is c
 GPU board to the utility meter. Each reports W per GPU, J per output token and J per total (input +
 output) token.
 
-The dashboard already had GPU-measured telemetry (`measured*` metrics) and an ungated all-in
-provisioned energy (`jOutput`). This view adds the other boundaries as ordinary y-axis metrics, so
+The dashboard already had GPU-measured telemetry (`measured*` metrics) and an all-in provisioned
+energy (`jOutput`). This view adds the other boundaries as ordinary y-axis metrics, so
 every chart feature applies unchanged: zoom, tooltip, Perf Ruler, Optimal Only, Table, CSV, PNG,
 `?unofficialrun=` overlay, share URL.
-
-## Gate
-
-The gate hides the Measured Energy group from the metric picker:
-
-- The group is `gated: true` in `metric-registry.ts`.
-- The boundary metrics are members of it (`POWER_BASIS_METRIC_CONFIG_KEYS` is spread into it).
-- `ChartControls` hides a gated group while the gate is locked, unless the selected `i_metric`
-  belongs to it.
-
-A shared boundary link, for a reader who never unlocked the gate:
-
-- On Historical Trends the chart renders.
-- `/pwx` sends them to the landing page (`PowerXFeatureGate`).
 
 ## Boundaries
 
@@ -37,7 +23,7 @@ A shared boundary link, for a reader who never unlocked the gate:
   disaggregated rows).
 - [PowerX System Power](./powerx-system-power.md) specifies the chassis and NVL72 tray models.
 
-The ungated `jOutput` keeps its per-decode-GPU normalization. Its labels and the boundary metric's
+`jOutput` keeps its per-decode-GPU normalization. Its labels and the boundary metric's
 `all GPUs` label tell the two apart in the selector, the availability list and CSV headers.
 
 ## Why the metric key carries the boundary
@@ -52,8 +38,8 @@ Consequences:
 - One share link per figure. `i_metric` already round-trips through every existing surface (share
   button, Historical Trends hand-off, Table, CSV header).
 - Existing links are byte-identical: all `measured*` keys carry `basis: 'gpu-measured'`.
-- A gated metric selected through a shared URL keeps its Measured controls, as the `measured*`
-  siblings do.
+- A boundary metric selected through a shared URL keeps its Measured controls, as the
+  `measured*` siblings do.
 
 On a derived boundary (not GPU measured):
 
@@ -203,30 +189,6 @@ On the chart:
   ([GPU Role](#gpu-role-i_role)).
 - Share links and `?unofficialrun=` overlays therefore work as on `/infx/inference`.
 
-### Feature gate
-
-PowerX sits behind the ↑↑↓↓←→←→BA feature gate. This is a client-side visibility flag, not
-authentication.
-
-- Uppercase `B` and `A`, no Enter: the letters are case-sensitive; use Caps Lock or Shift.
-- Previously saved four-arrow unlocks are invalid when the updated app loads, so those visitors
-  must enter the full code again.
-
-What the gate controls:
-
-- `/pwx` is a `feature-gated` route, so it is listed under **Hidden** only once the gate is
-  unlocked.
-- The AgentX point detail offers its PowerX view on the same condition.
-- `PowerXFeatureGate` wraps `/pwx`, `/zh/pwx` and both tutorial pages. It renders nothing until it
-  reads the gate on the client, and replaces a locked visitor onto the landing page (`/` or
-  `/zh`), including after a relock.
-
-What it does not protect:
-
-- The gate lives in localStorage, so the server still sends the page and the read-only API is
-  unchanged; the flag hides PowerX, it does not secure its data.
-- An AgentX `?view=power` share link still opens that view for locked visitors.
-
 ### Header card
 
 The header card (`DashboardSectionHeader` + `ChartControls`, as on `/infx/inference`) holds, top
@@ -284,8 +246,7 @@ The chart card is AgentX's:
   and Reset at its top right.
 - Beside the plot, in one 276 px column: the shared legend (no PowerX controls in the rail) or a
   clicked point's details.
-- Footer: only the shared /infx/inference footer notes; the former collapsed "How we measure"
-  details is gone, so there is no PowerX-specific note.
+- Footer: only the shared /infx/inference footer notes, with no PowerX-specific note.
 - The meaning of the GPU / IT / Facility tags (the basis pills) lives in each pill's `title`
   (`POWER_BASIS_TAG_TITLES`), not in prose.
 - On phones the plot height is capped at 55 % of the viewport.
@@ -441,15 +402,15 @@ The wording follows what is on the plot:
 - Embeds (`minimalChrome`) hide the Chart/Table toggle, so the note has no table link there either.
 - The Breakdown view draws no scatter and keeps only its own "no system model" note.
 
-### P0 additions (IT basis, headroom, load swings, labels)
+### IT basis, headroom, load swings and labels
 
 #### IT-only basis
 
 The IT-only basis (GPU plus modeled server, no PUE; `lib/power/power-basis.ts` `it-modeled`) is
 `deploymentItWatts ÷ gpuCount`:
 
-- From the same `modeledSystemPower` estimate B4 uses, i.e. the breakdown stack minus its
-  `facility` part, never a new formula.
+- From the same `modeledSystemPower` estimate the Breakdown view uses, i.e. the breakdown stack
+  minus its `facility` part, never a new formula.
 - `utilityModeledWatts = itModeledWatts × PUE` at every point.
 - Metric keys `y_itModeledWatts` / `y_itModeledJPerOutputToken` carry the boundary through
   `i_metric` like the other bases: no new URL parameter, and old links are unchanged.
@@ -689,8 +650,7 @@ carry:
 
 ### View PowerX
 
-Pinned official dashboard points offer **View PowerX** when the feature gate is unlocked or a
-measured-metric share link is active. The dialog:
+**View PowerX** on a pinned official dashboard point opens a dialog. The dialog:
 
 - loads lazily in-page and reads the existing `GET /api/v1/gpu-metrics-point?id=N` API,
   without entering a run ID or changing chart filters;
