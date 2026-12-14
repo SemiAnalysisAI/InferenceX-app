@@ -17,8 +17,8 @@ describe('resolveCalculatorUrlSeed', () => {
     const path = '/infx/profit-estimator/deepseek-v41-flash/target/339';
     expect(calculatorUrlSeed(path, '', undefined).profit?.measuredOnly).toBeUndefined();
     expect(
-      calculatorUrlSeed(`${path}/throughput-mode/measured`, '', undefined).profit?.measuredOnly,
-    ).toBe(true);
+      calculatorUrlSeed(`${path}/throughput-mode/interpolated`, '', undefined).profit?.measuredOnly,
+    ).toBe(false);
   });
   it('returns the model when g_model is a known enum value', () => {
     expect(seedOf({ g_model: 'DeepSeek-V4-Pro' })).toEqual({

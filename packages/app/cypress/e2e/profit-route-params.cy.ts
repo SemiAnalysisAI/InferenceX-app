@@ -100,7 +100,9 @@ describe('Profit estimator route parameters', { testIsolation: true }, () => {
       cy.get('[data-testid="profit-controls"] h1').should('not.contain.text', perGwTitle);
       cy.get('[data-testid="profit-controls"]').should(
         'contain.text',
-        prefix ? '按每 GPU 小时或每吉瓦年估算' : 'per GPU-hour or per gigawatt-year',
+        prefix
+          ? '按目标交互性估算各芯片每 GPU 小时或每吉瓦年'
+          : 'per GPU-hour or per gigawatt-year',
       );
       cy.get('[data-testid="profit-basis-gw-year"]').click();
       cy.location('pathname').should('eq', perGw);
