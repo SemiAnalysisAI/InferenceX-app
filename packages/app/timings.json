@@ -3911,6 +3911,10 @@
       ]
     },
     {
+      "spec": "cypress/e2e/news-layout.cy.ts",
+      "duration": 7000
+    },
+    {
       "spec": "cypress/e2e/nudge-system.cy.ts",
       "duration": 24305,
       "tests": [
