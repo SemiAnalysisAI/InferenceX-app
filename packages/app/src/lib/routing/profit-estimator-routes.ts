@@ -12,6 +12,7 @@ export type ProfitRouteTab = 'profit-estimator' | 'profit-estimator-per-gigawatt
 
 export const PROFIT_ROUTE_PARAMS = {
   target: 'c_ivtarget',
+  'throughput-mode': 'c_tpmode',
   power: 'c_power',
   'tco-basis': 'g_tco',
   date: 'g_rundate',

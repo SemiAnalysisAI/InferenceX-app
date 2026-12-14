@@ -211,7 +211,7 @@ const STRINGS = {
     },
     betaQualifier: 'Beta',
     description:
-      'Estimated revenue, compute cost, model license fee and operator profit for each chip from measured throughput at a target interactivity, per GPU-hour or per gigawatt-year',
+      'Estimated revenue, compute cost, model license fee and operator profit for each chip at a target interactivity, per GPU-hour or per gigawatt-year',
     chartGroup: 'Chart Config',
     basisLabel: 'Estimate basis',
     basisTooltip:
@@ -237,7 +237,7 @@ const STRINGS = {
       extrapolated: 'Full-chassis extrapolation',
     },
     powerPreview: `${ALL_IN_MEASURED_NOTE.en} Host power follows the AgentX workload state, including whether KV cache offload is on.`,
-    powerDetails: `GPU power is interpolated between the same throughput points. Includes PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled chassis) or ${LIQUID_COOLED_RACK_PUE} (liquid-cooled NVL72) and 10% headroom. Aggregate multinode hosts use the measured deployment mean. NVL72 trays share one modeled rack equally and use measured Grace-socket power when the run has validated socket telemetry (otherwise modeled Grace power); the two are not interpolated together. A whole x86 chassis uses measured RAPL CPU package power when the run has validated CPU telemetry (otherwise modeled CPU power); between a measured and a modeled x86 point, both use modeled CPU power. Full-chassis extrapolation fills an eight-GPU server with replicas of the measured 1/2/4-GPU workload at the same per-GPU power and throughput; it does not measure a partly idle server.`,
+    powerDetails: `GPU power uses the same run or interpolation points as throughput. Includes PUE ${AIR_COOLED_SYSTEM_PUE} (air-cooled chassis) or ${LIQUID_COOLED_RACK_PUE} (liquid-cooled NVL72) and 10% headroom. Aggregate multinode hosts use the measured deployment mean. NVL72 trays share one modeled rack equally and use measured Grace-socket power when the run has validated socket telemetry (otherwise modeled Grace power); the two are not interpolated together. A whole x86 chassis uses measured RAPL CPU package power when the run has validated CPU telemetry (otherwise modeled CPU power); between a measured and a modeled x86 point, both use modeled CPU power. Full-chassis extrapolation fills an eight-GPU server with replicas of the measured 1/2/4-GPU workload at the same per-GPU power and throughput; it does not measure a partly idle server.`,
     csvPowerHeaders: ['Power basis', 'Power model revision'],
     pricingGroup: 'Pricing Config',
     costProviderLabel: 'Cost Provider',
@@ -254,7 +254,9 @@ const STRINGS = {
     cachedPriceLabel: 'Cached input $/M tok',
     targetAgenticLabel: (percentile: string) => `Target ${percentile} Interactivity (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
-      `The ${percentile} interactivity operating point used for agentic workload interpolation.`,
+      `By default, throughput is interpolated between runs. Measured runs only uses the highest throughput from a run that meets or exceeds the ${percentile} target within the measured range.`,
+    measuredOnly: 'Measured runs only',
+    interpolated: 'Interpolated throughput',
     cacheHitNote: 'Cache Hit Rates: Theoretical Roofline',
     utilizationLabel: 'Utilization (%)',
     utilizationTooltip:
@@ -283,7 +285,7 @@ const STRINGS = {
       'gw-year': (util: number, labCut: number) =>
         `Revenue = $/GPU/hr × GPU-hours per GW-year × ${util}% utilization. GPU-hours = (1,000,000 kW ÷ all-in kW per GPU) × 8,760 h. Model license fee = ${labCut}% of revenue. Profit = revenue − TCO − license fee. Margin above each bar is profit ÷ revenue.`,
       'chip-hour': (util: number, labCut: number) =>
-        `Revenue = $/GPU/hr × ${util}% utilization, where $/GPU/hr = benchmarked tok/s per chip at the target interactivity × the selling price per token. Compute expense = TCO $/chip/hr for the chosen cost tier. Model license fee = ${labCut}% of revenue. Profit = revenue − TCO − license fee. Margin above each bar is profit ÷ revenue.`,
+        `Revenue = $/GPU/hr × ${util}% utilization, where $/GPU/hr = measured or interpolated tok/s per chip × the selling price per token. Compute expense = TCO $/chip/hr for the chosen cost tier. Model license fee = ${labCut}% of revenue. Profit = revenue − TCO − license fee. Margin above each bar is profit ÷ revenue.`,
     },
     csvHeaders: {
       'gw-year': [
@@ -330,7 +332,7 @@ const STRINGS = {
     },
     betaQualifier: 'Beta',
     description:
-      '基于目标交互性下的实测吞吐量，按每 GPU 小时或每吉瓦年估算各芯片的收入、算力支出、模型许可费与运营方利润',
+      '按目标交互性估算各芯片每 GPU 小时或每吉瓦年的收入、算力支出、模型许可费与运营方利润',
     chartGroup: '图表配置',
     basisLabel: '估算口径',
     basisTooltip:
@@ -356,7 +358,7 @@ const STRINGS = {
       extrapolated: '整机外推',
     },
     powerPreview: `${ALL_IN_MEASURED_NOTE.zh} 主机功耗按 AgentX 工作负载状态建模，并区分是否启用 KV cache offload。`,
-    powerDetails: `GPU 功耗在相同的吞吐量数据点间插值，计入 PUE（风冷机箱为 ${AIR_COOLED_SYSTEM_PUE}，液冷 NVL72 为 ${LIQUID_COOLED_RACK_PUE}）和 10% 功耗余量。聚合多节点按部署平均功耗估算各台服务器。NVL72 tray 平均分摊同一个建模机架的功耗；运行带有已验证的 Grace socket 遥测时使用实测功耗，否则使用 Grace 功耗估算值，两者不会相互插值。完整分配的 x86 机箱：若该次运行带有已验证的 CPU 遥测，使用 RAPL 实测的 CPU 封装功耗，否则使用 CPU 功耗估算值；在实测与估算的 x86 数据点之间插值时，两端均使用 CPU 功耗估算值。整机外推假设八卡服务器部署多个相同的实测单卡、双卡或四卡实例，每卡功耗和吞吐量保持不变；它不代表部分 GPU 闲置时的整机实测功耗。`,
+    powerDetails: `GPU 功耗和吞吐量使用同一次实测或相同的插值点，计入 PUE（风冷机箱为 ${AIR_COOLED_SYSTEM_PUE}，液冷 NVL72 为 ${LIQUID_COOLED_RACK_PUE}）和 10% 功耗余量。聚合多节点按部署平均功耗估算各台服务器。NVL72 tray 平均分摊同一个建模机架的功耗；运行带有已验证的 Grace socket 遥测时使用实测功耗，否则使用 Grace 功耗估算值，两者不会相互插值。完整分配的 x86 机箱：若该次运行带有已验证的 CPU 遥测，使用 RAPL 实测的 CPU 封装功耗，否则使用 CPU 功耗估算值；在实测与估算的 x86 数据点之间插值时，两端均使用 CPU 功耗估算值。整机外推假设八卡服务器部署多个相同的实测单卡、双卡或四卡实例，每卡功耗和吞吐量保持不变；它不代表部分 GPU 闲置时的整机实测功耗。`,
     csvPowerHeaders: ['功耗口径', '功耗模型版本'],
     pricingGroup: '定价配置',
     costProviderLabel: '计价方式',
@@ -373,7 +375,9 @@ const STRINGS = {
     cachedPriceLabel: '缓存输入 $/M tok',
     targetAgenticLabel: (percentile: string) => `目标 ${percentile} 交互性 (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
-      `用于智能体工作负载插值的 ${percentile} 交互性操作点。`,
+      `默认在实测点之间插值。勾选“仅用实测数据”后，在实测范围内取 ${percentile} 交互性达到或超过目标值的最高实测吞吐量。`,
+    measuredOnly: '仅用实测数据',
+    interpolated: '吞吐量插值',
     cacheHitNote: 'Cache 命中率：理论上限',
     utilizationLabel: '利用率 (%)',
     utilizationTooltip:
@@ -402,7 +406,7 @@ const STRINGS = {
       'gw-year': (util: number, labCut: number) =>
         `收入 = $/GPU/hr × 每吉瓦年 GPU 小时数 × ${util}% 利用率。GPU 小时数 = (1,000,000 kW ÷ 每 GPU 全电源配置 kW) × 8,760 h。模型许可费 = 收入的 ${labCut}%。利润 = 收入 − TCO − 许可费。柱形上方的利润率 = 利润 ÷ 收入。`,
       'chip-hour': (util: number, labCut: number) =>
-        `收入 = $/GPU/hr × ${util}% 利用率，其中 $/GPU/hr = 目标交互性下实测的每芯片 tok/s × 每 token 售价。算力支出 = 所选成本层级的 TCO $/chip/hr。模型许可费 = 收入的 ${labCut}%。利润 = 收入 − TCO − 许可费。柱形上方的利润率 = 利润 ÷ 收入。`,
+        `收入 = $/GPU/hr × ${util}% 利用率，其中 $/GPU/hr = 每芯片实测或插值得到的 tok/s × 每 token 售价。算力支出 = 所选成本层级的 TCO $/chip/hr。模型许可费 = 收入的 ${labCut}%。利润 = 收入 − TCO − 许可费。柱形上方的利润率 = 利润 ÷ 收入。`,
     },
     csvHeaders: {
       'gw-year': [
@@ -989,6 +993,8 @@ function ProfitEstimatorInner({
   );
   // The slider and input repaint at once; the estimate and chart follow in the background.
   const chartTarget = useDeferredValue(targetValue);
+  const [measuredOnly, setMeasuredOnly] = useState(profitSeed?.measuredOnly ?? false);
+  const throughputMode = measuredOnly ? 'measured' : 'interpolated';
 
   const fullEstimate = useMemo(() => {
     if (!hasData || !pricing) return { rows: [], skipped: [] };
@@ -1000,6 +1006,7 @@ function ProfitEstimatorInner({
       undefined,
       false,
       curvePowerBasis,
+      throughputMode,
     );
     const results = historyActive
       ? [
@@ -1012,6 +1019,7 @@ function ProfitEstimatorInner({
             mode,
             costProvider: interpolationCostProvider,
             powerBasis: curvePowerBasis,
+            throughputMode,
             currentRunIds: historyCurrentRunIds,
           }),
         ]
@@ -1041,6 +1049,7 @@ function ProfitEstimatorInner({
     pricing,
     getResults,
     basis,
+    throughputMode,
     powerBasis,
     t.powerBarLabels,
     chartTarget,
@@ -1400,6 +1409,8 @@ function ProfitEstimatorInner({
           )}
           <HeadingQualifier>
             {profitChartQualifier(locale, percentileLabel, chartTarget)}
+            {' · '}
+            {measuredOnly ? t.measuredOnly : t.interpolated}
           </HeadingQualifier>
         </Heading>
         {powerControlsEnabled && (
@@ -1425,6 +1436,7 @@ function ProfitEstimatorInner({
     locale,
     percentileLabel,
     chartTarget,
+    measuredOnly,
     basis,
     t,
     historyActive,
@@ -1682,6 +1694,23 @@ function ProfitEstimatorInner({
                         ...targetInput.input,
                       }}
                     />
+                    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm max-md:min-h-11">
+                      <input
+                        type="checkbox"
+                        data-testid="profit-measured-only"
+                        className="size-4 accent-primary"
+                        checked={measuredOnly}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setMeasuredOnly(checked);
+                          setUrlParam('c_tpmode', checked ? 'measured' : '');
+                          track('profit_throughput_mode_changed', {
+                            mode: checked ? 'measured' : 'interpolated',
+                          });
+                        }}
+                      />
+                      {t.measuredOnly}
+                    </label>
                   </div>
                   {!isMobile && powerControl}
                 </ControlPanel>

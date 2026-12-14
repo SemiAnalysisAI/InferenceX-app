@@ -13,6 +13,13 @@ const seedOf = (query: ConstructorParameters<typeof URLSearchParams>[0]) =>
   resolveCalculatorUrlSeed(new URLSearchParams(query));
 
 describe('resolveCalculatorUrlSeed', () => {
+  it('restores measured-only pricing on shared profit links without changing existing links', () => {
+    const path = '/infx/profit-estimator/deepseek-v41-flash/target/339';
+    expect(calculatorUrlSeed(path, '', undefined).profit?.measuredOnly).toBeUndefined();
+    expect(
+      calculatorUrlSeed(`${path}/throughput-mode/measured`, '', undefined).profit?.measuredOnly,
+    ).toBe(true);
+  });
   it('returns the model when g_model is a known enum value', () => {
     expect(seedOf({ g_model: 'DeepSeek-V4-Pro' })).toEqual({
       model: Model.DeepSeek_V4_Pro,

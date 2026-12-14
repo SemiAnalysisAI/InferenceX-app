@@ -134,6 +134,12 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
     const target = parseNumberParam(search.get('target'), 'target', defaults.interactivity, {
       min: 0.001,
     });
+    const throughputMode = parseEnumParam(
+      search.get('throughputMode'),
+      'throughputMode',
+      ['interpolated', 'measured'],
+      'interpolated',
+    );
     const utilization = parseNumberParam(
       search.get('utilization'),
       'utilization',
@@ -207,6 +213,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           'interactivity_to_throughput',
           costProvider === 'custom' ? 'costh' : costProvider,
           basis === 'gw-year' ? powerBasis : 'provisioned',
+          throughputMode,
         );
         return result && result.value > 0
           ? [{ ...result, ...group.groupMeta[key], resultKey: key }]
@@ -249,6 +256,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       params: {
         ...envelope.params,
         target,
+        throughputMode,
         costProvider,
         customCosts,
         priceSource,

@@ -21,6 +21,7 @@ export interface ProfitUrlSeed {
   historyGpus: string[];
   historyDateRange: { startDate: string; endDate: string };
   historyDates: string[];
+  measuredOnly?: boolean;
   powerBasis?: ProfitPowerBasis;
 }
 
@@ -99,6 +100,7 @@ export function resolveProfitUrlSeed(params: URLSearchParams): ProfitUrlSeed {
       startDate && endDate ? { startDate, endDate } : { startDate: '', endDate: '' },
     historyDates: params.get('i_dates')?.split(',').filter(Boolean) ?? [],
   };
+  if (params.get('c_tpmode') === 'measured') seed.measuredOnly = true;
   if (powerBasis === 'modeled' || powerBasis === 'compare') seed.powerBasis = powerBasis;
   return seed;
 }
