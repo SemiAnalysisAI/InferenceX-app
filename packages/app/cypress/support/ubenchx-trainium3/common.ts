@@ -12,8 +12,9 @@ export const trainium3Path = (slug: string, locale: 'en' | 'zh' = 'en') =>
 /** Picks an option of a select by its visible label. */
 export function chooseOption(testId: string, label: string) {
   cy.get(`[data-testid="${testId}"]`).click();
-  cy.contains('[role="option"]', label).click();
+  cy.contains('[data-slot="select-content"][data-state="open"] [role="option"]', label).click();
   cy.get(`[data-testid="${testId}"]`).should('contain', label);
+  cy.get('[data-slot="select-content"][data-state="closed"]').should('not.exist');
 }
 
 /** Asserts the selected options of a multi-select: one chip each, by label, in option order. */
@@ -34,6 +35,7 @@ export function toggleMultiSelectOption(testId: string, value: string) {
   openMultiSelect(testId);
   cy.get(`[data-testid="${testId}-${value}"]`).click();
   cy.get(`[data-testid="${testId}"]`).should('have.attr', 'aria-expanded', 'false');
+  cy.get(`[data-testid="${testId}-${value}"]`).should('not.exist');
 }
 
 interface PointDatum {

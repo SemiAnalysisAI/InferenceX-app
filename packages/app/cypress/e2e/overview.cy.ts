@@ -1291,8 +1291,9 @@ describe('Overview page', () => {
     cy.visit('/overview?tier=50&compare=hardware&models=all');
     // The fixtures hold an even number of models; drop one card so a lone card ends the grid.
     cy.get('[data-testid="overview-mobile-list"] > li').should('have.length.at.least', 3);
+    let detached: HTMLElement | undefined;
     cy.get('[data-testid="overview-mobile-list"] > li').then(($cards) => {
-      if ($cards.length % 2 === 0) $cards.last().remove();
+      if ($cards.length % 2 === 0) detached = $cards.last().detach()[0];
     });
     cy.get('[data-testid="overview-mobile-list"] > li').should(($cards) => {
       expect($cards.length % 2, 'odd card count').to.equal(1);
@@ -1309,6 +1310,9 @@ describe('Overview page', () => {
           hasRightNeighbor,
         );
       });
+    });
+    cy.get('[data-testid="overview-mobile-list"]').then(([list]) => {
+      if (detached) list.append(detached);
     });
   });
 
