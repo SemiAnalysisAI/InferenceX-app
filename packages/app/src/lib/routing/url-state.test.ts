@@ -686,8 +686,8 @@ describe('buildShareUrl tab filtering', () => {
     '/infx/profit-estimator',
     '/zh/infx/profit-estimator-per-gigawatt/kimi-k3',
   ]) {
-    it(`shares the profit target but never a percentile on ${pathname}`, async () => {
-      setupWindow('', pathname);
+    it(`shares the profit target but never retired filters on ${pathname}`, async () => {
+      const { history } = setupWindow('?c_chmode=actual&utm_source=x', pathname);
       const { writeUrlParams, buildShareUrl } = await importUrlState();
 
       writeUrlParams({ i_pctl: 'p75', c_ivtarget: '24' });
@@ -695,6 +695,11 @@ describe('buildShareUrl tab filtering', () => {
 
       const shared = new URL(buildShareUrl());
       const base = pathname.endsWith('/kimi-k3') ? pathname : `${pathname}/kimi-k3`;
+      expect(history.replaceState).toHaveBeenLastCalledWith(
+        history.state,
+        '',
+        `${base}/target/24?utm_source=x`,
+      );
       expect(shared.pathname).toBe(`${base}/target/24`);
       expect(shared.search).toBe('');
     });
@@ -728,8 +733,8 @@ describe('buildShareUrl tab filtering', () => {
 
   it('updates the visible path with pending filters and preserves hash and unrelated queries', async () => {
     const { history } = setupWindow(
-      '?utm_campaign=test',
-      '/infx/profit-estimator/deepseek-v4',
+      '?utm_campaign=test&c_chmode=actual',
+      '/infx/profit-estimator/deepseek-v4/cache-hit-mode/theoretical',
       '#chart',
     );
     const { writeUrlParams, buildShareUrl } = await importUrlState();

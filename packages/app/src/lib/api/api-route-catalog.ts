@@ -1780,7 +1780,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: 'ff9cf222674166bcd893f041bb135b9f5816ef3518c8a9e3b260fbdc15871b82',
+    sourceSha256: 'd6492f052c37713a02b934f1c55ac94e2604c495343c26b4f8f3bd754f84f8a9',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -2078,7 +2078,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '7665c97db5a134d1901334d97571985ce982adb60af94771542c7dab618c5e81',
+    sourceSha256: 'a108ac62ed5941f4ec1c9c085c145337548c134af752888e151e1c354b1c7105',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2114,7 +2114,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '7382a2d1cec45ab2cef4f5ce23763478c3ab94b50971a5a760579a009be513fb',
+    sourceSha256: '72e2f19a4df65f202bb7b7ec3a74ab52a08174cf1859b1ec67912e145926a819',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

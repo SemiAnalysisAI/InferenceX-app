@@ -476,7 +476,7 @@ describe('new dashboard projections', () => {
     ['profit-estimator', profit],
     ['profit-estimator-per-gigawatt', gw],
   ] as const)(
-    '%s defaults to theoretical cache pricing but honors actual',
+    '%s uses roofline pricing even for legacy cache mode requests',
     async (view, handler) => {
       const row = agenticRow();
       mocks.benchmarks.mockImplementation(() =>
@@ -487,7 +487,8 @@ describe('new dashboard projections', () => {
           },
         ]),
       );
-      const query = 'model=DeepSeek-V4-Pro&target=45';
+      const query =
+        'model=DeepSeek-V4-Pro&target=45&priceSource=custom&inputPrice=1&cachedInputPrice=0&outputPrice=1';
       const read = async (suffix = '') => {
         const response = await handler(req(view, query + suffix));
         expect(response.status).toBe(200);
@@ -497,17 +498,22 @@ describe('new dashboard projections', () => {
       const theoretical = await read('&cacheHitMode=theoretical');
       const actual = await read('&cacheHitMode=actual');
       expect(implicit.params.cacheHitMode).toBe('theoretical');
-      expect(implicit.data.rows.length).toBeGreaterThan(0);
+      // At $1/M uncached tokens, charge 600 output tok/s plus 2% of 5,400 input tok/s.
+      expect(implicit.data.rows[0].revenuePerGpuHour).toBeCloseTo((708 * 3600) / 1e6, 6);
       expect(implicit.data).toEqual(theoretical.data);
-      expect(actual.params.cacheHitMode).toBe('actual');
-      expect(actual.data).not.toEqual(implicit.data);
+      expect(actual.params.cacheHitMode).toBe('theoretical');
+      expect(actual.data).toEqual(implicit.data);
 
       mocks.benchmarks.mockImplementation(() => Response.json([row]));
       const fallback = await read();
-      const measured = await read('&cacheHitMode=actual');
-      expect(fallback.data).toEqual(measured.data);
+      // The measured 90% hit rate leaves 540 input tok/s to charge.
+      expect(fallback.data.rows[0].revenuePerGpuHour).toBeCloseTo((1140 * 3600) / 1e6, 6);
       const invalid = await handler(req(view, `${query}&cacheHitMode=unknown`));
       expect(invalid.status).toBe(400);
+      const duplicate = await handler(
+        req(view, `${query}&cacheHitMode=actual&cacheHitMode=theoretical`),
+      );
+      expect(duplicate.status).toBe(400);
     },
   );
 

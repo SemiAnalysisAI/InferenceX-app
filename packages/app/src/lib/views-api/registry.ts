@@ -219,7 +219,6 @@ export const VIEW_QUERY_PARAMS = {
   overview: ['compare', 'engine', 'format', 'hwrows', 'models', 'ref', 'rows', 'tier'],
   'profit-estimator': [
     'engine',
-    'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
     'customCosts',
@@ -246,7 +245,6 @@ export const VIEW_QUERY_PARAMS = {
   ],
   'profit-estimator-per-gigawatt': [
     'engine',
-    'cacheHitMode',
     'cachedInputPrice',
     'costProvider',
     'customCosts',

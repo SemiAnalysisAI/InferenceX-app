@@ -8,6 +8,17 @@ import { DASHBOARD_API_COVERAGE, VIEW_QUERY_PARAMS } from './registry';
 import { comparisonSelections } from './source';
 
 describe('public view contract coverage', () => {
+  it.each(['profit-estimator', 'profit-estimator-per-gigawatt'])(
+    '%s exposes the cache pricing policy only in its response',
+    (view) => {
+      const operation = apiOperations.find((op) => op.path === `/api/v1/views/${view}`)!;
+      expect(operation.parameters.map((p) => p.name)).not.toContain('cacheHitMode');
+      const response = operation.responses.find((entry) => entry.status === '200');
+      expect(response?.schema?.properties?.params?.properties?.cacheHitMode?.enum).toEqual([
+        'theoretical',
+      ]);
+    },
+  );
   it('documents nullable run-wide GPU telemetry coverage', () => {
     const operation = apiOperations.find((op) => op.path === '/api/v1/views/gpu-metrics');
     const schema = operation?.responses.find((response) => response.status === '200')?.schema;
