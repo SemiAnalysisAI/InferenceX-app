@@ -1081,14 +1081,14 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       runs: { before: '46227481371', after: '48390981473' },
     },
     en: {
-      title: 'Qwen3.8-Flash-Next FP8 on B200: 1.22x throughput with Dynamo and SGLang',
+      title: 'Qwen3.8-Flash-Next FP8 on B200 SGLang: 1.22x throughput',
       summary:
-        'At the same per-user speed on AgentX, Dynamo and SGLang delivered 1.22x the total throughput per GPU of the previous SGLang setup.',
+        'At the same per-user speed on AgentX, the new B200 SGLang setup delivered 1.22x the total throughput per GPU of the previous setup.',
     },
     zh: {
-      title: 'B200 上的 Qwen3.8-Flash-Next FP8：Dynamo 与 SGLang 组合的吞吐量达到原来的 1.22 倍',
+      title: 'Qwen3.8-Flash-Next FP8 在 B200 SGLang 上的吞吐量达到原来的 1.22 倍',
       summary:
-        '在 AgentX 测试中，单用户速度相同时，Dynamo 与 SGLang 组合的单卡总吞吐量达到原 SGLang 方案的 1.22 倍。',
+        '在 AgentX 测试中，单用户速度相同时，B200 SGLang 新配置的单卡总吞吐量达到原配置的 1.22 倍。',
     },
   },
 ];
