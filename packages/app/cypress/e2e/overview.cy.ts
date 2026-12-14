@@ -938,6 +938,8 @@ describe('Overview page', () => {
       .should('have.attr', 'href', '/overview')
       .and('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="nav-link-dashboard"]').should('not.have.attr', 'aria-current');
+    cy.get('[data-testid="footer-link-overview"]').scrollIntoView().click();
+    cy.location('search').should('eq', '?tier=50&compare=hardware');
 
     cy.get('[data-testid="overview-source-link"]')
       .should('have.attr', 'href', TCO_SOURCE_URL)

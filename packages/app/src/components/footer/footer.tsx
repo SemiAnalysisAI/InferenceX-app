@@ -266,6 +266,11 @@ export const Footer = () => {
                       data-testid={`footer-link-${id}`}
                       href={`${prefix}${href}`}
                       aria-current={pathname === `${prefix}${href}` ? 'page' : undefined}
+                      onNavigate={
+                        id === 'overview' && pathname === `${prefix}${href}`
+                          ? (navigation) => navigation.preventDefault()
+                          : undefined
+                      }
                       onClick={event ? () => track(event, FOOTER_EVENT_PROPERTIES) : undefined}
                       className={LINK_CLASS}
                     >
