@@ -13,7 +13,19 @@ export function referencePsnrRow({ hardwareKey, scores }: ReferencePsnrScores) {
   };
 }
 
+function psnrValues(hardware: readonly ReferencePsnrScores[]) {
+  return hardware.flatMap((lead) => lead.scores.map((score) => score.psnrDb));
+}
+
 export function referencePsnrSpread(hardware: readonly ReferencePsnrScores[]) {
-  const values = hardware.flatMap((lead) => lead.scores.map((score) => score.psnrDb));
+  const values = psnrValues(hardware);
   return values.length > 0 ? Math.max(...values) - Math.min(...values) : null;
+}
+
+/** Whole dB that contain every clip, as the guide's chart title states them. */
+export function referencePsnrRange(hardware: readonly ReferencePsnrScores[]) {
+  const values = psnrValues(hardware);
+  return values.length > 0
+    ? { from: Math.floor(Math.min(...values)), to: Math.ceil(Math.max(...values)) }
+    : null;
 }
