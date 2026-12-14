@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { useUrlState } from '@/hooks/useUrlState';
 
+import { isRunComparisonEntry } from '../utils/comparisonEntry';
+
 const FILTER_ID = 'focus-curve-glow';
 const HARDWARE_KEY = /^[\w.-]+$/u;
 const RUN_DATE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -42,7 +44,8 @@ export function FocusCurveGlow() {
     setPulse(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }, []);
   const hwKeys = (focus ?? '').split(',').filter((key) => HARDWARE_KEY.test(key));
-  const date = focusDate && RUN_DATE.test(focusDate) ? focusDate : '';
+  const date =
+    focusDate && (RUN_DATE.test(focusDate) || isRunComparisonEntry(focusDate)) ? focusDate : '';
   const precisions = (precision ?? '').split(',').filter((key) => HARDWARE_KEY.test(key));
   if (hwKeys.length === 0 || (date && precisions.length === 0)) return null;
   const { path, label } = focusTargets(hwKeys, date, precisions);
