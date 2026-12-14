@@ -1065,4 +1065,29 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       summary: '超大规模云厂商和一线 AI 实验室一直请我们在 ISA 层面做基准测试，这就是我们的答案。',
     },
   },
+  {
+    id: '2026-12-14-qwen38-flash-next-b200-sglang',
+    date: '2026-12-14',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'Qwen3.8-Flash-Next',
+      precision: 'fp8',
+      metric: 'y_tpPerGpu',
+      gpus: ['b200_sglang', 'b200_dynamo-sglang'],
+      focus: ['b200_dynamo-sglang'],
+      before: '2026-11-29',
+      after: '2026-12-14',
+    },
+    en: {
+      title: 'Qwen3.8-Flash-Next FP8 on B200: 1.22x throughput with Dynamo and SGLang',
+      summary:
+        'At the same per-user speed on AgentX, Dynamo and SGLang delivered 1.22x the total throughput per GPU of the previous SGLang setup.',
+    },
+    zh: {
+      title: 'B200 上的 Qwen3.8-Flash-Next FP8：Dynamo 与 SGLang 组合的吞吐量达到原来的 1.22 倍',
+      summary:
+        '在 AgentX 测试中，单用户速度相同时，Dynamo 与 SGLang 组合的单卡总吞吐量达到原 SGLang 方案的 1.22 倍。',
+    },
+  },
 ];
