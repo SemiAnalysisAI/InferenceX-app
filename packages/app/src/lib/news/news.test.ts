@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { getAllNews } from './news';
+import { getAllNews, newsComparisonHref } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
@@ -21,6 +21,21 @@ function engineOf(key: string): string {
 
 describe('news entries', () => {
   const entries = getAllNews();
+
+  it('pins the two B200 runs without changing the dashboard date or unpinned links', () => {
+    const view = entries.find(
+      (entry) => entry.id === '2026-12-14-qwen38-flash-next-b200-sglang',
+    )?.compare;
+    if (!view) throw new Error('Missing B200 comparison');
+    const query = (runs: typeof view.runs) =>
+      new URL(newsComparisonHref({ ...view, runs }), 'https://example.org').searchParams;
+    const pinned = query(view.runs);
+    expect(pinned.get('g_rundate')).toBe('2026-12-14');
+    expect(pinned.get('i_dates')).toBe('2026-11-29~r46227481371,2026-12-14~r48390981473');
+    expect(pinned.get('i_focus_date')).toBe('2026-12-14~r48390981473');
+    expect(query(undefined).get('i_dates')).toBe('2026-11-29,2026-12-14');
+    expect(query(undefined).get('i_focus_date')).toBe('2026-12-14');
+  });
 
   it('use unique ids', () => {
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);

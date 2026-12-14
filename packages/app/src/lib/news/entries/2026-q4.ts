@@ -1078,6 +1078,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       focus: ['b200_dynamo-sglang'],
       before: '2026-11-29',
       after: '2026-12-14',
+      runs: { before: '46227481371', after: '48390981473' },
     },
     en: {
       title: 'Qwen3.8-Flash-Next FP8 on B200: 1.22x throughput with Dynamo and SGLang',
