@@ -215,11 +215,14 @@ export function ImageAgeChart({
   return (
     <section className="mb-6" aria-labelledby="image-age-title" data-testid="image-age-panel">
       <Card id={CHART_ID}>
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className="grid grid-cols-[1fr_auto] items-baseline gap-3">
           <Heading as="h2" level="card" id="image-age-title">
             {zh ? 'P90 最旧镜像' : 'P90 oldest image'}
           </Heading>
-          <p className="text-xl font-medium tabular-nums" data-testid="image-age-p90">
+          <p
+            className="text-xl font-medium whitespace-nowrap tabular-nums"
+            data-testid="image-age-p90"
+          >
             {dayLabel(summary.p90AgeDays, zh)}
           </p>
         </div>
