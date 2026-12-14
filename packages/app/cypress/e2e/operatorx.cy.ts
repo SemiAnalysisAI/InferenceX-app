@@ -473,6 +473,9 @@ describe('OperatorX progressive rendering', { testIsolation: true }, () => {
     cy.get('[data-testid="operatorx-viz-metric-vs-size"]')
       .scrollIntoView()
       .should('have.attr', 'aria-busy', 'false');
+    cy.get('[data-testid="operatorx-viz-metric-vs-size"] [data-testid="export-button"]').should(
+      'be.visible',
+    );
     cy.window().then((win) => {
       const before = win.scrollY;
       cy.get('[data-testid="operatorx-viz-metric-vs-size"] li label')

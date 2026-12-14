@@ -11,6 +11,7 @@ import { track } from '@/lib/analytics/analytics';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 import {
@@ -184,8 +185,7 @@ export function ReferencePsnrWidget({
               className="ml-auto mb-0"
               hideZoomReset
               mobileVisible
-              onExportCsv={async () => {
-                const { exportToCsv } = await import('@/lib/export/csv-export');
+              onExportCsv={() => {
                 exportToCsv(
                   filename,
                   ['run_id', 'hardware', 'case_id', 'prompt', 'psnr_db'],

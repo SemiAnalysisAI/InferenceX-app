@@ -1320,7 +1320,7 @@ describe('Overview page', () => {
       mobileModel('DeepSeek-V4-Pro', AGENTX).within(() => {
         cy.get('[data-testid="overview-mobile-platform-row"]')
           .should('have.length', 5)
-          .then(($rows) => {
+          .should(($rows) => {
             const rows = [...$rows];
             const rects = rows.map((row) => row.getBoundingClientRect());
             for (let index = 1; index < rects.length; index += 1) {
@@ -1329,11 +1329,11 @@ describe('Overview page', () => {
             expect(rows.every((row) => row.getBoundingClientRect().height <= 88)).to.equal(true);
           });
 
-        cy.get('[data-testid="overview-mobile-hardware"]').then(($labels) => {
+        cy.get('[data-testid="overview-mobile-hardware"]').should(($labels) => {
           const lefts = [...$labels].map((label) => label.getBoundingClientRect().left);
           expect(Math.max(...lefts) - Math.min(...lefts)).to.be.at.most(1);
         });
-        cy.get('[data-testid="overview-pair-value"]').then(($values) => {
+        cy.get('[data-testid="overview-pair-value"]').should(($values) => {
           const lefts = [...$values].map((value) => textRect(value).left);
           expect(Math.max(...lefts) - Math.min(...lefts)).to.be.at.most(1);
         });
@@ -1345,7 +1345,7 @@ describe('Overview page', () => {
       cy.visit('/overview?tier=50&compare=hardware&models=all');
 
       mobileModel('DeepSeek-V4-Pro', AGENTX).within(() => {
-        cy.get('[data-testid="overview-mobile-platform-row"]').then(($rows) => {
+        cy.get('[data-testid="overview-mobile-platform-row"]').should(($rows) => {
           const rows = [...$rows];
           expect(rows).to.have.length(5);
 
