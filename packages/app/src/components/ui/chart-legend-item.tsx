@@ -33,6 +33,8 @@ export interface CommonLegendItemProps {
   color: string;
   lineDasharray?: string;
   isActive: boolean;
+  /** When defined, the checkbox controls glow instead of series visibility. */
+  neonSelected?: boolean;
   isHighlighted?: boolean;
   onClick: (name: string) => void;
   onHover?: (id: string) => void;
@@ -65,6 +67,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   lineDasharray: requestedDasharray,
   title,
   isActive,
+  neonSelected,
   onClick,
   onHover,
   onHoverEnd,
@@ -99,9 +102,13 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         ref={checkbox}
         type="checkbox"
         id={id}
-        checked={isActive}
+        checked={neonSelected ?? isActive}
         onChange={() => onClick(hw || name)}
-        aria-label={accessibleLabel}
+        aria-label={
+          neonSelected === undefined
+            ? accessibleLabel
+            : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
+        }
         aria-disabled={isBlocked || undefined}
         aria-describedby={isBlocked ? blockedReasonId : undefined}
         className="sr-only peer"
@@ -113,11 +120,13 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
       )}
       <label
         htmlFor={id}
+        data-neon-selected={neonSelected}
         className={cn(
           'group/item flex min-h-6 items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-foreground',
           isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline',
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
+          neonSelected && 'bg-foreground/10 font-semibold',
           // Stretch to the points button on phones. Export hides the button, so rows stay compact.
           onShowPoints && 'max-md:min-w-0 max-md:flex-1 max-md:self-stretch',
         )}
@@ -127,10 +136,12 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <span
           className={cn(
             'relative inline-flex h-3 items-center justify-center mr-2 flex-shrink-0',
+            neonSelected && 'drop-shadow-[0_0_3px_var(--series-glow)]',
             lineDasharray === undefined && swatch === undefined ? 'w-3 ml-1' : 'w-6',
             canRemove &&
               'pointer-fine:group-hover/row:invisible pointer-fine:group-has-[[data-legend-remove]:focus-visible]/row:invisible',
           )}
+          style={neonSelected ? ({ '--series-glow': color } as React.CSSProperties) : undefined}
         >
           {swatch === undefined ? (
             lineDasharray === undefined ? (

@@ -12,13 +12,18 @@ import {
   InferenceProvider,
   useInferenceActions,
   useInferenceData,
+  useInferenceDisplay,
   useInferenceFilters,
 } from '@/components/inference/InferenceContext';
-import type { InferenceActionsContextType } from '@/components/inference/types';
+import type {
+  InferenceActionsContextType,
+  InferenceDisplayContextType,
+} from '@/components/inference/types';
 import { EphemeralUrlStateContext } from '@/hooks/useUrlState';
 import type { AvailabilityRow } from '@/lib/api/api';
 import { compactAvailability } from '@/lib/benchmarks/compact-availability';
 import { Model, Precision, Scenario } from '@/lib/catalog/data-mappings';
+import { buildShareUrl, refreshUrlParams } from '@/lib/routing/url-state';
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 
@@ -65,11 +70,13 @@ const fetchMock = vi.fn((input: string) => {
 });
 
 let actions: InferenceActionsContextType | null = null;
+let display: InferenceDisplayContextType;
 let selectedGPUs: string[] = [];
 let availableGPUs: string[] = [];
 
 function Probe() {
   actions = useInferenceActions();
+  display = useInferenceDisplay();
   selectedGPUs = useInferenceFilters().selectedGPUs;
   availableGPUs = useInferenceData().availableGPUs.map((gpu) => gpu.value);
   return null;
@@ -83,11 +90,11 @@ async function settle(until: () => boolean): Promise<void> {
   for (let pass = 0; pass < 50 && !until(); pass++) await act(() => sleep(0));
 }
 
-async function mount(scenario: Scenario) {
+async function mount(scenario: Scenario, ephemeral = true) {
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <EphemeralUrlStateContext.Provider value>
+        <EphemeralUrlStateContext.Provider value={ephemeral}>
           <GlobalFilterProvider
             initialModel={Model.DeepSeek_V4_Pro}
             initialScenario={scenario}
@@ -119,6 +126,53 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   window.history.replaceState(null, '', '/infx/inference');
+});
+
+describe('Neon picks', () => {
+  it('starts off, toggles independently of GPU picks, and forgets all highlights on disable', async () => {
+    refreshUrlParams();
+    await mount(Scenario.EightK_OneK);
+    const initialGPUs = [...selectedGPUs];
+    expect(display.neonAvailable).toBe(true);
+    expect(display.neonEnabled).toBe(false);
+    act(() => actions!.toggleNeonKey('b300_vllm'));
+    expect(display.neonKeys).toEqual([]);
+    act(() => {
+      actions!.setNeonEnabled(true);
+      actions!.toggleNeonKey('b300_vllm');
+      actions!.toggleNeonKey('overlay-run-12345');
+      actions!.toggleNeonKey('bad,key');
+    });
+    expect(display.neonKeys).toEqual(['b300_vllm', 'overlay-run-12345']);
+    act(() => actions!.toggleNeonKey('b300_vllm'));
+    expect(display.neonKeys).toEqual(['overlay-run-12345']);
+    act(() => actions!.setNeonEnabled(false));
+    expect(display.neonEnabled).toBe(false);
+    act(() => actions!.setNeonEnabled(true));
+    expect(display.neonKeys).toEqual([]);
+    expect(selectedGPUs).toEqual(initialGPUs);
+  });
+
+  it('restores shared picks and updates the share URL without changing news focus', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/infx/inference?i_focus=h200_vllm&i_neon=1&i_neon_keys=b300_vllm',
+    );
+    refreshUrlParams();
+    await mount(Scenario.EightK_OneK, false);
+    expect(display.neonEnabled).toBe(true);
+    expect(display.neonKeys).toEqual(['b300_vllm']);
+    act(() => actions!.toggleNeonKey('overlay-run-12345'));
+    expect(new URL(buildShareUrl()).searchParams.get('i_neon_keys')).toBe(
+      'b300_vllm,overlay-run-12345',
+    );
+    act(() => actions!.setNeonEnabled(false));
+    const query = new URL(buildShareUrl()).searchParams;
+    expect(query.has('i_neon')).toBe(false);
+    expect(query.has('i_neon_keys')).toBe(false);
+    expect(query.get('i_focus')).toBe('h200_vllm');
+  });
 });
 
 afterEach(() => {

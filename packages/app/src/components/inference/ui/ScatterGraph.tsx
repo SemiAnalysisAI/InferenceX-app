@@ -86,6 +86,7 @@ import {
   canvasPointLayerOf,
 } from '@/lib/d3-chart/layers/canvas-point-registry';
 import { ensureCanvasPointLayer, type PointHaloStyle } from '@/lib/d3-chart/layers/canvas-points';
+import { setCurveNeon } from '@/lib/d3-chart/layers/curve-neon';
 import {
   EMPTY_PERF_RULER_STATE,
   clampIsoX,
@@ -548,6 +549,9 @@ const SCATTER_STRINGS = {
     parallelismLabels: 'Parallelism Labels',
     concurrencyLabels: '# Concurrent Sessions',
     gradientLabels: 'Gradient Labels',
+    neon: 'Neon',
+    neonInfo:
+      'Select a curve or its legend name to make it glow. Select it again to remove the glow. With Perf Ruler on, use the legend.',
     lineLabels: 'Line Labels',
     frameworkLabel: 'Framework Line Label',
     offloadingLabel: 'Offloading Label',
@@ -593,6 +597,9 @@ const SCATTER_STRINGS = {
     parallelismLabels: '并行配置标签',
     concurrencyLabels: '并发会话数',
     gradientLabels: '渐变标签',
+    neon: '霓虹高亮',
+    neonInfo:
+      '点击曲线或图例名称即可点亮曲线，再次点击可取消高亮。使用性能标尺时，请点击图例名称。',
     lineLabels: '曲线标签',
     frameworkLabel: '曲线框架标签',
     offloadingLabel: 'offload 标签',
@@ -694,6 +701,9 @@ const ScatterGraph = React.memo(
       useAdvancedLabels,
       showConcurrencyLabels,
       showGradientLabels,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       showLineLabels,
       showOffloadingLabel,
       showFrameworkLabel,
@@ -717,6 +727,8 @@ const ScatterGraph = React.memo(
       setUseAdvancedLabels,
       setShowConcurrencyLabels,
       setShowGradientLabels,
+      setNeonEnabled,
+      toggleNeonKey,
       setShowLineLabels,
       setShowOffloadingLabel,
       setShowFrameworkLabel,
@@ -2066,6 +2078,15 @@ const ScatterGraph = React.memo(
       powerCompareMode,
     };
 
+    const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
+    const neon = canUseNeon && neonEnabled;
+    const toggleNeon = (key: string) => {
+      toggleNeonKey(key);
+      track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
+    };
+    const neonRef = useRef({ neon, neonKeys, toggleNeon, unofficialRunInfos });
+    neonRef.current = { neon, neonKeys, toggleNeon, unofficialRunInfos };
+
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
     const [perfRulerMode, setPerfRulerMode] = useState(
@@ -2205,11 +2226,20 @@ const ScatterGraph = React.memo(
       persistedRulers?.discardPending();
     }, [perfRulerMode]);
 
-    const syncPerfRulerHitPaths = useCallback(
+    // The ruler owns plot clicks while measuring. Neon remains editable through the legend.
+    const syncCurveHitPaths = useCallback(
       (zoomGroup: d3.Selection<SVGGElement, unknown, null, undefined>) => {
         let hitLayer = zoomGroup.select<SVGGElement>('.perf-ruler-hits');
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
-        if (!perfRulerModeRef.current || !rooflinesLayerNode) {
+        const ruler = perfRulerModeRef.current;
+        const glow = neonRef.current;
+        if ((!ruler && !glow.neon) || !rooflinesLayerNode) {
+          if (hitLayer.empty()) return;
+          rooflinesLayerNode
+            ?.querySelectorAll<SVGPathElement>('path[data-neon]')
+            .forEach((path) => {
+              setCurveNeon(path, false, '');
+            });
           hitLayer.remove();
           return;
         }
@@ -2222,35 +2252,61 @@ const ScatterGraph = React.memo(
         interface HitEntry {
           curve: string;
           d: string;
+          key?: string;
         }
         const entries: HitEntry[] = [];
         zoomGroup
-          .selectAll<SVGPathElement, unknown>('.roofline-path, .overlay-roofline-path')
-          .each(function () {
+          .selectAll<SVGPathElement, { runIndex?: number }>(
+            '.roofline-path, .overlay-roofline-path',
+          )
+          .each(function (datum) {
+            const runIndex = datum?.runIndex;
+            const run = runIndex === undefined ? undefined : glow.unofficialRunInfos[runIndex];
+            const key = run ? `overlay-run-${run.id}` : this.dataset.hwKey;
+            const ir = interactionRef.current;
+            const selected = Boolean(glow.neon && key && glow.neonKeys.includes(key));
+            setCurveNeon(
+              this,
+              selected,
+              !selected || !key
+                ? ''
+                : runIndex === undefined
+                  ? ir.getCssColor(ir.resolveColor(key))
+                  : overlayRunColor(runIndex),
+            );
             const curve = [...this.classList].find(
               (cls) => cls !== 'roofline-path' && cls !== 'overlay-roofline-path',
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
-            entries.push({ curve, d });
+            entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
         hitLayer
-          .selectAll<SVGPathElement, HitEntry>('.perf-ruler-hit')
+          .selectAll<SVGPathElement, HitEntry>('path')
           .data(entries, (e) => e.curve)
-          .join('path')
-          .attr('class', 'perf-ruler-hit')
-          .attr('fill', 'none')
-          .attr('d', (e) => e.d)
-          .attr('stroke', 'var(--primary)')
-          .attr('stroke-opacity', (e) => (selected.has(e.curve) ? 0.18 : 0))
-          .attr('stroke-width', 13)
-          .style('pointer-events', 'stroke')
-          .style('cursor', 'crosshair')
-          .on('click', (event: MouseEvent, e: HitEntry) => {
-            event.stopPropagation();
-            const [pixelX] = d3.pointer(event, zoomGroup.node());
-            perfRulerCurveClickRef.current(e.curve, pixelX);
+          .join((enter) =>
+            enter
+              .append('path')
+              .attr('fill', 'none')
+              .attr('stroke', 'var(--primary)')
+              .attr('stroke-width', 13)
+              .style('pointer-events', 'stroke')
+              .on('click', (event: MouseEvent, e: HitEntry) => {
+                event.stopPropagation();
+                if (perfRulerModeRef.current) {
+                  const [pixelX] = d3.pointer(event, zoomGroup.node());
+                  perfRulerCurveClickRef.current(e.curve, pixelX);
+                } else if (e.key && neonRef.current.neon) {
+                  neonRef.current.toggleNeon(e.key);
+                }
+              }),
+          )
+          .each(function (entry) {
+            setAttrIfChanged(this, 'class', ruler ? 'perf-ruler-hit' : 'neon-hit');
+            setAttrIfChanged(this, 'd', entry.d);
+            setAttrIfChanged(this, 'cursor', ruler ? 'crosshair' : 'pointer');
+            setAttrIfChanged(this, 'stroke-opacity', selected.has(entry.curve) ? '0.18' : '0');
           });
       },
       [],
@@ -2323,7 +2379,7 @@ const ScatterGraph = React.memo(
         height: number,
       ) => {
         perfRulerDrawCtxRef.current = { zoomGroup, xScale, yScale, width, height };
-        syncPerfRulerHitPaths(zoomGroup);
+        syncCurveHitPaths(zoomGroup);
         commitPendingPerfRulers(zoomGroup);
         const state = perfRulerStateRef.current;
         const entries: PerfRulerRenderEntry[] = [];
@@ -2366,7 +2422,7 @@ const ScatterGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncPerfRulerHitPaths, commitPendingPerfRulers, perfRulerDrag],
+      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
@@ -2609,7 +2665,7 @@ const ScatterGraph = React.memo(
         onDetailsClose: powerXSurface ? () => activePointRef.current?.(null) : undefined,
         getRulerX: (d: InferenceData, xScale: any) => (xScale as ContinuousScale)(d.x),
         getRulerY: (d: InferenceData, yScale: any) => (yScale as ContinuousScale)(d.y),
-        shouldPinPoint: () => !perfRulerRef.current.mode,
+        shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
         onPointClick: (d: InferenceData) => {
           const ruler = perfRulerRef.current;
           if (ruler.mode) {
@@ -2620,6 +2676,10 @@ const ScatterGraph = React.memo(
               perf_ruler: true,
             });
             ruler.onPointClick(d, 'official');
+            return;
+          }
+          if (neonRef.current.neon) {
+            neonRef.current.toggleNeon(String(d.hwKey));
             return;
           }
           activePointRef.current?.(d);
@@ -3550,7 +3610,7 @@ const ScatterGraph = React.memo(
                   show: showRulers,
                   hide: () => zoomGroup.select('.ruler-group').style('display', 'none'),
                 },
-                shouldPinPoint: () => !perfRulerRef.current.mode,
+                shouldPinPoint: () => !perfRulerRef.current.mode && !neonRef.current.neon,
                 onClick: (point) => {
                   const ruler = perfRulerRef.current;
                   if (ruler.mode) {
@@ -3562,6 +3622,14 @@ const ScatterGraph = React.memo(
                       perf_ruler: true,
                     });
                     ruler.onPointClick(point, 'overlay');
+                    return;
+                  }
+                  if (neonRef.current.neon) {
+                    const run =
+                      neonRef.current.unofficialRunInfos[
+                        overlayRunIndex(point.run_url ?? null, runIndexByUrl)
+                      ];
+                    if (run) neonRef.current.toggleNeon(`overlay-run-${run.id}`);
                     return;
                   }
                   track('latency_data_point_clicked', {
@@ -4296,6 +4364,11 @@ const ScatterGraph = React.memo(
       getDisplaySelection,
       perfRulerMode,
       perfRulerState,
+      neon,
+      neonKeys,
+      getCssColor,
+      resolveColor,
+      hiddenPowerVariants,
       activeOverlayHwTypes,
       showGradientLabels,
       showLineLabels,
@@ -4452,7 +4525,8 @@ const ScatterGraph = React.memo(
               <ChartLegend
                 variant="sidebar"
                 busy={scopePickPending}
-                onItemHover={handleLegendHover}
+                // Touch browsers can keep a tapped row hovered, dimming the other selected curves.
+                onItemHover={neon ? undefined : handleLegendHover}
                 onItemHoverEnd={handleLegendHoverEnd}
                 onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
                 legendItems={[
@@ -4485,7 +4559,12 @@ const ScatterGraph = React.memo(
                             isHighlighted: true,
                             hw: `overlay-run-${info.id}`,
                             isActive: true,
-                            onClick: () => {},
+                            neonSelected: neon
+                              ? neonKeys.includes(`overlay-run-${info.id}`)
+                              : undefined,
+                            onClick: () => {
+                              if (neon) toggleNeon(`overlay-run-${info.id}`);
+                            },
                             onShowPoints: () => {
                               setPointsTableTarget({
                                 kind: 'overlay',
@@ -4550,6 +4629,7 @@ const ScatterGraph = React.memo(
                         isHighlighted: legendChangelogs.get(key)?.runId === selectedRunId,
                         hw: key,
                         isActive,
+                        neonSelected: neon && isActive ? neonKeys.includes(key) : undefined,
                         blockedReason: aggregated
                           ? legendT.aggregatedRoleReason
                           : blocked
@@ -4559,12 +4639,14 @@ const ScatterGraph = React.memo(
                               )
                             : undefined,
                         onClick:
-                          showAllHardwareTypes || aggregated
-                            ? () => {}
-                            : () => {
-                                handleToggleHwType(key);
-                                track('latency_hw_type_toggled', { gpu: key });
-                              },
+                          neon && isActive
+                            ? () => toggleNeon(key)
+                            : showAllHardwareTypes || aggregated
+                              ? () => {}
+                              : () => {
+                                  handleToggleHwType(key);
+                                  track('latency_hw_type_toggled', { gpu: key });
+                                },
                         onShowPoints: () => {
                           setPointsTableTarget({ kind: 'official', hwKey: key });
                           track('inference_legend_points_table_opened', {
@@ -4686,6 +4768,21 @@ const ScatterGraph = React.memo(
                       track('latency_gradient_labels_toggled', { enabled: checked });
                     },
                   },
+                  ...(canUseNeon
+                    ? [
+                        {
+                          id: 'scatter-neon',
+                          label: legendT.neon,
+                          advanced: true,
+                          checked: neonEnabled,
+                          infoTooltip: legendT.neonInfo,
+                          onCheckedChange: (checked: boolean) => {
+                            setNeonEnabled(checked);
+                            track('inference_neon_toggled', { enabled: checked });
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     id: 'scatter-line-labels',
                     label: legendT.lineLabels,

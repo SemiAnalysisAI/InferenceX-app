@@ -1099,6 +1099,27 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
 .chart-root .grid line {
   stroke: var(--chart-grid);
 }
+
+/* Canvas reads the computed stroke and glow radius. SVG exports use the same hue. */
+.rooflines-layer path[data-neon='true'] {
+  --canvas-glow: 10;
+  color: var(--neon-base);
+  stroke-width: 4px;
+  filter: drop-shadow(0 0 2px currentColor) drop-shadow(0 0 5px currentColor);
+}
+@supports (color: oklch(from red l c h)) {
+  .rooflines-layer path[data-neon='true'] {
+    --neon-lightness: clamp(0.54, calc(l + 0.05), 0.66);
+    color: oklch(from var(--neon-base) var(--neon-lightness) calc(c * 1.55) h);
+  }
+  .dark .rooflines-layer path[data-neon='true'] {
+    --neon-lightness: clamp(0.72, calc(l + 0.09), 0.88);
+  }
+}
+.rooflines-layer path[data-neon='true']:not([stroke^='url(']) {
+  stroke: currentColor;
+}
+
 .y-axis-label,
 .x-axis-label {
   fill: var(--foreground);
