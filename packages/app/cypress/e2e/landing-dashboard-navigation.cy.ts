@@ -160,8 +160,10 @@ function assertKimiTpuView() {
 describe('landing model curation', () => {
   for (const prefix of ['', '/zh']) {
     it(`shows the curated ledger on ${prefix || '/'} without changing compare coverage`, () => {
+      const heading = prefix ? '加速器系统性能' : 'Accelerator System Performance';
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
+        cy.get('h1').should('have.text', heading);
         cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
           expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq([
             `${prefix}/infx/inference/deepseek-v41-flash`,
@@ -264,6 +266,7 @@ describe('landing model curation', () => {
 
       cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
+        cy.get('h1').should('have.text', heading);
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]').should('not.exist');
