@@ -1,0 +1,425 @@
+{
+  "method": "July aggregator replay (ms buckets, mean of bucket means) locates the window whose 8-GPU value equals the stored avg_power_w; avg_power_w = mean of GPUs 0-3 per-GPU means in that window; J per token = stored J x new W / (2 x stored W).",
+  "source_timezone": "UTC",
+  "retrieved_at": "2026-12-13",
+  "raw_api": "https://inferencex.semianalysis.com/api/v1/views/gpu-metrics?runId=30252251058&artifact=<artifact>&downsample=false",
+  "producer_source": "https://github.com/SemiAnalysisAI/InferenceX/blob/772ae0e83/utils/aggregate_power.py",
+  "records": [
+    {
+      "row_id": "438081",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-none_conc64_rtx6000pro-lat_00",
+      "samples_sha256": "87c9de76ed6d1fd3adfe4dd64998668f8a78a3ddc1c4763c595842f164bd0759",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785148719.896,
+        "end_time_unix": 1785149641.026,
+        "candidates": 12,
+        "candidate_spread_w": 0.3,
+        "replay_error_w": 9.2e-5
+      },
+      "idle_gpu_power_w": 31.39,
+      "source": {
+        "tput_per_gpu": 1483.8949427727398,
+        "avg_power_w": 151.117,
+        "joules_per_total_token": 0.203677,
+        "joules_per_output_token": 1.835897
+      },
+      "recomputed": {
+        "avg_power_w": 265.858,
+        "joules_per_total_token": 0.179163,
+        "joules_per_output_token": 1.614936
+      }
+    },
+    {
+      "row_id": "438082",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-mtp_conc64_rtx6000pro-lat_00",
+      "samples_sha256": "fc62dea1b6cb943d5c42945e69f939678a5be27b154fc35a91975c1f5d2e3781",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785146695.931,
+        "end_time_unix": 1785147442.046,
+        "candidates": 3,
+        "candidate_spread_w": 0.43,
+        "replay_error_w": 8e-6
+      },
+      "idle_gpu_power_w": 30.77,
+      "source": {
+        "tput_per_gpu": 1729.301171735782,
+        "avg_power_w": 145.872,
+        "joules_per_total_token": 0.168706,
+        "joules_per_output_token": 1.521114
+      },
+      "recomputed": {
+        "avg_power_w": 257.428,
+        "joules_per_total_token": 0.148862,
+        "joules_per_output_token": 1.342197
+      }
+    },
+    {
+      "row_id": "438083",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-mtp_conc64_rtx6000pro-lat_00",
+      "samples_sha256": "663b32464af3a805d42a071dbf8daefb7744fd0703885f8648519e3bce997f3b",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785156929.134,
+        "end_time_unix": 1785157705.229,
+        "candidates": 11,
+        "candidate_spread_w": 0.27,
+        "replay_error_w": 3e-6
+      },
+      "idle_gpu_power_w": 30.79,
+      "source": {
+        "tput_per_gpu": 1659.0147286009185,
+        "avg_power_w": 149.093,
+        "joules_per_total_token": 0.179737,
+        "joules_per_output_token": 1.620576
+      },
+      "recomputed": {
+        "avg_power_w": 264.057,
+        "joules_per_total_token": 0.159165,
+        "joules_per_output_token": 1.43509
+      }
+    },
+    {
+      "row_id": "438084",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-mtp_conc1_rtx6000pro-lat_00",
+      "samples_sha256": "9cff966d021d502ff377775ed00fdb4d498fb155eb7f7a2e790e35a5ba1dc6dd",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785145642.649,
+        "end_time_unix": 1785145708.659,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 0.000365
+      },
+      "idle_gpu_power_w": 30.87,
+      "source": {
+        "tput_per_gpu": 311.6246139366735,
+        "avg_power_w": 129.911,
+        "joules_per_total_token": 0.833764,
+        "joules_per_output_token": 7.465335
+      },
+      "recomputed": {
+        "avg_power_w": 216.045,
+        "joules_per_total_token": 0.693284,
+        "joules_per_output_token": 6.207512
+      }
+    },
+    {
+      "row_id": "438085",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-none_conc1_rtx6000pro-lat_00",
+      "samples_sha256": "eabeb97d04ea19ef1cab32b753b87d14c3d064083c86838694f7ec37d82d900e",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785143247.459,
+        "end_time_unix": 1785143373.476,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 1.8e-5
+      },
+      "idle_gpu_power_w": 30.79,
+      "source": {
+        "tput_per_gpu": 164.06050057219974,
+        "avg_power_w": 117.999,
+        "joules_per_total_token": 1.438481,
+        "joules_per_output_token": 12.876596
+      },
+      "recomputed": {
+        "avg_power_w": 203.756,
+        "joules_per_total_token": 1.241957,
+        "joules_per_output_token": 11.117409
+      }
+    },
+    {
+      "row_id": "438086",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-none_conc64_rtx6000pro-lat_00",
+      "samples_sha256": "4fcb5b407f58d16bf23430d46c2822403d431cebdb57de7ac155fe29f3ad8e19",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785144127.533,
+        "end_time_unix": 1785145022.643,
+        "candidates": 10,
+        "candidate_spread_w": 0.27,
+        "replay_error_w": 3e-6
+      },
+      "idle_gpu_power_w": 30.59,
+      "source": {
+        "tput_per_gpu": 1524.8650098054575,
+        "avg_power_w": 147.296,
+        "joules_per_total_token": 0.193192,
+        "joules_per_output_token": 1.741388
+      },
+      "recomputed": {
+        "avg_power_w": 259.847,
+        "joules_per_total_token": 0.170406,
+        "joules_per_output_token": 1.536002
+      }
+    },
+    {
+      "row_id": "438087",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-mtp_conc16_rtx6000pro-lat_00",
+      "samples_sha256": "c2f80e15128aff00ae91d68fee91616aa0ead279fd7a83d8964fe68f1efbd3b5",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785157945.448,
+        "end_time_unix": 1785158207.479,
+        "candidates": 5,
+        "candidate_spread_w": 0.74,
+        "replay_error_w": 3.3e-5
+      },
+      "idle_gpu_power_w": 30.91,
+      "source": {
+        "tput_per_gpu": 1208.136822607933,
+        "avg_power_w": 141.117,
+        "joules_per_total_token": 0.233612,
+        "joules_per_output_token": 2.10888
+      },
+      "recomputed": {
+        "avg_power_w": 251.014,
+        "joules_per_total_token": 0.20777,
+        "joules_per_output_token": 1.875601
+      }
+    },
+    {
+      "row_id": "438088",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-mtp_conc1_rtx6000pro-lat_00",
+      "samples_sha256": "8af126a95b53352ca1513f9c1d03ecbacc80cb1c82dbfaf7267b952d5e8a6b2c",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785154397.401,
+        "end_time_unix": 1785154465.412,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 8.1e-5
+      },
+      "idle_gpu_power_w": 30.94,
+      "source": {
+        "tput_per_gpu": 300.54786122850635,
+        "avg_power_w": 121.24,
+        "joules_per_total_token": 0.806794,
+        "joules_per_output_token": 7.223853
+      },
+      "recomputed": {
+        "avg_power_w": 210.51,
+        "joules_per_total_token": 0.700422,
+        "joules_per_output_token": 6.271421
+      }
+    },
+    {
+      "row_id": "438089",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-mtp_conc16_rtx6000pro-lat_00",
+      "samples_sha256": "fd78495cddf1d17c60159667a9aa62a232dd76993fa6324a0c9a189bd22a2db4",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785154724.11,
+        "end_time_unix": 1785155004.156,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 0.000274
+      },
+      "idle_gpu_power_w": 31.01,
+      "source": {
+        "tput_per_gpu": 1176.2736889757937,
+        "avg_power_w": 144.643,
+        "joules_per_total_token": 0.245935,
+        "joules_per_output_token": 2.220124
+      },
+      "recomputed": {
+        "avg_power_w": 259.782,
+        "joules_per_total_token": 0.220853,
+        "joules_per_output_token": 1.993698
+      }
+    },
+    {
+      "row_id": "438090",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-none_conc1_rtx6000pro-lat_00",
+      "samples_sha256": "a180adb59fbbfc056281a05cc04a235f8e41967fd7287295ea22a858b0cbf8ab",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785147673.256,
+        "end_time_unix": 1785147796.275,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 0.000408
+      },
+      "idle_gpu_power_w": 30.9,
+      "source": {
+        "tput_per_gpu": 167.79131538052727,
+        "avg_power_w": 115.129,
+        "joules_per_total_token": 1.372283,
+        "joules_per_output_token": 12.284021
+      },
+      "recomputed": {
+        "avg_power_w": 196.691,
+        "joules_per_total_token": 1.172232,
+        "joules_per_output_token": 10.493259
+      }
+    },
+    {
+      "row_id": "438091",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-none_conc16_rtx6000pro-lat_00",
+      "samples_sha256": "10a11e7e31b4a1ea8017f3f6388d6c49ec867516e5410a38d5f9ae450bd44117",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785155579.013,
+        "end_time_unix": 1785155919.062,
+        "candidates": 3,
+        "candidate_spread_w": 0.02,
+        "replay_error_w": 2.1e-5
+      },
+      "idle_gpu_power_w": 30.88,
+      "source": {
+        "tput_per_gpu": 971.0737891004965,
+        "avg_power_w": 143.979,
+        "joules_per_total_token": 0.296536,
+        "joules_per_output_token": 2.676163
+      },
+      "recomputed": {
+        "avg_power_w": 255.125,
+        "joules_per_total_token": 0.262725,
+        "joules_per_output_token": 2.371027
+      }
+    },
+    {
+      "row_id": "438092",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-none_conc4_rtx6000pro-lat_00",
+      "samples_sha256": "b77cedc715d38f3f60f037b0d14b57d17561558979d84646af7641d724b748c6",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785143602.095,
+        "end_time_unix": 1785143786.119,
+        "candidates": 5,
+        "candidate_spread_w": 0.42,
+        "replay_error_w": 8.3e-5
+      },
+      "idle_gpu_power_w": 30.63,
+      "source": {
+        "tput_per_gpu": 446.6350694883221,
+        "avg_power_w": 126.926,
+        "joules_per_total_token": 0.568365,
+        "joules_per_output_token": 5.109264
+      },
+      "recomputed": {
+        "avg_power_w": 218.557,
+        "joules_per_total_token": 0.489341,
+        "joules_per_output_token": 4.398883
+      }
+    },
+    {
+      "row_id": "438093",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-none_conc16_rtx6000pro-lat_00",
+      "samples_sha256": "a21c1e6687138aeb4d3c96384195d3da9c5f7c3e7ce63ddfdc694165a8ef2547",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785145975.592,
+        "end_time_unix": 1785146312.634,
+        "candidates": 2,
+        "candidate_spread_w": 1.39,
+        "replay_error_w": 2.7e-5
+      },
+      "idle_gpu_power_w": 30.61,
+      "source": {
+        "tput_per_gpu": 976.7864114162974,
+        "avg_power_w": 137.234,
+        "joules_per_total_token": 0.280991,
+        "joules_per_output_token": 2.535872
+      },
+      "recomputed": {
+        "avg_power_w": 245.12,
+        "joules_per_total_token": 0.250946,
+        "joules_per_output_token": 2.264721
+      }
+    },
+    {
+      "row_id": "438094",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-none_conc4_rtx6000pro-lat_00",
+      "samples_sha256": "58a7f31c43403f335397b06d68343bac398fa22a88422e58c835fc9ea95aeb81",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785148009.797,
+        "end_time_unix": 1785148199.827,
+        "candidates": 2,
+        "candidate_spread_w": 0.03,
+        "replay_error_w": 2e-6
+      },
+      "idle_gpu_power_w": 30.53,
+      "source": {
+        "tput_per_gpu": 439.91236611725674,
+        "avg_power_w": 120.41,
+        "joules_per_total_token": 0.547429,
+        "joules_per_output_token": 4.921064
+      },
+      "recomputed": {
+        "avg_power_w": 208.619,
+        "joules_per_total_token": 0.47423,
+        "joules_per_output_token": 4.263049
+      }
+    },
+    {
+      "row_id": "438095",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep4-dpafalse_disagg-false_spec-mtp_conc4_rtx6000pro-lat_00",
+      "samples_sha256": "c6581fbeff026db80f8d7594c168e98ff89b726b16dd219d9ec08ec20e907a40",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785155219.3,
+        "end_time_unix": 1785155334.322,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 0.000122
+      },
+      "idle_gpu_power_w": 30.69,
+      "source": {
+        "tput_per_gpu": 713.9168007183357,
+        "avg_power_w": 133.612,
+        "joules_per_total_token": 0.374307,
+        "joules_per_output_token": 3.365718
+      },
+      "recomputed": {
+        "avg_power_w": 236.742,
+        "joules_per_total_token": 0.33161,
+        "joules_per_output_token": 2.981793
+      }
+    },
+    {
+      "row_id": "438096",
+      "run_url": "https://github.com/SemiAnalysisAI/InferenceX/actions/runs/30252251058/attempts/1",
+      "artifact": "gpu_metrics_qwen3.5_8k1k_fp4_sglang_tp4-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-mtp_conc4_rtx6000pro-lat_00",
+      "samples_sha256": "fd80cfe84f3d37b9a596743c91d889d51cefac26f4edcfd4ecdaf419a9731320",
+      "serving_gpus": [0, 1, 2, 3],
+      "window": {
+        "start_time_unix": 1785145305.478,
+        "end_time_unix": 1785145417.494,
+        "candidates": 1,
+        "candidate_spread_w": 0.0,
+        "replay_error_w": 0.000195
+      },
+      "idle_gpu_power_w": 30.51,
+      "source": {
+        "tput_per_gpu": 729.599247495074,
+        "avg_power_w": 138.42,
+        "joules_per_total_token": 0.379441,
+        "joules_per_output_token": 3.411883
+      },
+      "recomputed": {
+        "avg_power_w": 246.842,
+        "joules_per_total_token": 0.338326,
+        "joules_per_output_token": 3.042182
+      }
+    }
+  ]
+}

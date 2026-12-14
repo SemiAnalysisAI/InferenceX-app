@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   type BenchmarkPointBackfill,
   type ChangelogBackfill,
@@ -275,6 +276,30 @@ describe('audited run backfills', () => {
     }
   });
 
+  it('ties the RTX PRO 6000 serving-GPU power recompute to its derivation record', () => {
+    const evidence = JSON.parse(
+      readFileSync(
+        new URL('../../../../docs/data/power-unused-gpu-recompute.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const entries = BENCHMARK_POINT_BACKFILLS.filter(
+      (backfill) => backfill.githubRunId === 30252251058,
+    );
+    expect(entries.map((backfill) => String(backfill.productionBenchmarkId))).toEqual(
+      evidence.records.map((record: { row_id: string }) => record.row_id),
+    );
+    for (const [i, record] of evidence.records.entries()) {
+      expect(entries[i].expectedMetrics).toEqual({ tput_per_gpu: record.source.tput_per_gpu });
+      expect(entries[i].set.metricsMerge).toEqual(record.recomputed);
+      // The stored energy covered 8 GPUs at the old mean; the recompute covers 4 at the new one.
+      const scale = record.recomputed.avg_power_w / (2 * record.source.avg_power_w);
+      for (const key of ['joules_per_total_token', 'joules_per_output_token']) {
+        expect(record.recomputed[key]).toBeCloseTo(record.source[key] * scale, 4);
+      }
+    }
+  });
+
   it('requires a stable ID, reason, exact selector, and non-empty patch', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ id: 'Not Valid' })])).toThrow(
       /kebab-case/u,
@@ -285,6 +310,22 @@ describe('audited run backfills', () => {
     expect(() => validateRunBackfills([], [examplePointBackfill({ set: {} })])).toThrow(
       /at least one field/u,
     );
+    // A pin the patch breaks fails every later apply, because the applied row no longer matches.
+    const powerPatch = { metricsMerge: { avg_power_w: 50 } };
+    for (const backfill of [
+      examplePointBackfill({ expectedMetrics: { stale_offload_field: 1 } }),
+      examplePointBackfill({ expectedMetrics: { avg_power_w: 100 }, set: powerPatch }),
+    ]) {
+      expect(() => validateRunBackfills([], [backfill])).toThrow(
+        /expectedMetrics pins metric .* the patch changes/u,
+      );
+    }
+    expect(() =>
+      validateRunBackfills(
+        [],
+        [examplePointBackfill({ expectedMetrics: { tput_per_gpu: 10 }, set: powerPatch })],
+      ),
+    ).not.toThrow();
   });
 
   it('rejects source-to-destination point identity collisions', () => {
