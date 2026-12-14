@@ -113,7 +113,7 @@ describe('resolveCalculatorUrlSeed', () => {
 });
 
 describe('calculatorUrlSeed profit history controls', () => {
-  it('seeds chips, dates, cache-hit mode and power from profit route path filters', () => {
+  it('seeds chips, dates and power but ignores retired cache-hit mode in path filters', () => {
     const seed = calculatorUrlSeed(
       '/infx/profit-estimator-per-gigawatt/kimi-k3/cache-hit-mode/actual/power/compare/chips/b300_vllm%2Cgb300_dynamo-vllm/dates/2026-10-20%2C2026-10-27~r42/start/2026-10-08/end/2026-11-06',
       '',
@@ -123,7 +123,6 @@ describe('calculatorUrlSeed profit history controls', () => {
       historyGpus: ['b300_vllm', 'gb300_dynamo-vllm'],
       historyDateRange: { startDate: '2026-10-08', endDate: '2026-11-06' },
       historyDates: ['2026-10-20', '2026-10-27~r42'],
-      cacheHitMode: 'actual',
       powerBasis: 'compare',
     });
   });
@@ -132,7 +131,9 @@ describe('calculatorUrlSeed profit history controls', () => {
     const path = '/zh/infx/profit-estimator/deepseek-v41-flash/chips/h200_vllm';
     const pathSeed = calculatorUrlSeed(path, '', undefined);
     expect(pathSeed.profit?.historyGpus).toEqual(['h200_vllm']);
-    expect(calculatorUrlSeed(path, '?utm_source=newsletter', undefined)).toEqual(pathSeed);
+    expect(calculatorUrlSeed(path, '?utm_source=newsletter&c_chmode=actual', undefined)).toEqual(
+      pathSeed,
+    );
   });
 
   it('reads legacy query filters on profit routes, so the boundary remounts on them', () => {

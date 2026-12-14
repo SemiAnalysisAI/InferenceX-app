@@ -102,15 +102,13 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { cn, getDisplayLabel } from '@/lib/shared/utils';
 
 import {
-  applyCacheHitMode,
+  applyTheoreticalCacheHitRate,
   clampPercent,
-  DEFAULT_CACHE_HIT_MODE,
   DEFAULT_UTILIZATION_PCT,
   listPricingToTokenRevenuePricing,
   parseTokenPriceInput,
   profitAgenticModels,
   profitModelDefaults,
-  type CacheHitMode,
   type ProfitBasis,
   type ProfitEstimatorRow,
 } from './profit-estimator';
@@ -257,13 +255,7 @@ const STRINGS = {
     targetAgenticLabel: (percentile: string) => `Target ${percentile} Interactivity (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
       `The ${percentile} interactivity operating point used for agentic workload interpolation.`,
-    cacheHitLabel: 'Cache Hit Rates',
-    cacheHitTooltip:
-      'Which cache hit rate to use for cached-input pricing. Actual uses the server-measured rate from the benchmark run. Theoretical Roofline (default) uses the infinite-cache rate computed from the trace, representing the maximum reuse potential with unbounded cache capacity.',
-    cacheHitOptions: {
-      actual: 'Actual',
-      theoretical: 'Theoretical Roofline',
-    } satisfies Record<CacheHitMode, string>,
+    cacheHitNote: 'Cache Hit Rates: Theoretical Roofline',
     utilizationLabel: 'Utilization (%)',
     utilizationTooltip:
       'Utilization % factors in the swings & dips of token traffic throughout day & night in addition to efficiency losses of scaling out large scale deployments.',
@@ -382,13 +374,7 @@ const STRINGS = {
     targetAgenticLabel: (percentile: string) => `目标 ${percentile} 交互性 (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
       `用于智能体工作负载插值的 ${percentile} 交互性操作点。`,
-    cacheHitLabel: 'Cache 命中率',
-    cacheHitTooltip:
-      '缓存输入定价所用的 cache 命中率。“实测”使用基准测试运行中服务端实测的命中率。“理论上限”（默认）使用由 trace 计算的无限缓存命中率，代表缓存容量不受限时的最大复用潜力。',
-    cacheHitOptions: {
-      actual: '实测',
-      theoretical: '理论上限',
-    } satisfies Record<CacheHitMode, string>,
+    cacheHitNote: 'Cache 命中率：理论上限',
     utilizationLabel: '利用率 (%)',
     utilizationTooltip:
       '利用率 % 考虑了 token 流量在昼夜间的起伏波动，以及大规模部署横向扩展时的效率损失。',
@@ -646,9 +632,6 @@ function ProfitEstimatorInner({
     profitSeed?.powerBasis ?? 'provisioned',
   );
   const powerBasis = powerControlsEnabled ? requestedPowerBasis : 'provisioned';
-  const [cacheHitMode, setCacheHitMode] = useState<CacheHitMode>(
-    profitSeed?.cacheHitMode ?? DEFAULT_CACHE_HIT_MODE,
-  );
   const isMobile = useIsMobileViewport();
   const utilization = usePercentField(DEFAULT_UTILIZATION_PCT, 'profit_utilization_set');
   const labCut = usePercentField(
@@ -1033,7 +1016,7 @@ function ProfitEstimatorInner({
           }),
         ]
       : current;
-    const pricedResults = applyCacheHitMode(results, cacheHitMode);
+    const pricedResults = applyTheoreticalCacheHitRate(results);
     const estimated = estimateProfitByPower(
       pricedResults,
       (hwKey) => ({
@@ -1058,7 +1041,6 @@ function ProfitEstimatorInner({
     pricing,
     getResults,
     basis,
-    cacheHitMode,
     powerBasis,
     t.powerBarLabels,
     chartTarget,
@@ -1556,7 +1538,7 @@ function ProfitEstimatorInner({
     ];
     exportToCsv(exportFileName, headers, rows, [
       t.captionFormula[basis](assumptions.utilizationPct, assumptions.labCutPct),
-      `${t.cacheHitLabel}: ${t.cacheHitOptions[cacheHitMode]}`,
+      t.cacheHitNote,
       ...(powerControlsEnabled
         ? [
             `${t.powerLabel}: ${t.powerOptions[powerBasis]}`,
@@ -1573,7 +1555,6 @@ function ProfitEstimatorInner({
     assumptions,
     basis,
     selectedRunDate,
-    cacheHitMode,
     powerBasis,
     powerControlsEnabled,
   ]);
@@ -1591,81 +1572,44 @@ function ProfitEstimatorInner({
   }
 
   const secondaryCount =
-    (cacheHitMode === DEFAULT_CACHE_HIT_MODE ? 0 : 1) +
     (powerBasis === 'provisioned' ? 0 : 1) +
     (priceSource === defaultPriceSource(selectedModel) ? 0 : 1) +
     (selectedGPUs.length > 0 ? 1 : 0) +
     (selectedDateRange.startDate && selectedDateRange.endDate ? 1 : 0);
 
-  const benchmarkExtras = (
-    <>
-      <div className="flex min-w-0 flex-col space-y-1.5">
-        <LabelWithTooltip
-          htmlFor="profit-cache-hit"
-          label={t.cacheHitLabel}
-          tooltip={t.cacheHitTooltip}
+  const powerControl = powerControlsEnabled && (
+    <div className="flex min-w-0 flex-col space-y-1.5">
+      <LabelWithTooltip
+        htmlFor="profit-power"
+        label={t.powerLabel}
+        tooltip={`${t.powerTooltip} ${t.powerPreview} ${t.powerDetails}`}
+      />
+      <div data-testid="profit-power-selector">
+        <MultiSelect
+          triggerId="profit-power"
+          options={Object.entries(t.powerOptions).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+          value={[powerBasis]}
+          onChange={(values) => {
+            const next = values[0];
+            if (next !== 'provisioned' && next !== 'modeled' && next !== 'compare') return;
+            setPowerBasis(next);
+            setUrlParam('c_power', next === 'provisioned' ? '' : next);
+            track('profit_power_basis_changed', { basis: next });
+          }}
+          open={openDropdown === 'power'}
+          onOpenChange={handleDropdownOpenChange('power')}
+          minSelections={1}
+          maxSelections={1}
+          showClearAll={false}
+          searchable={false}
+          plainSelectedText
+          showSelectionSummary={false}
         />
-        <div data-testid="profit-cache-hit-selector">
-          <MultiSelect
-            triggerId="profit-cache-hit"
-            options={Object.entries(t.cacheHitOptions).map(([value, label]) => ({
-              value,
-              label,
-            }))}
-            value={[cacheHitMode]}
-            onChange={(values) => {
-              const next = values[0];
-              if (next !== 'actual' && next !== 'theoretical') return;
-              setCacheHitMode(next);
-              setUrlParam('c_chmode', next === DEFAULT_CACHE_HIT_MODE ? '' : next);
-              track('profit_cache_hit_mode_changed', { mode: next });
-            }}
-            open={openDropdown === 'cacheHit'}
-            onOpenChange={handleDropdownOpenChange('cacheHit')}
-            minSelections={1}
-            maxSelections={1}
-            showClearAll={false}
-            searchable={false}
-            plainSelectedText
-            showSelectionSummary={false}
-          />
-        </div>
       </div>
-      {powerControlsEnabled && (
-        <div className="flex min-w-0 flex-col space-y-1.5">
-          <LabelWithTooltip
-            htmlFor="profit-power"
-            label={t.powerLabel}
-            tooltip={`${t.powerTooltip} ${t.powerPreview} ${t.powerDetails}`}
-          />
-          <div data-testid="profit-power-selector">
-            <MultiSelect
-              triggerId="profit-power"
-              options={Object.entries(t.powerOptions).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-              value={[powerBasis]}
-              onChange={(values) => {
-                const next = values[0];
-                if (next !== 'provisioned' && next !== 'modeled' && next !== 'compare') return;
-                setPowerBasis(next);
-                setUrlParam('c_power', next === 'provisioned' ? '' : next);
-                track('profit_power_basis_changed', { basis: next });
-              }}
-              open={openDropdown === 'power'}
-              onOpenChange={handleDropdownOpenChange('power')}
-              minSelections={1}
-              maxSelections={1}
-              showClearAll={false}
-              searchable={false}
-              plainSelectedText
-              showSelectionSummary={false}
-            />
-          </div>
-        </div>
-      )}
-    </>
+    </div>
   );
 
   return (
@@ -1687,10 +1631,10 @@ function ProfitEstimatorInner({
                   legend={t.benchmarkGroup}
                   data-testid="profit-benchmark-panel"
                   className={cn(
-                    'grid-cols-1 items-start md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]',
-                    // Four benchmark columns fit only on a full row; beside the pricing panel a
-                    // fourth column wraps the target label to three lines and the rows misalign.
-                    powerControlsEnabled && effectivePriceSource === 'custom' && 'xl:grid-cols-4',
+                    'grid-cols-1 items-start',
+                    powerControlsEnabled
+                      ? 'md:grid-cols-[minmax(0,4fr)_minmax(0,6fr)_minmax(0,3fr)]'
+                      : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
                     effectivePriceSource === 'custom' ? 'xl:col-span-12' : 'xl:col-span-8',
                   )}
                 >
@@ -1739,7 +1683,7 @@ function ProfitEstimatorInner({
                       }}
                     />
                   </div>
-                  {!isMobile && <div className="hidden md:contents">{benchmarkExtras}</div>}
+                  {!isMobile && powerControl}
                 </ControlPanel>
                 <MobileControlSection
                   label={t.secondaryControls}
@@ -1747,9 +1691,7 @@ function ProfitEstimatorInner({
                   countLabel={t.changed}
                   testId="profit-secondary-controls"
                 >
-                  {isMobile && (
-                    <div className="grid min-w-0 gap-3 md:hidden">{benchmarkExtras}</div>
-                  )}
+                  {isMobile && powerControl}
                   <ControlPanel
                     legend={t.pricingGroup}
                     data-testid="profit-pricing-panel"

@@ -18,7 +18,7 @@ import {
   PROFIT_RUN_DATE,
   PROFIT_RUNS,
 } from '../support/profit-fixtures';
-import { interceptVrPublicationData } from '../support/vr-publication-fixtures';
+import { interceptVrPublicationData, vrPublicationRows } from '../support/vr-publication-fixtures';
 
 function parseCompactUsd(text: string): number {
   const match = /^(?<sign>-?)\$(?<digits>[\d.]+)(?<unit>[kMB]?)$/.exec(text.trim());
@@ -499,56 +499,73 @@ describe('Interactivity selling price prompt', { testIsolation: true }, () => {
   });
 });
 
+// At target 40 the fixture produces 12,600 input and 5,400 output tokens/s per GPU.
+const vrRevenuePerHour = (rate: number) =>
+  ((12_600 * ((1 - rate) * 1.32 + rate * 0.044) + 5_400 * 3.96) * 3600 * 0.6) / 1_000_000;
+
 describe('VR publication economics', () => {
   for (const basis of ['chip-hour', 'gw-year']) {
-    it(`prices cached-input TRTLLM data per ${basis} under /en`, () => {
+    it(`uses roofline pricing per ${basis} even on legacy Actual links`, () => {
       interceptVrPublicationData();
       interceptOpenRouterPricing();
       const page = basis === 'chip-hour' ? 'profit-estimator' : 'profit-estimator-per-gigawatt';
-      cy.visit(`/infx/${page}/deepseek-v4`, {
+      const path = `/infx/${page}/deepseek-v4/target/40`;
+      const legacy = basis === 'chip-hour' ? '/cache-hit-mode/actual' : '?c_chmode=actual';
+      cy.visit(path + legacy, {
         onBeforeLoad: suppressNudges,
       });
-      cy.get('[data-testid="profit-target-input"]').clear().type('40').blur();
-      const assertCachePricing = (cacheHitRate: number) =>
-        cy.get('[data-testid="profit-estimator-chart"] rect.bar').should(($bars) => {
-          const rows = [...$bars].map(
-            (node) =>
-              (
-                node as unknown as {
-                  __data__: {
-                    row: {
-                      hwKey: string;
-                      tco: number;
-                      revenue: number;
-                    };
+      cy.get('[data-testid="profit-target-input"]').should('have.value', '40');
+      cy.location('pathname').should('eq', path);
+      cy.location('search').should('eq', '');
+      cy.get('[data-testid="profit-cache-hit-selector"]').should('not.exist');
+      bars().should(($bars) => {
+        const rows = [...$bars].map(
+          (node) =>
+            (
+              node as unknown as {
+                __data__: {
+                  row: {
+                    hwKey: string;
+                    tco: number;
+                    revenue: number;
                   };
-                }
-              ).__data__.row,
-          );
-          const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
-          const gb = rows.find((row) => row.hwKey.startsWith('gb300'));
-          expect(vr, 'VR is priced').not.to.equal(undefined);
-          expect(gb, 'GB300 remains priced').not.to.equal(undefined);
-          const vrHours = basis === 'chip-hour' ? 1 : (1_000_000 / 3.3) * 8760;
-          const gbHours = basis === 'chip-hour' ? 1 : (1_000_000 / 2.12) * 8760;
-          expect(vr!.tco).to.be.closeTo(vrHours * (basis === 'chip-hour' ? 8.5 : 3.61), 0.01);
-          expect(gb!.tco).to.be.closeTo(gbHours * (basis === 'chip-hour' ? 5 : 2.31), 0.01);
-          const revenuePerHour =
-            (((12_600 * ((1 - cacheHitRate) * 1.32 + cacheHitRate * 0.044) + 5_400 * 3.96) * 3600) /
-              1_000_000) *
-            0.6;
-          expect(vr!.revenue).to.be.closeTo(revenuePerHour * vrHours, 0.01);
-        });
-      cy.get('[data-testid="profit-cache-hit-selector"]').should(
-        'contain.text',
-        'Theoretical Roofline',
-      );
-      assertCachePricing(0.97);
-      cy.get('[data-testid="profit-cache-hit-selector"]').click();
-      cy.contains('[role="option"]', /^Actual$/).click();
-      assertCachePricing(0.95);
+                };
+              }
+            ).__data__.row,
+        );
+        const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
+        const gb = rows.find((row) => row.hwKey.startsWith('gb300'));
+        expect(vr, 'VR is priced').not.to.equal(undefined);
+        expect(gb, 'GB300 remains priced').not.to.equal(undefined);
+        const vrHours = basis === 'chip-hour' ? 1 : (1_000_000 / 3.3) * 8760;
+        const gbHours = basis === 'chip-hour' ? 1 : (1_000_000 / 2.12) * 8760;
+        expect(vr!.tco).to.be.closeTo(vrHours * (basis === 'chip-hour' ? 8.5 : 3.61), 0.01);
+        expect(gb!.tco).to.be.closeTo(gbHours * (basis === 'chip-hour' ? 5 : 2.31), 0.01);
+        expect(vr!.revenue).to.be.closeTo(vrRevenuePerHour(0.97) * vrHours, 0.01);
+      });
     });
   }
+
+  it('falls back to the measured rate only when the trace has no roofline', () => {
+    interceptVrPublicationData();
+    interceptOpenRouterPricing();
+    cy.intercept('GET', '/api/v1/benchmarks*', {
+      body: vrPublicationRows.map(({ metrics, ...row }) => {
+        const { theoretical_cache_hit_rate: _roofline, ...measured } = metrics;
+        return { ...row, metrics: measured };
+      }),
+    });
+    cy.visit('/infx/profit-estimator/deepseek-v4/target/40', { onBeforeLoad: suppressNudges });
+    bars().should(($bars) => {
+      interface Bar {
+        __data__: { row: { hwKey: string; revenue: number } };
+      }
+      const vr = [...$bars]
+        .map((node) => (node as unknown as Bar).__data__.row)
+        .find((row) => row.hwKey.startsWith('vr200'));
+      expect(vr?.revenue).to.be.closeTo(vrRevenuePerHour(0.95), 0.001);
+    });
+  });
 });
 
 it('keeps the latest VR snapshot in the profit estimator, matching the private preference scope', () => {
@@ -575,10 +592,8 @@ it('keeps the latest VR snapshot in the profit estimator, matching the private p
     );
     const vr = rows.find((row) => row.hwKey.startsWith('vr200'));
     expect(vr).not.to.equal(undefined);
-    const revenue =
-      (((12_600 * 0.75 * (0.1 * 1.32 + 0.9 * 0.044) + 5_400 * 0.75 * 3.96) * 3600) / 1_000_000) *
-      0.6;
-    expect(vr!.revenue).to.be.closeTo(revenue, 0.001);
+    // The newer snapshot has 75% of the throughput and still has a 97% roofline.
+    expect(vr!.revenue).to.be.closeTo(vrRevenuePerHour(0.97) * 0.75, 0.001);
     expect(vr!.tco).to.equal(8.5);
   });
 });
