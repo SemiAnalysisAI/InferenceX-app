@@ -5,7 +5,8 @@ import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { track } from '@/lib/analytics/analytics';
 
-import * as d3 from 'd3';
+import type * as d3 from 'd3';
+import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 
 import { GPU_SPECS, GPU_CHART_METRICS, type GpuSpec } from '@/lib/catalog/gpu-specs';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
@@ -84,12 +85,12 @@ export function GpuSpecsRadarChart({ caption }: GpuSpecsRadarChartProps) {
   const chart = useRef<D3ChartHandle>(null);
   const highlight = useCallback((name?: string) => {
     const svg = chart.current?.getSvgElement();
-    if (!svg) return;
-    d3.select(svg)
-      .selectAll<SVGElement, NormalizedGpu | RadarDot<NormalizedGpu>>('.radar-polygon, .radar-dot')
-      .style('opacity', (d) =>
-        !name || ('item' in d ? d.item : d).gpu.name === name ? null : '0.15',
-      );
+    emphasizeSeries<NormalizedGpu | RadarDot<NormalizedGpu>>(
+      svg ?? null,
+      name ?? null,
+      '.radar-polygon, .radar-dot',
+      (d, _, key) => ('item' in d ? d.item : d).gpu.name === key,
+    );
   }, []);
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
   const locale = useLocale();

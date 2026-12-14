@@ -1,6 +1,6 @@
 'use client';
 
-import { select } from 'd3';
+import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ParsedPoint } from '@/components/gpu-power/chart-data';
@@ -172,15 +172,13 @@ export function GpuTelemetryPanels({
     [gpuKeys, hiddenGpus],
   );
   const highlight = (key: string | null) => {
-    const chart = select(plot.current);
-    chart.selectAll<SVGPathElement, unknown>('.line-path').style('opacity', function () {
-      return key === null || this.dataset.lineKey === key ? null : '0.15';
-    });
-    chart
-      .selectAll<SVGCircleElement, ParsedPoint>('.point')
-      .style('opacity', (point) =>
-        key === null || String(point.gpuIndex) === key ? null : '0.15',
-      );
+    emphasizeSeries(plot.current, key);
+    emphasizeSeries<ParsedPoint>(
+      plot.current,
+      key,
+      '.point',
+      (point, _, id) => String(point.gpuIndex) === id,
+    );
   };
   const toggleGpu = (key: string, hide = false) => {
     highlight(null);

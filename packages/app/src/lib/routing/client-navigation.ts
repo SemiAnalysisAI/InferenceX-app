@@ -47,6 +47,14 @@ export function replaceClientSearch(searchParams: URLSearchParams): void {
   notifyClientSearchChange(href);
 }
 
+export function replaceClientParam(key: string, value: string | null): void {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get(key) === value) return;
+  if (value === null) params.delete(key);
+  else params.set(key, value);
+  replaceClientSearch(params);
+}
+
 /** `entryState` is merged into the copied Next.js history state, so it survives reload and Forward. */
 export function pushClientSearch(
   searchParams: URLSearchParams,

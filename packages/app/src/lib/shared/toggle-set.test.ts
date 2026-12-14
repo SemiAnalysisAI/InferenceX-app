@@ -1,6 +1,28 @@
 import { describe, expect, it } from 'bun:test';
 
-import { computeHiddenToggle } from './toggle-set';
+import { computeHiddenToggle, computeLegendSelection } from './toggle-set';
+
+it('isolates from a partial selection and keeps visible and hidden representations in sync', () => {
+  const keys = ['a', 'b', 'c'];
+  const all = new Set(keys);
+  let active = all;
+  let hidden = new Set<string>();
+  for (const [id, hide, expected] of [
+    ['c', true, ['a', 'b']],
+    ['a', false, ['a']],
+    ['a', true, ['a']],
+    ['overlay-run-1', false, ['a']],
+    ['b', false, ['a', 'b']],
+    ['b', false, ['b']],
+    ['b', false, keys],
+  ] as const) {
+    active = computeLegendSelection(active, id, all, hide);
+    hidden = computeHiddenToggle(keys, hidden, id, hide);
+    expect([...active]).toEqual([...expected]);
+    expect(all.difference(hidden)).toEqual(active);
+  }
+  expect([...all]).toEqual(keys);
+});
 
 describe('computeHiddenToggle', () => {
   const keys = ['a', 'b', 'c'];

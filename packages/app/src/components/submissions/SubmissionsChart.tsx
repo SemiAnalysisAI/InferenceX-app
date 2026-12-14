@@ -13,6 +13,7 @@ import {
 
 import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
+import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -154,11 +155,7 @@ export default function SubmissionsChart({ volume, mode, caption, footer }: Subm
   );
 
   const highlight = useCallback((name: string | null) => {
-    d3.select(plot.current)
-      .selectAll<SVGPathElement, unknown>('.line-path')
-      .style('opacity', function () {
-        return name === null || this.dataset.lineKey === name ? null : '0.15';
-      });
+    emphasizeSeries(plot.current, name);
   }, []);
 
   const toggleLine = useCallback(

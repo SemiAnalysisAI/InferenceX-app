@@ -3,7 +3,7 @@
 import { createContext, useContext, useId, useMemo, useState } from 'react';
 import ChartLegend from '@/components/ui/chart-legend';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { computeToggle } from '@/lib/shared/toggle-set';
+import { computeLegendSelection } from '@/lib/shared/toggle-set';
 
 interface Entry {
   key: string;
@@ -83,11 +83,11 @@ function SeriesLegend({
         lineDasharray: lines ? 'none' : undefined,
         isActive: active.has(key),
         isHighlighted: highlighted === key,
-        onClick: () => choose(computeToggle(active, key, all)),
+        onClick: () => choose(computeLegendSelection(active, key, all)),
       }))}
       onItemHover={setHover}
       onItemHoverEnd={() => setHover(null)}
-      onItemRemove={(key) => choose(new Set([...active].filter((k) => k !== key)))}
+      onItemRemove={(key) => choose(computeLegendSelection(active, key, all, true))}
       reset={{ id: `${id}-reset`, disabled: active.size === all.size, onClick: () => choose(all) }}
       switches={[
         {

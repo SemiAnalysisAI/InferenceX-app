@@ -3,26 +3,10 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { select } from 'd3';
 
 import { seededHardwareVisibility, setProfitHardwareSeed } from '@/lib/routing/cross-tab-selection';
-import {
-  calculatorLegendSelection,
-  previewCalculatorBars,
-  previewFleetSeries,
-} from './calculator-legend';
+import { previewCalculatorBars, previewFleetSeries } from './calculator-legend';
 import { profitVisibilitySeed, syncProfitVisibility } from './profit-visibility';
 
 describe('calculator legend', () => {
-  it('solos a visible name after Hide, restores all on a second click and never hides the last GPU', () => {
-    const all = new Set(['a', 'b', 'c']);
-    const partial = calculatorLegendSelection(all, all, 'c', true);
-    expect(partial).toEqual(new Set(['a', 'b']));
-    const solo = calculatorLegendSelection(partial, all, 'a', false);
-    expect(solo).toEqual(new Set(['a']));
-    expect(calculatorLegendSelection(solo, all, 'a', true)).toBe(solo);
-    expect(calculatorLegendSelection(solo, all, 'b', false)).toEqual(partial);
-    expect(calculatorLegendSelection(solo, all, 'a', false)).toEqual(all);
-    expect(calculatorLegendSelection(partial, all, 'overlay-run-1', false)).toBe(partial);
-  });
-
   it('previews matching official and overlay bars without overwriting history fades', () => {
     const root = document.createElement('figure');
     const svg = select(root).append('svg');

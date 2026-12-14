@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 
-import { replaceClientSearch } from '@/lib/routing/client-navigation';
+import { replaceClientParam } from '@/lib/routing/client-navigation';
 
 import { useClientSearchParams } from './useClientSearch';
 
@@ -45,15 +45,12 @@ export function useChartSeriesParam(param: string, keys: readonly string[], scop
   const setHidden = useCallback(
     (next: ReadonlySet<string>) => {
       if (keys.length === 0 || currentPage() !== page) return;
-      const params = new URLSearchParams(window.location.search);
       const valid = validHidden(keys, next);
-      if (valid.size > 0) {
-        const visible = keys.filter((key) => !valid.has(key));
-        const exclude = JSON.stringify([page, scope, [...valid]]);
-        const only = JSON.stringify([page, scope, visible, 'only']);
-        params.set(param, only.length < exclude.length ? only : exclude);
-      } else params.delete(param);
-      replaceClientSearch(params);
+      if (valid.size === 0) return replaceClientParam(param, null);
+      const visible = keys.filter((key) => !valid.has(key));
+      const exclude = JSON.stringify([page, scope, [...valid]]);
+      const only = JSON.stringify([page, scope, visible, 'only']);
+      replaceClientParam(param, only.length < exclude.length ? only : exclude);
     },
     [param, keys, page, scope],
   );

@@ -2,23 +2,9 @@ import { select } from 'd3';
 import { useCallback, type RefObject } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
-import { computeToggle } from '@/lib/shared/toggle-set';
+import { computeLegendSelection } from '@/lib/shared/toggle-set';
 
 import type { CalculatorVisibilityIntent } from './ThroughputCalculatorDisplay';
-
-export function calculatorLegendSelection(
-  visible: Set<string>,
-  all: Set<string>,
-  key: string,
-  hide: boolean,
-): Set<string> {
-  if (!all.has(key)) return visible;
-  if (!hide) return computeToggle(visible, key, all);
-  if (!visible.has(key) || visible.size <= 1) return visible;
-  const next = new Set(visible);
-  next.delete(key);
-  return next;
-}
 
 export function useCalculatorLegend(
   prefix: 'calculator' | 'profit' | 'first_token' | 'fleet',
@@ -38,7 +24,7 @@ export function useCalculatorLegend(
   const change = useCallback(
     (key: string, hide: boolean) => {
       const known = new Set(keys);
-      const next = calculatorLegendSelection(visible, known, key, hide);
+      const next = computeLegendSelection(visible, key, known, hide);
       if (next === visible) return;
       onItemHoverEnd();
       setIntent({ scopeKey, visible: next, known });
