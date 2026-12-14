@@ -35,21 +35,21 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const { engines, vendors } = newsFilterOptions(rows);
   return (
     <div
-      className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3')}
+      className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
       data-testid="news-index-page"
     >
-      <header className="grid items-center gap-2 lg:grid-cols-[auto_1fr_auto] lg:gap-5">
-        <Heading as="h1" level="page">
+      <header className="grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-y-1">
+        <Heading as="h1" level="page" className="lg:text-3xl">
           {t.title}
         </Heading>
-        <p className="max-w-measure text-sm text-muted-foreground lg:text-base">
+        <p className="text-sm text-muted-foreground sm:col-span-2">
           {t.intro}{' '}
           <a href="/news/feed.xml" className={cn(READING_LINK_CLASS, 'text-brand-fill')}>
             {t.feed}
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
         </p>
-        <div className="flex">
+        <div className="flex sm:col-start-2 sm:row-start-1">
           <NewsFeedPromptButton locale={locale} />
         </div>
       </header>

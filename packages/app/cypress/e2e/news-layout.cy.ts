@@ -11,6 +11,10 @@ describe('News layout', () => {
         // Measure from the page, not the optional deployment notice above it.
         cy.get('[data-testid="news-index-page"]').should(($page) => {
           const top = $page[0].getBoundingClientRect().top;
+          const title = $page[0].querySelector('h1')!.getBoundingClientRect();
+          const intro = $page[0].querySelector('header p')!.getBoundingClientRect();
+          expect(intro.top).to.be.greaterThan(title.bottom);
+          expect(intro.left).to.be.closeTo(title.left, 1);
           const feed = $page[0].querySelector('#news-list')!;
           expect(feed.getBoundingClientRect().top - top).to.be.lessThan(420);
         });
