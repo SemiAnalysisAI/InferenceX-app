@@ -1,6 +1,6 @@
 'use client';
 
-import { GOOGLE_BLUE, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GOOGLE_BLUE, HW_REGISTRY, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { track } from '@/lib/analytics/analytics';
@@ -72,6 +72,7 @@ import { frameworkDasharray } from '@/lib/charts/framework-dash';
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   costTierOptionLabel,
+  isPerPointOnlyMetric,
   metricCostTier,
   METRIC_REGISTRY,
   type MetricKey,
@@ -150,6 +151,8 @@ const STRINGS = {
     targetGroup: 'Trend target',
     targetNotUsed: 'Frontier views cover every interactivity, so this target does not apply.',
     activeTokenUnavailable: 'J per active token has no trend. Choose another option under Per.',
+    queryPercentileUnavailable:
+      'Median and P90 energy per query are shown per point on PowerX only. A trend value blends points whose token weights are Measured or Assumed, so choose the mean here.',
   },
   zh: {
     chartView: '图表视图',
@@ -186,6 +189,8 @@ const STRINGS = {
     targetGroup: '趋势目标',
     targetNotUsed: '前沿视图覆盖全部交互性水平，因此该目标不适用。',
     activeTokenUnavailable: '每未缓存 token 能耗没有趋势图，请在“能耗分母”中选择其他选项。',
+    queryPercentileUnavailable:
+      '每次请求能耗的中位数与 P90 仅在 PowerX 中按数据点显示。趋势值会混合 token 权重为实测或假设的数据点，因此请在此处改用均值。',
   },
 };
 
@@ -241,9 +246,9 @@ export default function HistoricalTrendsDisplay() {
   const hasInteractivityChart =
     Object.keys(hardwareConfig).length > 0 &&
     graphs.some((g) => g.chartDefinition.chartType === 'interactivity');
-  // A selection carried over from PowerX: every trend view blends points whose cached share may be
+  // A selection carried over from PowerX: every trend view blends points whose basis may be
   // Measured or Assumed, so none of them can label it per point.
-  const activeTokenMetric = selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
+  const perPointOnlyMetric = isPerPointOnlyMetric(selectedYAxisMetric);
 
   const currentYLabel = useMemo(() => {
     if (graphs.length === 0) return '';
@@ -305,7 +310,7 @@ export default function HistoricalTrendsDisplay() {
     availableDates,
     tokenRevenuePricing,
     enabled:
-      !activeTokenMetric &&
+      !perPointOnlyMetric &&
       shouldRequestTrendHistory({
         scenarioResolved,
         chartDataLoading: loading,
@@ -334,7 +339,7 @@ export default function HistoricalTrendsDisplay() {
     chipBasis,
     activeHwKeys: activeHwTypes,
     groupBy: frontierGrouping,
-    enabled: !activeTokenMetric && frontierSection !== null && hasInteractivityChart,
+    enabled: !perPointOnlyMetric && frontierSection !== null && hasInteractivityChart,
     drafter: selectedDrafter,
   });
 
@@ -399,7 +404,7 @@ export default function HistoricalTrendsDisplay() {
             return [
               series.key,
               {
-                label: series.key,
+                label: vendorDisplayName(series.key),
                 color: VENDOR_COLORS[series.key] ?? resolveContrastColor(series.key),
               },
             ];
@@ -438,7 +443,7 @@ export default function HistoricalTrendsDisplay() {
   const frontierHiddenNotes = useMemo(
     () =>
       frontierHiddenVendors.map((entry) => ({
-        vendor: entry.vendor,
+        vendor: vendorDisplayName(entry.vendor),
         chips: entry.hardware.map((hw) => HW_REGISTRY[hw]?.label ?? hw).join(', '),
         precisions: entry.precisions,
         precisionLabel: entry.precisions
@@ -829,8 +834,12 @@ export default function HistoricalTrendsDisplay() {
         </div>
       </Card>
 
-      {activeTokenMetric ? (
-        <EmptyState>{t.activeTokenUnavailable}</EmptyState>
+      {perPointOnlyMetric ? (
+        <EmptyState>
+          {selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY
+            ? t.activeTokenUnavailable
+            : t.queryPercentileUnavailable}
+        </EmptyState>
       ) : hasInteractivityChart ? (
         <section>
           <figure data-testid="historical-trend-figure" className="relative min-w-0">

@@ -164,6 +164,20 @@ describe('generateHoverTooltipContent', () => {
     expect(hover(config(assumed, axis)).text).toContain('94.9% of prompt cached (assumed)');
   });
 
+  it('names the per-query split and whether it is Measured or Assumed on a P90 query', () => {
+    const data = agenticPoint({
+      query_energy: { medianJ: 1800, p90J: 7200, requestCount: 40, weightSource: 'uniform_share' },
+      measuredP90WhPerSuccessfulQuery: { y: 2, roof: false },
+    });
+    const note = 'split by point cache share (Assumed) · 40 queries';
+    const axis: Partial<TooltipConfig> = {
+      yLabel: 'P90 Wh per Query (Wh/query)',
+      selectedYAxisMetric: 'y_measuredP90WhPerSuccessfulQuery',
+    };
+    expect(hover(config(data, axis)).text).toContain(note);
+    expect(hover(config(data)).text).not.toContain(note);
+  });
+
   it('leaves pinned-only details out of the hover card', () => {
     const { text } = hover(config(agenticPoint()));
     expect(text).not.toContain('sha256');

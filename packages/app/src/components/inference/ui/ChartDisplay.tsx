@@ -8,7 +8,9 @@ import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { BarChart3, Table2 } from 'lucide-react';
+import { BarChart3, Sparkles, Table2 } from 'lucide-react';
+import { BottomToast } from '@/components/ui/bottom-toast';
+import { isDismissed, markShown } from '@/lib/nudges/persistence';
 
 import chartDefinitions, {
   costTierLabel,
@@ -19,7 +21,12 @@ import chartDefinitions, {
   type MetricKey,
 } from '@/components/inference/metric-registry';
 import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  queryEnergyOmittedRows,
+  queryMeanMetric,
+  shownQueryEnergyOmitted,
+} from '@/components/inference/measured-metric-config';
 import {
   DEFAULT_Y_AXIS_METRIC,
   readUrlParams,
@@ -70,6 +77,7 @@ import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
   POWERX_DEFAULT_METRIC,
+  powerXChartTitle,
   powerXShowsHeadroom,
   powerXViewFor,
   type PowerXSelection,
@@ -233,9 +241,13 @@ const PowerXViewTabs = dynamic(() =>
 
 type InferenceViewMode = 'chart' | 'table';
 
+const NEON_TIP_KEY = 'inferencex-neon-export-tip';
 const STRINGS = {
   en: {
     inferencePerformance: 'Inference Performance',
+    neonTitle: 'Highlight a curve',
+    neonTip: 'Turn on Neon in Advanced, then select a curve to make it glow in your next PNG.',
+    neonAction: 'Enable Neon',
     inferencePerformanceDesc:
       'Agentic inference metrics from the AgentX scenario and fixed-sequence inference metrics across models, hardware configurations, and serving parameters',
     chart: 'Chart',
@@ -272,6 +284,9 @@ const STRINGS = {
   },
   zh: {
     inferencePerformance: '推理性能',
+    neonTitle: '突出显示曲线',
+    neonTip: '在“高级”中开启霓虹高亮，再点选曲线。下次导出 PNG 时，所选曲线会发光。',
+    neonAction: '开启霓虹高亮',
     inferencePerformanceDesc:
       '不同模型、硬件配置和服务参数下，来自 AgentX 场景的智能体推理指标与固定序列推理指标',
     chart: '图表',
@@ -407,6 +422,8 @@ export default function ChartDisplay({
     selectedYAxisMetric,
     selectedXAxisMetric,
     selectedE2eXAxisMetric,
+    neonAvailable,
+    neonEnabled,
     selectedPercentile,
     fixedSequenceStatistic,
     selectedXAxisMode,
@@ -424,6 +441,7 @@ export default function ChartDisplay({
     memoryBasis,
     utilization,
     highContrast,
+    hideNonOptimal,
     video,
   } = useInferenceDisplay();
   // The Breakdown and role-split bars colour a chip as ScatterGraph does under High Contrast.
@@ -435,12 +453,23 @@ export default function ChartDisplay({
     setSelectedDates,
     setSelectedDatesFromRunExpansion,
     setIsLegendExpanded,
+    setNeonEnabled,
     setSelectedYAxisMetric,
     setPowerCompare,
     setPowerRole,
     setUtilization,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
+  const [showNeonTip, setShowNeonTip] = useState(false);
+  useEffect(() => {
+    if (neonEnabled || !neonAvailable) setShowNeonTip(false);
+  }, [neonEnabled, neonAvailable]);
+  const offerNeon = () => {
+    if (isDismissed(NEON_TIP_KEY, { type: 'session' })) return;
+    markShown(NEON_TIP_KEY, { type: 'session' });
+    setShowNeonTip(true);
+    track('inference_neon_export_tip_shown');
+  };
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
   const [powerXMounted, setPowerXMounted] = useState(false);
   // Breakdown's chart style (`i_pbview`): set in Chart Config on the PowerX layout, in the
@@ -677,7 +706,7 @@ export default function ChartDisplay({
 
   const overlayDataByChartType = useMemo(() => {
     if (!unofficialRunInfo || !getOverlayData) {
-      return { e2e: null, interactivity: null };
+      return { e2e: null, interactivity: null, queryMean: null };
     }
 
     const overlayTokenBasis = tokenBasisForMetric(selectedYAxisMetric, tokenBasis);
@@ -714,6 +743,7 @@ export default function ChartDisplay({
     const processData = (
       rawData: { data: InferenceData[]; hardwareConfig: any } | null,
       chartType: 'e2e' | 'interactivity',
+      metric: string = selectedYAxisMetric,
     ): OverlayData | null => {
       if (!rawData || rawData.data.length === 0) return null;
 
@@ -731,7 +761,7 @@ export default function ChartDisplay({
         pricedData.filter((point) => supportsPointTokenMetric(point, tokenType)),
         rawData.hardwareConfig,
         chartType,
-        selectedYAxisMetric,
+        metric,
         chartType === 'e2e' ? selectedE2eXAxisMetric : selectedXAxisMetric,
         {
           isAgentic: scenarioKind(selectedScenario) === 'agentic',
@@ -754,9 +784,17 @@ export default function ChartDisplay({
       );
     };
 
+    const meanMetric = queryMeanMetric(selectedYAxisMetric);
     return {
       e2e: processData(e2eRaw, 'e2e'),
       interactivity: processData(interactivityRaw, 'interactivity'),
+      // A median or P90 per query: what Mean draws from the run, for the left-out note.
+      queryMean: meanMetric
+        ? {
+            e2e: processData(e2eRaw, 'e2e', meanMetric),
+            interactivity: processData(interactivityRaw, 'interactivity', meanMetric),
+          }
+        : null,
     };
   }, [
     unofficialRunInfo,
@@ -914,7 +952,12 @@ export default function ChartDisplay({
   useOverlayScopeReconciliation(overlayScopeRegistration);
 
   const visibleComparisonRows = useCallback(
-    (officialRows: InferenceData[], overlay: OverlayData | null | undefined) => {
+    (
+      officialRows: InferenceData[],
+      overlay: Pick<OverlayData, 'data'> | null | undefined,
+      // Series to show in place of the legend's, as the left-out note's Best per SKU count needs.
+      series?: { official?: ReadonlySet<string>; overlay?: ReadonlySet<string> },
+    ) => {
       const eligibleOfficialRows = officialRows.filter(
         (point) =>
           selectedPrecisions.includes(point.precision) && matchesQuickFilters(point, quickFilters),
@@ -928,11 +971,15 @@ export default function ChartDisplay({
       );
       const availableOverlayKeys = new Set(eligibleOverlayRows.map((point) => String(point.hwKey)));
       const activeOfficialKeys = new Set(
-        [...selectedOfficialHwTypes].filter((key) => availableOfficialKeys.has(key)),
+        [...(series?.official ?? selectedOfficialHwTypes)].filter((key) =>
+          availableOfficialKeys.has(key),
+        ),
       );
       const officialKeys = activeOfficialKeys;
       const overlayKeys = new Set(
-        [...scopedActiveOverlayHwTypes].filter((key) => availableOverlayKeys.has(key)),
+        [...(series?.overlay ?? scopedActiveOverlayHwTypes)].filter((key) =>
+          availableOverlayKeys.has(key),
+        ),
       );
 
       return {
@@ -994,6 +1041,72 @@ export default function ChartDisplay({
     const filtered = effectiveGraphs.filter((g) => g.chartDefinition.chartType === wantedType);
     return filtered.length > 0 ? filtered : effectiveGraphs;
   }, [effectiveGraphs, selectedXAxisMode]);
+
+  // The PowerX note counts what Mean would show in the same view that the median or P90 cannot,
+  // from the official rows and the overlay run alike.
+  const queryEnergyOmitted = useMemo(() => {
+    const meanMetric = queryMeanMetric(selectedYAxisMetric);
+    const graph = visibleGraphs[0];
+    if (!meanMetric || !graph) return 0;
+    const dateComparison =
+      selectedGPUs.length > 0 &&
+      Boolean(
+        (selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0,
+      );
+    const roofline = graph.chartDefinition[`${meanMetric}_roofline` as keyof ChartDefinition];
+    const direction =
+      roofline === 'upper_right' ||
+      roofline === 'upper_left' ||
+      roofline === 'lower_left' ||
+      roofline === 'lower_right'
+        ? roofline
+        : undefined;
+    const overlayMean =
+      overlayDataByChartType.queryMean?.[
+        graph.chartDefinition.chartType === 'e2e' ? 'e2e' : 'interactivity'
+      ];
+    const official = 'queryEnergyOmitted' in graph ? graph.queryEnergyOmitted : undefined;
+    const overlay = overlayMean
+      ? queryEnergyOmittedRows(overlayMean, selectedYAxisMetric, direction)
+      : undefined;
+    // Best per SKU ranks each SKU's series by the metric shown, so a SKU whose best series has no
+    // split drops out of the median's and P90's picks; Mean's picks are what Mean would show.
+    const meanBest = (rows: readonly InferenceData[] | undefined) => {
+      if (!bestPerSku || !rows || !direction) return undefined;
+      const best = bestSeriesPerSku(skuColumns(rows), direction, selectedPrecisions);
+      return best.size > 0 ? best : undefined;
+    };
+    const series = { official: meanBest(official?.mean), overlay: meanBest(overlay?.mean) };
+    const visible = (officialRows: InferenceData[], overlayRows: InferenceData[]) =>
+      dateComparison
+        ? visibleDateComparisonRows(
+            officialRows,
+            overlayMean && { ...overlayMean, data: overlayRows },
+          )
+        : visibleComparisonRows(officialRows, { data: overlayRows }, series);
+    const roles = (rows: InferenceData[]) =>
+      powerXSurface ? powerRoleTableRows(rows, powerRole, meanMetric) : rows;
+    const view = { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal };
+    return (
+      shownQueryEnergyOmitted(official, view, (rows) => roles(visible(rows, []).officialRows)) +
+      shownQueryEnergyOmitted(overlay, view, (rows) => roles(visible([], rows).overlayRows))
+    );
+  }, [
+    selectedYAxisMetric,
+    selectedGPUs,
+    selectedDateRange,
+    selectedDates,
+    selectedPrecisions,
+    visibleGraphs,
+    overlayDataByChartType,
+    bestPerSku,
+    viewModes,
+    hideNonOptimal,
+    visibleComparisonRows,
+    visibleDateComparisonRows,
+    powerXSurface,
+    powerRole,
+  ]);
 
   const isAgenticScenario = scenarioKind(selectedScenario) === 'agentic';
   const residentPointIds = useMemo(() => {
@@ -1160,6 +1273,11 @@ export default function ChartDisplay({
           />
         }
         hideImageExport={getViewMode(graphIndex) === 'table'}
+        onExportPng={
+          neonAvailable && !neonEnabled && !isGpuComparison && !powerXSurface && !embedded
+            ? offerNeon
+            : undefined
+        }
         setIsLegendExpanded={setIsLegendExpanded}
         hideLegendOnExport={showLineLabels}
         exportFileName={`InferenceX_${selectedModel}_${graph.chartDefinition.chartType}`}
@@ -1439,6 +1557,11 @@ export default function ChartDisplay({
                   >
                     {!minimalChrome && renderChartButtons(graph, graphIndex)}
                     {(() => {
+                      const metricTitle = metricChartTitle(
+                        graph.chartDefinition,
+                        selectedYAxisMetric,
+                        locale,
+                      );
                       const chartHeading = (
                         <>
                           <div
@@ -1460,11 +1583,9 @@ export default function ChartDisplay({
                               {getScenarioLabel(graph.sequence as Scenario, locale)}{' '}
                               {powerXRoleTitle(
                                 surfaceMetricText(
-                                  metricChartTitle(
-                                    graph.chartDefinition,
-                                    selectedYAxisMetric,
-                                    locale,
-                                  ),
+                                  powerXSurface
+                                    ? powerXChartTitle(selectedYAxisMetric, metricTitle, locale)
+                                    : metricTitle,
                                   powerXSurface,
                                   locale,
                                 ),
@@ -1817,6 +1938,7 @@ export default function ChartDisplay({
                             plotHeight={powerXChartHeight}
                             utilizationBaseline={graph.utilizationBaseline}
                             onUtilizationHiddenChange={reportUtilizationHidden}
+                            queryEnergyOmitted={queryEnergyOmitted}
                           />
                         </div>
                       );
@@ -1912,15 +2034,35 @@ export default function ChartDisplay({
     topPadding: 8,
   });
 
+  const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
   return (
     <div
       ref={chartRootRef}
+      data-block-nudge-toasts={neonTipVisible ? '' : undefined}
       data-testid="inference-chart-display"
       // PowerX phones: globals.css enlarges shared chart chrome under this marker.
       data-powerx-surface={powerXLayout ? '' : undefined}
       className="flex flex-col gap-4"
     >
       <FocusCurveGlow />
+      {neonTipVisible && (
+        <BottomToast
+          testId="neon-export-tip"
+          icon={<Sparkles />}
+          title={t.neonTitle}
+          description={t.neonTip}
+          wrapOnMobile
+          onDismiss={() => setShowNeonTip(false)}
+          action={{
+            label: t.neonAction,
+            onClick: () => {
+              setShowNeonTip(false);
+              setNeonEnabled(true);
+              track('inference_neon_toggled', { enabled: true, source: 'png_export' });
+            },
+          }}
+        />
+      )}
       {!minimalChrome && (
         <section className="relative z-20">
           <Card>
@@ -1981,6 +2123,7 @@ export default function ChartDisplay({
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
                               agentic={selectedScenario === Scenario.AgenticTraces}
+                              queryEnergyOmitted={queryEnergyOmitted}
                               utilization={{
                                 value: utilization,
                                 onChange: setUtilization,

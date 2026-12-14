@@ -65,7 +65,7 @@ const STRINGS = {
     scopeOptions: { 'one-neuroncore': 'NeuronCore', 'full-chip': 'Chip (8× NeuronCores)' },
     metric: 'Y-axis',
     metricTooltip:
-      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
+      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is Amazon’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
     metricHint: 'Both scopes selected: the Y-axis is MBU only.',
     metrics: {
       bandwidth_gbps: 'Bandwidth (GB/s)',
@@ -91,7 +91,7 @@ const STRINGS = {
     scopeNames: { 'full-chip': '1 chip', 'one-neuroncore': '1 NeuronCore' },
     references: {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
-      'full-chip': 'Chip HBM (AWS): 4.9 TB/s',
+      'full-chip': 'Chip HBM (Amazon): 4.9 TB/s',
     },
     mbuReferences: {
       'one-neuroncore': '100% MBU: 612.5 GB/s per NeuronCore',
@@ -129,7 +129,7 @@ const STRINGS = {
     scopeOptions: { 'one-neuroncore': 'NeuronCore', 'full-chip': 'Chip (8× NeuronCores)' },
     metric: 'Y 轴',
     metricTooltip:
-      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is AWS’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
+      'Achieved bandwidth in GB/s, or memory bandwidth utilization (MBU): that bandwidth as a percentage of the HBM reference, which is Amazon’s 4.9 TB/s for 1 chip and one eighth of it (612.5 GB/s) for 1 NeuronCore. GB/s is offered with one scope selected.',
     metricHint: 'Both scopes selected: the Y-axis is MBU only.',
     metrics: {
       bandwidth_gbps: '带宽（GB/s）',
@@ -155,7 +155,7 @@ const STRINGS = {
     scopeNames: { 'full-chip': '1 chip', 'one-neuroncore': '1 NeuronCore' },
     references: {
       'one-neuroncore': '1 NeuronCore’s share: 612.5 GB/s',
-      'full-chip': '整颗芯片的 HBM 带宽（AWS）：4.9 TB/s',
+      'full-chip': '整颗芯片的 HBM 带宽（Amazon）：4.9 TB/s',
     },
     mbuReferences: {
       'one-neuroncore': '100% MBU: 612.5 GB/s per NeuronCore',

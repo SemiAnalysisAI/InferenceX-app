@@ -43,12 +43,6 @@ interface NavLink {
 const NAV_LINKS: readonly NavLink[] = [
   { href: '/', label: 'Home', testId: 'nav-link-home', event: 'header_home_clicked' },
   {
-    href: '/overview',
-    label: 'Overview',
-    testId: 'nav-link-overview',
-    event: 'header_overview_clicked',
-  },
-  {
     href: getDashboardRoute('inference').path,
     // The bare Inference path 307-redirects here; linking straight to it saves that round trip.
     path: `${getDashboardRoute('inference').path}/${DEFAULT_INFERENCE_MODEL_SLUG}`,
@@ -57,17 +51,17 @@ const NAV_LINKS: readonly NavLink[] = [
     event: 'header_dashboard_clicked',
   },
   {
+    href: '/ubx',
+    path: '/ubx/mem-bw',
+    label: 'UBenchX',
+    testId: 'nav-link-ubenchx',
+    event: 'header_ubenchx_clicked',
+  },
+  {
     href: AGENTX_ROUTE.path,
     label: 'AgentX',
     testId: 'nav-link-agentx',
     event: 'header_agentx_clicked',
-  },
-  {
-    href: '/ubx',
-    path: '/ubx/mem-bw',
-    label: 'uBenchX',
-    testId: 'nav-link-ubenchx',
-    event: 'header_ubenchx_clicked',
   },
   { href: '/about', label: 'About', testId: 'nav-link-about', event: 'header_about_clicked' },
 ] as const;
@@ -231,7 +225,7 @@ export const Header = () => {
                     e.preventDefault();
                     return;
                   }
-                  if (href === '/overview' || href === getDashboardRoute('inference').path) {
+                  if (href === getDashboardRoute('inference').path) {
                     navigateInApp(e, router, displayHref);
                   }
                 }}
@@ -356,7 +350,7 @@ export const Header = () => {
                           dismissMenuAndFocusToggle();
                           return;
                         }
-                        if (href === '/overview' || href === getDashboardRoute('inference').path) {
+                        if (href === getDashboardRoute('inference').path) {
                           navigateInApp(e, router, displayHref);
                         }
                       }}

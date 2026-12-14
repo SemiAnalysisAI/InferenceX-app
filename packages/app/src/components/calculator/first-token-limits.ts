@@ -1,4 +1,4 @@
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { getCostField } from './interpolation';
 import type { CostProvider, CostType, GPUDataPoint } from './types';
@@ -46,7 +46,7 @@ export const UNKNOWN_VENDOR = 'Other';
 
 export function hardwareVendor(hwKey: string): string {
   const base = hwKey.split(/[-_]/u)[0];
-  return HW_REGISTRY[base]?.vendor ?? UNKNOWN_VENDOR;
+  return GPU_VENDOR_KEYS[base] ?? UNKNOWN_VENDOR;
 }
 
 export function compareVendors(a: string, b: string): number {
@@ -222,7 +222,11 @@ export function selectFirstTokenWinners(input: FirstTokenSelectionInput): FirstT
   }
 
   const series: FirstTokenSeries[] = [
-    ...vendors.map((vendor) => ({ key: `vendor:${vendor}`, label: vendor, vendor })),
+    ...vendors.map((vendor) => ({
+      key: `vendor:${vendor}`,
+      label: vendorDisplayName(vendor),
+      vendor,
+    })),
     ...runIndexes.map((runIndex) => ({
       key: `run:${runIndex}`,
       label: `✕ ${input.overlayLabels?.[runIndex] ?? `run ${runIndex + 1}`}`,

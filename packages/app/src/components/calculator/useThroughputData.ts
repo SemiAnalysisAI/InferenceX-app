@@ -32,7 +32,11 @@ import {
   sign,
 } from './interpolation';
 import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
-import { interpolateProfitForGPU, type ProfitPowerBasis } from './profit-power';
+import {
+  interpolateProfitForGPU,
+  type ProfitPowerBasis,
+  type ProfitThroughputMode,
+} from './profit-power';
 
 export {
   getCostField,
@@ -306,6 +310,7 @@ export function useThroughputData(
       visibleHwKeys?: Set<string>,
       hideSkuAboveConfigLimit = false,
       powerBasis: ProfitPowerBasis = 'provisioned',
+      throughputMode: ProfitThroughputMode = 'interpolated',
     ): InterpolatedResult[] => {
       const results: InterpolatedResult[] = [];
 
@@ -314,7 +319,14 @@ export function useThroughputData(
 
         if (visibleHwKeys && !visibleHwKeys.has(hwKey)) continue;
 
-        const result = interpolateProfitForGPU(points, targetValue, mode, costProvider, powerBasis);
+        const result = interpolateProfitForGPU(
+          points,
+          targetValue,
+          mode,
+          costProvider,
+          powerBasis,
+          throughputMode,
+        );
         if (result && result.value > 0 && !(hideSkuAboveConfigLimit && result.clampedAbove)) {
           results.push({
             ...result,

@@ -48,7 +48,7 @@ import {
   type ProcessedChartData,
 } from '@/components/inference/utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
-import { UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import { parseComparisonEntry } from '@/components/inference/utils/comparisonEntry';
 import {
   computeAvailableQuickFilters,
@@ -72,7 +72,7 @@ import {
   transformBenchmarkRows,
   type TokenBasis,
 } from '@/lib/benchmarks/benchmark-transform';
-import { remapInferencePoint } from '@/lib/charts/chart-utils';
+import { remapInferencePoint, type ParetoDirection } from '@/lib/charts/chart-utils';
 import {
   CHIP_BASIS_METRICS,
   DEFAULT_CHIP_BASIS,
@@ -88,6 +88,7 @@ import { DEFAULT_TCO_BASIS, getModelSortIndex, type TcoBasis } from '@/lib/catal
 import { Scenario, type Model } from '@/lib/catalog/data-mappings';
 import { calculateCostsForGpus, calculatePowerForGpus } from '@/lib/shared/utils';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
+import { queryEnergyOmittedRows, queryMeanMetric } from '../measured-metric-config';
 import { VIDEO_X_FIELDS, type VideoPowerXXMetric } from '@/lib/power/video-powerx-axis';
 import { useVideoPowerXModule, type VideoPowerXModule } from '@/lib/power/use-video-powerx-module';
 import { isPreferredVrLine, preferVrDefaultRun, VR_DEFAULT_RUN } from '../default-run-preference';
@@ -683,52 +684,74 @@ export function useChartData(
       dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));
     }
 
-    const result = stableChartDefinitions.map(
-      ({ chartDefinition, metricKey, xAxisField }, index) => {
-        const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
-        const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
-        const isAgentic = selectedScenario === Scenario.AgenticTraces;
-        const toChart = (points: InferenceData[]): ProcessedChartData => ({
+    const result = stableChartDefinitions.map(({ chartDefinition, xAxisField }, index) => {
+      const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
+      const isAgentic = selectedScenario === Scenario.AgenticTraces;
+      const toChart = (
+        points: InferenceData[],
+        configKey: string = selectedYAxisMetric,
+      ): ProcessedChartData => {
+        const key = configKey.slice(2) as YAxisMetricKey;
+        const tokenType = tokenMetricTypeForConfigKey(configKey);
+        return {
           ...partitionChartDataByLimits(
             expandPowerCompareSeries(
               points
-                .filter((d) => metricKey in d && supportsPointTokenMetric(d, tokenType))
-                .map((d) => remapInferencePoint(d, metricKey, xAxisField)),
-              selectedYAxisMetric,
+                .filter((d) => key in d && supportsPointTokenMetric(d, tokenType))
+                .map((d) => remapInferencePoint(d, key, xAxisField)),
+              configKey,
               powerCompare,
             ),
             chartDefinition,
-            selectedYAxisMetric,
+            configKey,
             { isTtftX, isAgentic },
           ),
-          ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
+          ...(isAllInMeasuredConfigKey(configKey)
             ? {
                 tableData: expandPowerCompareSeries(
-                  allInMeasuredTableData(points, metricKey, xAxisField),
-                  selectedYAxisMetric,
+                  allInMeasuredTableData(points, key, xAxisField),
+                  configKey,
                   powerCompare,
                 ),
               }
             : {}),
-        });
-        const { data, clippedData, tableData, utilizationBaseline } = chartAtUtilization(
-          applyScopeFilters(dataSource[index] || [], selectedGPUs, quickFilters, compareGpuPair),
+        };
+      };
+      const scoped = applyScopeFilters(
+        dataSource[index] || [],
+        selectedGPUs,
+        quickFilters,
+        compareGpuPair,
+      );
+      const { data, clippedData, tableData, utilizationBaseline } = chartAtUtilization(
+        scoped,
+        selectedYAxisMetric,
+        utilization,
+        toChart,
+      );
+      // A median or P90 per query leaves out what Mean shows at this utilization without a split.
+      const meanMetric = queryMeanMetric(selectedYAxisMetric);
+      const queryEnergyOmitted =
+        meanMetric &&
+        queryEnergyOmittedRows(
+          toChart(applyUtilization(scoped, meanMetric, utilization).points, meanMetric),
           selectedYAxisMetric,
-          utilization,
-          toChart,
+          (chartDefinition as ChartDefinition)[
+            `${meanMetric}_roofline` as keyof ChartDefinition
+          ] as ParetoDirection | undefined,
         );
 
-        return {
-          model: selectedModel,
-          sequence: selectedScenario,
-          chartDefinition,
-          data,
-          clippedData,
-          ...(tableData ? { tableData } : {}),
-          ...(utilizationBaseline ? { utilizationBaseline } : {}),
-        };
-      },
-    );
+      return {
+        model: selectedModel,
+        sequence: selectedScenario,
+        chartDefinition,
+        data,
+        clippedData,
+        ...(tableData ? { tableData } : {}),
+        ...(utilizationBaseline ? { utilizationBaseline } : {}),
+        ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
+      };
+    });
     return result;
   }, [
     chartData,

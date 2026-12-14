@@ -2,11 +2,7 @@ import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button'
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
 import { Heading } from '@/components/ui/heading';
-import {
-  READING_LINK_CLASS,
-  READING_PAGE_CLASS,
-  READING_TOP_CLASS,
-} from '@/components/ui/reading-layout';
+import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
@@ -39,25 +35,23 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const { engines, vendors } = newsFilterOptions(rows);
   return (
     <div
-      className={cn(
-        READING_PAGE_CLASS,
-        READING_TOP_CLASS,
-        'flex flex-col gap-5 sm:gap-8 lg:gap-10',
-      )}
+      className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
       data-testid="news-index-page"
     >
-      <header className="flex flex-col gap-3">
-        <Heading as="h1" level="reading">
+      <header className="grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-y-1">
+        <Heading as="h1" level="page" className="lg:text-3xl">
           {t.title}
         </Heading>
-        <p className="max-w-measure text-base text-muted-foreground lg:text-lg">
+        <p className="text-sm text-muted-foreground sm:col-span-2">
           {t.intro}{' '}
           <a href="/news/feed.xml" className={cn(READING_LINK_CLASS, 'text-brand-fill')}>
             {t.feed}
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
         </p>
-        <NewsFeedPromptButton locale={locale} />
+        <div className="flex sm:col-start-2 sm:row-start-1">
+          <NewsFeedPromptButton locale={locale} />
+        </div>
       </header>
       {range ? (
         <>

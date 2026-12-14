@@ -194,14 +194,7 @@ export const UBENCHX_SETS = [
   {
     key: 'trainium3',
     label: 'Trainium3',
-    // The maker's logo stands before the name on the set's button: files under `/logos`, one
-    // for a light surface and one for a dark one. `selected` is the pair shown while the set is
-    // the chosen one: the same logo in its maker's colors, here the Amazon orange smile.
-    logo: {
-      light: 'aws.svg',
-      dark: 'aws-dark.svg',
-      selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
-    },
+    logo: 'amazon-color.svg',
     path: trainium3TestPath(TRAINIUM3_DEFAULT_TEST),
   },
   {
@@ -232,7 +225,7 @@ export const UBENCHX_SETS = [
 ] as const satisfies readonly {
   key: string;
   label?: string;
-  logo?: SetLogoFiles & { selected?: SetLogoFiles };
+  logo?: string | (SetLogoFiles & { selected?: SetLogoFiles });
   path: string;
 }[];
 
@@ -278,7 +271,15 @@ function SetLogoPair({ files }: { files: SetLogoFiles }) {
  * with a `selected` pair shows that pair while its button is pressed, so the logo takes its
  * maker's colors as soon as the set is clicked, and the plain pair otherwise.
  */
-function SetLogo({ logo }: { logo: SetLogoFiles & { selected?: SetLogoFiles } }) {
+function SetLogo({ logo }: { logo: string | (SetLogoFiles & { selected?: SetLogoFiles }) }) {
+  if (typeof logo === 'string') {
+    // Keep the image's theme filter intact. Only the unselected mark is monochrome.
+    return (
+      <span className="inline-flex size-4 shrink-0 in-aria-[pressed=false]:brightness-0 dark:in-aria-[pressed=false]:invert">
+        <img src={`/logos/${logo}`} alt="" aria-hidden="true" className="size-4" />
+      </span>
+    );
+  }
   if (logo.selected === undefined) return <SetLogoPair files={logo} />;
   return (
     <>

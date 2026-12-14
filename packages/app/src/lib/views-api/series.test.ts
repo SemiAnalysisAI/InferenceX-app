@@ -486,6 +486,86 @@ describe('buildInferenceSeries', () => {
     ]);
   });
 
+  it('draws the per-query P90 only where the request split exists, with its source and count', () => {
+    const power = {
+      avg_power_w: 500,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+    };
+    const split = makeRow({
+      conc: 32,
+      active_token_weight_source: 'uniform_share',
+      metrics: metrics({
+        ...power,
+        joules_per_successful_query: 3600,
+        active_token_joules_per_query_p50: 1800,
+        active_token_joules_per_query_p90: 7200,
+        active_token_request_count: 40,
+      }),
+    });
+    const meanOnly = makeRow({
+      conc: 64,
+      metrics: metrics({ ...power, joules_per_successful_query: 3600 }),
+    });
+    // Output-only throughput fails the total-token gate, so the mean chart leaves it out too.
+    const { tput_per_gpu: _total, ...outputOnly } = metrics({
+      ...power,
+      joules_per_successful_query: 3600,
+    });
+    const notDrawnByMean = makeRow({ conc: 128, metrics: outputOnly });
+    const result = buildInferenceSeries([split, meanOnly, notDrawnByMean], {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_measuredP90WhPerSuccessfulQuery',
+    });
+    const points = result.series.flatMap((entry) => entry.points);
+    expect(points).toHaveLength(1);
+    expect(points[0]).toMatchObject({
+      y: 2,
+      queryWeightSource: 'uniform_share',
+      metrics: { measuredP90WhPerSuccessfulQuery: 2, queryRequestCount: 40 },
+    });
+    expect(result.queryEnergyOmitted).toBe(1);
+
+    // optimal=true, the dashboard default: Mean returns only its frontier, so a mean-only
+    // point behind the split one is not omitted, and one ahead of it is.
+    const at = (conc: number, median_intvty: number, joules: number, withSplit: boolean) =>
+      makeRow({
+        conc,
+        ...(withSplit ? { active_token_weight_source: 'per_request' } : {}),
+        metrics: metrics({
+          ...power,
+          median_intvty,
+          joules_per_successful_query: joules,
+          ...(withSplit
+            ? {
+                active_token_joules_per_query_p50: joules / 2,
+                active_token_joules_per_query_p90: joules * 2,
+                active_token_request_count: 40,
+              }
+            : {}),
+        }),
+      });
+    const lead = at(16, 15, 3600, true);
+    const behind = at(8, 10, 7200, false);
+    const ahead = at(4, 20, 10800, false);
+    const optimal = {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_measuredP90WhPerSuccessfulQuery',
+      optimal: true,
+    } as const;
+    expect(buildInferenceSeries([lead, behind, ahead], optimal).queryEnergyOmitted).toBe(1);
+    expect(buildInferenceSeries([lead, behind], optimal)).not.toHaveProperty('queryEnergyOmitted');
+
+    // The mean does not depend on the split, so its points carry neither field.
+    const mean = buildInferenceSeries([split], {
+      ...BASE_OPTIONS,
+      metricConfigKey: 'y_measuredWhPerSuccessfulQuery',
+    }).series.flatMap((entry) => entry.points);
+    expect(mean).toHaveLength(1);
+    expect(mean[0]).not.toHaveProperty('queryWeightSource');
+    expect(mean[0].metrics).not.toHaveProperty('queryRequestCount');
+  });
+
   it('assembles one series per hardware config with x-sorted points', () => {
     const result = buildInferenceSeries(fixtureRows(), BASE_OPTIONS);
 

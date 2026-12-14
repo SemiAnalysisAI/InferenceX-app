@@ -12,6 +12,7 @@ export function RangeField({
   value,
   onSliderChange,
   onSliderCommit,
+  sliderRef,
   sliderTestId,
   input,
   compact = false,
@@ -25,6 +26,7 @@ export function RangeField({
   value: number;
   onSliderChange: (value: number) => void;
   onSliderCommit?: () => void;
+  sliderRef?: ComponentProps<'input'>['ref'];
   sliderTestId?: string;
   input: Omit<ComponentProps<typeof Input>, 'type'> & { 'data-testid'?: string };
   compact?: boolean;
@@ -36,6 +38,7 @@ export function RangeField({
     <div className={cn('flex items-start gap-3 sm:gap-4', className)}>
       <div className="min-w-0 flex-1">
         <input
+          ref={sliderRef}
           type="range"
           min={min}
           max={max}

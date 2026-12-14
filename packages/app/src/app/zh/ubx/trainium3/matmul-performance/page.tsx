@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 Matmul 性能';
 const DESCRIPTION =
-  'AWS Trainium3 Tensor Engine 的 matmul 性能：BF16、FP8 double-row、MXFP8 及其 row tiling 在不同 matmul 宽度下的吞吐量、启动间隔和延迟。';
+  'Amazon Trainium3 Tensor Engine 的 matmul 性能：BF16、FP8 double-row、MXFP8 及其 row tiling 在不同 matmul 宽度下的吞吐量、启动间隔和延迟。';
 
 export const metadata: Metadata = {
   title: TITLE,

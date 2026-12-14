@@ -5,12 +5,10 @@ import {
   selectFirstTokenWinners,
 } from '@/components/calculator/first-token-limits';
 import {
-  applyCacheHitMode,
-  DEFAULT_CACHE_HIT_MODE,
+  applyTheoreticalCacheHitRate,
   DEFAULT_UTILIZATION_PCT,
   listPricingToTokenRevenuePricing,
   profitModelDefaults,
-  type CacheHitMode,
 } from '@/components/calculator/profit-estimator';
 import {
   estimateProfitByPower,
@@ -45,7 +43,15 @@ export type CalculatorExtension =
 
 export function calculatorExtension(view: CalculatorExtension, request: NextRequest) {
   return runViewsRoute(view, async () => {
-    const search = request.nextUrl.searchParams;
+    const search = new URLSearchParams(request.nextUrl.searchParams);
+    // Accept old profit links without letting them change pricing or bypass duplicate checks.
+    if (view === 'profit-estimator' || view === 'profit-estimator-per-gigawatt') {
+      const modes = search.getAll('cacheHitMode');
+      if (modes.length === 1) {
+        parseEnumParam(modes[0], 'cacheHitMode', ['actual', 'theoretical'], 'theoretical');
+        search.delete('cacheHitMode');
+      }
+    }
     validateParams(search, VIEW_QUERY_PARAMS[view]);
     const params =
       view === 'first-token'
@@ -128,6 +134,12 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
     const target = parseNumberParam(search.get('target'), 'target', defaults.interactivity, {
       min: 0.001,
     });
+    const throughputMode = parseEnumParam(
+      search.get('throughputMode'),
+      'throughputMode',
+      ['interpolated', 'measured'],
+      'measured',
+    );
     const utilization = parseNumberParam(
       search.get('utilization'),
       'utilization',
@@ -150,12 +162,6 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       'powerBasis',
       ['provisioned', 'modeled', 'compare'],
       'provisioned',
-    );
-    const cacheHitMode = parseEnumParam<CacheHitMode>(
-      search.get('cacheHitMode'),
-      'cacheHitMode',
-      ['actual', 'theoretical'],
-      DEFAULT_CACHE_HIT_MODE,
     );
     const priceSource = parseEnumParam(
       search.get('priceSource'),
@@ -207,12 +213,13 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
           'interactivity_to_throughput',
           costProvider === 'custom' ? 'costh' : costProvider,
           basis === 'gw-year' ? powerBasis : 'provisioned',
+          throughputMode,
         );
         return result && result.value > 0
           ? [{ ...result, ...group.groupMeta[key], resultKey: key }]
           : [];
       });
-      const results = applyCacheHitMode(raw, cacheHitMode);
+      const results = applyTheoreticalCacheHitRate(raw);
       return estimateProfitByPower(
         results,
         (hwKey) => ({
@@ -249,12 +256,13 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       params: {
         ...envelope.params,
         target,
+        throughputMode,
         costProvider,
         customCosts,
         priceSource,
         utilization,
         labCut,
-        cacheHitMode,
+        cacheHitMode: 'theoretical',
         powerBasis,
         basis,
         dates: selections.map((s) => s.entry),

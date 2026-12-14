@@ -520,7 +520,7 @@ function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
 
 const STRINGS = {
   en: {
-    title: 'Compare Accelerator System Performance',
+    title: 'Accelerator System Performance',
     description:
       'Long-Context, Multi-Turn Inference Performance on Amazon Trainium3 UltraServer PDS, Google TPUv7 Ironwood, OpenAI Jalapeño, Rubin NVL72, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i, SambaNova SN50, and MI455X UALoE72 are next.',
     revenueCalculator: 'Token Revenue Calculator',
@@ -530,7 +530,7 @@ const STRINGS = {
     newModel: 'New',
   },
   zh: {
-    title: '加速器系统性能对比',
+    title: '加速器系统性能',
     description:
       '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Amazon Trainium3 UltraServer PDS、Google TPUv7 Ironwood、OpenAI Jalapeño、Rubin NVL72、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i、SambaNova SN50 与 MI455X UALoE72。',
     revenueCalculator: 'Token 收入计算器',
@@ -682,7 +682,7 @@ export function AgentXCompareHero({
                           <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                             {locale === 'zh' ? result.titleZh : result.title}
                             {'isNew' in result && result.isNew && (
-                              <NewBadge data-new-badge={`landing-${result.id}`} flashing>
+                              <NewBadge data-new-badge={`landing-${result.id}`} glimmer>
                                 {t.newModel}
                               </NewBadge>
                             )}

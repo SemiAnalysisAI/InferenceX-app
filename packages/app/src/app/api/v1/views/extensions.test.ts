@@ -346,10 +346,10 @@ describe('new dashboard projections', () => {
       const explicitBody = await explicit.json();
       expect(explicitBody.data).toEqual(body.data);
 
-      const custom = await handler(req(view, 'model=DeepSeek-V4-Pro&target=24'));
+      const custom = await handler(req(view, 'model=DeepSeek-V4-Pro&target=12'));
       expect(custom.status).toBe(200);
       const customBody = await custom.json();
-      expect(customBody.params.target).toBe(24);
+      expect(customBody.params.target).toBe(12);
       expect(customBody.data).not.toEqual(body.data);
     },
   );
@@ -476,7 +476,7 @@ describe('new dashboard projections', () => {
     ['profit-estimator', profit],
     ['profit-estimator-per-gigawatt', gw],
   ] as const)(
-    '%s defaults to theoretical cache pricing but honors actual',
+    '%s uses roofline pricing even for legacy cache mode requests',
     async (view, handler) => {
       const row = agenticRow();
       mocks.benchmarks.mockImplementation(() =>
@@ -487,27 +487,33 @@ describe('new dashboard projections', () => {
           },
         ]),
       );
-      const query = 'model=DeepSeek-V4-Pro&target=45';
+      const query =
+        'model=DeepSeek-V4-Pro&target=45&priceSource=custom&inputPrice=1&cachedInputPrice=0&outputPrice=1';
       const read = async (suffix = '') => {
         const response = await handler(req(view, query + suffix));
         expect(response.status).toBe(200);
         return response.json();
       };
       const implicit = await read();
-      const theoretical = await read('&cacheHitMode=theoretical');
-      const actual = await read('&cacheHitMode=actual');
       expect(implicit.params.cacheHitMode).toBe('theoretical');
-      expect(implicit.data.rows.length).toBeGreaterThan(0);
-      expect(implicit.data).toEqual(theoretical.data);
-      expect(actual.params.cacheHitMode).toBe('actual');
-      expect(actual.data).not.toEqual(implicit.data);
+      // At $1/M uncached tokens, charge 600 output tok/s plus 2% of 5,400 input tok/s.
+      expect(implicit.data.rows[0].revenuePerGpuHour).toBeCloseTo((708 * 3600) / 1e6, 6);
+      for (const mode of ['theoretical', 'actual', 'Actual', 'THEORETICAL', '']) {
+        const legacy = await read(`&cacheHitMode=${mode}`);
+        expect(legacy.params.cacheHitMode).toBe('theoretical');
+        expect(legacy.data).toEqual(implicit.data);
+      }
 
       mocks.benchmarks.mockImplementation(() => Response.json([row]));
       const fallback = await read();
-      const measured = await read('&cacheHitMode=actual');
-      expect(fallback.data).toEqual(measured.data);
+      // The measured 90% hit rate leaves 540 input tok/s to charge.
+      expect(fallback.data.rows[0].revenuePerGpuHour).toBeCloseTo((1140 * 3600) / 1e6, 6);
       const invalid = await handler(req(view, `${query}&cacheHitMode=unknown`));
       expect(invalid.status).toBe(400);
+      const duplicate = await handler(
+        req(view, `${query}&cacheHitMode=actual&cacheHitMode=theoretical`),
+      );
+      expect(duplicate.status).toBe(400);
     },
   );
 
@@ -709,7 +715,9 @@ describe('new dashboard projections', () => {
         Response.json({ benchmarks: curve(3, '2026-09-10'), evaluations: [] }),
       );
       const query = `model=DeepSeek-V4-Pro&precisions=fp4&target=45&priceSource=custom&inputPrice=1&cachedInputPrice=1&outputPrice=1&powerBasis=${powerBasis}&dates=2026-09-09&unofficialrun=456`;
-      const response = await gw(req('profit-estimator-per-gigawatt', query));
+      const response = await gw(
+        req('profit-estimator-per-gigawatt', `${query}&throughputMode=interpolated`),
+      );
       expect(response.status).toBe(200);
       const body = await response.json();
       for (const [output, scale] of [
@@ -725,12 +733,27 @@ describe('new dashboard projections', () => {
       const provisioned = await gw(
         req(
           'profit-estimator-per-gigawatt',
-          query.replace(`powerBasis=${powerBasis}`, 'powerBasis=provisioned'),
+          `${query.replace(`powerBasis=${powerBasis}`, 'powerBasis=provisioned')}&throughputMode=interpolated`,
         ),
       );
       const baseline = await provisioned.json();
       expect(baseline.data.rows).toHaveLength(1);
       expect(baseline.data.rows[0].revenuePerGpuHour).toBeGreaterThan(17.159765625);
+      const measured = await gw(req('profit-estimator-per-gigawatt', query));
+      const strict = await measured.json();
+      expect(strict.params.throughputMode).toBe('measured');
+      for (const [output, scale] of [
+        [strict.data, 1],
+        [strict.comparisons[0].data, 2],
+        [strict.overlays, 3],
+      ]) {
+        expect(output.rows).toHaveLength(powerBasis === 'compare' ? 2 : 1);
+        for (const row of output.rows) {
+          expect(row.measuredInteractivity).toBe(60);
+          expect(row.throughputPerChip).toBe(3000 * scale);
+          expect(row.revenuePerGpuHour).toBeCloseTo(10.8 * scale);
+        }
+      }
     },
   );
   const grace = {

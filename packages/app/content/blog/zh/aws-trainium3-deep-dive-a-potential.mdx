@@ -1,5 +1,5 @@
 ---
-title: 'AWS Trainium3 深度分析 | 一位潜在挑战者正在逼近'
+title: 'Amazon Trainium3 深度分析 | 一位潜在挑战者正在逼近'
 subtitle: '软件与系统的阶跃式提升、“Amazon Basics” 版 GB200 NVL36x2、NL72x2/NL32x2 scale-up 机架架构、优化的 perf per TCO，以及 Trainium4。'
 date: '2025-12-04'
 publishDate: '2025-12-04'
@@ -69,7 +69,7 @@ Trainium2 和 Trainium3 一共有四种不同的服务器 SKU。供应链通常�
 
 <Figure
   src="/images/aws-trainium3-deep-dive-a-potential/trainium3-server-types-1.png"
-  alt="AWS Trainium SKU 命名对照：ODM 代号、AWS 品牌名与 SemiAnalysis 命名"
+  alt="Amazon Trainium SKU 命名对照：ODM 代号、AWS 品牌名与 SemiAnalysis 命名"
   caption="[来源：SemiAnalysis, AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
 />
 
@@ -816,7 +816,7 @@ Trainium3 不支持 NVFP4，使 4-bit 训练困难得多。Nvidia Research（以
 
 尽管如此，一些西方前沿实验室已经在训练的前向传播中采用 NVFP4，反向传播目前仍保持更高精度的数值格式，而且效果似乎不错，没有明显的质量损失。一些在训练前向传播中使用 4-bit 浮点的前沿实验室，已经把这些模型部署到拥有数百万活跃用户的生产环境中。
 
-对 AWS Trainium3 不利的是，如果 4-bit 前向传播训练继续在最先进的用户中普及，Trainium3 可能会因为不支持 NVFP4（块大小 16，块缩放格式 E8M0），且 OCP MXFP4（块大小 32，块缩放格式 E4M3）的算力只与 OCP MXFP8 相同而表现不佳。
+对 Amazon Trainium3 不利的是，如果 4-bit 前向传播训练继续在最先进的用户中普及，Trainium3 可能会因为不支持 NVFP4（块大小 16，块缩放格式 E8M0），且 OCP MXFP4（块大小 32，块缩放格式 E4M3）的算力只与 OCP MXFP8 相同而表现不佳。
 
 <Figure
   src="/images/aws-trainium3-deep-dive-a-potential/tensor-engine-supported-number-2.png"

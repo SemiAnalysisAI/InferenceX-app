@@ -584,9 +584,6 @@ const brightnessOver = (doc: Document, backdrop: string, color: string) => {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 };
 
-/** The two forms of the Trainium3 button's logo: plain, and in Amazon colors while selected. */
-const PLAIN_LOGO = /^\/logos\/aws(?:-dark)?\.svg$/u;
-const SELECTED_LOGO = /^\/logos\/aws-color(?:-dark)?\.svg$/u;
 /** The two forms of the Blackwell button's logo: the plain mark, and NVIDIA green while selected. */
 const PLAIN_NVIDIA_LOGO = /^\/logos\/nvidia(?:-dark)?\.svg$/u;
 const SELECTED_NVIDIA_LOGO = /^\/logos\/nvidia-color\.svg$/u;
@@ -613,7 +610,20 @@ const assertSetLogo = (set: BenchmarkSet, label: string, file: RegExp) =>
       name.selectNode([...logo.closest('button')!.childNodes].find((node) => node.nodeType === 3)!);
       expect(logo.getBoundingClientRect().right).to.be.at.most(name.getBoundingClientRect().left);
     });
-const assertTrainium3Logo = (file: RegExp) => assertSetLogo('trainium3', 'Trainium3', file);
+const assertTrainium3Logo = (selected: boolean) => {
+  assertSetLogo('trainium3', 'Trainium3', /^\/logos\/amazon-color\.svg$/u);
+  setSegment('trainium3')
+    .find('img')
+    .should(($img) => {
+      const img = $img[0];
+      const box = img.getBoundingClientRect();
+      const button = img.closest('button')!.getBoundingClientRect();
+      expect(box.width).to.equal(16);
+      expect(box.top + box.height / 2).to.be.closeTo(button.top + button.height / 2, 0.5);
+      const filter = img.ownerDocument.defaultView!.getComputedStyle(img.parentElement!).filter;
+      expect(filter === 'none', 'Amazon smile in color when selected').to.equal(selected);
+    });
+};
 
 /** Where the text of a menu row starts: the left edge of its box plus its left padding. */
 const textLeft = (element: Element) =>
@@ -627,8 +637,7 @@ describe('Trainium3 microbenchmark set', () => {
     cy.contains('label', 'Benchmark set').should('be.visible');
     cy.get(SET_TOGGLE).should('be.visible').and('have.attr', 'aria-label', 'Benchmark set');
     assertSelectedSet('all');
-    // Not selected, the Trainium3 button carries the plain AWS logo.
-    assertTrainium3Logo(PLAIN_LOGO);
+    assertTrainium3Logo(false);
     // The switcher sits between the page header and the control panels.
     cy.get(SET_TOGGLE).should(($toggle) => {
       expect($toggle[0].getBoundingClientRect().top).to.be.within(
@@ -645,7 +654,7 @@ describe('Trainium3 microbenchmark set', () => {
     assertSelectedSet('trainium3');
     // Selected, the logo is in Amazon colors: the orange smile. The cross-hardware button has
     // no logo.
-    assertTrainium3Logo(SELECTED_LOGO);
+    assertTrainium3Logo(true);
     setSegment('all').find('img').should('not.exist');
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Matmul Performance').click();
@@ -679,7 +688,7 @@ describe('Trainium3 microbenchmark set', () => {
     setSegment('all').click();
     cy.location('pathname').should('equal', '/ubx/mem-bw');
     assertSelectedSet('all');
-    assertTrainium3Logo(PLAIN_LOGO);
+    assertTrainium3Logo(false);
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'HBM Bandwidth').click();
     cy.contains('[role="option"]', 'TPC Skyline').should('be.visible');
     cy.get('body').type('{esc}');
@@ -695,6 +704,7 @@ describe('Trainium3 microbenchmark set', () => {
         },
       });
       cy.get('html').should('have.class', theme);
+      assertTrainium3Logo(true);
       setSegment('trainium3')
         .should('have.attr', 'aria-pressed', 'true')
         .should(($pressed) => {
@@ -817,7 +827,7 @@ describe('Blackwell microbenchmark set', () => {
     assertSelectedSet('blackwell');
     // Selected, the mark is in NVIDIA green, and the Trainium3 logo beside it stays plain.
     assertSetLogo('blackwell', 'Blackwell', SELECTED_NVIDIA_LOGO);
-    assertTrainium3Logo(PLAIN_LOGO);
+    assertTrainium3Logo(false);
     cy.get('[data-testid="nav-link-ubenchx"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="ubenchx-test-select"]').should('contain', 'Async Copy vs. TMA').click();
     cy.get('[role="listbox"]').should('not.contain', 'HBM Bandwidth');

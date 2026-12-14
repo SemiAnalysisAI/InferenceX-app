@@ -179,7 +179,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: '213f6613a1500cfc422a49b0a6c6a3551ad33c3045ade1dd762aa85bb0799b8b',
+    sourceSha256: '6e518f01d699079ec3d23d98558fb8c860fe579790d4fac1a668fd049ec8dc45',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -187,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '6c274b3cee63fef5ce400bbfb5a1afbe9f4f0e6cb5183fb1ad81d003207c9cbc',
+    sourceSha256: '7c688bb951647c6822fb7b484c3b76240935562909c86c7db249796542f3e4e5',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -698,7 +698,7 @@ export const apiRouteCatalog = [
       en: 'UI-only overlay for unofficial workflow artifacts. Append-only runs also include the published curve points they extend when each shared topology keeps its image. Rows whose model or hardware has no registry entry are kept, with the raw model prefix and the raw runner base as their model and hardware identities; official ingest still skips them. Rows marked `require_power` without valid power are omitted, as ingest omits them. Development on loopback hosts may explicitly opt into local artifact files via INFERENCEX_LOCAL_ARTIFACT_DIR; production only reads the public GitHub source. Artifact availability and shape are not stable. The CDN caches completed runs for an hour, queued or in-progress runs for 30 seconds, and missing runs for five minutes; a GitHub rate limit returns an uncached 503 with Retry-After. A run GitHub does not have returns 404 RUN_NOT_FOUND. Once the artifact list is read, result artifacts listed as expired, a 410 download, or an empty list for a run older than GitHub’s 90-day artifact retention return 410 ARTIFACTS_EXPIRED; a completed run without results returns 404 NO_RESULTS and an unfinished one 404 RUN_IN_PROGRESS. An artifact list GitHub fails to return is an uncached, retryable 503 GITHUB_UNAVAILABLE, never an expiry. These bodies carry error, code and runId.',
       zh: '仅供界面叠加非官方工作流产物。append-only 运行还会包含其所扩展的已发布曲线数据点，前提是两者共有的每种拓扑都使用同一镜像。模型或硬件尚未注册的行也会保留，分别以原始模型前缀和原始 runner 名称作为模型和硬件标识；正式入库仍会跳过这些行。带 `require_power` 标记但没有有效功耗数据的数据行会被省略，与入库规则一致。开发环境通过本机地址访问时，可用 INFERENCEX_LOCAL_ARTIFACT_DIR 显式启用本地文件；生产环境仅从公开 GitHub 来源读取。产物的可用性和结构并不稳定。CDN 对已完成的运行缓存 1 小时，对排队中或进行中的运行缓存 30 秒，对不存在的运行缓存 5 分钟；触发 GitHub 速率限制时返回不缓存的 503，并附带 Retry-After。GitHub 上不存在的运行返回 404 RUN_NOT_FOUND。成功读取产物列表后，若结果产物标记为已过期、下载返回 410，或运行早于 GitHub 的 90 天产物保留期且列表为空，则返回 410 ARTIFACTS_EXPIRED；已完成但没有结果的运行返回 404 NO_RESULTS，尚未结束的运行返回 404 RUN_IN_PROGRESS。GitHub 未能返回产物列表时，返回不缓存、可重试的 503 GITHUB_UNAVAILABLE，不会报为已过期。这些响应体包含 error、code 和 runId。',
     },
-    sourceSha256: '5131600433ce608f8a9102c7706bdcfacc21b5e943e6465830fa32d4cbd7fbf9',
+    sourceSha256: 'cedea33cbe1be55d1b239ce355b6429f6bfa58ade4a426f14b9d7321714af049',
   },
   {
     source: 'src/app/api/v1/agentic-aggregates/route.ts',
@@ -1400,7 +1400,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: '87f42de150f3cfce0285eb8e0cf6590ed458b4dd9730eeaf947a3f55e7f33f54',
+    sourceSha256: 'a4b1f51add9e769d20796762379bd83f1c907901fbd202e7fb36dab5ad99d04d',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
@@ -1464,7 +1464,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'e1b984a878a66fb465af939017065cfc76d4590448ce553ed3992213d5e3e89f',
+    sourceSha256: 'fa7c224411baa9ddcf7a784050860da48e8ae6ea38fe2644043c382795e749f2',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -1676,7 +1676,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: 'b441ea873cb7cc449ef89720d0b9e0f0346a4cc019def390210132f12fd9417b',
+    sourceSha256: 'c5b92cec3d42ef7e7eeb58a8251ec022f66c7a2245f6bdadf25f83ad006a8302',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -1684,7 +1684,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: 'd34486e5bd2c11c4e8b66c25a03404529a6f37d72505a6b38f64ef6962db620d',
+    sourceSha256: '9218907c288a35da933591b0a9e87571c1dcadd2194e3cd2662269843636dd99',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1740,7 +1740,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: 'c8a2c3d0f573ec33ec2b0b075c35c618704f545c842013784b021eb49378cff6',
+    sourceSha256: 'aebd682fce209543dc3f8eddfe68d6da5df7b89114f7d8d563686759f0776509',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1780,7 +1780,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: 'ff9cf222674166bcd893f041bb135b9f5816ef3518c8a9e3b260fbdc15871b82',
+    sourceSha256: '3b9acb8eb98c5158a30fae38a546361644dbbc30469fa45d74f246a128ae109d',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -1964,10 +1964,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/preview-points.ts',
-    sourceSha256: '6f2546331006e95cfba15e163988c3e9fa5622bdf063f26f1b33946f3da950d9',
+    sourceSha256: '97c923d1e67c785a62720cccd8da854b6d20e97dcb185ffa173839fb0545df8f',
     reviewArea: {
       en: 'VideoGenX InferenceX Official Preview points and the rule that joins them to approved History.',
       zh: 'VideoGenX 的 InferenceX 官方预览数据点，以及把它们并入已批准 History 的规则。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/previews/registry.ts',
+    sourceSha256: '1a945bc897d10debfe34cf86a920f74276018e72a0b617d654539b4b37adc20f',
+    reviewArea: {
+      en: 'Which reviewed VideoGenX vendor previews are approved to join /api/v1/views/video.',
+      zh: '哪些已审核的 VideoGenX 厂商预览获准加入 /api/v1/views/video。',
     },
   },
   {
@@ -2070,7 +2078,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '7665c97db5a134d1901334d97571985ce982adb60af94771542c7dab618c5e81',
+    sourceSha256: '4bccf7d34b71ef7b1b48461f9d2f34cae202dee87a2344efef3dd35b48c05b74',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2097,7 +2105,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '9dc9796e557177f50947b365009dc647125dd42823ffbf0aca41e1d5c28fbd8b',
+    sourceSha256: '617f3130f77d9870ad448a716c266d5550468eeef9a50e177cfc323b1203f542',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2106,7 +2114,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '7382a2d1cec45ab2cef4f5ce23763478c3ab94b50971a5a760579a009be513fb',
+    sourceSha256: 'fce50baa854f3b713d33ca02e57404b24f76fc3bfc7e47d06e39a551eea5e9c5',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2115,7 +2123,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '23e3ab8c48c9bd1d4287006056eb0776ab3c8ee7fd862ede1edfd9aced8b3a49',
+    sourceSha256: '297279e6d12ffdbd2edcb3b776148cb745135d3f0d483930a819c12e9a4b0c8b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2348,7 +2356,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '57efe4e7ef500eb74c02c2dd3ed75e488a1a48e655176a1efac4a1d798f7b1c1',
+    sourceSha256: '717a4a51d895de8e604d2eb6426b8d82d590c18f0a632feba4a7a66b1830cb7b',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',
@@ -2414,7 +2422,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmarks.ts',
-    sourceSha256: '8731a278ad6d95b65cc7184a3f0f169596c890e70b5510bf3408301c48bba69a',
+    sourceSha256: '2e05369311d87a457c48bb5573efefa936d71b7b8b28a0836dfc3fa4f30f9ae7',
     reviewArea: {
       en: 'Benchmark row fields and latest, exact-run, history, and TCO query semantics.',
       zh: '基准行字段以及最新、精确运行、历史和 TCO 查询语义。',

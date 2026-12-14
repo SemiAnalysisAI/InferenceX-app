@@ -15,10 +15,12 @@ import type { InferenceData } from '../types';
 import {
   FRONTIER_ACTIVE_TOKEN_HEADERS,
   FRONTIER_EXPORT_HEADERS,
+  FRONTIER_QUERY_SPLIT_HEADERS,
   frontierActiveTokenRow,
   frontierExportRow,
+  frontierQuerySplitRow,
 } from '../utils/frontier-points';
-import { cachedShareLabel } from '../utils/inference-table-data';
+import { cachedShareLabel, querySplitLabel } from '../utils/inference-table-data';
 import { runAttemptFromUrl, runIdFromUrl } from '../utils/powerTimeline';
 import { pointTopologyKey, topologyLabel } from '../utils/topology-filter';
 
@@ -35,6 +37,8 @@ const STRINGS = {
     noRun: 'No run recorded',
     totalToken: 'J/total token',
     cachedShare: 'Cached prompt share',
+    querySplit: 'Split by',
+    queryRequests: 'Queries',
   },
   zh: {
     title: '前沿点',
@@ -48,6 +52,8 @@ const STRINGS = {
     noRun: '未记录运行',
     totalToken: 'J/总 token',
     cachedShare: '提示词缓存占比',
+    querySplit: '分摊依据',
+    queryRequests: '请求数',
   },
 };
 
@@ -63,6 +69,7 @@ export default function FrontierPointsPanel({
   hardwareLabel,
   hardwareColor,
   cachedShare = false,
+  querySplit = false,
 }: {
   chartId: string;
   eligible: readonly InferenceData[];
@@ -74,6 +81,8 @@ export default function FrontierPointsPanel({
   hardwareColor: (point: InferenceData) => string;
   /** Y is J per active token: each value names its J per total token and its cached prompt share's source. */
   cachedShare?: boolean;
+  /** Y is a median or P90 per query: each value names its request split's source and request count. */
+  querySplit?: boolean;
 }) {
   const locale = useLocale();
   const analyticsContext = useInferenceAnalyticsContext();
@@ -94,11 +103,13 @@ export default function FrontierPointsPanel({
         ...FRONTIER_EXPORT_HEADERS,
         'unofficial',
         ...(cachedShare ? FRONTIER_ACTIVE_TOKEN_HEADERS : []),
+        ...(querySplit ? FRONTIER_QUERY_SPLIT_HEADERS : []),
       ],
       frontier.map((point) => [
         ...frontierExportRow(point),
         overlaySet.has(point),
         ...(cachedShare ? frontierActiveTokenRow(point) : []),
+        ...(querySplit ? frontierQuerySplitRow(point) : []),
       ]),
       [`x: ${xLabel}`, `y: ${yLabel}`],
     );
@@ -117,7 +128,7 @@ export default function FrontierPointsPanel({
         <table
           className={cn(
             'w-full table-fixed break-words text-left text-sm',
-            cachedShare ? 'min-w-[60rem]' : 'min-w-[48rem]',
+            cachedShare || querySplit ? 'min-w-[60rem]' : 'min-w-[48rem]',
           )}
           data-testid="frontier-points-table"
         >
@@ -132,6 +143,12 @@ export default function FrontierPointsPanel({
                 <>
                   <th className="p-2">{t.totalToken}</th>
                   <th className="p-2">{t.cachedShare}</th>
+                </>
+              )}
+              {querySplit && (
+                <>
+                  <th className="p-2">{t.querySplit}</th>
+                  <th className="p-2">{t.queryRequests}</th>
                 </>
               )}
               <th className="p-2">{t.run}</th>
@@ -175,6 +192,12 @@ export default function FrontierPointsPanel({
                           : '—'}
                       </td>
                       <td className="p-2 align-top">{cachedShareLabel(point, locale) || '—'}</td>
+                    </>
+                  )}
+                  {querySplit && (
+                    <>
+                      <td className="p-2 align-top">{querySplitLabel(point, locale) || '—'}</td>
+                      <td className="p-2 align-top">{point.query_energy?.requestCount ?? '—'}</td>
                     </>
                   )}
                   <td className="p-2 align-top">

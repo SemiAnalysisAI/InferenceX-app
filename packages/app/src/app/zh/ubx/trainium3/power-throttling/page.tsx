@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 功耗降频';
 const DESCRIPTION =
-  'AWS Trainium3 各精度下的 TensorE 利用率与降频水平：单个 NeuronCore 独立运行与八个同时运行，覆盖 2.4 GHz 和 2.0 GHz 两种时钟，并可查看每次运行随时间的变化。';
+  'Amazon Trainium3 各精度下的 TensorE 利用率与降频水平：单个 NeuronCore 独立运行与八个同时运行，覆盖 2.4 GHz 和 2.0 GHz 两种时钟，并可查看每次运行随时间的变化。';
 
 export const metadata: Metadata = {
   title: TITLE,

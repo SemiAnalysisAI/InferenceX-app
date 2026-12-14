@@ -481,6 +481,17 @@ export async function exportChartImage(
       resolveCssVarsForExport(exportElement);
       inlineComputedFontFamilyForExport(exportElement, resolvedExportFontFamily);
     }
+    // html-to-image deep-clones SVG without copying descendant stylesheet rules.
+    // Capture Neon after the final geometry pass, leaving gradient URLs local to the clone.
+    for (const path of clone.querySelectorAll<SVGPathElement>(
+      '.rooflines-layer path[data-neon="true"]',
+    )) {
+      const style = getComputedStyle(path);
+      path.style.color = style.color;
+      path.style.strokeWidth = style.strokeWidth;
+      path.style.filter = style.filter;
+      if (!path.getAttribute('stroke')?.startsWith('url(')) path.style.stroke = style.stroke;
+    }
     const chartDataUrl = await toPng(exportElement, {
       ...captureDimensions,
       quality: 1,

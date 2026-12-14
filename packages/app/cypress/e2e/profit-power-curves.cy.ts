@@ -57,7 +57,7 @@ describe('Profit power-valid curves', { testIsolation: true }, () => {
     const width = 1280;
     cy.viewport(width, 900);
     let csv: Blob | undefined;
-    cy.visit('/infx/profit-estimator-per-gigawatt?c_power=modeled', {
+    cy.visit('/infx/profit-estimator-per-gigawatt?c_power=modeled&c_tpmode=interpolated', {
       onBeforeLoad: (win) => {
         unlock(win);
         win.URL.createObjectURL = (blob) => {

@@ -13,6 +13,7 @@ import {
   generateGpuDateColors,
   generateVendorColors,
   getVendor,
+  VENDOR_LABELS,
 } from './dynamic-colors';
 
 function hueOf(color: string): number {
@@ -254,7 +255,13 @@ describe('Huawei shared identity colors', () => {
   });
 });
 
-describe('AWS Trainium display keys', () => {
+describe('Amazon Trainium display keys', () => {
+  it('labels Trainium as Amazon and keeps the existing chart colors for grouped history', () => {
+    expect(VENDOR_LABELS[getVendor('trn3_vllm')]).toBe('Amazon');
+    expect(generateVendorColors(['Amazon'], 'light').Amazon).toBe(AWS_ORANGE);
+    expect(getVendor('Amazon')).toBe(getVendor('AWS'));
+  });
+
   it('recognizes Trainium display names beside the registered trn3 key', () => {
     for (const key of [
       'trn3',
@@ -269,7 +276,7 @@ describe('AWS Trainium display keys', () => {
     expect(getVendor('other trainium3')).toBe('unknown');
   });
   it.each(['light', 'dark'] as const)(
-    'keeps Trainium series in the AWS orange family without moving other vendors (%s)',
+    'keeps Trainium series in the orange family without moving other vendors (%s)',
     (theme) => {
       const other = ['mi355x', 'h100', 'tpuv7', 'ascend950pr', 'mystery'];
       const trainium = ['Trainium3 (1 chip)', 'Trainium3 (1 NeuronCore)'];

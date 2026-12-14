@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 UltraServer 拓扑';
 const DESCRIPTION =
-  'AWS Trainium3 UltraServer 拓扑：可交互的整机模型，覆盖全部 512 个 NeuronCore，并给出每一类链路实测的延迟与带宽。';
+  'Amazon Trainium3 UltraServer 拓扑：可交互的整机模型，覆盖全部 512 个 NeuronCore，并给出每一类链路实测的延迟与带宽。';
 
 export const metadata: Metadata = {
   title: TITLE,

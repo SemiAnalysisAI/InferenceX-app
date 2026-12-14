@@ -383,6 +383,125 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2026-11-12-minimax-m31-flash-mi355x-flydsl',
+    date: '2026-11-12',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'MiniMax-M3.1-Flash',
+      precision: 'fp4',
+      gpus: ['mi355x_vllm'],
+      before: '2026-10-23',
+      after: '2026-11-12',
+      runs: { before: '39929767608', after: '43171131215' },
+    },
+    en: {
+      title: 'MiniMax M3.1 Flash on MI355X: about 4x throughput with vLLM and FlyDSL',
+      summary:
+        'The November 12 vLLM setup with Inferact’s FlyDSL kernels delivered about 4x the FP4 throughput per GPU of the October 23 setup at 150–250 tok/s/user.',
+    },
+    zh: {
+      title: 'MI355X 上的 MiniMax M3.1 Flash：采用 FlyDSL 内核后，vLLM 吞吐量约为原来的 4 倍',
+      summary:
+        '11 月 12 日的 vLLM 配置采用了 Inferact 的 FlyDSL 内核。在单用户速度为 150–250 tok/s 时，MI355X 的 FP4 单卡吞吐量约为 10 月 23 日的 4 倍。',
+    },
+  },
+  {
+    id: '2026-11-12-minimax-m31-flash-mi355x-results',
+    date: '2026-11-12',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'MiniMax-M3.1-Flash',
+      precision: 'fp4',
+      system: 'mi355x_vllm',
+      date: '2026-11-12',
+    },
+    en: {
+      title:
+        'MiniMax M3.1 Flash: MI355X on vLLM delivers 2.1–2.7x the tokens per dollar of Blackwell at 500 tok/s/user',
+      summary:
+        'At that speed in FP4, MI355X delivered 2.1x the tokens per dollar of B200, 2.6x B300 and 2.7x both GB200 and GB300 NVL72. Across their respective runs, P90 time to first token ranged from 0.36 to 0.86 s on MI355X and 2.2 to 6.8 s on Vera Rubin NVL72.',
+    },
+    zh: {
+      title:
+        'MiniMax M3.1 Flash：单用户速度为 500 tok/s 时，MI355X 上的 vLLM 每美元处理的 token 数为 Blackwell 的 2.1–2.7 倍',
+      summary:
+        '在该速度下，MI355X 以 FP4 运行时每美元处理的 token 数为 B200 的 2.1 倍、B300 的 2.6 倍，约为 GB200 NVL72 和 GB300 NVL72 的 2.7 倍。在各自的测试中，MI355X 的 P90 首 token 延迟为 0.36–0.86 秒，Vera Rubin NVL72 为 2.2–6.8 秒。',
+    },
+  },
+  {
+    id: '2026-11-25-muse-spark-open-mi355x-tokenspeed',
+    date: '2026-11-25',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Muse-Spark-Open',
+      precision: 'fp4',
+      system: 'mi355x_tokenspeed',
+      date: '2026-11-25',
+    },
+    en: {
+      title: 'TokenSpeed reaches 645 tok/s/user on MI355X with Muse Spark Open',
+      summary:
+        'The FP4 run reached 645 tok/s/user at P90 with six concurrent requests on eight MI355X GPUs. With 40 concurrent requests on four GPUs, total throughput reached 48.9K tok/s per GPU.',
+    },
+    zh: {
+      title: 'TokenSpeed 在 MI355X 上运行 Muse Spark Open，单用户速度达到 645 tok/s',
+      summary:
+        '在 FP4 测试中，8 张 MI355X 处理 6 个并发请求时，P90 单用户速度达到 645 tok/s。4 张 MI355X 处理 40 个并发请求时，单卡总吞吐量达到 4.89 万 tok/s。',
+    },
+  },
+  {
+    id: '2026-11-25-kimi-k31-pro-mi355x-tokenspeed',
+    date: '2026-11-25',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      engine: 'vllm',
+      precision: 'fp4',
+      system: 'mi355x_tokenspeed',
+      date: '2026-11-25',
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro: MI355X with TokenSpeed delivers more tokens per dollar than B200 and GB200 NVL72',
+      summary:
+        'On the FP4 AgentX benchmark with Inferact’s DSpark draft model, MI355X led both systems across their overlapping P90 per-user speeds.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro：采用 TokenSpeed 的 MI355X 每美元处理的 token 数超过 B200 和 GB200 NVL72',
+      summary:
+        '在使用 Inferact DSpark 草稿模型的 AgentX FP4 测试中，按相同的 P90 单用户速度比较，MI355X 在与两款系统各自重叠的速度区间内均领先。',
+    },
+  },
+  {
+    id: '2026-12-01-qwen38-flash-next-mi355x-tokenspeed',
+    date: '2026-12-01',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Qwen3.8-Flash-Next',
+      precision: 'fp4',
+      system: 'mi355x_tokenspeed',
+      date: '2026-12-01',
+    },
+    en: {
+      title:
+        'Qwen3.8-Flash-Next on a single MI355X delivers 1.25–1.38x the tokens per dollar of GB300 NVL72',
+      summary:
+        'TokenSpeed served the FP4 model on one MI355X. The comparison covers P90 speeds of 50, 100, 150 and 200 tok/s/user.',
+    },
+    zh: {
+      title:
+        '单卡 MI355X 运行 Qwen3.8-Flash-Next，每美元处理的 token 数为 GB300 NVL72 的 1.25–1.38 倍',
+      summary:
+        'TokenSpeed 在一张 MI355X 上运行 FP4 模型。对比选取的 P90 单用户速度为 50、100、150 和 200 tok/s。',
+    },
+  },
+  {
     id: '2026-11-25-trainium3-results',
     date: '2026-11-25',
     tag: 'new-accelerator',
@@ -1015,6 +1134,30 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title: '合作伙伴博客：在 NVIDIA Vera Rubin 上优化 Kimi K3.1 Pro：吞吐量最高达 GB300 的 8 倍',
       summary:
         'vLLM 与 Dynamo 配合运行 AgentX 基准测试时，在相同的单用户速度下，Vera Rubin NVL72 的单卡吞吐量最高达 GB300 NVL72 的 8.08 倍。',
+    },
+  },
+  {
+    id: '2026-12-12-mi355x-sglang-dp-attention',
+    date: '2026-12-12',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['mi355x_sglang'],
+      before: '2026-11-17',
+      after: '2026-12-12',
+      runs: { before: '43344632854', after: '48606278809' },
+    },
+    en: {
+      title: 'AMD SGLang MI355X 2x total throughput via DP Attention Optimization',
+      summary:
+        'On DeepSeek V4.1 Flash FP4, peak total throughput per MI355X more than doubled. The December 12 AgentX run peaked at 256 concurrent requests, compared with 64 on November 17.',
+    },
+    zh: {
+      title: 'AMD MI355X 上的 SGLang 通过 DP Attention 优化将总吞吐量提升至原来的 2 倍',
+      summary:
+        '在 DeepSeek V4.1 Flash FP4 的 AgentX 测试中，MI355X 单卡总吞吐量峰值超过原来的两倍。12 月 12 日的测试在 256 个并发请求时达到峰值，11 月 17 日则为 64 个。',
     },
   },
   {

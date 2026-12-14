@@ -35,7 +35,7 @@ const sql = createAdminSql();
 try {
   const rows = await sql`
     select c.*, br.id, br.benchmark_type, br.isl, br.osl, br.conc, br.offload_mode,
-      br.recipe_fingerprint, br.image, br.metrics, br.workers,
+      br.recipe_fingerprint, br.image, br.metrics, br.workers, br.active_token_weight_source,
       to_jsonb(br) -> 'power_invalid_reasons' as power_invalid_reasons,
       to_jsonb(br) -> 'power_audit' as power_audit,
       wr.html_url || '/attempts/' || wr.run_attempt as run_url

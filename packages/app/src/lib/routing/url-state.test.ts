@@ -599,6 +599,40 @@ describe('buildShareUrl tab filtering', () => {
     unstubAllGlobals();
   });
 
+  it('round-trips Neon on a localized model page with news focus and unofficial runs', async () => {
+    const path = '/zh/infx/inference/kimi-k3';
+    const { location } = setupWindow('?i_focus=b200_vllm&unofficialrun=12345', path);
+    const { writeUrlParams, buildShareUrl, withChartState } = await importUrlState();
+    const keys = 'gb300_dynamo-trt_mtp,overlay-run-12345';
+    writeUrlParams({ i_neon: '1', i_neon_keys: keys });
+    const shared = new URL(buildShareUrl());
+    expect(shared.searchParams.get('i_focus')).toBe('b200_vllm');
+    expect(shared.searchParams.get('unofficialruns')).toBe('12345');
+    expect(withChartState('/infx/inference/agentic/440106')).not.toContain('i_neon');
+    location.search = shared.search;
+    resetModules();
+    const restored = await importUrlState();
+    expect(restored.readUrlParams()).toMatchObject({ i_neon: '1', i_neon_keys: keys });
+    location.pathname = '/pwx';
+    expect(restored.buildShareUrl()).not.toContain('i_neon');
+    expect(restored.refreshUrlParams().i_neon).toBeUndefined();
+    expect(restored.readUrlParams().i_neon_keys).toBeUndefined();
+  });
+
+  it('rejects invalid and duplicate picks and drops stale selections without an explicit opt-in', async () => {
+    const { location } = setupWindow(
+      `?i_neon=1&i_neon_keys=b200_vllm,,bad%22key,b200_vllm,${'x'.repeat(129)}`,
+    );
+    const { readUrlParams, refreshUrlParams, buildShareUrl } = await importUrlState();
+    expect(readUrlParams().i_neon_keys).toBe('b200_vllm');
+    location.search = '?i_neon=1';
+    expect(refreshUrlParams().i_neon_keys).toBeUndefined();
+    expect(buildShareUrl()).toContain('i_neon=1');
+    location.search = '?i_neon=true&i_neon_keys=b200_vllm';
+    expect(refreshUrlParams().i_neon).toBeUndefined();
+    expect(buildShareUrl()).not.toContain('i_neon');
+  });
+
   it('includes only inference-tab params when on /infx/inference', async () => {
     setupWindow('', '/infx/inference');
     const { writeUrlParams, buildShareUrl } = await importUrlState();
@@ -652,8 +686,8 @@ describe('buildShareUrl tab filtering', () => {
     '/infx/profit-estimator',
     '/zh/infx/profit-estimator-per-gigawatt/kimi-k3',
   ]) {
-    it(`shares the profit target but never a percentile on ${pathname}`, async () => {
-      setupWindow('', pathname);
+    it(`shares the profit target but never retired filters on ${pathname}`, async () => {
+      const { history } = setupWindow('?c_chmode=actual&utm_source=x', pathname);
       const { writeUrlParams, buildShareUrl } = await importUrlState();
 
       writeUrlParams({ i_pctl: 'p75', c_ivtarget: '24' });
@@ -661,6 +695,11 @@ describe('buildShareUrl tab filtering', () => {
 
       const shared = new URL(buildShareUrl());
       const base = pathname.endsWith('/kimi-k3') ? pathname : `${pathname}/kimi-k3`;
+      expect(history.replaceState).toHaveBeenLastCalledWith(
+        history.state,
+        '',
+        `${base}/target/24?utm_source=x`,
+      );
       expect(shared.pathname).toBe(`${base}/target/24`);
       expect(shared.search).toBe('');
     });
@@ -694,8 +733,8 @@ describe('buildShareUrl tab filtering', () => {
 
   it('updates the visible path with pending filters and preserves hash and unrelated queries', async () => {
     const { history } = setupWindow(
-      '?utm_campaign=test',
-      '/infx/profit-estimator/deepseek-v4',
+      '?utm_campaign=test&c_chmode=actual',
+      '/infx/profit-estimator/deepseek-v4/cache-hit-mode/theoretical',
       '#chart',
     );
     const { writeUrlParams, buildShareUrl } = await importUrlState();

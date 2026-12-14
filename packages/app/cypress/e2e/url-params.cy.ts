@@ -51,8 +51,81 @@ const assertNoHydrationMismatch = () => {
   });
 };
 
+const exportPng = () => {
+  cy.window().then((win) => {
+    cy.stub(win.HTMLAnchorElement.prototype, 'click').as('png');
+  });
+  cy.get('#chart-0 .roofline-path').should('exist');
+  cy.get('[data-testid="chart-figure"] [data-testid="export-button"]').first().click();
+  cy.get('[data-testid="export-png-button"]').click();
+  cy.get('@png', { timeout: 20000 }).should('have.been.calledOnce');
+};
+
 describe('URL Parameter Persistence', () => {
   describe('Inference legend', () => {
+    it('exports PNG before offering Neon and remembers the offer across reloads', () => {
+      cy.viewport(390, 844);
+      cy.visit('/infx/inference/deepseek-r1', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('inferencex-reproducibility-nudge-dismissed', '1');
+        },
+      });
+      const tip = '[data-testid="neon-export-tip"]';
+      exportPng();
+      cy.get(tip).should('be.visible');
+      // The download also triggers the delayed GitHub prompt. It must remain eligible later.
+      cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
+      cy.window().then((win) => {
+        win.dispatchEvent(new win.CustomEvent('inferencex:action'));
+      });
+      cy.tick(2000);
+      cy.window().then((win) => {
+        expect(win.sessionStorage.getItem('inferencex-star-nudge-shown')).to.eq(null);
+      });
+      cy.clock().then((clock) => clock.restore());
+      cy.get(tip).should('be.visible').contains('button', 'Enable Neon').click();
+      cy.get(tip).should('not.exist');
+      expandLegendAdvanced();
+      cy.get('#scatter-neon').should('have.attr', 'aria-checked', 'true');
+      cy.get('#scatter-neon').click();
+      cy.reload();
+      exportPng();
+      cy.get(tip).should('not.exist');
+    });
+
+    it('shares multiple Neon curves without changing which hardware is visible', () => {
+      cy.viewport(1440, 1000);
+      visitWithDismissedModal('/infx/inference/deepseek-r1');
+      const selected = '.roofline-path[data-neon="true"]';
+      const enabled = 'label[data-neon-selected="true"]';
+      const names = 'label[data-neon-selected]';
+      expandLegendAdvanced();
+      cy.get('#scatter-neon').should('have.attr', 'aria-checked', 'false');
+      cy.get('#scatter-neon').click();
+      cy.get('.neon-hit').first().click({ force: true });
+      cy.get(selected).should('have.css', 'stroke-width', '4px');
+      cy.get(enabled).should('have.length', 1);
+      cy.get('label[data-neon-selected="false"]').first().click();
+      cy.get(enabled).should('have.length', 2);
+      cy.get(names).then(($visible) => {
+        cy.get('[data-testid="share-button"]').first().click();
+        cy.get('[data-testid="share-url-input"]')
+          .should(($input) => expect($input.val()).to.include('i_neon_keys='))
+          .then(($input) => {
+            const url = new URL(String($input.val()));
+            expect(url.searchParams.get('i_neon')).to.equal('1');
+            expect(url.searchParams.get('i_neon_keys')?.split(',')).to.have.length(2);
+            visitWithDismissedModal(url.href);
+          });
+        cy.get(names).should('have.length', $visible.length);
+        cy.get(enabled).should('have.length', 2).first().click();
+        cy.get(enabled).should('have.length', 1);
+        expandLegendAdvanced();
+        cy.get('#scatter-neon').click();
+        cy.get(`${selected}, .neon-hit, ${names}`).should('not.exist');
+      });
+    });
+
     it('keeps points and hide actions separate from the series label', () => {
       cy.viewport(1440, 1000);
       visitWithDismissedModal('/infx/inference/deepseek-r1');

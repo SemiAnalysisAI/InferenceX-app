@@ -15,6 +15,7 @@ import {
   key,
   mountLayer,
 } from './canvas-points-test-utils';
+import { setCurveNeon } from './curve-neon';
 
 const SHAPES: Record<string, ShapeKey> = { c: 'circle', s: 'square', t: 'triangle', d: 'diamond' };
 
@@ -457,6 +458,57 @@ describe('CanvasPointLayer opacity transitions', () => {
 });
 
 describe('CanvasPointLayer paint order', () => {
+  it('repaints an overlay in its neon hue and restores the existing focus glow on reset', async () => {
+    stubGlobal('devicePixelRatio', 2);
+    const frames = installFrames();
+    const calls = installRecordingContext();
+    const { zoomGroup, layer } = mountLayer();
+    // Supply the resolved neon color and glow, since jsdom does not evaluate relative OKLCH.
+    select(document.body).append('style').text(`
+      .roofline-path { --canvas-glow: 12; }
+      [data-neon="true"] { --canvas-glow: 10; color: rgb(255, 72, 12); }
+    `);
+    const group = select(zoomGroup).append('g').attr('class', 'rooflines-layer');
+    for (const name of ['roofline-path', 'overlay-roofline-path']) {
+      group
+        .append('path')
+        .attr('class', name)
+        .attr('d', 'M0,0L100,100')
+        .style('stroke', 'rgb(90, 30, 10)')
+        .style('stroke-width', '2px');
+    }
+    const path = group.select<SVGPathElement>('.overlay-roofline-path').node()!;
+    layer.join([point('a', 10, 10)], key, 100, 100);
+    layer.restyle({ ...config, underlay: ['.rooflines-layer'] });
+    layer.place(identity, identity);
+    const shadows = () => calls.splice(0).filter(([op]) => String(op).startsWith('set:shadow'));
+    frames.run(0);
+    const focus = [
+      ['set:shadowColor', 'rgb(90, 30, 10)'],
+      ['set:shadowBlur', 24],
+    ];
+    expect(shadows()).toEqual(focus);
+
+    setCurveNeon(path, true, 'var(--overlay-run-0)');
+    await Promise.resolve();
+    frames.run(16);
+    expect(path.style.getPropertyValue('--neon-base')).toBe('var(--overlay-run-0)');
+    expect(shadows()).toEqual([
+      ...focus,
+      ['set:shadowColor', 'rgb(255, 72, 12)'],
+      ['set:shadowBlur', 20],
+    ]);
+    setCurveNeon(path, true, 'var(--overlay-run-0)');
+    await Promise.resolve();
+    expect(frames.pending()).toBe(false);
+
+    setCurveNeon(path, false, '');
+    await Promise.resolve();
+    frames.run(32);
+    expect(path.style.getPropertyValue('--neon-base')).toBe('');
+    expect(shadows()).toEqual(focus);
+  });
+
   it('paints gridlines, halos and curves under the points and keeps labels in the SVG above', () => {
     const frames = installFrames();
     const calls = installRecordingContext();

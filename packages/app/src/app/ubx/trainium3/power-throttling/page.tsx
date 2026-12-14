@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Power Throttling';
 const DESCRIPTION =
-  'AWS Trainium3 Tensor Engine utilization, throttle level and throughput over time under sustained matmul: 1 chip and 1 NeuronCore, at 2.4 and 2.0 GHz.';
+  'Amazon Trainium3 Tensor Engine utilization, throttle level and throughput over time under sustained matmul: 1 chip and 1 NeuronCore, at 2.4 and 2.0 GHz.';
 
 export const metadata: Metadata = {
   title: TITLE,

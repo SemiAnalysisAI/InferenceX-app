@@ -139,7 +139,10 @@ const parameters: readonly ApiParameter[] = [
   ),
   listParam(
     'vendors',
-    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
+    text(
+      'Comma-separated vendor keys. Amazon Trainium uses AWS as the filter and series key; its display label is Amazon.',
+      '厂商键，多个值用逗号分隔。Amazon Trainium 的筛选键和序列键均为 AWS，显示名称为 Amazon。',
+    ),
     'AMD',
     VENDOR_VALUES,
   ),
@@ -586,8 +589,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '400',
     description: text(
-      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values.',
-      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。',
+      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values. A per-query median or P90 metric (measuredMedianWhPerSuccessfulQuery, measuredP90WhPerSuccessfulQuery and their J, IT and Facility forms) is invalid here.',
+      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。每次请求能耗的中位数或 P90 指标（measuredMedianWhPerSuccessfulQuery、measuredP90WhPerSuccessfulQuery 及其焦耳、IT 与数据中心形式）在此无效。',
     ),
     schema: {
       type: 'object',

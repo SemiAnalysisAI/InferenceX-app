@@ -51,6 +51,7 @@ function actual(point = expected()): PublishedPowerRow {
     workers: point.workers,
     power_invalid_reasons: point.power_invalid_reasons,
     power_audit: point.power_audit,
+    active_token_weight_source: point.active_token_weight_source,
   };
 }
 
@@ -142,6 +143,27 @@ describe('PowerX publication', () => {
         'API',
       )[0],
     ).toContain('found 0');
+  });
+  it('fails a dropped or changed per-request split source', () => {
+    const point = expected({
+      active_token_joules_per_query_p50: 600,
+      active_token_joules_per_query_p90: 2160,
+      active_token_request_count: 40,
+      active_token_weight_source: 'per_request',
+    });
+    expect(verifyPowerPublication([point], [actual(point)], 'API')).toEqual([]);
+    for (const source of [null, 'total_tokens'])
+      expect(
+        verifyPowerPublication(
+          [point],
+          [{ ...actual(point), active_token_weight_source: source }],
+          'API',
+        ),
+      ).toContainEqual(
+        expect.stringContaining(
+          `active_token_weight_source expected per_request, got ${source ?? 'absent'}`,
+        ),
+      );
   });
   it('preserves invalid diagnostics and rejects leaked invalid watts', () => {
     const point = expected({ power_valid: 0, power_invalid_reasons: ['sampling_gap_exceeded'] });

@@ -34,6 +34,7 @@
     "db:backfill:videogenx": "bun --env-file=../../.env scripts/backfill-video-db.ts",
     "capture:fixtures": "bun scripts/capture-cypress-fixtures.ts",
     "fixtures:video-history": "bun scripts/build-video-history-fixture.ts",
+    "vgx:preview": "bun scripts/build-video-preview.ts",
     "guard:zh-copy:chinese-only": "bun scripts/check-zh-chinese-only.ts --chinese-only"
   },
   "dependencies": {

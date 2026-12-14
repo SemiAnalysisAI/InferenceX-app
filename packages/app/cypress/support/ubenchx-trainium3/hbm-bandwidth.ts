@@ -271,7 +271,7 @@ export function hbmBandwidthTests() {
         .and('not.contain', '1 NeuronCore');
       expectLegendSections(legend(['full-chip']));
       expectApiParity('load', 'bandwidth_gbps', ['full-chip']);
-      references().should('have.length', 1).and('have.text', 'Chip HBM (AWS): 4.9 TB/s');
+      references().should('have.length', 1).and('have.text', 'Chip HBM (Amazon): 4.9 TB/s');
       yTicks().should(($ticks) => expect(largestYTick($ticks)).to.be.within(4900, 6000));
 
       // MBU stays a choice for one scope, with that scope's own reference in the label.

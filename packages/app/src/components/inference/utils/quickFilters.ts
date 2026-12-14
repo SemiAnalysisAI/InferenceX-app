@@ -1,4 +1,4 @@
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type {
   AvailableQuickFilters,
@@ -22,13 +22,7 @@ export const VENDOR_ORDER: readonly string[] = [
   'Huawei',
 ];
 
-/** Display labels for vendor filter values whose label differs from the value. */
-const VENDOR_FILTER_LABELS: Readonly<Record<string, string>> = { AWS: 'Amazon' };
-
-/** Label shown for a vendor filter value; the value itself stays canonical in URLs and the API. */
-export function vendorFilterLabel(vendor: string): string {
-  return VENDOR_FILTER_LABELS[vendor] ?? vendor;
-}
+export { vendorDisplayName as vendorFilterLabel } from '@semianalysisai/inferencex-constants';
 
 export const EMPTY_QUICK_FILTERS: QuickFilters = {
   vendors: [],
@@ -107,7 +101,7 @@ export function quickFiltersActive(f: QuickFilters): boolean {
 }
 
 export function pointVendor(hwKey: string): string | undefined {
-  return GPU_VENDORS[hwKey.split('_')[0]];
+  return GPU_VENDOR_KEYS[hwKey.split('_')[0]];
 }
 
 function pointSpecMode(point: InferenceData): SpecMode {

@@ -10,10 +10,10 @@
   "peaks": {
     "chip": 4900.0,
     "stack": 1225.0,
-    "source": "AWS spec 4.9 TB/s per chip; 4 HBM stacks (sysfs hbm_capacity 36 GB x 4 = 144 GB)"
+    "source": "Amazon spec 4.9 TB/s per chip; 4 HBM stacks (sysfs hbm_capacity 36 GB x 4 = 144 GB)"
   },
   "software": {
-    "gpu": "AWS Trainium3 (NDv4), trn3 UltraServer, 144 GB HBM per chip",
+    "gpu": "Amazon Trainium3 (NDv4), trn3 UltraServer, 144 GB HBM per chip",
     "driver": "aws-neuronx-dkms 2.31.7.0",
     "nki": "0.7.0",
     "neuronxCc": "2.28.7631.0",
@@ -60,7 +60,7 @@
       "chip": 0,
       "kernel": "copy_h2h_static_spmd",
       "peakBandwidthGbps": 4900.0,
-      "peakBandwidthSource": "AWS Trainium3 spec, 4.9 TB/s per chip",
+      "peakBandwidthSource": "Amazon Trainium3 spec, 4.9 TB/s per chip",
       "plateauGbps": 4284.408,
       "rows": [
         [32, 0.0115095, 0.006, 0.004, 0.006, 14, 1.0],
@@ -462,7 +462,7 @@
       "chip": 0,
       "kernel": "copy_h2h_static",
       "peakBandwidthGbps": 1225.0,
-      "peakBandwidthSource": "AWS Trainium3 spec 4.9 TB/s per chip / 4 HBM stacks (the stack one NeuronCore copies within)",
+      "peakBandwidthSource": "Amazon Trainium3 spec 4.9 TB/s per chip / 4 HBM stacks (the stack one NeuronCore copies within)",
       "plateauGbps": 1063.712,
       "rows": [
         [8, 0.0090805, 0.002, 0.002, 0.002, 18, 1.0],

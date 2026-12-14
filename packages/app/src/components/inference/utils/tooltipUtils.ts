@@ -17,6 +17,7 @@ import {
 } from '@/lib/power/power-basis';
 import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
 import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { QUERY_WEIGHT_SOURCE_LABELS, type QueryEnergy } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
 import {
@@ -43,6 +44,7 @@ import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
 } from '@/components/inference/metric-registry';
 import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import { powerVariantLabel } from '@/components/inference/utils/power-compare';
@@ -749,6 +751,8 @@ const MEASURED_POWER_STRINGS = {
     energy: 'Measured energy',
     telemetry: 'Chip telemetry',
     totalToken: 'J/total token',
+    queries: (n: number) => `${n.toLocaleString('en-US')} queries`,
+    splitBy: 'split by',
     avgTemp: (v: string) => `${v} °C avg`,
     peakTemp: (v: string) => `${v} °C peak`,
     util: (v: string) => `${v}% util`,
@@ -759,6 +763,8 @@ const MEASURED_POWER_STRINGS = {
     energy: '实测能耗',
     telemetry: '芯片遥测',
     totalToken: 'J/总 token',
+    queries: (n: number) => `${n.toLocaleString('en-US')} 次请求`,
+    splitBy: '分摊依据',
     avgTemp: (v: string) => `平均 ${v} °C`,
     peakTemp: (v: string) => `峰值 ${v} °C`,
     util: (v: string) => `利用率 ${v}%`,
@@ -825,6 +831,8 @@ const MEASURED_TABLE_STRINGS = {
     perActive: 'Per active token',
     perInput: 'Per input token',
     perQuery: 'Per query',
+    perQueryMedian: 'Per query, median (Inference)',
+    perQueryP90: 'Per query, P90 (Inference)',
     prefillPerInput: 'Prefill, per input token',
     decodePerOutput: 'Decode, per output token',
     byRole: 'By role',
@@ -842,6 +850,8 @@ const MEASURED_TABLE_STRINGS = {
     perActive: '每未缓存 token',
     perInput: '每输入 token',
     perQuery: '每请求',
+    perQueryMedian: '每请求，中位数（推算）',
+    perQueryP90: '每请求，P90（推算）',
     prefillPerInput: '预填充，每输入 token',
     decodePerOutput: '解码，每输出 token',
     byRole: '按角色',
@@ -890,6 +900,13 @@ const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
     </table>`;
 };
 
+/** How a point's window energy was split across its queries, and over how many. */
+const querySplitNote = (energy: QueryEnergy, locale: Locale): string =>
+  [
+    `${MEASURED_POWER_STRINGS[locale].splitBy} ${QUERY_WEIGHT_SOURCE_LABELS[energy.weightSource][locale]}`,
+    MEASURED_POWER_STRINGS[locale].queries(energy.requestCount),
+  ].join(' · ');
+
 const energyTableHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const m = MEASURED_TABLE_STRINGS[locale];
@@ -901,6 +918,8 @@ const energyTableHTML = (d: InferenceData, locale: Locale): string => {
     [m.perActive, active && active.joulesPerToken / gpuFactor, cachedShareLabel(d, locale, false)],
     [m.perInput, d.joules_per_input_token],
     [m.perQuery, d.joules_per_successful_query],
+    [m.perQueryMedian, d.query_energy?.medianJ],
+    [m.perQueryP90, d.query_energy?.p90J, d.query_energy && querySplitNote(d.query_energy, locale)],
     [m.prefillPerInput, d.prefill_joules_per_input_token],
     [m.decodePerOutput, d.decode_joules_per_output_token],
   ];
@@ -1692,6 +1711,9 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
   // J per active token sits beside the J per total token it came from, then the cached share.
   const cachedNote = activeEnergy && cachedShareLabel(d, locale);
+  // A median or P90 per query names how the window energy was split, Measured or Assumed.
+  const queryEnergy = isQueryPercentileConfigKey(selectedYAxisMetric) ? d.query_energy : undefined;
+  const queryNote = queryEnergy && querySplitNote(queryEnergy, locale);
   const notice = overlayData ? overlayNotice(d, overlayData, locale) : '';
   const sourceDate =
     d.actualDate && d.actualDate !== comparisonEntryDate(d.date)
@@ -1725,7 +1747,11 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
     body:
       (cachedNote
         ? `<div data-hover-active-tokens style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(cachedNote)}</div>`
-        : '') + (cache ? hoverCacheHTML(cache, color) : ''),
+        : '') +
+      (queryNote
+        ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>`
+        : '') +
+      (cache ? hoverCacheHTML(cache, color) : ''),
     hint: SCATTER_HOVER_HINT[locale],
   });
 };

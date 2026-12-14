@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronRight } from 'lucide-react';
 
 import { LandingTrackedLink } from '@/components/landing/landing-analytics';
+import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsLogo } from '@/components/news/news-logo';
 import { NewsRow } from '@/components/news/news-row';
 import { Card } from '@/components/ui/card';
@@ -50,14 +51,17 @@ export function LandingNewsFeed({ locale }: { locale: Locale }) {
             </li>
           ))}
       </ol>
-      <a
-        href={path}
-        data-testid="launch-modal-action"
-        className="flex min-h-12 shrink-0 items-center justify-center gap-2 text-sm font-medium text-brand hover:underline"
-      >
-        {STRINGS[locale].all}
-        <ArrowRight aria-hidden="true" className="size-4" />
-      </a>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 px-3 py-2 sm:px-6">
+        <NewsFeedPromptButton locale={locale} compact />
+        <a
+          href={path}
+          data-testid="launch-modal-action"
+          className="flex min-h-11 items-center justify-center gap-1 text-sm font-medium text-brand hover:underline md:min-h-8"
+        >
+          {STRINGS[locale].all}
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </a>
+      </div>
     </>
   );
 }
@@ -69,8 +73,9 @@ export function LatestNews({ locale = 'en' }: { locale?: Locale }) {
   return (
     <section {...analyticsPlacement('landing_section')}>
       <Card className="overflow-hidden p-0 md:p-0" data-testid="landing-latest-news">
-        <div className="flex items-center justify-between gap-4 border-b border-border/30 px-4 py-3 sm:px-6">
-          <h2 className="text-lg font-semibold">{t.title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/30 px-4 py-3 sm:gap-4 sm:px-6">
+          <h2 className="basis-full text-lg font-semibold sm:mr-auto sm:basis-auto">{t.title}</h2>
+          <NewsFeedPromptButton locale={locale} compact />
           <LandingTrackedLink
             href={localePath('/news', locale)}
             analyticsEvent="landing_news_all_clicked"

@@ -40,6 +40,8 @@ export interface GPUDataPoint {
 }
 
 export interface InterpolatedResult {
+  /** P90 achieved by a single qualifying run, not an interpolated target. */
+  measuredInteractivity?: number;
   hwKey: string;
   resultKey: string;
   precision?: string;

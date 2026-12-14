@@ -160,8 +160,10 @@ function assertKimiTpuView() {
 describe('landing model curation', () => {
   for (const prefix of ['', '/zh']) {
     it(`shows the curated ledger on ${prefix || '/'} without changing compare coverage`, () => {
+      const heading = prefix ? '加速器系统性能' : 'Accelerator System Performance';
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
+        cy.get('h1').should('have.text', heading);
         cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
           expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq([
             `${prefix}/infx/inference/deepseek-v41-flash`,
@@ -188,7 +190,16 @@ describe('landing model curation', () => {
           .should('have.attr', 'data-testid', 'landing-huawei-results-link');
         cy.get('[data-new-badge="landing-trainium-glm-5-2"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-flash');
+          .and('have.class', 'new-badge-glimmer')
+          .should(($badge) => {
+            const badge = $badge[0];
+            const win = badge.ownerDocument.defaultView!;
+            const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            expect(win.getComputedStyle(badge).animationName).to.equal('none');
+            expect(win.getComputedStyle(badge, '::before').animationName).to.equal(
+              reduced ? 'none' : 'new-badge-glimmer',
+            );
+          });
         cy.get('[data-testid="landing-trainium-glm-5-2-amazon-logo"] path').should(
           'have.length',
           2,
@@ -206,7 +217,7 @@ describe('landing model curation', () => {
         cy.get('[data-testid="landing-huawei-results-link"]')
           .find('[data-new-badge="landing-huawei"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-flash');
+          .and('have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
           .should('have.attr', 'href', `${prefix}${TPU_KIMI_RESULTS_HREF}`)
           .and('contain.text', 'Google TPU')
@@ -222,7 +233,7 @@ describe('landing model curation', () => {
         );
         cy.get('[data-new-badge="landing-tpu-kimi-k31-pro"]')
           .should('contain.text', prefix ? '新' : 'New')
-          .and('have.class', 'new-badge-flash');
+          .and('have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]')
           .next()
           .should('have.attr', 'data-testid', 'landing-rubin-glm-5-3-results-link')
@@ -264,6 +275,7 @@ describe('landing model curation', () => {
 
       cy.visit(`${prefix}/compare`);
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
+        cy.get('h1').should('have.text', heading);
         cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-tpu-kimi-k31-pro-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-rubin-glm-5-3-results-link"]').should('not.exist');

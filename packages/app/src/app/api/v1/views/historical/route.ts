@@ -27,6 +27,7 @@ import {
   rowInDrafterVariant,
   rowToScenario,
   scenarioToIslOsl,
+  vendorDisplayName,
 } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
@@ -40,6 +41,7 @@ import {
 } from '@/components/inference/hooks/interpolated-trend-core';
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
   resolveMetricConfigKey,
   type MetricKey,
@@ -129,6 +131,12 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError(
         'metric',
         'measuredJPerActiveToken is reported per point only; use /api/v1/views/inference',
+      );
+    }
+    if (isQueryPercentileConfigKey(metricConfigKey)) {
+      throw new ViewsApiParamError(
+        'metric',
+        'median and P90 energy per query are reported per point only; use /api/v1/views/inference',
       );
     }
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {
@@ -263,7 +271,7 @@ export function GET(request: NextRequest) {
       const labelOf = (key: string) => {
         const series = history.series.find((entry) => entry.key === key);
         if (!series) return key;
-        if (groupBy === 'vendor') return series.key;
+        if (groupBy === 'vendor') return vendorDisplayName(series.key);
         return groupBy === 'gpu'
           ? getHardwareConfig(series.hwKey).label
           : hardwareLegendLabel(series.hwKey);

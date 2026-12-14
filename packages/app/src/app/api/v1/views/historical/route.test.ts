@@ -471,6 +471,15 @@ describe('GET /api/v1/views/historical', () => {
     expect(activeToken.status).toBe(400);
     const activeTokenBody = await activeToken.json();
     expect(activeTokenBody.param).toBe('metric');
+    // The per-query median and P90 likewise label their token weights Measured or Assumed per point.
+    const queryP90 = await GET(
+      request(
+        '/api/v1/views/historical?model=DeepSeek-R1-0528&metric=itModeledP90WhPerSuccessfulQuery',
+      ),
+    );
+    expect(queryP90.status).toBe(400);
+    const queryP90Body = await queryP90.json();
+    expect(queryP90Body.param).toBe('metric');
 
     const utilization = await GET(
       request('/api/v1/views/historical?model=DeepSeek-R1-0528&utilization=100'),
@@ -504,6 +513,19 @@ describe('GET /api/v1/views/historical', () => {
 
 describe('GET /api/v1/views/historical?chart=frontier', () => {
   const path = '/api/v1/views/historical?model=DeepSeek-R1-0528&metric=tpPerGpu&chart=frontier';
+
+  it('labels Trainium as Amazon without breaking the AWS filter or grouped series key', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...curve('2026-02-01', 'trn3', 'vllm'),
+      ...curve('2026-02-01', 'h200', 'trt'),
+    ]);
+    const response = await GET(request(`${path}&groupBy=vendor&vendors=AWS`));
+    const body = await response.json();
+    expect(body.params.vendors).toEqual(['AWS']);
+    expect(body.frontier.series).toEqual([
+      expect.objectContaining({ key: 'AWS', vendor: 'AWS', label: 'Amazon' }),
+    ]);
+  });
 
   it('returns the same frontier history as the dashboard', async () => {
     const response = await GET(request(path));

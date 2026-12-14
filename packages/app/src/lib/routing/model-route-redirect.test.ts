@@ -13,6 +13,18 @@ function redirectFor(path: string): string | null {
 
 describe('modelRouteRedirectUrl', () => {
   it.each([
+    [
+      '/zh/infx/profit-estimator-per-gigawatt/kimi-k3/cache-hit-mode/theoretical/power/compare?utm_source=x&c_chmode=actual&tag=a&tag=b',
+      '/zh/infx/profit-estimator-per-gigawatt/kimi-k3/power/compare?utm_source=x&tag=a&tag=b',
+    ],
+    [
+      '/infx/profit-estimator/DeepSeek-V4/target/24/cache-hit-mode/actual?i_pctl=p75&src=x',
+      '/infx/profit-estimator/deepseek-v4/target/24?src=x',
+    ],
+    [
+      '/infx/profit-estimator-per-gigawatt/kimi-k3?c_chmode=theoretical&c_power=modeled',
+      '/infx/profit-estimator-per-gigawatt/kimi-k3?c_power=modeled',
+    ],
     ['/infx/calculator/kimi?i_seq=1k%2F1k', '/infx/calculator/kimi-k26?i_seq=1k%2F1k'],
     [
       '/zh/infx/historical/glm-5?g_rundate=2026-08-20',
@@ -50,9 +62,11 @@ describe('modelRouteRedirectUrl', () => {
 
   it.each([
     '/infx/calculator',
+    '/infx/calculator/kimi-k3?c_chmode=actual',
     '/infx/calculator/kimi-k3?i_seq=1k%2F1k',
     '/infx/calculator/not-a-model?x=1',
     '/infx/profit-estimator?i_pctl=p75',
+    '/infx/profit-estimator?c_chmode=actual&utm_source=x',
     '/infx/profit-estimator/deepseek-v4/target/24?utm_campaign=test',
     '/infx/profit-estimator/deepseek-r1/target/24?i_pctl=p75',
     '/infx/profit-estimator/deepseek-v4/unknown/24?i_pctl=p75',

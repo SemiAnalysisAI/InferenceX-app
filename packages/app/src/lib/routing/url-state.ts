@@ -8,6 +8,7 @@ import {
 import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
+import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import {
   PROFIT_ROUTE_PARAMS,
   profitRouteParams,
@@ -65,6 +66,8 @@ const URL_STATE_KEYS = [
   'i_spec',
   'i_focus',
   'i_focus_date',
+  'i_neon',
+  'i_neon_keys',
   'i_power',
   'i_topology',
   'i_ptlines',
@@ -113,7 +116,7 @@ const URL_STATE_KEYS = [
   'c_cfg',
   'c_recipe',
   'c_ivtarget',
-  'c_chmode',
+  'c_tpmode',
 ] as const;
 
 export type UrlStateKey = (typeof URL_STATE_KEYS)[number];
@@ -173,6 +176,8 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_spec: '',
   i_focus: '',
   i_focus_date: '',
+  i_neon: '',
+  i_neon_keys: '',
   i_power: '',
   i_topology: '',
   i_ptlines: '',
@@ -216,7 +221,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   c_cfg: '',
   c_recipe: '',
   c_ivtarget: '',
-  c_chmode: '',
+  c_tpmode: '',
   c_ly: '',
   c_ramp: DEFAULT_LIFECYCLE_RAMP_MONTHS,
   c_cache: '10',
@@ -234,16 +239,36 @@ const explicitUrlParams: UrlStateParams = {};
  */
 const ownsAddressBar = (pathname: string) => dashboardRouteForPathname(pathname)?.key === 'video';
 
-if (typeof window !== 'undefined' && !ownsAddressBar(window.location.pathname)) {
-  const searchParams = profitRouteSearch(window.location.pathname, window.location.search);
-  for (const key of URL_STATE_KEYS) {
-    const value = searchParams.get(key);
-    if (value !== null) {
-      _initialParams[key] = value;
-      explicitUrlParams[key] = value;
-      currentState[key] = value;
-    }
+export function isNeonKey(key: string): boolean {
+  return /^[\w.-]{1,128}$/u.test(key);
+}
+
+// The agentic detail page is nested under inference but has no scatter chart.
+export function isNeonAvailable(pathname: string | null): boolean {
+  const path = pathname
+    ?.split(/[?#]/u, 1)[0]
+    ?.replace(/^\/zh(?=\/)/u, '')
+    .replace(/\/$/u, '');
+  return path === getDashboardRoute('inference').path || inferenceModelForPathname(path) !== null;
+}
+
+// Other dashboards also share i_ parameters, but Neon belongs only to inference.
+function normalizeNeonParams(params: URLSearchParams, pathname: string): void {
+  if (params.get('i_neon') !== '1' || !isNeonAvailable(pathname)) {
+    params.delete('i_neon');
+    params.delete('i_neon_keys');
+    return;
   }
+  const keys = new Set(params.get('i_neon_keys')?.split(',').filter(isNeonKey));
+  if (keys.size > 0) params.set('i_neon_keys', [...keys].join(','));
+  else params.delete('i_neon_keys');
+}
+
+if (typeof window !== 'undefined') {
+  const { explicit } = navigationUrlParams(window.location.pathname, window.location.search);
+  Object.assign(_initialParams, explicit);
+  Object.assign(explicitUrlParams, explicit);
+  Object.assign(currentState, explicit);
 }
 
 export function readUrlParams(): UrlStateParams {
@@ -254,7 +279,7 @@ export function readUrlParams(): UrlStateParams {
 interface NavigationUrlParams {
   /** Values present in the URL. The page reports these through `hasExplicitUrlParam`. */
   explicit: UrlStateParams;
-  /** Keys a profit route drops when its URL omits them. Other routes keep remembered values. */
+  /** Keys the destination drops instead of restoring a remembered value. */
   cleared: UrlStateKey[];
 }
 
@@ -264,10 +289,11 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
   const explicit: UrlStateParams = {};
   const cleared: UrlStateKey[] = [];
   if (ownsAddressBar(pathname)) return { explicit, cleared };
+  normalizeNeonParams(searchParams, pathname);
   for (const key of URL_STATE_KEYS) {
     const value = searchParams.get(key);
     if (value !== null) explicit[key] = value;
-    else if (onProfitRoute) cleared.push(key);
+    else if (onProfitRoute || key === 'i_neon' || key === 'i_neon_keys') cleared.push(key);
   }
   return { explicit, cleared };
 }
@@ -373,6 +399,7 @@ function syncProfitRoute(): void {
   replaceClientPathname(pathname, [
     ...URL_STATE_KEYS,
     'percentile',
+    'c_chmode',
     ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
       isUnofficialRunParam(key),
     ),
@@ -466,6 +493,7 @@ function collectTabParams(): URLSearchParams {
     }
   }
 
+  normalizeNeonParams(filtered, window.location.pathname);
   return filtered;
 }
 
@@ -539,7 +567,10 @@ export function chartStateHref(overrides: Record<string, string>): string {
 }
 
 export function withChartState(href: string): string {
-  const search = currentChartSearch();
+  if (typeof window === 'undefined') return href;
+  const params = collectTabParams();
+  normalizeNeonParams(params, href);
+  const search = params.toString();
   if (!search) return href;
   return `${href}${href.includes('?') ? '&' : '?'}${search}`;
 }

@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Intra-LNC Communication';
 const DESCRIPTION =
-  'AWS Trainium3 at LNC=2: latency and bandwidth of sendrecv, sendrecv_compute and shared HBM between the two NeuronCores of one logical NeuronCore.';
+  'Amazon Trainium3 at LNC=2: latency and bandwidth of sendrecv, sendrecv_compute and shared HBM between the two NeuronCores of one logical NeuronCore.';
 
 export const metadata: Metadata = {
   title: TITLE,

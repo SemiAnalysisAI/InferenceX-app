@@ -1,4 +1,4 @@
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import type { CalculatorMode, CostProvider, CostType } from '@/components/calculator/types';
 import {
@@ -297,7 +297,7 @@ export function parseCostTypeParam(value: string | null, param = 'costType'): Co
   return parseEnumParam(value, param, COST_TYPE_VALUES, DEFAULT_COST_TYPE);
 }
 
-const REGISTRY_VENDORS = new Set(Object.values(GPU_VENDORS));
+const REGISTRY_VENDORS = new Set(Object.values(GPU_VENDOR_KEYS));
 /**
  * Vendors known to the hardware registry, in the dashboard's quick-filter pill
  * order; any registry vendor the pill order does not list follows, sorted.

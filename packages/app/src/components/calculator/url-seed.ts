@@ -1,4 +1,4 @@
-import { type CacheHitMode, profitModelDefaults } from '@/components/calculator/profit-estimator';
+import { profitModelDefaults } from '@/components/calculator/profit-estimator';
 import type { ProfitPowerBasis } from '@/components/calculator/profit-power';
 import {
   Model,
@@ -21,7 +21,7 @@ export interface ProfitUrlSeed {
   historyGpus: string[];
   historyDateRange: { startDate: string; endDate: string };
   historyDates: string[];
-  cacheHitMode?: CacheHitMode;
+  measuredOnly?: boolean;
   powerBasis?: ProfitPowerBasis;
 }
 
@@ -93,7 +93,6 @@ export function resolveCalculatorUrlSeed(params: URLSearchParams): CalculatorUrl
 export function resolveProfitUrlSeed(params: URLSearchParams): ProfitUrlSeed {
   const startDate = params.get('i_dstart') ?? '';
   const endDate = params.get('i_dend') ?? '';
-  const cacheHitMode = params.get('c_chmode');
   const powerBasis = params.get('c_power');
   const seed: ProfitUrlSeed = {
     historyGpus: params.get('i_gpus')?.split(',').filter(Boolean) ?? [],
@@ -101,7 +100,7 @@ export function resolveProfitUrlSeed(params: URLSearchParams): ProfitUrlSeed {
       startDate && endDate ? { startDate, endDate } : { startDate: '', endDate: '' },
     historyDates: params.get('i_dates')?.split(',').filter(Boolean) ?? [],
   };
-  if (cacheHitMode === 'actual') seed.cacheHitMode = cacheHitMode;
+  if (params.get('c_tpmode') === 'interpolated') seed.measuredOnly = false;
   if (powerBasis === 'modeled' || powerBasis === 'compare') seed.powerBasis = powerBasis;
   return seed;
 }

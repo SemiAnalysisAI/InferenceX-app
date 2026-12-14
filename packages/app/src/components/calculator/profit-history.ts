@@ -21,7 +21,11 @@ import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/
 import { type Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
 
-import { interpolateProfitForGPU, type ProfitPowerBasis } from './profit-power';
+import {
+  interpolateProfitForGPU,
+  type ProfitPowerBasis,
+  type ProfitThroughputMode,
+} from './profit-power';
 import type { ProfitEstimatorRow } from './profit-estimator';
 import { buildGpuGroups, type GroupMeta } from './throughput-data';
 import type { CalculatorMode, CostProvider, InterpolatedResult } from './types';
@@ -112,6 +116,7 @@ export function buildProfitHistoryResults(
     mode: CalculatorMode;
     costProvider: CostProvider;
     powerBasis?: ProfitPowerBasis;
+    throughputMode?: ProfitThroughputMode;
     currentRunIds?: Readonly<Record<string, string>>;
   },
 ): (InterpolatedResult & { date: string })[] {
@@ -151,7 +156,14 @@ export function buildProfitHistoryResults(
     for (const [groupKey, points] of Object.entries(grouped)) {
       const meta = groupMeta[groupKey];
       if (!meta) continue;
-      const result = interpolateProfitForGPU(points, targetValue, mode, costProvider, powerBasis);
+      const result = interpolateProfitForGPU(
+        points,
+        targetValue,
+        mode,
+        costProvider,
+        powerBasis,
+        options.throughputMode,
+      );
       if (!result || !(result.value > 0)) continue;
       results.push({
         ...result,

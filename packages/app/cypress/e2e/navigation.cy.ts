@@ -167,9 +167,24 @@ describe('First-load navigation', () => {
     cy.location('pathname').should('eq', '/blog');
   });
 
-  it('navigates to overview from the top-level header link', () => {
-    cy.get('[data-testid="nav-link-overview"]').click();
-    cy.location('pathname').should('eq', '/overview');
+  [
+    { home: '/', path: '/overview', label: 'Overview', heading: 'Tools' },
+    { home: '/zh', path: '/zh/overview', label: '总览', heading: '工具' },
+  ].forEach(({ home, path, label, heading }) => {
+    it(`opens ${path} from the footer tools with one click`, () => {
+      if (home !== '/') cy.visit(home);
+      cy.get(`[data-testid="header"] a[href="${path}"]`).should('not.exist');
+      cy.get('[data-testid="footer-links-tools"]').within(() => {
+        cy.get('h2').should('have.text', heading);
+        cy.get('[data-testid="footer-link-overview"]')
+          .should('have.text', label)
+          .and('have.attr', 'href', path)
+          .and('not.have.attr', 'aria-current');
+      });
+      cy.get('[data-testid="footer-link-overview"]').scrollIntoView().click();
+      cy.location('pathname').should('eq', path);
+      cy.get('[data-testid="footer-link-overview"]').should('have.attr', 'aria-current', 'page');
+    });
   });
 
   it('navigates to dashboard from the header with one click', () => {

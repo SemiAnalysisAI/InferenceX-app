@@ -1,6 +1,7 @@
 import {
   FW_REGISTRY,
   getModelReleaseDate,
+  GPU_VENDOR_KEYS,
   HW_REGISTRY,
   INTERCHANGEABLE_RELEASE_MODEL,
   scenarioToIslOsl,
@@ -113,7 +114,7 @@ export function buildOptionsPayload() {
   const hardware = Object.entries(HW_REGISTRY).map(([key, entry]) => ({
     key,
     label: entry.label,
-    vendor: entry.vendor,
+    vendor: GPU_VENDOR_KEYS[key],
     arch: entry.arch,
     tdpW: entry.tdp,
     costPerHour: { h: entry.costh, r: entry.costr },

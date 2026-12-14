@@ -31,6 +31,15 @@ describe('FAQ anchors', () => {
 });
 
 describe('generated FAQ lists', () => {
+  it('credits Amazon for Trainium3 in both chip lists', () => {
+    for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
+      const chips = items.find((item) => item.id === 'faq-chips')!.list!;
+      expect(chips.filter((group) => group.includes('Trainium3'))).toEqual([
+        'Amazon: Trainium3 PDS',
+      ]);
+    }
+  });
+
   it('names every point release of a grouped model and leaves gated models out', () => {
     expect(GENERATED_FAQ_DATA.modelNames).toEqual(
       expect.arrayContaining(['Kimi-K2.5', 'Kimi-K2.6', 'Kimi-K2.7-Code', 'GLM-5.2', 'GLM-5.3']),

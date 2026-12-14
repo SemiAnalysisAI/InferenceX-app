@@ -4,7 +4,7 @@ import type { TokenRevenuePricing } from '@/components/inference/types';
 import { Model } from '@/lib/catalog/data-mappings';
 
 import {
-  applyCacheHitMode,
+  applyTheoreticalCacheHitRate,
   clampPercent,
   DEFAULT_LAB_CUT_PCT,
   DEFAULT_PROFIT_INTERACTIVITY,
@@ -481,35 +481,30 @@ describe('profitModelDefaults', () => {
   });
 });
 
-describe('applyCacheHitMode', () => {
+describe('applyTheoreticalCacheHitRate', () => {
   const items = [
     { cacheHitRate: 0.5, theoreticalCacheHitRate: 0.97, hwKey: 'a' },
     { cacheHitRate: 0.3, theoreticalCacheHitRate: undefined, hwKey: 'b' },
     { cacheHitRate: undefined, theoreticalCacheHitRate: 0.8, hwKey: 'c' },
   ];
 
-  it('returns items unchanged in actual mode', () => {
-    const applied = applyCacheHitMode(items, 'actual');
-    expect(applied).toBe(items);
-  });
-
-  it('replaces cacheHitRate with theoreticalCacheHitRate in theoretical mode', () => {
-    const applied = applyCacheHitMode(items, 'theoretical');
+  it('replaces cacheHitRate with theoreticalCacheHitRate', () => {
+    const applied = applyTheoreticalCacheHitRate(items);
     expect(applied[0].cacheHitRate).toBe(0.97);
     expect(applied[0].theoreticalCacheHitRate).toBe(0.97);
   });
 
   it('keeps measured cacheHitRate when theoretical is absent', () => {
-    const applied = applyCacheHitMode(items, 'theoretical');
+    const applied = applyTheoreticalCacheHitRate(items);
     expect(applied[1].cacheHitRate).toBe(0.3);
   });
 
   it('sets cacheHitRate from theoretical even when measured is absent', () => {
-    const applied = applyCacheHitMode(items, 'theoretical');
+    const applied = applyTheoreticalCacheHitRate(items);
     expect(applied[2].cacheHitRate).toBe(0.8);
   });
 
-  it('uses the theoretical rate in the profit calculation for higher revenue', () => {
+  it('uses the theoretical rate in the profit calculation when cached input costs less', () => {
     const actualResult = {
       hwKey: 'b200',
       resultKey: 'b200',
@@ -518,8 +513,8 @@ describe('applyCacheHitMode', () => {
       cacheHitRate: 0.5,
       theoreticalCacheHitRate: 0.97,
     };
-    const [actual] = applyCacheHitMode([actualResult], 'actual');
-    const [theoretical] = applyCacheHitMode([actualResult], 'theoretical');
+    const actual = actualResult;
+    const [theoretical] = applyTheoreticalCacheHitRate([actualResult]);
     expect(actual.cacheHitRate).toBe(0.5);
     expect(theoretical.cacheHitRate).toBe(0.97);
     const pricingWithDiscount: TokenRevenuePricing = {
