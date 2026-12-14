@@ -304,9 +304,10 @@ export function hbmBandwidthTests() {
       // The half-captured static store of the drawn scope, and only it, carries a ring.
       expect(flaggedRows('store', ['one-neuroncore'])).to.eq(1);
       cy.get(`#${CHART} circle.trn3-flag`).should('have.length', 1);
-      chartPoint(CHART, 'one-neuroncore/store_static', 131072).trigger('mouseenter', {
-        force: true,
-      });
+      chartPoint(CHART, 'one-neuroncore/store_static', 131072).scrollIntoView();
+      chartPoint(CHART, 'one-neuroncore/store_static', 131072)
+        .should('be.visible')
+        .trigger('mouseenter', { force: true, scrollBehavior: false });
       cy.get(TOOLTIP)
         .should('contain', 'Store (SBUF → HBM) · Static descriptors · 1 NeuronCore')
         .and('contain', 'Partial capture: the trace holds 50% of the burst');

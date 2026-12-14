@@ -227,6 +227,7 @@ export function mmaTests() {
 
     it('can be set as the figures of the article', () => {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
+      chartPoints(CHART).should('have.length', 2 * PRECISIONS.length * 6);
       // "MMA Efficiency vs N", 1SM: TS (the better layout of every configuration), M = 64 and 128.
       chooseOption(METRIC, UTILIZATION);
       toggleMultiSelectOption(LAYOUT, 'SS');
