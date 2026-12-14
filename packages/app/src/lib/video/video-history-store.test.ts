@@ -333,7 +333,8 @@ describe('history projection version', () => {
       // Re-pinned after video model and results modules gained PowerX copy; entries read neither.
       // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
       // Re-pinned after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
-      sources: '91c8daf81846b306ea7a2f9a35320427f26b91d48ca7f91768e6a6d48d50ad7e',
+      // Trainium's vendor display name changed, but recorded entries do not store the vendor.
+      sources: '43c920df51a12555f5492e95bd869436740b6ba291ebac174d144fdeb31d53f2',
     });
   });
 });
