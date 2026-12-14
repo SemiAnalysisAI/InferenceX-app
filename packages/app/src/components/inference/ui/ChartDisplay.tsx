@@ -2034,16 +2034,18 @@ export default function ChartDisplay({
     topPadding: 8,
   });
 
+  const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
   return (
     <div
       ref={chartRootRef}
+      data-block-nudge-toasts={neonTipVisible ? '' : undefined}
       data-testid="inference-chart-display"
       // PowerX phones: globals.css enlarges shared chart chrome under this marker.
       data-powerx-surface={powerXLayout ? '' : undefined}
       className="flex flex-col gap-4"
     >
       <FocusCurveGlow />
-      {showNeonTip && !neonEnabled && neonAvailable && (
+      {neonTipVisible && (
         <BottomToast
           testId="neon-export-tip"
           icon={<Sparkles />}

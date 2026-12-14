@@ -65,9 +65,24 @@ describe('URL Parameter Persistence', () => {
   describe('Inference legend', () => {
     it('exports PNG before offering Neon and remembers the offer across reloads', () => {
       cy.viewport(390, 844);
-      visitWithDismissedModal('/infx/inference/deepseek-r1');
+      cy.visit('/infx/inference/deepseek-r1', {
+        onBeforeLoad(win) {
+          win.localStorage.setItem('inferencex-reproducibility-nudge-dismissed', '1');
+        },
+      });
       const tip = '[data-testid="neon-export-tip"]';
       exportPng();
+      cy.get(tip).should('be.visible');
+      // The download also triggers the delayed GitHub prompt. It must remain eligible later.
+      cy.clock(Date.now(), ['setTimeout', 'clearTimeout']);
+      cy.window().then((win) => {
+        win.dispatchEvent(new win.CustomEvent('inferencex:action'));
+      });
+      cy.tick(2000);
+      cy.window().then((win) => {
+        expect(win.sessionStorage.getItem('inferencex-star-nudge-shown')).to.eq(null);
+      });
+      cy.clock().then((clock) => clock.restore());
       cy.get(tip).should('be.visible').contains('button', 'Enable Neon').click();
       cy.get(tip).should('not.exist');
       expandLegendAdvanced();
