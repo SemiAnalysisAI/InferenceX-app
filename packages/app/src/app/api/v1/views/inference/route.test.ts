@@ -448,7 +448,6 @@ describe('GET /api/v1/views/inference', () => {
     });
 
     it('leaves GPU-role views as measured below 100% utilization', async () => {
-      // Only the conc-16 GB200 row carries an idle window; a role must not drop the others.
       const withIdle = makeRow({
         ...disagg,
         id: 9001,
@@ -825,17 +824,14 @@ describe('GET /api/v1/views/inference', () => {
     const half = await getResponse(`${url}&utilization=50`);
     expect(half.params.utilization).toBe(50);
     expect(half.hiddenByUtilization).toBe(1);
-    // 0.5 J × [1 + (50 / 50) × 150 W / 600 W]
     expect(drawnY(half)).toEqual([0.625]);
 
-    // The count is what this view loses against itself at 100%: the optimal view never drew c64.
     const frontierUrl = viewsUrl('metric=measuredJPerTotalToken&optimal=true&best=false');
     const frontier = await getResponse(frontierUrl);
     const frontierHalf = await getResponse(`${frontierUrl}&utilization=50`);
     expect(drawnY(frontier)).toEqual([0.5]);
     expect(frontierHalf.hiddenByUtilization).toBe(0);
 
-    // CSV rows below 100% carry the utilization and the count; at 100% the columns are absent.
     const halfCsv: string = await getResponse(`${url}&utilization=50&format=csv`, 'text');
     const [csvHeader, csvRow] = halfCsv.trim().split('\r\n');
     const cell = (name: string) => csvRow.split(',')[csvHeader.split(',').indexOf(name)];
@@ -861,12 +857,10 @@ describe('GET /api/v1/views/inference', () => {
     };
     const idle = { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 };
     const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false&utilization=50');
-    // Every official point is hidden: the CSV has no data row to carry the count on.
     mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: power })]);
     const csv: string = await getResponse(`${url}&format=csv`, 'text');
     const [header, row] = csv.trim().split('\r\n');
     expect(row?.split(',')[header.split(',').indexOf('hiddenByUtilization')]).toBe('1');
-    // Two recipes of one unofficial run share the synthetic id 0; only the second has no idle window.
     mockUnofficialRun.mockImplementation(() =>
       Response.json({
         benchmarks: [
@@ -893,7 +887,6 @@ describe('GET /api/v1/views/inference', () => {
       joules_per_total_token: 0.45,
     };
     const idle = { idle_power_valid: 1, idle_avg_power_w: 225, idle_avg_total_gpu_power_w: 1800 };
-    // H200 carries an idle window; MI300X has none, so its energy is hidden below 100%.
     mockGetLatestBenchmarks.mockResolvedValue([
       makeRow({ conc: 16, metrics: { ...power, ...idle, median_intvty: 40 } }),
       makeRow({ conc: 64, metrics: { ...power, ...idle } }),

@@ -627,7 +627,6 @@ describe('TPUv7 overlay TCO basis', () => {
   });
 });
 
-/** One unofficial run's point at 600 W serving, with an optional idle window. */
 const overlayRun = (id: string, idle?: number) =>
   pt({
     run_url: `https://github.com/o/r/actions/runs/${id}`,
@@ -647,7 +646,6 @@ describe('unofficial overlays below 100% utilization', () => {
     expect(overlay?.data).toEqual([]);
     const baseline = overlay?.utilizationBaseline;
     expect(baseline?.hidden.map((point) => point.conc)).toEqual([8, 16]);
-    // Views find a hidden point among the 100% points by identity.
     expect(baseline?.hidden[1]).toBe(baseline?.data[1]);
     expect(Object.keys(overlay?.hardwareConfig ?? {})).toEqual(Object.keys(hw));
   });
@@ -665,8 +663,6 @@ describe('unofficial overlays below 100% utilization', () => {
   });
 
   it('counts a hidden point only when the drawn x axis can place it', () => {
-    // At 100%: conc 4 stays drawn; conc 8 and 16 lose their idle window, and 16 has no x on the
-    // derived axis, so the 100% chart on that axis would not draw it either.
     const [drawn, hidden, unplaced] = [4, 8, 16].map((conc) => pt({ conc }));
     const placed = placeChartOnX(
       {

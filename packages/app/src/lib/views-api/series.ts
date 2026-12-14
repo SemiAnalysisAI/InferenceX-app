@@ -114,7 +114,6 @@ export interface InferenceSeriesOptions {
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
-  /** Percent of wall time serving at the measured load; 100 (the default) leaves energy as measured. */
   readonly utilization?: number;
 }
 
@@ -200,7 +199,6 @@ export interface InferenceSeriesResult {
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
-  /** Points this view draws at 100% that the selected energy metric loses below it for want of a valid idle window. */
   readonly hiddenByUtilization?: number;
 }
 
@@ -279,7 +277,6 @@ export function buildInferenceSeries(
   return buildSeries(rows, options).result;
 }
 
-/** The series payload and the points it draws, as rows. */
 function buildSeries(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,
@@ -352,7 +349,6 @@ function buildSeries(
     scoped = calculatePowerForGpus(scoped, options.userPowers);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
-  // A GPU role draws per-pool energy, which utilization leaves as measured.
   const utilization = options.utilization ?? UTILIZATION_DEFAULT;
   const roleSelected = options.powerRole !== undefined && options.powerRole.role !== 'all';
   const measured = scoped;
@@ -392,7 +388,6 @@ function buildSeries(
   };
   const observed = plotLimits(remapped);
   const mapped = roleView ? plotLimits(roleView.points) : observed;
-  // Panels (role share, fits, breakdowns, headroom) read the unsplit rows as measured.
   const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
 
   // 6. Pareto direction: the chart's configured corner, flipped when the x-axis
@@ -641,10 +636,6 @@ function buildSeries(
   return { result, drawn };
 }
 
-/**
- * A point's identity in a series, shared by the measured row and its scaled copy. Rows of an
- * unofficial run all have id 0, so its recipe and run tell them apart.
- */
 function seriesPointKey(point: InferenceData): string {
   return [
     point.hwKey,
@@ -658,11 +649,6 @@ function seriesPointKey(point: InferenceData): string {
   ].join('|');
 }
 
-/**
- * Points the same view draws at 100% (after the axis limits and the optimal and best filters)
- * that `scaled` lost for want of an idle window. A point that only leaves the frontier because
- * scaling reordered it is dominated, not hidden, so it is not counted.
- */
 function hiddenInViewAt100(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,

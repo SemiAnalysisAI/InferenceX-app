@@ -20,16 +20,11 @@ export const UTILIZATION_STRINGS = {
   },
 } satisfies Record<Locale, { label: string; current: (pct: number) => string; help: string }>;
 
-// Generated ticks put 20 beside the 10% minimum, where the narrow cell overlaps their labels.
 const UTILIZATION_TICKS = [UTILIZATION_MIN, 25, 50, 75, UTILIZATION_DEFAULT] as const;
 
 const trackChange = (utilization: number, how: 'slider' | 'input') =>
   track('inference_utilization_changed', { utilization, how });
 
-/**
- * The utilization slider and number field (`i_putil`, 10–100%). A typed value commits on blur or
- * Enter, clamped to the range, so a half-typed number never redraws the chart.
- */
 export function UtilizationRange({
   id,
   utilization,
@@ -58,7 +53,6 @@ export function UtilizationRange({
       max={UTILIZATION_DEFAULT}
       value={utilization}
       onSliderChange={(next) => {
-        // The slider is a new choice: a typed draft must not land on top of it.
         setDraft(null);
         setUtilization(next);
       }}

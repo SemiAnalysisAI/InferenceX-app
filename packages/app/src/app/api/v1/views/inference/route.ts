@@ -247,7 +247,6 @@ function buildView(
   return { resolvedPrecisions, result };
 }
 
-/** Below 100% every row names the utilization and how many of its source's points it left out. */
 function csvRows(
   data: {
     result: Pick<InferenceSeriesResult, 'series' | 'tableRows' | 'hiddenByUtilization'>;
@@ -258,7 +257,6 @@ function csvRows(
   if (hidden === undefined) return rowsForCsv(data.result);
   const marker = { utilization, hiddenByUtilization: hidden };
   const rows = rowsForCsv(data.result);
-  // With every point hidden, the marker is the only row, so the CSV still reports the count.
   return rows.length === 0 ? [marker] : rows.map((row) => ({ ...row, ...marker }));
 }
 

@@ -15,7 +15,6 @@ import {
   utilizationMultiplier,
 } from './utilization';
 
-/** One full GB300 NVL72 rack at the design example's serving point (929.2 W GPU, 109.3 W socket). */
 function gb300Point(idle: Record<string, number> = {}): InferenceData {
   const row = gb300AggregateRow(18);
   Object.assign(row.metrics, {
@@ -132,11 +131,9 @@ describe('utilization', () => {
       false,
       false,
     ]);
-    // Without an idle socket the GPU ratio still exists, so GPU-level energy stays drawn.
     expect(points.map((p) => p.measuredJPerTotalToken !== undefined)).toEqual([true, false, true]);
     expect(points[2].utilization?.removed).toContain('itModeledJPerTotalToken');
     expect(points[2].utilization?.removed).not.toContain('measuredJPerTotalToken');
-    // The Utilization input's gate reads the same ratio, so it is offered only where a value draws.
     expect(hasIdleWindow(noIdleSocket, 'y_itModeledJPerTotalToken')).toBe(false);
     expect(hasIdleWindow(noIdleSocket, 'y_measuredJPerTotalToken')).toBe(true);
   });

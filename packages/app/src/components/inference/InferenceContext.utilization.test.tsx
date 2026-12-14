@@ -122,7 +122,6 @@ const kimiRow = (id: number, hardware: string, metrics: Record<string, number>) 
     date: '2026-11-20',
     run_url: null,
   }) as unknown as BenchmarkRow;
-// Only the H200 row has an idle window.
 const KIMI_ROWS = [kimiRow(1, 'b200', POWER), kimiRow(2, 'h200', { ...POWER, ...IDLE })];
 
 let display: ReturnType<typeof useInferenceDisplay> | null = null;
@@ -185,7 +184,6 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
-// H200 has the idle window; vLLM is an engine the SGLang chart does not draw.
 const VLLM_OVERLAY = [{ framework: 'vllm', hwKey: 'b300_vllm', spec_decoding: 'mtp' }];
 it.each([
   { active: 'b200_sglang', overlay: [], idleWindow: false },
@@ -203,7 +201,6 @@ it.each([
       measuredJPerTotalToken: { y: 2, roof: false },
     }));
     unofficial.activeOverlayHwTypes = new Set(overlay.map((row) => row.hwKey));
-    // Each case opens its own link; the page caches URL state per pathname.
     window.history.replaceState(
       null,
       '',

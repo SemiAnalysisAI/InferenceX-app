@@ -653,8 +653,6 @@ export function InferenceProvider({
     setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Utilization applies only on PowerX under All GPUs; per-pool role energy stays as measured, and
-  // video, which has no Utilization control, draws at 100%.
   const utilization =
     powerXSurface && powerRole === 'all' && selectedScenarioKind !== 'video'
       ? storedUtilization
@@ -1252,9 +1250,6 @@ export function InferenceProvider({
       quickFilters,
     ],
   );
-  // Whether a drawn official or unofficial-run row has an idle ratio at the drawn metric's boundary,
-  // so a utilization below 100% leaves something to draw: official rows of the selected hardware,
-  // overlay rows of the selected engine and of an overlay chip the legend shows.
   const selectionHasIdleWindow = useMemo(
     () =>
       powerXSurface &&

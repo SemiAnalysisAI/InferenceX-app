@@ -69,15 +69,12 @@ interface SupportedSystemPower {
   cpuBasis: 'measured' | 'modeled';
   /** Mean power of one measured CPU socket, the model's input; null when modeled. */
   measuredCpuSocketWatts: number | null;
-  /** The same deployment modeled at its validated idle window; null without one. */
   idle: IdleSystemPower | null;
 }
 
-/** Per-GPU watts of a deployment modeled at the idle window before its first request. */
 export interface IdleSystemPower {
   itWattsPerGpu: number;
   facilityWattsPerGpu: number;
-  /** One measured socket's idle mean, the model's input; null when the CPUs are modeled. */
   measuredCpuSocketWatts: number | null;
 }
 
@@ -146,10 +143,6 @@ export function powerSystem(hardware: string): PowerSystem | null {
 export const powerUnitGpuCount = (system: PowerSystem): number =>
   system.unit === 'nvl72-tray' ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
 
-/**
- * Models every unit at the measured idle GPU watts. The CPUs keep the serving estimate's basis,
- * so the idle-to-serving ratio never compares a measured socket with a modeled one.
- */
 function modelIdleSystemPower(
   system: PowerSystem,
   m: BenchmarkRow['metrics'],

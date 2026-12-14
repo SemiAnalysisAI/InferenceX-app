@@ -190,13 +190,11 @@ describe('PowerXChartConfig', () => {
       atDefault.querySelector('[data-testid="powerx-advanced-toggle"][aria-expanded="false"]'),
     ).not.toBeNull();
     expect(utilizationCell(atDefault)).toBeNull();
-    // A link below 100% opens Advanced on it.
     const utilization = { value: 50, onChange: noop, idleWindow: true };
     const scaled = markup(facilityTotal, 'all', true, false, false, utilization);
     expect(
       scaled.querySelector('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]'),
     ).not.toBeNull();
-    // A GPU role draws per-pool energy, which stays as measured.
     expect(
       utilizationCell(markup(facilityTotal, 'decode', true, false, false, utilization)),
     ).toBeNull();
@@ -206,7 +204,6 @@ describe('PowerXChartConfig', () => {
     const { container, rerender } = render(atUtilization(100, true));
     click(get('[data-testid="powerx-advanced-toggle"]'));
     expect(utilizationCell(container)).not.toBeNull();
-    // Every value below 100% would empty the chart, so the input is not offered.
     rerender(atUtilization(100, false));
     expect(utilizationCell(container)).toBeNull();
   });

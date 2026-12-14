@@ -608,10 +608,6 @@ interface PowerXChartConfigProps {
   onRoleChange: (role: PowerXRole) => void;
   /** True on the AgentX scenario, the only one whose points have active tokens. */
   agentic?: boolean;
-  /**
-   * The utilization energy per token is scaled to; its cell shows on energy metrics it changes,
-   * once a point of the selection has an idle window (`idleWindow`) or a link set it below 100%.
-   */
   utilization?: { value: number; onChange: (next: number) => void; idleWindow: boolean };
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
@@ -709,8 +705,6 @@ export function PowerXChartConfig({
   const utilizationShown =
     utilization !== undefined &&
     !video &&
-    // Below 100% a point without an idle window has no value, so with none the input is a dead
-    // end; a link that set it below 100% still shows it, so it can be reset.
     (utilization.idleWindow || utilization.value < UTILIZATION_DEFAULT) &&
     role === 'all' &&
     (view === 'energy' || view === 'power') &&

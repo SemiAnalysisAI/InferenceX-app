@@ -502,7 +502,6 @@ describe('ScatterGraph unofficial overlays', () => {
   });
 });
 
-// At 100%: A keeps its idle window below 100%; B (dominated by A) and C lose the metric.
 const a = point('h100', 'fp8', 30, 2, 1);
 const b = point('h100', 'fp8', 10, 3, 2);
 const c = point('h100', 'fp8', 40, 5, 4);
@@ -539,7 +538,6 @@ describe('ScatterGraph utilization hidden count', () => {
     });
     expect(count()).toBe(3);
     unmount();
-    // Other views take over the note once the scatter leaves.
     expect(count()).toBeNull();
   });
 

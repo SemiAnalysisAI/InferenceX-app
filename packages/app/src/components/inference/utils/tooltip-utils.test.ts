@@ -96,7 +96,6 @@ const perGpuCells = (config: TooltipConfig) =>
 const workerCells = (config: TooltipConfig) =>
   tableCells(config, '[data-testid="tooltip-worker-power"] table');
 
-/** The modeled power section from its heading through the topology line. */
 function modeledPowerLines(config: TooltipConfig) {
   const html = detailsHtml(config);
   const start = html.indexOf('<div data-testid="tooltip-modeled-system-power"');
@@ -365,7 +364,6 @@ describe('modeled system-power tooltip', () => {
     expect(text).not.toContain('Measured GPU power:');
     expect(text).not.toContain('W/GPU GPU');
 
-    // The measured CPU socket line sits with the model inputs, behind Power details.
     const rapl = {
       ...systemPower,
       idle,
@@ -458,7 +456,6 @@ describe('modeled system-power tooltip', () => {
       selectedYAxisMetric: metric,
       yLabel: 'J per output token',
     });
-    // GPU factor 1 + 224 / 500 = 1.448; IT and facility factor 1 + 523.6 / 750 ≈ 1.698.
     expect(idleCells(config)).toEqual([
       ['W/GPU', 'Serving', 'Idle', 'Energy at 50%'],
       ['GPU measured', '500', '224', '2.9'],
@@ -467,14 +464,12 @@ describe('modeled system-power tooltip', () => {
     ]);
     const text = detailsText(config);
     expect(text).toContain('J per output token at an assumed 50% utilization');
-    // The energy table keeps the measured J per active token and J per total token.
     expect(text).toContain('Per total token 1.2');
     expect(text).toMatch(/Per active token 50\.0% of prompt cached \(measured\) 1\.5/u);
     const zh = makeTooltipConfig({ ...config, locale: 'zh', yLabel: '每输出 token 能耗' });
     expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
     expect(detailsText(zh)).toContain('每输出 token 能耗（假设服务时长占比 50%）');
 
-    // A point outside the power model draws its table from the GPU alone.
     const [gpuOnly] = applyUtilization(
       [{ ...point, modeledSystemPower: undefined }],
       metric,
@@ -1673,8 +1668,6 @@ const energyCells = (config: TooltipConfig) =>
     value,
   ]);
 
-// GLM-5.2 on GB200 NVL72, Dynamo SGLang, conc 96: one prefill worker of 8 chips and two decode
-// workers of 8, each worker on two 4-GPU hosts.
 const disagg = (overrides: Partial<InferenceData> = {}) =>
   pt({
     disagg: true,
@@ -1725,7 +1718,6 @@ describe('pinned power tables on a disaggregated AgentX point', () => {
     ]);
     expect(rows[3]![0]).toContain('97.0% of prompt cached (assumed)');
     expect(rows[3]![0]).toContain('Why an upper bound');
-    // A measured share is the share itself, so the value stands alone.
     const measured = disagg({
       active_token_energy: {
         joulesPerToken: 0.7331,
@@ -1753,7 +1745,6 @@ describe('pinned power tables on a disaggregated AgentX point', () => {
       ['Measured power', 'Avg', 'P75', 'P90'],
       ['Chip power W/GPU', '619', '649', '705'],
     ]);
-    // Prefill: 0.006525 J/input × (3.542 / 0.02765) input per output = 0.836 J of 3.542.
     expect(tableCells(config, '[data-testid="tooltip-role-power"]')).toEqual([
       ['By role', 'Chips', 'W/GPU', 'Energy'],
       ['Prefill', '8', '438', '23.6%'],

@@ -472,7 +472,6 @@ describe('GET /api/v1/views/historical', () => {
     const activeTokenBody = await activeToken.json();
     expect(activeTokenBody.param).toBe('metric');
 
-    // Utilization rescales each point by its own idle window; a trend value blends points.
     const utilization = await GET(
       request('/api/v1/views/historical?model=DeepSeek-R1-0528&utilization=100'),
     );

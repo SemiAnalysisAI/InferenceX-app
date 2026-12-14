@@ -67,7 +67,6 @@ describe('All in Measured table values', () => {
         'utilityModeledJPerOutputToken',
       ),
     ).toBe('idle');
-    // No measured energy at 100% either: energy stays the reason, not the missing idle estimate.
     expect(
       allInMeasuredUnavailableReason(
         { ...supported, utilization: utilization(null) },

@@ -15,11 +15,9 @@ const CSV_STRINGS = {
     `能耗按服务时长占比 ${pct}%（假设值）换算：每个数值计入请求间隙的空闲功耗。${points > 0 ? `${points} 个点缺少有效的空闲窗口，在此服务时长占比下没有数值。` : ''}`,
 } satisfies Record<Locale, (pct: number, points: number) => string>;
 
-/** The CSV note below 100% utilization: the assumed utilization and the points it leaves without a value. */
 export const utilizationCsvNote = (pct: number, points: number, locale: Locale): string =>
   CSV_STRINGS[locale](pct, points);
 
-/** Counts the points a utilization below 100% hides because they have no idle window to scale by. */
 export function UtilizationHiddenNote({ points, pct }: { points: number; pct: number }) {
   return (
     <p

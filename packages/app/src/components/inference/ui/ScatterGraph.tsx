@@ -322,7 +322,6 @@ function groupBySeries(points: InferenceData[]): Record<string, InferenceData[]>
   return groups;
 }
 
-/** Each series' frontier, one per run date, as one list sorted by x. */
 function seriesFrontiers(
   groups: Record<string, InferenceData[]>,
   direction: ParetoDirection | undefined,
@@ -1031,7 +1030,6 @@ const ScatterGraph = React.memo(
       );
     }, [showPowerEnvelope, groupedData, rooflines, roleHiddenVariants]);
 
-    // The points Optimal Only keeps: each series' frontier, or under a power envelope the envelope.
     const optimalKeysOf = useCallback(
       (grouped: Record<string, InferenceData[]>, frontiers: Record<string, InferenceData[]>) => {
         const keys = new Set<string>();
@@ -1673,18 +1671,12 @@ const ScatterGraph = React.memo(
       ],
     );
 
-    // The points this view draws at 100% that the chosen utilization hides, judged as at 100%:
-    // the same toggles, and Optimal Only on the 100% frontier. Leaving that frontier because
-    // scaling reordered points is not hiding.
     const utilizationHidden = useMemo(() => {
       const overlayBaseline = overlayData?.utilizationBaseline;
       const shownVariant = (point: InferenceData) =>
         !hiddenPowerVariants.has(powerVariantId(point.powerVariant));
       let count = 0;
       if (utilizationBaseline) {
-        // A series the utilization empties leaves `hwTypesWithData`, not the reader's selection.
-        // When it empties every series, Best per SKU has nothing to rank and selects no
-        // hardware; an empty selection excludes nothing.
         const selection = localOfficialOverride ?? activeHwTypes;
         const selected = (key: string) =>
           showAllHardwareTypes ||

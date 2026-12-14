@@ -99,15 +99,9 @@ export function partitionChartDataByLimits(
   return { data: visible, clippedData };
 }
 
-// Two runs of one config can share a date, so the run and the row tell their points apart.
 const datedPointId = (point: InferenceData) =>
   `${scatterPointJoinId(point, true)}|${point.run_url ?? ''}|${point.id ?? ''}`;
 
-/**
- * Charts `rows` at `utilizationPct`. Below 100% it also charts them as measured and marks the
- * points the scaled chart lacks: utilization only removes a field without an idle window, so a
- * missing point lost its idle window, not its place on a frontier.
- */
 export function chartAtUtilization(
   rows: InferenceData[],
   metricConfigKey: string,
@@ -125,10 +119,6 @@ export function chartAtUtilization(
   return hidden.length > 0 ? { ...chart, utilizationBaseline: { data: baseline, hidden } } : chart;
 }
 
-/**
- * Moves a chart onto another x axis: `place` gives a point its x there, or null when it has none.
- * The 100% baseline moves with it, so a point the axis cannot place is neither drawn nor hidden.
- */
 export function placeChartOnX<T extends RenderableGraph>(
   graph: T,
   place: (point: InferenceData) => InferenceData | null,
@@ -303,10 +293,6 @@ export function processOverlayChartDataWithClipping(
   };
 }
 
-/**
- * One chart's unofficial-run overlay from its priced rows; null when it has nothing to draw, list
- * or count as hidden by utilization.
- */
 export function overlayChartData(
   rows: InferenceData[],
   hardwareConfig: HardwareConfig,
@@ -348,7 +334,6 @@ export function overlayChartData(
     return null;
   }
 
-  // Utilization hides points, not hardware: a series it empties keeps its entry.
   const keys = new Set([
     ...(chart.tableData ?? chart.data).map((point) => String(point.hwKey)),
     ...chart.clippedData.map(({ point }) => String(point.hwKey)),

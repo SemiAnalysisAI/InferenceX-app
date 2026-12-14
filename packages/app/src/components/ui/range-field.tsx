@@ -28,7 +28,6 @@ export function RangeField({
   sliderTestId?: string;
   input: Omit<ComponentProps<typeof Input>, 'type'> & { 'data-testid'?: string };
   compact?: boolean;
-  /** Fixed tick labels; otherwise generated from min and max. */
   ticks?: readonly number[];
   className?: string;
   step?: number;

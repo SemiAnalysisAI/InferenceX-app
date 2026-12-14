@@ -30,7 +30,6 @@ export function RangeTicks({
   min: number;
   max: number;
   compact?: boolean;
-  /** Labels to show at every width, for a range whose generated ticks crowd its minimum. */
   ticks?: readonly number[];
 }) {
   const phoneTicks = fixedTicks ? [...fixedTicks] : rangeTicks(min, max, PHONE_RANGE_TICK_COUNT);

@@ -140,10 +140,6 @@ export const fmt = (v: number): string => {
   return String(rounded);
 };
 
-/**
- * Energy figures at three significant digits, so values that differ by orders of magnitude
- * keep the same precision: 3.54, 0.0274, 0.00653, and whole joules with separators from 1,000.
- */
 const SIG_FORMAT = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
 export const fmtSig = (v: number): string => {
   if (!Number.isFinite(v)) return String(v);
@@ -234,7 +230,6 @@ const powerVariantRows = (
   return rows;
 };
 
-/** The Power heading, with the measurement tier as a short status beside it. */
 const powerHeadingHTML = (d: InferenceData, locale: Locale): string => {
   const t = TOOLTIP_STRINGS[locale];
   const certified = d.power_tier === 'certified';
@@ -418,9 +413,7 @@ export const formatMetricValue = fmtY;
 type PowerReadingBasis = 'gpu' | 'it' | 'facility';
 
 interface PowerParts {
-  /** Always visible: the W/GPU readings a reader compares. */
   summary: string;
-  /** Behind the Power details disclosure. */
   details: string;
 }
 
@@ -479,7 +472,6 @@ const IDLE_POWER_STRINGS = {
     idle: 'Idle',
     basis: { gpu: 'measured', it: 'modeled, no PUE', facility: 'modeled' },
     note: 'Idle: before the first request',
-    // Each part stays whole; en wraps between them so the row labels keep one line.
     utilization: (pct: number) => ['Energy', `at ${pct}%`],
   },
   zh: {
@@ -499,11 +491,6 @@ interface PerGpuPowerRow {
   idle: number | null;
 }
 
-/**
- * Serving (and, with a valid idle window, idle) W per GPU for each power boundary the point has:
- * GPU alone without a supported estimate; IT and facility idle stay null where the model has no
- * idle state.
- */
 const perGpuPowerRows = (
   d: InferenceData,
   estimate: Extract<SystemPowerEstimate, { status: 'supported' }> | null,
@@ -542,14 +529,9 @@ const ROW_BASIS: Record<PowerReadingBasis, PowerBasis> = {
 interface EnergyAtUtilization {
   pct: number;
   metric: string;
-  /** The selected energy, scaled to `pct`, at each boundary that carries it. */
   at: (basis: PowerReadingBasis) => number | undefined;
 }
 
-/**
- * Below 100% utilization, the selected energy at each boundary: the same quantity read from the
- * boundary's own field (J per output or total token), or only the selected boundary for the rest.
- */
 const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilization | undefined => {
   const config = getMeasuredMetricConfig(metric);
   if (!d.utilization || !config) return undefined;
@@ -570,11 +552,6 @@ const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilizat
   };
 };
 
-/**
- * One row per power boundary (basis pill, then measured or modeled), laid out like the latency
- * table. The Idle column and its note appear only when the point has a valid idle window; below
- * 100% utilization a last column carries the selected energy scaled to it.
- */
 const perGpuPowerTableHTML = (
   rows: PerGpuPowerRow[],
   locale: Locale,
@@ -605,7 +582,6 @@ const perGpuPowerTableHTML = (
     </table>${withIdle ? `\n    <div class="pinned-note">${t.note}</div>` : ''}`;
 };
 
-/** The idle table of a point the power model does not cover: measured GPU alone. */
 const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
   if (
     d.modeledSystemPower?.status === 'supported' ||
@@ -651,7 +627,6 @@ const WORKER_POWER_STRINGS = {
 
 type Worker = NonNullable<InferenceData['workers']>[number];
 
-/** A worker with its per-host entries; the producer writes one entry per worker per host. */
 interface WorkerGroup {
   role: string;
   workerIdx: number;
@@ -676,7 +651,6 @@ const groupWorkers = (workers: Worker[]): WorkerGroup[] => {
   return [...groups.values()];
 };
 
-/** The GPU-weighted mean of a per-GPU field over the entries that report it. */
 const gpuWeighted = (entries: Worker[], value: (w: Worker) => number | undefined) => {
   let sum = 0;
   let gpus = 0;
@@ -694,7 +668,6 @@ const groupPeak = (entries: Worker[]) => {
   return peaks.length > 0 ? Math.max(...peaks) : undefined;
 };
 
-/** Optional per-worker telemetry columns, shown only when some worker reports them. */
 const WORKER_TELEMETRY_COLUMNS = [
   {
     key: 'temp',
@@ -726,13 +699,11 @@ const WORKER_TELEMETRY_COLUMNS = [
 
 const hostNames = (w: Worker) => (Array.isArray(w.hosts) ? w.hosts.join(', ') : '');
 
-/** A worker's host, or how many hosts it spans; the Per host disclosure lists them. */
 const workerHostCell = (g: WorkerGroup, locale: Locale): string =>
   g.entries.length === 1
     ? escapeHtml(hostNames(g.entries[0])) || '—'
     : WORKER_POWER_STRINGS[locale].hosts(g.entries.length);
 
-/** Each host's share of a worker that spans hosts, as the producer records it, behind a disclosure. */
 const perHostHTML = (groups: WorkerGroup[], locale: Locale): string => {
   if (!groups.some((g) => g.entries.length > 1)) return '';
   const t = WORKER_POWER_STRINGS[locale];
@@ -751,10 +722,6 @@ const perHostHTML = (groups: WorkerGroup[], locale: Locale): string => {
     </details>`;
 };
 
-/**
- * One row per worker: role and index, chips, GPU-weighted W per GPU (a dash without GPUs), any
- * telemetry, then its host. A worker that spans hosts shows how many, and Per host lists them.
- */
 const workerPowerHTML = (d: InferenceData, locale: Locale): string => {
   if (!Array.isArray(d.workers) || d.workers.length === 0) return '';
   const t = WORKER_POWER_STRINGS[locale];
@@ -825,11 +792,9 @@ const ACTIVE_TOKEN_STRINGS = {
   },
 } as const;
 
-/** An assumed cached share is the trace's maximum, so J per active token is an upper bound. */
 const isActiveUpperBound = (d: InferenceData): boolean =>
   d.active_token_energy?.cachedShareSource === 'assumed';
 
-/** The hover card names an upper bound in the label; the pinned card marks the value with ≤. */
 const cachedShareLabel = (
   d: InferenceData,
   locale: Locale,
@@ -891,7 +856,6 @@ const statCell = (v: number | undefined, format: (n: number) => string): string 
 const tableLabel = (label: string, unit: string, note?: string, extraHtml = '') =>
   `<td>${escapeHtml(label)} <span class="pinned-latency-unit">${unit}</span>${note ? `<div class="pinned-note">${escapeHtml(note)}</div>` : ''}${extraHtml}</td>`;
 
-/** Chip power as avg/P75/P90, like the latency table, then the prefill and decode pools. */
 const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const m = MEASURED_TABLE_STRINGS[locale];
@@ -905,10 +869,6 @@ const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   return chip + rolePowerTableHTML(d, locale);
 };
 
-/**
- * Each pool's mean W/GPU over the window (its telemetry has no percentiles) and its share of
- * the deployment's GPU energy, from the same reconstruction as the role energy chart.
- */
 const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const m = MEASURED_TABLE_STRINGS[locale];
   const energy = reconstructedRoleEnergy(d);
@@ -930,17 +890,13 @@ const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
     </table>`;
 };
 
-/** Measured energy, one row per basis, with the cached prompt share under J per active token. */
 const energyTableHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const m = MEASURED_TABLE_STRINGS[locale];
-  // These rows stay as measured: a utilization below 100% multiplied active energy by the GPU factor.
   const gpuFactor = d.utilization?.multipliers.gpu ?? 1;
   const active = d.active_token_energy;
   const rows: [string, number | undefined, string?][] = [
     [m.perOutput, d.joules_per_output_token],
-    // The uncached token basis rescales joules_per_total_token in place; the active energy keeps
-    // the stored value, which the hover card, frontier table and CSV also show as J/total token.
     [m.perTotal, active ? active.joulesPerTotalToken / gpuFactor : d.joules_per_total_token],
     [m.perActive, active && active.joulesPerToken / gpuFactor, cachedShareLabel(d, locale, false)],
     [m.perInput, d.joules_per_input_token],
@@ -1582,10 +1538,6 @@ const latencyHTML = (d: InferenceData, locale: Locale): string => {
     </table>`;
 };
 
-/**
- * The power section: a heading with the measurement tier, the W/GPU readings, then everything
- * else (percentiles, energy per basis, model inputs, per-worker power) behind one disclosure.
- */
 const powerSectionHTML = (
   d: InferenceData,
   selectedYAxisMetric: string,
@@ -1595,7 +1547,6 @@ const powerSectionHTML = (
   const t = TOOLTIP_STRINGS[locale];
   const modeled = modeledSystemPowerHTML(d, selectedYAxisMetric, locale);
   const chipPower = chipPowerTableHTML(d, locale);
-  // The W/GPU table already leads with measured chip power, so its percentiles move down.
   const perGpu = modeled.summary || idlePowerHTML(d, selectedYAxisMetric, locale);
   const summary =
     rowsHTML(powerVariantRows(d, selectedYAxisMetric, locale, labelStyle)) +

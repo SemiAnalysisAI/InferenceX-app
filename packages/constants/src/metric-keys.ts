@@ -41,8 +41,6 @@ export const MEASURED_POWER_METRIC_KEYS: ReadonlySet<string> = new Set(
   MEASURED_POWER_METRIC_KEY_LIST,
 );
 
-// Idle power the producer measures before a server's first request. idle_power_valid governs
-// these, never power_valid.
 export const IDLE_POWER_METRIC_KEY_LIST = [
   'idle_duration_s',
   'idle_avg_power_w',

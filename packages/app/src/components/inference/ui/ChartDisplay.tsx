@@ -615,7 +615,6 @@ export default function ChartDisplay({
     setViewModes((prev) => ({ ...prev, [index]: value }));
     track('inference_view_changed', { view: value, chart_index: index });
   };
-  // A scatter counts the points utilization hides from its own view; other views fall back below.
   const [scatterUtilizationHidden, setScatterUtilizationHidden] = useState<Record<string, number>>(
     {},
   );
@@ -786,8 +785,6 @@ export default function ChartDisplay({
     return [...bases].toSorted().join(', ');
   }, [overlayDataByChartType]);
 
-  // Utilization hides points, not hardware: a series it empties stays in scope, so moving the
-  // slider neither resets the unofficial-run selection nor drops that series from the note.
   const overlayScope = useMemo(() => {
     const eligibleKeys = new Set<string>();
     for (const overlay of [overlayDataByChartType.e2e, overlayDataByChartType.interactivity]) {
@@ -975,8 +972,6 @@ export default function ChartDisplay({
 
   const effectiveGraphs = useMemo<RenderableGraph[]>(() => {
     if (graphs.length > 0) return graphs;
-    // `overlayChartData` is null unless it has points to draw, list or count as hidden by
-    // utilization, so an overlay that utilization empties still gets a chart for its note.
     if (!overlayDataByChartType.e2e && !overlayDataByChartType.interactivity) return graphs;
     return (chartDefinitions as ChartDefinition[]).map((chartDefinition) => ({
       model: selectedModel,
@@ -1105,14 +1100,12 @@ export default function ChartDisplay({
     selectedPercentile,
   ]);
 
-  /** Points the selected view draws at 100% that the current utilization leaves without a value. */
   const utilizationHiddenPoints = (
     graph: (typeof renderableGraphs)[number],
     graphIndex: number,
   ): number => {
     const reported = scatterUtilizationHidden[`chart-${graphIndex}`];
     if (reported !== undefined) return reported;
-    // Views without a scatter list the hidden points their own selection would show.
     const overlay = overlayDataByChartType[graph.chartDefinition.chartType];
     const isGpuComparison =
       selectedGPUs.length > 0 &&
@@ -1343,7 +1336,6 @@ export default function ChartDisplay({
                 isGpuComparison ? 'none' : powerCompare,
                 (point) => overlayRunIndex(point.run_url ?? null, runIndexByUrl),
               );
-            // A modeled own metric already names these points, with the reason, in the note above.
             const utilizationHidden =
               unplottedPower?.missing === 'points' ? 0 : utilizationHiddenPoints(graph, graphIndex);
             const footerNotices =
