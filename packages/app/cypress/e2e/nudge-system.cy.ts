@@ -126,9 +126,17 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       });
       const dialog = '[data-testid="launch-modal"]';
       const button = '[data-testid="news-feed-prompt"]';
-      cy.get(`${dialog} ${button}`).should('contain', label).focus();
-      cy.press(Cypress.Keyboard.Keys.ENTER);
-      cy.get(`${dialog} ${button}`).should('be.focused').and('contain', copied);
+      cy.get(`${dialog} ${button}`)
+        .should('contain', label)
+        .and('have.attr', 'aria-label')
+        .and('include', 'RSS');
+      cy.get(`${dialog} ${button}`).click();
+      cy.get(`${dialog} ${button}`)
+        .should('be.focused')
+        .and('contain', copied)
+        .and('not.have.attr', 'aria-label');
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get('[data-testid="launch-modal-action"]').should('be.focused');
       cy.window().then((win) => {
         expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
       });

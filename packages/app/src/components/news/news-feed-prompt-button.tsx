@@ -56,7 +56,7 @@ export function NewsFeedPromptButton({
       variant="outline"
       size="xs"
       title={compact ? t.label : t.hint}
-      aria-label={compact ? t.label : undefined}
+      aria-label={compact && status === 'idle' ? t.label : undefined}
       className={compact ? 'self-center' : 'self-start'}
       data-testid="news-feed-prompt"
       onClick={() => {
