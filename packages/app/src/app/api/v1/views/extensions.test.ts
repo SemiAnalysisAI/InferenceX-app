@@ -737,6 +737,23 @@ describe('new dashboard projections', () => {
       const baseline = await provisioned.json();
       expect(baseline.data.rows).toHaveLength(1);
       expect(baseline.data.rows[0].revenuePerGpuHour).toBeGreaterThan(17.159765625);
+      const measured = await gw(
+        req('profit-estimator-per-gigawatt', `${query}&throughputMode=measured`),
+      );
+      const strict = await measured.json();
+      expect(strict.params.throughputMode).toBe('measured');
+      for (const [output, scale] of [
+        [strict.data, 1],
+        [strict.comparisons[0].data, 2],
+        [strict.overlays, 3],
+      ]) {
+        expect(output.rows).toHaveLength(powerBasis === 'compare' ? 2 : 1);
+        for (const row of output.rows) {
+          expect(row.measuredInteractivity).toBe(60);
+          expect(row.throughputPerChip).toBe(3000 * scale);
+          expect(row.revenuePerGpuHour).toBeCloseTo(10.8 * scale);
+        }
+      }
     },
   );
   const grace = {

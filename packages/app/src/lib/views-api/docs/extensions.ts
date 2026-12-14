@@ -206,8 +206,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '正数工作点目标；交互性转吞吐量模式下单位为 tok/s/user。两个利润视图按模型设置默认值：Kimi K3 为 60、GLM-5.2/5.3 为 135、MiniMax M3 为 115、DeepSeek V4 Pro 为 170、DeepSeek V4.1 Flash 为 150、Muse Spark 1.3/Open 为 100 tok/s/user。仪表板链接通过 /<model>/target/<value> 路径片段传递目标值；本 API 仍使用 target 查询参数。这些默认值是可修改的工作点假设，并非与托管 API P90 等价的实测值。',
   ],
   throughputMode: [
-    'interpolated (default) estimates throughput at the target. measured selects the highest measured total throughput among runs whose P90 interactivity meets or exceeds the target. Modeled power requires valid power data. Neither mode extrapolates beyond the frontier.',
-    'interpolated（默认）通过插值估算目标交互性下的吞吐量。measured 从 P90 交互性达到或超过目标的实测点中选取总吞吐量最高的点。使用建模功耗时，实测点须有有效功耗数据。两种模式均不在前沿范围外进行外推。',
+    'interpolated (default) estimates throughput at the target. measured selects the highest measured total throughput among runs meeting the target at the selected percentile (default P90). Modeled power requires valid power data. Neither mode extrapolates beyond the frontier.',
+    'interpolated（默认）通过插值估算目标交互性下的吞吐量。measured 按所选百分位（默认 P90）筛选交互性达到或超过目标的实测点，取其中最高的总吞吐量。使用建模功耗时，实测点须有有效功耗数据。两种模式均不在前沿范围外进行外推。',
   ],
   costProvider: [
     'costh = owning, costr = renting. Profit views additionally accept custom with customCosts. No costn provider.',
