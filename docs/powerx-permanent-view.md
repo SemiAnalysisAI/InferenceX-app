@@ -185,6 +185,10 @@ On the chart:
 `/pwx` and `/zh/pwx` render the shared `ChartDisplay` data pipeline and the same page chrome as
 `/infx/inference`, so the two tabs read as one dashboard.
 
+- `/pwx` is a `primary` route: the last tab of the dashboard strip, listed in site search and
+  the sitemap.
+- Both tutorial pages are indexed with it (`tutorialIndexable` in
+  `lib/tutorial/tutorial-content.ts`).
 - PowerX writes the shared `i_metric` and `i_pcompare` state plus its own `i_role`
   ([GPU Role](#gpu-role-i_role)).
 - Share links and `?unofficialrun=` overlays therefore work as on `/infx/inference`.

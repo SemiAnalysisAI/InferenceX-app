@@ -1,9 +1,70 @@
+import type {
+  VideoHistoryObservation,
+  VideoHistoryPage,
+} from '../../src/components/video-benchmark/history';
 import { videoPoints } from '../../src/components/video-benchmark/points';
 import { parseResultsState, resultProjection } from '../../src/components/video-benchmark/results';
+import { resultsPointKey } from '../../src/components/video-benchmark/results-chart';
+import type { ResultsEvidence } from '../../src/components/video-benchmark/results-evidence';
+import { unlockAgenticGate } from '../support/e2e';
+import { servingArtifact } from '../support/video-artifacts';
 import { readOnlyVideoRequests, resultHistory } from '../support/video-results';
 
 const hardwarePoints = (hardware: string) =>
   cy.get(`[data-testid="video-results-chart"] .dot-group[data-hardware="${hardware}"]`);
+
+const B200_RUN = '34341996789';
+
+/** The valid-power evidence the retained fixture lacks. */
+const powerEvidence = (observation: VideoHistoryObservation): ResultsEvidence => ({
+  workloadHash: 'a'.repeat(64),
+  manifestHash: observation.id.split(':')[0],
+  verified: true,
+  engine: 'sglang',
+  mode: 't2v',
+  attempted: 20,
+  notStarted: 0,
+  latencies: [70, 75, 80],
+  powerValid: true,
+  powerSamples: 2,
+  peakPowerW: 900,
+  gpuMemoryMiB: null,
+  warmupSeconds: null,
+  failures: null,
+});
+
+/** Publishes the B200 run with a two-sample power trace, which its detail draws the PowerX link under. */
+function publishB200PowerTrace(page: VideoHistoryPage) {
+  const entry = page.entries.find((item) => item.runId === B200_RUN)!;
+  const saved = servingArtifact(Number(B200_RUN), entry.artifact.id, 'NVIDIA B200');
+  const [source] = saved.sources;
+  const manifestSha = entry.sources[0].observations[0].id.split(':')[0];
+  source.checksums = source.checksums.map(([path, sha]) => [
+    path,
+    path === 'manifest.json' ? manifestSha : sha,
+  ]);
+  source.documents = source.documents.map(([path, document]) => [
+    path,
+    /^gpu\/c\d+\/power\.json$/u.test(path)
+      ? {
+          ...(document as Record<string, unknown>),
+          gpu_uuids: ['GPU-b200-0'],
+          window: { start_unix: 100, end_unix: 101 },
+          sample_series: [100, 101].map((second) => ({
+            unix_seconds: second,
+            aggregate_watts: 900,
+            per_gpu_watts: { 'GPU-b200-0': 900 },
+            valid: true,
+          })),
+        }
+      : document,
+  ]) as typeof source.documents;
+  cy.intercept(
+    'GET',
+    `/api/video-runs?run=${B200_RUN}&artifact=${entry.artifact.id}&format=published`,
+    saved,
+  );
+}
 
 describe('VideoGenX results routes', () => {
   beforeEach(() => {
@@ -112,5 +173,26 @@ describe('VideoGenX results routes', () => {
       expect(params.has('unofficialruns')).to.equal(false);
     });
     hardwarePoints('h200').should('have.attr', 'data-overlay', 'false');
+  });
+
+  it('opens PowerX on the deployment and view its detail link names', () => {
+    resultHistory((observation) => {
+      observation.results = powerEvidence(observation);
+    }).then((page) => {
+      cy.intercept('GET', '/api/video-runs?format=history&page=1*', {
+        body: page,
+        headers: { 'X-VideoGenX-Replay': '1' },
+      });
+      publishB200PowerTrace(page);
+      const b200 = resultProjection(videoPoints([page]), parseResultsState('')).cells.find(
+        (cell) => cell.point.hardwareKey === 'b200',
+      )!;
+      cy.visit(`/vgx?r_point=${encodeURIComponent(resultsPointKey(b200))}`, {
+        onBeforeLoad: unlockAgenticGate,
+      });
+    });
+    cy.get('[data-testid="results-power-trace-powerx"]').click();
+    cy.get('[data-testid="powerx-tab-time"]').should('have.attr', 'data-state', 'active');
+    cy.get('[data-testid="powerx-video-deployment-select"]').should('contain', 'B200');
   });
 });

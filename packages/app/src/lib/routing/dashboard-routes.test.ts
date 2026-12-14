@@ -81,11 +81,11 @@ describe('dashboard route registry', () => {
     expect(dashboardNavTabForPathname('/compare/foo-vs-bar')).toBeUndefined();
   });
 
-  it('keeps PowerX behind the feature gate while its routes still resolve', () => {
-    const powerx = getDashboardRoute('powerx');
-    expect(powerx.navGroup).toBe('feature-gated');
-    expect(powerx.indexable).toBe(false);
-    expect(powerx.localeMirrored).toBe(true);
+  it('lists PowerX as the last primary tab, indexable in both locales', () => {
+    const primary = DASHBOARD_ROUTES.filter((route) => route.navGroup === 'primary');
+    expect(primary.at(-1)?.key).toBe('powerx');
+    expect(getDashboardRoute('powerx').indexable).toBe(true);
+    expect(getDashboardRoute('powerx').localeMirrored).toBe(true);
     expect(dashboardRouteForPathname('/pwx')?.key).toBe('powerx');
     expect(dashboardRouteForPathname('/zh/pwx')?.key).toBe('powerx');
   });

@@ -295,7 +295,7 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.get('[data-testid="tab-trigger-feedback"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-ai-chart"]').should('not.exist');
     cy.get('[data-testid="tab-trigger-collectivex"]').should('not.exist');
-    cy.get('[data-testid="tab-trigger-powerx"]').should('not.exist');
+    cy.get('[data-testid="tab-trigger-powerx"]').should('have.attr', 'href', '/pwx');
   });
 
   it('shows every primary chart as a one-tap mobile pill with the current one marked', () => {
@@ -303,14 +303,13 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.window().then((win) => win.localStorage.removeItem('inferencex-feature-gate-konami-v1'));
     mountTabNav({ pathname: '/infx/evaluation' });
     cy.get('[data-testid="mobile-chart-select"]').should('be.visible');
-    for (const key of ['inference', 'profit-estimator', 'evaluation', 'submissions']) {
+    for (const key of ['inference', 'profit-estimator', 'evaluation', 'submissions', 'powerx']) {
       cy.get(`[data-testid="mobile-tab-${key}"]`).should('exist');
     }
     cy.get('[data-testid="mobile-tab-evaluation"]')
       .should('have.attr', 'aria-current', 'page')
       .and('have.attr', 'href', '/infx/evaluation');
     cy.get('[data-testid="mobile-tab-inference"]').should('not.have.attr', 'aria-current');
-    cy.get('[data-testid="mobile-tab-powerx"]').should('not.exist');
     cy.get('[data-testid="mobile-tab-profit-estimator-per-gigawatt"]').should('not.exist');
     cy.get('[data-testid="mobile-tab-evaluation"]').should(($pill) => {
       const bounds = $pill[0]!.getBoundingClientRect();
@@ -366,7 +365,7 @@ describe('TabNav — Hidden popover for gated tabs', () => {
     cy.get('[data-testid="tab-trigger-ai-chart"]').should('have.attr', 'href', '/infx/ai-chart');
     cy.get('[data-testid="tab-hidden-popover"]')
       .find('[data-testid="tab-trigger-powerx"]')
-      .should('have.attr', 'href', '/pwx');
+      .should('not.exist');
     cy.get('[data-testid="tab-hidden-popover"]')
       .find('[data-testid="tab-trigger-submissions"]')
       .should('not.exist');

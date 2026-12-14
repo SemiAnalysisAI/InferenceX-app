@@ -108,7 +108,7 @@ describe('sitemap locale parity', () => {
     vi.clearAllMocks();
   });
 
-  it('emits both locales for every indexable dashboard route and omits non-indexable routes', async () => {
+  it('emits both locales for every indexable dashboard route and its tutorial, and omits non-indexable ones', async () => {
     const entries = await sitemap();
     const urls = new Set(entries.map((entry) => entry.url));
 
@@ -119,6 +119,9 @@ describe('sitemap locale parity', () => {
       expect(urls.has(englishUrl)).toBe(route.indexable);
       expect(urls.has(chineseUrl)).toBe(route.indexable && route.localeMirrored);
     }
+    expect(urls.has(`${SITE_URL}/pwx/tutorial`)).toBe(true);
+    expect(urls.has(`${SITE_URL}/zh/pwx/tutorial`)).toBe(true);
+    expect(urls.has(`${SITE_URL}/vgx/quality`)).toBe(false);
   });
 
   it('lists the landing page and the self-canonical /infx/inference dashboard as separate URLs', async () => {

@@ -10,6 +10,8 @@ Who owns what:
 - Shared with other guides under `src/components/tutorial/`: the article shell, MDX map, callout,
   widget frame and chips.
 - Shared under `src/lib/tutorial/tutorial-content.ts`: the loader, metadata and JSON-LD.
+- `tutorialIndexable` in the same file ties a guide's `robots` and its sitemap pair to its
+  dashboard tab, so both pages are indexed and listed in the sitemap.
 - PowerX supplies its `POWERX_TUTORIAL` config (`src/lib/powerx/tutorial.ts`) and widgets.
 - The config is the whole per-guide surface: content path, route, SEO prefix, eyebrow, the tab the
   back link returns to, that link's analytics event, and the test-id prefix.

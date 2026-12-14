@@ -117,17 +117,6 @@ export const DASHBOARD_ROUTES = [
     shareParamScopes: ['g_', 'i_'],
   },
   {
-    key: 'powerx',
-    path: '/pwx',
-    canonicalPath: '/pwx',
-    legacyPath: '/powerx',
-    navGroup: 'feature-gated',
-    indexable: false,
-    localeMirrored: true,
-    providers: FILTERED_DASHBOARD_PROVIDERS,
-    shareParamScopes: ['g_', 'i_'],
-  },
-  {
     key: 'profit-estimator-per-gigawatt',
     path: '/infx/profit-estimator-per-gigawatt',
     canonicalPath: '/infx/profit-estimator-per-gigawatt',
@@ -256,6 +245,17 @@ export const DASHBOARD_ROUTES = [
       'baseline',
       ...OPERATORX_SHARE_CONTROLS,
     ],
+  },
+  {
+    key: 'powerx',
+    path: '/pwx',
+    canonicalPath: '/pwx',
+    legacyPath: '/powerx',
+    navGroup: 'primary',
+    indexable: true,
+    localeMirrored: true,
+    providers: FILTERED_DASHBOARD_PROVIDERS,
+    shareParamScopes: ['g_', 'i_'],
   },
 
   {

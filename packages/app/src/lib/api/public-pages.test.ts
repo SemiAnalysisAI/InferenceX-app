@@ -8,7 +8,6 @@ import { publicPages } from './public-pages';
 const explorer = '/infx/agentic-workload-explorer';
 const exclusions = [
   '/feedback', // User submissions are private and the form writes data.
-  '/pwx/tutorial', // The full guide requires an unlocked PowerX session, unlike its published data views.
   // The separate ProxyTrace snapshot and individual request/session payloads are not published datasets.
   explorer,
   ...[

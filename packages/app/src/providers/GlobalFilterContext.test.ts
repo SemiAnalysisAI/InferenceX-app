@@ -312,6 +312,10 @@ describe('PowerX default model', () => {
     expect(powerx('/pwx', { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.DeepSeek_V4_Pro);
   });
 
+  it('opens a locked visitor on Kimi K3.1 Pro when the link names a video model', () => {
+    expect(powerx('/pwx', { g_model: 'MiniMaxAI/MiniMax-H3' })).toBe(Model.Kimi_K3_1_Pro);
+  });
+
   it('ignores a model remembered from another page on PowerX', () => {
     expect(powerx('/pwx', {}, { g_model: Model.DeepSeek_V4_Pro })).toBe(Model.Kimi_K3_1_Pro);
   });

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 
-import { PowerXFeatureGate } from '@/components/powerx/powerx-feature-gate';
 import { POWERX_TUTORIAL_WIDGETS } from '@/components/powerx/widgets';
 import { JsonLd } from '@/components/seo/json-ld';
 import { TutorialArticle } from '@/components/tutorial/tutorial-article';
@@ -28,13 +27,11 @@ export default async function PowerXTutorialPage() {
   );
 
   return (
-    <PowerXFeatureGate locale={LOCALE}>
-      <main className="relative">
-        <JsonLd data={buildTutorialJsonLd(POWERX_TUTORIAL, meta, LOCALE)} />
-        <div className="container mx-auto max-w-5xl px-4 pb-24 lg:px-8">
-          <TutorialArticle locale={LOCALE} meta={meta} content={content} guide={POWERX_TUTORIAL} />
-        </div>
-      </main>
-    </PowerXFeatureGate>
+    <main className="relative">
+      <JsonLd data={buildTutorialJsonLd(POWERX_TUTORIAL, meta, LOCALE)} />
+      <div className="container mx-auto max-w-5xl px-4 pb-24 lg:px-8">
+        <TutorialArticle locale={LOCALE} meta={meta} content={content} guide={POWERX_TUTORIAL} />
+      </div>
+    </main>
   );
 }
