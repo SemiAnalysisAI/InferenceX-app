@@ -34,7 +34,7 @@ function assertResultsFit() {
 
 function mount({
   pathname = '/vgx',
-  search = '?r_y=videosPerGpuHour',
+  search = '?i_metric=y_videosPerGpuHour',
   edit,
   editPage,
   theme,
@@ -258,7 +258,7 @@ const b200PowerTrace = (page: VideoHistoryPage) => {
 describe('VideoGenX Results', () => {
   it('opens deployment telemetry from chart points, switches tabs and returns', () => {
     mount({
-      search: '?r_y=videosPerGpuHour',
+      search: '?i_metric=y_videosPerGpuHour',
       edit: (observation) => {
         observation.results = evidence(observation);
       },
@@ -288,7 +288,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="point-details-panel"]').invoke('outerWidth').should('be.gte', 280);
     cy.get('[data-testid="point-details-panel"] [data-action="view-telemetry"]').click();
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'B200');
-    searchParam('r_point').should('match', /^34341996789:/u);
+    searchParam('v_point').should('match', /^34341996789:/u);
     cy.get('[data-testid="results-detail-deployments"]')
       .should('have.attr', 'role', 'group')
       .and('have.attr', 'aria-label', 'Deployments')
@@ -382,7 +382,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="results-power-trace"]').should('not.exist');
     cy.get('[data-testid="results-detail-back"]').click();
     cy.get('[data-testid="video-results-detail"]').should('not.exist');
-    cy.location('search').should('not.contain', 'r_point=');
+    cy.location('search').should('not.contain', 'v_point=');
     points().should('have.length', 3);
     openPoint('h200');
     cy.get('[data-testid="video-results-detail"] h1').should('contain', 'H200');
@@ -400,7 +400,7 @@ describe('VideoGenX Results', () => {
   it('plays a clicked point on the clip stage, keeping its details pinned', () => {
     const namedRun = '90000000002';
     mount({
-      search: `?unofficialrun=${namedRun}&r_y=videosPerGpuHour`,
+      search: `?unofficialrun=${namedRun}&i_metric=y_videosPerGpuHour`,
       editPage: (page) => {
         const named = structuredClone(page.entries.find((entry) => entry.runId === '34341996789')!);
         named.runId = namedRun;
@@ -417,7 +417,7 @@ describe('VideoGenX Results', () => {
     hardwarePoints('h200').find('.visible-shape').click({ force: true });
     playing().should('have.attr', 'data-hardware', 'h200');
     stagePill('a').should('contain', 'H200');
-    searchParam('r_clip').should('match', /^34342452354:/u);
+    searchParam('v_clip').should('match', /^34342452354:/u);
     // The stage switch redraws the chart without closing the panel the click pinned.
     cy.get('[data-testid="point-details-panel"]').should('contain', 'H200');
     // Hidden hardware stops playing; the stage falls back to the named run until it returns.
@@ -436,10 +436,10 @@ describe('VideoGenX Results', () => {
       .find('[data-action="compare-above"]')
       .should('not.exist');
     playing().should('have.attr', 'data-hardware', 'h200');
-    searchParam('r_clip').should('match', /^34342452354:/u);
+    searchParam('v_clip').should('match', /^34342452354:/u);
 
     // The playing deployment is never offered as its own baseline.
-    searchParam('r_clip').then((clip) => {
+    searchParam('v_clip').then((clip) => {
       against().click();
       cy.get(`[data-select-option][data-value="${clip}"]`).should('not.exist');
       cy.get('[data-select-option]').should('have.length.greaterThan', 0);
@@ -457,7 +457,7 @@ describe('VideoGenX Results', () => {
       overlayRunColor(0),
     );
     stagePill('a').should('contain', 'Unofficial run');
-    searchParam('r_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
+    searchParam('v_clip').should('match', new RegExp(`^${namedRun}:`, 'u'));
     // The new subject was the baseline, so it returns to its default: the official lead on its GPU.
     against()
       .invoke('text')
@@ -478,7 +478,7 @@ describe('VideoGenX Results', () => {
     cy.viewport(375, 812);
     const run = '34341996789';
     mount({
-      search: '?r_y=videosPerGpuHour&r_lossy=1&r_view=side',
+      search: '?i_metric=y_videosPerGpuHour&v_lossy=1&v_view=side',
       editPage: (page) => {
         for (const entry of page.entries) {
           entry.publishedAt = '2026-11-01T00:00:00.000Z';
@@ -532,7 +532,7 @@ describe('VideoGenX Results', () => {
       .click({ scrollBehavior: false });
     against().should('have.attr', 'data-value', 'reference');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
-    searchParam('r_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
+    searchParam('v_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
     stageInView();
 
     cy.get('[data-testid="video-results-view-side"]').click();
@@ -540,7 +540,7 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="video-results-lossy-see-changes"]')
       .scrollIntoView()
       .click({ scrollBehavior: false });
-    searchParam('r_clip').should('match', new RegExp(`^${run}:.+-fbc$`, 'u'));
+    searchParam('v_clip').should('match', new RegExp(`^${run}:.+-fbc$`, 'u'));
     against().should('have.attr', 'data-value', 'twin');
     stagePill('a').should('contain', 'FirstBlockCache');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
@@ -617,7 +617,7 @@ describe('VideoGenX Results', () => {
   it('names each drawn line with one pill, apart and in the line colour', () => {
     cy.viewport(1440, 900);
     mount({
-      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      search: `?unofficialrun=${NAMED_RUN}&i_metric=y_videosPerGpuHour`,
       edit: (observation) => {
         observation.results = evidence(observation);
       },
@@ -669,7 +669,7 @@ describe('VideoGenX Results', () => {
   it('drops the engine, then every pill, with the inference line-label switches', () => {
     cy.viewport(1440, 900);
     mount({
-      search: '?r_y=videosPerGpuHour',
+      search: '?i_metric=y_videosPerGpuHour',
       edit: (observation) => {
         observation.results = evidence(observation);
       },
@@ -688,7 +688,10 @@ describe('VideoGenX Results', () => {
 
   it('dims the other hardware while a legend row is hovered, also for an unofficial run', () => {
     cy.viewport(1440, 900);
-    mount({ search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`, editPage: addNamedRun });
+    mount({
+      search: `?unofficialrun=${NAMED_RUN}&i_metric=y_videosPerGpuHour`,
+      editPage: addNamedRun,
+    });
     cy.get('label[for="checkbox-h200"]').trigger('mouseover');
     hardwarePoints('h200').should('have.css', 'opacity', '1');
     hardwarePoints('b200').each(($point) => expect($point).to.have.css('opacity', '0.15'));
@@ -704,7 +707,7 @@ describe('VideoGenX Results', () => {
   it('names only the focus overlay lines on a narrow plot', () => {
     cy.viewport(375, 844);
     mount({
-      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour`,
+      search: `?unofficialrun=${NAMED_RUN}&i_metric=y_videosPerGpuHour`,
       edit: (observation) => {
         observation.results = evidence(observation);
       },
@@ -740,7 +743,7 @@ describe('VideoGenX Results', () => {
 
   it('labels deployments only on the playing, baseline and hovered lines', () => {
     mount({
-      search: `?unofficialrun=${NAMED_RUN}&r_y=videosPerGpuHour&r_optimal=0`,
+      search: `?unofficialrun=${NAMED_RUN}&i_metric=y_videosPerGpuHour&i_optimal=0`,
       editPage: (page) => {
         // Every line gets a second deployment, so each has a label to show or hide.
         for (const entry of page.entries)
@@ -801,7 +804,7 @@ describe('VideoGenX Results', () => {
 
   it('keeps deployment labels off the pulse rings before a clip is picked', () => {
     mount({
-      search: '?r_y=videosPerGpuHour&r_optimal=0',
+      search: '?i_metric=y_videosPerGpuHour&i_optimal=0',
       editPage: (page) => {
         // A second deployment per line gives the playing line a label next to pulsing points;
         // a recent publish date keeps the clips playable.
@@ -879,7 +882,7 @@ describe('VideoGenX Results', () => {
   ] as const) {
     it(`keeps ${pathname} and its workload line readable at ${width} px`, () => {
       cy.viewport(width, 844);
-      mount({ pathname, search: '?r_y=videosPerGpuHour' });
+      mount({ pathname, search: '?i_metric=y_videosPerGpuHour' });
       cy.get('[data-testid="video-results"] h1').should('contain', 'VideoGenX');
       cy.get('#video-results-chart-title').should(
         'contain',

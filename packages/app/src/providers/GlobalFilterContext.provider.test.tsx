@@ -158,9 +158,11 @@ const ActionIdentityProbe = memo(() => {
 function ProviderHarness({
   initialModel = Model.DeepSeek_V4_Pro,
   initialRunDate,
+  initialScenario = Scenario.EightK_OneK,
 }: {
   initialModel?: Model;
   initialRunDate?: string;
+  initialScenario?: Scenario | null;
 }) {
   const [, setRevision] = useState(0);
   rerenderProvider = () => setRevision((revision) => revision + 1);
@@ -168,7 +170,7 @@ function ProviderHarness({
     <GlobalFilterProvider
       initialModel={initialModel}
       initialRunDate={initialRunDate}
-      initialScenario={Scenario.EightK_OneK}
+      initialScenario={initialScenario ?? undefined}
       initialPrecisions={[Precision.FP4]}
     >
       <SelectionProbe />
@@ -181,11 +183,21 @@ function ProviderHarness({
   );
 }
 
-function mountProvider(initialModel?: Model, initialRunDate?: string): void {
+function mountProvider(
+  initialModel?: Model,
+  initialRunDate?: string,
+  initialScenario?: Scenario | null,
+): void {
   container = document.createElement('div');
   root = createRoot(container);
   act(() =>
-    root?.render(<ProviderHarness initialModel={initialModel} initialRunDate={initialRunDate} />),
+    root?.render(
+      <ProviderHarness
+        initialModel={initialModel}
+        initialRunDate={initialRunDate}
+        initialScenario={initialScenario}
+      />,
+    ),
   );
 }
 
@@ -551,5 +563,34 @@ describe('GlobalFilterProvider engine split', () => {
         </GlobalFilterProvider>,
       ),
     ).toContain('none|single');
+  });
+});
+
+const lastUrlWrite = () => mocks.setUrlParams.mock.lastCall?.[0] as Record<string, unknown>;
+
+describe('GlobalFilterProvider URL defaults', () => {
+  beforeEach(() => {
+    mocks.featureGateUnlocked = true;
+    mocks.pathname = '/pwx';
+    mocks.availability.data = indexRows([
+      { model: 'kimik3', precision: 'fp4', sequence: 'agentic-traces' },
+      { model: 'kimik3', precision: 'fp4', isl: 8192, osl: 1024 },
+      { model: 'dsv4', precision: 'fp4', sequence: 'agentic-traces' },
+    ]);
+  });
+
+  it('leaves the default engine and scenario out of the URL', () => {
+    mountProvider(Model.Kimi_K3_1_Pro, undefined, null);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => selectModel?.(Model.Kimi_K3_1_Pro));
+    expect(selectionSnapshot?.effectiveScenario).toBe(Scenario.AgenticTraces);
+    expect(lastUrlWrite()).toMatchObject({ g_engine: undefined, i_seq: undefined });
+  });
+
+  it('keeps a scenario the visitor asked for', () => {
+    mountProvider(Model.Kimi_K3_1_Pro, undefined, Scenario.EightK_OneK);
+    act(() => selectModel?.(Model.DeepSeek_V4_Pro));
+    act(() => selectModel?.(Model.Kimi_K3_1_Pro));
+    expect(lastUrlWrite()).toMatchObject({ i_seq: Scenario.EightK_OneK });
   });
 });

@@ -88,6 +88,9 @@ engine had to process: uncached prompt plus output.
   and decode workers count the KV they receive from prefill as hits, so it is not the prompt
   share prefill skipped computing.
 - A point without a theoretical rate is omitted.
+- An Assumed `s` is the most the trace can reuse, and the real share is at most that, so the
+  value is an upper bound: the pinned card shows it as `≤` with a Why an upper bound note, and
+  the hover card adds "upper bound" after the cached share.
 - The hover card on this metric, the pinned card, the table, the chart CSV and the frontier
   points list show J/total token and the cached share with its Measured or Assumed source
   beside each J/active value.

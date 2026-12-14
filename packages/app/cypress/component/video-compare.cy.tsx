@@ -645,9 +645,9 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-toggle-a"]').should('have.attr', 'aria-pressed', 'true');
     cy.get('[data-testid="video-results-stage"]').focus().type('t');
     cy.get('[data-testid="video-results-toggle-b"]').should('have.attr', 'aria-pressed', 'true');
-    cy.location('search').should('contain', 'r_view=toggle');
+    cy.location('search').should('contain', 'v_view=toggle');
     cy.get('[data-testid="video-results-view-wipe"]').click();
-    cy.location('search').should('not.contain', 'r_view');
+    cy.location('search').should('not.contain', 'v_view');
   });
 
   it('steps, slows, zooms, pans, swaps and loops both sides together, also for an overlay', () => {

@@ -38,6 +38,7 @@ import {
 import { isPowerCurveMetric, upperPowerEnvelope } from '@/components/inference/utils/powerCurves';
 import { pointDeploymentMode, type QuickFilters } from '@/components/inference/utils/quickFilters';
 import { pointTopologyKey } from '@/components/inference/utils/topology-filter';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import {
   resolveXAxisField,
   type FixedSequenceStatistic,
@@ -113,6 +114,7 @@ export interface InferenceSeriesOptions {
    * `metricConfigKey`). Omitted or `all`: every GPU, as before.
    */
   readonly powerRole?: PowerRoleSelection;
+  readonly utilization?: number;
 }
 
 export interface InferenceSeriesPoint {
@@ -192,11 +194,12 @@ export interface InferenceSeriesResult {
   readonly frontier: { direction: ParetoDirection | null; points: number };
   readonly metric: InferenceSeriesMetricMeta;
   readonly xAxis: { mode: SeriesXMode; field: string; label: string; statistic: string };
-  /** Scoped observed points before frontier/best-only pruning; not a public raw-row payload. */
+  /** Scoped observed points before frontier/best-only pruning, at measured energy; not a public raw-row payload. */
   readonly observedPoints: readonly InferenceData[];
   /** Whether a scoped row has prefill/decode pool telemetry (the page's `powerRoleSplit`); not in the payload. */
   readonly roleSplit: boolean;
   readonly count: number;
+  readonly hiddenByUtilization?: number;
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -271,6 +274,13 @@ export function buildInferenceSeries(
   rows: readonly BenchmarkRow[],
   options: InferenceSeriesOptions,
 ): InferenceSeriesResult {
+  return buildSeries(rows, options).result;
+}
+
+function buildSeries(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+): { result: InferenceSeriesResult; drawn: readonly InferenceData[] } {
   const {
     sequence: scenario,
     percentile,
@@ -339,12 +349,23 @@ export function buildInferenceSeries(
     scoped = calculatePowerForGpus(scoped, options.userPowers);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
+  const utilization = options.utilization ?? UTILIZATION_DEFAULT;
+  const roleSelected = options.powerRole !== undefined && options.powerRole.role !== 'all';
+  const measured = scoped;
+  const utilized = applyUtilization(
+    measured,
+    metricConfigKey,
+    roleSelected ? UTILIZATION_DEFAULT : utilization,
+  );
+  scoped = utilized.points;
 
   // 5. Metric coverage filter, then remap x/y to the selected metric and x field.
   const tokenType = tokenMetricTypeForConfigKey(metricConfigKey);
-  const remapped = scoped
-    .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
-    .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
+  const remap = (points: InferenceData[]) =>
+    points
+      .filter((point) => metricKey in point && supportsPointTokenMetric(point, tokenType))
+      .map((point) => remapInferencePoint(point, metricKey, resolved.xAxisField));
+  const remapped = remap(scoped);
   // 5b. GPU role: the page expands each disaggregated row per pool before clipping, then
   //     draws only the role's pools; aggregated rows are listed, not drawn.
   const powerRole = options.powerRole?.role === 'all' ? undefined : options.powerRole;
@@ -365,9 +386,9 @@ export function buildInferenceSeries(
       });
     return kept;
   };
-  // Panels (role share, fits, breakdowns, headroom) read the unsplit rows.
   const observed = plotLimits(remapped);
   const mapped = roleView ? plotLimits(roleView.points) : observed;
+  const observedMeasured = scoped === measured ? observed : plotLimits(remap(measured));
 
   // 6. Pareto direction: the chart's configured corner, flipped when the x-axis
   //    good-direction reverses (same rule as useChartData).
@@ -454,12 +475,14 @@ export function buildInferenceSeries(
   );
 
   const series: InferenceSeriesEntry[] = [];
+  const drawn: InferenceData[] = [];
   for (const { hwKey, pool, points: allPoints } of groups) {
     const seriesIsBest = bestHwKeys.has(hwKey);
     if (best && bestHwKeys.size > 0 && !seriesIsBest) continue;
 
     const kept = optimal ? allPoints.filter((point) => frontierPoints.has(point)) : allPoints;
     if (kept.length === 0) continue;
+    drawn.push(...kept);
 
     const sample = kept[0];
     const deployments = new Set(kept.map((point) => pointDeploymentMode(point)));
@@ -562,7 +585,7 @@ export function buildInferenceSeries(
 
   const roleAggregated = roleView ? aggregatedEntries(roleView.aggregated, best, bestHwKeys) : null;
 
-  return {
+  const result: InferenceSeriesResult = {
     series,
     ...(roleAggregated ? { roleAggregated } : {}),
     ...(tableRows === undefined ? {} : { tableRows }),
@@ -603,10 +626,45 @@ export function buildInferenceSeries(
               String(resolved.xAxisField),
             ),
     },
-    observedPoints: observed,
+    observedPoints: observedMeasured,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
+    ...(utilization === UTILIZATION_DEFAULT
+      ? {}
+      : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),
   };
+  return { result, drawn };
+}
+
+function seriesPointKey(point: InferenceData): string {
+  return [
+    point.hwKey,
+    point.id ?? null,
+    point.precision,
+    point.date ?? '',
+    point.conc ?? 0,
+    pointTopologyKey(point),
+    point.recipe_fingerprint ?? '',
+    point.run_url ?? '',
+  ].join('|');
+}
+
+function hiddenInViewAt100(
+  rows: readonly BenchmarkRow[],
+  options: InferenceSeriesOptions,
+  measured: readonly InferenceData[],
+  scaled: readonly InferenceData[],
+): number {
+  const field = options.metricConfigKey.slice(2);
+  const lost = new Set(
+    measured.flatMap((point, index) =>
+      field in point && !(field in scaled[index]) ? [seriesPointKey(point)] : [],
+    ),
+  );
+  if (lost.size === 0) return 0;
+  return buildSeries(rows, { ...options, utilization: UTILIZATION_DEFAULT }).drawn.filter((point) =>
+    lost.has(seriesPointKey(point)),
+  ).length;
 }
 
 /** Chips with rows a GPU role cannot split, in chart order; best-per-SKU still applies. */

@@ -140,99 +140,190 @@ export const RESULTS_QUERY_PARAMS = [
   'unofficialruns',
 ] as const;
 
+type ResultsParamField = Exclude<keyof ResultsState, 'unofficialRun' | 'costBasis'>;
+
+/**
+ * Each field's key in the /vgx address bar, named as the rest of the site names the same control:
+ * `g_` for the model and run, the inference chart's `i_` keys, PowerX's video keys `i_vwork` and
+ * `i_vx`, and `v_` for settings only VideoGenX has.
+ */
+const PAGE_PARAMS = {
+  model: 'g_model',
+  workload: 'i_vwork',
+  resolution: 'v_resolution',
+  duration: 'v_duration',
+  mode: 'v_mode',
+  steps: 'v_steps',
+  engine: 'i_fw',
+  lossy: 'v_lossy',
+  precisions: 'i_prec',
+  date: 'g_rundate',
+  run: 'g_runid',
+  configs: 'i_gpus',
+  compareFrom: 'i_dstart',
+  compareTo: 'i_dend',
+  hidden: 'i_active',
+  deadlineSeconds: 'v_deadline',
+  costTier: 'v_tier',
+  userRates: 'v_rates',
+  kwhPrice: 'v_kwh',
+  xMetric: 'i_vx',
+  yMetric: 'i_metric',
+  optimal: 'i_optimal',
+  point: 'v_point',
+} as const satisfies Record<ResultsParamField, string>;
+
+/** The API's key for each field, which /vgx also used before it took the site's names. */
+const API_PARAMS = {
+  model: 'r_model',
+  workload: 'r_workload',
+  resolution: 'r_resolution',
+  duration: 'r_duration',
+  mode: 'r_mode',
+  steps: 'r_steps',
+  engine: 'r_engine',
+  lossy: 'r_lossy',
+  precisions: 'r_prec',
+  date: 'r_date',
+  run: 'r_run',
+  configs: 'r_configs',
+  compareFrom: 'r_from',
+  compareTo: 'r_to',
+  hidden: 'r_hidden',
+  deadlineSeconds: 'r_deadline',
+  costTier: 'r_tier',
+  userRates: 'r_rates',
+  kwhPrice: 'r_kwh',
+  xMetric: 'r_x',
+  yMetric: 'r_y',
+  optimal: 'r_optimal',
+  point: 'r_point',
+} as const satisfies Record<ResultsParamField, string>;
+
+const PAGE_PARAM_KEYS: ReadonlySet<string> = new Set(Object.values(PAGE_PARAMS));
+
+/** A results key of the /vgx address bar, including an old link's `r_` key. */
+export const isResultsParam = (key: string) => PAGE_PARAM_KEYS.has(key) || key.startsWith('r_');
+
+/** The inference chart's `i_metric` values carry a `y_` prefix; so do /vgx's. */
+const Y_METRIC_PREFIX = 'y_';
+
+/** Reads the page's keys, an old /vgx link's `r_` keys, or the API's `r_` keys. */
 export function parseResultsState(search: string | URLSearchParams): ResultsState {
   const s = typeof search === 'string' ? new URLSearchParams(search) : search;
+  const get = (field: ResultsParamField) => s.get(PAGE_PARAMS[field]) ?? s.get(API_PARAMS[field]);
   const overlay =
     s.get('unofficialruns') ??
     s.get('unofficialrun') ??
     [...s].find(([key, value]) => isUnofficialRunParam(key) && value)?.[1] ??
     null;
-  const x = s.get('r_x'),
-    y = s.get('r_y');
-  const numeric = (key: string, fallback: number | null) => {
-    if (!s.has(key) || s.get(key)?.trim() === '') return fallback;
-    const n = Number(s.get(key));
+  const x = get('xMetric');
+  const pageY = s.get(PAGE_PARAMS.yMetric);
+  const y = pageY?.startsWith(Y_METRIC_PREFIX)
+    ? pageY.slice(Y_METRIC_PREFIX.length)
+    : get('yMetric');
+  const numeric = (field: ResultsParamField, fallback: number | null) => {
+    const value = get(field);
+    if (value === null || value.trim() === '') return fallback;
+    const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : fallback;
   };
+  const list = (field: ResultsParamField) => [
+    ...new Set((get(field) ?? '').split(',').filter(Boolean)),
+  ];
+  // `i_active` lists the hardware shown, as on the inference chart; the API's `r_hidden` the hardware hidden.
+  const active = s.get(PAGE_PARAMS.hidden);
   return {
-    model: s.get('r_model') || null,
-    workload: s.get('r_workload') || null,
-    resolution: s.get('r_resolution') || null,
-    duration: numeric('r_duration', null),
-    mode: s.get('r_mode') || null,
-    steps: numeric('r_steps', null),
-    engine: s.get('r_engine') || null,
-    lossy: s.get('r_lossy') === '1',
+    model: get('model') || null,
+    workload: get('workload') || null,
+    resolution: get('resolution') || null,
+    duration: numeric('duration', null),
+    mode: get('mode') || null,
+    steps: numeric('steps', null),
+    engine: get('engine') || null,
+    lossy: get('lossy') === '1',
     precisions: [
       ...new Set(
-        (s.get('r_prec') ?? '')
+        (get('precisions') ?? '')
           .split(',')
           .map((precision) => precision.trim().toLowerCase())
           .filter((precision) => (PRECISION_OPTIONS as readonly string[]).includes(precision)),
       ),
     ],
-    date: s.get('r_date') || null,
-    run: /^[1-9]\d*$/u.test(s.get('r_run') ?? '') ? s.get('r_run') : null,
-    configs: [...new Set((s.get('r_configs') ?? '').split(',').filter(Boolean))].slice(
-      0,
-      MAX_CHIP_CONFIGS,
-    ),
-    compareFrom: s.get('r_from') || null,
-    compareTo: s.get('r_to') || null,
-    hidden: [...new Set((s.get('r_hidden') ?? '').split(',').filter(Boolean))],
-    deadlineSeconds: numeric('r_deadline', 120)!,
-    costTier: COST_TIERS.find((tier) => tier === s.get('r_tier')) ?? 'h',
+    date: get('date') || null,
+    run: /^[1-9]\d*$/u.test(get('run') ?? '') ? get('run') : null,
+    configs: list('configs').slice(0, MAX_CHIP_CONFIGS),
+    compareFrom: get('compareFrom') || null,
+    compareTo: get('compareTo') || null,
+    hidden: active
+      ? RESULTS_HARDWARE.filter((key) => !active.split(',').includes(key))
+      : [...new Set((s.get(API_PARAMS.hidden) ?? '').split(',').filter(Boolean))],
+    deadlineSeconds: numeric('deadlineSeconds', 120)!,
+    costTier: COST_TIERS.find((tier) => tier === get('costTier')) ?? 'h',
     userRates: Object.fromEntries(
-      (s.get('r_rates') ?? '')
+      (get('userRates') ?? '')
         .split(',')
         .map((pair) => pair.split(':'))
         .flatMap(([key, rate]) => (key && positive(Number(rate)) ? [[key, Number(rate)]] : [])),
     ),
-    kwhPrice: numeric('r_kwh', DEFAULT_RESULTS_STATE.kwhPrice)!,
+    kwhPrice: numeric('kwhPrice', DEFAULT_RESULTS_STATE.kwhPrice)!,
     unofficialRun: /^[1-9]\d*$/u.test(overlay ?? '') ? overlay : null,
     xMetric: isResultsXMetric(x) ? x : DEFAULT_RESULTS_STATE.xMetric,
     yMetric: isResultsYMetric(y) ? y : DEFAULT_RESULTS_STATE.yMetric,
     costBasis: 'participating',
-    optimal: s.get('r_optimal') !== '0',
-    point: s.get('r_point') || null,
+    optimal: get('optimal') !== '0',
+    point: get('point') || null,
   };
 }
 
-/** The share query of a state; a field at its default is left out, as `parseResultsState` restores it. */
-export function resultsSearch(state: ResultsState): string {
-  const s = new URLSearchParams();
+/**
+ * The query of a state, with the page's keys or the API's (`names`); a field at its default is
+ * left out, as `parseResultsState` restores it.
+ */
+export function resultsSearch(state: ResultsState, names: 'page' | 'api' = 'page'): string {
+  const page = names === 'page';
+  const keys = page ? PAGE_PARAMS : API_PARAMS;
   const changed = <K extends keyof ResultsState>(key: K) =>
     state[key] === DEFAULT_RESULTS_STATE[key] ? null : state[key];
-  const fields = {
-    r_model: state.model,
-    r_workload: state.workload,
-    r_resolution: state.resolution,
-    r_duration: state.duration,
-    r_mode: state.mode,
-    r_steps: state.steps,
-    r_engine: state.engine,
-    r_lossy: state.lossy ? 1 : null,
-    r_prec: state.precisions.join(',') || null,
-    r_date: state.date,
-    r_run: state.run,
-    r_configs: state.configs.join(',') || null,
-    r_from: state.compareFrom,
-    r_to: state.compareTo,
-    r_hidden: state.hidden.join(',') || null,
-    r_deadline: changed('deadlineSeconds'),
-    r_tier: changed('costTier'),
-    r_rates:
+  const hidden = new Set(state.hidden);
+  const shown = RESULTS_HARDWARE.filter((key) => !hidden.has(key));
+  const yMetric = changed('yMetric');
+  const fields: Record<ResultsParamField, string | number | null> = {
+    model: state.model,
+    workload: state.workload,
+    resolution: state.resolution,
+    duration: state.duration,
+    mode: state.mode,
+    steps: state.steps,
+    engine: state.engine,
+    lossy: state.lossy ? 1 : null,
+    precisions: state.precisions.join(',') || null,
+    date: state.date,
+    run: state.run,
+    configs: state.configs.join(',') || null,
+    compareFrom: state.compareFrom,
+    compareTo: state.compareTo,
+    hidden:
+      state.hidden.length === 0 ? null : page ? shown.join(',') || null : state.hidden.join(','),
+    deadlineSeconds: changed('deadlineSeconds'),
+    costTier: changed('costTier'),
+    userRates:
       Object.entries(state.userRates)
         .map(([key, rate]) => `${key}:${rate}`)
         .join(',') || null,
-    r_kwh: changed('kwhPrice'),
-    r_x: changed('xMetric'),
-    r_y: changed('yMetric'),
-    r_optimal: state.optimal ? null : 0,
-    r_point: state.point,
-    unofficialruns: state.unofficialRun,
+    kwhPrice: changed('kwhPrice'),
+    xMetric: changed('xMetric'),
+    yMetric: yMetric && page ? `${Y_METRIC_PREFIX}${yMetric}` : yMetric,
+    optimal: state.optimal ? null : 0,
+    point: state.point,
   };
-  for (const [key, value] of Object.entries(fields)) if (value !== null) s.set(key, String(value));
+  const s = new URLSearchParams();
+  for (const [field, value] of Object.entries(fields) as [
+    ResultsParamField,
+    string | number | null,
+  ][])
+    if (value !== null) s.set(keys[field], String(value));
+  if (state.unofficialRun) s.set('unofficialruns', state.unofficialRun);
   return s.toString();
 }
 

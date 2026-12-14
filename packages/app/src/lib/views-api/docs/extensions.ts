@@ -427,8 +427,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'uBenchX 测试选择：mem-bw、sm-l2-distance、tpc-skyline、core-memory-profiles 或 all（默认）；hardware 为 trainium3、blackwell 或 huawei 时改为选择该测试集中的微基准测试。决定返回哪种基准测试数据。',
   ],
   view: [
-    'Video view, selected with the same r_* parameters: overview (default; chart, results table, deployment detail), scaling (speedup, efficiency and cost per added GPU), engines (side by side), repeatability (run-to-run range), detail (r_point deployment) or powerx (power rows and breakdown for r_model).',
-    '视频视图，均用相同的 r_* 参数选择：overview（默认；图表、结果表格、部署详情）、scaling（每增加 GPU 的加速比、效率和成本）、engines（引擎并排）、repeatability（运行间波动范围）、detail（r_point 所指部署）或 powerx（r_model 的功耗数据行与构成）。',
+    'Video view, selected with the same r_* parameters: overview (default; chart, results table, deployment detail), scaling (speedup, efficiency and cost per added GPU), engines (side by side), repeatability (run-to-run range), detail (r_point deployment) or powerx (power rows and breakdown for r_model). The /vgx address bar names the same selections as the rest of the site does: g_model, g_rundate, g_runid, i_vwork, i_prec, i_fw, i_vx, i_metric (y_ prefixed, as y_videosPerGpuHour), i_optimal, i_active (the hardware shown, where r_hidden lists the hardware hidden), i_gpus, i_dstart, i_dend, and v_ keys for settings only VideoGenX has (v_resolution, v_duration, v_mode, v_steps, v_lossy, v_deadline, v_tier, v_rates, v_kwh, v_point). The API takes the r_ names.',
+    '视频视图，均用相同的 r_* 参数选择：overview（默认；图表、结果表格、部署详情）、scaling（每增加 GPU 的加速比、效率和成本）、engines（引擎并排）、repeatability（运行间波动范围）、detail（r_point 所指部署）或 powerx（r_model 的功耗数据行与构成）。/vgx 地址栏中的同一组选择项与网站其他页面同名：g_model、g_rundate、g_runid、i_vwork、i_prec、i_fw、i_vx、i_metric（带 y_ 前缀，如 y_videosPerGpuHour）、i_optimal、i_active（列出显示的硬件，r_hidden 则列出隐藏的硬件）、i_gpus、i_dstart、i_dend，以及仅 VideoGenX 使用的 v_ 参数（v_resolution、v_duration、v_mode、v_steps、v_lossy、v_deadline、v_tier、v_rates、v_kwh、v_point）。API 使用 r_ 参数名。',
   ],
   r_model: [
     'Exact model identifier; omitted selects the best-covered eligible workload.',

@@ -3,6 +3,7 @@ import { resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
+  IDLE_POWER_METRIC_KEYS,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
   PRECISION_KEYS,
@@ -110,6 +111,10 @@ export interface PowerAudit {
   cpu?: PowerAuditCpu;
   warnings?: string[];
   warning_details?: string[];
+  idle_window_start_unix?: number;
+  idle_window_end_unix?: number;
+  idle_sample_count?: number;
+  idle_reason_codes?: string[];
 }
 
 export const POWER_AUDIT_CPU_SENSOR_KINDS = [
@@ -336,7 +341,7 @@ export function normalizePowerContractMetrics(
   row: Record<string, any>,
   metrics: Record<string, number>,
 ): void {
-  for (const field of ['power_valid', 'cpu_power_valid'] as const) {
+  for (const field of ['power_valid', 'cpu_power_valid', 'idle_power_valid'] as const) {
     if (Object.hasOwn(row, field)) {
       const verdict = row[field];
       metrics[field] = verdict === 1 || verdict === '1' ? 1 : 0;
@@ -367,6 +372,9 @@ export function normalizePowerContractMetrics(
 export function scrubWithheldPowerMetrics(metrics: Record<string, number>): boolean {
   if (metrics.cpu_power_valid !== 1) {
     for (const key of CPU_SIDE_POWER_METRIC_KEYS) delete metrics[key];
+  }
+  if (metrics.idle_power_valid !== 1) {
+    for (const key of IDLE_POWER_METRIC_KEYS) delete metrics[key];
   }
   if (metrics.power_valid !== 0) return false;
   for (const key of MEASURED_POWER_METRIC_KEYS) {
@@ -500,6 +508,15 @@ export function extractPowerAudit(raw: unknown): PowerAudit | undefined {
   }
   const cpu = extractPowerAuditCpu(e.cpu);
   if (cpu !== undefined) audit.cpu = cpu;
+  for (const field of ['idle_window_start_unix', 'idle_window_end_unix'] as const) {
+    const n = auditFiniteNum(e[field]);
+    if (n !== undefined) audit[field] = n;
+  }
+  const idle_sample_count = auditCount(e.idle_sample_count);
+  if (idle_sample_count !== undefined) audit.idle_sample_count = idle_sample_count;
+  if (Array.isArray(e.idle_reason_codes)) {
+    audit.idle_reason_codes = extractPowerInvalidReasons(e.idle_reason_codes) ?? [];
+  }
   const warnings = extractPowerInvalidReasons(e.warnings);
   if (warnings !== undefined) {
     audit.warnings = warnings;

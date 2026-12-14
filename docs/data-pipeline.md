@@ -1035,6 +1035,8 @@ and the complete run/attempt/point key so staging and rebuilt databases remain
 safe. Without a known config ID, the registry conservatively rejects any purge
 with the same remaining point identity. The P90 power backfill records original
 artifact hashes and windows in `docs/data/power-p90-backfill.json`.
+The RTX PRO 6000 serving-GPU power recompute records its windows and stored
+values in `docs/data/power-unused-gpu-recompute.json`.
 
 Corrections with `expectedMetrics` are bound to their original telemetry: ingest
 requires a known, matching run attempt and leaves the row unchanged if those

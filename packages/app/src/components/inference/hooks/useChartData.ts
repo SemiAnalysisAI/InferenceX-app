@@ -42,8 +42,13 @@ import type {
   TokenRevenuePricing,
   YAxisMetricKey,
 } from '@/components/inference/types';
-import { partitionChartDataByLimits } from '@/components/inference/utils';
+import {
+  chartAtUtilization,
+  partitionChartDataByLimits,
+  type ProcessedChartData,
+} from '@/components/inference/utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import { parseComparisonEntry } from '@/components/inference/utils/comparisonEntry';
 import {
   computeAvailableQuickFilters,
@@ -213,6 +218,7 @@ export function useChartData(
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   drafter: DrafterVariant | null = null,
   memoryBasis: MemoryBasis = DEFAULT_MEMORY_BASIS,
+  utilization = UTILIZATION_DEFAULT,
   /** The video scenario's x axis and /vgx workload; null for token scenarios. */
   video: { x: VideoPowerXXMetric; workload: string | null } | null = null,
 ) {
@@ -679,51 +685,47 @@ export function useChartData(
 
     const result = stableChartDefinitions.map(
       ({ chartDefinition, metricKey, xAxisField }, index) => {
-        const filteredData = applyScopeFilters(
-          dataSource[index] || [],
-          selectedGPUs,
-          quickFilters,
-          compareGpuPair,
-        );
-
         const tokenType = tokenMetricTypeForConfigKey(selectedYAxisMetric);
-        const metricData = filteredData.filter(
-          (d) => metricKey in d && supportsPointTokenMetric(d, tokenType),
-        );
-        const hasMetric = metricData.length > 0;
         const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
-        const mappedData = hasMetric
-          ? expandPowerCompareSeries(
-              metricData.map((d) => remapInferencePoint(d, metricKey, xAxisField)),
+        const isAgentic = selectedScenario === Scenario.AgenticTraces;
+        const toChart = (points: InferenceData[]): ProcessedChartData => ({
+          ...partitionChartDataByLimits(
+            expandPowerCompareSeries(
+              points
+                .filter((d) => metricKey in d && supportsPointTokenMetric(d, tokenType))
+                .map((d) => remapInferencePoint(d, metricKey, xAxisField)),
               selectedYAxisMetric,
               powerCompare,
-            )
-          : [];
-
-        const isAgentic = selectedScenario === Scenario.AgenticTraces;
-
-        const { data: processedData, clippedData } = partitionChartDataByLimits(
-          mappedData,
-          chartDefinition,
+            ),
+            chartDefinition,
+            selectedYAxisMetric,
+            { isTtftX, isAgentic },
+          ),
+          ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
+            ? {
+                tableData: expandPowerCompareSeries(
+                  allInMeasuredTableData(points, metricKey, xAxisField),
+                  selectedYAxisMetric,
+                  powerCompare,
+                ),
+              }
+            : {}),
+        });
+        const { data, clippedData, tableData, utilizationBaseline } = chartAtUtilization(
+          applyScopeFilters(dataSource[index] || [], selectedGPUs, quickFilters, compareGpuPair),
           selectedYAxisMetric,
-          { isTtftX, isAgentic },
+          utilization,
+          toChart,
         );
 
         return {
           model: selectedModel,
           sequence: selectedScenario,
           chartDefinition,
-          data: processedData,
+          data,
           clippedData,
-          ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
-            ? {
-                tableData: expandPowerCompareSeries(
-                  allInMeasuredTableData(filteredData, metricKey, xAxisField),
-                  selectedYAxisMetric,
-                  powerCompare,
-                ),
-              }
-            : {}),
+          ...(tableData ? { tableData } : {}),
+          ...(utilizationBaseline ? { utilizationBaseline } : {}),
         };
       },
     );
@@ -746,6 +748,7 @@ export function useChartData(
     powerCompare,
     memoryBasis,
     tcoBasis,
+    utilization,
   ]);
 
   const selectionPoints = useMemo(

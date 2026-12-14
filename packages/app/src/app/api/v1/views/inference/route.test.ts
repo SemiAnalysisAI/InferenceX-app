@@ -68,6 +68,7 @@ const drawn = (entry: RoleEntry) =>
   entry.series.flatMap(({ hwKey, powerRole, points }) =>
     points.map(({ x, y }) => [hwKey, powerRole ?? null, x, y]),
   );
+const drawnY = (entry: RoleEntry) => drawn(entry).map((point) => point[3]);
 const sorted = (points: unknown[][]) => points.map(String).toSorted();
 const viewsUrl = (params: string) => `/api/v1/views/inference?model=DeepSeek-R1-0528&${params}`;
 
@@ -120,6 +121,16 @@ function makeRow(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
     ...overrides,
   } as BenchmarkRow;
 }
+
+const power = {
+  ...makeRow().metrics,
+  power_valid: 1,
+  power_metric_schema_version: 2,
+  avg_power_w: 600,
+  avg_total_gpu_power_w: 4800,
+  joules_per_total_token: 0.5,
+};
+const idle = { idle_power_valid: 1, idle_avg_power_w: 150, idle_avg_total_gpu_power_w: 1200 };
 
 const ROWS = [
   makeRow({ conc: 16, metrics: { ...makeRow().metrics, median_intvty: 40, tput_per_gpu: 200 } }),
@@ -443,6 +454,30 @@ describe('GET /api/v1/views/inference', () => {
         expect(body.roleAggregated).toMatchObject([
           { hwKey: 'mi355x_sglang', reason: 'aggregated' },
         ]);
+      }
+    });
+
+    it('leaves GPU-role views as measured below 100% utilization', async () => {
+      const withIdle = makeRow({
+        ...disagg,
+        id: 9001,
+        conc: 16,
+        metrics: {
+          ...disagg.metrics,
+          median_intvty: 40,
+          idle_power_valid: 1,
+          idle_avg_power_w: 225,
+          idle_avg_total_gpu_power_w: 225 * 16,
+        },
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([withIdle, disagg, aggregated]);
+      for (const role of ['prefill', 'decode', 'split']) {
+        const url = viewsUrl(
+          `metric=y_measuredJPerOutputToken&role=${role}&optimal=false&best=false`,
+        );
+        const half = await getResponse(`${url}&utilization=50`);
+        expect(sorted(drawn(half))).toEqual(sorted(drawn(await getResponse(url))));
+        expect(half.hiddenByUtilization).toBe(0);
       }
     });
 
@@ -774,6 +809,103 @@ describe('GET /api/v1/views/inference', () => {
     const body = await badMode.json();
     expect(body.param).toBe('xmode');
     expect(body.allowed).toContain('interactivity');
+  });
+
+  it('scales energy to utilization from the idle window, counting the points it hides', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...power, ...idle, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: power }),
+    ]);
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false');
+    const asMeasured = await getResponse(url);
+    expect(asMeasured.params.utilization).toBe(100);
+    expect(asMeasured).not.toHaveProperty('hiddenByUtilization');
+    expect(drawnY(asMeasured)).toEqual([0.5, 0.5]);
+
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.params.utilization).toBe(50);
+    expect(half.hiddenByUtilization).toBe(1);
+    expect(drawnY(half)).toEqual([0.625]);
+
+    const frontierUrl = viewsUrl('metric=measuredJPerTotalToken&optimal=true&best=false');
+    const frontier = await getResponse(frontierUrl);
+    const frontierHalf = await getResponse(`${frontierUrl}&utilization=50`);
+    expect(drawnY(frontier)).toEqual([0.5]);
+    expect(frontierHalf.hiddenByUtilization).toBe(0);
+
+    const halfCsv: string = await getResponse(`${url}&utilization=50&format=csv`, 'text');
+    const [csvHeader, csvRow] = halfCsv.trim().split('\r\n');
+    const cell = (name: string) => csvRow.split(',')[csvHeader.split(',').indexOf(name)];
+    expect([cell('utilization'), cell('hiddenByUtilization')]).toEqual(['50', '1']);
+    expect(await getResponse(`${url}&format=csv`, 'text')).not.toContain('hiddenByUtilization');
+
+    for (const bad of ['5', '101']) {
+      const response = await GET(request(`${url}&utilization=${bad}`));
+      const body = await response.json();
+      expect(response.status).toBe(400);
+      expect(body.param).toBe('utilization');
+    }
+  });
+
+  it('counts each point utilization hides once, in JSON and CSV', async () => {
+    const url = viewsUrl('metric=measuredJPerTotalToken&optimal=false&best=false&utilization=50');
+    mockGetLatestBenchmarks.mockResolvedValue([makeRow({ metrics: power })]);
+    const csv: string = await getResponse(`${url}&format=csv`, 'text');
+    const [header, row] = csv.trim().split('\r\n');
+    expect(row?.split(',')[header.split(',').indexOf('hiddenByUtilization')]).toBe('1');
+    mockUnofficialRun.mockImplementation(() =>
+      Response.json({
+        benchmarks: [
+          { metrics: { ...power, ...idle }, recipe_fingerprint: 'a' },
+          { metrics: power, recipe_fingerprint: 'b' },
+        ].map((recipe) =>
+          makeRow({ ...recipe, id: 0, run_url: 'https://github.com/org/repo/actions/runs/991' }),
+        ),
+        evaluations: [],
+      }),
+    );
+    const body = await getResponse(`${url}&unofficialrun=991`);
+    expect([drawnY(body.overlays[0]), body.overlays[0].hiddenByUtilization]).toEqual([[0.625], 1]);
+  });
+
+  it('keeps the watts panels as measured below 100% utilization', async () => {
+    const watts = {
+      ...makeRow().metrics,
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: 900,
+      p90_power_w: 1080,
+      avg_total_gpu_power_w: 900 * 8,
+      joules_per_total_token: 0.45,
+    };
+    const idle225 = {
+      idle_power_valid: 1,
+      idle_avg_power_w: 225,
+      idle_avg_total_gpu_power_w: 1800,
+    };
+    mockGetLatestBenchmarks.mockResolvedValue([
+      makeRow({ conc: 16, metrics: { ...watts, ...idle225, median_intvty: 40 } }),
+      makeRow({ conc: 64, metrics: { ...watts, ...idle225 } }),
+      makeRow({ hardware: 'mi300x', framework: 'vllm', conc: 32, metrics: watts }),
+      makeRow({
+        hardware: 'mi300x',
+        framework: 'vllm',
+        conc: 8,
+        metrics: { ...watts, median_intvty: 60 },
+      }),
+    ]);
+    const url = viewsUrl(
+      'metric=measuredJPerTotalToken&optimal=false&best=false&headroom=true&powerFit=true',
+    );
+    const full = await getResponse(url);
+    const half = await getResponse(`${url}&utilization=50`);
+    expect(half.hiddenByUtilization).toBe(2);
+    expect(full.headroom.rows.map((row: { hwKey: string }) => row.hwKey)).toEqual([
+      'h200_trt',
+      'mi300x_vllm',
+    ]);
+    expect(half.headroom).toEqual(full.headroom);
+    expect(half.powerFits).toEqual(full.powerFits);
   });
 
   it('resolves e2e-normalized-interactivity to the interactivity chart', async () => {

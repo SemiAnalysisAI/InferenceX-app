@@ -71,6 +71,31 @@ readings combine CPU and LPDDR5X power; a module reading already includes GPU
 power. Missing measurements stay unavailable. These fields add no CPU samples to
 the `gpu-metrics` view and do not change the CLI export format.
 
+## Idle measurements
+
+Runs that hold the server idle before the first request may include
+`idle_power_valid` and five `idle_*` metrics (`idle_duration_s`,
+`idle_avg_power_w`, `idle_avg_total_gpu_power_w`, `idle_avg_cpu_socket_power_w`,
+`idle_avg_total_module_power_w`). Use them only when `idle_power_valid === 1`, a
+verdict independent of `power_valid`; `power_audit.idle_reason_codes` says why a
+window failed. Idle power is not the pre-window P5 that the power trace calls
+its idle floor.
+
+`/api/v1/views/inference?utilization=<10-100>` is the percent of wall time a
+deployment serves at each point's measured load, idling the rest. The default,
+100, returns the measured values; below it:
+
+- Measured and all-in energy per unit of work is multiplied by
+  1 + ((100 − u) / u) × idle W ÷ serving W, with the idle window's GPU ratio at
+  the GPU boundary and the power model's idle-state IT ratio at IT and facility.
+- The utilization is Assumed, the GPU factor Measured and the IT and facility
+  factor Modelled.
+- A point without a valid idle window, or at IT and facility without an idle
+  estimate, loses the metric. `hiddenByUtilization` counts those the same view
+  returns at 100; CSV rows add `utilization` and the count.
+- Watts, rated and prefill or decode metrics, GPU-role views and the optional
+  panels stay as measured. `historical` rejects the parameter with a 400.
+
 ## GPU temperature telemetry
 
 The PowerX run explorer can display per-GPU Celsius readings from native SRT

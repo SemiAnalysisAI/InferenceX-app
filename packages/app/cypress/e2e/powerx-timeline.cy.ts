@@ -250,7 +250,8 @@ describe('PowerX tabs and share links', () => {
         if (value === 'breakdown') expect(params.get('i_pcompare')).to.eq('breakdown');
         if (value === 'time') expect(params.get('i_metric')).to.eq('y_measuredPowerTimeline');
         if (value === 'power') expect(params.get('i_metric')).to.match(/Power|Watts/u);
-        if (value === 'energy') expect(params.get('i_metric')).to.match(/^y_measuredJPer/u);
+        // Energy per Token's default metric stays out of the link, as on a bare /pwx.
+        if (value === 'energy') expect(params.has('i_metric')).to.eq(false);
       });
       cy.reload();
       expectTab(value);

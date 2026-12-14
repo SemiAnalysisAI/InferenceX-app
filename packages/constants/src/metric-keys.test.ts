@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   CPU_SIDE_POWER_METRIC_KEY_LIST,
   CPU_SIDE_POWER_METRIC_KEYS,
+  IDLE_POWER_METRIC_KEY_LIST,
   MEASURED_POWER_METRIC_KEY_LIST,
   MEASURED_POWER_METRIC_KEYS,
   METRIC_KEYS,
@@ -99,15 +100,17 @@ describe('POWER_METRIC_KEYS', () => {
     expect(new Set(POWER_METRIC_KEYS).size).toBe(POWER_METRIC_KEYS.length);
   });
 
-  it('contains exactly the contract discriminators plus the measured keys', () => {
+  it('contains exactly the contract discriminators plus the measured and idle keys', () => {
     expect(new Set(POWER_METRIC_KEYS)).toEqual(
       new Set([
         'power_valid',
         'power_metric_schema_version',
         'cpu_power_valid',
+        'idle_power_valid',
         ...MEASURED_POWER_METRIC_KEY_LIST,
+        ...IDLE_POWER_METRIC_KEY_LIST,
       ]),
     );
-    expect(POWER_METRIC_KEYS).toHaveLength(31);
+    expect(POWER_METRIC_KEYS).toHaveLength(37);
   });
 });

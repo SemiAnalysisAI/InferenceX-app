@@ -5,6 +5,7 @@ import type { VideoPoint } from './metrics';
 import { videoPoints } from './points';
 import {
   DEFAULT_RESULTS_STATE,
+  isResultsParam,
   parseResultsState,
   resultProjection,
   resultsSearch,
@@ -447,7 +448,58 @@ describe('VideoGenX results contract', () => {
     // The former default is now spelled out, so a link shared before the change still opens it.
     const perDollar = { ...state(), yMetric: 'videoSecondsPerDollar' as const };
     expect(parseResultsState('r_y=videoSecondsPerDollar')).toEqual(perDollar);
-    expect(resultsSearch(perDollar)).toBe('r_y=videoSecondsPerDollar');
+    expect(resultsSearch(perDollar, 'api')).toBe('r_y=videoSecondsPerDollar');
+    // The address bar names each selection as the rest of the site does; the API keeps r_ names.
+    const page = new URLSearchParams(resultsSearch(selection));
+    expect(Object.fromEntries(page)).toEqual({
+      g_model: 'MiniMaxAI/MiniMax-H3',
+      i_vwork: 'selected-source:c1',
+      v_resolution: '1344×768',
+      v_duration: '8',
+      v_mode: 't2v',
+      v_steps: '50',
+      i_fw: 'sglang',
+      g_rundate: '2026-10-18',
+      g_runid: '456',
+      i_gpus: 'b200:4g:tp2:u2',
+      i_dstart: '2026-09-01',
+      i_dend: '2026-10-18',
+      // The hardware shown, as the inference legend keeps it.
+      i_active: 'gb200,b300,b200,h200,h100,a100,rtx5090,rtx4090,ascend950pr',
+      v_deadline: '60',
+      v_tier: 'r',
+      i_vx: 'gpus',
+      i_metric: 'y_kjPerClip',
+      i_optimal: '0',
+      v_point: '123:selected-source:c1',
+      unofficialruns: '123',
+    });
+    expect([...page.keys()].some((key) => key.startsWith('r_'))).toBe(false);
+    // The API keeps its names, and the hidden hardware.
+    const api = new URLSearchParams(resultsSearch(selection, 'api'));
+    expect(api.get('r_hidden')).toBe('mi355x');
+    expect(api.get('r_y')).toBe('kjPerClip');
+    expect(api.has('i_active')).toBe(false);
+    expect(parseResultsState(api)).toEqual(selection);
+    // An unprefixed i_metric still reads, and the page name wins over an old link's.
+    expect(parseResultsState('i_metric=videosPerGpuHour').yMetric).toBe('videosPerGpuHour');
+    expect(parseResultsState('i_metric=y_kjPerClip&r_y=usdPerVideoSecond').yMetric).toBe(
+      'kjPerClip',
+    );
+    expect(parseResultsState('i_active=b200,h200').hidden).toEqual([
+      'gb200',
+      'b300',
+      'mi355x',
+      'h100',
+      'a100',
+      'rtx5090',
+      'rtx4090',
+      'ascend950pr',
+    ]);
+    for (const key of ['i_vwork', 'g_model', 'v_point', 'r_workload', 'r_gpus'])
+      expect(isResultsParam(key)).toBe(true);
+    for (const key of ['i_log', 'v_clip', 'i_seq', 'unofficialruns'])
+      expect(isResultsParam(key)).toBe(false);
   });
   it('shares the reader’s prices in the link and ignores one that is not a positive number', () => {
     const priced: ResultsState = {
@@ -456,7 +508,7 @@ describe('VideoGenX results contract', () => {
       userRates: { b200: 2, h100: 1.5 },
       kwhPrice: 0.17,
     };
-    expect(resultsSearch(priced)).toBe('r_tier=u&r_rates=b200%3A2%2Ch100%3A1.5&r_kwh=0.17');
+    expect(resultsSearch(priced)).toBe('v_tier=u&v_rates=b200%3A2%2Ch100%3A1.5&v_kwh=0.17');
     expect(parseResultsState(resultsSearch(priced))).toEqual(priced);
     expect(parseResultsState('r_tier=e&r_rates=b200:0,h100:x,:3&r_kwh=-1')).toEqual({
       ...state(),
