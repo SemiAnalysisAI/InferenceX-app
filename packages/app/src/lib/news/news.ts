@@ -1,5 +1,6 @@
 import { type ModelName, type ScenarioKey, SITE_URL } from '@semianalysisai/inferencex-constants';
 
+import { makeRunComparisonEntry } from '@/components/inference/utils/comparisonEntry';
 import { type Locale, localePath } from '@/lib/i18n/i18n';
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
@@ -37,6 +38,8 @@ export interface NewsComparison extends NewsDashboardView {
   gpus: readonly string[];
   before: string;
   after: string;
+  /** Pin exact runs when a later snapshot also carries forward the previous stack. */
+  runs?: { before: string; after: string };
   /** Systems whose `after` curve glows; defaults to every one in `gpus`. */
   focus?: readonly string[];
 }
@@ -143,11 +146,14 @@ function dashboardHref(
 }
 
 export function newsComparisonHref(compare: NewsComparison): string {
+  const { before, after, runs } = compare;
+  const baseline = runs ? makeRunComparisonEntry(before, runs.before) : before;
+  const current = runs ? makeRunComparisonEntry(after, runs.after) : after;
   return dashboardHref(compare, compare.after, {
     gpus: compare.gpus,
-    dates: `${compare.before},${compare.after}`,
+    dates: `${baseline},${current}`,
     focus: (compare.focus ?? compare.gpus).join(','),
-    focusDate: compare.after,
+    focusDate: current,
   });
 }
 
