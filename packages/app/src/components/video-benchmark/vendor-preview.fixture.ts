@@ -74,7 +74,18 @@ export function ascend950prBundle(): Submission {
       JSON.stringify(runJson(run, plan, `Ascend 950PR x${run.participating} / BF16`)),
     );
     files.set(path, bytes);
-    return { chip_count: run.participating!, run_json: path, run_json_sha256: sha256Hex(bytes) };
+    const commandPath = `${run.participating}/server_command.txt`;
+    const command = encoder.encode(
+      `vllm serve MiniMaxAI/MiniMax-H3 --omni --tensor-parallel-size ${run.participating}\n`,
+    );
+    files.set(commandPath, command);
+    return {
+      chip_count: run.participating!,
+      run_json: path,
+      run_json_sha256: sha256Hex(bytes),
+      server_command: commandPath,
+      server_command_sha256: sha256Hex(command),
+    };
   });
   const evidence = encoder.encode('vendor log excerpt\n');
   files.set('evidence/notes.txt', evidence);

@@ -28,7 +28,14 @@ export interface PreviewManifest {
   engine: { name: string; repo: string; revision: string };
   model: { id: string; revision: string };
   workload: { id: string; frozen_spec_sha256: string };
-  runs: { chip_count: number; run_json: string; run_json_sha256: string }[];
+  runs: {
+    chip_count: number;
+    run_json: string;
+    run_json_sha256: string;
+    /** The complete engine launch command; checked and hashed, never published. */
+    server_command: string;
+    server_command_sha256: string;
+  }[];
   evidence: { path: string; sha256: string }[];
   contact: string;
   submitted_at: string;
@@ -145,6 +152,7 @@ export function duplicateKeys(source: string): string[] {
 }
 
 const SHA256 = /^[0-9a-f]{64}$/u;
+const SERVER_COMMAND_LIMIT = 64 * 1024;
 const GIT_SHA = /^[0-9a-f]{40}$/u;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
@@ -244,6 +252,14 @@ export function manifestErrors(input: unknown): string[] {
       need(
         !relativePath(run.run_json) || run.run_json === `${count}/run.json`,
         `runs[${i}].run_json must be "${count}/run.json"`,
+      );
+      need(
+        run.server_command === `${count}/server_command.txt`,
+        `runs[${i}].server_command must be "${count}/server_command.txt"`,
+      );
+      need(
+        str(run.server_command_sha256) && SHA256.test(run.server_command_sha256),
+        `runs[${i}].server_command_sha256 must be a sha256`,
       );
       need(
         str(run.run_json_sha256) && SHA256.test(run.run_json_sha256),
@@ -429,6 +445,7 @@ export async function importPreview(
     const listed = new Set([
       'manifest.json',
       ...m.runs.map((r) => r.run_json),
+      ...m.runs.map((r) => r.server_command),
       ...m.evidence.map((e) => e.path),
     ]);
     for (const path of present.toSorted())
@@ -437,6 +454,22 @@ export async function importPreview(
   const runs: PreviewRun[] = [];
   const workloads = new Map<string, string>();
   for (const entry of m.runs.toSorted((a, b) => a.chip_count - b.chip_count)) {
+    const command = await read(entry.server_command);
+    if (command === null) problems.push(`${entry.server_command} is missing`);
+    else if (sha256Hex(command) !== entry.server_command_sha256)
+      problems.push(`${entry.server_command} sha256 does not match the manifest`);
+    else if (command.byteLength > SERVER_COMMAND_LIMIT)
+      problems.push(`${entry.server_command} is over 64 KiB`);
+    else {
+      let decoded: string | null = null;
+      try {
+        decoded = new TextDecoder('utf-8', { fatal: true }).decode(command);
+      } catch {
+        problems.push(`${entry.server_command} is not UTF-8 text`);
+      }
+      if (decoded !== null && decoded.trim() === '')
+        problems.push(`${entry.server_command} is empty`);
+    }
     const raw = await read(entry.run_json);
     if (raw === null) {
       problems.push(`${entry.run_json} is missing`);

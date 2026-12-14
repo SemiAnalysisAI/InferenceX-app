@@ -260,6 +260,37 @@ describe('importPreview', () => {
     ).toContain('2/run.json repeats keys: $.status');
   });
 
+  it('requires each run server command, hash-checked, nonempty UTF-8 and at most 64 KiB', async () => {
+    const message = await fail((s) => {
+      s.files.delete('1/server_command.txt');
+      s.files.set('2/server_command.txt', encoder.encode('vllm serve --changed'));
+      for (const [chips, bytes] of [
+        [4, encoder.encode('  \n')],
+        [8, new Uint8Array([0xff, 0xfe])],
+      ] as const) {
+        s.files.set(`${chips}/server_command.txt`, bytes);
+        s.manifest.runs.find((r) => r.chip_count === chips)!.server_command_sha256 =
+          sha256Hex(bytes);
+      }
+    });
+    expect(message).toContain('1/server_command.txt is missing');
+    expect(message).toContain('2/server_command.txt sha256 does not match the manifest');
+    expect(message).toContain('4/server_command.txt is empty');
+    expect(message).toContain('8/server_command.txt is not UTF-8 text');
+    const big = await fail((s) => {
+      const bytes = encoder.encode('x'.repeat(64 * 1024 + 1));
+      s.files.set('1/server_command.txt', bytes);
+      s.manifest.runs[0].server_command_sha256 = sha256Hex(bytes);
+    });
+    expect(big).toContain('1/server_command.txt is over 64 KiB');
+  });
+
+  it('never copies the server command into the snapshot', async () => {
+    const { manifest, files } = ascend950prBundle();
+    const { snapshot } = await importPreview(manifest, reader(files));
+    expect(JSON.stringify(snapshot)).not.toMatch(/server_command|vllm serve|--omni/u);
+  });
+
   it('rejects files the manifest does not list', async () => {
     const { manifest, files } = ascend950prBundle();
     const present = ['manifest.json', ...files.keys(), 'server.log'];
@@ -287,9 +318,21 @@ describe('manifestErrors', () => {
       hardware: { sku: 'h999' },
       engine: { ...manifest.engine, revision: 'main' },
       runs: [
-        { chip_count: 1, run_json: '../1/run.json', run_json_sha256: 'x' },
+        {
+          chip_count: 1,
+          run_json: '../1/run.json',
+          run_json_sha256: 'x',
+          server_command: '1/server_command.txt',
+          server_command_sha256: 'c'.repeat(64),
+        },
         { chip_count: 1, run_json: '/abs/run.json', run_json_sha256: 'a'.repeat(64) },
-        { chip_count: 2, run_json: 'two/run.json', run_json_sha256: 'a'.repeat(64) },
+        {
+          chip_count: 2,
+          run_json: 'two/run.json',
+          run_json_sha256: 'a'.repeat(64),
+          server_command: '2/server_command.txt',
+          server_command_sha256: 'c'.repeat(64),
+        },
       ],
       workload: { ...manifest.workload, id: 'release-v2' },
       submitted_at: '2026-12-08T18:00:00',
@@ -307,6 +350,8 @@ describe('manifestErrors', () => {
       'runs[0].run_json_sha256 must be a sha256',
       'runs[1].chip_count 1 is listed twice',
       'runs[1].run_json must be a relative path inside the folder',
+      'runs[1].server_command must be "1/server_command.txt"',
+      'runs[1].server_command_sha256 must be a sha256',
       'runs[2].run_json must be "2/run.json"',
       'contact must be a team or GitHub handle, not an email address',
       'submitted_at must be ISO 8601 with a UTC offset',
@@ -389,7 +434,7 @@ describe('example-h100-20261213', () => {
   // `vgbench preview-check` validates; byte-identical so both checks read the same submission.
   const folder = join(import.meta.dirname, 'fixtures', 'example-h100-20261213');
   const files = new Map(
-    ['1/run.json', '2/run.json'].map((path) => [
+    ['1/run.json', '2/run.json', '1/server_command.txt', '2/server_command.txt'].map((path) => [
       path,
       new Uint8Array(readFileSync(join(folder, path))),
     ]),
