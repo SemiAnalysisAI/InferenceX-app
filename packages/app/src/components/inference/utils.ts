@@ -1,4 +1,4 @@
-import { getGpuSpecs, type TcoBasis } from '@/lib/catalog/constants';
+import { getGpuSpecs, hardwareKeyMatchesAnyBase, type TcoBasis } from '@/lib/catalog/constants';
 
 import chartDefinitions, { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
 import { allInMeasuredTableData } from '@/components/inference/utils/inference-table-data';
@@ -8,12 +8,18 @@ import {
 } from '@/components/inference/utils/resolveXAxisField';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { scatterPointJoinId } from '@/components/inference/utils/point-identity';
+import { applyUtilization } from '@/components/inference/utils/utilization';
 
 import type {
   ChartDefinition,
   ClippedInferenceData,
+  HardwareConfig,
   InferenceData,
+  OverlayData,
   PowerCompare,
+  RenderableGraph,
+  UtilizationBaseline,
   YAxisMetricKey,
 } from './types';
 import type { XAxisMode } from './hooks/useChartData';
@@ -91,6 +97,54 @@ export function partitionChartDataByLimits(
   }
 
   return { data: visible, clippedData };
+}
+
+const datedPointId = (point: InferenceData) =>
+  `${scatterPointJoinId(point, true)}|${point.run_url ?? ''}|${point.id ?? ''}`;
+
+export function chartAtUtilization(
+  rows: InferenceData[],
+  metricConfigKey: string,
+  utilizationPct: number,
+  toChart: (rows: InferenceData[]) => ProcessedChartData,
+): ProcessedChartData & { utilizationBaseline?: UtilizationBaseline } {
+  const scaled = applyUtilization(rows, metricConfigKey, utilizationPct).points;
+  const chart = toChart(scaled);
+  if (scaled === rows) return chart;
+  const present = new Set(
+    [...chart.data, ...chart.clippedData.map(({ point }) => point)].map(datedPointId),
+  );
+  const baseline = toChart(rows).data;
+  const hidden = baseline.filter((point) => !present.has(datedPointId(point)));
+  return hidden.length > 0 ? { ...chart, utilizationBaseline: { data: baseline, hidden } } : chart;
+}
+
+export function placeChartOnX<T extends RenderableGraph>(
+  graph: T,
+  place: (point: InferenceData) => InferenceData | null,
+): T {
+  const placeAll = (points: InferenceData[]) =>
+    points.map(place).filter((point): point is InferenceData => point !== null);
+  const clippedData = (graph.clippedData ?? []).flatMap((entry) => {
+    const point = place(entry.point);
+    return point ? [{ ...entry, point }] : [];
+  });
+  const tableData = graph.tableData?.map((point) => place(point) ?? { ...point, x: NaN });
+  const baseline = graph.utilizationBaseline;
+  if (!baseline) return { ...graph, data: placeAll(graph.data), clippedData, tableData };
+  const placed = new Map(baseline.data.map((point) => [point, place(point)]));
+  const kept = (points: InferenceData[]) =>
+    points.flatMap((point) => {
+      const moved = placed.get(point);
+      return moved ? [moved] : [];
+    });
+  return {
+    ...graph,
+    data: placeAll(graph.data),
+    clippedData,
+    tableData,
+    utilizationBaseline: { data: kept(baseline.data), hidden: kept(baseline.hidden) },
+  };
 }
 
 export function processOverlayChartData(
@@ -236,5 +290,59 @@ export function processOverlayChartDataWithClipping(
     ...(tableData
       ? { tableData: tableData.map((point) => ({ ...point, x: normalizedX(point) ?? NaN })) }
       : {}),
+  };
+}
+
+export function overlayChartData(
+  rows: InferenceData[],
+  hardwareConfig: HardwareConfig,
+  chartType: 'e2e' | 'interactivity',
+  selectedYAxisMetric: string,
+  selectedXAxisMetric: string | null,
+  options: NonNullable<Parameters<typeof processOverlayChartDataWithClipping>[4]> & {
+    utilization: number;
+    compareGpuPair?: readonly string[] | null;
+  },
+): Pick<
+  OverlayData,
+  'data' | 'clippedData' | 'tableData' | 'utilizationBaseline' | 'hardwareConfig'
+> | null {
+  const { utilization, compareGpuPair, ...processOptions } = options;
+  const pair = compareGpuPair?.length === 2 ? compareGpuPair : null;
+  const inPair = (point: InferenceData) =>
+    !pair || hardwareKeyMatchesAnyBase(String(point.hwKey), pair);
+  const chart = chartAtUtilization(rows, selectedYAxisMetric, utilization, (points) => {
+    const processed = processOverlayChartDataWithClipping(
+      points,
+      chartType,
+      selectedYAxisMetric,
+      selectedXAxisMetric,
+      processOptions,
+    );
+    return {
+      data: processed.data.filter(inPair),
+      clippedData: processed.clippedData.filter(({ point }) => inPair(point)),
+      tableData: processed.tableData?.filter(inPair),
+    };
+  });
+  if (
+    chart.data.length === 0 &&
+    chart.clippedData.length === 0 &&
+    !chart.tableData?.length &&
+    !chart.utilizationBaseline
+  ) {
+    return null;
+  }
+
+  const keys = new Set([
+    ...(chart.tableData ?? chart.data).map((point) => String(point.hwKey)),
+    ...chart.clippedData.map(({ point }) => String(point.hwKey)),
+    ...(chart.utilizationBaseline?.hidden ?? []).map((point) => String(point.hwKey)),
+  ]);
+  return {
+    ...chart,
+    hardwareConfig: Object.fromEntries(
+      Object.entries(hardwareConfig).filter(([key]) => keys.has(key)),
+    ) as HardwareConfig,
   };
 }

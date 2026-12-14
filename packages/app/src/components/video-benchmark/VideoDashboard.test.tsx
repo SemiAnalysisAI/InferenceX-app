@@ -417,7 +417,7 @@ describe('VideoGenX Results', () => {
     expect(unmeasured).toContain('Quality loss vs lossless (LPIPS)');
     expect(unmeasured).toContain('Per-GPU peak memory');
     click(contains('[data-select-option]', 'GPUs per deployment'));
-    await eventually(() => expect(searchParam('r_x')).toBe('gpus'));
+    await eventually(() => expect(searchParam('i_vx')).toBe('gpus'));
     await eventually(() =>
       expect(text('#video-results-chart-title')).toContain('vs. GPUs per deployment'),
     );
@@ -441,7 +441,7 @@ describe('VideoGenX Results', () => {
       expect(points(overlay)).toHaveLength(1);
       expect(points(overlay)[0].dataset.optimal).toBe('true');
     });
-    expect(searchParam('r_optimal')).toBeNull();
+    expect(searchParam('i_optimal')).toBeNull();
     for (const key of ['r_gpus', 'r_basis']) expect(searchParam(key)).toBeNull();
     enter(points(overlay)[0]);
     await eventually(() =>
@@ -555,7 +555,7 @@ describe('VideoGenX Results', () => {
     expect(points()).toHaveLength(0);
     expect($('[data-testid="video-results-stage"]')).toBeNull();
     // Rewriting the results keys keeps the clip stage's own keys.
-    expect(searchParam('r_view')).toBe('side');
+    expect(searchParam('v_view')).toBe('side');
   });
 
   it('shows a lossy named run’s clip, which leads no card, in the overlay color', async () => {
@@ -594,13 +594,13 @@ describe('VideoGenX Results', () => {
     });
     expect(hardwarePoints('h200')).toHaveLength(0);
     // A workload only the run publishes has no model slug, so the link carries a point ID.
-    await eventually(() => expect(searchParam('r_workload')).toMatch(/:c1$/u));
+    await eventually(() => expect(searchParam('i_vwork')).toMatch(/:c1$/u));
     click(get('[data-testid="results-overlay-dismiss"]'));
     await eventually(() => {
       expect(hardwarePoints('h200').length).toBeGreaterThan(0);
       for (const point of hardwarePoints('h200')) expect(point.dataset.overlay).toBe('false');
     });
-    expect(window.location.search).not.toContain('r_workload=');
+    expect(window.location.search).not.toContain('i_vwork=');
   });
 
   it('restores the approved workload after dismissing an explicitly selected named-only workload', async () => {
@@ -614,7 +614,7 @@ describe('VideoGenX Results', () => {
     });
     await eventually(() => expect(hardwarePoints('h200').length).toBeGreaterThan(0));
     const params = new URLSearchParams(window.location.search);
-    params.set('r_workload', sourceId);
+    params.set('i_vwork', sourceId);
     window.history.pushState(null, '', `${window.location.pathname}?${params}`);
     dispatch(window, new PopStateEvent('popstate'));
     await eventually(() => {
@@ -628,7 +628,7 @@ describe('VideoGenX Results', () => {
       for (const point of hardwarePoints('h200')) expect(point.dataset.overlay).toBe('false');
       expect(hardwarePoints('b200')).toHaveLength(0);
     });
-    expect(window.location.search).not.toContain('r_workload=');
+    expect(window.location.search).not.toContain('i_vwork=');
     expect(window.location.search).not.toContain('unofficialrun');
   });
 
@@ -677,8 +677,8 @@ describe('VideoGenX Results', () => {
     reads.resolve();
     await eventually(() => expect(get(pair).dataset.stale).toBeUndefined());
     await eventually(() => expect(text('#video-results-chart-title')).toContain('Wan2.2 T2V A14B'));
-    expect(searchParam('r_workload')).toBe('wan2.2-t2v-a14b-diffusers');
-    expect(searchParam('r_steps')).toBeNull();
+    expect(searchParam('i_vwork')).toBe('wan2.2-t2v-a14b-diffusers');
+    expect(searchParam('v_steps')).toBeNull();
   });
 
   it('lists a model once and picks its resolution under Video workload', async () => {
@@ -707,14 +707,14 @@ describe('VideoGenX Results', () => {
     click(contains('[role="option"]', 'Wan2.2 T2V A14B'));
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     const chosen = text('#results-video-workload');
-    const link = searchParam('r_workload');
+    const link = searchParam('i_vwork');
     click(get('#results-video-workload'));
     const resolutions = $$('[data-select-option]').map((option) => option.textContent);
     expect([...resolutions].sort()).toEqual(['1280×720', '832×480']);
     const other = resolutions.find((resolution) => resolution !== chosen)!;
     click(contains('[data-select-option]', other));
     await eventually(() => expect(text('#results-video-workload')).toBe(other));
-    expect(searchParam('r_workload')).not.toBe(link);
+    expect(searchParam('i_vwork')).not.toBe(link);
     expect(text('#results-workload')).toContain('Wan2.2 T2V A14B');
   });
 
@@ -762,7 +762,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(clipVideo()).toBeNull());
     await openPoint('b200', true);
     await eventually(() =>
-      expect(searchParam('r_point')).toMatch(new RegExp(`^${namedRun}:`, 'u')),
+      expect(searchParam('v_point')).toMatch(new RegExp(`^${namedRun}:`, 'u')),
     );
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
@@ -957,7 +957,7 @@ describe('VideoGenX Results', () => {
       '[data-testid="results-chart-config"] [data-testid="results-cost-tier"]',
       'Rent – 3-Year Commit',
     );
-    await eventually(() => expect(searchParam('r_tier')).toBe('r'));
+    await eventually(() => expect(searchParam('v_tier')).toBe('r'));
     await eventually(() => expect(text('[data-testid="results-tco-rate"]')).toBe('3.70'));
   });
 
@@ -977,7 +977,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(points()).toHaveLength(3));
     click(previousRun());
     await eventually(() => expect(text('#run-select')).toContain('Run 2/3'));
-    expect(searchParam('r_run')).toBe('34341996789');
+    expect(searchParam('g_runid')).toBe('34341996789');
     await eventually(() => expect(points('[data-hardware="h200"]')).toHaveLength(0));
     expect(points()).toHaveLength(2);
     click(get('[data-testid="results-run-context"] button[aria-label="Next run"]'));
@@ -985,7 +985,7 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(points()).toHaveLength(3));
     click(get('[data-testid="results-chip-config"]'));
     click(await eventually(() => contains('[role="option"]', 'B200 · 4 GPU · TP2 × Ulysses 2')));
-    await eventually(() => expect(searchParam('r_configs')).toBe('b200:na:4g:tp2:u2'));
+    await eventually(() => expect(searchParam('i_gpus')).toBe('b200:na:4g:tp2:u2'));
     await eventually(() => expect(points()).toHaveLength(1));
     expect(points('[data-hardware="b200"]')[0].textContent).toContain('2026-09-09');
     expect(text('[data-testid="results-compare-history"]')).toContain('Comparison Date Range');
@@ -1000,7 +1000,7 @@ describe('VideoGenX Results', () => {
       ),
     );
     // The stage plays that history point, and its TCO comes from the history cell too.
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:/u));
+    await eventually(() => expect(searchParam('v_clip')).toMatch(/^34341996789:/u));
     await eventually(() =>
       expect(text('[data-testid="video-results-readout"] [data-metric="cost"] dd')).toMatch(
         /^\$\d/u,
@@ -1014,7 +1014,7 @@ describe('VideoGenX Results', () => {
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
     );
-    expect(searchParam('r_point')).toMatch(/^34341996789:/u);
+    expect(searchParam('v_point')).toMatch(/^34341996789:/u);
   });
 
   it('plots the selected Y metric with participating GPUs and median latency', async () => {
@@ -1039,12 +1039,12 @@ describe('VideoGenX Results', () => {
     // in 1,561.7 s at 4 × $1.73 per hour.
     await eventually(() => expect(Math.abs(plottedY('b200') - 0.1501)).toBeLessThan(5e-5));
     await chooseOption('[data-testid="results-y-metric"]', 'Video-seconds per $1 of owned-GPU TCO');
-    await eventually(() => expect(searchParam('r_y')).toBe('videoSecondsPerDollar'));
+    await eventually(() => expect(searchParam('i_metric')).toBe('y_videoSecondsPerDollar'));
     await eventually(() =>
       expect(Math.abs(plottedY('b200') - 400 / (4 * 1.73))).toBeLessThan(1e-9),
     );
     await chooseOption('[data-testid="results-y-metric"]', 'GPU energy per valid clip (kJ)');
-    await eventually(() => expect(searchParam('r_y')).toBe('kjPerClip'));
+    await eventually(() => expect(searchParam('i_metric')).toBe('y_kjPerClip'));
     await eventually(() =>
       expect(text('#video-results-chart-title')).toContain('GPU energy per valid clip'),
     );
@@ -1068,11 +1068,11 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(hardwarePoints('h100')).toHaveLength(0));
     expect(hardwarePoints('b200').length).toBeGreaterThan(0);
     expect(hardwarePoints('h200')).toHaveLength(0);
-    expect(searchParam('r_hidden')?.split(',').toSorted()).toEqual(['h100', 'h200']);
+    expect(parseResultsState(window.location.search).hidden.toSorted()).toEqual(['h100', 'h200']);
     // Clicking the only shown GPU shows every GPU again.
     toggleHardware('b200');
     await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
-    expect(searchParam('r_hidden')).toBeNull();
+    expect(searchParam('i_active')).toBeNull();
     // The remove button hides just its own GPU.
     removeHardware('h100');
     await eventually(() => expect(hardwarePoints('h100')).toHaveLength(0));
@@ -1082,6 +1082,23 @@ describe('VideoGenX Results', () => {
     toggleHardware('h100');
     await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
     expect(hardwarePoints('b200').length).toBeGreaterThan(0);
+  });
+
+  it('opens an old r_ link and swaps its keys for the site’s names in the address bar', async () => {
+    await mount({
+      search:
+        '?r_y=videosPerGpuHour&r_hidden=h100&r_hc=1&r_view=side&r_gpus=4&unofficialrun=34341996789',
+    });
+    await eventually(() => expect(searchParam('i_metric')).toBe('y_videosPerGpuHour'));
+    expect(hardwarePoints('h100')).toHaveLength(0);
+    expect(hardwarePoints('h200').length).toBeGreaterThan(0);
+    expect(parseResultsState(window.location.search).hidden).toEqual(['h100']);
+    expect(searchParam('i_hc')).toBe('1');
+    expect(searchParam('v_view')).toBe('side');
+    expect(searchParam('unofficialruns')).toBe('34341996789');
+    expect(
+      [...new URLSearchParams(window.location.search).keys()].filter((key) => key.startsWith('r_')),
+    ).toEqual([]);
   });
 
   it('resets the legend the way the inference legend does', async () => {
@@ -1095,7 +1112,7 @@ describe('VideoGenX Results', () => {
     // Reset shows every GPU again and drops every hidden key, listed or not.
     click(legendReset());
     await eventually(() => expect(hardwarePoints('h100').length).toBeGreaterThan(0));
-    expect(searchParam('r_hidden')).toBeNull();
+    expect(searchParam('i_active')).toBeNull();
     expect(legendReset().disabled).toBe(true);
   });
 
@@ -1157,7 +1174,7 @@ describe('VideoGenX Results', () => {
     // Ten times the default $0.10 per kWh makes each clip cost ten times as much.
     const atDefault = plottedY('b200');
     type(get('[data-testid="results-tco-kwh"]'), '{selectall}1');
-    await eventually(() => expect(searchParam('r_kwh')).toBe('1'));
+    await eventually(() => expect(searchParam('v_kwh')).toBe('1'));
     await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault * 10, 6));
   });
 
@@ -1219,14 +1236,14 @@ describe('VideoGenX Results', () => {
     ]);
     click(get('#results-engine'));
     await chooseEngine('vLLM-Omni');
-    await eventually(() => expect(searchParam('r_engine')).toBe('vllm-omni'));
+    await eventually(() => expect(searchParam('i_fw')).toBe('vllm-omni'));
     await eventually(() => expect(engines()).toEqual(['vllm-omni']));
     await chooseEngine('Best');
     await eventually(() => expect(engines()).toEqual(['sglang']));
     expect($('[data-testid="results-lossy-key"]')).toBeNull();
     // The lossy Sol line would put a second engine beside SGLang, so it stays off, unasked.
     click(get('#video-results-lossy'));
-    await eventually(() => expect(searchParam('r_lossy')).toBe('1'));
+    await eventually(() => expect(searchParam('v_lossy')).toBe('1'));
     expect($('[data-testid="engine-comparison-confirmation"]')).toBeNull();
     await eventually(() => expect(engines()).toEqual(['sglang']));
     expect($('[data-testid="results-lossy-key"]')).toBeNull();
@@ -1267,7 +1284,7 @@ describe('VideoGenX Results', () => {
     // The first select picks what plays, and the second follows it.
     await pick(await eventually(() => config()), 'H200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('h200'));
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:[^-]+$/u));
+    await eventually(() => expect(searchParam('v_clip')).toMatch(/^34342452354:[^-]+$/u));
     await eventually(() => expect(valueOf(against())).toBe('reference'));
     await eventually(() => expect(stagePill('b').textContent).toContain('Diffusers reference'));
     expect(text('[data-testid="video-results-compare"]')).toContain('compare');
@@ -1280,14 +1297,14 @@ describe('VideoGenX Results', () => {
     await pick(config(), 'B200 · 4 GPU');
     await eventually(() => expect(playing()[0]?.dataset.hardware).toBe('b200'));
     await eventually(() => expect(baseline()).toBe('H100 · 4 GPU'));
-    expect(searchParam('r_vs')).toBe(valueOf(against()));
+    expect(searchParam('v_vs')).toBe(valueOf(against()));
     // Playing the baseline itself returns to the default pairing.
     await pick(config(), 'H100 · 4 GPU');
     await eventually(() => expect(valueOf(against())).toBe('reference'));
-    expect(searchParam('r_vs')).toBeNull();
+    expect(searchParam('v_vs')).toBeNull();
     // A lossy config pairs with its lossless twin.
     await pick(config(), 'H200 · 4 GPU · FirstBlockCache');
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34342452354:.+-fbc$/u));
+    await eventually(() => expect(searchParam('v_clip')).toMatch(/^34342452354:.+-fbc$/u));
     await eventually(() => expect(valueOf(against())).toBe('twin'));
     await eventually(() => {
       expect(stagePill('b').textContent).toContain('H200');
@@ -1345,7 +1362,7 @@ describe('VideoGenX Results', () => {
     ]);
     // FP8 follows the GPU's BF16 engine, and the row names its precision.
     await pick(config(), 'B200 · 4 GPU · FP8');
-    await eventually(() => expect(searchParam('r_clip')).toMatch(/^34341996789:.*-fp8$/u));
+    await eventually(() => expect(searchParam('v_clip')).toMatch(/^34341996789:.*-fp8$/u));
   });
 
   it('pairs an unofficial run with the official cell of the same deployment', async () => {
@@ -1396,7 +1413,7 @@ describe('VideoGenX Results', () => {
       expect(gpusOf(points('[data-clip-role="baseline"]')[0])).toBe(2);
     });
     // The baseline the reader picked is the one the URL keeps for the new subject.
-    expect(searchParam('r_vs')).toBe(valueOf(against()));
+    expect(searchParam('v_vs')).toBe(valueOf(against()));
     const readout = '[data-testid="video-results-readout"]';
     // The readout follows once the held pair lets go.
     await eventually(() =>
@@ -1437,10 +1454,10 @@ describe('VideoGenX Results', () => {
     // of its GPU count instead of an empty pane, and the link stays as it was.
     const baseline = () => labelOf(against());
     await eventually(() => expect(baseline()).toBe('H200 · 4 GPU'));
-    expect(searchParam('r_vs')).toBeNull();
+    expect(searchParam('v_vs')).toBeNull();
     // The reference is still one pick away.
     await pick(against(), 'Diffusers reference');
-    await eventually(() => expect(searchParam('r_vs')).toBe('reference'));
+    await eventually(() => expect(searchParam('v_vs')).toBe('reference'));
     await pick(against(), 'H200 · 4 GPU');
     await eventually(() =>
       expect(text('[data-testid="video-results-readout-not-valid"]')).toBe(
@@ -1467,16 +1484,16 @@ describe('VideoGenX Results', () => {
       await eventually(() =>
         expect($('[data-testid="video-results-clip"][data-hardware="b200"] video')).not.toBeNull(),
       );
-      const staged = searchParam('r_clip');
+      const staged = searchParam('v_clip');
       click(shape(offStage('b200')[0]));
       const panel = '[data-testid="point-details-panel"]';
       await eventually(() =>
         expect($(`${panel} [data-testid="video-point-clip-video"]`)).not.toBeNull(),
       );
       // A tap pins the point without moving the stage, which is off screen on a phone.
-      expect(searchParam('r_clip')).toBe(staged);
+      expect(searchParam('v_clip')).toBe(staged);
       click(get(`${panel} [data-action="compare-above"]`));
-      await eventually(() => expect(searchParam('r_clip')).not.toBe(staged));
+      await eventually(() => expect(searchParam('v_clip')).not.toBe(staged));
       await eventually(() => expect($(panel)).toBeNull());
     } finally {
       Object.defineProperty(window, 'matchMedia', {
@@ -1566,7 +1583,7 @@ describe('VideoGenX Results', () => {
     await mount({ search: '?r_y=videosPerGpuHour&r_point=0:missing' });
     expect($('[data-testid="video-results-detail"]')).toBeNull();
     await eventually(() => expect(points()).toHaveLength(3));
-    await eventually(() => expect(searchParam('r_point')).toBeNull());
+    await eventually(() => expect(searchParam('v_point')).toBeNull());
     const point = datum<{ key: string }>(hardwarePoints('b200')[0]).key;
     popstate(`?r_point=${encodeURIComponent(point)}&r_y=videosPerGpuHour`);
     await eventually(() =>
@@ -1575,7 +1592,7 @@ describe('VideoGenX Results', () => {
     popstate(`?r_point=${encodeURIComponent(point)}&r_hidden=b200&r_y=videosPerGpuHour`);
     await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));
-    await eventually(() => expect(searchParam('r_point')).toBeNull());
+    await eventually(() => expect(searchParam('v_point')).toBeNull());
     toggleHardware('b200');
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
     expect($('[data-testid="video-results-detail"]')).toBeNull();
@@ -1603,12 +1620,12 @@ describe('VideoGenX Results', () => {
         }),
     });
     await eventually(() => expect(hardwarePoints('b200').length).toBeGreaterThan(0));
-    expect(searchParam('r_point')).toBe(point);
+    expect(searchParam('v_point')).toBe(point);
     reads.resolve();
     await eventually(() =>
       expect(text('[data-testid="video-results-detail"] h1')).toContain('B200'),
     );
-    expect(searchParam('r_point')).toBe(point);
+    expect(searchParam('v_point')).toBe(point);
   });
 
   it('ranks the Table view fastest first with each clip’s wait, cost, GPU time and energy', async () => {
@@ -1696,7 +1713,7 @@ describe('VideoGenX Results', () => {
       expect(first.top - second.top).toBeGreaterThan(second.top - third.top);
     });
     // The switch lives in the page URL, so a shared link carries it and Back undoes it.
-    expect(searchParam('r_log')).toBe('1');
+    expect(searchParam('i_log')).toBe('1');
     popstate('?r_y=videosPerGpuHour');
     await eventually(() => expect(yTicks()[0].value).toBe(0));
   });
@@ -1707,7 +1724,7 @@ describe('VideoGenX Results', () => {
     click(contains('button', 'Advanced'));
     click(await eventually(() => get('label[for="video-results-high-contrast"]')));
     await eventually(() => expect(fillOf('b200')).not.toBe(standard));
-    expect(searchParam('r_hc')).toBe('1');
+    expect(searchParam('i_hc')).toBe('1');
   });
 
   it('hides every pill from the inference Line Labels switch', async () => {
@@ -1716,6 +1733,6 @@ describe('VideoGenX Results', () => {
     click(contains('button', 'Advanced'));
     click(await eventually(() => get('label[for="video-results-line-labels"]')));
     await eventually(() => expect(seriesPills()).toHaveLength(0));
-    expect(searchParam('r_linelabel')).toBe('0');
+    expect(searchParam('i_linelabel')).toBe('0');
   });
 });

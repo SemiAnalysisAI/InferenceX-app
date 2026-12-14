@@ -187,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'c10947be1f434da4eb6e0920fb289402b8f079bfb5a7372d5a4c09adb6675b43',
+    sourceSha256: '6c274b3cee63fef5ce400bbfb5a1afbe9f4f0e6cb5183fb1ad81d003207c9cbc',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1684,7 +1684,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '93abda3f5ef3bb381973296c0fe328a43918a87ff44fd5a235939c03d6080aac',
+    sourceSha256: 'd34486e5bd2c11c4e8b66c25a03404529a6f37d72505a6b38f64ef6962db620d',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1740,7 +1740,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '2bf42ee8461b0f69443dfdbe58b50f94bf81fc425b63d2609576489cdd260b9c',
+    sourceSha256: 'c8a2c3d0f573ec33ec2b0b075c35c618704f545c842013784b021eb49378cff6',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1788,7 +1788,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '6693e84fe1915f7735694b0d3182b4eeeee78bf734f60905b13743e246c3ce03',
+    sourceSha256: '86254c1afb70ab556e785d429c2495443e1e025ce4c2632dde038ff16fbcdc35',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -2097,7 +2097,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '1fab6b682a2655cd91d9623faca01117f7b6f9ad3ee1e6a33a99d05d31a68f50',
+    sourceSha256: '9dc9796e557177f50947b365009dc647125dd42823ffbf0aca41e1d5c28fbd8b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2106,7 +2106,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '5ce69803794b28ffa6655e1030c84ceb40ccc7d12b69539b427d1dc57557381e',
+    sourceSha256: '7382a2d1cec45ab2cef4f5ce23763478c3ab94b50971a5a760579a009be513fb',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

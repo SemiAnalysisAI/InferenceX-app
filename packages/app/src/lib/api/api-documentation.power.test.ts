@@ -47,6 +47,10 @@ describe('measured-power API documentation', () => {
         'cpu',
         'warnings',
         'warning_details',
+        'idle_window_start_unix',
+        'idle_window_end_unix',
+        'idle_sample_count',
+        'idle_reason_codes',
       ].toSorted(),
     );
     expect(audit?.required).toBeUndefined();

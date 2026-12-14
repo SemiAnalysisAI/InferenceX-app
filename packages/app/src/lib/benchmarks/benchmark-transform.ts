@@ -30,6 +30,7 @@ import { Percentile } from '@/lib/catalog/data-mappings';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { activeTokenEnergy } from '@/lib/power/active-token-energy';
+import { idleGpuWatts } from '@/lib/power/measured-gpu-watts';
 import { resolvePowerTier } from '@/lib/power/power-tier';
 import type { SystemPowerModeler } from '@/lib/power/system-power-modeler';
 import type { BenchmarkRow } from '@/lib/api/api';
@@ -351,6 +352,7 @@ export function rowToAggDataEntry(
       hasMeasuredTelemetry,
     }),
     avg_power_w: avgPowerW,
+    idle_avg_power_w: measuredPowerValid ? (idleGpuWatts(m) ?? undefined) : undefined,
     p75_power_w: p75PowerW,
     p90_power_w: p90PowerW,
     joules_per_successful_query: joulesPerSuccessfulQuery,

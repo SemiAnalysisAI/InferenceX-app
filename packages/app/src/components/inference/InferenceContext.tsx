@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 
-import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
+import { DISPLAY_MODEL_TO_DB, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
 import {
@@ -78,6 +78,11 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
+import {
+  hasIdleWindow,
+  parseUtilization,
+  UTILIZATION_DEFAULT,
+} from '@/components/inference/utils/utilization';
 import {
   hasPowerRoleRows,
   parsePowerXRole,
@@ -148,7 +153,11 @@ import {
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import { powerXViewFor, resolvePowerXScenarioKind } from './powerx/powerx-views';
+import {
+  POWERX_DEFAULT_METRIC,
+  powerXViewFor,
+  resolvePowerXScenarioKind,
+} from './powerx/powerx-views';
 import {
   isVideoPowerXXMetric,
   VIDEO_POWERX_DEFAULT_X,
@@ -163,6 +172,7 @@ import {
   EMPTY_QUICK_FILTERS,
   parseDeploymentModes,
   parsePowerTiers,
+  matchesQuickFilters,
   type DeploymentMode,
   type PowerTier,
   type QuickFilters,
@@ -400,7 +410,7 @@ export function InferenceProvider({
   const { availableRuns, workflowError } = useGlobalFilterWorkflow();
   // The requested flag is known on the first render. Waiting for overlay data would start the
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
-  const { isUnofficialRunRequested, getOverlayData } = useUnofficialRun();
+  const { isUnofficialRunRequested, getOverlayData, activeOverlayHwTypes } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
   const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested);
   const engineConsent = useEngineComparisonConsent(
@@ -642,6 +652,15 @@ export function InferenceProvider({
     setMemoryBasis(getUrlParam('i_mem') === 'by-use' ? 'by-use' : 'provisioned');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const [storedUtilization, setUtilization] = useState(UTILIZATION_DEFAULT);
+  useEffect(() => {
+    setUtilization(parseUtilization(getUrlParam('i_putil')) ?? UTILIZATION_DEFAULT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const utilization =
+    powerXSurface && powerRole === 'all' && selectedScenarioKind !== 'video'
+      ? storedUtilization
+      : UTILIZATION_DEFAULT;
 
   const selectedPercentile = 'p90';
   const selectedE2eXAxisMetric = resolveE2eXAxisMetric(
@@ -900,6 +919,7 @@ export function InferenceProvider({
     chipBasis,
     selectedDrafter,
     memoryBasis,
+    utilization,
     videoChartSelection,
   );
   const video = useMemo(
@@ -1232,6 +1252,35 @@ export function InferenceProvider({
       effectiveScenario,
       effectivePrecisions,
       quickFilters,
+    ],
+  );
+  const selectionHasIdleWindow = useMemo(
+    () =>
+      powerXSurface &&
+      (hwSelectablePoints.some(
+        (point) =>
+          activeHwTypes.has(point.hwKey as string) && hasIdleWindow(point, selectedYAxisMetric),
+      ) ||
+        (getOverlayData(selectedModel, effectiveScenario, 'interactivity')?.data ?? []).some(
+          (point) =>
+            effectivePrecisions.includes(point.precision) &&
+            matchesQuickFilters(point, quickFilters) &&
+            rowInDrafterVariant(selectedDrafter, point.spec_decoding, point.framework) &&
+            activeOverlayHwTypes.has(String(point.hwKey)) &&
+            hasIdleWindow(point, selectedYAxisMetric),
+        )),
+    [
+      powerXSurface,
+      hwSelectablePoints,
+      activeHwTypes,
+      selectedYAxisMetric,
+      getOverlayData,
+      selectedModel,
+      effectiveScenario,
+      effectivePrecisions,
+      quickFilters,
+      selectedDrafter,
+      activeOverlayHwTypes,
     ],
   );
   // The rows come from a hook the drawn role feeds, so this is adjusted during render.
@@ -1813,13 +1862,15 @@ export function InferenceProvider({
   useUrlStateSync(
     {
       i_metric:
-        storedYAxisMetric === (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC)
+        storedYAxisMetric ===
+        (powerXSurface ? POWERX_DEFAULT_METRIC : (initialYAxisMetric ?? DEFAULT_Y_AXIS_METRIC))
           ? ''
           : storedYAxisMetric,
       i_revenue: usesTokenSalePricing(selectedYAxisMetric) ? tokenRevenuePriceSource : 'normalized',
       i_mstat: fixedSequenceStatistic,
       i_tokens: tokenBasis,
       i_mem: requestedMemoryBasis,
+      i_putil: String(utilization),
       i_gpus: selectedGPUs.join(','),
       i_dates: selectedDates.join(','),
       i_dstart: selectedDateRange.startDate,
@@ -1864,6 +1915,7 @@ export function InferenceProvider({
       storedPowerRole,
       selectedYAxisMetric,
       initialYAxisMetric,
+      powerXSurface,
       tokenRevenuePriceSource,
       selectedXAxisMetric,
       selectedE2eXAxisMetric,
@@ -1874,6 +1926,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       requestedMemoryBasis,
+      utilization,
       scaleType,
       selectedGPUs,
       selectedDates,
@@ -2110,6 +2163,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       memoryBasis,
+      utilization,
       defaultXAxisMode,
       video,
       scaleType,
@@ -2119,6 +2173,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2147,6 +2202,7 @@ export function InferenceProvider({
       fixedSequenceStatistic,
       tokenBasis,
       memoryBasis,
+      utilization,
       defaultXAxisMode,
       video,
       scaleType,
@@ -2156,6 +2212,7 @@ export function InferenceProvider({
       powerRole,
       storedPowerRole,
       powerRoleSplit,
+      selectionHasIdleWindow,
       isLegendExpanded,
       hideNonOptimal,
       showPointLabels,
@@ -2190,6 +2247,7 @@ export function InferenceProvider({
     setFixedSequenceStatistic,
     setTokenBasis,
     setMemoryBasis,
+    setUtilization,
     setSelectedXAxisMetric,
     setSelectedXAxisMode: handleSetXAxisMode,
     setVideoXAxisMetric,

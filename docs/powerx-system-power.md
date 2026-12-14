@@ -214,6 +214,25 @@ schema and reports `validated-unversioned-single-node`; it does not upgrade the
 source or admit unversioned disaggregated power. The article receipt additionally
 pins the producer checkout and retains each original audit artifact.
 
+### Idle window
+
+A run whose recipe sets `IDLE_WINDOW_SECONDS` holds each server idle after
+startup and before its first request. The producer validates that window on
+its own verdict, `idle_power_valid`, which never changes `power_valid`; ingest
+keeps the `idle_*` keys only when it is 1. `power_audit` records the window
+bounds, sample count and reason codes (`idle_gpu_busy`, `idle_not_settled`).
+
+The estimate's `idle` block models the same units in the `idle` operating state
+at the measured idle GPU watts and reports IT and facility W per GPU:
+
+- The CPUs keep the serving estimate's basis, so a measured-socket deployment
+  has an idle estimate only with `idle_avg_cpu_socket_power_w`.
+- Every NVL72 rack needs that reading too, because Grace has no calibrated idle
+  profile.
+- The point tooltip shows idle W per GPU at the GPU (Measured), IT and Facility
+  (Modeled) boundaries when the window is valid and its GPU total covers the
+  GPUs the serving window measured.
+
 ## Offline comparison export
 
 The exporter reads a local cohort envelope and writes a **new** output directory:
