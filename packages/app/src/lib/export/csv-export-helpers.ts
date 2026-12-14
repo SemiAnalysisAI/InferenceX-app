@@ -1,11 +1,13 @@
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
+  isQueryPercentileConfigKey,
 } from '@/components/inference/metric-registry';
 import {
   allInMeasuredStatusLabel,
   cachedShareSourceLabel,
   inferenceTableYValue,
+  querySplitLabel,
 } from '@/components/inference/utils/inference-table-data';
 import type { InferenceData, TrendDataPoint } from '@/components/inference/types';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
@@ -68,6 +70,7 @@ export function inferenceChartToCsv(
   const plottedMetric = displayedMetrics ? `y_${displayedMetrics.yPath.split('.')[0]}` : '';
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
   const showActiveToken = plottedMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
+  const showQuerySplit = isQueryPercentileConfigKey(plottedMetric);
   const headers = [
     'Model',
     'ISL',
@@ -118,6 +121,7 @@ export function inferenceChartToCsv(
     ...(showActiveToken
       ? ['Measured J per Total Token (J/tok)', 'Cached Prompt Share', 'Cached Share Source']
       : []),
+    ...(showQuerySplit ? ['Per-Query Split', 'Per-Query Requests'] : []),
   ];
 
   const displayedColumns = displayedMetrics
@@ -194,6 +198,7 @@ export function inferenceChartToCsv(
           ? [d.measuredAvgPower?.y ?? '', allInMeasuredStatusLabel(d, plottedMetric.slice(2), 'en')]
           : []),
         ...(showActiveToken ? activeTokenCsvValues(d) : []),
+        ...(showQuerySplit ? [querySplitLabel(d, 'en'), d.query_energy?.requestCount ?? ''] : []),
       ];
       row.splice(10, 0, ...displayedColumns.map((column) => column.value(d)));
       return row;

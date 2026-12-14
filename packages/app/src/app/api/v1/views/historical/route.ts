@@ -40,6 +40,7 @@ import {
 } from '@/components/inference/hooks/interpolated-trend-core';
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
+  isQueryPercentileConfigKey,
   METRIC_REGISTRY,
   resolveMetricConfigKey,
   type MetricKey,
@@ -129,6 +130,12 @@ export function GET(request: NextRequest) {
       throw new ViewsApiParamError(
         'metric',
         'measuredJPerActiveToken is reported per point only; use /api/v1/views/inference',
+      );
+    }
+    if (isQueryPercentileConfigKey(metricConfigKey)) {
+      throw new ViewsApiParamError(
+        'metric',
+        'median and P90 energy per query are reported per point only; use /api/v1/views/inference',
       );
     }
     const target = parseNumberParam(search.get('target'), 'target', DEFAULT_TARGET_INTERACTIVITY, {

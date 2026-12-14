@@ -1,7 +1,10 @@
 'use client';
 
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
-import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
+import {
+  getMeasuredMetricConfig,
+  queryStatisticOf,
+} from '@/components/inference/measured-metric-config';
 import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
@@ -140,6 +143,8 @@ import {
 import { betterCornerLayer, betterCornerTopInset } from '@/lib/d3-chart/layers/better-corner';
 import {
   chartFrontier,
+  groupPointsByDate,
+  seriesRooflines,
   upperPowerEnvelope,
   isPowerCurveMetric,
   isPowerGaugeSeries,
@@ -192,6 +197,7 @@ import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
   isMeasuredEnergyConfigKey,
+  isQueryPercentileConfigKey,
   isRoleLocalMeasuredEnergyConfigKey,
   metricAxisCeiling,
 } from '@/components/inference/metric-registry';
@@ -303,38 +309,10 @@ const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
 const Y_AXIS_MARGIN_STEP = 12;
 
-function groupPointsByDate(points: InferenceData[]): Map<string, InferenceData[]> {
-  const byDate = new Map<string, InferenceData[]>();
-  for (const p of points) {
-    let bucket = byDate.get(p.date);
-    if (!bucket) {
-      bucket = [];
-      byDate.set(p.date, bucket);
-    }
-    bucket.push(p);
-  }
-  return byDate;
-}
-
 function groupBySeries(points: InferenceData[]): Record<string, InferenceData[]> {
   const groups: Record<string, InferenceData[]> = {};
   for (const point of points) (groups[scatterSeriesKey(point)] ??= []).push(point);
   return groups;
-}
-
-function seriesFrontiers(
-  groups: Record<string, InferenceData[]>,
-  direction: ParetoDirection | undefined,
-): Record<string, InferenceData[]> {
-  const result: Record<string, InferenceData[]> = {};
-  for (const [key, points] of Object.entries(groups)) {
-    const combined: InferenceData[] = [];
-    for (const datePoints of groupPointsByDate(points).values()) {
-      combined.push(...chartFrontier(datePoints, direction));
-    }
-    result[key] = combined.sort((a, b) => a.x - b.x);
-  }
-  return result;
 }
 
 interface OverlayRunGroup {
@@ -592,6 +570,8 @@ const SCATTER_STRINGS = {
       'No measured GPU power is reported for this selection. Choose other GPU configs, or a different model, scenario, precision or date.',
     noActiveTokenDataHint:
       'J per active token is reported for AgentX points only. Choose the AgentX scenario or another energy denominator.',
+    noQuerySplitDataHint:
+      'No point in this selection has a per-query split, which the median and P90 need. Mean needs none: choose it under Per-Query Statistic.',
     noIdleWindowHint: (pct: number) =>
       `No point in this selection has a valid idle window, so none is drawn at ${pct}% utilization. Set Utilization to 100% for measured energy.`,
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
@@ -635,6 +615,8 @@ const SCATTER_STRINGS = {
       '当前选择没有实测 GPU 功耗数据。请选择其他 GPU 配置，或更换模型、场景、精度或日期。',
     noActiveTokenDataHint:
       '每未缓存 token 能耗仅适用于 AgentX 数据点。请选择 AgentX 场景或其他能耗分母。',
+    noQuerySplitDataHint:
+      '当前选择中没有带逐查询分摊结果的数据点，无法显示中位数与 P90。可在“单次请求能耗统计”中改选均值，均值无需分摊结果。',
     noIdleWindowHint: (pct: number) =>
       `当前选择的数据点都缺少有效的空闲窗口，因此服务时长占比为 ${pct}% 时无法绘制。将服务时长占比设为 100% 即可查看实测能耗。`,
     unofficialTitle: (branch: string) => `非官方：${branch}`,
@@ -680,6 +662,7 @@ const ScatterGraph = React.memo(
     xExtentOverride,
     yExtentOverride,
     plotHeight,
+    queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
   }: ScatterGraphProps) => {
@@ -1014,7 +997,7 @@ const ScatterGraph = React.memo(
     const groupedData = useMemo(() => groupBySeries(data), [data]);
 
     const rooflines = useMemo(
-      () => seriesFrontiers(groupedData, paretoDirection),
+      () => seriesRooflines(groupedData, paretoDirection),
       [groupedData, paretoDirection],
     );
 
@@ -1684,7 +1667,7 @@ const ScatterGraph = React.memo(
           (hwTypesWithData.has(key) ? effectiveActiveHwTypes.has(key) : selection.has(key));
         const groups = groupBySeries(utilizationBaseline.data);
         const optimal = hideNonOptimal
-          ? optimalKeysOf(groups, seriesFrontiers(groups, paretoDirection))
+          ? optimalKeysOf(groups, seriesRooflines(groups, paretoDirection))
           : null;
         count += utilizationBaseline.hidden.filter(
           (point) =>
@@ -4374,11 +4357,15 @@ const ScatterGraph = React.memo(
                 : selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY &&
                     selectedScenario !== Scenario.AgenticTraces
                   ? legendT.noActiveTokenDataHint
-                  : isAllInMeasuredConfigKey(selectedYAxisMetric)
-                    ? ALL_IN_MEASURED_EMPTY[locale]
-                    : isMeasuredEnergyConfigKey(selectedYAxisMetric)
-                      ? legendT.noMeasuredDataHint
-                      : undefined
+                  : // A median or P90 chart is empty for want of a split only when Mean would draw
+                    // the points it leaves out; otherwise Mean is empty too, for the reasons below.
+                    queryStatisticOf(selectedYAxisMetric) !== 'average' && queryEnergyOmitted > 0
+                    ? legendT.noQuerySplitDataHint
+                    : isAllInMeasuredConfigKey(selectedYAxisMetric)
+                      ? ALL_IN_MEASURED_EMPTY[locale]
+                      : isMeasuredEnergyConfigKey(selectedYAxisMetric)
+                        ? legendT.noMeasuredDataHint
+                        : undefined
             : undefined
         }
         onShowChips={() => {
@@ -4839,6 +4826,7 @@ const ScatterGraph = React.memo(
             hardwareLabel={frontierHardwareLabel}
             hardwareColor={frontierHardwareColor}
             cachedShare={selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY}
+            querySplit={isQueryPercentileConfigKey(selectedYAxisMetric)}
           />
         )}
         {powerTelemetryPoint === null ? null : (

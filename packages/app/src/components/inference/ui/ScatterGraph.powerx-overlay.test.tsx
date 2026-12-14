@@ -203,3 +203,22 @@ describe('PowerX GPU role on the main chart', () => {
     unmount();
   });
 });
+
+/** The empty chart's text under `selectedYAxisMetric`, with `omitted` points Mean would show. */
+const emptyHint = (selectedYAxisMetric: string, omitted = 0) => {
+  inferenceState.current = { ...baseInferenceState(), selectedYAxisMetric };
+  const { container, unmount } = mountChart({ data: [], queryEnergyOmitted: omitted });
+  const text = container.querySelector('[data-testid="scatter-empty-state"]')?.textContent ?? '';
+  unmount();
+  return text;
+};
+
+describe('PowerX empty chart for energy per query', () => {
+  it('blames the missing split only when Mean would draw the points P90 leaves out', () => {
+    const p90 = emptyHint('y_measuredP90WhPerSuccessfulQuery', 1);
+    expect(p90).toContain('No point in this selection has a per-query split');
+    expect(p90).not.toContain('No measured GPU power');
+    expect(emptyHint('y_measuredP90WhPerSuccessfulQuery')).toContain('No measured GPU power');
+    expect(emptyHint('y_measuredWhPerSuccessfulQuery')).toContain('No measured GPU power');
+  });
+});

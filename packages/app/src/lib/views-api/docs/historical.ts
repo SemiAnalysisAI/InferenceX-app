@@ -586,8 +586,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '400',
     description: text(
-      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values.',
-      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。',
+      'A parameter is invalid. The body names the parameter and, for enums, lists the allowed values. A per-query median or P90 metric (measuredMedianWhPerSuccessfulQuery, measuredP90WhPerSuccessfulQuery and their J, IT and Facility forms) is invalid here.',
+      '参数无效。响应体会给出参数名，枚举参数还会列出允许的取值。每次请求能耗的中位数或 P90 指标（measuredMedianWhPerSuccessfulQuery、measuredP90WhPerSuccessfulQuery 及其焦耳、IT 与数据中心形式）在此无效。',
     ),
     schema: {
       type: 'object',

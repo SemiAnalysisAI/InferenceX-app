@@ -374,6 +374,38 @@ export const METRIC_REGISTRY = {
     titleZh: '每次成功请求实测瓦时能耗',
     polarity: 'lower',
   },
+  measuredMedianJPerSuccessfulQuery: {
+    field: 'measuredMedianJPerSuccessfulQuery.y',
+    label: 'Median J per Query (J/query)',
+    labelZh: '每次请求能耗中位数（J/query）',
+    title: 'Measured J per Query (Median)',
+    titleZh: '每次请求实测焦耳能耗（中位数）',
+    polarity: 'lower',
+  },
+  measuredMedianWhPerSuccessfulQuery: {
+    field: 'measuredMedianWhPerSuccessfulQuery.y',
+    label: 'Median Wh per Query (Wh/query)',
+    labelZh: '每次请求能耗中位数（Wh/query）',
+    title: 'Measured Wh per Query (Median)',
+    titleZh: '每次请求实测瓦时能耗（中位数）',
+    polarity: 'lower',
+  },
+  measuredP90JPerSuccessfulQuery: {
+    field: 'measuredP90JPerSuccessfulQuery.y',
+    label: 'P90 J per Query (J/query)',
+    labelZh: '每次请求 P90 能耗（J/query）',
+    title: 'Measured J per Query (P90)',
+    titleZh: '每次请求实测焦耳能耗（P90）',
+    polarity: 'lower',
+  },
+  measuredP90WhPerSuccessfulQuery: {
+    field: 'measuredP90WhPerSuccessfulQuery.y',
+    label: 'P90 Wh per Query (Wh/query)',
+    labelZh: '每次请求 P90 能耗（Wh/query）',
+    title: 'Measured Wh per Query (P90)',
+    titleZh: '每次请求实测瓦时能耗（P90）',
+    polarity: 'lower',
+  },
   measuredKjPerClip: {
     field: 'measuredKjPerClip.y',
     label: 'Measured GPU Energy per Clip (kJ/clip)',
@@ -456,6 +488,30 @@ export const METRIC_REGISTRY = {
     titleZh: '每总 token 整体实测 IT 焦耳能耗（不含 PUE）',
     polarity: 'lower',
   },
+  itModeledWhPerSuccessfulQuery: {
+    field: 'itModeledWhPerSuccessfulQuery.y',
+    label: 'All in Measured IT Wh per Query, no PUE (Wh/query)',
+    labelZh: '每次请求整体实测 IT 能耗，不含 PUE（Wh/query）',
+    title: 'All in Measured IT Wh per Query (Mean)',
+    titleZh: '每次请求整体实测 IT 瓦时能耗（均值）',
+    polarity: 'lower',
+  },
+  itModeledMedianWhPerSuccessfulQuery: {
+    field: 'itModeledMedianWhPerSuccessfulQuery.y',
+    label: 'All in Measured IT Median Wh per Query, no PUE (Wh/query)',
+    labelZh: '每次请求整体实测 IT 能耗中位数，不含 PUE（Wh/query）',
+    title: 'All in Measured IT Wh per Query (Median)',
+    titleZh: '每次请求整体实测 IT 瓦时能耗（中位数）',
+    polarity: 'lower',
+  },
+  itModeledP90WhPerSuccessfulQuery: {
+    field: 'itModeledP90WhPerSuccessfulQuery.y',
+    label: 'All in Measured IT P90 Wh per Query, no PUE (Wh/query)',
+    labelZh: '每次请求整体实测 IT P90 能耗，不含 PUE（Wh/query）',
+    title: 'All in Measured IT Wh per Query (P90)',
+    titleZh: '每次请求整体实测 IT 瓦时能耗（P90）',
+    polarity: 'lower',
+  },
   utilityModeledWatts: {
     field: 'utilityModeledWatts.y',
     label: 'All in Measured Power per Chip (W)',
@@ -478,6 +534,30 @@ export const METRIC_REGISTRY = {
     labelZh: '每总 token 整体实测能耗（J/tok）',
     title: 'All in Measured Joules per Total Token',
     titleZh: '每总 token 整体实测焦耳能耗',
+    polarity: 'lower',
+  },
+  utilityModeledWhPerSuccessfulQuery: {
+    field: 'utilityModeledWhPerSuccessfulQuery.y',
+    label: 'All in Measured Wh per Query (Wh/query)',
+    labelZh: '每次请求整体实测能耗（Wh/query）',
+    title: 'All in Measured Wh per Query (Mean)',
+    titleZh: '每次请求整体实测瓦时能耗（均值）',
+    polarity: 'lower',
+  },
+  utilityModeledMedianWhPerSuccessfulQuery: {
+    field: 'utilityModeledMedianWhPerSuccessfulQuery.y',
+    label: 'All in Measured Median Wh per Query (Wh/query)',
+    labelZh: '每次请求整体实测能耗中位数（Wh/query）',
+    title: 'All in Measured Wh per Query (Median)',
+    titleZh: '每次请求整体实测瓦时能耗（中位数）',
+    polarity: 'lower',
+  },
+  utilityModeledP90WhPerSuccessfulQuery: {
+    field: 'utilityModeledP90WhPerSuccessfulQuery.y',
+    label: 'All in Measured P90 Wh per Query (Wh/query)',
+    labelZh: '每次请求整体实测 P90 能耗（Wh/query）',
+    title: 'All in Measured Wh per Query (P90)',
+    titleZh: '每次请求整体实测瓦时能耗（P90）',
     polarity: 'lower',
   },
   itModeledKjPerClip: {
@@ -744,6 +824,10 @@ export const MEASURED_ENERGY_METRIC_CONFIG_KEYS = [
   'y_measuredJPerActiveToken',
   'y_measuredJPerSuccessfulQuery',
   'y_measuredWhPerSuccessfulQuery',
+  'y_measuredMedianJPerSuccessfulQuery',
+  'y_measuredP90JPerSuccessfulQuery',
+  'y_measuredMedianWhPerSuccessfulQuery',
+  'y_measuredP90WhPerSuccessfulQuery',
   'y_measuredKjPerClip',
   'y_measuredPowerPercentTdp',
   'y_measuredPowerTimeline',
@@ -769,6 +853,30 @@ export function isRoleLocalMeasuredEnergyConfigKey(configKey: string): boolean {
 /** J per active token exists on AgentX points only, so other scenarios plot nothing for it. */
 export const ACTIVE_TOKEN_ENERGY_CONFIG_KEY = 'y_measuredJPerActiveToken' satisfies MetricConfigKey;
 
+const QUERY_PERCENTILE_METRIC_CONFIG_KEY_SET: ReadonlySet<string> = new Set([
+  'y_measuredMedianJPerSuccessfulQuery',
+  'y_measuredP90JPerSuccessfulQuery',
+  'y_measuredMedianWhPerSuccessfulQuery',
+  'y_measuredP90WhPerSuccessfulQuery',
+  'y_itModeledMedianWhPerSuccessfulQuery',
+  'y_itModeledP90WhPerSuccessfulQuery',
+  'y_utilityModeledMedianWhPerSuccessfulQuery',
+  'y_utilityModeledP90WhPerSuccessfulQuery',
+] satisfies MetricConfigKey[]);
+
+/** The request median and P90 per query, whose token weights each point labels Measured or Assumed. */
+export function isQueryPercentileConfigKey(configKey: string): boolean {
+  return QUERY_PERCENTILE_METRIC_CONFIG_KEY_SET.has(configKey);
+}
+
+/**
+ * Metrics read per point only: each point labels its basis Measured or Assumed, and a trend
+ * value blends points, so Historical Trends cannot say which it is.
+ */
+export function isPerPointOnlyMetric(configKey: string): boolean {
+  return configKey === ACTIVE_TOKEN_ENERGY_CONFIG_KEY || isQueryPercentileConfigKey(configKey);
+}
+
 export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_gpuProvisionedJPerOutputToken',
   'y_gpuProvisionedJPerTotalToken',
@@ -777,9 +885,15 @@ export const POWER_BASIS_METRIC_CONFIG_KEYS = [
   'y_itModeledWatts',
   'y_itModeledJPerOutputToken',
   'y_itModeledJPerTotalToken',
+  'y_itModeledWhPerSuccessfulQuery',
+  'y_itModeledMedianWhPerSuccessfulQuery',
+  'y_itModeledP90WhPerSuccessfulQuery',
   'y_utilityModeledWatts',
   'y_utilityModeledJPerOutputToken',
   'y_utilityModeledJPerTotalToken',
+  'y_utilityModeledWhPerSuccessfulQuery',
+  'y_utilityModeledMedianWhPerSuccessfulQuery',
+  'y_utilityModeledP90WhPerSuccessfulQuery',
   'y_gpuProvisionedKjPerClip',
   'y_utilityProvisionedKjPerClip',
   'y_itModeledKjPerClip',
