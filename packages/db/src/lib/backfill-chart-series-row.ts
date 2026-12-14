@@ -4,7 +4,11 @@ import {
 } from '../etl/chart-series-summary.js';
 import { CHART_SERIES_VERSION, type ChartSeries } from '../etl/compute-chart-series.js';
 import type { Sql } from '../etl/db-utils.js';
-import { writeCacheHitMetrics, type PreparedTraceReplay } from '../etl/trace-replay-ingest.js';
+import {
+  writeCacheHitMetrics,
+  writePrefillPromptTokens,
+  type PreparedTraceReplay,
+} from '../etl/trace-replay-ingest.js';
 import { jsonbParam } from './backfill-runner.js';
 
 export function writeChartSeriesBackfill(
@@ -12,6 +16,7 @@ export function writeChartSeriesBackfill(
   id: number,
   series: ChartSeries,
   rates: PreparedTraceReplay['cacheHitRates'],
+  prefillPromptTokens: number | null = null,
 ): Promise<boolean> {
   const json = JSON.stringify(series);
   return sql.begin(async (tx) => {
@@ -25,16 +30,13 @@ export function writeChartSeriesBackfill(
       returning id
     `;
     if (updated.length === 0) return false;
-    if (rates) {
+    if (rates || prefillPromptTokens !== null) {
       const linked = await tx<{ id: number }[]>`
         select id from benchmark_results where trace_replay_id = ${id}
       `;
-      await writeCacheHitMetrics(
-        tx,
-        linked.map((row) => row.id),
-        rates,
-        { newlyLinked: false },
-      );
+      const ids = linked.map((row) => row.id);
+      if (rates) await writeCacheHitMetrics(tx, ids, rates, { newlyLinked: false });
+      await writePrefillPromptTokens(tx, ids, prefillPromptTokens);
     }
     return true;
   });

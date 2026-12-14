@@ -116,4 +116,11 @@ describe('writeChartSeriesBackfill', () => {
       await sql`select metrics->>'server_gpu_cache_hit_rate' as rate from benchmark_results order by id`;
     expect(rows.map((entry) => entry.rate)).toEqual(['0.48', '0.48', '0.2', '0.85']);
   });
+
+  it('replaces linked prompt totals with the ATOM P/D prefill total', async () => {
+    expect(await writeChartSeriesBackfill(sql, 1, series, null, 1000)).toBe(true);
+    const rows =
+      await sql`select metrics->>'total_prompt_tokens' as prompt from benchmark_results order by id`;
+    expect(rows.map((entry) => entry.prompt)).toEqual(['1000', '1000', null, '1000']);
+  });
 });

@@ -5,7 +5,10 @@ import {
   type ChartSeries,
 } from './etl/compute-chart-series.js';
 import { createAdminSql } from './etl/db-utils.js';
-import { cacheHitRatesFromPromptTokenTotals } from './etl/trace-replay-ingest.js';
+import {
+  cacheHitRatesFromPromptTokenTotals,
+  prefillPromptTokensFromTotals,
+} from './etl/trace-replay-ingest.js';
 import { writeChartSeriesBackfill } from './lib/backfill-chart-series-row.js';
 import {
   parseLimitForceFlags,
@@ -120,7 +123,13 @@ async function main(): Promise<void> {
 
       // Same profiling-window rates trace-replay ingest writes, for every framework.
       const rates = cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
-      const updated = await writeChartSeriesBackfill(sql, id, series, rates);
+      const updated = await writeChartSeriesBackfill(
+        sql,
+        id,
+        series,
+        rates,
+        prefillPromptTokensFromTotals(promptTokenTotals),
+      );
       if (!updated) return 'skipped';
       return 'ok';
     },

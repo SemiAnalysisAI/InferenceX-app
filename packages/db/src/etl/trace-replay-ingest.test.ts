@@ -622,6 +622,13 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       { producerCacheHitRatesSumRoles: true },
     ],
     [
+      'replaces an ATOM P/D producer prompt total that counts prefill and decode',
+      { server_gpu_cache_hit_rate: 0.825, total_prompt_tokens: 400 },
+      derived,
+      { ...derivedStored, total_prompt_tokens: 200 },
+      { producerCacheHitRatesSumRoles: true, prefillPromptTokens: 200 },
+    ],
+    [
       'leaves an ATOM P/D producer rate unlabelled when the trace has no rate',
       { server_gpu_cache_hit_rate: 0.825 },
       null,

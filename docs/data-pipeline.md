@@ -518,6 +518,11 @@ rates. Ingest picks each row's cache hit rates and records the choice in
 - No label: the row was ingested before the label existed, or neither source
   gave a usable rate.
 
+ATOM P/D decode re-reports every prompt it receives from prefill, so the
+result's `total_prompt_tokens` counts each prompt twice. Ingest and
+`db:backfill-chart-series` replace it with the prefill endpoints' profiling-window
+`atom:prompt_tokens` total.
+
 `db:backfill-chart-series` refreshes stored chart series and linked row rates
 atomically and leaves `producer` rates as they are; failure leaves the previous
 chart version retryable. Merging changes to this parser triggers the existing

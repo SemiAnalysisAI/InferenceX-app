@@ -71,6 +71,8 @@ export interface PreparedTraceReplay {
   cacheHitRates: { gpu: number; cpu: number | null } | null;
   /** ATOM P/D: the producer's rates sum both roles, so ingest never keeps them. */
   producerCacheHitRatesSumRoles?: true;
+  /** ATOM P/D: prefill prompt tokens, as the producer's total also counts decode's re-reported prompts. */
+  prefillPromptTokens?: number;
   fullResponseMetrics: Record<string, number>;
   atomKvCacheBlocks?: number | null;
   /** Unreadable inputs whose derived payloads were left empty (see TraceDerivedPayloads). */
@@ -114,6 +116,24 @@ export function cacheHitRatesFromPromptTokenTotals(
     gpu: gpuHits / sumPrompts,
     cpu: cpuHits > 0 || totals.hostCacheConfigured ? cpuHits / sumPrompts : null,
   };
+}
+
+export function prefillPromptTokensFromTotals(totals: PromptTokenTotals | null): number | null {
+  return totals?.prefillOnly && totals.prompt > 0 ? totals.prompt : null;
+}
+
+/** Overwrite `total_prompt_tokens` on rows whose producer total counts both P/D roles. */
+export async function writePrefillPromptTokens(
+  sql: postgres.Sql | postgres.TransactionSql,
+  benchmarkIds: readonly (number | string)[],
+  tokens: number | null,
+): Promise<void> {
+  if (tokens === null || benchmarkIds.length === 0) return;
+  await sql`
+    update benchmark_results
+    set metrics = jsonb_set(metrics, '{total_prompt_tokens}', to_jsonb(${tokens}::numeric))
+    where id = any(${[...benchmarkIds]}::bigint[])
+  `;
 }
 
 /**
@@ -210,6 +230,7 @@ export async function prepareTraceReplay(
     ? encodeRequestChartColumns(await requestChartDataFromTimelineGz(requestTimelineGz))
     : null;
   const chartSeriesJson = jsonBuffer(chartSeries);
+  const prefillPromptTokens = prefillPromptTokensFromTotals(promptTokenTotals);
   const chartSeriesSummaryGz = chartSeriesJson
     ? encodeChartSeriesSummary(chartSeriesJson.toString('utf8'))
     : null;
@@ -235,6 +256,7 @@ export async function prepareTraceReplay(
     computeMs,
     cacheHitRates: cacheHitRatesFromPromptTokenTotals(promptTokenTotals),
     ...(producerSumsAtomRoles(metricsContext) && { producerCacheHitRatesSumRoles: true as const }),
+    ...(prefillPromptTokens !== null && { prefillPromptTokens }),
     fullResponseMetrics,
     atomKvCacheBlocks,
     warnings,
@@ -338,6 +360,7 @@ export async function persistPreparedTraceReplay(
     timelineRequests,
     cacheHitRates,
     producerCacheHitRatesSumRoles,
+    prefillPromptTokens,
     fullResponseMetrics,
   } = prepared;
 
@@ -482,6 +505,11 @@ export async function persistPreparedTraceReplay(
       { newlyLinked: true, producerSumsRoles: producerCacheHitRatesSumRoles === true },
     );
     log('stored cache-hit metrics and their source');
+    await writePrefillPromptTokens(
+      tx,
+      unlinked.map((row) => row.id),
+      prefillPromptTokens ?? null,
+    );
     if (Object.keys(fullResponseMetrics).length > 0) {
       await tx`
         update benchmark_results
