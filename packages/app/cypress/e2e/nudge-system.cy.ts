@@ -108,6 +108,54 @@ function showLaunchModal(win: Cypress.AUTWindow) {
 }
 
 describe('Landing nudges — news feed', { testIsolation: true }, () => {
+  for (const [path, label, copied, prompt, close] of [
+    ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],
+    ['/zh', '复制 AI Agent 提示词', '提示词已复制', '帮我订阅 InferenceX 动态。', '关闭'],
+  ]) {
+    it(`copies the same localized RSS prompt from both news surfaces on ${path}`, () => {
+      cy.viewport(360, 568);
+      const writes: string[] = [];
+      cy.visit(path, {
+        onBeforeLoad(win) {
+          showLaunchModal(win);
+          cy.stub(win.navigator.clipboard, 'writeText').callsFake((value: string) => {
+            writes.push(value);
+            return Promise.resolve();
+          });
+        },
+      });
+      const dialog = '[data-testid="launch-modal"]';
+      const button = '[data-testid="news-feed-prompt"]';
+      cy.get(`${dialog} ${button}`)
+        .should('contain', label)
+        .and('have.attr', 'aria-label')
+        .and('include', 'RSS');
+      cy.get(`${dialog} ${button}`).click();
+      cy.get(`${dialog} ${button}`)
+        .should('be.focused')
+        .and('contain', copied)
+        .and('not.have.attr', 'aria-label');
+      cy.press(Cypress.Keyboard.Keys.TAB);
+      cy.get('[data-testid="launch-modal-action"]').should('be.focused');
+      cy.window().then((win) => {
+        expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+      });
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
+      cy.get(dialog).should('not.exist');
+      cy.get(`[data-testid="landing-latest-news"] ${button}`)
+        .should('contain', label)
+        .click()
+        .should('contain', copied);
+      cy.then(() => {
+        expect(writes).to.have.length(2);
+        expect(writes[0])
+          .to.include(prompt)
+          .and.include('https://inferencex.semianalysis.com/news/feed.xml');
+        expect(writes[1]).to.equal(writes[0]);
+      });
+    });
+  }
+
   it('shows the feed despite dismissal of the old Trainium3 announcement', () => {
     cy.visit('/', {
       onBeforeLoad(win) {
