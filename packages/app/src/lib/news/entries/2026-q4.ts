@@ -1234,4 +1234,28 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 AgentX 测试中，单用户速度相同时，B200 SGLang 新配置的单卡总吞吐量达到原配置的 1.22 倍。',
     },
   },
+  {
+    id: '2026-12-14-glm-53-flash-mi355x-tokenspeed',
+    date: '2026-12-11',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp8',
+      system: 'mi355x_tokenspeed',
+      date: '2026-12-11',
+    },
+    en: {
+      title:
+        'GLM-5.3 Flash: TokenSpeed MI355X leads on FP8 in tokens per dollar for lower to medium interactivity',
+      summary:
+        'On the FP8 AgentX GLM5.3 Flash, TokenSpeed MI355X delivers up to 1.26x the tokens per dollar of the next best system at lower to medium interactivity.',
+    },
+    zh: {
+      title:
+        'GLM-5.3 Flash：在中低单用户速度下，MI355X 上的 TokenSpeed 每美元处理的 token 数在 FP8 系统中领先',
+      summary:
+        '在 GLM-5.3 Flash 的 AgentX FP8 测试中，单用户速度处于中低区间时，MI355X 上的 TokenSpeed 每美元处理的 token 数最高可达排名第二的系统的 1.26 倍。',
+    },
+  },
 ];
