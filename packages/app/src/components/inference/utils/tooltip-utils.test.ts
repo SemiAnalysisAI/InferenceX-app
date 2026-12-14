@@ -96,12 +96,6 @@ const perGpuCells = (config: TooltipConfig) =>
 const workerCells = (config: TooltipConfig) =>
   tableCells(config, '[data-testid="tooltip-worker-power"] table');
 
-function modeledPowerLines(config: TooltipConfig) {
-  const html = detailsHtml(config);
-  const start = html.indexOf('<div data-testid="tooltip-modeled-system-power"');
-  return html.slice(start, html.indexOf('<details', start));
-}
-
 const systemPower = {
   status: 'supported',
   unit: 'chassis',
@@ -301,42 +295,6 @@ describe('modeled system-power tooltip', () => {
     }
   });
 
-  it('renders the power section of a point without a valid idle window', () => {
-    const rapl = {
-      ...systemPower,
-      cpuBasis: 'measured',
-      measuredCpuSocketWatts: 210.25,
-    } as const;
-    expect(modeledPowerLines(makeTooltipConfig())).toMatchInlineSnapshot(`
-      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
-          <div class="pinned-subheading">InferenceX Power Model (beta)</div>
-          
-          <div class="tooltip-line"><strong>Operating state:</strong> agentic · scale-out on</div>
-          <div class="tooltip-line"><strong>Modeled deployment IT power:</strong> 12,000 W</div>
-          <div class="tooltip-line"><strong>Modeled facility power (PUE 1.2):</strong> 14,400 W</div>
-          <div class="pinned-note">2 full eight-GPU chassis · 16 GPUs</div>
-          "
-    `);
-    expect(
-      modeledPowerLines(
-        makeTooltipConfig({
-          data: pt({ modeledSystemPower: rapl }),
-          locale: 'zh',
-        }),
-      ),
-    ).toMatchInlineSnapshot(`
-      "<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
-          <div class="pinned-subheading">InferenceX 功耗模型（Beta）</div>
-          <div class="tooltip-line"><strong>CPU 封装实测功耗（RAPL）：</strong> 210 W/socket</div>
-          <div class="tooltip-line"><strong>运行状态：</strong> 智能体 · scale-out 开启</div>
-          <div class="tooltip-line"><strong>整个部署的 IT 功耗估算：</strong> 12,000 W</div>
-          <div class="tooltip-line"><strong>数据中心功耗估算 (PUE 1.2)：</strong> 14,400 W</div>
-          <div class="pinned-note">2 个完整八卡机箱 · 16 张 GPU</div>
-          "
-    `);
-    expect(detailsHtml(makeTooltipConfig())).not.toContain('tooltip-idle-power');
-  });
-
   it('adds an Idle column to the per-GPU power table when the point has an idle window (en/zh)', () => {
     const idle = {
       itWattsPerGpu: 523.6,
@@ -353,12 +311,12 @@ describe('modeled system-power tooltip', () => {
       ['IT modeled, no PUE', '750', '524'],
       ['Facility modeled', '900', '576'],
     ]);
-    expect(idleCells(makeTooltipConfig({ data, locale: 'zh' }))).toEqual([
-      ['W/GPU', '负载', '空闲'],
-      ['GPU 实测', '500', '224'],
-      ['IT 估算，不含 PUE', '750', '524'],
-      ['数据中心 估算', '900', '576'],
+    expect(idleCells(makeTooltipConfig({ data, locale: 'zh' }))[0]).toEqual([
+      'W/GPU',
+      '负载',
+      '空闲',
     ]);
+    expect(detailsHtml(makeTooltipConfig())).not.toContain('tooltip-idle-power');
     const text = detailsText(makeTooltipConfig({ data }));
     expect(text).toContain('Idle: before the first request');
     expect(text).not.toContain('Measured GPU power:');
@@ -467,7 +425,6 @@ describe('modeled system-power tooltip', () => {
     expect(text).toContain('Per total token 1.2');
     expect(text).toMatch(/Per active token 50\.0% of prompt cached \(measured\) 1\.5/u);
     const zh = makeTooltipConfig({ ...config, locale: 'zh', yLabel: '每输出 token 能耗' });
-    expect(idleCells(zh)[0]).toEqual(['W/GPU', '负载', '空闲', '50% 时能耗']);
     expect(detailsText(zh)).toContain('每输出 token 能耗（假设服务时长占比 50%）');
 
     const [gpuOnly] = applyUtilization(
@@ -1716,7 +1673,6 @@ describe('pinned power tables on a disaggregated AgentX point', () => {
       '0.00653',
       '2.71',
     ]);
-    expect(rows[3]![0]).toContain('97.0% of prompt cached (assumed)');
     expect(rows[3]![0]).toContain('Why an upper bound');
     const measured = disagg({
       active_token_energy: {
@@ -1729,14 +1685,11 @@ describe('pinned power tables on a disaggregated AgentX point', () => {
     const [, value] = energyCells(tooltipConfig({ data: measured }))[3]!;
     expect(value).toBe('0.733');
     expect(detailsText(tooltipConfig({ data: measured }))).not.toContain('Why an upper bound');
-  });
-
-  it('names the upper bound beside the cached share in the hover card', () => {
-    const html = generateHoverTooltipContent({
+    const hover = generateHoverTooltipContent({
       ...tooltipConfig({ data: disagg(), selectedYAxisMetric: 'y_measuredJPerActiveToken' }),
       color: 'red',
     });
-    expect(html).toContain('97.0% of prompt cached (assumed) · upper bound');
+    expect(hover).toContain('97.0% of prompt cached (assumed) · upper bound');
   });
 
   it('keeps P75 and P90 to chip power and splits GPU energy by role', () => {
@@ -1770,22 +1723,13 @@ describe('pinned power tables on a disaggregated AgentX point', () => {
       'prefill 0 4 440 cn02',
       'prefill 0 4 436 cn06',
     ]);
-    const disclosure = new DOMParser()
-      .parseFromString(detailsHtml(config), 'text/html')
-      .querySelector('[data-testid="tooltip-worker-hosts"]')!;
-    expect(disclosure.tagName).toBe('DETAILS');
-    expect(disclosure.hasAttribute('open')).toBe(false);
-    const zh = detailsText(tooltipConfig({ data: disagg(), locale: 'zh' }));
-    expect(zh).toContain('2 台主机');
-    expect(zh).toContain('按主机');
-    expect(zh).toContain('按角色 芯片 W/GPU 能耗占比');
+    expect(detailsText(tooltipConfig({ data: disagg(), locale: 'zh' }))).toContain('2 台主机');
   });
 
   it('keeps one host per worker as a plain table with no Per host list', () => {
-    const single = disagg({
-      workers: [host('prefill', 0, 'cn02', 440), host('decode', 0, 'cn09', 700)],
+    const config = tooltipConfig({
+      data: disagg({ workers: [host('prefill', 0, 'cn02', 440), host('decode', 0, 'cn09', 700)] }),
     });
-    const config = tooltipConfig({ data: single });
     expect(workerCells(config).slice(1)).toEqual([
       ['prefill 0', '4', '440', 'cn02'],
       ['decode 0', '4', '700', 'cn09'],

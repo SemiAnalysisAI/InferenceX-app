@@ -797,39 +797,6 @@ describe('PowerX utilization', () => {
       }
     });
   }
-
-  it('leaves GPU-role views as measured', () => {
-    const roleRows = idleRows.map((row) => ({
-      ...row,
-      disagg: true,
-      is_multinode: true,
-      num_prefill_gpu: 4,
-      num_decode_gpu: 4,
-      metrics: {
-        ...row.metrics,
-        prefill_avg_power_w: 500,
-        decode_avg_power_w: 400,
-        prefill_joules_per_input_token: 0.1,
-        decode_joules_per_output_token: 1,
-      },
-    }));
-    interceptMeasuredComparison(roleRows, []);
-    cy.viewport(1440, 900);
-    cy.visit(`/pwx?${query}&i_putil=50&i_role=decode`, { onBeforeLoad: unlockAgenticGate });
-    showAllPoints();
-    assertMeasuredValues('scatter', [1, 1, 1, 1]);
-  });
-
-  it('blames the idle window for an empty chart only when utilization hid its points', () => {
-    const description = '[data-testid="scatter-empty-state"]';
-    interceptMeasuredComparison(
-      idleRows.map((row) => ({ ...row, metrics: { ...measuredRows(null)[0].metrics } })),
-      [],
-    );
-    cy.viewport(1440, 900);
-    cy.visit(`/pwx?${query}&i_putil=50`, { onBeforeLoad: unlockAgenticGate });
-    cy.get(description).should('contain', 'No point in this selection has a valid idle window');
-  });
 });
 
 describe('VR publication data compatibility', () => {

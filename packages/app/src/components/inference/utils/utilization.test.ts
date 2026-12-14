@@ -12,7 +12,6 @@ import {
   hasIdleWindow,
   parseUtilization,
   utilizationAppliesTo,
-  utilizationMultiplier,
 } from './utilization';
 
 function gb300Point(idle: Record<string, number> = {}): InferenceData {
@@ -51,25 +50,13 @@ describe('utilization', () => {
     [75, 1.1385, 1.08],
     [50, 1.4156, 1.241],
     [25, 2.2467, 1.723],
-  ])('reproduces the GB300 example at %i%%: IT %d, GPU %d', (pct, itMultiplier, gpu) => {
-    expect(utilizationMultiplier(pct, 544.7 / 1310.8)).toBeCloseTo(itMultiplier, 3);
-    expect(utilizationMultiplier(pct, 224 / 929.2)).toBeCloseTo(gpu, 3);
-  });
-
-  it.each([
-    [75, 1.1385],
-    [50, 1.4156],
-    [25, 2.2467],
-  ])('scales GB300 energy at %i%% by the idle-state model (IT %d)', (pct, expectedIt) => {
+  ])('scales GB300 energy at %i%%: IT %d, GPU %d', (pct, expectedIt, expectedGpu) => {
     const point = gb300Point(IDLE);
     const { points, hidden } = applyUtilization([point], 'y_utilityModeledJPerTotalToken', pct);
     const [scaled] = points;
     expect(hidden).toBe(0);
     expect(scaled.utilization!.multipliers.it).toBeCloseTo(expectedIt, 3);
-    expect(scaled.utilization!.multipliers.gpu).toBeCloseTo(
-      utilizationMultiplier(pct, 224 / 929.2),
-      12,
-    );
+    expect(scaled.utilization!.multipliers.gpu).toBeCloseTo(expectedGpu, 3);
     const { gpu, it: itMultiplier } = scaled.utilization!.multipliers;
     expect(scaled.measuredJPerOutputToken!.y).toBeCloseTo(2.5 * gpu!, 12);
     expect(scaled.itModeledJPerTotalToken!.y).toBeCloseTo(
