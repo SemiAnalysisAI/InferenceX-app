@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Transcendental Functions';
 const DESCRIPTION =
-  'AWS Trainium3 softmax exp and activation-function throughput on the Vector and Scalar Engines of one NeuronCore, by instruction width.';
+  'Amazon Trainium3 softmax exp and activation-function throughput on the Vector and Scalar Engines of one NeuronCore, by instruction width.';
 
 export const metadata: Metadata = {
   title: TITLE,

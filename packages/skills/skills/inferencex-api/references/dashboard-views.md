@@ -534,7 +534,10 @@ empty. The data is in `frontier`:
   offers a one-click way to add the precision.
 
 The dashboard views use the same functions. Their vendor picker is the existing
-`vendors=` filter (one vendor, with `groupBy=gpu`). Playback, shading, faded earlier points, growth
+`vendors=` filter (one vendor, with `groupBy=gpu`). For Amazon Trainium use
+`vendors=AWS` in inference and historical views. The vendor series key remains
+`AWS` when `groupBy=vendor`; display its `label`, Amazon. News uses `vendor=aws`.
+Playback, shading, faded earlier points, growth
 rings and the optional "Memes" easter egg are presentation-only and have no API
 parameter.
 

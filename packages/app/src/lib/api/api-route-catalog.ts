@@ -179,7 +179,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: 'd26d1c823c75371bcbc5ce34814160175ef3b008fd036a409ebb4330938f31bc',
+    sourceSha256: '6e518f01d699079ec3d23d98558fb8c860fe579790d4fac1a668fd049ec8dc45',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -1400,7 +1400,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: '87f42de150f3cfce0285eb8e0cf6590ed458b4dd9730eeaf947a3f55e7f33f54',
+    sourceSha256: 'a4b1f51add9e769d20796762379bd83f1c907901fbd202e7fb36dab5ad99d04d',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',
@@ -1464,7 +1464,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/quickFilters.ts',
-    sourceSha256: 'e1b984a878a66fb465af939017065cfc76d4590448ce553ed3992213d5e3e89f',
+    sourceSha256: 'fa7c224411baa9ddcf7a784050860da48e8ae6ea38fe2644043c382795e749f2',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -2105,7 +2105,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '753614e1917034643fa2aabf770cac98cb02c08c1a07590c48c00c502a6dd6a0',
+    sourceSha256: '617f3130f77d9870ad448a716c266d5550468eeef9a50e177cfc323b1203f542',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2123,7 +2123,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '23e3ab8c48c9bd1d4287006056eb0776ab3c8ee7fd862ede1edfd9aced8b3a49',
+    sourceSha256: '297279e6d12ffdbd2edcb3b776148cb745135d3f0d483930a819c12e9a4b0c8b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2356,7 +2356,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '57efe4e7ef500eb74c02c2dd3ed75e488a1a48e655176a1efac4a1d798f7b1c1',
+    sourceSha256: '717a4a51d895de8e604d2eb6426b8d82d590c18f0a632feba4a7a66b1830cb7b',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

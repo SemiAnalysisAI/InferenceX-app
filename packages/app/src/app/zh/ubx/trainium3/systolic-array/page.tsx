@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 脉动阵列模型';
 const DESCRIPTION =
-  '逐步演示 AWS Trainium3 的 Tensor Engine 如何在 weight-stationary 脉动阵列上完成一次矩阵乘法。这是示意模型，并非实测数据。';
+  '逐步演示 Amazon Trainium3 的 Tensor Engine 如何在 weight-stationary 脉动阵列上完成一次矩阵乘法。这是示意模型，并非实测数据。';
 
 export const metadata: Metadata = {
   title: TITLE,

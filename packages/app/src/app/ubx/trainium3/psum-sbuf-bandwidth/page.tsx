@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 PSUM and SBUF Bandwidth';
 const DESCRIPTION =
-  'AWS Trainium3 PSUM to SBUF copy bandwidth in bytes per clock cycle: VectorE and ScalarE alone, both at once and combined, from 32 KiB to 2 MiB.';
+  'Amazon Trainium3 PSUM to SBUF copy bandwidth in bytes per clock cycle: VectorE and ScalarE alone, both at once and combined, from 32 KiB to 2 MiB.';
 
 export const metadata: Metadata = {
   title: TITLE,

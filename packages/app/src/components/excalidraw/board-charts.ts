@@ -160,8 +160,8 @@ function addCaptionArt(caption: Element) {
   key.className = 'excalidraw-export-key export-only';
   key.style.display = 'none';
   key.textContent = zh
-    ? '厂商针脚图例：○ NVIDIA · □ AMD · △ Google · ◇ AWS · ⬡ 华为 · ▭ OpenAI'
-    : 'Vendor stitch key: ○ NVIDIA · □ AMD · △ Google · ◇ AWS · ⬡ Huawei · ▭ OpenAI';
+    ? '厂商针脚图例：○ NVIDIA · □ AMD · △ Google · ◇ Amazon · ⬡ 华为 · ▭ OpenAI'
+    : 'Vendor stitch key: ○ NVIDIA · □ AMD · △ Google · ◇ Amazon · ⬡ Huawei · ▭ OpenAI';
   caption.append(stamp);
   (caption.parentElement ?? caption).append(key);
   const exportHost = caption.closest<HTMLElement>('[id$="-export"]');

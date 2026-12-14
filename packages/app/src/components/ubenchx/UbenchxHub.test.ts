@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 
@@ -68,11 +68,7 @@ describe('uBenchX benchmark sets', () => {
     const logos = UBENCHX_SETS.map((set) => ('logo' in set ? set.logo : null));
     expect(logos).toEqual([
       null,
-      {
-        light: 'aws.svg',
-        dark: 'aws-dark.svg',
-        selected: { light: 'aws-color.svg', dark: 'aws-color-dark.svg' },
-      },
+      'amazon-color.svg',
       {
         light: 'nvidia.svg',
         dark: 'nvidia-dark.svg',
@@ -88,9 +84,11 @@ describe('uBenchX benchmark sets', () => {
     ]);
     // Every file is the site's own.
     for (const logo of logos)
-      for (const file of logo
-        ? [logo.light, logo.dark, logo.selected.light, logo.selected.dark]
-        : [])
+      for (const file of typeof logo === 'string'
+        ? [logo]
+        : logo
+          ? [logo.light, logo.dark, logo.selected.light, logo.selected.dark]
+          : [])
         expect(existsSync(path.join(LOGO_DIR, file))).toBe(true);
   });
 
@@ -109,34 +107,19 @@ describe('uBenchX benchmark sets', () => {
     }
   });
 
-  it('shows the selected Trainium3 logo in Amazon colors: the plain logo with an orange smile', () => {
-    const plain = logoPaths(readLogo('aws.svg'));
-    expect(plain).toHaveLength(1);
-    for (const [file, ink] of [
-      ['aws-color.svg', '#161D26'],
-      ['aws-color-dark.svg', '#FFFFFF'],
-    ] as const) {
-      const [letters, smile] = logoPaths(readLogo(file));
-      // The letters keep the plain logo's ink for that surface; the smile is Amazon orange.
-      expect(letters.fill).toBe(ink);
-      expect(smile.fill).toBe('#FF9900');
-      // The same drawing as the plain logo: its smile subpaths, then its letters.
-      expect(smile.d + letters.d).toBe(plain[0].d);
-      // The smile is the two subpaths under the letters.
-      expect(smile.d.match(/M/gu)).toHaveLength(2);
-    }
-    expect(readLogo('aws.svg')).toContain('fill="#161D26"');
-    expect(readLogo('aws-dark.svg')).toContain('fill="#FFFFFF"');
+  it('uses the square Amazon mark and keeps retired AWS artwork out of the logo catalog', () => {
+    const mark = readLogo('amazon-color.svg');
+    expect(mark).toContain('viewBox="0 0 24 24"');
+    expect(mark).toContain('fill="#FF9900"');
+    expect(readdirSync(LOGO_DIR).filter((file) => /^aws[.-]/iu.test(file))).toEqual([]);
   });
 
   it('shows the Ascend 950PR logo plain until the set is selected: the red mark in the ink of its surface', () => {
     const red = readLogo('huawei-color.svg');
     expect(red.match(/fill="[^"]+"/gu)).toEqual(['fill="#FF0000"']);
-    // The same drawing, in the ink the plain AWS logo uses on a light and on a dark surface.
+    // The same drawing in the plain light and dark inks.
     expect(readLogo('huawei.svg')).toBe(red.replace('#FF0000', '#161D26'));
     expect(readLogo('huawei-dark.svg')).toBe(red.replace('#FF0000', '#FFFFFF'));
-    expect(readLogo('aws.svg')).toContain('fill="#161D26"');
-    expect(readLogo('aws-dark.svg')).toContain('fill="#FFFFFF"');
   });
 
   it('keeps each core memory-access profile under its hardware’s set, not the cross-hardware one', () => {

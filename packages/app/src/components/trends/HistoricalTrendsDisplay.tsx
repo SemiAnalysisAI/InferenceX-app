@@ -1,6 +1,6 @@
 'use client';
 
-import { GOOGLE_BLUE, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GOOGLE_BLUE, HW_REGISTRY, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
 import { track } from '@/lib/analytics/analytics';
@@ -404,7 +404,7 @@ export default function HistoricalTrendsDisplay() {
             return [
               series.key,
               {
-                label: series.key,
+                label: vendorDisplayName(series.key),
                 color: VENDOR_COLORS[series.key] ?? resolveContrastColor(series.key),
               },
             ];
@@ -443,7 +443,7 @@ export default function HistoricalTrendsDisplay() {
   const frontierHiddenNotes = useMemo(
     () =>
       frontierHiddenVendors.map((entry) => ({
-        vendor: entry.vendor,
+        vendor: vendorDisplayName(entry.vendor),
         chips: entry.hardware.map((hw) => HW_REGISTRY[hw]?.label ?? hw).join(', '),
         precisions: entry.precisions,
         precisionLabel: entry.precisions

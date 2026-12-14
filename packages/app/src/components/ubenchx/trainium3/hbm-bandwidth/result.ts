@@ -8,7 +8,7 @@ import data from './data.json';
 
 const CORE_COLUMNS = Array.from({ length: 8 }, (_, core) => `core_${core}_gbps`);
 
-/** Memory bandwidth utilization: bandwidth as a percentage of the chart's reference value (AWS's chip figure, or one eighth of it). */
+/** Memory bandwidth utilization: bandwidth as a percentage of the chart's reference value (Amazon's chip figure, or one eighth of it). */
 const referenceShare: Trainium3Derivation['row'] = (row, _series, chart) => ({
   mbu_pct: (trainium3Number(row, 'bandwidth_gbps')! / chart.references[0].value) * 100,
 });

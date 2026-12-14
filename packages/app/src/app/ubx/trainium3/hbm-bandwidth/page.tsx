@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 HBM Bandwidth';
 const DESCRIPTION =
-  'AWS Trainium3 HBM bandwidth: DMA load and store with static, hardware and software descriptors, on one NeuronCore and on all eight at once.';
+  'Amazon Trainium3 HBM bandwidth: DMA load and store with static, hardware and software descriptors, on one NeuronCore and on all eight at once.';
 
 export const metadata: Metadata = {
   title: TITLE,

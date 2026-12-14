@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 延迟与带宽热力图';
 const DESCRIPTION =
-  'AWS Trainium3 热力图：单颗芯片内任意两个 NeuronCore 之间，以及单个节点和整台 UltraServer 内任意两颗芯片之间实测的延迟与带宽。';
+  'Amazon Trainium3 热力图：单颗芯片内任意两个 NeuronCore 之间，以及单个节点和整台 UltraServer 内任意两颗芯片之间实测的延迟与带宽。';
 
 export const metadata: Metadata = {
   title: TITLE,

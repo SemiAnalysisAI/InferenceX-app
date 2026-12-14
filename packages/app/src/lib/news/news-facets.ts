@@ -1,4 +1,4 @@
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS, vendorDisplayName } from '@semianalysisai/inferencex-constants';
 
 import { LOGO } from './entries/logos';
 import type { NewsEntry } from './news';
@@ -56,7 +56,7 @@ export function newsFacets(entry: NewsEntry): NewsFacets {
   for (const key of keys) {
     const engine = engineOf(key);
     if (engine) engines.add(engine);
-    const vendor = HW_REGISTRY[key.slice(0, key.indexOf('_'))]?.vendor;
+    const vendor = GPU_VENDOR_KEYS[key.slice(0, key.indexOf('_'))];
     if (vendor) vendors.add(vendor);
   }
   return { engines: [...engines], vendors: [...vendors] };
@@ -82,6 +82,6 @@ export function newsFilterOptions(entries: readonly { facets: NewsFacets }[]) {
     .map(([value, label]) => ({ value, label }));
   const vendors = [...new Set(entries.flatMap(({ facets }) => facets.vendors))]
     .toSorted()
-    .map((vendor) => ({ value: vendor.toLowerCase(), label: vendor }));
+    .map((vendor) => ({ value: vendor.toLowerCase(), label: vendorDisplayName(vendor) }));
   return { engines, vendors };
 }

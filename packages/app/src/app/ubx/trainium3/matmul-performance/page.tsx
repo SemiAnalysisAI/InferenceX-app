@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Matmul Performance';
 const DESCRIPTION =
-  'AWS Trainium3 Tensor Engine matmul throughput, initiation interval and latency for BF16, FP8 double-row, MXFP8 and MXFP8 row tiling across matmul width.';
+  'Amazon Trainium3 Tensor Engine matmul throughput, initiation interval and latency for BF16, FP8 double-row, MXFP8 and MXFP8 row tiling across matmul width.';
 
 export const metadata: Metadata = {
   title: TITLE,

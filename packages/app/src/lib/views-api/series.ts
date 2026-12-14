@@ -1,5 +1,5 @@
 import {
-  GPU_VENDORS,
+  GPU_VENDOR_KEYS,
   rowToScenario,
   type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
@@ -531,7 +531,7 @@ function buildSeries(
       framework: sample.framework ?? '',
       specMethod: sample.spec_decoding ?? 'none',
       label: hardwareLegendLabel(hwKey, sample.model, allPoints),
-      vendor: GPU_VENDORS[hwKey.split('_')[0]],
+      vendor: GPU_VENDOR_KEYS[hwKey.split('_')[0]],
       deployment: deployments.size === 1 ? [...deployments][0] : 'mixed',
       kvOffload: kept.some((point) =>
         isKvOffloadEnabled({
@@ -595,7 +595,7 @@ function buildSeries(
             framework: point.framework ?? '',
             specMethod: point.spec_decoding ?? 'none',
             label: hardwareLegendLabel(point.hwKey, point.model, [point]),
-            vendor: GPU_VENDORS[point.hwKey.split('_')[0]],
+            vendor: GPU_VENDOR_KEYS[point.hwKey.split('_')[0]],
             deployment: pointDeploymentMode(point),
             kvOffload: isKvOffloadEnabled(point),
             x:

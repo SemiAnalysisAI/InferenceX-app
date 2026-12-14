@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Latency and Bandwidth Heatmaps';
 const DESCRIPTION =
-  'AWS Trainium3 heatmaps: measured latency and bandwidth between every two NeuronCores of a chip and every two chips of a node and an UltraServer.';
+  'Amazon Trainium3 heatmaps: measured latency and bandwidth between every two NeuronCores of a chip and every two chips of a node and an UltraServer.';
 
 export const metadata: Metadata = {
   title: TITLE,

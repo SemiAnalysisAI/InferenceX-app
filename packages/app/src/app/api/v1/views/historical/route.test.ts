@@ -514,6 +514,19 @@ describe('GET /api/v1/views/historical', () => {
 describe('GET /api/v1/views/historical?chart=frontier', () => {
   const path = '/api/v1/views/historical?model=DeepSeek-R1-0528&metric=tpPerGpu&chart=frontier';
 
+  it('labels Trainium as Amazon without breaking the AWS filter or grouped series key', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...curve('2026-02-01', 'trn3', 'vllm'),
+      ...curve('2026-02-01', 'h200', 'trt'),
+    ]);
+    const response = await GET(request(`${path}&groupBy=vendor&vendors=AWS`));
+    const body = await response.json();
+    expect(body.params.vendors).toEqual(['AWS']);
+    expect(body.frontier.series).toEqual([
+      expect.objectContaining({ key: 'AWS', vendor: 'AWS', label: 'Amazon' }),
+    ]);
+  });
+
   it('returns the same frontier history as the dashboard', async () => {
     const response = await GET(request(path));
     expect(response.status).toBe(200);

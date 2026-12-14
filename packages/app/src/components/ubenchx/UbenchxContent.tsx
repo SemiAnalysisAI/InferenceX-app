@@ -113,7 +113,7 @@ const STRINGS = {
     trainiumMethodology:
       'Trainium3: an NKI dma_copy from HBM to HBM with static descriptors on float32 data, at 16 sizes per octave. Time is the on-device execution time of the whole compiled kernel from the neuron-explorer profiler, the median of 14 profiled executions per size for 1 chip and of 6 or 18 for 1 NeuronCore, not host wall-clock time; bandwidth = 2 * bytes / time. 1 chip: four LNC=2 logical cores, one per HBM stack and together all eight NeuronCores, each copy a quarter of the bytes at the same time; the time is the slowest core’s, and sizes whose four runs did not overlap are dropped. 1 NeuronCore: one physical NeuronCore at LNC=1, copying within the HBM stack it shares with one other NeuronCore. Each size is a separate kernel load, and below about 16 MiB the 1 NeuronCore points scatter by up to about 15% around the trend; they are plotted as measured. The profile’s DMA byte counts account for every byte of every copy; copied values are not compared with a reference.',
     trainiumReference:
-      'Trainium3 MBU uses the AWS figure of 4.9 TB/s per chip for 1 chip and a quarter of it, 1,225 GB/s, for 1 NeuronCore: the peak of the one HBM stack, of four, that the core copies within.',
+      'Trainium3 MBU uses Amazon’s figure of 4.9 TB/s per chip for 1 chip and a quarter of it, 1,225 GB/s, for 1 NeuronCore: the peak of the one HBM stack, of four, that the core copies within.',
     amortized: 'Amortized graph copy time',
     deviceTime: 'On-device time',
     sources: 'Sources: ',
@@ -157,7 +157,7 @@ const STRINGS = {
     trainiumMethodology:
       'Trainium3：使用 NKI dma_copy 在 HBM 之间拷贝 float32 数据，采用静态描述符，消息大小每翻一倍取 16 个测点。时间取 neuron-explorer profiler 记录的整个编译后 kernel 的设备端执行时间，而非主机侧墙钟时间：整颗芯片每个大小取 14 次 profile 执行的中位数，单个 NeuronCore 取 6 次或 18 次的中位数；带宽 = 2 * bytes / time。整颗芯片：四个 LNC=2 逻辑核心（每个 HBM stack 一个，合计全部八个 NeuronCore）同时各拷贝四分之一的数据，时间取最慢核心的执行时间，四个核心的运行时段没有重叠的大小不计入。单个 NeuronCore：LNC=1 下的一个物理 NeuronCore，在其所在的 HBM stack 内拷贝，该 stack 由它与另一个 NeuronCore 共用。每个大小单独加载一次 kernel，约 16 MiB 以下的单 NeuronCore 数据点围绕整体趋势有最高约 15% 的波动，图中按实测值绘制。profile 中的 DMA 字节数与每次拷贝的数据量完全一致；未将拷贝结果与参考值逐一比对。',
     trainiumReference:
-      'Trainium3 的 MBU：整颗芯片按 AWS 公布的每芯片 4.9 TB/s 计算；单个 NeuronCore 按其四分之一（1,225 GB/s）计算，即该核心所在 HBM stack 的峰值带宽（每颗芯片有四个 HBM stack）。',
+      'Trainium3 的 MBU：整颗芯片按 Amazon 公布的每芯片 4.9 TB/s 计算；单个 NeuronCore 按其四分之一（1,225 GB/s）计算，即该核心所在 HBM stack 的峰值带宽（每颗芯片有四个 HBM stack）。',
     amortized: '摊销后的图拷贝时间',
     deviceTime: '设备端执行时间',
     sources: '数据来源：',

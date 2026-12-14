@@ -289,8 +289,9 @@ describe('Trainium3 copy bandwidth', () => {
     expect(body.memBw.gpus).toHaveLength(1);
     expect(run.gpu).toBe('Trainium3 (1 chip)');
     expect(run.peakBandwidthGbps).toBe(4900);
-    expect(run.peakBandwidthSource).toBe('AWS Trainium3 spec, 4.9 TB/s per chip');
+    expect(run.peakBandwidthSource).toBe('Amazon Trainium3 spec, 4.9 TB/s per chip');
     expect(run.metadata).toMatchObject({
+      gpu: 'Amazon Trainium3 (NDv4), trn3 UltraServer, 144 GB HBM per chip',
       protocol: 'nki-dma-copy-static-device-time',
       dtype: 'float32',
       unit: 'chip',
@@ -352,7 +353,7 @@ describe('Trainium3 copy bandwidth', () => {
     expect(run.gpu).toBe('Trainium3 (1 NeuronCore)');
     expect(run.peakBandwidthGbps).toBe(1225);
     expect(run.peakBandwidthSource).toBe(
-      'AWS Trainium3 spec 4.9 TB/s per chip / 4 HBM stacks (the stack one NeuronCore copies within)',
+      'Amazon Trainium3 spec 4.9 TB/s per chip / 4 HBM stacks (the stack one NeuronCore copies within)',
     );
     // One physical NeuronCore at LNC=1, not the LNC=2 logical core (two NeuronCores) of a stack.
     expect(run.metadata).toMatchObject({

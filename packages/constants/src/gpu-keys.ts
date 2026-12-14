@@ -1,5 +1,7 @@
 export interface HwEntry {
   vendor: string;
+  /** Stable URL and API identifier when it differs from the chip maker's name. */
+  vendorKey?: string;
   arch: string;
   label: string;
   badgeLabel?: string;
@@ -191,7 +193,8 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costr: 2,
   },
   trn3: {
-    vendor: 'AWS',
+    vendor: 'Amazon',
+    vendorKey: 'AWS',
     arch: 'Trainium3',
     label: 'Trainium3 PDS',
     badgeLabel: 'Trn3',
@@ -229,6 +232,19 @@ export const GPU_RUNNER_ALIASES: Record<string, string> = {
 export const GPU_VENDORS: Record<string, string> = Object.fromEntries(
   Object.entries(HW_REGISTRY).map(([k, v]) => [k, v.vendor]),
 );
+
+/** Use these keys for filtering and grouping, GPU_VENDORS for attribution. */
+export const GPU_VENDOR_KEYS: Record<string, string> = Object.fromEntries(
+  Object.entries(HW_REGISTRY).map(([k, v]) => [k, v.vendorKey ?? v.vendor]),
+);
+
+const vendorNames = new Map(
+  Object.entries(GPU_VENDOR_KEYS).map(([hardware, key]) => [key, GPU_VENDORS[hardware]]),
+);
+
+export function vendorDisplayName(key: string): string {
+  return vendorNames.get(key) ?? key;
+}
 
 export const GOOGLE_BLUE = '#4285F4';
 export const AWS_ORANGE = '#FF9900';

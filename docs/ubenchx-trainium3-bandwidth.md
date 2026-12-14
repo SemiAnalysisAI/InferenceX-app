@@ -1,13 +1,13 @@
 # Trainium3 copy-bandwidth evidence
 
-`/ubx/mem-bw` and its `/zh` sibling plot two AWS Trainium3 series beside the GPU and Huawei curves:
+`/ubx/mem-bw` and its `/zh` sibling plot two Amazon Trainium3 series beside the GPU and Huawei curves:
 
 | Key                        | Measured unit                                                               | MBU reference |
 | -------------------------- | --------------------------------------------------------------------------- | ------------- |
 | `Trainium3 (1 chip)`       | Full chip: four LNC=2 logical cores (all eight NeuronCores) copying at once | 4,900 GB/s    |
 | `Trainium3 (1 NeuronCore)` | One physical NeuronCore at LNC=1, copying within its HBM stack              | 1,225 GB/s    |
 
-The reference is AWS's 4.9 TB/s per chip. A chip has four HBM stacks and two NeuronCores share each one, so one NeuronCore is normalized by its stack's quarter of the chip figure. Neither series changes the GPU specification catalog or inference-data normalization.
+The reference is Amazon's 4.9 TB/s per chip. A chip has four HBM stacks and two NeuronCores share each one, so one NeuronCore is normalized by its stack's quarter of the chip figure. Neither series changes the GPU specification catalog or inference-data normalization.
 
 The keys live in `trainium3-keys.ts`, which the data module and the API reference both import. The Chinese API description interpolates them instead of spelling them out, because a key is an identifier and the mechanical Chinese-copy guard flags a bare `chip`.
 
@@ -33,7 +33,7 @@ Chips fall into two speed bins about 8% apart. A survey of 48 chips on three nod
 
 ## Presentation
 
-Series with more than 64 points draw small markers without an outline, underneath the other series, so 16 points per octave do not cover their neighbours; this changes no data. Each one-NeuronCore size is a separate kernel load, and below about 16 MiB those points scatter by up to about 15% around the trend. They are plotted as measured. Size labels between powers of two keep three significant digits (`4.56 MiB`), which leaves every existing label unchanged. Trainium keys take the shared AWS orange family through `getVendor`.
+Series with more than 64 points draw small markers without an outline, underneath the other series, so 16 points per octave do not cover their neighbours; this changes no data. Each one-NeuronCore size is a separate kernel load, and below about 16 MiB those points scatter by up to about 15% around the trend. They are plotted as measured. Size labels between powers of two keep three significant digits (`4.56 MiB`), which leaves every existing label unchanged. Trainium keys take the shared orange palette through `getVendor`.
 
 The device table under the chart has four columns, Device, Hardware, Driver and Runtime, and one row per device (`deviceSpecs`). The two Trainium3 series ran on the same chip, driver and runtime, so they share one `Trainium3` row; if those ever differ, each series keeps its own row. The PyTorch version, the container and the peak bandwidth are not on the page: they are in the API's `metadata` and `peakBandwidthGbps`.
 

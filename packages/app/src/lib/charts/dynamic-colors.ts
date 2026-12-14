@@ -16,6 +16,8 @@ export function getVendor(hwKey: string): Vendor {
   if (/^(?:huawei|ascend)(?=\d|[\s_-]|$)/u.test(normalized)) return 'huawei';
   if (/^trainium(?=\d|[\s_-]|$)/u.test(normalized)) return 'aws';
   const base = normalized.split('_')[0];
+  // Keep the existing palette key for Trainium, including vendor-grouped history.
+  if (base === 'amazon') return 'aws';
   if (
     base === 'nvidia' ||
     base === 'amd' ||
@@ -29,7 +31,7 @@ export function getVendor(hwKey: string): Vendor {
   if (vendor === 'AMD') return 'amd';
   if (vendor === 'OpenAI') return 'openai';
   if (vendor === 'Google') return 'google';
-  if (vendor === 'AWS') return 'aws';
+  if (vendor === 'Amazon') return 'aws';
   return 'unknown';
 }
 
@@ -116,7 +118,7 @@ export const VENDOR_LABELS: Record<Vendor, string> = {
   amd: 'AMD',
   openai: 'OpenAI',
   google: 'Google',
-  aws: 'AWS',
+  aws: 'Amazon',
   huawei: 'Huawei',
   unknown: 'Unknown',
 };

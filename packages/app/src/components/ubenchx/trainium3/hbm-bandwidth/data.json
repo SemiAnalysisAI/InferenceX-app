@@ -27,7 +27,7 @@
   "method": "Each kernel is one burst of back-to-back NKI dma_copy instructions between HBM and SBUF (load: HBM to SBUF; store: SBUF to HBM), 64 to 1,024 copies and 64 to 256 MiB per execution. bandwidth_gbps is payload bytes divided by the time from the first burst packet's start to the last burst packet's end, each byte counted once. One NeuronCore: median over 3 profiled executions. Full chip: eight processes run the same kernel at once, one per NeuronCore; each NeuronCore's value is the median of 4 profiled executions and the eight are added. alone_gbps is one NeuronCore running alone in the same session.",
   "limitations": [
     "store_static at 131072 bytes is a partial capture: the trace holds half of the burst (captured_fraction 0.5) and the value covers that half.",
-    "The reference values are shares of an AWS specification, not measured limits. One NeuronCore's 16 DMA engines carry about 38 GB/s each, so the one-NeuronCore curve may be limited by the engines rather than by HBM.",
+    "The reference values are shares of an Amazon specification, not measured limits. One NeuronCore's 16 DMA engines carry about 38 GB/s each, so the one-NeuronCore curve may be limited by the engines rather than by HBM.",
     "One NeuronCore, one chip and one instance; chip-to-chip variation was not measured for this benchmark.",
     "Full-chip values add per-NeuronCore medians; the profiled executions of different NeuronCores are not one synchronized snapshot.",
     "The kernels do not check the copied data against a reference.",
@@ -62,7 +62,7 @@
           "key": "neuroncore_share",
           "metric": "bandwidth_gbps",
           "value": 612.5,
-          "source": "AWS Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores"
+          "source": "Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores"
         }
       ],
       "columns": [
@@ -333,7 +333,7 @@
           "key": "chip_hbm",
           "metric": "bandwidth_gbps",
           "value": 4900.0,
-          "source": "AWS Trainium3 HBM bandwidth of 4.9 TB/s per chip"
+          "source": "Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip"
         }
       ],
       "columns": [

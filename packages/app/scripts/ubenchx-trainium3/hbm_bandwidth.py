@@ -102,7 +102,7 @@ def one_core(rows: list[dict]) -> dict:
                 "key": "neuroncore_share",
                 "metric": "bandwidth_gbps",
                 "value": CHIP_GBPS / CORES,
-                "source": "AWS Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores",
+                "source": "Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores",
             }
         ],
         "columns": columns,
@@ -177,7 +177,7 @@ def full_chip(rows: list[dict]) -> dict:
                 "key": "chip_hbm",
                 "metric": "bandwidth_gbps",
                 "value": CHIP_GBPS,
-                "source": "AWS Trainium3 HBM bandwidth of 4.9 TB/s per chip",
+                "source": "Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip",
             }
         ],
         "columns": columns,
@@ -217,7 +217,7 @@ def main() -> None:
         "limitations": [
             "store_static at 131072 bytes is a partial capture: the trace holds half of the burst "
             "(captured_fraction 0.5) and the value covers that half.",
-            "The reference values are shares of an AWS specification, not measured limits. One NeuronCore's "
+            "The reference values are shares of an Amazon specification, not measured limits. One NeuronCore's "
             "16 DMA engines carry about 38 GB/s each, so the one-NeuronCore curve may be limited by the "
             "engines rather than by HBM.",
             "One NeuronCore, one chip and one instance; chip-to-chip variation was not measured for this "

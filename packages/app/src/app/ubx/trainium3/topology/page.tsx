@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 UltraServer Topology';
 const DESCRIPTION =
-  'AWS Trainium3 UltraServer topology: an interactive model of its 512 NeuronCores with the measured latency and bandwidth of every class of link.';
+  'Amazon Trainium3 UltraServer topology: an interactive model of its 512 NeuronCores with the measured latency and bandwidth of every class of link.';
 
 export const metadata: Metadata = {
   title: TITLE,
