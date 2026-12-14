@@ -60,6 +60,8 @@ export default function SellingPricePrompt({
 }) {
   const t = STRINGS[useLocale()];
   const [invalid, setInvalid] = useState<Field | null>(null);
+  // Late catalog prices can fill untouched fields without replacing an edit.
+  const [edits, setEdits] = useState<Partial<Record<Field, string>>>({});
   const defaults = {
     input: pricing?.inputPerMillion,
     cached: pricing ? cachedInputPricePerMillion(pricing) : undefined,
@@ -124,10 +126,12 @@ export default function SellingPricePrompt({
                 inputMode="decimal"
                 required
                 step="any"
-                defaultValue={defaults[field]}
+                value={edits[field] ?? defaults[field] ?? ''}
                 aria-invalid={invalid === field}
                 aria-describedby={invalid === field ? 'price-prompt-error' : undefined}
-                onChange={() => {
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setEdits((previous) => ({ ...previous, [field]: value }));
                   if (invalid === field) setInvalid(null);
                 }}
               />
