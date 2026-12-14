@@ -933,7 +933,8 @@ describe('Overview page', () => {
     cy.visit('/overview?tier=50&compare=hardware');
 
     cy.get('[data-testid="chart-section-tabs"]').should('not.exist');
-    cy.get('[data-testid="nav-link-overview"]')
+    cy.get('[data-testid="header"] a[href="/overview"]').should('not.exist');
+    cy.get('[data-testid="footer-links-tools"] [data-testid="footer-link-overview"]')
       .should('have.attr', 'href', '/overview')
       .and('have.attr', 'aria-current', 'page');
     cy.get('[data-testid="nav-link-dashboard"]').should('not.have.attr', 'aria-current');
