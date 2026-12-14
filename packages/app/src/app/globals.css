@@ -1210,23 +1210,37 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   }
 }
 
-@keyframes new-badge-flash {
+@keyframes new-badge-glimmer {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 70%, transparent);
+    transform: translateX(-110%);
   }
-  70%,
+  40%,
   100% {
-    box-shadow: 0 0 0 5px color-mix(in oklab, var(--brand) 0%, transparent);
+    transform: translateX(110%);
   }
 }
 
-.new-badge-flash {
-  animation: new-badge-flash 1.5s ease-out infinite;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .new-badge-glimmer {
+    /* Sweep behind the text. Darken the blue instead of washing out white lettering. */
+    --glimmer-color: rgb(0 30 61 / 48%);
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  .new-badge-flash {
-    animation: none;
+  .dark .new-badge-glimmer {
+    --glimmer-color: rgb(255 236 200 / 60%);
+  }
+
+  .new-badge-glimmer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 20%, var(--glimmer-color), transparent 80%);
+    animation: new-badge-glimmer 3.2s cubic-bezier(0.4, 0, 0.2, 1) 0.8s infinite backwards;
   }
 }
 

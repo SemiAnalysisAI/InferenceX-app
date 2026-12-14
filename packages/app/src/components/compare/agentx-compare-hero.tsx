@@ -682,7 +682,7 @@ export function AgentXCompareHero({
                           <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
                             {locale === 'zh' ? result.titleZh : result.title}
                             {'isNew' in result && result.isNew && (
-                              <NewBadge data-new-badge={`landing-${result.id}`} flashing>
+                              <NewBadge data-new-badge={`landing-${result.id}`} glimmer>
                                 {t.newModel}
                               </NewBadge>
                             )}
