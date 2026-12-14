@@ -1018,6 +1018,30 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
+    id: '2026-12-12-mi355x-sglang-dp-attention',
+    date: '2026-12-12',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      gpus: ['mi355x_sglang'],
+      before: '2026-11-17',
+      after: '2026-12-12',
+      runs: { before: '43344632854', after: '48606278809' },
+    },
+    en: {
+      title: 'AMD SGLang MI355X 2x total throughput via DP Attention Optimization',
+      summary:
+        'On DeepSeek V4.1 Flash FP4, peak total throughput per MI355X more than doubled. The December 12 AgentX run peaked at 256 concurrent requests, compared with 64 on November 17.',
+    },
+    zh: {
+      title: 'AMD MI355X 上的 SGLang 通过 DP Attention 优化将总吞吐量提升至原来的 2 倍',
+      summary:
+        '在 DeepSeek V4.1 Flash FP4 的 AgentX 测试中，MI355X 单卡总吞吐量峰值超过原来的两倍。12 月 12 日的测试在 256 个并发请求时达到峰值，11 月 17 日则为 64 个。',
+    },
+  },
+  {
     id: '2026-12-13-trainium3-ubenchx',
     date: '2026-12-13',
     tag: 'feature',
