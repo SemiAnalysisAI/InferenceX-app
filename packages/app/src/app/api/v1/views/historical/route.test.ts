@@ -481,6 +481,13 @@ describe('GET /api/v1/views/historical', () => {
     const queryP90Body = await queryP90.json();
     expect(queryP90Body.param).toBe('metric');
 
+    const utilization = await GET(
+      request('/api/v1/views/historical?model=DeepSeek-R1-0528&utilization=100'),
+    );
+    const utilizationBody = await utilization.json();
+    expect(utilization.status).toBe(400);
+    expect(utilizationBody.param).toBe('utilization');
+
     const badTarget = await GET(
       request('/api/v1/views/historical?model=DeepSeek-R1-0528&target=0'),
     );

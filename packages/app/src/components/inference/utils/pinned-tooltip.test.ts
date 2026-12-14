@@ -289,6 +289,7 @@ describe('reader-facing fields', () => {
     },
     joules_per_input_token: 0.4,
     joules_per_successful_query: 1234,
+    query_energy: { medianJ: 800, p90J: 2100, requestCount: 64, weightSource: 'per_request' },
     prefill_joules_per_input_token: 0.3,
     decode_joules_per_output_token: 0.6,
     avg_temp_c: 61,
@@ -320,11 +321,12 @@ describe('reader-facing fields', () => {
       'Requests: 199 / 200 (100%)',
       '566,443,844',
       '4,180,360',
-      'Power Measurement: Validated (current PowerX method)',
-      'Measured chip power avg 812 W · P75 830 W · P90 845 W · prefill 700 W · decode 900 W',
-      'Measured energy 0.51 J/output token · 0.12 J/total token · 2.44 J/active token (98.4% of prompt cached, measured) · 0.4 J/input token · 1234 J/query · prefill 0.3 J/input token · decode 0.6 J/output token',
+      'Power Validated',
+      'Measured power Avg P75 P90 Chip power W/GPU 812 830 845',
+      'By role Chips W/GPU Energy Prefill 23 700 — Decode 47 900 —',
+      'Measured energy J Per output token 0.51 Per total token 0.12 Per active token 98.4% of prompt cached (measured) 2.44 Per input token 0.4 Per query 1,234 Per query, median (Inference) 800 Per query, P90 (Inference) split by per-request cache (Measured) · 64 queries 2,100 Prefill, per input token 0.3 Decode, per output token 0.6',
       'Chip telemetry 61 °C avg · 78 °C peak · 84% util · 140 GiB memory',
-      'decode[11]',
+      'decode 11 4 611',
       `lmsysorg/sglang:v1@sha256:${'b'.repeat(64)}`,
       'href="https://github.com/SemiAnalysisAI/InferenceX/actions/runs/42"',
     ],
@@ -333,8 +335,9 @@ describe('reader-facing fields', () => {
       '预填充 TP 3 · EP 5 · DPA 开启 · PP 7 · DCP 11 · PCP 13 · DWDP 17',
       '解码 TP 29 · EP 31 · PP 37 · DCP 41 · PCP 43',
       '外部 Cache 命中率： 12.3%',
-      '芯片实测功耗 平均 812 W · P75 830 W · P90 845 W · 预填充 700 W · 解码 900 W',
-      '实测能耗 0.51 J/输出 token · 0.12 J/总 token · 2.44 J/未缓存 token（提示词缓存占比 98.4%，实测） · 0.4 J/输入 token · 1234 J/请求 · 预填充 0.3 J/输入 token · 解码 0.6 J/输出 token',
+      '实测功耗 平均 P75 P90 芯片功耗 W/GPU 812 830 845',
+      '按角色 芯片 W/GPU 能耗占比 预填充 23 700 — 解码 47 900 —',
+      '实测能耗 J 每输出 token 0.51 每总 token 0.12 每未缓存 token 提示词缓存占比 98.4%（实测） 2.44 每输入 token 0.4 每请求 1,234 每请求，中位数（推算） 800 每请求，P90（推算） 分摊依据 逐请求缓存（实测） · 64 次请求 2,100 预填充，每输入 token 0.3 解码，每输出 token 0.6',
       '芯片遥测 平均 61 °C · 峰值 78 °C · 利用率 84% · 显存 140 GiB',
     ],
   } as const;
@@ -366,8 +369,8 @@ describe('reader-facing fields', () => {
         }),
       ).html,
     );
-    expect(html).toContain('0.12 J/total token');
-    expect(html).not.toContain('0.9 J/total token');
+    expect(html).toContain('Per total token 0.12');
+    expect(html).not.toContain('Per total token 0.9');
   });
 
   const aggregate = (overrides: Partial<InferenceData>) =>

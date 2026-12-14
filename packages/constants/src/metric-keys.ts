@@ -59,12 +59,23 @@ export type ActiveTokenWeightSource = (typeof ACTIVE_TOKEN_WEIGHT_SOURCES)[numbe
 export function isActiveTokenWeightSource(value: unknown): value is ActiveTokenWeightSource {
   return (ACTIVE_TOKEN_WEIGHT_SOURCES as readonly unknown[]).includes(value);
 }
+export const IDLE_POWER_METRIC_KEY_LIST = [
+  'idle_duration_s',
+  'idle_avg_power_w',
+  'idle_avg_total_gpu_power_w',
+  'idle_avg_cpu_socket_power_w',
+  'idle_avg_total_module_power_w',
+] as const;
+
+export const IDLE_POWER_METRIC_KEYS: ReadonlySet<string> = new Set(IDLE_POWER_METRIC_KEY_LIST);
 
 export const POWER_METRIC_KEYS = [
   'power_valid',
   'power_metric_schema_version',
   'cpu_power_valid',
+  'idle_power_valid',
   ...MEASURED_POWER_METRIC_KEY_LIST,
+  ...IDLE_POWER_METRIC_KEY_LIST,
 ] as const;
 
 export const METRIC_KEYS = new Set([

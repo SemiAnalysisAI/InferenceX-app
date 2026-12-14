@@ -187,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'a34f32e7282ca15f7610d03cfe6029f7c1895ccbbcd21bd6d5dab553ac6b6d53',
+    sourceSha256: '7c688bb951647c6822fb7b484c3b76240935562909c86c7db249796542f3e4e5',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1023,7 +1023,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: '36566f5929c80d2023afb6cc6a41f8c3ed2840577d51acec1c9fa64a45a8db47',
+    sourceSha256: 'ff61906b836a012014c61a7443eba4bedf3b3f3ebe673d0a5dd152109ef1e592',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1684,7 +1684,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/inference-table-data.ts',
-    sourceSha256: '29247e12c2dcf193e78b0cbd3ed964735e56291602cbcc580d5f397434817ea5',
+    sourceSha256: '9218907c288a35da933591b0a9e87571c1dcadd2194e3cd2662269843636dd99',
     reviewArea: {
       en: 'All in Measured and IT (no PUE) table eligibility, nullable values and unavailable reasons shared by UI, CSV and public views.',
       zh: '界面、CSV 和公开视图共用的整体实测与 IT（不含 PUE）表格行筛选、可空数值与不可用原因。',
@@ -1740,7 +1740,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: 'b71bf1eefd7b9a8e9f46360e5a0ab2d1df9664a0a8179c1b13fb873f8478dfef',
+    sourceSha256: 'aebd682fce209543dc3f8eddfe68d6da5df7b89114f7d8d563686759f0776509',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1788,7 +1788,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/results.ts',
-    sourceSha256: '6693e84fe1915f7735694b0d3182b4eeeee78bf734f60905b13743e246c3ce03',
+    sourceSha256: '86254c1afb70ab556e785d429c2495443e1e025ce4c2632dde038ff16fbcdc35',
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
@@ -2097,7 +2097,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '036a272693bb9a1721a55aba17dfa8130a7023d7f684667cc04a30142924fabd',
+    sourceSha256: '753614e1917034643fa2aabf770cac98cb02c08c1a07590c48c00c502a6dd6a0',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2106,7 +2106,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '5ce69803794b28ffa6655e1030c84ceb40ccc7d12b69539b427d1dc57557381e',
+    sourceSha256: '7382a2d1cec45ab2cef4f5ce23763478c3ab94b50971a5a760579a009be513fb',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

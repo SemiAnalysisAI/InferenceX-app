@@ -18,6 +18,11 @@ import {
   useSetPowerXCompareTarget,
 } from '@/components/inference/ui/powerx-surface';
 import { powerVariantDash } from '@/components/inference/utils/power-compare';
+import {
+  UTILIZATION_DEFAULT,
+  utilizationAppliesTo,
+} from '@/components/inference/utils/utilization';
+import { UTILIZATION_STRINGS, UtilizationRange } from '@/components/inference/ui/UtilizationRange';
 import { Button } from '@/components/ui/button';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -630,6 +635,7 @@ interface PowerXChartConfigProps {
   agentic?: boolean;
   /** Points a median or P90 per-query chart leaves out for lack of a request split. */
   queryEnergyOmitted?: number;
+  utilization?: { value: number; onChange: (next: number) => void; idleWindow: boolean };
   slots?: PowerXChartConfigSlots;
   /** Breakdown's own cells: the drill-down style and the PUEs its facility switch names. */
   breakdown?: {
@@ -656,6 +662,7 @@ export function PowerXChartConfig({
   onRoleChange,
   agentic = false,
   queryEnergyOmitted = 0,
+  utilization,
   slots,
   breakdown,
   video = false,
@@ -667,9 +674,13 @@ export function PowerXChartConfig({
   // Video's Advanced holds the rated bound: on, it opens Advanced or names itself there.
   const videoRatedOn =
     video && powerXRatedAvailable(selection.metric) && powerXRatedOn(selection.compare);
-  // A link that arrives with a role or a per-query median or P90 opens Advanced on it.
+  // A link that arrives with a role, a per-query median or P90, or a utilization below 100%
+  // opens Advanced on it.
   const [advancedOpen, setAdvancedOpen] = useState(
-    pickedRole !== 'all' || queryStatisticOf(selection.metric) !== 'average' || videoRatedOn,
+    pickedRole !== 'all' ||
+      queryStatisticOf(selection.metric) !== 'average' ||
+      videoRatedOn ||
+      (utilization !== undefined && utilization.value < UTILIZATION_DEFAULT),
   );
   const advancedId = useId();
   // Phones get one full-width native select per group, as on other pages; each option
@@ -721,9 +732,31 @@ export function PowerXChartConfig({
     </Field>
   );
 
+  const utilizationShown =
+    utilization !== undefined &&
+    !video &&
+    (utilization.idleWindow || utilization.value < UTILIZATION_DEFAULT) &&
+    role === 'all' &&
+    (view === 'energy' || view === 'power') &&
+    utilizationAppliesTo(resolvePowerXRole(selection, role).metric);
+  const utilizationCell = utilizationShown && (
+    <Field
+      key="utilization"
+      label={UTILIZATION_STRINGS[locale].label}
+      tooltip={UTILIZATION_STRINGS[locale].help}
+      testId="powerx-utilization"
+    >
+      <UtilizationRange
+        utilization={utilization.value}
+        onUtilizationChange={utilization.onChange}
+      />
+    </Field>
+  );
+
   const cells: ReactNode[] = [];
   // Video has no GPU roles; its Advanced holds the rated bound most visitors leave off.
   const advancedCells: ReactNode[] = video ? [] : [roleCell];
+  if (utilizationCell) advancedCells.push(utilizationCell);
   if (view === 'energy' || view === 'power') {
     const pinned = powerXPinnedControls(view, role);
     const effective = resolvePowerXRole(selection, role);
@@ -985,6 +1018,14 @@ export function PowerXChartConfig({
             >
               {t.advanced}
             </DisclosureToggle>
+            {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
+              <span
+                className="text-xs text-muted-foreground tabular-nums"
+                data-testid="powerx-advanced-utilization"
+              >
+                {UTILIZATION_STRINGS[locale].current(utilization.value)}
+              </span>
+            )}
             {!advancedOpen &&
               role !== 'all' &&
               (pin ? (
@@ -1012,7 +1053,7 @@ export function PowerXChartConfig({
           {advancedOpen && (
             <div
               id={advancedId}
-              className="ml-1 flex min-w-0 flex-col gap-3 border-l border-border/50 pl-3 sm:flex-row sm:flex-wrap sm:items-start"
+              className="ml-1 flex min-w-0 flex-wrap gap-x-4 gap-y-2 border-l border-border/50 pl-3"
             >
               {advancedCells}
             </div>

@@ -196,7 +196,7 @@ export interface VideoResultsClipsProps {
   points: VideoPoint[];
   /** The deployment the stage opens on per hardware (`stageOpenings`); defaults to `points`. */
   openings?: readonly VideoPoint[];
-  /** Points the chart draws; `r_clip` plays one of them, and the Compare row offers each on either side. */
+  /** Points the chart draws; `v_clip` plays one of them, and the Compare row offers each on either side. */
   drawn?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
@@ -211,7 +211,7 @@ export interface VideoResultsClipsProps {
   /** The chart points the two sides play, for the chart's Playing and Baseline badges. */
   onPairChange?: (pair: StagePair) => void;
   /**
-   * `StageOption.value` the reader picked (`r_vs`), or null for the subject's `defaultPairing`;
+   * `StageOption.value` the reader picked (`v_vs`), or null for the subject's `defaultPairing`;
    * one the subject lacks pairs it by default too. Page state, so the chart can reset it with a new subject.
    */
   against: string | null;
@@ -475,7 +475,7 @@ export default function VideoResultsClips({
   // keep it, undimmed, until the next pair's first frames load. A switch so never blanks the
   // stage or collapses the prompt row above it.
   const shownNext = nextReady && nextFrames.every((url) => settledFrames.has(url));
-  // The pair itself, not its selection: a workload switch keeps `r_clip` and `r_vs` but draws
+  // The pair itself, not its selection: a workload switch keeps `v_clip` and `v_vs` but draws
   // other points, so a selection read again against them would name nothing to hold.
   // Its costs too: after a model or run switch the current projection no longer prices its points.
   const [held, setHeld] = useState<{

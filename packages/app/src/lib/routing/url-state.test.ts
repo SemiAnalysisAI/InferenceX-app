@@ -1132,15 +1132,34 @@ describe('buildShareUrl on the video dashboard', () => {
     unstubAllGlobals();
   });
 
-  it('shares the live v_ params and nothing else', async () => {
-    setupWindow('?v_y=kjPerVideo&v_optimal=0&history-hardware=H200&i_metric=y_x', '/vgx');
+  it('shares the live g_, i_ and v_ params and nothing else', async () => {
+    setupWindow(
+      '?g_model=Wan-AI%2FWan2.2&i_metric=y_kjPerClip&v_tier=r&history-hardware=H200&r_range=last-month',
+      '/vgx',
+    );
     const { buildShareUrl } = await importUrlState();
     const url = new URL(buildShareUrl());
     expect(url.pathname).toBe('/vgx');
-    expect(url.searchParams.get('v_y')).toBe('kjPerVideo');
-    expect(url.searchParams.get('v_optimal')).toBe('0');
+    expect(url.searchParams.get('g_model')).toBe('Wan-AI/Wan2.2');
+    expect(url.searchParams.get('i_metric')).toBe('y_kjPerClip');
+    expect(url.searchParams.get('v_tier')).toBe('r');
     expect(url.searchParams.has('history-hardware')).toBe(false);
-    expect(url.searchParams.has('i_metric')).toBe(false);
+    expect(url.searchParams.has('r_range')).toBe(false);
+  });
+
+  it('never reads the /vgx query into the state the other tabs share', async () => {
+    const { location } = setupWindow(
+      '?g_model=Wan-AI%2FWan2.2&i_metric=y_kjPerClip&i_active=b200',
+      '/vgx',
+    );
+    const { hasExplicitUrlParam, peekNavigationUrlParams, readUrlParams, refreshUrlParams } =
+      await importUrlState();
+    expect(readUrlParams().i_metric).toBeUndefined();
+    expect(hasExplicitUrlParam('g_model')).toBe(false);
+    expect(peekNavigationUrlParams('/zh/vgx', '?i_active=b200').explicit).toEqual({});
+    location.pathname = '/infx/inference';
+    location.search = '';
+    expect(refreshUrlParams().i_active).toBeUndefined();
   });
 
   it('keeps live v_ params out of inference share links', async () => {
@@ -1151,21 +1170,19 @@ describe('buildShareUrl on the video dashboard', () => {
 });
 
 describe('VideoGenX results share state', () => {
-  it('does not carry reliability state into the VideoGenX r_ scope', async () => {
+  it('does not carry reliability state into a VideoGenX share link', async () => {
     resetModules();
-    const { location } = setupWindow('?r_range=last-month', '/infx/reliability');
+    const { location } = setupWindow('?r_range=last-month&r_hc=1', '/infx/reliability');
     const { buildShareUrl } = await importUrlState();
     location.pathname = '/zh/vgx';
-    location.search =
-      '?r_workload=source%3Ac1&r_gpus=4&r_deadline=60&r_price_t2v=0.08&unofficialrun=123';
+    location.search = '?i_vwork=source%3Ac1&v_deadline=60&unofficialrun=123';
     const url = new URL(buildShareUrl());
     expect(url.pathname).toBe('/zh/vgx');
-    expect(url.searchParams.get('r_workload')).toBe('source:c1');
-    expect(url.searchParams.get('r_gpus')).toBe('4');
-    expect(url.searchParams.get('r_deadline')).toBe('60');
-    expect(url.searchParams.get('r_price_t2v')).toBe('0.08');
+    expect(url.searchParams.get('i_vwork')).toBe('source:c1');
+    expect(url.searchParams.get('v_deadline')).toBe('60');
     expect(url.searchParams.get('unofficialruns')).toBe('123');
     expect(url.searchParams.has('r_range')).toBe(false);
+    expect(url.searchParams.has('r_hc')).toBe(false);
   });
 
   beforeEach(() => useFakeTimers());

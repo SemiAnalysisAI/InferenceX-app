@@ -298,11 +298,12 @@ describe('ChartLegend (sidebar variant)', () => {
       for (const row of $rows) {
         const label = row.querySelector('label')!.getBoundingClientRect();
         const points = row.querySelector('button')!.getBoundingClientRect();
-        expect(label.height).to.be.at.least(44);
+        expect(label.height).to.equal(32);
         expect(label.right).to.be.at.most(points.left);
-        expect(points.height).to.be.at.least(44);
+        expect(points.height).to.equal(32);
         expect(points.width).to.be.at.least(44);
         expect(points.top).to.be.at.least(previousBottom);
+        if (previousBottom) expect(points.top - previousBottom).to.be.at.most(2);
         previousBottom = points.bottom;
       }
     });

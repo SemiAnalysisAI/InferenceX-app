@@ -184,6 +184,7 @@ export const VIEW_QUERY_PARAMS = {
     'unofficialrun',
     'userCosts',
     'userPowers',
+    'utilization',
     'vendors',
     'xmetric',
     'xmode',

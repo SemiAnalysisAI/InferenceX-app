@@ -42,8 +42,13 @@ import type {
   TokenRevenuePricing,
   YAxisMetricKey,
 } from '@/components/inference/types';
-import { partitionChartDataByLimits } from '@/components/inference/utils';
+import {
+  chartAtUtilization,
+  partitionChartDataByLimits,
+  type ProcessedChartData,
+} from '@/components/inference/utils';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { applyUtilization, UTILIZATION_DEFAULT } from '@/components/inference/utils/utilization';
 import { parseComparisonEntry } from '@/components/inference/utils/comparisonEntry';
 import {
   computeAvailableQuickFilters,
@@ -214,6 +219,7 @@ export function useChartData(
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   drafter: DrafterVariant | null = null,
   memoryBasis: MemoryBasis = DEFAULT_MEMORY_BASIS,
+  utilization = UTILIZATION_DEFAULT,
   /** The video scenario's x axis and /vgx workload; null for token scenarios. */
   video: { x: VideoPowerXXMetric; workload: string | null } | null = null,
 ) {
@@ -678,68 +684,74 @@ export function useChartData(
       dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));
     }
 
-    const result = stableChartDefinitions.map(
-      ({ chartDefinition, metricKey, xAxisField }, index) => {
-        const filteredData = applyScopeFilters(
-          dataSource[index] || [],
-          selectedGPUs,
-          quickFilters,
-          compareGpuPair,
-        );
-
-        const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
-        const isAgentic = selectedScenario === Scenario.AgenticTraces;
-        const plot = (configKey: string) => {
-          const key = configKey.slice(2);
-          const tokenType = tokenMetricTypeForConfigKey(configKey);
-          const metricData = filteredData.filter(
-            (d) => key in d && supportsPointTokenMetric(d, tokenType),
-          );
-          const mappedData =
-            metricData.length > 0
-              ? expandPowerCompareSeries(
-                  metricData.map((d) => remapInferencePoint(d, key as YAxisMetricKey, xAxisField)),
-                  configKey,
-                  powerCompare,
-                )
-              : [];
-          return partitionChartDataByLimits(mappedData, chartDefinition, configKey, {
-            isTtftX,
-            isAgentic,
-          });
-        };
-
-        const { data: processedData, clippedData } = plot(selectedYAxisMetric);
-        // A median or P90 per query leaves out what Mean shows without a request split.
-        const meanMetric = queryMeanMetric(selectedYAxisMetric);
-        const queryEnergyOmitted =
-          meanMetric &&
-          queryEnergyOmittedRows(
-            plot(meanMetric),
-            selectedYAxisMetric,
-            (chartDefinition as ChartDefinition)[
-              `${meanMetric}_roofline` as keyof ChartDefinition
-            ] as ParetoDirection | undefined,
-          );
+    const result = stableChartDefinitions.map(({ chartDefinition, xAxisField }, index) => {
+      const isTtftX = typeof xAxisField === 'string' && xAxisField.endsWith('_ttft');
+      const isAgentic = selectedScenario === Scenario.AgenticTraces;
+      const toChart = (
+        points: InferenceData[],
+        configKey: string = selectedYAxisMetric,
+      ): ProcessedChartData => {
+        const key = configKey.slice(2) as YAxisMetricKey;
+        const tokenType = tokenMetricTypeForConfigKey(configKey);
         return {
-          model: selectedModel,
-          sequence: selectedScenario,
-          chartDefinition,
-          data: processedData,
-          clippedData,
-          ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
-          ...(isAllInMeasuredConfigKey(selectedYAxisMetric)
+          ...partitionChartDataByLimits(
+            expandPowerCompareSeries(
+              points
+                .filter((d) => key in d && supportsPointTokenMetric(d, tokenType))
+                .map((d) => remapInferencePoint(d, key, xAxisField)),
+              configKey,
+              powerCompare,
+            ),
+            chartDefinition,
+            configKey,
+            { isTtftX, isAgentic },
+          ),
+          ...(isAllInMeasuredConfigKey(configKey)
             ? {
                 tableData: expandPowerCompareSeries(
-                  allInMeasuredTableData(filteredData, metricKey, xAxisField),
-                  selectedYAxisMetric,
+                  allInMeasuredTableData(points, key, xAxisField),
+                  configKey,
                   powerCompare,
                 ),
               }
             : {}),
         };
-      },
-    );
+      };
+      const scoped = applyScopeFilters(
+        dataSource[index] || [],
+        selectedGPUs,
+        quickFilters,
+        compareGpuPair,
+      );
+      const { data, clippedData, tableData, utilizationBaseline } = chartAtUtilization(
+        scoped,
+        selectedYAxisMetric,
+        utilization,
+        toChart,
+      );
+      // A median or P90 per query leaves out what Mean shows at this utilization without a split.
+      const meanMetric = queryMeanMetric(selectedYAxisMetric);
+      const queryEnergyOmitted =
+        meanMetric &&
+        queryEnergyOmittedRows(
+          toChart(applyUtilization(scoped, meanMetric, utilization).points, meanMetric),
+          selectedYAxisMetric,
+          (chartDefinition as ChartDefinition)[
+            `${meanMetric}_roofline` as keyof ChartDefinition
+          ] as ParetoDirection | undefined,
+        );
+
+      return {
+        model: selectedModel,
+        sequence: selectedScenario,
+        chartDefinition,
+        data,
+        clippedData,
+        ...(tableData ? { tableData } : {}),
+        ...(utilizationBaseline ? { utilizationBaseline } : {}),
+        ...(queryEnergyOmitted ? { queryEnergyOmitted } : {}),
+      };
+    });
     return result;
   }, [
     chartData,
@@ -759,6 +771,7 @@ export function useChartData(
     powerCompare,
     memoryBasis,
     tcoBasis,
+    utilization,
   ]);
 
   const selectionPoints = useMemo(

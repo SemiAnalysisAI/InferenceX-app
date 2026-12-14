@@ -91,6 +91,7 @@ export interface AggDataEntry {
   power_metric_schema_version?: number;
   power_tier?: PowerTier;
   avg_power_w?: number;
+  idle_avg_power_w?: number;
   p75_power_w?: number;
   p90_power_w?: number;
   modeledSystemPower?: SystemPowerEstimate;
@@ -177,6 +178,12 @@ type AggDataConflictKeys =
   | 'num_prefill_gpu'
   | 'num_decode_gpu';
 
+export interface PointUtilization {
+  pct: number;
+  multipliers: { gpu: number | null; it: number | null };
+  removed: readonly string[];
+}
+
 export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflictKeys>> {
   x: number;
   y: number;
@@ -249,6 +256,7 @@ export interface InferenceData extends Partial<Omit<AggDataEntry, AggDataConflic
   video?: VideoPowerXIdentity;
   reconstructedPrefillJPerOutputToken?: { y: number; roof: boolean };
   powerVariant?: PowerVariant;
+  utilization?: PointUtilization;
 
   gpuProvisionedJPerOutputToken?: { y: number; roof: boolean };
   gpuProvisionedJPerTotalToken?: { y: number; roof: boolean };
@@ -370,6 +378,7 @@ export interface RenderableGraph {
   clippedData?: ClippedInferenceData[];
   /** Median or P90 energy per query: what Mean shows that has no request split. */
   queryEnergyOmitted?: QueryEnergyOmitted;
+  utilizationBaseline?: UtilizationBaseline;
 }
 /** The rows the mean per query shows that a median or P90 cannot draw: no request split. */
 export interface QueryEnergyOmitted {
@@ -382,10 +391,15 @@ export interface QueryEnergyOmitted {
   /** Every point Mean plots; Best per SKU picks Mean's series from these. */
   readonly mean: readonly InferenceData[];
 }
+export interface UtilizationBaseline {
+  data: InferenceData[];
+  hidden: InferenceData[];
+}
 export interface OverlayData {
   data: InferenceData[];
   tableData?: InferenceData[];
   clippedData?: ClippedInferenceData[];
+  utilizationBaseline?: UtilizationBaseline;
   hardwareConfig: HardwareConfig;
   label: string;
   runUrl?: string;
@@ -416,6 +430,8 @@ export interface ScatterGraphProps {
   plotHeight?: number;
   /** Points Mean would show that the median or P90 leaves out for lack of a per-query split. */
   queryEnergyOmitted?: number;
+  utilizationBaseline?: UtilizationBaseline;
+  onUtilizationHiddenChange?: (chartId: string, points: number | null) => void;
 }
 
 export interface LegendItemProps {
@@ -521,6 +537,7 @@ export interface InferenceDisplayContextType {
   tokenBasis: TokenBasis;
   /** How owning TCO prices host memory; `by-use` applies only to AgentX. */
   memoryBasis: MemoryBasis;
+  utilization: number;
   selectedXAxisMetric: string | null;
   selectedE2eXAxisMetric: string | null;
   selectedXAxisMode: XAxisMode;
@@ -539,6 +556,7 @@ export interface InferenceDisplayContextType {
   storedPowerRole: PowerXRole;
   /** Whether a row of the selection carries per-pool telemetry, so a role can draw. */
   powerRoleSplit: boolean;
+  selectionHasIdleWindow: boolean;
   isLegendExpanded: boolean;
   hideNonOptimal: boolean;
   showPointLabels: boolean;
@@ -579,6 +597,7 @@ export interface InferenceActionsContextType {
   setFixedSequenceStatistic: (statistic: FixedSequenceStatistic) => void;
   setTokenBasis: (basis: TokenBasis) => void;
   setMemoryBasis: (basis: MemoryBasis) => void;
+  setUtilization: (utilization: number) => void;
   setSelectedXAxisMetric: (metric: string | null) => void;
   setSelectedXAxisMode: (mode: XAxisMode) => void;
   setVideoXAxisMetric: (metric: VideoPowerXXMetric) => void;

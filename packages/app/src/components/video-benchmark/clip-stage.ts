@@ -32,57 +32,65 @@ export interface StageState {
   frameworkLabel: boolean;
 }
 
-/** The stage's own URL keys and the chart's display switches. VideoDashboard's `commit` rewrites every other `r_` key and keeps these. */
-const STAGE_PARAMS: readonly string[] = [
-  'r_prompt',
-  'r_view',
-  'r_clip',
-  'r_vs',
-  'r_swap',
-  'r_log',
-  'r_hc',
-  'r_linelabel',
-  'r_frameworklabel',
-];
-export const isStageParam = (key: string) => STAGE_PARAMS.includes(key);
+/**
+ * The stage's own URL keys (`v_`, as only VideoGenX has them) and the chart's display switches,
+ * kept under the inference chart's keys. VideoDashboard's `commit` rewrites the results keys and
+ * keeps these. An old link's `r_` key is read when the new one is absent.
+ */
+const STAGE_PARAMS = {
+  prompt: ['v_prompt', 'r_prompt'],
+  view: ['v_view', 'r_view'],
+  clip: ['v_clip', 'r_clip'],
+  vs: ['v_vs', 'r_vs'],
+  swap: ['v_swap', 'r_swap'],
+  log: ['i_log', 'r_log'],
+  hc: ['i_hc', 'r_hc'],
+  lineLabels: ['i_linelabel', 'r_linelabel'],
+  frameworkLabel: ['i_frameworklabel', 'r_frameworklabel'],
+} as const satisfies Record<keyof StageState, readonly [string, string]>;
+const STAGE_KEYS: ReadonlySet<string> = new Set(Object.values(STAGE_PARAMS).flat());
+export const isStageParam = (key: string) => STAGE_KEYS.has(key);
 
 export function parseStage(search: string): StageState {
   const params = new URLSearchParams(search);
-  const view = params.get('r_view');
+  const get = (field: keyof StageState) => {
+    const [key, legacy] = STAGE_PARAMS[field];
+    return params.get(key) ?? params.get(legacy);
+  };
+  const view = get('view');
   return {
-    prompt: params.get('r_prompt') || null,
+    prompt: get('prompt') || null,
     view: STAGE_VIEWS.find((item) => item === view) ?? 'wipe',
-    clip: params.get('r_clip') || null,
-    vs: params.get('r_vs') || null,
-    swap: params.get('r_swap') === '1',
-    log: params.get('r_log') === '1',
-    hc: params.get('r_hc') === '1',
-    lineLabels: params.get('r_linelabel') !== '0',
-    frameworkLabel: params.get('r_frameworklabel') !== '0',
+    clip: get('clip') || null,
+    vs: get('vs') || null,
+    swap: get('swap') === '1',
+    log: get('log') === '1',
+    hc: get('hc') === '1',
+    lineLabels: get('lineLabels') !== '0',
+    frameworkLabel: get('frameworkLabel') !== '0',
   };
 }
 
-/** `search` with the stage keys replaced and every other key kept. */
+/** `search` with the stage keys replaced, an old link's `r_` stage keys dropped, and every other key kept. */
 export function stageSearch(state: StageState, search: string): URLSearchParams {
   const params = new URLSearchParams(search);
-  if (state.prompt) params.set('r_prompt', state.prompt);
-  else params.delete('r_prompt');
-  if (state.view === 'wipe') params.delete('r_view');
-  else params.set('r_view', state.view);
-  if (state.clip) params.set('r_clip', state.clip);
-  else params.delete('r_clip');
-  if (state.vs) params.set('r_vs', state.vs);
-  else params.delete('r_vs');
-  if (state.swap) params.set('r_swap', '1');
-  else params.delete('r_swap');
-  if (state.log) params.set('r_log', '1');
-  else params.delete('r_log');
-  if (state.hc) params.set('r_hc', '1');
-  else params.delete('r_hc');
-  if (state.lineLabels) params.delete('r_linelabel');
-  else params.set('r_linelabel', '0');
-  if (state.frameworkLabel) params.delete('r_frameworklabel');
-  else params.set('r_frameworklabel', '0');
+  const values: Record<keyof StageState, string | null> = {
+    prompt: state.prompt,
+    view: state.view === 'wipe' ? null : state.view,
+    clip: state.clip,
+    vs: state.vs,
+    swap: state.swap ? '1' : null,
+    log: state.log ? '1' : null,
+    hc: state.hc ? '1' : null,
+    lineLabels: state.lineLabels ? null : '0',
+    frameworkLabel: state.frameworkLabel ? null : '0',
+  };
+  for (const [field, value] of Object.entries(values) as [keyof StageState, string | null][]) {
+    const [key, legacy] = STAGE_PARAMS[field];
+    params.delete(legacy);
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
   return params;
 }
 
@@ -131,7 +139,7 @@ export const stagePointKey = (point: VideoPoint) => resultsPointKey({ point });
 export const mayHaveClips = (point: VideoPoint) => Boolean(point.publishedAt);
 
 /**
- * The clip the stage plays. The chart point named by `clipKey` (`r_clip`) comes first. Then a
+ * The clip the stage plays. The chart point named by `clipKey` (`v_clip`) comes first. Then a
  * visible point of `namedRun` (the `?unofficialrun=` overlay), with or without media, so the run
  * the user loaded stays on the stage. Otherwise the B200 lead, else the first visible roster
  * hardware with a playable clip. A preferred side still loading holds its place, so the stage
@@ -240,7 +248,7 @@ export const defaultPairing = (subject: VideoPoint, own: VideoPoint | null) =>
   isLossy(subject) ? 'twin' : own ? stagePointKey(own) : 'reference';
 
 /**
- * `r_vs` as a `StageOption.value`. A link from before a pairing named a deployment holds a
+ * `v_vs` as a `StageOption.value`. A link from before a pairing named a deployment holds a
  * hardware key: that hardware's opening, or `own` on the subject's hardware.
  */
 export function pairingValue(
@@ -256,7 +264,7 @@ export function pairingValue(
 }
 
 /**
- * `r_vs` once `subject` plays: a deployment the reader picked as the baseline stays the baseline,
+ * `v_vs` once `subject` plays: a deployment the reader picked as the baseline stays the baseline,
  * so the next pick is read against it. A default pairing, the reference and a lossless twin
  * belong to their subject, and a subject is never its own baseline; those return to the default.
  */
