@@ -2,9 +2,10 @@
 
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
-import { TimeSeriesChart } from './time-series-chart';
+import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -52,6 +53,117 @@ function yTickLabels(): SVGTextElement[] {
     /^[\d,.]+$/u.test(text.textContent ?? ''),
   );
 }
+
+function press(slider: Element, key: string) {
+  act(() => {
+    slider.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+}
+
+describe('time series keyboard navigation', () => {
+  it('localizes the slider and retains the exact sample when 1 / 49 * 49 rounds down', () => {
+    act(() =>
+      root.render(
+        <PathnameContext.Provider value="/zh/infx/inference">
+          <TimeSeriesChart
+            durationS={49}
+            yFmt={String}
+            series={[
+              {
+                name: '吞吐量',
+                color: 'red',
+                data: [
+                  { t: 0, value: 0 },
+                  { t: 1, value: 1 },
+                ],
+              },
+            ]}
+          />
+        </PathnameContext.Provider>,
+      ),
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    expect(slider.getAttribute('aria-label')).toBe('吞吐量随时间的变化');
+    press(slider, 'End');
+    expect(slider.getAttribute('aria-valuetext')).toContain('吞吐量: 1');
+  });
+
+  it('visits the distinct visible sample times and interpolates the other lines', () => {
+    act(() =>
+      root.render(
+        <TimeSeriesChart
+          durationS={20}
+          yAxisLabel="Tokens"
+          series={[
+            {
+              name: 'Input',
+              color: 'red',
+              data: [
+                { t: 2, value: 10 },
+                { t: 17, value: 40 },
+                { t: 21, value: 50 },
+              ],
+            },
+            {
+              name: 'Output',
+              color: 'blue',
+              data: [
+                { t: -1, value: 0 },
+                { t: 3, value: 5 },
+                { t: 17, value: 8 },
+              ],
+            },
+            { name: 'Hidden', color: 'gray', hideFromHover: true, data: [{ t: 5, value: 7 }] },
+          ]}
+        />,
+      ),
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    expect(slider.getAttribute('aria-label')).toBe('Input, Output (Tokens) over time');
+    expect(slider.getAttribute('aria-valuemax')).toBe('3');
+    expect(slider.getAttribute('aria-valuetext')).toContain('2s');
+    press(slider, 'ArrowRight');
+    const value = slider.getAttribute('aria-valuetext');
+    expect(value).toContain('3s');
+    expect(value).toContain('Input: 12');
+    expect(value).toContain('Output: 5');
+    expect(value).not.toContain('Hidden');
+    expect(container.querySelector('[role="tooltip"]')?.textContent).toContain('3s');
+    press(slider, 'End');
+    expect(slider.getAttribute('aria-valuetext')).toContain('17s');
+  });
+
+  it('steps through irregular stacked samples and announces cumulative shares by source', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={30}
+          sourceSeries={{
+            local_compute: [
+              { t: 1, value: 3 },
+              { t: 6, value: Number.NaN },
+              { t: 24, value: 2 },
+            ],
+            local_cache_hit: [
+              { t: 4, value: 1 },
+              { t: 24, value: 4 },
+            ],
+          }}
+        />,
+      ),
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    expect(slider.getAttribute('aria-label')).toContain('Prefill token share');
+    expect(slider.getAttribute('aria-valuemax')).toBe('3');
+    press(slider, 'ArrowRight');
+    const value = slider.getAttribute('aria-valuetext');
+    expect(value).toContain('4s');
+    expect(value).toContain('Prefill: 75.0%');
+    expect(value).toContain('HBM Cache Hit: 25.0%');
+    press(slider, 'End');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.0%');
+  });
+});
 
 describe('TimeSeriesChart Y axis', () => {
   it.each([

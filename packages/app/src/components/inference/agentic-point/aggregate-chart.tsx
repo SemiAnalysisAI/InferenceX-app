@@ -103,6 +103,12 @@ export function AggregateChart({
       if (typeof v !== 'number' || !Number.isFinite(v)) continue;
       items.push({ color: line.color, label: line.label, value: fmt(v) });
     }
+    if (items.length === 0)
+      items.push({
+        color: 'currentColor',
+        label: locale === 'zh' ? '数据' : 'Data',
+        value: locale === 'zh' ? '暂无数据' : 'Unavailable',
+      });
     return { items, title: p.label };
   };
 
@@ -121,7 +127,19 @@ export function AggregateChart({
             : `${points.length} configs · units: ${unit}`}
         </span>
       </div>
-      <ChartHover pad={PAD} width={W} height={H} resolve={resolve}>
+      <ChartHover
+        pad={PAD}
+        width={W}
+        height={H}
+        resolve={resolve}
+        ariaLabel={
+          locale === 'zh' ? `各配置的百分位数（${unit}）` : `Percentiles by configuration (${unit})`
+        }
+        keyboardSteps={points.length}
+        keyboardFractions={points.map((_, i) =>
+          points.length === 1 ? 0.5 : i / (points.length - 1),
+        )}
+      >
         {yTicks.map((v, i) => {
           const y = yOf(v);
           return (

@@ -1,3 +1,5 @@
+import { BLACKWELL_TEST_SLUGS, blackwellTestPath } from '@/components/ubenchx/blackwell/tests';
+import { HUAWEI_TEST_SLUGS, huaweiTestPath } from '@/components/ubenchx/huawei/tests';
 import { TRAINIUM3_TEST_SLUGS, trainium3TestPath } from '@/components/ubenchx/trainium3/tests';
 import { POWERX_TUTORIAL_PATH } from '@/lib/powerx/tutorial-path';
 import {
@@ -75,6 +77,8 @@ export const publicPages = [
     page(`${UBENCHX_ROUTE.path}/${test}`, view('ubenchx')),
   ),
   ...TRAINIUM3_TEST_SLUGS.map((test) => page(trainium3TestPath(test), view('ubenchx'))),
+  ...BLACKWELL_TEST_SLUGS.map((test) => page(blackwellTestPath(test), view('ubenchx'))),
+  ...HUAWEI_TEST_SLUGS.map((test) => page(huaweiTestPath(test), view('ubenchx'))),
   ...DASHBOARD_ROUTES.flatMap(({ key, path }) => {
     const coverage = DASHBOARD_API_COVERAGE[key];
     if (!('view' in coverage)) return [];

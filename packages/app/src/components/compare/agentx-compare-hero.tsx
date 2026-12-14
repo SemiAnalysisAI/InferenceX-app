@@ -462,7 +462,7 @@ const LANDING_HARDWARE_RESULTS = [
     titleZh: '华为 Ascend 950PR',
     subtitle: 'Core and Memory Profiles · uBenchX',
     subtitleZh: '核心与内存性能剖析 · uBenchX',
-    href: '/ubx/core-memory-profiles',
+    href: '/ubx/huawei/core-memory-profile',
     model: 'ascend950pr',
     analyticsEvent: 'landing_huawei_results_clicked',
     isNew: true,

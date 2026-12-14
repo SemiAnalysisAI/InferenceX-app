@@ -1,5 +1,7 @@
 import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
+// Pause both Trainium3 arms without changing saved assignments or dismissals.
+export const LANDING_BANNER_ENABLED = false;
 export const LANDING_BANNER_STORAGE_KEY = 'inferencex-trainium3-glm-5-2-banner-dismissed';
 export const LANDING_BANNER_DISMISSED_ATTRIBUTE = 'data-landing-banner-dismissed';
 export const TRAINIUM3_GLM_5_2_AGENTX_URL = `${getDashboardRoute('inference').path}/glm-5-3`;

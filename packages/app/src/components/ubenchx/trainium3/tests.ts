@@ -1,21 +1,18 @@
 /**
- * The Trainium3 microbenchmark views. They follow the order of the SemiAnalysis Trainium3 article
- * (Section 2: Microbenchmarks). The menu lists those not marked `unlisted` under three sections:
- * memory, compute (the tensor engine and the transcendental functions) and communication (the
- * collectives, the topology and its heatmaps). This module holds no measurement data, so the hub can import it
- * on every uBenchX route.
+ * Trainium3 views in menu order. The first listed test is the default for both the
+ * benchmark-set switcher and the bare Trainium3 routes. Keep measurement data out of this module.
  */
-export const TRAINIUM3_TEST_GROUPS = ['memory', 'compute', 'communication'] as const;
+export const TRAINIUM3_TEST_GROUPS = ['compute', 'memory', 'communication'] as const;
 
 export type Trainium3TestGroup = (typeof TRAINIUM3_TEST_GROUPS)[number];
 
 export const TRAINIUM3_TESTS = [
-  { slug: 'hbm-bandwidth', group: 'memory' },
-  { slug: 'psum-sbuf-bandwidth', group: 'memory' },
-  { slug: 'systolic-array', group: 'compute' },
   { slug: 'matmul-performance', group: 'compute' },
+  { slug: 'systolic-array', group: 'compute' },
   { slug: 'power-throttling', group: 'compute' },
   { slug: 'transcendental-functions', group: 'compute' },
+  { slug: 'hbm-bandwidth', group: 'memory' },
+  { slug: 'psum-sbuf-bandwidth', group: 'memory' },
   { slug: 'intra-lnc-communication', group: 'communication', unlisted: true },
   { slug: 'collectives', group: 'communication' },
   { slug: 'topology', group: 'communication' },

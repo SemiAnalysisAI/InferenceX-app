@@ -66,6 +66,34 @@ describe('SubmissionsTable — Spec Method column', () => {
   });
 });
 
+describe('SubmissionsTable search recovery', () => {
+  it('keeps the message and clear action outside the scroller and restores sorted results', () => {
+    render(<SubmissionsTable data={rows} />);
+    click(get('button', contains('th', 'Spec Method')));
+    const input = get('input[placeholder="Search configs"]');
+    type(input, 'no-such-config');
+    const message = contains('[role="status"]', 'No matching submissions found');
+    const clear = contains('button', 'Clear search');
+    const scroller = get('table').parentElement!;
+    expect(scroller.contains(message)).toBe(false);
+    expect(scroller.contains(clear)).toBe(false);
+    expect(bodyRows()).toHaveLength(0);
+
+    click(clear);
+    expect(document.activeElement).toBe(input);
+    expect($('[role="status"]')).toBeNull();
+    expect(bodyRows()).toHaveLength(rows.length);
+    expect(bodyRows()[0].textContent).toContain('MI355X');
+  });
+
+  it('does not offer search recovery for empty data without a filter', () => {
+    render(<SubmissionsTable data={[]} />);
+    type(get('input[placeholder="Search configs"]'), '  ');
+    visible(contains('[role="status"]', 'No submission data available'));
+    expect($('[data-slot="empty-state"] button')).toBeNull();
+  });
+});
+
 describe('SubmissionsTable — Image diff in expanded row', () => {
   const OLD = 'lmsysorg/sglang:v0.5.9-cu130';
   const NEW = 'lmsysorg/sglang:v0.5.11-cu130';
@@ -99,5 +127,26 @@ describe('SubmissionsTable — Image diff in expanded row', () => {
       expect($('[data-testid="submissions-image-diff"]', expanded)).toBeNull();
       visible(contains('rocm/sgl-dev:rocm720', undefined, expanded));
     });
+  });
+
+  it('keeps the right row open after sorting and refreshes its previous run', () => {
+    const { rerender } = render(<SubmissionsTable data={diffRows} />);
+    const current = bodyRows()[0];
+    click(get('button[aria-expanded]', current));
+    click(get('button', contains('th', 'Spec Method')));
+    expect(get('button[aria-expanded]', current).getAttribute('aria-expanded')).toBe('true');
+    const previousDate = () =>
+      new URL(
+        get<HTMLAnchorElement>('[data-testid="submissions-compare-runs-link-inline"]', current)
+          .href,
+      ).searchParams.get('i_dstart');
+    expect(previousDate()).toBe('2026-05-12');
+
+    const replacement = { ...diffRows[0], date: '2026-05-10', image: 'previous-build' };
+    rerender(<SubmissionsTable data={[replacement, diffRows[1], diffRows[2]]} />);
+    expect(previousDate()).toBe('2026-05-10');
+    visible(contains('previous-build', undefined, get('[data-testid="submissions-image-diff"]')));
+    click(current);
+    expect($('[data-testid="submissions-image-diff"]')).toBeNull();
   });
 });

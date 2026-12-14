@@ -36,6 +36,8 @@ function MethodFigure({
   locale: Locale;
 }) {
   const asset = METHODOLOGY_FIGURES[figure];
+  const imageId = `methodology-image-${figure}`;
+  const captionId = `methodology-caption-${figure}`;
   return (
     <AgentXMethodologyLink
       href={asset.src}
@@ -44,16 +46,16 @@ function MethodFigure({
       target="_blank"
       rel="noopener noreferrer"
       prefetch={false}
-      aria-label={`${copy.alt} ${
-        locale === 'zh' ? '打开原始分辨率图片。' : 'Open the full-resolution image.'
-      }`}
-      className="group my-7 block rounded-xl focus-visible:outline-none"
+      aria-labelledby={captionId}
+      aria-describedby={imageId}
+      className="group my-7 block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
     >
       <figure
         className="overflow-hidden rounded-xl border border-border/30 bg-card transition-colors group-hover:border-border"
         data-testid={`agentx-methodology-figure-${figure}`}
       >
         <Image
+          id={imageId}
           src={asset.src}
           alt={copy.alt}
           width={asset.width}
@@ -62,9 +64,12 @@ function MethodFigure({
           quality={100}
           className="h-auto w-full"
         />
-        <figcaption className="border-t border-border/20 px-4 py-3 text-sm leading-6 text-muted-foreground">
+        <figcaption
+          id={captionId}
+          className="border-t border-border/20 px-4 py-3 text-sm leading-6 text-muted-foreground"
+        >
           <span className="block">{copy.caption}</span>
-          <span className="mt-1 inline-block font-medium text-foreground underline decoration-border underline-offset-4 transition-colors group-hover:text-brand group-hover:decoration-brand">
+          <span className="mt-1 inline-block font-medium text-foreground underline decoration-border underline-offset-4 transition-colors group-hover:text-brand-fill group-hover:decoration-brand">
             {locale === 'zh' ? '查看原始分辨率图片' : 'View full-resolution image'}
             <ExternalLinkIcon aria-hidden="true" />
           </span>
@@ -210,7 +215,7 @@ export function AgentXMethodologyArticle({ locale }: { locale: Locale }) {
                   analyticsTarget={source.target}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={cn(READING_LINK_CLASS, 'text-sm leading-6')}
+                  className={cn(READING_LINK_CLASS, 'text-sm leading-6 text-brand-fill')}
                 >
                   {source.label}
                   <ExternalLinkIcon aria-hidden="true" />

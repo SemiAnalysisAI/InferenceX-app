@@ -182,6 +182,14 @@
   }
 }
 
+/* Shared phone rows already fill the available height. Extra hit areas would cross rows. */
+@media (max-width: 767px) {
+  .page :global(.sidebar-legend) li label:has(~ [data-testid^='legend-points-'])::after,
+  .page [data-testid^='legend-points-']::after {
+    content: none;
+  }
+}
+
 /* A phone on its side keeps only the sticky header and the transport in view with the picture;
    the stage sentence follows the transport, which keeps Play on screen under the whole picture. */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {

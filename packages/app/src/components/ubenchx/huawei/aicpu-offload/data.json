@@ -1,0 +1,117 @@
+{
+  "test": "aicpu-offload",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX-app",
+      "commit": "6297b9689692ec18052d6fb9bb24ac1a527b7d31",
+      "path": "packages/app/public/images/huawei-deepseek/aicpu-host-comparison.png",
+      "sha256": "6c477f9e093dac3c2a69b73c40359835cfea2826a78b025511cb7db32d87d966"
+    }
+  ],
+  "run": {
+    "device": "Ascend 950PR_9579: 28 Cube cores, 56 Vector cores, 128 GiB HBM",
+    "article": "The Huawei-DeepSeek Symbiosis (SemiAnalysis, 2026-10-21)",
+    "article_url": "https://newsletter.semianalysis.com/p/huawei-deepseek",
+    "figure": "Sparse index selection and gather on 950PR",
+    "aicpu": "Linx816 AArch64 AICPU cores of the NPU: 7 configured, 6 visible, 5 executing on this SKU",
+    "workload": "DSA planning, index selection and gather steps, as vLLM-ascend runs them on the AICPUs",
+    "provenance": "digitized from the published figure; the raw runs are not in a repository"
+  },
+  "method": "For DeepSeek sparse attention (DSA), a small scheduling step reads the current sequence lengths and assigns indexer work to accelerator cores, and the planning, index selection and gather steps run either on the AICPUs of the NPU (as in vLLM-ascend) or on the host CPU. host_minus_aicpu_us is the pipeline time with the metadata steps on the host minus the pipeline time with them on the AICPUs, in microseconds: positive means the AICPU pipeline is faster, negative means the host pipeline is faster. The two series differ in where the sequence lengths originate: on the NPU or on the host. configuration is the row label of the figure as drawn; batch is the number after B in it and capacity the token before the word capacity. The values are not the raw measurements: they are read back from the figure (marker centres and whisker caps found by colour and shape, against an axis calibrated by least squares on the ten vertical grid lines). whisker_low_us and whisker_high_us are the two ends of the whisker the figure draws through each marker. A value is stored to 0.01 µs, which is finer than the figure can be read.",
+  "limitations": [
+    "Digitized from a published figure, not raw measurements: one pixel of the figure is 0.026 µs, and a value is good to about one pixel (0.03 µs).",
+    "The article does not say what the whiskers are (a standard deviation, a confidence interval or a range), so they are given as drawn and not named.",
+    "B4 | 32K capacity, lengths on the host: the upper whisker end is not visible in the figure. It lies under the marker, less than 0.27 µs from the centre, and is left missing.",
+    "The article does not define B and the capacity further; whether K is 1,000 or 1,024 is not stated, so capacity is kept as the label.",
+    "The figure gives no sample count, run date or software versions, and not the absolute pipeline times the difference is taken from.",
+    "Provisional: to be replaced by the raw runs when they are available."
+  ],
+  "charts": [
+    {
+      "id": "pipeline-time-difference",
+      "x": {
+        "key": "configuration_index",
+        "unit": "configuration",
+        "scale": "linear"
+      },
+      "metrics": [
+        {
+          "key": "host_minus_aicpu_us",
+          "unit": "µs"
+        }
+      ],
+      "dimensions": [
+        {
+          "key": "lengths_origin",
+          "values": ["npu", "host"]
+        }
+      ],
+      "references": [
+        {
+          "key": "no_difference",
+          "metric": "host_minus_aicpu_us",
+          "value": 0,
+          "source": "The zero line of the figure: both pipelines take the same time."
+        }
+      ],
+      "columns": [
+        "configuration_index",
+        "configuration",
+        "batch",
+        "capacity",
+        "host_minus_aicpu_us",
+        "whisker_low_us",
+        "whisker_high_us"
+      ],
+      "series": [
+        {
+          "key": "npu",
+          "dimensions": {
+            "lengths_origin": "npu"
+          },
+          "rows": [
+            [0, "B1 | 4K capacity", 1, "4K", 7.94, 6.61, 8.68],
+            [1, "B1 | 32K capacity", 1, "32K", 7.62, 6.67, 8.6],
+            [2, "B1 | 128K capacity", 1, "128K", 5.64, 4.32, 6.69],
+            [3, "B4 | 4K capacity", 4, "4K", 2.68, 1.91, 3.29],
+            [4, "B4 | 32K capacity", 4, "32K", 3.06, 1.29, 4.53],
+            [5, "B4 | 128K capacity", 4, "128K", -2.9, -3.44, -2.03]
+          ]
+        },
+        {
+          "key": "host",
+          "dimensions": {
+            "lengths_origin": "host"
+          },
+          "rows": [
+            [0, "B1 | 4K capacity", 1, "4K", -21.62, -22.51, -20.8],
+            [1, "B1 | 32K capacity", 1, "32K", -22.02, -22.67, -21.39],
+            [2, "B1 | 128K capacity", 1, "128K", -22.72, -23.01, -21.22],
+            [3, "B4 | 4K capacity", 4, "4K", -19.67, -20.44, -18.78],
+            [4, "B4 | 32K capacity", 4, "32K", -21.08, -21.44, null],
+            [5, "B4 | 128K capacity", 4, "128K", -24.61, -25.41, -23.73]
+          ]
+        }
+      ]
+    }
+  ],
+  "extras": {
+    "provenance": {
+      "kind": "digitized",
+      "digitized": true,
+      "figure": "aicpu-host-comparison.png",
+      "columns": ["host_minus_aicpu_us", "whisker_low_us", "whisker_high_us"],
+      "precision": {
+        "host_minus_aicpu_us": 0.0261113082455909,
+        "whisker_low_us": 0.0261113082455909,
+        "whisker_high_us": 0.0261113082455909
+      },
+      "precision_note": "One pixel of the figure, in the unit of the column.",
+      "stored_decimals": 2
+    },
+    "series_labels": {
+      "npu": "Lengths originate on NPU",
+      "host": "Lengths originate on host"
+    }
+  }
+}

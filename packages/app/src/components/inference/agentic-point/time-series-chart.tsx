@@ -40,8 +40,25 @@ interface TimeSeriesChartProps {
 
 const NO_REF_LINES: readonly ReferenceLine[] = [];
 
+function validSample({ t, value }: TimeSeriesPoint) {
+  return Number.isFinite(t) && Number.isFinite(value);
+}
+
+function samplePositions(times: Iterable<number>, xMax: number) {
+  // Preserve exact sample times: (t / xMax) * xMax can land just before a sample.
+  const timeByFraction = new Map<number, number>();
+  for (const t of times) {
+    if (t >= 0 && t <= xMax) timeByFraction.set(t / xMax, t);
+  }
+  const fractions = [...timeByFraction.keys()].toSorted((a, b) => a - b);
+  return {
+    fractions,
+    timeAt: (fraction: number) => timeByFraction.get(fraction) ?? fraction * xMax,
+  };
+}
+
 export function TimeSeriesChart({
-  series,
+  series: inputSeries,
   durationS,
   yMax: yMaxOpt,
   yFmt = fmtCount,
@@ -52,13 +69,16 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const locale = useLocale();
   const W = width;
+  const series = useMemo(
+    () => inputSeries.map((s) => ({ ...s, data: s.data.filter(validSample) })),
+    [inputSeries],
+  );
+  const hoverSeries = useMemo(() => series.filter((s) => !s.hideFromHover), [series]);
 
   const legendEntries = useMemo<ChartLegendEntry[]>(
     () =>
-      series
-        .filter((s) => !s.hideFromHover)
-        .map((s) => ({ label: s.name, color: s.color, strokeWidth: s.strokeWidth ?? 2 })),
-    [series],
+      hoverSeries.map((s) => ({ label: s.name, color: s.color, strokeWidth: s.strokeWidth ?? 2 })),
+    [hoverSeries],
   );
 
   const axis = useMemo(() => {
@@ -97,6 +117,13 @@ export function TimeSeriesChart({
 
   const { innerW, innerH, xMax, yMax, yTickVals, xScale, yScale } = layout;
 
+  const { fractions, timeAt } = useMemo(() => {
+    const times = hoverSeries.flatMap((s) => s.data.map((p) => p.t));
+    return samplePositions(times, xMax);
+  }, [hoverSeries, xMax]);
+  const names = legendEntries.map((e) => e.label).join(locale === 'zh' ? '、' : ', ');
+  const metric = yAxisLabel ? `${names} (${yAxisLabel})` : names;
+
   const subsample = (arr: TimeSeriesPoint[]) => {
     if (arr.length === 0) return arr;
     const stride = Math.max(1, Math.floor(arr.length / innerW));
@@ -107,10 +134,9 @@ export function TimeSeriesChart({
   const xTickVals = Array.from({ length: xTickCount }, (_, i) => (xMax * i) / (xTickCount - 1));
 
   const resolve = (fraction: number) => {
-    const t = fraction * xMax;
+    const t = timeAt(fraction);
     const items: HoverItem[] = [];
-    for (const s of series) {
-      if (s.hideFromHover) continue;
+    for (const s of hoverSeries) {
       const v = interpAt(s.data, t);
       if (v === null || !Number.isFinite(v)) continue;
       items.push({ color: s.color, label: s.name, value: yFmt(v) });
@@ -124,7 +150,15 @@ export function TimeSeriesChart({
   }
 
   return (
-    <ChartHover pad={pad} width={W} height={H} resolve={resolve}>
+    <ChartHover
+      pad={pad}
+      width={W}
+      height={H}
+      resolve={resolve}
+      ariaLabel={locale === 'zh' ? `${metric}随时间的变化` : `${metric} over time`}
+      keyboardSteps={fractions.length}
+      keyboardFractions={fractions}
+    >
       {yTickVals.map((v, i) => {
         const y = yScale(v);
         return (
@@ -329,9 +363,12 @@ export function StackedAreaChart({
   const locale = useLocale();
   const sourceLabels = SOURCE_LABELS[locale];
   const W = width;
+  const xMax = Math.max(durationS, 1);
 
   const computed = useMemo(() => {
-    const entries = Object.entries(sourceSeries).filter(([, v]) => v.length > 0);
+    const entries = Object.entries(sourceSeries)
+      .map(([name, data]) => [name, data.filter(validSample)] as const)
+      .filter(([, v]) => v.length > 0);
     if (entries.length === 0) return null;
 
     const tValues = [...new Set(entries.flatMap(([, arr]) => arr.map((p) => p.t)))].toSorted(
@@ -359,13 +396,13 @@ export function StackedAreaChart({
         shares[name]!.push(total > 0 ? (cum[name]?.[i] ?? 0) / total : 0);
       }
     }
-    return { tValues, shares };
-  }, [sourceSeries]);
+    return { tValues, shares, ...samplePositions(tValues, xMax) };
+  }, [sourceSeries, xMax]);
 
   if (!computed) {
     return <ChartEmpty width={W} height={height} />;
   }
-  const { tValues, shares } = computed;
+  const { tValues, shares, fractions, timeAt } = computed;
 
   const stackOrder = Object.keys(shares);
 
@@ -393,7 +430,6 @@ export function StackedAreaChart({
 
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - padBottom;
-  const xMax = Math.max(durationS, 1);
   const xScale = (t: number) => PAD.left + (t / xMax) * innerW;
   const yScale = (v: number) => PAD.top + (1 - v) * innerH;
 
@@ -414,7 +450,7 @@ export function StackedAreaChart({
   });
 
   const resolve = (fraction: number) => {
-    const t = fraction * xMax;
+    const t = timeAt(fraction);
     let idx = 0;
     let bestDist = Infinity;
     for (let i = 0; i < tValues.length; i++) {
@@ -437,7 +473,19 @@ export function StackedAreaChart({
   const yTickVals = [0, 0.25, 0.5, 0.75, 1];
 
   return (
-    <ChartHover pad={pad} width={W} height={H} resolve={resolve}>
+    <ChartHover
+      pad={pad}
+      width={W}
+      height={H}
+      resolve={resolve}
+      ariaLabel={
+        locale === 'zh'
+          ? '各来源的预填充 token 占比随时间的变化'
+          : 'Prefill token share by source over time'
+      }
+      keyboardSteps={fractions.length}
+      keyboardFractions={fractions}
+    >
       {yTickVals.map((v, i) => {
         const y = yScale(v);
         return (

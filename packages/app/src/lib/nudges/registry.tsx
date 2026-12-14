@@ -15,6 +15,7 @@ import { MOBILE_VIEWPORT_QUERY } from '@/hooks/useMediaQuery';
 import { isZhPathname, localePath } from '@/lib/i18n/i18n';
 import {
   LANDING_BANNER_ANALYTICS_EVENTS,
+  LANDING_BANNER_ENABLED,
   LANDING_BANNER_EXPERIMENT,
   LANDING_BANNER_STORAGE_KEY,
   TRAINIUM3_GLM_5_2_AGENTX_URL,
@@ -382,3 +383,8 @@ export const NUDGE_REGISTRY: NudgeDefinition[] = [
     },
   },
 ];
+
+// Filter before the engine selects either server-rendered or client-triggered nudges.
+export const ACTIVE_NUDGES = NUDGE_REGISTRY.filter(
+  (nudge) => LANDING_BANNER_ENABLED || nudge.storageKey !== LANDING_BANNER_STORAGE_KEY,
+);

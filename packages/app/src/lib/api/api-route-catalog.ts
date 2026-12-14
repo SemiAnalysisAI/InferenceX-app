@@ -568,7 +568,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-ubenchx-view',
-    sourceSha256: 'e31944054d67ba1af05d47d0d612b2cb27f71d154493426e52e860b9dff78c3c',
+    sourceSha256: '0c2fb4abcb79b06162188cacd5f2a9f749cb0f7a656a3f08229c8742d11d552b',
   },
   {
     source: 'src/app/api/v1/operatorx/runs/route.ts',
@@ -1023,7 +1023,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: '36566f5929c80d2023afb6cc6a41f8c3ed2840577d51acec1c9fa64a45a8db47',
+    sourceSha256: 'ff61906b836a012014c61a7443eba4bedf3b3f3ebe673d0a5dd152109ef1e592',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1344,7 +1344,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: '52371e365d48b7f13c367b0ddceb1834af7927641a2a721e964fb77217795b68',
+    sourceSha256: '4b811ac71d2325d2640eb2ccfeb47710e63c30bb178a45066aa0800e576c2d9b',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -1496,6 +1496,22 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/components/ubenchx/blackwell/results.ts',
+    sourceSha256: 'ce45bc42759ca307f266698476bb9046b3e8fb7946fcbb76a2283baafc19a630',
+    reviewArea: {
+      en: 'The Blackwell microbenchmark results the uBenchX API serves for hardware=blackwell, one per test.',
+      zh: 'uBenchX API 在 hardware=blackwell 时返回的 Blackwell 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/huawei/results.ts',
+    sourceSha256: '44861cf3f945b3fd2c9bf556d79fac4d45635277205f105b7d83dd25660ad00c',
+    reviewArea: {
+      en: 'The Ascend 950PR microbenchmark results the uBenchX API serves for hardware=huawei, one per test.',
+      zh: 'uBenchX API 在 hardware=huawei 时返回的 Ascend 950PR 微基准测试结果，每个测试一项。',
+    },
+  },
+  {
     source: 'src/components/ubenchx/trainium3/dataset.ts',
     sourceSha256: 'f73771b7aa0ea3557e16eb1e6079a424234352eb5333f39ff00701362bb528b3',
     reviewArea: {
@@ -1514,7 +1530,15 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/ubenchx/core-memory-profiles.ts',
-    sourceSha256: '96c51ab39b475653dac1e9c5d5dd42eb23c595b4e5e7f485d59a72a44afd99a4',
+    sourceSha256: '1122155f941b4889fd1fd3c7deb60733635251df364212fa9a58c338675fe8b6',
+    reviewArea: {
+      en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
+      zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
+    },
+  },
+  {
+    source: 'src/components/ubenchx/huawei/core-memory-profile/result.ts',
+    sourceSha256: '5009857d3e15c58f85b2c3ea12961400ce3ae81cd2d8c267afbd926845124414',
     reviewArea: {
       en: 'uBenchX Huawei measurement units, protocol metadata and shared UI/API calculations.',
       zh: 'uBenchX Huawei 测量单位、协议元数据及界面与 API 共用的计算。',
@@ -1523,7 +1547,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/catalog/gpu-specs.ts',
-    sourceSha256: 'fb9dc719f347fb5b73ea73cf35a19d12c640b34a284f31cd70a8b9b2df76b4fd',
+    sourceSha256: '1c4b7681caff0b8ece737bf3520b068aaeabe74c38f5261acebacc13eb05cfe5',
     reviewArea: {
       en: 'GPU specifications shared by chip pages, GPU charts and the public GPU specs view; review NIC rates, unknown topology, ranking values and units.',
       zh: '芯片页、GPU 图表及公开 GPU 规格视图共用的数据；审核网卡速率、未指定的拓扑、排名数值及单位。',

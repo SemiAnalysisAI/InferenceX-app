@@ -125,7 +125,7 @@ const stageInView = () =>
 const toggleHardware = (hardware: string) => cy.get(`label[for="checkbox-${hardware}"]`).click();
 /** The legend row's remove button, which hides only that GPU. */
 const removeHardware = (hardware: string) =>
-  cy.get(`label[for="checkbox-${hardware}"] [role="button"]`).click({ force: true });
+  cy.get(`label[for="checkbox-${hardware}"] ~ button[data-legend-remove]`).click({ force: true });
 const searchParam = (key: string) =>
   cy.location('search').then((search) => new URLSearchParams(search).get(key));
 

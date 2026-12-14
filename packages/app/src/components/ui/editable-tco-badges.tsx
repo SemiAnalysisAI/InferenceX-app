@@ -64,7 +64,7 @@ function TcoCostInput({
         onWheel={(event) => event.currentTarget.blur()}
         style={{ width: `${Math.max(shown.length, 1) + 1.5}ch` }}
         className={cn(
-          'no-export h-5 min-w-0 rounded-xs border-b border-dashed border-muted-foreground/50 bg-transparent px-0.5 text-xs font-medium tabular-nums outline-none transition-colors hover:border-foreground/60 focus-visible:border-solid focus-visible:border-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+          'no-export h-11 min-w-11 rounded-xs border-b border-dashed border-muted-foreground/50 bg-transparent px-0.5 text-base font-medium tabular-nums outline-none transition-colors hover:border-foreground/60 focus-visible:border-solid focus-visible:border-ring sm:h-5 sm:min-w-0 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
           overridden ? 'text-brand' : 'text-foreground',
           className,
         )}
@@ -325,7 +325,7 @@ export function TcoPriceTable({
             <button
               type="button"
               data-testid={resetTestId}
-              className="no-export cursor-pointer rounded-xs text-2xs leading-4 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="no-export cursor-pointer rounded-xs text-2xs leading-4 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring max-sm:min-h-11 max-sm:min-w-11 max-sm:text-sm"
               onClick={onReset}
             >
               {t.reset}

@@ -194,7 +194,7 @@ describe('landing model curation', () => {
           2,
         );
         cy.get('[data-testid="landing-huawei-results-link"]')
-          .should('have.attr', 'href', `${prefix}/ubx/core-memory-profiles`)
+          .should('have.attr', 'href', `${prefix}/ubx/huawei/core-memory-profile`)
           .next()
           .should('have.attr', 'data-testid', 'landing-tpu-kimi-k31-pro-results-link')
           .parent()

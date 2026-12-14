@@ -43,6 +43,43 @@ function expectLowCls() {
 }
 
 describe('Landing page performance', () => {
+  it('balances and centers supporter rows without moving the quotes link', () => {
+    for (const path of ['/', '/zh']) {
+      cy.visit(path);
+      cy.document().then((doc) => doc.fonts.ready);
+      for (const width of [1440, 1024, 768, 430, 390, 375]) {
+        cy.viewport(width, 844);
+        cy.get('[data-testid="intro-section"]').should(($card) => {
+          const card = $card[0];
+          const bounds = card.getBoundingClientRect();
+          const rows = new Map<number, DOMRect[]>();
+          const links = card.querySelectorAll('a[href*="#quote-"]');
+          for (const link of links) {
+            const rect = link.getBoundingClientRect();
+            const y = Math.round(rect.top);
+            if (!rows.has(y)) rows.set(y, []);
+            rows.get(y)!.push(rect);
+          }
+          expect(rows.size).to.be.greaterThan(1);
+          const lengths = [...rows.values()].map((row) => {
+            const left = row[0].left;
+            const right = row.at(-1)!.right;
+            expect(left - bounds.left).to.be.closeTo(bounds.right - right, 1);
+            return right - left;
+          });
+          // A row should not trail its peers by more than one name and its gap.
+          const widest = Math.max(...[...links].map((link) => link.getBoundingClientRect().width));
+          expect(Math.max(...lengths) - Math.min(...lengths)).to.be.at.most(widest + 24);
+          const more = card.querySelector('[data-testid="supporters-more-row"]')!;
+          expect(more.querySelector('a')!.getBoundingClientRect().right).to.be.closeTo(
+            more.getBoundingClientRect().right,
+            1,
+          );
+        });
+      }
+    }
+  });
+
   it('features Google instead of Anyscale and links to its localized quote without loading a logo', () => {
     for (const prefix of ['', '/zh']) {
       cy.visit(prefix || '/');
@@ -63,10 +100,9 @@ describe('Landing page performance', () => {
       .its('body')
       .should('contain', 'All quotes and supporters')
       .and('contain', 'href="/quotes#quote-minimax"')
-      .and('contain', 'data-testid="launch-banner"')
-      // Both A/B arms are server-rendered; the pre-paint style shows only the assigned one.
-      .and('contain', 'data-banner-variant="ubenchx"')
-      .and('contain', 'data-banner-variant="operatorx"');
+      .and('not.contain', 'data-testid="launch-banner"')
+      .and('not.contain', 'data-banner-variant=')
+      .and('not.contain', 'id="landing-banner-prepaint"');
 
     // The previous page can still be loading a chunk when this intercept starts, and the visit
     // below aborts it. Cypress fails the test when a response callback loses its browser
@@ -87,12 +123,7 @@ describe('Landing page performance', () => {
       },
     });
 
-    // Hydration may already have dropped the unassigned arm by now, so only its visibility is
-    // checked here; the server-rendered markup is checked on the request above.
-    cy.get('[data-banner-variant="ubenchx"]:visible').should('not.exist');
-    cy.get('[data-testid="launch-banner"]:visible')
-      .should('have.length', 1)
-      .and('have.attr', 'href', '/infx/inference/glm-5-3');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
     cy.get('[data-testid="compare-agentx-primary"]').should('be.visible');
     cy.get('[data-testid="supporters-more-row"]')
@@ -101,7 +132,7 @@ describe('Landing page performance', () => {
     expectLowCls();
   });
 
-  it('hides a dismissed server-rendered banner before paint without shifting content', () => {
+  it('ignores an old banner dismissal without shifting content', () => {
     cy.viewport(412, 823);
     cy.visit('/', {
       onBeforeLoad(win) {
@@ -110,7 +141,7 @@ describe('Landing page performance', () => {
       },
     });
 
-    cy.get('html').should('have.attr', 'data-landing-banner-dismissed');
+    cy.get('html').should('not.have.attr', 'data-landing-banner-dismissed');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
     expectLowCls();

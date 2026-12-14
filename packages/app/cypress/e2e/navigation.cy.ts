@@ -200,66 +200,29 @@ describe('First-load navigation', () => {
   });
 });
 
-describe('Trainium3 launch banner', { testIsolation: true }, () => {
+describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
   for (const locale of ['', '/zh']) {
     for (const variant of ['ubenchx', 'operatorx']) {
-      it(`opens Trainium3 GLM 5.2 results from ${locale || '/'} on the ${variant} arm`, () => {
+      it(`leaves the banner off ${locale || '/'} for the saved ${variant} arm`, () => {
         cy.visit(locale || '/', {
           onBeforeLoad(win) {
-            win.localStorage.removeItem('inferencex-trainium3-glm-5-2-banner-dismissed');
             win.localStorage.setItem('inferencex-landing-banner-variant', variant);
-            win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
+            win.localStorage.removeItem('inferencex-landing-news-modal-dismissed');
           },
         });
-        cy.get('[data-testid="launch-banner"]:visible')
-          .should('have.length', 1)
-          .and('have.attr', 'href', `${locale}/infx/inference/glm-5-3`)
-          .and('contain.text', locale ? 'Amazon Trainium3 结果' : 'Amazon Trainium3 Results')
-          .and(
-            'contain.text',
-            locale ? 'GLM 5.2 AgentX 预览结果' : 'GLM 5.2 AgentX Preview Results',
-          )
-          .click();
-        cy.location('pathname').should('eq', `${locale}/infx/inference/glm-5-3`);
-        cy.location('search').should('eq', '');
-      });
-    }
-  }
-
-  it('assigns a sticky arm on first visit and shows only that arm', () => {
-    cy.clearAllLocalStorage();
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-      },
-    });
-    cy.get('html')
-      .invoke('attr', 'data-landing-banner-variant')
-      .then((variant) => {
-        expect(variant).to.be.oneOf(['ubenchx', 'operatorx']);
+        cy.get('[data-testid="launch-modal"] h2').should(
+          'have.text',
+          locale ? '最新动态' : 'Latest News',
+        );
+        cy.get('[data-testid="launch-banner"]').should('not.exist');
+        cy.get('html').should('not.have.attr', 'data-landing-banner-variant');
         cy.window()
           .its('localStorage')
           .invoke('getItem', 'inferencex-landing-banner-variant')
           .should('eq', variant);
-        cy.get('[data-testid="launch-banner"]:visible')
-          .should('have.length', 1)
-          .and('have.attr', 'href', '/infx/inference/glm-5-3');
-        cy.reload();
-        cy.get('html').should('have.attr', 'data-landing-banner-variant', variant);
       });
-  });
-
-  it('shares dismissal across arms', () => {
-    cy.visit('/', {
-      onBeforeLoad(win) {
-        win.localStorage.setItem('inferencex-trainium3-glm-5-2-banner-dismissed', '1');
-        win.localStorage.setItem('inferencex-landing-banner-variant', 'operatorx');
-        win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
-      },
-    });
-    cy.get('[data-testid="intro-section"]').should('be.visible');
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-  });
+    }
+  }
 });
 
 describe('TPUv7 results', { testIsolation: true }, () => {

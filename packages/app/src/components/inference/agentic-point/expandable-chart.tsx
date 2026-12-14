@@ -10,6 +10,7 @@ import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-trackin
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { CHART_SIZES } from './chart-shared';
+import { TraceChartTitle } from './chart-hover';
 
 export function ExpandableChart({
   title,
@@ -26,6 +27,7 @@ export function ExpandableChart({
   useDialogCloseTracking(open, 'agentic_chart_closed', { title });
   const locale = useLocale();
   const sectionRef = useRef<HTMLElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [inlineWidth, setInlineWidth] = useState<number>(CHART_SIZES.inline.width);
   useEffect(() => {
     const section = sectionRef.current;
@@ -45,6 +47,7 @@ export function ExpandableChart({
         <div className="ml-auto flex items-center gap-2">
           {controls}
           <Button
+            ref={triggerRef}
             type="button"
             variant="ghost"
             size="icon-xs"
@@ -59,16 +62,37 @@ export function ExpandableChart({
           </Button>
         </div>
       </div>
-      {render({ width: inlineWidth, height: CHART_SIZES.inline.height })}
+      <TraceChartTitle.Provider value={title}>
+        {render({ width: inlineWidth, height: CHART_SIZES.inline.height })}
+      </TraceChartTitle.Provider>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[min(96vw,1400px)] w-[min(96vw,1400px)]">
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}
+          className="max-w-[min(96vw,1400px)] w-[min(96vw,1400px)]"
+          onEscapeKeyDown={(event) => {
+            // Dismiss the focused plot's tooltip before closing the expanded chart.
+            if (
+              event.target instanceof Element &&
+              event.target === document.activeElement &&
+              event.target.matches('rect[role="slider"][aria-describedby]')
+            )
+              event.preventDefault();
+          }}
+        >
           <DialogHeader>
             <div className="flex items-center justify-between gap-3 pr-8">
               <DialogTitle>{title}</DialogTitle>
               {controls}
             </div>
           </DialogHeader>
-          <div className="w-full">{render(CHART_SIZES.expanded)}</div>
+          <TraceChartTitle.Provider
+            value={locale === 'zh' ? `${title}（已展开）` : `${title} (expanded)`}
+          >
+            <div className="w-full">{render(CHART_SIZES.expanded)}</div>
+          </TraceChartTitle.Provider>
         </DialogContent>
       </Dialog>
     </section>

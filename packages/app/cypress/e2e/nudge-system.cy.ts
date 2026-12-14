@@ -14,8 +14,7 @@ function clearAllNudgeStorage(win: Cypress.AUTWindow) {
     win.localStorage.removeItem(key);
     win.sessionStorage.removeItem(key);
   }
-  // Pin the landing banner A/B arm so assertions on its copy are deterministic.
-  win.localStorage.setItem('inferencex-landing-banner-variant', 'ubenchx');
+  win.localStorage.removeItem('inferencex-landing-banner-variant');
 }
 
 beforeEach(() => {
@@ -53,14 +52,13 @@ function waitForRender() {
 }
 
 describe('Landing nudges — modals', { testIsolation: true }, () => {
-  it('shows the launch banner on fresh first load', () => {
+  it('keeps the remaining new badges aligned without a launch banner', () => {
     cy.visit('/', {
       onBeforeLoad: clearAllNudgeStorage,
     });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-new-badge="launch-banner"]').should('have.class', 'new-badge-flash');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-new-badge]:visible')
-      .should('have.length', 4)
+      .should('have.length', 3)
       .then(($badges) => {
         const sizes = [...$badges].map((badge) => {
           const rect = badge.getBoundingClientRect();
@@ -147,14 +145,90 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
       });
   });
 
-  it('dismisses on Escape', () => {
+  it('rejects background focus and wraps Tab both ways inside the news dialog', () => {
     cy.visit('/', { onBeforeLoad: showLaunchModal });
-    cy.get('[data-testid="launch-modal"]').should('be.visible');
-    cy.focused().type('{esc}');
+    cy.get('[data-testid="launch-modal"]')
+      .should('be.visible')
+      .should(($dialog) => {
+        expect($dialog[0].matches(':modal')).to.equal(true);
+      });
+    cy.get('button[aria-label="Close"]').should('have.length', 1);
+    cy.focused().should('have.attr', 'aria-label', 'Close');
+    cy.get('[data-testid="header-brand"]').then(($brand) => {
+      $brand[0].focus();
+      expect($brand[0].ownerDocument.activeElement).not.to.equal($brand[0]);
+    });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').focus();
+    cy.focused().trigger('keydown', { key: 'Tab', shiftKey: true });
+    cy.get('[data-testid="launch-modal-action"]').should('be.focused');
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.focused().should('have.attr', 'aria-label', 'Close');
+  });
+
+  it('restores idle focus on a native close request', () => {
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').should('be.focused');
+    // Escape in the Cypress runner targets the top-level window. Request the same
+    // native cancel event directly from the dialog inside the application iframe.
+    cy.get<HTMLDialogElement>('[data-testid="launch-modal"]').then(($dialog) => {
+      const onCancel = cy.spy();
+      $dialog[0].addEventListener('cancel', onCancel, { once: true });
+      $dialog[0].requestClose();
+      expect(onCancel.callCount).to.equal(1);
+    });
     cy.get('[data-testid="launch-modal"]').should('not.exist');
+    cy.document().should((doc) => {
+      expect(doc.activeElement).to.equal(doc.querySelector('[data-testid="header-brand"]'));
+    });
     cy.window().then((win) => {
       expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.not.eq(null);
     });
+  });
+
+  it('blocks search shortcuts only while news is modal and dismisses on the backdrop', () => {
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    const shortcuts = [{ key: 'k', ctrlKey: true }, { key: 'k', metaKey: true }, { key: '/' }];
+    for (const shortcut of shortcuts) {
+      cy.focused().trigger('keydown', { eventConstructor: 'KeyboardEvent', ...shortcut });
+    }
+    cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    cy.focused().then(($close) => {
+      const win = $close[0].ownerDocument.defaultView!;
+      const event = new win.KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+      expect($close[0].dispatchEvent(event)).to.equal(true);
+    });
+    // A drag from a headline can dispatch its click on the dialog at backdrop coordinates.
+    cy.get('[data-testid="launch-modal"]').then(($dialog) => {
+      const dialog = $dialog[0];
+      const win = dialog.ownerDocument.defaultView!;
+      const title = dialog.querySelector('h2')!;
+      const rect = title.getBoundingClientRect();
+      title.dispatchEvent(
+        new win.PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: rect.left + 20,
+          clientY: rect.top + 20,
+        }),
+      );
+      const outside = { bubbles: true, clientX: 1, clientY: 1 };
+      dialog.dispatchEvent(new win.PointerEvent('pointerup', outside));
+      dialog.dispatchEvent(new win.MouseEvent('click', outside));
+    });
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    cy.window().then((win) => {
+      expect(win.localStorage.getItem(LAUNCH_MODAL_KEY)).to.equal(null);
+    });
+    cy.get('[data-testid="launch-modal"]').click(-5, -5, { force: true });
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+    for (const shortcut of shortcuts) {
+      cy.get('[data-testid="header-brand"]')
+        .should('be.focused')
+        .trigger('keydown', { eventConstructor: 'KeyboardEvent', ...shortcut });
+      cy.get('[data-testid="site-search-input"]').should('be.focused');
+      cy.press(Cypress.Keyboard.Keys.ESC);
+      cy.get('[data-testid="site-search-dialog"]').should('not.exist');
+    }
   });
 
   it('persists close-button dismissal', () => {
@@ -195,62 +269,20 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
   }
 });
 
-describe('Landing nudges — banner', { testIsolation: true }, () => {
-  it('wraps the launch banner title and subtitle on mobile without clipping', () => {
+describe('Paused landing banner', { testIsolation: true }, () => {
+  it('stays absent after closing the news feed and reloading on mobile', () => {
     cy.viewport(375, 812);
-    cy.visit('/', { onBeforeLoad: clearAllNudgeStorage });
-    cy.get('[data-testid="launch-banner"] p')
-      .should('contain.text', 'Amazon Trainium3 Results')
-      .and('contain.text', 'GLM 5.2 AgentX Preview Results')
-      .and('have.css', 'white-space', 'normal')
-      .should(($paragraphs) => {
-        for (const text of $paragraphs) {
-          expect(text.scrollWidth).to.be.at.most(text.clientWidth);
-          expect(text.scrollHeight).to.be.at.most(text.clientHeight);
-        }
-      });
-    cy.get('[data-new-badge="launch-banner"]')
-      .parent()
-      .should('have.css', 'white-space', 'nowrap')
-      .and('contain.text', 'Results');
-    cy.get('[data-testid="launch-banner"] > svg').should('have.css', 'align-self', 'flex-start');
-  });
-
-  it('dismissing the banner persists across reloads', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
-    cy.get('[data-testid="launch-banner-dismiss"]:visible').click();
+    cy.visit('/', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="launch-modal"] button[aria-label="Close"]').click();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-
-    cy.reload();
-    cy.get('[data-testid="launch-banner"]').should('not.exist');
-  });
-
-  it('clicking the banner body navigates without persisting dismissal', () => {
-    cy.visit('/', {
-      onBeforeLoad: clearAllNudgeStorage,
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
     cy.window().then((win) => {
       expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
+      expect(win.localStorage.getItem('inferencex-landing-banner-variant')).to.eq(null);
     });
-
-    cy.get('[data-testid="launch-banner"]')
-      .should('be.visible')
-      .and('have.attr', 'href', '/infx/inference/glm-5-3');
-    cy.get('[data-testid="launch-banner"]:visible').click();
-
-    cy.location('pathname').should('eq', '/infx/inference/glm-5-3');
-
-    cy.get('[data-testid="nav-link-home"]').click();
-    cy.location('pathname').should('eq', '/');
     cy.reload();
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem('inferencex-trainium3-glm-5-2-banner-dismissed')).to.eq(null);
-    });
-    cy.get('[data-testid="launch-banner"]').should('be.visible');
+    cy.get('[data-testid="intro-section"]').should('be.visible');
+    cy.get('[data-testid="launch-banner"]').should('not.exist');
   });
 });
 

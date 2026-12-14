@@ -1,0 +1,124 @@
+{
+  "test": "die-sharing-groups",
+  "sources": [
+    {
+      "repository": "SemiAnalysisAI/InferenceX-app",
+      "commit": "6297b9689692ec18052d6fb9bb24ac1a527b7d31",
+      "path": "packages/app/public/images/huawei-deepseek/ascend-inferred-resource-groups.png",
+      "sha256": "48ae64b7b3a15c2bc1b03f0fba89ea4c47dd53a64b3547da05a3a3fedaa7ebc6"
+    }
+  ],
+  "run": {
+    "device": "Ascend 950PR_9579: 28 Cube cores, 56 Vector cores, 128 GiB HBM",
+    "article": "The Huawei-DeepSeek Symbiosis (SemiAnalysis, 2026-10-21)",
+    "article_url": "https://newsletter.semianalysis.com/p/huawei-deepseek",
+    "figure": "Ascend 950PR die sharing groups",
+    "provenance": "transcribed from the labels printed in the published figure; the raw contention runs are not in a repository"
+  },
+  "method": "The article times a Vector core's pointer chase while another core runs either memory traffic or register-only work; the extra slowdown under memory traffic shows which within-die subsystems share resources, which gives the sharing groups A to F. Mixed Cube and Vector launches identify the one Cube core and the two Vector cores of each subsystem. Table subsystems has one row per subsystem of each of the two AI dies (18 per die): its sharing group, the cell it is drawn in (row and column, counted from the top left of its die; die 1 is drawn mirrored), whether it was observed, and its Cube and Vector core IDs. Table groups has one row per sharing group of each die: how many subsystems it has, how many were observed, and whether the figure outlines it with a dashed line (one observed subsystem). Table ai_cpu_clusters gives the cells the figure labels AI CPU cluster. Every value is a label printed in the figure, transcribed exactly; none is measured anew or inferred.",
+  "limitations": [
+    "Transcribed from a published figure. The contention measurements behind the groups (slowdowns per pair of cores) were not published and are not here.",
+    "Positions are schematic, as the figure says: a row and a column say where a subsystem is drawn, not where it lies on the die. This is not a floorplan.",
+    "An unobserved subsystem has no core IDs: 4 of the 18 subsystems on each die were not observed on this SKU, which exposes 14 Cube and 28 Vector cores per die.",
+    "A dashed group has a single observed subsystem, so its sharing could not be tested against another member of the group.",
+    "The figure does not say which resource a group shares."
+  ],
+  "charts": [],
+  "tables": [
+    {
+      "id": "subsystems",
+      "columns": [
+        "die",
+        "subsystem",
+        "group",
+        "row",
+        "column",
+        "observed",
+        "cube",
+        "vector_a",
+        "vector_b"
+      ],
+      "rows": [
+        [0, 0, "A", 0, 0, true, 0, 18, 19],
+        [0, 2, "A", 0, 1, true, 2, 22, 23],
+        [0, 4, "A", 0, 2, true, 4, 26, 27],
+        [0, 1, "B", 1, 0, true, 1, 20, 21],
+        [0, 6, "C", 1, 1, true, 6, 30, 31],
+        [0, 7, "D", 1, 2, true, 7, 32, 33],
+        [0, 12, "E", 1, 3, false, null, null, null],
+        [0, 3, "B", 2, 0, true, 3, 24, 25],
+        [0, 8, "C", 2, 1, true, 8, 34, 35],
+        [0, 9, "D", 2, 2, true, 9, 36, 37],
+        [0, 14, "E", 2, 3, true, 14, 46, 47],
+        [0, 5, "B", 3, 0, false, null, null, null],
+        [0, 10, "C", 3, 1, true, 10, 38, 39],
+        [0, 11, "D", 3, 2, true, 11, 40, 41],
+        [0, 16, "E", 3, 3, false, null, null, null],
+        [0, 13, "F", 4, 1, true, 13, 44, 45],
+        [0, 15, "F", 4, 2, true, 15, 48, 49],
+        [0, 17, "F", 4, 3, false, null, null, null],
+        [1, 4, "A", 0, 1, true, 58, 80, 81],
+        [1, 2, "A", 0, 2, true, 56, 76, 77],
+        [1, 0, "A", 0, 3, true, 54, 72, 73],
+        [1, 12, "E", 1, 0, true, 66, 96, 97],
+        [1, 7, "D", 1, 1, true, 61, 86, 87],
+        [1, 6, "C", 1, 2, true, 60, 84, 85],
+        [1, 1, "B", 1, 3, true, 55, 74, 75],
+        [1, 14, "E", 2, 0, true, 68, 100, 101],
+        [1, 9, "D", 2, 1, true, 63, 90, 91],
+        [1, 8, "C", 2, 2, true, 62, 88, 89],
+        [1, 3, "B", 2, 3, true, 57, 78, 79],
+        [1, 16, "E", 3, 0, false, null, null, null],
+        [1, 11, "D", 3, 1, false, null, null, null],
+        [1, 10, "C", 3, 2, true, 64, 92, 93],
+        [1, 5, "B", 3, 3, true, 59, 82, 83],
+        [1, 17, "F", 4, 0, false, null, null, null],
+        [1, 15, "F", 4, 1, false, null, null, null],
+        [1, 13, "F", 4, 2, true, 67, 98, 99]
+      ]
+    },
+    {
+      "id": "groups",
+      "columns": ["die", "group", "subsystems", "observed_subsystems", "dashed"],
+      "rows": [
+        [0, "A", 3, 3, false],
+        [0, "B", 3, 2, false],
+        [0, "C", 3, 3, false],
+        [0, "D", 3, 3, false],
+        [0, "E", 3, 1, true],
+        [0, "F", 3, 2, false],
+        [1, "A", 3, 3, false],
+        [1, "B", 3, 3, false],
+        [1, "C", 3, 3, false],
+        [1, "D", 3, 2, false],
+        [1, "E", 3, 2, false],
+        [1, "F", 3, 1, true]
+      ]
+    },
+    {
+      "id": "ai_cpu_clusters",
+      "columns": ["die", "row", "column"],
+      "rows": [
+        [0, 0, 3],
+        [0, 4, 0],
+        [1, 0, 0],
+        [1, 4, 3]
+      ]
+    }
+  ],
+  "extras": {
+    "provenance": {
+      "kind": "transcribed",
+      "digitized": false,
+      "figure": "ascend-inferred-resource-groups.png"
+    },
+    "layout": {
+      "rows": 5,
+      "columns": 4
+    },
+    "observed_per_die": {
+      "cube": 14,
+      "vector": 28
+    }
+  }
+}
