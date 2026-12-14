@@ -661,10 +661,9 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('body')
       .should('contain.text', '32.768p50 (GB/s)')
       .and('contain.text', 'Copied payload: 1 GiB');
-    // Hiding the only series clears the plot instead of drawing axes on a fallback domain.
-    cy.get('[data-testid="collectivex-swap-section"]').contains('H200 · 1 block').click();
-    cy.get('@swapChart').find('.y-axis').should('not.exist');
-    cy.get('[data-testid="collectivex-swap-reset-filter"]').click();
+    cy.get('[data-testid="collectivex-swap-section"] label').contains('H200 · 1 block').click();
+    cy.get('@swapChart').find('.point').should('have.length', 2);
+    cy.get('[data-testid="collectivex-swap-section"] [data-legend-remove]').should('not.exist');
     cy.get('@swapChart').find('.y-axis').should('exist');
     cy.get('[data-testid="swap-metric"]').contains('Latency').click();
     cy.get('@swapChart').should('contain.text', 'µs, log');

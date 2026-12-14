@@ -68,8 +68,11 @@ const SERIES: LineSeries[] = [
 ];
 
 describe('shared D3 explorer charts', () => {
-  it('renders shared line/point layers and keeps missing-day gaps', () => {
+  it('renders shared line/point layers and keeps missing-day gaps', async () => {
     act(() => root.render(<TrendsLineChart title="Trend" series={SERIES} filename="trend.png" />));
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const lines = container.querySelectorAll('.line-path');
     expect(lines).toHaveLength(2);
     expect(lines[0].getAttribute('d')?.match(/M/g)).toHaveLength(2);
@@ -132,7 +135,7 @@ describe('shared D3 explorer charts', () => {
     expect(container.querySelectorAll('.line-path')).toHaveLength(0);
   });
 
-  it('normalizes each stacked day to 100% and keeps zero-total days finite', () => {
+  it('normalizes each stacked day to 100% and keeps zero-total days finite', async () => {
     act(() =>
       root.render(
         <TrendsStackedChart
@@ -149,6 +152,9 @@ describe('shared D3 explorer charts', () => {
         />,
       ),
     );
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const bars = [...container.querySelectorAll('.stacked-segment')];
     expect(bars).toHaveLength(4);
     expect(Number(bars[1].getAttribute('height'))).toBeCloseTo(

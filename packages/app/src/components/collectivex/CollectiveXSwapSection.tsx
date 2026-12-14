@@ -425,9 +425,10 @@ export function CollectiveXSwapSection({
     const next = computeHiddenToggle(keys, inactive, id, hide);
     const updated = new Set(hidden);
     for (const entry of legendEntries) {
-      if (entry.active === !next.has(entry.id)) continue;
+      const shouldHide = next.has(entry.id);
+      if (entry.active === !shouldHide && (hide || entry.id !== id)) continue;
       for (const sid of seriesByBand.get(entry.id) ?? [entry.id]) {
-        if (entry.active) updated.add(sid);
+        if (shouldHide) updated.add(sid);
         else updated.delete(sid);
       }
     }

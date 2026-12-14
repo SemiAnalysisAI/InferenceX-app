@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 
-import { ChartButtons } from '@/components/ui/chart-buttons';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
 import type { ChartLegendProps } from '@/components/ui/chart-legend';
 import { D3Chart, type D3ChartHandle, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
 import { exportToCsv } from '@/lib/export/csv-export';

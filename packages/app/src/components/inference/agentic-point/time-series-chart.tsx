@@ -1,9 +1,9 @@
 'use client';
 
 import { useContext, useId, useMemo } from 'react';
-import { ChartExportFrame } from '@/components/agentic-workload-explorer/expandable-chart';
+import { ChartExportFrame } from '@/components/ui/chart-export-frame';
 import { useSeriesLegend } from '@/components/agentic-workload-explorer/series-legend';
-import { ChartButtons } from '@/components/ui/chart-buttons';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
 import { exportToCsv } from '@/lib/export/csv-export';
 
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';

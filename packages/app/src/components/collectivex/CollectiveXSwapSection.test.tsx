@@ -53,6 +53,39 @@ it('restores a shared swap view and ignores unsupported control values', () => {
   expect(window.location.search).not.toContain('cx_swap_view');
 });
 
+const view = (label: string) => click(contains('[data-testid="swap-view"] *', label));
+const active = () => legendBoxes().filter((box) => box.checked);
+
+it('includes every block count when isolating or restoring a partially visible SKU', () => {
+  const doc = makeSwapDoc();
+  doc.cases.push({ ...doc.cases[0], num_blocks: 4, payload_bytes: 4096 });
+  const datasets = ['170', '171'].map((run_id) =>
+    buildDatasetFromNeutral(swapMatrix, [doc], { ...swapMeta, run_id }),
+  );
+  fakeLayout(1280);
+  render(
+    <CollectiveXSwapSection
+      datasets={datasets}
+      runIndexById={new Map(datasets.map((d, i) => [d.run.run_id, i]))}
+    />,
+  );
+  view('Series');
+  expect(active()).toHaveLength(4);
+  click(get('[data-legend-remove]'));
+  expect(active()).toHaveLength(3);
+  view('Best by SKU');
+  click(legendBoxes()[0]);
+  view('Series');
+  expect(active()).toHaveLength(2);
+  click(active()[0]);
+  expect(active()).toHaveLength(1);
+  view('Best by SKU');
+  click(active()[0]);
+  expect(window.location.search).not.toContain('cx_swap_hidden');
+  view('Series');
+  expect(active()).toHaveLength(4);
+});
+
 it('keeps comparison runs independently toggleable and distinguishes their lines', async () => {
   const datasets = ['170', '171'].map((run_id) =>
     buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], { ...swapMeta, run_id }),

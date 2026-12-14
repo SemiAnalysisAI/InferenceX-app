@@ -88,7 +88,7 @@ describe('time series keyboard navigation', () => {
     expect(slider.getAttribute('aria-valuetext')).toContain('吞吐量: 1');
   });
 
-  it('visits the distinct visible sample times and interpolates the other lines', () => {
+  it('visits the distinct visible sample times and interpolates the other lines', async () => {
     act(() =>
       root.render(
         <TimeSeriesChart
@@ -118,6 +118,9 @@ describe('time series keyboard navigation', () => {
         />,
       ),
     );
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const slider = container.querySelector('[role="slider"]')!;
     expect(slider.getAttribute('aria-label')).toBe('Input, Output (Tokens) over time');
     expect(slider.getAttribute('aria-valuemax')).toBe('3');

@@ -1,9 +1,10 @@
 'use client';
 
-import { createContext, useContext, useId, useMemo, useState } from 'react';
-import ChartLegend from '@/components/ui/chart-legend';
+import { createContext, lazy, Suspense, useContext, useId, useMemo, useState } from 'react';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { computeLegendSelection } from '@/lib/shared/toggle-set';
+
+const ChartLegend = lazy(() => import('@/components/ui/chart-legend'));
 
 interface Entry {
   key: string;
@@ -35,16 +36,18 @@ export function useSeriesLegend(entries: Entry[], lines: boolean) {
   };
   const legend =
     entries.length > 1 ? (
-      <SeriesLegend
-        entries={entries}
-        lines={lines}
-        controls={controls}
-        active={active}
-        highlighted={highlighted}
-        setHover={setHover}
-        choose={choose}
-        all={all}
-      />
+      <Suspense fallback={null}>
+        <SeriesLegend
+          entries={entries}
+          lines={lines}
+          controls={controls}
+          active={active}
+          highlighted={highlighted}
+          setHover={setHover}
+          choose={choose}
+          all={all}
+        />
+      </Suspense>
     ) : undefined;
   return { active, highlighted, legend, ...controls, tooltips: !legend || controls.tooltips };
 }

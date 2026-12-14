@@ -1,17 +1,16 @@
 'use client';
 
 import * as d3 from 'd3';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
 import { type CSSProperties, Fragment, useEffect, useId, useState } from 'react';
 
 import { WidgetFrame, type WidgetProps } from '@/components/tutorial/widget-chrome';
-import { ChartButtons } from '@/components/ui/chart-buttons';
 import { Stat } from '@/components/ui/stat';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
-import { exportToCsv } from '@/lib/export/csv-export';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 import {
@@ -185,7 +184,8 @@ export function ReferencePsnrWidget({
               className="ml-auto mb-0"
               hideZoomReset
               mobileVisible
-              onExportCsv={() =>
+              onExportCsv={async () => {
+                const { exportToCsv } = await import('@/lib/export/csv-export');
                 exportToCsv(
                   filename,
                   ['run_id', 'hardware', 'case_id', 'prompt', 'psnr_db'],
@@ -198,8 +198,8 @@ export function ReferencePsnrWidget({
                       psnrDb,
                     ]),
                   ),
-                )
-              }
+                );
+              }}
             />
           )}
         </div>
