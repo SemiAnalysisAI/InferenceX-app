@@ -33,6 +33,8 @@ export interface CommonLegendItemProps {
   color: string;
   lineDasharray?: string;
   isActive: boolean;
+  /** An explanatory swatch, not a selectable series. */
+  staticKey?: boolean;
   /** When defined, the checkbox controls glow instead of series visibility. */
   neonSelected?: boolean;
   isHighlighted?: boolean;
@@ -67,6 +69,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   lineDasharray: requestedDasharray,
   title,
   isActive,
+  staticKey = false,
   neonSelected,
   onClick,
   onHover,
@@ -90,40 +93,43 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   const t = STRINGS[locale];
   const id = `checkbox-${idScope ? `${idScope}-` : ''}${hw || name}`;
   const isLongText = (label ?? '').length > 8;
-  const canRemove = isActive && Boolean(onRemove);
+  const canRemove = !staticKey && isActive && Boolean(onRemove);
   const isBlocked = !isActive && Boolean(blockedReason);
-  const canRestore = !isActive && !isBlocked;
+  const canRestore = !staticKey && !isActive && !isBlocked;
   const blockedReasonId = `${id}-blocked-reason`;
   const checkbox = React.useRef<HTMLInputElement>(null);
 
+  const Label = staticKey ? 'span' : 'label';
   const content = (
     <>
-      <input
-        ref={checkbox}
-        type="checkbox"
-        id={id}
-        checked={neonSelected ?? isActive}
-        onChange={() => onClick(hw || name)}
-        aria-label={
-          neonSelected === undefined
-            ? accessibleLabel
-            : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
-        }
-        aria-disabled={isBlocked || undefined}
-        aria-describedby={isBlocked ? blockedReasonId : undefined}
-        className="sr-only peer"
-      />
-      {isBlocked && (
+      {!staticKey && (
+        <input
+          ref={checkbox}
+          type="checkbox"
+          id={id}
+          checked={neonSelected ?? isActive}
+          onChange={() => onClick(hw || name)}
+          aria-label={
+            neonSelected === undefined
+              ? accessibleLabel
+              : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
+          }
+          aria-disabled={isBlocked || undefined}
+          aria-describedby={isBlocked ? blockedReasonId : undefined}
+          className="sr-only peer"
+        />
+      )}
+      {!staticKey && isBlocked && (
         <span id={blockedReasonId} className="sr-only">
           {blockedReason}
         </span>
       )}
-      <label
-        htmlFor={id}
+      <Label
+        htmlFor={staticKey ? undefined : id}
         data-neon-selected={neonSelected}
         className={cn(
           'group/item flex min-h-6 items-center rounded-sm peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-foreground',
-          isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline',
+          !staticKey && (isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline'),
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
           neonSelected && 'bg-foreground/10 font-semibold',
@@ -209,8 +215,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         >
           <LegendLabel label={label} />
         </span>
-      </label>
-      {onShowPoints && (
+      </Label>
+      {!staticKey && onShowPoints && (
         <button
           type="button"
           data-testid={`legend-points-${hw || name}`}
@@ -252,8 +258,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
     <Row
       key={hw || name}
       className={wrapperClassName}
-      onMouseEnter={onHover && isActive ? () => onHover(hw || name) : undefined}
-      onMouseLeave={isActive ? onHoverEnd : undefined}
+      onMouseEnter={!staticKey && onHover && isActive ? () => onHover(hw || name) : undefined}
+      onMouseLeave={!staticKey && isActive ? onHoverEnd : undefined}
     >
       {content}
     </Row>

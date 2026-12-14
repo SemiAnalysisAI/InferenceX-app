@@ -125,6 +125,9 @@ describe('Prefix Cache Reuse', () => {
         .should('contain.text', 'HBM cache')
         .and('contain.text', 'Host cache')
         .and('contain.text', 'Not reused');
+      cy.get('.sidebar-legend li').should('have.length', 3);
+      cy.get('.sidebar-legend li').find('input, label, button').should('not.exist');
+      cy.get('[data-testid="cache-reuse-ceiling"]').should('be.enabled');
 
       cy.get('label[for="cache-reuse-config"]').should('contain.text', 'Configuration');
       cy.get('[data-testid="cache-reuse-config-selector"]').should('contain.text', 'B300');
@@ -214,7 +217,10 @@ describe('Prefix Cache Reuse', () => {
         .should('have.attr', 'stroke')
         .and('include', 'overlay-run-0');
       cy.get(`${BARS}[data-series="official"]`).first().should('have.attr', 'stroke', 'none');
-      cy.get('.sidebar-legend').should('contain.text', OVERLAY_RUN_BRANCH);
+      cy.contains('.sidebar-legend li', OVERLAY_RUN_BRANCH)
+        .should('exist')
+        .find('input, label, button')
+        .should('not.exist');
 
       cy.get('[data-testid="cache-reuse-table"] tbody tr').should(
         'have.length',

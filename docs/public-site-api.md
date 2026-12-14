@@ -52,6 +52,31 @@ stores the switch in `i_neon=1` and the highlighted legend keys in
 `i_neon_keys`. Neither changes the visible series, measurements, rankings or
 filters returned by the inference view, so neither is an API parameter.
 
+Chart links can restore presentation choices without changing the public data
+read. The [dashboard registry](../packages/app/src/lib/routing/dashboard-routes.ts)
+lists each page's live query keys in `shareLiveParams`. The
+[share URL builder](../packages/app/src/lib/routing/url-state.ts) also checks the
+path for standalone pages and detail views. For example, a session's token
+chart can share its view and mode without copying conversation text.
+
+The [series hook](../packages/app/src/hooks/useChartSeriesParam.ts) limits a
+legend selection to the current page and known series IDs. On uBenchX,
+`u_hidden` hides series locally. `u_metric` picks an existing HBM column;
+Trainium3 HBM also uses `u_direction` and `u_scopes` to choose among the
+published series and charts. The read still returns all those measurements.
+The same presentation-only exclusion covers Historical's `h_view`, the two
+profit estimators' `p_visible`, GPU Specs' `gs_view`, `gs_metric` and
+`gs_hidden`, Submissions' `s_hidden`, and CollectiveX's `cx_hidden`,
+`cx_range_hidden` and `cx_swap_hidden`. None adds an API or CLI parameter.
+
+CollectiveX restores the context for those selections from `cx_version`,
+`cx_suite` and the EP or swap controls listed in the registry. The version
+selects the same existing run read as the version control. EP size, phase,
+mode, precision, operation, percentile, axis, SKU, backend and view narrow or
+display that run's series locally. Swap uses its own view, metric, direction,
+layout and percentile. The link follows the latest measured run of that
+version, so an older series ID can disappear when a new run replaces it.
+
 The [page map](../packages/app/src/lib/api/public-pages.ts) reuses the dashboard
 registry. The [coverage test](../packages/app/src/lib/api/public-pages.test.ts)
 checks exact route patterns in both locales, including explicit exclusions.

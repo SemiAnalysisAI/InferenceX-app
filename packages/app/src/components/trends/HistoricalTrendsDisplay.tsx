@@ -6,6 +6,7 @@ import { CHIP_BASIS_METRICS, chipBasisCsvNote } from '@/lib/benchmarks/chip-basi
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import dynamic from 'next/dynamic';
 import React, { useCallback, useMemo, useState } from 'react';
 
@@ -195,7 +196,10 @@ const STRINGS = {
 };
 
 export default function HistoricalTrendsDisplay() {
-  const [chartView, setChartView] = useState<'line' | 'waterfall' | FrontierSection>('line');
+  const [chartView, setChartView] = useChartChoice<'line' | 'waterfall' | FrontierSection>(
+    'h_view',
+    ['line', 'waterfall', ...FRONTIER_SECTIONS],
+  );
   const isPhone = useIsMobileViewport();
   const frontierSection = isFrontierSection(chartView) ? chartView : null;
   const [memesEnabled, setMemesEnabled] = useState(false);

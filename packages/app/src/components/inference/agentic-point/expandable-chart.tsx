@@ -11,6 +11,10 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { CHART_SIZES } from './chart-shared';
 import { TraceChartTitle } from './chart-hover';
+import {
+  SeriesControls,
+  useSeriesControls,
+} from '@/components/agentic-workload-explorer/series-legend';
 
 export function ExpandableChart({
   title,
@@ -24,6 +28,7 @@ export function ExpandableChart({
   testId?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const seriesControls = useSeriesControls();
   useDialogCloseTracking(open, 'agentic_chart_closed', { title });
   const locale = useLocale();
   const sectionRef = useRef<HTMLElement>(null);
@@ -40,7 +45,7 @@ export function ExpandableChart({
     return () => observer.disconnect();
   }, []);
 
-  return (
+  const chart = (
     <section ref={sectionRef} className="min-w-0" data-testid={testId}>
       <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
         <h2 className="min-w-0 text-sm font-medium text-foreground">{title}</h2>
@@ -71,7 +76,7 @@ export function ExpandableChart({
             event.preventDefault();
             triggerRef.current?.focus();
           }}
-          className="max-w-[min(96vw,1400px)] w-[min(96vw,1400px)]"
+          className="max-w-[min(96vw,1400px)] w-[min(96vw,1400px)] max-h-[90vh] overflow-auto"
           onEscapeKeyDown={(event) => {
             // Dismiss the focused plot's tooltip before closing the expanded chart.
             if (
@@ -97,4 +102,5 @@ export function ExpandableChart({
       </Dialog>
     </section>
   );
+  return <SeriesControls.Provider value={seriesControls}>{chart}</SeriesControls.Provider>;
 }

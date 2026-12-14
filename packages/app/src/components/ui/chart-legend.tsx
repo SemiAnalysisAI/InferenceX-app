@@ -166,7 +166,8 @@ export default function ChartLegend({
 
   const itemsExpanded = isSidebar ? false : isLegendExpanded;
   const activeCount = useMemo(
-    () => items.filter((item) => item.isActive && item.isRemovable !== false).length,
+    () =>
+      items.filter((item) => !item.staticKey && item.isActive && item.isRemovable !== false).length,
     [items],
   );
   const effectiveRemove = onItemRemove && activeCount > 1 ? onItemRemove : undefined;
@@ -423,6 +424,7 @@ export default function ChartLegend({
         isHighlighted={item.isHighlighted}
         hw={item.hw}
         isActive={item.isActive}
+        staticKey={item.staticKey}
         neonSelected={item.neonSelected}
         onClick={item.onClick}
         onHover={onItemHover}

@@ -4,6 +4,7 @@ import { OPERATORX_HARDWARE_REFERENCES } from '@semianalysisai/inferencex-db/ope
 import { GPU_SPECS, type GpuSpec } from '@/lib/catalog/gpu-specs';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
+import { computeToggle } from '@/lib/shared/toggle-set';
 import type {
   ComparisonView,
   ComputePrecision,
@@ -42,9 +43,12 @@ export function toggleHardwareSelection(
   key: string,
   all: readonly string[],
 ): string[] {
-  if (!selected.includes(key)) return [...selected, key];
-  if (selected.length > 1) return [key];
-  return all.length > 1 ? [...all] : selected;
+  // Grouped speedup excludes its baseline from the legend, not from the URL selection.
+  const keys = new Set(all);
+  const active = new Set(selected.filter((hw) => keys.has(hw)));
+  const next = computeToggle(active, key, keys);
+  if (active.size === next.size && [...active].every((hw) => next.has(hw))) return selected;
+  return [...selected.filter((hw) => !keys.has(hw)), ...next];
 }
 
 /**

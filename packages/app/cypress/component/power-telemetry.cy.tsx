@@ -272,6 +272,7 @@ describe('PowerX telemetry interactions', () => {
     cy.get('table tbody tr').first().find('td').eq(4).should('have.text', '510.0');
     cy.get('[data-testid="chart-legend"]').contains('Chip 0').click();
     cy.get(chart).find('svg .point').should('have.length', 3);
+    cy.get(chart).find('.line-path').should('have.attr', 'data-line-key', '0');
     cy.get('#power-telemetry-series-select').click();
     cy.get('[role="option"]').contains('host-b').click();
     cy.get(chart).find('svg .point').should('have.length', 6);

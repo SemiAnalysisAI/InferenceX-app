@@ -163,11 +163,19 @@ describe('GPU Specs Radar Chart View', () => {
     cy.get('[data-testid="gpu-specs-radar-view-btn"]').should('have.attr', 'aria-selected', 'true');
   });
 
-  it('toggling a GPU off via sidebar legend removes its polygon', () => {
+  it('isolates and restores radar series, preserves the URL and hides one separately', () => {
     cy.get('[data-testid="gpu-specs-radar-chart"] svg .radar-polygon').should('have.length', 9);
-    cy.get('[data-testid="gpu-specs-radar-chart"] .sidebar-legend')
-      .contains('H100 SXM')
-      .click({ force: true });
+    const label = '.sidebar-legend label[for="checkbox-H100 SXM"]';
+    cy.get(label).trigger('mouseover', { force: true });
+    cy.get('.radar-polygon[style*="opacity: 0.15"]').should('have.length', 8);
+    cy.get(label).click({ force: true });
+    cy.get('.radar-polygon').should('have.length', 1);
+    cy.reload();
+    cy.get('.radar-polygon').should('have.length', 1);
+    cy.get(label).click({ force: true });
+    cy.get('.radar-polygon').should('have.length', 9);
+    cy.location('search').should('not.include', 'gs_hidden');
+    cy.get(label).siblings('[data-legend-remove]').click({ force: true });
     cy.get('[data-testid="gpu-specs-radar-chart"] svg .radar-polygon').should('have.length', 8);
 
     cy.get('[data-testid="gpu-specs-radar-chart"] .sidebar-legend')

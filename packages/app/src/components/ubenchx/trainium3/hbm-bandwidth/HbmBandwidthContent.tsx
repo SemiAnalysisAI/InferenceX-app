@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { chartFont, measureTextWidth } from '@/lib/d3-chart/dynamic-margins';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -25,14 +26,13 @@ import { HBM_BANDWIDTH_RESULT } from './result';
 import { hbmSizeTicks } from './size-ticks';
 import {
   HBM_DIRECTIONS,
+  HBM_METRICS,
   HBM_SCOPES,
   hbmCsvTable,
   hbmMetric,
   hbmMetrics,
   hbmReferences,
   hbmSeries,
-  type HbmDirection,
-  type HbmMetric,
   type HbmMode,
   type HbmScope,
 } from './view-model';
@@ -187,12 +187,15 @@ export function HbmBandwidthContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [direction, setDirection] = useState<HbmDirection>('load');
-  const [scopes, setScopes] = useState<HbmScope[]>(['one-neuroncore']);
+  const [direction, setDirection] = useChartChoice('u_direction', HBM_DIRECTIONS);
+  const [selection, setSelection] = useChartChoice('u_scopes', [...HBM_SCOPES, 'both'] as const);
+  const scopes = useMemo<HbmScope[]>(
+    () => (selection === 'both' ? [...HBM_SCOPES] : [selection]),
+    [selection],
+  );
   // The reader's own Y-axis choice. It comes back when a second scope, which forces MBU, is removed.
-  const [preferredMetric, setPreferredMetric] = useState<HbmMetric>('bandwidth_gbps');
+  const [preferredMetric, setPreferredMetric] = useChartChoice('u_metric', HBM_METRICS);
   const metric = hbmMetric(scopes, preferredMetric);
-  const selection = scopes.length > 1 ? 'both' : scopes[0];
   const scopeNames = t.scopeList(scopes.map((scope) => t.scopeNames[scope]));
 
   const model = useMemo(
@@ -292,7 +295,7 @@ export function HbmBandwidthContent() {
               tooltip={t.scopeTooltip}
               values={scopes}
               options={HBM_SCOPES.map((value) => ({ value, label: t.scopeOptions[value] }))}
-              onChange={setScopes}
+              onChange={(next) => setSelection(next.length > 1 ? 'both' : next[0])}
               hint={scopes.length > 1 ? t.metricHint : undefined}
               test={TEST}
               control="scope"

@@ -1,7 +1,9 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { select } from 'd3';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
+import type { ParsedPoint } from '@/components/gpu-power/chart-data';
 import GpuMetricsChart, {
   allInWattsForHardware,
   GPU_COLORS,
@@ -32,6 +34,7 @@ import {
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 
 const STRINGS = {
   en: {
@@ -146,33 +149,47 @@ export function GpuTelemetryPanels({
   const [metricSelection, setMetricSelection] = useState<GpuMetricKey>('power');
   const metricKey: GpuMetricKey = availableMetrics.some((m) => m.key === metricSelection)
     ? metricSelection
-    : 'power';
+    : (availableMetrics[0]?.key ?? 'power');
   const metricConfig = ALL_METRIC_OPTIONS.find((m) => m.key === metricKey)!;
-  const allGpuIndices = useMemo(
-    () => [...new Set(data.map((row) => row.index))].toSorted((a, b) => a - b),
-    [data],
+  const plot = useRef<HTMLDivElement>(null);
+  // A chip without readings for the current metric cannot form a line on its own.
+  const gpuKeys = useMemo(
+    () =>
+      [...new Set(data.filter((row) => Number.isFinite(row[metricKey])).map((row) => row.index))]
+        .toSorted((a, b) => a - b)
+        .map(String),
+    [data, metricKey],
   );
   const [hiddenSelection, setHiddenSelection] = useState<{
     seriesId: TelemetrySeries['id'];
-    hidden: number[];
+    hidden: Set<string>;
   } | null>(null);
-  const hiddenGpus = useMemo(
-    () =>
-      new Set(
-        hiddenSelection && hiddenSelection.seriesId === series.id ? hiddenSelection.hidden : [],
-      ),
-    [hiddenSelection, series.id],
-  );
+  const hiddenGpus = useMemo(() => {
+    const hidden = hiddenSelection?.seriesId === series.id ? hiddenSelection.hidden : null;
+    return hidden && gpuKeys.some((key) => !hidden.has(key)) ? hidden : new Set<string>();
+  }, [hiddenSelection, series.id, gpuKeys]);
   const visibleGpus = useMemo(
-    () => new Set(allGpuIndices.filter((gpuIndex) => !hiddenGpus.has(gpuIndex))),
-    [allGpuIndices, hiddenGpus],
+    () => new Set(gpuKeys.filter((key) => !hiddenGpus.has(key)).map(Number)),
+    [gpuKeys, hiddenGpus],
   );
-  const toggleGpu = (gpuIndex: number) => {
-    track(`${analyticsPrefix}_gpu_toggled`, { ...analyticsProps, gpu_index: gpuIndex });
-    const next = new Set(hiddenGpus);
-    if (next.has(gpuIndex)) next.delete(gpuIndex);
-    else next.add(gpuIndex);
-    setHiddenSelection({ seriesId: series.id, hidden: [...next] });
+  const highlight = (key: string | null) => {
+    const chart = select(plot.current);
+    chart.selectAll<SVGPathElement, unknown>('.line-path').style('opacity', function () {
+      return key === null || this.dataset.lineKey === key ? null : '0.15';
+    });
+    chart
+      .selectAll<SVGCircleElement, ParsedPoint>('.point')
+      .style('opacity', (point) =>
+        key === null || String(point.gpuIndex) === key ? null : '0.15',
+      );
+  };
+  const toggleGpu = (key: string, hide = false) => {
+    highlight(null);
+    track(`${analyticsPrefix}_gpu_toggled`, { ...analyticsProps, gpu_index: Number(key) });
+    setHiddenSelection({
+      seriesId: series.id,
+      hidden: computeHiddenToggle(gpuKeys, hiddenGpus, key, hide),
+    });
   };
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
   const [display, setDisplay] = useState<TelemetryDisplayState>(DEFAULT_TELEMETRY_DISPLAY);
@@ -259,7 +276,7 @@ export function GpuTelemetryPanels({
         {footer}
       </Card>
 
-      <Card className="relative" data-testid="power-telemetry-chart">
+      <Card ref={plot} className="relative" data-testid="power-telemetry-chart">
         <GpuMetricsChart
           data={data}
           visibleGpus={visibleGpus}
@@ -273,19 +290,18 @@ export function GpuTelemetryPanels({
           legendElement={
             <ChartLegend
               variant="sidebar"
-              legendItems={allGpuIndices.map((gpuIndex) => ({
-                name: `${t.chip} ${gpuIndex}`,
-                hw: String(gpuIndex),
-                label: `${t.chip} ${gpuIndex}`,
-                color: GPU_COLORS[gpuIndex % GPU_COLORS.length],
+              legendItems={gpuKeys.map((key) => ({
+                name: `${t.chip} ${key}`,
+                hw: key,
+                label: `${t.chip} ${key}`,
+                color: GPU_COLORS[Number(key) % GPU_COLORS.length],
                 lineDasharray: 'none',
-                isActive: visibleGpus.has(gpuIndex),
-                onClick: () => toggleGpu(gpuIndex),
+                isActive: !hiddenGpus.has(key),
+                onClick: toggleGpu,
               }))}
-              onItemRemove={(hw) => {
-                const gpuIndex = Number(hw);
-                if (visibleGpus.has(gpuIndex)) toggleGpu(gpuIndex);
-              }}
+              onItemHover={display.series === 'mean' ? undefined : highlight}
+              onItemHoverEnd={() => highlight(null)}
+              onItemRemove={(key) => toggleGpu(key, true)}
               isLegendExpanded={isLegendExpanded}
               onExpandedChange={(expanded) => {
                 setIsLegendExpanded(expanded);
@@ -315,8 +331,9 @@ export function GpuTelemetryPanels({
               }
               reset={{
                 id: 'power-telemetry-show-all-chips',
-                disabled: hiddenGpus.size === 0,
+                disabled: visibleGpus.size === gpuKeys.length,
                 onClick: () => {
+                  highlight(null);
                   track(`${analyticsPrefix}_gpu_reset_filter`, analyticsProps);
                   setHiddenSelection(null);
                 },

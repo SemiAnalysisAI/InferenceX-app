@@ -385,6 +385,7 @@ function CacheReuseInner() {
         hw: `cache-tier-${tier}`,
         isActive: true,
         isRemovable: false,
+        staticKey: true,
         onClick: () => {},
       }));
     const runs = result.series
@@ -399,6 +400,7 @@ function CacheReuseInner() {
           hw: `overlay-run-${info?.id ?? series.runIndex}`,
           isActive: true,
           isRemovable: false,
+          staticKey: true,
           onClick: () => {},
         };
       });

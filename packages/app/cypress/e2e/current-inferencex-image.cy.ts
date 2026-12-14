@@ -73,6 +73,39 @@ describe('Current image P90 age history', () => {
     cy.get('[data-testid="image-age-p90"]').should('have.text', '1d');
   });
 
+  it('preserves gaps, pins a missing day and exports all UTC dates without inventing zeroes', () => {
+    const history = ageHistory.map((day) =>
+      day.date === '2026-10-12' ? { ...day, p90AgeDays: null, configurationCount: 0 } : day,
+    );
+    cy.intercept('GET', '**/api/v1/views/current-inferencex-image?*', {
+      body: { ageHistory: history },
+    });
+    cy.visit('/infx/current-inferencex-image');
+    const panel = '[data-testid="image-age-panel"]';
+    const svg = `${panel} [data-testid="d3-chart-svg"]`;
+    cy.get(`${svg} circle.point`).should('have.length', 12);
+    cy.get(`${svg} .line-path`)
+      .should('have.attr', 'd')
+      .and('match', /^M[^M]+M/);
+    cy.get(svg).focus().trigger('keydown', { key: 'ArrowLeft' }).trigger('pointerleave');
+    cy.get('[data-testid="image-age-readout"]')
+      .should('contain', 'Oct 12, 2026')
+      .and('contain', 'No data');
+    cy.get(svg).trigger('keydown', { key: 'Escape' });
+    cy.get('[data-testid="image-age-readout"]').should('contain', 'Oct 13, 2026');
+    cy.get(`${panel} [data-testid="export-button"]`).click();
+    cy.get('[data-testid="export-png-button"]').should('be.visible');
+    cy.get('[data-testid="export-csv-button"]').click();
+    cy.readFile(`${Cypress.config('downloadsFolder')}/current-image-age-${asOf}.csv`).should(
+      (csv) => {
+        expect(csv).to.contain('date_utc,p90_age_days,configuration_count');
+        expect(csv).to.contain('2026-10-01,0,1');
+        expect(csv).to.contain('2026-10-12,,0');
+        expect(csv).to.contain('2026-10-13,12,1');
+      },
+    );
+  });
+
   it('keeps the current table and metric available if history fails, with a working retry', () => {
     cy.intercept('GET', '**/api/v1/views/current-inferencex-image?*', {
       statusCode: 503,

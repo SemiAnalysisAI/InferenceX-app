@@ -1,15 +1,17 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type CSSProperties, Fragment, useEffect, useState } from 'react';
+import { type CSSProperties, Fragment, useEffect, useId, useState } from 'react';
 
 import { WidgetFrame, type WidgetProps } from '@/components/tutorial/widget-chrome';
+import { ChartButtons } from '@/components/ui/chart-buttons';
 import { Stat } from '@/components/ui/stat';
 import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { FloatingTooltip } from '@/lib/d3-chart/floating-tooltip';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { cn } from '@/lib/shared/utils';
 import type { ReferencePsnrEvidence } from '@/lib/video/reference-psnr-evidence';
 import {
@@ -62,6 +64,7 @@ const STRINGS = {
 } as const;
 
 const DOT = 'video-quality-guide-psnr-dot';
+const CHART_ID = 'video-quality-reference-psnr';
 const ROW_HEIGHT = 76;
 const BAND_LABEL_HEIGHT = 22;
 const AXIS_HEIGHT = 28;
@@ -162,15 +165,43 @@ export function ReferencePsnrWidget({
   const range = hardware && referencePsnrRange(hardware);
   const title = range ? t.title(range.from, range.to) : t.titleWithoutScores;
   const runUrl = `https://github.com/SemiAnalysisAI/InferenceX/actions/runs/${evidence.runId}`;
+  const filename = `${CHART_ID}-${evidence.runId}`;
+  const chartId = `${CHART_ID}-${useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '')}`;
 
   return (
     <WidgetFrame scope="video" name="reference-psnr" alt={alt}>
-      <figure className="m-0">
+      <figure id={chartId} data-export-width="live" className="m-0">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="font-medium">{title}</span>
           <span className="pill pill-px-2 pill-py-0.5 border border-border/60 text-xs text-muted-foreground">
             {t.measured}
           </span>
+          {hardware && (
+            <ChartButtons
+              chartId={chartId}
+              analyticsChart={CHART_ID}
+              analyticsPrefix="video_quality_guide"
+              exportFileName={filename}
+              className="ml-auto mb-0"
+              hideZoomReset
+              mobileVisible
+              onExportCsv={() =>
+                exportToCsv(
+                  filename,
+                  ['run_id', 'hardware', 'case_id', 'prompt', 'psnr_db'],
+                  hardware.flatMap(({ hardwareKey, scores }) =>
+                    scores.map(({ caseId, prompt, psnrDb }) => [
+                      evidence.runId,
+                      hardwareKey,
+                      caseId,
+                      prompt,
+                      psnrDb,
+                    ]),
+                  ),
+                )
+              }
+            />
+          )}
         </div>
         {hardware ? (
           <Strip locale={locale} hardware={hardware} active={active} onActive={setActive} />
@@ -198,6 +229,9 @@ export function ReferencePsnrWidget({
           {t.source}
         </figcaption>
       </figure>
+      <div className="max-h-0 overflow-hidden" aria-hidden="true">
+        <div id={`${chartId}-export`} className="p-4" />
+      </div>
       {hardware && <Scores locale={locale} hardware={hardware} />}
     </WidgetFrame>
   );

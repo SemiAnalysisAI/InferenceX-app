@@ -104,7 +104,15 @@ describe('Profit Estimator per GW', () => {
         cy.get('[data-testid="profit-legend"] li').should('have.length.greaterThan', 1);
         cy.get('[data-testid="profit-tco-badge"]').should('have.length', 4);
         expectTcoCost('gb300', 'GB300', '2.31');
-        cy.get('[data-testid="profit-legend"] li').first().click();
+        cy.contains('[data-testid="profit-legend"] li', 'MI355X')
+          .find('[data-legend-remove]')
+          .click({ force: true });
+        cy.get('[data-testid="profit-tco-badge"]').should('have.length', 3);
+        cy.contains('[data-testid="profit-legend"] li label', 'GB300').click();
+        cy.get('[data-testid="profit-legend"] [data-legend-remove]').should('not.exist');
+        cy.location('search').should((search) => {
+          expect(new URLSearchParams(search).get('p_visible')).to.equal('gb300_sglang');
+        });
         bars().should('have.length.lessThan', allBars);
         chart()
           .find('rect.bar-tco')
@@ -115,6 +123,7 @@ describe('Profit Estimator per GW', () => {
         cy.get('[data-testid="profit-tco-badges"]').should('not.contain.text', 'MI355X');
         cy.get('[data-testid="profit-custom-cost-mi355x"]').should('not.exist');
         cy.get('[data-testid="profit-reset-filter"]').click();
+        cy.location('search').should('not.include', 'p_visible');
         bars().should('have.length', allBars);
         cy.get('[data-testid="profit-tco-badge"]').should('have.length', 4);
         cy.get('[data-testid="profit-reset-filter"]').should('be.disabled');
@@ -229,6 +238,22 @@ const PINNED_RUN_URL = `/infx/profit-estimator-per-gigawatt?i_gpus=gb300_sglang&
 
 describe('Profit Estimator per GW — compare history', () => {
   beforeEach(stubOpenRouter);
+
+  it('restores only known legend hardware from a link without selecting history chips', () => {
+    cy.visit('/infx/profit-estimator-per-gigawatt?p_visible=b200_sglang,unknown', {
+      onBeforeLoad: suppressNudges,
+    });
+    waitForChart();
+    chart().find('rect.bar-tco').should('have.length', 1);
+    cy.get('[data-testid="profit-tco-badges"]').should('contain.text', 'B200');
+    chipTrigger().should('contain.text', 'Select Chip Config');
+    cy.location('search').should((search) => {
+      expect(new URLSearchParams(search).get('p_visible')).to.equal('b200_sglang');
+    });
+    cy.get('[data-testid="profit-reset-filter"]').click();
+    chart().find('rect.bar-tco').should('have.length', 4);
+    cy.location('search').should('not.include', 'p_visible');
+  });
 
   it('offers the agentic chip configs and shows the range picker once one is chosen', () => {
     cy.visit('/infx/profit-estimator-per-gigawatt', { onBeforeLoad: suppressNudges });

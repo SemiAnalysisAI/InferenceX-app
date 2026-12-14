@@ -78,6 +78,13 @@ describe('shared D3 explorer charts', () => {
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('[data-testid="d3-chart-svg"]')).not.toBeNull();
     expect(container.querySelectorAll('.point')).toHaveLength(3);
+    const other = container.querySelector<HTMLInputElement>('input[id$="-other"]')!;
+    act(() => other.click());
+    expect(container.querySelectorAll('.line-path')).toHaveLength(1);
+    expect(container.querySelector('.line-path')?.getAttribute('stroke')).toBe('#0000ff');
+    expect(container.querySelectorAll('.point')).toHaveLength(1);
+    act(() => other.click());
+    expect(container.querySelectorAll('.point')).toHaveLength(3);
   });
 
   it('sorts non-ISO Date strings before plotting and does not turn zero into a gap', () => {
@@ -154,14 +161,16 @@ describe('shared D3 explorer charts', () => {
     act(() => bars[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true })));
     expect(bars[1].getAttribute('opacity')).not.toBe('0.2');
     act(() => bars[0].dispatchEvent(new MouseEvent('mouseleave', { bubbles: true })));
-    const legendItem = [...container.querySelectorAll('span')].find(
-      (span) => span.textContent === 'a' && span.querySelector('span') !== null,
-    )!;
+    const legendItem = container.querySelector<HTMLButtonElement>('button[aria-label="Hide a"]')!;
     act(() => legendItem.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     expect(bars[0].getAttribute('opacity')).toBe('1');
     expect(bars[1].getAttribute('opacity')).toBe('0.2');
     act(() => legendItem.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
     expect(bars[1].getAttribute('opacity')).toBe('1');
+    const height = bars[1].getAttribute('height');
+    act(() => legendItem.click());
+    expect(container.querySelectorAll('.stacked-segment')).toHaveLength(2);
+    expect(container.querySelector('.stacked-segment')!.getAttribute('height')).toBe(height);
   });
 
   it('updates stack geometry when switching to count mode', () => {

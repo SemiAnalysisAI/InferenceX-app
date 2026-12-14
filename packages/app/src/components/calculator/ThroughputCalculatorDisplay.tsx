@@ -10,7 +10,8 @@ import Link from 'next/link';
 import { BarChart3, Table2 } from 'lucide-react';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
@@ -708,43 +709,16 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     track('calculator_bar_metric_changed', { metric: value });
   }, []);
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = legendHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === legendHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(legendHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(legendHwKeys),
-      });
-      track('calculator_gpu_toggled', { gpu: hwKey });
-    },
-    [legendHwKeys, visibleHwKeys, selectionKey],
-  );
-
-  const removeGpu = useCallback(
-    (hwKey: string) => {
-      const next = new Set(visibleHwKeys);
-      next.delete(hwKey);
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(legendHwKeys),
-      });
-    },
-    [visibleHwKeys, selectionKey, legendHwKeys],
-  );
+  const figureRef = useRef<HTMLElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'calculator',
+      figureRef,
+      selectionKey,
+      legendHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+    );
 
   const handleExportCsv = useCallback(() => {
     const { headers, rows } = calculatorChartToCsv(results, targetValue, (hwKey) => {
@@ -766,15 +740,6 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     setHideSkuAboveConfigLimit(checked);
     track('calculator_hide_over_limit_toggled', { enabled: checked });
   }, []);
-
-  const handleResetGpus = useCallback(() => {
-    setVisibilityIntent({
-      scopeKey: selectionKey,
-      visible: new Set(legendHwKeys),
-      known: new Set(legendHwKeys),
-    });
-    track('calculator_gpu_reset', { gpu_count: legendHwKeys.length });
-  }, [legendHwKeys, selectionKey]);
 
   const runUrl = availableRuns[selectedRunId]?.runUrl;
 
@@ -872,6 +837,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
           hw: `overlay-run-${info.id}`,
           isActive: true,
           isRemovable: false,
+          staticKey: true,
           onClick: () => {},
           tooltip: (
             <div className="font-normal text-xs">
@@ -1238,6 +1204,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
 
       <section data-testid="calculator-chart-section">
         <figure
+          ref={figureRef}
           id="calculator-chart-body"
           data-testid="calculator-figure"
           className="relative min-w-0"
@@ -1393,6 +1360,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           <ChartLegend
                             variant="sidebar"
                             legendItems={legendItems}
+                            onItemHover={onItemHover}
+                            onItemHoverEnd={onItemHoverEnd}
                             onItemRemove={removeGpu}
                             isLegendExpanded={isLegendExpanded}
                             onExpandedChange={(expanded) => {

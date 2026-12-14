@@ -476,11 +476,7 @@ function collectTabParams(): URLSearchParams {
     }
   }
 
-  // Pages such as OperatorX keep their selections in plain address-bar params.
-  for (const key of shareLiveParamsFor(route)) {
-    const value = liveParams.get(key);
-    if (value) filtered.set(key, value);
-  }
+  copyLiveParams(liveParams, filtered, shareLiveParamsFor(route));
 
   // Carry over any unofficial-run IDs currently reflected in the address bar.
   // Only the first match is forwarded and it's always emitted under the plural
@@ -497,25 +493,53 @@ function collectTabParams(): URLSearchParams {
   return filtered;
 }
 
+function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: readonly string[]) {
+  for (const key of keys) {
+    const value = live.get(key);
+    if (value) target.set(key, value);
+  }
+}
+
+// Standalone pages must not inherit a previous dashboard's in-memory selections.
+function standaloneShareKeys(path: string): readonly string[] | null {
+  if (path === '/overview') return OVERVIEW_SEARCH_ORDER;
+  if (path === '/news') return ['engine', 'vendor'];
+  if (path === '/ubx/trainium3/topology') return ['view', 'select'];
+  if (path === '/ubx/mem-bw') return ['u_metric', 'u_hidden'];
+  if (path === '/ubx/trainium3/hbm-bandwidth') {
+    return ['u_direction', 'u_scopes', 'u_metric', 'u_hidden'];
+  }
+  if (path.startsWith('/ubx/')) return ['u_hidden'];
+  return null;
+}
+
+// These selections belong to a single subpage, not its parent or a return link.
+function detailShareKeys(path: string): readonly string[] {
+  if (/^\/infx\/inference\/agentic\/[^/]+$/u.test(path)) return ['view'];
+  const explorer = getDashboardRoute('agentic-workload-explorer').path;
+  if (path === `${explorer}/sessions`) return ['harness', 'minReqs'];
+  if (path === `${explorer}/tool-analytics`) return ['harness'];
+  if (path.startsWith(`${explorer}/sessions/`) && path.endsWith('/tokens-over-time')) {
+    return ['view', 'mode', 'agent'];
+  }
+  return [];
+}
+
 export function buildShareUrl(): string {
   const { origin, pathname, hash } = window.location;
-  if (/^(?:\/zh)?\/overview\/?$/u.test(pathname)) {
-    const live = new URLSearchParams(window.location.search);
-    const shared = new URLSearchParams();
-    for (const key of OVERVIEW_SEARCH_ORDER) {
-      const value = live.get(key);
-      if (value) shared.set(key, value);
-    }
-    const search = shared.toString();
-    return `${origin}${pathname}${search ? `?${search}` : ''}${hash}`;
-  }
-  const params = collectTabParams();
-  const profitPath = profitRoutePathname(window.location.pathname, params);
-  if (profitPath !== null) {
-    return `${window.location.origin}${profitPath}${window.location.hash}`;
-  }
-  const search = params.toString();
-  return `${window.location.origin}${window.location.pathname}${search ? `?${search}` : ''}${window.location.hash}`;
+  const path = pathname.replace(/^\/zh(?=\/)/u, '').replace(/\/$/u, '');
+  const standalone = standaloneShareKeys(path);
+  const params = standalone ? new URLSearchParams() : collectTabParams();
+  const profitPath = profitRoutePathname(pathname, params);
+  // Profit filters are already in the path. Only presentation controls stay in the query.
+  const shared = profitPath === null ? params : new URLSearchParams();
+  const liveKeys =
+    profitPath === null
+      ? (standalone ?? detailShareKeys(path))
+      : shareLiveParamsFor(dashboardRouteForPathname(pathname));
+  copyLiveParams(new URLSearchParams(window.location.search), shared, liveKeys);
+  const search = shared.toString();
+  return `${origin}${profitPath ?? pathname}${search ? `?${search}` : ''}${hash}`;
 }
 
 export function currentChartSearch(): string {

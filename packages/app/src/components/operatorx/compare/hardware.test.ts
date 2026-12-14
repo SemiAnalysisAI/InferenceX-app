@@ -154,6 +154,13 @@ describe('toggleHardwareSelection', () => {
     expect(toggleHardwareSelection(['b200'], 'h200', all)).toEqual(['b200', 'h200']);
   });
 
+  it('keeps the baseline selected when isolating and restoring grouped speedup series', () => {
+    const peers = ['h200', 'mi355x'];
+    const isolated = toggleHardwareSelection(all, 'h200', peers);
+    expect(isolated).toEqual(['b200', 'h200']);
+    expect(toggleHardwareSelection(isolated, 'h200', peers)).toEqual(all);
+  });
+
   it('restores every GPU when the only shown GPU is clicked', () => {
     expect(toggleHardwareSelection(['h200'], 'h200', all)).toEqual(all);
   });

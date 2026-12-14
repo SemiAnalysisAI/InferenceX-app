@@ -297,9 +297,9 @@ export function ComparisonDashboard({ op }: { op: ComparisonOp }) {
       if (next === hardware) return;
       setPickedHardware(next.length === available.length ? null : next);
     };
-    const toggle = (hw: string) => {
+    const toggle = (hw: string, legendKeys: readonly string[] = available) => {
       track('operatorx_gpu_toggled', { op, gpu: hw, placement: 'chart' });
-      pick(toggleHardwareSelection(hardware, hw, available));
+      pick(toggleHardwareSelection(hardware, hw, legendKeys));
     };
     const remove = (hw: string) => {
       track('operatorx_gpu_removed', { op, gpu: hw, placement: 'chart' });

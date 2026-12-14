@@ -33,7 +33,7 @@ function useChartId() {
 
 const ChartIdContext = createContext<string | null>(null);
 
-function ChartExportFrame({
+export function ChartExportFrame({
   chartId,
   title,
   children,

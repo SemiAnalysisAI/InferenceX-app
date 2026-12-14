@@ -24,6 +24,7 @@ import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useScrollFade } from '@/hooks/useScrollFade';
 
@@ -514,7 +515,10 @@ export function UbenchxContent() {
     [],
   );
 
-  const [metricKey, setMetricKey] = useState<ChartType>('mbu');
+  const [metricKey, setMetricKey] = useChartChoice(
+    'u_metric',
+    Y_METRICS.map((m) => m.key),
+  );
   const metric = Y_METRICS.find((m) => m.key === metricKey) ?? Y_METRICS[0];
   const gpuKeys = useMemo(() => viewResults.map((r) => r.gpu), [viewResults]);
   const chartId = `ubenchx-${metric.key}`;

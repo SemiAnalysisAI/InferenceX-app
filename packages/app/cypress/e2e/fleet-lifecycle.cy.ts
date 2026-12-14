@@ -554,18 +554,23 @@ describe('Fleet — Fleet Lifecycle', () => {
     firstRowCell('Config Now').invoke('text').should('not.be.empty');
   });
 
-  it('follows legend visibility', () => {
+  it('keeps the legend and reset available when switching to the fleet table', () => {
+    cy.get('[data-testid="calculator-lifecycle-figure"] [data-testid="fleet-legend"]').should(
+      'exist',
+    );
     showTable();
     cy.get('[data-testid="calculator-lifecycle-table"] tbody tr').then(($rows) => {
       const fullCount = $rows.length;
       expect(fullCount).to.be.greaterThan(1);
       cy.get('[data-testid="fleet-legend"] ul label').first().click();
+      cy.get('[data-testid="fleet-legend"] input:checked').should('have.length', 1);
+      cy.get('[data-testid="fleet-legend"] [data-legend-remove]').should('not.exist');
       cy.get('[data-testid="calculator-lifecycle-section"]').should(($section) => {
         expect(
           $section.find('[data-testid="calculator-lifecycle-table"] tbody tr').length,
         ).to.be.at.most(1);
       });
-      cy.get('[data-testid="fleet-legend"] ul label').first().click();
+      cy.get('[data-testid="fleet-reset-filter"]').click();
       cy.get('[data-testid="calculator-lifecycle-table"] tbody tr').should(
         'have.length',
         fullCount,
@@ -597,6 +602,9 @@ describe('Fleet — Fleet Lifecycle', () => {
     cy.get('[data-testid="calculator-lifecycle-none"]')
       .should('be.visible')
       .and('contain.text', 'too small to power a single chip');
+    cy.get('[data-testid="fleet-legend"] ul label').first().click();
+    cy.get('[data-testid="fleet-reset-filter"]').should('be.enabled').click();
+    cy.get('[data-testid="fleet-reset-filter"]').should('be.disabled');
   });
 
   it('clearing the MW budget restores the empty state, and the input survives it', () => {

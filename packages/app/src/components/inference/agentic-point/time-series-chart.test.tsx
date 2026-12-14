@@ -131,6 +131,15 @@ describe('time series keyboard navigation', () => {
     expect(container.querySelector('[role="tooltip"]')?.textContent).toContain('3s');
     press(slider, 'End');
     expect(slider.getAttribute('aria-valuetext')).toContain('17s');
+    act(() =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Hide Output"]')!.click(),
+    );
+    expect(slider.getAttribute('aria-valuemax')).toBe('2');
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('Output');
+    expect(container.querySelector('path[stroke="blue"]')).toBeNull();
+    act(() => container.querySelector<HTMLInputElement>('input[id$="-Output"]')!.click());
+    expect(slider.getAttribute('aria-valuemax')).toBe('3');
+    expect(container.querySelector('path[stroke="blue"]')).not.toBeNull();
   });
 
   it('steps through irregular stacked samples and announces cumulative shares by source', () => {

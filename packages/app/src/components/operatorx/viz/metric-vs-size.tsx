@@ -102,6 +102,25 @@ function MetricVsSize({ model }: { model: ComparisonModel }) {
         inspect={{ model, caseOf: (p) => p.i }}
         chartId="operatorx-metric-vs-size"
         data={points}
+        setLegendExpanded={setLegendExpanded}
+        csv={{
+          headers: [
+            'workload',
+            'hardware',
+            'shape',
+            view.op === 'gemm' ? 'M' : 'tokens',
+            metric.id,
+            'unit',
+          ],
+          row: (p) => [
+            view.workload,
+            p.hw,
+            view.cases[p.i].shape,
+            p.x,
+            p.y,
+            metric.unit === '%' ? 'fraction' : metric.unit,
+          ],
+        }}
         height={340}
         margin={{ top: 16, right: 16, bottom: 56, left: 72 }}
         xScale={{ type: 'log', domain: [xs[0] / 1.2, xs.at(-1)! * 1.2], nice: false }}
