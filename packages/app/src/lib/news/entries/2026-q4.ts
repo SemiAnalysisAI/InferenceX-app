@@ -1247,15 +1247,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
     en: {
       title:
-        'GLM-5.3 Flash: TokenSpeed on MI355X leads every FP8 system in tokens per dollar at 80–140 tok/s/user',
+        'GLM-5.3 Flash: TokenSpeed MI355X leads on FP8 in tokens per dollar for lower to medium interactivity',
       summary:
-        'On the FP8 AgentX benchmark, TokenSpeed on MI355X delivered 1.26x the tokens per dollar of the next best system, TPUv7, at a P90 speed of 100 tok/s/user. On the same MI355X GPUs, it delivered 2.1x the throughput per GPU of SGLang at 100 tok/s/user and 2.6x at 125.',
+        'On the FP8 AgentX GLM5.3 Flash, TokenSpeed MI355X delivers 1.26x the tokens per dollar of the next best system at lower to medium interactivity.',
     },
     zh: {
       title:
-        'GLM-5.3 Flash：单用户速度为 80–140 tok/s 时，MI355X 上的 TokenSpeed 每美元处理的 token 数领先所有 FP8 系统',
+        'GLM-5.3 Flash：在中低单用户速度下，MI355X 上的 TokenSpeed 每美元处理的 token 数在 FP8 系统中领先',
       summary:
-        '在 AgentX FP8 测试中，P90 单用户速度为 100 tok/s 时，MI355X 上的 TokenSpeed 每美元处理的 token 数为次优系统 TPUv7 的 1.26 倍。在同样的 MI355X 上，其单卡吞吐量在 100 tok/s 时为 SGLang 的 2.1 倍，在 125 tok/s 时为 2.6 倍。',
+        '在 GLM-5.3 Flash 的 AgentX FP8 测试中，单用户速度处于中低区间时，MI355X 上的 TokenSpeed 每美元处理的 token 数为排名第二的系统的 1.26 倍。',
     },
   },
 ];
