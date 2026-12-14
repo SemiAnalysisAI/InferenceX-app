@@ -1022,7 +1022,9 @@ export class CanvasPointLayer<T extends ScatterDatum> {
       // `--canvas-glow` (px) haloes a highlighted line in its own color, as an SVG glow would.
       const glow = Number.parseFloat(style.getPropertyValue('--canvas-glow'));
       if (glow > 0) {
-        context.shadowColor = this.glowColor(style.stroke);
+        // Neon uses the series hue even when the stroke encodes multiple label colors.
+        context.shadowColor =
+          shape.dataset.neon === 'true' ? style.color : this.glowColor(style.stroke);
         context.shadowBlur = glow * ratio;
       }
       context.stroke(geometry);

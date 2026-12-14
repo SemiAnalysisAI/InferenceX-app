@@ -562,6 +562,9 @@ export interface InferenceDisplayContextType {
   showPointLabels: boolean;
   highContrast: boolean;
   logScale: boolean;
+  neonAvailable: boolean;
+  neonEnabled: boolean;
+  neonKeys: string[];
   useAdvancedLabels: boolean;
   showConcurrencyLabels: boolean;
   showOffloadingLabel: boolean;
@@ -617,6 +620,8 @@ export interface InferenceActionsContextType {
   setShowPointLabels: (show: boolean) => void;
   setHighContrast: (highContrast: boolean) => void;
   setLogScale: (logScale: boolean) => void;
+  setNeonEnabled: (enabled: boolean) => void;
+  toggleNeonKey: (key: string) => void;
   setUseAdvancedLabels: (useAdvancedLabels: boolean) => void;
   setShowConcurrencyLabels: (showConcurrencyLabels: boolean) => void;
   setShowOffloadingLabel: (show: boolean) => void;

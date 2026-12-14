@@ -101,6 +101,8 @@ import { useOpenRouterPricing } from '@/hooks/api/use-openrouter-pricing';
 import {
   DEFAULT_Y_AXIS_METRIC,
   hasExplicitUrlParam,
+  isNeonAvailable,
+  isNeonKey,
   type UrlStateKey,
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
@@ -181,6 +183,8 @@ import {
 
 const splitUrlList = (value: string | undefined): string[] =>
   value ? value.split(',').filter(Boolean) : [];
+
+const NO_NEON_KEYS: string[] = [];
 
 const InferenceDataContext = createContext<InferenceDataContextType | undefined>(undefined);
 const InferenceFiltersContext = createContext<InferenceFiltersContextType | undefined>(undefined);
@@ -762,6 +766,25 @@ export function InferenceProvider({
   );
   const [showPointLabels, setShowPointLabels] = useState(initialLabelState.showPointLabels);
   const [logScale, setLogScale] = useState(() => getUrlParam('i_log') === '1');
+  // A null selection means off; an empty selection is armed for the first click.
+  const neonAvailable = isNeonAvailable(pathname);
+  const [neonSelection, setNeonSelection] = useState<string[] | null>(() =>
+    neonAvailable && getUrlParam('i_neon') === '1'
+      ? splitUrlList(getUrlParam('i_neon_keys'))
+      : null,
+  );
+  const neonEnabled = neonAvailable && neonSelection !== null;
+  const neonKeys = neonEnabled ? neonSelection : NO_NEON_KEYS;
+  const setNeonEnabled = useCallback((enabled: boolean) => {
+    setNeonSelection((keys) => (enabled ? (keys ?? []) : null));
+  }, []);
+  const toggleNeonKey = useCallback((key: string) => {
+    if (!isNeonKey(key)) return;
+    setNeonSelection((keys) => {
+      if (!keys) return null;
+      return keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key];
+    });
+  }, []);
   const [useAdvancedLabels, setUseAdvancedLabels] = useState(initialLabelState.useAdvancedLabels);
   const [showConcurrencyLabels, setShowConcurrencyLabels] = useState(
     () => getUrlParam('i_conclabel') === '1',
@@ -1885,6 +1908,10 @@ export function InferenceProvider({
       i_label: serializedLabelState.i_label,
       i_hc: highContrast ? '1' : '',
       i_log: logScale ? '1' : '',
+      ...(neonAvailable && {
+        i_neon: neonEnabled ? '1' : '',
+        i_neon_keys: neonKeys.join(','),
+      }),
       i_xmetric: selectedXAxisMetric || '',
       i_e2e_xmetric: selectedE2eXAxisMetric || '',
       i_xmode: requestedXAxisMode === null ? '' : selectedXAxisMode,
@@ -1937,6 +1964,9 @@ export function InferenceProvider({
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       isLegendExpanded,
       useAdvancedLabels,
       showConcurrencyLabels,
@@ -2179,6 +2209,9 @@ export function InferenceProvider({
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       useAdvancedLabels,
       showConcurrencyLabels,
       showOffloadingLabel,
@@ -2218,6 +2251,9 @@ export function InferenceProvider({
       showPointLabels,
       highContrast,
       logScale,
+      neonAvailable,
+      neonEnabled,
+      neonKeys,
       useAdvancedLabels,
       showConcurrencyLabels,
       showOffloadingLabel,
@@ -2266,6 +2302,8 @@ export function InferenceProvider({
     setShowPointLabels,
     setHighContrast,
     setLogScale,
+    setNeonEnabled,
+    toggleNeonKey,
     setUseAdvancedLabels,
     setShowConcurrencyLabels,
     setShowGradientLabels,

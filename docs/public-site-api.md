@@ -47,6 +47,11 @@ guide. The directory does not enumerate internal handlers, notifications,
 unofficial artifacts, uploads or cache administration. Site search, layout,
 navigation and share buttons do not add measurements.
 
+On the inference dashboard, Advanced → Neon is a visual annotation. The link
+stores the switch in `i_neon=1` and the highlighted legend keys in
+`i_neon_keys`. Neither changes the visible series, measurements, rankings or
+filters returned by the inference view, so neither is an API parameter.
+
 The [page map](../packages/app/src/lib/api/public-pages.ts) reuses the dashboard
 registry. The [coverage test](../packages/app/src/lib/api/public-pages.test.ts)
 checks exact route patterns in both locales, including explicit exclusions.

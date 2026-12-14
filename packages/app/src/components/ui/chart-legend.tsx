@@ -423,6 +423,7 @@ export default function ChartLegend({
         isHighlighted={item.isHighlighted}
         hw={item.hw}
         isActive={item.isActive}
+        neonSelected={item.neonSelected}
         onClick={item.onClick}
         onHover={onItemHover}
         onHoverEnd={onItemHoverEnd}

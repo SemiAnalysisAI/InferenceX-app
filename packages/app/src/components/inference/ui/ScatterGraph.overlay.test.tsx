@@ -33,6 +33,51 @@ const measurements = (offset: number, runUrl?: string): InferenceData[] => [
 ];
 
 describe('ScatterGraph unofficial overlays', () => {
+  it('keeps Neon selections independent for official hardware and an overlay of the same GPU', () => {
+    const url = 'https://github.com/o/r/actions/runs/123';
+    const toggle = vi.fn();
+    const points = measurements(0);
+    inferenceState.current = {
+      ...baseInferenceState(),
+      neonEnabled: true,
+      neonKeys: ['overlay-run-123'],
+      toggleNeonKey: toggle,
+    };
+    overlayState.current = {
+      ...baseOverlayState(),
+      isUnofficialRun: true,
+      activeOverlayHwTypes: new Set(['h100']),
+      allOverlayHwTypes: new Set(['h100']),
+      runIndexByUrl: { [url]: 0 },
+      unofficialRunInfos: [{ id: '123', branch: 'test', url }],
+    };
+    const { container, rerender, unmount } = mountChart({
+      data: points,
+      overlayData: {
+        data: measurements(100, url),
+        hardwareConfig: { h100: { ...HARDWARE_CONFIG.h100, suffix: '' } },
+        label: 'test',
+      },
+    });
+    const overlay = container.querySelector<SVGPathElement>('.overlay-roofline-path')!;
+    const official = container.querySelector<SVGPathElement>('.roofline-path')!;
+    expect(overlay.dataset.neon).toBe('true');
+    expect(official.dataset.neon).toBeUndefined();
+    const items = legendState.current!.legendItems;
+    items.find((item: { hw: string }) => item.hw === 'overlay-run-123').onClick();
+    expect(toggle).toHaveBeenCalledWith('overlay-run-123');
+    items.find((item: { hw: string }) => item.hw === 'h100').onClick();
+    expect(toggle).toHaveBeenCalledWith('h100');
+    inferenceState.current = { ...inferenceState.current, neonKeys: ['h100', 'overlay-run-123'] };
+    rerender();
+    expect(official.dataset.neon).toBe('true');
+    expect(overlay.dataset.neon).toBe('true');
+    inferenceState.current = { ...inferenceState.current, neonEnabled: false, neonKeys: [] };
+    rerender();
+    expect(container.querySelector('[data-neon], .neon-hit')).toBeNull();
+    unmount();
+  });
+
   it('hides framework text for official and unofficial line labels without rebuilding points', () => {
     const hwKey = 'b200_trt';
     const points = [point(hwKey, 'fp8', 10, 300, 1), point(hwKey, 'fp8', 20, 200, 2)];
