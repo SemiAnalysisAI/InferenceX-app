@@ -8,6 +8,7 @@ import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-con
 import { useTheme } from 'next-themes';
 import { isDarkTheme } from '@/lib/themes/themes';
 import { profitChartQualifier, profitChartTitle } from '@/lib/calculator/profit-chart-heading';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -134,6 +135,9 @@ import { useProfitHistory } from './useProfitHistory';
 import { useThroughputData, useWarmThroughputChange } from './useThroughputData';
 
 type PriceSource = 'openrouter' | 'list' | 'custom';
+
+const SellingPricePrompt = dynamic(() => import('./SellingPricePrompt'));
+const PRICE_PROMPT_KEY = 'inferencex-profit-price-prompt-shown';
 
 function defaultPriceSource(model: Model): PriceSource {
   return profitModelDefaults(model).listPricing ? 'list' : 'openrouter';
@@ -613,6 +617,23 @@ function ProfitEstimatorInner({
   const [customInputPrice, setCustomInputPrice] = useState('1');
   const [customCachedPrice, setCustomCachedPrice] = useState('0.1');
   const [customOutputPrice, setCustomOutputPrice] = useState('1');
+  const [promptSlider, setPromptSlider] = useState<HTMLInputElement | null>(null);
+  const promptShown = useRef(false);
+  const watchFirstMove = useCallback((slider: HTMLInputElement | null) => {
+    if (!slider || promptShown.current) return;
+    // Native change waits for a touch drag to finish and also covers keyboard changes.
+    const showPrompt = () => {
+      promptShown.current = true;
+      try {
+        if (localStorage.getItem(PRICE_PROMPT_KEY) === '1') return;
+      } catch {
+        // With storage blocked, still prompt only once on this page.
+      }
+      setPromptSlider(slider);
+    };
+    slider.addEventListener('change', showPrompt, { once: true });
+    return () => slider.removeEventListener('change', showPrompt);
+  }, []);
   const [targetValue, setTargetValue] = useState<number>(
     () => initialTarget ?? profitModelDefaults(selectedModel).interactivity,
   );
@@ -1694,6 +1715,8 @@ function ProfitEstimatorInner({
                       tooltip={t.targetAgenticTooltip(percentileLabel)}
                     />
                     <RangeField
+                      sliderRef={watchFirstMove}
+                      sliderTestId="profit-target-slider"
                       label={t.targetAgenticLabel(percentileLabel)}
                       min={ranges.interactivity.min}
                       max={ranges.interactivity.max}
@@ -2074,6 +2097,21 @@ function ProfitEstimatorInner({
         </Card>
       )}
       {tcoModelDialog}
+      {promptSlider && (
+        <SellingPricePrompt
+          slider={promptSlider}
+          storageKey={PRICE_PROMPT_KEY}
+          pricing={pricing}
+          onClose={() => setPromptSlider(null)}
+          onApply={({ input, cached, output }) => {
+            setCustomInputPrice(input);
+            setCustomCachedPrice(cached);
+            setCustomOutputPrice(output);
+            setPriceSource('custom');
+            track('profit_price_source_changed', { source: 'custom', via: 'interactivity' });
+          }}
+        />
+      )}
     </div>
   );
 }
