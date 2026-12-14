@@ -4525,7 +4525,8 @@ const ScatterGraph = React.memo(
               <ChartLegend
                 variant="sidebar"
                 busy={scopePickPending}
-                onItemHover={handleLegendHover}
+                // Touch browsers can keep a tapped row hovered, dimming the other selected curves.
+                onItemHover={neon ? undefined : handleLegendHover}
                 onItemHoverEnd={handleLegendHoverEnd}
                 onItemRemove={showAllHardwareTypes ? undefined : handleRemoveHwType}
                 legendItems={[

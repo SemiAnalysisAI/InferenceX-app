@@ -63,6 +63,7 @@ describe('ScatterGraph unofficial overlays', () => {
     const official = container.querySelector<SVGPathElement>('.roofline-path')!;
     expect(overlay.dataset.neon).toBe('true');
     expect(official.dataset.neon).toBeUndefined();
+    expect(legendState.current!.onItemHover).toBeUndefined();
     const items = legendState.current!.legendItems;
     items.find((item: { hw: string }) => item.hw === 'overlay-run-123').onClick();
     expect(toggle).toHaveBeenCalledWith('overlay-run-123');
@@ -75,6 +76,7 @@ describe('ScatterGraph unofficial overlays', () => {
     inferenceState.current = { ...inferenceState.current, neonEnabled: false, neonKeys: [] };
     rerender();
     expect(container.querySelector('[data-neon], .neon-hit')).toBeNull();
+    expect(legendState.current!.onItemHover).toBeFunction();
     unmount();
   });
 
