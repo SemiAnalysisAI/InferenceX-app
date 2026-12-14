@@ -9,7 +9,7 @@ import {
   exportFirstChart,
   huaweiApi,
   huaweiPath,
-  legendLabel,
+  hideLegendSeries,
   readCapturedCsv,
   tooltipOf,
 } from './common';
@@ -193,7 +193,7 @@ export function gemmTests() {
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
       cy.get(`#${CHART} g.x-axis g.tick text`).then(($ticks) => {
         const before = [...$ticks].map((tick) => tick.textContent);
-        cy.get(legendLabel('h100')).click();
+        hideLegendSeries('h100');
         cy.get(ROWS).should('have.length', 7);
         cy.get(`${ROWS}[data-accelerator="h100"]`).should('not.exist');
         cy.get(`#${CHART} g.x-axis g.tick text`).should(($after) => {

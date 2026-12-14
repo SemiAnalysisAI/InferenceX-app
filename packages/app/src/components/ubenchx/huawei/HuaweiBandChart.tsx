@@ -3,6 +3,7 @@
 import type * as d3 from 'd3';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
@@ -173,7 +174,12 @@ export function HuaweiBandChart<T>({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
+  const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
+    keys,
+    chartId,
+    test,
+  );
 
   const shown = useMemo(
     () => new Set(entries.filter((entry) => !hidden.has(entry.key)).map((entry) => entry.key)),
@@ -264,17 +270,6 @@ export function HuaweiBandChart<T>({
     }),
     [draw, data, chartId],
   );
-
-  const toggle = (key: string) => {
-    const next = new Set(hidden);
-    if (!next.delete(key)) {
-      // At least one entry stays on the chart.
-      if (next.size === entries.length - 1) return;
-      next.add(key);
-    }
-    setHidden(next);
-    track('ubenchx_series_toggled', { test, series: key });
-  };
 
   const xTickValues = useMemo(() => {
     const { tickValues, minTickSpacing } = x;
@@ -369,17 +364,16 @@ export function HuaweiBandChart<T>({
                     color: entry.color,
                     swatch: entry.swatch,
                     isActive: !hidden.has(entry.key),
-                    onClick: toggle,
+                    onClick: select,
                   }))}
-                  onItemRemove={toggle}
+                  onItemRemove={remove}
+                  onItemHover={onItemHover}
+                  onItemHoverEnd={onItemHoverEnd}
                   keyIndicators={legendKey}
                   reset={{
                     id: `${chartId}-reset-filter`,
                     disabled: hidden.size === 0,
-                    onClick: () => {
-                      setHidden(new Set());
-                      track('ubenchx_legend_filter_reset');
-                    },
+                    onClick: reset,
                   }}
                 />
               }

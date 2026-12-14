@@ -4,6 +4,7 @@ import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { HUAWEI_DEFAULT_TEST, huaweiTestPath } from '@/components/ubenchx/huawei/tests';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
+import { hideLegendSeries, legendLabel } from '../support/ubenchx-trainium3/common';
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
 import { systolicArrayTests } from '../support/ubenchx-trainium3/systolic-array';
@@ -370,7 +371,7 @@ describe('Trainium3 copy-bandwidth evidence', () => {
         const run = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === key);
         expect(run.metadata.protocol).to.equal('nki-dma-copy-static-device-time');
         bandwidthSeriesPoints(key).should('have.length', run.rows.length);
-        cy.get(`[data-testid="chart-legend"] label[for="checkbox-${key}"]`).should('contain', key);
+        cy.get(legendLabel(key)).should('contain', key);
       }
       const chip = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CHIP);
       const core = body.gpus.find((candidate: { gpu: string }) => candidate.gpu === TRAINIUM3_CORE);
@@ -381,8 +382,18 @@ describe('Trainium3 copy-bandwidth evidence', () => {
       expect(chip.metadata.unit).to.equal('chip');
       expect(core.metadata).to.include({ unit: 'core', kernel: 'copy_h2h_static' });
       const { survey } = chip.metadata.chipVariation;
-      cy.get('[data-testid="ubenchx-trainium3-bins"]')
-        .should('contain', `${survey.fastBinChips} of ${survey.chips} surveyed chips`)
+      const timing = 'Huawei uses amortized rotating-buffer graph timing';
+      const bins = 'Trainium3 chips fall into two speed bins';
+      cy.contains(timing).should('not.exist');
+      cy.contains(bins).should('not.exist');
+      cy.contains('neuron-explorer profiler').should('not.exist');
+      cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+      cy.get('[data-testid="ubenchx-methodology"]')
+        .should('contain', timing)
+        .and('contain', 'on-device profiler time for an NKI DMA copy')
+        .find('[data-testid="ubenchx-trainium3-bins"]')
+        .should('contain', bins)
+        .and('contain', `${survey.fastBinChips} of ${survey.chips} surveyed chips`)
         .and('contain', '4,284 GB/s (87% MBU)')
         .and('contain', '3,947 GB/s (81%)');
       const endpoint = chip.rows.at(-1);
@@ -394,9 +405,6 @@ describe('Trainium3 copy-bandwidth evidence', () => {
         .and('contain', `${endpoint.mbuPercent.toFixed(1)}%`)
         .and('contain', 'Bandwidth reference 4.9 TB/s');
     });
-    cy.contains('on-device profiler time for an NKI DMA copy').should('be.visible');
-    cy.contains('neuron-explorer profiler').should('not.exist');
-    cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
     cy.contains('neuron-explorer profiler').should('be.visible');
     cy.contains('a quarter of it, 1,225 GB/s').should('be.visible');
     cy.contains('one physical NeuronCore at LNC=1').should('be.visible');
@@ -411,25 +419,49 @@ describe('Trainium3 copy-bandwidth evidence', () => {
   it('hides a Trainium3 series from the legend and keeps the Chinese notes', () => {
     cy.visit('/zh/ubx/mem-bw', dismiss);
     for (const key of TRAINIUM3_KEYS) bandwidthSeriesPoints(key).should('have.length.above', 300);
-    cy.get('[data-testid="ubenchx-trainium3-bins"]')
+    cy.get('[data-testid="ubenchx-trainium3-bins"]').should('not.exist');
+    cy.contains('Huawei 使用轮转缓冲区的图执行摊销计时').should('not.exist');
+    cy.get('[data-testid="ubenchx-methodology-toggle"]').click();
+    cy.get('[data-testid="ubenchx-methodology"]')
+      .should('contain', 'Huawei 使用轮转缓冲区的图执行摊销计时')
+      .find('[data-testid="ubenchx-trainium3-bins"]')
       .should('contain', '48 颗')
       .and('contain', '4,284 GB/s')
       .and('contain', '3,947 GB/s');
     cy.contains('Trainium3 使用 profiler 记录的 NKI DMA 拷贝设备端执行时间').should('be.visible');
-    cy.get(`[data-testid="chart-legend"] label[for="checkbox-${TRAINIUM3_CORE}"]`).click();
+    hideLegendSeries(TRAINIUM3_CORE);
     bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
     bandwidthSeriesPoints(TRAINIUM3_CHIP).should('have.length.above', 300);
     bandwidthSeriesPoints(TRAINIUM3_CHIP).last().trigger('mouseenter', { force: true });
     cy.get('[data-chart-tooltip="ubenchx-mbu"]').should('contain', '设备端执行时间（ms）');
   });
 
-  it('keeps the densely sampled markers underneath the others after a legend toggle', () => {
+  it('highlights a series on hover, isolates it on click and restores all on a second click', () => {
     cy.visit('/ubx/mem-bw', dismiss);
     assertDenseMarkersFirst();
-    const legendLabel = `[data-testid="chart-legend"] label[for="checkbox-${TRAINIUM3_CORE}"]`;
-    cy.get(legendLabel).click();
-    bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
-    cy.get(legendLabel).click();
+    const lines = '#ubenchx-mbu path[data-line-key]';
+    const core = `${lines}[data-line-key="${TRAINIUM3_CORE}"]`;
+    const chip = `${lines}[data-line-key="${TRAINIUM3_CHIP}"]`;
+    const label = legendLabel(TRAINIUM3_CORE);
+    cy.get(label).trigger('mouseover');
+    cy.get(chip).should('have.css', 'opacity', '0.15');
+    cy.get(core).should('have.css', 'opacity', '1');
+    cy.get(label).trigger('mouseout');
+    cy.get(chip).should('have.css', 'opacity', '1');
+
+    cy.get(lines).then(($lines) => {
+      const count = $lines.length;
+      cy.get(label).click();
+      cy.get(lines).should('have.length', 1).and('have.attr', 'data-line-key', TRAINIUM3_CORE);
+      bandwidthSeriesPoints(TRAINIUM3_CHIP).should('have.length', 0);
+      cy.get(label).click();
+      cy.get(lines).should('have.length', count);
+      hideLegendSeries(TRAINIUM3_CORE);
+      cy.get(lines).should('have.length', count - 1);
+      bandwidthSeriesPoints(TRAINIUM3_CORE).should('have.length', 0);
+      cy.get(label).click();
+      cy.get(lines).should('have.length', count);
+    });
     assertDenseMarkersFirst();
   });
 });

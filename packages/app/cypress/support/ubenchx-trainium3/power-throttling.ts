@@ -4,7 +4,7 @@ import {
   dismissStarModal,
   emulateReducedMotion,
   expectLegendSections,
-  legendLabel,
+  hideLegendSeries,
   trainium3Path,
 } from './common';
 
@@ -466,7 +466,7 @@ export function powerThrottlingTests() {
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
 
       visibleTicks('y').then((ticks) => {
-        cy.get(legendLabel(MXFP8)).click();
+        hideLegendSeries(MXFP8);
         chartPoints(CHART).should('have.length', 3 * 335);
         chartPoints(CHART, MXFP8).should('have.length', 0);
         cy.get(line(MXFP8)).should('not.exist');

@@ -3,6 +3,7 @@
 import * as d3 from 'd3';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
 import { track } from '@/lib/analytics/analytics';
@@ -94,7 +95,12 @@ export function MatmulChart({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const keys = useMemo(() => series.map((entry) => entry.key), [series]);
+  const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
+    keys,
+    chartId,
+    test,
+  );
 
   const seriesByKey = useMemo(() => new Map(series.map((entry) => [entry.key, entry])), [series]);
   const allPoints = useMemo(() => series.flatMap((entry) => entry.points), [series]);
@@ -253,13 +259,6 @@ export function MatmulChart({
     };
   }, [visiblePoints, chartId]);
 
-  const toggleSeries = (key: string) => {
-    const next = new Set(hidden);
-    if (!next.delete(key)) next.add(key);
-    setHidden(next);
-    track('ubenchx_series_toggled', { test, series: key });
-  };
-
   return (
     <ChartSection
       chartId={chartId}
@@ -369,16 +368,15 @@ export function MatmulChart({
               lineDasharray: entry.dash ?? 'none',
               forceLineSwatch: true,
               isActive: !hidden.has(entry.key),
-              onClick: toggleSeries,
+              onClick: select,
             }))}
-            onItemRemove={toggleSeries}
+            onItemRemove={remove}
+            onItemHover={onItemHover}
+            onItemHoverEnd={onItemHoverEnd}
             reset={{
               id: `${chartId}-reset-filter`,
               disabled: hidden.size === 0,
-              onClick: () => {
-                setHidden(new Set());
-                track('ubenchx_legend_filter_reset');
-              },
+              onClick: reset,
             }}
           />
         }

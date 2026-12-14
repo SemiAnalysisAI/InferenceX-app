@@ -7,6 +7,7 @@ import {
   exportFirstChart,
   huaweiApi,
   huaweiPath,
+  hideLegendSeries,
   legendLabel,
   readCapturedCsv,
   tooltipOf,
@@ -201,12 +202,12 @@ export function aicpuOffloadTests() {
     it('hides a series from the legend, keeps every row and never hides both', () => {
       cy.visit(huaweiPath(SLUG), dismissStarModal);
       cy.get(POINTS).should('have.length', 12);
-      cy.get(legendLabel('npu')).click();
+      hideLegendSeries('npu');
       cy.get(POINTS).should('have.length', 6);
       cy.get(`${POINTS}[data-origin="npu"]`).should('not.exist');
       expectRowLabels((ticks) => expect(ticks).to.have.length(6));
       // The last series stays on the chart.
-      cy.get(legendLabel('host')).click();
+      cy.get(`${legendLabel('host')} ~ button[data-legend-remove]`).should('not.exist');
       cy.get(POINTS).should('have.length', 6);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.enabled').click();
       cy.get(POINTS).should('have.length', 12);

@@ -6,6 +6,7 @@ export {
   chartPoint,
   chartPoints,
   expectLegendSections,
+  hideLegendSeries,
   legendLabel,
 } from '../ubenchx-trainium3/common';
 export { expectOptions, expectSeriesPoints, referenceLines } from '../ubenchx-blackwell/common';

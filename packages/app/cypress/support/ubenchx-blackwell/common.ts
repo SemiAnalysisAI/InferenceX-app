@@ -7,7 +7,7 @@ export {
   chooseOption,
   dismissStarModal,
   expectLegendSections,
-  legendLabel,
+  hideLegendSeries,
   type LegendSection,
 } from '../ubenchx-trainium3/common';
 

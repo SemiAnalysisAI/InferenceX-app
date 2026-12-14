@@ -4,6 +4,7 @@ import * as d3 from 'd3';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 
+import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
 import { track } from '@/lib/analytics/analytics';
@@ -261,7 +262,12 @@ export function Trn3LineChart({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const keys = useMemo(() => series.map((entry) => entry.key), [series]);
+  const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
+    keys,
+    chartId,
+    test,
+  );
 
   const seriesByKey = useMemo(() => new Map(series.map((entry) => [entry.key, entry])), [series]);
   const allPoints = useMemo(
@@ -758,13 +764,6 @@ export function Trn3LineChart({
     (entry) => entry.dash !== undefined || entry.points.some((point) => point.bandTo !== undefined),
   );
 
-  const toggleSeries = (name: string) => {
-    const next = new Set(hidden);
-    if (!next.delete(name)) next.add(name);
-    setHidden(next);
-    track('ubenchx_series_toggled', { test, series: name });
-  };
-
   const pointLayer: LayerConfig<Trn3Point> = {
     type: 'point',
     key: `trn3-points-${chartId}`,
@@ -922,17 +921,16 @@ export function Trn3LineChart({
               lineDasharray: entry.dash ?? 'none',
               forceLineSwatch: lineSwatches,
               isActive: !hidden.has(entry.key),
-              onClick: toggleSeries,
+              onClick: select,
             }))}
-            onItemRemove={toggleSeries}
+            onItemRemove={remove}
+            onItemHover={onItemHover}
+            onItemHoverEnd={onItemHoverEnd}
             keyIndicators={legendKey}
             reset={{
               id: `${chartId}-reset-filter`,
               disabled: hidden.size === 0,
-              onClick: () => {
-                setHidden(new Set());
-                track('ubenchx_legend_filter_reset');
-              },
+              onClick: reset,
             }}
           />
         ) : undefined

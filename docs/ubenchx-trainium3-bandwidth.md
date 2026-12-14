@@ -29,7 +29,7 @@ The GPU series are timed from the host with `triton.testing.do_bench`, so latenc
 
 ## Chip speed bins
 
-Chips fall into two speed bins about 8% apart. A survey of 48 chips on three nodes (one 1 GiB copy by one NeuronCore on each HBM stack) puts 17 in the faster bin (1,068 to 1,073 GB/s per NeuronCore) and 31 in the slower one (973 to 988 GB/s). Both plotted series come from chip 0 of node 3, a faster-bin chip, so the page states the slower-bin plateau in an always-visible note: 3,947 GB/s (81% MBU) for a full chip against 4,284 GB/s (87%) on the plotted one. `chipVariation.slowBinPlateauGbps` also carries the one-NeuronCore plateau of that slower-bin chip, 973 GB/s against 1,064 GB/s. The plateau is the median bandwidth over sizes of 1 GiB and above. The note's numbers are computed from `chipVariation`, not typed into the copy.
+Chips fall into two speed bins about 8% apart. A survey of 48 chips on three nodes (one 1 GiB copy by one NeuronCore on each HBM stack) puts 17 in the faster bin (1,068 to 1,073 GB/s per NeuronCore) and 31 in the slower one (973 to 988 GB/s). Both plotted series come from chip 0 of node 3, a faster-bin chip, so the page states the slower-bin plateau under the collapsed Methodology section: 3,947 GB/s (81% MBU) for a full chip against 4,284 GB/s (87%) on the plotted one. `chipVariation.slowBinPlateauGbps` also carries the one-NeuronCore plateau of that slower-bin chip, 973 GB/s against 1,064 GB/s. The plateau is the median bandwidth over sizes of 1 GiB and above. The note's numbers are computed from `chipVariation`, not typed into the copy.
 
 ## Presentation
 

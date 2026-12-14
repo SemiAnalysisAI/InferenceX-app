@@ -5,6 +5,7 @@ import {
   chartPoints,
   chooseOption,
   dismissStarModal,
+  hideLegendSeries,
   legendLabel,
   trainium3Path,
 } from './common';
@@ -303,7 +304,7 @@ export function intraLncCommunicationTests() {
       });
       expectApiParity(STATES[0], 'bandwidth_gbps');
 
-      cy.get(legendLabel('sr_gpsimd_bf16')).click();
+      hideLegendSeries('sr_gpsimd_bf16');
       chartPoints(id, 'sr_gpsimd_bf16').should('have.length', 0);
       chartPoints(id).should('have.length', 11);
       cy.get(`[data-testid="${id}-reset-filter"]`).click();

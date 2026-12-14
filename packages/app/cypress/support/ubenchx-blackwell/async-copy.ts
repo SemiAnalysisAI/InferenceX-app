@@ -6,7 +6,7 @@ import {
   expectOptions,
   expectSources,
   expectXTicks,
-  legendLabel,
+  hideLegendSeries,
   referenceLines,
   withBlackwellCharts,
   type ApiChart,
@@ -368,7 +368,7 @@ export function asyncCopyTests() {
       cy.visit(blackwellPath(SLUG), dismissStarModal);
       expectCounts(36, 72);
       cy.get(`[data-testid="${CHART}-reset-filter"]`).should('be.disabled');
-      cy.get(legendLabel('mha-throughput/load_bytes_4')).click();
+      hideLegendSeries('mha-throughput/load_bytes_4');
       expectCounts(24, 48);
       cy.get(`#${CHART}`).should(($chart) => {
         expect(

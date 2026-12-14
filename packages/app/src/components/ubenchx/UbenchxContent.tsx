@@ -38,6 +38,7 @@ import {
   type UbenchxDerivedRow,
 } from './ubenchx-transform';
 import { MethodologyFold } from './MethodologyFold';
+import { useSeriesLegend } from './use-series-legend';
 
 const subscribeNoop = () => () => {};
 
@@ -70,7 +71,7 @@ const DENSE_SERIES_ROWS = 64;
 
 const wholeGbps = (value: number) => Math.round(value).toLocaleString('en-US');
 
-/** The two Trainium3 chip speed bins, as the always-visible note under the chart states them. */
+/** The two Trainium3 chip speed bins reported in Methodology. */
 const TRAINIUM3_BINS = (() => {
   const { survey, slowBinPlateauGbps } = trainium3.chipVariation;
   const chip = trainium3.series.find((series) => series.unit === 'chip')!;
@@ -264,8 +265,7 @@ function UbenchxChart({
   chartId,
   allPoints,
   gpuKeys,
-  hidden,
-  setHidden,
+  legend,
   yLabel,
   yScaleType,
   locale,
@@ -278,8 +278,7 @@ function UbenchxChart({
   chartId: string;
   allPoints: ChartPoint[];
   gpuKeys: readonly string[];
-  hidden: ReadonlySet<string>;
-  setHidden: (hidden: ReadonlySet<string>) => void;
+  legend: ReturnType<typeof useSeriesLegend>;
   yLabel: string;
   yScaleType: 'log' | 'linear';
   locale: Locale;
@@ -291,6 +290,7 @@ function UbenchxChart({
 }) {
   const t = STRINGS[locale];
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const { hidden } = legend;
   const visiblePoints = useMemo(
     () => allPoints.filter((p) => !hidden.has(p.gpuKey)),
     [allPoints, hidden],
@@ -345,13 +345,6 @@ function UbenchxChart({
     () => sizeAxisTicks(...xDomain, isMobile ? 4 : 7),
     [xDomain, isMobile],
   );
-
-  const toggleGpu = (key: string) => {
-    const next = new Set(hidden);
-    if (!next.delete(key)) next.add(key);
-    setHidden(next);
-    track('ubenchx_gpu_toggled', { gpu: key });
-  };
 
   return (
     <ChartSection
@@ -447,16 +440,15 @@ function UbenchxChart({
               color: colors[key] ?? '#888',
               lineDasharray: 'none',
               isActive: !hidden.has(key),
-              onClick: toggleGpu,
+              onClick: legend.select,
             }))}
-            onItemRemove={toggleGpu}
+            onItemRemove={legend.remove}
+            onItemHover={legend.onItemHover}
+            onItemHoverEnd={legend.onItemHoverEnd}
             reset={{
               id: 'ubenchx-reset-filter',
               disabled: hidden.size === 0,
-              onClick: () => {
-                setHidden(new Set());
-                track('ubenchx_legend_filter_reset');
-              },
+              onClick: legend.reset,
             }}
           />
         }
@@ -524,7 +516,9 @@ export function UbenchxContent() {
 
   const [metricKey, setMetricKey] = useState<ChartType>('mbu');
   const metric = Y_METRICS.find((m) => m.key === metricKey) ?? Y_METRICS[0];
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const gpuKeys = useMemo(() => viewResults.map((r) => r.gpu), [viewResults]);
+  const chartId = `ubenchx-${metric.key}`;
+  const legend = useSeriesLegend(gpuKeys, chartId);
 
   const points = useMemo(
     () => viewResults.flatMap((r) => makePoints(r.rows, metric.key, r.gpu, r.peakBandwidthGbps)),
@@ -577,8 +571,6 @@ export function UbenchxContent() {
     );
   }
 
-  const gpuKeys = viewResults.map((r) => r.gpu);
-
   const sourceUrls = [...new Set(viewResults.map((r) => r.metadata.sourceUrl))];
   const specHeaders = [t.device, t.hardware, t.driver, t.runtime];
   const specRows = deviceSpecs(viewResults);
@@ -589,11 +581,10 @@ export function UbenchxContent() {
 
       <UbenchxChart
         key={metric.key}
-        chartId={`ubenchx-${metric.key}`}
+        chartId={chartId}
         allPoints={points}
         gpuKeys={gpuKeys}
-        hidden={hidden}
-        setHidden={setHidden}
+        legend={legend}
         yLabel={t[metric.label]}
         yScaleType={metric.scale}
         locale={locale}
@@ -612,9 +603,9 @@ export function UbenchxContent() {
           <div className="mt-3">
             <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
             <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
-              <p>{t.protocolNote}</p>
-              <p data-testid="ubenchx-trainium3-bins">{t.trainiumBins(TRAINIUM3_BINS)}</p>
               <MethodologyFold title={t.methodology} testId="ubenchx">
+                <p>{t.protocolNote}</p>
+                <p data-testid="ubenchx-trainium3-bins">{t.trainiumBins(TRAINIUM3_BINS)}</p>
                 <p>{t.methodologyText}</p>
                 <p>{t.huaweiMethodology}</p>
                 <p>{t.huaweiReference}</p>

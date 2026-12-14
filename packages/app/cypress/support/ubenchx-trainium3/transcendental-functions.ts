@@ -4,7 +4,7 @@ import {
   chooseOption,
   dismissStarModal,
   expectLegendSections,
-  legendLabel,
+  hideLegendSeries,
   type LegendSection,
   trainium3Path,
 } from './common';
@@ -239,7 +239,7 @@ export function transcendentalFunctionsTests() {
 
       chartPoint(CHART, VECTOR_FP32, 4096).then(($point) => {
         const before = { cx: $point.attr('cx'), fill: $point.attr('fill') };
-        cy.get(legendLabel(VECTOR_BF16)).click();
+        hideLegendSeries(VECTOR_BF16);
         chartPoints(CHART, VECTOR_BF16).should('have.length', 0);
         chartPoints(CHART).should('have.length', 30);
         // The 512 line belongs to the hidden curve alone, so it goes with it.
@@ -251,10 +251,10 @@ export function transcendentalFunctionsTests() {
         });
       });
       // The 128 line serves two curves and stays while either is shown.
-      cy.get(legendLabel(SCALAR_FP32)).click();
+      hideLegendSeries(SCALAR_FP32);
       chartPoints(CHART).should('have.length', 20);
       references().should('have.length', 2).and('contain', 'ScalarE FP32 width (model): 128/cycle');
-      cy.get(legendLabel(ACTIVATIONS)).click();
+      hideLegendSeries(ACTIVATIONS);
       chartPoints(CHART).should('have.length', 10);
       references()
         .should('have.length', 1)
