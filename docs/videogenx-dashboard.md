@@ -32,12 +32,26 @@
 
 ### Results URL keys
 
-- `r_workload`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
-- `r_model`, `r_resolution`, `r_duration`, `r_mode`, `r_steps` still filter workloads and cells; no control writes them.
-- Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
-- Page-only, so the overview request never carries them and the API rejects them: `r_view`, `r_prompt`, `r_clip`, `r_vs`, `r_swap`, `r_log`, `r_hc`, `r_linelabel`, `r_frameworklabel` ([Stage URL keys](#stage-url-keys)).
-- `resultsSearch` drops ignored keys and defaults from URL writes and API/CSV links.
-- Share copies the address bar's `v_` and `r_` keys (`shareParamScopes`), not `resultsSearch`, so a link shared before any URL write keeps retired keys.
+The address bar names each selection the way the rest of the site does; the API keeps the `r_` names.
+
+| Selection                       | Address bar                                                                                                         | API                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Model, run date, run            | `g_model`, `g_rundate`, `g_runid`                                                                                   | `r_model`, `r_date`, `r_run`      |
+| Workload, X metric              | `i_vwork`, `i_vx` (PowerX's video keys)                                                                             | `r_workload`, `r_x`               |
+| Precision, engine, Optimal Only | `i_prec`, `i_fw`, `i_optimal`                                                                                       | `r_prec`, `r_engine`, `r_optimal` |
+| Y metric                        | `i_metric`, `y_` prefixed (`y_videosPerGpuHour`)                                                                    | `r_y`, unprefixed                 |
+| Hardware                        | `i_active`, the hardware shown                                                                                      | `r_hidden`, the hardware hidden   |
+| Chip configs, date range        | `i_gpus`, `i_dstart`, `i_dend`                                                                                      | `r_configs`, `r_from`, `r_to`     |
+| VideoGenX-only settings         | `v_resolution`, `v_duration`, `v_mode`, `v_steps`, `v_lossy`, `v_deadline`, `v_tier`, `v_rates`, `v_kwh`, `v_point` | the same names with `r_`          |
+
+- `i_vwork`: a model slug (`minimax-h3`, its best-covered approved workload) or a source point ID.
+- `g_model`, `v_resolution`, `v_duration`, `v_mode`, `v_steps` still filter workloads and cells; no control writes them.
+- `i_active` lists the shown hardware from `RESULTS_HARDWARE`, so hardware added to that list later starts hidden in a link saved with a selection.
+- An old link's `r_` keys still read, and the page swaps them for the new names in the address bar. Accepted and ignored: `r_gpus` and `r_basis` (every GPU count shows; cost uses participating GPUs), `r_compare`, and the profit estimator's `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization`.
+- Page-only, so the overview request never carries them: `v_view`, `v_prompt`, `v_clip`, `v_vs`, `v_swap`, `i_log`, `i_hc`, `i_linelabel`, `i_frameworklabel` ([Stage URL keys](#stage-url-keys)).
+- `resultsSearch` drops defaults from URL writes and API/CSV links; `resultsSearch(state, 'api')` writes the API names.
+- The /vgx query is never read into the URL state other tabs share (`url-state.ts`), and tab links into /vgx carry no `g_model`, so a model never crosses between /vgx and the LLM tabs.
+- Share copies the address bar's `g_`, `i_` and `v_` keys (`shareParamScopes`), not `resultsSearch`.
 
 ### Named run
 
@@ -125,7 +139,7 @@
 - Resting 250 ms on a point starts the clip read a click would make, for the hover card's poster.
   - Moving to another point aborts it, and it never counts as stage loading.
   - No poster or a failed read closes the reserved box; a click reads again.
-- A mouse click plays the deployment (`r_clip`) and never scrolls the page; a tap only pins it ([Touch screens and phones](#touch-screens-and-phones)).
+- A mouse click plays the deployment (`v_clip`) and never scrolls the page; a tap only pins it ([Touch screens and phones](#touch-screens-and-phones)).
 - The pinned panel's Compare above scrolls to and focuses the stage only after every stage read lands, because a landing read shifts the stage.
 - Badges, hollow points, rings and labels form a custom layer that reads the selection from a ref and redraws via `D3ChartHandle`.
 - Keep the selection out of the plot's data, layers, tooltip and scales: a new config rebuilds the plot and closes the pinned panel.
@@ -210,20 +224,20 @@
 ### Subject and baseline
 
 - Subject (`stageSubject`), first match wins:
-  - the drawn chart point named by `r_clip`;
+  - the drawn chart point named by `v_clip`;
   - a visible point of the named run, with or without media;
   - B200's opening, else the first roster hardware with a playable clip.
 - An opening (`stageOpenings`) is the lower-median p50 point of the lead's non-queueing frontier, so the stage starts mid-curve.
 - The server seeds each opening's clips with the leads', so the first render never refetches the stage's deployment.
 - A preferred side still loading holds its place, so the stage does not jump.
-- The Compare row's first select picks the subject and writes `r_clip`, as a chart click does. The second picks the baseline (`stageOptions`).
+- The Compare row's first select picks the subject and writes `v_clip`, as a chart click does. The second picks the baseline (`stageOptions`).
 - Baseline options: the sealed Diffusers reference, a lossy subject's lossless twin, and every drawn point and hardware opening.
   - The subject's own hardware is included, so B200's 4 GPUs can be read against its 2.
-- Default pairing (`defaultPairing`), written as no `r_vs`:
+- Default pairing (`defaultPairing`), written as no `v_vs`:
   - lossy subject: its lossless twin;
   - named-run subject: the same deployment's official cell on its GPU, else that GPU's opening (`officialCounterpart`);
   - otherwise the reference.
-- A subject with no sealed reference for any prompt opens on `phonePairing` without writing `r_vs`; the reference stays selectable.
+- A subject with no sealed reference for any prompt opens on `phonePairing` without writing `v_vs`; the reference stays selectable.
 - A picked deployment baseline survives a subject change (`nextPairing`), so the Baseline badge stays.
   - Reference, twin and default reset, and so does a baseline the reader then plays as subject.
 - A named-run side uses `overlayRunColor` and an Unofficial run tag.
@@ -233,15 +247,15 @@
 ### Stage URL keys
 
 - `clip-stage.ts` owns these keys, and its writer replaces only them:
-  - `r_prompt`: case id, plus `~take` after take 1;
-  - `r_view`: omitted for Wipe;
-  - `r_clip`: the subject's `resultsPointKey`;
-  - `r_vs` and `r_swap` (`1` while on);
-  - the chart's `r_log` and `r_hc`, plus `r_linelabel` and `r_frameworklabel` (`0` while off).
-- `r_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
+  - `v_prompt`: case id, plus `~take` after take 1;
+  - `v_view`: omitted for Wipe;
+  - `v_clip`: the subject's `resultsPointKey`;
+  - `v_vs` and `v_swap` (`1` while on);
+  - the chart's `i_log` and `i_hc`, plus `i_linelabel` and `i_frameworklabel` (`0` while off).
+- `v_vs` is `reference`, `twin` or a `resultsPointKey`; an old hardware key resolves to that hardware's opening (`pairingValue`).
 - The dashboard's `commit` keeps these keys while rewriting results keys.
-- An unknown prompt shows the first; an unknown or undrawn `r_clip` plays the default subject. Both stay in the URL.
-- An `r_vs` the subject does not offer shows its default pairing.
+- An unknown prompt shows the first; an unknown or undrawn `v_clip` plays the default subject. Both stay in the URL.
+- An `v_vs` the subject does not offer shows its default pairing.
 
 ### Switching and loading
 
@@ -289,14 +303,14 @@
 
 ### Stage controls
 
-- Four views, in `r_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
+- Four views, in `v_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
 - Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
   - Space plays or pauses; in Toggle, holding it peeks at the other side.
   - `T` flips Toggle.
   - `←`/`→` step a frame; on the Wipe handle they move the split instead.
   - `Esc` resets zoom and the split lock.
 - Swap only exchanges the sides' places. Subject and baseline keep their roles, so the stage label and readout still read subject against baseline.
-  - `r_swap=1` keeps it in a shared link.
+  - `v_swap=1` keeps it in a shared link.
 - Audio and Inspect (frame step, speed, zoom, loop) are local stage state. They change no URL key, media, metric or API response.
   - Inspect survives prompt and subject changes.
 - Frame step pauses the group and seeks every side to a frame's middle, so rounding browsers still show it.
@@ -403,8 +417,8 @@
 All presentation only; mouse and keyboard behavior is unchanged. Touch follows `useIsCoarsePointer`; layout follows `MOBILE_VIEWPORT_QUERY` (767 px).
 
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
-- With no `r_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
-- The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `r_vs` once its clips load.
+- With no `v_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
+- The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `v_vs` once its clips load.
 - A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`, in the panel's `media` slot at the top of its scrolling details, narrow enough that the clip and its caption show in full on a phone), and its Compare above stages the point and closes the panel.
 - Small controls get a 44 px hit area (`results.module.css`).
 - Phones start with deployment labels off, a compact legend and How to read folded; wide tables fade at the cut edge (`use-scroll-fade.tsx`).
@@ -437,10 +451,10 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | Fixed GPU basis, all GPU counts                                       | `r_basis`, `r_gpus` ignored; `params.costBasis` is `participating`                                        |
 | Profit estimator keys (retired)                                       | `r_api`, `r_price_t2v`, `r_price_i2v`, `r_price_r2v`, `r_utilization` parsed and ignored                  |
 | Deployment labels, legend-row highlight, detail tab, pinned point     | Presentation only                                                                                         |
-| Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `r_log`, `r_hc` page state; the table lists cells the API returns                           |
-| Line Labels, Framework Line Label (Advanced)                          | Presentation; `r_linelabel`, `r_frameworklabel` page state                                                |
+| Chart/Table view, legend points table, Log Scale, High Contrast       | Presentation; `i_log`, `i_hc` page state; the table lists cells the API returns                           |
+| Line Labels, Framework Line Label (Advanced)                          | Presentation; `i_linelabel`, `i_frameworklabel` page state                                                |
 | Clip transport, audio, Difference, case navigation, theme, Share      | Presentation; published media contract                                                                    |
-| Clip subject, baseline (any listed deployment), Swap                  | Presentation; `r_clip`, `r_vs` (point key; old hardware keys resolve), `r_swap`                           |
+| Clip subject, baseline (any listed deployment), Swap                  | Presentation; `v_clip`, `v_vs` (point key; old hardware keys resolve), `v_swap`                           |
 | Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
 | Failed-request list                                                   | Presentation; the side's published artifact                                                               |
 | Phone order, opening pair, stage sentence, prompt strip, point clip   | Presentation; every figure is in the point's cell                                                         |
@@ -495,12 +509,26 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 结果 URL 参数
 
-- `r_workload`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
-- `r_model`、`r_resolution`、`r_duration`、`r_mode`、`r_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
-- 接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
-- 以下参数只属于页面状态，overview 请求不会携带，API 也会拒绝：`r_view`、`r_prompt`、`r_clip`、`r_vs`、`r_swap`、`r_log`、`r_hc`、`r_linelabel`、`r_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
-- `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉被忽略的参数和默认值。
-- 分享复制的是地址栏中的 `v_` 和 `r_` 参数（`shareParamScopes`），而不是 `resultsSearch`，因此在任何 URL 写入之前分享的链接会保留已停用的参数。
+地址栏中的各项选择与网站其他页面同名；API 仍使用 `r_` 参数名。
+
+| 选择项                  | 地址栏                                                                                                              | API                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 模型、运行日期、运行    | `g_model`、`g_rundate`、`g_runid`                                                                                   | `r_model`、`r_date`、`r_run`      |
+| 工作负载、X 轴指标      | `i_vwork`、`i_vx`（PowerX 的视频参数）                                                                              | `r_workload`、`r_x`               |
+| 精度、引擎、仅最优      | `i_prec`、`i_fw`、`i_optimal`                                                                                       | `r_prec`、`r_engine`、`r_optimal` |
+| Y 轴指标                | `i_metric`，带 `y_` 前缀（`y_videosPerGpuHour`）                                                                    | `r_y`，不带前缀                   |
+| 硬件                    | `i_active`，列出显示的硬件                                                                                          | `r_hidden`，列出隐藏的硬件        |
+| 芯片配置、日期范围      | `i_gpus`、`i_dstart`、`i_dend`                                                                                      | `r_configs`、`r_from`、`r_to`     |
+| 仅 VideoGenX 使用的设置 | `v_resolution`、`v_duration`、`v_mode`、`v_steps`、`v_lossy`、`v_deadline`、`v_tier`、`v_rates`、`v_kwh`、`v_point` | 同名的 `r_` 参数                  |
+
+- `i_vwork`：模型 slug（如 `minimax-h3`，指向该模型覆盖最好的已批准工作负载）或来源数据点 ID。
+- `g_model`、`v_resolution`、`v_duration`、`v_mode`、`v_steps` 仍会筛选工作负载和测量单元，但没有控件写入它们。
+- `i_active` 从 `RESULTS_HARDWARE` 中列出显示的硬件，因此之后加入该列表的硬件在保存了选择的链接中默认隐藏。
+- 旧链接中的 `r_` 参数仍可读取，页面会在地址栏中换成新参数名。接受但忽略：`r_gpus` 和 `r_basis`（始终显示全部 GPU 数量；成本按参与计算的 GPU 估算）、`r_compare`，以及利润估算器的 `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization`。
+- 以下参数只属于页面状态，overview 请求不会携带：`v_view`、`v_prompt`、`v_clip`、`v_vs`、`v_swap`、`i_log`、`i_hc`、`i_linelabel`、`i_frameworklabel`（见[对比区 URL 参数](#对比区-url-参数)）。
+- `resultsSearch` 在写入 URL 和生成 API/CSV 链接时去掉默认值；`resultsSearch(state, 'api')` 写出 API 参数名。
+- /vgx 的查询参数不会读入其他标签页共享的 URL 状态（`url-state.ts`），进入 /vgx 的标签页链接也不带 `g_model`，因此模型不会在 /vgx 与 LLM 标签页之间互相带入。
+- 分享复制的是地址栏中的 `g_`、`i_` 和 `v_` 参数（`shareParamScopes`），而不是 `resultsSearch`。
 
 #### 指定运行
 
@@ -588,7 +616,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 指针在数据点上停留 250 ms，会发起与点击相同的视频读取，为悬停卡片取得封面。
   - 移到其他数据点会中止这次读取，它也不计入对比区的加载状态。
   - 没有封面或读取失败时收起预留的位置；点击会重新读取。
-- 鼠标点击会播放该部署（`r_clip`），不会滚动页面；轻点只固定其详情（见[触屏与手机](#触屏与手机)）。
+- 鼠标点击会播放该部署（`v_clip`），不会滚动页面；轻点只固定其详情（见[触屏与手机](#触屏与手机)）。
 - 点击固定面板中的“在上方对比”后，要等对比区的所有读取完成，才滚动到对比区并聚焦，因为读取结果到达会让对比区位移。
 - 标记、空心点、圆环和标签组成自定义图层，从 ref 读取选择并通过 `D3ChartHandle` 重绘。
 - 选择不得进入图表的数据、图层、悬停提示（tooltip）或坐标轴：配置一变就会重建图表，并关闭固定的详情面板。
@@ -668,20 +696,20 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 #### 对比对象与基线
 
 - 对比对象（`stageSubject`）按顺序取第一个符合条件的：
-  - `r_clip` 指向的、图表中已绘制的数据点；
+  - `v_clip` 指向的、图表中已绘制的数据点；
   - 指定运行中可见的数据点，无论是否有媒体；
   - B200 的起始部署，否则取名单中第一个有可播放视频的硬件。
 - 起始部署（`stageOpenings`）是代表部署非排队前沿上 p50 处于下中位的数据点，因此对比区从曲线中段开始。
 - 服务端连同各代表部署一起预取起始部署的视频，因此首次渲染不会重新读取对比区的部署。
 - 优先的一侧仍在加载时会先占住位置，因此对比区不会跳变。
-- “对比”一行的第一个下拉框选择对比对象并写入 `r_clip`，与点击图表相同。第二个下拉框选择基线（`stageOptions`）。
+- “对比”一行的第一个下拉框选择对比对象并写入 `v_clip`，与点击图表相同。第二个下拉框选择基线（`stageOptions`）。
 - 基线选项：封存的 Diffusers 参考、有损对象的无损对照，以及每个已绘制的数据点和各硬件的起始部署。
   - 对象所在的硬件也在其中，因此 B200 的 4 张 GPU 可以与它的 2 张 GPU 对比。
-- 默认配对（`defaultPairing`），此时不写入 `r_vs`：
+- 默认配对（`defaultPairing`），此时不写入 `v_vs`：
   - 有损对象：其无损对照；
   - 指定运行的对象：同一 GPU 上部署相同的正式测量单元，没有时取该 GPU 的起始部署（`officialCounterpart`）；
   - 其余对象：参考。
-- 对象在所有 prompt 下都没有封存的参考时，以 `phonePairing` 打开，不写入 `r_vs`；参考仍可选择。
+- 对象在所有 prompt 下都没有封存的参考时，以 `phonePairing` 打开，不写入 `v_vs`；参考仍可选择。
 - 读者选定的部署基线在更换对象后保持不变（`nextPairing`），因此“基线”标记也不移动。
   - 参考、无损对照和默认配对会重置；读者随后把基线选为对象时也会重置。
 - 指定运行的一侧使用 `overlayRunColor`，并标注“非官方运行”。
@@ -691,15 +719,15 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 #### 对比区 URL 参数
 
 - `clip-stage.ts` 负责以下参数，它的写入只替换这些参数：
-  - `r_prompt`：用例 ID，第二次及之后的重复加 `~take`；
-  - `r_view`：卷帘视图时省略；
-  - `r_clip`：对比对象的 `resultsPointKey`；
-  - `r_vs` 和 `r_swap`（开启时为 `1`）；
-  - 图表的 `r_log` 和 `r_hc`，以及 `r_linelabel` 和 `r_frameworklabel`（关闭时为 `0`）。
-- `r_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
+  - `v_prompt`：用例 ID，第二次及之后的重复加 `~take`；
+  - `v_view`：卷帘视图时省略；
+  - `v_clip`：对比对象的 `resultsPointKey`；
+  - `v_vs` 和 `v_swap`（开启时为 `1`）；
+  - 图表的 `i_log` 和 `i_hc`，以及 `i_linelabel` 和 `i_frameworklabel`（关闭时为 `0`）。
+- `v_vs` 取 `reference`、`twin` 或某个 `resultsPointKey`；旧链接中的硬件 key 解析为该硬件的起始部署（`pairingValue`）。
 - 仪表板的 `commit` 改写结果参数时会保留这些参数。
-- 未知的 prompt 显示第一条；未知或未绘制的 `r_clip` 播放默认对象。两者都仍留在 URL 中。
-- 对象不提供的 `r_vs` 显示其默认配对。
+- 未知的 prompt 显示第一条；未知或未绘制的 `v_clip` 播放默认对象。两者都仍留在 URL 中。
+- 对象不提供的 `v_vs` 显示其默认配对。
 
 #### 切换与加载
 
@@ -747,14 +775,14 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 对比区控件
 
-- 四种视图，记录在 `r_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
+- 四种视图，记录在 `v_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
 - 快捷键只作用于获得焦点的对比区，不监听整个页面。对比区内按钮上的空格键和回车键仍触发按钮本身。
   - 空格键播放或暂停；切换视图中按住空格键可临时查看另一侧。
   - `T` 在切换视图中换到另一侧。
   - `←`/`→` 逐帧移动；焦点在卷帘分界线按钮上时改为移动分界线。
   - `Esc` 恢复缩放和分界线锁定。
 - 互换两侧只交换两侧的位置。对比对象和基线的角色不变，因此对比区标签和读数区仍是“对比对象 对比 基线”。
-  - `r_swap=1` 让分享链接保留互换状态。
+  - `v_swap=1` 让分享链接保留互换状态。
 - 音频和“检查”（逐帧、播放速度、缩放、循环播放）是对比区的本地状态，不改变任何 URL 参数、媒体、指标或 API 响应。
   - “检查”的设置在切换 prompt 和对比对象时保留。
 - 逐帧会暂停整组，并把每一侧 seek 到某一帧的中点，因此对时间取整的浏览器也会显示该帧。
@@ -861,8 +889,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 以下都只是展示层变化；鼠标和键盘行为不变。触屏行为以 `useIsCoarsePointer` 为准，布局以 `MOBILE_VIEWPORT_QUERY`（767 px）为准。
 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
-- 没有 `r_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
-- 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `r_vs`。
+- 没有 `v_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
+- 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `v_vs`。
 - 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`，位于面板可滚动详情顶部的 `media` 位置，宽度较窄，手机上视频和说明文字都能完整显示），其中的“在上方对比”会把该点放到对比区并关闭面板。
 - 较小的控件有 44 px 的点按区域（`results.module.css`）。
 - 手机默认关闭部署标签、使用紧凑图例并折叠“如何解读这些结果”；较宽的表格在截断边缘渐隐（`use-scroll-fade.tsx`）。
@@ -895,10 +923,10 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 固定 GPU 口径、全部 GPU 数量                               | `r_basis`、`r_gpus` 被忽略；`params.costBasis` 为 `participating`                                         |
 | 利润估算器参数（已停用）                                   | `r_api`、`r_price_t2v`、`r_price_i2v`、`r_price_r2v`、`r_utilization` 接受但忽略                          |
 | 部署标签、图例行高亮、详情标签页、固定的数据点             | 仅展示                                                                                                    |
-| 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`r_log`、`r_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
-| 曲线标签、曲线框架标签（高级）                             | 展示；`r_linelabel`、`r_frameworklabel` 为页面状态                                                        |
+| 图表/表格视图、图例数据点表格、对数缩放、高对比度          | 展示；`i_log`、`i_hc` 为页面状态；表格只列出 API 返回的测量单元                                           |
+| 曲线标签、曲线框架标签（高级）                             | 展示；`i_linelabel`、`i_frameworklabel` 为页面状态                                                        |
 | 视频播放控制、音频、差异视图、用例切换、主题、分享         | 展示；已发布媒体契约                                                                                      |
-| 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`r_clip`、`r_vs`（数据点 key；旧硬件 key 可解析）、`r_swap`                                         |
+| 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`v_clip`、`v_vs`（数据点 key；旧硬件 key 可解析）、`v_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
 | 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
 | 手机顺序、起始配对、对比区说明句、prompt 条、数据点视频    | 展示；所有数字都在该数据点的测量单元中                                                                    |

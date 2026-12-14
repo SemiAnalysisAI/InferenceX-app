@@ -226,7 +226,13 @@ const currentState: Record<string, string> = {};
 
 const _initialParams: UrlStateParams = {};
 const explicitUrlParams: UrlStateParams = {};
-if (typeof window !== 'undefined') {
+/**
+ * /vgx keeps its own state in the address bar under the same `g_` and `i_` names, with values
+ * only VideoGenX understands, so its query is never read into the state other tabs share.
+ */
+const ownsAddressBar = (pathname: string) => dashboardRouteForPathname(pathname)?.key === 'video';
+
+if (typeof window !== 'undefined' && !ownsAddressBar(window.location.pathname)) {
   const searchParams = profitRouteSearch(window.location.pathname, window.location.search);
   for (const key of URL_STATE_KEYS) {
     const value = searchParams.get(key);
@@ -255,6 +261,7 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
   const onProfitRoute = profitRouteParams(pathname) !== null;
   const explicit: UrlStateParams = {};
   const cleared: UrlStateKey[] = [];
+  if (ownsAddressBar(pathname)) return { explicit, cleared };
   for (const key of URL_STATE_KEYS) {
     const value = searchParams.get(key);
     if (value !== null) explicit[key] = value;
@@ -433,8 +440,8 @@ function collectTabParams(): URLSearchParams {
 
   const liveParams = profitRouteSearch(window.location.pathname, window.location.search);
   // Video controls own their URL state; share every registered video scope
-  // from the live address bar, including the results view's r_ parameters.
-  if (prefixes.some((prefix) => prefix === 'v_')) {
+  // from the live address bar.
+  if (route?.key === 'video') {
     for (const [key, value] of liveParams) {
       if (prefixes.some((prefix) => key.startsWith(prefix))) filtered.set(key, value);
     }

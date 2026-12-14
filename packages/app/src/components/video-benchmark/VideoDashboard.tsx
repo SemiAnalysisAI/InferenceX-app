@@ -55,6 +55,7 @@ import type { VideoInitialData } from './initial-data';
 import {
   DEFAULT_RESULTS_STATE,
   MAX_CHIP_CONFIGS,
+  isResultsParam,
   parseResultsState,
   precisionTag,
   resultProjection,
@@ -96,6 +97,7 @@ import {
   nextPairing,
   officialCounterpart,
   parseStage,
+  stageSearch,
   stagePointKey,
   writeStage,
   type StagePair,
@@ -348,6 +350,17 @@ const PHONE_INTRO =
 const PHONE_CONTROLS = 'max-md:-order-1 max-md:-mt-4 max-md:rounded-t-none max-md:border-t-0';
 
 /** Marks a history entry this page pushed for a detail, so in-page Back pops it even after reload or Forward. */
+/** `live` with its results keys replaced by those of `state`; the stage's keys and others stay. */
+function resultsParams(live: URLSearchParams, state: ResultsState): URLSearchParams {
+  const params = new URLSearchParams(
+    [...live].filter(
+      ([key]) => (!isResultsParam(key) || isStageParam(key)) && !isUnofficialRunParam(key),
+    ),
+  );
+  for (const [key, value] of new URLSearchParams(resultsSearch(state))) params.set(key, value);
+  return params;
+}
+
 const DETAIL_ENTRY = 'videoResultsDetail';
 const onDetailEntry = () =>
   (window.history.state as Record<string, unknown> | null)?.[DETAIL_ENTRY] === true;
@@ -387,7 +400,7 @@ export default function VideoDashboard({
     baseline: null,
     posters: {},
   });
-  /** What the stage compares its subject with, by `StageOption.value` (`r_vs`); null pairs it by default. */
+  /** What the stage compares its subject with, by `StageOption.value` (`v_vs`); null pairs it by default. */
   const against = useStageValue('vs');
   /** Whether the reader has picked a clip yet; until then playable chart points pulse. */
   const [picked, setPicked] = useState(false);
@@ -443,6 +456,12 @@ export default function VideoDashboard({
       const next = parseResultsState(location.search);
       latest.current = next;
       setState(next);
+      // An old link's `r_` keys read as the site's names, and the address bar takes those names.
+      const live = new URLSearchParams(location.search);
+      if ([...live.keys()].some((key) => key.startsWith('r_')))
+        replaceClientSearch(
+          resultsParams(stageSearch(parseStage(location.search), location.search), next),
+        );
     };
     read();
     window.addEventListener('popstate', read);
@@ -450,12 +469,7 @@ export default function VideoDashboard({
   }, []);
   const commit = useCallback((next: ResultsState, mode: 'replace' | 'push') => {
     latest.current = next;
-    const params = new URLSearchParams(
-      [...new URLSearchParams(location.search)].filter(
-        ([key]) => (!key.startsWith('r_') || isStageParam(key)) && !isUnofficialRunParam(key),
-      ),
-    );
-    for (const [key, value] of new URLSearchParams(resultsSearch(next))) params.set(key, value);
+    const params = resultsParams(new URLSearchParams(location.search), next);
     if (mode === 'push') pushClientSearch(params, { [DETAIL_ENTRY]: true });
     else replaceClientSearch(params);
     setState(next);
@@ -711,7 +725,7 @@ export default function VideoDashboard({
       ),
     [projection.history, deploymentCells],
   );
-  const apiUrl = `/api/v1/views/video?${['view=overview', resultsSearch(state)].filter(Boolean).join('&')}`;
+  const apiUrl = `/api/v1/views/video?${['view=overview', resultsSearch(state, 'api')].filter(Boolean).join('&')}`;
   const secondaryChanged = [
     state.xMetric !== DEFAULT_RESULTS_STATE.xMetric,
     state.yMetric !== DEFAULT_RESULTS_STATE.yMetric,
