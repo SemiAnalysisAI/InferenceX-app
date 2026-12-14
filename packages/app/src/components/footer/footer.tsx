@@ -30,6 +30,7 @@ const STRINGS = {
     agentxHarness: 'AgentX Harness',
     visualization: 'Visualization',
     tools: 'Tools',
+    overview: 'Overview',
     data: 'Data',
     learn: 'Learn',
     supporters: 'Supporters',
@@ -72,6 +73,7 @@ const STRINGS = {
     agentxHarness: 'AgentX 测试框架',
     visualization: '可视化工具',
     tools: '工具',
+    overview: '总览',
     data: '数据',
     learn: '学习资源',
     supporters: '业界评价',
@@ -117,6 +119,7 @@ const LINK_GROUPS: readonly {
   {
     heading: 'tools',
     links: [
+      ['overview', '/overview', 'overview', 'footer_overview_clicked'],
       [
         'historical',
         getDashboardRoute('historical').path,
@@ -262,6 +265,12 @@ export const Footer = () => {
                       key={id}
                       data-testid={`footer-link-${id}`}
                       href={`${prefix}${href}`}
+                      aria-current={pathname === `${prefix}${href}` ? 'page' : undefined}
+                      onNavigate={
+                        id === 'overview' && pathname === `${prefix}${href}`
+                          ? (navigation) => navigation.preventDefault()
+                          : undefined
+                      }
                       onClick={event ? () => track(event, FOOTER_EVENT_PROPERTIES) : undefined}
                       className={LINK_CLASS}
                     >

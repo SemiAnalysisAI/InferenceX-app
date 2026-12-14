@@ -139,16 +139,14 @@ export const TAB_LABELS_ZH: Record<DashboardRouteKey, string> = {
 export type HeaderNavHref =
   | '/'
   | typeof AGENTX_ROUTE.path
-  | '/overview'
   | Extract<DashboardRoute, { key: 'inference' }>['path']
   | '/ubx'
   | '/about';
 
 export const NAV_LABELS_ZH: Record<HeaderNavHref, string> = {
   '/': '首页',
-  '/overview': '总览',
   [getDashboardRoute('inference').path]: '仪表板',
-  '/ubx': 'uBenchX',
+  '/ubx': 'UBenchX',
   [AGENTX_ROUTE.path]: 'AgentX',
   '/about': '关于',
 };
