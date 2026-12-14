@@ -25,7 +25,7 @@ describe('public view contract coverage', () => {
       const operation = apiOperations.find((op) => op.path === `/api/v1/views/${view}`);
       expect(operation?.parameters.find((param) => param.name === 'throughputMode')).toMatchObject({
         required: false,
-        schema: { type: 'string', enum: ['interpolated', 'measured'], default: 'interpolated' },
+        schema: { type: 'string', enum: ['interpolated', 'measured'], default: 'measured' },
       });
     }
   });

@@ -138,7 +138,7 @@ export function calculatorExtension(view: CalculatorExtension, request: NextRequ
       search.get('throughputMode'),
       'throughputMode',
       ['interpolated', 'measured'],
-      'interpolated',
+      'measured',
     );
     const utilization = parseNumberParam(
       search.get('utilization'),

@@ -254,7 +254,7 @@ const STRINGS = {
     cachedPriceLabel: 'Cached input $/M tok',
     targetAgenticLabel: (percentile: string) => `Target ${percentile} Interactivity (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
-      `By default, throughput is interpolated between runs. Measured runs only uses the highest throughput from a run that meets or exceeds the ${percentile} target within the measured range.`,
+      `Uses the highest throughput from a measured run that meets or exceeds the ${percentile} target. Clear Measured runs only to interpolate between runs instead.`,
     measuredOnly: 'Measured runs only',
     interpolated: 'Interpolated throughput',
     cacheHitNote: 'Cache Hit Rates: Theoretical Roofline',
@@ -375,7 +375,7 @@ const STRINGS = {
     cachedPriceLabel: '缓存输入 $/M tok',
     targetAgenticLabel: (percentile: string) => `目标 ${percentile} 交互性 (tok/s/user)`,
     targetAgenticTooltip: (percentile: string) =>
-      `默认在实测点之间插值。勾选“仅用实测数据”后，在实测范围内取 ${percentile} 交互性达到或超过目标值的最高实测吞吐量。`,
+      `默认取 ${percentile} 交互性达到或超过目标值的最高实测吞吐量。取消勾选“仅用实测数据”后，改为在实测点之间插值。`,
     measuredOnly: '仅用实测数据',
     interpolated: '吞吐量插值',
     cacheHitNote: 'Cache 命中率：理论上限',
@@ -993,7 +993,7 @@ function ProfitEstimatorInner({
   );
   // The slider and input repaint at once; the estimate and chart follow in the background.
   const chartTarget = useDeferredValue(targetValue);
-  const [measuredOnly, setMeasuredOnly] = useState(profitSeed?.measuredOnly ?? false);
+  const [measuredOnly, setMeasuredOnly] = useState(profitSeed?.measuredOnly ?? true);
   const throughputMode = measuredOnly ? 'measured' : 'interpolated';
 
   const fullEstimate = useMemo(() => {
@@ -1694,7 +1694,7 @@ function ProfitEstimatorInner({
                         ...targetInput.input,
                       }}
                     />
-                    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-sm max-md:min-h-11">
+                    <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm max-md:min-h-11">
                       <input
                         type="checkbox"
                         data-testid="profit-measured-only"
@@ -1703,7 +1703,7 @@ function ProfitEstimatorInner({
                         onChange={(event) => {
                           const checked = event.currentTarget.checked;
                           setMeasuredOnly(checked);
-                          setUrlParam('c_tpmode', checked ? 'measured' : '');
+                          setUrlParam('c_tpmode', checked ? '' : 'interpolated');
                           track('profit_throughput_mode_changed', {
                             mode: checked ? 'measured' : 'interpolated',
                           });

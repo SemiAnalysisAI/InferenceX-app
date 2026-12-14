@@ -19,7 +19,7 @@ describe('profit estimator route state', () => {
       it(`round-trips every supported parameter on ${base}`, () => {
         const values = [
           '24.5',
-          'measured',
+          'interpolated',
           'compare',
           'external',
           '2026-10-12',
@@ -34,7 +34,7 @@ describe('profit estimator route state', () => {
         const params = new URLSearchParams();
         Object.values(PROFIT_ROUTE_PARAMS).forEach((key, index) => params.set(key, values[index]));
         const path = profitRoutePathname(base, params)!;
-        expect(path).toContain(`${base}/target/24.5/throughput-mode/measured/power/compare`);
+        expect(path).toContain(`${base}/target/24.5/throughput-mode/interpolated/power/compare`);
         expect(path).not.toMatch(/[?#]/u);
         expect(profitRouteParams(path)).toEqual(params);
       });

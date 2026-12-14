@@ -100,7 +100,7 @@ export function resolveProfitUrlSeed(params: URLSearchParams): ProfitUrlSeed {
       startDate && endDate ? { startDate, endDate } : { startDate: '', endDate: '' },
     historyDates: params.get('i_dates')?.split(',').filter(Boolean) ?? [],
   };
-  if (params.get('c_tpmode') === 'measured') seed.measuredOnly = true;
+  if (params.get('c_tpmode') === 'interpolated') seed.measuredOnly = false;
   if (powerBasis === 'modeled' || powerBasis === 'compare') seed.powerBasis = powerBasis;
   return seed;
 }

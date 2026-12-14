@@ -13,7 +13,7 @@ const seedOf = (query: ConstructorParameters<typeof URLSearchParams>[0]) =>
   resolveCalculatorUrlSeed(new URLSearchParams(query));
 
 describe('resolveCalculatorUrlSeed', () => {
-  it('restores measured-only pricing on shared profit links without changing existing links', () => {
+  it('defaults profit links to measured runs and restores shared interpolated links', () => {
     const path = '/infx/profit-estimator/deepseek-v41-flash/target/339';
     expect(calculatorUrlSeed(path, '', undefined).profit?.measuredOnly).toBeUndefined();
     expect(

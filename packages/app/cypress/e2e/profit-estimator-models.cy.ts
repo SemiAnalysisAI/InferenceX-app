@@ -47,10 +47,10 @@ describe('Earlier agentic models on profit estimators', () => {
     ['kimi-k3', 'Kimi K3', 'kimik3', 45, 60, 1, 'profit-estimator'],
     ['deepseek-v4', 'DeepSeek V4 Pro', 'dsv4', 35, 170, 2, 'profit-estimator-per-gigawatt'],
   ] as const) {
-    it(`opens ${label} on ${basis} with more measured SKUs than the former default`, () => {
+    it(`opens ${label} on ${basis} with more interpolated SKUs than the former default`, () => {
       stubOpenRouter();
       cy.intercept('GET', '/api/v1/benchmarks*', { body: coverageRows(dbKey, target) });
-      cy.visit(`/${basis}/${slug}`, { onBeforeLoad: suppressNudges });
+      cy.visit(`/${basis}/${slug}?c_tpmode=interpolated`, { onBeforeLoad: suppressNudges });
       cy.get('[data-testid="profit-target-input"]').should('have.value', String(target));
       chart().find('text.revenue-label').should('have.length', 4);
 

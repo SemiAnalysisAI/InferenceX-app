@@ -157,10 +157,13 @@ describe('measured profit throughput', () => {
     ).toBe(1695282);
   });
 
-  it('does not extend the measured range with missing latency or extrapolate', () => {
+  it('prices targets below every run from the fastest run, ignoring missing latency', () => {
     expect(
-      select(127, [...runs, { ...runs[0], interactivity: 0, throughput: 4000000 }])?.clampedBelow,
-    ).toBe(true);
+      select(127, [...runs, { ...runs[0], interactivity: 0, throughput: 4000000 }]),
+    ).toMatchObject({ value: 2993171, measuredInteractivity: 180.83, clamped: false });
+  });
+
+  it('does not extrapolate above the fastest-interactivity run', () => {
     expect(select(562)?.clampedAbove).toBe(true);
     expect(select(339, [])).toBeNull();
   });

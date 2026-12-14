@@ -398,7 +398,11 @@ describe('Profit Estimator — responsive control panels', () => {
             expect(bounds.left).to.be.at.least(0);
             expect(bounds.right).to.be.at.most(width);
             for (const control of panel.querySelectorAll('input, button[role="combobox"]')) {
-              const rect = control.getBoundingClientRect();
+              const target =
+                control.matches('[type="checkbox"]') && control.closest('label')
+                  ? control.closest('label')!
+                  : control;
+              const rect = target.getBoundingClientRect();
               expect(rect.left, `${control.id} left`).to.be.at.least(bounds.left);
               expect(rect.right, `${control.id} right`).to.be.at.most(bounds.right);
               expect(rect.height, `${control.id} height`).to.be.at.least(width < 768 ? 44 : 36);

@@ -116,10 +116,9 @@ export function interpolateProfitForGPU(
         Number.isFinite(p.throughput) &&
         p.throughput > 0,
     );
-    // Keep the estimator's existing exclusion outside the measured frontier.
-    const bounds = interpolateForGPU(valid, target, mode, costProvider);
-    if (!bounds || bounds.clamped) return bounds;
     const eligible = valid.filter((p) => p.interactivity >= target);
+    // No run reaches the target, so keep the estimator's out-of-range result.
+    if (eligible.length === 0) return interpolateForGPU(valid, target, mode, costProvider);
     const powered =
       powerBasis === 'provisioned' ? [] : eligible.filter((p) => !('reason' in planningPower(p)));
     // The first frontier knot has the highest throughput, breaking ties by P90.

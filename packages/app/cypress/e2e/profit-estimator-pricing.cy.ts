@@ -427,15 +427,12 @@ const visit = (page: string) => {
 };
 
 describe('Measured profit throughput', { testIsolation: true }, () => {
-  it('prices the qualifying 40 tok/s/user run at target 39 and preserves the mode on reload', () => {
+  it('prices the qualifying 40 tok/s/user run at target 39 by default and keeps interpolation on reload', () => {
     interceptVrPublicationData();
     interceptOpenRouterPricing();
     visit('profit-estimator');
-    cy.get('[data-testid="profit-measured-only"]').check();
-    cy.location('pathname').should('include', '/throughput-mode/measured');
-    cy.reload();
-    waitForChart();
     cy.get('[data-testid="profit-measured-only"]').should('be.checked');
+    cy.location('pathname').should('not.include', '/throughput-mode/');
     bars().should(($bars) => {
       interface Bar {
         __data__: {
@@ -449,7 +446,10 @@ describe('Measured profit throughput', { testIsolation: true }, () => {
       expect(vr?.throughputPerChip).to.equal(18_000);
     });
     cy.get('[data-testid="profit-measured-only"]').uncheck();
-    cy.location('pathname').should('not.include', '/throughput-mode/');
+    cy.location('pathname').should('include', '/throughput-mode/interpolated');
+    cy.reload();
+    waitForChart();
+    cy.get('[data-testid="profit-measured-only"]').should('not.be.checked');
     cy.get('[data-testid="profit-caption"]').should('contain.text', 'Interpolated throughput');
   });
 });
