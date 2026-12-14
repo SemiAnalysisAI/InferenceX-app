@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ChartButtons, ExpandChartButton } from '@/components/ui/chart-buttons';
+import { ChartIdContext, ChartExportFrame } from '@/components/ui/chart-export-frame';
 import { resolveChartInstructions, TOUCH_PRIMARY_QUERY } from '@/components/ui/d3-chart-wrapper';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,30 +30,6 @@ const STRINGS = {
 
 function useChartId() {
   return `awe-${useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '')}`;
-}
-
-const ChartIdContext = createContext<string | null>(null);
-
-function ChartExportFrame({
-  chartId,
-  title,
-  children,
-}: {
-  chartId: string;
-  title: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <ChartIdContext.Provider value={chartId}>
-      <div id={chartId} className="min-w-0">
-        <div className="export-only mb-2 hidden text-sm font-medium text-foreground">{title}</div>
-        {children}
-        <div className="max-h-0 overflow-hidden" aria-hidden="true">
-          <div id={`${chartId}-export`} className="p-4" />
-        </div>
-      </div>
-    </ChartIdContext.Provider>
-  );
 }
 
 const CHART_SVG = 'svg:not(.lucide)[viewBox]';

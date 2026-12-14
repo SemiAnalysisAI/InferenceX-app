@@ -4,6 +4,7 @@ import { OPERATORX_HARDWARE_REFERENCES } from '@semianalysisai/inferencex-db/ope
 import { GPU_SPECS, type GpuSpec } from '@/lib/catalog/gpu-specs';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
+import { computeLegendSelection } from '@/lib/shared/toggle-set';
 import type {
   ComparisonView,
   ComputePrecision,
@@ -42,9 +43,11 @@ export function toggleHardwareSelection(
   key: string,
   all: readonly string[],
 ): string[] {
-  if (!selected.includes(key)) return [...selected, key];
-  if (selected.length > 1) return [key];
-  return all.length > 1 ? [...all] : selected;
+  const keys = new Set(all);
+  const active = new Set(selected.filter((hw) => keys.has(hw)));
+  const next = computeLegendSelection(active, key, keys);
+  if (active.size === next.size && [...active].every((hw) => next.has(hw))) return selected;
+  return [...selected.filter((hw) => !keys.has(hw)), ...next];
 }
 
 /**
@@ -57,8 +60,9 @@ export function restoresAllHardware(shown: readonly string[], key: string): bool
 
 /** Legend hide (x) button: removes `key`, keeping the last selected GPU selected. */
 export function removeHardwareSelection(selected: string[], key: string): string[] {
-  if (!selected.includes(key) || selected.length <= 1) return selected;
-  return selected.filter((h) => h !== key);
+  const active = new Set(selected);
+  const next = computeLegendSelection(active, key, active, true);
+  return next === active ? selected : [...next];
 }
 
 function spec(key: string): GpuSpec | undefined {

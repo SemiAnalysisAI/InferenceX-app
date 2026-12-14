@@ -7,7 +7,7 @@ export interface ComparisonModel {
   metric: Metric;
   hardware: string[];
   available: string[];
-  toggle: (hardware: string) => void;
+  toggle: (hardware: string, legendKeys?: readonly string[]) => void;
   remove: (hardware: string) => void;
   reset: () => void;
   colors: Record<string, string>;
@@ -25,7 +25,7 @@ export function buildModel(
   selection: {
     hardware: string[];
     available: string[];
-    toggle: (hardware: string) => void;
+    toggle: ComparisonModel['toggle'];
     remove: (hardware: string) => void;
     reset: () => void;
   },

@@ -2,8 +2,10 @@
 
 import { useRef } from 'react';
 
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
 import type { ChartLegendProps } from '@/components/ui/chart-legend';
 import { D3Chart, type D3ChartHandle, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
+import { exportToCsv } from '@/lib/export/csv-export';
 
 import { hardwareLabel } from '../compare/hardware';
 import type { ComparisonModel } from '../compare/model';
@@ -11,13 +13,31 @@ import { ticksFor } from './scales';
 
 export function OpxChart<T>({
   inspect,
+  csv,
+  setLegendExpanded,
   ...props
-}: D3ChartProps<T> & { inspect?: { model: ComparisonModel; caseOf: (d: T) => number } }) {
+}: D3ChartProps<T> & {
+  inspect?: { model: ComparisonModel; caseOf: (d: T) => number };
+  csv: { headers: string[]; row: (d: T) => (string | number | boolean | null)[] };
+  setLegendExpanded?: (expanded: boolean) => void;
+}) {
   const { xScale, yScale, xAxis, yAxis, tooltip } = props;
   const chart = useRef<D3ChartHandle>(null);
+  const filename = `InferenceX_${props.chartId}`;
   // d3-axis sets font-family="sans-serif" on tick text; use the page font instead.
   return (
     <div className="[&_.tick_text]:font-sans">
+      {props.data.length > 0 && (
+        <ChartButtons
+          chartId={props.chartId}
+          analyticsPrefix="operatorx"
+          hideZoomReset
+          mobileVisible
+          setIsLegendExpanded={setLegendExpanded}
+          exportFileName={filename}
+          onExportCsv={() => exportToCsv(filename, csv.headers, props.data.map(csv.row))}
+        />
+      )}
       <D3Chart<T>
         ref={chart}
         watermark="logo"
@@ -69,7 +89,7 @@ export function hardwareLegend(
       color: model.colors[hw] ?? 'var(--muted-foreground)',
       lineDasharray,
       isActive: model.hardware.includes(hw),
-      onClick: model.toggle,
+      onClick: (key) => model.toggle(key, keys),
     })),
     onItemRemove: model.remove,
     reset: {

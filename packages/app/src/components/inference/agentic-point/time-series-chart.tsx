@@ -1,10 +1,14 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useContext, useId, useMemo } from 'react';
+import { ChartExportFrame } from '@/components/ui/chart-export-frame';
+import { useSeriesLegend } from '@/components/agentic-workload-explorer/series-legend';
+import { ChartButtons } from '@/components/ui/lazy-chart-buttons';
+import { exportToCsv } from '@/lib/export/csv-export';
 
 import type { TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
 
-import { ChartHover, type HoverItem } from './chart-hover';
+import { ChartHover, TraceChartTitle, type HoverItem } from './chart-hover';
 import {
   CHART_PAD,
   ChartEmpty,
@@ -69,9 +73,29 @@ export function TimeSeriesChart({
 }: TimeSeriesChartProps) {
   const locale = useLocale();
   const W = width;
-  const series = useMemo(
+  const chartId = `agentx-${useId().replaceAll(/[^a-zA-Z0-9_-]/gu, '')}`;
+  const title = useContext(TraceChartTitle);
+  const samples = useMemo(
     () => inputSeries.map((s) => ({ ...s, data: s.data.filter(validSample) })),
     [inputSeries],
+  );
+  const entries = useMemo(
+    () =>
+      samples
+        .filter((s) => !s.hideFromHover && s.data.length > 0)
+        .map((s) => ({ key: s.name, label: s.name, color: s.color })),
+    [samples],
+  );
+  const {
+    active,
+    legend: sidebar,
+    highlighted,
+    tooltips,
+    setExpanded,
+  } = useSeriesLegend(entries, true);
+  const series = useMemo(
+    () => samples.filter((s) => s.hideFromHover || active.has(s.name)),
+    [samples, active],
   );
   const hoverSeries = useMemo(() => series.filter((s) => !s.hideFromHover), [series]);
 
@@ -95,11 +119,8 @@ export function TimeSeriesChart({
 
   const legend = useMemo(
     () =>
-      layoutChartLegend(
-        legendEntries.map((e) => e.label),
-        W - PAD.left - PAD.right,
-      ),
-    [legendEntries, W, PAD],
+      layoutChartLegend(sidebar ? [] : legendEntries.map((e) => e.label), W - PAD.left - PAD.right),
+    [legendEntries, W, PAD, sidebar],
   );
   const H = height + legend.extraHeight;
   const padBottom = PAD.bottom + legend.extraHeight;
@@ -149,8 +170,9 @@ export function TimeSeriesChart({
     return <ChartEmpty width={W} height={height} />;
   }
 
-  return (
+  const plot = (
     <ChartHover
+      showTooltips={tooltips}
       pad={pad}
       width={W}
       height={H}
@@ -195,7 +217,7 @@ export function TimeSeriesChart({
               cy={yScale(d.value)}
               r={1.5}
               fill={s.color}
-              opacity={0.2}
+              opacity={highlighted === null || highlighted === s.name ? 0.2 : 0.04}
             />
           )),
         )}
@@ -217,6 +239,7 @@ export function TimeSeriesChart({
             stroke={s.color}
             strokeWidth={s.strokeWidth ?? 1.8}
             strokeOpacity={s.strokeOpacity ?? 1}
+            opacity={highlighted === null || highlighted === s.name ? 1 : 0.2}
           />
         );
       })}
@@ -301,13 +324,38 @@ export function TimeSeriesChart({
         </text>
       )}
 
-      <ChartLegend
-        entries={legendEntries}
-        layout={legend}
-        left={PAD.left}
-        baselineY={H - LEGEND_BASELINE_OFFSET}
-      />
+      {!sidebar && (
+        <ChartLegend
+          entries={legendEntries}
+          layout={legend}
+          left={PAD.left}
+          baselineY={H - LEGEND_BASELINE_OFFSET}
+        />
+      )}
     </ChartHover>
+  );
+  return (
+    <>
+      <ChartButtons
+        chartId={chartId}
+        analyticsPrefix="agentic"
+        analyticsChart={title ?? metric}
+        hideZoomReset
+        exportFileName={title ?? metric}
+        setIsLegendExpanded={setExpanded}
+        onExportCsv={() =>
+          exportToCsv(
+            title ?? metric,
+            ['time_s', 'series', 'value'],
+            hoverSeries.flatMap((s) => s.data.map((p) => [p.t, s.name, p.value])),
+          )
+        }
+      />
+      <ChartExportFrame chartId={chartId} title={title ?? metric}>
+        {plot}
+        {sidebar && <div data-slot="chart-legend-wrapper">{sidebar}</div>}
+      </ChartExportFrame>
+    </>
   );
 }
 

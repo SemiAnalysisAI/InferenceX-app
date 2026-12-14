@@ -88,7 +88,7 @@ describe('time series keyboard navigation', () => {
     expect(slider.getAttribute('aria-valuetext')).toContain('吞吐量: 1');
   });
 
-  it('visits the distinct visible sample times and interpolates the other lines', () => {
+  it('visits the distinct visible sample times and interpolates the other lines', async () => {
     act(() =>
       root.render(
         <TimeSeriesChart
@@ -118,6 +118,9 @@ describe('time series keyboard navigation', () => {
         />,
       ),
     );
+    await act(async () => {
+      await import('@/components/ui/chart-legend');
+    });
     const slider = container.querySelector('[role="slider"]')!;
     expect(slider.getAttribute('aria-label')).toBe('Input, Output (Tokens) over time');
     expect(slider.getAttribute('aria-valuemax')).toBe('3');
@@ -131,6 +134,15 @@ describe('time series keyboard navigation', () => {
     expect(container.querySelector('[role="tooltip"]')?.textContent).toContain('3s');
     press(slider, 'End');
     expect(slider.getAttribute('aria-valuetext')).toContain('17s');
+    act(() =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Hide Output"]')!.click(),
+    );
+    expect(slider.getAttribute('aria-valuemax')).toBe('2');
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('Output');
+    expect(container.querySelector('path[stroke="blue"]')).toBeNull();
+    act(() => container.querySelector<HTMLInputElement>('input[id$="-Output"]')!.click());
+    expect(slider.getAttribute('aria-valuemax')).toBe('3');
+    expect(container.querySelector('path[stroke="blue"]')).not.toBeNull();
   });
 
   it('steps through irregular stacked samples and announces cumulative shares by source', () => {

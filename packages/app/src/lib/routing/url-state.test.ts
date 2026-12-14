@@ -386,6 +386,73 @@ describe('writeUrlParams + buildShareUrl', () => {
     expect(readUrlParams().g_model).toBeUndefined();
   });
 
+  it.each([
+    ['/ubx/mem-bw', 'u_metric=latency&u_hidden=series'],
+    [
+      '/zh/ubx/trainium3/hbm-bandwidth/',
+      'u_direction=store&u_scopes=both&u_metric=mbu_pct&u_hidden=series',
+    ],
+    ['/ubx/trainium3/topology', 'view=2d&select=core1'],
+    ['/zh/news', 'engine=vllm&vendor=amd'],
+    ['/infx/historical/kimi-k3', 'h_view=waterfall'],
+    ['/zh/infx/submissions', 's_hidden=series'],
+    ['/infx/gpu-specs', 'gs_view=chart&gs_metric=fp8&gs_hidden=a'],
+    ['/colx', 'cx_hidden=a&cx_range_hidden=b&cx_swap_hidden=c'],
+    [
+      '/zh/colx',
+      'cx_version=1&cx_suite=swap&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
+    ],
+    ['/infx/inference/agentic/440106', 'view=timeline'],
+    ['/infx/agentic-workload-explorer/sessions', 'version=2&harness=all&minReqs=10'],
+    [
+      '/zh/infx/agentic-workload-explorer/sessions/123/tokens-over-time',
+      'version=2&view=trajectories&mode=hash&agent=main',
+    ],
+    ['/infx/agentic-workload-explorer/sessions/123/conversation', 'version=2'],
+  ])('only shares live controls belonging to %s', async (pathname, query) => {
+    setupWindow(
+      `?${query}&inner=private&prompt=secret&workload=unrelated&p_visible=other`,
+      pathname,
+      '#details',
+    );
+    const { buildShareUrl } = await importUrlState();
+    expect(buildShareUrl()).toBe(`https://example.com${pathname}?${query}#details`);
+  });
+
+  it.each(['/infx/profit-estimator', '/zh/infx/profit-estimator-per-gigawatt'])(
+    'preserves profit visibility beside canonical filters on %s',
+    async (pathname) => {
+      setupWindow('?p_visible=gpu&h_view=line&query=ignored', pathname, '#summary');
+      const { buildShareUrl, writeUrlParams } = await importUrlState();
+      writeUrlParams({ g_model: 'Kimi-K3', i_prec: 'fp8' });
+      const url = new URL(buildShareUrl());
+      expect(url.pathname).toContain(`${pathname}/kimi-k3/`);
+      expect(url.pathname).toContain('fp8');
+      expect(url.search).toBe('?p_visible=gpu');
+      expect(url.hash).toBe('#summary');
+    },
+  );
+
+  it('does not pass a previous inference selection to a standalone benchmark', async () => {
+    const { location } = setupWindow('', '/infx/inference');
+    const { buildShareUrl, writeUrlParams } = await importUrlState();
+    writeUrlParams({ i_active: 'b300' });
+    location.pathname = '/ubx/huawei/gemm';
+    location.search = '?u_hidden=series&u_metric=latency&select=core1';
+    expect(new URL(buildShareUrl()).search).toBe('?u_hidden=series');
+  });
+
+  it('keeps news comparison dates on inference links, without unrelated live controls', async () => {
+    const run = '2026-12-14~r48390981473';
+    const dates = `2026-11-29~r46227481371,${run}`;
+    setupWindow(`?i_dates=${dates}&i_focus_date=${run}&view=timeline&u_hidden=x&h_view=line`);
+    const { buildShareUrl } = await importUrlState();
+    expect(Object.fromEntries(new URL(buildShareUrl()).searchParams)).toEqual({
+      i_dates: dates,
+      i_focus_date: run,
+    });
+  });
+
   it.each(['/overview', '/zh/overview'])(
     'carries the overview selections into share links from %s',
     async (pathname) => {
@@ -1265,6 +1332,20 @@ describe('URL state ordering, debounce and route sync', () => {
     });
     expect(peekNavigationUrlParams('/infx/profit-estimator', '').params.c_mw).toBeUndefined();
     expect(readUrlParams()).toEqual({ c_mw: '20' });
+  });
+
+  it('keeps changes to live controls made while a generic write is pending', async () => {
+    const { history, location } = setupWindow('', '/infx/profit-estimator/deepseek-v4');
+    const { writeUrlParams, buildShareUrl } = await importUrlState();
+    writeUrlParams({ c_ivtarget: '30' });
+    location.search = '?p_visible=b300';
+    await advanceTimersByTimeAsync(200);
+    expect(history.replaceState).toHaveBeenLastCalledWith(
+      history.state,
+      '',
+      '/infx/profit-estimator/deepseek-v4/target/30?p_visible=b300',
+    );
+    expect(new URL(buildShareUrl()).search).toBe('?p_visible=b300');
   });
 
   it('syncs a profit route path 150 ms after the last edit, once', async () => {

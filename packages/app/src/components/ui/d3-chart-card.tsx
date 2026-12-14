@@ -17,6 +17,8 @@ interface D3ChartCardProps<T> {
   controls?: ReactNode;
   analyticsPrefix: string;
   filename?: string;
+  onExportCsv?: () => void;
+  setIsLegendExpanded?: (expanded: boolean) => void;
 }
 
 export function D3ChartCard<T>({
@@ -26,6 +28,8 @@ export function D3ChartCard<T>({
   controls,
   analyticsPrefix,
   filename,
+  onExportCsv,
+  setIsLegendExpanded,
 }: D3ChartCardProps<T>) {
   const id = useId().replaceAll(/[^a-zA-Z0-9_-]/g, '');
   const [expanded, setExpanded] = useState(false);
@@ -48,6 +52,8 @@ export function D3ChartCard<T>({
       analyticsPrefix={analyticsPrefix}
       analyticsChart={exportFileName}
       exportFileName={exportFileName}
+      onExportCsv={onExportCsv}
+      setIsLegendExpanded={setIsLegendExpanded}
       zoomResetEvent={`d3chart_zoom_reset_${chartId}`}
       hideZoomReset={!chart.zoom?.enabled}
       className={className}

@@ -1,7 +1,8 @@
 'use client';
 
 import { chipBasisCsvNote } from '@/lib/benchmarks/chip-basis';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
@@ -486,35 +487,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     track('first_token_caps_set', { caps: formatFirstTokenCaps(caps) });
   }, [capsInput, caps]);
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = legendHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === legendHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(legendHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({ scopeKey: selectionKey, visible: next, known: new Set(legendHwKeys) });
-      track('first_token_gpu_toggled', { gpu: hwKey });
-    },
-    [legendHwKeys, visibleHwKeys, selectionKey],
-  );
-  const removeGpu = useCallback(
-    (hwKey: string) => {
-      const next = new Set(visibleHwKeys);
-      next.delete(hwKey);
-      setVisibilityIntent({ scopeKey: selectionKey, visible: next, known: new Set(legendHwKeys) });
-      track('first_token_gpu_removed', { gpu: hwKey });
-    },
-    [visibleHwKeys, selectionKey, legendHwKeys],
-  );
+  const figureRef = useRef<HTMLElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'first_token',
+      figureRef,
+      selectionKey,
+      legendHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+    );
 
   const legendItems = useMemo(() => {
     const availableSet = new Set(legendHwKeys);
@@ -530,6 +512,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
           hw: `overlay-run-${info?.id ?? series.runIndex}`,
           isActive: true,
           isRemovable: false,
+          staticKey: true,
           onClick: () => {},
         };
       });
@@ -763,6 +746,8 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
     <ChartLegend
       variant="sidebar"
       legendItems={legendItems}
+      onItemHover={onItemHover}
+      onItemHoverEnd={onItemHoverEnd}
       onItemRemove={removeGpu}
       isLegendExpanded={isLegendExpanded}
       onExpandedChange={(expanded) => {
@@ -783,14 +768,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       reset={{
         id: 'first-token-reset-filter',
         disabled: visibleHwKeys.size >= legendHwKeys.length,
-        onClick: () => {
-          setVisibilityIntent({
-            scopeKey: selectionKey,
-            visible: new Set(legendHwKeys),
-            known: new Set(legendHwKeys),
-          });
-          track('first_token_gpu_reset', { gpu_count: legendHwKeys.length });
-        },
+        onClick: handleResetGpus,
       }}
     />
   );
@@ -1014,7 +992,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
 
       {!loading && hasAnyData && (
         <Card>
-          <figure data-testid="first-token-figure" className="relative min-w-0">
+          <figure ref={figureRef} data-testid="first-token-figure" className="relative min-w-0">
             <ChartButtons
               chartId="first-token-limits"
               analyticsPrefix="first_token"

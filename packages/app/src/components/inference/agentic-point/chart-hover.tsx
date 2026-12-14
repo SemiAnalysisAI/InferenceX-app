@@ -31,6 +31,7 @@ interface ChartHoverProps {
   resolve: (xFraction: number) => { items: HoverItem[]; title?: string } | null;
   ariaLabel?: string;
   keyboardSteps?: number;
+  showTooltips?: boolean;
   /** Sorted positions for irregular samples. Histograms default to uniform bin centers. */
   keyboardFractions?: readonly number[];
   formatAriaValueText?: (items: HoverItem[]) => string;
@@ -44,6 +45,7 @@ export function ChartHover({
   resolve,
   ariaLabel,
   keyboardSteps,
+  showTooltips = true,
   keyboardFractions,
   formatAriaValueText,
   children,
@@ -62,7 +64,8 @@ export function ChartHover({
     keyboardFractions?.[keyboardIndex] ?? (keyboardIndex + 0.5) / (steps || 1);
   const activeFraction = typeof cursor === 'number' ? cursor : keyboardFraction;
   const current = accessible || cursor !== null ? resolve(activeFraction) : null;
-  const hover = cursor !== null && current ? { ...current, fraction: activeFraction } : null;
+  const hover =
+    showTooltips && cursor !== null && current ? { ...current, fraction: activeFraction } : null;
   const ariaValueText = current
     ? (formatAriaValueText?.(current.items) ??
       [current.title, ...current.items.map((item) => `${item.label}: ${item.value}`)]

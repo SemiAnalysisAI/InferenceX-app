@@ -276,6 +276,16 @@ describe('CollectiveX neutral run view', () => {
     cy.wait('@run');
     showView('Series');
 
+    const legend = '[data-testid="collectivex-main-chart"] [data-testid="chart-legend"]';
+    const lines = '[data-testid="collectivex-explorer-chart"] .line-path';
+    cy.get(lines).should('have.length', 2);
+    cy.get(legend).find('label').first().click();
+    cy.get(lines).should('have.length', 1);
+    cy.location('search').should('include', 'cx_hidden=');
+    cy.get(legend).find('input:checked').first().click({ force: true });
+    cy.get(lines).should('have.length', 2);
+    cy.location('search').should('not.include', 'cx_hidden=');
+
     cy.get('[data-testid="collectivex-mode-select"]')
       .should('have.attr', 'role', 'combobox')
       .click();
@@ -325,12 +335,13 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
 
-  it('clears the chart when the sole series is toggled off in the legend', () => {
+  it('keeps the last series visible and offers no Hide control for it', () => {
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
     cy.get('[data-testid="chart-legend"] input[type="checkbox"]:checked')
       .first()
       .uncheck({ force: true });
-    cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('not.exist');
+    cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
+    cy.get('[data-testid="collectivex-main-chart"] [data-legend-remove]').should('not.exist');
   });
 
   it('shows only the newest measured run when a newer incomplete run has no series', () => {
@@ -650,10 +661,9 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('body')
       .should('contain.text', '32.768p50 (GB/s)')
       .and('contain.text', 'Copied payload: 1 GiB');
-    // Hiding the only series clears the plot instead of drawing axes on a fallback domain.
-    cy.get('[data-testid="collectivex-swap-section"]').contains('H200 · 1 block').click();
-    cy.get('@swapChart').find('.y-axis').should('not.exist');
-    cy.get('[data-testid="collectivex-swap-reset-filter"]').click();
+    cy.get('[data-testid="collectivex-swap-section"] label').contains('H200 · 1 block').click();
+    cy.get('@swapChart').find('.point').should('have.length', 2);
+    cy.get('[data-testid="collectivex-swap-section"] [data-legend-remove]').should('not.exist');
     cy.get('@swapChart').find('.y-axis').should('exist');
     cy.get('[data-testid="swap-metric"]').contains('Latency').click();
     cy.get('@swapChart').should('contain.text', 'µs, log');

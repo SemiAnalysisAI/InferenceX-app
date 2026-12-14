@@ -75,6 +75,7 @@ import type { CalculatorMode, CostProvider, CostType, InterpolatedResult } from 
 import { useHistoricalBest } from './useHistoricalBest';
 
 interface FleetLifecycleProps {
+  legendElement?: React.ReactNode;
   hardwareConfig: HardwareConfig;
   costProvider: CostProvider;
   costType: CostType;
@@ -468,6 +469,7 @@ interface LifecycleRow {
 }
 
 export default function FleetLifecycle({
+  legendElement,
   hardwareConfig,
   costProvider,
   costType,
@@ -1276,6 +1278,7 @@ export default function FleetLifecycle({
               </>
             ) : (
               <FleetLifecycleChart
+                legendElement={legendElement}
                 data={chartData}
                 metric={yMetric}
                 anchorMs={anchorMs}
@@ -1413,6 +1416,13 @@ export default function FleetLifecycle({
             </ControlPanel>
             {showAssumptions && assumptionsPanel}
           </div>
+          {(view === 'table' ||
+            !mw ||
+            historical.error ||
+            historical.loading ||
+            rows.length === 0 ||
+            !Number.isFinite(anchorMs)) &&
+            legendElement}
           {body()}
         </Card>
       </section>

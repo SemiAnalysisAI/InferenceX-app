@@ -72,6 +72,28 @@ const recordShifts = () =>
   });
 
 describe('VideoGenX quality guide widgets', () => {
+  it('exports only the measured chart and keeps every published clip score', () => {
+    cy.mount(<Widgets locale="en" />);
+    let csv: Blob | undefined;
+    cy.window().then((win) => {
+      cy.stub(win.URL, 'createObjectURL').callsFake((blob: Blob) => {
+        csv = blob;
+        return 'blob:psnr-test';
+      });
+      cy.stub(win.HTMLAnchorElement.prototype, 'click');
+    });
+    cy.get('[data-testid="export-button"]').should('have.length', 1).click();
+    cy.get('[data-testid="export-png-button"]').should('be.visible');
+    cy.get('[data-testid="export-csv-button"]').click();
+    cy.then(() => csv!.text()).then((text) => {
+      const rows = text.split('\n').filter((line) => !line.startsWith('#'));
+      expect(rows).to.have.length(11);
+      expect(rows[0]).to.equal('run_id,hardware,case_id,prompt,psnr_db');
+      expect(rows).to.include('123,b200,paper-fold,paper-fold prompt,16.86');
+      expect(rows).to.include('123,h100,paper-fold,paper-fold prompt,16.8');
+    });
+  });
+
   it('states the finding from the plotted scores in the title and the cut-off tiles', () => {
     cy.mount(
       <div>

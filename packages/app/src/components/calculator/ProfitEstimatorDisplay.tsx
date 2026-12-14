@@ -3,6 +3,7 @@
 import { TcoBasisToggle, useShowsTcoBasisSelector } from '@/components/ui/tco-basis-toggle';
 
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCalculatorLegend } from './calculator-legend';
 
 import { DISPLAY_MODEL_TO_DB, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { useTheme } from 'next-themes';
@@ -90,9 +91,9 @@ import {
   Model,
 } from '@/lib/catalog/data-mappings';
 import { profitRouteForTab, type ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
+import { profitVisibilitySeed, syncProfitVisibility } from './profit-visibility';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
 import {
-  getProfitHardwareSeed,
   recordProfitPick,
   seededHardwareVisibility,
   setProfitHardwareSeed,
@@ -1075,8 +1076,7 @@ function ProfitEstimatorInner({
     .toSorted()
     .join(',')}|${selectedRunDate}|${[...legendHwKeys].toSorted().join(',')}`;
 
-  // Hardware the reader picked on the inference chart, or on the other profit estimator.
-  const [hardwareSeed, setHardwareSeed] = useState(getProfitHardwareSeed);
+  const [hardwareSeed, setHardwareSeed] = useState(() => profitVisibilitySeed(selectedModel));
   const visibleHwKeys = useMemo(
     () =>
       (visibilityIntent === null &&
@@ -1084,6 +1084,9 @@ function ProfitEstimatorInner({
       resolveCalculatorVisibility(visibilityIntent, selectionKey, legendHwKeys),
     [visibilityIntent, hardwareSeed, selectedModel, selectionKey, legendHwKeys],
   );
+  useEffect(() => {
+    if (!loading) syncProfitVisibility(legendHwKeys, visibleHwKeys);
+  }, [legendHwKeys, visibleHwKeys, loading]);
   const pickHardware = useCallback(
     (visible: Set<string>) => {
       const all = legendHwKeys.every((key) => visible.has(key));
@@ -1176,41 +1179,17 @@ function ProfitEstimatorInner({
     [basis, router],
   );
 
-  const toggleGpuVisibility = useCallback(
-    (hwKey: string) => {
-      const visibleLegendKeys = legendHwKeys.filter((key) => visibleHwKeys.has(key));
-      const allVisible = visibleLegendKeys.length === legendHwKeys.length;
-      const isVisible = visibleHwKeys.has(hwKey);
-      let next: Set<string>;
-      if (isVisible && allVisible) {
-        next = new Set([hwKey]);
-      } else if (isVisible && visibleLegendKeys.length === 1) {
-        next = new Set(legendHwKeys);
-      } else {
-        next = new Set(visibleHwKeys);
-        if (isVisible) next.delete(hwKey);
-        else next.add(hwKey);
-      }
-      setVisibilityIntent({
-        scopeKey: selectionKey,
-        visible: next,
-        known: new Set(legendHwKeys),
-      });
-      pickHardware(next);
-      track('profit_gpu_toggled', { gpu: hwKey });
-    },
-    [legendHwKeys, visibleHwKeys, selectionKey, pickHardware],
-  );
-
-  const handleResetGpus = useCallback(() => {
-    setVisibilityIntent({
-      scopeKey: selectionKey,
-      visible: new Set(legendHwKeys),
-      known: new Set(legendHwKeys),
-    });
-    pickHardware(new Set(legendHwKeys));
-    track('profit_gpu_reset', { gpu_count: legendHwKeys.length });
-  }, [legendHwKeys, selectionKey, pickHardware]);
+  const figureRef = useRef<HTMLElement>(null);
+  const { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd } =
+    useCalculatorLegend(
+      'profit',
+      figureRef,
+      selectionKey,
+      legendHwKeys,
+      visibleHwKeys,
+      setVisibilityIntent,
+      pickHardware,
+    );
 
   const legendItems = useMemo(
     () =>
@@ -1993,7 +1972,7 @@ function ProfitEstimatorInner({
             </div>
           )}
           {pricing ? (
-            <figure data-testid="profit-figure" className="relative min-w-0">
+            <figure ref={figureRef} data-testid="profit-figure" className="relative min-w-0">
               <ChartButtons
                 chartId="profit-estimator-chart"
                 analyticsPrefix="profit_estimator"
@@ -2021,6 +2000,9 @@ function ProfitEstimatorInner({
                       <ChartLegend
                         variant="sidebar"
                         legendItems={legendItems}
+                        onItemRemove={removeGpu}
+                        onItemHover={onItemHover}
+                        onItemHoverEnd={onItemHoverEnd}
                         isLegendExpanded={isLegendExpanded}
                         onExpandedChange={(expanded) => {
                           setIsLegendExpanded(expanded);

@@ -1,12 +1,15 @@
 'use client';
 
-import { type ReactNode, useMemo, useState, useCallback } from 'react';
+import { type ReactNode, useMemo, useState, useCallback, useRef } from 'react';
+import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
+import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { track } from '@/lib/analytics/analytics';
 
 import type * as d3 from 'd3';
+import { emphasizeSeries } from '@/lib/d3-chart/series-emphasis';
 
 import { GPU_SPECS, GPU_CHART_METRICS, type GpuSpec } from '@/lib/catalog/gpu-specs';
-import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type { LayerConfig } from '@/lib/d3-chart/D3Chart/types';
 import type { RadarDot } from '@/lib/d3-chart/layers/radar';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -14,6 +17,7 @@ import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import ChartLegend from '@/components/ui/chart-legend';
 import { EmptyState } from '@/components/ui/empty-state';
 
+const GPU_NAMES = GPU_SPECS.map((gpu) => gpu.name);
 const RADAR_METRICS = GPU_CHART_METRICS.filter(
   (m) => m.key !== 'scaleUpWorldSize' && m.key !== 'scaleOutBandwidth',
 );
@@ -73,9 +77,21 @@ const RADAR_STRINGS = {
 } as const;
 
 export function GpuSpecsRadarChart({ caption }: GpuSpecsRadarChartProps) {
-  const [selectedGpus, setSelectedGpus] = useState<Set<string>>(
-    () => new Set(GPU_SPECS.map((s) => s.name)),
+  const [hidden, setHidden] = useChartSeriesParam('gs_hidden', GPU_NAMES);
+  const selectedGpus = useMemo(
+    () => new Set(GPU_NAMES.filter((name) => !hidden.has(name))),
+    [hidden],
   );
+  const chart = useRef<D3ChartHandle>(null);
+  const highlight = useCallback((name?: string) => {
+    const svg = chart.current?.getSvgElement();
+    emphasizeSeries<NormalizedGpu | RadarDot<NormalizedGpu>>(
+      svg ?? null,
+      name ?? null,
+      '.radar-polygon, .radar-dot',
+      (d, _, key) => ('item' in d ? d.item : d).gpu.name === key,
+    );
+  }, []);
   const [isLegendExpanded, setIsLegendExpanded] = useState(true);
   const locale = useLocale();
   const t = RADAR_STRINGS[locale];
@@ -89,31 +105,30 @@ export function GpuSpecsRadarChart({ caption }: GpuSpecsRadarChartProps) {
     [allNormalized, selectedGpus],
   );
 
-  const toggleGpu = useCallback((name: string) => {
-    setSelectedGpus((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        next.add(name);
-      }
-      track('gpu_specs_radar_gpu_toggled', { gpu: name, enabled: !prev.has(name) });
-      return next;
-    });
-  }, []);
+  const toggleGpu = useCallback(
+    (name: string) => {
+      highlight();
+      const next = computeHiddenToggle(GPU_NAMES, hidden, name);
+      setHidden(next);
+      track('gpu_specs_radar_gpu_toggled', { gpu: name, enabled: !next.has(name) });
+    },
+    [highlight, hidden, setHidden],
+  );
 
-  const removeGpu = useCallback((name: string) => {
-    setSelectedGpus((prev) => {
-      const next = new Set(prev);
-      next.delete(name);
-      return next;
-    });
-  }, []);
+  const removeGpu = useCallback(
+    (name: string) => {
+      highlight();
+      setHidden(computeHiddenToggle(GPU_NAMES, hidden, name, true));
+      track('gpu_specs_radar_gpu_toggled', { gpu: name, enabled: false });
+    },
+    [highlight, hidden, setHidden],
+  );
 
   const selectAll = useCallback(() => {
-    setSelectedGpus(new Set(GPU_SPECS.map((s) => s.name)));
+    highlight();
+    setHidden(new Set());
     track('gpu_specs_radar_select_all');
-  }, []);
+  }, [highlight, setHidden]);
 
   const legendItems = useMemo(
     () =>
@@ -196,6 +211,7 @@ export function GpuSpecsRadarChart({ caption }: GpuSpecsRadarChartProps) {
   return (
     <div data-testid="gpu-specs-radar-chart">
       <D3Chart<RadarDot<NormalizedGpu>>
+        ref={chart}
         chartId="gpu-radar-chart"
         data={visibleData as unknown as RadarDot<NormalizedGpu>[]}
         height={520}
@@ -210,6 +226,8 @@ export function GpuSpecsRadarChart({ caption }: GpuSpecsRadarChartProps) {
             variant="sidebar"
             legendItems={legendItems}
             onItemRemove={removeGpu}
+            onItemHover={highlight}
+            onItemHoverEnd={() => highlight()}
             isLegendExpanded={isLegendExpanded}
             onExpandedChange={(expanded) => {
               setIsLegendExpanded(expanded);

@@ -43,6 +43,8 @@ describe('Historical improvement waterfall', () => {
   it('keeps the line chart default, switches views, and changes series', () => {
     cy.get('[data-testid="historical-view-line"]').should('have.attr', 'aria-pressed', 'true');
     cy.get('[data-testid="historical-view-waterfall"]').click();
+    cy.location('search').should('include', 'h_view=waterfall');
+    cy.reload();
     cy.get('[data-testid="waterfall-chart-svg"]').should('be.visible');
     cy.get('#historical-trend-export').should('exist');
     cy.get('[data-testid="waterfall-step"][data-kind="baseline"]').should('have.length', 1);
@@ -53,6 +55,7 @@ describe('Historical improvement waterfall', () => {
       else cy.focused().type('{esc}');
     });
     cy.get('[data-testid="historical-view-line"]').click();
+    cy.location('search').should('not.include', 'h_view=');
     cy.get('[data-testid="trend-chart-svg"]').should('be.visible');
     cy.get('[data-testid="waterfall-chart-svg"]').should('not.exist');
   });

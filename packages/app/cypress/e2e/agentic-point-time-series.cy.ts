@@ -92,6 +92,8 @@ const benchmarkSiblings = {
   ],
 };
 
+const legendLabel = '[data-slot="chart-legend-wrapper"] label';
+
 describe('Agentic point request metric time series', () => {
   beforeEach(() => {
     cy.viewport(1440, 900);
@@ -377,8 +379,8 @@ describe('Agentic point request metric time series', () => {
         .should('have.text', 'P90');
       cy.get('[data-testid="interactivity-point-count"]').should('have.text', '6 points');
       cy.get('svg circle').should('have.length', 6);
-      cy.get('svg').should('contain.text', 'P90 (rolling 50 req)');
-      cy.get('svg').should('contain.text', '1 / cumulative P90 TPOT');
+      cy.contains(legendLabel, 'P90 (rolling 50 req)').should('be.visible');
+      cy.contains(legendLabel, '1 / cumulative P90 TPOT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
 
@@ -387,13 +389,13 @@ describe('Agentic point request metric time series', () => {
       cy.get('[data-testid="ttft-point-count"]').should('have.text', '6 points');
       cy.get('svg circle').should('have.length', 6);
       cy.get('svg').should('contain.text', 'TTFT (s)');
-      cy.get('svg').should('contain.text', 'Cumulative P90 TTFT');
+      cy.contains(legendLabel, 'Cumulative P90 TTFT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
 
     cy.get('[data-testid="detail-view-point"]').click();
     cy.get('[data-testid="unique-input-inflight-chart"]').within(() => {
-      cy.get('svg').should('contain.text', 'Cumulative average');
+      cy.contains(legendLabel, 'Cumulative average').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
   });
@@ -444,7 +446,7 @@ describe('Agentic point request metric time series', () => {
       cy.get('[data-testid="e2e-point-count"]').should('have.text', '8 points');
       cy.get('svg circle').should('have.length', 8);
       cy.get('svg').should('contain.text', 'E2E latency (s)');
-      cy.get('svg').should('contain.text', 'Cumulative P90 E2E latency');
+      cy.contains(legendLabel, 'Cumulative P90 E2E latency').should('be.visible');
 
       cy.get('[data-testid="latency-metric-ttft"]').click();
       cy.contains('h2', 'TTFT over Time').should('be.visible');
@@ -453,18 +455,15 @@ describe('Agentic point request metric time series', () => {
 
   it('switches each chart independently from P90 to P75', () => {
     cy.get('[data-testid="interactivity-over-time-chart"]').within(() => {
-      cy.contains('svg', 'P90 (rolling 50 req)')
-        .find('path')
-        .first()
-        .invoke('attr', 'd')
-        .as('p90Path');
+      cy.contains(legendLabel, 'P90 (rolling 50 req)').should('be.visible');
+      cy.get('svg path[fill="none"][stroke]').first().invoke('attr', 'd').as('p90Path');
       cy.contains('button', 'P75').click();
       cy.get('[data-testid="interactivity-percentile-toggle"]')
         .find('[role="tab"][aria-selected="true"]')
         .should('have.text', 'P75');
-      cy.get('svg').should('contain.text', '1 / cumulative P75 TPOT');
-      cy.contains('svg', 'P75 (rolling 50 req)')
-        .find('path')
+      cy.contains(legendLabel, '1 / cumulative P75 TPOT').should('be.visible');
+      cy.contains(legendLabel, 'P75 (rolling 50 req)').should('be.visible');
+      cy.get('svg path[fill="none"][stroke]')
         .first()
         .invoke('attr', 'd')
         .then(function (p75Path) {
@@ -477,8 +476,8 @@ describe('Agentic point request metric time series', () => {
         .find('[role="tab"][aria-selected="true"]')
         .should('have.text', 'P90');
       cy.contains('button', 'P75').click();
-      cy.get('svg').should('contain.text', 'P75 (rolling 50 req)');
-      cy.get('svg').should('contain.text', 'Cumulative P75 TTFT');
+      cy.contains(legendLabel, 'P75 (rolling 50 req)').should('be.visible');
+      cy.contains(legendLabel, 'Cumulative P75 TTFT').should('be.visible');
     });
   });
 
@@ -900,8 +899,8 @@ const sourceSeries = (source: Record<string, unknown>, prompt: number, generatio
   prefixCacheHitRate: [{ t: 0, value: 0.5 }],
   queueDepth: [{ t: 0, running: 2, waiting: 1, total: 3 }],
   promptTokensBySource: { miss: [{ t: 0, value: prompt }] },
-  promptTps: [{ t: 0, value: prompt }],
-  generationTps: [{ t: 0, value: generation }],
+  promptTps: [0, 60, 61].map((t) => ({ t, value: prompt })),
+  generationTps: [0, 60, 61].map((t) => ({ t, value: generation })),
   prefixCacheHitsTps: [{ t: 0, value: prompt / 2 }],
   hostKvCacheUsage: [],
   kvCacheUsageByEngine: [],
@@ -949,9 +948,9 @@ describe('Agentic point orchestrator metric sources', () => {
       body: {
         meta: pointMeta,
         startNs: 0,
-        endNs: 2_000_000_000,
-        durationS: 2,
-        timeslicesCount: 2,
+        endNs: 61_000_000_000,
+        durationS: 61,
+        timeslicesCount: 3,
         kvCacheUsage: prefill.kvCacheUsage,
         prefixCacheHitRate: prefill.prefixCacheHitRate,
         queueDepth: prefill.queueDepth,
@@ -976,7 +975,7 @@ describe('Agentic point orchestrator metric sources', () => {
 
     cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · decode-a');
     cy.contains('h2', 'Throughput · Decode · decode-a').should('be.visible');
-    cy.contains('svg', 'Decode (avg n=50)').should('be.visible');
+    cy.contains(legendLabel, 'Decode (avg n=50)').should('be.visible');
 
     cy.get('[data-testid="metric-source-select"]').click();
     cy.contains('[role="option"]', 'Prefill · prefill-a').click();
@@ -991,14 +990,17 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.get('[data-testid="throughput-series-decode"]')
       .should('have.attr', 'aria-selected', 'true')
       .and('not.have.attr', 'aria-disabled', 'true');
-    cy.contains('svg', 'Input (avg n=50)').should('be.visible');
-    cy.contains('svg', 'Decode (avg n=50)').should('be.visible');
-    cy.contains('svg', 'Total running avg (60s burn-in)').should('be.visible');
+    cy.contains(legendLabel, 'Input (avg n=50)').should('be.visible');
+    cy.contains(legendLabel, 'Decode (avg n=50)').should('be.visible');
+    cy.contains(legendLabel, 'Total running avg (60s burn-in)').should('be.visible');
 
     cy.get('[data-testid="throughput-series-input"]').click();
     cy.get('[data-testid="throughput-series-select"]').click();
     cy.get('[data-testid="throughput-series-input"]').should('have.attr', 'aria-selected', 'false');
     cy.get('[data-testid="throughput-series-decode"]').should('have.attr', 'aria-disabled', 'true');
+    cy.contains('svg', 'Decode (avg n=50)').should('be.visible');
+    cy.contains(legendLabel, 'Input (avg n=50)').should('not.exist');
+    cy.contains(legendLabel, 'Total running avg (60s burn-in)').should('not.exist');
     cy.contains('svg', 'Input (avg n=50)').should('not.exist');
     cy.contains('svg', 'Total running avg (60s burn-in)').should('not.exist');
 
@@ -1095,14 +1097,14 @@ describe('Agentic point per-engine KV overlay', () => {
 
   it('draws one legend entry per engine and leaves named engines unprefixed', () => {
     cy.contains('svg', 'KV cache (%)')
-      .first()
+      .closest('section')
       .within(() => {
-        cy.contains('text', 'DP 0').should('be.visible');
-        cy.contains('text', 'DP 1').should('be.visible');
-        cy.contains('text', 'decode').should('be.visible');
-        cy.contains('text', 'DP decode').should('not.exist');
-        cy.contains('text', 'Avg').should('be.visible');
-        cy.get('path[fill="none"]').should('have.length', 4);
+        cy.contains(legendLabel, 'DP 0').should('be.visible');
+        cy.contains(legendLabel, 'DP 1').should('be.visible');
+        cy.contains(legendLabel, /^decode$/).should('be.visible');
+        cy.contains(legendLabel, 'DP decode').should('not.exist');
+        cy.contains(legendLabel, 'Avg').should('be.visible');
+        cy.contains('svg', 'KV cache (%)').find('path[fill="none"]').should('have.length', 4);
       });
   });
 });

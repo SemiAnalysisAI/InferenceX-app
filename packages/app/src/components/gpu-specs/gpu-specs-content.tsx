@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { track } from '@/lib/analytics/analytics';
 import { BarChart3, Radar, Table2 } from 'lucide-react';
 
@@ -332,8 +333,15 @@ export function GpuSpecsContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
 
-  const [viewMode, setViewMode] = useState<GpuSpecsViewMode>('table');
-  const [selectedMetric, setSelectedMetric] = useState(GPU_CHART_METRICS[0].key);
+  const [viewMode, setViewMode] = useChartChoice<GpuSpecsViewMode>('gs_view', [
+    'table',
+    'chart',
+    'radar',
+  ]);
+  const [selectedMetric, setSelectedMetric] = useChartChoice<string>(
+    'gs_metric',
+    GPU_CHART_METRICS.map((metric) => metric.key),
+  );
 
   const viewModeOptions = useMemo<SegmentedToggleOption<GpuSpecsViewMode>[]>(
     () => [

@@ -2,11 +2,7 @@
 
 import * as d3 from 'd3';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CollectiveXDataset,
-  CollectiveXPercentile,
-  CollectiveXSwapPoint,
-} from '@semianalysisai/inferencex-db/collectivex/types';
+import type { CollectiveXDataset } from '@semianalysisai/inferencex-db/collectivex/types';
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
@@ -15,6 +11,9 @@ import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
+import { useChartChoice } from '@/hooks/useChartChoice';
+import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
+import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { collectiveXRunDasharray, collectiveXSkuLabel } from './data';
 import {
@@ -269,27 +268,40 @@ export function CollectiveXSwapSection({
   runIndexById: ReadonlyMap<string, number>;
 }) {
   const t = STRINGS[useLocale()];
-  const [metric, setMetric] = useState<'latency' | 'bandwidth'>('bandwidth');
-  const [direction, setDirection] = useState<CollectiveXSwapPoint['direction']>('h2d');
-  const [layout, setLayout] = useState<CollectiveXSwapPoint['layout']>('contiguous');
-  const [percentile, setPercentile] = useState<CollectiveXPercentile>('p50');
-  const [view, setView] = useState<'best' | 'range' | 'series'>('best');
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [metric, setMetric] = useChartChoice('cx_swap_metric', ['bandwidth', 'latency'] as const);
+  const [direction, setDirection] = useChartChoice('cx_swap_direction', [
+    'h2d',
+    'd2h',
+    'd2d',
+  ] as const);
+  const [layout, setLayout] = useChartChoice('cx_swap_layout', ['contiguous', 'random'] as const);
+  const [percentile, setPercentile] = useChartChoice('cx_swap_percentile', [
+    'p50',
+    'p90',
+    'p95',
+    'p99',
+  ] as const);
+  const [view, setView] = useChartChoice('cx_swap_view', ['best', 'range', 'series'] as const);
   const [expanded, setExpanded] = useState(true);
   const cardRef = useRef<HTMLDivElement>(null);
   // Legend entry of the pinned point, so its spotlight survives hover-end until the pin is dismissed.
   const pinnedRef = useRef<string | null>(null);
+  const bySku = view !== 'series';
+  const allPoints = useMemo(
+    () => swapChartPoints(datasets, { metric, direction, layout, percentile }),
+    [datasets, metric, direction, layout, percentile],
+  );
+  const seriesKeys = useMemo(
+    () => [...new Set(allPoints.map((point) => point.seriesId))],
+    [allPoints],
+  );
+  const [hidden, setHidden] = useChartSeriesParam('cx_swap_hidden', seriesKeys);
   // Any view or filter change redraws the chart, so drop the pin and its spotlight: Best and Range
   // reuse line keys (a stale fade would stick), and a band id matches nothing in Series.
   useEffect(() => {
     pinnedRef.current = null;
     spotlightSwap(cardRef.current, null, new Set());
   }, [view, metric, direction, layout, percentile, hidden]);
-  const bySku = view !== 'series';
-  const allPoints = useMemo(
-    () => swapChartPoints(datasets, { metric, direction, layout, percentile }),
-    [datasets, metric, direction, layout, percentile],
-  );
   const points = useMemo(
     () => allPoints.filter((p) => !hidden.has(p.seriesId)),
     [allPoints, hidden],
@@ -405,17 +417,22 @@ export function CollectiveXSwapSection({
   const results = datasets.flatMap((d) => d.swap_blocks ?? []);
   if (results.length === 0) return null;
   const skipped = results.reduce((n, r) => n + r.skipped_points, 0);
-  const toggle = (id: string) => {
-    setHidden((prev) => {
-      const ids = seriesByBand.get(id) ?? [id];
-      const next = new Set(prev);
-      const show = ids.every((sid) => next.has(sid));
-      for (const sid of ids) {
-        if (show) next.delete(sid);
-        else next.add(sid);
+  const toggle = (id: string, hide = false) => {
+    const keys = legendEntries.map((entry) => entry.id);
+    const inactive = new Set(
+      legendEntries.filter((entry) => !entry.active).map((entry) => entry.id),
+    );
+    const next = computeHiddenToggle(keys, inactive, id, hide);
+    const updated = new Set(hidden);
+    for (const entry of legendEntries) {
+      const shouldHide = next.has(entry.id);
+      if (entry.active === !shouldHide && (hide || entry.id !== id)) continue;
+      for (const sid of seriesByBand.get(entry.id) ?? [entry.id]) {
+        if (shouldHide) updated.add(sid);
+        else updated.delete(sid);
       }
-      return next;
-    });
+    }
+    setHidden(updated);
     track('collectivex_swap_series_toggled', { series: id });
   };
   return (
@@ -761,7 +778,7 @@ export function CollectiveXSwapSection({
               onItemHoverEnd={() => spotlightSwap(cardRef.current, pinnedRef.current, rooflineIds)}
               isLegendExpanded={expanded}
               onExpandedChange={setExpanded}
-              onItemRemove={toggle}
+              onItemRemove={(id) => toggle(id, true)}
               reset={{
                 id: 'collectivex-swap-reset-filter',
                 disabled: hidden.size === 0,

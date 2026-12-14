@@ -1331,12 +1331,15 @@ export default function ProfitEstimatorChart({
 
   if (rows.length === 0) {
     return (
-      <div
-        className="flex items-center justify-center h-64 text-muted-foreground"
-        data-testid="profit-no-data"
-      >
-        {t.noData}
-      </div>
+      <>
+        {legendElement}
+        <div
+          className="flex items-center justify-center h-64 text-muted-foreground"
+          data-testid="profit-no-data"
+        >
+          {t.noData}
+        </div>
+      </>
     );
   }
 

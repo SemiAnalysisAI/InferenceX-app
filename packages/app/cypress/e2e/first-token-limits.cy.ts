@@ -217,7 +217,10 @@ describe('First-Token Limits', () => {
       });
       cy.get(`${BARS}[data-series="run:0"]`).should('have.attr', 'data-hw', 'b300_sglang');
       cy.get(EMPTY_MARKS).should('have.length', 2);
-      cy.get('.sidebar-legend').should('contain.text', OVERLAY_RUN_BRANCH);
+      cy.contains('.sidebar-legend li', OVERLAY_RUN_BRANCH)
+        .should('exist')
+        .find('input, label, button')
+        .should('not.exist');
       cy.get('.sidebar-legend').should('contain.text', OVERLAY_ONLY_HARDWARE.toUpperCase());
 
       cy.get('[data-testid="first-token-table"] tbody tr').should('have.length', 2);

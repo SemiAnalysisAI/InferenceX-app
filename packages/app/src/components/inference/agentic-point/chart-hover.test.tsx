@@ -58,6 +58,15 @@ const samples = { keyboardFractions: [0, 0.01, 0.8, 1] };
 const tooltip = () => container.querySelector('[role="tooltip"]');
 
 describe('ChartHover', () => {
+  it('keeps keyboard announcements when visual tooltips are off', () => {
+    const slider = renderChart({ ...samples, showTooltips: false });
+    press(slider, 'ArrowRight');
+    expect(tooltip()).toBeNull();
+    expect(slider.hasAttribute('aria-describedby')).toBe(false);
+    expect(slider.getAttribute('aria-valuetext')).toContain('Time 1 s');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Median: 5 ms');
+  });
+
   it('navigates irregular samples and announces the title and each metric', () => {
     const slider = renderChart(samples);
     expect(slider.getAttribute('aria-label')).toBe('Request latency');

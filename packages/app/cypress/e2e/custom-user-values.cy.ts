@@ -6,7 +6,7 @@ const selectCustomPowerMetric = () => {
 };
 
 describe('Custom User Values', () => {
-  before(() => {
+  beforeEach(() => {
     cy.window().then((win) => {
       win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
     });
@@ -39,14 +39,14 @@ describe('Custom User Values', () => {
         .should('contain.text', 'Owning at Large Hyperscaler Volume');
       cy.get('[data-testid="inference-tco-badge"] input[id^="cost-input-"]')
         .first()
-        .clear()
-        .type('7');
+        .should('be.enabled')
+        .then(([input]) => {
+          cy.get(`[id="${input.id}"]`).type('{selectall}7');
+          cy.get(`[id="${input.id}"]`).should('have.value', '7');
+        });
       cy.get('[data-testid="cost-tier-selector"]')
         .first()
         .should('contain.text', 'Custom User Values');
-      cy.get('[data-testid="inference-tco-badge"] input[id^="cost-input-"]')
-        .first()
-        .should('have.value', '7');
     });
   });
 

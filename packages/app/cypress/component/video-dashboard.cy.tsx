@@ -359,7 +359,12 @@ describe('VideoGenX Results', () => {
       cy.get('[data-testid="power-telemetry-display-series-chips"]').click();
       cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 1204);
       cy.get('[data-testid="chart-legend"]').contains('Chip 3').click();
-      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 903);
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .point').should('have.length', 301);
+      cy.get('[data-testid="gpu-metrics-chart-svg"] .line-path').should(
+        'have.attr',
+        'data-line-key',
+        '3',
+      );
     });
     cy.get('[data-testid="video-results-detail"]').should(($detail) => {
       expect($detail[0].scrollWidth).to.be.at.most($detail[0].clientWidth + 1);

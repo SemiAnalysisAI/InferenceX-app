@@ -885,14 +885,17 @@ export default function ThroughputBarChart({
 
   if (results.length === 0) {
     return (
-      <div
-        className="flex items-center justify-center h-64 text-muted-foreground"
-        data-testid="calculator-no-data"
-      >
-        {locale === 'zh'
-          ? '当前选择无可用数据。请尝试调整模型、序列长度或精度。'
-          : 'No data available for the current selection. Try adjusting the model, sequence, or precision.'}
-      </div>
+      <>
+        {legendElement}
+        <div
+          className="flex items-center justify-center h-64 text-muted-foreground"
+          data-testid="calculator-no-data"
+        >
+          {locale === 'zh'
+            ? '当前选择无可用数据。请尝试调整模型、序列长度或精度。'
+            : 'No data available for the current selection. Try adjusting the model, sequence, or precision.'}
+        </div>
+      </>
     );
   }
 

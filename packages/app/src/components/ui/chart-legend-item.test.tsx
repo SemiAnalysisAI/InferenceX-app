@@ -41,6 +41,12 @@ function render(props: Partial<React.ComponentProps<typeof ChartLegendItem>>) {
 }
 
 describe('ChartLegendItem blocked state', () => {
+  it('renders a static key without suggesting a clickable series or adding a tab stop', () => {
+    render({ staticKey: true, isActive: true, onRemove: () => {}, onShowPoints: () => {} });
+    expect(container.textContent).toContain('H100');
+    expect(container.querySelector('input, label, button, [tabindex]')).toBeNull();
+  });
+
   it('exposes the block reason on the focusable checkbox', () => {
     const input = render({ blockedReason: 'Pick one engine first' });
     expect(input.getAttribute('aria-disabled')).toBe('true');

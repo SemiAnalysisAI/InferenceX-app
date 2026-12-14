@@ -176,6 +176,30 @@ export function RooflineBars({
         <OpxChart<RooflineSummaryBar>
           chartId="operatorx-roofline-summary"
           data={summary.bars}
+          csv={{
+            headers: [
+              'workload',
+              'hardware',
+              'precision',
+              'shared_only',
+              'cases',
+              'median_tflops',
+              'best_tflops',
+              'best_shape',
+              ...(summary.normalized ? ['median_peak_fraction', 'best_peak_fraction'] : []),
+            ],
+            row: (b) => [
+              model.view.workload,
+              b.hardware,
+              summary.precision,
+              summary.sharedOnly,
+              b.n,
+              b.medianTflops,
+              b.bestTflops,
+              model.view.cases[b.bestCaseIndex].shape,
+              ...(summary.normalized ? [b.median, b.best] : []),
+            ],
+          }}
           inspect={{ model, caseOf: (d) => d.bestCaseIndex }}
           height={Math.max(120, summary.bars.length * 30 + 52)}
           clipContent={false}
