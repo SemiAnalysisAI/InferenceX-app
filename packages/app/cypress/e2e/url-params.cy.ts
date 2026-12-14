@@ -51,8 +51,33 @@ const assertNoHydrationMismatch = () => {
   });
 };
 
+const exportPng = () => {
+  cy.window().then((win) => {
+    cy.stub(win.HTMLAnchorElement.prototype, 'click').as('png');
+  });
+  cy.get('#chart-0 .roofline-path').should('exist');
+  cy.get('[data-testid="chart-figure"] [data-testid="export-button"]').first().click();
+  cy.get('[data-testid="export-png-button"]').click();
+  cy.get('@png', { timeout: 20000 }).should('have.been.calledOnce');
+};
+
 describe('URL Parameter Persistence', () => {
   describe('Inference legend', () => {
+    it('exports PNG before offering Neon and remembers the offer across reloads', () => {
+      cy.viewport(390, 844);
+      visitWithDismissedModal('/infx/inference/deepseek-r1');
+      const tip = '[data-testid="neon-export-tip"]';
+      exportPng();
+      cy.get(tip).should('be.visible').contains('button', 'Enable Neon').click();
+      cy.get(tip).should('not.exist');
+      expandLegendAdvanced();
+      cy.get('#scatter-neon').should('have.attr', 'aria-checked', 'true');
+      cy.get('#scatter-neon').click();
+      cy.reload();
+      exportPng();
+      cy.get(tip).should('not.exist');
+    });
+
     it('shares multiple Neon curves without changing which hardware is visible', () => {
       cy.viewport(1440, 1000);
       visitWithDismissedModal('/infx/inference/deepseek-r1');

@@ -8,7 +8,9 @@ import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { BarChart3, Table2 } from 'lucide-react';
+import { BarChart3, Sparkles, Table2 } from 'lucide-react';
+import { BottomToast } from '@/components/ui/bottom-toast';
+import { isDismissed, markShown } from '@/lib/nudges/persistence';
 
 import chartDefinitions, {
   costTierLabel,
@@ -239,9 +241,13 @@ const PowerXViewTabs = dynamic(() =>
 
 type InferenceViewMode = 'chart' | 'table';
 
+const NEON_TIP_KEY = 'inferencex-neon-export-tip';
 const STRINGS = {
   en: {
     inferencePerformance: 'Inference Performance',
+    neonTitle: 'Highlight a curve',
+    neonTip: 'Turn on Neon in Advanced, then select a curve to make it glow in your next PNG.',
+    neonAction: 'Enable Neon',
     inferencePerformanceDesc:
       'Agentic inference metrics from the AgentX scenario and fixed-sequence inference metrics across models, hardware configurations, and serving parameters',
     chart: 'Chart',
@@ -278,6 +284,9 @@ const STRINGS = {
   },
   zh: {
     inferencePerformance: '推理性能',
+    neonTitle: '突出显示曲线',
+    neonTip: '在“高级”中开启霓虹高亮，再点选曲线。下次导出 PNG 时，所选曲线会发光。',
+    neonAction: '开启霓虹高亮',
     inferencePerformanceDesc:
       '不同模型、硬件配置和服务参数下，来自 AgentX 场景的智能体推理指标与固定序列推理指标',
     chart: '图表',
@@ -413,6 +422,8 @@ export default function ChartDisplay({
     selectedYAxisMetric,
     selectedXAxisMetric,
     selectedE2eXAxisMetric,
+    neonAvailable,
+    neonEnabled,
     selectedPercentile,
     fixedSequenceStatistic,
     selectedXAxisMode,
@@ -442,12 +453,23 @@ export default function ChartDisplay({
     setSelectedDates,
     setSelectedDatesFromRunExpansion,
     setIsLegendExpanded,
+    setNeonEnabled,
     setSelectedYAxisMetric,
     setPowerCompare,
     setPowerRole,
     setUtilization,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
+  const [showNeonTip, setShowNeonTip] = useState(false);
+  useEffect(() => {
+    if (neonEnabled || !neonAvailable) setShowNeonTip(false);
+  }, [neonEnabled, neonAvailable]);
+  const offerNeon = () => {
+    if (isDismissed(NEON_TIP_KEY, { type: 'session' })) return;
+    markShown(NEON_TIP_KEY, { type: 'session' });
+    setShowNeonTip(true);
+    track('inference_neon_export_tip_shown');
+  };
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
   const [powerXMounted, setPowerXMounted] = useState(false);
   // Breakdown's chart style (`i_pbview`): set in Chart Config on the PowerX layout, in the
@@ -1251,6 +1273,11 @@ export default function ChartDisplay({
           />
         }
         hideImageExport={getViewMode(graphIndex) === 'table'}
+        onExportPng={
+          neonAvailable && !neonEnabled && !isGpuComparison && !powerXSurface && !embedded
+            ? offerNeon
+            : undefined
+        }
         setIsLegendExpanded={setIsLegendExpanded}
         hideLegendOnExport={showLineLabels}
         exportFileName={`InferenceX_${selectedModel}_${graph.chartDefinition.chartType}`}
@@ -2016,6 +2043,24 @@ export default function ChartDisplay({
       className="flex flex-col gap-4"
     >
       <FocusCurveGlow />
+      {showNeonTip && !neonEnabled && neonAvailable && (
+        <BottomToast
+          testId="neon-export-tip"
+          icon={<Sparkles />}
+          title={t.neonTitle}
+          description={t.neonTip}
+          wrapOnMobile
+          onDismiss={() => setShowNeonTip(false)}
+          action={{
+            label: t.neonAction,
+            onClick: () => {
+              setShowNeonTip(false);
+              setNeonEnabled(true);
+              track('inference_neon_toggled', { enabled: true, source: 'png_export' });
+            },
+          }}
+        />
+      )}
       {!minimalChrome && (
         <section className="relative z-20">
           <Card>
