@@ -33,7 +33,6 @@ export interface CommonLegendItemProps {
   color: string;
   lineDasharray?: string;
   isActive: boolean;
-  /** An explanatory swatch, not a selectable series. */
   staticKey?: boolean;
   /** When defined, the checkbox controls glow instead of series visibility. */
   neonSelected?: boolean;

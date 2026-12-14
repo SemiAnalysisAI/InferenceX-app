@@ -500,7 +500,6 @@ function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: re
   }
 }
 
-// Standalone pages must not inherit a previous dashboard's in-memory selections.
 function standaloneShareKeys(path: string): readonly string[] | null {
   if (path === '/overview') return OVERVIEW_SEARCH_ORDER;
   if (path === '/news') return ['engine', 'vendor'];
@@ -513,7 +512,6 @@ function standaloneShareKeys(path: string): readonly string[] | null {
   return null;
 }
 
-// These selections belong to a single subpage, not its parent or a return link.
 function detailShareKeys(path: string): readonly string[] {
   if (/^\/infx\/inference\/agentic\/[^/]+$/u.test(path)) return ['view'];
   const explorer = getDashboardRoute('agentic-workload-explorer').path;
@@ -531,7 +529,6 @@ export function buildShareUrl(): string {
   const standalone = standaloneShareKeys(path);
   const params = standalone ? new URLSearchParams() : collectTabParams();
   const profitPath = profitRoutePathname(pathname, params);
-  // Profit filters are already in the path. Only presentation controls stay in the query.
   const shared = profitPath === null ? params : new URLSearchParams();
   const liveKeys =
     profitPath === null

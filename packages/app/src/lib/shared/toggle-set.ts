@@ -6,7 +6,6 @@ export function computeToggle(prev: Set<string>, item: string, allItems: Set<str
   return new Set([...prev, item]);
 }
 
-/** Legend names isolate/restore; the separate Hide action must leave one series visible. */
 export function computeHiddenToggle(
   keys: readonly string[],
   hidden: ReadonlySet<string>,

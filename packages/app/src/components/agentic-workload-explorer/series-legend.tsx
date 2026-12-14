@@ -18,7 +18,6 @@ export function useSeriesControls() {
   return { selection, select, expanded, setExpanded, tooltips, setTooltips };
 }
 
-// Trace cards mount a second copy of the plot in a dialog. Share filters but not hover.
 export const SeriesControls = createContext<ReturnType<typeof useSeriesControls> | null>(null);
 
 export function useSeriesLegend(entries: Entry[], lines: boolean) {

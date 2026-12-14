@@ -423,7 +423,6 @@ export function CollectiveXSwapSection({
       legendEntries.filter((entry) => !entry.active).map((entry) => entry.id),
     );
     const next = computeHiddenToggle(keys, inactive, id, hide);
-    // Names act on displayed groups. Keep partial Series filters in untouched active groups.
     const updated = new Set(hidden);
     for (const entry of legendEntries) {
       if (entry.active === !next.has(entry.id)) continue;

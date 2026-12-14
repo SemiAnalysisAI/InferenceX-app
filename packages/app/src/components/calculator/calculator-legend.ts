@@ -40,7 +40,6 @@ export function useCalculatorLegend(
       const known = new Set(keys);
       const next = calculatorLegendSelection(visible, known, key, hide);
       if (next === visible) return;
-      // Hiding a hovered row may remove its mouseleave handler.
       onItemHoverEnd();
       setIntent({ scopeKey, visible: next, known });
       onPick?.(next);
@@ -60,7 +59,6 @@ export function useCalculatorLegend(
   return { toggleGpuVisibility, removeGpu, handleResetGpus, onItemHover, onItemHoverEnd };
 }
 
-// Preserve the chart's own opacity (history fades and pinned bars) during a preview.
 interface CalculatorBar {
   hwKey?: string;
   winner?: { hwKey: string };
@@ -75,7 +73,6 @@ export function previewCalculatorBars(root: HTMLElement | null, key?: string) {
   bars.classed('[filter:opacity(0.22)]', (d) => found && !matches(d));
 }
 
-// Fleet pools software configurations by chip before computing its progressions.
 export function previewFleetSeries(root: HTMLElement | null, key?: string) {
   if (!root) return;
   const chip = key?.split('_')[0];

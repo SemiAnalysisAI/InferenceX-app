@@ -382,8 +382,6 @@ export default function CollectiveXDisplay() {
     () => [...new Set(combinedSeries.map((item) => item.system.ep_size))].toSorted((a, b) => a - b),
     [combinedSeries],
   );
-  // Resolve dependent choices from the current run without overwriting a shared
-  // selection while the run (and therefore its list of options) is still loading.
   const [epKey, setEpKey] = useChartChoice('cx_ep', ['8', ...availableEpSizes.map(String)]);
   const epSize = availableEpSizes.includes(Number(epKey))
     ? Number(epKey)

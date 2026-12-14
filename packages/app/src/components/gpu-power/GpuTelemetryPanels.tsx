@@ -152,7 +152,6 @@ export function GpuTelemetryPanels({
     : (availableMetrics[0]?.key ?? 'power');
   const metricConfig = ALL_METRIC_OPTIONS.find((m) => m.key === metricKey)!;
   const plot = useRef<HTMLDivElement>(null);
-  // A chip without readings for the current metric cannot form a line on its own.
   const gpuKeys = useMemo(
     () =>
       [...new Set(data.filter((row) => Number.isFinite(row[metricKey])).map((row) => row.index))]

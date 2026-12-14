@@ -43,7 +43,6 @@ export function toggleHardwareSelection(
   key: string,
   all: readonly string[],
 ): string[] {
-  // Grouped speedup excludes its baseline from the legend, not from the URL selection.
   const keys = new Set(all);
   const active = new Set(selected.filter((hw) => keys.has(hw)));
   const next = computeToggle(active, key, keys);

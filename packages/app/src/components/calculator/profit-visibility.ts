@@ -4,8 +4,6 @@ import { profitRouteParams } from '@/lib/routing/profit-estimator-routes';
 
 const PARAM = 'p_visible';
 
-// An explicit link wins over selections carried across tabs. Intersect with the
-// model's legend later, once historical rows have loaded.
 export function profitVisibilitySeed(model: string) {
   const keys =
     typeof window === 'undefined'

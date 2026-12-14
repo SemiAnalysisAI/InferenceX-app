@@ -15,7 +15,6 @@ function validHidden(keys: readonly string[], values: ReadonlySet<string>) {
   return selected.size === keys.length ? new Set<string>() : selected;
 }
 
-/** Keep series IDs opaque: commas and slashes are part of some benchmark names. */
 export function readChartSeries(
   raw: string | null,
   keys: readonly string[],
@@ -35,9 +34,7 @@ export function readChartSeries(
       const hidden = value[3] === 'only' ? new Set(keys.filter((key) => !ids.has(key))) : ids;
       return validHidden(keys, hidden);
     }
-  } catch {
-    // An incomplete pasted URL should still show a usable chart.
-  }
+  } catch {}
   return new Set();
 }
 
@@ -51,7 +48,6 @@ export function useChartSeriesParam(param: string, keys: readonly string[], scop
       const params = new URLSearchParams(window.location.search);
       const valid = validHidden(keys, next);
       if (valid.size > 0) {
-        // Isolating one curve should not create a link containing dozens of unrelated IDs.
         const visible = keys.filter((key) => !valid.has(key));
         const exclude = JSON.stringify([page, scope, [...valid]]);
         const only = JSON.stringify([page, scope, visible, 'only']);
