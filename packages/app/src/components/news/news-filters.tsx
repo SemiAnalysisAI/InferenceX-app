@@ -148,9 +148,12 @@ export function NewsFilters({
           {hideRule(listId, 'engine', selected.engine) +
             hideRule(listId, 'vendor', selected.vendor)}
         </style>
-        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto]">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,15rem)_auto] lg:flex lg:items-center lg:gap-5">
           {(['vendor', 'engine'] as const).map((facet) => (
-            <div key={facet} className="min-w-0 space-y-1.5">
+            <div
+              key={facet}
+              className="grid min-w-0 gap-1.5 lg:grid-cols-[auto_15rem] lg:items-center lg:gap-2"
+            >
               <span className="block text-sm text-muted-foreground">{t[facet]}</span>
               <MultiSelect
                 ariaLabel={t[facet]}
@@ -175,7 +178,7 @@ export function NewsFilters({
               type="button"
               variant="ghost"
               size="xs"
-              className="justify-self-start self-end"
+              className="justify-self-start self-end lg:self-center"
               onClick={() => update({ engine: [], vendor: [] })}
             >
               {t.clear}
