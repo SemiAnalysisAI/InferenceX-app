@@ -687,7 +687,7 @@ function ModalRenderer({
               <div className="mb-5 flex min-h-5 items-center justify-center gap-2">
                 <Icon className="size-6 shrink-0 text-muted-foreground" />
                 {content.badge && (
-                  <NewBadge data-new-badge="launch-modal" flashing>
+                  <NewBadge data-new-badge="launch-modal" glimmer>
                     {localized(locale, content.badge, content.badgeZh)}
                   </NewBadge>
                 )}
@@ -704,7 +704,7 @@ function ModalRenderer({
               {!centered && <Icon className="size-5 shrink-0 text-muted-foreground" />}
               {localized(locale, content.title, content.titleZh)}
               {!centered && content.badge && (
-                <NewBadge data-new-badge="launch-modal" className="ml-1" flashing>
+                <NewBadge data-new-badge="launch-modal" className="ml-1" glimmer>
                   {localized(locale, content.badge, content.badgeZh)}
                 </NewBadge>
               )}
@@ -909,7 +909,7 @@ export function BannerRenderer({
                   <span className="align-middle">{title.slice(0, titleBreak + 1)}</span>
                   <span className="whitespace-nowrap">
                     <span className="align-middle">{title.slice(titleBreak + 1)}</span>
-                    <NewBadge data-new-badge="launch-banner" className="ml-2 align-middle" flashing>
+                    <NewBadge data-new-badge="launch-banner" className="ml-2 align-middle" glimmer>
                       {localized(locale, content.badge, content.badgeZh)}
                     </NewBadge>
                   </span>
