@@ -188,6 +188,8 @@ export interface ProfitEstimatorAssumptions {
 }
 
 export interface ProfitEstimatorRow {
+  throughputPerChip?: number;
+  measuredInteractivity?: number;
   /** Identify the power budget and any full-chassis extrapolation in charts and CSV. */
   powerLabel?: string;
   /** What the measured + modeled power budget was measured on; unset for provisioned rows. */
@@ -283,7 +285,14 @@ export interface ProfitEstimatorSpecs {
 export function estimateSkuProfit(
   result: Pick<
     InterpolatedResult,
-    'hwKey' | 'resultKey' | 'precision' | 'value' | 'inputTokenShare' | 'cacheHitRate' | 'clamped'
+    | 'hwKey'
+    | 'resultKey'
+    | 'precision'
+    | 'value'
+    | 'inputTokenShare'
+    | 'cacheHitRate'
+    | 'clamped'
+    | 'measuredInteractivity'
   > & { date?: string },
   specs: ProfitEstimatorSpecs,
   pricing: TokenRevenuePricing,
@@ -320,6 +329,8 @@ export function estimateSkuProfit(
 
   return {
     ...base,
+    throughputPerChip: result.value,
+    measuredInteractivity: result.measuredInteractivity,
     gpuHours,
     revenuePerGpuHour,
     revenue,

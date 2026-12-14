@@ -116,6 +116,74 @@ const knot = (sourceRow: BenchmarkRow, interactivity: number, throughput: number
 const traySource = gb300DisaggRow();
 const trayPoint: GPUDataPoint = { ...point, sourceRow: traySource, hwKey: 'gb300_dynamo-sglang' };
 
+describe('measured profit throughput', () => {
+  const runs = [
+    { ...point, interactivity: 180.83, throughput: 2993171, cacheHitRate: 0.9 },
+    { ...point, interactivity: 259.74, throughput: 2632993, cacheHitRate: 0.91 },
+    { ...point, interactivity: 411.52, throughput: 1695282, cacheHitRate: 0.92 },
+    { ...point, interactivity: 561.8, throughput: 1097953, cacheHitRate: 0.93 },
+  ];
+  const select = (target: number, points = runs) =>
+    interpolateProfitForGPU(
+      points,
+      target,
+      'interactivity_to_throughput',
+      'costh',
+      'provisioned',
+      'measured',
+    );
+
+  it('uses one qualifying run, including its cache rate, instead of blending in a slower run', () => {
+    const estimate = interpolateProfitForGPU(
+      runs,
+      339,
+      'interactivity_to_throughput',
+      'costh',
+      'provisioned',
+    );
+    expect(estimate?.value).toBeGreaterThan(1695282);
+    expect(select(339, runs.toReversed())).toMatchObject({
+      value: 1695282,
+      measuredInteractivity: 411.52,
+      cacheHitRate: 0.92,
+      nearestPoints: [runs[2]],
+      clamped: false,
+    });
+    expect(select(199)?.value).toBe(2632993);
+    expect(select(259.74)?.value).toBe(2632993);
+    expect(select(259.741)?.value).toBe(1695282);
+    expect(
+      select(339, [...runs, { ...runs[1], interactivity: 340, throughput: 500000 }])?.value,
+    ).toBe(1695282);
+  });
+
+  it('prices targets below every run from the fastest run, ignoring missing latency', () => {
+    expect(
+      select(127, [...runs, { ...runs[0], interactivity: 0, throughput: 4000000 }]),
+    ).toMatchObject({ value: 2993171, measuredInteractivity: 180.83, clamped: false });
+  });
+
+  it('does not extrapolate above the fastest-interactivity run', () => {
+    expect(select(562)?.clampedAbove).toBe(true);
+    expect(select(339, [])).toBeNull();
+  });
+
+  it('models power on the selected run rather than at a synthetic target', () => {
+    for (const basis of ['modeled', 'compare'] as const) {
+      const selected = interpolateProfitForGPU(
+        runs,
+        339,
+        'interactivity_to_throughput',
+        'costh',
+        basis,
+        'measured',
+      )!;
+      expect(selected.nearestPoints).toEqual([runs[2]]);
+      expect(modeledPowerAtTarget(selected, 339)).toHaveProperty('kwPerGpu');
+    }
+  });
+});
+
 describe('profit power basis preview', () => {
   it('retains the existing Steffen result for the Kimi K3 MI355X valid knots at 45', () => {
     const knots = [

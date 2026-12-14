@@ -10,10 +10,11 @@ import {
   type ProfitEstimatorSkipReason,
   type ProfitEstimatorSpecs,
 } from './profit-estimator';
-import { interpolateForGPU } from './interpolation';
+import { interpolateForGPU, paretoFrontUpperLeft } from './interpolation';
 import type { CalculatorMode, CostProvider, GPUDataPoint, InterpolatedResult } from './types';
 
 export type ProfitPowerBasis = 'provisioned' | 'modeled' | 'compare';
+export type ProfitThroughputMode = 'interpolated' | 'measured';
 
 /**
  * What the measured + modeled budget was measured on: an eight-GPU chassis
@@ -105,7 +106,31 @@ export function interpolateProfitForGPU(
   mode: CalculatorMode,
   costProvider: CostProvider,
   powerBasis: ProfitPowerBasis,
+  throughputMode: ProfitThroughputMode = 'interpolated',
 ): InterpolatedResult | null {
+  if (throughputMode === 'measured' && mode === 'interactivity_to_throughput') {
+    const valid = points.filter(
+      (p) =>
+        Number.isFinite(p.interactivity) &&
+        p.interactivity > 0 &&
+        Number.isFinite(p.throughput) &&
+        p.throughput > 0,
+    );
+    const eligible = valid.filter((p) => p.interactivity >= target);
+    // No run reaches the target, so keep the estimator's out-of-range result.
+    if (eligible.length === 0) return interpolateForGPU(valid, target, mode, costProvider);
+    const powered =
+      powerBasis === 'provisioned' ? [] : eligible.filter((p) => !('reason' in planningPower(p)));
+    // The first frontier knot has the highest throughput, breaking ties by P90.
+    const [run] = paretoFrontUpperLeft(
+      powered.length > 0 ? powered : eligible,
+      (p) => p.interactivity,
+      (p) => p.throughput,
+    );
+    if (!run) return null;
+    const result = interpolateForGPU([run], run.interactivity, mode, costProvider);
+    return result && { ...result, measuredInteractivity: run.interactivity };
+  }
   const original = interpolateForGPU(points, target, mode, costProvider);
   if (powerBasis === 'provisioned' || mode !== 'interactivity_to_throughput') return original;
   const cohorts = new Map<string, GPUDataPoint[]>();
@@ -131,6 +156,12 @@ export function interpolateProfitForGPU(
 /** Read power from the same selected knots as throughput, without extrapolation. */
 export function modeledPowerAtTarget(result: InterpolatedResult, target: number): PlanningPower {
   if (result.clamped) return { reason: 'outside-measured-range' };
+  if (result.measuredInteractivity !== undefined) {
+    const [run] = result.nearestPoints;
+    return run && run.interactivity >= target
+      ? planningPower(run)
+      : { reason: 'outside-measured-range' };
+  }
   const exact = result.nearestPoints.find((p) => Math.abs(p.interactivity - target) < 1e-9);
   if (exact) return planningPower(exact);
   const [left, right] = result.nearestPoints;

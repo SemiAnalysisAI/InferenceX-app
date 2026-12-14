@@ -116,6 +116,7 @@ const URL_STATE_KEYS = [
   'c_cfg',
   'c_recipe',
   'c_ivtarget',
+  'c_tpmode',
 ] as const;
 
 export type UrlStateKey = (typeof URL_STATE_KEYS)[number];
@@ -220,6 +221,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   c_cfg: '',
   c_recipe: '',
   c_ivtarget: '',
+  c_tpmode: '',
   c_ly: '',
   c_ramp: DEFAULT_LIFECYCLE_RAMP_MONTHS,
   c_cache: '10',

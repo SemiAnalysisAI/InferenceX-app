@@ -577,7 +577,18 @@ export function profitPointDetails(
   const date = row.dateLabel ?? row.date;
   return {
     title: config ? getDisplayLabel(config) : row.hwKey,
-    subtitle: [row.precision?.toUpperCase(), row.powerLabel].filter(Boolean).join(' · '),
+    subtitle: [
+      row.precision?.toUpperCase(),
+      row.powerLabel,
+      row.throughputPerChip === undefined
+        ? undefined
+        : `${Math.round(row.throughputPerChip).toLocaleString('en-US')} tok/s/chip`,
+      row.measuredInteractivity === undefined
+        ? undefined
+        : `P90 ${row.measuredInteractivity.toFixed(2)} tok/s/user`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
     date: date ? `${t.runDate} ${date}` : undefined,
     metrics: [
       { value: usd(row.profit), label: row.profit >= 0 ? t.profit : t.loss },

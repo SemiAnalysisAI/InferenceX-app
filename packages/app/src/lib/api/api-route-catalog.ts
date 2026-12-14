@@ -1676,7 +1676,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-power.ts',
-    sourceSha256: 'b441ea873cb7cc449ef89720d0b9e0f0346a4cc019def390210132f12fd9417b',
+    sourceSha256: 'c5b92cec3d42ef7e7eeb58a8251ec022f66c7a2245f6bdadf25f83ad006a8302',
     reviewArea: {
       en: 'Power-valid curve selection at fixed targets, compatible power bases, paired throughput and provisioned fallback shared by Profit UI and API.',
       zh: '利润界面与 API 共用的有效功耗曲线选择、固定目标值、功耗口径兼容性、配对吞吐量与预配估算回退。',
@@ -1780,7 +1780,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: 'd6492f052c37713a02b934f1c55ac94e2604c495343c26b4f8f3bd754f84f8a9',
+    sourceSha256: '3b9acb8eb98c5158a30fae38a546361644dbbc30469fa45d74f246a128ae109d',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -2078,7 +2078,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/calculator-extensions.ts',
-    sourceSha256: '7fbc7ccf6f018a1cdfc0e591c5d57b76b55ced0ff57410e901a67d5a7b9f0532',
+    sourceSha256: '4bccf7d34b71ef7b1b48461f9d2f34cae202dee87a2344efef3dd35b48c05b74',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2114,7 +2114,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '72e2f19a4df65f202bb7b7ec3a74ab52a08174cf1859b1ec67912e145926a819',
+    sourceSha256: 'fce50baa854f3b713d33ca02e57404b24f76fc3bfc7e47d06e39a551eea5e9c5',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

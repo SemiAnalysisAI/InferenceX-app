@@ -19,6 +19,16 @@ describe('public view contract coverage', () => {
       ]);
     },
   );
+
+  it('offers the same optional throughput mode on both profit views', () => {
+    for (const view of ['profit-estimator', 'profit-estimator-per-gigawatt']) {
+      const operation = apiOperations.find((op) => op.path === `/api/v1/views/${view}`);
+      expect(operation?.parameters.find((param) => param.name === 'throughputMode')).toMatchObject({
+        required: false,
+        schema: { type: 'string', enum: ['interpolated', 'measured'], default: 'measured' },
+      });
+    }
+  });
   it('documents nullable run-wide GPU telemetry coverage', () => {
     const operation = apiOperations.find((op) => op.path === '/api/v1/views/gpu-metrics');
     const schema = operation?.responses.find((response) => response.status === '200')?.schema;

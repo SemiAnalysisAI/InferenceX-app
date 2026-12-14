@@ -346,10 +346,10 @@ describe('new dashboard projections', () => {
       const explicitBody = await explicit.json();
       expect(explicitBody.data).toEqual(body.data);
 
-      const custom = await handler(req(view, 'model=DeepSeek-V4-Pro&target=24'));
+      const custom = await handler(req(view, 'model=DeepSeek-V4-Pro&target=12'));
       expect(custom.status).toBe(200);
       const customBody = await custom.json();
-      expect(customBody.params.target).toBe(24);
+      expect(customBody.params.target).toBe(12);
       expect(customBody.data).not.toEqual(body.data);
     },
   );
@@ -715,7 +715,9 @@ describe('new dashboard projections', () => {
         Response.json({ benchmarks: curve(3, '2026-09-10'), evaluations: [] }),
       );
       const query = `model=DeepSeek-V4-Pro&precisions=fp4&target=45&priceSource=custom&inputPrice=1&cachedInputPrice=1&outputPrice=1&powerBasis=${powerBasis}&dates=2026-09-09&unofficialrun=456`;
-      const response = await gw(req('profit-estimator-per-gigawatt', query));
+      const response = await gw(
+        req('profit-estimator-per-gigawatt', `${query}&throughputMode=interpolated`),
+      );
       expect(response.status).toBe(200);
       const body = await response.json();
       for (const [output, scale] of [
@@ -731,12 +733,27 @@ describe('new dashboard projections', () => {
       const provisioned = await gw(
         req(
           'profit-estimator-per-gigawatt',
-          query.replace(`powerBasis=${powerBasis}`, 'powerBasis=provisioned'),
+          `${query.replace(`powerBasis=${powerBasis}`, 'powerBasis=provisioned')}&throughputMode=interpolated`,
         ),
       );
       const baseline = await provisioned.json();
       expect(baseline.data.rows).toHaveLength(1);
       expect(baseline.data.rows[0].revenuePerGpuHour).toBeGreaterThan(17.159765625);
+      const measured = await gw(req('profit-estimator-per-gigawatt', query));
+      const strict = await measured.json();
+      expect(strict.params.throughputMode).toBe('measured');
+      for (const [output, scale] of [
+        [strict.data, 1],
+        [strict.comparisons[0].data, 2],
+        [strict.overlays, 3],
+      ]) {
+        expect(output.rows).toHaveLength(powerBasis === 'compare' ? 2 : 1);
+        for (const row of output.rows) {
+          expect(row.measuredInteractivity).toBe(60);
+          expect(row.throughputPerChip).toBe(3000 * scale);
+          expect(row.revenuePerGpuHour).toBeCloseTo(10.8 * scale);
+        }
+      }
     },
   );
   const grace = {
