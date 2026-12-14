@@ -59,7 +59,7 @@ export default function SellingPricePrompt({
   onClose: () => void;
 }) {
   const t = STRINGS[useLocale()];
-  const [invalid, setInvalid] = useState<Field | null>(null);
+  const [failedField, setFailedField] = useState<Field | null>(null);
   // Late catalog prices can fill untouched fields without replacing an edit.
   const [edits, setEdits] = useState<Partial<Record<Field, string>>>({});
   const defaults = {
@@ -67,6 +67,8 @@ export default function SellingPricePrompt({
     cached: pricing ? cachedInputPricePerMillion(pricing) : undefined,
     output: pricing?.outputPerMillion,
   };
+  const failedValue = failedField ? Number(edits[failedField] ?? defaults[failedField]) : NaN;
+  const invalid = Number.isFinite(failedValue) && failedValue > 0 ? null : failedField;
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, '1');
@@ -106,7 +108,7 @@ export default function SellingPricePrompt({
             for (const field of fields) {
               const el = event.currentTarget.elements.namedItem(field) as HTMLInputElement;
               if (!Number.isFinite(el.valueAsNumber) || el.valueAsNumber <= 0) {
-                setInvalid(field);
+                setFailedField(field);
                 el.focus();
                 return;
               }
@@ -132,7 +134,7 @@ export default function SellingPricePrompt({
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setEdits((previous) => ({ ...previous, [field]: value }));
-                  if (invalid === field) setInvalid(null);
+                  if (failedField === field) setFailedField(null);
                 }}
               />
               {invalid === field && (
