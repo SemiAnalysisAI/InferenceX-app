@@ -30,6 +30,7 @@ describe('getVendor', () => {
 
   it('returns Google and OpenAI for TPU and Jalapeño', () => {
     expect(getVendor('tpuv7')).toBe('Google');
+    expect(getVendor('trn3')).toBe('Amazon');
     expect(getVendor('jalapeno')).toBe('OpenAI');
   });
 

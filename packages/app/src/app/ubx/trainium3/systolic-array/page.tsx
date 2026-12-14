@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX: Trainium3 Systolic Array Model';
 const DESCRIPTION =
-  'Step through how the AWS Trainium3 Tensor Engine multiplies matrices on a weight-stationary systolic array. An explanatory model, not a measurement.';
+  'Step through how the Amazon Trainium3 Tensor Engine multiplies matrices on a weight-stationary systolic array. An explanatory model, not a measurement.';
 
 export const metadata: Metadata = {
   title: TITLE,

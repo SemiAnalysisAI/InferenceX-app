@@ -189,7 +189,10 @@ const parameters: readonly ApiParameter[] = [
   ),
   listParam(
     'vendors',
-    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
+    text(
+      'Comma-separated vendor keys. Use AWS to select Amazon Trainium.',
+      '厂商键，多个值用逗号分隔。筛选 Amazon Trainium 时请使用 AWS。',
+    ),
     'NVIDIA',
     VENDOR_VALUES,
   ),

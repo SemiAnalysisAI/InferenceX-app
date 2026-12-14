@@ -139,7 +139,10 @@ const parameters: readonly ApiParameter[] = [
   ),
   listParam(
     'vendors',
-    text('Comma-separated GPU vendors.', '逗号分隔的 GPU 厂商。'),
+    text(
+      'Comma-separated vendor keys. Amazon Trainium uses AWS as the filter and series key; its display label is Amazon.',
+      '厂商键，多个值用逗号分隔。Amazon Trainium 的筛选键和序列键均为 AWS，显示名称为 Amazon。',
+    ),
     'AMD',
     VENDOR_VALUES,
   ),

@@ -80,7 +80,7 @@ describe('Trainium3 HBM bandwidth result', () => {
         key: 'neuroncore_share',
         metric: 'bandwidth_gbps',
         value: 612.5,
-        source: 'AWS Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores',
+        source: 'Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip, divided by 8 NeuronCores',
       },
     ]);
     const row = rowAt(one, 'store_static', 65536);
@@ -116,7 +116,11 @@ describe('Trainium3 HBM bandwidth result', () => {
     expect(value(row, 'per_neuroncore_gbps')).toBeCloseTo(600.7235, 4);
     expect(row.alone_gbps).toBe(608.2020689088528);
     expect(value(row, 'change_from_alone_pct')).toBeCloseTo(-1.2296, 4);
-    expect(chip.references[0]).toMatchObject({ key: 'chip_hbm', value: 4900 });
+    expect(chip.references[0]).toMatchObject({
+      key: 'chip_hbm',
+      value: 4900,
+      source: 'Amazon Trainium3 HBM bandwidth of 4.9 TB/s per chip',
+    });
   });
 
   it('stays below its reference at every point', () => {

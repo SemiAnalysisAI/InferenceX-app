@@ -8,6 +8,23 @@ import { GET } from './route';
 const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
 
 describe('public news', () => {
+  it('keeps vendor=aws links scoped to Amazon hardware with the Amazon mark', async () => {
+    for (const locale of ['en', 'zh']) {
+      const response = await read(`?vendor=aws&locale=${locale}`);
+      const { params, options, entries } = await response.json();
+      expect(params.vendor).toEqual(['aws']);
+      expect(options.vendors).toContainEqual({ value: 'aws', label: 'Amazon' });
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          id: '2026-11-25-trainium3-results',
+          logo: `${SITE_URL}/logos/amazon-color.svg`,
+          vendors: ['aws'],
+        }),
+      );
+      for (const entry of entries) expect(entry.vendors).toContain('aws');
+    }
+  });
+
   it('links each supporter announcement to a distinct localized quote', async () => {
     for (const locale of ['en', 'zh']) {
       const response = await read(`?tag=supporter&locale=${locale}`);

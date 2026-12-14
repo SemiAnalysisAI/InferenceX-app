@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 超越函数';
 const DESCRIPTION =
-  'AWS Trainium3 单个 NeuronCore 上，Vector Engine 与 Scalar Engine 的 softmax exp 和激活函数吞吐量随指令宽度（fdim）的变化。';
+  'Amazon Trainium3 单个 NeuronCore 上，Vector Engine 与 Scalar Engine 的 softmax exp 和激活函数吞吐量随指令宽度（fdim）的变化。';
 
 export const metadata: Metadata = {
   title: TITLE,

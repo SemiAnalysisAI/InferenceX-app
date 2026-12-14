@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { VENDOR_ORDER } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
 import { Scenario } from '@/lib/catalog/data-mappings';
-import { GPU_VENDORS } from '@semianalysisai/inferencex-constants';
+import { GPU_VENDOR_KEYS } from '@semianalysisai/inferencex-constants';
 
 import { ViewsApiParamError } from './errors';
 import {
@@ -249,7 +249,7 @@ describe('parseRunIdParam / parseRunIdListParam', () => {
 describe('dashboard-derived allowlists', () => {
   it('exposes vendors in the dashboard pill order and covers the registry', () => {
     expect(VENDOR_VALUES).toEqual(VENDOR_ORDER);
-    expect(new Set(VENDOR_VALUES)).toEqual(new Set(Object.values(GPU_VENDORS)));
+    expect(new Set(VENDOR_VALUES)).toEqual(new Set(Object.values(GPU_VENDOR_KEYS)));
   });
 
   it('expands the legacy agg alias like the dashboard and sorts', () => {

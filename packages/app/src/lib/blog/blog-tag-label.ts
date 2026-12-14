@@ -6,7 +6,8 @@ const TAG_LABELS: Record<string, string> = {
   agentx: 'AgentX',
   amd: 'AMD',
   asic: 'ASIC',
-  aws: 'AWS',
+  // Preserve existing tag URLs for the two Trainium articles.
+  aws: 'Amazon',
   b200: 'B200',
   b300: 'B300',
   deepseek: 'DeepSeek',

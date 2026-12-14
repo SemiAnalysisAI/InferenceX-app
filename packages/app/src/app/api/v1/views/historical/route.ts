@@ -27,6 +27,7 @@ import {
   rowInDrafterVariant,
   rowToScenario,
   scenarioToIslOsl,
+  vendorDisplayName,
 } from '@semianalysisai/inferencex-constants';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 
@@ -270,7 +271,7 @@ export function GET(request: NextRequest) {
       const labelOf = (key: string) => {
         const series = history.series.find((entry) => entry.key === key);
         if (!series) return key;
-        if (groupBy === 'vendor') return series.key;
+        if (groupBy === 'vendor') return vendorDisplayName(series.key);
         return groupBy === 'gpu'
           ? getHardwareConfig(series.hwKey).label
           : hardwareLegendLabel(series.hwKey);

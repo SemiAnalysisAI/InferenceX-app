@@ -34,6 +34,7 @@ describe('GET /api/v1/views/options', () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();
     expect(body.hardware.find((hw: { key: string }) => hw.key === 'trn3')).toMatchObject({
+      vendor: 'AWS',
       tdpW: null,
       costPerHour: { h: 1.05, r: 1.05 },
     });

@@ -1,6 +1,6 @@
 # Trainium3 UltraServer topology
 
-`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one AWS Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel. The read-only API returns the same result as `hardware=trainium3&test=topology`. The same measurements drawn as matrices are a view of their own, [Heatmap](./heatmap.md).
+`/ubx/trainium3/topology` and its `/zh` sibling show what it costs to move data between any two NeuronCores of one Amazon Trainium3 UltraServer: a latency in cycles for a 512 B message and a rate in GB/s for a large one. The page is an interactive 3D model in which every node is a NeuronCore, with a selection panel. The read-only API returns the same result as `hardware=trainium3&test=topology`. The same measurements drawn as matrices are a view of their own, [Heatmap](./heatmap.md).
 
 ## Source
 

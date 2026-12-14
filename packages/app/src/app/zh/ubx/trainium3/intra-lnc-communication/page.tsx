@@ -6,7 +6,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 const TITLE = 'uBenchX：Trainium3 LNC 内通信';
 const DESCRIPTION =
-  'AWS Trainium3 在 LNC=2 下，同一逻辑 NeuronCore 的两个 NeuronCore 之间通过 sendrecv、sendrecv_compute 和共享 HBM 交换数据的延迟与带宽。';
+  'Amazon Trainium3 在 LNC=2 下，同一逻辑 NeuronCore 的两个 NeuronCore 之间通过 sendrecv、sendrecv_compute 和共享 HBM 交换数据的延迟与带宽。';
 
 export const metadata: Metadata = {
   title: TITLE,

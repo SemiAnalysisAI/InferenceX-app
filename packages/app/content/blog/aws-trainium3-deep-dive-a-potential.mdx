@@ -1,5 +1,5 @@
 ---
-title: 'AWS Trainium3 Deep Dive | A Potential Challenger Approaching'
+title: 'Amazon Trainium3 Deep Dive | A Potential Challenger Approaching'
 subtitle: 'Step-function software and system improvements, “Amazon Basics” GB200 NVL36x2, NL72x2/NL32x2 scale-up rack architecture, optimized perf per TCO, and Trainium4.'
 date: '2025-12-04'
 publishDate: '2025-12-04'
@@ -69,7 +69,7 @@ In the table below we aim to unconfuse our readers with a Rosetta stone for the 
 
 <Figure
   src="/images/aws-trainium3-deep-dive-a-potential/trainium3-server-types-1.png"
-  alt="AWS Trainium SKU naming convention across ODM codenames, AWS branding, and SemiAnalysis nomenclature"
+  alt="Amazon Trainium SKU naming convention across ODM codenames, AWS branding, and SemiAnalysis nomenclature"
   caption="[Source: SemiAnalysis, AWS](https://newsletter.semianalysis.com/p/aws-trainium3-deep-dive-a-potential)"
 />
 
@@ -816,7 +816,7 @@ Trainium3 not supporting NVFP4 makes 4-bit training much harder. Nvidia Research
 
 Despite this, some western frontier labs have already adopted NVFP4 for the forward pass of training but the backward pass has thus far stayed in higher precision number formats, and this appears to be working well without a very noticeable loss in quality. Some of these frontier labs that are using 4-bit floating point for the forward pass of training have already deployed these models to production with millions of active users.
 
-The downside for AWS Trainium3 is that if 4-bit forward pass training continues to gain adoption among the most advanced users, Trainium3 may not fare well by not supporting NVFP4 (block size 16, block scale format E8M0) and by only enabling the same OCP MXFP4 (block size 32, block scale format E4M3) computation power as they do for OCP MXFP8.
+The downside for Amazon Trainium3 is that if 4-bit forward pass training continues to gain adoption among the most advanced users, Trainium3 may not fare well by not supporting NVFP4 (block size 16, block scale format E8M0) and by only enabling the same OCP MXFP4 (block size 32, block scale format E4M3) computation power as they do for OCP MXFP8.
 
 <Figure
   src="/images/aws-trainium3-deep-dive-a-potential/tensor-engine-supported-number-2.png"
