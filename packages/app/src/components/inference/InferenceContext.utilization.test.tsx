@@ -26,6 +26,7 @@ import { loadSystemPowerModeler } from '@/lib/power/system-power-modeler';
 import { loadVideoPowerX } from '@/lib/power/use-video-powerx-module';
 import { videoPowerXAvailability } from '@/lib/power/video-powerx';
 import { refreshUrlParams } from '@/lib/routing/url-state';
+import { FEATURE_GATE_KEY } from '@/lib/runtime/use-feature-gate';
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import * as UnofficialRunProvider from '@/providers/unofficial-run-provider';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
@@ -182,6 +183,7 @@ afterEach(() => {
   container.remove();
   client.clear();
   unstubAllGlobals();
+  localStorage.removeItem(FEATURE_GATE_KEY);
 });
 
 const VLLM_OVERLAY = [{ framework: 'vllm', hwKey: 'b300_vllm', spec_decoding: 'mtp' }];
@@ -238,6 +240,8 @@ it('draws video at 100% when a link carries a lower utilization', async () => {
       peakPowerW: 2400,
     },
   };
+  // A locked visitor gets PowerX's default model for a video one.
+  localStorage.setItem(FEATURE_GATE_KEY, '1');
   unofficial.offers = videoPowerXAvailability([point]);
   client.setQueryData(['video-history', 'first-read'], [point]);
   window.history.replaceState(
