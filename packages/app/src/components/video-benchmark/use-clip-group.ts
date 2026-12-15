@@ -17,14 +17,9 @@ const DISPLAY_INTERVAL_MS = 100;
 /** How far into a clip its poster can stand in for a missing first frame. */
 const FIRST_FRAME_SECONDS = 0.25;
 
-interface SeekTarget {
-  time: number;
-  preview: boolean;
-}
-
-function clipSnapshot(key: string, video: HTMLVideoElement, pending?: SeekTarget): ClipSnapshot {
+function clipSnapshot(key: string, video: HTMLVideoElement, pending?: number): ClipSnapshot {
   // Until seeked drains the queue, step from the latest target and hold playback.
-  const time = pending?.time ?? video.currentTime;
+  const time = pending ?? video.currentTime;
   const ranges = video.buffered;
   let bufferedEnd = 0;
   for (let index = 0; index < ranges.length; index += 1)
@@ -60,7 +55,7 @@ export function useClipGroup(
   paintTime: (time: number) => void,
 ) {
   const videos = useRef(new Map<string, HTMLVideoElement>());
-  const pending = useRef(new WeakMap<HTMLVideoElement, SeekTarget>());
+  const pending = useRef(new WeakMap<HTMLVideoElement, { time: number }>());
   const waitFor = useRef(new WeakMap<HTMLVideoElement, 'first' | 'paint'>());
   const scrubbing = useRef(false);
   const playhead = useRef(0);
@@ -87,12 +82,13 @@ export function useClipGroup(
   /** When the group last started playing, on the `performance.now()` clock. */
   const startedAt = useRef(-Infinity);
   // The frame loop reads group inputs through this ref so it never re-subscribes mid-playback.
-  const inputs = { keyList, audible, duration, onRejected, playback, paintTime };
+  const inputs = { keys, audible, duration, onRejected, playback, paintTime };
   const live = useRef(inputs);
   live.current = inputs;
 
-  const seek = (video: HTMLVideoElement, target: SeekTarget) => {
-    const { time, preview } = target;
+  const seek = (video: HTMLVideoElement, target = pending.current.get(video)) => {
+    if (!target) return;
+    const { time } = target;
     const fast = typeof video.fastSeek === 'function';
     pending.current.delete(video);
     if (video.readyState === 0) {
@@ -100,10 +96,10 @@ export function useClipGroup(
       if (time > 0) pending.current.set(video, target);
       // WebKit can paint frame 0 over an exact seek issued before the first picture.
       if (fast) waitFor.current.set(video, 'first');
-      else if (!preview && video.currentTime !== time) video.currentTime = time;
+      else if (!scrubbing.current && video.currentTime !== time) video.currentTime = time;
     } else if (video.seeking || waitFor.current.get(video) === 'first') {
       if (fast || video.currentTime !== time) pending.current.set(video, target);
-    } else if (preview && fast) {
+    } else if (scrubbing.current && fast) {
       // WebKit can reuse the keyframe on exact release unless the preview timestamp
       // differs and the approximate frame has had a chance to paint.
       waitFor.current.set(video, 'paint');
@@ -120,11 +116,11 @@ export function useClipGroup(
     } else video.currentTime = time;
   };
 
-  const dispatch = (event: ClipEvent, preview = false): ClipGroupStep => {
+  const dispatch = (event: ClipEvent): ClipGroupStep => {
     const current = live.current;
-    const clips = current.keyList.split(',').flatMap((key) => {
+    const clips = current.keys.flatMap((key) => {
       const video = videos.current.get(key);
-      return video ? [clipSnapshot(key, video, pending.current.get(video))] : [];
+      return video ? [clipSnapshot(key, video, pending.current.get(video)?.time)] : [];
     });
     const step = stepClipGroup(
       {
@@ -199,7 +195,7 @@ export function useClipGroup(
         }
         case 'seek': {
           const video = videos.current.get(action.key);
-          if (video) seek(video, { time: action.time, preview });
+          if (video) seek(video, action);
           break;
         }
         case 'rate': {
@@ -245,7 +241,7 @@ export function useClipGroup(
     if (selected.current === selection) return show(dispatch('pause'));
     selected.current = selection;
     pending.current = new WeakMap();
-    for (const [key, video] of videos.current) if (!keyList.split(',').includes(key)) video.pause();
+    for (const [key, video] of videos.current) if (!keys.includes(key)) video.pause();
     dispatch('pause');
     // A kept clip would otherwise hold its old time against a new clip at 0.
     show(dispatch({ type: 'seek', time: 0 }));
@@ -283,8 +279,7 @@ export function useClipGroup(
       const start = anchor
         ? (pending.current.get(anchor)?.time ?? anchor.currentTime)
         : playhead.current;
-      for (const video of clips)
-        if (video.readyState === 0) seek(video, { time: start, preview: false });
+      for (const video of clips) if (video.readyState === 0) seek(video, { time: start });
     },
     /** Ref callback for the clip's video element. */
     register: (key: string) => (element: HTMLVideoElement | null) => {
@@ -295,8 +290,7 @@ export function useClipGroup(
       const video = videos.current.get(key);
       if (!video || waitFor.current.get(video) !== 'first') return;
       waitFor.current.delete(video);
-      const target = pending.current.get(video);
-      if (target) seek(video, { time: target.time, preview: scrubbing.current });
+      seek(video);
     },
     measure: ({ currentTarget: video, type }: SyntheticEvent<HTMLVideoElement>) => {
       measureDuration();
@@ -304,7 +298,7 @@ export function useClipGroup(
       if (!target || type !== 'loadedmetadata') return;
       if (video.duration > 0 && target.time > video.duration)
         show(dispatch({ type: 'seek', time: video.duration }));
-      else seek(video, { time: target.time, preview: scrubbing.current });
+      else seek(video, target);
     },
     seeked: ({ currentTarget }: SyntheticEvent<HTMLVideoElement>) => {
       const target = pending.current.get(currentTarget);
@@ -327,7 +321,7 @@ export function useClipGroup(
     },
     scrub: (time: number) => {
       scrubbing.current = true;
-      show(dispatch({ type: 'seek', time }, true));
+      show(dispatch({ type: 'seek', time }));
     },
     finishScrub: (time: number) => {
       if (!scrubbing.current) return false;
@@ -337,6 +331,7 @@ export function useClipGroup(
     },
     /** Pauses the group and moves every clip `frames` frames from the shown one. */
     stepFrames: (frames: number, { fps, total }: { fps: number; total: number }) => {
+      scrubbing.current = false;
       const { time } = dispatch('pause');
       show(dispatch({ type: 'seek', time: frameTime(time, frames, fps, total) }));
     },

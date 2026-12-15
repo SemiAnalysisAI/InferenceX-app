@@ -25,65 +25,60 @@ export function ClipTimeline({
   onPreview: (time: number) => void;
   onCommit: (time: number) => void;
 }) {
+  const preview = useEffectEvent(onPreview);
   const commit = useEffectEvent(onCommit);
   useLayoutEffect(() => {
     const input = ref.current!;
-    let drag: { id: number; left: number; width: number; raw?: boolean } | null = null;
+    let drag: { id: number; left: number; width: number } | null = null;
     const move = (event: Event) => {
-      if (!drag || !(event instanceof PointerEvent) || event.pointerId !== drag.id) return;
-      // Raw input can start decoding before a batched pointermove arrives.
-      if (event.type === 'pointerrawupdate') drag.raw = true;
-      if (drag.raw && event.type === 'pointermove') return;
+      if (!(event instanceof PointerEvent) || drag?.id !== event.pointerId) return;
+      // Once raw updates arrive, ignore the browser's later batched moves.
+      if (event.type === 'pointerrawupdate') input.removeEventListener('pointermove', move);
       const point = event.getCoalescedEvents?.().at(-1) ?? event;
       const previous = input.valueAsNumber;
       const fraction = Math.min(1, Math.max(0, (point.clientX - drag.left) / drag.width));
       input.valueAsNumber = fraction * Number(input.max);
-      if (input.valueAsNumber !== previous)
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (input.valueAsNumber !== previous) preview(input.valueAsNumber);
     };
     const down = (event: PointerEvent) => {
-      if (!event.isPrimary || event.button !== 0 || drag || input.disabled) return;
+      if (input.disabled || drag || !event.isPrimary || event.button !== 0) return;
       if (event.pointerType !== 'touch' && !('onpointerrawupdate' in input)) return;
       event.preventDefault();
-      const rect = input.getBoundingClientRect();
-      // The shared range-slider thumb is 1rem wide. Its center stops half a thumb from each end.
+      const { left, width } = input.getBoundingClientRect();
+      // The 1rem thumb stops half its width from either end.
       const thumb = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      drag = {
-        id: event.pointerId,
-        left: rect.left + thumb / 2,
-        width: Math.max(1, rect.width - thumb),
-      };
+      drag = { id: event.pointerId, left: left + thumb / 2, width: Math.max(1, width - thumb) };
       input.focus({ preventScroll: true });
       input.setPointerCapture(event.pointerId);
+      input.addEventListener('pointermove', move);
       input.addEventListener('pointerrawupdate', move);
       move(event);
     };
-    // Chrome's native touch handler waits for slop and emits its own inputs even after
-    // pointerdown.preventDefault(). Suppress it only for fingers captured on the timeline.
-    const preventNativeDrag = (event: TouchEvent) => {
+    // Suppress Chrome's duplicate native touch drag.
+    const touch = (event: TouchEvent) => {
       if (drag) event.preventDefault();
     };
-    const finish = (event: Event) => {
-      if (drag && event instanceof PointerEvent) {
-        if (event.pointerId !== drag.id) return;
-        if (event.type === 'pointerup') move(event);
-      }
-      if (drag) input.removeEventListener('pointerrawupdate', move);
+    const stop = () => {
       drag = null;
-      commit(input.valueAsNumber);
-    };
-    // React's onChange also fires on every input. Native change commits keyboard and native drags.
-    const endings = ['change', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur'];
-    input.addEventListener('pointerdown', down);
-    input.addEventListener('pointermove', move);
-    input.addEventListener('touchstart', preventNativeDrag, { passive: false });
-    for (const event of endings) input.addEventListener(event, finish);
-    return () => {
-      input.removeEventListener('pointerdown', down);
       input.removeEventListener('pointermove', move);
       input.removeEventListener('pointerrawupdate', move);
-      input.removeEventListener('touchstart', preventNativeDrag);
-      for (const event of endings) input.removeEventListener(event, finish);
+    };
+    const end = (event: Event) => {
+      if (drag && event instanceof PointerEvent && event.pointerId !== drag.id) return;
+      if (event.type === 'pointerup') move(event);
+      if (drag) stop();
+      commit(input.valueAsNumber);
+    };
+    // Native change also commits keyboard input.
+    const endings = ['change', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur'];
+    input.addEventListener('pointerdown', down);
+    input.addEventListener('touchstart', touch, { passive: false });
+    for (const type of endings) input.addEventListener(type, end);
+    return () => {
+      stop();
+      input.removeEventListener('touchstart', touch);
+      input.removeEventListener('pointerdown', down);
+      for (const type of endings) input.removeEventListener(type, end);
     };
   }, [ref]);
 

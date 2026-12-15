@@ -5,10 +5,10 @@ import { click, dispatch, get, render } from '@/test/dom';
 import * as analytics from '@/lib/analytics/analytics';
 import VideoClipStage from './VideoClipStage';
 
-mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 afterEach(() => vi.restoreAllMocks());
 
-const clip = (id: string) => ({
+const clip = (id: string, previewUrl?: string) => ({
+  previewUrl,
   id,
   source: id,
   label: id,
@@ -83,7 +83,7 @@ function mount(cold = false) {
           b={
             view === 'next'
               ? clip('next')
-              : { ...clip('b'), previewUrl: view === 'original' ? undefined : '/preview.mp4' }
+              : clip('b', view === 'original' ? undefined : '/preview.mp4')
           }
           view="side"
           selection={view === 'next' ? 'next' : 'pair'}
@@ -107,28 +107,56 @@ function mount(cold = false) {
   return { a: decoder('a', cold), b: decoder('b', cold), show, track, renders, range, send, move };
 }
 
-it('keeps only the latest target, reuses an exact seek in flight and commits once', async () => {
-  const { a, b, move, send, track, renders } = mount();
-  move(1.2);
-  renders.mockClear();
-  move(3.5);
-  move(2.4);
-  a.land();
-  move(1.2);
-  expect(renders).not.toHaveBeenCalled();
-  expect(track).not.toHaveBeenCalled();
-  send('pointerup');
-  send('change');
-  expect(track.mock.calls).toEqual([['video_results_clips_scrub', { seconds: 1.2 }]]);
-  b.land();
-  a.land();
-  expect(b.seeks).toEqual([1.2]);
-  expect(a.seeks).toEqual([1, 2]);
-  expect(a.fast.mock.calls[0][0]).not.toBe(1.2);
-  await paint();
-  a.land();
-  expect(a.seeks).toEqual([1, 2, 1.2]);
-});
+it.each(['touch', 'mouse'])(
+  'captures %s, seeks only the latest move and commits once on release',
+  async (pointerType) => {
+    const { a, b, range, track, send, renders } = mount();
+    const rect = vi
+      .spyOn(range, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ width: 266 }));
+    const capture = vi.spyOn(range, 'setPointerCapture');
+    const pointer = (type: string, clientX: number, pointerId = 7) =>
+      new PointerEvent(type, { pointerType, clientX, pointerId, isPrimary: true });
+    dispatch(range, pointer('pointerdown', 68));
+    expect(capture).toHaveBeenCalledWith(7);
+    if (pointerType === 'touch') {
+      const touch = new Event('touchstart', { cancelable: true });
+      dispatch(range, touch);
+      expect(touch.defaultPrevented).toBe(true);
+    }
+    renders.mockClear();
+    const move = pointer('pointermove', 69);
+    Object.defineProperty(move, 'getCoalescedEvents', {
+      value: () => [pointer('pointermove', 70)],
+    });
+    dispatch(range, move);
+    expect(range.valueAsNumber).toBeCloseTo(1.24);
+    dispatch(range, pointer('pointerrawupdate', 350));
+    expect(range.valueAsNumber).toBe(5);
+    dispatch(range, pointer('pointerrawupdate', 128));
+    dispatch(range, pointer('pointermove', 70));
+    dispatch(range, pointer('pointerup', 140, 9));
+    expect(range.valueAsNumber).toBeCloseTo(2.4);
+    a.land();
+    expect(rect).toHaveBeenCalledTimes(1);
+    expect(renders).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+
+    // B is still seeking the exact first time. A must replace its approximate frame.
+    dispatch(range, pointer('pointerup', 68));
+    send('lostpointercapture');
+    send('change');
+    expect(track.mock.calls).toEqual([['video_results_clips_scrub', { seconds: 1.2 }]]);
+    b.land();
+    a.land();
+    expect(b.seeks).toEqual([1.2]);
+    expect(a.seeks).toEqual([1, 2]);
+    expect(a.fast).not.toHaveBeenCalledWith(1.2);
+    await paint();
+    a.land();
+    expect(a.seeks).toEqual([1, 2, 1.2]);
+  },
+);
 
 it('steps from a pending release on native change, superseding earlier WebKit callbacks', async () => {
   const { a, b, move, send, track } = mount();
@@ -156,42 +184,6 @@ it('resumes a failed preview at the queued release, even before its peer lands',
   expect(b.video.getAttribute('src')).toBe('/b.mp4');
   expect(b.video.currentTime).toBe(2.52);
 });
-
-it.each(['touch', 'mouse'])(
-  'captures %s and follows small coalesced moves immediately',
-  (pointerType) => {
-    const { range, track, send } = mount();
-    const rect = vi
-      .spyOn(range, 'getBoundingClientRect')
-      .mockReturnValue(DOMRect.fromRect({ width: 266 }));
-    const capture = vi.spyOn(range, 'setPointerCapture');
-    const pointer = (type: string, clientX: number, pointerId = 7) =>
-      new PointerEvent(type, { pointerType, clientX, pointerId, isPrimary: true });
-    if (pointerType === 'mouse')
-      Object.defineProperty(range, 'onpointerrawupdate', { value: null });
-    dispatch(range, pointer('pointerdown', 58));
-    expect(capture).toHaveBeenCalledWith(7);
-    if (pointerType === 'touch') {
-      const touch = new Event('touchstart', { cancelable: true });
-      dispatch(range, touch);
-      expect(touch.defaultPrevented).toBe(true);
-    }
-    const move = pointer('pointermove', 59);
-    Object.defineProperty(move, 'getCoalescedEvents', {
-      value: () => [pointer('pointermove', 60)],
-    });
-    dispatch(range, move);
-    expect(range.valueAsNumber).toBeCloseTo(1.04);
-    dispatch(range, pointer('pointerrawupdate', 68));
-    dispatch(range, pointer('pointermove', 60));
-    dispatch(range, pointer('pointerup', 140, 9));
-    expect(range.valueAsNumber).toBeCloseTo(1.2);
-    dispatch(range, pointer('pointerup', 350));
-    send('lostpointercapture');
-    expect(rect).toHaveBeenCalledTimes(1);
-    expect(track.mock.calls).toEqual([['video_results_clips_scrub', { seconds: 5 }]]);
-  },
-);
 
 it('loads only on intent and waits for WebKit’s first decoded frame before the exact seek', async () => {
   const { a, b, range, move, send } = mount(true);
