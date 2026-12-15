@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, ChevronRight, Table2, TrendingUp } from 'lucide-react';
+import { ArrowDown, BarChart3, ChevronDown, ChevronRight, Table2, TrendingUp } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   Activity,
@@ -18,6 +18,7 @@ import {
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
+import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
 import { cn } from '@/lib/shared/utils';
 import { pushClientSearch, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { MOBILE_VIEWPORT_QUERY, useIsCoarsePointer, useMediaQuery } from '@/hooks/useMediaQuery';
@@ -69,6 +70,7 @@ import {
 } from './results';
 import {
   chartedCells,
+  clipLength,
   costTierName,
   plottedXMetric,
   RESULTS_X_METRIC_KEYS,
@@ -113,11 +115,13 @@ const STRINGS = {
   en: {
     title: 'VideoGenX',
     description: (touch: boolean) =>
-      `Serving latency, cost and energy for one matched 20-clip video workload across hardware. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips above'}; hollow points have no clips. View telemetry opens that deployment.`,
-    // A phone shows the cohort line right above this and names View telemetry on its button.
-    descriptionPhone:
-      'Serving latency, cost and energy across hardware. Tap a point for its clip and measurements; hollow points have no clips.',
+      `Compare delivery time, cost and GPU energy across deployments. ${touch ? 'Tap a point to see its clip and measurements' : 'Click a point to pin its measurements and play its clips above'}. Hollow points have no clips. View telemetry opens that deployment.`,
+    descriptionPhone: 'Tap a point for its clip and measurements. Hollow points have no clips.',
     benchmarkConfig: 'Benchmark Config',
+    edit: 'Edit',
+    done: 'Done',
+    allDeployments: 'All deployments',
+    cohortShort: '20 clips · C1',
     model: 'Model',
     modelHelp: 'The video generation model being benchmarked.',
     workload: 'Video workload',
@@ -152,17 +156,17 @@ const STRINGS = {
     yAxis: 'Y-Axis Metric',
     yAxisHelp:
       "The metric displayed on the chart's Y-axis. Cost metrics divide by the dollar picked under Cost Tier; energy is GPU-board energy only.",
+    prices: 'Pricing assumptions',
     tier: 'Cost Tier',
     tierHelp:
-      'The $/GPU/hr pricing basis behind every cost and per-dollar value on this page: rates from the SemiAnalysis AI Cloud TCO Model, or your own, typed into the table under the chart. Every cost assumes:',
+      'Use $/GPU-hour rates from the SemiAnalysis AI Cloud TCO Model or enter custom rates.',
     costAssumptions: [
-      'Only the GPUs that served the request are charged.',
-      'They run at 100% utilization, one request at a time.',
+      'The chart charges participating GPUs. Allocated cost includes every reserved GPU.',
+      'Requests run back to back, one at a time.',
       'The $/GPU/hr rate is the whole cost; nothing else is added.',
       'A video-second is a decoded second of output, not the requested clip length.',
     ],
-    electricityHelp:
-      'The marginal cost of running GPUs you already own: measured GPU-board energy per clip times your $/kWh, typed into the table under the chart. Every cost assumes:',
+    electricityHelp: 'Electricity cost is measured GPU-board energy per clip times your $/kWh.',
     electricityAssumptions: [
       'Only the GPU boards that served the request are metered: no host, cooling or idle GPUs.',
       'No purchase, depreciation or rental cost is included.',
@@ -207,10 +211,13 @@ const STRINGS = {
   zh: {
     title: 'VideoGenX',
     description: (touch: boolean) =>
-      `在同一组匹配的 20 条视频工作负载上，比较各硬件的服务延迟、成本与能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在上方播放其视频'}；空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
-    descriptionPhone:
-      '比较各硬件的服务延迟、成本与能耗。轻点数据点可查看其视频和测量值；空心点没有视频。',
+      `比较不同部署的交付时间、成本和 GPU 能耗。${touch ? '轻点数据点可查看其视频和测量值' : '点击数据点可固定显示其测量值，并在上方播放其视频'}。空心点没有视频。${touch ? '轻点' : '点击'}“查看遥测”可打开对应部署。`,
+    descriptionPhone: '轻点数据点可查看视频和测量值。空心点没有视频。',
     benchmarkConfig: '基准测试配置',
+    edit: '编辑',
+    done: '完成',
+    allDeployments: '全部部署',
+    cohortShort: '20 条视频 · C1',
     model: '模型',
     modelHelp: '正在进行基准测试的视频生成模型。',
     workload: '视频工作负载',
@@ -243,17 +250,17 @@ const STRINGS = {
     yAxis: 'Y 轴指标',
     yAxisHelp:
       '图表 Y 轴显示的指标。成本类指标按“成本层级”所选的美元口径计算；能耗只统计 GPU 板卡。',
+    prices: '计价口径',
     tier: '成本层级',
     tierHelp:
       '本页所有成本和每美元指标所依据的 $/GPU/小时价格口径：价格来自 SemiAnalysis AI Cloud TCO 模型，也可以在图表下方的表格中填入自己的价格。成本估算基于以下假设：',
     costAssumptions: [
-      '只计入处理请求的 GPU。',
-      '这些 GPU 的利用率为 100%，每次只处理一个请求。',
+      '图表只计入参与计算的 GPU。按分配数量计费时，则计入预留的所有 GPU。',
+      '每次只处理一个请求，请求之间没有空闲时间。',
       '成本只按 $/GPU/小时价格计算，不另加其他费用。',
       '视频秒数按实际解码出的输出时长计算，而非请求的视频时长。',
     ],
-    electricityHelp:
-      '运行已有 GPU 的边际成本：实测的每条视频 GPU 板卡能耗乘以自填电价（$/kWh），电价在图表下方的表格中填写。成本估算基于以下假设：',
+    electricityHelp: '电费等于每条视频实测的 GPU 板卡能耗乘以自填电价（$/kWh）。',
     electricityAssumptions: [
       '只计量处理请求的 GPU 板卡，不含主机、散热和闲置 GPU。',
       '不含购置、折旧或租赁成本。',
@@ -342,14 +349,6 @@ function MetricSelect({
   );
 }
 
-// A phone's page column leads with the stage block and ends with the other clip blocks, so the
-// blocks from the intro to the chart take `max-md:-order-1`; there the intro and the controls,
-// two cards from a tablet up, close into the one card they draw on a phone.
-const PHONE_INTRO =
-  'max-md:-order-1 max-md:rounded-t-xl max-md:border max-md:border-b-0 max-md:border-border/30 max-md:bg-card max-md:p-4 max-md:pb-0';
-const PHONE_CONTROLS = 'max-md:-order-1 max-md:-mt-4 max-md:rounded-t-none max-md:border-t-0';
-
-/** Marks a history entry this page pushed for a detail, so in-page Back pops it even after reload or Forward. */
 /** `live` with its results keys replaced by those of `state`; the stage's keys and others stay. */
 function resultsParams(live: URLSearchParams, state: ResultsState): URLSearchParams {
   const params = new URLSearchParams(
@@ -361,6 +360,7 @@ function resultsParams(live: URLSearchParams, state: ResultsState): URLSearchPar
   return params;
 }
 
+/** Marks a detail this page pushed, so in-page Back pops it even after reload or Forward. */
 const DETAIL_ENTRY = 'videoResultsDetail';
 const onDetailEntry = () =>
   (window.history.state as Record<string, unknown> | null)?.[DETAIL_ENTRY] === true;
@@ -388,6 +388,10 @@ export default function VideoDashboard({
   const [labelsPick, setLabels] = useState<boolean | null>(null);
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const [editWorkload, setEditWorkload] = useState(false);
+  const [editCost, setEditCost] = useState(false);
+  useDialogCloseTracking(editCost, 'video_results_price_dialog_closed');
+  const deploymentsRef = useRef<HTMLDivElement>(null);
   const [pickedView, setView] = useState<'chart' | 'table' | 'scaling'>('chart');
   // A view's code loads on its first pick; the view on screen stays until it lands.
   const [viewChanging, startViewChange] = useTransition();
@@ -546,7 +550,16 @@ export default function VideoDashboard({
       }),
     [options.workloads, workloadPoints],
   );
-  const selectedModel = workloadPoint ? resultMetadata(workloadPoint).model : null;
+  const selected = workloadPoint ? resultMetadata(workloadPoint) : null;
+  const selectedModel = selected?.model ?? null;
+  const length = workloadPoint && selected && clipLength(workloadPoint.frameCount, selected.fps);
+  const summary = [
+    selected?.resolution,
+    length && `${length.seconds} s`,
+    projection.precisions.map((p) => getPrecisionLabel(p as Precision)).join(' / '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const modelOptions = useMemo(
     () =>
       [...new Set(listedWorkloads.map(({ model }) => model))].map((model) => ({
@@ -755,8 +768,51 @@ export default function VideoDashboard({
     </div>
   );
 
-  const costContext = (
+  const costTierSelect = (id: string) => (
+    <MetricSelect
+      id={id}
+      label={s.tier}
+      tooltip={
+        <>
+          {state.costTier === 'e' ? s.electricityHelp : s.tierHelp}
+          <ul className="mt-1.5 list-disc space-y-1 pl-4">
+            {(state.costTier === 'e'
+              ? [...s.electricityAssumptions, s.costAssumptions[3]]
+              : s.costAssumptions
+            ).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </>
+      }
+      value={state.costTier}
+      groups={[
+        {
+          label: '',
+          // A tier with no rate for any measured GPU would leave the chart empty.
+          options: COST_TIERS.filter(
+            (tier) =>
+              tier === state.costTier ||
+              deploymentCells.some((cell) =>
+                tier === 'e'
+                  ? cell.joulesPerClip !== null
+                  : costPerGpuHour(cell.point.hardwareKey ?? '', tier, state.userRates) !== null,
+              ),
+          ).map((tier) => ({
+            value: tier,
+            label: costTierName(tier, locale),
+          })),
+        },
+      ]}
+      onValueChange={(value) => {
+        track('video_results_cost_tier_selected', { cost_tier: value });
+        update({ costTier: value as ResultsState['costTier'] });
+      }}
+    />
+  );
+  const costContext = (editor = false) => (
     <VideoCostContext
+      editor={editor}
       state={state}
       hardwareKeys={roster.filter(
         (key) => !hidden.has(key) && deploymentCells.some((cell) => cell.point.hardwareKey === key),
@@ -771,7 +827,7 @@ export default function VideoDashboard({
     <div>
       <figcaption>{cardHeading(title, basis)}</figcaption>
       {table}
-      <div className="mt-3">{costContext}</div>
+      <div className="mt-3">{costContext()}</div>
     </div>
   );
   const workloadLine = workloadLabel && [workloadLabel, ...engines.map(engineLabel)].join(' · ');
@@ -800,68 +856,165 @@ export default function VideoDashboard({
               gpus: cell.point.participating ?? 0,
             });
           }}
-          // A phone's clips section has no box of its own, so the link lands on its readout.
           onPsnr={() => closeDetail(phone ? READOUT_ID : 'comparison-clips')}
         />
       )}
       {/* Hidden, not unmounted: clip media, the selected clip group and chart state survive a detail visit. */}
       <Activity mode={detailCell ? 'hidden' : 'visible'}>
         <div className="flex flex-col gap-4">
-          <Card className={cn('gap-4', styles.lifted)}>
-            <DashboardSectionHeader
-              title={s.title}
-              className={cn(styles.intro, PHONE_INTRO)}
-              description={
-                <>
-                  {phone ? s.descriptionPhone : s.description(touch)}
-                  {workloadLine && (
-                    <span
-                      className="mt-1 block text-xs font-medium max-md:hidden"
-                      data-testid="results-workload-summary"
-                    >
-                      {workloadLine}
-                    </span>
-                  )}
-                </>
-              }
-              actions={
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{s.cohort}</span>
+          <Card className="gap-3 max-md:px-3 max-md:pt-2 md:gap-4">
+            <header className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-5">
+              <DashboardSectionHeader title={s.title} headingAs="h1" className="block sm:block" />
+              <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 lg:col-start-3 md:gap-3">
+                <div className="flex items-center text-xs text-muted-foreground max-sm:mr-auto">
+                  <span className="hidden sm:inline">{s.cohortShort}</span>
                   <InfoHelp
                     label={s.cohort}
                     value="cohort"
                     triggerTestId="results-cohort-help"
-                    // Clear of Share beside it.
-                    triggerClassName="[--hit-x:-2px]"
+                    triggerClassName="[--hit-x:-8px]"
                   >
                     {s.cohortHelp}
                   </InfoHelp>
-                  {replay && <span data-testid="results-replay">{s.replay}</span>}
-                  <ShareButton className="max-md:hidden" />
                 </div>
-              }
-              headingAs="h1"
-            />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-brand-fill max-sm:min-w-11 max-sm:gap-1 max-sm:has-[>svg]:px-0"
+                  data-testid="results-all-deployments"
+                  aria-controls="results-deployments"
+                  onClick={() => {
+                    deploymentsRef.current?.focus({ preventScroll: true });
+                    deploymentsRef.current?.scrollIntoView({ block: 'start' });
+                    track('video_results_deployments_jump');
+                  }}
+                >
+                  <span className="max-[359px]:sr-only">{s.allDeployments}</span>
+                  <BarChart3 aria-hidden="true" className="size-4 min-[359px]:hidden" />
+                  <ArrowDown aria-hidden="true" className="size-3.5" />
+                </Button>
+                <ShareButton className="max-sm:border-transparent max-sm:shadow-none dark:max-sm:border-transparent dark:max-sm:bg-transparent" />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-expanded={editWorkload}
+                aria-controls="results-benchmark-config"
+                data-testid="results-workload-edit"
+                className="col-span-2 h-auto min-h-11 min-w-0 justify-between gap-2 border-border/60 px-3 py-0.5 text-left whitespace-normal shadow-none md:h-auto md:min-h-9 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:w-fit lg:max-w-full"
+                onClick={() => {
+                  setEditWorkload(!editWorkload);
+                  track('video_results_benchmark_toggled', { enabled: !editWorkload });
+                }}
+              >
+                <span
+                  className="flex min-w-0 items-center gap-2"
+                  data-testid="results-workload-summary"
+                >
+                  {selectedModel ? (
+                    <>
+                      <LogoImage logo={modelLogo(selectedModel)} className="size-5" />
+                      <span className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
+                        <span className="font-semibold [overflow-wrap:anywhere]">
+                          {modelLabel(selectedModel)}
+                        </span>
+                        <span className="text-xs font-normal tabular-nums text-muted-foreground lg:text-sm">
+                          {summary}
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    s.benchmarkConfig
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-xs text-brand-fill sm:ml-2 lg:text-sm">
+                  {editWorkload ? s.done : s.edit}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn('size-4', editWorkload && 'rotate-180')}
+                  />
+                </span>
+              </Button>
+            </header>
+            {replay && (
+              <span
+                className="text-xs font-medium text-muted-foreground"
+                data-testid="results-replay"
+              >
+                {s.replay}
+              </span>
+            )}
+            <div id="results-benchmark-config" hidden={!editWorkload}>
+              <ControlPanel legend={s.benchmarkConfig} data-testid="results-benchmark-config">
+                <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:grid-cols-4">
+                  <div className="col-span-2 flex min-w-0 flex-col space-y-1.5">
+                    <LabelWithTooltip
+                      htmlFor="results-workload"
+                      label={s.model}
+                      tooltip={s.modelHelp}
+                    />
+                    <MultiSelect
+                      triggerId="results-workload"
+                      triggerTestId="results-workload"
+                      options={modelOptions}
+                      value={selectedModel === null ? [] : [selectedModel]}
+                      placeholder={s.model}
+                      minSelections={1}
+                      maxSelections={1}
+                      showClearAll={false}
+                      searchable={false}
+                      plainSelectedText
+                      showSelectionSummary={false}
+                      onChange={([chosen]) => {
+                        if (!chosen || chosen === selectedModel) return;
+                        const ofModel = listedWorkloads.filter((w) => w.model === chosen);
+                        selectWorkload((ofModel.find((w) => w.slug) ?? ofModel[0]!).key);
+                      }}
+                    />
+                  </div>
+                  <MetricSelect
+                    id="results-video-workload"
+                    label={s.workload}
+                    tooltip={s.workloadHelp}
+                    value={projection.state.workload ?? ''}
+                    groups={[{ label: '', options: modelWorkloads }]}
+                    onValueChange={(workload) => {
+                      if (workload !== projection.state.workload) selectWorkload(workload);
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <PrecisionSelector
+                      id="results-precision"
+                      data-testid="results-precision"
+                      value={projection.precisions}
+                      availablePrecisions={options.precisions}
+                      tooltip={s.precisionHelp}
+                      onChange={(precisions) => {
+                        track('video_results_precision_selected', {
+                          precision: precisions.join(','),
+                        });
+                        update({ precisions });
+                      }}
+                    />
+                  </div>
+                </div>
+                {workloadLine && (
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {workloadLine}
+                  </p>
+                )}
+              </ControlPanel>
+            </div>
             <VideoResultsClips
               phone={phone}
               cohortLoading={pending || loading}
-              titleRow={
-                <div
-                  className="flex items-start justify-between gap-3 md:hidden"
-                  data-testid="results-phone-title"
-                >
-                  <div className="min-w-0">
-                    <Heading as="h1" level="title">
-                      {s.title}
-                    </Heading>
-                    {/* Two lines are held before the workload is known, so nothing shifts when it lands. */}
-                    <p className="mt-0.5 min-h-8 text-xs font-medium text-muted-foreground">
-                      {workloadLine}
-                    </p>
-                  </div>
-                  <ShareButton />
-                </div>
-              }
+              costTier={state.costTier}
+              onEditCost={() => {
+                setEditCost(true);
+                track('video_results_price_dialog_opened');
+              }}
               initialSides={initialData?.sides}
               points={clipPoints}
               openings={stageClipPoints}
@@ -880,68 +1033,12 @@ export default function VideoDashboard({
               unofficialRun={state.unofficialRun ?? undefined}
             />
           </Card>
-          <Card className={PHONE_CONTROLS}>
+          <Card>
             <div className="flex flex-col gap-4">
-              {/* The inference card's rows: Benchmark Config, Chart Config beside Compare history, Run context. */}
+              <p className="text-sm text-muted-foreground">
+                {phone ? s.descriptionPhone : s.description(touch)}
+              </p>
               <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
-                <ControlPanel
-                  legend={s.benchmarkConfig}
-                  className="lg:col-span-12"
-                  data-testid="results-benchmark-config"
-                >
-                  <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:grid-cols-4">
-                    <div className="col-span-2 flex min-w-0 flex-col space-y-1.5">
-                      <LabelWithTooltip
-                        htmlFor="results-workload"
-                        label={s.model}
-                        tooltip={s.modelHelp}
-                      />
-                      <MultiSelect
-                        triggerId="results-workload"
-                        triggerTestId="results-workload"
-                        options={modelOptions}
-                        value={selectedModel === null ? [] : [selectedModel]}
-                        placeholder={s.model}
-                        minSelections={1}
-                        maxSelections={1}
-                        showClearAll={false}
-                        searchable={false}
-                        plainSelectedText
-                        showSelectionSummary={false}
-                        onChange={([chosen]) => {
-                          if (!chosen || chosen === selectedModel) return;
-                          const ofModel = listedWorkloads.filter((w) => w.model === chosen);
-                          selectWorkload((ofModel.find((w) => w.slug) ?? ofModel[0]!).key);
-                        }}
-                      />
-                    </div>
-                    <MetricSelect
-                      id="results-video-workload"
-                      label={s.workload}
-                      tooltip={s.workloadHelp}
-                      value={projection.state.workload ?? ''}
-                      groups={[{ label: '', options: modelWorkloads }]}
-                      onValueChange={(workload) => {
-                        if (workload !== projection.state.workload) selectWorkload(workload);
-                      }}
-                    />
-                    <div className="min-w-0">
-                      <PrecisionSelector
-                        id="results-precision"
-                        data-testid="results-precision"
-                        value={projection.precisions}
-                        availablePrecisions={options.precisions}
-                        tooltip={s.precisionHelp}
-                        onChange={(precisions) => {
-                          track('video_results_precision_selected', {
-                            precision: precisions.join(','),
-                          });
-                          update({ precisions });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </ControlPanel>
                 <MobileControlSection
                   label={s.secondaryControls}
                   count={secondaryChanged}
@@ -1013,50 +1110,7 @@ export default function VideoDashboard({
                       />
                       {/* Under the Y-axis metric, whose dollar it sets; a phone lists it right after. */}
                       <div className="min-w-0 sm:col-start-2 sm:row-start-2">
-                        <MetricSelect
-                          id="results-cost-tier"
-                          label={s.tier}
-                          tooltip={
-                            <>
-                              {state.costTier === 'e' ? s.electricityHelp : s.tierHelp}
-                              <ul className="mt-1.5 list-disc space-y-1 pl-4">
-                                {(state.costTier === 'e'
-                                  ? [...s.electricityAssumptions, s.costAssumptions[3]]
-                                  : s.costAssumptions
-                                ).map((item) => (
-                                  <li key={item}>{item}</li>
-                                ))}
-                              </ul>
-                            </>
-                          }
-                          value={state.costTier}
-                          groups={[
-                            {
-                              label: '',
-                              // A tier with no rate for any measured GPU would leave the chart empty.
-                              options: COST_TIERS.filter(
-                                (tier) =>
-                                  tier === state.costTier ||
-                                  deploymentCells.some((cell) =>
-                                    tier === 'e'
-                                      ? cell.joulesPerClip !== null
-                                      : costPerGpuHour(
-                                          cell.point.hardwareKey ?? '',
-                                          tier,
-                                          state.userRates,
-                                        ) !== null,
-                                  ),
-                              ).map((tier) => ({
-                                value: tier,
-                                label: costTierName(tier, locale),
-                              })),
-                            },
-                          ]}
-                          onValueChange={(value) => {
-                            track('video_results_cost_tier_selected', { cost_tier: value });
-                            update({ costTier: value as ResultsState['costTier'] });
-                          }}
-                        />
+                        {costTierSelect('results-cost-tier')}
                       </div>
                       {engineControl && (
                         <div className="min-w-0 sm:col-start-1 sm:row-start-2">
@@ -1219,7 +1273,7 @@ export default function VideoDashboard({
             {loading ? s.loading : ''}
           </p>
           {error && (
-            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm max-md:-order-1">
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
               <span>{s.error}</span>
               <Button
                 variant="outline"
@@ -1235,7 +1289,7 @@ export default function VideoDashboard({
           )}
           {state.unofficialRun && (
             <div
-              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-xs max-md:-order-1 md:px-6"
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-destructive/60 bg-destructive/15 px-4 py-3 text-xs md:px-6"
               data-testid="results-overlay"
             >
               <span className="inline-flex items-center gap-2 font-medium">
@@ -1274,125 +1328,135 @@ export default function VideoDashboard({
               </Button>
             </div>
           )}
-          <ChartSection
-            className="max-md:-order-1"
-            chartId={VIDEO_RESULTS_CHART_ID}
-            analyticsPrefix="video_results"
-            setIsLegendExpanded={setLegendExpanded}
-            exportFileName="videogenx-results"
-            hideImageExport={firstLoad || view !== 'chart'}
-            leadingControls={
-              <SegmentedToggle
-                value={view}
-                options={[
-                  {
-                    value: 'chart',
-                    label: s.chart,
-                    icon: <BarChart3 className="size-3.5" />,
-                    testId: 'results-chart-view-btn',
-                  },
-                  {
-                    value: 'table',
-                    label: s.table,
-                    icon: <Table2 className="size-3.5" />,
-                    testId: 'results-table-view-btn',
-                  },
-                  ...(scaling.length > 0
-                    ? [
-                        {
-                          value: 'scaling' as const,
-                          label: s.scaling,
-                          icon: <TrendingUp className="size-3.5" />,
-                          testId: 'results-scaling-view-btn',
-                        },
-                      ]
-                    : []),
-                ]}
-                onValueChange={(next) => {
-                  startViewChange(() => setView(next));
-                  track('video_results_view_changed', { view: next });
-                }}
-                ariaLabel={s.viewMode}
-                testId="results-view-toggle"
-                // Four segments wrap on a phone; one select keeps the toolbar to a row.
-                variant={phone ? 'select' : 'segments'}
-                className={phone ? 'w-full' : undefined}
-              />
-            }
-            onExportCsv={() => {
-              const link = document.createElement('a');
-              link.href = csvUrl;
-              link.download = 'videogenx-results.csv';
-              link.click();
-            }}
+          <div
+            ref={deploymentsRef}
+            role="region"
+            aria-label={s.allDeployments}
+            tabIndex={-1}
+            id="results-deployments"
+            data-testid="results-deployments"
+            className="min-w-0 scroll-mt-24 rounded-xl"
           >
-            <div
-              className="motion-stale flex min-w-0 flex-col gap-6"
-              data-testid="video-results-chart-card"
-              data-stale={chartStale || undefined}
-              // The dim waits one fast beat, so a switch that draws at once never flickers.
-              style={chartStale ? { transitionDelay: 'var(--motion-dur-fast)' } : undefined}
+            <ChartSection
+              chartId={VIDEO_RESULTS_CHART_ID}
+              analyticsPrefix="video_results"
+              setIsLegendExpanded={setLegendExpanded}
+              exportFileName="videogenx-results"
+              hideImageExport={firstLoad || view !== 'chart'}
+              leadingControls={
+                <SegmentedToggle
+                  value={view}
+                  options={[
+                    {
+                      value: 'chart',
+                      label: s.chart,
+                      icon: <BarChart3 className="size-3.5" />,
+                      testId: 'results-chart-view-btn',
+                    },
+                    {
+                      value: 'table',
+                      label: s.table,
+                      icon: <Table2 className="size-3.5" />,
+                      testId: 'results-table-view-btn',
+                    },
+                    ...(scaling.length > 0
+                      ? [
+                          {
+                            value: 'scaling' as const,
+                            label: s.scaling,
+                            icon: <TrendingUp className="size-3.5" />,
+                            testId: 'results-scaling-view-btn',
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onValueChange={(next) => {
+                    startViewChange(() => setView(next));
+                    track('video_results_view_changed', { view: next });
+                  }}
+                  ariaLabel={s.viewMode}
+                  testId="results-view-toggle"
+                  // Four segments wrap on a phone; one select keeps the toolbar to a row.
+                  variant={phone ? 'select' : 'segments'}
+                  className={phone ? 'w-full' : undefined}
+                />
+              }
+              onExportCsv={() => {
+                const link = document.createElement('a');
+                link.href = csvUrl;
+                link.download = 'videogenx-results.csv';
+                link.click();
+              }}
             >
-              {/* Already showing a view, so a transition to an unread table keeps it; only a
+              <div
+                className="motion-stale flex min-w-0 flex-col gap-6"
+                data-testid="video-results-chart-card"
+                data-stale={chartStale || undefined}
+                // The dim waits one fast beat, so a switch that draws at once never flickers.
+                style={chartStale ? { transitionDelay: 'var(--motion-dur-fast)' } : undefined}
+              >
+                {/* Already showing a view, so a transition to an unread table keeps it; only a
                   table first drawn outside a transition waits here, at the chart's height. */}
-              <Suspense fallback={<VideoResultsChartSkeleton />}>
-                {view === 'scaling' ? (
-                  tableCard(
-                    s.scalingTitle,
-                    s.scalingBasis,
-                    <VideoScalingTable
-                      lines={scaling}
-                      basis={state.costBasis}
-                      colorFor={colorFor}
-                    />,
-                  )
-                ) : view === 'table' && !firstLoad ? (
-                  tableCard(
-                    s.tableTitle,
-                    s.tableBasis,
-                    <VideoResultsTable
-                      series={drawnSeries}
+                <Suspense fallback={<VideoResultsChartSkeleton />}>
+                  {view === 'scaling' ? (
+                    tableCard(
+                      s.scalingTitle,
+                      s.scalingBasis,
+                      <VideoScalingTable
+                        lines={scaling}
+                        basis={state.costBasis}
+                        colorFor={colorFor}
+                      />,
+                    )
+                  ) : view === 'table' && !firstLoad ? (
+                    tableCard(
+                      s.tableTitle,
+                      s.tableBasis,
+                      <VideoResultsTable
+                        clipLink={clipLink}
+                        series={drawnSeries}
+                        state={state}
+                        history={chipHistory}
+                        onOpen={openFromTable}
+                      />,
+                    )
+                  ) : (
+                    <VideoResultsChart
+                      cells={deploymentCells}
+                      published={published}
+                      history={chipHistory ? projection.history : null}
                       state={state}
-                      history={chipHistory}
-                      onOpen={openFromTable}
-                    />,
-                  )
-                ) : (
-                  <VideoResultsChart
-                    cells={deploymentCells}
-                    published={published}
-                    history={chipHistory ? projection.history : null}
-                    state={state}
-                    colorFor={colorFor}
-                    labels={labels}
-                    onLabelsChange={setLabels}
-                    legendExpanded={legendExpanded}
-                    onLegendExpandedChange={setLegendExpanded}
-                    onUpdate={update}
-                    onOpen={openPoint}
-                    onShowPoints={(gpu) => {
-                      setPointsHardware(gpu);
-                      track('video_results_legend_points_table_opened', { gpu });
-                    }}
-                    clipLink={clipLink}
-                    loading={firstLoad}
-                    phone={phone}
-                    heading={cardHeading(
-                      resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
-                      `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
-                    )}
-                    lossyNote={
-                      <LossyQualityHint
-                        lossy={seeChangesCell}
-                        onSeeChanges={(lossy) => showOnStage(lossy, 'twin')}
-                      />
-                    }
-                    footer={costContext}
-                  />
-                )}
-              </Suspense>
-            </div>
-          </ChartSection>
+                      colorFor={colorFor}
+                      labels={labels}
+                      onLabelsChange={setLabels}
+                      legendExpanded={legendExpanded}
+                      onLegendExpandedChange={setLegendExpanded}
+                      onUpdate={update}
+                      onOpen={openPoint}
+                      onShowPoints={(gpu) => {
+                        setPointsHardware(gpu);
+                        track('video_results_legend_points_table_opened', { gpu });
+                      }}
+                      clipLink={clipLink}
+                      loading={firstLoad}
+                      phone={phone}
+                      heading={cardHeading(
+                        resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
+                        `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
+                      )}
+                      lossyNote={
+                        <LossyQualityHint
+                          lossy={seeChangesCell}
+                          onSeeChanges={(lossy) => showOnStage(lossy, 'twin')}
+                        />
+                      }
+                      footer={costContext()}
+                    />
+                  )}
+                </Suspense>
+              </div>
+            </ChartSection>
+          </div>
           {phone ? (
             // A phone folds the notes into one closed row, in the style of "How we score quality".
             <details
@@ -1454,6 +1518,28 @@ export default function VideoDashboard({
           </footer>
         </div>
       </Activity>
+      <Dialog open={editCost} onOpenChange={setEditCost}>
+        <DialogContent
+          aria-describedby={undefined}
+          data-testid="results-price-dialog"
+          className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-xl"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            document.querySelector<HTMLElement>('#results-dialog-cost-tier')?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target =
+              document.querySelector<HTMLElement>('#video-results-edit-cost') ??
+              deploymentsRef.current;
+            target?.focus({ preventScroll: true });
+          }}
+        >
+          <DialogTitle>{s.prices}</DialogTitle>
+          {costTierSelect('results-dialog-cost-tier')}
+          {costContext(true)}
+        </DialogContent>
+      </Dialog>
       {pointsHardware !== null && (
         <Dialog open onOpenChange={(open) => !open && setPointsHardware(null)}>
           <DialogContent
@@ -1480,6 +1566,17 @@ export default function VideoDashboard({
                   state={state}
                   history={chipHistory}
                   searchable={false}
+                  clipLink={
+                    hidden.has(pointsHardware)
+                      ? undefined
+                      : {
+                          onSelect: clipLink.onSelect,
+                          onReveal: () => {
+                            setPointsHardware(null);
+                            requestReveal();
+                          },
+                        }
+                  }
                   onOpen={(key) => {
                     setPointsHardware(null);
                     openPoint(key, 'legend_table');

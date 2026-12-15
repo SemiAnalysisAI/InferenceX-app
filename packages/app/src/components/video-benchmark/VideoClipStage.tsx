@@ -3,7 +3,10 @@
 import {
   ArrowLeftRight,
   Lock,
+  Maximize,
+  Minimize,
   MoveHorizontal,
+  Pause,
   Play,
   Repeat,
   ScanSearch,
@@ -19,26 +22,28 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
-import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
+import { useIsCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { clipGroupActive, frameAt, frameClock } from './clip-sync';
 import { ClipTimeline, paintRange } from './ClipTimeline';
 import { STAGE_ID, type StageView } from './clip-stage';
+import { clipLength } from './results-chart';
 import { useClipGroup } from './use-clip-group';
 import { useFirstFrame } from './use-first-frame';
 import { useWipe } from './use-wipe';
 import styles from './results.module.css';
+import layout from './clip-stage.module.css';
 
 const STRINGS = {
   en: {
@@ -65,6 +70,8 @@ const STRINGS = {
     seconds: 's',
     swap: 'Swap Sides',
     inspect: 'Inspect',
+    fullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
     previousFrame: 'Previous frame',
     nextFrame: 'Next frame',
     previousFrameTitle: 'Previous frame (←)',
@@ -98,6 +105,8 @@ const STRINGS = {
     seconds: 's',
     swap: '互换两侧',
     inspect: '检查',
+    fullscreen: '全屏',
+    exitFullscreen: '退出全屏',
     previousFrame: '上一帧',
     nextFrame: '下一帧',
     previousFrameTitle: '上一帧（←）',
@@ -117,6 +126,8 @@ export interface StageClip {
   /** Hardware key or `reference`; analytics and test hooks. */
   id: string;
   label: string;
+  /** Identifies a side even when both deployments use the same hardware. */
+  compactLabel?: string;
   /** Serving engine, which the pill names after the hardware. */
   engine?: string;
   meta: string;
@@ -132,6 +143,8 @@ export interface StageClip {
   empty: string;
   unofficial?: boolean;
 }
+
+export const stageLabel = (clip: StageClip) => clip.compactLabel ?? clip.label;
 
 /** A side's color dot; the reference has no color, so its dot is outlined. */
 export function SideDot({ color }: { color: string | null }) {
@@ -167,13 +180,6 @@ export interface VideoClipStageProps {
   /** Exchanges the sides' places on the stage; the subject and its pair keep their roles. */
   swapped: boolean;
   onSwappedChange: (swapped: boolean) => void;
-  /** A line between the picture and the transport. */
-  caption?: ReactNode;
-  /**
-   * Where a phone shows Inspect, toggle and drawer, in place of the transport row. Null until
-   * that element mounts; undefined keeps Inspect in the transport row at every width.
-   */
-  inspectSlot?: HTMLElement | null;
 }
 
 type Role = 'a' | 'b';
@@ -187,10 +193,8 @@ const DIFFERENCE_GAIN = 4;
 const DIFFERENCE_SETTLE_MS = 500;
 const DIFFERENCE_STILL_MS = 1000;
 const SPLIT_STEP = 5;
-// The Compare row, stage, transport and readout fit under the sticky header together: a picture is at
-// most the window's height less 18rem, and the block narrows to match, one 16:9 frame wide or two
-// side by side.
-// A phone on its side lowers the reserve (`--stage-reserve` in results.module.css).
+// Reserve room around one 16:9 frame or two side by side. Short landscape screens and
+// fullscreen need less space for surrounding controls.
 export const STAGE_FIT_WIDTH = {
   overlay: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 16 / 9))',
   side: 'max(20rem, calc((100dvh - var(--stage-reserve, 18rem)) * 32 / 9 + 0.75rem))',
@@ -198,17 +202,41 @@ export const STAGE_FIT_WIDTH = {
 const SPEEDS = [0.25, 0.5, 1] as const;
 const ZOOMS = [1, 2, 4] as const;
 
-/** Renders `children` in `slot` when there is one, else in place; nothing while `show` is false. */
-function InSlot({
-  slot,
-  show = true,
-  children,
-}: {
-  slot: HTMLElement | null;
-  show?: boolean;
-  children: ReactNode;
-}) {
-  return show ? (slot ? createPortal(children, slot) : children) : null;
+function subscribeFullscreen(change: () => void) {
+  document.addEventListener('fullscreenchange', change);
+  return () => document.removeEventListener('fullscreenchange', change);
+}
+
+function FullscreenButton({ enter, exit }: { enter: string; exit: string }) {
+  const active = useSyncExternalStore(
+    subscribeFullscreen,
+    () => (document.fullscreenEnabled ? document.fullscreenElement?.id === STAGE_ID : null),
+    () => null,
+  );
+  if (active === null) return null;
+  const label = active ? exit : enter;
+  return (
+    <Button
+      data-testid="video-results-fullscreen"
+      variant="ghost"
+      size="icon-xs"
+      className="max-lg:hidden"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onClick={(event) => {
+        const request = active
+          ? document.exitFullscreen()
+          : event.currentTarget.closest(`#${STAGE_ID}`)?.requestFullscreen();
+        void request?.then(
+          () => track('video_results_fullscreen_toggled', { enabled: !active }),
+          () => {},
+        );
+      }}
+    >
+      {active ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+    </Button>
+  );
 }
 
 export default function VideoClipStage({
@@ -224,8 +252,6 @@ export default function VideoClipStage({
   loadedFrames,
   swapped,
   onSwappedChange,
-  caption,
-  inspectSlot,
 }: VideoClipStageProps) {
   const s = STRINGS[useLocale()];
   const clips = { a, b };
@@ -279,8 +305,6 @@ export default function VideoClipStage({
   // A mouse crosses the clips on its way elsewhere, so its split starts locked: it follows the
   // pointer only once unlocked. A finger's sideways drag is already deliberate.
   const locked = lockChoice ?? !touch;
-  /** A phone shows Inspect, toggle and drawer, in the caller's slot. */
-  const slot = (useIsMobileViewport() && inspectSlot) || null;
   const canvas = useRef<HTMLCanvasElement>(null);
   const inspectId = useId();
 
@@ -327,6 +351,8 @@ export default function VideoClipStage({
   /** The baseline sits on the left and the subject on the right until Swap. */
   const onLeft = (role: Role) => (role === 'b') !== swapped;
   const clock = frameClock(duration, fps, frames);
+  const displayDuration =
+    duration || (playable.length > 0 ? clipLength(frames, fps)?.seconds : null);
   const scrubber = useRef<HTMLInputElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const frameNumber = useRef<HTMLSpanElement>(null);
@@ -338,7 +364,7 @@ export default function VideoClipStage({
         ? s.frame(frameAt(at, clock.fps, clock.total) + 1, clock.total)
         : '—';
   }
-  // Newly mounted controls (including Inspect in a portal) start at the live playhead.
+  // Newly mounted controls start at the live playhead.
   useLayoutEffect(() => {
     paintTime(group.playhead.current);
   });
@@ -582,12 +608,17 @@ export default function VideoClipStage({
   return (
     <div
       id={STAGE_ID}
-      // A reveal from the chart below scrolls up, and the taller margin keeps the Compare row clear of the sticky header.
+      // A reveal from the chart keeps the view switcher clear of the sticky header.
       className={cn(
         styles.stageColumn,
-        'mx-auto w-full min-w-0 scroll-mt-24 space-y-3 md:scroll-mt-28',
+        layout.column,
+        'mx-auto w-full min-w-0 scroll-mt-24 space-y-2 md:scroll-mt-28',
       )}
-      style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
+      style={
+        {
+          '--stage-width': overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side,
+        } as CSSProperties
+      }
     >
       <div
         ref={wipe.stage}
@@ -595,9 +626,9 @@ export default function VideoClipStage({
         data-view={view}
         tabIndex={0}
         role="group"
-        aria-label={s.stage(a.label, b.label)}
+        aria-label={s.stage(stageLabel(a), stageLabel(b))}
         className={cn(
-          'relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          '@container/picture relative isolate touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           overlay
             ? 'aspect-video w-full overflow-hidden rounded-lg bg-black'
             : 'grid gap-3 min-[640px]:grid-cols-2',
@@ -634,6 +665,7 @@ export default function VideoClipStage({
         {ROLES.map((role) => {
           const masked = view === 'wipe' && role === 'b';
           const clip = clips[role];
+          const label = stageLabel(clip);
           const failed = clip.url !== '' && errors.has(clip.url);
           const hidden = view === 'diff' || (view === 'toggle' && shown !== role);
           return (
@@ -667,7 +699,7 @@ export default function VideoClipStage({
                       muted
                       playsInline
                       preload={armed ? 'auto' : 'none'}
-                      aria-label={clip.label}
+                      aria-label={label}
                       className={cn('size-full object-contain', failed && 'invisible')}
                       style={lensStyle}
                       onProgress={group.refresh}
@@ -731,8 +763,11 @@ export default function VideoClipStage({
               </div>
               <div
                 data-testid="video-results-pill"
+                title={[label, clip.engine, clip.meta, clip.unofficial && s.unofficial]
+                  .filter(Boolean)
+                  .join(' · ')}
                 className={cn(
-                  'pointer-events-auto absolute top-2 z-10 flex items-center gap-1.5 rounded-md bg-black/70 py-1 pr-1 pl-2 text-xs text-white',
+                  'pointer-events-auto absolute top-2 z-10 flex items-center gap-1.5 rounded-md bg-black/75 py-0.5 pr-1 pl-2 text-xs text-white',
                   onLeft(role) ? 'left-2' : 'right-2',
                   overlay ? 'max-w-[46%]' : 'max-w-[calc(100%-1rem)]',
                   audible === role && 'ring-2 ring-primary',
@@ -742,9 +777,18 @@ export default function VideoClipStage({
               >
                 <SideDot color={clip.color} />
                 <b className="min-w-0 truncate font-semibold">
-                  {clip.label}
+                  {label}
                   {clip.engine && (
-                    <span className={cn(overlay && 'max-sm:hidden')}> · {clip.engine}</span>
+                    <span
+                      className={
+                        overlay
+                          ? '@max-[32rem]/picture:hidden'
+                          : 'min-[640px]:@max-[30rem]/picture:hidden'
+                      }
+                    >
+                      {' '}
+                      · {clip.engine}
+                    </span>
                   )}
                 </b>
                 {/* The GPU count and tag start from a zero basis, so they take only the width the name leaves. */}
@@ -752,7 +796,9 @@ export default function VideoClipStage({
                   <span
                     className={cn(
                       'max-w-fit grow basis-0 truncate text-white/70',
-                      overlay && 'max-sm:hidden',
+                      overlay
+                        ? '@max-[40rem]/picture:hidden'
+                        : 'min-[640px]:@max-[36rem]/picture:hidden',
                     )}
                   >
                     {clip.meta}
@@ -768,8 +814,8 @@ export default function VideoClipStage({
                     type="button"
                     data-testid="video-results-speaker"
                     aria-pressed={audible === role}
-                    aria-label={s.listen(clip.label)}
-                    title={s.listen(clip.label)}
+                    aria-label={s.listen(label)}
+                    title={s.listen(label)}
                     className={cn(
                       styles.hit,
                       'relative grid size-6 shrink-0 place-items-center rounded hover:bg-white/15',
@@ -863,7 +909,7 @@ export default function VideoClipStage({
           <div
             role="group"
             aria-label={s.shown}
-            className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 overflow-hidden rounded-lg bg-black/70"
+            className="absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 overflow-hidden rounded-lg bg-black/70"
           >
             {(swapped ? ROLES : (['b', 'a'] as const)).map((role) => (
               <button
@@ -879,7 +925,7 @@ export default function VideoClipStage({
                   if (toggled !== role) flip('click');
                 }}
               >
-                {clips[role].label}
+                {stageLabel(clips[role])}
               </button>
             ))}
           </div>
@@ -890,18 +936,23 @@ export default function VideoClipStage({
           </span>
         )}
       </div>
-      {caption}
-      <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
+      <div className={layout.transport} data-testid="video-results-transport">
         <Button
           data-testid="video-results-play"
-          variant="outline"
+          variant="brand"
           size="sm"
-          className="w-18"
+          className={layout.play}
           disabled={playable.length === 0}
+          aria-label={active ? s.pause : s.play}
           aria-pressed={active}
           onClick={togglePlay}
         >
-          {active ? s.pause : s.play}
+          {active ? (
+            <Pause aria-hidden="true" className="size-3.5 fill-current" />
+          ) : (
+            <Play aria-hidden="true" className="size-3.5 fill-current" />
+          )}
+          <span>{active ? s.pause : s.play}</span>
         </Button>
         <ClipTimeline
           key={selection}
@@ -916,35 +967,41 @@ export default function VideoClipStage({
             group.scrub(next);
           }}
         />
-        <span className="flex min-w-[15ch] flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground max-md:portrait:grow">
+        <span
+          data-testid="video-results-time"
+          className="flex flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground"
+        >
           <span>
-            <span ref={elapsed}>0.00</span> / {duration > 0 ? duration.toFixed(2) : '—'} {s.seconds}
+            <span ref={elapsed} className="text-foreground">
+              0.00
+            </span>
+            {displayDuration ? ` / ${displayDuration.toFixed(2)}` : ''} {s.seconds}
           </span>
           {progress && <span data-testid="video-results-buffering">{progress}</span>}
         </span>
-        <Button
-          data-testid="video-results-swap"
-          variant="outline"
-          size="icon-xs"
-          aria-pressed={swapped}
-          aria-label={s.swap}
-          title={s.swap}
-          onClick={() => {
-            onSwappedChange(!swapped);
-            track('video_results_clips_swap', { enabled: !swapped });
-          }}
-        >
-          <ArrowLeftRight aria-hidden="true" />
-        </Button>
-        <InSlot slot={slot}>
+        <div className="flex items-center gap-1">
+          <Button
+            data-testid="video-results-swap"
+            variant="ghost"
+            size="icon-xs"
+            aria-pressed={swapped}
+            aria-label={s.swap}
+            title={s.swap}
+            className="aria-pressed:bg-muted"
+            onClick={() => {
+              onSwappedChange(!swapped);
+              track('video_results_clips_swap', { enabled: !swapped });
+            }}
+          >
+            <ArrowLeftRight aria-hidden="true" />
+          </Button>
           <Button
             data-testid="video-results-inspect-toggle"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            // Hidden by CSS from a phone's first paint, before the slot it moves to has mounted.
-            className={
-              slot ? 'self-start' : inspectSlot === undefined ? undefined : 'max-md:hidden'
-            }
+            className={cn(layout.inspect, 'aria-expanded:bg-muted')}
+            aria-label={s.inspect}
+            title={s.inspect}
             aria-expanded={inspect}
             aria-controls={inspectId}
             onClick={() => {
@@ -953,11 +1010,12 @@ export default function VideoClipStage({
             }}
           >
             <ScanSearch aria-hidden="true" />
-            {s.inspect}
+            <span>{s.inspect}</span>
           </Button>
-        </InSlot>
+          <FullscreenButton enter={s.fullscreen} exit={s.exitFullscreen} />
+        </div>
       </div>
-      <InSlot slot={slot} show={inspect}>
+      {inspect && (
         <div
           id={inspectId}
           data-testid="video-results-inspect"
@@ -1045,7 +1103,7 @@ export default function VideoClipStage({
           </Button>
           {lens.zoom > 1 && <span className="text-muted-foreground">{s.panHint(touch)}</span>}
         </div>
-      </InSlot>
+      )}
     </div>
   );
 }

@@ -133,16 +133,26 @@ const cost = (perVideo: number, perVideoSecond: number) => ({
   perHour: 1,
 });
 const readout = '[data-testid="video-results-readout"]';
-/** A readout cell's lines: its own value, its context, then the pair's value when it has one. */
-const readoutLines = (metric: string) => cy.get(`${readout} [data-metric="${metric}"] dd`);
-const readoutValue = (metric: string, index = 0) => readoutLines(metric).eq(index);
-/** The readout's cells in reading order. */
-const readoutOrder = (metrics: readonly string[]) =>
-  cy
-    .get(`${readout} [data-metric]`)
-    .should(($cells) =>
-      expect($cells.toArray().map((cell) => cell.dataset.metric)).to.deep.equal(metrics),
+const headline = (metric: 'speed' | 'median') =>
+  cy.get(`${readout} dl [data-metric="${metric}"] dd`);
+const readoutRow = (metric: string) => cy.get(`${readout} tr[data-metric="${metric}"]`);
+const readoutValue = (metric: string, side: 'a' | 'b' = 'a') =>
+  readoutRow(metric).find(`td[data-side-value="${side}"]`);
+/** Deployment measurements and the current prompt have separate tables. */
+const readoutTables = (perClip: string[], perPrompt: string[]) =>
+  cy.get(`${readout} table`).should(($tables) => {
+    const metrics = [...$tables].map((table) =>
+      [...table.querySelectorAll<HTMLElement>('tr[data-metric]')].map((row) => row.dataset.metric),
     );
+    expect(metrics).to.deep.equal([perClip, perPrompt]);
+  });
+const expectHelp = (metric: string, text: string) => {
+  cy.get(`${readout} [data-metric="${metric}"] button[data-slot="info-help"]`).click();
+  cy.get(`[data-testid="option-help-content-readout-${metric}"]`)
+    .should('be.visible')
+    .and('contain', text);
+  cy.get('body').type('{esc}');
+};
 
 // These decoder fixtures are test inputs, never benchmark evidence.
 function mountResultsClips(
@@ -282,7 +292,12 @@ function mountResultsClips(
       </PathnameContext.Provider>
     );
   }
-  mountWithProviders(<Clips />);
+  // The phone's prompt strip extends into the comparison card's padding.
+  mountWithProviders(
+    <div className="max-md:px-3">
+      <Clips />
+    </div>,
+  );
   cy.wait(keys.map((key) => `@results-${key}` as const));
 }
 
@@ -383,15 +398,17 @@ describe('Video results clip stage', () => {
       expect(bounds.width).to.be.closeTo(stage.getBoundingClientRect().width, 1);
       expect(bounds.height).to.be.at.least(44);
     });
-    // The board's reference order: quality first, then latency and one cost, then energy.
-    readoutOrder(['psnr', 'wall', 'cost', 'energy']);
+    // The reference has no serving measurements of its own.
+    cy.get(readout).should('have.attr', 'data-pair', 'reference');
+    cy.get(`${readout} [data-side-value="b"]`).should('not.exist');
+    headline('median').should('have.text', '77.9 s');
+    readoutTables(['energy', 'cost', 'allocated'], ['wall', 'psnr']);
     readoutValue('psnr').should('have.text', '25 dB');
     readoutValue('wall').should('have.text', '120 s');
     readoutValue('energy').should('have.text', '301 kJ');
     readoutValue('cost').should('have.text', '$0.100');
-    cy.get(`${readout} [data-metric="cost"]`)
-      .should('have.attr', 'title')
-      .and('contain', 'On the allocated GPUs: not measured yet.');
+    readoutValue('allocated').should('contain', '8 GPUs').and('not.contain', '$');
+    expectHelp('cost', '$0.020 per video-second');
     cy.get(`${readout} [data-testid="video-results-readout-pair"]`).should(
       'contain',
       '4 GPU · TP2 × Ulysses 2',
@@ -407,14 +424,16 @@ describe('Video results clip stage', () => {
       .each(($video) => expect(($video[0] as HTMLVideoElement).preload).to.equal('none'));
     cy.get('[data-testid="video-results-sources"]').should('not.have.attr', 'open');
     cy.get('[data-testid="video-results-sources"] summary').focus();
-    cy.focused().should('contain', 'Prompt & sources').click();
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.get('[data-testid="video-results-sources"]').should('have.attr', 'open');
     cy.get('[data-testid="video-results-sources"]')
       .should('contain', c1('b200').runId)
       .and('contain', c1('b200').runtime)
       .and('contain', 'Official Diffusers reference')
       .and('not.contain', 'web encode');
     cy.get('[data-testid="video-results-prompt"]')
-      .should('contain', 'A drummer taps a snare drum.')
+      .should('contain', 'drum-taps')
+      .and('contain', 'A drummer taps a snare drum.')
       .and('contain', 'seed 11')
       .and('contain', 'take 1');
     readoutValue('cost').should('have.text', '$0.100');
@@ -433,6 +452,12 @@ describe('Video results clip stage', () => {
     );
     scrub(0.8);
     expectClipsAt(0.8);
+    // Arrows on the divider move the mask without stepping the paused videos.
+    cy.get('[data-testid="video-results-split"]').focus();
+    cy.press(Cypress.Keyboard.Keys.LEFT);
+    cy.get(WIPE_MEDIA).should(($media) => expect(splitOf($media)).to.be.closeTo(45, 0.5));
+    expectClipsAt(0.8);
+    cy.press(Cypress.Keyboard.Keys.RIGHT);
     cy.get('[data-testid="video-results-play"]').click();
     cy.get('[data-testid="video-results-stage"] video').each(($video) =>
       cy.wrap($video).should(($element) => {
@@ -556,14 +581,30 @@ describe('Video results clip stage', () => {
   it('fits the stage in a short window, also with two frames Side by side', () => {
     cy.viewport(1280, 600);
     mountResultsClips(['b200', 'h200'], '/vgx');
-    // 600px less the 18rem kept for the header, Compare row, transport and readout.
-    cy.get('[data-testid="video-results-stage"]').should(($stage) =>
-      expect($stage[0].getBoundingClientRect().height).to.be.closeTo(312, 1),
-    );
+    cy.get('[data-testid="video-results-stage"]').should(([stage]) => {
+      const picture = stage.getBoundingClientRect();
+      const lead = stage.closest('[data-testid="video-results-lead"]')!.getBoundingClientRect();
+      expect(picture.left - lead.left, 'centered in player column').to.be.closeTo(
+        lead.right - picture.right,
+        1,
+      );
+      expect(picture.height).to.be.closeTo(312, 1);
+    });
     cy.get('[data-testid="video-results-view-side"]').click();
-    cy.get('[data-testid="video-results-clip"]').should(($clips) =>
-      expect($clips[0].getBoundingClientRect().height).to.be.closeTo(312, 1),
-    );
+    cy.get('[data-testid="video-results-clip"]').should(($clips) => {
+      const [a, b] = [...$clips].map((clip) => clip.getBoundingClientRect());
+      const panel = $clips[0].ownerDocument.querySelector(readout)!.getBoundingClientRect();
+      expect(b.right).to.be.lessThan(a.left);
+      expect(a.right).to.be.lessThan(panel.left);
+      expect(a.height).to.be.closeTo(b.height, 1);
+      expect(a.height).to.be.closeTo((a.width * 9) / 16, 1);
+      expect(a.height).to.be.lessThan(312);
+    });
+    cy.get('[data-testid="video-results-transport"]').should(([bar]) => {
+      const bounds = bar.getBoundingClientRect();
+      expect(bounds.top).to.be.at.least(0);
+      expect(bounds.bottom).to.be.at.most(600);
+    });
   });
 
   it('loops a tile’s preview while the mouse rests on it, and fetches nothing before', () => {
@@ -619,10 +660,9 @@ describe('Video results clip stage', () => {
       sideVideo('b').should('have.attr', 'src', url);
     });
     cy.get('[data-testid="video-results-sources"] summary').click();
-    cy.get('[data-testid="video-results-sources"]').should(
-      'contain',
-      'Playback and Difference use a web encode; PSNR and the media link use the original.',
-    );
+    cy.get('[data-testid="video-results-sources"]')
+      .invoke('text')
+      .should('match', /difference.*web encode.*PSNR.*original/iu);
     cy.get('@original-b200').then((url) =>
       cy
         .get('[data-testid="video-results-sources"] tbody tr')
@@ -739,7 +779,9 @@ describe('Video results clip stage', () => {
       'B200 against Diffusers reference',
     );
 
-    scrub(2);
+    cy.get('[data-testid="video-results-scrub"]').focus();
+    cy.press(Cypress.Keyboard.Keys.END);
+    expectClipsAt(2);
     cy.get('[data-testid="video-results-frame"]').should('have.text', 'frame 48 / 48');
     scrub(1.9);
     cy.get('[data-testid="video-results-play"]').click();
@@ -767,60 +809,85 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-play"]').should('be.disabled');
   });
 
-  it('reads out both sides against another GPU and names the unofficial one', () => {
-    mountResultsClips(['b200', 'h100'], '/vgx', c1('b200').runId);
+  it('keeps the selectors and both measurement tables in picture order when swapping GPUs', () => {
+    // Paying for 32 GPUs instead of the four used reverses this pair's price comparison.
+    const subject = { ...c1('b200'), allocated: 32 };
+    mountResultsClips(['b200', 'h100'], '/vgx', subject.runId, [], false, [], {
+      leads: [subject, c1('h100')],
+      costs: { [subject.id]: { participating: cost(0.1, 0.02), allocated: cost(0.8, 0.16) } },
+    });
     pickCompare('video-results-against', stagePointKey(c1('h100')));
     cy.get(readout).should('have.attr', 'data-pair', 'deployment');
-    // Speed leads, so no sixth cell strands on a second row.
-    readoutOrder(['speed', 'psnr', 'wall', 'cost', 'energy']);
-    cy.get(`${readout} [data-readout-side="b200"]`)
-      .should('contain', 'Unofficial run')
-      .find('span')
-      .first()
+    readoutTables(['median', 'energy', 'cost', 'allocated'], ['wall', 'psnr']);
+    cy.contains(`${readout} [data-readout-side="b200"] span`, 'Unofficial run')
       .should('have.attr', 'style')
       .and('contain', overlayRunColor(0));
     cy.get(`${readout} [data-readout-side="h100"]`).should('not.contain', 'Unofficial run');
-    readoutLines('wall').should('have.length', 2).last().should('have.text', 'H100 120 s');
-    readoutValue('speed').should('have.text', '2.15× faster');
-    readoutValue('speed', 1).should('have.text', 'p50 77.9 s vs 167 s');
-    readoutValue('psnr', 1).should('have.text', 'H100 25 dB');
-    // Cost says how the subject stands against the pair, then the pair's value.
-    readoutValue('cost', 1).should('have.text', '3× cheaper than H100 · $0.300');
+    readoutValue('wall', 'b').should('have.text', '120 s');
+    readoutValue('psnr', 'b').should('have.text', '25 dB');
+    readoutValue('allocated', 'b').should('contain', '$0.600').and('contain', '8 GPUs');
+    readoutRow('psnr').find('td [aria-hidden="true"]').should('not.exist');
+    expectHelp('speed', 'p50 77.9 s vs 167 s');
+    expectHelp('cost', '67%');
+    for (const swapped of [false, true]) {
+      if (swapped) cy.get('[data-testid="video-results-swap"]').click();
+      const order = swapped ? ['a', 'b'] : ['b', 'a'];
+      cy.get('[data-testid="video-results-compare"]').should(([pickers]) => {
+        const left = (name: string) =>
+          pickers.querySelector(`[data-testid="video-results-${name}"]`)!.getBoundingClientRect()
+            .left;
+        expect(left('config') < left('against')).to.equal(swapped);
+      });
+      cy.get(`${readout} table`).should(($tables) => {
+        for (const table of $tables) {
+          const names = [...table.querySelectorAll('th[scope="col"]')].map(
+            (col) => col.textContent,
+          );
+          expect(names).to.deep.equal(swapped ? ['B200', 'H100'] : ['H100', 'B200']);
+          for (const row of table.querySelectorAll('tr[data-metric]')) {
+            const sides = [...row.querySelectorAll('td')].map((td) => td.dataset.sideValue);
+            expect(sides).to.deep.equal(order);
+          }
+        }
+      });
+      headline('speed').should('have.text', '2.15× faster');
+      cy.get('[data-testid="video-results-price-summary"] dd')
+        .first()
+        .should('contain', '67% lower');
+      cy.get('[data-testid="video-results-cost-reversal"]').should('contain', '33% higher');
+      readoutValue('median').should('have.text', '77.9 s');
+      readoutValue('median', 'b').should('have.text', '167 s');
+      readoutValue('cost').should('have.text', '$0.100');
+      readoutValue('cost', 'b').should('have.text', '$0.300');
+    }
   });
 
-  it('shows a dash, not a pending score or stray times, where a lossy pair has nothing to compare', () => {
+  it('shows a dash for missing ratios and missing lossless measurements', () => {
     mountLossyPair(0);
-    readoutLines('speed').should('have.length', 1).and('have.text', '—');
+    headline('speed').should('have.text', '—');
+    cy.get('[data-testid="video-results-speed-help"]').should('not.exist');
     mountLossyPair(null);
     cy.get('[data-side="b"]').should('contain', 'no lossless config');
-    for (const metric of ['speed', 'paired'])
-      readoutLines(metric).should('have.length', 1).and('have.text', '—');
-    for (const metric of ['psnr', 'cost', 'energy'])
-      readoutLines(metric).last().should('have.text', 'B200 lossless —');
+    headline('speed').should('have.text', '—');
+    readoutRow('paired').find('td').should('have.text', '—');
+    for (const metric of ['median', 'energy', 'cost', 'allocated', 'wall', 'psnr'])
+      readoutValue(metric, 'b').should('have.text', '—');
   });
 
-  it('leads a lossy pair with its speed and never shows a score it has not measured', () => {
+  it('separates planned lossless scores from measured reference scores', () => {
     mountLossyPair(112);
     cy.get(readout).should('have.attr', 'data-pair', 'twin');
-    readoutOrder(['speed', 'paired', 'psnr', 'cost', 'energy']);
-    cy.get(`${readout} [data-metric="speed"] dt`).should('have.text', 'Speed vs lossless');
-    readoutValue('speed').should('have.text', '2.80× faster');
-    readoutValue('speed', 1).should('have.text', 'p50 40 s vs 112 s');
-    // Only the trade is tinted.
-    cy.get(`${readout} [data-metric]`).should(($cells) => {
-      const tinted = $cells
-        .toArray()
-        .filter((cell) => getComputedStyle(cell).backgroundColor !== 'rgba(0, 0, 0, 0)')
-        .map((cell) => cell.dataset.metric);
-      expect(tinted).to.deep.equal(['speed']);
-    });
-    // One planned cell stands for PSNR, SSIM and LPIPS against lossless; it holds no number.
-    cy.get(`${readout} [data-metric="paired"] dt`).should('have.text', 'Paired scores');
-    readoutValue('paired').should('have.text', 'Planned');
-    cy.get(`${readout} [data-metric="paired"]`).invoke('text').should('not.match', /\d/u);
+    readoutTables(['median', 'energy', 'cost', 'allocated'], ['wall', 'psnr', 'paired']);
+    cy.get(`${readout} [data-metric="speed"] dt`).should('contain', 'lossless');
+    headline('speed').should('have.text', '2.80× faster');
+    expectHelp('speed', 'p50 40 s vs 112 s');
+    readoutRow('paired').find('td').should('have.attr', 'colspan', '2').and('contain', 'Planned');
+    readoutRow('paired').invoke('text').should('not.match', /\d/u);
+    expectHelp('paired', 'PSNR · SSIM · LPIPS');
     readoutValue('cost').should('have.text', '$0.040');
-    readoutValue('cost', 1).should('have.text', '2.5× cheaper than B200 lossless · $0.100');
-    readoutValue('psnr', 1).should('have.text', 'B200 lossless 25 dB');
+    readoutValue('cost', 'b').should('have.text', '$0.100');
+    readoutValue('psnr', 'b').should('have.text', '25 dB');
+    expectHelp('cost', '60%');
   });
 
   it('falls back to the sealed original when a web rendition cannot be played', () => {
