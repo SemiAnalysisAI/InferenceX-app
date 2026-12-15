@@ -1325,12 +1325,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'Google TPU7x on vLLM: 3.27x peak throughput on Qwen3.8-Flash-Next',
       summary:
-        'On AgentX FP8, peak throughput rose from 41,948 to 137,338 tok/s per chip with separate prefill and decode. The peaks were at 32 and 238 concurrent requests, respectively.',
+        'With prefill and decode running on separate TPU7x chips, vLLM-TorchTPU reached 137,338 tok/s per chip on Qwen3.8-Flash-Next in AgentX FP8, up from a peak of 41,948 tok/s on December 12.',
     },
     zh: {
       title: 'Qwen3.8-Flash-Next：Google TPU7x 上的 vLLM 峰值吞吐量达到原来的 3.27 倍',
       summary:
-        '在 AgentX FP8 测试中，原配置在 32 并发时达到单芯片吞吐量峰值 41,948 tok/s。采用预填充与解码分离的新配置后，单芯片吞吐量在 238 并发时达到峰值 137,338 tok/s。',
+        '在 Qwen3.8-Flash-Next 的 AgentX FP8 测试中，vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，单芯片峰值吞吐量从 12 月 12 日的 41,948 tok/s 提升至 137,338 tok/s。',
     },
   },
 ];
