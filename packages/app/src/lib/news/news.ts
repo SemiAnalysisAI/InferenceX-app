@@ -173,7 +173,7 @@ export function newsEntryHref(entry: NewsEntry): string | undefined {
   return entry.href;
 }
 
-/** Where a feed item or Slack message sends the reader: the entry's target, else its anchor. */
+/** Original destination for API clients and direct Slack webhooks, falling back to the archive anchor. */
 export function newsEntryUrl(entry: NewsEntry): string {
   const href = newsEntryHref(entry);
   if (!href) return newsAnchorUrl(entry.id);
