@@ -238,6 +238,9 @@ describe('CollectiveX neutral run view', () => {
       .should('contain.text', 'MoRI')
       .and('contain.text', 'EP16');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
+    cy.location('search')
+      .should('include', 'cx_workload=deepseek-v4-pro')
+      .and('include', 'cx_ep=16');
 
     const ncclEp = buildDataset({
       shards: [makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
@@ -247,7 +250,15 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    showView('Series');
+    // The replacement run only has EP8. Reloading must keep the pinned EP16 constraint.
+    cy.get('[data-testid="collectivex-view-select"]').should('have.text', 'Series');
+    cy.get('[data-testid="collectivex-ep-select"]').should('have.text', 'EP16');
+    cy.get('[data-testid="collectivex-empty-state"]').should('be.visible');
+    cy.get('[data-testid="collectivex-main-chart"] .line-path').should('not.exist');
+    cy.get('[data-testid="collectivex-ep-select"]').click();
+    cy.contains('[role="option"]', 'EP8').click();
+    cy.location('search').should('include', 'cx_ep=8');
+    cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
     cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'nccl-ep');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });

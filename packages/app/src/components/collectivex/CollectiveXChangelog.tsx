@@ -14,14 +14,21 @@ const STRINGS = {
   en: {
     title: 'Changelog',
     description:
-      'Changes from collectivex/perf-changelog.yaml for this model, including cases with no recorded model. Each comparison shows pair period p50 before and after the upload at the smallest and largest token counts.',
+      'Changes from collectivex/perf-changelog.yaml for this model, including cases with no recorded model.',
+    unscoped:
+      'Changes from collectivex/perf-changelog.yaml for all models in this version, including cases with no recorded model.',
+    comparison:
+      ' Each comparison shows pair period p50 before and after the upload at the smallest and largest token counts.',
     new: 'new',
     more: (count: number) => `and ${count} more`,
   },
   zh: {
     title: '变更记录',
     description:
-      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。每项对比都列出上传前后在最小和最大 token 数下的成对周期 p50。',
+      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。',
+    unscoped:
+      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖本版本中所有模型的用例和未记录模型的用例。',
+    comparison: '每项对比都列出上传前后在最小和最大 token 数下的成对周期 p50。',
     new: '新增',
     more: (count: number) => `另有 ${count} 个`,
   },
@@ -54,7 +61,10 @@ export function CollectiveXChangelog({
   return (
     <Card data-testid="collectivex-changelog" className="min-w-0">
       <Heading level="card">{t.title}</Heading>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+        {workload === null ? t.unscoped : t.description}
+        {t.comparison}
+      </p>
       <ol className="mt-4 grid gap-4">
         {entries.map((entry) => (
           <li key={`${entry.run_id}-${entry.entry_index}`} className="text-sm">

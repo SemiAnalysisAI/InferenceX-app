@@ -200,10 +200,20 @@ export function collectiveXCandidateMark(series: Pick<CollectiveXSeries, 'maturi
   return series.maturity === 'candidate' ? ' †' : '';
 }
 
+/** Only run-qualified collisions need a pool name. A raw case ID is opaque. */
+function qualifiedPool(series: CollectiveXSeries): string | undefined {
+  return 'run_id' in series && series.series_id.startsWith(`${series.run_id}@`)
+    ? series.system.sku
+    : undefined;
+}
+
 export function collectiveXLegendLabel(series: CollectiveXSeries, locale: Locale = 'en'): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
   const phase = locale === 'zh' ? COLLECTIVEX_PHASE_LABELS_ZH[series.phase] : series.phase;
-  return `${collectiveXSkuLabel(series.system.sku)} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale)}${collectiveXCandidateMark(series)}`;
+  const pool = qualifiedPool(series);
+  const sku = collectiveXSkuLabel(series.system.sku);
+  const label = pool ? `${sku} (${pool})` : sku;
+  return `${label} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale)}${collectiveXCandidateMark(series)}`;
 }
 
 export function collectiveXSeriesLabel(
@@ -214,7 +224,8 @@ export function collectiveXSeriesLabel(
 }
 
 export function collectiveXColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
-  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_${series.backend}_ep${series.system.ep_size}_${series.mode}_${series.phase}_${series.precision}_${workloadColorKey(series)}`;
+  const sku = qualifiedPool(series) ?? normalizeCollectiveXSku(series.system.sku);
+  return `${series.system.vendor}_${sku}_${series.backend}_ep${series.system.ep_size}_${series.mode}_${series.phase}_${series.precision}_${workloadColorKey(series)}`;
 }
 
 export function collectiveXSeriesForRun(
@@ -243,8 +254,9 @@ export function collectiveXSeriesForRun(
 /** A legacy ID can still identify one pool after the other filters are applied. */
 export function legacySeriesAliases(series: readonly CollectiveXRunSeries[]) {
   const aliases = new Map<string, string | null>();
-  for (const { run_id, series_id } of series) {
-    if (!series_id.startsWith(`${run_id}@`)) continue;
+  for (const item of series) {
+    if (!qualifiedPool(item)) continue;
+    const { run_id, series_id } = item;
     const legacy = run_id + series_id.slice(series_id.indexOf(':'));
     aliases.set(legacy, aliases.has(legacy) ? null : series_id);
   }
@@ -431,7 +443,8 @@ export function collectiveXRangeColorKey(series: CollectiveXSeries | CollectiveX
 
 function rangeMemberLabel(series: CollectiveXSeries, locale: Locale): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
-  return `${collectiveXBackendLabel(series.backend)} · ${mode}${collectiveXCandidateMark(series)}`;
+  const pool = qualifiedPool(series);
+  return `${pool ? `${pool} · ` : ''}${collectiveXBackendLabel(series.backend)} · ${mode}${collectiveXCandidateMark(series)}`;
 }
 
 /**

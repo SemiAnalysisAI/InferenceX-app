@@ -22,6 +22,7 @@ import {
 } from '@/components/collectivex/test-fixture';
 import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
+import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 
 const { cachedJson } = {
   cachedJson: vi.fn((_request: Request, data: unknown, _options?: { tag?: string }) =>
@@ -65,6 +66,21 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it.each([...VIEW_QUERY_PARAMS.collectivex])('rejects an explicitly empty %s', async (key) => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const query = new URLSearchParams({ workload: 'kimi-k3.1-pro' });
+      for (const blank of ['', '  ']) {
+        query.set(key, blank);
+        const response = await get(`?${query}`);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ param: key });
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('accepts the dashboard all-modes sentinel and preserves explicit mode lists on reopen', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
@@ -256,6 +272,28 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         expect(api.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
         expect(ui.selected).toEqual(api.ep.series);
         expect(ui).toMatchObject({ epSize: api.params.epSize, backend: api.params.backend });
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('distinguishes pools sharing a case ID and backend within one SKU range', async () => {
+    dataset = buildDataset({
+      shards: ['b200-nscale', 'b200-dgxc'].map((sku, index) =>
+        makeRawShard({ sku, caseId: 'shared', rows: [{ tokensPerRank: 1, pairUs: 100 + index }] }),
+      ),
+    });
+    try {
+      const { ep } = await readView('');
+      expect(ep.ranges).toHaveLength(1);
+      const range = ep.ranges[0].points[0];
+      expect(range.mid).toBe(100.5);
+      expect(ep.points[0].colorKey).not.toBe(ep.points[1].colorKey);
+      for (const [index, pool] of ['b200-nscale', 'b200-dgxc'].entries()) {
+        expect(ep.points[index].seriesLabel).toContain(pool);
+        expect(range.members[index].label).toContain(pool);
+        expect(range.members[index].y).toBe(100 + index);
       }
     } finally {
       dataset = h200;

@@ -313,8 +313,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'true 或 false（默认）。返回截至 asOf 的 90 个 UTC 日期点，包含最近秩法计算的 p90AgeDays 和 configurationCount。统计的配置与 ageSummary 相同，即当前筛选结果中日期不晚于 asOf 的行，因此最后一个点与 ageSummary 一致。每个配置的历史由其带镜像的成功提交重建，截至当前行的日期，并保留窗口开始前的最近一次记录。无数据时 p90 为 null，不用未来记录向前回填。所有镜像筛选条件均适用。此指标是提交年龄，不是镜像构建年龄。',
   ],
   runs: [
-    'Ordered comma-separated run IDs, at most eight. Omit for newest measured run; empty value selects none.',
-    '按顺序排列的运行 ID，以逗号分隔，最多八个。省略时选择最新有实测数据的运行；空值表示不选。',
+    'Ordered comma-separated run IDs, at most eight. Omit for the newest measured run. An empty value returns 400.',
+    '按顺序列出运行 ID，以逗号分隔，最多八个。省略时选择最新有实测数据的运行，传入空值时返回 400。',
   ],
   version: [
     'CollectiveX dataset schema version; default 1.',
@@ -331,8 +331,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   phase: ['CollectiveX phase, default decode.', 'CollectiveX 阶段，默认 decode。'],
   modes: [
-    'Comma-separated EP modes normal and low-latency. Omit or use all for every available mode. EP enum values are case-insensitive. Empty modes, sku or backend values return 400.',
-    'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时选择全部可用模式。EP 枚举值不区分大小写。modes、sku 或 backend 的值为空时返回 400。',
+    'Comma-separated EP modes normal and low-latency. Omit or use all for every available mode. EP enum values are case-insensitive.',
+    'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时选择全部可用模式。EP 枚举值不区分大小写。',
   ],
   precision: [
     'Precision key; CollectiveX defaults to fp8 if available. The image view trims whitespace, ignores case and defaults to all.',
@@ -347,8 +347,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Legacy runId:caseId must identify one pool. With only activeSeries and optional runs, IDs matching one model select it. For an explicit or ID-selected model, matching IDs guide omitted EP size, phase and precision without overriding supplied filters. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
-    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。旧格式 runId:caseId 须能唯一确定 GPU 池。只指定 activeSeries 和可选的 runs 时，若 ID 只匹配一个模型，则选用该模型。无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、阶段和精度。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
+    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Their point and range member labels include the full pool name, and their series have distinct color keys. Legacy runId:caseId must identify one pool. With only activeSeries and optional runs, IDs matching one model select it. For an explicit or ID-selected model, matching IDs guide omitted EP size, phase and precision without overriding supplied filters. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
+    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。数据点和范围内各项的标签均包含完整池名，各池的序列使用不同的颜色键。旧格式 runId:caseId 须能唯一确定 GPU 池。只指定 activeSeries 和可选的 runs 时，若 ID 只匹配一个模型，则选用该模型。无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、阶段和精度。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
   ],
   swapSeries: [
     'Comma-separated swap series IDs. Omit for all.',
@@ -571,7 +571,41 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
 };
 
+const collectiveXExamples: Record<string, string> = {
+  activeSeries: '160:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+  swapSeries: '170__swap-h200-dgxc-contiguous-0__1',
+  backend: 'all',
+  epSize: '8',
+  modes: 'all',
+  operation: 'pair_period',
+  percentile: 'p50',
+  phase: 'decode',
+  precision: 'bf16',
+  runs: '160',
+  sku: 'b200',
+  suite: 'ep',
+  swapDirection: 'h2d',
+  swapLayout: 'contiguous',
+  swapMetric: 'bandwidth',
+  swapPercentile: 'p50',
+  swapView: 'best',
+  version: '1',
+  workload: 'kimi-k3.1-pro',
+  yAxis: 'latency',
+};
+
 export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
+  if (view === 'collectivex') {
+    return {
+      name,
+      location: 'query',
+      required: false,
+      type: 'string',
+      schema: { type: 'string', minLength: 1, pattern: String.raw`\S` },
+      description: text(...PARAMETER_NOTES[name]),
+      example: collectiveXExamples[name],
+    };
+  }
   const note: readonly [string, string] =
     view === 'video' && name === 'format'
       ? [
@@ -729,7 +763,17 @@ const NEW_VIEWS = {
               properties: { ...collectiveXEpCaseSchema.properties, series_id: { type: 'string' } },
             },
           },
-          points: objects,
+          points: {
+            type: 'array',
+            items: {
+              ...object,
+              properties: {
+                seriesId: { type: 'string' },
+                seriesLabel: { type: 'string' },
+                colorKey: { type: 'string' },
+              },
+            },
+          },
           ranges: objects,
           fits: objects,
         },
@@ -1052,9 +1096,18 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
         ),
         {
           status: '400',
-          description: text('Invalid or unsupported query.', '查询无效或不受支持。'),
+          description:
+            view === 'collectivex'
+              ? text(
+                  'Invalid or unsupported query. Omit unused parameters. Empty or whitespace-only values return 400.',
+                  '查询无效或不受支持。请省略不用的参数。参数值为空或仅含空白字符时返回 400。',
+                )
+              : text('Invalid or unsupported query.', '查询无效或不受支持。'),
           schema: object,
-          example: { error: 'Invalid parameter', param: 'model' },
+          example:
+            view === 'collectivex'
+              ? { error: 'Expected a nonempty filter / 筛选条件不能为空', param: 'epSize' }
+              : { error: 'Invalid parameter', param: 'model' },
           mediaType: 'application/json',
         },
         {

@@ -112,6 +112,9 @@ be unambiguous. Ranges and winners still include every matching library when
 `params.backend=all`, including after the cascade drops a backend. Only the selected
 EP series determine pair-period availability, before legend visibility.
 Switching models clears invalid filters and old legend state.
+Omit unused controls. Blank values trigger a dashboard warning and HTTP 400
+on the view API. For a repeated case ID, series colors and labels distinguish
+the full pool names. Range members keep those names within the same SKU band.
 
 页面和 API 遵循相同的 EP 链接规则。直接访问时默认选用 Kimi。旧链接未指定模型时，只要有 DeepSeek V4 Pro 用例，就选用该模型，并依次忽略不兼容的后续筛选条件。仅在没有该模型用例时才改用默认模型，并显示提示。
 `params.discardedFilters` 列出被忽略的筛选条件及其解析后的值，未忽略任何条件时为 `{}`。
@@ -120,14 +123,20 @@ API 的 `activeSeries` 可用于确定唯一匹配的模型和 EP 默认值，�
 重复的用例 ID 会附带 GPU 池名，旧 ID 须能唯一确定序列。当 `params.backend=all` 时（包括指定的后端被忽略的情况），
 范围和最优值按所有符合条件的通信库计算。是否提供成对周期取决于当前 EP 筛选结果，与图例可见性无关。
 切换模型时会清除失效的筛选条件和原有图例状态。
+不用的参数应省略。传入空值时，页面会提示，视图 API 返回 400。若用例 ID 重复，曲线以颜色和完整 GPU 池名区分。
+同一 SKU 的各池共用一个范围，范围内的序列标签保留完整池名。
 
 For changelog comparisons, pass the selected EP model to
 `GET /api/v1/collectivex/changelog?version=1&workload=deepseek-v4-pro`.
 The API returns all matching changes, including those without a recorded model.
 The dashboard applies the six-change display limit per entry after filtering.
+For swap-only runs, omit `workload` for version-wide history. When the EP workload
+identity changes under a reused key, the new observation has `before: null`.
 
 查询变更记录时，将所选 EP 模型的键传给 `/api/v1/collectivex/changelog` 的 `workload` 参数。
 API 返回匹配的全部变更，包括未记录模型的用例。仪表板在筛选后只展示每条记录的前六项变更。
+若运行仅含 swap_blocks，省略 `workload` 即可读取整个版本的变更记录。若复用同一用例键时 EP 工作负载发生变化，
+新记录的 `before` 为 null。
 
 The [page map](../packages/app/src/lib/api/public-pages.ts) reuses the dashboard
 registry. The [coverage test](../packages/app/src/lib/api/public-pages.test.ts)

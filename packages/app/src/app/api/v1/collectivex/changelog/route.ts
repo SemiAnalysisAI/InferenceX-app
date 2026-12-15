@@ -15,11 +15,14 @@ export async function GET(request: NextRequest) {
   if (!version) {
     return NextResponse.json({ error: 'Unknown version' }, { status: 400 });
   }
+  const workload = request.nextUrl.searchParams.get('workload');
+  if (workload !== null && !workload.trim()) {
+    return NextResponse.json({ error: 'Empty workload' }, { status: 400 });
+  }
   if (FIXTURES_MODE) return cachedJson(request, { version, entries: [] });
 
   try {
     const entries = await listCollectiveXChangelog(getCollectiveXWriteDb(), version);
-    const workload = request.nextUrl.searchParams.get('workload');
     return cachedJson(
       request,
       { version, entries: collectiveXChangelogForWorkload(entries, workload) },

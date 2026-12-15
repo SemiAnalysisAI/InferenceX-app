@@ -365,6 +365,10 @@ describe('published API documentation invariants', () => {
         expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
       }
       if (view) {
+        for (const { schema, example } of operation.parameters) {
+          expect(schema.minLength).toBe(1);
+          expect(example).toMatch(/\S/u);
+        }
         expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(
           false,
         );
@@ -395,7 +399,10 @@ describe('published API documentation invariants', () => {
 
   it('documents model-filtered changelog reads and pre-workload changes', () => {
     const operation = apiOperations.find((entry) => entry.id === 'list-collectivex-changelog')!;
-    expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(false);
+    expect(operation.parameters.find((param) => param.name === 'workload')).toMatchObject({
+      required: false,
+      schema: { minLength: 1 },
+    });
     const entries = operation.responses.find((r) => r.status === '200')!.schema.properties!.entries;
     const change = entries.items!.properties!.changes.items!;
     expect(change.properties?.workload.type).toEqual(['string', 'null']);

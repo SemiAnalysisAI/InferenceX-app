@@ -73,10 +73,13 @@ link use the default model. The page explains the switch and the API returns
 
 Pass explicit filters even when they equal today's defaults. EP enums ignore
 case. The view supports `operation=stage` and `percentile=p90`. Use `modes=all`
-or a comma-separated list of modes. Empty modes, SKU or backend values return 400.
+or a comma-separated list of modes. Omit unused parameters. Empty and whitespace-only
+values return 400, including `epSize=`, `phase=`, `precision=` and `runs=`.
 
 Use the IDs in `params.activeSeries`. A repeated `runId:caseId` becomes
 `runId@sku:caseId` with the URL-encoded pool name. Old IDs must be unambiguous.
+Series labels and range members use the full pool name for these IDs. Use each
+series' own `colorKey` even when both pools contribute to the same SKU range.
 With only `activeSeries` and optional `runs`, IDs matching one model select it.
 Within an explicit or ID-selected model, matching IDs guide omitted EP degree,
 phase and precision. Visibility limits series, points and fits. Ranges and
@@ -100,10 +103,11 @@ EP 并行度、阶段、模式、精度、SKU 和后端，忽略与前面选项�
 
 即使显式指定的选项与当前默认值相同，也要传入该选项。EP 枚举值不区分大小写。
 视图支持 `operation=stage` 和 `percentile=p90`。`modes` 可设为 `all`，也可用逗号分隔多个模式。
-模式列表、SKU 或后端为空时返回 400。
+不用的参数应省略。传入空值或仅含空白字符的值时返回 400，包括 `epSize=`、`phase=`、`precision=` 和 `runs=`。
 
 请使用 `params.activeSeries` 中的 ID。同一次运行中重复的 `runId:caseId` 会改为
 `runId@sku:caseId`，其中 `sku` 是经过 URL 编码的完整 GPU 池名。旧 ID 须能唯一确定序列。
+用例 ID 重复时，序列标签和范围内各项的标签都保留完整池名。即使两个池共用同一 SKU 的范围，也应使用各自序列的 `colorKey`。
 只指定 `activeSeries` 和可选的 `runs` 时，若 ID 只匹配一个模型，则选用该模型。
 无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的
 EP 并行度、阶段和精度。可见性筛选只影响序列、数据点和拟合结果。范围和最优值按所有
@@ -170,9 +174,16 @@ The changelog lists an entry only for a run that changed at least one of the cas
 Pass `workload` to `/collectivex/changelog?version=1` to reproduce the dashboard
 filter. Keep changes with missing or null `workload` for every model. Only the
 page limits each filtered entry to the first six changes.
+When `params.workload` is null on a swap-only run, omit `workload` to read the
+whole version's history. A blank key returns 400. A reused case with a different
+`workload`, `routing`, `hidden`, `topk` or `experts` has `before: null`. Treat
+it as new and skip the percentage change.
 
 查询变更记录时传入 `workload`，即可按仪表板所选的模型筛选。所有模型都保留 `workload`
 缺失或为 null 的用例变更。只有页面会在筛选后将每条记录的展示数量限制为六项。
+若运行仅含 swap_blocks，`params.workload` 为 null。此时应省略 `workload`，读取整个版本的变更记录。
+传入空值会返回 400。复用用例时，若 `workload`、`routing`、`hidden`、`topk`、`experts` 中任一字段发生变化，
+`before` 为 null。请按新增用例处理，不计算变化百分比。
 
 All paths above are under `/api/v1`. Consult the [public API reference](https://inferencex.semianalysis.com/api)
 and [OpenAPI document](https://inferencex.semianalysis.com/api/openapi.json) for the

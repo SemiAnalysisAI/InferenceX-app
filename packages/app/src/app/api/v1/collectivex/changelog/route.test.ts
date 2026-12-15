@@ -24,6 +24,18 @@ mock.module('@/lib/cache/api-cache', () => ({
 
 const { GET } = await import('./route');
 
+it.each(['', '%20'])(
+  'rejects blank workload=%s instead of returning unscoped cases',
+  async (value) => {
+    const response = await GET(
+      new NextRequest(`http://localhost/api/v1/collectivex/changelog?version=1&workload=${value}`),
+    );
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toContain('workload');
+  },
+);
+
 async function read(query: string) {
   const response = await GET(
     new NextRequest(`http://localhost/api/v1/collectivex/changelog?version=1${query}`),

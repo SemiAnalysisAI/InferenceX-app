@@ -286,19 +286,17 @@ export function dashboardEpControls(
   const modes = parseEpModes(params.get('cx_mode'));
   const invalidFilters: string[] = [];
   for (const key of new Set(params.keys())) {
-    const value = params.get(key);
     if (!key.startsWith('cx_')) continue;
-    if (params.getAll(key).length > 1) invalidFilters.push(key);
+    const values = params.getAll(key);
+    const value = values[0];
+    if (values.length > 1 || !value.trim()) invalidFilters.push(key);
     else if (key === 'cx_mode') {
       if (modes === null) invalidFilters.push(key);
-    } else if (key === 'cx_sku' || key === 'cx_backend') {
-      if (!value?.trim()) invalidFilters.push(key);
     } else if (key === 'cx_ep') {
-      if (ep && (!Number.isSafeInteger(Number(ep)) || Number(ep) < 1)) invalidFilters.push(key);
+      if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) invalidFilters.push(key);
     } else if (key === 'cx_version') {
-      if (value && !parseCollectiveXVersion(value)) invalidFilters.push(key);
+      if (!parseCollectiveXVersion(value)) invalidFilters.push(key);
     } else if (
-      value &&
       Object.hasOwn(CX_CHOICES, key) &&
       !dashboardChoice(params, key as keyof typeof CX_CHOICES)
     ) {
@@ -307,7 +305,7 @@ export function dashboardEpControls(
   }
   const filters: EpFilters = {
     workload,
-    epSize: ep ? Number(ep) : undefined,
+    epSize: ep === null ? undefined : Number(ep),
     phase: dashboardChoice(params, 'cx_phase'),
     modes: modes ?? undefined,
     precision: dashboardChoice(params, 'cx_precision'),

@@ -1,5 +1,7 @@
 import { expect, it } from 'bun:test';
 
+import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+
 import { collectiveXKnownSupport, type CollectiveXKnownLibrary } from './known-support';
 import { changeEpControl, dashboardEpControls, pinEpControls } from './selection';
 import {
@@ -9,6 +11,22 @@ import {
   makeMixedWorkloadDataset,
   makeRawShard,
 } from './test-fixture';
+
+it.each([...getDashboardRoute('collectivex').shareLiveParams])(
+  'rejects an explicitly empty %s and preserves the link for correction',
+  (key) => {
+    const datasets = [makeMixedWorkloadDataset()];
+    const query = new URLSearchParams('cx_workload=kimi-k3.1-pro');
+    expect(dashboardEpControls(datasets, query).selected).toHaveLength(2);
+    for (const blank of ['', '  ']) {
+      query.set(key, blank);
+      const controls = dashboardEpControls(datasets, query);
+      expect(controls.invalidFilters).toEqual([key]);
+      expect(controls.selected).toEqual([]);
+      expect(pinEpControls(datasets, query, controls).toString()).toBe(query.toString());
+    }
+  },
+);
 
 it('keeps an explicit BF16 choice through a model where BF16 is the only precision', () => {
   const datasets = [

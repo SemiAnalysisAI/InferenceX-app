@@ -34,8 +34,13 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 export function GET(request: NextRequest) {
   return runViewsRoute('collectivex', async () => {
-    validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['collectivex']);
     const s = request.nextUrl.searchParams;
+    validateViewParams(s, VIEW_QUERY_PARAMS.collectivex);
+    // Shared number and enum parsers treat an empty string as an omitted value.
+    for (const [key, value] of s) {
+      if (!value.trim())
+        throw new ViewsApiParamError(key, 'Expected a nonempty filter / 筛选条件不能为空');
+    }
     const version = parseNumberParam(s.get('version'), 'version', COLLECTIVEX_DEFAULT_VERSION, {
       integer: true,
     });
@@ -47,10 +52,6 @@ export function GET(request: NextRequest) {
         ...CX_CHOICES.cx_mode,
         'all',
       ]);
-    }
-    for (const key of ['sku', 'backend']) {
-      if (s.has(key) && !s.get(key)?.trim())
-        throw new ViewsApiParamError(key, 'Expected a nonempty filter / 筛选条件不能为空');
     }
     const source = sourceRequest(request, '/api/v1/collectivex/runs', { version: String(version) });
     const list = await readResponse<{ runs: CollectiveXRunSummary[]; discovery_complete: boolean }>(
@@ -96,14 +97,14 @@ export function GET(request: NextRequest) {
       datasets,
       {
         workload: requestedWorkload,
-        epSize: s.get('epSize')
+        epSize: s.has('epSize')
           ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
           : undefined,
-        phase: s.get('phase')
+        phase: s.has('phase')
           ? parseEnumParam(s.get('phase'), 'phase', CX_CHOICES.cx_phase, 'decode')
           : undefined,
         modes: requestedModes,
-        precision: s.get('precision')
+        precision: s.has('precision')
           ? parseEnumParam(s.get('precision'), 'precision', CX_CHOICES.cx_precision, 'fp8')
           : undefined,
         sku: s.get('sku') ?? undefined,

@@ -52,6 +52,30 @@ describe('linkRows', () => {
   const fp8 = epResult({ precision: 'fp8' });
   const matrix = matrixOf([bf16, fp8]);
 
+  it.each(['model switch', 'workload', 'routing', 'hidden', 'topk', 'experts'])(
+    'treats a reused case as new when relinking across a change in %s',
+    (field) => {
+      // Deleting the intervening run that dropped this key makes the old run its predecessor.
+      const current = epResult({ caseId: bf16.identity.case_id, workload: 'kimi-k3.1-pro' });
+      current.measurement.rows[0].components.pair_period.percentiles_us.p50 = 100;
+      const previous = structuredClone(bf16);
+      if (field !== 'model switch') {
+        // Also isolate each field, including keys missing from older documents.
+        previous.identity.case_factors.case = { ...current.identity.case_factors.case };
+        delete previous.identity.case_factors.case[field];
+      }
+      const [row] = linkRows(
+        [entryFor()],
+        matrixOf([current]),
+        { runId: '162', docs: [current] },
+        { runId: '160', docs: [asStored(previous)] },
+      );
+      expect(row.changes).toHaveLength(1);
+      expect(row.changes[0]).toMatchObject({ workload: 'kimi-k3.1-pro', before: null });
+      expect(row.changes[0].after.pair_period_p50_us[0]).toEqual([1, 100]);
+    },
+  );
+
   it('records each EP model from its request without guessing from the case ID', () => {
     const docs = [
       epResult({ caseId: 'one' }),

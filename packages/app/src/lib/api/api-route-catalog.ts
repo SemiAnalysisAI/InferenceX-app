@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '757900fd96559af3ddd4a4f6dd5fff0171ac6fc05fde76d509357f59cd332603',
+    sourceSha256: '06c37b149d51bbc8064a392690ec980550fd50321f7e7016b9d80a61aa3fe85e',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -787,7 +787,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-collectivex-changelog',
-    sourceSha256: '54a73c6daf26955654c2b4169a7f3b94fd8e558a4816050f47c78f4c8ee2c6a3',
+    sourceSha256: 'd3a5fe2343a6614ffbf97fdacd530e232554ef9020cbd0c9c2466e962cac7927',
   },
   {
     source: 'src/app/api/v1/collectivex/latest/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '79f7836c5030259c202da3a09149b2d35f308967b7f9e1fefe170d166689ab32',
+    sourceSha256: '900d46777537fbced14a002841938ad49a38f77fce22757cef731202a0e7fc90',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '2e2269ea1bd7bff7a624bbd62dc58a3cd605b4130dfb0f8c85b0a1bf23b0d6a3',
+    sourceSha256: '63a095121abc2d26b72572c106a800ca154e8143ad316fd4ea7b886b1ffc4275',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -2388,7 +2388,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/changelog.ts',
-    sourceSha256: 'd75bcb2849ec993d8fa818ed0a596ad2f4758b4cdd292b6d8b58bce7aa4567b3',
+    sourceSha256: 'aa1a10e1b35133df8020cbd9ca2a8f08cb41a7a18e0c99c91787121fb5f86f37',
     reviewArea: {
       en: 'CollectiveX changelog case identity and before/after comparisons.',
       zh: 'CollectiveX 变更记录中的用例标识和变更前后对比。',

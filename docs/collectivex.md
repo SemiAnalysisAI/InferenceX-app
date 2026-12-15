@@ -118,10 +118,18 @@ Each new EP change carries the requested `workload`. The changelog API accepts
 an optional `workload` key. The page shows the first six matching changes per
 entry for the selected EP model and counts any additional matches. Older changes
 without the key and cases with a null model appear under every model.
+With no EP model selected, a swap-only run shows the history for the entire
+version. Omit `workload` for that read. A blank key returns 400.
+When linking or relinking runs, a reused pool and case ID counts as a new
+observation (`before: null`) if the documents differ in `workload`, `routing`,
+`hidden`, `topk` or `experts`, including missing values.
 
 新增的 EP 用例变更会记录请求中的 `workload`。变更记录 API 可按 `workload` 筛选。
 页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
 旧记录中缺少模型键的用例和模型为 null 的用例在每个模型下都会显示。
+若运行仅含 swap_blocks，页面会展示整个版本的变更记录。此时查询应省略 `workload`，传入空值会返回 400。
+关联或重新关联运行时，即使 GPU 池和用例 ID 相同，只要两份结果的 `workload`、`routing`、
+`hidden`、`topk`、`experts` 中任一字段不同（包括仅一方缺失），就按新增用例处理（`before: null`）。
 
 ## Operator runbook
 
@@ -248,6 +256,8 @@ to `all`, including after the legacy cascade discards a backend, ranges include
 all matching libraries. A resolved single backend suppresses ranges.
 Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
 The usual `runId:caseId` must identify one series in scope.
+For repeated IDs, the legend and range members show the full pool name and
+each pool has a distinct series color. Pools on the same SKU still share a range.
 
 When migrating a legacy link, the page writes the resolved model and filters
 together. New shares always pin the model, even for a single-model run. Editing a
@@ -258,8 +268,10 @@ defaults that can be recovered on reopen are omitted.
 
 EP enum values are case-insensitive. `cx_mode` (API `modes`) accepts `all` or
 comma-separated mode keys. The page identifies malformed filters and offers to
-remove them. The API returns 400 for invalid enums, repeated parameters, invalid
-EP degrees and empty mode lists, SKU or backend values.
+remove them. Omit unused parameters. An empty or whitespace-only value is invalid
+on both surfaces, including `cx_ep=` and API `epSize=`. The view returns 400 for
+blank values (including `runs=`), invalid enums, repeated parameters, invalid
+EP degrees and empty mode lists.
 
 页面与视图 API 使用相同的 EP 筛选逻辑。只要运行中有某个模型的实测序列或请求用例，
 就可以选择该模型。即使只有 swap_blocks 有实测结果，所有 EP 用例都还在等待测试，
@@ -292,6 +304,7 @@ EP degrees and empty mode lists, SKU or backend values.
 `all` 时，范围按所有匹配的通信库计算，包括旧链接指定的后端被忽略的情况。最终选定单个后端
 时不返回范围。若同一次运行中多个 GPU 池的用例 ID 相同，则使用 `runId@sku:caseId`，其中 `sku`
 为经过 URL 编码的完整池名。常规格式 `runId:caseId` 须在当前范围内唯一确定一条序列。
+用例 ID 重复时，图例和范围内各序列的标签会显示完整池名，各池的曲线颜色不同。同一 SKU 的各池仍共用一个范围。
 
 打开旧链接时，页面会将解析后的模型和筛选项一起写入地址栏。新分享的链接始终包含模型键，
 即使运行中只有一个模型。修改筛选项时，保留前面的选择，清除后面不再适用的选项。
@@ -299,8 +312,8 @@ EP degrees and empty mode lists, SKU or backend values.
 只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。
 
 EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `all`，也可用逗号分隔多个模式键。
-页面会指出无效的筛选条件，并提供移除按钮。枚举值或 EP 并行度无效、参数重复，或模式列表、
-SKU、后端为空时，API 返回 400。
+页面会指出无效的筛选条件，并提供移除按钮。不用的参数应省略。页面和 API 均不接受空值或仅含空白字符的值，
+例如 `cx_ep=` 和 `epSize=`。参数值为空（包括 `runs=`）、枚举值或 EP 并行度无效、参数重复或模式列表为空时，视图 API 返回 400。
 
 若当前 EP 筛选结果没有成对周期数据，
 页面和 API 都使用单次往返延迟。隐藏图例中的序列不会改变这一选择。

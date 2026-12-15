@@ -1,5 +1,11 @@
 // @test-environment jsdom
 import { afterEach, expect, it, mock } from 'bun:test';
+import { buildDatasetFromNeutral } from '@semianalysisai/inferencex-db/collectivex/reader';
+import {
+  makeSwapDoc,
+  swapMatrix,
+  swapMeta,
+} from '@semianalysisai/inferencex-db/collectivex/swap-test-fixture';
 
 import { $, $$, click, contains, eventually, fakeLayout, get, render } from '@/test/dom';
 import { buildShareUrl } from '@/lib/routing/url-state';
@@ -46,6 +52,33 @@ const change = (case_id: string, workload?: string | null) => ({
 });
 const changelog = () => get('[data-testid="collectivex-changelog"]').textContent;
 
+it.each([
+  ['/colx', 'all models', 'this model'],
+  ['/zh/colx', '所有模型', '当前模型'],
+])('describes version-wide history for a swap-only run on %s', (path, scope, scopedCopy) => {
+  dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+  entries = [
+    {
+      run_id: '160',
+      pools: ['b200'],
+      pr_number: 1,
+      entry_index: 0,
+      changes: [
+        change('deep-only', 'deepseek-v4-pro'),
+        change('kimi-only', 'kimi-k3.1-pro'),
+        change('older'),
+      ],
+    },
+  ];
+  window.history.replaceState(null, '', path);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect($('[data-testid="collectivex-model-select"]')).toBeNull();
+  expect(changelog()).toContain(scope);
+  expect(changelog()).not.toContain(scopedCopy);
+  for (const id of ['deep-only', 'kimi-only', 'older']) expect(changelog()).toContain(id);
+});
+
 it('reopens the mixed-case FP8 share with the same EP16 chart and controls', () => {
   window.history.replaceState(
     null,
@@ -82,6 +115,7 @@ it('filters changes before the six-case limit and keeps unscoped history for eit
   window.history.replaceState(null, '', '/colx');
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
+  expect(changelog()).toContain('this model');
   expect(changelog()).toContain('kimi-only · T=1: 600 → 300 µs (-50%)');
   expect(changelog()).not.toContain('deep-');
   expect(changelog()).not.toContain('DeepSeek only');
@@ -104,6 +138,9 @@ it.each([
   ['/colx', 'cx_workload=deepseek-v4-pro&cx_mode=invalid', 'Invalid'],
   ['/zh/colx', 'cx_ep=-1', '无效'],
   ['/colx', 'cx_operation=unknown', 'Invalid'],
+  ['/colx', 'cx_workload=deepseek-v4-pro&cx_ep=', 'Invalid'],
+  ['/zh/colx', 'cx_phase=', '无效'],
+  ['/colx', 'cx_precision=', 'Invalid'],
 ])(
   'identifies a malformed value on %s?%s and lets the reader remove it',
   (path, query, message) => {
@@ -115,6 +152,7 @@ it.each([
     expect(alert.textContent).toContain(query.split('&').at(-1)!);
     expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
     expect(window.location.search).toBe(`?${query}`);
+    expect(new URL(buildShareUrl()).search).toBe(`?${query}`);
     click(get('button', alert));
     expect($('[role="alert"]')).toBeNull();
     expect(model().textContent).toBe('DeepSeek V4 Pro');
@@ -391,13 +429,18 @@ it.each([true, false])(
 
 it('draws two lines for a repeated case ID and can hide just one pool', async () => {
   dataset = buildDataset({
-    shards: ['h200-dgxc', 'b200-nscale'].map((sku) => makeRawShard({ sku, caseId: 'shared' })),
+    shards: ['b200-dgxc', 'b200-nscale'].map((sku) => makeRawShard({ sku, caseId: 'shared' })),
   });
   window.history.replaceState(null, '', '/colx?cx_view=series');
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   await eventually(() => expect($$('.line-path', chart())).toHaveLength(2));
-  click(contains('[data-testid="chart-legend"] label', 'H200'));
+  const labels = '[data-testid="chart-legend"] label';
+  expect(contains(labels, 'b200-nscale').textContent).not.toContain('b200-dgxc');
+  expect(new Set($$('.line-path', chart()).map((line) => line.getAttribute('stroke'))).size).toBe(
+    2,
+  );
+  click(contains(labels, 'b200-dgxc'));
   await eventually(() => expect($$('.line-path', chart())).toHaveLength(1));
   expect(new URL(buildShareUrl()).searchParams.get('cx_hidden')).toContain('shared');
 });
