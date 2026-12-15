@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from 'lucide-react';
 import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
+import { READING_BACK_LINK_CLASS } from '@/components/ui/reading-layout';
 
 import { track } from '@/lib/analytics/analytics';
 
@@ -16,7 +17,7 @@ export function BlogBackLink({
     <nav>
       <IntentPrefetchLink
         href={href}
-        className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className={READING_BACK_LINK_CLASS}
         onClick={() => track('blog_back_clicked')}
       >
         <ArrowLeft aria-hidden="true" className="size-4" />

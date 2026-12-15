@@ -8,10 +8,13 @@ import { buttonVariants } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import {
   ARTICLE_H2_CLASS,
+  READING_BACK_LINK_CLASS,
   READING_DEK_CLASS,
+  READING_HEADER_CLASS,
   READING_LINK_CLASS,
   READING_PAGE_CLASS,
   READING_TEXT_CLASS,
+  READING_TOP_CLASS,
 } from '@/components/ui/reading-layout';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
@@ -114,13 +117,13 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
   const chart =
     entry.compare || entry.snapshot || model || target === getDashboardRoute('inference').path;
   return (
-    <main className={cn(READING_PAGE_CLASS, 'pt-4 pb-12 sm:pt-6')} data-testid="news-detail">
+    <main className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'pb-12')} data-testid="news-detail">
       <article className="flex min-w-0 flex-col gap-6">
-        <header className="space-y-4">
+        <header className={READING_HEADER_CLASS}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
-              className="inline-flex items-center gap-1 text-brand-fill hover:underline"
+              className={READING_BACK_LINK_CLASS}
             >
               <ArrowLeft className="size-4" aria-hidden />
               {t.back}
@@ -130,7 +133,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
             <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
           </div>
-          <Heading as="h1" level="page" className="text-balance leading-tight">
+          <Heading as="h1" level="reading" className="max-w-measure">
             {title}
           </Heading>
           <p className={READING_DEK_CLASS}>{summary}</p>
