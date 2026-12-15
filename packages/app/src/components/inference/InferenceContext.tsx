@@ -117,7 +117,6 @@ import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
   isBestPerSkuDefaultOff,
-  Model,
   Scenario,
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
@@ -1072,7 +1071,7 @@ export function InferenceProvider({
     (v: typeof selectedModel) => {
       markScopePick();
       if (v !== selectedModel) {
-        if (activeTab === 'inference' && v === Model.Qwen3_5) {
+        if (activeTab === 'inference' && defaultInferenceXAxisMode(v) === 'e2e') {
           setRequestedXAxisMode(null);
         }
         setBestPerSku(activeTab === 'inference' ? null : false);
@@ -1106,7 +1105,7 @@ export function InferenceProvider({
   const setSelectedPrecisionsAndClear = useCallback(
     (v: typeof effectivePrecisions) => {
       markScopePick();
-      if (activeTab === 'inference' && selectedModel === Model.Qwen3_5) {
+      if (activeTab === 'inference' && defaultInferenceXAxisMode(selectedModel) === 'e2e') {
         setRequestedXAxisMode(null);
       }
       setSelectedPrecisions(v);
