@@ -8,6 +8,10 @@ describe('News layout', () => {
       cy.visit(`${prefix}/news/2026-12-14-agentx-jalapeno-muse-spark`);
       cy.get('[data-testid="news-social-post"] blockquote').should('contain.text', 'Jalapeño');
       cy.get('[data-testid="news-social-post"] a').should('have.length', 2);
+      cy.get('article :is(h1, h2, h3, h4, h5, h6)').first().should('match', 'h1');
+      if (width < 640) {
+        cy.get('[data-testid="news-dashboard-link"]').should('have.css', 'padding-left', '8px');
+      }
       cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
       cy.get('[data-testid="news-detail"]').should(($main) => {
         const bounds = (selector: string) => $main.find(selector)[0].getBoundingClientRect();

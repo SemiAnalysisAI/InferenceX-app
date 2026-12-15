@@ -67,17 +67,15 @@ export function NewsSupporters({ locale }: { locale: Locale }) {
       data-testid="news-supporters"
       className="flex min-w-0 items-center gap-2 border-y border-border sm:gap-4"
     >
-      <h2 className="shrink-0 text-xs font-semibold">
-        <Link
-          href={zh ? '/zh/quotes' : '/quotes'}
-          prefetch={false}
-          className="inline-flex min-h-11 items-center gap-1 hover:underline"
-        >
-          <span className="hidden sm:inline">{title}</span>
-          <span className="sm:hidden">{zh ? '支持者' : 'Supporters'}</span>
-          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
-        </Link>
-      </h2>
+      <Link
+        href={zh ? '/zh/quotes' : '/quotes'}
+        prefetch={false}
+        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold hover:underline"
+      >
+        <span className="hidden sm:inline">{title}</span>
+        <span className="sm:hidden">{zh ? '支持者' : 'Supporters'}</span>
+        <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+      </Link>
       <div className={styles.viewport}>
         <div className={styles.track}>
           <LogoRow />

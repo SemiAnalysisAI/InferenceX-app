@@ -42,10 +42,12 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
         buttonVariants({ variant: 'brand', size: 'lg' }),
-        'float-right mb-2 ml-4 min-h-11 max-sm:h-auto max-sm:w-28 max-sm:whitespace-normal max-sm:px-2 max-sm:text-center sm:mb-0 sm:ml-6',
+        'float-right mb-2 ml-4 min-h-11 max-sm:h-auto max-sm:w-28 max-sm:whitespace-normal max-sm:has-[>svg]:px-2 max-sm:text-center sm:mb-0 sm:ml-6',
       )}
     >
-      {locale === 'zh' ? '打开完整仪表板' : 'Open full dashboard'}
+      <span className="text-balance">
+        {locale === 'zh' ? '打开完整仪表板' : 'Open full dashboard'}
+      </span>
       <ArrowUpRight aria-hidden />
     </a>
   );
