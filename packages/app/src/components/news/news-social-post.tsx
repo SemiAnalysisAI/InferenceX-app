@@ -2,7 +2,6 @@ import { ArrowUpRight } from 'lucide-react';
 
 import type { Locale } from '@/lib/i18n/i18n';
 import type { NewsEntry } from '@/lib/news/news';
-import { NewsLogo } from './news-logo';
 
 export function NewsSocialPost({
   post,
@@ -13,16 +12,9 @@ export function NewsSocialPost({
 }) {
   const zh = locale === 'zh';
   return (
-    <figure
-      data-testid="news-social-post"
-      className="rounded-xl border border-border bg-card px-3 pb-3 text-sm text-card-foreground sm:px-4"
-    >
-      <figcaption className="flex flex-wrap items-center gap-x-3">
-        <span className="mr-auto flex items-center gap-2 font-semibold">
-          <NewsLogo src="/favicon-192.webp" className="size-6 [&>img]:size-5" />
-          SemiAnalysis
-          <span className="hidden font-normal text-muted-foreground sm:inline">@SemiAnalysis_</span>
-        </span>
+    <figure data-testid="news-social-post" className="contents">
+      <figcaption className="flex items-center gap-x-2 max-sm:w-full sm:ml-auto">
+        <span className="mr-auto font-medium text-foreground">@SemiAnalysis_</span>
         {(['x', 'linkedin'] as const).map((network) => {
           const label = network === 'x' ? 'X' : 'LinkedIn';
           return (
@@ -40,7 +32,7 @@ export function NewsSocialPost({
           );
         })}
       </figcaption>
-      <blockquote cite={post.x} className="leading-snug">
+      <blockquote cite={post.x} className="w-full leading-snug">
         “{post.excerpt[locale]}”
       </blockquote>
     </figure>

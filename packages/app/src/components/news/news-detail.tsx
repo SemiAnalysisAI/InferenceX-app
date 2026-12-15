@@ -126,17 +126,14 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       ? getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)?.model
       : inferenceModelForPathname(target);
   const chartModel = href && model && isModelVisible(model) ? model : null;
-  const description = (
-    <>
-      <p className={READING_DEK_CLASS}>{summary}</p>
-      <p className={READING_TEXT_CLASS}>{t.intro}</p>
-    </>
-  );
   return (
     <main className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')} data-testid="news-detail">
       <article className="flex min-w-0 flex-col gap-3">
         <header className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+          <div
+            className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+            data-testid="news-topic"
+          >
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
               className={READING_BACK_LINK_CLASS}
@@ -148,20 +145,21 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <NewsLogo {...newsLogos(entry)} className="size-7 [&>img]:size-5" />
             <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
             <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
+            {entry.social && <NewsSocialPost post={entry.social} locale={locale} />}
           </div>
+          <NewsSupporters locale={locale} />
           <Heading as="h1" level="title" className="text-balance">
             {title}
           </Heading>
-          {entry.social && <NewsSocialPost post={entry.social} locale={locale} />}
-          {!chartModel && description}
+          {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
         </header>
-        {chartModel && <NewsSupporters locale={locale} />}
         {href &&
           (chartModel ? (
             <NewsChart
               href={href}
               model={chartModel}
               locale={locale}
+              summary={summary}
               caption={chartCaption(entry, locale)}
             />
           ) : (
@@ -177,9 +175,9 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
               <ArrowUpRight aria-hidden />
             </a>
           ))}
-        {chartModel ? description : <NewsSupporters locale={locale} />}
         <section className="max-w-measure space-y-4 sm:pt-2">
           <h2 className={ARTICLE_H2_CLASS}>{t.method}</h2>
+          <p className={READING_TEXT_CLASS}>{t.intro}</p>
           <p className={READING_TEXT_CLASS}>{t.body}</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link
