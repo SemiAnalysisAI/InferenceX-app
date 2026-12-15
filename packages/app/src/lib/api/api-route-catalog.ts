@@ -1844,7 +1844,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-renditions.ts',
-    sourceSha256: '90d79fd57bf930bf3f22bfd823dbccf538433a6cc490f0311d2ca538ba63e558',
+    sourceSha256: '619b1e4208ce490b7d15637e400f0bba8d0e0c9bd6692eb12748b318a367511a',
     reviewArea: {
       en: 'VideoGenX derived media profiles (web playback rendition and first-frame poster), their receipts keyed by the sealed source SHA256, and the read-time previewUrl and posterUrl on published media and stored reference clips; url and PSNR keep the sealed original.',
       zh: 'VideoGenX 派生媒体配置（网页播放转码版本与首帧封面）、按封存原始视频 SHA256 记录的回执，以及读取时附加到已发布媒体和已存参考视频的 previewUrl 与 posterUrl；url 和 PSNR 仍使用封存的原始视频。',
