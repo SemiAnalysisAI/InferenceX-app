@@ -334,7 +334,8 @@ describe('history projection version', () => {
       // Re-pinned after the LLM model registry gained Amazon Ergo; video entries do not read it.
       // Re-pinned after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
       // Trainium's vendor display name changed, but recorded entries do not store the vendor.
-      sources: '43c920df51a12555f5492e95bd869436740b6ba291ebac174d144fdeb31d53f2',
+      // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
+      sources: 'e6be9dbd202861fb232075b03c3854920c0e4bbf3246490d658b5ba9d37212bf',
     });
   });
 });
