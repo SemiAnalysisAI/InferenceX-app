@@ -346,8 +346,8 @@ dominates (hypervolume from the origin; lower-is-better axes are taken as
 reciprocals, so `$/M tok` and `tok/$` pick the same line). A curve earns nothing
 where it has no measurement.
 
-Qwen3.5 defaults to `xmode=e2e` and excludes MI300X, MI325X, H100, and H200
-when `gpus` is omitted. An explicit `xmode` or `gpus` overrides its model default;
+Qwen3.5 and GLM-5.2 default to `xmode=e2e`. Qwen3.5 also excludes MI300X, MI325X,
+H100, and H200 when `gpus` is omitted. An explicit `xmode` or `gpus` overrides its model default;
 use `gpus=` to include all hardware.
 
 Example URLs (check deployed availability before use):

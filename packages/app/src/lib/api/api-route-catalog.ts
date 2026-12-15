@@ -2096,7 +2096,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/utils/model-defaults.ts',
-    sourceSha256: '675182832cfef28385ee3853ce022dbe341aecadef5215f54478c0063e5aa4df',
+    sourceSha256: '52c0340105b9a8a1317f78cbfe0edd02066805e99b271d0611a00cf99ea55bd6',
     reviewArea: {
       en: 'Inference model-specific axis and hardware defaults.',
       zh: '推理视图的模型特定坐标轴和硬件默认值。',
