@@ -5,7 +5,7 @@ import { LOGO } from './logos';
 export const SUBMISSION_HARDWARE = {
   vr200: { name: 'Vera Rubin NVL72', slug: 'vera-rubin', logo: LOGO.nvidia },
   tpuv7: { name: 'TPUv7', slug: 'tpuv7', logo: LOGO.google },
-  jalapeno: { name: 'Jalapeño', slug: 'jalapeno', logo: LOGO.openai },
+  jalapeno: { name: 'OpenAI Jalapeño', slug: 'jalapeno', logo: LOGO.openai },
   trn3: { name: 'Trainium3', slug: 'trainium3', logo: LOGO.amazon },
   gb300: { name: 'GB300 NVL72', slug: 'gb300', logo: LOGO.nvidia },
   b200: { name: 'B200', slug: 'b200', logo: LOGO.nvidia },

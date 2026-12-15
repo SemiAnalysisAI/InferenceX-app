@@ -9,12 +9,12 @@ export const JALAPENO_PREVIEW_STRINGS = {
   en: {
     title: 'InferenceX Official Preview',
     description:
-      'Jalapeño results are an official preview and may change as validation and publication continue.',
+      'OpenAI Jalapeño results are an official preview and may change as validation and publication continue.',
     chartDetail: 'Results may change as validation and publication continue.',
   },
   zh: {
     title: 'InferenceX 官方预览',
-    description: 'Jalapeño 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
+    description: 'OpenAI Jalapeño 结果为官方预览；随着验证和发布工作的推进，数据可能会调整。',
     chartDetail: '随着验证和发布工作的推进，结果可能会调整。',
   },
 } as const;

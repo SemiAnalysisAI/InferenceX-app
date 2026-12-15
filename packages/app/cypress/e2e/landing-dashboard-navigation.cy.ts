@@ -378,12 +378,12 @@ describe('landing model curation', () => {
       cy.get('[data-testid="x-axis-mode-selector"]').should('have.attr', 'data-value', 'e2e');
       cy.location('search').should('not.contain', 'i_spec=');
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
-      cy.get('[data-testid="chart-legend"]').should('contain.text', 'Jalapeño');
+      cy.get('[data-testid="chart-legend"]').should('contain.text', 'OpenAI Jalapeño');
       cy.reload();
       cy.get('[data-testid="x-axis-mode-selector"]').should('have.attr', 'data-value', 'e2e');
       cy.location('search').should('not.contain', 'i_spec=');
       cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
-      cy.get('[data-testid="chart-legend"]').should('contain.text', 'Jalapeño');
+      cy.get('[data-testid="chart-legend"]').should('contain.text', 'OpenAI Jalapeño');
     });
   }
 
@@ -432,7 +432,7 @@ describe('landing model curation', () => {
     cy.get('[data-testid="landing-jalapeno-results-link"]').click();
     cy.get('[data-testid="precision-multiselect"]').should('contain.text', 'FP4');
     cy.get('[data-testid^="remove-filter-spec-"]').should('not.exist');
-    cy.get('[data-testid="chart-legend"]').should('contain.text', 'Jalapeño');
+    cy.get('[data-testid="chart-legend"]').should('contain.text', 'OpenAI Jalapeño');
   });
 });
 

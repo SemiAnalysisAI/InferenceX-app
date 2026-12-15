@@ -143,10 +143,10 @@ describe('getHardwareConfig', () => {
 
   it('uses the OpenAI vendor while preserving the Teacup framework', () => {
     const config = getHardwareConfig('jalapeno_teacup');
-    expect(config.label).toBe('Jalapeño');
+    expect(config.label).toBe('OpenAI Jalapeño');
     expect(config.suffix).toBe('(Teacup)');
     expect(HW_REGISTRY.jalapeno.vendor).toBe('OpenAI');
-    expect(HW_REGISTRY.jalapeno.badgeLabel).toBe('Jalapeño (OpenAI)');
+    expect(HW_REGISTRY.jalapeno.badgeLabel).toBe('OpenAI Jalapeño');
   });
 
   it('uses the published Jalapeño and VR200 power and TCO assumptions', () => {

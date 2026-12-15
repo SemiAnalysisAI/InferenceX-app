@@ -31,7 +31,11 @@ const gpusByVendor = [...GPU_KEYS].reduce<Record<string, string[]>>((groups, key
 }, {});
 
 export const GENERATED_FAQ_DATA = {
-  gpuGroups: Object.entries(gpusByVendor).map(([vendor, gpus]) => `${vendor}: ${gpus.join(', ')}`),
+  gpuGroups: Object.entries(gpusByVendor).map(([vendor, gpus]) =>
+    gpus.length === 1 && gpus[0].startsWith(`${vendor} `)
+      ? gpus[0]
+      : `${vendor}: ${gpus.join(', ')}`,
+  ),
   modelNames: MODEL_OPTIONS.filter((model) => isModelVisible(model)).flatMap((model) =>
     MODEL_REGISTRY[model].dbKeys.map((dbKey) => DB_MODEL_RELEASE_NAMES[dbKey]),
   ),
