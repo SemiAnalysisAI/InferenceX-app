@@ -6,6 +6,8 @@ import {
   COLLECTIVEX_KNOWN_SKUS,
   COLLECTIVEX_KNOWN_SUPPORT,
   collectiveXKnownFootnoteOrder,
+  collectiveXKnownSkuOf,
+  collectiveXKnownSupport,
   collectiveXKnownVersions,
   collectiveXShortLibraryVersion,
 } from './known-support';
@@ -13,6 +15,24 @@ import {
 const MODES = ['normal', 'low-latency'] as const;
 
 describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
+  it.each(['en', 'zh'] as const)(
+    'attributes historical timings and bandwidth to their measured workload (%s)',
+    (locale) => {
+      for (const [key, figure] of [
+        ['uccl-pollara-degraded', '6 GB/s'],
+        ['uccl-h200-rdma-recv-ring', '25 GB/s'],
+        ['h100-efa-deepep-decode-only', '2.2 ms'],
+        ['h100-efa-nccl-ll-decode-only', '1.2 ms'],
+        ['b300-efa-deepep-aws-fork', '0.86 ms'],
+        ['h100-efa-uccl-ll', '3.4 ms'],
+      ]) {
+        const note = COLLECTIVEX_KNOWN_FOOTNOTES[key][locale];
+        expect(note, key).toContain(figure);
+        expect(note, key).toContain('DeepSeek V4 Pro');
+      }
+    },
+  );
+
   it('covers the full SKU × library cross product in both modes', () => {
     for (const mode of MODES) {
       for (const sku of COLLECTIVEX_KNOWN_SKUS) {
@@ -21,6 +41,34 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
         }
       }
     }
+  });
+
+  it('offers DeepEP V2.6 only for normal Kimi EP8 and EP16 on four pools', () => {
+    const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
+    const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
+    expect(COLLECTIVEX_KNOWN_LIBRARIES).toContain('deepep-v26');
+    // The matrix groups by SKU. Only the published footnote names the qualified pools.
+    const pools = ['h200-dgxc', 'b200-nscale', 'gb200', 'gb300'];
+    for (const note of Object.values(COLLECTIVEX_KNOWN_FOOTNOTES['deepep-v26-pools'])) {
+      expect(note.match(/\b[a-z]+\d+[a-z0-9-]*\b/gu)?.toSorted()).toEqual(pools.toSorted());
+    }
+    const supportedSkus = pools.map(collectiveXKnownSkuOf);
+    for (const sku of COLLECTIVEX_KNOWN_SKUS) {
+      const offered = supportedSkus.includes(sku);
+      for (const degree of ['ep8', 'ep16'] as const) {
+        expect(kimi.normal[sku]['deepep-v26'][degree].status).toBe(offered ? 'works' : 'na');
+        expect(deepseek.normal[sku]['deepep-v26'][degree]).toEqual({
+          status: 'na',
+          note: 'deepep-v26-kimi',
+        });
+        expect(kimi['low-latency'][sku]['deepep-v26'][degree]).toEqual({
+          status: 'na',
+          note: 'deepep-v26-dispatch',
+        });
+      }
+    }
+    expect(collectiveXKnownFootnoteOrder('normal', deepseek)).toContain('deepep-v26-kimi');
+    expect(collectiveXKnownFootnoteOrder('normal', kimi)).not.toContain('deepep-v26-kimi');
   });
 
   it('never leaves a broken or not-applicable degree without a why', () => {

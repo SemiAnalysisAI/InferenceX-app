@@ -6,12 +6,15 @@ import {
   fetchWorkflowInfo,
   fetchDashboardAvailability,
   fetchCollectiveXRun,
+  fetchCollectiveXChangelog,
   fetchCollectiveXRunList,
   fetchReliability,
   fetchEvaluations,
   fetchFrameworkReleases,
   fetchLatestImages,
 } from './api';
+import previous from './collectivex-pre-selector.json';
+import { historical } from '@semianalysisai/inferencex-db/collectivex/legacy-changelog-fixture';
 import { buildRunSummary } from '@semianalysisai/inferencex-db/collectivex/reader';
 import { makeCollectiveXDataset } from '@/components/collectivex/test-fixture';
 
@@ -198,10 +201,50 @@ describe('CollectiveX API', () => {
     const result = await fetchCollectiveXRun(1, dataset.run.run_id);
 
     expect(mockFetch).toHaveBeenCalledWith(
-      `/api/v1/collectivex/runs/${dataset.run.run_id}?version=1`,
+      `/api/v1/collectivex/runs/${dataset.run.run_id}?version=1&v=2`,
       expect.objectContaining({}),
     );
     expect(result.run.run_id).toBe(dataset.run.run_id);
+  });
+
+  it('reloads an old reader response before exposing EP data, even on the new URL', async () => {
+    mockJson(previous);
+    mockJson(dataset);
+    expect(await fetchCollectiveXRun(1, '160')).toEqual(dataset);
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/v1/collectivex/runs/160?version=1&v=2',
+      expect.objectContaining({ cache: 'reload' }),
+    );
+  });
+
+  it('rejects persistently stale datasets including pending-only coverage', async () => {
+    const pending = { ...previous, series: [] };
+    mockJson(pending);
+    mockJson(pending);
+    await expect(fetchCollectiveXRun(1, '160')).rejects.toThrow(/stale/i);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('revalidates pre-recovery changelogs, accepting explicitly unscoped changes', async () => {
+    const recovered = {
+      version: 1,
+      entries: [
+        {
+          ...historical,
+          changes: [
+            { ...historical.changes[0], workload: 'deepseek-v4-pro' },
+            { ...historical.changes[0], case_id: 'other', workload: null },
+          ],
+        },
+      ],
+    };
+    mockJson({ version: 1, entries: [historical] });
+    mockJson(recovered);
+    expect(await fetchCollectiveXChangelog(1)).toEqual(recovered);
+    expect(mockFetch).toHaveBeenLastCalledWith(
+      '/api/v1/collectivex/changelog?version=1&v=2',
+      expect.objectContaining({ cache: 'reload' }),
+    );
   });
 
   it('fetches the run list', async () => {

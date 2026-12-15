@@ -5,6 +5,7 @@
  * stored against the run with the before/after of every selected case it changed.
  */
 
+import { epWorkloadMismatch } from './reader';
 import { resultIdentity, type ResultDoc } from './results-upload';
 
 const REPO = 'SemiAnalysisAI/InferenceX';
@@ -136,6 +137,8 @@ export interface CaseSummary {
 export interface CaseChange {
   sku: string;
   case_id: string;
+  /** Absent on older links, null for cases without an identified EP model. */
+  workload?: string | null;
   before: CaseSummary | null;
   after: CaseSummary;
 }
@@ -167,11 +170,12 @@ function summarize(doc: unknown, runId: string): CaseSummary {
   };
 }
 
-function byCase(docs: unknown[]): Map<string, unknown> {
-  const map = new Map<string, unknown>();
-  for (const doc of docs) {
-    const identity = resultIdentity(doc as ResultDoc | null);
-    if (identity) map.set(`${String(identity.sku)}/${String(identity.caseId)}`, doc);
+function byCase(docs: unknown[]) {
+  const map = new Map<string, ResultDoc>();
+  for (const raw of docs) {
+    const doc = raw as ResultDoc | null;
+    const identity = resultIdentity(doc);
+    if (doc && identity) map.set(`${String(identity.sku)}/${String(identity.caseId)}`, doc);
   }
   return map;
 }
@@ -240,11 +244,21 @@ export function linkRows(
       const previous = beforeDocs.get(key);
       if (!selects(entry, requested) || doc === undefined) return [];
       if (previous !== undefined && sameJson(previous, doc)) return [];
+      const { suite, workload } = requested.case;
+      const isEp = suite !== 'kv-transfer' && suite !== 'swap-blocks';
+      // Relinking after a deletion can bring two uses of the same key together.
+      const comparable =
+        previous &&
+        !epWorkloadMismatch(
+          previous.identity?.case_factors?.case ?? {},
+          doc.identity?.case_factors?.case ?? {},
+        );
       return [
         {
           sku: requested.sku,
           case_id: String(requested.case.case_id),
-          before: previous === undefined ? null : summarize(previous, before!.runId),
+          workload: isEp && typeof workload === 'string' ? workload.trim() || null : null,
+          before: comparable && before ? summarize(previous, before.runId) : null,
           after: summarize(doc, after.runId),
         },
       ];

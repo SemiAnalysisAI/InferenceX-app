@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "run": {
+    "run_id": "160",
+    "run_attempt": 1,
+    "generated_at": "2026-07-08T12:20:00Z",
+    "conclusion": "success",
+    "source_sha": "cccccccccccccccccccccccccccccccccccccccc",
+    "requested_cases": 1,
+    "terminal_cases": 1,
+    "measured_cases": 1,
+    "unsupported_cases": 0,
+    "failed_cases": 0,
+    "requested_points": 1,
+    "terminal_points": 1,
+    "measured_points": 1,
+    "covered_skus": ["h200-dgxc"],
+    "swap_requested_cases": 0,
+    "swap_measured_cases": 0,
+    "kv_requested_cases": 0,
+    "kv_measured_cases": 0
+  },
+  "coverage": [
+    {
+      "case_id": "h200-dgxc-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16",
+      "label": "h200-dgxc · deepep-v2 · normal · decode · EP8 · bf16",
+      "disposition": "runnable",
+      "sku": "h200-dgxc",
+      "backend": "deepep-v2",
+      "phase": "decode",
+      "mode": "normal",
+      "precision": "bf16",
+      "topology": {
+        "ep_size": 8,
+        "nodes": 1,
+        "gpus_per_node": 8,
+        "scale_up_domain": 8,
+        "scale_up_transport": "nvlink",
+        "scale_out_transport": null,
+        "topology_class": "h200-nvlink-island"
+      },
+      "points": [
+        { "tokens_per_rank": 1, "global_tokens": 8, "terminal_status": "measured", "reason": null }
+      ],
+      "outcome": "success",
+      "reason": null,
+      "detail": null
+    }
+  ],
+  "series": [
+    {
+      "series_id": "h200-dgxc-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16",
+      "phase": "decode",
+      "mode": "normal",
+      "precision": "bf16",
+      "backend": "deepep-v2",
+      "library_version": null,
+      "system": {
+        "ep_size": 8,
+        "nodes": 1,
+        "gpus_per_node": 8,
+        "scale_up_domain": 8,
+        "scale_up_transport": "nvlink",
+        "scale_out_transport": null,
+        "topology_class": "h200-nvlink-island",
+        "sku": "h200-dgxc",
+        "vendor": "nvidia"
+      },
+      "points": [
+        {
+          "tokens_per_rank": 1,
+          "global_tokens": 8,
+          "components": {
+            "pair_period": {
+              "latency_us": {
+                "p50": 871,
+                "p90": 940.6800000000001,
+                "p95": 975.5200000000001,
+                "p99": 1045.2
+              },
+              "activation_data_rate_gbps_at_latency_percentile": {
+                "p50": 883.499205510907,
+                "p90": 818.0548199175064,
+                "p95": 788.8385763490242,
+                "p99": 736.2493379257558
+              },
+              "payload_data_rate_gbps_at_latency_percentile": {
+                "p50": 112.62398163031,
+                "p90": 104.28146447250924,
+                "p95": 100.55712645563392,
+                "p99": 93.85331802525833
+              },
+              "payload_bytes": 784763904
+            },
+            "dispatch": {
+              "latency_us": { "p50": 417, "p90": 450.36, "p95": 467.04, "p99": 500.4 },
+              "activation_data_rate_gbps_at_latency_percentile": {
+                "p50": 922.6952134292566,
+                "p90": 854.3474198419042,
+                "p95": 823.8350119904076,
+                "p99": 768.9126778577139
+              },
+              "payload_data_rate_gbps_at_latency_percentile": {
+                "p50": 119.90407673860912,
+                "p90": 111.02229327648992,
+                "p95": 107.05721137375814,
+                "p99": 99.92006394884093
+              },
+              "payload_bytes": 400000000
+            },
+            "stage": {
+              "latency_us": { "p50": 120, "p90": 129.60000000000002, "p95": 134.4, "p99": 144 },
+              "activation_data_rate_gbps_at_latency_percentile": {
+                "p50": 1603.1829333333335,
+                "p90": 1484.4286419753084,
+                "p95": 1431.4133333333332,
+                "p99": 1335.9857777777777
+              },
+              "payload_data_rate_gbps_at_latency_percentile": {
+                "p50": 200.3978666666667,
+                "p90": 185.55358024691355,
+                "p95": 178.92666666666665,
+                "p99": 166.9982222222222
+              },
+              "payload_bytes": 192381952
+            },
+            "combine": {
+              "latency_us": { "p50": 392, "p90": 423.36, "p95": 439.04, "p99": 470.4 },
+              "activation_data_rate_gbps_at_latency_percentile": {
+                "p50": 981.5405714285715,
+                "p90": 908.8338624338625,
+                "p95": 876.3755102040816,
+                "p99": 817.9504761904763
+              },
+              "payload_data_rate_gbps_at_latency_percentile": {
+                "p50": 122.69257142857144,
+                "p90": 113.60423280423281,
+                "p95": 109.5469387755102,
+                "p99": 102.24380952380953
+              },
+              "payload_bytes": 384763904
+            },
+            "roundtrip": {
+              "latency_us": {
+                "p50": 921,
+                "p90": 994.6800000000001,
+                "p95": 1031.5200000000002,
+                "p99": 1105.2
+              },
+              "activation_data_rate_gbps_at_latency_percentile": {
+                "p50": 835.5350792616721,
+                "p90": 773.6435919089556,
+                "p95": 746.0134636264928,
+                "p99": 696.27923271806
+              },
+              "payload_data_rate_gbps_at_latency_percentile": {
+                "p50": 106.50975895765473,
+                "p90": 98.62014718301363,
+                "p95": 95.09799906933456,
+                "p99": 88.75813246471228
+              },
+              "payload_bytes": 784763904
+            }
+          },
+          "roundtrip_token_rate_at_latency_percentile": {
+            "p50": 8338218,
+            "p90": 9005275.440000001,
+            "p95": 9338804.16,
+            "p99": 10005861.6
+          }
+        }
+      ],
+      "maturity": null
+    }
+  ],
+  "kv": [],
+  "swap_blocks": []
+}

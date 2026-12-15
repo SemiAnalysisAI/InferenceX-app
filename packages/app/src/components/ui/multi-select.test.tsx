@@ -89,6 +89,38 @@ function CostPage({ pending }: { pending: Promise<void> }) {
 }
 
 describe('MultiSelect', () => {
+  it('allows removing unavailable selections but preserves the minimum and blocks adding them', () => {
+    const onChange = vi.fn();
+    const menu = (value: string[]) => (
+      <MultiSelect
+        open
+        sections={[
+          {
+            id: 'modes',
+            options: [
+              { value: 'normal', label: 'Normal' },
+              { value: 'll', label: 'Low-latency', disabled: true },
+            ],
+          },
+        ]}
+        value={value}
+        minSelections={1}
+        onChange={onChange}
+      />
+    );
+    const renderMenu = (values: string[]) => {
+      act(() => root.render(menu(values)));
+      return container.querySelectorAll<HTMLButtonElement>('[role="option"]')[1];
+    };
+    const checked = renderMenu(['normal', 'll']);
+    expect(checked.disabled).toBe(false);
+    act(() => checked.click());
+    expect(onChange).toHaveBeenCalledWith(['normal']);
+    expect(renderMenu(['normal']).disabled).toBe(true);
+    expect(renderMenu(['ll']).disabled).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the pick at once and leaves what it re-renders to a transition', async () => {
     const { promise: pending, resolve: release } = Promise.withResolvers<void>();
     act(() => root.render(<Page pending={pending} />));

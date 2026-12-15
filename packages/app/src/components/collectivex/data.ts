@@ -1,10 +1,13 @@
 import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
+import type { ChangelogLinkRow } from '@semianalysisai/inferencex-db/collectivex/changelog';
 
 import type { Locale } from '@/lib/i18n/i18n';
 
 import type {
   CollectiveXChartPoint,
   CollectiveXComponent,
+  CollectiveXDataset,
+  CollectiveXEpWorkload,
   CollectiveXMode,
   CollectiveXOperation,
   CollectiveXPercentile,
@@ -17,10 +20,140 @@ import type {
 } from './types';
 
 export interface CollectiveXSeriesSelection {
+  workload: string | null;
   epSize: number;
   phase: CollectiveXPhase;
   modes: readonly CollectiveXMode[];
   precision: CollectiveXPrecision;
+}
+
+export const KIMI_WORKLOAD = 'kimi-k3.1-pro';
+export const DEEPSEEK_WORKLOAD = 'deepseek-v4-pro';
+
+export function collectiveXWorkloadKey(item: CollectiveXEpWorkload): string {
+  return item.workload ?? 'unknown';
+}
+
+/** Keep requested-only cases selectable, including pending cases in a partial upload. */
+export function collectiveXWorkloads(datasets: readonly CollectiveXDataset[]): string[] {
+  const keys = new Set<string>();
+  for (const dataset of datasets) {
+    for (const item of dataset.series) keys.add(collectiveXWorkloadKey(item));
+    for (const item of dataset.coverage) keys.add(collectiveXWorkloadKey(item));
+  }
+  return [...keys].toSorted((a, b) => {
+    if (a === KIMI_WORKLOAD || b === 'unknown') return -1;
+    if (b === KIMI_WORKLOAD || a === 'unknown') return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
+export function collectiveXWorkloadData(dataset: CollectiveXDataset, workload: string | null) {
+  const matches = (item: CollectiveXEpWorkload) => collectiveXWorkloadKey(item) === workload;
+  return {
+    series: dataset.series.filter(matches),
+    coverage: dataset.coverage.filter(matches),
+  };
+}
+
+/** The version-wide reader has already looked up historical identities in each linked run. */
+export function collectiveXChangelogForWorkload(
+  entries: ChangelogLinkRow[],
+  workload: string | null,
+) {
+  if (workload === null) return entries;
+  return entries.flatMap((entry) => {
+    const changes = entry.changes.filter(
+      (change) => !change.workload || change.workload === workload,
+    );
+    return changes.length > 0 ? [{ ...entry, changes }] : [];
+  });
+}
+
+export function collectiveXWorkloadLabel(key: string, locale: Locale = 'en'): string {
+  if (key === KIMI_WORKLOAD) return 'Kimi K3.1 Pro';
+  if (key === DEEPSEEK_WORKLOAD) return 'DeepSeek V4 Pro';
+  if (key === 'unknown') return locale === 'zh' ? '模型未记录' : 'Unspecified model';
+  return key;
+}
+
+export function collectiveXWorkloadDescription(
+  { experts, topk, hidden, routing }: CollectiveXEpWorkload,
+  locale: Locale = 'en',
+): string {
+  const zh = locale === 'zh';
+  const route =
+    routing === 'speedbench-coding'
+      ? zh
+        ? '回放 SPEED-Bench 80 道编程题的实际专家路由'
+        : 'SPEED-Bench coding routing (replayed from 80 prompts)'
+      : routing === 'uniform'
+        ? zh
+          ? '均匀随机路由'
+          : 'uniform routing'
+        : routing;
+  return [
+    experts && (zh ? `${experts} 个专家` : `${experts} experts`),
+    topk && `top-${topk}`,
+    hidden && (zh ? `token 维度为 ${hidden}` : `${hidden}-wide tokens`),
+    route,
+  ]
+    .filter(Boolean)
+    .join(zh ? '，' : ', ');
+}
+
+export function collectiveXSelectionDescription(
+  items: CollectiveXEpWorkload[],
+  locale: Locale,
+): string {
+  const first = items[0];
+  if (!first || items.some((item) => workloadColorKey(item) !== workloadColorKey(first))) return '';
+  return collectiveXWorkloadDescription(first, locale);
+}
+
+function keysWithVariants<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+  identityOf: (item: T) => string,
+) {
+  const first = new Map<string, string>();
+  const variants = new Set<string>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const identity = identityOf(item);
+    if (!first.has(key)) first.set(key, identity);
+    else if (first.get(key) !== identity) variants.add(key);
+  }
+  return variants;
+}
+
+/** A name alone is sufficient only when it identifies one recorded routing and shape. */
+export function workloadsWithVariants(items: readonly CollectiveXEpWorkload[]) {
+  return keysWithVariants(items, collectiveXWorkloadKey, workloadColorKey);
+}
+
+function workloadLegendLabel(
+  item: CollectiveXEpWorkload,
+  locale: Locale,
+  variants?: ReadonlySet<string>,
+) {
+  const key = collectiveXWorkloadKey(item);
+  const name = collectiveXWorkloadLabel(key, locale);
+  if (item.workload && !variants?.has(key)) return name;
+  const { routing, hidden, topk, experts } = item;
+  const shape =
+    locale === 'zh'
+      ? [`专家数 ${experts ?? '—'}`, `top-${topk ?? '—'}`, `维度 ${hidden ?? '—'}`]
+      : [`${experts ?? '—'} experts`, `top-${topk ?? '—'}`, `width ${hidden ?? '—'}`];
+  return [name, routing ?? (locale === 'zh' ? '路由未记录' : 'routing unrecorded'), ...shape].join(
+    ' · ',
+  );
+}
+
+function workloadColorKey(item: CollectiveXEpWorkload): string {
+  return [collectiveXWorkloadKey(item), item.routing, item.hidden, item.topk, item.experts].join(
+    '_',
+  );
 }
 
 const BASE_RUN_DASHARRAYS = ['none', '9 4', '3 3', '10 3 2 3', '2 3', '12 3 2 3'] as const;
@@ -47,6 +180,7 @@ export function collectiveXSkuLabel(sku: string): string {
 
 /** Display names for backends whose project styles the name differently from the backend id. */
 const COLLECTIVEX_BACKEND_LABELS: Record<string, string> = {
+  'deepep-v26': 'DeepEP V2.6',
   mori: 'MoRI',
   nixl: 'NIXL',
   mooncake: 'Mooncake',
@@ -95,45 +229,119 @@ export function collectiveXCandidateMark(series: Pick<CollectiveXSeries, 'maturi
   return series.maturity === 'candidate' ? ' †' : '';
 }
 
-export function collectiveXLegendLabel(series: CollectiveXSeries, locale: Locale = 'en'): string {
+/** A series can need a pool label even when its case ID is unique. */
+function displayPool(series: CollectiveXSeries | CollectiveXRunSeries): string | undefined {
+  return 'display_pool' in series ? series.display_pool : undefined;
+}
+
+export function collectiveXLegendLabel(
+  series: CollectiveXSeries,
+  locale: Locale = 'en',
+  variants?: ReadonlySet<string>,
+): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
   const phase = locale === 'zh' ? COLLECTIVEX_PHASE_LABELS_ZH[series.phase] : series.phase;
-  return `${collectiveXSkuLabel(series.system.sku)} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision}${collectiveXCandidateMark(series)}`;
+  const pool = displayPool(series);
+  const sku = collectiveXSkuLabel(series.system.sku);
+  const label = pool ? `${sku} (${pool})` : sku;
+  return `${label} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale, variants)}${collectiveXCandidateMark(series)}`;
 }
 
 export function collectiveXSeriesLabel(
   series: CollectiveXSeries | CollectiveXRunSeries,
   locale: Locale = 'en',
+  variants?: ReadonlySet<string>,
 ): string {
-  return collectiveXLegendLabel(series, locale);
+  return collectiveXLegendLabel(series, locale, variants);
 }
 
 export function collectiveXColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
-  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_${series.backend}_ep${series.system.ep_size}_${series.mode}_${series.phase}_${series.precision}`;
+  const sku = displayPool(series) ?? normalizeCollectiveXSku(series.system.sku);
+  return `${series.system.vendor}_${sku}_${series.backend}_ep${series.system.ep_size}_${series.mode}_${series.phase}_${series.precision}_${workloadColorKey(series)}`;
+}
+
+const seriesPool = (item: CollectiveXSeries) => item.system.sku;
+
+// Case IDs are scoped to a run, but colors and labels span the full selection.
+export function collectiveXSeriesForRuns(datasets: readonly CollectiveXDataset[]) {
+  const sharedColors = keysWithVariants(
+    datasets.flatMap((dataset) => dataset.series),
+    collectiveXColorKey,
+    seriesPool,
+  );
+  return datasets.flatMap((dataset, index) =>
+    collectiveXSeriesForRun(dataset.series, dataset.run.run_id, index, sharedColors),
+  );
 }
 
 export function collectiveXSeriesForRun(
   series: readonly CollectiveXSeries[],
   runId: string,
   runIndex = 0,
+  sharedColors = keysWithVariants(series, collectiveXColorKey, seriesPool),
 ): CollectiveXRunSeries[] {
+  // Generated case IDs already contain the pool. Normalized chart keys do
+  // not, so two pools measuring the same configuration need distinct keys.
+  const collisions = keysWithVariants(series, (item) => item.series_id, seriesPool);
   return series.map((item) => ({
     ...item,
-    series_id: `${runId}:${item.series_id}`,
+    ...(collisions.has(item.series_id) || sharedColors.has(collectiveXColorKey(item))
+      ? { display_pool: item.system.sku }
+      : {}),
+    // Qualify the numeric run prefix, not the opaque case ID. Even a case ID
+    // containing a colon cannot collide with a pool-qualified ID.
+    series_id: collisions.has(item.series_id)
+      ? `${runId}@${encodeURIComponent(item.system.sku)}:${item.series_id}`
+      : `${runId}:${item.series_id}`,
     run_id: runId,
     run_index: runIndex,
   }));
 }
 
+function addSuccessor(aliases: Map<string, string[]>, legacy: string, id: string) {
+  const successors = aliases.get(legacy);
+  if (!successors) aliases.set(legacy, [id]);
+  else if (!successors.includes(id)) successors.push(id);
+}
+
+/** Old legend IDs cover every pool that previously shared the same case ID. */
+export function legacySeriesAliases(series: readonly CollectiveXRunSeries[]) {
+  const aliases = new Map<string, string[]>();
+  for (const item of series) {
+    const { run_id, series_id } = item;
+    if (!series_id.startsWith(`${run_id}@`)) continue;
+    const legacy = run_id + series_id.slice(series_id.indexOf(':'));
+    addSuccessor(aliases, legacy, series_id);
+  }
+  return aliases;
+}
+
+export function visibleEpSeries(
+  series: CollectiveXRunSeries[],
+  ids: readonly string[],
+  aliasScope: readonly CollectiveXRunSeries[] = series,
+) {
+  const aliases = legacySeriesAliases(aliasScope);
+  // Unlike a legend group, an API ID must identify exactly one series.
+  const visible = new Set<string>();
+  for (const id of ids) {
+    const successors = aliases.get(id);
+    if (!successors) visible.add(id);
+    else if (successors.length === 1) visible.add(successors[0]);
+  }
+  return series.filter((item) => visible.has(item.series_id));
+}
+
 export function seriesMatchesSelection(
   series: CollectiveXSeries,
-  selection: CollectiveXSeriesSelection,
+  selection: Partial<CollectiveXSeriesSelection>,
 ): boolean {
   return (
-    series.system.ep_size === selection.epSize &&
-    series.phase === selection.phase &&
-    selection.modes.includes(series.mode) &&
-    series.precision === selection.precision
+    (selection.workload === undefined || collectiveXWorkloadKey(series) === selection.workload) &&
+    (selection.epSize === undefined || series.system.ep_size === selection.epSize) &&
+    (!selection.phase || series.phase === selection.phase) &&
+    (!selection.modes || selection.modes.includes(series.mode)) &&
+    (!selection.precision || series.precision === selection.precision)
   );
 }
 
@@ -227,6 +435,7 @@ export function chartPoints(
   percentile: CollectiveXPercentile,
   yAxis: CollectiveXYAxis,
   locale: Locale = 'en',
+  variants: ReadonlySet<string> = workloadsWithVariants(series),
 ): CollectiveXChartPoint[] {
   return series.flatMap((item) =>
     item.points.flatMap((point) => {
@@ -236,7 +445,7 @@ export function chartPoints(
       return [
         {
           seriesId: item.series_id,
-          seriesLabel: collectiveXSeriesLabel(item, locale),
+          seriesLabel: collectiveXSeriesLabel(item, locale, variants),
           colorKey: collectiveXColorKey(item),
           x,
           y,
@@ -277,17 +486,33 @@ export interface CollectiveXRangeBand {
   points: CollectiveXRangePoint[];
 }
 
+function rangePrefix(series: CollectiveXSeries) {
+  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_ep${series.system.ep_size}`;
+}
+
+/** One legacy SKU band can cover several shapes, each with multiple libraries. */
+export function legacyRangeAliases(series: readonly CollectiveXRunSeries[]) {
+  const aliases = new Map<string, string[]>();
+  for (const item of series) {
+    const oldId = `${item.run_id}:${rangePrefix(item)}_range`;
+    const id = `${item.run_id}:${collectiveXRangeColorKey(item)}`;
+    addSuccessor(aliases, oldId, id);
+  }
+  return aliases;
+}
+
 export function collectiveXRangeColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
-  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_ep${series.system.ep_size}_range`;
+  return `${rangePrefix(series)}_${workloadColorKey(series)}_range`;
 }
 
 function rangeMemberLabel(series: CollectiveXSeries, locale: Locale): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
-  return `${collectiveXBackendLabel(series.backend)} · ${mode}${collectiveXCandidateMark(series)}`;
+  const pool = displayPool(series);
+  return `${pool ? `${pool} · ` : ''}${collectiveXBackendLabel(series.backend)} · ${mode}${collectiveXCandidateMark(series)}`;
 }
 
 /**
- * Combine the given series into one band per (run, SKU, EP size): at each token count with any
+ * Combine the given series into one band per (run, workload, SKU, EP size): at each token count with any
  * value, the band spans the lowest to the highest value across every library and mode, and its
  * line is their median. A token count only one series measured is a point band (lo = mid = hi).
  */
@@ -297,6 +522,7 @@ export function collectiveXRangeBands(
   percentile: CollectiveXPercentile,
   yAxis: CollectiveXYAxis,
   locale: Locale = 'en',
+  variants: ReadonlySet<string> = workloadsWithVariants(series),
 ): CollectiveXRangeBand[] {
   const higherIsBetter = yAxis !== 'latency';
   const bands = new Map<
@@ -310,7 +536,7 @@ export function collectiveXRangeBands(
       entry = {
         band: {
           id,
-          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size}`,
+          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${workloadLegendLabel(item, locale, variants)}`,
           colorKey: collectiveXRangeColorKey(item),
           runIndex: item.run_index,
         },

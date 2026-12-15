@@ -15,6 +15,8 @@ export interface RowOverrides {
   stageUnavailable?: boolean;
   stageZeroBytes?: boolean;
   wireBytesFactor?: number;
+  pairUs?: number;
+  payloadPerGpu?: number;
 }
 
 export interface ShardOverrides {
@@ -36,6 +38,7 @@ export interface ShardOverrides {
   scaleUpDomain?: number;
   vendor?: string;
   workload?: string;
+  maturity?: 'candidate' | 'production';
   ladder?: string;
   status?: string;
   reasons?: string[];
@@ -56,14 +59,16 @@ function bytes(activation: number, total: number = activation): Json {
 
 function makeRawRow(index: number, row: RowOverrides, worldSize: number): Json {
   const tokensPerRank = row.tokensPerRank ?? 128 * (index + 1);
+  const latency = (base: number, fraction: number) =>
+    component(row.pairUs === undefined ? base + index : row.pairUs * fraction);
   const components: Json = {
-    dispatch: component(417 + index),
-    combine: component(392 + index),
-    roundtrip: component(921 + index),
-    pair_period: component(871 + index),
+    dispatch: latency(417, 0.48),
+    combine: latency(392, 0.45),
+    roundtrip: latency(921, 1.1),
+    pair_period: latency(871, 1),
     stage: row.stageUnavailable
       ? { availability: 'unavailable', percentiles_us: null }
-      : component(120 + index),
+      : latency(120, 0.17),
   };
   const byteProvenance: Json = {
     dispatch: bytes(384763904, 400000000),
@@ -73,10 +78,25 @@ function makeRawRow(index: number, row: RowOverrides, worldSize: number): Json {
   if (!row.stageUnavailable) {
     byteProvenance.stage = bytes(row.stageZeroBytes ? 0 : 192381952);
   }
+  if (row.payloadPerGpu !== undefined) {
+    const payload = row.payloadPerGpu * worldSize;
+    byteProvenance.dispatch = bytes(payload / 2);
+    byteProvenance.combine = bytes(payload / 2);
+    byteProvenance.roundtrip = bytes(payload);
+    byteProvenance.stage = bytes(payload / 4);
+  }
   const raw: Json = {
     tokens_per_rank: tokensPerRank,
     global_tokens: row.globalTokens ?? tokensPerRank * worldSize,
-    token_rate_at_latency_percentile: percentiles(8_338_218),
+    token_rate_at_latency_percentile:
+      row.pairUs === undefined
+        ? percentiles(8_338_218)
+        : Object.fromEntries(
+            Object.entries(percentiles(row.pairUs * 1.1)).map(([key, us]) => [
+              key,
+              (tokensPerRank * worldSize * 1e6) / Number(us),
+            ]),
+          ),
     components,
     byte_provenance: byteProvenance,
   };
@@ -98,11 +118,34 @@ function makeRawRow(index: number, row: RowOverrides, worldSize: number): Json {
   return raw;
 }
 
+const DEEPSEEK = {
+  workload: 'deepseek-v4-pro',
+  routing: 'uniform',
+  hidden: 7168,
+  topk: 6,
+  experts: 384,
+};
+const KIMI = {
+  workload: 'kimi-k3.1-pro',
+  routing: 'speedbench-coding',
+  hidden: 3584,
+  topk: 16,
+  experts: 896,
+};
+
+function workloadOf(options: ShardOverrides) {
+  if (options.workload === KIMI.workload) return KIMI;
+  return options.workload && options.workload !== DEEPSEEK.workload
+    ? { workload: options.workload, routing: undefined }
+    : DEEPSEEK;
+}
+
 function makeRawCase(options: ShardOverrides, caseId: string): Json {
   const phase = options.phase === 'prefill' ? 'prefill' : 'decode';
   return {
     case_id: caseId,
     suite: 'ep-core',
+    ...workloadOf(options),
     backend: options.backend ?? 'deepep-v2',
     ep: options.ep ?? 8,
     gpus_per_node: options.gpusPerNode ?? 8,
@@ -120,10 +163,11 @@ function makeRawCase(options: ShardOverrides, caseId: string): Json {
 
 function caseIdOf(options: ShardOverrides = {}): string {
   if (options.caseId) return options.caseId;
+  const { workload, routing } = workloadOf(options);
   const tail = options.variant ? `-${options.variant}` : '';
   const mode = options.mode === null ? 'normal' : (options.mode ?? 'normal');
   const precision = options.precision === null ? '' : `-${options.precision ?? 'bf16'}`;
-  return `${options.sku ?? 'h200-dgxc'}-${options.backend ?? 'deepep-v2'}-${options.workload ?? 'deepseek-v3'}-${mode}-${options.phase ?? 'decode'}-ep${options.ep ?? 8}-uniform${precision}${tail}`;
+  return `${options.sku ?? 'h200-dgxc'}-${options.backend ?? 'deepep-v2'}-${workload.replaceAll('.', '-')}-${mode}-${options.phase ?? 'decode'}-ep${options.ep ?? 8}-${routing ?? 'unknown'}${precision}${tail}`;
 }
 
 export function makeRawShard(options: ShardOverrides = {}): Json {
@@ -144,6 +188,7 @@ export function makeRawShard(options: ShardOverrides = {}): Json {
     },
     implementation: {
       name: options.implName ?? backend,
+      ...(options.maturity ? { maturity: options.maturity } : {}),
       ...(options.libraryVersion ? { library_version: options.libraryVersion } : {}),
     },
     runtime: { vendor: options.vendor ?? 'nvidia' },
@@ -358,6 +403,42 @@ export function makeCollectiveXSeries(overrides: ShardOverrides = {}): Collectiv
   return buildDataset({ shards: [makeRawShard(overrides)] }).series[0];
 }
 
+// Linear synthetic curves give every workload a known intercept and per-GPU bandwidth.
+const curve = (alpha: number, slope: number, bytesPerToken: number) =>
+  TOKEN_LADDERS.decode
+    .split(' ')
+    .map(Number)
+    .map((tokensPerRank) => ({
+      tokensPerRank,
+      pairUs: alpha + slope * tokensPerRank,
+      payloadPerGpu: bytesPerToken * tokensPerRank,
+    }));
+
+/** Same pool, backend and ladder for two models, plus a Kimi-only candidate and pending case. */
+export function makeMixedWorkloadDataset(
+  meta?: Partial<CollectiveXNeutralRunMeta>,
+): CollectiveXDataset {
+  const shared = { sku: 'b200-nscale', topologyClass: 'b200-nvlink-island' };
+  const kimi = { ...shared, workload: KIMI.workload, rows: curve(400, 1, 64_000) };
+  const deepseek = { ...shared, rows: curve(800, 2, 192_000) };
+  return buildDataset({
+    meta,
+    shards: [
+      makeRawShard({ ...deepseek, libraryVersion: 'deepseek-build' }),
+      makeRawShard({ ...kimi, libraryVersion: 'kimi-build' }),
+      makeRawShard({
+        ...kimi,
+        backend: 'deepep-v26',
+        rows: curve(300, 0.5, 64_000),
+        maturity: 'candidate',
+        libraryVersion: '2.6',
+      }),
+      makeRawShard({ ...deepseek, ep: 16, precision: 'fp8', nodes: 2 }),
+    ],
+    requestedCases: [requestedFromShard(makeRawShard({ ...kimi, ep: 16, nodes: 2 }))],
+  });
+}
+
 export function makeCollectiveXDataset(): CollectiveXDataset {
   const shardA = makeRawShard();
   const shardB = makeRawShard({
@@ -372,8 +453,8 @@ export function makeCollectiveXDataset(): CollectiveXDataset {
     nodes: 2,
   });
   const shardC = makeRawShard({ precision: 'fp8' });
-  const unsupportedId = 'b300-deepep-v2-deepseek-v3-normal-decode-ep16-uniform-bf16';
-  const pendingId = 'b200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16';
+  const unsupportedId = 'b300-deepep-v2-deepseek-v4-pro-normal-decode-ep16-uniform-bf16';
+  const pendingId = 'b200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16';
   return buildDataset({
     shards: [shardA, shardB, shardC],
     requestedCases: [
