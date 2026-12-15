@@ -50,7 +50,6 @@ export function GET(request: Request, { params }: { params: Promise<{ slug: stri
           tagLabel: NEWS_TAGS[entry.tag][locale],
           en: entry.en,
           zh: entry.zh,
-          social: entry.social ?? null,
           logo: new URL(src, SITE_URL).href,
           badge: badge ? new URL(badge, SITE_URL).href : null,
           accelerator: entry.accelerator ?? null,

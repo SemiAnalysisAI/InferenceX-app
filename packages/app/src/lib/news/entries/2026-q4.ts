@@ -1289,14 +1289,6 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     date: '2026-12-14',
     tag: 'results',
     logo: LOGO.openai,
-    social: {
-      x: 'https://x.com/SemiAnalysis_/status/2132922319513239687',
-      linkedin: 'https://www.linkedin.com/feed/update/urn:li:activity:7538688097178517505',
-      excerpt: {
-        en: '@OpenAI submits its FIRST Jalapeño in-house AI chip to the agentic inference benchmark (AgentX), and it gets up to 17x better perf per watt than even NVIDIA Vera Rubin NVL72',
-        zh: 'OpenAI 将首款自研 AI 芯片 Jalapeño 提交至智能体推理基准测试 AgentX，每瓦性能最高可达 NVIDIA Vera Rubin NVL72 的 17 倍。',
-      },
-    },
     snapshot: {
       model: 'Muse-Spark-Open',
       precision: 'fp4',

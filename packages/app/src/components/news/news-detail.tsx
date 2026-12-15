@@ -34,7 +34,6 @@ import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
 import { NewsChart } from './news-chart-lazy';
 import { NewsLogo } from './news-logo';
-import { NewsSocialPost } from './news-social-post';
 import { NewsSupporters } from './news-supporters';
 
 export interface NewsPageProps {
@@ -145,7 +144,6 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <NewsLogo {...newsLogos(entry)} className="size-7 [&>img]:size-5" />
             <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
             <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
-            {entry.social && <NewsSocialPost post={entry.social} locale={locale} />}
           </div>
           <NewsSupporters locale={locale} />
           <Heading as="h1" level="title" className="text-balance">

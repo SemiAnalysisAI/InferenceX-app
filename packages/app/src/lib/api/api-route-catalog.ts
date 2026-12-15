@@ -75,7 +75,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-news-detail',
-    sourceSha256: '171cedcb0f5f7f5141f691a9d68e25e262e238a2b622ebded96a1b14c6f84b08',
+    sourceSha256: 'f0cd462821bf87213493d7c721f7d712a43bcf6e34ad70e3618d753cfd08fb4e',
   },
   {
     source: 'src/app/api/v1/run-pages/route.ts',

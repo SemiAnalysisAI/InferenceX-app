@@ -97,8 +97,6 @@ For the landing news modal, read the first five `entries` from unfiltered
 `entry.en` and `entry.zh`. Link headlines to `entry.detailUrls.en` or
 `entry.detailUrls.zh`. The list `anchor` points to the row, and `url` points to
 the original destination. Use `entry.href` to preserve the original filters.
-When `entry.social` is not null, use `entry.social.x` and `entry.social.linkedin`
-for the posts and `entry.social.excerpt.en` or `entry.social.excerpt.zh` for the excerpt.
 
 For a saved snapshot or comparison, GET `entry.savedChartApiUrl` to read
 [inference series](dashboard-views.md) with the selected model, scenario,
