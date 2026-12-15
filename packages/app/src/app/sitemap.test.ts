@@ -7,6 +7,7 @@ import { PUBLIC_INFERENCE_MODEL_SLUGS as INFERENCE_MODEL_SLUGS } from '@/lib/rou
 import { OPERATORX_CATEGORIES } from '@/lib/routing/operatorx-category';
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { languageAlternates, zhPath } from '@/lib/i18n/i18n';
+import { getAllNews } from '@/lib/news/news';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
 import {
   defaultRouteModel,
@@ -80,6 +81,16 @@ import { EXPLORER_SECTION_META } from '@/lib/agentic-workload-explorer/page-meta
 const { default: sitemap } = await import('./sitemap');
 
 describe('sitemap locale parity', () => {
+  it('lists every news item in both locales with reciprocal language links', async () => {
+    const entries = await sitemap();
+    const urls = new Map(entries.map((row) => [row.url, row]));
+    for (const { id } of getAllNews()) {
+      const path = `/news/${id}`;
+      for (const route of [path, zhPath(path)]) {
+        expect(urls.get(SITE_URL + route)?.alternates?.languages).toEqual(languageAlternates(path));
+      }
+    }
+  });
   it('omits gated model URLs in both locales, even when observations exist', async () => {
     mocks.availability.push({ model: 'glm5.3flash', hardware: 'b200', date: '2026-10-25' });
     try {

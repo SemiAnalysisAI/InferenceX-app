@@ -5,19 +5,19 @@ import { NewsLogo } from '@/components/news/news-logo';
 import { Badge } from '@/components/ui/badge';
 import { Heading } from '@/components/ui/heading';
 import { formatBlogDate } from '@/lib/blog/blog';
-import { isZhPathname, type Locale, localePath } from '@/lib/i18n/i18n';
-import { NEWS_TAGS, type NewsEntry, newsEntryHref } from '@/lib/news/news';
+import { type Locale, localePath } from '@/lib/i18n/i18n';
+import { NEWS_TAGS, type NewsEntry } from '@/lib/news/news';
 import { newsLogos } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
 
 const STRINGS = {
   en: {
-    open: 'Open',
+    open: 'View details',
     beforeAfter: 'Before vs after',
     compare: 'Compare',
     snapshot: 'Compare that day',
   },
-  zh: { open: '查看', beforeAfter: '前后对比', compare: '对比', snapshot: '当日对比' },
+  zh: { open: '查看详情', beforeAfter: '前后对比', compare: '对比', snapshot: '当日对比' },
 } as const;
 
 /** An optimization, or one chip's runs on two dates, rather than two chips side by side. */
@@ -40,19 +40,14 @@ function EntryTitle({
   analyticsEvent?: string;
 }) {
   const title = entry[locale].title;
-  const href = newsEntryHref(entry);
-  if (!href) return title;
-  return href.startsWith('/') ? (
-    <NewsEntryLink
-      href={isZhPathname(href) ? href : localePath(href, locale)}
-      analyticsEvent={analyticsEvent}
-      fullPageLoad={entry.compare !== undefined || entry.snapshot !== undefined}
-      className={STRETCHED_LINK_CLASS}
-    >
+  const href = localePath(`/news/${entry.id}`, locale);
+  // Only the landing card tracks clicks. Keep the full archive free of per-row prefetch listeners.
+  return analyticsEvent ? (
+    <NewsEntryLink href={href} analyticsEvent={analyticsEvent} className={STRETCHED_LINK_CLASS}>
       {title}
     </NewsEntryLink>
   ) : (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={STRETCHED_LINK_CLASS}>
+    <a href={href} className={STRETCHED_LINK_CLASS}>
       {title}
     </a>
   );
@@ -86,7 +81,6 @@ function EntryAction({
       </span>
     );
   }
-  if (!newsEntryHref(entry)) return null;
   return (
     <span
       className={cn(

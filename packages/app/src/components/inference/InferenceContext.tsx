@@ -348,6 +348,10 @@ export function resolveE2eXAxisMetric(
   return requestedMetric;
 }
 
+function readXAxisMode(value: string | undefined) {
+  return X_AXIS_MODES.find((mode) => mode === value) ?? null;
+}
+
 export function InferenceProvider({
   children,
   activeTab,
@@ -422,7 +426,8 @@ export function InferenceProvider({
   const consentSupported = supportsEngineComparisonConsent(effectiveScenario);
   const comparisonGuardLifted = engineGuardLifted || (consentSupported && engineConsent.accepted);
 
-  const { getUrlParam, setUrlParams } = useUrlState();
+  const { getUrlParam, setUrlParams, hasUrlParam, isSaved } = useUrlState();
+  const isExplicit = isSaved ? hasUrlParam : hasExplicitUrlParam;
   const pathname = usePathname();
   const [hasExplicitRunSelection, setHasExplicitRunSelection] = useState(() =>
     Boolean(getUrlParam('g_rundate') || getUrlParam('g_runid')),
@@ -501,9 +506,9 @@ export function InferenceProvider({
     const urlGpus = getUrlParam('i_gpus');
     if (urlGpus) setSelectedGpuState(urlGpus.split(',').filter(Boolean));
     // Effects run after the layout-effect URL refresh, so this reads the live URL.
-    gpuSelectionChosenRef.current = Boolean(urlGpus) && hasExplicitUrlParam('i_gpus');
+    gpuSelectionChosenRef.current = Boolean(urlGpus) && isExplicit('i_gpus');
     setGpuUrlHydrated(true);
-  }, [getUrlParam]);
+  }, [getUrlParam, isExplicit]);
   const selectedGpuResolution = useMemo(() => {
     if (!scenarioResolved || !exclusion || selectedGpuState.length < 2) return null;
     const resolution = resolveExclusionGroups(
@@ -615,14 +620,16 @@ export function InferenceProvider({
   const [requestedE2eXAxisMetric] = useState<string | null>(
     () => getUrlParam('i_e2e_xmetric') || 'p90_ttft',
   );
-  const [requestedXAxisMode, setRequestedXAxisMode] = useState<XAxisMode | null>(null);
-  const xAxisModeFromUrlRef = useRef(false);
+  const [requestedXAxisMode, setRequestedXAxisMode] = useState<XAxisMode | null>(() =>
+    isSaved ? readXAxisMode(getUrlParam('i_xmode')) : null,
+  );
+  const xAxisModeFromUrlRef = useRef(isSaved);
   useEffect(() => {
     if (xAxisModeFromUrlRef.current) return;
-    const value = getUrlParam('i_xmode');
-    if (value && (X_AXIS_MODES as readonly string[]).includes(value)) {
+    const value = readXAxisMode(getUrlParam('i_xmode'));
+    if (value) {
       xAxisModeFromUrlRef.current = true;
-      setRequestedXAxisMode(value as XAxisMode);
+      setRequestedXAxisMode(value);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -813,7 +820,7 @@ export function InferenceProvider({
   // A page's own hardware outranks a value remembered from an earlier page, not a shared URL.
   const [pendingActiveHwTypes, setPendingActiveHwTypes] = useState<Set<string> | null>(() => {
     const v =
-      openedUrlNamesParam('i_active', pathname) || !initialActiveHwTypes?.length
+      isSaved || !initialActiveHwTypes?.length || openedUrlNamesParam('i_active', pathname)
         ? getUrlParam('i_active')
         : undefined;
     if (v) {
@@ -1644,7 +1651,7 @@ export function InferenceProvider({
       const resolved = resolveHwSelection(restored, new Set());
       restored = resolved.result;
       const conflict =
-        matchedRequest && hasExplicitUrlParam('i_active')
+        matchedRequest && isExplicit('i_active')
           ? requestedHwConflict(pendingActiveHwTypes, proposed, resolved.result, exclusion)
           : null;
       if (conflict) setEngineConflict({ kind: 'resolved', ...conflict });
@@ -1656,6 +1663,7 @@ export function InferenceProvider({
     setPendingActiveHwTypes(null);
   }, [
     pendingActiveHwTypes,
+    isExplicit,
     selectableHwTypes,
     chartDataLoading,
     exclusion,
@@ -2061,7 +2069,7 @@ export function InferenceProvider({
   );
 
   useEffect(() => {
-    if (urlPresetAppliedRef.current || scopePickPending) return;
+    if (isSaved || urlPresetAppliedRef.current || scopePickPending) return;
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const presetId = sp.get('preset');
@@ -2077,7 +2085,7 @@ export function InferenceProvider({
       `${window.location.pathname}${search ? `?${search}` : ''}`,
     );
     applyPreset(preset);
-  }, [applyPreset, scopePickPending]);
+  }, [applyPreset, scopePickPending, isSaved]);
 
   const handleDateRangeDialogOk = () => {
     clearOverviewHistoryPair();

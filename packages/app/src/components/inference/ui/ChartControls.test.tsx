@@ -4,6 +4,7 @@ import { Suspense, use, useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import { ResultContext } from '@/components/ui/result-context';
+import { NewsAxes } from '@/components/news/news-axes';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import { stubGlobal, useFakeTimers, useRealTimers } from '@/test/helpers';
 import {
@@ -67,6 +68,30 @@ const expanded = (id: string) => testId(id).getAttribute('aria-expanded');
 afterEach(() => {
   localStorage.removeItem(FEATURE_GATE);
   useRealTimers();
+});
+
+it('shows just the two axis pickers on fixed-sequence news charts', () => {
+  mount(<NewsAxes />, {
+    inference: { selectedScenario: Scenario.EightK_OneK },
+    unofficial: {},
+  });
+  expect($('[data-testid="fixed-sequence-statistic-selector"]')).toBeNull();
+  const panel = testId('inference-chart-configuration');
+  expect(panel.closest('[data-slot="card"]')).not.toBeNull();
+  expect(panel.matches('fieldset[data-slot="control-panel"]')).toBe(true);
+  expect(panel.querySelector('legend')?.textContent).toBe('Chart Config');
+  expect(panel.contains(testId('x-axis-mode-selector'))).toBe(true);
+  expect(panel.contains(testId('yaxis-metric-selector'))).toBe(true);
+  expect($('[data-testid="gpu-multiselect"]')).toBeNull();
+  expect(isVisible(testId('x-axis-mode-selector'))).toBe(true);
+  expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
+});
+
+it('uses the dashboard cost tier when switching news chart metrics', async () => {
+  mount(<NewsAxes />, { inference: {}, unofficial: {} });
+  await openMenu('yaxis-metric-selector');
+  click(contains('[data-slot="select-item"]', /^Cost per Million Total Tokens$/u));
+  expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_costh');
 });
 
 it('associates each Chip Config label with its own chart trigger', () => {

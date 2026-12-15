@@ -29,7 +29,7 @@ export function LandingNewsFeed({ locale }: { locale: Locale }) {
           .map((entry) => (
             <li key={entry.id}>
               <a
-                href={`${path}#${entry.id}`}
+                href={localePath(`/news/${entry.id}`, locale)}
                 className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-offset-[-2px] sm:gap-4 sm:px-6"
               >
                 <NewsLogo {...newsLogos(entry)} />

@@ -91,8 +91,22 @@ or `guides` to discover other entries. Search `section=glossary` with `q`, a
 Video quality tradeoff examples are illustrative, not measured PSNR.
 
 For the landing news modal, read the first five `entries` from unfiltered
-`/api/v1/news` (add `?locale=zh` for Chinese). Use `anchor` for the headline
-link to the news page, not the article or benchmark destination in `url`.
+`/api/v1/news` (add `?locale=zh` for Chinese). Use each permanent `id` as
+`slug` in `GET /api/v1/news/{slug}`, for example
+`/api/v1/news/2026-12-08-sglang-1-0-glm-53-flash-mi325x`. The response includes
+`entry.en` and `entry.zh`. Link headlines to `entry.detailUrls.en` or
+`entry.detailUrls.zh`. The list `anchor` points to the row, and `url` points to
+the original destination. Use `entry.href` to preserve the original filters.
+
+For a saved snapshot or comparison, GET `entry.savedChartApiUrl` to read
+[inference series](dashboard-views.md) with the selected model, scenario,
+precisions and dates. Keep any exact run IDs in `dates`. Change `xmode` for the
+X axis and `metric` for the Y axis on the inference read, not on the news read.
+For example, set `xmode=e2e` for end-to-end latency. Curve highlights
+do not filter the results. A null URL means the item has no saved selection.
+For a model-only link, use `/api/v1/views/options` to identify the model and
+scenario before querying `/api/v1/views/inference`. Do not describe the
+latest results as a snapshot of the publication date.
 
 For supporter announcements use `/api/v1/news?tag=supporter`. Each `url` links
 to the localized quote. The date is the UTC merge date of the first quote PR.

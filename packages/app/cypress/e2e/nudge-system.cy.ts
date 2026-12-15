@@ -186,10 +186,11 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
     cy.get('[data-testid="launch-modal"] li a')
       .last()
       .then(($link) => {
-        const hash = new URL($link.attr('href')!, $link[0].baseURI).hash;
+        const path = $link.attr('href')!;
+        expect(path).to.match(/^\/news\/[\w-]+$/u);
         cy.wrap($link).click();
-        cy.location('hash').should('eq', hash);
-        cy.get(`[id="${hash.slice(1)}"]`).should('be.visible');
+        cy.location('pathname').should('eq', path);
+        cy.get('main h1').should('be.visible');
       });
   });
 
@@ -304,7 +305,14 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
           .each(($link, index) => {
             const entry = body.entries[index];
             expect($link.text()).to.include(entry.title);
-            expect($link.attr('href')).to.eq(`${prefix}/news#${entry.id}`);
+            expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
+          });
+        cy.get('[data-testid="landing-latest-news"] li h3 a')
+          .should('have.length', 5)
+          .each(($link, index) => {
+            const entry = body.entries[index];
+            expect($link.text()).to.eq(entry.title);
+            expect($link.attr('href')).to.eq(`${prefix}/news/${entry.id}`);
           });
       });
       cy.get('[data-testid="launch-modal-action"]').click();

@@ -1,4 +1,68 @@
 describe('News layout', () => {
+  it('keeps pinned dates, engine and focus when the reader changes axes', () => {
+    const slug = '2026-12-14-kimi-k31-pro-mi355x-sglang';
+    const path = `/news/${slug}`;
+    cy.viewport(390, 844);
+    cy.visit(path);
+    cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
+    const link = '[data-testid="news-dashboard-link"]';
+    cy.get(link).then(($link) => {
+      const original = new URL(($link[0] as HTMLAnchorElement).href);
+      expect(original.pathname).to.equal('/infx/inference');
+      expect(Object.fromEntries(original.searchParams)).to.include({
+        g_model: 'Kimi-K3.1-Pro',
+        g_rundate: '2026-12-14',
+        g_engine: 'sglang',
+        i_seq: 'agentic-traces',
+        i_prec: 'fp4',
+        i_xmode: 'interactivity',
+        i_metric: 'y_tpPerGpu',
+        i_gpus: 'mi355x_sglang',
+        i_dates: '2026-11-11~r42910486568,2026-12-14~r49077843847',
+        i_focus: 'mi355x_sglang',
+        i_focus_date: '2026-12-14~r49077843847',
+      });
+      cy.get('[data-testid="x-axis-mode-selector"]').click();
+      cy.get('[data-testid="x-axis-mode-e2e"]').click();
+      original.searchParams.set('i_xmode', 'e2e');
+      cy.get(link).should('have.attr', 'href', original.pathname + original.search);
+      cy.location('pathname').should('eq', path);
+      cy.location('search').should('eq', '');
+    });
+  });
+
+  for (const path of ['/news', '/zh/news']) {
+    it(`retains archive anchors and opens the matching detail page from the action in ${path}`, () => {
+      cy.viewport(1440, 900);
+      cy.visit(path);
+      cy.get('#news-list > li')
+        .first()
+        .then(($item) => {
+          const id = $item[0].id;
+          expect(id).not.to.equal('');
+          cy.visit(`${path}#${id}`);
+          const row = `#news-list > li[id="${id}"] article`;
+          cy.get(row)
+            .should('be.visible')
+            .find('a')
+            .should('have.length', 1)
+            .and('have.attr', 'href', `${path}/${id}`);
+          // The headline link stretches over the action. Click its visible position.
+          cy.get(row).then(($row) => {
+            const rect = $row[0].getBoundingClientRect();
+            const action = $row[0].lastElementChild!.getBoundingClientRect();
+            cy.wrap($row).click(
+              action.left - rect.left + action.width / 2,
+              action.top - rect.top + action.height / 2,
+            );
+          });
+          cy.location('pathname').should('eq', `${path}/${id}`);
+          cy.location('hash').should('eq', '');
+          cy.get('main h1').should('be.visible');
+        });
+    });
+  }
+
   it('keeps the feed near the top on laptop screens in both languages', () => {
     for (const path of ['/news', '/zh/news']) {
       cy.visit(path);

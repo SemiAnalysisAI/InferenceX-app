@@ -35,14 +35,16 @@ function focusTargets(
  * comparison. The label's glow pulses unless the reader prefers reduced motion.
  */
 export function FocusCurveGlow() {
-  const { getUrlParam } = useUrlState();
+  const { getUrlParam, isSaved } = useUrlState();
   const focus = getUrlParam('i_focus');
   const focusDate = getUrlParam('i_focus_date');
   const precision = getUrlParam('i_prec');
-  const [pulse, setPulse] = useState(false);
+  const [pulse, setPulse] = useState<boolean | null>(null);
   useEffect(() => {
     setPulse(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }, []);
+  // Only the saved chart knows its focus on the server. Dashboard links read it after hydration.
+  if (!isSaved && pulse === null) return null;
   const hwKeys = (focus ?? '').split(',').filter((key) => HARDWARE_KEY.test(key));
   const date =
     focusDate && (RUN_DATE.test(focusDate) || isRunComparisonEntry(focusDate)) ? focusDate : '';
