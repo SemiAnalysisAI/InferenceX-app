@@ -31,6 +31,13 @@ describe('FAQ anchors', () => {
 });
 
 describe('generated FAQ lists', () => {
+  it('names OpenAI Jalapeño once in both chip lists', () => {
+    for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
+      const chips = items.find((item) => item.id === 'faq-chips')!.list!;
+      expect(chips.filter((group) => group.includes('Jalapeño'))).toEqual(['OpenAI Jalapeño']);
+    }
+  });
+
   it('credits Amazon for Trainium3 in both chip lists', () => {
     for (const items of [FAQ_ITEMS, FAQ_ITEMS_ZH]) {
       const chips = items.find((item) => item.id === 'faq-chips')!.list!;

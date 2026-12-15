@@ -95,7 +95,9 @@ describe('official preview notices', () => {
     );
     expect(jalapenoNotice?.getAttribute('role')).toBe('note');
     expect(jalapenoNotice?.getAttribute('aria-label')).toBe('InferenceX Official Preview');
-    expect(jalapenoNotice?.textContent).toContain('Jalapeño results are an official preview');
+    expect(jalapenoNotice?.textContent).toContain(
+      'OpenAI Jalapeño results are an official preview',
+    );
 
     const rubinNotice = renderNotice(
       <VeraRubinOfficialPreviewNotice />,

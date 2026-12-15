@@ -173,8 +173,8 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
   jalapeno: {
     vendor: 'OpenAI',
     arch: 'Jalapeño',
-    label: 'Jalapeño',
-    badgeLabel: 'Jalapeño (OpenAI)',
+    label: 'OpenAI Jalapeño',
+    badgeLabel: 'OpenAI Jalapeño',
     sort: 10,
     tdp: 700,
     power: 1.125,
