@@ -92,7 +92,7 @@ function chartCaption({ compare, snapshot }: NewsEntry, locale: Locale) {
   const before = formatBlogDate(view.before, locale);
   const after = formatBlogDate(view.after, locale);
   return zh
-    ? `两组曲线对比了 ${label} 在 ${before} 和 ${after} 的测试结果。`
+    ? `两组曲线对比了 ${label} 在${before}和${after}的测试结果。`
     : `The curves compare ${label} results from ${before} and ${after}.`;
 }
 

@@ -66,6 +66,7 @@ import type {
 } from '@/components/inference/types';
 import { overlayChartData, placeChartOnX } from '@/components/inference/utils';
 import {
+  comparisonEntryDate,
   isRunComparisonEntry,
   makeRunComparisonEntry,
 } from '@/components/inference/utils/comparisonEntry';
@@ -1721,7 +1722,9 @@ export default function ChartDisplay({
                               ) : undefined
                             }
                             date={selectedRunDate}
-                            dates={selectedDates}
+                            dates={
+                              minimalChrome ? selectedDates.map(comparisonEntryDate) : selectedDates
+                            }
                             dateRange={
                               selectedDateRange.startDate && selectedDateRange.endDate
                                 ? {
