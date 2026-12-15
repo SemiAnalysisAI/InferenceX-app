@@ -2,10 +2,6 @@ import type { AvailabilityRow } from '@/lib/api/api';
 
 import { availabilityBody } from '../support/e2e';
 import { vrPublicationRows } from '../support/vr-publication-fixtures';
-import {
-  interceptPreviewSnapshots,
-  previewAvailability,
-} from '../support/preview-snapshot-fixtures';
 import { modelSelectionBenchmarks } from '../support/model-selection-fixtures';
 import { expectHwKeyOpacity } from '../support/scatter-points';
 import {
@@ -15,6 +11,31 @@ import {
 } from '../support/tpu-launch-fixtures';
 
 const minimaxM3RubinRows = vrPublicationRows.map((row) => ({ ...row, model: 'minimaxm3' }));
+
+// The shared Jalapeño preview snapshots only cover single-turn workloads.
+const museJalapenoRows = vrPublicationRows
+  .filter((row) => row.hardware === 'vr200' && row.precision === 'fp4')
+  .map((row) => ({
+    ...row,
+    id: row.id + 2000,
+    model: 'musespark',
+    hardware: 'jalapeno',
+    framework: 'teacup',
+    disagg: false,
+    is_multinode: false,
+    date: '2026-12-14',
+  }));
+
+function interceptMuseJalapenoData(): void {
+  cy.intercept('GET', '/api/v1/availability/compact', {
+    body: availabilityBody(museJalapenoRows.map(({ metrics: _metrics, ...row }) => row)),
+  });
+  cy.intercept('GET', '/api/v1/benchmarks*', (request) => {
+    if (request.query.model === 'Muse-Spark-Open') {
+      request.reply({ body: museJalapenoRows });
+    }
+  });
+}
 
 function interceptMinimaxM3RubinData(
   rows: typeof minimaxM3RubinRows = minimaxM3RubinRows,
@@ -255,10 +276,15 @@ describe('landing model curation', () => {
           .and(
             'have.attr',
             'href',
-            `${prefix}/infx/inference/deepseek-r1?i_seq=8k%2F1k&i_prec=fp4&i_xmode=e2e`,
+            `${prefix}/infx/inference/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
           )
           .and('contain.text', 'OpenAI Jalapeño')
-          .and('contain.text', 'DeepSeek R1');
+          .and(
+            'contain.text',
+            prefix
+              ? 'Muse Spark Open · 8160 亿参数 · AgentX'
+              : 'Muse Spark Open · 816B Parameters · AgentX',
+          );
         cy.get('[data-testid="landing-jalapeno-openai-logo"] path').should(
           'have.attr',
           'fill',
@@ -368,12 +394,13 @@ describe('landing model curation', () => {
       cy.location('pathname').should('eq', `${prefix}/compare`);
     });
 
-    it(`opens Jalapeño R1 results from ${prefix || '/'}`, () => {
-      interceptPreviewSnapshots({ overFixtures: true });
+    it(`opens Jalapeño Muse Spark Open AgentX results from ${prefix || '/'}`, () => {
+      interceptMuseJalapenoData();
       cy.visit(prefix || '/');
       cy.get('[data-testid="landing-jalapeno-results-link"]').click();
-      cy.location('pathname').should('eq', `${prefix}/infx/inference/deepseek-r1`);
-      cy.get('[data-testid="scenario-selector"]').should('contain.text', '8K / 1K');
+      cy.location('pathname').should('eq', `${prefix}/infx/inference/muse-spark-open`);
+      cy.get('[data-testid="model-selector"]').should('contain.text', 'Muse Spark 1.3/Open 816B');
+      cy.get('[data-testid="scenario-selector"]').should('not.exist');
       cy.get('[data-testid="precision-multiselect"]').should('contain.text', 'FP4');
       cy.get('[data-testid="x-axis-mode-selector"]').should('have.attr', 'data-value', 'e2e');
       cy.location('search').should('not.contain', 'i_spec=');
@@ -408,11 +435,11 @@ describe('landing model curation', () => {
           precision: 'fp8',
         })),
     ];
-    interceptPreviewSnapshots();
+    interceptMuseJalapenoData();
     interceptTpuLaunchData();
     interceptMinimaxM3RubinData(rubinRows, [
       ...tpuLaunchRows().map(({ metrics: _metrics, ...row }) => row),
-      ...previewAvailability,
+      ...museJalapenoRows.map(({ metrics: _metrics, ...row }) => row),
     ]);
     cy.visit('/compare');
     cy.visit(TPU_RESULTS_HREF);
