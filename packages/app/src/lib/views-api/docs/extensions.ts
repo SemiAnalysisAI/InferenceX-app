@@ -313,8 +313,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'true 或 false（默认）。返回截至 asOf 的 90 个 UTC 日期点，包含最近秩法计算的 p90AgeDays 和 configurationCount。统计的配置与 ageSummary 相同，即当前筛选结果中日期不晚于 asOf 的行，因此最后一个点与 ageSummary 一致。每个配置的历史由其带镜像的成功提交重建，截至当前行的日期，并保留窗口开始前的最近一次记录。无数据时 p90 为 null，不用未来记录向前回填。所有镜像筛选条件均适用。此指标是提交年龄，不是镜像构建年龄。',
   ],
   runs: [
-    'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= to read kernel support without selecting any runs (HTTP 200). Empty numeric and enum parameters use their defaults.',
-    '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可在不选择运行的情况下读取 Kernel 支持矩阵（HTTP 200）。数值和枚举参数留空时使用默认值。',
+    'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= for kernel support with empty coverage and measurements (HTTP 200). For example, runs=&workload=kimi-k3.1-pro returns the Kimi tables. Empty numeric and enum parameters use their defaults.',
+    '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可读取 Kernel 支持矩阵（HTTP 200），覆盖记录和实测结果均为空。例如，runs=&workload=kimi-k3.1-pro 返回 Kimi 的支持矩阵。数值和枚举参数留空时使用默认值。',
   ],
   version: [
     'CollectiveX dataset schema version; default 1.',
@@ -325,8 +325,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '按测试套件筛选运行列表，可选 all（默认）、ep 或 swap。仪表板每次只展示一个套件。',
   ],
   workload: [
-    'Choose one EP model from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. This default applies with any filters or series IDs. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null without EP cases. The model scopes EP options, coverage, kernel support and measurements. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
-    '从所选运行的 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，没有 EP 用例时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
+    'Choose one EP model from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. Filters and series IDs do not affect this default. With runs=, options.workloads lists the curated keys kimi-k3.1-pro and deepseek-v4-pro. Omit workload in that case to keep params.workload null. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null if no model is selected. The model scopes EP options, coverage, kernel support and measurements. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
+    '从所选运行的 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。传入 runs= 时，options.workloads 列出支持矩阵可选的两个模型键 kimi-k3.1-pro 和 deepseek-v4-pro，此时省略 workload 则不选择模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，未选定模型时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
   ],
   epSize: [
     'EP size defaults to 8 when compatible with the supplied filters, otherwise the smallest matching size.',
@@ -353,8 +353,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated EP IDs from params.activeSeries. Omit for all, or pass an empty list for none. Visibility only limits series, points and fits after EP defaults and filters resolve. With backend=all, ranges and winners include every matching series. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Labels include the full pool name. A legacy runId:caseId matches only if exactly one series remains for that ID after explicit filters. An inferred workload or other default cannot resolve ambiguity. An ambiguous ID selects nothing.',
-    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。标签中会显示完整池名。旧格式 runId:caseId 在仅应用显式筛选条件后须能唯一确定一个序列。自动选用的模型及其他默认值不参与判断。有歧义的 ID 不会选中任何序列。',
+    'Comma-separated EP IDs from params.activeSeries. Omit for all, or pass an empty list for none. Visibility only limits series, points and fits after EP defaults and filters resolve. With backend=all, ranges and winners include every matching series. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. When pools share a case ID or a normalized series color key, display_pool gives the full pool name. Series labels, color keys and range members distinguish those pools even when case IDs differ. A legacy runId:caseId matches only if exactly one series remains for that ID after explicit filters. An inferred workload or other default cannot resolve ambiguity. An ambiguous ID selects nothing.',
+    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。若多个 GPU 池共用一个用例 ID，或序列颜色键在 SKU 归一化后相同，display_pool 会给出完整池名。即使用例 ID 不同，序列标签、颜色键和范围内各序列的标签也会区分这些池。旧格式 runId:caseId 在仅应用显式筛选条件后须能唯一确定一个序列。自动选用的模型及其他默认值不参与判断。有歧义的 ID 不会选中任何序列。',
   ],
   swapSeries: [
     'Comma-separated swap series IDs. Omit for all, or pass an empty list for none.',
@@ -763,7 +763,11 @@ const NEW_VIEWS = {
             type: 'array',
             items: {
               ...collectiveXEpCaseSchema,
-              properties: { ...collectiveXEpCaseSchema.properties, series_id: { type: 'string' } },
+              properties: {
+                ...collectiveXEpCaseSchema.properties,
+                series_id: { type: 'string' },
+                display_pool: { type: 'string' },
+              },
             },
           },
           points: {

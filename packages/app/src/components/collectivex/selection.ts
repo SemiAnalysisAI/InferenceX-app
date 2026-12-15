@@ -1,5 +1,6 @@
 import {
-  collectiveXSeriesForRun,
+  DEEPSEEK_WORKLOAD,
+  collectiveXSeriesForRuns,
   collectiveXWorkloadData,
   collectiveXWorkloadKey,
   collectiveXWorkloadLabel,
@@ -11,6 +12,7 @@ import {
 } from './data';
 import {
   parseCollectiveXVersion,
+  type CollectiveXCoverage,
   type CollectiveXDataset,
   type CollectiveXMode,
   type CollectiveXOperation,
@@ -23,7 +25,6 @@ interface EpFilters extends Partial<CollectiveXSeriesSelection> {
   activeSeries?: readonly string[];
 }
 
-const DEEPSEEK = 'deepseek-v4-pro';
 const EP_CONTROLS = [
   'cx_workload',
   'cx_ep',
@@ -100,7 +101,7 @@ export function resolveEpControls(
   const { workload: requested = null, activeSeries, ...selectors } = filters;
   const legacy = policy === 'legacy';
   const dropped = new Set<EpControl>();
-  const legacyModel = workloads.includes(DEEPSEEK) ? DEEPSEEK : null;
+  const legacyModel = workloads.includes(DEEPSEEK_WORKLOAD) ? DEEPSEEK_WORKLOAD : null;
   const unavailableWorkload =
     requested !== null && !workloads.includes(requested) ? requested : null;
   const workload =
@@ -119,7 +120,7 @@ export function resolveEpControls(
     ...collectiveXWorkloadData(dataset, workload),
   }));
   // Allocate IDs before filtering so a repeated case ID keeps its pool qualifier.
-  const allSeries = datasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i));
+  const allSeries = collectiveXSeriesForRuns(datasets);
   const combined = allSeries.filter((item) => collectiveXWorkloadKey(item) === workload);
   const preferred = legacy ? [] : combined.filter((s) => matches(s, selectors));
   const pick = <T>(
@@ -245,6 +246,35 @@ function dashboardFilters(params: URLSearchParams): EpFilters {
   };
 }
 
+// Test each value independently. An impossible combination of old choices (e.g.
+// EP16 and H200) still needs legacy recovery, as does a completely stale value.
+function hasNonDeepSeekFilter(datasets: readonly CollectiveXDataset[], filters: EpFilters) {
+  const cases = datasets.flatMap(({ series, coverage }) => [...series, ...coverage]);
+  function exclusive<T>(
+    value: T | undefined,
+    read: (row: CollectiveXSeries | CollectiveXCoverage) => T,
+  ) {
+    if (value === undefined) return false;
+    let found = false;
+    for (const row of cases) {
+      if (read(row) !== value) continue;
+      if (row.workload === DEEPSEEK_WORKLOAD) return false;
+      found = true;
+    }
+    return found;
+  }
+  return (
+    exclusive(filters.epSize, (row) => ('system' in row ? row.system : row.topology).ep_size) ||
+    exclusive(filters.phase, (row) => row.phase) ||
+    filters.modes?.some((mode) => exclusive(mode, (row) => row.mode)) ||
+    exclusive(filters.precision, (row) => row.precision) ||
+    exclusive(filters.sku, (row) =>
+      normalizeCollectiveXSku('system' in row ? row.system.sku : row.sku),
+    ) ||
+    exclusive(filters.backend, (row) => row.backend)
+  );
+}
+
 export function dashboardEpControls(
   datasets: readonly CollectiveXDataset[],
   params: URLSearchParams,
@@ -270,7 +300,9 @@ export function dashboardEpControls(
     }
   }
   const legacy =
-    filters.workload === null && [...params.keys()].some((key) => key.startsWith('cx_'));
+    filters.workload === null &&
+    [...params.keys()].some((key) => key.startsWith('cx_')) &&
+    !hasNonDeepSeekFilter(datasets, filters);
   const controls = resolveEpControls(datasets, filters, legacy ? 'legacy' : 'pinned');
   // Keep a malformed link intact until the user removes the invalid parameters.
   if (invalidFilters.length > 0) {

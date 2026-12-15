@@ -187,6 +187,31 @@ it.each(['cx_backend=deepep-v2', 'cx_view=series', 'cx_percentile=p95'])(
   },
 );
 
+it('pins Kimi and preserves the model-exclusive backend in the shared URL', () => {
+  window.history.replaceState(null, '', '/colx?cx_backend=deepep-v26');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  expect(chart().textContent).toContain('DeepEP V2.6');
+  expect(visibleLineIds()).toHaveLength(1);
+  expect(Object.fromEntries(new URL(buildShareUrl()).searchParams)).toEqual({
+    cx_workload: 'kimi-k3.1-pro',
+    cx_backend: 'deepep-v26',
+  });
+});
+
+it('draws distinct legend labels and colors for matching B200 configurations in two pools', () => {
+  const pools = ['b200-dgxc', 'b200-nscale'];
+  dataset = buildDataset({ shards: pools.map((sku) => makeRawShard({ sku })) });
+  window.history.replaceState(null, '', '/colx?cx_view=series');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  for (const pool of pools) expect(chart().textContent).toContain(pool);
+  const strokes = $$('.line-path', chart()).map((line) => line.getAttribute('stroke'));
+  expect(strokes).toHaveLength(2);
+  expect(new Set(strokes).size).toBe(2);
+});
+
 it('pins DeepSeek in shares even before Kimi is uploaded', () => {
   dataset = buildDataset();
   window.history.replaceState(null, '', '/colx?cx_backend=deepep-v2');

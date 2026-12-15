@@ -393,6 +393,7 @@ describe('published API documentation invariants', () => {
           pathItem.get.parameters.find((param) => param.name === 'runs')?.allowEmptyValue,
         ).toBe(true);
         expect(series.items?.properties?.series_id.type).toBe('string');
+        expect(series.items?.properties?.display_pool.type).toBe('string');
         expect(fields.params.properties?.operation.enum).toContain('roundtrip');
         expect(fields.options.properties?.workloads.items?.type).toBe('string');
       }

@@ -39,6 +39,7 @@ function values(c: ReturnType<typeof resolveEpControls>, url: URLSearchParams): 
 // with different pins must be tested separately, including explicit defaults.
 function shares(states: EpState[]) {
   const urls = new Set<string>();
+  const deepseek = states.filter((state) => state.cx_workload === 'deepseek-v4-pro');
   for (const state of states) {
     for (let mask = 0; mask < 2 ** (order.length - 1); mask++) {
       const url = new URLSearchParams({ cx_workload: state.cx_workload });
@@ -46,6 +47,14 @@ function shares(states: EpState[]) {
         if (mask & (1 << i)) url.set(key, state[key]);
       });
       urls.add(url.toString());
+      // If even one value never occurs on DeepSeek, omitting the model must
+      // preserve strict defaults, pinning and edits on the default model.
+      url.delete('cx_workload');
+      if (
+        [...url].some(([key, value]) => !deepseek.some((row) => row[key as EpControl] === value))
+      ) {
+        urls.add(url.toString());
+      }
     }
   }
   return urls;
@@ -67,6 +76,7 @@ it.each(selectionRuns)(
     for (const search of shares(measuredStates(run))) {
       const url = new URLSearchParams(search);
       const ui = dashboardEpControls(datasets, url);
+      if (!url.has('cx_workload')) expect(ui.workload, search).toBe(defaultModel);
       // Send only the pins. Passing the resolved values would mask differences in defaults.
       for (const workload of ui.workload === defaultModel ? [ui.workload, null] : [ui.workload]) {
         const api = resolveEpControls(datasets, {
@@ -162,9 +172,9 @@ it.each(selectionRuns)(
     }
     expect({ states: states.length, urls: urls.size, edits }).toEqual(
       {
-        mixed: { states: 28, urls: 666, edits: 7992 },
+        mixed: { states: 28, urls: 738, edits: 8856 },
         'DeepSeek only': { states: 24, urls: 492, edits: 5736 },
-        asymmetric: { states: 62, urls: 1200, edits: 16392 },
+        asymmetric: { states: 62, urls: 1698, edits: 23352 },
       }[name],
     );
   },

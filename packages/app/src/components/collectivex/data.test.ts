@@ -264,6 +264,19 @@ describe('collectiveXColorKey', () => {
 });
 
 describe('collectiveXSeriesForRun', () => {
+  it('distinguishes matching configurations across pools without changing their IDs or aliases', () => {
+    const pools = ['b200-nscale', 'b200-dgxc'];
+    const input = pools.map((sku) => makeCollectiveXSeries({ sku }));
+    const series = collectiveXSeriesForRun(input, '160');
+    expect(legacySeriesAliases(series).size).toBe(0);
+    for (const [i, item] of series.entries()) {
+      expect(item.series_id).toBe(`160:${input[i].series_id}`);
+      expect(collectiveXLegendLabel(item)).toContain(pools[i]);
+      expect(collectiveXLegendLabel(item, 'zh')).toContain(pools[i]);
+    }
+    expect(collectiveXColorKey(series[0])).not.toBe(collectiveXColorKey(series[1]));
+  });
+
   it('qualifies only collisions and maps their old legend ID to every pool', () => {
     const input = [
       makeCollectiveXSeries({ caseId: 'shared', sku: 'b200-nscale' }),

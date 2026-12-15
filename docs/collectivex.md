@@ -116,8 +116,10 @@ but is not served or listed.
 
 Each new EP change carries the requested `workload`. The changelog API accepts
 an optional `workload` key. The page shows the first six matching changes per
-entry for the selected EP model and counts any additional matches. Older changes
-without the key and cases with a null model appear under every model.
+entry for the selected EP model and counts any additional matches. Before filtering,
+the reader looks up missing model keys by `(sku, case_id)` in the linked run's
+request matrix, then in its result documents for the same run attempt. Only
+changes that still lack an EP model appear under every model.
 With no EP model selected, a swap-only run shows the history for the entire
 version. Omit `workload` for that read. A blank key returns 400.
 When linking or relinking runs, a reused pool and case ID counts as a new
@@ -126,7 +128,8 @@ observation (`before: null`) if the documents differ in `workload`, `routing`,
 
 新增的 EP 用例变更会记录请求中的 `workload`。变更记录 API 可按 `workload` 筛选。
 页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
-旧记录中缺少模型键的用例和模型为 null 的用例在每个模型下都会显示。
+若记录缺少模型键，读取器会在筛选前按 `(sku, case_id)` 查找关联运行的用例矩阵。
+若矩阵中也未记录模型，再查同一 run_attempt 的结果文件。只有仍无法确定 EP 模型的变更才会在所有模型下显示。
 若运行仅含 swap_blocks，页面会展示整个版本的变更记录。此时查询应省略 `workload`，传入空值会返回 400。
 关联或重新关联运行时，即使 GPU 池和用例 ID 相同，只要两份结果的 `workload`、`routing`、
 `hidden`、`topk`、`experts` 中任一字段不同（包括仅一方缺失），就按新增用例处理（`before: null`）。
@@ -218,15 +221,20 @@ case instead, upload its corrected result: the new run replaces that case and ke
 ## EP links and model selection / EP 链接与模型选择
 
 The dashboard and `GET /api/v1/views/collectivex` list models with measured or
-requested EP cases, including pending cases. A bare visit and **every API query
-without `workload`** prefer Kimi K3.1 Pro, then the first available model.
+requested EP cases, including pending cases. With runs selected, a bare visit
+and every API query without `workload` prefer Kimi K3.1 Pro, then the first available model.
 Missing model names use `unknown`. The view reports `options.workloads` and
-`params.workload` (null without EP cases). An unavailable model key returns
+`params.workload` (null if the selected runs have no EP cases). An unavailable model key returns
 400 in the API. The dashboard preserves the link and offers the available models.
 
 **Dashboard links.** With `cx_workload`, every supplied EP filter constrains the
 result. Omitted controls can use compatible defaults. For example, a backend
 available only in BF16 implies BF16. A pending Kimi EP16 selection stays empty.
+Without `cx_workload`, the dashboard checks each EP filter value independently.
+If a value occurs in another model's measured or requested cases and is absent
+from DeepSeek V4 Pro, the page uses the default model and keeps all filters.
+For example, `?cx_backend=deepep-v26` selects Kimi. An incompatible combination
+of individually valid DeepSeek choices still qualifies for legacy recovery.
 An old link with other `cx_*` controls but no model selects DeepSeek V4 Pro
 when present. Otherwise the page explains the switch to the default model.
 Only the dashboard recovers old links by resolving EP degree, phase, modes,
@@ -261,7 +269,10 @@ rows come first, a bare query returns `["low-latency", "normal"]`. The dashboard
 lists normal first. Both select the same series.
 
 Omit `runs` for the latest measured run. Use `?runs=` to read kernel support with
-no runs selected (HTTP 200). Empty numeric and enum parameters use their defaults.
+no runs selected (HTTP 200). In this mode, `options.workloads` lists the curated
+models. Specify `workload=kimi-k3.1-pro` or `workload=deepseek-v4-pro` for that
+model's support tables. Omitting the key keeps `params.workload` null. Coverage
+and measurements stay empty. Empty numeric and enum parameters use their defaults.
 Empty `modes`, `activeSeries` and `swapSeries` lists select nothing. Empty `sku`
 and `backend` match nothing. A blank `workload` returns 400. EP enums ignore case.
 `cx_mode` (API `modes`) accepts `all` or comma-separated mode keys.
@@ -273,20 +284,26 @@ The shorter `runId:caseId` must identify exactly one series across the requested
 runs after applying only explicit filters. If two models share a case ID, an
 inferred model cannot resolve it. The ambiguous ID selects nothing. Specify
 `workload` or another distinguishing filter, or use the qualified ID.
-Labels and range members
-distinguish these pools, which still share a band on the same SKU. When a model
+Series labels, color keys and range members use the full pool name
+(`display_pool`) when case IDs repeat or two pools share the same normalized
+series key. Unique IDs keep their short form. Within a run, these pools still
+share a SKU band. When a model
 has multiple recorded routings or shapes, the series and band labels include
 the routing, expert count, top-k and token width. Missing dimensions use a dash.
 
-页面和视图 API 都列出有实测结果或请求用例的 EP 模型，包括只有待测用例的模型。直接访问页面或
+页面和视图 API 都列出有实测结果或请求用例的 EP 模型，包括只有待测用例的模型。选定运行后，直接访问页面或
 查询 API 时省略 `workload`，均优先选用 Kimi K3.1 Pro，其次选用首个可用模型。
 未记录模型的用例归入 `unknown`。API 在 `options.workloads` 中列出可选模型，在
-`params.workload` 中返回实际选用的模型键，没有 EP 用例时返回 null。若指定的模型不可用，
+`params.workload` 中返回实际选用的模型键，所选运行没有 EP 用例时返回 null。若指定的模型不可用，
 API 返回 400，页面会保留原链接并列出可选模型。
 
 **仪表板链接。** 指定 `cx_workload` 后，实测序列必须满足全部指定条件，页面会根据匹配结果
 补全未指定的选项。例如，若所选后端仅支持 BF16，页面会自动选用 BF16。若 Kimi EP16 尚未测试，
-选择该组合后不会显示其他结果。旧链接含其他 `cx_*` 参数但缺少模型键时，优先选用 DeepSeek V4 Pro。
+选择该组合后不会显示其他结果。未指定 `cx_workload` 时，页面会逐项检查 EP 筛选值。
+若某个值出现在其他模型的实测结果或请求用例中，但 DeepSeek V4 Pro 没有该值，
+页面会选用默认模型并保留所有显式条件。例如，`?cx_backend=deepep-v26` 会选用 Kimi。
+若每个值在 DeepSeek V4 Pro 中都有效，即使组合起来没有匹配结果，页面仍按旧链接处理。
+旧链接含其他 `cx_*` 参数但缺少模型键时，优先选用 DeepSeek V4 Pro。
 若没有该模型的用例，页面会改用默认模型并说明原因。只有页面会按旧链接规则依次确定 EP 并行度、
 阶段、模式、精度、SKU 和后端，忽略与前面选项不兼容的后续条件。各项依次优先选用 EP8、解码、
 全部可用模式、FP8、全部 SKU 和全部后端，首选值不可用时选第一项。
@@ -312,7 +329,9 @@ API 按原始数据顺序返回阶段和模式选项，默认的 `params.modes` 
 仪表板将 normal 排在前面，两者选中的序列相同。
 
 省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
-（HTTP 200）。数值和枚举参数留空时使用默认值。`modes`、`activeSeries` 和 `swapSeries`
+（HTTP 200）。此时 `options.workloads` 列出有支持矩阵的模型，可传入 `workload=kimi-k3.1-pro`
+或 `workload=deepseek-v4-pro` 读取相应模型的支持矩阵。省略模型键时，`params.workload` 为 null。
+覆盖记录和实测结果均为空。数值和枚举参数留空时使用默认值。`modes`、`activeSeries` 和 `swapSeries`
 传入空列表表示不选任何项。`sku` 或 `backend` 留空时没有匹配结果。`workload` 为空时返回 400。
 EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `all`，也可用逗号分隔多个模式键。
 
@@ -321,7 +340,8 @@ EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `
 `runId@sku:caseId`，其中 `sku` 是经过 URL 编码的完整 GPU 池名。旧格式 `runId:caseId`
 在仅应用显式筛选条件后须能唯一确定一个序列。若两个模型共用同一用例 ID，自动选用的模型
 不能消除歧义，该 ID 不会选中任何序列。请指定 `workload` 或其他能区分序列的条件，也可直接
-使用带池名的 ID。图例和范围内各序列的标签会显示完整池名，同一 SKU 的各池仍共用一个范围。
+使用带池名的 ID。若用例 ID 重复，或两个池的序列键在 SKU 归一化后相同，图例、颜色键和范围内
+各序列的标签会使用完整池名（`display_pool`）。用例 ID 不重复时仍用短格式。每次运行中，同一 SKU 的各池仍共用一个范围。
 同一模型有多种路由或张量形状时，序列和范围标签会列出路由、专家数、top-k 和 token 维度，
 缺失的数值用横线表示。仪表板和 API 均在应用图例可见性之前判断筛选出的序列中是否有成对周期数据。
 若都没有，默认使用 `roundtrip`。API 请求显式指定 `operation=pair_period` 时不会自动切换。

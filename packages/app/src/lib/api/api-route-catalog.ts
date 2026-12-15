@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '8dc2c8801585b8d81311640c44f1fd7fc0c9898ed60367136ed73b82ca9f9307',
+    sourceSha256: '9cfe1b87072598dceb62e811aaaa4c41eced67deb071bcef703726d656b302a0',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '0ea8c0b95616fb7b0b5e1b3e58e5426f14d20c6265b66fe28d85f14997ed3ecb',
+    sourceSha256: '59872f2d2a98079bcced40e3eb6a7ee94b2945270c9428c017798cf548cce400',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,10 +1480,26 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: 'a3e0810aea4ec4577fc3d5c831b306db0bcec098525c4c3ef3fd69cc3c28db3d',
+    sourceSha256: '382e579d4cd9e3de0c8db888b8204e2af05b887ceae5db361a935a6fc618691b',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/known-support.ts',
+    sourceSha256: 'cfc89904de73c2a8df136ba9354b27803ef57c8f61d8ed16675d39801fac8be5',
+    reviewArea: {
+      en: 'CollectiveX curated EP models and kernel support tables.',
+      zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/types.ts',
+    sourceSha256: '4a12db124113fdaecaf97d9f9d5c096a4888b735929db797ee31bdb3f8dcdd54',
+    reviewArea: {
+      en: 'CollectiveX projected series identities and pool labels.',
+      zh: 'CollectiveX 视图中的序列标识与 GPU 池标签。',
     },
   },
   {
@@ -2470,7 +2486,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/collectivex.ts',
-    sourceSha256: '4274534dcd9da63f88f8b41e49206c759161b7f92f691f2018b090c7d3bfafe6',
+    sourceSha256: '60504c134d6ba8297e2bec188b116ddbdfad18a16052006ae56dc12f7f8b0ee2',
     reviewArea: {
       en: 'CollectiveX dataset projection, run summaries, coverage, series, and latest-run ordering.',
       zh: 'CollectiveX 数据集投影、运行汇总、覆盖范围、序列和最新运行排序。',

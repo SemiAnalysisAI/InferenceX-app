@@ -1,6 +1,7 @@
 import {
   collectiveXKnownSupport,
   COLLECTIVEX_KNOWN_FOOTNOTES,
+  COLLECTIVEX_KNOWN_WORKLOADS,
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
@@ -72,9 +73,8 @@ export function GET(request: NextRequest) {
     ) => parseEnumParam(s.get(key), key, options, fallback);
     const rawModes = s.get('modes');
     const {
-      workloads,
-      workload,
-      unavailableWorkload,
+      workloads: runWorkloads,
+      workload: runWorkload,
       combined,
       epDatasets,
       epSizes,
@@ -105,7 +105,12 @@ export function GET(request: NextRequest) {
       sku: s.get('sku') ?? undefined,
       backend: s.get('backend') ?? undefined,
     });
-    if (unavailableWorkload !== null) {
+    // Only the explicit runs= sentinel selects from the curated tables. A
+    // selected swap-only run (or an empty run list) still has no EP models.
+    const supportOnly = s.has('runs') && runIds.length === 0;
+    const workloads = supportOnly ? COLLECTIVEX_KNOWN_WORKLOADS : runWorkloads;
+    const workload = supportOnly ? requestedWorkload : runWorkload;
+    if (requestedWorkload !== null && !workloads.includes(requestedWorkload)) {
       throw new ViewsApiParamError(
         'workload',
         'Unknown EP workload / 当前运行中没有该 EP 模型',

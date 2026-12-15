@@ -19,11 +19,7 @@ import {
   makeRawShard,
   makeSwapWithPendingEp,
 } from '@/components/collectivex/test-fixture';
-import {
-  asymmetric,
-  measuredStates,
-  selectionRuns,
-} from '@/components/collectivex/selection-fixtures';
+import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
 import {
   dashboardEpControls,
   epOperation,
@@ -110,6 +106,34 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       } finally {
         dataset = h200;
       }
+    },
+  );
+
+  it.each([
+    ['kimi-k3.1-pro', 'works'],
+    ['deepseek-v4-pro', 'na'],
+  ])(
+    'serves curated %s support without selecting runs or measurements',
+    async (workload, status) => {
+      const view = await readView(`?runs=&workload=${workload}`);
+      expect(view.params).toMatchObject({ runs: [], workload, activeSeries: [], swapSeries: [] });
+      expect(view.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
+      expect(view.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe(status);
+      expect(view.knownSupport['low-latency'].b200['deepep-v26'].ep8.status).toBe('na');
+      expect(view.coverage).toEqual([]);
+      expect(view.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
+      expect(view.swap).toEqual({ points: [], ranges: [], rooflines: [] });
+      // The selected swap-only run still has no EP workloads.
+      const swapOnly = await get(`?workload=${workload}`);
+      expect(swapOnly.status).toBe(400);
+    },
+  );
+
+  it.each(['', '%20', 'unknown', 'typo'])(
+    'rejects unsupported support-only workload=%s',
+    async (value) => {
+      const rejected = await get(`?runs=&workload=${value}`);
+      expect(rejected.status).toBe(400);
     },
   );
 
@@ -324,23 +348,50 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('distinguishes pools sharing a case ID and backend within one SKU range', async () => {
-    dataset = buildDataset({
-      shards: ['b200-nscale', 'b200-dgxc'].map((sku, index) =>
-        makeRawShard({ sku, caseId: 'shared', rows: [{ tokensPerRank: 1, pairUs: 100 + index }] }),
-      ),
-    });
-    try {
-      const { ep } = await readView('');
-      expect(ep.ranges).toHaveLength(1);
-      const range = ep.ranges[0].points[0];
-      expect(range.mid).toBe(100.5);
-      expect(ep.points[0].colorKey).not.toBe(ep.points[1].colorKey);
-      for (const [index, pool] of ['b200-nscale', 'b200-dgxc'].entries()) {
-        expect(ep.points[index].seriesLabel).toContain(pool);
-        expect(range.members[index].label).toContain(pool);
-        expect(range.members[index].y).toBe(100 + index);
+  it.each([undefined, 'shared'])(
+    'distinguishes pools within one SKU range (case ID override %s)',
+    async (caseId) => {
+      dataset = buildDataset({
+        shards: ['b200-nscale', 'b200-dgxc'].map((sku, index) =>
+          makeRawShard({ sku, caseId, rows: [{ tokensPerRank: 1, pairUs: 100 + index }] }),
+        ),
+      });
+      try {
+        const { ep } = await readView('');
+        expect(ep.ranges).toHaveLength(1);
+        if (!caseId) {
+          const ids = dataset.series.map((row) => `160:${row.series_id}`);
+          expect(new Set(ids).size).toBe(2);
+          expect(ep.series.map((row: { series_id: string }) => row.series_id)).toEqual(ids);
+          const single = await readView(`?activeSeries=${ids[0]}`);
+          expect(single.params.activeSeries).toEqual([ids[0]]);
+          expect(single.ep.points).toEqual([ep.points[0]]);
+        }
+        const range = ep.ranges[0].points[0];
+        expect(range.mid).toBe(100.5);
+        expect(ep.points[0].colorKey).not.toBe(ep.points[1].colorKey);
+        for (const [index, pool] of ['b200-nscale', 'b200-dgxc'].entries()) {
+          expect(ep.series[index].display_pool).toBe(pool);
+          expect(ep.points[index].seriesLabel).toContain(pool);
+          expect(range.members[index].label).toContain(pool);
+          expect(range.members[index].y).toBe(100 + index);
+        }
+      } finally {
+        dataset = h200;
       }
+    },
+  );
+
+  it('distinguishes matching configurations on different pools across requested runs', async () => {
+    dataset = buildDataset({ shards: [makeRawShard({ sku: 'h200-alt' })] });
+    try {
+      const { ep } = await readView('?runs=159,160');
+      expect(ep.series.map((s: { display_pool: string }) => s.display_pool)).toEqual([
+        'h200-dgxc',
+        'h200-alt',
+      ]);
+      expect(new Set(ep.points.map((p: { colorKey: string }) => p.colorKey)).size).toBe(2);
+      expect(ep.ranges).toHaveLength(2);
     } finally {
       dataset = h200;
     }
@@ -478,27 +529,40 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('infers BF16 for the BF16-only backend while keeping explicit FP8 strict', async () => {
-    dataset = asymmetric;
-    try {
-      const ui = dashboardEpControls(
-        [dataset],
-        new URLSearchParams('cx_workload=kimi-k3.1-pro&cx_backend=deepep-v26'),
-      );
-      expect(ui.precision).toBe('bf16');
-      for (const suffix of ['', '&workload=kimi-k3.1-pro']) {
-        const query = `?backend=deepep-v26${suffix}`;
-        const api = await readView(query);
-        expect(api.params.precision).toBe(ui.precision);
-        expect(api.ep.series).toEqual(ui.selected);
-        expect(api.ep.points).toEqual(chartPoints(ui.selected, 'pair_period', 'p50', 'latency'));
-        const explicit = await readView(`${query}&precision=fp8`);
-        expect(explicit.ep.series).toEqual([]);
+  it.each(
+    selectionRuns.filter(([, run]) => run.series.some((item) => item.backend === 'deepep-v26')),
+  )(
+    'infers BF16 for the Kimi-only backend while keeping explicit FP8 strict (%s)',
+    async (_, run) => {
+      dataset = run;
+      try {
+        for (const precision of ['', 'fp8']) {
+          const params = new URLSearchParams('cx_backend=deepep-v26');
+          if (precision) params.set('cx_precision', precision);
+          const ui = dashboardEpControls([run], params);
+          const query = `?backend=deepep-v26${precision ? '&precision=fp8' : ''}`;
+          const api = await readView(query);
+          const explicitModel = await readView(`${query}&workload=kimi-k3.1-pro`);
+          expect(api.ep).toEqual(explicitModel.ep);
+          expect(api.params.precision).toBe(ui.precision);
+          expect(ui).toMatchObject({
+            workload: 'kimi-k3.1-pro',
+            backend: 'deepep-v26',
+            precision: precision || 'bf16',
+          });
+          expect(ui.selected).toHaveLength(precision ? 0 : 1);
+          expect(ui.selected).toEqual(api.ep.series);
+          expect(api.ep.points).toEqual(chartPoints(ui.selected, 'pair_period', 'p50', 'latency'));
+          const pinned = pinEpControls([run], params, ui);
+          expect(pinned.get('cx_workload')).toBe(api.params.workload);
+          expect(pinned.get('cx_backend')).toBe(api.params.backend);
+          expect(dashboardEpControls([run], pinned).selected).toEqual(ui.selected);
+        }
+      } finally {
+        dataset = h200;
       }
-    } finally {
-      dataset = h200;
-    }
-  });
+    },
+  );
 
   it('defaults to the dashboard operation for the selection before legend visibility', async () => {
     dataset = makeCollectiveXDataset();

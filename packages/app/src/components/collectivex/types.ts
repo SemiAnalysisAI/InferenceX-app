@@ -57,4 +57,6 @@ export interface CollectiveXChartPoint {
 export type CollectiveXRunSeries = CollectiveXSeries & {
   run_id: string;
   run_index: number;
+  /** Full pool name when a case ID or normalized chart key is shared. */
+  display_pool?: string;
 };

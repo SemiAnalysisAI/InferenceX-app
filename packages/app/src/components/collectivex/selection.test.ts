@@ -91,6 +91,60 @@ it('keeps a named mode through a single-mode run and a downstream edit', () => {
   expect(Object.fromEntries(edited)).toMatchObject(Object.fromEntries(legacy));
 });
 
+it.each([
+  'cx_ep=16',
+  'cx_phase=prefill',
+  'cx_mode=normal,low-latency',
+  'cx_precision=fp8',
+  'cx_sku=b200',
+  'cx_backend=new-lib',
+])('treats a value unique to a pending non-DeepSeek case as a strict constraint (%s)', (filter) => {
+  const dataset = buildDataset();
+  const pending = buildDataset({
+    shards: [
+      makeRawShard({
+        sku: 'b200-nscale',
+        ep: 16,
+        mode: 'low-latency',
+        phase: 'prefill',
+        precision: 'fp8',
+        backend: 'new-lib',
+        workload: 'kimi-k3.1-pro',
+      }),
+    ],
+  }).coverage[0];
+  dataset.coverage.push({ ...pending, outcome: 'pending', points: [] });
+  const params = new URLSearchParams(filter);
+  const controls = dashboardEpControls([dataset], params);
+  expect(controls.workload).toBe('kimi-k3.1-pro');
+  expect(controls.dropped.size).toBe(0);
+  expect(controls.selected).toEqual([]);
+  const pinned = pinEpControls([dataset], params, controls);
+  expect(pinned.get('cx_workload')).toBe('kimi-k3.1-pro');
+  expect(pinned.has(filter.split('=')[0])).toBe(true);
+});
+
+it('keeps the default model even when only a third model has the requested backend', () => {
+  const run = buildDataset({
+    shards: [
+      makeRawShard(),
+      makeRawShard({ workload: 'kimi-k3.1-pro' }),
+      makeRawShard({ workload: 'another-model', backend: 'other-library' }),
+    ],
+  });
+  const ui = dashboardEpControls([run], new URLSearchParams('cx_backend=other-library'));
+  expect(ui).toMatchObject({ workload: 'kimi-k3.1-pro', backend: 'other-library', selected: [] });
+});
+
+it('still recovers a stale value absent from every model', () => {
+  const ui = dashboardEpControls(
+    [makeMixedWorkloadDataset()],
+    new URLSearchParams('cx_backend=retired'),
+  );
+  expect(ui).toMatchObject({ workload: 'deepseek-v4-pro', backend: 'all' });
+  expect(ui.dropped.has('cx_backend')).toBe(true);
+});
+
 it('resolves EP16 before a stale H200 filter even after adding Kimi on H200', () => {
   const dataset = makeCollectiveXDataset();
   dataset.series.push(makeCollectiveXSeries({ workload: 'kimi-k3.1-pro' }));

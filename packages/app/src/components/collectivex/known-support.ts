@@ -1,4 +1,6 @@
-import { KIMI_WORKLOAD } from './data';
+import { DEEPSEEK_WORKLOAD, KIMI_WORKLOAD } from './data';
+
+export const COLLECTIVEX_KNOWN_WORKLOADS = [KIMI_WORKLOAD, DEEPSEEK_WORKLOAD];
 
 export type CollectiveXKnownStatus = 'works' | 'broken' | 'na';
 
