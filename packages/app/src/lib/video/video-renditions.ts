@@ -1,7 +1,7 @@
 import type { StoredArtifact, StoredSource } from '@/components/video-benchmark/stored';
 
-// Limit seek backtracking to three frames. Immutable receipts require a distinct profile.
-const GOP = '4';
+// Limit seek backtracking to seven frames. Immutable receipts require a distinct profile.
+const GOP = '8';
 export const RENDITION_PROFILE = `web-h264-crf23-g${GOP}` as const;
 /**
  * Still poster of a sealed H3 MP4: its first decoded frame, so the stage does not jump when

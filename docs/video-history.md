@@ -165,13 +165,13 @@ publication and processes every stored index instead. Only `publish` holds the
 per source run (one for backfill), so jobs for different runs overlap; uploads never overwrite. An unreadable index is logged and fails the job after the other clips
 are encoded. For each sealed
 MP4 without a current preview receipt, the script downloads the original, checks its recorded
-SHA256 and encodes `web-h264-crf23-g4` with libx264 High, CRF 23, preset slow, yuv420p,
-audio copied and faststart. A fixed four-frame GOP with no B-frames trades a larger download
-for seeks that need at most three preceding frames. The script rejects output that fails
+SHA256 and encodes `web-h264-crf23-g8` with libx264 High, CRF 23, preset slow, yuv420p,
+audio copied and faststart. A fixed eight-frame GOP with no B-frames trades a larger download
+for seeks that need at most seven preceding frames. The script rejects output that fails
 to decode, lacks faststart or differs in duration from the original by more than 0.05 s.
 It uploads the MP4 to
-`objects/<output sha256>/web-h264-crf23-g4.mp4`, then writes the receipt
-`renditions/<source sha256>/web-h264-crf23-g4/<output sha256>.json` with the ffmpeg version
+`objects/<output sha256>/web-h264-crf23-g8.mp4`, then writes the receipt
+`renditions/<source sha256>/web-h264-crf23-g8/<output sha256>.json` with the ffmpeg version
 and arguments. The receipt marks the clip done, so a rerun after a crash repeats only
 unfinished clips. The output hash in the receipt path lets readers resolve every
 rendition from one listing. `--dry-run` lists the work and `--out-dir <dir>` encodes
@@ -211,7 +211,7 @@ stays the sealed original, and metrics, PSNR and the media link never read a
 rendition or poster. A failed listing serves the originals only. Indexes, approvals and History are
 unchanged.
 
-中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。如果封存的 MP4 尚无当前预览配置的回执，脚本会下载原始文件、核对记录的 SHA256，并按 `web-h264-crf23-g4` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。每四帧固定一个关键帧，不使用 B 帧。文件会更大，但拖动进度条定位到任意一帧时，最多只需从前三帧开始解码。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。
+中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。如果封存的 MP4 尚无当前预览配置的回执，脚本会下载原始文件、核对记录的 SHA256，并按 `web-h264-crf23-g8` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。每八帧固定一个关键帧，不使用 B 帧。文件会更大，但拖动进度条定位到任意一帧时，最多只需额外解码前面的七帧。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。
 
 只升级预览时，先安装 ffmpeg 和 ffprobe，设置目标存储的 `BLOB_READ_WRITE_TOKEN`，在仓库根目录运行上面的命令检查计划。去掉 `--dry-run` 即可发布，加上 `--run <id>` 可只处理一次运行。`--previews-only` 跳过所有封面，包括缺失的封面。候选视频和参考视频按原始 SHA256 去重，已有新回执的预览不会重复转码。原有的 `web-h264-crf23` 回执和 MP4 会保留。只要同一原始视频有新回执，读取端就优先使用新预览，与列表顺序无关。
 

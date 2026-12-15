@@ -56,7 +56,7 @@ const original = path.resolve(
 );
 
 it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
-  'encodes a faststart preview with a keyframe every four frames and no B-frames',
+  'encodes a faststart preview with a keyframe every eight frames and no B-frames',
   () => {
     const scratch = mkdtempSync(path.join(tmpdir(), 'rendition-'));
     try {
@@ -84,7 +84,7 @@ it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).err
       ) as { frames: { key_frame: number; pict_type: string }[] };
       expect(frames).toHaveLength(20);
       for (const [index, frame] of frames.entries()) {
-        expect(frame.key_frame).toBe(index % 4 === 0 ? 1 : 0);
+        expect(frame.key_frame).toBe(index % 8 === 0 ? 1 : 0);
         expect(frame.pict_type).not.toBe('B');
       }
     } finally {
