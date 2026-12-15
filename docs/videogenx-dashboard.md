@@ -294,9 +294,9 @@ The address bar names each selection the way the rest of the site does; the API 
   - Clips over 1 s apart in a wait are seeked to the leader.
 - A scrub while playing, and Loop (default on) at the shared end, seek every clip together and restart through `loading`, so no side loops alone.
   - During a drag the thumb, time and frame number follow the input directly. A busy clip keeps only the newest pending target and seeks to it on `seeked`.
-  - Previews use `fastSeek` where available. Release records one scrub event and sets the exact time on both clips before playback resumes.
+  - Previews use `fastSeek` where available. Release records one scrub event and commits the exact time on both clips. An identical exact seek already in flight counts toward this commit. The last `seeked` event can resume playback as soon as both clips are ready.
 - With Loop off the group stops at the shared playable duration, the shortest clip's.
-- During playback the time display, scrubber and buffering share refresh at most every 100 ms (`DISPLAY_INTERVAL_MS` in `use-clip-group.ts`). Sync still steps every frame.
+- During playback the time display, scrubber and buffering share refresh at most every 100 ms (`DISPLAY_INTERVAL_MS` in `use-clip-group.ts`). The playhead updates the controls directly, so normal playback during a wipe does not re-render the stage. Sync still steps every frame.
 - A hidden page pauses but keeps a pending `loading` or `buffering` start. It resumes when visible, so switching tabs mid-download does not cancel Play.
 - Audio starts muted. A side's speaker makes it the one audible clip, the reference included; pressing it again mutes.
 - A hidden or failed audio source restores mute; a prompt switch keeps it.
@@ -420,6 +420,7 @@ The address bar names each selection the way the rest of the site does; the API 
 All presentation only; mouse and keyboard behavior is unchanged. Touch follows `useIsCoarsePointer`; layout follows `MOBILE_VIEWPORT_QUERY` (767 px).
 
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
+- On a phone the timeline spans the stage above the playback controls. Short landscape screens keep a single row. The range captures touch from the first movement and keeps its native mouse and keyboard controls.
 - With no `v_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
 - The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `v_vs` once its clips load.
 - A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`, in the panel's `media` slot at the top of its scrolling details, narrow enough that the clip and its caption show in full on a phone), and its Compare above stages the point and closes the panel.
@@ -769,9 +770,9 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - 等待中相差超过 1 s 的视频会 seek 到主视频的时间点。
 - 播放中拖动进度条，以及循环播放（默认开启）到达共享结尾时，所有视频一起 seek 并经过 `loading` 重新开始，因此不会有一侧单独循环。
   - 拖动时，滑块、时间和帧号随输入实时更新。每个视频在 seek 期间只保留最新的目标时间，收到 `seeked` 后再跳转。
-  - 浏览器支持 `fastSeek` 时，拖动中的预览使用该方法。松手时只记录一次拖动事件，等两段视频都精确定位到最终时间后再恢复播放。
+  - 浏览器支持 `fastSeek` 时，拖动中的预览使用该方法。松手时只记录一次拖动事件，并让两段视频精确定位到最终时间。如果视频已在精确跳转到该时间，就沿用这次跳转。两段视频都就绪后，最后一个 `seeked` 事件即可恢复播放。
 - 关闭循环播放时，整组停在共享的可播放时长，即最短视频的时长。
-- 播放时，时间显示、进度条和缓冲比例最多每 100 ms 刷新一次（`use-clip-group.ts` 中的 `DISPLAY_INTERVAL_MS`）。同步逻辑仍每帧执行。
+- 播放时，时间显示、进度条和缓冲比例最多每 100 ms 刷新一次（`use-clip-group.ts` 中的 `DISPLAY_INTERVAL_MS`）。播放进度直接更新控件，正常播放时拖动分隔线不会使对比区重新渲染。同步逻辑仍每帧执行。
 - 页面隐藏时暂停，但保留尚未开始的 `loading` 或 `buffering`。页面重新可见时恢复，因此下载中途切换标签页不会取消播放。
 - 默认静音。点击一侧的扬声器只播放这一侧的声音，参考视频也可以；再次点击恢复静音。
 - 音源被隐藏或播放失败时恢复静音；切换 prompt 时保留音源。
@@ -895,6 +896,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 以下都只是展示层变化；鼠标和键盘行为不变。触屏行为以 `useIsCoarsePointer` 为准，布局以 `MOBILE_VIEWPORT_QUERY`（767 px）为准。
 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
+- 手机上，进度条位于播放控件上方，与对比区等宽。横屏高度较小时，进度条和播放控件保持在同一行。手指一移动，滑块就跟随，鼠标和键盘仍按浏览器原生方式操作。
 - 没有 `v_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
 - 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `v_vs`。
 - 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`，位于面板可滚动详情顶部的 `media` 位置，宽度较窄，手机上视频和说明文字都能完整显示），其中的“在上方对比”会把该点放到对比区并关闭面板。

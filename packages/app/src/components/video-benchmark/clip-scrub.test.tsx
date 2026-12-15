@@ -130,6 +130,22 @@ it('keeps only the newest target per clip and commits one exact time per drag', 
   }
 });
 
+it('reuses an identical exact seek in flight on release, but never an approximate seek', () => {
+  const { a, b, move, send, reports } = mountStage();
+  move(1.2);
+  move(3);
+  move(1.2);
+  send('change');
+  b.land();
+  expect(b.exact).toEqual([1.2]);
+  expect(b.video.seeking).toBe(false);
+  a.land();
+  expect(a.exact).toEqual([1.2]);
+  a.land();
+  expect(a.video.currentTime).toBe(b.video.currentTime);
+  expect(reports()).toEqual([['video_results_clips_scrub', { seconds: 1.2 }]]);
+});
+
 it('starts a fallback source at the released target while its peer is still seeking', () => {
   const { a, b, move, send } = mountStage();
   move(1);
@@ -142,6 +158,60 @@ it('starts a fallback source at the released target while its peer is still seek
   a.land();
   a.land();
   expect(a.video.currentTime).toBe(b.video.currentTime);
+});
+
+const finger = (type: string, clientX: number, pointerId = 7) =>
+  new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    pointerType: 'touch',
+    isPrimary: pointerId === 7,
+    pointerId,
+    clientX,
+  });
+
+it('captures touch and follows small coalesced movements without waiting for native input', () => {
+  const { a, b, range, reports, send, commits } = mountStage();
+  const rect = vi
+    .spyOn(range, 'getBoundingClientRect')
+    .mockReturnValue(DOMRect.fromRect({ x: 12, width: 266, height: 44 }));
+  const capture = vi.spyOn(range, 'setPointerCapture');
+  const inputs = mock(() => {});
+  range.addEventListener('input', inputs);
+
+  dispatch(range, finger('pointerdown', 70));
+  expect(capture).toHaveBeenCalledWith(7);
+  expect(a.preview).toEqual([1]);
+  const touch = new Event('touchstart', { cancelable: true });
+  dispatch(range, touch);
+  expect(touch.defaultPrevented).toBe(true);
+  const move = finger('pointermove', 71);
+  Object.defineProperty(move, 'getCoalescedEvents', { value: () => [finger('pointermove', 72)] });
+  dispatch(range, move);
+  dispatch(range, finger('pointermove', 72));
+  dispatch(range, finger('pointerup', 186, 9));
+  expect(range.valueAsNumber).toBeCloseTo(1.04);
+  expect(inputs).toHaveBeenCalledTimes(2);
+  expect(reports()).toEqual([]);
+  expect(rect).toHaveBeenCalledTimes(1);
+  expect(commits).not.toHaveBeenCalled();
+  a.land();
+  expect(a.preview.at(-1)).toBeCloseTo(1.04);
+
+  dispatch(range, finger('pointerrawupdate', 80));
+  dispatch(range, finger('pointermove', 72));
+  expect(range.valueAsNumber).toBeCloseTo(1.2);
+  expect(inputs).toHaveBeenCalledTimes(3);
+  dispatch(range, finger('pointerup', 350));
+  send('lostpointercapture');
+  send('change');
+  expect(reports()).toEqual([['video_results_clips_scrub', { seconds: 5 }]]);
+  for (const side of [a, b]) {
+    side.land();
+    side.land();
+    expect(side.video.currentTime).toBe(5);
+    expect(side.video.seeking).toBe(false);
+  }
 });
 
 it('commits on native change alone and counts repeated frame steps from the pending target', () => {
@@ -181,6 +251,7 @@ it('holds playback until both exact release seeks land', async () => {
   await tick();
   expect(play).toHaveBeenCalledTimes(2);
   b.land();
+  expect(play).toHaveBeenCalledTimes(4);
   await tick();
   expect(play).toHaveBeenCalledTimes(4);
 });

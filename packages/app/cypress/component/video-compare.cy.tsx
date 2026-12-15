@@ -377,6 +377,12 @@ describe('Video results clip stage', () => {
     cy.document().should((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
+    cy.get('[data-testid="video-results-scrub"]').should(([timeline]) => {
+      const stage = timeline.ownerDocument.querySelector('[data-testid="video-results-stage"]')!;
+      const bounds = timeline.getBoundingClientRect();
+      expect(bounds.width).to.be.closeTo(stage.getBoundingClientRect().width, 1);
+      expect(bounds.height).to.be.at.least(44);
+    });
     // The board's reference order: quality first, then latency and one cost, then energy.
     readoutOrder(['psnr', 'wall', 'cost', 'energy']);
     readoutValue('psnr').should('have.text', '25 dB');

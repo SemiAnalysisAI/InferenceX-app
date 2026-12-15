@@ -33,6 +33,7 @@ import { useIsCoarsePointer, useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { clipGroupActive, frameAt, frameClock } from './clip-sync';
+import { ClipTimeline, paintRange } from './ClipTimeline';
 import { STAGE_ID, type StageView } from './clip-stage';
 import { useClipGroup } from './use-clip-group';
 import { useFirstFrame } from './use-first-frame';
@@ -185,8 +186,6 @@ const DIFFERENCE_GAIN = 4;
 /** After its frames last moved, a Difference picture is drawn at the full rate this long, then once per still period, in ms. */
 const DIFFERENCE_SETTLE_MS = 500;
 const DIFFERENCE_STILL_MS = 1000;
-/** How far into the clips, in seconds, their first frames still stand for them. */
-const FIRST_FRAME_SECONDS = 0.25;
 const SPLIT_STEP = 5;
 // The Compare row, stage, transport and readout fit under the sticky header together: a picture is at
 // most the window's height less 18rem, and the block narrows to match, one 16:9 frame wide or two
@@ -297,8 +296,9 @@ export default function VideoClipStage({
           new Set([...previous, ...rejected.map((role) => latest.current[role as Role].url)]),
       ),
     playback,
+    paintTime,
   );
-  const { videos, phase, time, buffered, ready, duration } = group;
+  const { videos, phase, atStart, loadingPercent, duration } = group;
   const both = playable.length === 2;
   const shown: Role = peek ? OTHER[toggled] : toggled;
   const overlay = view !== 'side';
@@ -311,7 +311,7 @@ export default function VideoClipStage({
   const posterLoaded = (url = '') => loadedPosters.has(url) || Boolean(loadedFrames?.has(url));
   // At the start of the clips, each side's first frame covers its video until every side has
   // drawn a frame of its own, so the sides appear together and the stage is never empty.
-  const covered = time <= FIRST_FRAME_SECONDS && playable.some((role) => !firstFrame[role]);
+  const covered = atStart && playable.some((role) => !firstFrame[role]);
   /**
    * Before the first Play, the idle frame replaces the split until there is a picture to split:
    * both sides' loaded posters in a view that shows them (Difference hides them behind its
@@ -327,29 +327,21 @@ export default function VideoClipStage({
   /** The baseline sits on the left and the subject on the right until Swap. */
   const onLeft = (role: Role) => (role === 'b') !== swapped;
   const clock = frameClock(duration, fps, frames);
-  const frameLabel = (at: number) =>
-    clock ? s.frame(frameAt(at, clock.fps, clock.total) + 1, clock.total) : '—';
   const scrubber = useRef<HTMLInputElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const frameNumber = useRef<HTMLSpanElement>(null);
+  function paintTime(at: number) {
+    paintRange(scrubber.current, at, duration);
+    if (elapsed.current) elapsed.current.textContent = at.toFixed(2);
+    if (frameNumber.current)
+      frameNumber.current.textContent = clock
+        ? s.frame(frameAt(at, clock.fps, clock.total) + 1, clock.total)
+        : '—';
+  }
+  // Newly mounted controls (including Inspect in a portal) start at the live playhead.
   useLayoutEffect(() => {
-    if (scrubber.current) scrubber.current.valueAsNumber = Math.min(time, duration || 1);
-  }, [time, duration, selection]);
-  const finishScrub = useEffectEvent((seconds: number) => {
-    if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
+    paintTime(group.playhead.current);
   });
-  useLayoutEffect(() => {
-    const input = scrubber.current;
-    if (!input) return;
-    // React's onChange also fires for each input. Native change commits a range drag or key
-    // press, but can be absent when the thumb returns to its starting position.
-    const events = ['change', 'pointerup', 'pointercancel', 'blur'];
-    const finish = () => finishScrub(input.valueAsNumber);
-    for (const event of events) input.addEventListener(event, finish);
-    return () => {
-      for (const event of events) input.removeEventListener(event, finish);
-    };
-  }, []);
   const lensStyle =
     lens.zoom > 1
       ? { transform: `scale(${lens.zoom}) translate(${lens.x}%, ${lens.y}%)` }
@@ -559,13 +551,14 @@ export default function VideoClipStage({
   };
 
   // Named only while the group waits for data: a paused clip may load nothing.
-  const progress = ready
-    ? null
-    : phase === 'buffering'
-      ? s.buffering
-      : phase === 'loading'
-        ? s.downloading
-        : null;
+  const progress =
+    loadingPercent === null
+      ? null
+      : phase === 'buffering'
+        ? s.buffering(loadingPercent)
+        : phase === 'loading'
+          ? s.downloading(loadingPercent)
+          : null;
 
   const idleFrame = (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 p-6">
@@ -898,55 +891,37 @@ export default function VideoClipStage({
         )}
       </div>
       {caption}
-      {/* Under 768 px the row keeps one shape whatever plays: the time and the buffering note share a slot. */}
-      <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
+      <div className="flex flex-wrap items-center gap-3 max-md:gap-x-2 max-md:gap-y-0">
         <Button
           data-testid="video-results-play"
           variant="outline"
           size="sm"
-          className="max-md:min-w-16"
+          className="w-18"
           disabled={playable.length === 0}
           aria-pressed={active}
           onClick={togglePlay}
         >
           {active ? s.pause : s.play}
         </Button>
-        <input
+        <ClipTimeline
+          key={selection}
           ref={scrubber}
-          data-testid="video-results-scrub"
-          type="range"
-          min={0}
-          max={duration || 1}
-          step={0.02}
-          defaultValue={0}
-          disabled={duration === 0}
-          aria-label={s.scrub}
-          className="h-11 min-w-0 flex-1 basis-28 touch-none accent-primary max-md:basis-12 md:h-8"
-          onInput={(event) => {
-            const next = event.currentTarget.valueAsNumber;
+          label={s.scrub}
+          duration={duration}
+          onCommit={(seconds) => {
+            if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
+          }}
+          onPreview={(next) => {
             if (differenceFailed) setDifferenceFailed(false);
             group.scrub(next);
-            if (elapsed.current) elapsed.current.textContent = next.toFixed(2);
-            if (frameNumber.current) frameNumber.current.textContent = frameLabel(next);
           }}
         />
-        <span
-          className={cn(
-            'font-mono text-xs text-muted-foreground max-md:min-w-[14ch]',
-            progress && 'max-md:hidden',
-          )}
-        >
-          <span ref={elapsed}>{time.toFixed(2)}</span> / {duration > 0 ? duration.toFixed(2) : '—'}{' '}
-          {s.seconds}
-        </span>
-        {progress && (
-          <span
-            data-testid="video-results-buffering"
-            className="font-mono text-xs text-muted-foreground max-md:min-w-[14ch]"
-          >
-            {progress(Math.round(buffered * 100))}
+        <span className="flex min-w-[15ch] flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground max-md:portrait:grow">
+          <span>
+            <span ref={elapsed}>0.00</span> / {duration > 0 ? duration.toFixed(2) : '—'} {s.seconds}
           </span>
-        )}
+          {progress && <span data-testid="video-results-buffering">{progress}</span>}
+        </span>
         <Button
           data-testid="video-results-swap"
           variant="outline"
@@ -1018,7 +993,7 @@ export default function VideoClipStage({
               data-testid="video-results-frame"
               className="min-w-28 font-mono text-muted-foreground"
             >
-              {frameLabel(time)}
+              —
             </span>
           </div>
           <div className="flex items-center gap-2">

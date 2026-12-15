@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, mock, vi } from 'bun:test';
 import { act, Profiler } from 'react';
 
-import { dispatch, get, press, render } from '@/test/dom';
+import { click, dispatch, get, press, render } from '@/test/dom';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 // jsdom has no media queries: this is a phone's touch screen.
@@ -28,10 +28,10 @@ const side = (role: 'a' | 'b', poster: string) => ({
 });
 
 const frames = new Map<number, FrameRequestCallback>();
-const paint = () => {
+const paint = (now = 0) => {
   const pending = [...frames.values()];
   frames.clear();
-  act(() => pending.forEach((callback) => callback(0)));
+  act(() => pending.forEach((callback) => callback(now)));
 };
 
 beforeEach(() => {
@@ -84,6 +84,42 @@ const mountWipe = (onRender = () => {}) =>
       />
     </Profiler>,
   );
+
+it('updates the playhead during a playing wipe without committing the stage', () => {
+  const commits = vi.fn();
+  mountWipe(commits);
+  const picture = stage();
+  const range = get<HTMLInputElement>('[data-testid="video-results-scrub"]');
+  const videos = picture.querySelectorAll('video');
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  let seconds = 0.5;
+  const currentTime = { get: () => seconds };
+  for (const video of videos) {
+    Object.defineProperties(video, {
+      duration: { value: 2 },
+      readyState: { value: 4 },
+      currentTime,
+    });
+    dispatch(video, new Event('loadedmetadata'));
+  }
+  click(get('[data-testid="video-results-play"]'));
+  paint();
+  click(get('[data-testid="video-results-inspect-toggle"]'));
+  const frame = get('[data-testid="video-results-frame"]');
+  const initial = frame.textContent;
+  commits.mockClear();
+  touch('pointerdown', picture, 40);
+  for (const x of [80, 120, 160, 200]) {
+    seconds += 0.25;
+    touch('pointermove', picture, x);
+    paint(seconds * 1000);
+    expect(range.valueAsNumber).toBeCloseTo(seconds, 1);
+    expect(split()).toBe(x / 4);
+  }
+  touch('pointerup', picture, 200);
+  expect(frame.textContent).not.toBe(initial);
+  expect(commits).not.toHaveBeenCalled();
+});
 
 it('drags the split from its handle by touch, even after a tap locked it', () => {
   mountWipe();
