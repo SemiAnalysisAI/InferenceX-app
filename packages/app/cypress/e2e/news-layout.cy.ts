@@ -22,7 +22,9 @@ describe('News layout', () => {
         i_focus: 'mi355x_sglang',
         i_focus_date: '2026-12-14~r49077843847',
       });
-      cy.get('[data-testid="x-axis-mode-selector"]').click();
+      cy.get('[data-testid="x-axis-mode-selector"][data-value="interactivity"]').click('right', {
+        scrollBehavior: 'center',
+      });
       cy.get('[data-testid="x-axis-mode-e2e"]').click();
       original.searchParams.set('i_xmode', 'e2e');
       cy.get(link).should('have.attr', 'href', original.pathname + original.search);
