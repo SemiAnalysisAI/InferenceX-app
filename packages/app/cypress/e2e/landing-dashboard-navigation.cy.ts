@@ -285,6 +285,10 @@ describe('landing model curation', () => {
               ? 'Muse Spark Open · 8160 亿参数 · AgentX'
               : 'Muse Spark Open · 816B Parameters · AgentX',
           );
+        cy.get('[data-testid="landing-jalapeno-results-link"]')
+          .find('[data-new-badge="landing-jalapeno"]')
+          .should('contain.text', prefix ? '新' : 'New')
+          .and('have.class', 'new-badge-glimmer');
         cy.get('[data-testid="landing-jalapeno-openai-logo"] path').should(
           'have.attr',
           'fill',
