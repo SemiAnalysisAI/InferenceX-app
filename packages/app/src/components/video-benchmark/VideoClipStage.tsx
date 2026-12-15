@@ -65,6 +65,7 @@ const STRINGS = {
     pause: 'Pause',
     playBoth: 'Play both clips',
     scrub: 'Scrub both clips',
+    loading: 'Loading…',
     buffering: (percent: number) => `Buffering ${percent}%`,
     downloading: (percent: number) => `Loading ${percent}%`,
     seconds: 's',
@@ -100,6 +101,7 @@ const STRINGS = {
     pause: '暂停',
     playBoth: '同时播放两段视频',
     scrub: '同步拖动两段视频',
+    loading: '加载中…',
     buffering: (percent: number) => `缓冲中 ${percent}%`,
     downloading: (percent: number) => `加载中 ${percent}%`,
     seconds: 's',
@@ -257,8 +259,9 @@ export default function VideoClipStage({
   const clips = { a, b };
   const latest = useRef(clips);
   latest.current = clips;
-  /** Media stays unrequested until the first Play. */
-  const [armed, setArmed] = useState(false);
+  const [armedSelection, setArmed] = useState<string | null>(null);
+  const armed = armedSelection === selection;
+  if (armedSelection !== null && !armed) setArmed(null);
   /** Sealed URLs that failed to play. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(new Set());
   const [audio, setAudio] = useState<string | null>(null);
@@ -333,11 +336,12 @@ export default function VideoClipStage({
     b: useFirstFrame(() => videos.current.get('b'), b.url ? src.b : undefined),
   };
   const posterLoaded = (url = '') => loadedPosters.has(url) || Boolean(loadedFrames?.has(url));
-  // At the start of the clips, each side's first frame covers its video until every side has
-  // drawn a frame of its own, so the sides appear together and the stage is never empty.
-  const covered = atStart && playable.some((role) => !firstFrame[role]);
+  // Keep both posters on the initial play or paused scrub. Otherwise the faster download
+  // can put its sought frame beside a poster from the start of the other clip.
+  const waitingForFrame = playable.some((role) => !firstFrame[role]);
+  const covered = waitingForFrame && (atStart || phase === 'paused');
   /**
-   * Before the first Play, the idle frame replaces the split until there is a picture to split:
+   * Before playback or scrubbing, the idle frame replaces the split until there is a picture to split:
    * both sides' loaded posters in a view that shows them (Difference hides them behind its
    * canvas), or else the clips themselves.
    */
@@ -351,13 +355,13 @@ export default function VideoClipStage({
   /** The baseline sits on the left and the subject on the right until Swap. */
   const onLeft = (role: Role) => (role === 'b') !== swapped;
   const clock = frameClock(duration, fps, frames);
-  const displayDuration =
-    duration || (playable.length > 0 ? clipLength(frames, fps)?.seconds : null);
+  const timelineDuration =
+    duration || (playable.length > 0 ? (clipLength(frames, fps)?.seconds ?? 0) : 0);
   const scrubber = useRef<HTMLInputElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   const frameNumber = useRef<HTMLSpanElement>(null);
   function paintTime(at: number) {
-    paintRange(scrubber.current, at, duration);
+    paintRange(scrubber.current, at, timelineDuration);
     if (elapsed.current) elapsed.current.textContent = at.toFixed(2);
     if (frameNumber.current)
       frameNumber.current.textContent = clock
@@ -390,6 +394,20 @@ export default function VideoClipStage({
     if (resumed.current === selection) resumeSources();
     resumed.current = selection;
   }, [selection, src.a, src.b]);
+
+  useEffect(() => {
+    const selected = [...videos.current.values()];
+    return () => {
+      // Activity detaches refs but retains the videos. Pause them while hidden.
+      // Release obsolete sources too, or their downloads can outlive the elements.
+      for (const video of selected) {
+        if (!video.paused) video.pause();
+        if (video.isConnected || video.preload === 'none') continue;
+        video.removeAttribute('src');
+        if (video.networkState !== video.NETWORK_EMPTY) video.load();
+      }
+    };
+  }, [a.url, b.url]);
 
   useEffect(() => {
     if (view !== 'diff' || !both) return undefined;
@@ -465,12 +483,20 @@ export default function VideoClipStage({
   }, [view, both, src.a, src.b]);
 
   const active = clipGroupActive(phase);
-  const togglePlay = () => {
-    if (!armed) {
-      setArmed(true);
-      // Inside the gesture, so browsers that fetch only on a gesture start now.
-      for (const video of videos.current.values()) video.preload = 'auto';
+  const arm = (intent: 'play' | 'scrub') => {
+    if (armed) return;
+    setArmed(selection);
+    for (const role of playable) {
+      const video = videos.current.get(role);
+      if (!video || video.preload === 'auto') continue;
+      // Start a paused scrub inside the gesture. Changing preload first can start a
+      // request that load() immediately cancels, fetching the same range twice.
+      if (intent === 'scrub' && video.readyState === 0) video.load();
+      video.preload = 'auto';
     }
+  };
+  const togglePlay = () => {
+    arm('play');
     track(group.toggle() ? 'video_results_clips_play' : 'video_results_clips_pause');
   };
   const listen = (role: Role) => {
@@ -576,10 +602,11 @@ export default function VideoClipStage({
     }
   };
 
-  // Named only while the group waits for data: a paused clip may load nothing.
   const progress =
     loadingPercent === null
-      ? null
+      ? armed && waitingForFrame
+        ? s.loading
+        : null
       : phase === 'buffering'
         ? s.buffering(loadingPercent)
         : phase === 'loading'
@@ -692,6 +719,9 @@ export default function VideoClipStage({
                 >
                   {clip.url && (
                     <video
+                      // WebKit can fetch a new src on an activated element despite preload="none".
+                      // A rendition fallback keeps this same original and playback position.
+                      key={clip.url}
                       ref={group.register(role)}
                       src={src[role]}
                       poster={clip.posterUrl}
@@ -958,11 +988,12 @@ export default function VideoClipStage({
           key={selection}
           ref={scrubber}
           label={s.scrub}
-          duration={duration}
+          duration={timelineDuration}
           onCommit={(seconds) => {
             if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
           }}
           onPreview={(next) => {
+            arm('scrub');
             if (differenceFailed) setDifferenceFailed(false);
             group.scrub(next);
           }}
@@ -975,7 +1006,7 @@ export default function VideoClipStage({
             <span ref={elapsed} className="text-foreground">
               0.00
             </span>
-            {displayDuration ? ` / ${displayDuration.toFixed(2)}` : ''} {s.seconds}
+            {timelineDuration ? ` / ${timelineDuration.toFixed(2)}` : ''} {s.seconds}
           </span>
           {progress && <span data-testid="video-results-buffering">{progress}</span>}
         </span>

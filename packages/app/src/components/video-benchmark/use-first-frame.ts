@@ -48,8 +48,9 @@ export function useFirstFrame(
     if (current?.video === video && current?.src === src) return;
     current?.cancel();
     waiting.current = null;
-    // Another source, or another element for the same one, has drawn nothing yet.
-    setShown(null);
+    // A revealed Activity can have a decoded, paused picture already. It will not
+    // deliver another video frame callback until the reader seeks or plays again.
+    setShown(!current && src && video && video.readyState >= 2 && !video.seeking ? src : null);
     if (!video || !src) return;
     let stop = onNextFrame(video, () => setShown(src));
     // The element dropped what it had loaded, as load() and a purge by the browser do.
