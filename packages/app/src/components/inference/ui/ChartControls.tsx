@@ -200,6 +200,30 @@ const metricGroupMap = new Map<string, string>(
   METRIC_GROUPS.flatMap((g) => g.metrics.map((m) => [m, g.label] as const)),
 );
 
+export function ChartConfigPanel({
+  children,
+  className,
+  powerXSurface = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  powerXSurface?: boolean;
+}) {
+  const locale = useLocale();
+  const layout = powerXSurface
+    ? 'flex flex-col max-sm:items-stretch sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-3'
+    : 'grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
+  return (
+    <ControlPanel
+      legend={STRINGS[locale].chartControls}
+      data-testid="inference-chart-configuration"
+      className={className}
+    >
+      <div className={`min-w-0 items-start gap-3 ${layout}`}>{children}</div>
+    </ControlPanel>
+  );
+}
+
 interface ChartControlsProps {
   scenarioInFooter?: boolean;
   hideGpuComparison?: boolean;
@@ -447,13 +471,6 @@ export default function ChartControls({
     tcoSource === 'inference' &&
     selectedScenario === Scenario.AgenticTraces &&
     countsInputTokens(selectedYAxisMetric);
-  // Chart Config cells: the X and Y pickers share the row evenly. PowerX's cells (X-Axis
-  // Metric, GPU role, then the tab's options) are segmented toggles of different widths, so
-  // they flow left to right at their natural width and wrap. Below sm every cell is a
-  // full-width row, as on Infx.
-  const chartConfigGridClass = powerXSurface
-    ? 'flex flex-col max-sm:items-stretch sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-3'
-    : 'grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
 
   const scenarioSelector = !scenarioInFooter && (
     <div className="min-w-0">
@@ -550,157 +567,151 @@ export default function ChartControls({
               {scenarioSelector}
             </div>
           )}
-          <ControlPanel
-            legend={t.chartControls}
-            data-testid="inference-chart-configuration"
-            className={spans.chart}
-          >
-            <div className={`min-w-0 items-start gap-3 ${chartConfigGridClass}`}>
-              {powerXSurface && powerXControls
-                ? powerXControls({
-                    xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
-                  })
-                : showXAxisMode && <XAxisModeSelector />}
-              <YAxisMetricSelector
-                className={showXAxisMode ? undefined : 'sm:col-span-2'}
-                hidden={powerXSurface}
-                tokenBasisVisible={tokenBasisVisible}
-                showsMeasuredMetrics={showsMeasuredMetrics}
-                onValueChange={handleYAxisMetricChange}
+          <ChartConfigPanel className={spans.chart} powerXSurface={powerXSurface}>
+            {powerXSurface && powerXControls
+              ? powerXControls({
+                  xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
+                })
+              : showXAxisMode && <XAxisModeSelector />}
+            <YAxisMetricSelector
+              className={showXAxisMode ? undefined : 'sm:col-span-2'}
+              hidden={powerXSurface}
+              tokenBasisVisible={tokenBasisVisible}
+              showsMeasuredMetrics={showsMeasuredMetrics}
+              onValueChange={handleYAxisMetricChange}
+            />
+
+            {mounted && showsMeasuredMetrics && getMeasuredMetricConfig(selectedYAxisMetric) && (
+              <MeasuredMetricControls
+                metric={selectedYAxisMetric}
+                onChange={handleYAxisMetricChange}
+                compare={powerCompare}
+                onCompareChange={setPowerCompare}
               />
+            )}
 
-              {mounted && showsMeasuredMetrics && getMeasuredMetricConfig(selectedYAxisMetric) && (
-                <MeasuredMetricControls
-                  metric={selectedYAxisMetric}
-                  onChange={handleYAxisMetricChange}
-                  compare={powerCompare}
-                  onCompareChange={setPowerCompare}
+            {mounted && usesTokenSalePricing(selectedYAxisMetric) && (
+              <div className="flex min-w-0 flex-col space-y-1.5 sm:col-span-2">
+                <LabelWithTooltip
+                  htmlFor="token-revenue-price-source"
+                  label={t.revenuePriceSource}
+                  tooltip={t.revenuePriceSourceTooltip}
                 />
-              )}
+                <Select
+                  value={tokenRevenuePriceSource}
+                  onValueChange={(value) => {
+                    setTokenRevenuePriceSource(value as 'normalized' | 'openrouter');
+                    track('inference_token_revenue_price_source_selected', {
+                      ...analyticsContext,
+                      source: value,
+                    });
+                  }}
+                >
+                  <SelectTrigger
+                    id="token-revenue-price-source"
+                    data-testid="token-revenue-price-source"
+                    className="w-full"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent portalled={false}>
+                    <SelectItem value="normalized">{t.normalizedPrice}</SelectItem>
+                    <SelectItem value="openrouter">{t.openRouterPrice}</SelectItem>
+                  </SelectContent>
+                </Select>
+                {tokenRevenuePriceSource === 'openrouter' && (
+                  <p
+                    data-testid="openrouter-price-summary"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {openRouterPricingLoading
+                      ? t.openRouterLoading
+                      : openRouterPricingError || !tokenRevenuePricing
+                        ? t.openRouterUnavailable
+                        : t.openRouterSummary(
+                            formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
+                            selectedScenario === Scenario.AgenticTraces
+                              ? formatTokenPriceLabel(
+                                  cachedInputPricePerMillion(tokenRevenuePricing),
+                                )
+                              : null,
+                            formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
+                          )}{' '}
+                    {openRouterModelId && (
+                      <a
+                        href={`https://openrouter.ai/${openRouterModelId}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2"
+                        data-testid="openrouter-pricing-link"
+                        onClick={() => {
+                          track('inference_openrouter_pricing_opened', {
+                            model: selectedModel,
+                            openrouter_model_id: openRouterModelId,
+                          });
+                        }}
+                      >
+                        {t.viewOpenRouter}
+                      </a>
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
 
-              {mounted && usesTokenSalePricing(selectedYAxisMetric) && (
-                <div className="flex min-w-0 flex-col space-y-1.5 sm:col-span-2">
+            {!showXAxisMode &&
+              graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
+              selectedIsInputMetric &&
+              selectedScenario !== Scenario.AgenticTraces && (
+                <div className="flex flex-col space-y-1.5 lg:col-span-1">
                   <LabelWithTooltip
-                    htmlFor="token-revenue-price-source"
-                    label={t.revenuePriceSource}
-                    tooltip={t.revenuePriceSourceTooltip}
+                    htmlFor="x-axis-select"
+                    label={t.xAxisMetric}
+                    tooltip={t.xAxisMetricTooltip}
                   />
                   <Select
-                    value={tokenRevenuePriceSource}
-                    onValueChange={(value) => {
-                      setTokenRevenuePriceSource(value as 'normalized' | 'openrouter');
-                      track('inference_token_revenue_price_source_selected', {
-                        ...analyticsContext,
-                        source: value,
-                      });
-                    }}
+                    onValueChange={handleXAxisMetricChange}
+                    value={selectedXAxisMetric ?? 'p90_ttft'}
                   >
                     <SelectTrigger
-                      id="token-revenue-price-source"
-                      data-testid="token-revenue-price-source"
+                      id="x-axis-select"
+                      data-testid="xaxis-metric-selector"
                       className="w-full"
                     >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent portalled={false}>
-                      <SelectItem value="normalized">{t.normalizedPrice}</SelectItem>
-                      <SelectItem value="openrouter">{t.openRouterPrice}</SelectItem>
+                      <SelectItem value="p90_ttft">P90 TTFT</SelectItem>
                     </SelectContent>
                   </Select>
-                  {tokenRevenuePriceSource === 'openrouter' && (
-                    <p
-                      data-testid="openrouter-price-summary"
-                      className="text-xs text-muted-foreground"
-                    >
-                      {openRouterPricingLoading
-                        ? t.openRouterLoading
-                        : openRouterPricingError || !tokenRevenuePricing
-                          ? t.openRouterUnavailable
-                          : t.openRouterSummary(
-                              formatTokenPriceLabel(tokenRevenuePricing.inputPerMillion),
-                              selectedScenario === Scenario.AgenticTraces
-                                ? formatTokenPriceLabel(
-                                    cachedInputPricePerMillion(tokenRevenuePricing),
-                                  )
-                                : null,
-                              formatTokenPriceLabel(tokenRevenuePricing.outputPerMillion),
-                            )}{' '}
-                      {openRouterModelId && (
-                        <a
-                          href={`https://openrouter.ai/${openRouterModelId}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline underline-offset-2"
-                          data-testid="openrouter-pricing-link"
-                          onClick={() => {
-                            track('inference_openrouter_pricing_opened', {
-                              model: selectedModel,
-                              openrouter_model_id: openRouterModelId,
-                            });
-                          }}
-                        >
-                          {t.viewOpenRouter}
-                        </a>
-                      )}
-                    </p>
-                  )}
                 </div>
               )}
 
-              {!showXAxisMode &&
-                graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
-                selectedIsInputMetric &&
-                selectedScenario !== Scenario.AgenticTraces && (
-                  <div className="flex flex-col space-y-1.5 lg:col-span-1">
-                    <LabelWithTooltip
-                      htmlFor="x-axis-select"
-                      label={t.xAxisMetric}
-                      tooltip={t.xAxisMetricTooltip}
-                    />
-                    <Select
-                      onValueChange={handleXAxisMetricChange}
-                      value={selectedXAxisMetric ?? 'p90_ttft'}
+            {graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
+              selectedIsInputMetric && (
+                <div className="flex flex-col space-y-1.5 lg:col-span-1">
+                  <LabelWithTooltip
+                    htmlFor="scale-type-select"
+                    label={t.xAxisScale}
+                    tooltip={t.xAxisScaleTooltip}
+                  />
+                  <Select onValueChange={handleScaleTypeChange} value={scaleType}>
+                    <SelectTrigger
+                      id="scale-type-select"
+                      data-testid="scale-type-selector"
+                      className="w-full"
                     >
-                      <SelectTrigger
-                        id="x-axis-select"
-                        data-testid="xaxis-metric-selector"
-                        className="w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalled={false}>
-                        <SelectItem value="p90_ttft">P90 TTFT</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-              {graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
-                selectedIsInputMetric && (
-                  <div className="flex flex-col space-y-1.5 lg:col-span-1">
-                    <LabelWithTooltip
-                      htmlFor="scale-type-select"
-                      label={t.xAxisScale}
-                      tooltip={t.xAxisScaleTooltip}
-                    />
-                    <Select onValueChange={handleScaleTypeChange} value={scaleType}>
-                      <SelectTrigger
-                        id="scale-type-select"
-                        data-testid="scale-type-selector"
-                        className="w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent portalled={false}>
-                        <SelectItem value="auto">{t.scaleAuto}</SelectItem>
-                        <SelectItem value="linear">{t.scaleLinear}</SelectItem>
-                        <SelectItem value="log">{t.scaleLog}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-            </div>
-          </ControlPanel>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent portalled={false}>
+                      <SelectItem value="auto">{t.scaleAuto}</SelectItem>
+                      <SelectItem value="linear">{t.scaleLinear}</SelectItem>
+                      <SelectItem value="log">{t.scaleLog}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+          </ChartConfigPanel>
 
           {runContext && (
             <div
