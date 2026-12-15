@@ -326,7 +326,16 @@ export default function CollectiveXDisplay() {
     [orderedVisibleRunIds],
   );
   const params = useClientSearchParams();
-  const controls = useMemo(() => dashboardEpControls(datasets, params), [datasets, params]);
+  // A run can contain both identified and unidentified cases. Keep an explicit
+  // choice of the latter local to this run, outside the shareable search string.
+  const [unrecordedRun, setUnrecordedRun] = useState<string | null>(null);
+  const epParams = useMemo(() => {
+    if (params.has('cx_workload') || unrecordedRun !== datasets[0]?.run.run_id) return params;
+    const local = new URLSearchParams(params);
+    local.set('cx_workload', 'unknown');
+    return local;
+  }, [datasets, params, unrecordedRun]);
+  const controls = useMemo(() => dashboardEpControls(datasets, epParams), [datasets, epParams]);
   const {
     workloads,
     workload,
@@ -356,7 +365,20 @@ export default function CollectiveXDisplay() {
     notice: NonNullable<typeof controls.legacyWorkloadNotice>;
   } | null>(null);
   useEffect(() => {
-    if (!workload || params.has('cx_workload') || controls.invalidFilters.length > 0) return;
+    // Repair links written by clients that received a pre-selector dataset.
+    if (params.has('cx_workload', 'unknown')) {
+      const clean = new URLSearchParams(params);
+      clean.delete('cx_workload', 'unknown');
+      replaceClientSearch(clean);
+      return;
+    }
+    if (
+      !workload ||
+      workload === 'unknown' ||
+      params.has('cx_workload') ||
+      controls.invalidFilters.length > 0
+    )
+      return;
     const pinned = pinEpControls(datasets, params, controls);
     const notice = controls.legacyWorkloadNotice;
     setMigration(
@@ -365,7 +387,10 @@ export default function CollectiveXDisplay() {
     replaceClientSearch(pinned);
   }, [controls, datasets, params, workload]);
   const updateEpControl = (key: EpControl, value: string) => {
-    const next = changeEpControl(datasets, params, key, value);
+    if (key === 'cx_workload') {
+      setUnrecordedRun(value === 'unknown' ? datasets[0].run.run_id : null);
+    }
+    const next = changeEpControl(datasets, epParams, key, value);
     if (next.toString() !== params.toString()) replaceClientSearch(next);
   };
   const variants = useMemo(() => workloadsWithVariants(combinedSeries), [combinedSeries]);
@@ -577,6 +602,7 @@ export default function CollectiveXDisplay() {
             // Removing the only legacy control must not switch models.
             if (
               workload &&
+              workload !== 'unknown' &&
               !clean.has('cx_workload') &&
               ![...clean.keys()].some((key) => key.startsWith('cx_'))
             ) {
@@ -831,7 +857,7 @@ export default function CollectiveXDisplay() {
                       testId="collectivex-phase-toggle"
                     />
                   </ControlGroup>
-                  {modeOptions.length > 1 && (
+                  {(modeOptions.length > 1 || modeOptions.some((option) => option.disabled)) && (
                     <ControlGroup label={t.modeControl} htmlFor="collectivex-mode-select">
                       <MultiSelect
                         triggerId="collectivex-mode-select"
@@ -841,11 +867,11 @@ export default function CollectiveXDisplay() {
                         value={modes}
                         onChange={(values) => {
                           const next = values as CollectiveXMode[];
-                          if (next.length === 0) return;
-                          updateEpControl('cx_mode', next.length > 1 ? 'all' : next[0]);
+                          // Removing the only (unavailable) mode restores the available modes.
+                          updateEpControl('cx_mode', next.length === 1 ? next[0] : 'all');
                           track('collectivex_mode_changed', { modes: next });
                         }}
-                        minSelections={1}
+                        minSelections={modes.some((mode) => availableModes.includes(mode)) ? 1 : 0}
                         showClearAll={false}
                         plainSelectedText
                         searchable={false}

@@ -25,7 +25,7 @@ const STRINGS = {
   en: {
     title: 'Known Kernel Support',
     description:
-      'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model.',
+      'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model. Performance figures in the notes come from DeepSeek V4 Pro tests.',
     modes: {
       normal: 'Throughput kernels',
       'low-latency': 'Low-latency kernels',
@@ -41,7 +41,7 @@ const STRINGS = {
   zh: {
     title: '已知 Kernel 支持情况',
     description:
-      '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。',
+      '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。注释中的性能数据均来自 DeepSeek V4 Pro 测试。',
     modes: {
       normal: '吞吐量 Kernel',
       'low-latency': '低延迟 Kernel',

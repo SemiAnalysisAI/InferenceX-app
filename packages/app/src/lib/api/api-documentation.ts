@@ -4,7 +4,7 @@ import {
   POWER_METRIC_KEYS,
   TOKEN_SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
-import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
+import { COLLECTIVEX_READER_VERSION, COLLECTIVEX_VERSIONS } from '@/components/collectivex/types';
 
 import {
   text,
@@ -741,6 +741,16 @@ const conversationItemSchema = objectSchema({
   total_out: integerSchema,
   total_cached: integerSchema,
 });
+const collectiveXReaderParam = parameter(
+  'v',
+  'query',
+  false,
+  'integer',
+  'Use v=2 to bypass responses cached before EP model selection. The stored contract stays at version=1.',
+  '传入 v=2 可避开支持 EP 模型选择之前缓存的响应。已存储数据的契约版本仍为 version=1。',
+  integerSchema,
+  COLLECTIVEX_READER_VERSION,
+);
 const collectiveXDatasetSchema = objectSchema(
   {
     version: integerSchema,
@@ -2128,6 +2138,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2180,7 +2191,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'list-collectivex-runs',
@@ -2258,8 +2269,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/changelog',
     summary: text('List CollectiveX changelog entries', '列出 CollectiveX 变更记录'),
     description: text(
-      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first. Each row covers one entry in one run and gives the pair-period p50 before and after each selected case changed. When linking runs, a new case or a change in workload, routing, hidden, topk or experts yields before=null. For older changes without an EP workload, the API matches (sku, case_id) in the linked run’s request matrix or result documents before filtering. Entries with no matching changes are omitted.',
-      '按时间从新到旧返回已关联到运行的 InferenceX collectivex/perf-changelog.yaml 变更记录。每次运行的每条记录占一行，列出相关用例变更前后的成对周期 p50。关联运行时，若用例为新增用例，或 workload、routing、hidden、topk、experts 中任一字段发生变化，before 为 null。若旧记录缺少 EP 模型键，API 会先按 (sku, case_id) 在关联运行的用例矩阵或结果文件中查找 workload，再筛选变更。没有匹配用例变更的记录不会返回。',
+      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first. Each row covers one entry in one run and gives the pair-period p50 before and after each selected case changed. When linking runs, a new case or a change in workload, routing, hidden, topk or experts yields before=null. For older changes without an EP workload, the API matches (sku, case_id) in the linked run’s request matrix or result documents before filtering. Entries with no matching changes are omitted. With v=2, each change includes workload, which is null if no model could be recovered.',
+      '按时间从新到旧返回已关联到运行的 InferenceX collectivex/perf-changelog.yaml 变更记录。每次运行的每条记录占一行，列出相关用例变更前后的成对周期 p50。关联运行时，若用例为新增用例，或 workload、routing、hidden、topk、experts 中任一字段发生变化，before 为 null。若旧记录缺少 EP 模型键，API 会先按 (sku, case_id) 在关联运行的用例矩阵或结果文件中查找 workload，再筛选变更。没有匹配用例变更的记录不会返回。传入 v=2 时，每项变更都包含 workload 字段。若仍无法确定模型，该字段为 null。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2284,6 +2295,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', minLength: 1, pattern: String.raw`\S` },
         'deepseek-v4-pro',
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2361,7 +2373,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXChangelog',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-collectivex-run',
@@ -2396,6 +2408,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2438,7 +2451,7 @@ export const apiOperations: readonly ApiOperation[] = [
       errorResponse('500', 'The run query failed.', '运行查询失败。', 'Internal server error'),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-agentic-aggregates',

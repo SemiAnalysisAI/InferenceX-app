@@ -65,32 +65,32 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: '仅支持 ROCm 的库，不存在 CUDA 路径。',
   },
   'uccl-pollara-degraded': {
-    en: "UCCL's CPU-proxy RDMA is functional on the Pollara fabric but ~13x under its upstream-documented bandwidth (~6 GB/s vs 82 GB/s), invariant to GPU-memory registration mode and traffic class — an ionic-driver-level suspect. Numbers at that deficit would misrepresent the SKU.",
-    zh: 'UCCL 的 CPU 代理 RDMA 在 Pollara 网络上可运行，但带宽仅为上游文档值的约 1/13（约 6 GB/s 对 82 GB/s），与 GPU 内存注册方式和流量类别无关，疑似 ionic 驱动层问题。该水平的数据无法公正代表此 SKU。',
+    en: 'On DeepSeek V4 Pro, UCCL CPU-proxy RDMA on Pollara delivered about 6 GB/s, roughly 1/13 of the documented 82 GB/s. Changing GPU memory registration or traffic class made no difference. The ionic driver is a suspected cause. These results would misrepresent the SKU.',
+    zh: '在 DeepSeek V4 Pro 测试中，UCCL 通过 CPU 代理在 Pollara 网络上运行 RDMA，实测带宽约 6 GB/s，仅为上游文档所列 82 GB/s 的约 1/13。更改 GPU 内存注册方式或流量类别均无改善，疑似与 ionic 驱动有关。该结果无法代表这款芯片的实际性能。',
   },
   'uccl-h200-rdma-recv-ring': {
-    en: 'Runs with a deeper RDMA receive ring (1040 tokens, labelled -rdmarecv1040): at the default depth the two-node BF16 prefill dispatch deadlocks (uccl-project/uccl#1110). Decode is unchanged by the deeper ring (within 1%); both phases move about 25 GB/s per rank through the CPU proxy, roughly 4x behind DeepEP V2 at the top of the ladder.',
-    zh: '使用更深的 RDMA 接收环（1040 token，标记为 -rdmarecv1040）运行：默认深度下双节点 BF16 prefill 的 dispatch 会死锁（uccl-project/uccl#1110）。更深的接收环对 decode 无影响（差异在 1% 以内）；两个阶段经 CPU 代理每 rank 约 25 GB/s，在梯级顶端约比 DeepEP V2 慢 4 倍。',
+    en: 'DeepSeek V4 Pro tests used a deeper RDMA receive ring (1040 tokens, labelled -rdmarecv1040). At the default depth, two-node BF16 prefill dispatch deadlocked (uccl-project/uccl#1110). Decode performance stayed within 1% of the original result. Both phases reached about 25 GB/s per rank through the CPU proxy, roughly a quarter of DeepEP V2 bandwidth at the largest token count.',
+    zh: 'DeepSeek V4 Pro 测试将 RDMA 接收环深度增至 1040 token（标记为 -rdmarecv1040）。使用默认深度时，双节点 BF16 prefill 的 dispatch 会死锁（uccl-project/uccl#1110）。调整前后 decode 性能的差异在 1% 以内。两个阶段经 CPU 代理传输时，每个 rank 的带宽均约为 25 GB/s，在最大 token 数下约为 DeepEP V2 的四分之一。',
   },
   'h100-efa-deepep-decode-only': {
-    en: 'Runs over EFA through the NCCL GIN proxy: about 2.2 ms at T=1 and 25 ms at T=512, roughly 9x nccl-ep on the same nodes. Decode only: the prefill ladder at this rate does not finish inside the 90-minute case budget.',
-    zh: '经 NCCL GIN 代理在 EFA 上运行：T=1 约 2.2 ms，T=512 约 25 ms，约为同节点 nccl-ep 的 9 倍。仅有 decode：按此速率，prefill 梯级无法在 90 分钟的单用例时限内完成。',
+    en: 'On DeepSeek V4 Pro, the NCCL GIN proxy over EFA took about 2.2 ms at T=1 and 25 ms at T=512, roughly 9 times the latency of nccl-ep on the same nodes. Only decode completed. The prefill sweep exceeded the 90-minute case budget.',
+    zh: 'DeepSeek V4 Pro 通过 NCCL GIN 代理在 EFA 上运行时，T=1 和 T=512 的延迟分别约为 2.2 ms 和 25 ms，约为相同节点上 nccl-ep 的 9 倍。仅完成了 decode 测试，prefill 未能在单个用例 90 分钟的时限内完成。',
   },
   'h100-efa-nccl-ll-decode-only': {
-    en: 'Low-latency EP16 runs over EFA with a ~1.2 ms floor at T=1 (vs ~28 µs on EP8 NVLink) and passes correctness at every rung. Decode only: the prefill ladder does not finish inside the 90-minute case budget.',
-    zh: '低延迟 EP16 可在 EFA 上运行，T=1 下限约 1.2 ms（EP8 NVLink 约 28 µs），所有梯级正确性通过。仅有 decode：prefill 梯级无法在 90 分钟的单用例时限内完成。',
+    en: 'On DeepSeek V4 Pro, low-latency EP16 over EFA passed correctness at every decode step. The latency floor at T=1 was about 1.2 ms, compared with about 28 µs for EP8 over NVLink. The prefill sweep exceeded the 90-minute case budget.',
+    zh: '在 DeepSeek V4 Pro 测试中，EFA 上的低延迟 EP16 在所有 decode 测试点均通过正确性检查。T=1 时延迟下限约为 1.2 ms，NVLink 上的 EP8 约为 28 µs。prefill 未能在单个用例 90 分钟的时限内完成。',
   },
   'b300-efa-deepep-aws-fork': {
-    en: "Runs AWS's EFA fork of DeepEP V2 (amazon-contributing/DeepEP), whose unordered scale-out kernels need only the weak GIN signals the EFA proxy provides; upstream DeepEP does not support EFA. EP16 is about 0.86 ms at T=1 and 7.3 ms for T=8192 prefill, 2-5x faster than upstream DeepEP V2 on the same nodes.",
-    zh: '使用 AWS 的 DeepEP V2 EFA fork（amazon-contributing/DeepEP），其乱序 scale-out 内核只需 EFA 代理提供的弱 GIN 信号；上游 DeepEP 不支持 EFA。EP16 在 T=1 约 0.86 ms，T=8192 prefill 约 7.3 ms，比同节点上的上游 DeepEP V2 快 2-5 倍。',
+    en: 'The AWS EFA fork of DeepEP V2 (amazon-contributing/DeepEP) uses unordered scale-out kernels that require only the weak GIN signals the EFA proxy provides. Upstream DeepEP lacks EFA support. On DeepSeek V4 Pro, EP16 took about 0.86 ms at T=1 and 7.3 ms for T=8192 prefill, 2–5x faster than upstream DeepEP V2 on the same nodes.',
+    zh: 'AWS 的 DeepEP V2 EFA fork（amazon-contributing/DeepEP）使用乱序 scale-out Kernel，仅需 EFA 代理提供的弱 GIN 信号。上游 DeepEP 不支持 EFA。DeepSeek V4 Pro 的 EP16 实测延迟在 T=1 时约为 0.86 ms，在 T=8192 的 prefill 阶段约为 7.3 ms，比相同节点上的上游 DeepEP V2 快 2–5 倍。',
   },
   'efa-no-ibgda': {
     en: "DeepEP V2's low-latency path uses the bundled V1 buffer, which needs NVSHMEM IBGDA on Mellanox NICs; EFA has no IBGDA, and every rank segfaults at setup. DeepEP V2.5 removes V1 and its low-latency mode; its single EPBuffer path covers decode.",
     zh: 'DeepEP V2 的低延迟路径使用内置的 V1 缓冲，需要 Mellanox 网卡上的 NVSHMEM IBGDA；EFA 不支持 IBGDA，所有 rank 在初始化时段错误。DeepEP V2.5 移除了 V1 及其低延迟模式，由单一的 EPBuffer 路径覆盖 decode。',
   },
   'h100-efa-uccl-ll': {
-    en: 'Low-latency EP16 runs over EFA and passes correctness at every rung, with a ~3.4 ms floor at T=1 and ~5.1 ms at the T=256 top rung (BF16), versus ~0.15 ms at T=1 on H200 InfiniBand.',
-    zh: '低延迟 EP16 可在 EFA 上运行，所有梯级正确性通过；T=1 下限约 3.4 ms，梯级顶端 T=256 约 5.1 ms（BF16），而 H200 InfiniBand 上 T=1 约 0.15 ms。',
+    en: 'On DeepSeek V4 Pro, low-latency EP16 over EFA passed correctness at every step. The latency floor was about 3.4 ms at T=1 and 5.1 ms at the largest BF16 step (T=256). H200 InfiniBand reached about 0.15 ms at T=1.',
+    zh: '在 DeepSeek V4 Pro 测试中，EFA 上的低延迟 EP16 在所有测试点均通过正确性检查。T=1 时延迟下限约为 3.4 ms，BF16 最大测试点（T=256）约为 5.1 ms。作为对比，H200 使用 InfiniBand 时，T=1 的延迟约为 0.15 ms。',
   },
   'mi355x-ainic-a77': {
     en: 'Blocked on the host network stack: the vLLM v0.32.0 ROCm image builds MoRI v1.2.3.post1 for AINIC 1.117.5-a-77, while these nodes run a-45, so two-node MoRI cannot open its RDMA queue pairs. Single-node runs are unaffected; a host AINIC upgrade is requested.',
@@ -101,8 +101,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'vLLM 仅在跨节点时运行 MoRI 低延迟模式（InterNodeV1LL），没有单节点低延迟 Kernel，因此不测量此配置。',
   },
   'uccl-amd-ll-fp8': {
-    en: 'Low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs in its first two-node dispatch on these GPUs (every MI325X attempt so far, one of three on MI300X), so MI325X FP8 has no result yet.',
-    zh: '低延迟 EP16 在 BF16 与 FP8 下均可用。FP8 在这些 GPU 上偶尔会在首次双节点 dispatch 时卡住（目前 MI325X 每次尝试均卡住，MI300X 三次中一次），因此 MI325X 的 FP8 尚无结果。',
+    en: 'On DeepSeek V4 Pro, low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs in its first two-node dispatch on these GPUs (every MI325X attempt so far, one of three on MI300X), so MI325X FP8 has no result yet.',
+    zh: '在 DeepSeek V4 Pro 测试中，低延迟 EP16 在 BF16 与 FP8 下均可用。FP8 在这些 GPU 上偶尔会在首次双节点 dispatch 时卡住（目前 MI325X 每次尝试均卡住，MI300X 三次中一次），因此 MI325X 的 FP8 尚无结果。',
   },
   'uccl-not-brought-up': {
     en: 'Not brought up on this pool (untested compute capability or no scale-out NIC path for the CPU proxy).',
@@ -113,8 +113,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'UCCL 低延迟 Kernel 在 AMD 的 CU 数量下触发断言（kNumMaxTopK+1 超出 warp 组预算），为上游 Kernel 限制而非集成问题。',
   },
   'nccl-v02-gin': {
-    en: 'NCCL EP v0.2 fixes the v0.1 cross-node GIN failure. Throughput EP16 has been revalidated on B200, B300, H100 and H200; GB200/GB300 use MNNVL. Qualification is BF16 only.',
-    zh: 'NCCL EP v0.2 已修复 v0.1 的跨节点 GIN 故障。吞吐量 EP16 已在 B200、B300、H100 和 H200 上复验通过；GB200/GB300 使用 MNNVL。当前仅验证 BF16。',
+    en: 'NCCL EP v0.2 fixes the v0.1 cross-node GIN failure. Throughput EP16 for DeepSeek V4 Pro has been revalidated on B200, B300, H100 and H200; GB200/GB300 use MNNVL. Qualification is BF16 only.',
+    zh: 'NCCL EP v0.2 已修复 v0.1 的跨节点 GIN 故障。DeepSeek V4 Pro 的吞吐量模式 EP16 已在 B200、B300、H100 和 H200 上复验通过；GB200/GB300 使用 MNNVL。当前仅验证 BF16。',
   },
   'nccl-v02-ll': {
     en: 'NCCL EP v0.2 ships the combine-recv shared-memory fence, resolving the v0.1 race. Low-latency EP8 is enabled on all NVIDIA pools, with EP16 on B200, H100, H200, GB200 and GB300. The full decode ladder is restored, in BF16 and FP8.',

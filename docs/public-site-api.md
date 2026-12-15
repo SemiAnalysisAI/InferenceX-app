@@ -133,14 +133,20 @@ API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` �
 不同路由或张量形状的实测序列分别标注并单独计算范围。旧图例链接会选中或隐藏原 ID 拆分后的
 全部条目。切换模型时会清除原有图例状态。
 
+Use the reader cache revision `v=2` on CollectiveX dataset, changelog and
+view requests. It leaves the stored contract version and filters unchanged.
+The dashboard keeps unidentified model selections local. Removing the last
+unavailable mode restores the available modes (`modes=all`).
 For changelog comparisons, pass the selected EP model to
-`GET /api/v1/collectivex/changelog?version=1&workload=deepseek-v4-pro`.
+`GET /api/v1/collectivex/changelog?version=1&v=2&workload=deepseek-v4-pro`.
 The API first looks up missing models by `(sku, case_id)` in the linked run's
 matrix or documents. Only changes that still lack an EP model appear under every model.
 The dashboard applies the six-change display limit per entry after filtering.
 For swap-only runs, omit `workload` for version-wide history. When the EP workload
 identity changes under a reused key, the new observation has `before: null`.
 
+读取 CollectiveX 数据集、变更记录和视图时，传入 `v=2` 可避开旧版缓存，不会更改契约版本或筛选条件。
+若用例未记录模型，选择仅在当前页面生效。若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。
 查询变更记录时，将所选 EP 模型的键传给 `/api/v1/collectivex/changelog` 的 `workload` 参数。
 若记录缺少模型键，API 会先按 `(sku, case_id)` 查找关联运行的用例矩阵或结果文件。
 只有仍无法确定 EP 模型的变更才会在所有模型下显示。仪表板在筛选后只展示每条记录的前六项变更。

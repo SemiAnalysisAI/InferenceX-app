@@ -353,6 +353,23 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('publishes a separate reader cache revision on all model-aware CollectiveX examples', () => {
+    for (const id of [
+      'get-collectivex-latest',
+      'get-collectivex-run',
+      'list-collectivex-changelog',
+      'get-collectivex-view',
+    ]) {
+      const operation = apiOperations.find((entry) => entry.id === id)!;
+      const query = new URL(operation.curlUrl).searchParams;
+      expect(query.get('v'), id).toBe('2');
+      if (id !== 'get-collectivex-view') expect(query.get('version')).toBe('1');
+      expect(operation.parameters.find((param) => param.name === 'v')).toMatchObject({
+        required: false,
+      });
+    }
+  });
+
   it('publishes EP identity on both dataset reads and the resolved model on the view', () => {
     for (const id of ['get-collectivex-latest', 'get-collectivex-run', 'get-collectivex-view']) {
       const operation = apiOperations.find((entry) => entry.id === id)!;

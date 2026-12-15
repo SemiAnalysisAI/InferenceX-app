@@ -38,6 +38,8 @@ export function GET(request: NextRequest) {
   return runViewsRoute('collectivex', async () => {
     const s = request.nextUrl.searchParams;
     validateViewParams(s, VIEW_QUERY_PARAMS.collectivex);
+    // The reader revision partitions HTTP caches only. Keep it out of the filters.
+    parseNumberParam(s.get('v'), 'v', 1, { integer: true, min: 1 });
     const requestedWorkload = s.get('workload');
     if (requestedWorkload !== null && !requestedWorkload.trim())
       throw new ViewsApiParamError('workload', 'Expected a nonempty workload / 模型键不能为空');

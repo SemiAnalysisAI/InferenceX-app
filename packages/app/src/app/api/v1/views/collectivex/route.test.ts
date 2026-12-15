@@ -774,6 +774,17 @@ describe('GET /api/v1/views/collectivex swap view', () => {
 });
 
 describe('GET /api/v1/views/collectivex caching', () => {
+  it('isolates the model-aware view URL without changing workload selection', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const current = await readView('?v=2');
+      expect(current.params.workload).toBe('kimi-k3.1-pro');
+      expect(current).toEqual(await readView(''));
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('carries the CollectiveX cache tag, so an upload purge clears it with the run routes', async () => {
     const res = await get('');
     expect(res.status).toBe(200);

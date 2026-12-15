@@ -1105,7 +1105,7 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
         def collective_scope(fixture):
             fixture['args'] = commands['collectivex']
             for response, run_id in zip(fixture['responses'][1:], ('33378604574', '33412478973')):
-                response['url'] = f'https://inferencex.semianalysis.com/api/v1/collectivex/runs/{run_id}?version=1'
+                response['url'] = f'https://inferencex.semianalysis.com/api/v1/collectivex/runs/{run_id}?version=1&v=2'
                 response['body']['run']['run_id'] = run_id
 
         fixtures['collectivex'] = self.collected('collectivex', 'positive', collective_scope)
@@ -1289,6 +1289,8 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
     def test_collectivex_mixed_archive_replay_uses_saved_arguments(self):
         def legacy(fixture):
             fixture['savedOptions'] = dict(zip(('left', 'right'), fixture['args'][3::2]))
+            for response in fixture['responses'][1:]:
+                response['url'] = response['url'].removesuffix('&v=2')
 
         def explicit(fixture):
             fixture['args'].extend(['--workload', 'deepseek-v4-pro'])

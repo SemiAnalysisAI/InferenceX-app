@@ -48,6 +48,13 @@ async function read(query: string) {
   return body.entries;
 }
 
+it('makes a genuinely unscoped case distinguishable from pre-recovery output', async () => {
+  const result = await read('&v=2&workload=kimi-k3.1-pro');
+  expect(result).toEqual([
+    { entry_index: 0, changes: [kimi, { ...older, workload: null }, missing] },
+  ]);
+});
+
 it('keeps all unscoped changes, removes empty entries and leaves version-wide reads intact', async () => {
   expect(await read('&workload=kimi-k3.1-pro')).toEqual([
     { entry_index: 0, changes: [kimi, older, missing] },

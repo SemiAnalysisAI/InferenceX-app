@@ -160,7 +160,13 @@ case instead, upload its corrected result: the new run replaces that case and ke
   `DATABASE_COLLECTIVEX_READONLY_URL` is not read by the app routes.
 - **Caching**: responses use the default API cache headers (`max-age=60`, a one-day
   `s-maxage` and `stale-while-revalidate`, plus an ETag) under the `collectivex` CDN tag,
-  including the `/api/v1/views/collectivex` projection.
+  including the `/api/v1/views/collectivex` projection. Use `v=2` on dataset,
+  changelog and view requests to isolate responses from the pre-selector reader.
+  This reader revision is independent of the stored `version=1` contract. The
+  dashboard includes it in both React Query keys and request URLs. Run summaries
+  remain version-wide. The current reader emits explicit nulls for missing EP
+  identity fields and for changelog entries whose model could not be recovered.
+  The dashboard reloads a response missing those keys before using it.
   The ingest CLI and workflow purge only that tag through
   `POST /api/v1/invalidate?scope=collectivex`. An upload marks it stale, so the CDN serves
   the previous response once while it refreshes. A deletion passes `immediate=true` so the
@@ -242,7 +248,11 @@ precision, SKU and backend in that order, dropping incompatible choices as it
 goes. It prefers EP8, decode, all available modes, FP8, all SKUs and all backends,
 using the first available value when needed.
 
-The page pins the resolved model and compatible filters together. An edit fixes
+The page pins the resolved model and compatible filters together for named models.
+An unrecorded model is a local selection. The page omits `cx_workload` for it
+and removes stale `cx_workload=unknown` pins when reopening a link.
+Checked modes can be removed even when unavailable. Removing the only checked
+mode when it is unavailable restores all available modes. An edit fixes
 the earlier controls and the requested choice. Among the remaining controls,
 keep compatible explicit choices in order, then compatible inferred values.
 Reselecting the current value leaves the URL unchanged. Omit only inferred
@@ -308,7 +318,10 @@ API 返回 400，页面会保留原链接并列出可选模型。
 阶段、模式、精度、SKU 和后端，忽略与前面选项不兼容的后续条件。各项依次优先选用 EP8、解码、
 全部可用模式、FP8、全部 SKU 和全部后端，首选值不可用时选第一项。
 
-页面将选定的模型和兼容的筛选条件一起写入链接。修改某项时，保留前面的选项并应用新值。
+页面将已知模型的键和兼容的筛选条件一起写入链接。若用例未记录模型，选择仅在当前页面生效，
+链接中不写入 `cx_workload`。打开带有 `cx_workload=unknown` 的旧链接时，页面会移除该参数。
+已勾选的模式即使不可用也能取消勾选。若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式。
+修改某项时，保留前面的选项并应用新值。
 对于后面的选项，先依次保留兼容的显式选择，再保留仍然兼容的自动推断值。重选当前值不会改变链接。
 只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。若旧链接中的 `cx_hidden` 序列
 按 GPU 池拆分，或 `cx_range_hidden` 范围按张量形状拆分，原 ID 会选中或隐藏拆分后的全部条目。
@@ -352,7 +365,9 @@ The bottom of the page carries the curated known-support matrix: every SKU × li
 throughput (`normal`) and `low-latency` kernels at EP8 and EP16, for the selected EP model.
 DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on h200-dgxc,
 b200-nscale, gb200 and gb300. The low-latency table marks it unavailable.
-Recorded versions come only from the selected workload. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
+Recorded versions come only from the selected workload. Timings and bandwidth
+quoted in support notes are historical DeepSeek V4 Pro measurements. They do
+not qualify Kimi performance. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
 carrying a numbered note with the investigated reason (upstream issue references included, e.g.
 ROCm/mori#610); gray degrees do not exist for that pairing (vendor-mismatched library, a kernel
 with no such mode, or a pool the library was never brought up on). The table is maintained by hand

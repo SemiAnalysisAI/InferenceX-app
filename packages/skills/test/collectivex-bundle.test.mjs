@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import * as collectivex from '../skills/inferencex-api/scripts/compare-collectivex.mjs';
 import { bundleSuite } from './bundle-harness.mjs';
@@ -82,6 +83,57 @@ async function collectDatasets(left, right) {
   assert.equal(cursor, 3);
   return JSON.parse(collected.bytes);
 }
+
+test('the cookbook counts EP series, topology and coverage within each selected workload', () => {
+  const cookbook = readFileSync(
+    new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
+    'utf8',
+  );
+  const example = cookbook.match(/```js\n(?<code>[^]+?)\n```/u);
+  assert.ok(example, 'missing executable EP count recipe');
+  // Mirror the committed mixed run's EP sizes and pending Kimi case. The
+  // packed-skills CI checkout contains only packages/skills.
+  const dataset = structuredClone(COLLECTIVEX_BUNDLE_VARIANTS.mixed.responses[1].body);
+  const [deepseek, kimi] = dataset.series;
+  dataset.series.push(
+    { ...kimi, backend: 'deepep-v26' },
+    { ...deepseek, system: { ...deepseek.system, ep_size: 16, nodes: 2 } },
+  );
+  dataset.coverage.push(
+    { ...dataset.coverage[1], case_id: 'candidate' },
+    { ...dataset.coverage[0], case_id: 'ep16' },
+    { ...dataset.coverage[1], case_id: 'pending', outcome: 'pending' },
+  );
+  for (const [workload, ep8, ep16, requested] of [
+    ['kimi-k3.1-pro', 2, 0, 3],
+    ['deepseek-v4-pro', 1, 1, 2],
+  ]) {
+    const counts = runInNewContext(
+      `${example.groups.code}\n[series.length, byEpSize[8]?.length ?? 0, byEpSize[16]?.length ?? 0, coverage.length]`,
+      { dataset, selection: { workload } },
+    );
+    assert.deepEqual([...counts], [2, ep8, ep16, requested]);
+  }
+});
+
+test('uses distinct reader URLs for new comparisons and replays the original URLs for legacy evidence', async () => {
+  const { responses } = COLLECTIVEX_BUNDLE_VARIANTS.mixed;
+  for (const legacy of [false, true]) {
+    const options = { left: COLLECTIVEX_IDS[0], right: COLLECTIVEX_IDS[1] };
+    if (!legacy) options.workload = null;
+    let cursor = 0;
+    await collectivex.collect(options, {
+      producerVersion: '1.0.0',
+      get: ({ operation, url }) => {
+        if (operation === 'collectivex-run') {
+          assert.equal(new URL(url).search, legacy ? '?version=1' : '?version=1&v=2');
+        }
+        return Promise.resolve(savedResponse(responses[cursor].body, cursor++));
+      },
+    });
+    assert.equal(cursor, 3);
+  }
+});
 
 test('CollectiveX exposes the formal collector', () => {
   assert.equal(typeof collectivex.normalizeArgs, 'function');
@@ -191,6 +243,19 @@ test('keeps old evidence replayable without treating fresh unidentified series a
   const oldReport = JSON.parse(saved.bytes);
   assert.equal(Object.hasOwn(oldReport.selection, 'workload'), false);
   assert.equal(oldReport.summary.matched, 1);
+  await assert.rejects(collectDatasets(left, right), /stale collectiveX/i);
+  // The current reader distinguishes genuine gaps with explicit nulls.
+  for (const body of [left, right]) {
+    for (const item of [...body.series, ...body.coverage]) {
+      Object.assign(item, {
+        workload: null,
+        routing: null,
+        hidden: null,
+        topk: null,
+        experts: null,
+      });
+    }
+  }
   const current = await collectDatasets(left, right);
   assert.equal(current.selection.workload, 'unknown');
   assert.equal(current.summary.matched, 0);

@@ -15,6 +15,24 @@ import {
 const MODES = ['normal', 'low-latency'] as const;
 
 describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
+  it.each(['en', 'zh'] as const)(
+    'attributes historical timings and bandwidth to their measured workload (%s)',
+    (locale) => {
+      for (const [key, figure] of [
+        ['uccl-pollara-degraded', '6 GB/s'],
+        ['uccl-h200-rdma-recv-ring', '25 GB/s'],
+        ['h100-efa-deepep-decode-only', '2.2 ms'],
+        ['h100-efa-nccl-ll-decode-only', '1.2 ms'],
+        ['b300-efa-deepep-aws-fork', '0.86 ms'],
+        ['h100-efa-uccl-ll', '3.4 ms'],
+      ]) {
+        const note = COLLECTIVEX_KNOWN_FOOTNOTES[key][locale];
+        expect(note, key).toContain(figure);
+        expect(note, key).toContain('DeepSeek V4 Pro');
+      }
+    },
+  );
+
   it('covers the full SKU × library cross product in both modes', () => {
     for (const mode of MODES) {
       for (const sku of COLLECTIVEX_KNOWN_SKUS) {

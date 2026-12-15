@@ -5,6 +5,7 @@ import { FIXTURES_MODE, getCollectiveXWriteDb } from '@semianalysisai/inferencex
 import { listCollectiveXChangelog } from '@semianalysisai/inferencex-db/queries/collectivex';
 
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
+import { COLLECTIVEX_READER_VERSION } from '@/components/collectivex/types';
 import { collectiveXChangelogForWorkload } from '@/components/collectivex/data';
 
 export const dynamic = 'force-dynamic';
@@ -22,12 +23,20 @@ export async function GET(request: NextRequest) {
   if (FIXTURES_MODE) return cachedJson(request, { version, entries: [] });
 
   try {
-    const entries = await listCollectiveXChangelog(getCollectiveXWriteDb(), version);
-    return cachedJson(
-      request,
-      { version, entries: collectiveXChangelogForWorkload(entries, workload) },
-      { tag: collectiveXCacheTag() },
-    );
+    const rows = await listCollectiveXChangelog(getCollectiveXWriteDb(), version);
+    const selected = collectiveXChangelogForWorkload(rows, workload);
+    // For reader-aware clients, null certifies that recovery ran but found no model.
+    const current = request.nextUrl.searchParams.get('v') === String(COLLECTIVEX_READER_VERSION);
+    const entries = current
+      ? selected.map((entry) => ({
+          ...entry,
+          changes: entry.changes.map((change) => ({
+            ...change,
+            workload: change.workload ?? null,
+          })),
+        }))
+      : selected;
+    return cachedJson(request, { version, entries }, { tag: collectiveXCacheTag() });
   } catch (error) {
     console.error('Error listing the CollectiveX changelog:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

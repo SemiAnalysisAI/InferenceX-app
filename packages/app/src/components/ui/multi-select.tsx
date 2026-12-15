@@ -255,15 +255,13 @@ function MultiSelect({
 
   /** The value choosing `optionValue` produces, or null when it changes nothing. */
   const toggledValue = (optionValue: string): string[] | null => {
-    if (disabled || flatOptions.find((option) => option.value === optionValue)?.disabled) {
-      return null;
-    }
+    if (disabled) return null;
+    // An unavailable choice restored from a link can still be removed.
     if (value.includes(optionValue)) {
-      return minSelections !== undefined && value.length <= minSelections
-        ? null
-        : value.filter((v) => v !== optionValue);
+      return isMinReached ? null : value.filter((v) => v !== optionValue);
     }
-    if (maxSelections !== undefined && value.length >= maxSelections) {
+    if (flatOptions.find((option) => option.value === optionValue)?.disabled) return null;
+    if (isMaxReached) {
       return maxSelections === 1 ? [optionValue] : null;
     }
     return [...value, optionValue];
@@ -344,11 +342,7 @@ function MultiSelect({
 
   const renderOption = (option: MultiSelectOption) => {
     const isSelected = value.includes(option.value);
-    const isDisabledOption = Boolean(
-      option.disabled ||
-      (isSelected && isMinReached) ||
-      (!isSelected && isMaxReached && maxSelections !== 1),
-    );
+    const isDisabledOption = toggledValue(option.value) === null;
     return (
       <button
         key={option.value}
@@ -361,7 +355,7 @@ function MultiSelect({
         title={option.title}
         data-testid={option.testId}
         data-slot="select-item"
-        {...optionIntent.optionProps(option.value, toggledValue(option.value) !== null)}
+        {...optionIntent.optionProps(option.value, !isDisabledOption)}
         onClick={() => handleToggle(option.value)}
         onKeyDown={(event) => {
           const direction =

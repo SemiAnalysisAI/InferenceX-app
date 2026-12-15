@@ -7,6 +7,7 @@ import {
 } from '@/lib/api/api';
 import {
   COLLECTIVEX_DEFAULT_VERSION,
+  COLLECTIVEX_READER_VERSION,
   type CollectiveXVersion,
 } from '@/components/collectivex/types';
 
@@ -20,7 +21,7 @@ export function useCollectiveXRuns(version: CollectiveXVersion = COLLECTIVEX_DEF
 export function useCollectiveXRunDatasets(version: CollectiveXVersion, runIds: readonly string[]) {
   return useQueries({
     queries: runIds.map((runId) => ({
-      queryKey: ['collectivex-run', version, runId],
+      queryKey: ['collectivex-run', COLLECTIVEX_READER_VERSION, version, runId],
       queryFn: ({ signal }: { signal: AbortSignal }) => fetchCollectiveXRun(version, runId, signal),
     })),
   });
@@ -28,7 +29,7 @@ export function useCollectiveXRunDatasets(version: CollectiveXVersion, runIds: r
 
 export function useCollectiveXChangelog(version: CollectiveXVersion) {
   return useQuery({
-    queryKey: ['collectivex-changelog', version],
+    queryKey: ['collectivex-changelog', COLLECTIVEX_READER_VERSION, version],
     queryFn: ({ signal }) => fetchCollectiveXChangelog(version, signal),
   });
 }

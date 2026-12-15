@@ -156,13 +156,13 @@ function explicit(left, right) {
       { operation: 'openapi.json', url: `${origin}/api/openapi.json`, body: schema, status: 200 },
       {
         operation: left.run.run_id,
-        url: `${origin}/api/v1/collectivex/runs/${left.run.run_id}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${left.run.run_id}?version=1&v=2`,
         body: left,
         status: 200,
       },
       {
         operation: right.run.run_id,
-        url: `${origin}/api/v1/collectivex/runs/${right.run.run_id}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${right.run.run_id}?version=1&v=2`,
         body: right,
         status: 200,
       },
@@ -239,13 +239,13 @@ export const COLLECTIVEX_BUNDLE_VARIANTS = freeze({
       },
       {
         operation: COLLECTIVEX_IDS[0],
-        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[0]}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[0]}?version=1&v=2`,
         body: left,
         status: 200,
       },
       {
         operation: COLLECTIVEX_IDS[1],
-        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[1]}?version=1`,
+        url: `${origin}/api/v1/collectivex/runs/${COLLECTIVEX_IDS[1]}?version=1&v=2`,
         body: right,
         status: 200,
       },

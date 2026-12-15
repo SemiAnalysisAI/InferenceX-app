@@ -21,8 +21,9 @@ pointers, and units with the comparison. See the [CLI contract](cli.md).
 
 ### Select the EP model
 
-The Model control on `/colx` uses `cx_workload`. The dashboard read
-`GET /api/v1/views/collectivex?workload=kimi-k3.1-pro` returns
+The Model control on `/colx` uses `cx_workload` for named models. Unidentified
+cases can be selected locally. The page never pins `unknown` in a share link. The dashboard read
+`GET /api/v1/views/collectivex?v=2&workload=kimi-k3.1-pro` returns
 `options.workloads` and the resolved `params.workload`. Use the same key with
 `inferencex collectivex compare --workload deepseek-v4-pro --output-dir evidence/deepseek`.
 The CLI records the resolved model in `selection.workload`.
@@ -71,13 +72,16 @@ The API and dashboard default to
 `pair_period` if any series matching the EP controls has it, otherwise
 `roundtrip`. An explicit API operation stays strict. The view accepts `stage`
 and `p90`. EP enums ignore case. Use `modes=all` or a comma-separated list.
+Removing the only selected mode when it is unavailable restores `modes=all`.
 Default modes follow source order in the API. The dashboard lists normal first.
 The API run list defaults to `suite=all` while the page shows one suite.
 
 Omit `runs` for the latest measured run. Use `?runs=` for kernel support without
 selecting runs (HTTP 200). Add `workload=kimi-k3.1-pro` or `workload=deepseek-v4-pro`
 to get that model's curated tables. Without a key, `params.workload` stays null.
-Coverage and measurements stay empty. Empty numeric and enum parameters use their defaults.
+Coverage and measurements stay empty. Historical timings and bandwidth in
+`knownSupportFootnotes` refer to DeepSeek V4 Pro. They do not establish Kimi
+performance. Empty numeric and enum parameters use their defaults.
 Empty `sku` and `backend` match nothing. Empty `modes`, `activeSeries` and
 `swapSeries` lists select nothing. Omit unused filters.
 
@@ -91,7 +95,9 @@ every pool or shape the old ID now represents. When two pools would share a
 series label and color, use `display_pool` to distinguish them even if their case
 IDs differ. Within one run, both pools contribute to the same SKU range.
 
-请以各行记录的字段为准。未记录模型的用例归入 `unknown`。缺少模型、路由或维度信息的 EP 行
+请以各行记录的字段为准。未记录模型的用例归入 `unknown`，仪表板不会将该值写入分享链接。
+支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi 的性能。
+若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。缺少模型、路由或维度信息的 EP 行
 无法比较。同一模型有多种张量形状或路由时，序列和范围标签会显示相应字段。`backend=all`
 时按运行、模型、路由、张量形状、SKU 和 EP 并行度计算范围，范围线取 `mid`，最优线取
 `members[0]`。指定单个后端时不返回范围。
@@ -172,17 +178,20 @@ An explicit pair uses three logical reads; discovery uses at most four. Retry
 attempts and output handling follow the [CLI contract](cli.md). A failed read
 never substitutes a different run.
 
-The public operations require `version=1`:
+Use `version=1` for the stored contract. Add `v=2` to dataset, changelog and
+view URLs to bypass cached responses from before model selection. The run list
+is unchanged. Current EP rows use explicit nulls for unrecorded fields. If all
+five identity keys are absent, refetch before interpreting the response.
 
-| Operation                                                                                              | Meaning                                                                                              |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [`/collectivex/latest`](https://inferencex.semianalysis.com/api/v1/collectivex/latest?version=1)       | Newest stored run by run ID; only runs with a measured result are stored.                            |
-| [`/collectivex/runs`](https://inferencex.semianalysis.com/api/v1/collectivex/runs?version=1)           | Retained summaries and `discovery_complete`; the helper uses this for selection.                     |
-| `/collectivex/runs/{runId}`                                                                            | One run dataset; a re-ingest of the same commit can replace its contents.                            |
-| [`/collectivex/changelog`](https://inferencex.semianalysis.com/api/v1/collectivex/changelog?version=1) | The perf-changelog.yaml PR entries linked to stored runs, with each changed case's before/after p50. |
+| Operation                                                                                                  | Meaning                                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [`/collectivex/latest`](https://inferencex.semianalysis.com/api/v1/collectivex/latest?version=1&v=2)       | Newest stored run by run ID; only runs with a measured result are stored.                            |
+| [`/collectivex/runs`](https://inferencex.semianalysis.com/api/v1/collectivex/runs?version=1)               | Retained summaries and `discovery_complete`; the helper uses this for selection.                     |
+| `/collectivex/runs/{runId}?version=1&v=2`                                                                  | One run dataset; a re-ingest of the same commit can replace its contents.                            |
+| [`/collectivex/changelog`](https://inferencex.semianalysis.com/api/v1/collectivex/changelog?version=1&v=2) | The perf-changelog.yaml PR entries linked to stored runs, with each changed case's before/after p50. |
 
 The changelog lists an entry only for a run that changed at least one of the cases it selects.
-Pass `workload` to `/collectivex/changelog?version=1` to reproduce the dashboard
+Pass `workload` to `/collectivex/changelog?version=1&v=2` to reproduce the dashboard
 filter. The API recovers missing model keys by matching `(sku, case_id)` in the
 linked run's matrix or result documents. Only changes that still lack an EP
 model appear under every model. The page shows the first six matches per entry.
@@ -191,6 +200,7 @@ whole version's history. A blank key returns 400. A reused case with a different
 `workload`, `routing`, `hidden`, `topk` or `experts` has `before: null`. Treat
 it as new and skip the percentage change.
 
+读取数据集、变更记录和视图时，传入 `v=2` 可避开支持模型选择之前缓存的响应。数据契约版本仍为 `version=1`。
 查询变更记录时传入 `workload`，即可按仪表板所选的模型筛选。若旧记录缺少模型键，API 会先按
 `(sku, case_id)` 在关联运行的用例矩阵或结果文件中查找。只有仍无法确定 EP 模型的变更才会
 在所有模型下显示。页面只展示每条记录中符合条件的前六项变更。
@@ -253,9 +263,30 @@ Read every comparison status:
 
 Determine a group's side from its non-empty `left[]` and `right[]` source-pointer
 arrays, not its status. `incomparable` and `ambiguous` groups can contain pointers
-from either or both sides. For per-run series or topology counts, count that
-selected source dataset's `series[]`; unavailable component groups do not add
-measured series.
+from either or both sides.
+
+For each run, filter **both** raw `series[]` and `coverage[]` by
+`selection.workload` **before** counting series, grouping by topology or
+counting outcomes. Use the same resolved key on both sides, even if one run
+has no matching rows. For example, with the comparison's `selection` and one
+saved run response as `dataset`, count series by EP size as follows.
+
+```js
+const selected = (row) => (row.workload ?? 'unknown') === selection.workload;
+const series = dataset.series.filter(selected);
+const coverage = dataset.coverage.filter(selected);
+const byEpSize = Object.groupBy(series, (row) => row.system.ep_size);
+```
+
+Use `series.length` for the measured series count, `byEpSize[8]?.length ?? 0`
+for EP8 and `coverage.length` for requested EP cases. For finer topology
+breakdowns, group those same filtered series by the relevant `system` fields.
+Keep original indices for evidence pointers. Unavailable component groups do
+not add measured series.
+
+按运行统计时，先用 `selection.workload` 筛选原始 `series[]` 和 `coverage[]`，
+再统计序列数、按拓扑分组或汇总用例结果。两次运行须使用同一模型键。若其中一次
+没有匹配项，该模型的计数为零。引用原始数据时保留筛选前的数组下标。
 
 Report returned points and source-reported `skipped_points` as separate counts.
 Their sum describes those two categories only; an execution count needs explicit
@@ -271,8 +302,7 @@ coverage; an empty or absent `kv` array does not imply a failed KV suite.
 Pending data and a cancelled run do not establish whether a case started or why
 measurements are missing. Keep those returned states separate from explanations.
 
-For the selected model, filter raw `coverage[]` to that workload before
-counting outcomes. An EP case is terminal when all its points have non-pending
+Within the filtered coverage, an EP case is terminal when all its points have non-pending
 `terminal_status`. Count pending points separately from terminal points without
 measurements. A partial upload can leave some requested cases pending.
 

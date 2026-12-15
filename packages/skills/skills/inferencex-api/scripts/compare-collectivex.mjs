@@ -4,6 +4,8 @@ import { argumentError, isMain, responseBoundary } from './cli-contract.mjs';
 
 const ORIGIN = 'https://inferencex.semianalysis.com';
 const VERSION = 1;
+const READER_VERSION = 2;
+const EP_IDENTITY = ['workload', 'routing', 'hidden', 'topk', 'experts'];
 const PERCENTILES = ['p50', 'p90', 'p95', 'p99'];
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -484,20 +486,30 @@ export function collect(options, context) {
         history_complete: false,
       };
     }
+    // The two-key pre-selector CLI compared all EP and KV rows. Its saved
+    // evidence must replay with the original URL and byte-identical sources.
+    const legacy = !Object.hasOwn(normalized, 'workload');
+    const reader = legacy ? '' : `&v=${READER_VERSION}`;
     const datasets = [];
     if (runIds.length === 2) {
       for (const runId of runIds) {
         const response = await read(
           'collectivex-run',
-          `${ORIGIN}/api/v1/collectivex/runs/${runId}?version=1`,
+          `${ORIGIN}/api/v1/collectivex/runs/${runId}?version=${VERSION}${reader}`,
         );
         validateDataset(response.body, runId);
+        const { series, coverage } = response.body;
+        if (
+          !legacy &&
+          [...series, ...coverage].some((row) =>
+            EP_IDENTITY.every((key) => !Object.hasOwn(row, key)),
+          )
+        ) {
+          throw new Error('Stale CollectiveX response without EP identity fields');
+        }
         datasets.push(response);
       }
     }
-    // A pre-selector CLI may have saved responses from a newer deployment.
-    // Its two-key argument contract compared all EP and archived KV rows.
-    const legacy = !Object.hasOwn(normalized, 'workload');
     const workload = legacy ? undefined : resolveWorkload(datasets, normalized.workload);
     const comparisons = comparisonRows(datasets, workload, legacy || normalized.workload === null);
     const summary = comparisonSummary(comparisons);

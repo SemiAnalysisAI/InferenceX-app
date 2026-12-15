@@ -417,19 +417,148 @@ it('restores EP16 from an old link and drops incompatible parameters on a model 
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP8');
 });
 
-it('keeps the inferred model when changing EP size removes the last unique filter', async () => {
-  window.history.replaceState(null, '', '/colx?cx_workload=deepseek-v4-pro&cx_precision=fp8');
+it.each(['/colx', '/zh/colx'])('attributes timings in Kimi support tooltips on %s', (path) => {
+  window.history.replaceState(null, '', path);
+  fakeLayout(path === '/colx' ? 1280 : 390);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  for (const [sku, timing] of [
+    ['h100', '2.2 ms'],
+    ['b300', '0.86 ms'],
+  ]) {
+    const cell = get(
+      `[data-mode="normal"][data-sku="${sku}"][data-library="deepep-v2"] [data-degree="16"]`,
+    );
+    expect(cell.title).toContain(timing);
+    expect(cell.title).toContain('DeepSeek V4 Pro');
+    expect(cell.getAttribute('aria-label')).toContain('DeepSeek V4 Pro');
+  }
+});
+
+it('allows removing a checked unavailable mode without losing the normal Kimi results', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/colx?cx_workload=kimi-k3.1-pro&cx_mode=normal,low-latency',
+  );
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
-  expect(model().textContent).toBe('DeepSeek V4 Pro');
+  click(get('[data-testid="collectivex-mode-select"]'));
+  const unavailable = contains('[role="option"]', 'Low-latency');
+  expect(unavailable.getAttribute('aria-selected')).toBe('true');
+  expect(unavailable.hasAttribute('disabled')).toBe(false);
+  click(unavailable);
+  await eventually(() =>
+    expect(new URL(buildShareUrl()).searchParams.get('cx_mode')).toBe('normal'),
+  );
+  expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
+  expect(chart().textContent).toContain('Kimi K3.1 Pro');
+});
+
+it('recovers from a link with just an unavailable mode by removing it', async () => {
+  window.history.replaceState(null, '', '/colx?cx_workload=kimi-k3.1-pro&cx_mode=low-latency');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
+  click(get('[data-testid="collectivex-mode-select"]'));
+  const unavailable = contains('[role="option"]', 'Low-latency');
+  expect(unavailable.hasAttribute('disabled')).toBe(false);
+  click(unavailable);
+  await eventually(() => expect($('[data-testid="collectivex-empty-state"]')).toBeNull());
+  expect(window.location.search).not.toContain('low-latency');
+});
+
+it('can remove the last stale mode even when EP16 has no measurements yet', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/colx?cx_workload=kimi-k3.1-pro&cx_ep=16&cx_mode=low-latency',
+  );
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(get('[data-testid="collectivex-mode-select"]'));
+  click(contains('[role="option"]', 'Low-latency'));
+  await eventually(() => expect(new URL(buildShareUrl()).searchParams.get('cx_mode')).toBe('all'));
+  expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
+  expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
+});
+
+it.each(['/colx', '/colx?cx_phase=typo'])(
+  'shows unrecorded EP data without pinning a model on %s',
+  (path) => {
+    dataset = buildDataset();
+    for (const item of [...dataset.series, ...dataset.coverage]) {
+      Object.assign(item, {
+        workload: null,
+        routing: null,
+        topk: null,
+        hidden: null,
+        experts: null,
+      });
+    }
+    window.history.replaceState(null, '', path);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    if (path.includes('typo')) click(get('[role="alert"] button'));
+    expect(model().textContent).toBe('Unspecified model');
+    expect(chart()).toBeDefined();
+    expect(window.location.search).toBe('');
+    expect(new URL(buildShareUrl()).searchParams.has('cx_workload')).toBe(false);
+  },
+);
+
+it('repairs a stale unknown model link on reopening a fully identified run', () => {
+  window.history.replaceState(null, '', '/colx?cx_workload=unknown&cx_backend=deepep-v26');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  expect(chart().textContent).toContain('DeepEP V2.6');
+  expect(new URL(buildShareUrl()).searchParams.get('cx_workload')).toBe('kimi-k3.1-pro');
+});
+
+it('keeps an unrecorded model selectable alongside named models without sharing an unknown pin', async () => {
+  dataset.series[0].workload = null;
+  dataset.coverage[0].workload = null;
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(model());
+  click(await eventually(() => contains('[role="option"]', 'Unspecified model')));
+  expect(model().textContent).toBe('Unspecified model');
+  expectCoverage('1/1', '1/1');
+  expect(new URL(buildShareUrl()).searchParams.has('cx_workload')).toBe(false);
+  click(model());
+  click(await eventually(() => contains('[role="option"]', 'Kimi K3.1 Pro')));
+  expect(new URL(buildShareUrl()).searchParams.get('cx_workload')).toBe('kimi-k3.1-pro');
+});
+
+it('keeps the inferred model when changing EP size removes the last unique filter', async () => {
+  const kimi = { workload: 'kimi-k3.1-pro' };
+  dataset = buildDataset({
+    shards: [
+      makeRawShard(),
+      makeRawShard(kimi),
+      makeRawShard({ ...kimi, ep: 16, nodes: 2, backend: 'deepep-v26' }),
+    ],
+  });
+  window.history.replaceState(null, '', '/colx?cx_backend=deepep-v26');
+  fakeLayout(1280);
+  const mounted = render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
   click(get('[data-testid="collectivex-ep-select"]'));
   click(await eventually(() => contains('[role="option"]', 'EP8')));
-  await eventually(() =>
-    expect(window.location.search).toBe('?cx_workload=deepseek-v4-pro&cx_ep=8'),
-  );
-  expect(model().textContent).toBe('DeepSeek V4 Pro');
+  const share = new URL(buildShareUrl());
+  expect(Object.fromEntries(share.searchParams)).toEqual({
+    cx_workload: 'kimi-k3.1-pro',
+    cx_ep: '8',
+  });
+  mounted.unmount();
+  window.history.replaceState(null, '', share);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP8');
+  expect(get('[data-testid="collectivex-backend-select"]').textContent).toBe('All');
 });
 
 it('switches to the EP8 FP8 measurement and plots its round trips when only BF16 has pair periods', async () => {

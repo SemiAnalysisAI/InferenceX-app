@@ -255,3 +255,16 @@ it('offers pair period only where the selected series measure it', () => {
   expect(dashboardEpControls([dataset], edited).hasPairPeriod).toBe(false);
   expect(edited.has('cx_operation')).toBe(false);
 });
+
+it('never serializes an unrecorded model on a bare visit or filter edit', () => {
+  const run = buildDataset();
+  run.series[0].workload = null;
+  run.coverage[0].workload = null;
+  const url = new URLSearchParams();
+  const pinned = pinEpControls([run], url, dashboardEpControls([run], url));
+  expect(pinned.toString()).toBe('');
+  const edited = changeEpControl([run], url, 'cx_sku', 'h200');
+  expect(edited.toString()).toBe('cx_sku=h200');
+  const stale = new URLSearchParams('cx_workload=unknown&cx_ep=8');
+  expect(changeEpControl([run], stale, 'cx_ep', '8').toString()).toBe('cx_ep=8');
+});

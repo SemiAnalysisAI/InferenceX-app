@@ -698,14 +698,18 @@ def _collective_expected(manifest, requests, bodies, result):
                          key=int)[-2:]
         expected_requests.append(('collectivex-runs', '/api/v1/collectivex/runs', {'version': ['1']}))
     dataset_start = len(expected_requests)
+    legacy = 'workload' not in options
+    query = {'version': ['1']} if legacy else {'version': ['1'], 'v': ['2']}
     if len(run_ids) == 2:
-        expected_requests.extend(('collectivex-run', f'/api/v1/collectivex/runs/{run_id}', {'version': ['1']})
+        expected_requests.extend(('collectivex-run', f'/api/v1/collectivex/runs/{run_id}', query)
                                  for run_id in run_ids)
     require([(request['operation'], urlsplit(request['url']).path,
               parse_qs(urlsplit(request['url']).query, keep_blank_values=True))
              for request in requests] == expected_requests, 'CollectiveX request scope differs')
     cases = [item for body in bodies[dataset_start:] for item in body['series'] + body['coverage']]
-    legacy = 'workload' not in options
+    identity_fields = {'workload', 'routing', 'hidden', 'topk', 'experts'}
+    require(legacy or all(identity_fields.intersection(item) for item in cases),
+            'Stale CollectiveX response without EP identity fields')
     available = {_collective_workload(item) for item in cases}
     workload = options.get('workload')
     if workload is not None:

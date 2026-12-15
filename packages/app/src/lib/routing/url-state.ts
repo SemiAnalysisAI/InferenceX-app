@@ -499,7 +499,11 @@ function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: re
     // same validation error instead of silently running a broader query.
     if (key.startsWith('cx_') && live.has(key)) {
       target.delete(key);
-      for (const value of live.getAll(key)) target.append(key, value);
+      for (const value of live.getAll(key)) {
+        // A pre-selector cache hit could leave this placeholder in a live link.
+        if (key === 'cx_workload' && value === 'unknown') continue;
+        target.append(key, value);
+      }
     } else {
       const value = live.get(key);
       if (value) target.set(key, value);

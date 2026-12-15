@@ -60,6 +60,7 @@ export const VIEW_QUERY_PARAMS = {
     'swapMetric',
     'swapPercentile',
     'swapView',
+    'v',
     'version',
     'workload',
     'yAxis',

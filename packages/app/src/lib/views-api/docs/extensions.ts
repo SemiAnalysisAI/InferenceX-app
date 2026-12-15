@@ -5,6 +5,7 @@ import type {
   ApiSchema,
 } from '@/lib/api/api-documentation';
 import { API_BASE_URL, MODEL_PARAM_FORMS } from '@/lib/api/api-documentation-base';
+import { COLLECTIVEX_READER_VERSION } from '@/components/collectivex/types';
 import { TRAINIUM3_CHIP_KEY, TRAINIUM3_CORE_KEY } from '@/components/ubenchx/trainium3-keys';
 
 import { UBENCHX_BLACKWELL_DOC, UBENCHX_BLACKWELL_HARDWARE_NOTE } from './ubenchx-blackwell';
@@ -316,6 +317,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= for kernel support with empty coverage and measurements (HTTP 200). For example, runs=&workload=kimi-k3.1-pro returns the Kimi tables. Empty numeric and enum parameters use their defaults.',
     '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可读取 Kernel 支持矩阵（HTTP 200），覆盖记录和实测结果均为空。例如，runs=&workload=kimi-k3.1-pro 返回 Kimi 的支持矩阵。数值和枚举参数留空时使用默认值。',
   ],
+  v: [
+    'Positive integer cache revision. Use v=2 to bypass cached views from before EP model selection. It does not affect the selected data.',
+    '缓存版本号须为正整数。传入 v=2 可避开支持 EP 模型选择之前缓存的视图，不影响数据筛选。',
+  ],
   version: [
     'CollectiveX dataset schema version; default 1.',
     'CollectiveX 数据集 schema 版本，默认 1。',
@@ -325,8 +330,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '按测试套件筛选运行列表，可选 all（默认）、ep 或 swap。仪表板每次只展示一个套件。',
   ],
   workload: [
-    'Choose one EP model from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. Filters and series IDs do not affect this default. With runs=, options.workloads lists the curated keys kimi-k3.1-pro and deepseek-v4-pro. Omit workload in that case to keep params.workload null. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null if no model is selected. The model scopes EP options, coverage, kernel support and measurements. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
-    '从所选运行的 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。传入 runs= 时，options.workloads 列出支持矩阵可选的两个模型键 kimi-k3.1-pro 和 deepseek-v4-pro，此时省略 workload 则不选择模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，未选定模型时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
+    'Choose one EP model from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. Filters and series IDs do not affect this default. With runs=, options.workloads lists the curated keys kimi-k3.1-pro and deepseek-v4-pro. Omit workload in that case to keep params.workload null. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null if no model is selected. The model scopes EP options, coverage, kernel support and measurements. Timings and bandwidth in the support notes were measured on DeepSeek V4 Pro. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
+    '从所选运行的 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。传入 runs= 时，options.workloads 列出支持矩阵可选的两个模型键 kimi-k3.1-pro 和 deepseek-v4-pro，此时省略 workload 则不选择模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，未选定模型时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。支持矩阵注释中的延迟和带宽数据均来自 DeepSeek V4 Pro 测试。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
   ],
   epSize: [
     'EP size defaults to 8 when compatible with the supplied filters, otherwise the smallest matching size.',
@@ -598,6 +603,7 @@ const collectiveXExamples: Record<string, string> = {
   swapMetric: 'bandwidth',
   swapPercentile: 'p50',
   swapView: 'best',
+  v: String(COLLECTIVEX_READER_VERSION),
   version: '1',
   workload: 'kimi-k3.1-pro',
   yAxis: 'latency',
@@ -1134,7 +1140,7 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
         .split('-')
         .map((word) => word[0].toUpperCase() + word.slice(1))
         .join('')}View`,
-      curlUrl: `${API_BASE_URL}/api/v1/views/${view}${view === 'gpu-metrics' ? '?runId=123' : view.includes('profit') || view === 'first-token' || view === 'cache-reuse' ? '?model=DeepSeek-V4-Pro' : ''}`,
+      curlUrl: `${API_BASE_URL}/api/v1/views/${view}${view === 'collectivex' ? `?v=${COLLECTIVEX_READER_VERSION}` : view === 'gpu-metrics' ? '?runId=123' : view.includes('profit') || view === 'first-token' || view === 'cache-reuse' ? '?model=DeepSeek-V4-Pro' : ''}`,
     };
   },
 );

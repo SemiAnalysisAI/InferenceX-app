@@ -340,7 +340,10 @@ export function changeEpControl(
 ) {
   const params = new URLSearchParams(current);
   const previous = epValues(dashboardEpControls(datasets, current));
-  if (previous[key] === value) return params;
+  if (previous[key] === value) {
+    params.delete('cx_workload', 'unknown');
+    return params;
+  }
   if (key === 'cx_workload') {
     params.delete('cx_hidden');
     params.delete('cx_range_hidden');
@@ -382,7 +385,10 @@ export function pinEpControls(
   controls: ReturnType<typeof dashboardEpControls>,
 ) {
   const params = new URLSearchParams(current);
-  if (!controls.workload || controls.invalidFilters.length > 0) return params;
+  // "unknown" groups measurements locally. It is not a stable model identity.
+  params.delete('cx_workload', 'unknown');
+  if (!controls.workload || controls.workload === 'unknown' || controls.invalidFilters.length > 0)
+    return params;
   const target = epValues(controls);
   if (!EP_CONTROLS.some((key) => current.has(key))) {
     params.set('cx_workload', controls.workload);

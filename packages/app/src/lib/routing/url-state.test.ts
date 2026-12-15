@@ -386,6 +386,12 @@ describe('writeUrlParams + buildShareUrl', () => {
     expect(readUrlParams().g_model).toBeUndefined();
   });
 
+  it('omits stale CollectiveX unknown pins even before the dataset loads', async () => {
+    setupWindow('?cx_workload=unknown&cx_backend=deepep-v26', '/colx');
+    const { buildShareUrl } = await importUrlState();
+    expect(new URL(buildShareUrl()).search).toBe('?cx_backend=deepep-v26');
+  });
+
   it.each([
     ['/ubx/mem-bw', 'u_metric=latency&u_hidden=series'],
     [

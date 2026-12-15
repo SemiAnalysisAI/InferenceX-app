@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '9cfe1b87072598dceb62e811aaaa4c41eced67deb071bcef703726d656b302a0',
+    sourceSha256: '5586a1010dcc5c90fa4557fd5d72ab806f66a0a3d3eac62b8a38a612d7c23564',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -787,7 +787,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-collectivex-changelog',
-    sourceSha256: 'd3a5fe2343a6614ffbf97fdacd530e232554ef9020cbd0c9c2466e962cac7927',
+    sourceSha256: 'd41f8aaeb1d99a29d88f6fc25884bd2e4accf5decc68e640dfbbd7d0fbe5ce12',
   },
   {
     source: 'src/app/api/v1/collectivex/latest/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '59872f2d2a98079bcced40e3eb6a7ee94b2945270c9428c017798cf548cce400',
+    sourceSha256: 'cab473ee574efe495f404160a13583581de2e453ec251a3ca0865898e6ae66f2',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1488,7 +1488,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: 'cfc89904de73c2a8df136ba9354b27803ef57c8f61d8ed16675d39801fac8be5',
+    sourceSha256: '55b151800a6d4404807ae6d3f8799ead789e6849a4e78eea3040668e9157d7f3',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
@@ -1496,7 +1496,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/types.ts',
-    sourceSha256: '4a12db124113fdaecaf97d9f9d5c096a4888b735929db797ee31bdb3f8dcdd54',
+    sourceSha256: '096a5fe6e68ab0685f057810c56da8c87e7c7da78ad3305ec19360f464b99e85',
     reviewArea: {
       en: 'CollectiveX projected series identities and pool labels.',
       zh: 'CollectiveX 视图中的序列标识与 GPU 池标签。',
@@ -2154,7 +2154,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '33b49c8ea42206edb621c8d1a8c0788fd16e4f4f43511d39fcbea8558a9a5a16',
+    sourceSha256: '1151a850ba5e9ce143ca06e2543a97dc83963a6658d6911506a2bbf0abc75767',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2300,10 +2300,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/api.ts',
-    // Reviewed for the document early fetch: `benchmarksUrl` and `DASHBOARD_AVAILABILITY_URL`
-    // build the same URLs as before, and `fetchJson` can read an early response for one. No
-    // parameter, response, or caching contract changed, so the docs stand.
-    sourceSha256: '3bb5932adcfa8dc5f6f466ba64320a5aa6196ff45bb9e5bc77fcf42faee79626',
+    // CollectiveX dataset and changelog reads use the documented v=2 cache
+    // revision. A stale response triggers a reload that bypasses the early fetch.
+    sourceSha256: '8427cfa5cb55f330d6ba7b7c8c7633886d2ebb752220ac5a515095a86c5b4d07',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',
