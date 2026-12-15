@@ -1,0 +1,85 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'bun:test';
+import { applyAgentxScrape } from './agentx-ingest';
+import { mapBenchmarkRow } from './benchmark-mapper';
+import { createSkipTracker } from './skip-tracker';
+
+// Run 49214696844, profiling CSV rows only. Hostnames are anonymized; the
+// expected counts are independent sums over the original per-engine sources.
+const points = [
+  // row, conc, completed, client in/out, legacy in/out, direct engine in/out
+  [449600, 512, 81935, 11851238885, 85562645, 17587673298, 85670122, 11852098345, 85630348],
+  [449601, 768, 113278, 16082380101, 116652035, 23829731650, 116938939, 16084630979, 116881458],
+  [449602, 1024, 153622, 21917322393, 157666640, 32629875466, 157964775, 21922109025, 157889271],
+  [449603, 1280, 174310, 24323598293, 179030880, 36611773267, 179401085, 24329499681, 179312498],
+  [449608, 1024, 119039, 15906235163, 118801421, 31846542380, 239069532, 15923271190, 119534766],
+  [449610, 256, 40816, 6022772661, 41572898, 12046059756, 83171142, 6023029878, 41585571],
+  [449611, 512, 74215, 10394578832, 76312228, 20799043432, 153203772, 10399521716, 76601886],
+] as const;
+
+for (const [id, conc, completed, input, output, oldIn, oldOut, expectedIn, expectedOut] of points) {
+  const disagg = id <= 449603;
+  const csv = readFileSync(new URL(`fixtures/agentx-5603/${id}.csv`, import.meta.url));
+  describe(`AgentX #5603 row ${id}`, () => {
+    for (const legacy of [true, false]) {
+      it(legacy ? 'repairs producer totals' : 'reads a raw-only run', () => {
+        const raw = {
+          infmax_model_prefix: 'dsv41flash',
+          hw: 'cluster:mi355x-amds',
+          framework: 'vllm',
+          precision: 'fp4',
+          scenario_type: 'agentic-coding',
+          disagg,
+          conc,
+          tp: disagg ? 10 : 8,
+          ...(disagg && {
+            prefill_tp: 2,
+            decode_tp: 8,
+            prefill_num_workers: conc >= 1024 ? 3 : 2,
+            decode_num_workers: 1,
+          }),
+          num_requests_successful: completed,
+          request_metrics: {
+            tokens: { input: { total: input }, output_actual: { total: output } },
+            throughput: {
+              input: { tokens_per_second: input / 100 },
+              output: { tokens_per_second: output / 100 },
+            },
+          },
+          ...(legacy
+            ? {
+                server_metrics: {
+                  tokens: {
+                    prompt_total: oldIn,
+                    generation_total: oldOut,
+                    requests_completed: completed,
+                  },
+                  cache: { gpu_cache_hit_rate: 0.98, cpu_cache_hit_rate: 0.01 },
+                },
+              }
+            : { server_metrics_metadata: { version: 1, endpoint_roles: {} } }),
+        };
+        const point = mapBenchmarkRow(raw, createSkipTracker())!;
+        const m = point.metrics;
+        expect(m.total_requests_completed).toBe(completed);
+        expect(m.total_prompt_tokens).toBe(legacy ? oldIn : undefined);
+        applyAgentxScrape(point, raw, csv);
+        expect(m.total_prompt_tokens).toBe(expectedIn);
+        expect(m.total_generation_tokens).toBe(expectedOut);
+        expect(Math.abs(expectedIn / input - 1)).toBeLessThan(0.002);
+        expect(Math.abs(expectedOut / output - 1)).toBeLessThan(0.007);
+        expect(m.input_tput_tps).toBe(input / 100);
+        expect(m.output_tput_tps).toBe(output / 100);
+        if (disagg) {
+          expect(m.server_cache_incomplete).toBe(1);
+          expect(m.server_gpu_cache_hit_rate).toBeUndefined();
+          expect(m.server_cpu_cache_hit_rate).toBeUndefined();
+          expect(m.server_external_cache_hit_rate).toBeUndefined();
+        } else {
+          expect(m.server_gpu_cache_hit_rate).toBeGreaterThan(0);
+          expect(m.server_gpu_cache_hit_rate).toBeLessThanOrEqual(1);
+        }
+      });
+    }
+  });
+}

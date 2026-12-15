@@ -266,6 +266,10 @@ export async function writeCacheHitMetrics(
         end as cpu
       from benchmark_results
       where id = any(${[...benchmarkIds]}::bigint[])
+        -- The CSV parser has already resolved endpoint mirrors and partial
+        -- prefill coverage. Never refill rejected rates from the time series.
+        and not (metrics ? 'server_cache_incomplete')
+        and not (metrics ? 'server_metrics_ingest_version' and metrics ? 'server_cache_hit_rate_source')
     ),
     decided as (
       select id, case

@@ -484,6 +484,36 @@ The cluster average is then a mean across those logical engines on the union of 
 
 Engines are ordered by role, then numeric rank, then worker — never by the composed display string, which would sort `"decode 10"` before `"decode 2"` and scramble DP ranks. The role is only shown when engines actually differ in role, so an aggregated deployment reads `DP 0…DP 3` rather than `decode 0…decode 3`.
 
+### AgentX headline counters at ingest
+
+Deploy the app reader before removing the InferenceX producer roll-up. The
+per-point benchmark JSON supplies client statistics, the successful request
+count and optional `server_metrics_metadata` (version 1, endpoint roles by
+host:port). The matching `agentic_*` artifact supplies the profiling summary
+in `server_metrics_export.csv`. The JSON time series still feeds the trace
+charts. Worker startup logs and capacity gauges supply KV pool sizes. For
+separate prefill and decode, the headline pool is decode, not both pools added.
+
+Ingest counts DP workers separately and averages duplicate shard copies.
+It excludes a known forwarding router when engines report directly. For older
+vLLM runs without a router label, the engine counter vectors must match and
+the client count must corroborate removing a copy. Client counts are never
+substituted for measured server totals. A complete prefill group supplies
+prompt counts and cache hits. When prefill coverage is incomplete, a complete
+decode prompt counter can supply the total if independently corroborated.
+Transferred KV is not cache reuse. Ingest sets `server_cache_incomplete=1`
+and withholds the affected rates, including on subsequent trace backfills.
+Only collecting all prefill ranks on a new run can restore those measurements.
+
+To repair a published point, re-ingest its original run **and attempt** with
+its matching raw artifacts. Derivation runs before the trace-link check, so
+it does not upload an already linked trace again. Older aggregate-only inputs
+retain producer fields when no better evidence exists. A later aggregate-only
+retry preserves prior CSV corrections (`server_metrics_ingest_version=1`).
+Aggregate-only unofficial overlays do not download raw trace bundles and
+cannot supply server-only metrics absent from the aggregate. Throughput is
+always computed from the client, independently of the server counters.
+
 ### TensorRT-LLM Disaggregated Prompt Counters
 
 A disaggregated TRT-LLM decode worker re-reports prompts received from prefill
@@ -513,8 +543,9 @@ rates. Ingest picks each row's cache hit rates and records the choice in
   `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
   On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
   reuse ratio, not a token ratio.
-- `trace_counters`: the counter-derived pair, written when the result's pair is
-  missing or invalid, and on every ATOM P/D run, whose result sums both roles.
+- `trace_counters`: the profiling CSV pair when available. Without that pair,
+  trace-derived rates replace missing or invalid producer rates and the
+  ATOM P/D producer pair, which sums both roles.
 - No label: the row was ingested before the label existed, or neither source
   gave a usable rate.
 

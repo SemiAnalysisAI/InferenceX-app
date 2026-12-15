@@ -47,6 +47,8 @@ import {
 } from './etl/reused-ingest-metadata';
 import type { BenchmarkParams } from './etl/benchmark-mapper';
 import { readBenchmarkArtifacts } from './etl/benchmark-artifacts';
+import { applyAgentxScrape, endpointRoles } from './etl/agentx-ingest';
+import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
 import {
   benchmarkPointKey,
   describeRetryCopySelection,
@@ -564,6 +566,28 @@ async function main(): Promise<void> {
       const parentDir = path.posix.basename(path.posix.dirname(file.path));
       const configKey = parentDir.replace(/^bmk_/u, '');
       const suffix = stripBmkAndAgenticPrefix(parentDir);
+      const isAgentx = parentDir.startsWith('bmk_agentic_');
+      const conc = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u)?.groups?.conc;
+      const trace = isAgentx
+        ? ((conc ? traceReplayPaths.get(`${suffix}|${conc}`) : undefined) ??
+          traceReplayPaths.get(suffix))
+        : undefined;
+      // The CSV contains profiling summaries. Do not decompress the JSON time
+      // series on the main thread, including when replaying an already-linked run.
+      const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
+      if (csv) {
+        for (const { mapped, raw } of file.rows) {
+          if (!mapped || !rows.includes(mapped)) continue;
+          applyAgentxScrape(mapped, raw, csv);
+          if (mapped.metrics.server_cache_incomplete) {
+            tracker.recordDbWarning(
+              'trace_replay',
+              relativeFile,
+              'Incomplete or ambiguous prefill counters; withholding server cache rates.',
+            );
+          }
+        }
+      }
       const gpuMetricsArtifact =
         gpuMetricsArtifacts.get(configKey) ?? gpuMetricsArtifacts.get(suffix);
       let windows: AgentxWindowPlan = new Map();
@@ -769,6 +793,19 @@ async function main(): Promise<void> {
                   await withTransientDbRetry(`server_logs for ${configKey}`, () =>
                     insertServerLogFilePaths(sql, insertedIds, logFiles),
                   );
+                  if (isAgentx) {
+                    await withTransientDbRetry(`AgentX KV capacity for ${configKey}`, async () => {
+                      const pools = await readAgentxKvCapacity(sql, insertedIds, {
+                        scrapeCsv: csv,
+                        endpointRoles: endpointRoles(file.rows[0]?.raw ?? {}),
+                      });
+                      for (const [id, patch] of pools) {
+                        if (Object.keys(patch).length > 0) {
+                          await sql`update benchmark_results set metrics = metrics || ${sql.json(patch)} where id = ${id}`;
+                        }
+                      }
+                    });
+                  }
                   console.log(`    server_logs ${configKey}: linked (${elapsed(serverLogStart)})`);
                 })
                 .catch((error: unknown) => {
@@ -779,14 +816,7 @@ async function main(): Promise<void> {
           }
 
           if (parentDir.startsWith('bmk_agentic_') && insertedIds.length > 0) {
-            const concMatch = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u);
-            const traceSubject = concMatch?.groups?.conc
-              ? `${suffix} conc ${concMatch.groups.conc}`
-              : suffix;
-            const trace =
-              (concMatch?.groups?.conc
-                ? traceReplayPaths.get(`${suffix}|${concMatch.groups.conc}`)
-                : undefined) ?? traceReplayPaths.get(suffix);
+            const traceSubject = conc ? `${suffix} conc ${conc}` : suffix;
             if (trace) {
               try {
                 const traceStart = Date.now();

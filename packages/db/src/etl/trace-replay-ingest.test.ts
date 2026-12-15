@@ -38,6 +38,7 @@ import {
   prepareTraceReplay,
   type PreparedTraceReplay,
   uploadTraceReplayPayloadChunks,
+  writeCacheHitMetrics,
 } from './trace-replay-ingest';
 
 interface SqlCall {
@@ -573,6 +574,41 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     server_cache_hit_rate_source: 'trace_counters',
   };
   let nextRowId = 51;
+  it('repairs an already-linked legacy point without undoing the correction on aggregate-only retry', async () => {
+    const base = {
+      configId: 1,
+      benchmarkType: 'agentic_traces' as const,
+      isl: null,
+      osl: null,
+      conc: 901,
+      offloadMode: 'off',
+      image: null,
+      recipeFingerprint: null,
+    };
+    const upsert = (metrics: Record<string, number>) =>
+      bulkIngestBenchmarkRows(pg, [{ ...base, metrics }], 1, '2026-10-01');
+    const legacy = { total_prompt_tokens: 150, server_gpu_cache_hit_rate: 0.95, tput_per_gpu: 100 };
+    const inserted = await upsert(legacy);
+    const id = Number(inserted.insertedIds[0]);
+    await persistPreparedTraceReplay(pg, [id], {
+      ...preparedFixture(),
+      fullResponseMetrics: {},
+      cacheHitRates: derived,
+    });
+    const original = await storedTrace(id);
+    const corrected = {
+      server_metrics_ingest_version: 1,
+      total_prompt_tokens: 100,
+      server_cache_incomplete: 1,
+    };
+    await upsert(corrected);
+    await upsert(legacy);
+    await writeCacheHitMetrics(pg, [id], derived, { newlyLinked: false });
+    const [found] = await pg`select metrics from benchmark_results where id = ${id}`;
+    expect(found!.metrics).toEqual({ ...corrected, tput_per_gpu: 100 });
+    const replayed = await storedTrace(id);
+    expect(replayed.trace_replay_id).toBe(original.trace_replay_id);
+  });
   it.each<
     [
       string,
@@ -599,6 +635,12 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       },
     ],
     ['derives a missing rate', {}, derived, derivedStored],
+    [
+      'does not fill an incomplete prefill scrape with decode hits',
+      { server_metrics_ingest_version: 1, server_cache_incomplete: 1 },
+      derived,
+      { server_metrics_ingest_version: 1, server_cache_incomplete: 1 },
+    ],
     [
       'derives a pair summing above 1',
       { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },

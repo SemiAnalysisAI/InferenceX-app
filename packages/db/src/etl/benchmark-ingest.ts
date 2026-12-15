@@ -19,6 +19,20 @@ import {
 
 type Sql = ReturnType<typeof postgres>;
 
+// A later results_bmk-only replay lacks raw traces. Keep the corrected fields,
+// including intentional absences, rather than reintroducing producer totals.
+const SCRAPE_KEYS = [
+  'server_metrics_ingest_version',
+  'server_cache_incomplete',
+  'total_prompt_tokens',
+  'total_generation_tokens',
+  'gpu_kv_cache_usage_pct',
+  'server_gpu_cache_hit_rate',
+  'server_cpu_cache_hit_rate',
+  'server_external_cache_hit_rate',
+  'server_cache_hit_rate_source',
+];
+
 export interface BenchmarkPersistenceInput {
   configId: number;
   benchmarkType: BenchmarkType;
@@ -119,7 +133,15 @@ export async function bulkIngestBenchmarkRows(
       -- upsert from the aggregated results_bmk artifact would silently wipe it.
       -- A labelled cache-hit pair is carried over too: trace ingest chose it,
       -- and a re-ingest does not relink the trace to choose again.
-      metrics = case when benchmark_results.metrics ? 'server_cache_hit_rate_source'
+      metrics = case
+        when excluded.metrics ? 'server_metrics_ingest_version' then excluded.metrics
+        when benchmark_results.metrics ? 'server_metrics_ingest_version' then
+          (excluded.metrics - ${SCRAPE_KEYS}::text[]) || (
+            select jsonb_object_agg(key, value)
+            from jsonb_each(benchmark_results.metrics)
+            where key = any(${SCRAPE_KEYS}::text[])
+          )
+        when benchmark_results.metrics ? 'server_cache_hit_rate_source'
         then (excluded.metrics - 'server_gpu_cache_hit_rate' - 'server_cpu_cache_hit_rate')
           || jsonb_strip_nulls(jsonb_build_object(
             'server_gpu_cache_hit_rate', benchmark_results.metrics->'server_gpu_cache_hit_rate',
@@ -127,9 +149,13 @@ export async function bulkIngestBenchmarkRows(
             'server_cache_hit_rate_source', benchmark_results.metrics->'server_cache_hit_rate_source'
           ))
         else excluded.metrics
-      end || jsonb_strip_nulls(
-        jsonb_build_object('kv_cache_pool_tokens', benchmark_results.metrics->'kv_cache_pool_tokens')
-      ),
+      end || case when excluded.metrics ? 'server_kv_ingest_version' then '{}'::jsonb else jsonb_strip_nulls(
+        jsonb_build_object(
+          'kv_cache_pool_tokens', benchmark_results.metrics->'kv_cache_pool_tokens',
+          'kv_cache_pool_prefill_tokens', benchmark_results.metrics->'kv_cache_pool_prefill_tokens',
+          'kv_cache_pool_decode_tokens', benchmark_results.metrics->'kv_cache_pool_decode_tokens'
+        )
+      ) end,
       image = excluded.image,
       workers = excluded.workers,
       -- Like workers, the fresh artifact is authoritative for provenance: a
