@@ -35,13 +35,12 @@ const speaker = (side: 'a' | 'b') =>
   cy.get(`[data-side="${side}"] [data-testid="video-results-speaker"]`);
 const scrub = (time: number) => {
   cy.window().then((win) => {
-    cy.get('[data-testid="video-results-scrub"]').then(($input) => {
-      const setValue = Object.getOwnPropertyDescriptor(
-        win.HTMLInputElement.prototype,
-        'value',
-      )!.set!;
-      setValue.call($input[0], String(time));
-      $input[0].dispatchEvent(new win.Event('input', { bubbles: true }));
+    cy.get<HTMLInputElement>('[data-testid="video-results-scrub"]').then(([input]) => {
+      for (const target of [time / 2, time]) {
+        input.valueAsNumber = target;
+        input.dispatchEvent(new win.Event('input', { bubbles: true }));
+      }
+      input.dispatchEvent(new win.Event('change', { bubbles: true }));
     });
   });
   cy.get('[data-testid="video-results-scrub"]').should('have.value', String(time));
@@ -52,11 +51,11 @@ const expectClipsAt = (time: number) =>
     .get('[data-testid="video-results-stage"] video')
     .should('have.length', 2)
     .each(($video) =>
-      cy
-        .wrap($video)
-        .should(($element) =>
-          expect(($element[0] as HTMLVideoElement).currentTime).to.be.closeTo(time, 0.08),
-        ),
+      cy.wrap($video).should(($element) => {
+        const video = $element[0] as HTMLVideoElement;
+        expect(video.seeking).to.equal(false);
+        expect(video.currentTime).to.be.closeTo(time, 0.002);
+      }),
     );
 const expectAudio = (side: 'a' | 'b' | null) =>
   cy.get<HTMLVideoElement>('[data-testid="video-results-stage"] video').should(($videos) => {
@@ -65,33 +64,35 @@ const expectAudio = (side: 'a' | 'b' | null) =>
       expect(video.muted, role).to.equal(role !== side);
     }
   });
-/** The Wipe split, read from the baseline's clip-path: its right inset on the left, else its left inset. */
+/** Measure the exposed edge and check that the picture stayed aligned underneath. */
 const splitOf = ($media: JQuery<HTMLElement>) => {
-  const insets = /inset\((?<insets>[^)]*)\)/u
-    .exec($media[0].style.clipPath)
-    ?.groups?.insets.split(' ');
-  const side = insets?.findIndex((inset) => inset.endsWith('%'));
-  const percent = Number.parseFloat(insets?.[side ?? -1] ?? '');
-  return side === 1 ? 100 - percent : percent;
+  const mask = $media[0];
+  const { left, width } = mask.parentElement!.getBoundingClientRect();
+  const edge = mask.getBoundingClientRect()[mask.dataset.wipeSide === 'left' ? 'right' : 'left'];
+  expect(getComputedStyle(mask).overflow).to.equal('hidden');
+  expect(mask.firstElementChild!.getBoundingClientRect().left).to.be.closeTo(left, 0.5);
+  const handle = mask.closest('[data-view]')!.querySelector('[data-testid="video-results-split"]');
+  if (handle) {
+    const bounds = handle.getBoundingClientRect();
+    expect(bounds.left + bounds.width / 2).to.be.closeTo(edge, 0.5);
+  }
+  return ((edge - left) / width) * 100;
 };
 /** Distinct first-frame stand-ins; data URIs load without a request. */
 const poster = (fill: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`)}`;
-const WIPE_MEDIA = '[data-side="b"] > div';
+const WIPE_MEDIA = '[data-side="b"] > [data-wipe-side]';
 const TILE_PREVIEW = '[data-testid="video-results-prompt-preview"]';
-/** Pills, wipe and clip-path agree on which side the baseline (side b) sits. */
+/** Pills and mask agree on which side the baseline sits. */
 const expectBaselineLeft = (left: boolean) => {
   cy.get('[data-testid="video-results-pill"]').should(($pills) => {
     const [a, b] = [...$pills].map((pill) => pill.getBoundingClientRect().left);
     expect(b < a, 'reference pill on the left').to.equal(left);
   });
-  cy.get(WIPE_MEDIA).should(($media) =>
-    expect($media[0].style.clipPath).to.match(
-      left
-        ? /^inset\(0(?:px)? [\d.]+% 0(?:px)? 0(?:px)?\)$/u
-        : /^inset\(0(?:px)? 0(?:px)? 0(?:px)? [\d.]+%\)$/u,
-    ),
-  );
+  cy.get(WIPE_MEDIA).should(($media) => {
+    expect($media[0].dataset.wipeSide).to.equal(left ? 'left' : 'right');
+    expect(splitOf($media)).to.be.closeTo(50, 0.5);
+  });
 };
 /** Two animation frames, so a throttled split update would have landed. */
 const nextFrames = () =>
@@ -452,10 +453,10 @@ describe('Video results clip stage', () => {
       .trigger('pointerup', { pointerId: 1 })
       .trigger('click');
     cy.get('[data-testid="video-results-split"]').should('have.attr', 'aria-pressed', 'true');
-    // The stage holds a mouse from its press on the handle, so the press can leave the clips and
+    // The handle holds a mouse from its press, so the press can leave the clips and
     // still drag. One that ends off the handle without a sideways drag is no click on it.
-    cy.get('[data-testid="video-results-stage"]').then(($stage) =>
-      cy.spy($stage[0], 'setPointerCapture').as('held'),
+    cy.get('[data-testid="video-results-split"]').then(($handle) =>
+      cy.spy($handle[0], 'setPointerCapture').as('held'),
     );
     cy.get('[data-testid="video-results-split"]').trigger('pointerdown', { pointerId: 1 });
     cy.get('@held').should('have.been.calledOnceWith', 1);

@@ -270,8 +270,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 - Every view plays `previewUrl`. It falls back to the sealed `url` when no rendition exists or it fails to load ([Web playback renditions](./video-history.md#web-playback-renditions)).
 - PSNR and the media link always use the original.
-- Difference reads the renditions too: two originals stream at about 15 Mbit/s each, more than a phone link carries.
-  - On zipper-close, the B200 and H200 renditions differ by 27.91 dB PSNR against 27.87 dB for the originals, so Difference can read renditions.
+- Preview compression can change the pixel differences shown in Difference.
 - Videos load nothing before the first Play (`preload="none"`).
 - The first Play sets `preload="auto"` and calls `play()` on every clip inside the gesture.
   - A clip without data keeps playing, since iOS loads nothing for a paused clip.
@@ -294,8 +293,10 @@ The address bar names each selection the way the rest of the site does; the API 
   - The wait starts at once if it lacks data, else 2 s after the last start.
   - Clips over 1 s apart in a wait are seeked to the leader.
 - A scrub while playing, and Loop (default on) at the shared end, seek every clip together and restart through `loading`, so no side loops alone.
+  - During a drag the thumb, time and frame number follow the input directly. A busy clip keeps only the newest pending target and seeks to it on `seeked`.
+  - Previews use `fastSeek` where available. Release records one scrub event and sets the exact time on both clips before playback resumes.
 - With Loop off the group stops at the shared playable duration, the shortest clip's.
-- The time display, scrubber and buffering share refresh at most every 100 ms (`DISPLAY_INTERVAL_MS` in `use-clip-group.ts`); sync still steps every frame.
+- During playback the time display, scrubber and buffering share refresh at most every 100 ms (`DISPLAY_INTERVAL_MS` in `use-clip-group.ts`). Sync still steps every frame.
 - A hidden page pauses but keeps a pending `loading` or `buffering` start. It resumes when visible, so switching tabs mid-download does not cancel Play.
 - Audio starts muted. A side's speaker makes it the one audible clip, the reference included; pressing it again mutes.
 - A hidden or failed audio source restores mute; a prompt switch keeps it.
@@ -304,6 +305,8 @@ The address bar names each selection the way the rest of the site does; the API 
 ### Stage controls
 
 - Four views, in `v_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
+- Wipe starts locked on a mouse. Click the picture to let the split follow the pointer. On touch, drag across the picture or grab the 44 px strip along the split. Vertical swipes outside the strip can scroll the page.
+  - `useWipe` moves the divider and mask without re-rendering the clips. The split position and lock are local to the stage and leave the URL and API response unchanged.
 - Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
   - Space plays or pauses; in Toggle, holding it peeks at the other side.
   - `T` flips Toggle.
@@ -742,8 +745,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 - 所有视图都播放 `previewUrl`。没有网页转码版本或转码版本加载失败时，回退到封存的 `url`（见 [Web playback renditions](./video-history.md#web-playback-renditions)）。
 - PSNR 和视频文件链接始终使用原始视频。
-- “差异”视图也读取转码版本：两段原始视频各约 15 Mbit/s，超出手机网络的承载能力。
-  - 在 zipper-close 用例上，B200 与 H200 转码版本之间的 PSNR 为 27.91 dB，原始视频之间为 27.87 dB，因此“差异”视图可以读取转码版本。
+- 预览视频经过压缩，可能影响“差异”视图显示的像素差异。
 - 首次播放前视频不加载任何内容（`preload="none"`）。
 - 首次播放在点击手势内设置 `preload="auto"`，并对每个视频调用 `play()`。
   - 还没有数据的视频保持播放，因为 iOS 不会为已暂停的视频加载数据。
@@ -766,8 +768,10 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - 落后的视频缺少数据时立即开始等待，否则在上次开始 2 s 后才等待。
   - 等待中相差超过 1 s 的视频会 seek 到主视频的时间点。
 - 播放中拖动进度条，以及循环播放（默认开启）到达共享结尾时，所有视频一起 seek 并经过 `loading` 重新开始，因此不会有一侧单独循环。
+  - 拖动时，滑块、时间和帧号随输入实时更新。每个视频在 seek 期间只保留最新的目标时间，收到 `seeked` 后再跳转。
+  - 浏览器支持 `fastSeek` 时，拖动中的预览使用该方法。松手时只记录一次拖动事件，等两段视频都精确定位到最终时间后再恢复播放。
 - 关闭循环播放时，整组停在共享的可播放时长，即最短视频的时长。
-- 时间显示、进度条和缓冲比例最多每 100 ms 刷新一次（`use-clip-group.ts` 中的 `DISPLAY_INTERVAL_MS`）；同步逻辑仍每帧执行。
+- 播放时，时间显示、进度条和缓冲比例最多每 100 ms 刷新一次（`use-clip-group.ts` 中的 `DISPLAY_INTERVAL_MS`）。同步逻辑仍每帧执行。
 - 页面隐藏时暂停，但保留尚未开始的 `loading` 或 `buffering`。页面重新可见时恢复，因此下载中途切换标签页不会取消播放。
 - 默认静音。点击一侧的扬声器只播放这一侧的声音，参考视频也可以；再次点击恢复静音。
 - 音源被隐藏或播放失败时恢复静音；切换 prompt 时保留音源。
@@ -776,6 +780,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 #### 对比区控件
 
 - 四种视图，记录在 `v_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
+- 使用鼠标时，卷帘分界线默认锁定。点击画面即可让分界线跟随指针。使用触屏时，可在画面上横向滑动，也可拖动分界线所在的 44 px 宽区域。在该区域外纵向滑动仍可滚动页面。
+  - `useWipe` 移动分界线和遮罩时不会触发视频组件重新渲染。分界线的位置和锁定状态仅保存在对比区内，不改变 URL 或 API 响应。
 - 快捷键只作用于获得焦点的对比区，不监听整个页面。对比区内按钮上的空格键和回车键仍触发按钮本身。
   - 空格键播放或暂停；切换视图中按住空格键可临时查看另一侧。
   - `T` 在切换视图中换到另一侧。

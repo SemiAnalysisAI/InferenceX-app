@@ -204,10 +204,12 @@ export function stepClipGroup(group: ClipGroup, event: ClipEvent): ClipGroupStep
   const active = clipGroupActive(phase);
 
   if (typeof event === 'object') {
-    if (active) actions.push({ type: 'pause-all' });
+    if (active && clips.some((clip) => !clip.paused)) actions.push({ type: 'pause-all' });
     resetRates(group, actions);
+    // Before metadata, setting currentTime sets the starting position of the slower source.
     for (const clip of clips)
-      if (clip.readyState >= 1) actions.push({ type: 'seek', key: clip.key, time: event.time });
+      if (clip.readyState >= 1 || clip.currentTime !== event.time)
+        actions.push({ type: 'seek', key: clip.key, time: event.time });
     return result(active ? 'loading' : 'paused', event.time);
   }
   switch (event) {

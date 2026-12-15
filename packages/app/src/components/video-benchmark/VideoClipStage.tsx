@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import {
   useEffect,
+  useEffectEvent,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -34,6 +36,7 @@ import { clipGroupActive, frameAt, frameClock } from './clip-sync';
 import { STAGE_ID, type StageView } from './clip-stage';
 import { useClipGroup } from './use-clip-group';
 import { useFirstFrame } from './use-first-frame';
+import { useWipe } from './use-wipe';
 import styles from './results.module.css';
 
 const STRINGS = {
@@ -185,8 +188,6 @@ const DIFFERENCE_STILL_MS = 1000;
 /** How far into the clips, in seconds, their first frames still stand for them. */
 const FIRST_FRAME_SECONDS = 0.25;
 const SPLIT_STEP = 5;
-/** How far a finger travels sideways, in px, before its press is a wipe drag and not a tap. */
-const WIPE_SLOP = 6;
 // The Compare row, stage, transport and readout fit under the sticky header together: a picture is at
 // most the window's height less 18rem, and the block narrows to match, one 16:9 frame wide or two
 // side by side.
@@ -236,7 +237,6 @@ export default function VideoClipStage({
   /** Sealed URLs that failed to play. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(new Set());
   const [audio, setAudio] = useState<string | null>(null);
-  const [split, setSplit] = useState(50);
   /** The reader's own lock or unlock; until then `locked` is the pointer's default. */
   const [lockChoice, setLocked] = useState<boolean | null>(null);
   const [toggled, setToggled] = useState<Role>('a');
@@ -282,14 +282,7 @@ export default function VideoClipStage({
   const locked = lockChoice ?? !touch;
   /** A phone shows Inspect, toggle and drawer, in the caller's slot. */
   const slot = (useIsMobileViewport() && inspectSlot) || null;
-  /**
-   * One drag of the split: a finger's across the clips, or any pointer's on the handle. `id` is
-   * null once released; `moved` outlives the release, so the click that ends a drag does nothing.
-   */
-  const wipe = useRef<{ id: number | null; x: number; y: number; moved: boolean }>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const pendingSplit = useRef<number | null>(null);
-  const splitFrame = useRef(0);
   const inspectId = useId();
 
   const playable = ROLES.filter((role) => clips[role].url && !errors.has(clips[role].url));
@@ -309,8 +302,7 @@ export default function VideoClipStage({
   const both = playable.length === 2;
   const shown: Role = peek ? OTHER[toggled] : toggled;
   const overlay = view !== 'side';
-  // Two sealed originals stream at about 15 Mbit/s each, more than a phone link carries, so
-  // Difference plays the renditions too; their difference is within 0.1 dB PSNR of the originals'.
+  // Difference shows playback pixels. Only the sealed originals are used for reported quality.
   const src = { a: a.previewUrl || a.url, b: b.previewUrl || b.url };
   const firstFrame = {
     a: useFirstFrame(() => videos.current.get('a'), a.url ? src.a : undefined),
@@ -330,9 +322,34 @@ export default function VideoClipStage({
   const idle = !armed && playable.length > 0 && !postersShown;
   /** While idle the split stays hidden, so it neither follows the pointer nor locks. */
   const wiping = view === 'wipe' && !idle;
+  const wipe = useWipe(wiping, touch, locked);
+  useImperativeHandle(ref, () => wipe.stage.current!, []);
   /** The baseline sits on the left and the subject on the right until Swap. */
   const onLeft = (role: Role) => (role === 'b') !== swapped;
   const clock = frameClock(duration, fps, frames);
+  const frameLabel = (at: number) =>
+    clock ? s.frame(frameAt(at, clock.fps, clock.total) + 1, clock.total) : '—';
+  const scrubber = useRef<HTMLInputElement>(null);
+  const elapsed = useRef<HTMLSpanElement>(null);
+  const frameNumber = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (scrubber.current) scrubber.current.valueAsNumber = Math.min(time, duration || 1);
+  }, [time, duration, selection]);
+  const finishScrub = useEffectEvent((seconds: number) => {
+    if (group.finishScrub(seconds)) track('video_results_clips_scrub', { seconds });
+  });
+  useLayoutEffect(() => {
+    const input = scrubber.current;
+    if (!input) return;
+    // React's onChange also fires for each input. Native change commits a range drag or key
+    // press, but can be absent when the thumb returns to its starting position.
+    const events = ['change', 'pointerup', 'pointercancel', 'blur'];
+    const finish = () => finishScrub(input.valueAsNumber);
+    for (const event of events) input.addEventListener(event, finish);
+    return () => {
+      for (const event of events) input.removeEventListener(event, finish);
+    };
+  }, []);
   const lensStyle =
     lens.zoom > 1
       ? { transform: `scale(${lens.zoom}) translate(${lens.x}%, ${lens.y}%)` }
@@ -348,23 +365,12 @@ export default function VideoClipStage({
     setPeek(false);
   }, [selection, view]);
 
-  useEffect(() => () => cancelAnimationFrame(splitFrame.current), []);
-
-  // Changing a side's source (rendition fallback) reloads it at 0. Before metadata,
-  // currentTime sets the start position, so it resumes at the time of a side that kept its source,
-  // or at the group time when both sources changed. A new selection starts its clips at 0.
-  const shownTime = useRef(0);
-  shownTime.current = time;
+  // Rendition fallback retains the group position. A new selection starts at 0.
+  const resumeSources = useEffectEvent(group.resumeSources);
   const resumed = useRef(selection);
   useLayoutEffect(() => {
-    if (resumed.current !== selection) {
-      resumed.current = selection;
-      return;
-    }
-    const anchor = [...videos.current.values()].find((video) => video.readyState > 0);
-    const resumeAt = anchor ? anchor.currentTime : shownTime.current;
-    for (const video of videos.current.values())
-      if (video.readyState === 0) video.currentTime = resumeAt;
+    if (resumed.current === selection) resumeSources();
+    resumed.current = selection;
   }, [selection, src.a, src.b]);
 
   useEffect(() => {
@@ -478,9 +484,9 @@ export default function VideoClipStage({
     group.stepFrames(delta, clock);
     if (!repeat) track('video_results_frame_step', { direction: delta < 0 ? 'previous' : 'next' });
   };
-  const release = () => {
+  const release = (event?: PointerEvent<HTMLDivElement>) => {
     if (drag.current) drag.current.from = null;
-    if (wipe.current) wipe.current.id = null;
+    wipe.release(event);
   };
   const zoomTo = (zoom: number) => {
     // A drag still held would otherwise restore its starting zoom on the next move.
@@ -490,17 +496,8 @@ export default function VideoClipStage({
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     drag.current = null;
-    wipe.current = null;
+    wipe.down(event, lens.zoom > 1);
     const onPicture = event.target === event.currentTarget;
-    const onHandle = Boolean((event.target as Element).closest?.('[data-split-grip]'));
-    // The handle and the strip along the split drag it, locked or not; a finger also drags an
-    // unlocked split from anywhere on the picture.
-    if (wiping && lens.zoom === 1 && (onHandle || (touch && !locked && onPicture))) {
-      wipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-      // A press on the handle is held from the start, so it can leave the clips and its release
-      // still arrives. A finger elsewhere is held once it drags sideways.
-      if (onHandle) event.currentTarget.setPointerCapture(event.pointerId);
-    }
     // Only the picture pans; a press on a pill or control keeps its own action.
     if (lens.zoom === 1 || !onPicture) return;
     // Pan is a share of one side, which is the whole stage except in Side by side.
@@ -533,29 +530,7 @@ export default function VideoClipStage({
       });
       return;
     }
-    if (!wiping) return;
-    const press = wipe.current;
-    if (press && press.id === event.pointerId) {
-      if (!press.moved) {
-        // A finger's vertical travel scrolls the page. A mouse's travel either way is a drag, not
-        // a click on the handle.
-        const rise = touch ? 0 : Math.abs(event.clientY - press.y);
-        if (Math.abs(event.clientX - press.x) + rise <= WIPE_SLOP) return;
-        press.moved = true;
-        // A finger's drag keeps the split after it leaves the picture.
-        event.currentTarget.setPointerCapture(event.pointerId);
-      }
-    } else if (touch || locked) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width === 0) return;
-    pendingSplit.current = Math.min(
-      100,
-      Math.max(0, ((event.clientX - rect.left) / rect.width) * 100),
-    );
-    splitFrame.current ||= requestAnimationFrame(() => {
-      splitFrame.current = 0;
-      if (pendingSplit.current !== null) setSplit(pendingSplit.current);
-    });
+    wipe.move(event);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -583,9 +558,6 @@ export default function VideoClipStage({
     }
   };
 
-  /** Middle of the part of the stage a side shows, for its empty-state text. */
-  const centerOf = (role: Role) =>
-    view === 'wipe' ? (onLeft(role) ? split / 2 : split + (100 - split) / 2) : 50;
   // Named only while the group waits for data: a paused clip may load nothing.
   const progress = ready
     ? null
@@ -625,7 +597,7 @@ export default function VideoClipStage({
       style={{ maxWidth: overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side }}
     >
       <div
-        ref={ref}
+        ref={wipe.stage}
         data-testid="video-results-stage"
         data-view={view}
         tabIndex={0}
@@ -644,13 +616,14 @@ export default function VideoClipStage({
         onPointerUp={release}
         onPointerLeave={release}
         onPointerCancel={release}
+        onLostPointerCapture={release}
         onClick={(event) => {
           // Picture layers pass the pointer through, so only a click on the picture targets the
           // stage itself; pills and controls keep theirs.
           if (event.target !== event.currentTarget) return;
-          if (drag.current?.moved || wipe.current?.moved) {
+          if (drag.current?.moved || wipe.dragged.current) {
             drag.current = null;
-            wipe.current = null;
+            wipe.dragged.current = false;
             return;
           }
           if (view === 'toggle') flip('click');
@@ -666,6 +639,7 @@ export default function VideoClipStage({
         onBlur={() => setPeek(false)}
       >
         {ROLES.map((role) => {
+          const masked = view === 'wipe' && role === 'b';
           const clip = clips[role];
           const failed = clip.url !== '' && errors.has(clip.url);
           const hidden = view === 'diff' || (view === 'toggle' && shown !== role);
@@ -683,78 +657,84 @@ export default function VideoClipStage({
               )}
             >
               <div
-                className={cn('absolute inset-0 bg-black', hidden && 'invisible')}
-                style={
-                  view === 'wipe' && role === 'b'
-                    ? {
-                        clipPath: onLeft(role)
-                          ? `inset(0 ${100 - split}% 0 0)`
-                          : `inset(0 0 0 ${split}%)`,
-                      }
-                    : undefined
-                }
+                ref={masked ? wipe.register : undefined}
+                className={cn('absolute inset-0', masked && styles.wipeMask)}
+                data-wipe-side={view === 'wipe' ? (onLeft(role) ? 'left' : 'right') : undefined}
               >
-                {clip.url && (
-                  <video
-                    ref={group.register(role)}
-                    src={src[role]}
-                    poster={clip.posterUrl}
-                    crossOrigin="anonymous"
-                    muted
-                    playsInline
-                    preload={armed ? 'auto' : 'none'}
-                    aria-label={clip.label}
-                    className={cn('size-full object-contain', failed && 'invisible')}
-                    style={lensStyle}
-                    onProgress={group.refresh}
-                    onCanPlayThrough={group.refresh}
-                    onLoadedMetadata={group.measure(role)}
-                    onDurationChange={group.measure(role)}
-                    onError={(event) => {
-                      const preview = clip.previewUrl;
-                      if (preview && event.currentTarget.currentSrc === preview)
-                        onPreviewError(preview);
-                      else setErrors((previous) => new Set([...previous, clip.url]));
-                    }}
-                  />
-                )}
-                {clip.url && !failed && covered && posterLoaded(clip.posterUrl) && (
-                  <img
-                    data-testid="video-results-first-frame"
-                    src={clip.posterUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="absolute inset-0 size-full object-contain"
-                    style={lensStyle}
-                  />
-                )}
-                {(!clip.url || failed) && (
-                  <div
-                    data-testid="video-results-media-empty"
-                    className="absolute inset-y-0 flex w-3/5 -translate-x-1/2 flex-col items-center justify-center gap-2 p-3 text-center text-xs text-white/70"
-                    style={{ left: `${centerOf(role)}%` }}
-                  >
-                    <span>{failed ? s.mediaError : clip.empty}</span>
-                    {failed && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="pointer-events-auto border-white/30 bg-transparent text-white hover:bg-white/10"
-                        onClick={() => {
-                          track('video_results_clips_retry', { source: clip.id });
-                          setErrors((previous) => {
-                            const next = new Set(previous);
-                            next.delete(clip.url);
-                            return next;
-                          });
-                          videos.current.get(role)?.load();
-                        }}
-                      >
-                        {s.retry}
-                      </Button>
-                    )}
-                  </div>
-                )}
+                <div
+                  ref={masked ? wipe.register : undefined}
+                  className={cn('absolute inset-0 bg-black', hidden && 'invisible')}
+                >
+                  {clip.url && (
+                    <video
+                      ref={group.register(role)}
+                      src={src[role]}
+                      poster={clip.posterUrl}
+                      crossOrigin="anonymous"
+                      muted
+                      playsInline
+                      preload={armed ? 'auto' : 'none'}
+                      aria-label={clip.label}
+                      className={cn('size-full object-contain', failed && 'invisible')}
+                      style={lensStyle}
+                      onProgress={group.refresh}
+                      onCanPlayThrough={group.refresh}
+                      onSeeked={group.seeked}
+                      onEmptied={group.emptied}
+                      onLoadedMetadata={group.measure(role)}
+                      onDurationChange={group.measure(role)}
+                      onError={(event) => {
+                        const preview = clip.previewUrl;
+                        if (preview && event.currentTarget.currentSrc === preview)
+                          onPreviewError(preview);
+                        else setErrors((previous) => new Set([...previous, clip.url]));
+                      }}
+                    />
+                  )}
+                  {clip.url && !failed && covered && posterLoaded(clip.posterUrl) && (
+                    <img
+                      data-testid="video-results-first-frame"
+                      src={clip.posterUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="absolute inset-0 size-full object-contain"
+                      style={lensStyle}
+                    />
+                  )}
+                  {(!clip.url || failed) && (
+                    <div
+                      data-testid="video-results-media-empty"
+                      ref={view === 'wipe' ? wipe.register : undefined}
+                      className="absolute inset-y-0 flex w-3/5 -translate-x-1/2 flex-col items-center justify-center gap-2 p-3 text-center text-xs text-white/70"
+                      style={{
+                        left:
+                          view === 'wipe'
+                            ? `calc(var(--vgx-split, 50%) / 2 + ${onLeft(role) ? 0 : 50}%)`
+                            : '50%',
+                      }}
+                    >
+                      <span>{failed ? s.mediaError : clip.empty}</span>
+                      {failed && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="pointer-events-auto border-white/30 bg-transparent text-white hover:bg-white/10"
+                          onClick={() => {
+                            track('video_results_clips_retry', { source: clip.id });
+                            setErrors((previous) => {
+                              const next = new Set(previous);
+                              next.delete(clip.url);
+                              return next;
+                            });
+                            videos.current.get(role)?.load();
+                          }}
+                        >
+                          {s.retry}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div
                 data-testid="video-results-pill"
@@ -839,8 +819,8 @@ export default function VideoClipStage({
         )}
         {wiping && (
           <div
-            className="pointer-events-none absolute inset-y-0 z-10 w-0"
-            style={{ left: `${split}%` }}
+            ref={wipe.register}
+            className={cn('pointer-events-none absolute inset-0 z-10', styles.wipeDivider)}
           >
             <div className="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-[0_0_0_1px_rgba(0,0,0,0.25)]" />
             {/* On a touch screen a 44 px strip down the split takes the drag, so a finger need not
@@ -866,8 +846,8 @@ export default function VideoClipStage({
                 'pointer-events-auto absolute top-1/2 left-0 grid size-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full border-2 border-white',
                 locked ? 'bg-white text-black' : 'bg-black/55 text-white',
               )}
-              onClick={() => {
-                if (wipe.current?.moved) wipe.current = null;
+              onClick={(event) => {
+                if (wipe.dragged.current && event.detail !== 0) wipe.dragged.current = false;
                 else lock(!locked);
               }}
               onKeyDown={(event) => {
@@ -875,7 +855,7 @@ export default function VideoClipStage({
                 event.preventDefault();
                 event.stopPropagation();
                 const step = event.key === 'ArrowLeft' ? -SPLIT_STEP : SPLIT_STEP;
-                setSplit((current) => Math.min(100, Math.max(0, current + step)));
+                wipe.step(step);
               }}
             >
               {locked ? (
@@ -932,20 +912,22 @@ export default function VideoClipStage({
           {active ? s.pause : s.play}
         </Button>
         <input
+          ref={scrubber}
           data-testid="video-results-scrub"
           type="range"
           min={0}
           max={duration || 1}
           step={0.02}
-          value={Math.min(time, duration || 1)}
+          defaultValue={0}
           disabled={duration === 0}
           aria-label={s.scrub}
-          className="h-11 min-w-0 flex-1 basis-28 accent-primary max-md:basis-12 md:h-8"
+          className="h-11 min-w-0 flex-1 basis-28 touch-none accent-primary max-md:basis-12 md:h-8"
           onInput={(event) => {
-            const next = Number(event.currentTarget.value);
-            setDifferenceFailed(false);
-            group.seek(next);
-            track('video_results_clips_scrub', { seconds: next });
+            const next = event.currentTarget.valueAsNumber;
+            if (differenceFailed) setDifferenceFailed(false);
+            group.scrub(next);
+            if (elapsed.current) elapsed.current.textContent = next.toFixed(2);
+            if (frameNumber.current) frameNumber.current.textContent = frameLabel(next);
           }}
         />
         <span
@@ -954,7 +936,8 @@ export default function VideoClipStage({
             progress && 'max-md:hidden',
           )}
         >
-          {time.toFixed(2)} / {duration > 0 ? duration.toFixed(2) : '—'} {s.seconds}
+          <span ref={elapsed}>{time.toFixed(2)}</span> / {duration > 0 ? duration.toFixed(2) : '—'}{' '}
+          {s.seconds}
         </span>
         {progress && (
           <span
@@ -1031,10 +1014,11 @@ export default function VideoClipStage({
               <StepForward aria-hidden="true" />
             </Button>
             <span
+              ref={frameNumber}
               data-testid="video-results-frame"
               className="min-w-28 font-mono text-muted-foreground"
             >
-              {clock ? s.frame(frameAt(time, clock.fps, clock.total) + 1, clock.total) : '—'}
+              {frameLabel(time)}
             </span>
           </div>
           <div className="flex items-center gap-2">

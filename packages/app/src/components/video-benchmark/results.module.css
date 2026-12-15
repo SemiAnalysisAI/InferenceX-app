@@ -1,6 +1,32 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
+@property --vgx-split {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 50%;
+}
+.wipeDivider {
+  transform: translateX(var(--vgx-split, 50%));
+}
+/* Both boxes stay stage-sized: the mask clips at the divider while the picture stays
+   registered with the other clip, including when the lens inside it is zoomed. */
+.wipeMask {
+  --wipe-origin: 0%;
+  overflow: hidden;
+  transform: translateX(calc(var(--vgx-split, 50%) - var(--wipe-origin)));
+}
+.wipeMask[data-wipe-side='left'] {
+  --wipe-origin: 100%;
+}
+.wipeMask > div {
+  transform: translateX(calc(var(--wipe-origin) - var(--vgx-split, 50%)));
+}
+[data-wipe-moving] .wipeDivider,
+[data-wipe-moving] .wipeMask,
+[data-wipe-moving] .wipeMask > div {
+  will-change: transform;
+}
 .scroll {
   max-width: 100%;
   overflow: auto;

@@ -15,8 +15,18 @@ import {
 /** Display refresh cap for the transport time and buffering share. */
 const DISPLAY_INTERVAL_MS = 100;
 
-function clipSnapshot(key: string, video: HTMLVideoElement): ClipSnapshot {
-  const time = video.currentTime;
+interface SeekTarget {
+  time: number;
+  preview: boolean;
+}
+
+const clipTime = (video: HTMLVideoElement, pending?: SeekTarget) =>
+  pending?.time ?? video.currentTime;
+
+function clipSnapshot(key: string, video: HTMLVideoElement, pending?: SeekTarget): ClipSnapshot {
+  // seeking can clear before the seeked event runs. Keep playback waiting and frame steps
+  // relative to the latest requested time even in that interval.
+  const time = clipTime(video, pending);
   let bufferedEnd = 0;
   for (let index = 0; index < video.buffered.length; index += 1)
     if (video.buffered.start(index) <= time + 0.1 && video.buffered.end(index) >= time) {
@@ -30,7 +40,7 @@ function clipSnapshot(key: string, video: HTMLVideoElement): ClipSnapshot {
     bufferedEnd,
     readyState: video.readyState,
     paused: video.paused,
-    seeking: video.seeking,
+    seeking: video.seeking || pending !== undefined,
     ended: video.ended,
     playbackRate: video.playbackRate,
   };
@@ -50,6 +60,8 @@ export function useClipGroup(
   playback: Pick<ClipGroup, 'speed' | 'loop'>,
 ) {
   const videos = useRef(new Map<string, HTMLVideoElement>());
+  const pending = useRef(new WeakMap<HTMLVideoElement, SeekTarget>());
+  const scrubTime = useRef<number | null>(null);
   const [shown, setShown] = useState<Pick<ClipGroupStep, 'time' | 'buffered' | 'ready'>>({
     time: 0,
     buffered: 0,
@@ -87,11 +99,22 @@ export function useClipGroup(
   const live = useRef({ keyList, audible, duration, onRejected, playback });
   live.current = { keyList, audible, duration, onRejected, playback };
 
-  const dispatch = (event: ClipEvent): ClipGroupStep => {
+  const seek = (video: HTMLVideoElement, target: SeekTarget) => {
+    if (video.seeking) {
+      pending.current.set(video, target);
+      return;
+    }
+    pending.current.delete(video);
+    if (target.preview && video.readyState >= 1 && typeof video.fastSeek === 'function')
+      video.fastSeek(target.time);
+    else video.currentTime = target.time;
+  };
+
+  const dispatch = (event: ClipEvent, preview = false): ClipGroupStep => {
     const current = live.current;
     const clips = current.keyList.split(',').flatMap((key) => {
       const video = videos.current.get(key);
-      return video ? [clipSnapshot(key, video)] : [];
+      return video ? [clipSnapshot(key, video, pending.current.get(video))] : [];
     });
     const step = stepClipGroup(
       {
@@ -166,7 +189,7 @@ export function useClipGroup(
         }
         case 'seek': {
           const video = videos.current.get(action.key);
-          if (video) video.currentTime = action.time;
+          if (video) seek(video, { time: action.time, preview });
           break;
         }
         case 'rate': {
@@ -185,7 +208,7 @@ export function useClipGroup(
   const show = ({ time, buffered, ready }: ClipGroupStep) => setShown({ time, buffered, ready });
   /** Keeps the loaded share current while idle; the frame loop covers the active phases. */
   const refresh = () => {
-    if (!clipGroupActive(phaseRef.current)) show(dispatch('tick'));
+    if (scrubTime.current === null && !clipGroupActive(phaseRef.current)) show(dispatch('tick'));
   };
 
   useEffect(() => {
@@ -200,6 +223,8 @@ export function useClipGroup(
   }, []);
 
   useEffect(() => {
+    scrubTime.current = null;
+    pending.current = new WeakMap();
     for (const [key, video] of videos.current) if (!keyList.split(',').includes(key)) video.pause();
     dispatch('pause');
     // A kept clip would otherwise hold its old time against a new clip at 0.
@@ -211,6 +236,11 @@ export function useClipGroup(
     let frame = 0;
     let displayed = -Infinity;
     const tick = (now: number) => {
+      // Even if both previews have landed, resume only after the exact release seek.
+      if (scrubTime.current !== null) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const step = dispatch('tick');
       const running = clipGroupActive(step.phase);
       if (!running || now - displayed >= DISPLAY_INTERVAL_MS) {
@@ -223,8 +253,17 @@ export function useClipGroup(
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
+  const displayedTime = scrubTime.current ?? shown.time;
   return {
     videos,
+    /** Before metadata, currentTime sets the start position of a replacement source. */
+    resumeSources: () => {
+      const clips = [...videos.current.values()];
+      const anchor = clips.find((video) => video.readyState > 0);
+      const start = anchor ? clipTime(anchor, pending.current.get(anchor)) : displayedTime;
+      for (const video of clips)
+        if (video.readyState === 0) seek(video, { time: start, preview: false });
+    },
     /** Ref callback for the clip's video element. */
     register: (key: string) => (element: HTMLVideoElement | null) => {
       if (element) videos.current.set(key, element);
@@ -238,9 +277,16 @@ export function useClipGroup(
         (previous[key] ?? 0) === next ? previous : { ...previous, [key]: next },
       );
     },
+    seeked: ({ currentTarget }: SyntheticEvent<HTMLVideoElement>) => {
+      const target = pending.current.get(currentTarget);
+      if (target) seek(currentTarget, target);
+    },
+    emptied: ({ currentTarget }: SyntheticEvent<HTMLVideoElement>) => {
+      pending.current.delete(currentTarget);
+    },
     refresh,
     phase,
-    time: shown.time,
+    time: displayedTime,
     buffered: shown.buffered,
     ready: shown.ready,
     duration,
@@ -250,7 +296,16 @@ export function useClipGroup(
       show(dispatch(pausing ? 'pause' : 'play'));
       return !pausing;
     },
-    seek: (time: number) => show(dispatch({ type: 'seek', time })),
+    scrub: (time: number) => {
+      scrubTime.current = time;
+      dispatch({ type: 'seek', time }, true);
+    },
+    finishScrub: (time: number) => {
+      if (scrubTime.current === null) return false;
+      scrubTime.current = null;
+      show(dispatch({ type: 'seek', time }));
+      return true;
+    },
     /** Pauses the group and moves every clip `frames` frames from the shown one. */
     stepFrames: (frames: number, { fps, total }: { fps: number; total: number }) => {
       const { time } = dispatch('pause');
