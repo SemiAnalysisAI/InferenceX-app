@@ -153,6 +153,28 @@ describe('CollectiveX EP workload selection', () => {
     }
   });
 
+  it('reopens migrated EP16 links and keeps explicit pending EP16 empty', () => {
+    cy.visit('/colx?cx_ep=16&cx_sku=h200&cx_view=series');
+    cy.location('search')
+      .should('include', 'cx_workload=deepseek-v4-pro')
+      .and('include', 'cx_ep=16')
+      .and('not.include', 'cx_sku=');
+    cy.reload();
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.get(chart).should('contain.text', 'EP16').find('.line-path').should('have.length', 1);
+
+    cy.visit('/colx?cx_workload=kimi-k3.1-pro&cx_ep=16');
+    cy.get('[data-testid="collectivex-ep-select"]').should('have.text', 'EP16');
+    cy.get('[data-testid="collectivex-empty-state"]').should('be.visible');
+    cy.get(chart)
+      .find('.line-path, .point, [data-testid="collectivex-range-band"]')
+      .should('not.exist');
+    cy.get('[data-testid="collectivex-ep-select"]').click();
+    cy.contains('[role="option"]', 'EP8').click();
+    cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
+    cy.get(chart).find('[data-testid="collectivex-range-band"]').should('have.length', 1);
+  });
+
   it('shows the model and recorded routing on the Chinese page', () => {
     cy.visit('/zh/colx');
     cy.get('label[for="collectivex-model-select"]').should('have.text', '模型');

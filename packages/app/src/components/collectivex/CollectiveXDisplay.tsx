@@ -24,7 +24,7 @@ import {
 import { Stat } from '@/components/ui/stat';
 import { useCollectiveXRunDatasets, useCollectiveXRuns } from '@/hooks/api/use-collectivex';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
-import { replaceClientParam, replaceClientSearch } from '@/lib/routing/client-navigation';
+import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { useChartChoice } from '@/hooks/useChartChoice';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
@@ -53,7 +53,13 @@ import {
   collectiveXTopologyLabel,
   collectiveXWorkloadLabel,
 } from './data';
-import { changeEpControl, dashboardEpControls, epOperation, type EpControl } from './selection';
+import {
+  changeEpControl,
+  dashboardEpControls,
+  epOperation,
+  pinEpControls,
+  type EpControl,
+} from './selection';
 import {
   COLLECTIVEX_VERSIONS,
   COLLECTIVEX_DEFAULT_VERSION,
@@ -317,6 +323,7 @@ export default function CollectiveXDisplay() {
     [orderedVisibleRunIds],
   );
   const params = useClientSearchParams();
+  const controls = useMemo(() => dashboardEpControls(datasets, params), [datasets, params]);
   const {
     workloads,
     workload,
@@ -338,12 +345,22 @@ export default function CollectiveXDisplay() {
     backend,
     selected: phaseSeries,
     hasPairPeriod,
-  } = useMemo(() => dashboardEpControls(datasets, params), [datasets, params]);
-  // Share reads the live URL. Pin the resolved model before any chart or swap
-  // control can turn a bare visit into what looks like a pre-selector link.
+  } = controls;
+  // Retain the notice through the URL migration, but only for that run and link.
+  const [migration, setMigration] = useState<{
+    runId: string;
+    search: string;
+    notice: NonNullable<typeof controls.legacyWorkloadNotice>;
+  } | null>(null);
   useEffect(() => {
-    if (workload && !params.has('cx_workload')) replaceClientParam('cx_workload', workload);
-  }, [params, workload]);
+    if (!workload || params.has('cx_workload')) return;
+    const pinned = pinEpControls(datasets, params, controls);
+    const notice = controls.legacyWorkloadNotice;
+    setMigration(
+      notice ? { runId: datasets[0].run.run_id, search: pinned.toString(), notice } : null,
+    );
+    replaceClientSearch(pinned);
+  }, [controls, datasets, params, workload]);
   const updateEpControl = (key: EpControl, value: string) =>
     replaceClientSearch(changeEpControl(datasets, params, key, value));
   const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
@@ -402,10 +419,21 @@ export default function CollectiveXDisplay() {
     value,
     label: t.phase[value],
   }));
-  const modeOptions = availableModes.map((value) => ({ value, label: t.mode[value] }));
+  const modeOptions = [...new Set([...availableModes, ...modes])].map((value) => ({
+    value,
+    label: t.mode[value],
+    disabled: !availableModes.includes(value),
+  }));
   const precisionOptions: SegmentedToggleOption<CollectiveXPrecision>[] = availablePrecisions.map(
     (value) => ({ value, label: t.precision[value] }),
   );
+  // Keep unmatched constraints visible without offering them as measured options.
+  if (params.has('cx_phase') && !availablePhases.includes(phase)) {
+    phaseOptions.push({ value: phase, label: t.phase[phase], disabled: true });
+  }
+  if (params.has('cx_precision') && !availablePrecisions.includes(precision)) {
+    precisionOptions.push({ value: precision, label: t.precision[precision], disabled: true });
+  }
   const seriesKeys = useMemo(() => phaseSeries.map((item) => item.series_id), [phaseSeries]);
   const oldScope = `${phase}:${sku}:${backend}`;
   const scope = `${workload}:${oldScope}`;
@@ -539,13 +567,10 @@ export default function CollectiveXDisplay() {
   }
   const singleDataset = datasets.length === 1 ? datasets[0] : null;
   const sourceRepository = singleDataset?.run.source_repository ?? GITHUB_REPO_FULL;
-  // Offer only the suites the shown run carries; EP leads and is the default. A run with no
-  // other suite still offers EP, so its empty state stays reachable.
+  // Requested EP cases keep the model selector accessible before any EP results arrive.
   const hasSwap = datasets.some((dataset) => dataset.swap_blocks?.length);
   const suiteOptions: SegmentedToggleOption<CollectiveXSuite>[] = [
-    ...(datasets.some((dataset) => dataset.series.length > 0) || !hasSwap
-      ? [{ value: 'ep' as const, label: 'EP' }]
-      : []),
+    ...(workloads.length > 0 || !hasSwap ? [{ value: 'ep' as const, label: 'EP' }] : []),
     // swap_blocks is a vLLM function name, so it reads as code.
     ...(hasSwap ? [{ value: 'swap' as const, label: 'swap_blocks', className: 'font-mono' }] : []),
   ];
@@ -695,6 +720,17 @@ export default function CollectiveXDisplay() {
 
       {datasets.length > 0 && (
         <>
+          {migration &&
+            migration.runId === singleDataset?.run.run_id &&
+            migration.search === params.toString() && (
+              <p
+                role="status"
+                data-testid="collectivex-legacy-notice"
+                className="text-sm text-muted-foreground"
+              >
+                {migration.notice[locale]}
+              </p>
+            )}
           {unavailableWorkload !== null && (
             <Card className="flex flex-wrap items-end gap-4">
               <p role="alert" className="text-sm text-destructive">
@@ -735,6 +771,7 @@ export default function CollectiveXDisplay() {
                     label={t.epControl}
                     testId="collectivex-ep-select"
                     value={String(epSize)}
+                    missingLabel={params.has('cx_ep') ? `EP${epSize}` : undefined}
                     options={availableEpSizes.map((value) => ({
                       value: String(value),
                       label: `EP${value}`,
@@ -768,7 +805,7 @@ export default function CollectiveXDisplay() {
                       testId="collectivex-phase-toggle"
                     />
                   </ControlGroup>
-                  {availableModes.length > 1 && (
+                  {modeOptions.length > 1 && (
                     <ControlGroup label={t.modeControl} htmlFor="collectivex-mode-select">
                       <MultiSelect
                         triggerId="collectivex-mode-select"
@@ -818,6 +855,7 @@ export default function CollectiveXDisplay() {
                     label={t.sku}
                     testId="collectivex-sku-select"
                     value={sku}
+                    missingLabel={sku.toUpperCase()}
                     options={selectOptions(skuOptions, t.all, (value) => value.toUpperCase())}
                     onChange={(next) => {
                       updateEpControl('cx_sku', next);
@@ -828,6 +866,7 @@ export default function CollectiveXDisplay() {
                     label={t.backend}
                     testId="collectivex-backend-select"
                     value={backend}
+                    missingLabel={collectiveXBackendLabel(backend)}
                     options={selectOptions(backendOptions, t.all, collectiveXBackendLabel)}
                     onChange={(next) => {
                       updateEpControl('cx_backend', next);
@@ -961,6 +1000,7 @@ function SelectControl<T extends string | number>({
   options,
   onChange,
   placeholder,
+  missingLabel,
   className,
 }: {
   label: string;
@@ -969,6 +1009,7 @@ function SelectControl<T extends string | number>({
   options: SelectOption<T>[];
   onChange: (value: T) => void;
   placeholder?: string;
+  missingLabel?: string;
   className?: string;
 }) {
   return (
@@ -982,7 +1023,9 @@ function SelectControl<T extends string | number>({
           }}
         >
           <SelectTrigger id={testId} data-testid={testId} className="min-w-0 w-full">
-            <SelectValue placeholder={placeholder} />
+            <SelectValue placeholder={placeholder}>
+              {options.some((option) => option.value === value) ? undefined : missingLabel}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {options.map((item) => (

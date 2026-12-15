@@ -53,31 +53,46 @@ The view scopes EP series, points, fits, ranges, coverage and kernel support to
 the selected model. With all backends selected, `ep.ranges` groups each run,
 model, SKU and EP degree at each token count. The range line uses `mid` and the
 best line uses `members[0]`. A specific backend returns no bands.
-The bare page and a view request with only `runs` prefer Kimi. New page shares
-include `cx_workload`. Pass the matching `workload` to the API. An unavailable
-key produces a page notice and API status 400. With no model key, other `cx_*`
-controls and their API equivalents prefer DeepSeek V4 Pro when its measurements
-match. For example, `?backend=deepep-v2` can select DeepSeek even when Kimi
-also matches. A filter matching only one model selects that model.
+
+The bare page and a view request with only `runs` prefer Kimi. Pending cases
+keep the EP tab and Model selector available even if only swap has measurements.
+Pass the share's `cx_workload` as `workload`. An unavailable key produces a page
+notice and API status 400. With an explicit model, every supplied EP filter must
+match. A pending Kimi EP16 request returns zero series.
+
+Without a model, any `cx_*` control or its API equivalent selects DeepSeek V4 Pro.
+Resolve EP degree, phase, modes, precision, SKU and backend in that order, dropping
+incompatible later choices. For example, `?sku=h200&epSize=16` drops H200 if
+only MI355X has DeepSeek EP16. Only when DeepSeek has no EP cases does the legacy
+link use the default model. The page explains the switch and the API returns
+`legacyWorkloadNotice` with `en` and `zh` messages, otherwise `null`.
 
 Use the IDs in `params.activeSeries`. A repeated `runId:caseId` becomes
 `runId@sku:caseId` with the URL-encoded pool name. Old IDs must be unambiguous.
-Without `workload`, IDs matching one model select it and guide EP defaults
-before the legacy rule applies. Visibility limits series, points and fits.
-Ranges and winners use all matching series. If none of those series measures
+With only `activeSeries` and optional `runs`, IDs matching one model select it.
+Within an explicit or ID-selected model, matching IDs guide omitted EP degree,
+phase and precision. Visibility limits series, points and fits. Ranges and
+winners use all matching series. If none of those series measures
 `pair_period`, the page and view resolve the operation to `roundtrip`.
 
-直接访问页面或仅指定 `runs` 时，视图优先选用 Kimi。分享链接中的 `cx_workload`
-对应 API 的 `workload`。指定的模型不可用时，页面会提示，API 返回 400。
-若未指定模型，旧链接中的其他 `cx_*` 参数及对应的 API 参数会优先匹配 DeepSeek V4 Pro。
-例如，`?backend=deepep-v2` 同时匹配两个模型时会选用 DeepSeek。只有一个模型符合条件时，
-则选用该模型。
+直接访问页面或 API 仅指定 `runs` 时，优先选用 Kimi。即使只有 swap 有实测数据，
+只要有待测 EP 用例，页面仍会显示 EP 标签页并允许切换模型。将分享链接中的
+`cx_workload` 作为 API 的 `workload` 参数。指定模型不可用时，页面会提示，API 返回 400。
+指定模型后，实测序列必须满足全部 EP 筛选条件。例如，若 Kimi EP16 尚未测试，
+按该条件查询时返回的序列为空。
+
+未指定模型但含任意 `cx_*` 参数或对应 API 参数时，选用 DeepSeek V4 Pro。依次确定
+EP 并行度、阶段、模式、精度、SKU 和后端，忽略与前面选项不兼容的后续条件。
+例如，若只有 MI355X 有 DeepSeek EP16 结果，`?sku=h200&epSize=16` 会忽略 H200。
+仅当没有 DeepSeek EP 用例时，旧链接才改用默认模型。页面会说明原因，API 在
+`legacyWorkloadNotice` 中返回中英文提示（`en` 和 `zh`），其他情况下该字段为 `null`。
 
 请使用 `params.activeSeries` 中的 ID。同一次运行中重复的 `runId:caseId` 会改为
 `runId@sku:caseId`，其中 `sku` 是经过 URL 编码的完整 GPU 池名。旧 ID 须能唯一确定序列。
-未指定 `workload` 时，若 ID 只匹配一个模型，优先按该模型及匹配的 EP 默认值查询，
-再考虑旧链接规则。可见性筛选只影响序列、数据点和拟合结果。范围和最优值按所有匹配序列计算。
-若这些序列均无 `pair_period` 数据，页面和 API 都会使用 `roundtrip`。
+只指定 `activeSeries` 和可选的 `runs` 时，若 ID 只匹配一个模型，则选用该模型。
+无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的
+EP 并行度、阶段和精度。可见性筛选只影响序列、数据点和拟合结果。范围和最优值按所有
+匹配序列计算。若这些序列均无 `pair_period` 数据，页面和 API 都会使用 `roundtrip`。
 
 ## 1. Discover and export
 

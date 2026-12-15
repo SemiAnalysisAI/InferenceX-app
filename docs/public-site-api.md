@@ -98,12 +98,15 @@ layout and percentile. The link follows the latest measured run of that
 version, so an older series ID can disappear when a new run replaces it.
 
 The [EP link policy](./collectivex.md)
-applies to both reads. Bare visits default to Kimi. Without a model key, legacy
-controls prefer DeepSeek V4 Pro when its measurements match. A unique match
-selects that model. The page pins the resolved model in shares and warns about
-an unavailable explicit key. The API rejects unavailable keys with 400.
-API `activeSeries` can identify one model and its EP defaults before limiting
-series, points and fits. Repeated case IDs include the pool, and old IDs must
+applies to both reads. Bare visits default to Kimi. Legacy dashboard controls
+without a model use the DeepSeek V4 Pro cascade, dropping incompatible later
+filters. Only an absent DeepSeek workload triggers the default model and
+`legacyWorkloadNotice`. Pending cases keep EP and Model accessible. The page
+pins the model and compatible filters together. With a model key, incompatible
+filters yield no series. An unavailable key produces a page warning and API 400.
+API `activeSeries` alone can identify one model. Matching IDs also guide omitted
+EP defaults within an explicit model before limiting series, points and fits.
+Repeated case IDs include the pool, and old IDs must
 be unambiguous. Ranges and winners still include every matching library when
 `backend=all`. Only the selected EP series determine pair-period availability,
 before legend visibility. Switching models clears invalid filters and old legend state.

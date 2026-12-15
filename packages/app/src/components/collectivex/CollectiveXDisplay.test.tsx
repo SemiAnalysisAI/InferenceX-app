@@ -6,9 +6,11 @@ import { buildShareUrl } from '@/lib/routing/url-state';
 
 import {
   buildDataset,
+  makeCollectiveXDataset,
   makeMixedWorkloadDataset,
   makeCollectiveXSeries,
   makeRawShard,
+  makeSwapWithPendingEp,
 } from './test-fixture';
 
 let dataset = makeMixedWorkloadDataset();
@@ -50,6 +52,77 @@ it('pins DeepSeek in shares even before Kimi is uploaded', () => {
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect(new URL(buildShareUrl()).searchParams.get('cx_workload')).toBe('deepseek-v4-pro');
+});
+
+it('migrates a stale SKU and pins DeepSeek EP16 in one shareable URL', () => {
+  dataset = makeCollectiveXDataset();
+  dataset.series.push(makeCollectiveXSeries({ workload: 'kimi-k3.1-pro' }));
+  window.history.replaceState(null, '', '/colx?cx_sku=h200&cx_ep=16&cx_view=series');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('DeepSeek V4 Pro');
+  expect(chart().textContent).toContain('MI355X');
+  expect(Object.fromEntries(new URL(buildShareUrl()).searchParams)).toEqual({
+    cx_workload: 'deepseek-v4-pro',
+    cx_ep: '16',
+    cx_view: 'series',
+  });
+});
+
+it.each([
+  ['/colx', 'unavailable'],
+  ['/zh/colx', '没有'],
+])('explains the legacy fallback after the page pins Kimi on %s', (path, message) => {
+  dataset = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] });
+  window.history.replaceState(null, '', `${path}?cx_view=series`);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  expect(window.location.search).toContain('cx_workload=kimi-k3.1-pro');
+  const notice = get('[data-testid="collectivex-legacy-notice"]').textContent;
+  expect(notice).toContain(message);
+  expect(notice).toContain('DeepSeek V4 Pro');
+  expect(notice).toContain('Kimi K3.1 Pro');
+});
+
+it.each([
+  ['cx_workload=kimi-k3.1-pro&cx_ep=16', 'ep', 'EP16', 'EP8'],
+  ['cx_workload=deepseek-v4-pro&cx_backend=deepep-v26', 'backend', 'DeepEP V2.6', 'All'],
+])(
+  'keeps unmatched explicit filters and shows no other chart measurements for %s',
+  async (query, control, label, replacement) => {
+    window.history.replaceState(null, '', `/colx?${query}`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(get('[data-testid="collectivex-empty-state"]').textContent).toContain('No measured');
+    const select = get(`[data-testid="collectivex-${control}-select"]`);
+    expect(select.textContent).toBe(label);
+    expect($$('.line-path, .point, [data-testid="collectivex-range-band"]', chart())).toHaveLength(
+      0,
+    );
+    expect(window.location.search).toBe(`?${query}`);
+    click(select);
+    click(await eventually(() => contains('[role="option"]', replacement)));
+    expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
+    await eventually(() => expect($$('[data-testid="collectivex-range-band"]')).toHaveLength(1));
+  },
+);
+
+it('keeps pending models accessible from a measured swap run', async () => {
+  dataset = makeSwapWithPendingEp();
+  window.history.replaceState(null, '', '/colx?cx_suite=swap');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect($('[data-testid="collectivex-swap-section"]')).not.toBeNull();
+  click(contains('[data-testid="collectivex-suite-filter"] [role="tab"]', 'EP'));
+  expect(model().textContent).toBe('DeepSeek V4 Pro');
+  expect(get('dl').textContent).toContain('0/1');
+  expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
+  click(model());
+  click(await eventually(() => contains('[role="option"]', 'Kimi K3.1 Pro')));
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  expect(get('dl').textContent).toContain('0/1');
+  expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
 });
 
 it('keeps Kimi when a bare page gains its first view parameter', async () => {
@@ -145,7 +218,7 @@ it('restores EP16 from an old link and drops incompatible parameters on a model 
 });
 
 it('keeps the inferred model when changing EP size removes the last unique filter', async () => {
-  window.history.replaceState(null, '', '/colx?cx_precision=fp8');
+  window.history.replaceState(null, '', '/colx?cx_workload=deepseek-v4-pro&cx_precision=fp8');
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect(model().textContent).toBe('DeepSeek V4 Pro');
@@ -183,7 +256,7 @@ it('removes the Kimi-only backend and hidden legend state from a DeepSeek share'
   window.history.replaceState(
     null,
     '',
-    '/colx?cx_backend=deepep-v26&cx_hidden=stale&cx_range_hidden=stale',
+    '/colx?cx_workload=kimi-k3.1-pro&cx_backend=deepep-v26&cx_hidden=stale&cx_range_hidden=stale',
   );
   fakeLayout(1280);
   render(<CollectiveXDisplay />);

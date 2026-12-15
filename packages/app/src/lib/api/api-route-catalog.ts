@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '9e88954580b9287e656d13b1f7647dd2f78c60b5df56ea557914c67056ec194b',
+    sourceSha256: 'df7616378af3ecd5cd6d7a8a9eb6b24a12606370a0841230d448b3e836fcd701',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '5bd2969f379a33cb84b2348c70d7de714b45ee25f798c1e8aee8c9bdd795b770',
+    sourceSha256: '8806a383df5030a78714d190056eb30183ee170a149bd1ef203017551e4e11ba',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',

@@ -27,6 +27,14 @@ it('infers DeepSeek from the committed active series before resolving EP default
     expect(body.params.workload).toBe('deepseek-v4-pro');
     expect(body.params.activeSeries).toEqual([id]);
     expect(body.ep.ranges[0].points[0].mid).toBe(802);
+    const matching = await view(request(`views/collectivex?workload=deepseek-v4-pro&${query}`));
+    const resolved = await matching.json();
+    expect(resolved.params).toMatchObject({
+      epSize: item.system.ep_size,
+      precision: item.precision,
+      activeSeries: [id],
+    });
+    expect(resolved.ep).toEqual(body.ep);
     const explicit = await view(request(`views/collectivex?workload=kimi-k3.1-pro&${query}`));
     const pinned = await explicit.json();
     expect(pinned.params).toMatchObject({

@@ -157,7 +157,9 @@ case instead, upload its corrected result: the new run replaces that case and ke
   measured case; there is no run table or multi-run overlay. The header's Suites control picks
   the one section shown: `EP` (the default) shows the EP chart controls and chart, and
   `swap_blocks` the swap_blocks section. swap_blocks is offered only when the shown run carries
-  it, and a run without EP series opens on its first suite. The kv-transfer suite was archived on
+  it. Requested EP cases keep the EP tab and Model selector available even when all
+  EP cases are pending and only swap_blocks has measurements. A swap-only run opens
+  on swap_blocks. The kv-transfer suite was archived on
   2026-11-10 and has no section: a stored run that still carries kv cases keeps them in the API
   (`kv`, `kv_cases`), and the page does not show them.
 - **EP model**: `cx_workload` selects one model from the measured and requested EP
@@ -198,50 +200,78 @@ case instead, upload its corrected result: the new run replaces that case and ke
 
 ## EP links and model selection / EP 链接与模型选择
 
-The dashboard and `GET /api/v1/views/collectivex` resolve one model before choosing
-EP defaults. The following rules apply in order.
+The dashboard and `GET /api/v1/views/collectivex` share one EP selector. A model is
+present if it has measurements **or requested cases**, including pending cases.
 
-1. An explicit `cx_workload` (API `workload`) wins. If the run lacks that key, the page
-   keeps the link, explains which model is unavailable and offers the available models.
-   The API returns 400 and lists the allowed keys.
-2. Without a model key, API `activeSeries` IDs matching measurements of a single model
-   select it and guide compatible EP defaults. Visibility limits lines, points and fits.
-   Ranges still include all matching libraries.
-3. Links with any other `cx_*` parameter predate Kimi. Prefer DeepSeek V4 Pro whenever
-   its measurements satisfy the EP filters, including when both models match or the
-   link only changes the view. For example, `/colx?cx_backend=deepep-v2` and
-   `?backend=deepep-v2` on the view API select DeepSeek. A filter unique to another
-   model, such as `deepep-v26`, selects that model.
-4. A bare page, a request with only `runs`, or a request with no model match uses
-   Kimi K3.1 Pro when available, then the first available workload. Unrelated page
-   parameters do not count as CollectiveX controls.
+1. **Explicit model.** With `cx_workload` (API `workload`), every supplied EP filter
+   constrains the results. Only omitted controls can take compatible defaults.
+   For example, if Kimi EP16 is pending, `?cx_workload=kimi-k3.1-pro&cx_ep=16`
+   keeps EP16 and shows the empty state. The API returns empty series, points,
+   ranges and fits. If the model itself is absent, the page preserves the link,
+   names the missing model and offers the available models. The API returns 400
+   with the allowed keys.
+2. **Legacy link.** Any other `cx_*` parameter without `cx_workload` selects
+   DeepSeek V4 Pro. The API applies this rule to dashboard parameters other than
+   `workload` (`runs` and `activeSeries` are API-only). Resolve controls in the
+   original order of EP degree, phase, kernel mode, precision, SKU and backend.
+   At each step keep a valid choice or use the default for the earlier choices.
+   Prefer EP8, decode, all available modes, FP8, all SKUs and all backends.
+   If a preferred value is unavailable, use the first available option. Later
+   filters never change earlier choices. For example, `?cx_sku=h200&cx_ep=16`
+   (API `?sku=h200&epSize=16`) keeps DeepSeek EP16 on MI355X and drops H200
+   when only MI355X has EP16. Even a Kimi-only backend cannot switch the model.
+   Only if DeepSeek has no EP cases does a legacy link use the default model.
+   The page explains the switch in the current language. The API returns both
+   languages in `legacyWorkloadNotice` (`en` and `zh`), otherwise `null`.
+3. **Bare visit.** Without CollectiveX controls, including API reads with only
+   `runs`, use Kimi K3.1 Pro when present, then the first available workload.
+   Unrelated page parameters have no effect.
 
-Once the page resolves a model, the URL and new shares include it, even in a single-model
-run. Editing a filter keeps earlier controls fixed and drops incompatible later choices.
-The page omits a default only if reopening the link restores the selection.
-EP series normally use `runId:caseId`. Repeated case IDs in a run use
-`runId@sku:caseId` with the full, URL-encoded pool name. A legacy ID is accepted only
-when it identifies one series in scope.
+API `activeSeries` IDs matching one model on an otherwise bare read select that
+model. With an explicit or ID-selected model, matching IDs guide omitted EP degree,
+phase and precision within the supplied filters. For example, the DeepSeek EP16 FP8
+ID selects the same measurements with or without `workload=deepseek-v4-pro`.
+Visibility limits series, points and fits. Ranges still include all matching
+libraries. Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
+The usual `runId:caseId` must identify one series in scope.
 
-页面和视图 API 先按以下顺序确定模型，再解析其余 EP 筛选项的默认值。
+When migrating a legacy link, the page writes the resolved model and filters
+together. New shares always pin the model, even for a single-model run. Editing a
+control fixes the earlier choices and discards incompatible later filters. The
+page omits a default only if reopening the link restores the selection.
 
-1. 优先使用链接中的 `cx_workload`（API 参数为 `workload`）。若本次运行没有该模型，
-   页面会保留原链接，提示缺少哪个模型，并列出可选模型。API 返回 400 和可用的模型键。
-2. 未指定模型时，如果 API 的 `activeSeries` 只匹配到一个模型的实测序列，
-   则选用该模型，并据此确定匹配的 EP 默认值。可见性筛选只影响曲线、数据点和拟合结果，
-   范围仍按所有匹配的通信库计算。
-3. 含其他任意 `cx_*` 参数的旧链接按引入 Kimi 之前的规则处理。只要 DeepSeek V4 Pro 的
-   实测序列满足 EP 筛选条件，即使两个模型都符合条件，或链接只指定了视图，也优先显示
-   DeepSeek。例如，页面的 `cx_backend=deepep-v2` 与 API 的 `backend=deepep-v2`
-   都会选用 DeepSeek。若只有另一个模型符合条件（如 `deepep-v26` 仅支持 Kimi），则选用该模型。
-4. 页面没有 `cx_*` 参数、API 仅指定 `runs` 或没有模型符合筛选条件时，优先选用 Kimi K3.1 Pro，
-   其次选用首个可用模型。页面上的其他参数不影响模型选择。
+页面与视图 API 使用相同的 EP 筛选逻辑。只要运行中有某个模型的实测序列或请求用例，
+就可以选择该模型。即使只有 swap_blocks 有实测结果，所有 EP 用例都还在等待测试，
+页面仍会显示 EP 标签页，并允许切换模型。
 
-页面确定模型后，会把模型键写入地址栏和新分享的链接，即使本次运行只有一个模型。
-修改筛选项时保留上游选项，清除不再适用的下游选项。只有重新打开链接仍能恢复原选择时，
-才会省略默认值。EP 序列 ID 通常为 `runId:caseId`。同一次运行中若多个 GPU 池使用相同的
-用例 ID，则改用 `runId@sku:caseId`，其中 `sku` 为经过 URL 编码的完整池名。
-旧 ID 仅在当前范围内能唯一确定序列时有效。若当前 EP 筛选结果没有成对周期数据，
+1. **指定模型。** 链接含 `cx_workload`（API 参数为 `workload`）时，实测序列必须满足
+   所有指定的 EP 筛选条件。只有未指定的选项才会按匹配结果取默认值。例如，若 Kimi EP16
+   尚未测试，`?cx_workload=kimi-k3.1-pro&cx_ep=16` 会保留 EP16，页面提示没有匹配的实测序列，
+   API 返回的序列、数据点、范围和拟合结果均为空。若运行中没有指定的模型，页面会保留链接，
+   提示缺少哪个模型并列出可选模型。API 返回 400 和可用的模型键。
+2. **旧链接。** 未指定 `cx_workload` 但含其他任意 `cx_*` 参数时，选用 DeepSeek V4 Pro。
+   API 对相应的页面参数采用同一规则，API 专用参数 `runs` 和 `activeSeries` 不触发该规则。
+   按原页面的顺序依次确定 EP 并行度、阶段、Kernel 模式、精度、SKU 和后端。每一步只保留
+   与前面选项兼容的值，否则使用当前可选范围内的默认值。各项依次优先选用 EP8、解码、
+   全部可用模式、FP8、全部 SKU 和全部后端。首选值不可用时选第一项。后面的筛选条件不会
+   改变前面的选择。例如，若仅 MI355X 有 EP16 实测结果，`?cx_sku=h200&cx_ep=16`
+   （API 为 `?sku=h200&epSize=16`）会忽略 H200，显示 MI355X 上的 DeepSeek EP16 结果。
+   即使指定了仅 Kimi 支持的后端，也不会切换模型。仅当运行中没有任何 DeepSeek EP 用例时，
+   才改用默认模型。页面会用当前语言说明原因，API 在 `legacyWorkloadNotice` 中返回英文
+   （`en`）和中文（`zh`）提示，其他情况下该字段为 `null`。
+3. **默认模型。** 页面没有 `cx_*` 参数，或 API 不带参数或仅指定 `runs` 时，优先选用
+   Kimi K3.1 Pro，其次选用首个可用模型。页面上的其他参数不影响模型选择。
+
+若 API 只指定了 `activeSeries` 和可选的 `runs`，且序列 ID 只匹配一个模型，则选用该模型。
+无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、
+阶段和精度。例如，按 DeepSeek EP16 FP8 序列 ID 查询时，加上 `workload=deepseek-v4-pro`
+仍会得到同一组实测结果。可见性筛选只影响序列、数据点和拟合结果，范围仍按所有匹配的通信库
+计算。若同一次运行中多个 GPU 池的用例 ID 相同，则使用 `runId@sku:caseId`，其中 `sku`
+为经过 URL 编码的完整池名。常规格式 `runId:caseId` 须在当前范围内唯一确定一条序列。
+
+打开旧链接时，页面会将解析后的模型和筛选项一起写入地址栏。新分享的链接始终包含模型键，
+即使运行中只有一个模型。修改筛选项时，保留前面的选择，清除后面不再适用的选项。
+只有重新打开链接仍能恢复原选择时，才会省略默认值。若当前 EP 筛选结果没有成对周期数据，
 页面和 API 都使用单次往返延迟。隐藏图例中的序列不会改变这一选择。
 
 ## Known-support matrix

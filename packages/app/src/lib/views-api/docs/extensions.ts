@@ -322,8 +322,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   suite: ['Run-list filter: all, ep or swap.', '运行列表筛选：all、ep 或 swap。'],
   workload: [
-    'Exact EP model key from options.workloads across the selected runs. Without workload, activeSeries matching just one model selects it first. Other dashboard controls prefer deepseek-v4-pro when its measurements match, then the sole matching model. Bare and runs-only reads default to kimi-k3.1-pro when available, then the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
-    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。省略时，若 activeSeries 只匹配一个模型，则优先选用该模型。指定其他页面筛选项时，优先选用实测序列符合条件的 deepseek-v4-pro。若只有其他某个模型符合条件，则选用该模型。无参数或仅指定 runs 时优先选用 kimi-k3.1-pro，若不可用则选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
+    'Choose one EP model from options.workloads, including models with only pending cases. An unavailable key returns 400. With a key, every specified EP filter must match or the view returns no series. Without a key, any dashboard control selects deepseek-v4-pro and applies EP size, phase, modes, precision, SKU and backend in order, dropping incompatible later filters. Only an absent DeepSeek workload triggers the default model and a bilingual legacyWorkloadNotice (otherwise null). Bare and runs-only reads prefer kimi-k3.1-pro, then the first available key. See activeSeries for ID selection. unknown groups cases with no recorded model. params.workload is null without EP cases. The model scopes EP controls, series, ranges, fits, coverage and kernel support across runs. Run summaries and swap results stay independent.',
+    '从 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。指定不可用的键时返回 400。指定模型后，只返回满足全部 EP 筛选条件的实测序列，无匹配时序列为空。未指定模型但带有任意页面控件参数时，选用 deepseek-v4-pro，依次确定 EP 并行度、阶段、模式、精度、SKU 和后端，忽略与前面选项不兼容的后续条件。仅当没有 DeepSeek 用例时，旧链接才改用默认模型，并在 legacyWorkloadNotice 中返回中英文提示，其他情况下该字段为 null。无参数或仅指定 runs 时优先选用 kimi-k3.1-pro，若不可用则选第一项。按序列 ID 选择模型的规则见 activeSeries。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。所选模型适用于各次运行的 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。',
   ],
   epSize: [
     'EP size, default 8 when available, otherwise the first available size.',
@@ -347,8 +347,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Legacy runId:caseId must identify one pool. Without workload, matches in one model guide the model and EP defaults. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
-    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。旧格式 runId:caseId 须能唯一确定 GPU 池。未指定 workload 时，若只匹配一个模型，则据此确定模型和 EP 默认值。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
+    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Legacy runId:caseId must identify one pool. With only activeSeries and optional runs, IDs matching one model select it. For an explicit or ID-selected model, matching IDs guide omitted EP size, phase and precision without overriding supplied filters. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
+    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。旧格式 runId:caseId 须能唯一确定 GPU 池。只指定 activeSeries 和可选的 runs 时，若 ID 只匹配一个模型，则选用该模型。无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、阶段和精度。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
   ],
   swapSeries: [
     'Comma-separated swap series IDs. Omit for all.',
@@ -687,6 +687,11 @@ const NEW_VIEWS = {
         },
         required: ['workload'],
       },
+      legacyWorkloadNotice: {
+        type: ['object', 'null'],
+        properties: { en: { type: 'string' }, zh: { type: 'string' } },
+        required: ['en', 'zh'],
+      },
       runs: objects,
       coverage: {
         type: 'array',
@@ -943,6 +948,7 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                       '160:b200-nscale-deepep-v26-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
                     ],
                   },
+                  legacyWorkloadNotice: null,
                   options: { workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'] },
                 }
               : { view, apiVersion: 'v1', params: {} },

@@ -61,6 +61,7 @@ export function GET(request: NextRequest) {
       workloads,
       workload,
       unavailableWorkload,
+      legacyWorkloadNotice,
       epDatasets,
       hasPairPeriod,
       epSizes,
@@ -94,10 +95,11 @@ export function GET(request: NextRequest) {
         sku: s.get('sku') ?? undefined,
         backend: s.get('backend') ?? undefined,
       },
-      'api',
-      // Run IDs have no cx_* counterpart. A run-only read opens the default view.
-      [...s.keys()].some((key) => key !== 'runs' && key !== 'activeSeries'),
-      activeSeries,
+      {
+        // Run IDs and activeSeries have no cx_* counterpart.
+        legacyLink: [...s.keys()].some((key) => key !== 'runs' && key !== 'activeSeries'),
+        activeSeries,
+      },
     );
     if (unavailableWorkload !== null) {
       throw new ViewsApiParamError(
@@ -170,6 +172,7 @@ export function GET(request: NextRequest) {
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
+      legacyWorkloadNotice,
       knownSupport: collectiveXKnownSupport(workload),
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {

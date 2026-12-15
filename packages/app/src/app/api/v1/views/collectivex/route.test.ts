@@ -12,7 +12,14 @@ import {
   collectiveXRangeBands,
   collectiveXSeriesForRun,
 } from '@/components/collectivex/data';
-import { buildDataset, makeMixedWorkloadDataset } from '@/components/collectivex/test-fixture';
+import {
+  buildDataset,
+  makeCollectiveXDataset,
+  makeCollectiveXSeries,
+  makeMixedWorkloadDataset,
+  makeRawShard,
+  makeSwapWithPendingEp,
+} from '@/components/collectivex/test-fixture';
 import { dashboardEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 
@@ -58,19 +65,73 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
-  it('agrees with the page for ambiguous, unique and presentation-only legacy filters', async () => {
+  it('resolves legacy filters in cascade order even when only another model matches', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
-      for (const [filter, expected] of [
-        ['backend=deepep-v2', 'deepseek-v4-pro'],
-        ['percentile=p95', 'deepseek-v4-pro'],
-        ['backend=deepep-v26', 'kimi-k3.1-pro'],
+      for (const [filter, backend] of [
+        ['backend=deepep-v2', 'deepep-v2'],
+        ['percentile=p95', 'all'],
+        ['backend=deepep-v26', 'all'],
+        ['precision=fp8', 'all'],
       ]) {
         const ui = dashboardEpControls([dataset], new URLSearchParams(`cx_${filter}`));
         const api = await readView(`?${filter}`);
-        expect(api.params.workload).toBe(expected);
-        expect(ui.workload).toBe(expected);
+        const expected = { workload: 'deepseek-v4-pro', epSize: 8, precision: 'bf16', backend };
+        expect(api.params).toMatchObject(expected);
+        expect(ui).toMatchObject(expected);
+        expect(api.ep.series).toHaveLength(1);
         expect(api.ep.series).toEqual(ui.selected);
+      }
+      dataset = makeCollectiveXDataset();
+      dataset.series.push(makeCollectiveXSeries({ workload: 'kimi-k3.1-pro' }));
+      const stale = await readView('?sku=h200&epSize=16');
+      expect(stale.params).toMatchObject({ workload: 'deepseek-v4-pro', epSize: 16, sku: 'all' });
+      expect(stale.ep.series).toEqual(collectiveXSeriesForRun([dataset.series[1]], '160'));
+      const visible = await readView(
+        `?sku=h200&epSize=16&activeSeries=${stale.params.activeSeries[0]}`,
+      );
+      expect(visible.ep).toEqual(stale.ep);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('only reports a bilingual legacy fallback when DeepSeek has no EP cases', async () => {
+    dataset = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] });
+    try {
+      const legacy = await readView('?epSize=16');
+      expect(legacy.params).toMatchObject({ workload: 'kimi-k3.1-pro', epSize: 8 });
+      expect(legacy.legacyWorkloadNotice.en).toContain('DeepSeek V4 Pro');
+      expect(legacy.legacyWorkloadNotice.zh).toContain('没有');
+      const bare = await readView('');
+      expect(bare.legacyWorkloadNotice).toBeNull();
+      dataset = makeSwapWithPendingEp();
+      const pending = await readView('?suite=ep');
+      expect(pending.legacyWorkloadNotice).toBeNull();
+      expect(pending.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
+      expect(pending.params.workload).toBe('deepseek-v4-pro');
+      expect(pending.coverage[0].coverage).toMatchObject([{ outcome: 'pending' }]);
+      expect(pending.ep.series).toEqual([]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('keeps unmatched explicit constraints empty on the page and in the API', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const [model, filter, param] of [
+        ['kimi-k3.1-pro', 'cx_ep=16', 'epSize=16'],
+        ['deepseek-v4-pro', 'cx_backend=deepep-v26', 'backend=deepep-v26'],
+      ]) {
+        const ui = dashboardEpControls(
+          [dataset],
+          new URLSearchParams(`cx_workload=${model}&${filter}`),
+        );
+        const api = await readView(`?workload=${model}&${param}`);
+        expect(api.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
+        expect(ui.selected).toEqual(api.ep.series);
+        expect(ui).toMatchObject({ epSize: api.params.epSize, backend: api.params.backend });
       }
     } finally {
       dataset = h200;
@@ -103,8 +164,25 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(single.ep.series[0].system.sku).toBe('h200-dgxc');
       const ambiguous = await readView('?workload=kimi-k3.1-pro&activeSeries=160:shared');
       expect(ambiguous.params.activeSeries).toEqual([]);
-      const scoped = await readView('?sku=h200&activeSeries=160:shared');
+      const legacy = await readView('?sku=h200&activeSeries=160:shared');
+      expect(legacy.params).toMatchObject({ workload: 'deepseek-v4-pro', activeSeries: [] });
+      const scoped = await readView('?workload=kimi-k3.1-pro&sku=h200&activeSeries=160:shared');
       expect(scoped.params.activeSeries).toEqual([ids[1]]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('uses active IDs to choose precision within the pinned EP degree unless constrained', async () => {
+    dataset = makeCollectiveXDataset();
+    try {
+      const id = `160:${dataset.series[0].series_id}`;
+      const query = `?workload=deepseek-v4-pro&epSize=8&activeSeries=${id}`;
+      const inferred = await readView(query);
+      expect(inferred.params).toMatchObject({ precision: 'bf16', activeSeries: [id] });
+      const constrained = await readView(`${query}&precision=fp8`);
+      expect(constrained.params).toMatchObject({ precision: 'fp8', activeSeries: [] });
+      expect(constrained.ep.series).toEqual([]);
     } finally {
       dataset = h200;
     }
@@ -151,17 +229,17 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('recovers unique legacy filters and keeps per-model latency, payload and fit values separate', async () => {
+  it('resolves EP16 and keeps per-model latency, payload and fit values separate', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
-      for (const query of ['?epSize=16', '?precision=fp8']) {
-        const legacy = await readView(query);
-        expect(legacy.params).toMatchObject({
+      for (const query of ['?epSize=16', '?workload=deepseek-v4-pro&precision=fp8']) {
+        const resolved = await readView(query);
+        expect(resolved.params).toMatchObject({
           workload: 'deepseek-v4-pro',
           epSize: 16,
           precision: 'fp8',
         });
-        expect(legacy.ep.series).toHaveLength(1);
+        expect(resolved.ep.series).toHaveLength(1);
       }
       const kimi = await readView('?workload=kimi-k3.1-pro&backend=deepep-v2');
       const deepseek = await readView('?workload=deepseek-v4-pro&backend=deepep-v2');

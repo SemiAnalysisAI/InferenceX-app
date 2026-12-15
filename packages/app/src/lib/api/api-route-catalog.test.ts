@@ -370,6 +370,11 @@ describe('published API documentation invariants', () => {
         );
         expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
         expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
+        expect(fields.legacyWorkloadNotice).toMatchObject({
+          type: ['object', 'null'],
+          properties: { en: { type: 'string' }, zh: { type: 'string' } },
+          required: ['en', 'zh'],
+        });
         expect(series.items?.properties?.series_id.type).toBe('string');
         expect(fields.params.properties?.operation.enum).toContain('roundtrip');
         expect(fields.options.properties?.workloads.items?.type).toBe('string');
