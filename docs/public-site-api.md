@@ -97,34 +97,26 @@ display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that
 version, so an older series ID can disappear when a new run replaces it.
 
-The [EP link policy](./collectivex.md)
-applies to both reads. Bare visits default to Kimi. Legacy dashboard controls
-without a model use the DeepSeek V4 Pro cascade, dropping incompatible later
-filters. `params.discardedFilters` reports the dropped keys and parsed values,
-or `{}` if all were kept. Only an absent DeepSeek workload triggers the default model and
-`legacyWorkloadNotice`. Pending cases keep EP and Model accessible. The page
-pins the model and compatible filters together. With a model key, incompatible
-filters yield no series. An unavailable key produces a page warning and API 400.
-API `activeSeries` alone can identify one model. Matching IDs also guide omitted
-EP defaults within an explicit model before limiting series, points and fits.
-Repeated case IDs include the pool, and old IDs must
-be unambiguous. Ranges and winners still include every matching library when
-`params.backend=all`, including after the cascade drops a backend. Only the selected
-EP series determine pair-period availability, before legend visibility.
-Switching models clears invalid filters and old legend state.
-Omit unused controls. Blank values trigger a dashboard warning and HTTP 400
-on the view API. For a repeated case ID, series colors and labels distinguish
-the full pool names. Range members keep those names within the same SKU band.
+The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
+strict API reads. A bare page and every API request without `workload` prefer Kimi.
+Only the dashboard resolves old `cx_*` links to DeepSeek V4 Pro and drops stale
+downstream choices. It pins the model and compatible choices together. A missing
+model produces a page warning and API 400. Pending cases keep EP and Model accessible.
+Pass all resolved controls, including the operation, to reproduce the chart.
+Unmatched EP filters return no series. `runs=` selects no runs and still returns
+kernel support. `activeSeries` filters series, points and fits after defaults resolve.
+With `backend=all`, ranges and winners include all matching libraries. Pool names
+distinguish repeated case IDs. Distinct recorded routings and shapes get separate
+labels and ranges. Changing models clears old legend state.
 
-页面和 API 遵循相同的 EP 链接规则。直接访问时默认选用 Kimi。旧链接未指定模型时，只要有 DeepSeek V4 Pro 用例，就选用该模型，并依次忽略不兼容的后续筛选条件。仅在没有该模型用例时才改用默认模型，并显示提示。
-`params.discardedFilters` 列出被忽略的筛选条件及其解析后的值，未忽略任何条件时为 `{}`。
-分享链接会记录所选模型和兼容的筛选条件。若指定的模型不可用，页面会给出提示，API 返回 400。
-API 的 `activeSeries` 可用于确定唯一匹配的模型和 EP 默认值，再筛选序列、数据点和拟合结果。
-重复的用例 ID 会附带 GPU 池名，旧 ID 须能唯一确定序列。当 `params.backend=all` 时（包括指定的后端被忽略的情况），
-范围和最优值按所有符合条件的通信库计算。是否提供成对周期取决于当前 EP 筛选结果，与图例可见性无关。
-切换模型时会清除失效的筛选条件和原有图例状态。
-不用的参数应省略。传入空值时，页面会提示，视图 API 返回 400。若用例 ID 重复，曲线以颜色和完整 GPU 池名区分。
-同一 SKU 的各池共用一个范围，范围内的序列标签保留完整池名。
+[EP 链接规则](./collectivex.md)区分旧页面链接与 API 查询。直接访问页面或查询 API 时省略
+`workload`，均优先选用 Kimi。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
+忽略不兼容的后续条件，并将模型和兼容选项一起写入链接。指定模型不可用时，页面会提示，
+API 返回 400。有待测用例时仍可选择 EP 和模型。要复现图表，请显式传入页面解析后的全部选值，
+包括操作类型。API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` 表示不选择运行，
+仍返回 Kernel 支持矩阵。确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。
+`backend=all` 时，范围和最优值按所有匹配的通信库计算。重复的用例 ID 通过 GPU 池名区分。
+不同路由或张量形状的实测序列分别标注并单独计算范围。切换模型时会清除原有图例状态。
 
 For changelog comparisons, pass the selected EP model to
 `GET /api/v1/collectivex/changelog?version=1&workload=deepseek-v4-pro`.

@@ -93,6 +93,31 @@ describe('EP workloads', () => {
     }
   });
 
+  it('distinguishes routing and every shape field under the same model name', () => {
+    const series = collectiveXSeriesForRun(
+      [
+        kimi,
+        { ...kimi, series_id: 'missing-experts', experts: null },
+        { ...kimi, series_id: 'routing', routing: 'uniform' },
+        { ...kimi, series_id: 'hidden', hidden: 512 },
+        { ...kimi, series_id: 'topk', topk: 2 },
+      ],
+      '160',
+    );
+    for (const locale of ['en', 'zh'] as const) {
+      const points = chartPoints(series, 'pair_period', 'p50', 'latency', locale);
+      const bands = collectiveXRangeBands(series, 'pair_period', 'p50', 'latency', locale);
+      for (const labels of [points.map((p) => p.seriesLabel), bands.map((band) => band.label)]) {
+        expect(new Set(labels).size).toBe(series.length);
+        expect(labels.every((label) => label.includes('Kimi K3.1 Pro'))).toBe(true);
+        expect(labels.join(' ')).toContain('uniform');
+        expect(labels.join(' ')).toContain(locale === 'zh' ? '专家数 —' : '— experts');
+        expect(labels.join(' ')).toContain('512');
+        expect(labels.join(' ')).toContain('top-2');
+      }
+    }
+  });
+
   it('separates otherwise identical series and range members even before filtering', () => {
     const selection: CollectiveXSeriesSelection = {
       workload: 'kimi-k3.1-pro',

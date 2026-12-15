@@ -10,6 +10,7 @@ import {
 import {
   buildDataset,
   makeCollectiveXDataset,
+  makeMixedWithFailedEp,
   makeRawShard,
 } from '@/components/collectivex/test-fixture';
 import type { CollectiveXDataset } from '@/components/collectivex/types';
@@ -81,6 +82,11 @@ function showSuite(label: 'EP' | 'swap_blocks') {
   );
 }
 
+function checkCoverage(measured: string, terminal: string) {
+  cy.contains('dl dt', 'Measured cases').next('dd').should('have.text', measured);
+  cy.contains('dl dt', 'Terminal cases').next('dd').should('have.text', terminal);
+}
+
 function openCollectiveX() {
   cy.visit('/colx');
   cy.wait('@runs');
@@ -103,7 +109,7 @@ describe('CollectiveX EP workload selection', () => {
       '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
     );
     cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
-    cy.get('dl').should('contain.text', '2/3');
+    checkCoverage('2/3', '2/3');
     cy.get(cell).should('contain.text', '2.6');
     cy.get('[data-testid="collectivex-known-version"]')
       .should('contain.text', 'kimi-build')
@@ -118,7 +124,7 @@ describe('CollectiveX EP workload selection', () => {
       'contain.text',
       '384 experts, top-6, 7168-wide tokens, uniform routing',
     );
-    cy.get('dl').should('contain.text', '2/2');
+    checkCoverage('2/2', '2/2');
     cy.get(cell).find('[data-testid="collectivex-known-na"]').should('exist');
     cy.get(chart).find('.line-path').should('have.length', 1);
     cy.reload();
@@ -132,6 +138,18 @@ describe('CollectiveX EP workload selection', () => {
     cy.reload();
     cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
     cy.get(chart).find('.line-path').should('have.length', 2);
+  });
+
+  it('counts the failed Kimi case only in the terminal total', () => {
+    const failed = makeMixedWithFailedEp();
+    installRuns([failed]);
+    installRun(failed);
+    openCollectiveX();
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    checkCoverage('1/2', '2/2');
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    checkCoverage('1/1', '1/1');
   });
 
   it('migrates a shared backend to DeepSeek and warns about a missing model in both locales', () => {
@@ -197,9 +215,8 @@ describe('CollectiveX neutral run view', () => {
   it('shows the run header, coverage stats, and revision-pinned source links', () => {
     cy.get('[data-testid="collectivex-run-conclusion"]').should('not.exist');
     cy.get('[data-testid^="collectivex-delete"]').should('not.exist');
-    cy.get('[data-testid="collectivex-display"]')
-      .should('contain.text', `${dataset.run.measured_cases}/${dataset.run.requested_cases}`)
-      .and('contain.text', String(dataset.series.length));
+    checkCoverage('3/5', '4/5');
+    cy.contains('dl dt', 'Series').next('dd').should('have.text', String(dataset.series.length));
     cy.get('[data-testid="collectivex-source-link"]').should(
       'have.attr',
       'href',

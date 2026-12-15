@@ -52,6 +52,7 @@ import {
   collectiveXRunDasharray,
   collectiveXTopologyLabel,
   collectiveXWorkloadLabel,
+  workloadsWithVariants,
 } from './data';
 import { useCollectiveXChoice } from './use-collectivex-choice';
 import {
@@ -363,8 +364,11 @@ export default function CollectiveXDisplay() {
     );
     replaceClientSearch(pinned);
   }, [controls, datasets, params, workload]);
-  const updateEpControl = (key: EpControl, value: string) =>
-    replaceClientSearch(changeEpControl(datasets, params, key, value));
+  const updateEpControl = (key: EpControl, value: string) => {
+    const next = changeEpControl(datasets, params, key, value);
+    if (next.toString() !== params.toString()) replaceClientSearch(next);
+  };
+  const variants = useMemo(() => workloadsWithVariants(combinedSeries), [combinedSeries]);
   const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
   const loadingRunIds = useMemo(
     () =>
@@ -444,9 +448,9 @@ export default function CollectiveXDisplay() {
   const rangeBands = useMemo(
     () =>
       backend === 'all'
-        ? collectiveXRangeBands(phaseSeries, operation, percentile, yAxis, locale)
+        ? collectiveXRangeBands(phaseSeries, operation, percentile, yAxis, locale, variants)
         : [],
-    [backend, locale, operation, percentile, phaseSeries, yAxis],
+    [backend, locale, operation, percentile, phaseSeries, yAxis, variants],
   );
   const rangeKeys = useMemo(() => rangeBands.map((band) => band.id), [rangeBands]);
   const [hiddenRangeIds, setHiddenRangeIds] = useChartSeriesParam(
@@ -504,7 +508,7 @@ export default function CollectiveXDisplay() {
       }))
     : phaseSeries.map((item) => ({
         name: item.series_id,
-        label: collectiveXLegendLabel(item, locale),
+        label: collectiveXLegendLabel(item, locale, variants),
         color: colors[collectiveXColorKey(item)] ?? 'var(--muted-foreground)',
         lineDasharray: collectiveXRunDasharray(item.run_index),
         isActive: !hiddenSeriesIds.has(item.series_id),
@@ -936,6 +940,7 @@ export default function CollectiveXDisplay() {
                   chartId="collectivex-explorer"
                   testId="collectivex-explorer-chart"
                   series={rangeView ? [] : activeSeries}
+                  variants={variants}
                   ranges={rangeView ? shownRangeBands : undefined}
                   rangeMode={view === 'best' ? 'best' : 'range'}
                   colors={colors}

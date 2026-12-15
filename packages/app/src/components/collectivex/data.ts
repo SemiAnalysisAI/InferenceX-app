@@ -110,15 +110,35 @@ export function collectiveXSelectionDescription(
   return collectiveXWorkloadDescription(first, locale);
 }
 
-function workloadLegendLabel(item: CollectiveXEpWorkload, locale: Locale) {
-  const name = collectiveXWorkloadLabel(collectiveXWorkloadKey(item), locale);
-  if (item.workload) return name;
+/** A name alone is sufficient only when it identifies one recorded routing and shape. */
+export function workloadsWithVariants(items: readonly CollectiveXEpWorkload[]) {
+  const first = new Map<string, string>();
+  const variants = new Set<string>();
+  for (const item of items) {
+    const key = collectiveXWorkloadKey(item);
+    const identity = workloadColorKey(item);
+    if (!first.has(key)) first.set(key, identity);
+    else if (first.get(key) !== identity) variants.add(key);
+  }
+  return variants;
+}
+
+function workloadLegendLabel(
+  item: CollectiveXEpWorkload,
+  locale: Locale,
+  variants?: ReadonlySet<string>,
+) {
+  const key = collectiveXWorkloadKey(item);
+  const name = collectiveXWorkloadLabel(key, locale);
+  if (item.workload && !variants?.has(key)) return name;
   const { routing, hidden, topk, experts } = item;
   const shape =
     locale === 'zh'
-      ? [experts && `${experts} 个专家`, topk && `top-${topk}`, hidden && `维度 ${hidden}`]
-      : [experts && `${experts} experts`, topk && `top-${topk}`, hidden && `width ${hidden}`];
-  return [name, routing, ...shape].filter(Boolean).join(' · ');
+      ? [`专家数 ${experts ?? '—'}`, `top-${topk ?? '—'}`, `维度 ${hidden ?? '—'}`]
+      : [`${experts ?? '—'} experts`, `top-${topk ?? '—'}`, `width ${hidden ?? '—'}`];
+  return [name, routing ?? (locale === 'zh' ? '路由未记录' : 'routing unrecorded'), ...shape].join(
+    ' · ',
+  );
 }
 
 function workloadColorKey(item: CollectiveXEpWorkload): string {
@@ -207,20 +227,25 @@ function qualifiedPool(series: CollectiveXSeries): string | undefined {
     : undefined;
 }
 
-export function collectiveXLegendLabel(series: CollectiveXSeries, locale: Locale = 'en'): string {
+export function collectiveXLegendLabel(
+  series: CollectiveXSeries,
+  locale: Locale = 'en',
+  variants?: ReadonlySet<string>,
+): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
   const phase = locale === 'zh' ? COLLECTIVEX_PHASE_LABELS_ZH[series.phase] : series.phase;
   const pool = qualifiedPool(series);
   const sku = collectiveXSkuLabel(series.system.sku);
   const label = pool ? `${sku} (${pool})` : sku;
-  return `${label} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale)}${collectiveXCandidateMark(series)}`;
+  return `${label} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale, variants)}${collectiveXCandidateMark(series)}`;
 }
 
 export function collectiveXSeriesLabel(
   series: CollectiveXSeries | CollectiveXRunSeries,
   locale: Locale = 'en',
+  variants?: ReadonlySet<string>,
 ): string {
-  return collectiveXLegendLabel(series, locale);
+  return collectiveXLegendLabel(series, locale, variants);
 }
 
 export function collectiveXColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
@@ -263,8 +288,12 @@ export function legacySeriesAliases(series: readonly CollectiveXRunSeries[]) {
   return aliases;
 }
 
-export function visibleEpSeries(series: CollectiveXRunSeries[], ids: readonly string[]) {
-  const aliases = legacySeriesAliases(series);
+export function visibleEpSeries(
+  series: CollectiveXRunSeries[],
+  ids: readonly string[],
+  aliasScope: readonly CollectiveXRunSeries[] = series,
+) {
+  const aliases = legacySeriesAliases(aliasScope);
   const visible = new Set(ids.map((id) => aliases.get(id) ?? id));
   return series.filter((item) => visible.has(item.series_id));
 }
@@ -372,6 +401,7 @@ export function chartPoints(
   percentile: CollectiveXPercentile,
   yAxis: CollectiveXYAxis,
   locale: Locale = 'en',
+  variants: ReadonlySet<string> = workloadsWithVariants(series),
 ): CollectiveXChartPoint[] {
   return series.flatMap((item) =>
     item.points.flatMap((point) => {
@@ -381,7 +411,7 @@ export function chartPoints(
       return [
         {
           seriesId: item.series_id,
-          seriesLabel: collectiveXSeriesLabel(item, locale),
+          seriesLabel: collectiveXSeriesLabel(item, locale, variants),
           colorKey: collectiveXColorKey(item),
           x,
           y,
@@ -458,6 +488,7 @@ export function collectiveXRangeBands(
   percentile: CollectiveXPercentile,
   yAxis: CollectiveXYAxis,
   locale: Locale = 'en',
+  variants: ReadonlySet<string> = workloadsWithVariants(series),
 ): CollectiveXRangeBand[] {
   const higherIsBetter = yAxis !== 'latency';
   const bands = new Map<
@@ -471,7 +502,7 @@ export function collectiveXRangeBands(
       entry = {
         band: {
           id,
-          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${workloadLegendLabel(item, locale)}`,
+          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${workloadLegendLabel(item, locale, variants)}`,
           colorKey: collectiveXRangeColorKey(item),
           runIndex: item.run_index,
         },

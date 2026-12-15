@@ -365,8 +365,9 @@ describe('published API documentation invariants', () => {
         expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
       }
       if (view) {
-        for (const { schema, example } of operation.parameters) {
-          expect(schema.minLength).toBe(1);
+        for (const { name, schema, example, allowEmptyValue } of operation.parameters) {
+          expect(schema.minLength).toBe(name === 'workload' ? 1 : undefined);
+          expect(allowEmptyValue).toBe(name !== 'workload');
           expect(example).toMatch(/\S/u);
         }
         expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(
@@ -374,22 +375,19 @@ describe('published API documentation invariants', () => {
         );
         expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
         expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
-        expect(fields.params.required).toContain('discardedFilters');
-        expect(fields.params.properties?.discardedFilters.properties).toMatchObject({
-          epSize: { type: 'integer' },
-          phase: { type: 'string' },
-          modes: { items: { type: 'string' } },
-          precision: { type: 'string' },
-          sku: { type: 'string' },
-          backend: { type: 'string' },
-        });
+        expect(fields.params.required).toEqual(['workload']);
+        expect(fields.params.properties?.runs.items?.type).toBe('string');
+        expect(fields.params.properties).not.toHaveProperty('discardedFilters');
         expect(fields.params.properties?.operation.enum).toContain('stage');
         expect(fields.params.properties?.percentile.enum).toContain('p90');
-        expect(fields.legacyWorkloadNotice).toMatchObject({
-          type: ['object', 'null'],
-          properties: { en: { type: 'string' }, zh: { type: 'string' } },
-          required: ['en', 'zh'],
-        });
+        expect(fields).not.toHaveProperty('legacyWorkloadNotice');
+        const document = buildOpenApiDocument('https://api-docs.test');
+        const pathItem = document.paths[operation.path] as {
+          get: { parameters: { name: string; allowEmptyValue?: boolean }[] };
+        };
+        expect(
+          pathItem.get.parameters.find((param) => param.name === 'runs')?.allowEmptyValue,
+        ).toBe(true);
         expect(series.items?.properties?.series_id.type).toBe('string');
         expect(fields.params.properties?.operation.enum).toContain('roundtrip');
         expect(fields.options.properties?.workloads.items?.type).toBe('string');

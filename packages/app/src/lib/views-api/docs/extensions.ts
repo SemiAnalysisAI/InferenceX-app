@@ -313,8 +313,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'true 或 false（默认）。返回截至 asOf 的 90 个 UTC 日期点，包含最近秩法计算的 p90AgeDays 和 configurationCount。统计的配置与 ageSummary 相同，即当前筛选结果中日期不晚于 asOf 的行，因此最后一个点与 ageSummary 一致。每个配置的历史由其带镜像的成功提交重建，截至当前行的日期，并保留窗口开始前的最近一次记录。无数据时 p90 为 null，不用未来记录向前回填。所有镜像筛选条件均适用。此指标是提交年龄，不是镜像构建年龄。',
   ],
   runs: [
-    'Ordered comma-separated run IDs, at most eight. Omit for the newest measured run. An empty value returns 400.',
-    '按顺序列出运行 ID，以逗号分隔，最多八个。省略时选择最新有实测数据的运行，传入空值时返回 400。',
+    'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= to read kernel support without selecting any runs (HTTP 200). Empty numeric and enum parameters use their defaults.',
+    '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可在不选择运行的情况下读取 Kernel 支持矩阵（HTTP 200）。数值和枚举参数留空时使用默认值。',
   ],
   version: [
     'CollectiveX dataset schema version; default 1.',
@@ -322,8 +322,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   suite: ['Run-list filter: all, ep or swap.', '运行列表筛选：all、ep 或 swap。'],
   workload: [
-    'Choose one EP model from options.workloads, including models with only pending cases. An unavailable key returns 400. With a key, every specified EP filter must match or the view returns no series. Without a key, any dashboard control selects deepseek-v4-pro and applies EP size, phase, modes, precision, SKU and backend in order, using defaults for omitted or incompatible choices. Later filters cannot override earlier choices. params.discardedFilters contains the rejected filters and their parsed values, or {} if none were dropped. For example, if only MI355X has EP16, sku=h200&epSize=16 returns MI355X and reports {"sku":"h200"}. Only an absent DeepSeek workload triggers the default model and a bilingual legacyWorkloadNotice (otherwise null). Bare and runs-only reads prefer kimi-k3.1-pro, then the first available key. See activeSeries for ID selection. unknown groups cases with no recorded model. params.workload is null without EP cases. The model scopes EP controls, series, ranges, fits, coverage and kernel support across runs. Run summaries and swap results stay independent.',
-    '从 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。指定不可用的键时返回 400。指定模型后，只返回满足全部 EP 筛选条件的实测序列，无匹配时序列为空。未指定模型但带有任意页面控件参数时，选用 deepseek-v4-pro，依次确定 EP 并行度、阶段、模式、精度、SKU 和后端，每一步都保留之前的选择，未指定或不兼容的选项使用当前默认值。params.discardedFilters 列出被忽略的筛选条件及其解析后的值，未忽略任何条件时为 {}。例如，若只有 MI355X 有 EP16 结果，sku=h200&epSize=16 会返回 MI355X 的数据，并在该字段中列出 {"sku":"h200"}。仅当没有 DeepSeek 用例时，旧链接才改用默认模型，并在 legacyWorkloadNotice 中返回中英文提示，其他情况下该字段为 null。无参数或仅指定 runs 时优先选用 kimi-k3.1-pro，若不可用则选第一项。按序列 ID 选择模型的规则见 activeSeries。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。所选模型适用于各次运行的 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。',
+    'Choose one EP model from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. This default applies with any filters or series IDs. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null without EP cases. The model scopes EP options, coverage, kernel support and measurements. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. To reproduce a dashboard link, send its resolved controls explicitly.',
+    '从所选运行的 options.workloads 中选择一个 EP 模型，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，没有 EP 用例时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。要复现仪表板链接的结果，请显式传入页面解析后的各项选值。',
   ],
   epSize: [
     'EP size, default 8 when available, otherwise the first available size.',
@@ -331,28 +331,28 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   phase: ['CollectiveX phase, default decode.', 'CollectiveX 阶段，默认 decode。'],
   modes: [
-    'Comma-separated EP modes normal and low-latency. Omit or use all for every available mode. EP enum values are case-insensitive.',
-    'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时选择全部可用模式。EP 枚举值不区分大小写。',
+    'Comma-separated EP modes normal and low-latency. Omit or use all for every available mode. An empty list selects none. EP enums ignore case.',
+    'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时选择全部可用模式，空列表表示不选任何模式。EP 枚举值不区分大小写。',
   ],
   precision: [
     'Precision key; CollectiveX defaults to fp8 if available. The image view trims whitespace, ignores case and defaults to all.',
     '精度键；CollectiveX 有 fp8 时默认使用 fp8。镜像视图去除首尾空白、不区分大小写，默认 all。',
   ],
   operation: [
-    'Choose pair_period (chained steady-state period), roundtrip (fresh entry), dispatch, stage or combine. The default is pair_period. If no matching EP series measures it, pair_period resolves to roundtrip.',
-    'EP 操作：pair_period（连续成对的稳态周期，当前 EP 筛选结果中有该指标时默认使用，否则改用 roundtrip）、roundtrip（单次）、dispatch、stage 或 combine。',
+    'Choose pair_period (chained steady-state period), roundtrip (fresh entry), dispatch, stage or combine. Defaults to pair_period if the selected model has any pair periods across the requested runs, otherwise roundtrip. Pass operation=roundtrip when the dashboard falls back for a narrower selection.',
+    '可选 pair_period（连续成对的稳态周期）、roundtrip（单次往返）、dispatch、stage 或 combine。只要所选模型在任一指定运行中有成对周期数据，默认使用 pair_period，否则使用 roundtrip。若页面因筛选后缺少成对周期数据而改用单次往返，请传入 operation=roundtrip。',
   ],
   yAxis: [
     'CollectiveX: latency, tokens-per-second, activation-rate or payload-rate.',
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Their point and range member labels include the full pool name, and their series have distinct color keys. Legacy runId:caseId must identify one pool. With only activeSeries and optional runs, IDs matching one model select it. For an explicit or ID-selected model, matching IDs guide omitted EP size, phase and precision without overriding supplied filters. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
-    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。数据点和范围内各项的标签均包含完整池名，各池的序列使用不同的颜色键。旧格式 runId:caseId 须能唯一确定 GPU 池。只指定 activeSeries 和可选的 runs 时，若 ID 只匹配一个模型，则选用该模型。无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、阶段和精度。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
+    'Comma-separated EP IDs from params.activeSeries. Omit for all, or pass an empty list for none. Visibility only limits series, points and fits after EP defaults and filters resolve. With backend=all, ranges and winners include every matching series. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Labels include the full pool name. Legacy runId:caseId must identify a single pool.',
+    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。标签中会显示完整池名。旧格式 runId:caseId 须能唯一确定一个池。',
   ],
   swapSeries: [
-    'Comma-separated swap series IDs. Omit for all.',
-    '以逗号分隔的 swap 曲线 ID。省略时选择全部。',
+    'Comma-separated swap series IDs. Omit for all, or pass an empty list for none.',
+    '以逗号分隔的 swap 序列 ID。省略时选择全部，空列表表示不选任何序列。',
   ],
   swapDirection: ['h2d (default), d2h or d2d.', 'h2d（默认）、d2h 或 d2d。'],
   swapLayout: ['contiguous (default) or random.', 'contiguous（默认）或 random。'],
@@ -363,10 +363,13 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下各块数量的最低值、中位数和最高值，并在 members 中按最佳优先（带宽最高、延迟最低）列出各块数量。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
   ],
   backend: [
-    'Omit for all backends. ep.ranges then gives the minimum, median and maximum at each token count by run, workload, SKU and EP degree, with members ordered best first. Ranges are suppressed only when params.backend resolves to a specific backend. If the legacy cascade discards the requested backend, params.backend is all and ranges are available. deepep-v26 (DeepEP V2.6) is a normal-mode candidate only for kimi-k3.1-pro.',
-    '省略时选择全部后端。此时 ep.ranges 按运行、工作负载、SKU 和 EP 并行度分组，列出每个 token 数对应的最小值、中位数和最大值，members 按性能从优到劣排列。仅当 params.backend 最终选定单个后端时，才不返回范围。若按旧链接的规则忽略了指定的后端，params.backend 为 all，仍会返回范围。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。',
+    'Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a normal-mode candidate only for kimi-k3.1-pro.',
+    '省略或设为 all 时选择全部后端，此时 ep.ranges 按运行、模型、记录的路由与张量形状、SKU 和 EP 并行度分组，列出各 token 数对应的最小值、中位数和最大值。members 按性能从优到劣排列。指定单个后端时不返回范围，传入空值时没有匹配结果。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。',
   ],
-  sku: ['CollectiveX chip SKU filter; default all.', 'CollectiveX 芯片 SKU 筛选，默认 all。'],
+  sku: [
+    'CollectiveX chip SKU. Omit or use all for every SKU. An empty value matches nothing.',
+    'CollectiveX 芯片 SKU。省略或设为 all 时选择全部 SKU，传入空值时没有匹配结果。',
+  ],
   metric: [
     'View-specific metric key. GPU metrics: power, temperature, clocks, utilization or available AMD metrics.',
     '各视图对应的指标键。GPU 指标支持功耗、温度、时钟、利用率及可用 AMD 指标。',
@@ -601,7 +604,11 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
       location: 'query',
       required: false,
       type: 'string',
-      schema: { type: 'string', minLength: 1, pattern: String.raw`\S` },
+      schema:
+        name === 'workload'
+          ? { type: 'string', minLength: 1, pattern: String.raw`\S` }
+          : { type: 'string' },
+      allowEmptyValue: name !== 'workload',
       description: text(...PARAMETER_NOTES[name]),
       example: collectiveXExamples[name],
     };
@@ -722,25 +729,9 @@ const NEW_VIEWS = {
             enum: ['pair_period', 'roundtrip', 'dispatch', 'stage', 'combine'],
           },
           percentile: { type: 'string', enum: ['p50', 'p90', 'p95', 'p99'] },
-          discardedFilters: {
-            type: 'object',
-            properties: {
-              epSize: { type: 'integer' },
-              phase: { type: 'string' },
-              modes: strings,
-              precision: { type: 'string' },
-              sku: { type: 'string' },
-              backend: { type: 'string' },
-            },
-            additionalProperties: false,
-          },
+          runs: strings,
         },
-        required: ['workload', 'discardedFilters'],
-      },
-      legacyWorkloadNotice: {
-        type: ['object', 'null'],
-        properties: { en: { type: 'string' }, zh: { type: 'string' } },
-        required: ['en', 'zh'],
+        required: ['workload'],
       },
       runs: objects,
       coverage: {
@@ -1002,14 +993,13 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                   apiVersion: 'v1',
                   params: {
                     workload: 'kimi-k3.1-pro',
-                    discardedFilters: {},
+                    runs: ['160'],
                     operation: 'pair_period',
                     activeSeries: [
                       '160:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
                       '160:b200-nscale-deepep-v26-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
                     ],
                   },
-                  legacyWorkloadNotice: null,
                   options: { workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'] },
                 }
               : { view, apiVersion: 'v1', params: {} },
@@ -1099,14 +1089,14 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
           description:
             view === 'collectivex'
               ? text(
-                  'Invalid or unsupported query. Omit unused parameters. Empty or whitespace-only values return 400.',
-                  '查询无效或不受支持。请省略不用的参数。参数值为空或仅含空白字符时返回 400。',
+                  'Invalid or repeated parameter, or a blank or unavailable workload.',
+                  '参数无效或重复，或模型键为空或不可用。',
                 )
               : text('Invalid or unsupported query.', '查询无效或不受支持。'),
           schema: object,
           example:
             view === 'collectivex'
-              ? { error: 'Expected a nonempty filter / 筛选条件不能为空', param: 'epSize' }
+              ? { error: 'Expected a nonempty workload / 模型键不能为空', param: 'workload' }
               : { error: 'Invalid parameter', param: 'model' },
           mediaType: 'application/json',
         },

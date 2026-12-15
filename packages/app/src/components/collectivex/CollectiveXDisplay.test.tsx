@@ -14,6 +14,7 @@ import {
   buildDataset,
   makeCollectiveXDataset,
   makeMixedWorkloadDataset,
+  makeMixedWithFailedEp,
   makeCollectiveXSeries,
   makeRawShard,
   makeSwapWithPendingEp,
@@ -36,6 +37,15 @@ const model = () => get('[data-testid="collectivex-model-select"]');
 const chart = () => get('[data-testid="collectivex-main-chart"]');
 const versions = () =>
   $$('[data-testid="collectivex-known-version"]').map((item) => item.textContent);
+
+function expectCoverage(measured: string, terminal: string, zh = false) {
+  expect(
+    contains('dl dt', zh ? '实测用例' : 'Measured cases').nextElementSibling?.textContent,
+  ).toBe(measured);
+  expect(
+    contains('dl dt', zh ? '终态用例' : 'Terminal cases').nextElementSibling?.textContent,
+  ).toBe(terminal);
+}
 
 afterEach(() => {
   entries = [];
@@ -242,12 +252,12 @@ it('keeps pending models accessible from a measured swap run', async () => {
   expect(get('[data-testid="swap-metric"] [aria-selected="true"]').textContent).toBe('Latency');
   click(contains('[data-testid="collectivex-suite-filter"] [role="tab"]', 'EP'));
   expect(model().textContent).toBe('DeepSeek V4 Pro');
-  expect(get('dl').textContent).toContain('0/1');
+  expectCoverage('0/1', '0/1');
   expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
   click(model());
   click(await eventually(() => contains('[role="option"]', 'Kimi K3.1 Pro')));
   expect(model().textContent).toBe('Kimi K3.1 Pro');
-  expect(get('dl').textContent).toContain('0/1');
+  expectCoverage('0/1', '0/1');
   expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
 });
 
@@ -283,13 +293,46 @@ it.each([
   },
 );
 
+it.each(['/colx', '/zh/colx'])('counts a failed EP case as terminal only on %s', (path) => {
+  dataset = makeMixedWithFailedEp();
+  window.history.replaceState(null, '', path);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(model().textContent).toBe('Kimi K3.1 Pro');
+  expectCoverage('1/2', '2/2', path.startsWith('/zh'));
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'labels named variants in both chart legends on %s',
+  async (path) => {
+    dataset.series[2].experts = null;
+    window.history.replaceState(null, '', path);
+    const zh = path.startsWith('/zh');
+    fakeLayout(zh ? 390 : 1280);
+    render(<CollectiveXDisplay />);
+    expect($('[data-testid="collectivex-workload-description"]')).toBeNull();
+    for (const view of ['range', 'series']) {
+      if (view === 'series') {
+        click(get('[data-testid="collectivex-view-select"]'));
+        click(await eventually(() => contains('[role="option"]', zh ? '序列' : 'Series')));
+      }
+      const labels = $$('[data-testid="chart-legend"] label', chart()).map(
+        (label) => label.textContent,
+      );
+      expect(labels).toHaveLength(2);
+      expect(labels.join(' ')).toContain(zh ? '专家数 —' : '— experts');
+      expect(labels.join(' ')).toContain(zh ? '专家数 896' : '896 experts');
+    }
+  },
+);
+
 it('switches models without leaking series, measured versions, or coverage and preserves the model in filtered shares', async () => {
   window.history.replaceState(null, '', '/colx?cx_view=series&cx_workload=kimi-k3.1-pro');
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect(model().textContent).toBe('Kimi K3.1 Pro');
   expect($('[data-testid="collectivex-routing-select"]')).toBeNull();
-  expect(get('dl').textContent).toContain('2/3');
+  expectCoverage('2/3', '2/3');
   expect(versions()).toEqual(['kimi-build', '2.6']);
   expect(chart().textContent).toContain('DeepEP V2.6');
   await eventually(() => expect($$('.line-path', chart())).toHaveLength(2));
@@ -298,7 +341,7 @@ it('switches models without leaking series, measured versions, or coverage and p
   click(await eventually(() => contains('[role="option"]', 'DeepSeek V4 Pro')));
   await eventually(() => expect(model().textContent).toBe('DeepSeek V4 Pro'));
   expect(window.location.search).toContain('cx_workload=deepseek-v4-pro');
-  expect(get('dl').textContent).toContain('2/2');
+  expectCoverage('2/2', '2/2');
   expect(versions()).toEqual(['deepseek-build']);
   expect(chart().textContent).not.toContain('Kimi K3.1 Pro');
   await eventually(() => expect($$('.line-path', chart())).toHaveLength(1));
@@ -452,7 +495,7 @@ it('keeps unidentified shapes distinct without describing them as one model', as
   render(<CollectiveXDisplay />);
   expect(model().textContent).toBe('Unspecified model');
   expect($('[data-testid="collectivex-workload-description"]')).toBeNull();
-  expect(get('dl').textContent).toContain('4/5');
+  expectCoverage('4/5', '4/5');
   expect(chart().textContent).toContain('384 experts');
   expect(chart().textContent).toContain('896 experts');
   await eventually(() => expect($$('[data-testid="collectivex-range-band"]')).toHaveLength(2));

@@ -15,12 +15,16 @@ import {
 import {
   buildDataset,
   makeCollectiveXDataset,
-  makeCollectiveXSeries,
   makeMixedWorkloadDataset,
   makeRawShard,
   makeSwapWithPendingEp,
 } from '@/components/collectivex/test-fixture';
-import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
+import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
+import {
+  dashboardEpControls,
+  epOperation,
+  pinEpControls,
+} from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 
@@ -66,18 +70,94 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
-  it.each([...VIEW_QUERY_PARAMS.collectivex])('rejects an explicitly empty %s', async (key) => {
-    dataset = makeMixedWorkloadDataset();
-    try {
-      const query = new URLSearchParams({ workload: 'kimi-k3.1-pro' });
-      for (const blank of ['', '  ']) {
-        query.set(key, blank);
-        const response = await get(`?${query}`);
-        expect(response.status).toBe(400);
-        expect(await response.json()).toMatchObject({ param: key });
+  it.each(selectionRuns)(
+    'matches the dashboard series and bands for every explicit state (%s)',
+    async (_name, run) => {
+      dataset = run;
+      try {
+        for (const state of measuredStates(run)) {
+          const ui = dashboardEpControls([run], new URLSearchParams(state));
+          const operation = epOperation('pair_period', ui.hasPairPeriod);
+          const query = new URLSearchParams({
+            runs: run.run.run_id,
+            workload: ui.workload!,
+            epSize: String(ui.epSize),
+            phase: ui.phase,
+            modes: ui.modes.join(','),
+            precision: ui.precision,
+            sku: ui.sku,
+            backend: ui.backend,
+            operation,
+            percentile: 'p50',
+            yAxis: 'latency',
+          });
+          const api = await readView(`?${query}`);
+          const ids = ui.selected.map((row) => row.series_id);
+          expect(ids.length).toBeGreaterThan(0);
+          expect(api.params.workload).toBe(state.cx_workload);
+          expect(api.params.activeSeries).toEqual(ids);
+          expect(api.ep.series.map((row: { series_id: string }) => row.series_id)).toEqual(ids);
+          expect(api.ep.ranges).toEqual(
+            ui.backend === 'all'
+              ? collectiveXRangeBands(ui.selected, operation, 'p50', 'latency')
+              : [],
+          );
+        }
+      } finally {
+        dataset = h200;
       }
+    },
+  );
+
+  it('preserves main’s empty values, including the support-only runs= sentinel', async () => {
+    dataset = makeCollectiveXDataset();
+    try {
+      const defaults = await readView('');
+      const literal = ['activeSeries', 'swapSeries', 'backend', 'modes', 'runs', 'sku'];
+      for (const key of VIEW_QUERY_PARAMS.collectivex) {
+        if (key === 'workload') {
+          for (const value of ['', '%20%20']) {
+            const rejected = await get(`?workload=${value}`);
+            expect(rejected.status).toBe(400);
+          }
+        } else if (!literal.includes(key)) {
+          expect(await readView(`?${key}=`)).toEqual(defaults);
+          const rejected = await get(`?${key}=%20%20`);
+          expect(rejected.status).toBe(400);
+        }
+      }
+      for (const value of ['', '%20%20', ',']) {
+        const none = await readView(`?runs=${value}`);
+        expect(none.params).toMatchObject({
+          runs: [],
+          workload: null,
+          activeSeries: [],
+          swapSeries: [],
+        });
+        expect(none.coverage).toEqual([]);
+        expect(none.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
+        expect(none.swap.points).toEqual([]);
+        expect(none.knownSupport.normal.h200['deepep-v2'].ep8.status).toBe('works');
+        expect(none.knownSupportFootnotes).toEqual(defaults.knownSupportFootnotes);
+        for (const key of ['sku', 'backend', 'modes', 'activeSeries']) {
+          const empty = await readView(`?${key}=${value}`);
+          expect(empty.ep.series).toEqual([]);
+          expect(empty.params[key]).toEqual(
+            ['sku', 'backend'].includes(key) ? decodeURIComponent(value) : [],
+          );
+        }
+      }
+      const ep16 = await readView('?epSize=16&precision=');
+      expect(ep16.params.precision).toBe('bf16');
+      expect(ep16.ep.series).toHaveLength(1);
     } finally {
       dataset = h200;
+    }
+    const swap = await readView('');
+    expect(swap.swap.points.length).toBeGreaterThan(0);
+    for (const value of ['', '%20%20']) {
+      const empty = await readView(`?swapSeries=${value}`);
+      expect(empty.swap.points).toEqual([]);
     }
   });
 
@@ -102,28 +182,10 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('rejects empty or repeated constraints instead of sharing a broader selection', async () => {
-    dataset = makeMixedWorkloadDataset();
-    try {
-      for (const [uiKey, apiKey, value] of [
-        ['cx_sku', 'sku', ''],
-        ['cx_backend', 'backend', ''],
-        ['cx_mode', 'modes', ''],
-        ['cx_phase', 'phase', 'decode'],
-        ['cx_precision', 'precision', 'FP8'],
-      ]) {
-        const params = new URLSearchParams({ cx_workload: 'deepseek-v4-pro', [uiKey]: value });
-        const query = new URLSearchParams({ workload: 'deepseek-v4-pro', [apiKey]: value });
-        if (value) {
-          params.append(uiKey, value);
-          query.append(apiKey, value);
-        }
-        expect(dashboardEpControls([dataset], params).invalidFilters).toEqual([uiKey]);
-        const rejected = await get(`?${query}`);
-        expect(rejected.status).toBe(400);
-      }
-    } finally {
-      dataset = h200;
+  it('rejects repeated constraints', async () => {
+    for (const param of ['phase=decode', 'precision=FP8', 'workload=kimi-k3.1-pro']) {
+      const rejected = await get(`?${param}&${param}`);
+      expect(rejected.status).toBe(400);
     }
   });
 
@@ -137,7 +199,9 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
           `cx_workload=${workload}&cx_precision=FP8&cx_phase=DECODE&cx_mode=Normal`,
         ),
       );
-      const api = await readView(`?workload=${workload}&precision=FP8&phase=DECODE&modes=Normal`);
+      const api = await readView(
+        `?workload=${workload}&epSize=16&precision=FP8&phase=DECODE&modes=Normal`,
+      );
       expect(api.params).toMatchObject({
         epSize: 16,
         precision: 'fp8',
@@ -163,31 +227,28 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('exposes discarded legacy values, including a backend whose removal restores ranges', async () => {
+  it('applies every EP filter strictly, with or without a workload', async () => {
     dataset = makeCollectiveXDataset();
     try {
-      const stale = await readView(
-        '?sku=h200&epSize=16&backend=deepep-v2&phase=prefill&modes=low-latency&precision=FP8',
-      );
-      expect(stale.params.discardedFilters).toEqual({
-        phase: 'prefill',
-        modes: ['low-latency'],
-        precision: 'fp8',
-        sku: 'h200',
-        backend: 'deepep-v2',
-      });
-      expect(stale.params).toMatchObject({ epSize: 16, sku: 'all', backend: 'all' });
-      expect(stale.ep.ranges).toHaveLength(1);
-      const unavailable = await readView('?epSize=32');
-      expect(unavailable.params.discardedFilters).toEqual({ epSize: 32 });
-      for (const query of [
-        '',
-        '?epSize=16&backend=mori',
-        '?workload=deepseek-v4-pro&epSize=16&sku=h200',
-      ]) {
-        const api = await readView(query);
-        expect(api.params.discardedFilters).toEqual({});
-        if (query) expect(api.ep.ranges).toEqual([]);
+      for (const suffix of ['', '&workload=deepseek-v4-pro']) {
+        for (const [query, constraints] of [
+          ['phase=prefill', { phase: 'prefill' }],
+          ['epSize=16&sku=h200', { epSize: 16, sku: 'h200' }],
+          ['epSize=32', { epSize: 32 }],
+          ['modes=low-latency', { modes: ['low-latency'] }],
+          ['epSize=16&precision=FP8', { epSize: 16, precision: 'fp8' }],
+          ['backend=mori', { epSize: 8, backend: 'mori' }],
+          ['sku=mi355x', { epSize: 8, sku: 'mi355x' }],
+        ] as const) {
+          const body = await readView(`?${query}${suffix}`);
+          expect(body.params).toMatchObject(constraints);
+          expect(body.params).not.toHaveProperty('discardedFilters');
+          expect(body).not.toHaveProperty('legacyWorkloadNotice');
+          expect(body.ep).toEqual({ series: [], points: [], ranges: [], fits: [] });
+        }
+        const matched = await readView(`?epSize=16&backend=mori${suffix}`);
+        expect(matched.ep.series).toEqual(collectiveXSeriesForRun([dataset.series[1]], '160'));
+        expect(matched.ep.ranges).toEqual([]);
       }
     } finally {
       dataset = h200;
@@ -205,52 +266,30 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('resolves legacy filters in cascade order even when only another model matches', async () => {
+  it('uses the bare-page workload for every unpinned API read, including pending cases', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
-      for (const [filter, backend] of [
-        ['backend=deepep-v2', 'deepep-v2'],
-        ['percentile=p95', 'all'],
-        ['backend=deepep-v26', 'all'],
-        ['precision=fp8', 'all'],
+      for (const query of [
+        '?backend=deepep-v2',
+        '?percentile=p95',
+        '?backend=deepep-v26',
+        '?precision=fp8',
+        '?epSize=16',
       ]) {
-        const ui = dashboardEpControls([dataset], new URLSearchParams(`cx_${filter}`));
-        const api = await readView(`?${filter}`);
-        const expected = { workload: 'deepseek-v4-pro', epSize: 8, precision: 'bf16', backend };
-        expect(api.params).toMatchObject(expected);
-        expect(ui).toMatchObject(expected);
-        expect(api.ep.series).toHaveLength(1);
-        expect(api.ep.series).toEqual(ui.selected);
+        const body = await readView(query);
+        expect(body.params.workload).toBe('kimi-k3.1-pro');
+        const pinned = await readView(`${query}&workload=kimi-k3.1-pro`);
+        expect(body.ep).toEqual(pinned.ep);
       }
-      dataset = makeCollectiveXDataset();
-      dataset.series.push(makeCollectiveXSeries({ workload: 'kimi-k3.1-pro' }));
-      const stale = await readView('?sku=h200&epSize=16');
-      expect(stale.params).toMatchObject({ workload: 'deepseek-v4-pro', epSize: 16, sku: 'all' });
-      expect(stale.ep.series).toEqual(collectiveXSeriesForRun([dataset.series[1]], '160'));
-      const visible = await readView(
-        `?sku=h200&epSize=16&activeSeries=${stale.params.activeSeries[0]}`,
-      );
-      expect(visible.ep).toEqual(stale.ep);
-    } finally {
-      dataset = h200;
-    }
-  });
-
-  it('only reports a bilingual legacy fallback when DeepSeek has no EP cases', async () => {
-    dataset = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] });
-    try {
-      const legacy = await readView('?epSize=16');
-      expect(legacy.params).toMatchObject({ workload: 'kimi-k3.1-pro', epSize: 8 });
-      expect(legacy.legacyWorkloadNotice.en).toContain('DeepSeek V4 Pro');
-      expect(legacy.legacyWorkloadNotice.zh).toContain('没有');
-      const bare = await readView('');
-      expect(bare.legacyWorkloadNotice).toBeNull();
+      const unavailable = await readView('?epSize=16');
+      expect(unavailable.ep.series).toEqual([]);
       dataset = makeSwapWithPendingEp();
       const pending = await readView('?suite=ep');
-      expect(pending.legacyWorkloadNotice).toBeNull();
       expect(pending.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
-      expect(pending.params.workload).toBe('deepseek-v4-pro');
-      expect(pending.coverage[0].coverage).toMatchObject([{ outcome: 'pending' }]);
+      expect(pending.params.workload).toBe('kimi-k3.1-pro');
+      expect(pending.coverage[0].coverage).toMatchObject([
+        { workload: 'kimi-k3.1-pro', outcome: 'pending' },
+      ]);
       expect(pending.ep.series).toEqual([]);
     } finally {
       dataset = h200;
@@ -327,7 +366,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       const ambiguous = await readView('?workload=kimi-k3.1-pro&activeSeries=160:shared');
       expect(ambiguous.params.activeSeries).toEqual([]);
       const legacy = await readView('?sku=h200&activeSeries=160:shared');
-      expect(legacy.params).toMatchObject({ workload: 'deepseek-v4-pro', activeSeries: [] });
+      expect(legacy.params).toMatchObject({ workload: 'kimi-k3.1-pro', activeSeries: [ids[1]] });
       const scoped = await readView('?workload=kimi-k3.1-pro&sku=h200&activeSeries=160:shared');
       expect(scoped.params.activeSeries).toEqual([ids[1]]);
     } finally {
@@ -335,36 +374,54 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
-  it('uses active IDs to choose precision within the pinned EP degree unless constrained', async () => {
-    dataset = makeCollectiveXDataset();
+  it('never disambiguates a repeated ID by an inferred EP degree', async () => {
+    dataset = buildDataset({
+      shards: [
+        makeRawShard({ caseId: 'shared' }),
+        makeRawShard({ caseId: 'shared', sku: 'b200-nscale', ep: 16, nodes: 2 }),
+      ],
+    });
     try {
-      const id = `160:${dataset.series[0].series_id}`;
-      const query = `?workload=deepseek-v4-pro&epSize=8&activeSeries=${id}`;
-      const inferred = await readView(query);
-      expect(inferred.params).toMatchObject({ precision: 'bf16', activeSeries: [id] });
-      const constrained = await readView(`${query}&precision=fp8`);
-      expect(constrained.params).toMatchObject({ precision: 'fp8', activeSeries: [] });
-      expect(constrained.ep.series).toEqual([]);
+      const ambiguous = await readView('?activeSeries=160:shared');
+      expect(ambiguous.params).toMatchObject({ epSize: 8, activeSeries: [] });
+      const scoped = await readView('?activeSeries=160:shared&epSize=8');
+      expect(scoped.params.activeSeries).toEqual(['160@h200-dgxc:shared']);
     } finally {
       dataset = h200;
     }
   });
 
-  it('falls back to ten round trips for EP8 even when EP16 measures pair period', async () => {
-    dataset = makeMixedWorkloadDataset();
+  it('limits visibility after choosing defaults, without inferring a precision from IDs', async () => {
+    dataset = makeCollectiveXDataset();
     try {
-      for (const p of dataset.series[0].points) p.components.pair_period = null;
-      const ep8 = await readView('?workload=deepseek-v4-pro');
-      expect(ep8.params.operation).toBe('roundtrip');
-      const stale = await readView('?workload=deepseek-v4-pro&operation=pair_period');
-      expect(stale.params.operation).toBe('roundtrip');
-      expect(stale.ep.points).toEqual(ep8.ep.points);
-      expect(ep8.ep.points).toHaveLength(10);
-      expect(ep8.ep.points[0].y).toBe(
-        dataset.series[0].points[0].components.roundtrip!.latency_us.p50,
-      );
-      const ep16 = await readView('?workload=deepseek-v4-pro&epSize=16');
-      expect(ep16.params.operation).toBe('pair_period');
+      const id = `160:${dataset.series[0].series_id}`;
+      const query = `?epSize=8&activeSeries=${id}`;
+      const hidden = await readView(query);
+      expect(hidden.params).toMatchObject({ precision: 'fp8', activeSeries: [] });
+      expect(hidden.ep.series).toEqual([]);
+      const all = await readView('?epSize=8');
+      expect(hidden.ep.ranges).toEqual(all.ep.ranges);
+      const explicit = await readView(`${query}&precision=bf16`);
+      expect(explicit.params.activeSeries).toEqual([id]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('preserves the run-wide operation default and accepts the dashboard’s resolved round trip', async () => {
+    dataset = makeCollectiveXDataset();
+    try {
+      for (const series of dataset.series.filter((s) => s.system.ep_size === 8))
+        for (const point of series.points) point.components.pair_period = null;
+      const ep8 = await readView('?epSize=8');
+      expect(ep8.params.operation).toBe('pair_period');
+      expect(ep8.ep.points).toEqual([]);
+      const ui = dashboardEpControls([dataset], new URLSearchParams('cx_ep=8'));
+      const operation = epOperation('pair_period', ui.hasPairPeriod);
+      const resolved = await readView(`?epSize=8&operation=${operation}`);
+      expect(resolved.params.operation).toBe('roundtrip');
+      expect(resolved.ep.points).toEqual(chartPoints(ui.selected, 'roundtrip', 'p50', 'latency'));
+      expect(resolved.ep.points).toHaveLength(10);
     } finally {
       dataset = h200;
     }
@@ -394,7 +451,10 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
   it('resolves EP16 and keeps per-model latency, payload and fit values separate', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
-      for (const query of ['?epSize=16', '?workload=deepseek-v4-pro&precision=fp8']) {
+      for (const query of [
+        '?workload=deepseek-v4-pro&epSize=16',
+        '?workload=deepseek-v4-pro&epSize=16&precision=fp8',
+      ]) {
         const resolved = await readView(query);
         expect(resolved.params).toMatchObject({
           workload: 'deepseek-v4-pro',

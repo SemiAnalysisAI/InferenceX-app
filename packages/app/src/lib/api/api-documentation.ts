@@ -83,6 +83,7 @@ export interface ApiSchema {
 export interface ApiParameter {
   readonly name: string;
   readonly location: ApiParameterLocation;
+  readonly allowEmptyValue?: boolean;
   readonly required: boolean;
   readonly type: string;
   readonly description: BilingualText;
@@ -3927,6 +3928,7 @@ export function buildOpenApiDocument(serverUrl: string = API_BASE_URL): OpenApiD
         parameters: operation.parameters.map((item) => ({
           name: item.name,
           in: item.location,
+          ...(item.allowEmptyValue ? { allowEmptyValue: true } : {}),
           required: item.required,
           description: item.description.en,
           'x-description-zh': item.description.zh,

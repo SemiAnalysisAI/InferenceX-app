@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '06c37b149d51bbc8064a392690ec980550fd50321f7e7016b9d80a61aa3fe85e',
+    sourceSha256: 'a0bd7a0e5597f4922cd5179e1f9f471ac294bfb743f247bd75ce3dc1aef805aa',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '900d46777537fbced14a002841938ad49a38f77fce22757cef731202a0e7fc90',
+    sourceSha256: '4f88b133c18d74612b9208427a381da21db7e8bcd84ef52ebf4cbd566f78f45e',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '63a095121abc2d26b72572c106a800ca154e8143ad316fd4ea7b886b1ffc4275',
+    sourceSha256: '96e56e3b628f4b734e249446f51617f4741a86a284cbb0f59a46d93bcc132bf0',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',

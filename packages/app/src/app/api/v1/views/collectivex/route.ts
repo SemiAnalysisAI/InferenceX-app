@@ -4,19 +4,20 @@ import {
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
-import { chartPoints, collectiveXRangeBands, fitAlphaBeta } from '@/components/collectivex/data';
 import {
-  CX_CHOICES,
-  epOperation,
-  parseEpModes,
-  resolveEpControls,
-} from '@/components/collectivex/selection';
+  chartPoints,
+  collectiveXRangeBands,
+  fitAlphaBeta,
+  workloadsWithVariants,
+} from '@/components/collectivex/data';
+import { CX_CHOICES, resolveEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   assertRunIdList,
   parseEnumParam,
+  parseListParam,
   parseNumberParam,
   parseRunIdListParam,
   validateParams as validateViewParams,
@@ -36,23 +37,14 @@ export function GET(request: NextRequest) {
   return runViewsRoute('collectivex', async () => {
     const s = request.nextUrl.searchParams;
     validateViewParams(s, VIEW_QUERY_PARAMS.collectivex);
-    // Shared number and enum parsers treat an empty string as an omitted value.
-    for (const [key, value] of s) {
-      if (!value.trim())
-        throw new ViewsApiParamError(key, 'Expected a nonempty filter / 筛选条件不能为空');
-    }
+    const requestedWorkload = s.get('workload');
+    if (requestedWorkload !== null && !requestedWorkload.trim())
+      throw new ViewsApiParamError('workload', 'Expected a nonempty workload / 模型键不能为空');
     const version = parseNumberParam(s.get('version'), 'version', COLLECTIVEX_DEFAULT_VERSION, {
       integer: true,
     });
     if (!(COLLECTIVEX_VERSIONS as readonly number[]).includes(version))
       throw new ViewsApiParamError('version', 'Unknown version', COLLECTIVEX_VERSIONS.map(String));
-    const requestedModes = parseEpModes(s.get('modes'));
-    if (requestedModes === null) {
-      throw new ViewsApiParamError('modes', 'Invalid EP modes / EP 模式无效', [
-        ...CX_CHOICES.cx_mode,
-        'all',
-      ]);
-    }
     const source = sourceRequest(request, '/api/v1/collectivex/runs', { version: String(version) });
     const list = await readResponse<{ runs: CollectiveXRunSummary[]; discovery_complete: boolean }>(
       await runs(source),
@@ -71,16 +63,15 @@ export function GET(request: NextRequest) {
         readResponse<CollectiveXDataset>(await run(source, { params: Promise.resolve({ runId }) })),
       ),
     );
-    const requestedWorkload = s.get('workload');
-    const activeSeries = s.get('activeSeries')?.split(',');
+    // Empty enum/number values use the data-dependent defaults. Empty lists
+    // select nothing, and SKU/backend are literal strings (including '').
+    const rawModes = s.get('modes');
     const {
       workloads,
       workload,
       unavailableWorkload,
-      legacyWorkloadNotice,
-      discardedFilters,
+      combined,
       epDatasets,
-      hasPairPeriod,
       epSizes,
       epSize,
       phases,
@@ -93,29 +84,25 @@ export function GET(request: NextRequest) {
       backend,
       selected,
       visibleSeries: series,
-    } = resolveEpControls(
-      datasets,
-      {
-        workload: requestedWorkload,
-        epSize: s.has('epSize')
-          ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
-          : undefined,
-        phase: s.has('phase')
-          ? parseEnumParam(s.get('phase'), 'phase', CX_CHOICES.cx_phase, 'decode')
-          : undefined,
-        modes: requestedModes,
-        precision: s.has('precision')
-          ? parseEnumParam(s.get('precision'), 'precision', CX_CHOICES.cx_precision, 'fp8')
-          : undefined,
-        sku: s.get('sku') ?? undefined,
-        backend: s.get('backend') ?? undefined,
-      },
-      {
-        // Run IDs and activeSeries have no cx_* counterpart.
-        legacyLink: [...s.keys()].some((key) => key !== 'runs' && key !== 'activeSeries'),
-        activeSeries,
-      },
-    );
+    } = resolveEpControls(datasets, {
+      activeSeries: s.get('activeSeries')?.split(','),
+      workload: requestedWorkload,
+      epSize: s.get('epSize')
+        ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
+        : undefined,
+      phase: s.get('phase')
+        ? parseEnumParam(s.get('phase'), 'phase', CX_CHOICES.cx_phase, 'decode')
+        : undefined,
+      modes:
+        rawModes === null || rawModes.trim().toLowerCase() === 'all'
+          ? undefined
+          : parseListParam(rawModes, 'modes', CX_CHOICES.cx_mode),
+      precision: s.get('precision')
+        ? parseEnumParam(s.get('precision'), 'precision', CX_CHOICES.cx_precision, 'fp8')
+        : undefined,
+      sku: s.get('sku') ?? undefined,
+      backend: s.get('backend') ?? undefined,
+    });
     if (unavailableWorkload !== null) {
       throw new ViewsApiParamError(
         'workload',
@@ -123,13 +110,15 @@ export function GET(request: NextRequest) {
         workloads,
       );
     }
-    const requestedOperation = parseEnumParam(
+    const variants = workloadsWithVariants(combined);
+    const operation = parseEnumParam(
       s.get('operation'),
       'operation',
       CX_CHOICES.cx_operation,
-      'pair_period',
+      combined.some((item) => item.points.some((point) => point.components.pair_period !== null))
+        ? 'pair_period'
+        : 'roundtrip',
     );
-    const operation = epOperation(requestedOperation, hasPairPeriod);
     const percentile = parseEnumParam(
       s.get('percentile'),
       'percentile',
@@ -177,7 +166,6 @@ export function GET(request: NextRequest) {
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
-      legacyWorkloadNotice,
       knownSupport: collectiveXKnownSupport(workload),
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
@@ -185,7 +173,6 @@ export function GET(request: NextRequest) {
         runs: runIds,
         suite,
         workload,
-        discardedFilters,
         epSize,
         phase,
         modes,
@@ -215,9 +202,11 @@ export function GET(request: NextRequest) {
       coverage: epDatasets.map(({ runId, coverage }) => ({ runId, coverage })),
       ep: {
         series,
-        points: chartPoints(series, operation, percentile, yAxis),
+        points: chartPoints(series, operation, percentile, yAxis, 'en', variants),
         ranges:
-          backend === 'all' ? collectiveXRangeBands(selected, operation, percentile, yAxis) : [],
+          backend === 'all'
+            ? collectiveXRangeBands(selected, operation, percentile, yAxis, 'en', variants)
+            : [],
         fits: series.map((item) => ({
           seriesId: item.series_id,
           fit: fitAlphaBeta(item, operation, percentile),
