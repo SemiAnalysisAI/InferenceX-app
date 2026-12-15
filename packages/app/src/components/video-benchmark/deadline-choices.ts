@@ -5,7 +5,7 @@ import { qualifies } from './points';
 import type { ResultCell } from './results';
 import { type CostBasis, resultsPointKey } from './results-chart';
 
-type Delivery = ResultCell & { deliveryP50: number; deliveryMax: number };
+export type Delivery = ResultCell & { deliveryP50: number; deliveryMax: number };
 
 function completeDelivery(cell: ResultCell): cell is Delivery {
   const { point, evidence, deliveryP50, deliveryMax } = cell;
@@ -37,15 +37,12 @@ export function deadlineChoices(cells: readonly ResultCell[], seconds: number, t
   const priced = (basis: CostBasis) => {
     const price = (cell: Delivery) => cell.cost[basis]?.perVideo ?? 0;
     // Stable sort keeps median time and point key as the price tie-breakers.
-    return byTime
-      .filter((cell) => positive(price(cell)))
-      .sort((a, b) => price(a) - price(b))
-      .map(resultsPointKey);
+    return byTime.filter((cell) => positive(price(cell))).sort((a, b) => price(a) - price(b));
   };
   return {
     measured: measured.length,
     quickestMax: measured.length > 0 ? Math.min(...measured.map((cell) => cell.deliveryMax)) : null,
-    byTime: byTime.map(resultsPointKey),
+    byTime,
     participating: priced('participating'),
     allocated: tier === 'e' ? [] : priced('allocated'),
   };

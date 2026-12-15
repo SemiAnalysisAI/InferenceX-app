@@ -32,6 +32,7 @@
   gap: 0.5rem clamp(0.25rem, 1.5%, 0.75rem);
 }
 .transport > input {
+  --range-fill: var(--foreground);
   grid-area: 1 / 2;
   width: 100%;
 }

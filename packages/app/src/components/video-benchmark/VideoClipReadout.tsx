@@ -10,7 +10,7 @@ import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-trackin
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 import { speedVs, type StageOption } from './clip-stage';
-import { comparePoints, type ComparisonLimit, type PointComparison } from './comparison';
+import { comparePoints, type ComparisonLimit } from './comparison';
 import { layoutLabel } from './deployment';
 import { costTierName } from './results-chart';
 import type { CostTier } from './hardware';
@@ -42,15 +42,6 @@ const versusZh = (c: Comparison, name: string) =>
       : c.times
         ? `为 ${name} 的 ${c.times} 倍`
         : `比 ${name} 高 ${c.percent}%`;
-
-/** Valid of scheduled clips, then the failed ones by class and those never started. */
-type ClipCounts = (
-  valid: number,
-  scheduled: number,
-  failed: number | null,
-  classes: string[],
-  notStarted: number | null,
-) => string;
 
 const STRINGS = {
   en: {
@@ -88,7 +79,7 @@ const STRINGS = {
       slower: (x: string) => `${x}× slower`,
       same: () => 'Same speed',
     },
-    p50Pair: (a: string, b: string) => `p50 ${a} s vs ${b} s`,
+    p50Pair: (a: string, b: string) => `p50 ${a} vs ${b}`,
     speedHelp: 'Ratio of the two cells’ median latency per clip.',
     scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
       `${percent}% scaling efficiency, ${from} → ${to} GPUs · ${usedFrom} → ${usedTo} GPU-s per clip`,
@@ -97,14 +88,14 @@ const STRINGS = {
       slower: (x: string) => `By total time: ${x}× slower`,
       same: () => 'By total time: same speed',
     },
-    clipCounts: ((valid, scheduled, failed, classes, notStarted) =>
+    clipCounts: ({ valid, scheduled, failed, results }: VideoPoint, classes: string[]) =>
       [
         `${valid} of ${scheduled} valid clips`,
         failed ? `${failed} failed${classes.length > 0 ? ` (${classes.join(', ')})` : ''}` : '',
-        notStarted ? `${notStarted} not started` : '',
+        results?.notStarted ? `${results.notStarted} not started` : '',
       ]
         .filter(Boolean)
-        .join(', ')) satisfies ClipCounts,
+        .join(', '),
     eachSide: (counts: string) => `${counts} on each side`,
     countsUnrecorded: 'Valid clip count not recorded',
     failureClass: {
@@ -212,7 +203,7 @@ const STRINGS = {
       slower: (x: string) => `耗时为其 ${x} 倍`,
       same: () => '速度相同',
     },
-    p50Pair: (a: string, b: string) => `p50 ${a} s 对比 ${b} s`,
+    p50Pair: (a: string, b: string) => `p50 ${a} 对比 ${b}`,
     speedHelp: '两个测量单元单条视频中位耗时之比。',
     scaling: (percent: number, from: number, to: number, usedFrom: string, usedTo: string) =>
       `扩展效率 ${percent}%（${from} → ${to} 张 GPU）· 每条视频 ${usedFrom} → ${usedTo} GPU-s`,
@@ -221,14 +212,14 @@ const STRINGS = {
       slower: (x: string) => `按总耗时计：用时为基线的 ${x} 倍`,
       same: () => '按总耗时计：速度相同',
     },
-    clipCounts: ((valid, scheduled, failed, classes, notStarted) =>
+    clipCounts: ({ valid, scheduled, failed, results }: VideoPoint, classes: string[]) =>
       [
         `${scheduled} 条视频中 ${valid} 条有效`,
         failed ? `${failed} 条失败${classes.length > 0 ? `（${classes.join('、')}）` : ''}` : '',
-        notStarted ? `${notStarted} 条未开始` : '',
+        results?.notStarted ? `${results.notStarted} 条未开始` : '',
       ]
         .filter(Boolean)
-        .join('，')) satisfies ClipCounts,
+        .join('，'),
     eachSide: (counts: string) => `两侧均为 ${counts}`,
     countsUnrecorded: '未记录有效视频数',
     failureClass: {
@@ -346,20 +337,19 @@ function qualityReading(clip: ReadoutSide['clip'], s: Strings): Reading {
   return { value: null, help: s.psnrNote };
 }
 
-function readings(
-  { point, cost, clip }: ReadoutSide,
-  s: Strings,
-  tier: CostTier,
-): Record<SideMetric, Reading> | null {
-  if (!point) return null;
-  const { p50, energyKj } = point;
+function column(side: ReadoutSide, id: 'a' | 'b', s: Strings, tier: CostTier) {
+  const { point, pill, clip, cost } = side;
+  const short = stageLabel(pill);
+  const count = point?.participating;
+  const headline = !pill.compactLabel && positive(count) ? `${pill.label} ×${count}` : short;
   const used = cost?.participating;
   const full = cost?.allocated;
   const perSecond = dollars(used?.perVideoSecond);
   const allocated = dollars(full?.perVideo);
-  return {
-    median: { amount: p50, value: withUnit(p50, 's') },
-    energy: { amount: energyKj, value: withUnit(energyKj, 'kJ'), help: s.energyNote },
+  const values: Record<SideMetric, Reading> | null = point && {
+    median: { amount: point.p50, value: withUnit(point.p50, 's') },
+    energy: { amount: point.energyKj, value: withUnit(point.energyKj, 'kJ'), help: s.energyNote },
+
     allocated: { amount: full?.perVideo, value: allocated, help: s.allocatedHelp },
     cost: {
       amount: used?.perVideo,
@@ -372,37 +362,7 @@ function readings(
     wall: { value: clip === undefined ? '…' : withUnit(clip?.record.seconds, 's') },
     psnr: qualityReading(clip, s),
   };
-}
-
-function speedReading(
-  a: ReadoutSide,
-  b: ReadoutSide,
-  s: Strings,
-  comparison: PointComparison | null,
-) {
-  // Both pairs compare cell p50s, the deployment medians the chart plots; wall time is per prompt.
-  const speed = speedVs(a.point?.p50 ?? null, b.point?.p50 ?? null);
-  // No ratio is coming without both p50s, so this is a dash, not "Not measured yet".
-  if (speed === null) return { value: '—', notes: [] };
-  const own = reading(a.point?.p50);
-  const pair = reading(b.point?.p50);
-  const notes = [s.speedHelp];
-  if (own && pair) notes.push(s.p50Pair(own, pair));
-  // A scaling efficiency is formed only from both sides' GPU counts and GPU-seconds per clip.
-  if (comparison?.scalingEfficiency)
-    notes.push(
-      s.scaling(
-        Math.round(comparison.scalingEfficiency * 100),
-        b.point!.participating!,
-        a.point!.participating!,
-        figures(comparison.gpuSecondsPerClip.baseline!),
-        figures(comparison.gpuSecondsPerClip.candidate!),
-      ),
-    );
-  // Total time over valid clips is what the cost is built from, so a different ratio is said.
-  const byTotal = comparison?.totalTimeSpeedup ? speedVs(1, comparison.totalTimeSpeedup) : null;
-  if (byTotal) notes.push(s.totalTime[byTotal.direction](byTotal.times));
-  return { value: s.speedRatio[speed.direction](speed.times), notes };
+  return { ...side, id, short, headline, values };
 }
 
 /** The pill's name, the side's layout, precision and lossy optimizations, and its unofficial tag. */
@@ -421,6 +381,7 @@ function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) 
         .join(' · ')
     : pill.meta;
   const action = point ? s.telemetry : s.officialSource;
+  const link = point ? 'telemetry' : 'reference';
   const title = [
     action,
     side.name,
@@ -436,14 +397,12 @@ function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) 
         <button
           type="button"
           className="flex min-h-6 w-full items-center gap-1 rounded-sm text-left text-brand-fill hover:underline"
-          data-testid={
-            point ? 'video-results-readout-telemetry' : 'video-results-readout-reference'
-          }
+          data-testid={`video-results-readout-${link}`}
           title={title}
           aria-label={title}
           onClick={onOpen}
         >
-          <span className="min-w-0">{point && meta ? meta : action}</span>
+          <span className="min-w-0 text-balance">{point && meta ? meta : action}</span>
           <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
         </button>
       ) : (
@@ -470,7 +429,7 @@ function clipCounts(p: VideoPoint, s: Strings): string {
   const classes = Object.entries(p.results?.failures ?? {})
     .filter(([, n]) => n > 0)
     .map(([key, n]) => s.failureClass[key as keyof typeof s.failureClass](n));
-  return s.clipCounts(p.valid, p.scheduled, p.failed, classes, p.results?.notStarted ?? null);
+  return s.clipCounts(p, classes);
 }
 
 /** The sample population behind the readout: one phrase when both sides ran the same complete set. */
@@ -496,13 +455,22 @@ function populationLine(a: ReadoutSide, b: ReadoutSide | null, s: Strings): stri
   return `${sides.join(s.separator)}${sameLoad ? load(own) : ''}`;
 }
 
+function notice(id: string, text: string | null, className = 'text-muted-foreground') {
+  if (!text) return null;
+  return (
+    <p key={text} data-testid={`video-results-readout-${id}`} className={className}>
+      {text}
+    </p>
+  );
+}
+
 /**
  * "Not valid: drum-taps-s37 (seed 37): timed_out, 300 s" for each measured request without a valid
  * clip. A succeeded request whose receipt records no validity is listed apart, never as a failure.
  */
 function requestLines(side: ReadoutSide, named: boolean, s: Strings) {
   const name = named ? side.label : null;
-  return ([false, null] as const).flatMap((valid) => {
+  return [false, null].map((valid) => {
     const items = (side.side?.records ?? [])
       .filter((record) => (record.status === 'succeeded' ? record.valid : false) === valid)
       .map((record) =>
@@ -513,10 +481,10 @@ function requestLines(side: ReadoutSide, named: boolean, s: Strings) {
           reading(record.seconds ?? record.attemptSeconds),
         ),
       );
+    if (items.length === 0) return null;
     const head = valid === null ? s.validityUnrecorded(name) : s.notValid(name);
-    return items.length === 0
-      ? []
-      : [{ unrecorded: valid === null, text: `${head}${s.colon}${items.join(s.separator)}` }];
+    const id = valid === null ? 'validity-unrecorded' : 'not-valid';
+    return notice(id, `${head}${s.colon}${items.join(s.separator)}`, 'break-words');
   });
 }
 
@@ -557,15 +525,28 @@ export interface VideoClipReadoutProps {
   priceDialog?: ReactNode;
 }
 
-const short = (side: ReadoutSide) => stageLabel(side.pill);
-const summaryName = (side: ReadoutSide) =>
-  !side.pill.compactLabel && positive(side.point?.participating)
-    ? `${side.pill.label} ×${side.point.participating}`
-    : short(side);
+function info(id: string, label: string, children: ReactNode, comparison?: string | null) {
+  if (!children) return null;
+  return (
+    <InfoHelp
+      label={label}
+      value={`readout-${id}`}
+      align="start"
+      triggerTestId={`video-results-${id}-help`}
+    >
+      {comparison && (
+        <p>
+          <b>{comparison}</b>
+        </p>
+      )}
+      {children}
+    </InfoHelp>
+  );
+}
 
 export default function VideoClipReadout({
   kind,
-  a,
+  a: subject,
   b: pair,
   swapped,
   costTier = 'h',
@@ -577,90 +558,115 @@ export default function VideoClipReadout({
   const [pricing, setPricing] = useState(false);
   useDialogCloseTracking(pricing, 'video_results_price_dialog_closed');
   const s = STRINGS[locale];
-  // An unofficial run against its own GPU's official lead would otherwise read "B200 against B200".
-  const b =
-    a.pill.unofficial && !pair.pill.unofficial && pair.name === a.name
-      ? { ...pair, name: s.official(pair.name) }
-      : pair;
+  const a = column(subject, 'a', s, costTier);
+  const b = column(pair, 'b', s, costTier);
+  if (a.pill.unofficial && !b.pill.unofficial && b.name === a.name) b.name = s.official(b.name);
   const pairName = kind === 'deployment' && b.name === a.name ? b.label : b.name;
   const comparison =
     kind === 'deployment' && a.point && b.point ? comparePoints(b.point, a.point) : null;
-
   const names = { candidate: a.label, baseline: b.label };
-  const limits = comparison
-    ? comparison.limits.map((limit) => limitWords(limit, names, locale))
-    : [];
-  const population = populationLine(a, b, s);
-  const requests = (b.point ? [a, b] : [a]).flatMap((side) =>
-    requestLines(side, b.point !== null, s),
-  );
-  const subject = { id: 'a', side: a, values: readings(a, s, costTier) };
-  const baseline = { id: 'b', side: b, values: readings(b, s, costTier) };
-  const pairOrder = swapped ? [subject, baseline] : [baseline, subject];
+  const limits = comparison?.limits.map((limit) => limitWords(limit, names, locale)) ?? [];
+  const order = swapped ? [a, b] : [b, a];
   // Diffusers supplies a picture without serving measurements.
-  const columns = kind === 'reference' ? [subject] : pairOrder;
-  const speed = kind === 'reference' ? null : speedReading(a, b, s, comparison);
+  const comparing = kind !== 'reference';
+  const columns = comparing ? order : [a];
+  const speed = comparing && speedVs(a.point?.p50 ?? null, b.point?.p50 ?? null);
+  const ratio = speed ? s.speedRatio[speed.direction](speed.times) : '—';
+  let speedHelp: ReactNode;
+  if (speed) {
+    const notes = [s.speedHelp];
+    if (a.values?.median.value && b.values?.median.value)
+      notes.push(s.p50Pair(a.values.median.value, b.values.median.value));
+    // A scaling efficiency is formed only from both sides' GPU counts and GPU-seconds per clip.
+    if (comparison?.scalingEfficiency)
+      notes.push(
+        s.scaling(
+          Math.round(comparison.scalingEfficiency * 100),
+          b.point!.participating!,
+          a.point!.participating!,
+          figures(comparison.gpuSecondsPerClip.baseline!),
+          figures(comparison.gpuSecondsPerClip.candidate!),
+        ),
+      );
+    const byTotal = speedVs(1, comparison?.totalTimeSpeedup ?? null);
+    if (byTotal) notes.push(s.totalTime[byTotal.direction](byTotal.times));
+    const label = kind === 'twin' ? s.speedLossless : s.speed(pairName);
+    const content = notes.map((note) => <p key={note}>{note}</p>);
+    speedHelp = info('speed', label, content);
+  }
   const allocated =
     costTier !== 'e' &&
     columns.some(
-      ({ side: { point } }) =>
-        positive(point?.allocated) && point.allocated !== point.participating,
+      ({ point }) => positive(point?.allocated) && point.allocated !== point.participating,
     );
   const tierName = shortTierName(costTier, locale);
   const compare = (metric: 'cost' | 'allocated' | 'energy') =>
-    speed && compareLower(subject.values?.[metric].amount, baseline.values?.[metric].amount);
+    comparing ? compareLower(a.values?.[metric].amount, b.values?.[metric].amount) : null;
   const used = compare('cost');
-  const full = allocated && compare('allocated');
+  const energy = compare('energy');
+  const full = allocated ? compare('allocated') : null;
   const reversal =
-    used &&
-    full &&
-    full.direction !== 'same' &&
-    used.direction !== 'same' &&
-    used.direction !== full.direction;
-  const estimatedCost = subject.values?.cost.value;
-  const row = (metric: SideMetric, delta?: Comparison | null) => {
-    const cells = columns.map(({ id, side, values }) => ({ id, side, ...values?.[metric] }));
+    (used?.direction === 'better' && full?.direction === 'worse') ||
+    (used?.direction === 'worse' && full?.direction === 'better');
+  const median = a.values ? (a.values.median.value ?? s.notMeasured) : '—';
+  const summary = (metric: 'median' | 'cost', relative: string | null) => {
+    const isCost = metric === 'cost';
+    const value = isCost ? a.values?.cost.value : median;
+    if (!value) return null;
+    return (
+      <div
+        data-testid={isCost ? 'video-results-price-summary' : undefined}
+        data-metric={isCost ? undefined : comparing ? 'speed' : metric}
+        className={cn(
+          'row-span-3 grid min-w-0 grid-rows-subgrid',
+          isCost && 'border-l border-foreground/15 pl-3 md:pl-4',
+        )}
+      >
+        <dt className="text-foreground/75">{isCost ? s.costHeadline : s.median}</dt>
+        <dd className="text-xl font-semibold tracking-tight sm:text-2xl">
+          {value}
+          {isCost && (
+            <span className="text-xs font-normal tracking-normal text-foreground/75"> {s.per}</span>
+          )}
+        </dd>
+        {relative && (
+          <dd data-relative className="font-semibold">
+            {relative}
+          </dd>
+        )}
+      </div>
+    );
+  };
+  const row = (metric: SideMetric, relative?: string | null) => {
+    const cells = columns.map((side) => ({ side, ...side.values?.[metric] }));
     const [left, right] = cells;
     const missing = metric === 'cost' || metric === 'allocated' ? s.noEstimate : s.notMeasured;
     const max =
       positive(left?.amount) && positive(right?.amount)
         ? Math.max(left.amount, right.amount)
         : null;
+    const change = relative && `${a.short} · ${relative}`;
+    const explanation =
+      !right || left?.help === right.help
+        ? left?.help
+        : cells.map(
+            ({ side, help }) =>
+              help && (
+                <p key={side.id}>
+                  <b>{side.label}</b> · {help}
+                </p>
+              ),
+          );
     return (
       <tr key={metric} data-metric={metric} className="border-t border-border/25">
         <th scope="row" className="py-2 text-left font-medium">
           <span className="inline-flex items-center gap-1">
             {s[metric]}
-            {(left?.help || right?.help) && (
-              <InfoHelp
-                label={s[metric]}
-                value={`readout-${metric}`}
-                align="start"
-                triggerTestId={`video-results-${metric}-help`}
-              >
-                {delta && (metric === 'cost' || metric === 'energy') && (
-                  <p>
-                    <b>
-                      {short(a)} · {s.versus[metric](delta, pairName)}
-                    </b>
-                  </p>
-                )}
-                {!right || left?.help === right.help
-                  ? left?.help
-                  : cells.map(
-                      ({ id, side, help }) =>
-                        help && (
-                          <p key={id}>
-                            <b>{side.label}</b> · {help}
-                          </p>
-                        ),
-                    )}
-              </InfoHelp>
-            )}
+            {info(metric, s[metric], explanation, change)}
           </span>
         </th>
-        {cells.map(({ id, side, value = '—', amount }) => (
-          <td key={id} data-side-value={id} className="py-2 pl-2 text-right align-middle">
+        {cells.map(({ side, value = '—', amount }) => (
+          <td key={side.id} data-side-value={side.id} className="py-2 pl-2 text-right align-middle">
             <span
               className={cn(
                 'block font-semibold [overflow-wrap:anywhere]',
@@ -693,18 +699,74 @@ export default function VideoClipReadout({
       </tr>
     );
   };
-  const head = (label: string) => (
-    <tr className="text-muted-foreground">
-      <th className="w-2/5 py-2 text-left font-semibold">{label}</th>
-      {columns.map(({ id, side }) => (
-        <th key={id} scope="col" title={side.label} className="py-2 pl-1 text-right font-medium">
-          <span className="inline-flex min-w-0 items-center justify-end gap-1.5 break-words">
-            <SideDot color={side.pill.color} />
-            {short(side)}
-          </span>
-        </th>
-      ))}
+  const editor = priceDialog && (
+    <Dialog open={pricing} onOpenChange={setPricing}>
+      <DialogTrigger asChild>
+        <Button
+          size="xs"
+          variant="ghost"
+          type="button"
+          className="gap-1 px-1 font-medium text-brand-fill"
+          onClick={() => track('video_results_price_dialog_opened')}
+          id="video-results-edit-cost"
+          data-testid="video-results-edit-cost"
+          aria-label={`${s.editCost} · ${tierName}`}
+        >
+          {tierName} <ChevronDown className="size-3.5" aria-hidden="true" />
+        </Button>
+      </DialogTrigger>
+      {priceDialog}
+    </Dialog>
+  );
+  const paired = kind === 'twin' && b.point && (
+    <>
+      {s.planned}{' '}
+      <InfoHelp label={s.paired} value="readout-paired">
+        <p>{s.pairedScores}</p>
+        <p>{s.pairedPending}</p>
+      </InfoHelp>
+    </>
+  );
+  const priceRow = (
+    <tr key="estimate" className="text-muted-foreground">
+      <th className="py-2 text-left font-semibold">{s.estimate}</th>
+      <td
+        colSpan={columns.length}
+        className="py-1 text-right"
+        title={costTierName(costTier, locale)}
+      >
+        {editor || tierName}
+      </td>
     </tr>
+  );
+  const pairedRow = kind === 'twin' && (
+    <tr key="paired" data-metric="paired" className="border-t border-border/25">
+      <th scope="row" className="py-2 text-left font-medium">
+        {s.paired}
+      </th>
+      <td colSpan={columns.length} className="py-2 text-right">
+        {paired || '—'}
+      </td>
+    </tr>
+  );
+  const headers = columns.map(({ id, label, short, pill }) => (
+    <th key={id} scope="col" title={label} className="py-2 pl-1 text-right font-medium">
+      <span className="inline-flex min-w-0 items-center justify-end gap-1.5 break-words">
+        <SideDot color={pill.color} />
+        {short}
+      </span>
+    </th>
+  ));
+  const table = (label: string, ...rows: ReactNode[]) => (
+    <table className="w-full table-fixed text-xs">
+      <thead>
+        <tr className="text-muted-foreground">
+          <th className="w-2/5 py-2 text-left font-semibold">{label}</th>
+          {headers}
+        </tr>
+      </thead>
+      <tbody>{rows}</tbody>
+    </table>
   );
 
   return (
@@ -716,67 +778,25 @@ export default function VideoClipReadout({
       aria-live="polite"
       className="scroll-mt-24 space-y-3 text-xs tabular-nums"
     >
-      <div className="rounded-lg bg-brand-fill/10 px-3 py-3 md:px-4">
+      <div className="rounded-lg bg-foreground/5 px-3 py-3 md:px-4">
         <div
           className="mb-1.5 flex items-center gap-1.5 text-sm"
           data-testid="video-results-headline"
         >
           <span className="min-w-0">
-            <b>{summaryName(a)}</b>
-            {speed && ` ${s.vs} ${kind === 'twin' ? s.twin : summaryName(b)}`}
+            <b>{a.headline}</b>
+            {comparing && ` ${s.vs} ${kind === 'twin' ? s.twin : b.headline}`}
           </span>
-          {speed && speed.notes.length > 0 && (
-            <InfoHelp
-              label={kind === 'twin' ? s.speedLossless : s.speed(pairName)}
-              value="readout-speed"
-              triggerTestId="video-results-speed-help"
-              align="start"
-            >
-              {speed.notes.map((note) => (
-                <p key={note}>{note}</p>
-              ))}
-            </InfoHelp>
-          )}
+          {speedHelp}
         </div>
         <dl className="grid grid-flow-col auto-cols-fr grid-rows-[auto_auto_auto] gap-x-3">
-          <div
-            data-metric={speed ? 'speed' : 'median'}
-            className="row-span-3 grid min-w-0 grid-rows-subgrid"
-          >
-            <dt className="text-muted-foreground">{s.median}</dt>
-            <dd className="text-xl font-semibold tracking-tight sm:text-2xl">
-              {subject.values ? (subject.values.median.value ?? s.notMeasured) : '—'}
-            </dd>
-            {speed && (
-              <dd data-relative className="font-semibold">
-                {speed.value}
-              </dd>
-            )}
-          </div>
-          {estimatedCost && (
-            <div
-              data-testid="video-results-price-summary"
-              className="row-span-3 grid min-w-0 grid-rows-subgrid border-l border-brand-fill/20 pl-3 md:pl-4"
-            >
-              <dt className="text-muted-foreground">{s.costHeadline}</dt>
-              <dd>
-                <span className="text-xl font-semibold tracking-tight sm:text-2xl">
-                  {estimatedCost}
-                </span>{' '}
-                {s.per}
-              </dd>
-              {used && (
-                <dd data-relative className="font-semibold">
-                  {s.costChange(used)}
-                </dd>
-              )}
-            </div>
-          )}
+          {summary('median', comparing ? ratio : null)}
+          {summary('cost', used && s.costChange(used))}
         </dl>
         {reversal && (
           <p
             data-testid="video-results-cost-reversal"
-            className="mt-2 flex items-center gap-1.5 border-t border-brand-fill/20 pt-2 font-medium"
+            className="mt-2 flex items-center gap-1.5 border-t border-foreground/15 pt-2 font-medium"
           >
             <ArrowDownUp aria-hidden="true" className="size-3.5 shrink-0" />
             {s.reversedCost(s.costChange(full))}
@@ -786,97 +806,25 @@ export default function VideoClipReadout({
       <div className="space-y-1.5">
         {controls}
         <p data-testid="video-results-readout-pair" className="grid grid-cols-2 gap-3">
-          {pairOrder.map(({ id, side }) => (
-            <PairSide key={id} side={side} locale={locale} />
+          {order.map((side) => (
+            <PairSide key={side.id} side={side} locale={locale} />
           ))}
         </p>
       </div>
       {prompts}
-      <table className="w-full table-fixed text-xs">
-        <thead>{head(s.perClip)}</thead>
-        <tbody>
-          {speed && row('median')}
-          {row('energy', compare('energy'))}
-          <tr className="text-muted-foreground">
-            <th className="py-2 text-left font-semibold">{s.estimate}</th>
-            <td
-              colSpan={columns.length}
-              className="py-1 text-right"
-              title={costTierName(costTier, locale)}
-            >
-              {priceDialog ? (
-                <Dialog open={pricing} onOpenChange={setPricing}>
-                  <DialogTrigger asChild>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      type="button"
-                      className="gap-1 px-1 font-medium text-brand-fill"
-                      onClick={() => track('video_results_price_dialog_opened')}
-                      id="video-results-edit-cost"
-                      data-testid="video-results-edit-cost"
-                      aria-label={`${s.editCost} · ${tierName}`}
-                    >
-                      {tierName} <ChevronDown className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </DialogTrigger>
-                  {priceDialog}
-                </Dialog>
-              ) : (
-                tierName
-              )}
-            </td>
-          </tr>
-          {row('cost', used)}
-          {allocated && row('allocated')}
-        </tbody>
-      </table>
-      {population && (
-        <p data-testid="video-results-readout-population" className="text-muted-foreground">
-          {population}
-        </p>
+      {table(
+        s.perClip,
+        comparing && row('median'),
+        row('energy', energy && s.versus.energy(energy, pairName)),
+        priceRow,
+        row('cost', used && s.versus.cost(used, pairName)),
+        allocated && row('allocated'),
       )}
-      {requests.map(({ unrecorded, text }) => (
-        <p
-          key={text}
-          data-testid={`video-results-readout-${unrecorded ? 'validity-unrecorded' : 'not-valid'}`}
-          className="break-words"
-        >
-          {text}
-        </p>
-      ))}
-      {limits.length > 0 && (
-        <p data-testid="video-results-readout-limits" className="text-muted-foreground">
-          {limits.join(s.separator)}
-        </p>
-      )}
-      <table className="w-full table-fixed text-xs">
-        <thead>{head(s.thisPrompt)}</thead>
-        <tbody>
-          {row('wall')}
-          {row('psnr')}
-          {kind === 'twin' && (
-            <tr data-metric="paired" className="border-t border-border/25">
-              <th scope="row" className="py-2 text-left font-medium">
-                {s.paired}
-              </th>
-              <td colSpan={columns.length} className="py-2 text-right">
-                {b.point === null ? (
-                  '—'
-                ) : (
-                  <>
-                    {s.planned}{' '}
-                    <InfoHelp label={s.paired} value="readout-paired">
-                      <p>{s.pairedScores}</p>
-                      <p>{s.pairedPending}</p>
-                    </InfoHelp>
-                  </>
-                )}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      {notice('population', populationLine(a, b, s))}
+      {requestLines(a, b.point !== null, s)}
+      {b.point && requestLines(b, true, s)}
+      {notice('limits', limits.join(s.separator))}
+      {table(s.thisPrompt, row('wall'), row('psnr'), pairedRow)}
     </section>
   );
 }

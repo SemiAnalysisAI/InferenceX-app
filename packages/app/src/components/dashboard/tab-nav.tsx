@@ -54,7 +54,7 @@ const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   'agentic-workload-explorer': 'Agentic Workloads',
   'ai-chart': 'AI Chart',
   'current-inferencex-image': 'Images',
-  video: 'Video',
+  video: 'VideoGenX',
   feedback: 'Feedback',
 };
 
@@ -384,21 +384,17 @@ function MobileTabStrip({
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
-    if (active) {
-      const target = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
-      el.scrollLeft = Math.max(0, target);
-    }
-    updateEdges();
-  }, [current, updateEdges, showHidden]);
-
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(updateEdges);
+    const align = () => {
+      const active = el.querySelector<HTMLElement>('[aria-current="page"]');
+      if (active) el.scrollLeft = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
+      updateEdges();
+    };
+    align();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(align);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [updateEdges]);
+  }, [current, showHidden, updateEdges]);
 
   const renderPill = (route: DashboardRoute) => {
     const active = current === route.key;

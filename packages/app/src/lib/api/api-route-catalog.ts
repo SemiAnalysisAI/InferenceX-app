@@ -261,7 +261,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: '5f641b0f1c37bbc77723e535ed4700f03370d32db4ffbe5a573c0968ff2b6c09',
+    sourceSha256: '7ac25c41f10dc2099869247f4386a943411f406db0ce8c912f554d88d1ee3a53',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1804,7 +1804,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/deadline-choices.ts',
-    sourceSha256: '91cd6147b05c5c870e1993a94b618145d97bc1634cd391e6b814ceb59f9e228b',
+    sourceSha256: '21903b75fcfed3d42be25bd6a0fe3bed421e3417d41100509dceaecd938ea275',
     reviewArea: {
       en: 'VideoGenX deployment eligibility and rankings by observed delivery time and cost per video under a deadline.',
       zh: 'VideoGenX 按交付时限筛选部署，并按实测交付耗时与单条视频成本排序。',

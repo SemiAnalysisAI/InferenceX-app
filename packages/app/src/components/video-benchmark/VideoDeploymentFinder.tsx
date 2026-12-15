@@ -15,7 +15,7 @@ import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { deadlineChoices } from './deadline-choices';
+import { deadlineChoices, type Delivery } from './deadline-choices';
 import { engineLabel } from './engines';
 import { cost, figures } from './format';
 import { hardwareLabel } from './hardware';
@@ -121,9 +121,9 @@ export default function VideoDeploymentFinder(props: FinderProps) {
       <DialogTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="xs"
-          className="border-brand-fill/40 text-brand-fill shadow-none max-sm:min-w-11 max-sm:border-transparent max-sm:has-[>svg]:px-1"
+          className="bg-foreground/5 max-sm:min-w-11 max-sm:has-[>svg]:px-2"
           title={s.title}
           data-testid="results-find"
           onClick={() => {
@@ -185,11 +185,10 @@ function Choices({
   const tier = shortTierName(state.costTier, locale);
   const choices = deadlineChoices(cells, valid ? deadline : 0, state.costTier);
   const { measured, quickestMax, byTime, [basis]: priced } = choices;
-  const byKey = new Map(cells.map((cell) => [resultsPointKey(cell), cell]));
-  const fastest = byKey.get(byTime[0]);
-  const cheapest = byKey.get(priced[0]);
+  const [fastest] = byTime;
+  const [cheapest] = priced;
   const baseline = cheapest === fastest ? undefined : cheapest;
-  const others = byTime.slice(1).filter((key) => key !== priced[0]);
+  const others = byTime.filter((cell) => cell !== fastest && cell !== cheapest);
   const against = fastest && s.compareWith(gpu(fastest));
   const next = quickestMax && Math.ceil(quickestMax * 10) / 10;
   const pair = (candidate: ResultCell, other?: ResultCell) => {
@@ -201,15 +200,17 @@ function Choices({
     });
     onCompare(deadline, candidate.point, other ? resultsPointKey(other) : 'reference');
   };
-  const dollars = (cell: ResultCell) => cost(cell.cost[basis]?.perVideo) ?? s.noPrice;
-
   const seconds = (time: number) => {
     const rounded = figures(time);
     // A 157.56 s delivery rounded to 158 s mustn't appear to miss a 157.6 s limit.
     return Number(rounded.replaceAll(',', '')) > deadline ? `≤ ${deadline} s` : `${rounded} s`;
   };
-  const runtime = ({ metadata, point }: ResultCell) =>
-    [
+  function deployment(cell: Delivery, winner?: string) {
+    const { metadata, point } = cell;
+    const key = resultsPointKey(cell);
+    const price = cost(cell.cost[basis]?.perVideo) ?? s.noPrice;
+    const median = seconds(cell.deliveryP50);
+    const runtime = [
       metadata.engine && engineLabel(metadata.engine),
       metadata.precision.toUpperCase(),
       positive(point.allocated) &&
@@ -219,37 +220,63 @@ function Choices({
       .filter(Boolean)
       .join(' · ');
 
-  const valueStyle = 'text-right text-sm font-semibold max-[360px]:text-left sm:not-last:text-base';
-  const choice = (cell: ResultCell, label: string) => (
-    <div
-      className="flex min-w-0 flex-1 flex-col rounded-lg bg-brand-fill/8 p-3 sm:p-4"
-      data-choice={resultsPointKey(cell)}
-    >
-      <p className="text-xs font-semibold text-brand-fill">{label}</p>
-      <h3 className="mt-1 text-lg font-semibold tracking-tight">{gpu(cell)}</h3>
-      <p className="flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        {runtime(cell)}
-      </p>
-      <dl className="mt-3 grid grid-cols-[1fr_auto] items-baseline gap-1 text-xs tabular-nums [overflow-wrap:anywhere] max-[360px]:grid-cols-1 max-[360px]:gap-0.5">
-        <dt>{s.cost}</dt>
-        <dd className={valueStyle}>{dollars(cell)}</dd>
-        <dt>{s.median}</dt>
-        <dd className={valueStyle}>{seconds(cell.deliveryP50!)}</dd>
-        <dt>{s.slowest}</dt>
-        <dd className={valueStyle}>{seconds(cell.deliveryMax!)}</dd>
-      </dl>
+    if (!winner)
+      return (
+        <button
+          key={key}
+          type="button"
+          data-match={key}
+          onClick={() => pair(cell, fastest)}
+          title={against}
+          aria-describedby="results-find-against"
+          className="flex w-full items-center gap-2 rounded-md px-1 py-2 text-left hover:bg-accent"
+        >
+          <span className="min-w-0 flex-1">
+            <b>{gpu(cell)}</b>
+            <span className="block text-muted-foreground">{runtime}</span>
+          </span>
+          <span className="text-right tabular-nums">
+            <b>{price}</b>
+            <span className="block text-muted-foreground">
+              {s.median} {median}
+            </span>
+          </span>
+          <ArrowRight aria-hidden="true" className="size-4" />
+        </button>
+      );
+
+    const valueStyle =
+      'text-right text-sm font-semibold max-[360px]:text-left sm:not-last:text-base';
+    return (
       <div
-        aria-hidden="true"
-        title={s.scale}
-        className="mt-2 h-1.5 overflow-hidden rounded bg-brand-fill/15"
+        className="flex min-w-0 flex-1 flex-col rounded-lg border border-border/30 bg-foreground/5 p-3 sm:p-4"
+        data-choice={key}
       >
+        <p className="text-xs font-semibold text-foreground">{winner}</p>
+        <h3 className="mt-1 text-lg font-semibold tracking-tight">{gpu(cell)}</h3>
+        <p className="flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{runtime}</p>
+        <dl className="mt-3 grid grid-cols-[1fr_auto] items-baseline gap-1 text-xs tabular-nums [overflow-wrap:anywhere] max-[360px]:grid-cols-1 max-[360px]:gap-0.5">
+          <dt>{s.cost}</dt>
+          <dd className={valueStyle}>{price}</dd>
+          <dt>{s.median}</dt>
+          <dd className={valueStyle}>{median}</dd>
+          <dt>{s.slowest}</dt>
+          <dd className={valueStyle}>{seconds(cell.deliveryMax)}</dd>
+        </dl>
         <div
-          className="h-full rounded bg-brand-fill"
-          style={{ width: `${(100 * cell.deliveryMax!) / deadline}%` }}
-        />
+          aria-hidden="true"
+          title={s.scale}
+          className="mt-2 h-1.5 overflow-hidden rounded bg-foreground/10"
+        >
+          <div
+            className="h-full rounded bg-foreground/60"
+            style={{ width: `${(100 * cell.deliveryMax) / deadline}%` }}
+          />
+        </div>
       </div>
-    </div>
-  );
+    );
+  }
+
   return (
     <>
       <div className="space-y-1.5">
@@ -335,8 +362,8 @@ function Choices({
         </p>
         {fastest && (
           <div className="flex gap-2 sm:gap-3">
-            {baseline && choice(baseline, s.cheapest)}
-            {choice(fastest, cheapest === fastest ? s.both : s.fastest)}
+            {baseline && deployment(baseline, s.cheapest)}
+            {deployment(fastest, cheapest === fastest ? s.both : s.fastest)}
           </div>
         )}
       </div>
@@ -344,6 +371,7 @@ function Choices({
         <Button
           type="button"
           variant="brand"
+          className="bg-foreground text-background hover:bg-foreground/85"
           data-testid="results-find-compare"
           onClick={() => pair(fastest, baseline)}
         >
@@ -359,32 +387,7 @@ function Choices({
             <p id="results-find-against" className="py-2 text-muted-foreground">
               {against}
             </p>
-            {others.map((key) => {
-              const item = byKey.get(key)!;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  data-match={key}
-                  onClick={() => pair(item, fastest)}
-                  title={against}
-                  aria-describedby="results-find-against"
-                  className="flex w-full items-center gap-2 rounded-md px-1 py-2 text-left hover:bg-accent"
-                >
-                  <span className="min-w-0 flex-1">
-                    <b>{gpu(item)}</b>
-                    <span className="block text-muted-foreground">{runtime(item)}</span>
-                  </span>
-                  <span className="text-right tabular-nums">
-                    <b>{dollars(item)}</b>
-                    <span className="block text-muted-foreground">
-                      {s.median} {seconds(item.deliveryP50!)}
-                    </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </button>
-              );
-            })}
+            {others.map((item) => deployment(item))}
           </div>
         </details>
       )}

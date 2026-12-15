@@ -23,6 +23,8 @@ export const DEFAULT_SOCIAL_IMAGE: SocialImage = {
   alt: SITE_TITLE,
 };
 
+export const VIDEO_SOCIAL_IMAGE = { url: '/og-vgx.jpg', width: 1200, height: 630 };
+
 export function socialMetadata(opts: {
   title: string;
   description: string;

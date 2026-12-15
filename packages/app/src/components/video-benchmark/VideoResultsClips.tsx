@@ -759,7 +759,7 @@ export default function VideoResultsClips({
         ariaLabel={s.view}
         value={stage.view}
         size="sm"
-        className="max-md:flex-1"
+        className="border-transparent bg-foreground/5 max-md:flex-1 dark:border-transparent"
         activeButtonClassName="bg-foreground text-background"
         // Four modes and the help button fit the card from a 320 px screen up.
         buttonClassName="whitespace-nowrap max-md:flex-auto max-[400px]:px-1 max-[374px]:text-xs max-[343px]:px-0.5 max-[343px]:tracking-tight"
@@ -887,7 +887,7 @@ export default function VideoResultsClips({
       ) : a && point ? (
         <>
           <div className={WORKSPACE}>
-            <div className="min-w-0 space-y-3 max-md:contents" data-testid="video-results-lead">
+            <div className="min-w-0 max-md:contents md:space-y-3" data-testid="video-results-lead">
               <div className="mx-auto flex w-full min-w-0 flex-col gap-2.5" style={fit}>
                 {viewModes}
                 <div

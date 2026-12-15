@@ -121,7 +121,7 @@ const STRINGS = {
     edit: 'Edit',
     done: 'Done',
     allDeployments: 'All deployments',
-    cohortShort: '20 clips · C1',
+    cohortShort: '20 clips',
     model: 'Model',
     modelHelp: 'The video generation model being benchmarked.',
     workload: 'Video workload',
@@ -217,7 +217,7 @@ const STRINGS = {
     edit: '编辑',
     done: '完成',
     allDeployments: '全部部署',
-    cohortShort: '20 条视频 · C1',
+    cohortShort: '20 条视频',
     model: '模型',
     modelHelp: '正在进行基准测试的视频生成模型。',
     workload: '视频工作负载',
@@ -886,48 +886,37 @@ export default function VideoDashboard({
               <Heading as="h1" level="section" className="sr-only">
                 {s.title}
               </Heading>
-              <div className="@container/workload flex min-w-0 items-center gap-2 lg:gap-4">
+              <div className="flex min-w-0 items-center justify-between gap-2 md:justify-start md:gap-4">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
+                  title={editWorkload ? s.done : s.edit}
                   aria-expanded={editWorkload}
                   aria-controls="results-benchmark-config"
                   data-testid="results-workload-edit"
-                  className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 border-border/60 px-3 py-0.5 text-left whitespace-normal shadow-none md:h-auto md:min-h-9 lg:flex-initial"
+                  className="h-auto min-h-11 min-w-0 shrink gap-2.5 px-1.5 py-0.5 text-left whitespace-normal md:h-auto"
                   onClick={() => {
                     setEditWorkload(!editWorkload);
                     track('video_results_benchmark_toggled', { enabled: !editWorkload });
                   }}
                 >
-                  <span
-                    className="flex min-w-0 items-center gap-2"
-                    data-testid="results-workload-summary"
-                  >
-                    {selectedModel ? (
-                      <>
-                        <LogoImage logo={modelLogo(selectedModel)} className="size-5" />
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-3">
-                          <span className="font-semibold [overflow-wrap:anywhere]">
-                            {modelLabel(selectedModel)}
-                          </span>
-                          <span className="text-xs font-normal tabular-nums text-muted-foreground lg:text-sm">
-                            {summary}
-                          </span>
-                        </span>
-                      </>
-                    ) : (
-                      s.benchmarkConfig
-                    )}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 text-xs text-brand-fill lg:ml-2 lg:text-sm">
-                    <span className="@max-[17.5rem]/workload:sr-only">
-                      {editWorkload ? s.done : s.edit}
+                  {selectedModel && (
+                    <LogoImage logo={modelLogo(selectedModel)} className="size-7" />
+                  )}
+                  <span className="min-w-0" data-testid="results-workload-summary">
+                    <span className="flex items-center gap-1 text-base leading-5 font-semibold tracking-tight [overflow-wrap:anywhere] lg:text-lg lg:leading-6">
+                      {selectedModel ? modelLabel(selectedModel) : s.benchmarkConfig}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn('size-4 text-foreground/65', editWorkload && 'rotate-180')}
+                      />
                     </span>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={cn('size-4', editWorkload && 'rotate-180')}
-                    />
+                    {selectedModel && (
+                      <span className="block text-xs font-normal tabular-nums text-foreground/75">
+                        {summary}
+                      </span>
+                    )}
                   </span>
                 </Button>
                 <div className="flex shrink-0 items-center text-xs text-muted-foreground">
@@ -960,7 +949,7 @@ export default function VideoDashboard({
                   variant="ghost"
                   size="xs"
                   title={s.allDeployments}
-                  className="text-brand-fill max-sm:has-[>svg]:px-1"
+                  className="max-sm:has-[>svg]:px-1"
                   data-testid="results-all-deployments"
                   aria-controls="results-deployments"
                   onClick={() => {
@@ -972,7 +961,7 @@ export default function VideoDashboard({
                   {s.allDeployments}
                   <ArrowDown aria-hidden="true" className="size-3.5" />
                 </Button>
-                <ShareButton className="max-sm:border-transparent max-sm:shadow-none dark:max-sm:border-transparent dark:max-sm:bg-transparent" />
+                <ShareButton className="border-transparent shadow-none dark:border-transparent dark:bg-transparent" />
               </div>
             </header>
             {replay && (

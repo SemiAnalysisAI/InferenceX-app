@@ -207,27 +207,37 @@ beforeEach(() => {
 
 describe('VideoGenX view API', () => {
   it('ranks each GPU basis at the exact slowest delivery in overview JSON only', async () => {
-    const fast = engine('sglang', 100, 3600);
-    const cheap = { ...engine('vllm-omni', 125, 4000), participating: 1 };
-    for (const row of [fast, cheap]) {
+    // All engines share one GPU model. Equal prices sort by median, then point key.
+    const rows = [
+      { ...engine('sglang', 100, 3600), participating: 8 },
+      { ...engine('vllm-omni', 100, 3600), participating: 8, allocated: null },
+      { ...engine('diffusers', 125, 3600), participating: 8 },
+      { ...engine('sol-engine', 125, 4000), participating: 1 },
+      { ...engine('unpriced', 125, 4000), wallSeconds: null },
+    ];
+    const [fast, tied, slower, cheap, unpriced] = rows.map((row) => `123:${row.id}`);
+    for (const row of rows) {
       row.results.verified = true;
+      row.results.powerValid = true;
       row.results.clientP50 = row.p50;
       row.results.latencies = [...Array.from({ length: 19 }, () => row.p50), row.p50 + 5.001];
     }
     source.mockImplementation((req: NextRequest) =>
       req.nextUrl.searchParams.get('format') === 'history'
-        ? Response.json(page([fast, cheap], null))
+        ? Response.json(page(rows, null))
         : new Response(null, { status: 204 }),
     );
-    const { deadlineChoices } = await viewBody('r_deadline=130.001&r_tier=r');
-    const ordered = ['123:h200:sglang', '123:h200:vllm-omni'];
+    const atLimit = 'r_deadline=130.001&r_tier=r';
+    const { deadlineChoices } = await viewBody(atLimit);
     expect(deadlineChoices).toEqual({
-      measured: 2,
+      measured: 5,
       quickestMax: 105.001,
-      byTime: ordered,
-      participating: ordered.toReversed(),
-      allocated: ordered,
+      byTime: [fast, tied, slower, cheap, unpriced],
+      participating: [cheap, fast, tied, slower],
+      allocated: [fast, slower, cheap],
     });
+    rows.reverse();
+    expect(await viewBody(atLimit)).toMatchObject({ deadlineChoices });
     const early = await viewBody('r_deadline=105');
     expect(early.deadlineChoices).toEqual({
       ...deadlineChoices,
@@ -236,7 +246,15 @@ describe('VideoGenX view API', () => {
       allocated: [],
     });
     const tighter = await viewBody('r_deadline=130&r_tier=e');
-    expect(tighter.deadlineChoices).toMatchObject({ byTime: [ordered[0]], allocated: [] });
+    // Power was metered with all eight GPUs participating. Rank that electricity cost only once.
+    expect(tighter.cells).toContainEqual(
+      expect.objectContaining({ cost: expect.objectContaining({ allocated: expect.any(Object) }) }),
+    );
+    expect(tighter.deadlineChoices).toMatchObject({
+      byTime: [fast, tied],
+      participating: [fast, tied],
+      allocated: [],
+    });
     const hidden = await viewBody('r_hidden=h200');
     expect(hidden.deadlineChoices.measured).toBe(0);
     expect(await viewBody('view=engines')).not.toHaveProperty('deadlineChoices');

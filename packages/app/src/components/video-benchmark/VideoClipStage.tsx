@@ -915,7 +915,10 @@ export default function VideoClipStage({
           data-testid="video-results-play"
           variant="brand"
           size="sm"
-          className={styles.play}
+          className={cn(
+            styles.play,
+            'bg-foreground text-background shadow-none hover:bg-foreground/85',
+          )}
           disabled={playable.length === 0}
           aria-label={active ? s.pause : s.play}
           aria-pressed={active}
@@ -940,7 +943,7 @@ export default function VideoClipStage({
         />
         <span
           data-testid="video-results-time"
-          className="flex min-w-[15ch] flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:portrait:min-w-0"
+          className="flex min-w-[15ch] flex-col items-center text-xs whitespace-nowrap tabular-nums text-foreground/75 max-sm:portrait:min-w-0"
         >
           <span>
             <span ref={elapsed} className="text-foreground">
