@@ -544,6 +544,7 @@ const LANDING_HARDWARE_RESULTS = [
     href: `${getDashboardRoute('inference').path}/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
     model: 'muse-spark-open',
     analyticsEvent: 'landing_jalapeno_results_clicked',
+    isNew: true,
   },
 ] as const;
 
