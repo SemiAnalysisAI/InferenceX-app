@@ -1,23 +1,6 @@
-.toggle {
-  display: grid;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.toggle:hover {
-  background: var(--muted);
-}
-
-.toggle:has(:focus-visible) {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 .viewport {
+  min-width: 0;
+  flex: 1;
   overflow: clip;
   mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
 }
@@ -30,22 +13,24 @@
 
 /* Equal half-gaps at the ends keep spacing constant across the loop seam. */
 .row {
-  --gap: clamp(2rem, 5vw, 3.5rem);
+  --gap: clamp(1.5rem, 3vw, 2.5rem);
   display: flex;
   align-items: center;
   gap: var(--gap);
   padding-inline: calc(var(--gap) / 2);
-  min-height: 3.5rem;
+  min-height: 2.5rem;
+}
+
+.row li > svg {
+  width: auto;
+  height: 1.25rem;
 }
 
 .row li {
   flex: none;
 }
 
-.viewport:hover .track,
-section:has(.toggle input:checked, .toggle input:focus-visible, a:focus-visible)
-  > .viewport
-  .track {
+section:is(:hover, :focus-within, :active) > .viewport .track {
   animation-play-state: paused;
 }
 
@@ -56,7 +41,6 @@ section:has(.toggle input:checked, .toggle input:focus-visible, a:focus-visible)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle,
   .row[aria-hidden] {
     display: none;
   }

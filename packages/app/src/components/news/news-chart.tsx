@@ -9,7 +9,7 @@ import {
 import InferenceChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { defaultInferenceXAxisMode } from '@/components/inference/utils/model-defaults';
 import { buttonVariants } from '@/components/ui/button';
-import { READING_CAPTION_CLASS } from '@/components/ui/reading-layout';
+import { READING_CAPTION_CLASS, READING_DEK_CLASS } from '@/components/ui/reading-layout';
 import { SavedUrlStateContext } from '@/hooks/useUrlState';
 import type { Model } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -23,6 +23,7 @@ interface ChartProps {
   href: string;
   locale: Locale;
   caption: string;
+  summary: string;
   model?: Model;
 }
 
@@ -41,16 +42,18 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
         buttonVariants({ variant: 'brand', size: 'lg' }),
-        'h-12 w-full text-base sm:w-auto sm:px-7',
+        'float-right mb-2 ml-4 min-h-11 max-sm:h-auto max-sm:w-28 max-sm:whitespace-normal max-sm:has-[>svg]:px-2 max-sm:text-center sm:mb-0 sm:ml-6',
       )}
     >
-      {locale === 'zh' ? '打开完整仪表板' : 'Open full dashboard'}
+      <span className="text-balance">
+        {locale === 'zh' ? '打开完整仪表板' : 'Open full dashboard'}
+      </span>
       <ArrowUpRight aria-hidden />
     </a>
   );
 }
 
-export function NewsChart({ href, locale, caption, model }: ChartProps) {
+export function NewsChart({ href, locale, caption, summary, model }: ChartProps) {
   const params: UrlStateParams = Object.fromEntries(new URLSearchParams(href.split('?')[1]));
   return (
     <SavedUrlStateContext.Provider key={href} value={params}>
@@ -58,13 +61,16 @@ export function NewsChart({ href, locale, caption, model }: ChartProps) {
         <GlobalFilterProvider initialModel={model}>
           <InferenceProvider activeTab="inference" minimalChrome quietEngineResolution>
             <figure className="min-w-0 space-y-3" data-testid="news-chart">
-              <NewsAxes />
               <InferenceChartDisplay embedded headerLevel="card" />
-              <figcaption className={READING_CAPTION_CLASS}>{caption}</figcaption>
+              <NewsAxes />
+              <figcaption className="flow-root">
+                <DashboardLink href={href} locale={locale} />
+                <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
+                  {summary}
+                </p>
+                <p className={cn(READING_CAPTION_CLASS, 'mt-2')}>{caption}</p>
+              </figcaption>
             </figure>
-            <div className="flex justify-center">
-              <DashboardLink href={href} locale={locale} />
-            </div>
           </InferenceProvider>
         </GlobalFilterProvider>
       </UnofficialRunProvider>

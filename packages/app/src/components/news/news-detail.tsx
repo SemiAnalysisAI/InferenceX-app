@@ -10,11 +10,9 @@ import {
   ARTICLE_H2_CLASS,
   READING_BACK_LINK_CLASS,
   READING_DEK_CLASS,
-  READING_HEADER_CLASS,
   READING_LINK_CLASS,
   READING_PAGE_CLASS,
   READING_TEXT_CLASS,
-  READING_TOP_CLASS,
 } from '@/components/ui/reading-layout';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
@@ -126,11 +124,15 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
     : target === getDashboardRoute('inference').path
       ? getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)?.model
       : inferenceModelForPathname(target);
+  const chartModel = href && model && isModelVisible(model) ? model : null;
   return (
-    <main className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'pb-12')} data-testid="news-detail">
-      <article className="flex min-w-0 flex-col gap-6">
-        <header className={READING_HEADER_CLASS}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+    <main className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')} data-testid="news-detail">
+      <article className="flex min-w-0 flex-col gap-3">
+        <header className="flex flex-col gap-2">
+          <div
+            className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+            data-testid="news-topic"
+          >
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
               className={READING_BACK_LINK_CLASS}
@@ -143,18 +145,19 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
             <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
           </div>
-          <Heading as="h1" level="reading" className="max-w-measure">
+          <NewsSupporters locale={locale} />
+          <Heading as="h1" level="title" className="text-balance">
             {title}
           </Heading>
-          <p className={READING_DEK_CLASS}>{summary}</p>
-          <p className={READING_TEXT_CLASS}>{t.intro}</p>
+          {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
         </header>
         {href &&
-          (model && isModelVisible(model) ? (
+          (chartModel ? (
             <NewsChart
               href={href}
-              model={model}
+              model={chartModel}
               locale={locale}
+              summary={summary}
               caption={chartCaption(entry, locale)}
             />
           ) : (
@@ -170,9 +173,9 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
               <ArrowUpRight aria-hidden />
             </a>
           ))}
-        <NewsSupporters locale={locale} />
         <section className="max-w-measure space-y-4 sm:pt-2">
           <h2 className={ARTICLE_H2_CLASS}>{t.method}</h2>
+          <p className={READING_TEXT_CLASS}>{t.intro}</p>
           <p className={READING_TEXT_CLASS}>{t.body}</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link
