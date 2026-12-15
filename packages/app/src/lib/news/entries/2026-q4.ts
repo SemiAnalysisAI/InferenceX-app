@@ -1309,4 +1309,28 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 Muse Spark 1.3/Open 816B 的 AgentX FP4 测试中，按每兆瓦预配市电功率计算，OpenAI Jalapeño 在 P90 端到端延迟为 4.36 秒时的吞吐量为 2,210 万 tok/s，NVIDIA Vera Rubin NVL72 在 4.39 秒时为 129 万 tok/s。',
     },
   },
+  {
+    id: '2026-12-15-qwen38-flash-next-tpuv7-vllm',
+    date: '2026-12-15',
+    tag: 'optimization',
+    logo: LOGO.google,
+    compare: {
+      model: 'Qwen3.8-Flash-Next',
+      precision: 'fp8',
+      metric: 'y_tpPerGpu',
+      gpus: ['tpuv7_vllm'],
+      before: '2026-12-12',
+      after: '2026-12-15',
+    },
+    en: {
+      title: 'Google TPU7x on vLLM: 3.27x peak throughput on Qwen3.8-Flash-Next',
+      summary:
+        'On AgentX FP8, peak throughput rose from 41,948 to 137,338 tok/s per chip with separate prefill and decode. The peaks were at 32 and 238 concurrent requests, respectively.',
+    },
+    zh: {
+      title: 'Qwen3.8-Flash-Next：Google TPU7x 上的 vLLM 峰值吞吐量达到原来的 3.27 倍',
+      summary:
+        '在 AgentX FP8 测试中，原配置在 32 并发时达到单芯片吞吐量峰值 41,948 tok/s。采用预填充与解码分离的新配置后，单芯片吞吐量在 238 并发时达到峰值 137,338 tok/s。',
+    },
+  },
 ];
