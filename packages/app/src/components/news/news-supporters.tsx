@@ -1,4 +1,4 @@
-import { ArrowUpRight, Pause, Play } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { VENDOR_MARKS, VendorMark } from '@/components/compare/agentx-compare-hero';
@@ -82,15 +82,6 @@ export function NewsSupporters({ locale }: { locale: Locale }) {
           <LogoRow copy />
         </div>
       </div>
-      <label className={styles.toggle}>
-        <input
-          type="checkbox"
-          className="peer sr-only"
-          aria-label={zh ? '暂停支持者标志滚动' : 'Pause supporter logos'}
-        />
-        <Pause className="size-4 peer-checked:hidden" aria-hidden="true" />
-        <Play className="hidden size-4 peer-checked:block" aria-hidden="true" />
-      </label>
     </section>
   );
 }

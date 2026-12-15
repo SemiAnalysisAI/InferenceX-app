@@ -7,6 +7,10 @@ describe('News layout', () => {
       cy.viewport(width, height);
       cy.visit(`${prefix}/news/2026-12-14-agentx-jalapeno-muse-spark`);
       cy.get('[data-testid="news-topic"] blockquote').should('not.exist');
+      cy.get('[data-testid="news-supporters"]').within(() => {
+        cy.get('a').should('have.attr', 'href', `${prefix}/quotes`);
+        cy.get('button, input[type="checkbox"]').should('not.exist');
+      });
       cy.get('article :is(h1, h2, h3, h4, h5, h6)').first().should('match', 'h1');
       if (width < 640) {
         cy.get('[data-testid="news-dashboard-link"]').should('have.css', 'padding-left', '8px');

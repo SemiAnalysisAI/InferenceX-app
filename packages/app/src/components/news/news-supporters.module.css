@@ -1,22 +1,3 @@
-.toggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.toggle:hover {
-  background: var(--muted);
-}
-
-.toggle:has(:focus-visible) {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 .viewport {
   min-width: 0;
   flex: 1;
@@ -49,10 +30,7 @@
   flex: none;
 }
 
-.viewport:hover .track,
-section:has(.toggle input:checked, .toggle input:focus-visible, a:focus-visible)
-  > .viewport
-  .track {
+section:is(:hover, :focus-within, :active) > .viewport .track {
   animation-play-state: paused;
 }
 
@@ -63,7 +41,6 @@ section:has(.toggle input:checked, .toggle input:focus-visible, a:focus-visible)
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle,
   .row[aria-hidden] {
     display: none;
   }
