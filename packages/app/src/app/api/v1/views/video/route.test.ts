@@ -1,4 +1,5 @@
 import { canonical, type Json } from '@/components/video-benchmark/bundle';
+import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   liveHistoryEntry,
   videoHistoryEntry,
@@ -206,6 +207,46 @@ beforeEach(() => {
 });
 
 describe('VideoGenX view API', () => {
+  it('ranks all selected engines by observed delivery and cost exactly as the dashboard does', async () => {
+    const history = page(
+      [engine('sglang', 100, 3600), engine('vllm-omni', 125, 3000)].map((o) => ({
+        ...o,
+        results: {
+          ...o.results,
+          verified: true,
+          clientP50: o.p50,
+          latencies: [...Array.from({ length: 19 }, () => o.p50), o.p50 + 5],
+        },
+      })),
+      null,
+    );
+    source.mockImplementation((req: NextRequest) =>
+      req.nextUrl.searchParams.get('format') === 'history'
+        ? Response.json(history)
+        : new Response(null, { status: 204 }),
+    );
+    const query = 'r_deadline=130&r_tier=r';
+    const state = parseResultsState(query);
+    const { cells } = resultProjection(videoPoints([history]), state);
+    const { deadlineChoices: choices } = await viewBody(query);
+    expect(choices).toEqual(deadlineChoices(cells, state.deadlineSeconds, state.costTier));
+    const fast = '123:h200:sglang',
+      cheap = '123:h200:vllm-omni';
+    expect(choices).toEqual({
+      measured: 2,
+      quickestMax: 105,
+      byTime: [fast, cheap],
+      participating: [cheap, fast],
+      allocated: [cheap, fast],
+    });
+    const tighter = await viewBody('r_deadline=129&r_tier=e');
+    expect(tighter.deadlineChoices.byTime).toEqual([fast]);
+    expect(tighter.deadlineChoices.allocated).toEqual([]);
+    const hidden = await viewBody(`${query}&r_hidden=h200`);
+    expect(hidden.deadlineChoices.measured).toBe(0);
+    expect(await viewBody('view=engines')).not.toHaveProperty('deadlineChoices');
+  });
+
   it('overlays an unstored named run from its live artifact read without approving it', async () => {
     const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64)).stored;
     const history: VideoHistoryPage = {

@@ -1,4 +1,5 @@
 import { GET as videoRuns } from '@/app/api/video-runs/route';
+import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   publishedResultsSide,
   resultsClipEvidence,
@@ -348,6 +349,7 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
       view: 'video',
       apiVersion: 'v1',
       ...overview,
+      deadlineChoices: deadlineChoices(projection.cells, state.deadlineSeconds, state.costTier),
       clipQuality,
       params: {
         ...overview.state,

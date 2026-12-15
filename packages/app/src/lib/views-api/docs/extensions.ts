@@ -496,8 +496,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '以逗号分隔的隐藏硬件键，作用于概览图表、表格、部署详情和视频。',
   ],
   r_deadline: [
-    'Delivery deadline seconds, default 120. Attainment divides on-time valid clips by valid clips; goodput divides by measured wall time.',
-    '交付 deadline，单位秒，默认 120。达标率为按时交付的有效视频占比；goodput 为按时交付的有效视频数除以测量窗口时长。',
+    'Delivery deadline in seconds, default 120. Attainment divides on-time valid clips by valid clips. Goodput divides by measured wall time. In overview JSON, deadlineChoices ranks deployments that delivered all 20 clips within this limit.',
+    '交付时限，单位秒，默认 120。达标率是有效视频中按时交付的比例。goodput 是按时交付的有效视频数除以测量窗口时长。概览 JSON 中的 deadlineChoices 对 20 条视频全部按时交付的部署排序。',
   ],
   r_tier: [
     'Cost tier: h (owning, default), r (renting), u (your $/GPU/hr from r_rates) or e (electricity only, measured GPU energy at r_kwh). Both GPU cost bases are returned; e prices only the participating GPUs.',
@@ -707,6 +707,21 @@ const NEW_VIEWS = {
     'VideoGenX 结果视图',
     {
       cells: objects,
+      deadlineChoices: {
+        type: 'object',
+        description:
+          'Overview JSON only. measured counts approved, verified deployments in the filtered cells, including engines omitted from the chart. Each uses concurrency 1 with 20 valid client delivery times and no known lossy optimization. quickestMax is the lowest observed maximum in seconds, or null if none qualify. Both precede the deadline check. byTime lists point.runId:point.id keys with all 20 times ≤ r_deadline, sorted by client median then key. participating and allocated order those keys by positive cost per video on each GPU basis, keeping byTime order for ties. Missing prices are omitted. Electricity only has no allocated ranking. These observations give no guarantee of future latency or video quality.',
+        'x-description-zh':
+          '仅在概览 JSON 中返回。measured 是筛选后的 cells 中已获批准、通过校验的部署数，包括未绘制在图表上的引擎。纳入统计的部署并发数为 1，20 条视频均有有效的客户端交付耗时，且未采用已知的有损优化。quickestMax 是各部署最慢交付耗时中的最小值，单位秒。无符合条件的部署时为 null。这两项统计均不受交付时限影响。byTime 列出 20 条视频的耗时均不超过 r_deadline 的部署键 point.runId:point.id，按客户端交付耗时中位数升序排列，同值时按键排序。participating 和 allocated 分别按参与计算和已分配的 GPU 核算单条视频成本，只列出成本已知且为正的部署，按成本升序排列，同价时沿用 byTime 的顺序。仅计电费时 allocated 为空。实测结果不保证未来的延迟或视频质量。',
+        properties: {
+          measured: { type: 'integer', minimum: 0 },
+          quickestMax: { type: ['number', 'null'] },
+          byTime: strings,
+          participating: strings,
+          allocated: strings,
+        },
+        required: ['measured', 'quickestMax', 'byTime', 'participating', 'allocated'],
+      },
       workloadMix: {
         ...objects,
         description:

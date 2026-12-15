@@ -84,7 +84,7 @@ import {
   resultsPointKey,
   stageOpenings,
 } from './results-chart';
-import { optimizationsOf, runtimeLabel } from './optimizations';
+import { isLossy, optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingView } from './scaling';
 import VideoResultsChart, {
   VIDEO_RESULTS_CHART_ID,
@@ -92,6 +92,7 @@ import VideoResultsChart, {
   type ClipLink,
 } from './VideoResultsChart';
 import VideoCostContext from './VideoCostContext';
+import VideoDeploymentFinder from './VideoDeploymentFinder';
 import VideoResultsClips from './VideoResultsClips';
 import {
   defaultPairing,
@@ -486,7 +487,7 @@ export default function VideoDashboard({
     [commit],
   );
   const openPoint = useCallback(
-    (key: string, source: 'popover' | 'table' | 'legend_table') => {
+    (key: string, source: 'popover' | 'table' | 'legend_table' | 'readout') => {
       overviewScroll.current = window.scrollY;
       commit({ ...latest.current, point: key }, 'push');
       track('video_results_detail_opened', { source });
@@ -699,17 +700,36 @@ export default function VideoDashboard({
   const scaling = useMemo(() => scalingView(projection, state), [projection, state]);
   // Each is offered only while a shown chip has something to compare, so a view is never empty.
   const view = pickedView === 'scaling' && scaling.length === 0 ? 'chart' : pickedView;
-  // The stage plays only a point the chart draws; a lossy one finds its twin among every deployment.
+  // The frontier may omit a different engine or a deployment without a chart price.
   const drawnPoints = useMemo(
     () => drawnSeries.flatMap((item) => item.points.map(({ cell }) => cell.point)),
     [drawnSeries],
   );
+  const visible = useMemo(
+    () => projection.cells.filter(({ point }) => !hidden.has(point.hardwareKey ?? '')),
+    [projection.cells, hidden],
+  );
+  const clipKey = useStageValue('clip');
+  const offeredPoints = useMemo(() => {
+    const keys = new Set(drawnPoints.map(stagePointKey));
+    const extra = visible.filter((cell) => {
+      const key = resultsPointKey(cell);
+      return (
+        (key === clipKey || key === against) &&
+        !keys.has(key) &&
+        cell.point.approved &&
+        !cell.point.preview &&
+        !isLossy(cell.point)
+      );
+    });
+    return extra.length > 0 ? [...drawnPoints, ...extra.map(({ point }) => point)] : drawnPoints;
+  }, [visible, clipKey, against, drawnPoints]);
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
     [deploymentCells, projection.history],
   );
   /** Plays `point` against the `compare` option in Wipe, then brings the stage into view. */
-  const showOnStage = (point: VideoPoint, compare: string) => {
+  const showOnStage = (point: VideoPoint, compare: string, pinPair = false) => {
     setPicked(true);
     const own = officialCounterpart(
       point,
@@ -721,8 +741,8 @@ export default function VideoDashboard({
       ...parseStage(location.search),
       clip: stagePointKey(point),
       view: 'wipe',
-      // A default stays out of the URL, except on a phone, which opens on another pair.
-      vs: compare === defaultPairing(point, own) && !phone ? null : compare,
+      // Pin finder decisions across screen sizes, including an explicit reference.
+      vs: !pinPair && compare === defaultPairing(point, own) && !phone ? null : compare,
     });
     requestReveal();
   };
@@ -734,7 +754,10 @@ export default function VideoDashboard({
   const clipCosts = useMemo(
     () =>
       Object.fromEntries(
-        [...projection.history, ...deploymentCells].map((cell) => [cell.point.id, cell.cost]),
+        [...projection.history, ...deploymentCells].map((cell) => [
+          resultsPointKey(cell),
+          cell.cost,
+        ]),
       ),
     [projection.history, deploymentCells],
   );
@@ -864,10 +887,14 @@ export default function VideoDashboard({
         <div className="flex flex-col gap-4">
           <Card className="gap-3 max-md:px-3 max-md:pt-2 md:gap-4">
             <header className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-5">
-              <DashboardSectionHeader title={s.title} headingAs="h1" className="block sm:block" />
-              <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 lg:col-start-3 md:gap-3">
+              <DashboardSectionHeader
+                title={s.title}
+                headingAs="h1"
+                className="block sm:block max-[350px]:[&>h1]:text-lg"
+              />
+              <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 max-[400px]:gap-0 lg:col-start-3 md:gap-3">
                 <div className="flex items-center text-xs text-muted-foreground max-sm:mr-auto">
-                  <span className="hidden sm:inline">{s.cohortShort}</span>
+                  <span className="hidden xl:inline">{s.cohortShort}</span>
                   <InfoHelp
                     label={s.cohort}
                     value="cohort"
@@ -877,10 +904,28 @@ export default function VideoDashboard({
                     {s.cohortHelp}
                   </InfoHelp>
                 </div>
+                <VideoDeploymentFinder
+                  cells={visible}
+                  state={state}
+                  workload={
+                    selectedModel ? `${modelLabel(selectedModel)} · ${summary}` : s.benchmarkConfig
+                  }
+                  prices={() => (
+                    <>
+                      {costTierSelect('results-find-cost-tier')}
+                      {costContext(true)}
+                    </>
+                  )}
+                  onCompare={(deadlineSeconds, point, againstKey) => {
+                    update({ deadlineSeconds });
+                    showOnStage(point, againstKey, true);
+                  }}
+                />
                 <Button
                   type="button"
                   variant="ghost"
                   size="xs"
+                  title={s.allDeployments}
                   className="text-brand-fill max-sm:min-w-11 max-sm:gap-1 max-sm:has-[>svg]:px-0"
                   data-testid="results-all-deployments"
                   aria-controls="results-deployments"
@@ -890,9 +935,9 @@ export default function VideoDashboard({
                     track('video_results_deployments_jump');
                   }}
                 >
-                  <span className="max-[359px]:sr-only">{s.allDeployments}</span>
-                  <BarChart3 aria-hidden="true" className="size-4 min-[359px]:hidden" />
-                  <ArrowDown aria-hidden="true" className="size-3.5" />
+                  <span className="max-sm:sr-only">{s.allDeployments}</span>
+                  <BarChart3 aria-hidden="true" className="size-4 sm:hidden" />
+                  <ArrowDown aria-hidden="true" className="size-3.5 max-sm:hidden" />
                 </Button>
                 <ShareButton className="max-sm:border-transparent max-sm:shadow-none dark:max-sm:border-transparent dark:max-sm:bg-transparent" />
               </div>
@@ -1018,7 +1063,7 @@ export default function VideoDashboard({
               initialSides={initialData?.sides}
               points={clipPoints}
               openings={stageClipPoints}
-              drawn={drawnPoints}
+              drawn={offeredPoints}
               deployments={deploymentPoints}
               officialOpenings={officialOpenings}
               onPairChange={onStagePair}
@@ -1026,6 +1071,7 @@ export default function VideoDashboard({
               onAgainstChange={pickAgainst}
               onSubjectChange={pickClip}
               onShow={showOnStage}
+              onOpenTelemetry={(key) => openPoint(key, 'readout')}
               peek={peek}
               reveal={reveal}
               colorFor={colorFor}

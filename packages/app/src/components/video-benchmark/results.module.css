@@ -1,6 +1,9 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
+.page [data-overridden] input {
+  color: var(--brand-fill);
+}
 @property --vgx-split {
   syntax: '<percentage>';
   inherits: false;

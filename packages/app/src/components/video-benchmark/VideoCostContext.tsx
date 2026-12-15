@@ -9,7 +9,7 @@ import { CaptionField, ResultContext } from '@/components/ui/result-context';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { kwhText } from './format';
-import { costPerGpuHour, hardwareLabel } from './hardware';
+import { costPerGpuHour, hardwareLabel, type CostTier } from './hardware';
 import { positive } from './metrics';
 import { DEFAULT_RESULTS_STATE, type ResultsState } from './results';
 import { costTierName } from './results-chart';
@@ -18,6 +18,7 @@ import styles from './results.module.css';
 
 const STRINGS = {
   en: {
+    tier: { h: 'Owned GPU TCO', r: '3-year rental', u: 'Custom rates', e: 'Electricity only' },
     basis: 'GPU basis',
     basisHelp:
       'The chart prices only the GPUs that generated the clips. Allocated cost includes every GPU reserved for the job, even idle ones.',
@@ -33,6 +34,7 @@ const STRINGS = {
       'Measured GPU-board energy × your $/kWh. No host, cooling, idle GPUs or purchase cost.',
   },
   zh: {
+    tier: { h: '自有 GPU', r: '3 年租约', u: '自定义价格', e: '仅电费' },
     basis: 'GPU 口径',
     basisHelp:
       '图表按参与计算的 GPU 估算成本，只计入生成视频的 GPU。“分配”计入作业预留的全部 GPU，包括闲置的 GPU。',
@@ -47,6 +49,8 @@ const STRINGS = {
     electricityNote: '实测 GPU 板卡能耗 × 自填电价（$/kWh）。不含主机、散热、闲置 GPU 和购置成本。',
   },
 } as const;
+
+export const shortTierName = (tier: CostTier, locale: 'en' | 'zh') => STRINGS[locale].tier[tier];
 
 /**
  * The chart footer: the prices behind the tier picked in Chart Config, and the GPU basis. The

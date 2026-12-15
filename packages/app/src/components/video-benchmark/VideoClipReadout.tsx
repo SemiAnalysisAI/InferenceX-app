@@ -1,7 +1,7 @@
 'use client';
 
 import { InfoHelp } from '@/components/ui/option-info';
-import { ChevronDown } from 'lucide-react';
+import { ArrowDownUp, ChevronDown, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -17,6 +17,7 @@ import { lossyLabel, optimizationsOf } from './optimizations';
 import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
+import { shortTierName } from './VideoCostContext';
 import { SideDot, stageLabel, type StageClip } from './VideoClipStage';
 
 /** "29% cheaper than H100", "2.09× the energy of H100": a cost or an energy against the pair's. */
@@ -58,14 +59,15 @@ const STRINGS = {
     allocatedHelp:
       'Estimated cost per valid clip when you pay for all the allocated GPUs, including those that did not participate.',
     boardCount: (n: number) => (n === 1 ? '1 GPU' : `${n} GPUs`),
-    tier: { h: 'Owned GPU TCO', r: 'GPU rental', u: 'Custom rates', e: 'Electricity only' },
     vs: 'vs',
     estimate: 'Est. cost per clip',
     noEstimate: 'No estimate',
     reversedCost: (change: string) => `${change} on full allocation`,
     electricityHelp: (perSecond: string | null) =>
       `Measured GPU energy at the selected electricity rate${perSecond === null ? '' : ` (${perSecond} per video-second)`}. Energy used by idle GPUs was not metered.`,
-    costHeadline: 'Cost · GPUs used',
+    costHeadline: 'Est. cost · GPUs used',
+    per: '/ clip',
+    twin: 'lossless',
     editCost: 'Edit cost assumptions',
     costChange: {
       better: (pct: string) => `${pct}% lower`,
@@ -73,6 +75,8 @@ const STRINGS = {
       same: 'Same cost',
     },
     unofficial: 'Unofficial run',
+    telemetry: 'View telemetry',
+    officialSource: 'Official source',
     official: (name: string) => `${name} official`,
     notMeasured: 'Not measured yet',
     speed: (name: string) => `Speed vs ${name}`,
@@ -180,14 +184,15 @@ const STRINGS = {
     allocated: '按分配 GPU',
     allocatedHelp: '按分配的全部 GPU 估算每条有效视频的成本，包括未参与计算的 GPU。',
     boardCount: (n: number) => `${n} 张 GPU`,
-    tier: { h: '自有 GPU', r: '租用 GPU', u: '自定义价格', e: '仅电费' },
     vs: '对比',
     estimate: '每条估算成本',
     noEstimate: '暂无估算',
     reversedCost: (change: string) => `按全部分配 GPU 计费则${change}`,
     electricityHelp: (perSecond: string | null) =>
       `按实测 GPU 板卡能耗和所选电价估算${perSecond === null ? '' : `，折合每视频秒 ${perSecond}`}。未测量闲置 GPU 的能耗。`,
-    costHeadline: '参与 GPU 成本',
+    costHeadline: '参与 GPU 估价',
+    per: '/ 条',
+    twin: '无损对照',
     editCost: '修改成本假设',
     costChange: {
       better: (pct: string) => `低 ${pct}%`,
@@ -195,6 +200,8 @@ const STRINGS = {
       same: '成本相同',
     },
     unofficial: '非官方运行',
+    telemetry: '查看遥测',
+    officialSource: '官方来源',
     official: (name: string) => `${name} 官方运行`,
     notMeasured: '尚未测量',
     speed: (name: string) => `速度（相对 ${name}）`,
@@ -295,6 +302,8 @@ export interface ReadoutSide {
   pill: StageClip;
   /** Null for the Diffusers reference and for a missing lossless twin. */
   point: VideoPoint | null;
+  /** Opens this deployment's telemetry or the sealed reference's source. */
+  onOpen?: () => void;
   /** The side's clip of the shown prompt; undefined while its media read is in flight. */
   clip: ResultsClip | null | undefined;
   cost?: ResultCell['cost'];
@@ -431,7 +440,7 @@ function speedReading(
 /** The pill's name, the side's layout, precision and lossy optimizations, and its unofficial tag. */
 function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) {
   const s = STRINGS[locale];
-  const { pill, point } = side;
+  const { pill, point, onOpen } = side;
   const meta = point
     ? [
         // The side's artifact names its CFG factor once its read lands.
@@ -443,10 +452,38 @@ function PairSide({ side, locale }: { side: ReadoutSide; locale: 'en' | 'zh' }) 
         .filter(Boolean)
         .join(' · ')
     : pill.meta;
+  const action = point ? s.telemetry : s.officialSource;
+  const title = [
+    action,
+    side.name,
+    point && meta,
+    pill.unofficial && s.unofficial,
+    point?.observedAt?.slice(0, 10),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <span className="min-w-0 break-words" data-readout-side={pill.id}>
-      <b className="sr-only">{side.name} </b>
-      {meta && <span className="text-muted-foreground">{meta}</span>}
+      {onOpen ? (
+        <button
+          type="button"
+          className="flex min-h-6 w-full items-center gap-1 rounded-sm text-left text-brand-fill hover:underline"
+          data-testid={
+            point ? 'video-results-readout-telemetry' : 'video-results-readout-reference'
+          }
+          title={title}
+          aria-label={title}
+          onClick={onOpen}
+        >
+          <span className="min-w-0">{point && meta ? meta : action}</span>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+        </button>
+      ) : (
+        <>
+          <b className="sr-only">{side.name} </b>
+          {meta && <span className="text-muted-foreground">{meta}</span>}
+        </>
+      )}
       {pill.unofficial && (
         <span
           className="rounded border px-1 text-2xs"
@@ -548,10 +585,15 @@ export interface VideoClipReadoutProps {
   swapped?: boolean;
   costTier?: CostTier;
   controls?: ReactNode;
+  prompts?: ReactNode;
   onEditCost?: () => void;
 }
 
 const short = (side: ReadoutSide) => stageLabel(side.pill);
+const summaryName = (side: ReadoutSide) =>
+  !side.pill.compactLabel && positive(side.point?.participating)
+    ? `${side.pill.label} ×${side.point.participating}`
+    : short(side);
 
 export default function VideoClipReadout({
   kind,
@@ -560,6 +602,7 @@ export default function VideoClipReadout({
   swapped,
   costTier = 'h',
   controls,
+  prompts,
   onEditCost,
 }: VideoClipReadoutProps) {
   const locale = useLocale();
@@ -597,13 +640,12 @@ export default function VideoClipReadout({
     );
   const id = (side: ReadoutSide) => (side === a ? 'a' : 'b');
   const costDelta = speed && compareLower(AMOUNTS.cost(a), AMOUNTS.cost(pair));
-  const estimatedCost = costDelta
+  const estimatedCost = dollars(AMOUNTS.cost(a));
+  const change = costDelta
     ? costDelta.direction === 'same'
       ? s.costChange.same
       : s.costChange[costDelta.direction](costDelta.percent)
-    : speed
-      ? null
-      : dollars(AMOUNTS.cost(a));
+    : null;
   const full =
     allocated && costDelta
       ? compareLower(a.cost?.allocated?.perVideo, pair.cost?.allocated?.perVideo)
@@ -739,52 +781,75 @@ export default function VideoClipReadout({
       aria-live="polite"
       className="scroll-mt-24 space-y-3 text-xs tabular-nums"
     >
-      <dl className="grid grid-flow-col auto-cols-fr gap-3 rounded-lg bg-brand-fill/10 px-3 py-2.5 md:px-4">
-        <div data-metric={speed ? 'speed' : 'median'} className="min-w-0">
-          <dt className="flex min-h-6 items-center gap-1 break-words font-medium">
-            <span>
-              {speed
-                ? kind === 'twin'
-                  ? speed.label
-                  : `${short(a)} ${s.vs} ${short(official)}`
-                : `${short(a)} · ${s.median}`}
-            </span>
-            {speed?.help && (
-              <InfoHelp
-                label={speed.label}
-                value="readout-speed"
-                triggerTestId="video-results-speed-help"
-                align="start"
-              >
-                <p>{speed.help}</p>
-                <p>{speed.sub}</p>
-                {speed.notes.map((note) => (
-                  <p key={note}>{note}</p>
-                ))}
-              </InfoHelp>
-            )}
-          </dt>
-          <dd className="text-lg font-semibold tracking-tight md:text-xl">
-            {speed?.value ?? readSide('median', a, s, costTier).value}
-          </dd>
+      <div className="rounded-lg bg-brand-fill/10 px-3 py-3 md:px-4">
+        <div
+          className="mb-1.5 flex items-center gap-1.5 text-sm"
+          data-testid="video-results-headline"
+        >
+          <span className="min-w-0">
+            <b>{summaryName(a)}</b>
+            {speed && ` ${s.vs} ${kind === 'twin' ? s.twin : summaryName(official)}`}
+          </span>
+          {speed?.help && (
+            <InfoHelp
+              label={speed.label}
+              value="readout-speed"
+              triggerTestId="video-results-speed-help"
+              align="start"
+            >
+              <p>{speed.help}</p>
+              <p>{speed.sub}</p>
+              {speed.notes.map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+            </InfoHelp>
+          )}
         </div>
-        {estimatedCost !== null && (
+        <dl className="grid grid-flow-col auto-cols-fr grid-rows-[auto_auto_auto] gap-x-3">
           <div
-            className="min-w-0 border-l border-brand-fill/20 pl-3 md:pl-4"
-            data-testid="video-results-price-summary"
+            data-metric={speed ? 'speed' : 'median'}
+            className="row-span-3 grid min-w-0 grid-rows-subgrid"
           >
-            <dt className="flex min-h-6 items-center font-medium">
-              {speed ? s.costHeadline : s.estimate}
-            </dt>
-            <dd className="text-lg font-semibold tracking-tight md:text-xl">{estimatedCost}</dd>
-            {reversedCost && (
-              <dd data-testid="video-results-cost-reversal" className="mt-0.5 text-xs font-medium">
-                {reversedCost}
+            <dt className="text-muted-foreground">{s.median}</dt>
+            <dd className="text-xl font-semibold tracking-tight sm:text-2xl">
+              {readSide('median', a, s, costTier).value}
+            </dd>
+            {speed && (
+              <dd data-relative className="font-semibold">
+                {speed.value}
               </dd>
             )}
           </div>
+          {estimatedCost !== null && (
+            <div
+              data-testid="video-results-price-summary"
+              className="row-span-3 grid min-w-0 grid-rows-subgrid border-l border-brand-fill/20 pl-3 md:pl-4"
+            >
+              <dt className="text-muted-foreground">{s.costHeadline}</dt>
+              <dd>
+                <span className="text-xl font-semibold tracking-tight sm:text-2xl">
+                  {estimatedCost}
+                </span>{' '}
+                {s.per}
+              </dd>
+              {change && (
+                <dd data-relative className="font-semibold">
+                  {change}
+                </dd>
+              )}
+            </div>
+          )}
+        </dl>
+        {reversedCost && (
+          <p
+            data-testid="video-results-cost-reversal"
+            className="mt-2 flex items-center gap-1.5 border-t border-brand-fill/20 pt-2 font-medium"
+          >
+            <ArrowDownUp aria-hidden="true" className="size-3.5 shrink-0" />
+            {reversedCost}
+          </p>
         )}
-      </dl>
+      </div>
       <div className="space-y-1.5">
         {controls}
         <p data-testid="video-results-readout-pair" className="grid grid-cols-2 gap-3">
@@ -793,6 +858,7 @@ export default function VideoClipReadout({
           ))}
         </p>
       </div>
+      {prompts}
       <table className="w-full table-fixed text-xs">
         <thead>{head(s.perClip)}</thead>
         <tbody>
@@ -814,13 +880,14 @@ export default function VideoClipReadout({
                   id="video-results-edit-cost"
                   data-testid="video-results-edit-cost"
                   aria-haspopup="dialog"
-                  aria-label={`${s.editCost} · ${s.tier[costTier]}`}
+                  aria-label={`${s.editCost} · ${shortTierName(costTier, locale)}`}
                   onClick={onEditCost}
                 >
-                  {s.tier[costTier]} <ChevronDown className="size-3.5" aria-hidden="true" />
+                  {shortTierName(costTier, locale)}{' '}
+                  <ChevronDown className="size-3.5" aria-hidden="true" />
                 </Button>
               ) : (
-                s.tier[costTier]
+                shortTierName(costTier, locale)
               )}
             </td>
           </tr>

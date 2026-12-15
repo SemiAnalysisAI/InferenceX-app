@@ -261,7 +261,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'af79b36a241d739be68a7bae12ad26f002edf49278c2938f4b716e87daf09859',
+    sourceSha256: '5f641b0f1c37bbc77723e535ed4700f03370d32db4ffbe5a573c0968ff2b6c09',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1800,6 +1800,14 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'Shared VideoGenX results selectors, sample admission and dual GPU cost bases.',
       zh: 'VideoGenX 结果页共用的筛选、样本准入及两种 GPU 成本口径。',
+    },
+  },
+  {
+    source: 'src/components/video-benchmark/deadline-choices.ts',
+    sourceSha256: '65d33a2aca105f7b18ec467a2bc98bf3e9bd4cdb7e02a622b8dda05aaf140515',
+    reviewArea: {
+      en: 'VideoGenX deployment eligibility and rankings by observed delivery time and cost per video under a deadline.',
+      zh: 'VideoGenX 按交付时限筛选部署，并按实测交付耗时与单条视频成本排序。',
     },
   },
   {

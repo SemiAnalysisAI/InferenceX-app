@@ -107,7 +107,10 @@ const against = () => cy.get('[data-testid="video-results-against"]');
 const pickAgainst = (label: RegExp) => {
   against().click();
   cy.get('[data-select-option]')
-    .filter((_, item) => label.test(item.textContent ?? ''))
+    .filter((_, item) => {
+      const name = item.querySelector('[data-option-metrics]')?.previousElementSibling ?? item;
+      return label.test(name.textContent ?? '');
+    })
     .first()
     .click();
 };
@@ -471,14 +474,18 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="video-results-pill"] b').should(([a, b]) => {
       expect(a.textContent, 'distinct labels on the same hardware').not.to.equal(b.textContent);
     });
-    // The official baseline is on the left even though both GPUs have the same name.
-    cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
-      .first()
-      .should('contain', 'B200 official')
-      .and('not.contain', 'Unofficial run');
     points('[data-clip-role="baseline"]')
       .should('have.attr', 'data-hardware', 'b200')
       .and('have.attr', 'data-overlay', 'false');
+    // Both sides are B200. The left-hand telemetry action opens the official baseline.
+    cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
+      .first()
+      .should('not.contain', 'Unofficial run')
+      .find('[data-testid="video-results-readout-telemetry"]')
+      .should(($button) => expect($button.attr('aria-label')).to.contain('B200 official'))
+      .click();
+    cy.get('[data-testid="video-results-detail"] h1').should('contain', 'B200');
+    searchParam('v_point').should('match', new RegExp(`^${B200_RUN}:`, 'u'));
   });
 
   it('reaches a published deployment from the table by keyboard and returns focus to the player', () => {

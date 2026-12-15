@@ -623,6 +623,7 @@ console.log(
     params: data.params,
     coverage: data.coverage,
     cells: data.cells,
+    deadlineChoices: data.deadlineChoices,
     clipQuality: data.clipQuality,
   }),
 );
@@ -1241,6 +1242,29 @@ memory or startup fields (`evidence.gpuMemoryMiB` stays null); `view=detail` rea
 Per-clip PSNR requires separately sealed pairs against the pinned official Diffusers
 reference. Playable clips or hardware labels alone do not establish a reference.
 Never replace nulls with example numbers.
+
+Use `deadlineChoices` in overview JSON to compare deployments at `r_deadline`.
+It considers all filtered `cells`, including engines omitted from the chart.
+Only approved, verified deployments with concurrency 1, all 20 valid client
+delivery times and no known lossy optimization qualify. Before applying the limit,
+`measured` counts these deployments and `quickestMax` gives the smallest of
+their slowest deliveries in seconds (null if none qualify).
+`byTime` lists all deployments whose slowest delivery was within the limit,
+ordered by client median then key. Match keys to `${cell.point.runId}:${cell.point.id}`.
+For the lowest cost per video, take the first key in `participating` or
+`allocated` according to which GPUs you pay for. Each list omits missing or
+nonpositive costs, breaks ties in `byTime` order and can be empty.
+Electricity alone (`r_tier=e`) has no allocated ranking. Report the observed
+sample size and cost basis. These results give no guarantee of future latency
+or video quality.
+
+概览 JSON 的 `deadlineChoices` 纳入筛选后的 `cells`，包括图表未绘制的引擎。
+只有已获批准、通过校验、并发数为 1、20 条视频均有有效客户端交付耗时且未使用已知有损优化的部署参与比较。
+`measured` 是这些部署的数量，`quickestMax` 是各部署最慢交付耗时中的最小值（秒），没有符合条件的部署时为 null。
+`byTime` 列出 20 条视频的耗时均不超过 `r_deadline` 的部署键，按客户端交付耗时中位数升序排列，同值时按键排序。
+按 `${cell.point.runId}:${cell.point.id}` 查找部署。根据计费口径，`participating`（参与计算的 GPU）或 `allocated`（已分配的 GPU）
+的首项对应单条视频成本最低的部署。只纳入已知且为正的成本，同价时沿用 `byTime` 的顺序。列表可能为空，仅计电费时 `allocated` 为空。
+引用时注明样本量和成本口径。实测结果不保证未来的延迟或视频质量。
 
 The comparison player's audio selector starts muted and enables one visible,
 playable hardware clip at a time. Changing the case or hiding or failing that

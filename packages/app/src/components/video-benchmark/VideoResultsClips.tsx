@@ -40,8 +40,9 @@ import {
   type StagePair,
 } from './clip-stage';
 import { useStageValue } from './use-stage-value';
-import { layoutLabel } from './deployment';
+import { layoutLabel, serverSplit } from './deployment';
 import { engineLabel } from './engines';
+import { cost as dollars, reading as measured } from './format';
 import { hardwareLabel, type CostTier } from './hardware';
 import type { VideoPoint } from './metrics';
 import { isLossy, lossyLabel, optimizationsOf } from './optimizations';
@@ -120,6 +121,10 @@ const STRINGS = {
     unofficial: 'unofficial run',
     playingConfig: 'Deployment',
     pairing: 'Baseline',
+    pickerBasis: 'Per valid clip',
+    pickerGpuCount: 'GPUs used',
+    pickerMedian: 'Median',
+    pickerCost: 'Est. cost',
     lossless: 'lossless',
     twin: (hardware: string) => `${hardware} lossless`,
     noTwin: 'This run has no lossless config with the same engine and server layout.',
@@ -178,6 +183,10 @@ const STRINGS = {
     unofficial: '非官方运行',
     playingConfig: '部署配置',
     pairing: '对照配置',
+    pickerBasis: '每条有效视频',
+    pickerGpuCount: '参与 GPU',
+    pickerMedian: '中位耗时',
+    pickerCost: '估算成本',
     lossless: '无损',
     twin: (hardware: string) => `${hardware} 无损对照`,
     noTwin: '该运行中没有引擎和服务器布局都相同的无损配置。',
@@ -190,7 +199,7 @@ export interface VideoResultsClipsProps {
   points: VideoPoint[];
   /** The deployment the stage opens on per hardware (`stageOpenings`); defaults to `points`. */
   openings?: readonly VideoPoint[];
-  /** Points the chart draws; `v_clip` plays one of them, and the Compare row offers each on either side. */
+  /** Chart points plus eligible off-chart points explicitly named by the comparison. */
   drawn?: readonly VideoPoint[];
   /** Every deployment of the workload, where a lossy subject finds its lossless twin. */
   deployments?: readonly VideoPoint[];
@@ -198,7 +207,7 @@ export interface VideoResultsClipsProps {
   officialOpenings?: readonly VideoPoint[];
   /** Hardware color; a side from `unofficialRun` takes the overlay color. */
   colorFor: (key: string) => string;
-  /** Modelled TCO of every point by `VideoPoint.id`, for the readout's per-clip cost. */
+  /** Modelled cost by `stagePointKey`. Separate runs can share an observation ID. */
   costs?: Readonly<Record<string, ResultCell['cost']>>;
   costTier?: CostTier;
   onEditCost?: () => void;
@@ -217,6 +226,7 @@ export interface VideoResultsClipsProps {
   onSubjectChange: (clipKey: string) => void;
   /** Plays a point against a `StageOption.value` in Wipe and asks for a reveal. */
   onShow: (point: VideoPoint, against: string) => void;
+  onOpenTelemetry?: (pointKey: string) => void;
   /** Counts reveal requests; each scrolls the stage into view and focuses it once its reads land. */
   reveal: number;
   /** The drawn point the reader rests on in the chart; its clips are read ahead for its hover card. */
@@ -260,6 +270,34 @@ const FRAME_WAIT_MS = 800;
 const variantLabel = (p: VideoPoint) =>
   [precisionTag(p), isLossy(p) ? lossyLabel(optimizationsOf(p)) : null].filter(Boolean).join(' · ');
 
+/** Use the compact deployment name unless another choice needs distinguishing. */
+function pickerLabels(points: readonly VideoPoint[], locale: 'en' | 'zh', unofficialRun?: string) {
+  const identity = (p: VideoPoint) =>
+    [
+      hardwareLabel(p.hardwareKey ?? ''),
+      p.participating === null
+        ? ''
+        : layoutLabel({ participating: p.participating, server: null, replicas: null }, locale),
+      variantLabel(p),
+      p.runId === unofficialRun ? STRINGS[locale].unofficial : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const names = new Map(points.map((p) => [stagePointKey(p), identity(p)]));
+  const label = (p: VideoPoint) => names.get(stagePointKey(p)) ?? identity(p);
+  const distinguish = (detail: (p: VideoPoint) => string | null | undefined) => {
+    for (const [name, peers] of Map.groupBy(points, label)) {
+      if (peers.length < 2 || new Set(peers.map(detail)).size < 2) continue;
+      for (const p of peers) names.set(stagePointKey(p), `${name} · ${detail(p) ?? '—'}`);
+    }
+  };
+  distinguish((p) => p.results?.engine && engineLabel(p.results.engine));
+  distinguish((p) => serverSplit(p, locale));
+  distinguish((p) => p.observedAt?.slice(0, 10));
+  distinguish((p) => `#${p.runId}`);
+  return label;
+}
+
 /** A point's published clips; null when its run stored none. Throws when the read fails. */
 async function readSide(
   point: VideoPoint,
@@ -287,6 +325,7 @@ export default function VideoResultsClips({
   onAgainstChange,
   onSubjectChange,
   onShow,
+  onOpenTelemetry,
   reveal,
   peek = null,
   phone = false,
@@ -295,6 +334,7 @@ export default function VideoResultsClips({
   const locale = useLocale();
   const s = STRINGS[locale];
   const touch = useIsCoarsePointer();
+  const sources = useRef<HTMLDetailsElement>(null);
   const viewHelp = touch ? s.viewHelpTouch : s.viewHelp;
   // Key by key, so a chart display switch does not render the clips again.
   const stage = {
@@ -480,10 +520,17 @@ export default function VideoResultsClips({
       pair: next,
       prompt: stage.prompt,
       costs: Object.fromEntries(
-        [next.subject?.point, next.other].flatMap((p) => (p ? [[p.id, costs?.[p.id]]] : [])),
+        [next.subject?.point, next.other].flatMap((p) => {
+          if (!p) return [];
+          const key = stagePointKey(p);
+          return [[key, costs?.[key]]];
+        }),
       ),
     });
-  const costOf = (p: VideoPoint) => costs?.[p.id] ?? held?.costs[p.id];
+  const costOf = (p: VideoPoint) => {
+    const key = stagePointKey(p);
+    return costs?.[key] ?? held?.costs[key];
+  };
   // A selection with nothing to play shows that at once instead of holding the last pair.
   const heldPair = !shownNext && held && next.subject !== null ? held.pair : null;
   const holding = heldPair !== null;
@@ -690,26 +737,17 @@ export default function VideoResultsClips({
           };
   // The Compare row and its pairing follow the reader's pick at once, not the held pair.
   const nextHardware = next.subject?.point.hardwareKey ?? '';
-  /** "B200 · 4 GPU · FP8": a deployment by its hardware, the GPUs that served and its variant. */
-  const identity = (p: VideoPoint) =>
-    [
-      hardwareLabel(p.hardwareKey ?? ''),
-      p.participating === null
-        ? ''
-        : layoutLabel({ participating: p.participating, server: null, replicas: null }, locale),
-      variantLabel(p),
-      unofficialRun !== undefined && p.runId === unofficialRun ? s.unofficial : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  /** Chip Config history draws one deployment's runs, which only their dates tell apart. */
-  const configLabel = (p: VideoPoint) => {
-    const label = identity(p);
-    const date = p.observedAt?.slice(0, 10);
-    return date && offered.some((item) => item !== p && identity(item) === label)
-      ? `${label} · ${date}`
-      : label;
-  };
+  const configLabel = useMemo(
+    () => pickerLabels(offered, locale, unofficialRun),
+    [offered, locale, unofficialRun],
+  );
+  const badge = (p: VideoPoint | null) => (
+    <PickerMetrics
+      s={s}
+      seconds={p?.p50}
+      price={p && costs?.[stagePointKey(p)]?.participating?.perVideo}
+    />
+  );
   const optionLabel = (item: StageOption) => {
     if (item.kind === 'reference') return s.referenceShort;
     if (item.kind === 'twin' || !item.point) return s.twin(hardwareLabel(nextHardware));
@@ -720,6 +758,17 @@ export default function VideoResultsClips({
   const sideNames = {
     a: point ? configLabel(point) : '',
     b: other ? configLabel(other) : b.label,
+  };
+  // A held pair may belong to the previous selection or workload.
+  const telemetry = (shown: string, selectedKey: string | null) =>
+    onOpenTelemetry && shown === selectedKey ? () => onOpenTelemetry(shown) : undefined;
+  const openSources = () => {
+    const details = sources.current;
+    if (!details) return;
+    track('video_results_reference_sources_revealed');
+    details.open = true;
+    details.querySelector('summary')?.focus({ preventScroll: true });
+    details.scrollIntoView({ block: 'center' });
   };
   const viewModes = (
     <div className="@container/views flex min-w-0 items-center gap-1.5 max-[343px]:gap-1">
@@ -773,7 +822,11 @@ export default function VideoResultsClips({
       ariaLabel={s.playingConfig}
       testId="video-results-config"
       value={playing ?? ''}
-      options={offered.map((p) => ({ value: stagePointKey(p), label: configLabel(p) }))}
+      options={offered.map((p) => ({
+        value: stagePointKey(p),
+        label: configLabel(p),
+        badge: badge(p),
+      }))}
       onValueChange={(value) => {
         const config = offered.find((p) => stagePointKey(p) === value);
         if (!config) return;
@@ -795,6 +848,7 @@ export default function VideoResultsClips({
       options={next.options.map((item) => ({
         value: item.value,
         label: optionLabel(item),
+        badge: item.kind === 'reference' ? null : badge(item.point),
       }))}
       onValueChange={(value) => {
         const choice = next.options.find((item) => item.value === value);
@@ -876,14 +930,6 @@ export default function VideoResultsClips({
                     onSwappedChange={(swap) => writeStage({ ...parseStage(location.search), swap })}
                   />
                 </div>
-                {groups.length > 1 && (
-                  <PromptStrip
-                    groups={groups}
-                    group={stagePrompt(groups, stage.prompt)}
-                    s={s}
-                    onPick={(item, index, poster) => pickPrompt(item, index, poster, true)}
-                  />
-                )}
               </div>
               <PromptRow
                 fullRow={stage.view === 'side' && !phone}
@@ -904,6 +950,16 @@ export default function VideoResultsClips({
                   swapped={stage.swap}
                   costTier={costTier}
                   onEditCost={onEditCost}
+                  prompts={
+                    groups.length > 1 && (
+                      <PromptStrip
+                        groups={groups}
+                        group={stagePrompt(groups, stage.prompt)}
+                        s={s}
+                        onPick={(item, index, poster) => pickPrompt(item, index, poster, true)}
+                      />
+                    )
+                  }
                   controls={
                     <div data-testid="video-results-compare" className="grid grid-cols-2 gap-3">
                       {stage.swap
@@ -916,6 +972,7 @@ export default function VideoResultsClips({
                     name: a.label,
                     label: sideNames.a,
                     pill: a,
+                    onOpen: telemetry(a.source, playing),
                     point,
                     clip: subject?.pending ? undefined : clip,
                     cost: costOf(point),
@@ -925,6 +982,10 @@ export default function VideoResultsClips({
                     name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
                     label: sideNames.b,
                     pill: b,
+                    onOpen:
+                      b.source === 'reference' && reference && !holding
+                        ? openSources
+                        : telemetry(b.source, baseline),
                     point: other,
                     clip: other && otherSide === undefined ? undefined : otherClip,
                     cost: other ? costOf(other) : undefined,
@@ -940,6 +1001,7 @@ export default function VideoResultsClips({
             onShowMe={(target) => onShow(target, 'reference')}
           />
           <details
+            ref={sources}
             data-testid="video-results-sources"
             className="group/sources min-w-0 text-xs"
             onToggle={(event) =>
@@ -1017,7 +1079,35 @@ export default function VideoResultsClips({
   );
 }
 
-/** A Compare-row picker: the page's dropdown, as the Model and Engine pickers draw it. */
+const METRIC_COLUMNS =
+  'ml-auto grid w-30 shrink-0 grid-cols-2 gap-1 text-right text-xs tabular-nums sm:w-36';
+
+/** Format only the options in an open list. The closed trigger shows the label alone. */
+function PickerMetrics({
+  s,
+  seconds,
+  price,
+}: {
+  s: Strings;
+  seconds?: number | null;
+  price?: number | null;
+}) {
+  const median = measured(seconds);
+  return (
+    <span data-option-metrics className={METRIC_COLUMNS}>
+      <span>
+        <span className="sr-only"> {s.pickerMedian} </span>
+        {median === null ? '—' : `${median} s`}
+      </span>
+      <span>
+        <span className="sr-only"> {s.pickerCost} </span>
+        {dollars(price) ?? '—'}
+      </span>
+    </span>
+  );
+}
+
+/** The baseline and deployment menus share column headings and a compact trigger. */
 function ConfigSelect({
   color,
   ariaLabel,
@@ -1033,6 +1123,21 @@ function ConfigSelect({
   options: SearchableSelectOption[];
   onValueChange: (value: string) => void;
 }) {
+  const s = STRINGS[useLocale()];
+  const selected = options.find((option) => option.value === value)?.label;
+  const heading = (
+    <span className="flex items-center gap-2 pr-6">
+      <span>
+        {s.pickerBasis}
+        <span className="hidden sm:inline"> · </span>
+        <span className="block sm:inline">{s.pickerGpuCount}</span>
+      </span>
+      <span className={METRIC_COLUMNS}>
+        <span>{s.pickerMedian}</span>
+        <span>{s.pickerCost}</span>
+      </span>
+    </span>
+  );
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label
@@ -1045,16 +1150,18 @@ function ConfigSelect({
       <SearchableSelect
         triggerId={testId}
         triggerTestId={testId}
-        initialLabel={options.find((option) => option.value === value)?.label}
+        initialLabel={selected}
         className="h-auto min-h-11 flex-1 gap-1 px-2 py-1 font-medium max-[360px]:text-xs md:h-auto md:min-h-9 [&>span]:break-words [&>span]:whitespace-normal"
         // Names the side and its pick, as a native select did.
-        triggerAriaLabel={`${ariaLabel}: ${options.find((option) => option.value === value)?.label ?? ''}`}
+        triggerAriaLabel={`${ariaLabel}: ${selected ?? ''}`}
         size="sm"
         searchable={options.length > 8}
-        // A phone trigger is half the row; the list keeps each pick on one line.
-        contentClassName="min-w-48"
+        placeholder={ariaLabel}
+        contentClassName="flex max-h-[var(--radix-popover-content-available-height)] min-w-[min(26rem,calc(100vw-1rem))] flex-col [&_[role=option]]:[overflow-wrap:anywhere] max-md:[&_[role=option]]:min-h-11"
         value={value}
-        groups={[{ label: '', options }]}
+        groups={[
+          { label: options.some((option) => option.badge) ? ariaLabel : '', heading, options },
+        ]}
         onValueChange={onValueChange}
       />
     </div>
