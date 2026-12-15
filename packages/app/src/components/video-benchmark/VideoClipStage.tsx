@@ -612,7 +612,7 @@ export default function VideoClipStage({
       className={cn(
         styles.stageColumn,
         layout.column,
-        'mx-auto w-full min-w-0 scroll-mt-24 space-y-2 md:scroll-mt-28',
+        'mx-auto w-full min-w-0 scroll-mt-32 space-y-2 md:scroll-mt-28',
       )}
       style={
         {

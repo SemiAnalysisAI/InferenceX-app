@@ -513,6 +513,10 @@ describe('VideoGenX Results', () => {
     cy.press(Cypress.Keyboard.Keys.SPACE);
     searchParam('v_clip').should('match', /^34341996789:.*-g8$/u);
     cy.focused().should('have.attr', 'data-testid', 'video-results-stage');
+    // The sticky site header is 56 px plus a 1 px border.
+    cy.get('[data-testid="video-results-view-wipe"]').should(([mode]) => {
+      expect(mode.getBoundingClientRect().top).to.be.at.least(57);
+    });
     stageInView();
     stagePill('a').should('contain', 'B200');
     cy.get('[data-testid="video-results-config"]').should('contain', '8 GPU');
