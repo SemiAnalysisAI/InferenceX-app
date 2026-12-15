@@ -108,7 +108,7 @@ export interface RunSelector {
   runAttempt: number | null;
 }
 
-const RUN_SELECTOR = /^(?<id>\d+)(?:#(?<attempt>[1-9]\d*))?$/u;
+const RUN_SELECTOR = /^(?<id>-?\d+)(?:#(?<attempt>[1-9]\d*))?$/u;
 
 /** Parse a comma-separated `<run id>[#<attempt>]` list. Throws on a malformed entry. */
 export function parseRunSelectors(value: string): RunSelector[] {
