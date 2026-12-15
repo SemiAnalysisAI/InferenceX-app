@@ -1258,4 +1258,30 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 GLM-5.3 Flash 的 AgentX FP8 测试中，单用户速度处于中低区间时，MI355X 上的 TokenSpeed 每美元处理的 token 数最高可达排名第二的系统的 1.26 倍。',
     },
   },
+  {
+    id: '2026-12-14-kimi-k31-pro-mi355x-sglang',
+    date: '2026-12-14',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'sglang',
+      metric: 'y_tpPerGpu',
+      gpus: ['mi355x_sglang'],
+      before: '2026-11-11',
+      after: '2026-12-14',
+      runs: { before: '42910486568', after: '49077843847' },
+    },
+    en: {
+      title: 'AMD MI355X SGLang Improves Kimi K3.1 Pro Performance by up to 2.8x',
+      summary:
+        'At the same P90 speed of 102 tok/s/user on AgentX FP4, total throughput per MI355X rose from 5,354 to 14,980 tok/s with the new SGLang configuration.',
+    },
+    zh: {
+      title: 'AMD MI355X 上的 SGLang 让 Kimi K3.1 Pro 性能最高达到原来的 2.8 倍',
+      summary:
+        '在 AgentX FP4 测试中，P90 单用户速度同为 102 tok/s 时，采用 SGLang 新配置后，MI355X 的单卡总吞吐量从 5,354 tok/s 增至 14,980 tok/s。',
+    },
+  },
 ];
