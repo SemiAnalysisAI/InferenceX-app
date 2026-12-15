@@ -891,7 +891,7 @@ export default function VideoClipStage({
         )}
       </div>
       {caption}
-      <div className="flex flex-wrap items-center gap-3 max-md:gap-x-2 max-md:gap-y-0">
+      <div className="flex flex-wrap items-center gap-3 max-md:gap-2">
         <Button
           data-testid="video-results-play"
           variant="outline"

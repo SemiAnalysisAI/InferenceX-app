@@ -160,59 +160,71 @@ it('starts a fallback source at the released target while its peer is still seek
   expect(a.video.currentTime).toBe(b.video.currentTime);
 });
 
-const finger = (type: string, clientX: number, pointerId = 7) =>
-  new PointerEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    pointerType: 'touch',
-    isPrimary: pointerId === 7,
-    pointerId,
-    clientX,
-  });
+it.each(['touch', 'mouse'])(
+  'captures %s and follows small coalesced movements without waiting for native input',
+  (pointerType) => {
+    const pointer = (type: string, clientX: number, pointerId = 7) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerType,
+        isPrimary: pointerId === 7,
+        pointerId,
+        clientX,
+      });
 
-it('captures touch and follows small coalesced movements without waiting for native input', () => {
-  const { a, b, range, reports, send, commits } = mountStage();
-  const rect = vi
-    .spyOn(range, 'getBoundingClientRect')
-    .mockReturnValue(DOMRect.fromRect({ x: 12, width: 266, height: 44 }));
-  const capture = vi.spyOn(range, 'setPointerCapture');
-  const inputs = mock(() => {});
-  range.addEventListener('input', inputs);
+    const { a, b, range, reports, send, commits } = mountStage();
+    const rect = vi
+      .spyOn(range, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({ x: 12, width: 266, height: 44 }));
+    const capture = vi.spyOn(range, 'setPointerCapture');
+    const inputs = mock(() => {});
+    range.addEventListener('input', inputs);
 
-  dispatch(range, finger('pointerdown', 70));
-  expect(capture).toHaveBeenCalledWith(7);
-  expect(a.preview).toEqual([1]);
-  const touch = new Event('touchstart', { cancelable: true });
-  dispatch(range, touch);
-  expect(touch.defaultPrevented).toBe(true);
-  const move = finger('pointermove', 71);
-  Object.defineProperty(move, 'getCoalescedEvents', { value: () => [finger('pointermove', 72)] });
-  dispatch(range, move);
-  dispatch(range, finger('pointermove', 72));
-  dispatch(range, finger('pointerup', 186, 9));
-  expect(range.valueAsNumber).toBeCloseTo(1.04);
-  expect(inputs).toHaveBeenCalledTimes(2);
-  expect(reports()).toEqual([]);
-  expect(rect).toHaveBeenCalledTimes(1);
-  expect(commits).not.toHaveBeenCalled();
-  a.land();
-  expect(a.preview.at(-1)).toBeCloseTo(1.04);
+    if (pointerType === 'mouse') {
+      Object.defineProperty(range, 'onpointerrawupdate', { value: null });
+      dispatch(range, new PointerEvent('pointerdown', { pointerType, button: 2, isPrimary: true }));
+      expect(capture).not.toHaveBeenCalled();
+    }
+    dispatch(range, pointer('pointerdown', 70));
+    expect(capture).toHaveBeenCalledWith(7);
+    expect(a.preview).toEqual([1]);
+    if (pointerType === 'touch') {
+      const touch = new Event('touchstart', { cancelable: true });
+      dispatch(range, touch);
+      expect(touch.defaultPrevented).toBe(true);
+    }
+    const move = pointer('pointermove', 71);
+    Object.defineProperty(move, 'getCoalescedEvents', {
+      value: () => [pointer('pointermove', 72)],
+    });
+    dispatch(range, move);
+    dispatch(range, pointer('pointermove', 72));
+    dispatch(range, pointer('pointerup', 186, 9));
+    expect(range.valueAsNumber).toBeCloseTo(1.04);
+    expect(inputs).toHaveBeenCalledTimes(2);
+    expect(reports()).toEqual([]);
+    expect(rect).toHaveBeenCalledTimes(1);
+    expect(commits).not.toHaveBeenCalled();
+    a.land();
+    expect(a.preview.at(-1)).toBeCloseTo(1.04);
 
-  dispatch(range, finger('pointerrawupdate', 80));
-  dispatch(range, finger('pointermove', 72));
-  expect(range.valueAsNumber).toBeCloseTo(1.2);
-  expect(inputs).toHaveBeenCalledTimes(3);
-  dispatch(range, finger('pointerup', 350));
-  send('lostpointercapture');
-  send('change');
-  expect(reports()).toEqual([['video_results_clips_scrub', { seconds: 5 }]]);
-  for (const side of [a, b]) {
-    side.land();
-    side.land();
-    expect(side.video.currentTime).toBe(5);
-    expect(side.video.seeking).toBe(false);
-  }
-});
+    dispatch(range, pointer('pointerrawupdate', 80));
+    dispatch(range, pointer('pointermove', 72));
+    expect(range.valueAsNumber).toBeCloseTo(1.2);
+    expect(inputs).toHaveBeenCalledTimes(3);
+    dispatch(range, pointer('pointerup', 350));
+    send('lostpointercapture');
+    send('change');
+    expect(reports()).toEqual([['video_results_clips_scrub', { seconds: 5 }]]);
+    for (const side of [a, b]) {
+      side.land();
+      side.land();
+      expect(side.video.currentTime).toBe(5);
+      expect(side.video.seeking).toBe(false);
+    }
+  },
+);
 
 it('commits on native change alone and counts repeated frame steps from the pending target', () => {
   const { a, b, move, send, reports } = mountStage();

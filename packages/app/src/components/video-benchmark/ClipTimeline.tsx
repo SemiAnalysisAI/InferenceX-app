@@ -44,7 +44,8 @@ export function ClipTimeline({
         input.dispatchEvent(new Event('input', { bubbles: true }));
     };
     const down = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch' || !event.isPrimary || drag || input.disabled) return;
+      if (!event.isPrimary || event.button !== 0 || drag || input.disabled) return;
+      if (event.pointerType !== 'touch' && !('onpointerrawupdate' in input)) return;
       event.preventDefault();
       const rect = input.getBoundingClientRect();
       // The shared range-slider thumb is 1rem wide. Its center stops half a thumb from each end.
@@ -73,7 +74,7 @@ export function ClipTimeline({
       drag = null;
       commit(input.valueAsNumber);
     };
-    // React's onChange also fires on every input. Native change commits mouse and keyboard edits.
+    // React's onChange also fires on every input. Native change commits keyboard and native drags.
     const endings = ['change', 'pointerup', 'pointercancel', 'lostpointercapture', 'blur'];
     input.addEventListener('pointerdown', down);
     input.addEventListener('pointermove', move);

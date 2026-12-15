@@ -421,7 +421,7 @@ The address bar names each selection the way the rest of the site does; the API 
 All presentation only; mouse and keyboard behavior is unchanged. Touch follows `useIsCoarsePointer`; layout follows `MOBILE_VIEWPORT_QUERY` (767 px).
 
 - Under 768 px the stage leads by CSS order alone, so DOM order matches desktop.
-- On a phone the timeline spans the stage above the playback controls. Short landscape screens keep a single row. The range captures touch from the first movement and keeps its native mouse and keyboard controls.
+- On a phone the timeline spans the stage above the playback controls. Short landscape screens keep a single row. The range captures touch from the first movement. Browsers with `pointerrawupdate` can start seeks early with either a mouse or a finger. Keyboard control stays native.
 - With no `v_vs` and a reference default, a phone opens `phonePairing`: the slowest deployment on another GPU with the same workload, engine and GPU count.
 - The server guesses a phone from the User-Agent, so the first paint shows that pair. The phone writes it to `v_vs` once its clips load.
 - A tap pins the point in the shared `ChartPointDetails` panel, in the legend slot (under the plot on a phone), as on the inference chart. The tap leaves the stage alone; the panel leads with the point's clip (`VideoPointClip`, in the panel's `media` slot at the top of its scrolling details, narrow enough that the clip and its caption show in full on a phone), and its Compare above stages the point and closes the panel.
@@ -898,7 +898,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 以下都只是展示层变化；鼠标和键盘行为不变。触屏行为以 `useIsCoarsePointer` 为准，布局以 `MOBILE_VIEWPORT_QUERY`（767 px）为准。
 
 - 宽度小于 768 px 时，对比区只通过 CSS 顺序排到最前，DOM 顺序与桌面端一致。
-- 手机上，进度条位于播放控件上方，与对比区等宽。横屏高度较小时，进度条和播放控件保持在同一行。手指一移动，滑块就跟随，鼠标和键盘仍按浏览器原生方式操作。
+- 手机上，进度条位于播放控件上方，与对比区等宽。横屏高度较小时，进度条和播放控件保持在同一行。手指一移动，滑块就跟随。在支持 `pointerrawupdate` 的浏览器中，使用鼠标或手指都可以更早开始跳转。键盘仍按浏览器原生方式操作。
 - 没有 `v_vs` 且默认配对为参考时，手机以 `phonePairing` 打开：另一种 GPU 上工作负载、引擎和 GPU 数量相同的部署中最慢的一个。
 - 服务端根据 User-Agent 判断是否为手机，因此首次绘制就显示这一组。手机在视频加载后把它写入 `v_vs`。
 - 轻点会把数据点固定到共享的 `ChartPointDetails` 面板中，面板位于图例位置（手机上在图表下方），与推理图表相同。轻点不改变对比区；面板先显示该数据点的视频（`VideoPointClip`，位于面板可滚动详情顶部的 `media` 位置，宽度较窄，手机上视频和说明文字都能完整显示），其中的“在上方对比”会把该点放到对比区并关闭面板。
