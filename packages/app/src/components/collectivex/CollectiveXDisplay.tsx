@@ -47,6 +47,10 @@ import {
   collectiveXRunDasharray,
   collectiveXSeriesForRun,
   collectiveXTopologyLabel,
+  collectiveXWorkloadDescription,
+  collectiveXWorkloadData,
+  collectiveXWorkloadLabel,
+  collectiveXWorkloads,
   normalizeCollectiveXSku,
   seriesMatchesSelection,
   type CollectiveXSeriesSelection,
@@ -136,6 +140,7 @@ const STRINGS = {
     loadRuns: 'Load runs',
     loadingRuns: 'Loading runs…',
     latestPublished: 'Latest run',
+    modelControl: 'Model',
     epControl: 'EP degree',
     operationControl: 'Operation',
     phaseControl: 'Phase',
@@ -223,6 +228,7 @@ const STRINGS = {
     latestPublished: '最新运行',
     modeControl: 'Kernel 模式',
     modeAria: 'CollectiveX Kernel 模式',
+    modelControl: '模型',
     epControl: 'EP 并行度',
     operationControl: '操作',
     phaseControl: '阶段',
@@ -308,16 +314,27 @@ export default function CollectiveXDisplay() {
     () => new Map(orderedVisibleRunIds.map((runId, index) => [runId, index])),
     [orderedVisibleRunIds],
   );
+  const workloads = useMemo(() => collectiveXWorkloads(datasets), [datasets]);
+  const [workload, setWorkload] = useChartChoice('cx_workload', workloads);
+  const epDatasets = useMemo(
+    () =>
+      datasets.map((dataset) => ({
+        run: dataset.run,
+        ...collectiveXWorkloadData(dataset, workload),
+      })),
+    [datasets, workload],
+  );
+  const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
   const combinedSeries = useMemo<CollectiveXRunSeries[]>(
     () =>
-      datasets.flatMap((dataset) =>
+      epDatasets.flatMap((dataset) =>
         collectiveXSeriesForRun(
           dataset.series,
           dataset.run.run_id,
           selectedRunIndexById.get(dataset.run.run_id) ?? 0,
         ),
       ),
-    [datasets, selectedRunIndexById],
+    [epDatasets, selectedRunIndexById],
   );
   const loadingRunIds = useMemo(
     () =>
@@ -455,8 +472,8 @@ export default function CollectiveXDisplay() {
     ? requestedPrecision
     : (availablePrecisions[0] ?? 'fp8');
   const seriesSelection = useMemo<CollectiveXSeriesSelection>(
-    () => ({ epSize, phase, modes, precision }),
-    [epSize, modes, phase, precision],
+    () => ({ workload, epSize, phase, modes, precision }),
+    [workload, epSize, modes, phase, precision],
   );
   const matchedSeries = useMemo(
     () => combinedSeries.filter((item) => seriesMatchesSelection(item, seriesSelection)),
@@ -492,7 +509,7 @@ export default function CollectiveXDisplay() {
     [backend, matchedSeries, sku],
   );
   const seriesKeys = useMemo(() => phaseSeries.map((item) => item.series_id), [phaseSeries]);
-  const scope = `${phase}:${sku}:${backend}`;
+  const scope = `${workload}:${phase}:${sku}:${backend}`;
   const [hiddenSeriesIds, setHiddenSeriesIds] = useChartSeriesParam('cx_hidden', seriesKeys, scope);
   const activeSeries = useMemo(
     () => phaseSeries.filter((item) => !hiddenSeriesIds.has(item.series_id)),
@@ -614,33 +631,45 @@ export default function CollectiveXDisplay() {
   }
   const singleDataset = datasets.length === 1 ? datasets[0] : null;
   const sourceRepository = singleDataset?.run.source_repository ?? GITHUB_REPO_FULL;
-  const measuredCases = datasets.reduce((sum, dataset) => sum + dataset.run.measured_cases, 0);
-  const requestedCases = datasets.reduce((sum, dataset) => sum + dataset.run.requested_cases, 0);
-  const terminalCases = datasets.reduce((sum, dataset) => sum + dataset.run.terminal_cases, 0);
-  const seriesCount = datasets.reduce(
-    (sum, dataset) =>
-      sum +
-      dataset.series.length +
-      (dataset.swap_blocks ?? []).reduce(
-        (n, result) =>
-          n +
-          new Set(result.points.map((p) => `${p.direction}:${p.layout}:${p.num_blocks}:${p.seed}`))
-            .size,
-        0,
-      ),
-    0,
-  );
   // Offer only the suites the shown run carries; EP leads and is the default. A run with no
   // other suite still offers EP, so its empty state stays reachable.
   const hasSwap = datasets.some((dataset) => dataset.swap_blocks?.length);
   const suiteOptions: SegmentedToggleOption<CollectiveXSuite>[] = [
-    ...(combinedSeries.length > 0 || !hasSwap ? [{ value: 'ep' as const, label: 'EP' }] : []),
+    ...(datasets.some((dataset) => dataset.series.length > 0) || !hasSwap
+      ? [{ value: 'ep' as const, label: 'EP' }]
+      : []),
     // swap_blocks is a vLLM function name, so it reads as code.
     ...(hasSwap ? [{ value: 'swap' as const, label: 'swap_blocks', className: 'font-mono' }] : []),
   ];
   const shownSuite = suiteOptions.some((option) => option.value === suite)
     ? suite
     : suiteOptions[0].value;
+  const model = combinedSeries[0] ?? coverage[0];
+  const swapResults = datasets.flatMap((dataset) => dataset.swap_blocks ?? []);
+  const measuredCases =
+    shownSuite === 'ep'
+      ? coverage.filter((item) => item.outcome === 'success').length
+      : swapResults.length;
+  const requestedCases =
+    shownSuite === 'ep'
+      ? coverage.length
+      : datasets.reduce((sum, dataset) => sum + (dataset.run.swap_requested_cases ?? 0), 0);
+  const terminalCases =
+    shownSuite === 'ep'
+      ? coverage.filter((item) => item.points.every((point) => point.terminal_status !== 'pending'))
+          .length
+      : measuredCases;
+  const seriesCount =
+    shownSuite === 'ep'
+      ? combinedSeries.length
+      : swapResults.reduce(
+          (n, result) =>
+            n +
+            new Set(
+              result.points.map((p) => `${p.direction}:${p.layout}:${p.num_blocks}:${p.seed}`),
+            ).size,
+          0,
+        );
 
   return (
     <section data-testid="collectivex-display" className="flex flex-col gap-4">
@@ -754,6 +783,30 @@ export default function CollectiveXDisplay() {
                   legend={t.chartControlsHeading}
                   className="gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6"
                 >
+                  {model && (
+                    <div className="col-span-full flex min-w-0 flex-wrap items-end gap-x-5 gap-y-1.5">
+                      <SelectControl
+                        className="w-full sm:w-52"
+                        label={t.modelControl}
+                        testId="collectivex-model-select"
+                        value={workload}
+                        options={workloads.map((value) => ({
+                          value,
+                          label: collectiveXWorkloadLabel(value, locale),
+                        }))}
+                        onChange={(next) => {
+                          setWorkload(next);
+                          track('collectivex_workload_changed', { workload: next });
+                        }}
+                      />
+                      <p
+                        data-testid="collectivex-workload-description"
+                        className="py-1.5 text-sm text-muted-foreground"
+                      >
+                        {collectiveXWorkloadDescription(model, locale)}
+                      </p>
+                    </div>
+                  )}
                   <SelectControl
                     label={t.epControl}
                     testId="collectivex-ep-select"
@@ -894,6 +947,7 @@ export default function CollectiveXDisplay() {
               </Card>
               <Card ref={mainChartRef} data-testid="collectivex-main-chart" className="relative">
                 <CollectiveXChart
+                  key={workload}
                   chartId="collectivex-explorer"
                   testId="collectivex-explorer-chart"
                   series={rangeView ? [] : activeSeries}
@@ -968,7 +1022,7 @@ export default function CollectiveXDisplay() {
           )}
         </>
       )}
-      <CollectiveXSupportMatrices series={combinedSeries} />
+      <CollectiveXSupportMatrices series={combinedSeries} workload={workload ?? null} />
       <CollectiveXChangelog version={version} />
     </section>
   );

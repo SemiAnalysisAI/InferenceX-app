@@ -3,6 +3,10 @@ import { describe, expect, it } from 'bun:test';
 import {
   chartPoints,
   collectiveXCaseLabel,
+  collectiveXWorkloadData,
+  collectiveXWorkloadDescription,
+  collectiveXWorkloadLabel,
+  collectiveXWorkloads,
   collectiveXColorKey,
   collectiveXLegendLabel,
   collectiveXRunDasharray,
@@ -21,10 +25,84 @@ import {
   collectiveXRangeColorKey,
 } from './data';
 import type { CollectiveXPercentiles, CollectiveXSeries } from './types';
-import { makeCollectiveXDataset, makeCollectiveXSeries } from './test-fixture';
+import {
+  makeCollectiveXDataset,
+  makeCollectiveXSeries,
+  makeMixedWorkloadDataset,
+} from './test-fixture';
 
 const dataset = makeCollectiveXDataset();
 const [scaleUp, scaleOut] = dataset.series;
+
+describe('EP workloads', () => {
+  const mixed = makeMixedWorkloadDataset();
+  const [deepseek, kimi, candidate] = mixed.series;
+
+  it('prefers Kimi and keeps pending and unidentified cases distinct', () => {
+    expect(collectiveXWorkloads([dataset])).toEqual(['deepseek-v4-pro']);
+    expect(collectiveXWorkloads([mixed])).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
+    const partial = {
+      ...mixed,
+      series: [deepseek, { ...deepseek, workload: null }],
+      coverage: mixed.coverage.slice(-1),
+    };
+    expect(collectiveXWorkloads([partial])).toEqual([
+      'kimi-k3.1-pro',
+      'deepseek-v4-pro',
+      'unknown',
+    ]);
+    expect(collectiveXWorkloadData(partial, 'deepseek-v4-pro').series).toEqual([deepseek]);
+    expect(collectiveXWorkloadData(partial, 'kimi-k3.1-pro').coverage[0].outcome).toBe('pending');
+    expect(collectiveXWorkloads([])).toEqual([]);
+  });
+
+  it('labels the measured shape, routing, and candidate in both languages', () => {
+    expect(collectiveXWorkloadLabel('kimi-k3.1-pro')).toBe('Kimi K3.1 Pro');
+    expect(collectiveXWorkloadLabel('future')).toBe('future');
+    expect(collectiveXWorkloadDescription(kimi)).toContain(
+      '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
+    );
+    expect(collectiveXWorkloadDescription(kimi, 'zh')).toContain('SPEED-Bench 80 道编程题');
+    expect(collectiveXWorkloadDescription(deepseek)).toBe(
+      '384 experts, top-6, 7168-wide tokens, uniform routing',
+    );
+    expect(collectiveXWorkloadDescription(deepseek, 'zh')).toContain('均匀随机路由');
+    expect(collectiveXSeriesLabel(candidate)).toContain('DeepEP V2.6');
+    expect(collectiveXSeriesLabel(candidate)).toContain('Kimi K3.1 Pro †');
+  });
+
+  it('separates otherwise identical series and range members even before filtering', () => {
+    const selection: CollectiveXSeriesSelection = {
+      workload: 'kimi-k3.1-pro',
+      epSize: 8,
+      phase: 'decode',
+      modes: ['normal'],
+      precision: 'bf16',
+    };
+    expect(mixed.series.filter((item) => seriesMatchesSelection(item, selection))).toEqual([
+      kimi,
+      candidate,
+    ]);
+    expect(collectiveXColorKey(deepseek)).not.toBe(collectiveXColorKey(kimi));
+    expect(collectiveXSeriesLabel(deepseek)).not.toBe(collectiveXSeriesLabel(kimi));
+    const bands = collectiveXRangeBands(
+      collectiveXSeriesForRun([deepseek, kimi, candidate], '1'),
+      'dispatch',
+      'p50',
+      'latency',
+    );
+    expect(bands).toHaveLength(2);
+    expect(bands.map((band) => band.points[0].members.map((m) => m.backend))).toEqual([
+      ['deepep-v2'],
+      ['deepep-v2', 'deepep-v26'],
+    ]);
+    for (const changed of [{ routing: 'other' }, { hidden: 512 }, { topk: 2 }, { experts: 256 }]) {
+      expect(collectiveXRangeColorKey({ ...kimi, ...changed })).not.toBe(
+        collectiveXRangeColorKey(kimi),
+      );
+    }
+  });
+});
 
 describe('collectiveXTopologyLabel', () => {
   it('shows only the scale-up transport when there is no scale-out fabric', () => {
@@ -55,12 +133,14 @@ describe('collectiveXSeriesLabel', () => {
   });
 
   it('renders the varying identity axes of a series', () => {
-    expect(collectiveXSeriesLabel(scaleUp)).toBe('H200 · deepep-v2 · EP8 · normal · decode · bf16');
+    expect(collectiveXSeriesLabel(scaleUp)).toBe(
+      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
+    );
   });
 
   it('distinguishes the dispatch precision', () => {
     expect(collectiveXSeriesLabel(makeCollectiveXSeries({ precision: 'fp8' }))).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · fp8',
+      'H200 · deepep-v2 · EP8 · normal · decode · fp8 · DeepSeek V4 Pro',
     );
   });
 
@@ -71,24 +151,24 @@ describe('collectiveXSeriesLabel', () => {
   it('keeps the stored snapshot id out of the label', () => {
     const [runSeries] = collectiveXSeriesForRun([scaleUp], '30165164821');
     expect(collectiveXSeriesLabel(runSeries)).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · bf16',
+      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
     );
   });
 
   it('keeps run ids out of the configuration label used by the legend', () => {
     const [runSeries] = collectiveXSeriesForRun([scaleUp], '30165164821');
     expect(collectiveXLegendLabel(runSeries)).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · bf16',
+      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
     );
     expect(collectiveXLegendLabel(runSeries, 'zh')).toBe(
-      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16',
+      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16 · DeepSeek V4 Pro',
     );
     expect(
       collectiveXLegendLabel(
         makeCollectiveXSeries({ mode: 'low-latency', phase: 'prefill' }),
         'zh',
       ),
-    ).toBe('H200 · deepep-v2 · EP8 · 低延迟 · 预填充 · bf16');
+    ).toBe('H200 · deepep-v2 · EP8 · 低延迟 · 预填充 · bf16 · DeepSeek V4 Pro');
   });
 });
 
@@ -172,6 +252,7 @@ describe('collectiveXRunDasharray', () => {
 
 describe('seriesMatchesSelection', () => {
   const base: CollectiveXSeriesSelection = {
+    workload: 'deepseek-v4-pro',
     epSize: 8,
     phase: 'decode',
     modes: ['normal'],
@@ -262,6 +343,7 @@ describe('fitAlphaBeta', () => {
 
   function fitSeries(): CollectiveXSeries {
     return {
+      ...scaleUp,
       series_id: 'fit-series',
       phase: 'decode',
       mode: 'normal',
@@ -333,7 +415,7 @@ describe('chartPoints', () => {
       expect(point.y).toBeGreaterThan(0);
     }
     expect(chartPoints([scaleUp], 'dispatch', 'p50', 'latency', 'zh')[0].seriesLabel).toBe(
-      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16',
+      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16 · DeepSeek V4 Pro',
     );
   });
 
@@ -384,7 +466,7 @@ describe('collectiveXRangeBands', () => {
     );
     expect(bands).toHaveLength(1);
     expect(bands[0].colorKey).toBe(collectiveXRangeColorKey(scaleUp));
-    expect(bands[0].label).toBe('H200 · EP8');
+    expect(bands[0].label).toBe('H200 · EP8 · DeepSeek V4 Pro');
     const point = bands[0].points[0];
     expect(point.x).toBe(first);
     expect([point.lo, point.mid, point.hi]).toEqual([base, base * 2, base * 4]);
@@ -442,6 +524,9 @@ describe('collectiveXRangeBands', () => {
   it('keeps SKUs and EP sizes apart', () => {
     const other = collectiveXSeriesForRun([scaleOut], '7')[0];
     const bands = collectiveXRangeBands([scaled('a', 1), other], 'dispatch', 'p50', 'latency');
-    expect(bands.map((band) => band.label)).toEqual(['H200 · EP8', 'MI355X · EP16']);
+    expect(bands.map((band) => band.label)).toEqual([
+      'H200 · EP8 · DeepSeek V4 Pro',
+      'MI355X · EP16 · DeepSeek V4 Pro',
+    ]);
   });
 });

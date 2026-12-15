@@ -68,12 +68,14 @@ describe('public evidence projections', () => {
     const body = await response.json();
     const series = collectiveXSeriesForRun(dataset.series, '160', 0).filter((item) =>
       seriesMatchesSelection(item, {
+        workload: 'deepseek-v4-pro',
         epSize: 8,
         phase: 'decode',
         modes: ['normal'],
         precision: 'fp8',
       }),
     );
+    expect(body.params.workload).toBe('deepseek-v4-pro');
     expect(body.ep.points.length).toBeGreaterThan(0);
     expect(body.ep.points).toEqual(chartPoints(series, 'roundtrip', 'p95', 'tokens-per-second'));
     const hidden = await collective(

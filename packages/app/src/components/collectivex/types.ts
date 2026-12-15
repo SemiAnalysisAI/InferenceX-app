@@ -9,6 +9,7 @@ export type {
   CollectiveXCoverage,
   CollectiveXCoveragePoint,
   CollectiveXDataset,
+  CollectiveXEpWorkload,
   CollectiveXKvCase,
   CollectiveXKvLatency,
   CollectiveXKvRow,

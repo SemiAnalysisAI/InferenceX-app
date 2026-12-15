@@ -6,6 +6,7 @@ import {
   COLLECTIVEX_KNOWN_SKUS,
   COLLECTIVEX_KNOWN_SUPPORT,
   collectiveXKnownFootnoteOrder,
+  collectiveXKnownSupport,
   collectiveXKnownVersions,
   collectiveXShortLibraryVersion,
 } from './known-support';
@@ -21,6 +22,28 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
         }
       }
     }
+  });
+
+  it('offers DeepEP V2.6 only for normal Kimi EP8 and EP16 on four pools', () => {
+    const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
+    const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
+    expect(COLLECTIVEX_KNOWN_LIBRARIES).toContain('deepep-v26');
+    for (const sku of COLLECTIVEX_KNOWN_SKUS) {
+      const offered = ['h200', 'b200', 'gb200', 'gb300'].includes(sku);
+      for (const degree of ['ep8', 'ep16'] as const) {
+        expect(kimi.normal[sku]['deepep-v26'][degree].status).toBe(offered ? 'works' : 'na');
+        expect(deepseek.normal[sku]['deepep-v26'][degree]).toEqual({
+          status: 'na',
+          note: 'deepep-v26-kimi',
+        });
+        expect(kimi['low-latency'][sku]['deepep-v26'][degree]).toEqual({
+          status: 'na',
+          note: 'deepep-v26-dispatch',
+        });
+      }
+    }
+    expect(collectiveXKnownFootnoteOrder('normal', deepseek)).toContain('deepep-v26-kimi');
+    expect(collectiveXKnownFootnoteOrder('normal', kimi)).not.toContain('deepep-v26-kimi');
   });
 
   it('never leaves a broken or not-applicable degree without a why', () => {

@@ -36,6 +36,7 @@ export interface ShardOverrides {
   scaleUpDomain?: number;
   vendor?: string;
   workload?: string;
+  maturity?: 'candidate' | 'production';
   ladder?: string;
   status?: string;
   reasons?: string[];
@@ -98,11 +99,34 @@ function makeRawRow(index: number, row: RowOverrides, worldSize: number): Json {
   return raw;
 }
 
+const DEEPSEEK = {
+  workload: 'deepseek-v4-pro',
+  routing: 'uniform',
+  hidden: 7168,
+  topk: 6,
+  experts: 384,
+};
+const KIMI = {
+  workload: 'kimi-k3.1-pro',
+  routing: 'speedbench-coding',
+  hidden: 3584,
+  topk: 16,
+  experts: 896,
+};
+
+function workloadOf(options: ShardOverrides) {
+  if (options.workload === KIMI.workload) return KIMI;
+  return options.workload && options.workload !== DEEPSEEK.workload
+    ? { workload: options.workload, routing: undefined }
+    : DEEPSEEK;
+}
+
 function makeRawCase(options: ShardOverrides, caseId: string): Json {
   const phase = options.phase === 'prefill' ? 'prefill' : 'decode';
   return {
     case_id: caseId,
     suite: 'ep-core',
+    ...workloadOf(options),
     backend: options.backend ?? 'deepep-v2',
     ep: options.ep ?? 8,
     gpus_per_node: options.gpusPerNode ?? 8,
@@ -120,10 +144,11 @@ function makeRawCase(options: ShardOverrides, caseId: string): Json {
 
 function caseIdOf(options: ShardOverrides = {}): string {
   if (options.caseId) return options.caseId;
+  const { workload, routing } = workloadOf(options);
   const tail = options.variant ? `-${options.variant}` : '';
   const mode = options.mode === null ? 'normal' : (options.mode ?? 'normal');
   const precision = options.precision === null ? '' : `-${options.precision ?? 'bf16'}`;
-  return `${options.sku ?? 'h200-dgxc'}-${options.backend ?? 'deepep-v2'}-${options.workload ?? 'deepseek-v3'}-${mode}-${options.phase ?? 'decode'}-ep${options.ep ?? 8}-uniform${precision}${tail}`;
+  return `${options.sku ?? 'h200-dgxc'}-${options.backend ?? 'deepep-v2'}-${workload.replaceAll('.', '-')}-${mode}-${options.phase ?? 'decode'}-ep${options.ep ?? 8}-${routing ?? 'unknown'}${precision}${tail}`;
 }
 
 export function makeRawShard(options: ShardOverrides = {}): Json {
@@ -144,6 +169,7 @@ export function makeRawShard(options: ShardOverrides = {}): Json {
     },
     implementation: {
       name: options.implName ?? backend,
+      ...(options.maturity ? { maturity: options.maturity } : {}),
       ...(options.libraryVersion ? { library_version: options.libraryVersion } : {}),
     },
     runtime: { vendor: options.vendor ?? 'nvidia' },
@@ -358,6 +384,26 @@ export function makeCollectiveXSeries(overrides: ShardOverrides = {}): Collectiv
   return buildDataset({ shards: [makeRawShard(overrides)] }).series[0];
 }
 
+/** Same pool, backend and ladder for two models, plus a Kimi-only candidate and pending case. */
+export function makeMixedWorkloadDataset(): CollectiveXDataset {
+  const shared = { sku: 'b200-nscale', topologyClass: 'b200-nvlink-island' };
+  const kimi = { ...shared, workload: KIMI.workload };
+  return buildDataset({
+    shards: [
+      makeRawShard({ ...shared, libraryVersion: 'deepseek-build' }),
+      makeRawShard({ ...kimi, libraryVersion: 'kimi-build' }),
+      makeRawShard({
+        ...kimi,
+        backend: 'deepep-v26',
+        maturity: 'candidate',
+        libraryVersion: '2.6',
+      }),
+      makeRawShard({ ...shared, ep: 16, precision: 'fp8', nodes: 2 }),
+    ],
+    requestedCases: [requestedFromShard(makeRawShard({ ...kimi, ep: 16, nodes: 2 }))],
+  });
+}
+
 export function makeCollectiveXDataset(): CollectiveXDataset {
   const shardA = makeRawShard();
   const shardB = makeRawShard({
@@ -372,8 +418,8 @@ export function makeCollectiveXDataset(): CollectiveXDataset {
     nodes: 2,
   });
   const shardC = makeRawShard({ precision: 'fp8' });
-  const unsupportedId = 'b300-deepep-v2-deepseek-v3-normal-decode-ep16-uniform-bf16';
-  const pendingId = 'b200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16';
+  const unsupportedId = 'b300-deepep-v2-deepseek-v4-pro-normal-decode-ep16-uniform-bf16';
+  const pendingId = 'b200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16';
   return buildDataset({
     shards: [shardA, shardB, shardC],
     requestedCases: [

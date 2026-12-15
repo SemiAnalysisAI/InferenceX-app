@@ -4,6 +4,7 @@ import { buildDatasetFromNeutral, buildRunSummary } from './reader';
 import {
   buildDataset,
   makeCollectiveXDataset,
+  makeMixedWorkloadDataset,
   makeCollectiveXSeries,
   makeInvalidCaseAttempt,
   makeRawMatrix,
@@ -54,9 +55,66 @@ describe('CollectiveX artifact assembly', () => {
     });
   });
 
+  it('preserves the EP workload in measured shards and every requested case, including pending ones', () => {
+    const { series, coverage } = makeMixedWorkloadDataset();
+    const kimi = {
+      workload: 'kimi-k3.1-pro',
+      routing: 'speedbench-coding',
+      hidden: 3584,
+      topk: 16,
+      experts: 896,
+    };
+    const deepseek = {
+      workload: 'deepseek-v4-pro',
+      routing: 'uniform',
+      hidden: 7168,
+      topk: 6,
+      experts: 384,
+    };
+    expect(series[0]).toMatchObject(deepseek);
+    expect(series[1]).toMatchObject({
+      ...kimi,
+      series_id: 'b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+    });
+    expect(series[2]).toMatchObject({ ...kimi, backend: 'deepep-v26', maturity: 'candidate' });
+    expect(coverage[0]).toMatchObject(deepseek);
+    expect(coverage[1]).toMatchObject(kimi);
+    expect(coverage[0].label).not.toBe(coverage[1].label);
+    expect(coverage.at(-1)).toMatchObject({ ...kimi, outcome: 'pending' });
+  });
+
+  it('does not infer missing EP fields from a case ID or the other cases', () => {
+    const shard = makeRawShard();
+    const raw = requestedOf(shard).case;
+    const missing = { workload: null, routing: null, hidden: null, topk: null, experts: null };
+    for (const key of Object.keys(missing)) delete raw[key];
+    const dataset = buildDataset({ shards: [shard, makeRawShard({ variant: 'other' })] });
+    expect(dataset.series[0]).toMatchObject(missing);
+    expect(dataset.coverage[0]).toMatchObject(missing);
+    expect(dataset.series[1].workload).toBe('deepseek-v4-pro');
+  });
+
+  it('does not credit a different or unidentified result to a named request with the same ID', () => {
+    const requested = makeRawShard();
+    const matrix = makeRawMatrix([requestedOf(requested)]);
+    for (const workload of ['kimi-k3.1-pro', undefined]) {
+      const stored = structuredClone(requested);
+      requestedOf(stored).case.workload = workload;
+      const dataset = buildDatasetFromNeutral(matrix, [stored], makeRunMeta());
+      expect(dataset.series[0].workload).toBe(workload ?? null);
+      expect(dataset.coverage[0]).toMatchObject({
+        workload: 'deepseek-v4-pro',
+        outcome: 'pending',
+      });
+      expect(dataset.run.measured_cases).toBe(0);
+    }
+  });
+
   it('maps series identity and points', () => {
     const series = makeCollectiveXSeries();
-    expect(series.series_id).toBe('h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16');
+    expect(series.series_id).toBe(
+      'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16',
+    );
     expect(series.backend).toBe('deepep-v2');
     expect(series.precision).toBe('bf16');
     expect(series.points).toHaveLength(10);
@@ -68,28 +126,29 @@ describe('CollectiveX artifact assembly', () => {
     expect(h200.map((series) => series.precision).toSorted()).toEqual(['bf16', 'fp8']);
     expect(new Set(h200.map((series) => series.series_id)).size).toBe(2);
     expect(dataset.coverage.find((row) => row.precision === 'fp8')).toMatchObject({
-      case_id: 'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-fp8',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · fp8',
+      case_id: 'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-fp8',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · fp8',
     });
     expect(
       dataset.coverage.find(
-        (row) => row.case_id === 'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16',
+        (row) =>
+          row.case_id === 'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16',
       ),
     ).toMatchObject({
       precision: 'bf16',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · bf16',
     });
   });
 
   it('defaults pre-FP8 artifacts without a precision field to bf16', () => {
     const dataset = buildDataset({ shards: [makeRawShard({ precision: null })] });
     expect(dataset.series[0].series_id).toBe(
-      'h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform',
+      'h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform',
     );
     expect(dataset.series[0].precision).toBe('bf16');
     expect(dataset.coverage[0]).toMatchObject({
       precision: 'bf16',
-      label: 'h200-dgxc · deepep-v2 · normal · decode · EP8 · bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · normal · decode · EP8 · bf16',
     });
   });
 
@@ -103,8 +162,8 @@ describe('CollectiveX artifact assembly', () => {
       'normal',
     ]);
     expect(dataset.coverage.find((row) => row.mode === 'low-latency')).toMatchObject({
-      case_id: 'h200-dgxc-deepep-v2-deepseek-v3-low-latency-decode-ep8-uniform-bf16',
-      label: 'h200-dgxc · deepep-v2 · low-latency · decode · EP8 · bf16',
+      case_id: 'h200-dgxc-deepep-v2-deepseek-v4-pro-low-latency-decode-ep8-uniform-bf16',
+      label: 'h200-dgxc · deepseek-v4-pro · deepep-v2 · low-latency · decode · EP8 · bf16',
     });
   });
 
@@ -307,7 +366,7 @@ describe('CollectiveX artifact assembly', () => {
     expect(() =>
       buildDatasetFromNeutral(makeRawMatrix([requestedOf(shard)]), [shard], makeRunMeta()),
     ).toThrow(
-      'CollectiveX version mismatch: h200-dgxc-deepep-v2-deepseek-v3-normal-decode-ep8-uniform-bf16 has version 2, cases.json has 1',
+      'CollectiveX version mismatch: h200-dgxc-deepep-v2-deepseek-v4-pro-normal-decode-ep8-uniform-bf16 has version 2, cases.json has 1',
     );
   });
 });

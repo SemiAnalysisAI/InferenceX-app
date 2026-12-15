@@ -19,6 +19,33 @@ No comparable rows is valid scoped output without the predicate. With it, the
 bundle is retained and the command exits 3. Keep run attempts, revisions, source
 pointers, and units with the comparison. See the [CLI contract](cli.md).
 
+### Select the EP model
+
+The Model control on `/colx` uses `cx_workload`. The dashboard read
+`GET /api/v1/views/collectivex?workload=kimi-k3.1-pro` returns
+`options.workloads` and the resolved `params.workload`. Use the same key with
+`inferencex collectivex compare --workload deepseek-v4-pro --output-dir evidence/deepseek`.
+The CLI records the resolved model in `selection.workload`.
+
+The default is `kimi-k3.1-pro` when present in either run, then the first
+available named workload. Requested cases count even when pending. Select the
+same model for both runs. If only one run has Kimi, its rows have no DeepSeek
+counterpart. Select DeepSeek explicitly to compare the shared older cases.
+The CLI compares archived KV rows when there is no EP selection. It saves the
+full run responses and retains original array indices in the source pointers.
+
+| Model key         | Experts | Top-k | Token width | Routing                                                                                                   |
+| ----------------- | ------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------- |
+| `kimi-k3.1-pro`   | 896     | 16    | 3584        | `speedbench-coding` replays Kimi K3.1 Pro's recorded expert choices on the 80 SPEED-Bench coding prompts. |
+| `deepseek-v4-pro` | 384     | 6     | 7168        | `uniform` uses uniform random routing.                                                                    |
+
+Routing follows the model. An unrecorded workload is grouped separately as
+`unknown`. Missing workload, routing or dimensions make EP rows incomparable.
+The view scopes EP series, points, fits, ranges, coverage and kernel support to
+the selected model. With all backends selected, `ep.ranges` groups each run,
+model, SKU and EP degree at each token count. The range line uses `mid` and the
+best line uses `members[0]`. A specific backend returns no bands.
+
 ## 1. Discover and export
 
 Example request: "Find two recent measured communication runs and compare their
@@ -105,7 +132,7 @@ aggregation, best-of selection, or hardware ranking:
 
 | Suite       | Required matching identity                                                                                                                                                                                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| EP          | Full series configuration, including `series_id`, backend, phase, kernel mode, precision (dtype), hardware/vendor, and every `system` topology field; operation; `tokens_per_rank`; `global_tokens`; component `payload_bytes`.                                                      |
+| EP          | Full series configuration, including `series_id`, `workload`, `routing`, `hidden`, `topk`, `experts`, backend, phase, kernel mode, precision (dtype), hardware/vendor, and every `system` topology field; operation; `tokens_per_rank`; `global_tokens`; component `payload_bytes`.  |
 | KV-transfer | Case configuration including `case_id`, backend, hardware/vendor, fabric, workload, precision, and topology; row `kind`, `isl`, `page_tokens`, `batch`, `op`, `descs`, and `req_bytes`. Cosmetic labels and outcome/reason text are retained as evidence but excluded from matching. |
 
 The kv-transfer suite was archived on 2026-11-10. Runs uploaded since then request no KV
@@ -151,25 +178,17 @@ coverage; an empty or absent `kv` array does not imply a failed KV suite.
 Pending data and a cancelled run do not establish whether a case started or why
 measurements are missing. Keep those returned states separate from explanations.
 
-For case accounting, group every returned `coverage[]` (EP) and `kv[]` (KV) entry
-by outcome. Reconcile their combined totals with the run's `requested_cases`,
-`terminal_cases`, `measured_cases`, `unsupported_cases`, and `failed_cases` before
-reporting them. An EP case is terminal only when all its points have a non-pending
-`terminal_status`; a KV case is terminal when its outcome is not `pending`.
-`failed_cases` includes `failed`, `invalid`, and `diagnostic` outcomes.
-These case counters combine EP and KV; `kv_requested_cases` and
-`kv_measured_cases` identify the KV subset, while the run's point counters are
-EP-only. Run-list summaries expose this subset at `kv_cases.requested` and
-`kv_cases.measured`; the flat names above belong to run details. Inspect the
-returned object at the appropriate path when reporting availability.
-A listed subset of SKUs or reasons is not the total. If the returned
-arrays and counters do not reconcile, report that inconsistency.
+For the selected model, filter raw `coverage[]` to that workload before
+counting outcomes. An EP case is terminal when all its points have non-pending
+`terminal_status`. Count pending points separately from terminal points without
+measurements. A partial upload can leave some requested cases pending.
 
-For EP point accounting, compute a histogram of `coverage[].points[].terminal_status`
-and reconcile it with the point counters. Compute pending points as
-`requested_points - terminal_points` and terminal-but-unmeasured points as
-`terminal_points - measured_points`. Carry those computed values and labels into
-the report; pending and terminal-but-unmeasured are separate populations.
+Run totals cover every EP model, archived KV cases and swap results. Reconcile
+them separately using all of `coverage[]`, `kv[]`, `swap_requested_cases` and
+`swap_measured_cases`. Run point counts include EP and measured swap points.
+`failed_cases` includes failed, invalid and diagnostic outcomes. Run-list
+summaries report KV and swap counts under `kv_cases` and `swap_cases`.
+Report any discrepancy and keep partial counts scoped to their model.
 
 Matching is deliberately conservative: a changed case ID remains unmatched even
 if visible labels look alike. `comparison_scope.basis=exact_public_identity`
@@ -259,14 +278,19 @@ returned snapshots and state that no new benchmarks were run.
 
 ## Kernel qualification
 
-`GET /api/v1/views/collectivex?runs=` returns `knownSupport` (mode → SKU → library →
+`GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications, independent of selected runs, not new measurements.
+curated fleet qualifications for the selected model. DeepEP V2.6 (`deepep-v26`)
+is a Kimi-only candidate in normal mode on h200-dgxc, b200-nscale, gb200 and
+gb300 at EP8 and EP16. Its single dispatch path has no low-latency mode.
+DeepSeek and low-latency cells show `na`.
 Read the notes: NCCL EP v0.2 fixes the old GIN and low-latency fence blockers.
 B300 throughput EP16 is verified too. NCCL EP qualification is BF16 only.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是人工维护的集群验证结论，不受所选运行影响，也不代表新增测量结果。
+这些是所选模型在集群上的验证结论，由人工维护。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+在 h200-dgxc、b200-nscale、gb200 和 gb300 上作为常规模式的候选后端，支持 EP8 和 EP16。
+它只有一条 dispatch 路径，不单独提供低延迟模式。DeepSeek 和低延迟模式对应的单元格均标为 `na`。
 NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 吞吐量 EP16 也已验证通过；
 NCCL EP 当前仅验证 BF16。

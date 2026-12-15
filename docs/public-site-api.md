@@ -87,7 +87,11 @@ profit estimators' `p_visible`, GPU Specs' `gs_view`, `gs_metric` and
 
 CollectiveX restores the context for those selections from `cx_version`,
 `cx_suite` and the EP or swap controls listed in the registry. The version
-selects the same existing run read as the version control. EP size, phase,
+selects the same existing run read as the version control. The Model selector
+(`cx_workload`, API `workload`) picks one EP workload before the remaining
+controls resolve. The view lists `options.workloads`, returns `params.workload`
+and scopes the EP coverage, ranges and support matrix to that model. Routing
+and token shape describe the model and have no independent control. EP size, phase,
 mode, precision, operation, percentile, axis, SKU, backend and view narrow or
 display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that

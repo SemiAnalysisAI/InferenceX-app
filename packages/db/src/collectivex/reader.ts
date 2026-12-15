@@ -5,6 +5,7 @@ import type {
   CollectiveXCoverage,
   CollectiveXCoveragePoint,
   CollectiveXDataset,
+  CollectiveXEpWorkload,
   CollectiveXKvCase,
   CollectiveXKvLatency,
   CollectiveXKvRow,
@@ -18,7 +19,7 @@ import type {
   CollectiveXTerminalStatus,
 } from './types';
 
-interface RawCase {
+interface RawCase extends Partial<CollectiveXEpWorkload> {
   case_id?: string;
   backend: string;
   ep: number;
@@ -33,7 +34,6 @@ interface RawCase {
   scale_up_transport: string;
   scale_out_transport: string | null;
   suite?: string;
-  workload?: string;
 }
 
 interface RawComponent {
@@ -225,11 +225,26 @@ function libraryVersionOf(shard: RawShard): string | null {
   return typeof version === 'string' && version.trim() ? version.trim() : null;
 }
 
+function dimension(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function epWorkload(kase: RawCase): CollectiveXEpWorkload {
+  return {
+    workload: textOf(kase.workload)?.trim() || null,
+    routing: textOf(kase.routing)?.trim() || null,
+    hidden: dimension(kase.hidden),
+    topk: dimension(kase.topk),
+    experts: dimension(kase.experts),
+  };
+}
+
 function buildSeries({ shard, vendor }: SupportedShard): CollectiveXSeries {
   const kase = shard.identity.case_factors.case;
   const maturity = shard.implementation.maturity;
   return {
     series_id: shard.identity.case_id,
+    ...epWorkload(kase),
     phase: kase.phase === 'prefill' ? 'prefill' : 'decode',
     mode: toMode(kase.mode),
     precision: toPrecision(kase.precision),
@@ -443,8 +458,14 @@ export function buildDatasetFromNeutral(
     const kase = requested.case;
     const caseId = kase.case_id;
     if (isKvCase(kase) || isSwapCase(kase) || !caseId || hiddenCaseIds.has(caseId)) return [];
-    const measured = successful.get(caseId)?.shard;
-    const failed = terminal.get(caseId)?.shard;
+    const identity = epWorkload(kase);
+    // A retained document must never make a different model's requested case look measured.
+    const matchingShard = (entry: SupportedShard | undefined) =>
+      entry && epWorkload(entry.shard.identity.case_factors.case).workload === identity.workload
+        ? entry.shard
+        : undefined;
+    const measured = matchingShard(successful.get(caseId));
+    const failed = matchingShard(terminal.get(caseId));
     let outcome: CollectiveXOutcome;
     let reason: string | null;
     let points: CollectiveXCoveragePoint[];
@@ -470,7 +491,8 @@ export function buildDatasetFromNeutral(
     return [
       {
         case_id: caseId,
-        label: `${requested.sku} · ${kase.backend} · ${mode} · ${kase.phase} · EP${kase.ep} · ${precision}`,
+        ...identity,
+        label: `${requested.sku} · ${identity.workload ?? 'unknown'} · ${kase.backend} · ${mode} · ${kase.phase} · EP${kase.ep} · ${precision}`,
         disposition: requested.disposition,
         sku: requested.sku,
         backend: kase.backend,

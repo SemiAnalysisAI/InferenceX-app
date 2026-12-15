@@ -353,6 +353,27 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('publishes EP identity on both dataset reads and the resolved model on the view', () => {
+    for (const id of ['get-collectivex-latest', 'get-collectivex-run', 'get-collectivex-view']) {
+      const operation = apiOperations.find((entry) => entry.id === id)!;
+      const fields = operation.responses.find((response) => response.status === '200')!.schema
+        .properties!;
+      const view = id === 'get-collectivex-view';
+      const series = view ? fields.ep.properties!.series : fields.series;
+      const coverage = view ? fields.coverage.items!.properties!.coverage : fields.coverage;
+      for (const rows of [series, coverage]) {
+        expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
+      }
+      if (view) {
+        expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(
+          false,
+        );
+        expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
+        expect(fields.options.properties?.workloads.items?.type).toBe('string');
+      }
+    }
+  });
+
   it('documents optional submission topology and CollectiveX KV fields', () => {
     const submissions = apiOperations.find((operation) => operation.id === 'get-submissions');
     const submissionSummary = submissions?.responses.find((response) => response.status === '200')

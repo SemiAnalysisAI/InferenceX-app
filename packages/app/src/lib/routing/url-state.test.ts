@@ -400,7 +400,7 @@ describe('writeUrlParams + buildShareUrl', () => {
     ['/colx', 'cx_hidden=a&cx_range_hidden=b&cx_swap_hidden=c'],
     [
       '/zh/colx',
-      'cx_version=1&cx_suite=swap&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
+      'cx_version=1&cx_suite=swap&cx_workload=deepseek-v4-pro&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
     ],
     ['/infx/inference/agentic/440106', 'view=timeline'],
     ['/infx/agentic-workload-explorer/sessions', 'version=2&harness=all&minReqs=10'],

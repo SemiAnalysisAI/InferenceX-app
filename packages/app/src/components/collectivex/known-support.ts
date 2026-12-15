@@ -1,3 +1,5 @@
+import { KIMI_WORKLOAD } from './data';
+
 export type CollectiveXKnownStatus = 'works' | 'broken' | 'na';
 
 export interface CollectiveXKnownEp {
@@ -24,6 +26,7 @@ export const COLLECTIVEX_KNOWN_SKUS = [
 
 export const COLLECTIVEX_KNOWN_LIBRARIES = [
   'deepep-v2',
+  'deepep-v26',
   'mori',
   'uccl-ep',
   'nccl-ep',
@@ -39,6 +42,18 @@ export interface CollectiveXKnownFootnote {
 }
 
 export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnote> = {
+  'deepep-v26-kimi': {
+    en: 'CollectiveX offers DeepEP V2.6 only for Kimi K3.1 Pro.',
+    zh: 'CollectiveX 仅为 Kimi K3.1 Pro 提供 DeepEP V2.6。',
+  },
+  'deepep-v26-pools': {
+    en: 'DeepEP V2.6 is a candidate on h200-dgxc, b200-nscale, gb200 and gb300 only.',
+    zh: 'DeepEP V2.6 仅在 h200-dgxc、b200-nscale、gb200 和 gb300 这四个资源池中作为候选后端。',
+  },
+  'deepep-v26-dispatch': {
+    en: 'DeepEP V2.6 uses a single dispatch path and has no separate low-latency mode.',
+    zh: 'DeepEP V2.6 只有一条 dispatch 路径，不单独提供低延迟模式。',
+  },
   'nvidia-only': {
     en: 'NVIDIA-only library (CUDA/NVSHMEM); no ROCm path exists.',
     zh: '仅支持 NVIDIA 的库（CUDA/NVSHMEM），不存在 ROCm 路径。',
@@ -145,6 +160,7 @@ type KnownMatrix = Record<
 const NORMAL: KnownMatrix = {
   h100: {
     'deepep-v2': cell(works, worksWith('h100-efa-deepep-decode-only')),
+    'deepep-v26': off('deepep-v26-pools'),
     mori: off('amd-only'),
     'uccl-ep': bothWork,
     'nccl-ep': cell(works, worksWith('nccl-v02-gin')),
@@ -152,6 +168,7 @@ const NORMAL: KnownMatrix = {
   },
   h200: {
     'deepep-v2': bothWork,
+    'deepep-v26': bothWork,
     mori: off('amd-only'),
     'uccl-ep': cell(works, worksWith('uccl-h200-rdma-recv-ring')),
     'nccl-ep': cell(works, worksWith('nccl-v02-gin')),
@@ -159,6 +176,7 @@ const NORMAL: KnownMatrix = {
   },
   b200: {
     'deepep-v2': bothWork,
+    'deepep-v26': bothWork,
     mori: off('amd-only'),
     'uccl-ep': bothWork,
     'nccl-ep': cell(works, worksWith('nccl-v02-gin')),
@@ -166,6 +184,7 @@ const NORMAL: KnownMatrix = {
   },
   b300: {
     'deepep-v2': cell(works, worksWith('b300-efa-deepep-aws-fork')),
+    'deepep-v26': off('deepep-v26-pools'),
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': cell(works, worksWith('nccl-v02-gin')),
@@ -173,6 +192,7 @@ const NORMAL: KnownMatrix = {
   },
   gb200: {
     'deepep-v2': bothWork,
+    'deepep-v26': bothWork,
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': bothWork,
@@ -180,6 +200,7 @@ const NORMAL: KnownMatrix = {
   },
   gb300: {
     'deepep-v2': bothWork,
+    'deepep-v26': bothWork,
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': bothWork,
@@ -187,6 +208,7 @@ const NORMAL: KnownMatrix = {
   },
   mi300x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('nvidia-only'),
     mori: bothWork,
     'uccl-ep': bothWork,
     'nccl-ep': off('nvidia-only'),
@@ -194,6 +216,7 @@ const NORMAL: KnownMatrix = {
   },
   mi325x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('nvidia-only'),
     mori: bothWork,
     'uccl-ep': bothWork,
     'nccl-ep': off('nvidia-only'),
@@ -201,6 +224,7 @@ const NORMAL: KnownMatrix = {
   },
   mi355x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('nvidia-only'),
     mori: cell(works, broken('mi355x-ainic-a77')),
     'uccl-ep': cell(works, broken('uccl-pollara-degraded')),
     'nccl-ep': off('nvidia-only'),
@@ -211,6 +235,7 @@ const NORMAL: KnownMatrix = {
 const LOW_LATENCY: KnownMatrix = {
   h100: {
     'deepep-v2': cell(works, broken('efa-no-ibgda')),
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': cell(works, worksWith('h100-efa-uccl-ll')),
     'nccl-ep': cell(worksWith('nccl-v02-ll'), worksWith('h100-efa-nccl-ll-decode-only')),
@@ -218,6 +243,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   h200: {
     'deepep-v2': bothWork,
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': bothWork,
     'nccl-ep': cell(worksWith('nccl-v02-ll'), worksWith('nccl-v02-ll')),
@@ -225,6 +251,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   b200: {
     'deepep-v2': bothWork,
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': cell(works, na('ll-ep16-not-enabled')),
     'nccl-ep': cell(worksWith('nccl-v02-ll'), worksWith('nccl-v02-ll')),
@@ -232,6 +259,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   b300: {
     'deepep-v2': cell(broken('b300-efa-nvshmem'), broken('b300-efa-nvshmem')),
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': cell(worksWith('nccl-v02-ll'), na('nccl-ll-ep16-not-enabled')),
@@ -239,6 +267,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   gb200: {
     'deepep-v2': bothWork,
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': cell(worksWith('nccl-v02-ll'), worksWith('nccl-v02-ll')),
@@ -246,6 +275,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   gb300: {
     'deepep-v2': bothWork,
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: off('amd-only'),
     'uccl-ep': off('uccl-not-brought-up'),
     'nccl-ep': cell(worksWith('nccl-v02-ll'), worksWith('nccl-v02-ll')),
@@ -253,6 +283,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   mi300x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: cell(na('vllm-mori-ll-inter-node-only'), works),
     'uccl-ep': cell(na('ll-ep16-not-enabled'), worksWith('uccl-amd-ll-fp8')),
     'nccl-ep': off('nvidia-only'),
@@ -260,6 +291,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   mi325x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: cell(na('vllm-mori-ll-inter-node-only'), works),
     'uccl-ep': cell(na('ll-ep16-not-enabled'), worksWith('uccl-amd-ll-fp8')),
     'nccl-ep': off('nvidia-only'),
@@ -267,6 +299,7 @@ const LOW_LATENCY: KnownMatrix = {
   },
   mi355x: {
     'deepep-v2': off('nvidia-only'),
+    'deepep-v26': off('deepep-v26-dispatch'),
     mori: cell(na('vllm-mori-ll-inter-node-only'), broken('mi355x-ainic-a77')),
     'uccl-ep': cell(broken('uccl-amd-ll-kernel'), broken('uccl-amd-ll-kernel')),
     'nccl-ep': off('nvidia-only'),
@@ -279,11 +312,23 @@ export const COLLECTIVEX_KNOWN_SUPPORT: Record<'normal' | 'low-latency', KnownMa
   'low-latency': LOW_LATENCY,
 };
 
-export function collectiveXKnownFootnoteOrder(mode: 'normal' | 'low-latency'): string[] {
+export function collectiveXKnownSupport(workload: string | null): typeof COLLECTIVEX_KNOWN_SUPPORT {
+  if (workload === KIMI_WORKLOAD) return COLLECTIVEX_KNOWN_SUPPORT;
+  const normal = { ...NORMAL };
+  for (const sku of COLLECTIVEX_KNOWN_SKUS) {
+    normal[sku] = { ...NORMAL[sku], 'deepep-v26': off('deepep-v26-kimi') };
+  }
+  return { normal, 'low-latency': LOW_LATENCY };
+}
+
+export function collectiveXKnownFootnoteOrder(
+  mode: 'normal' | 'low-latency',
+  support = COLLECTIVEX_KNOWN_SUPPORT,
+): string[] {
   const seen: string[] = [];
   for (const sku of COLLECTIVEX_KNOWN_SKUS) {
     for (const library of COLLECTIVEX_KNOWN_LIBRARIES) {
-      const kase = COLLECTIVEX_KNOWN_SUPPORT[mode][sku][library];
+      const kase = support[mode][sku][library];
       for (const ep of [kase.ep8, kase.ep16]) {
         if (ep.note && !seen.includes(ep.note)) seen.push(ep.note);
       }

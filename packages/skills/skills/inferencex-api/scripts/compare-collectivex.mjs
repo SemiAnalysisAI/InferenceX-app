@@ -93,14 +93,43 @@ function percentiles(target, name, unit, values, keys = PERCENTILES) {
   }
 }
 
-function epRows(dataset, responseIndex) {
+function workloadKey(item) {
+  return text(item?.workload) ? item.workload : 'unknown';
+}
+
+function resolveWorkload(datasets, requested) {
+  const keys = new Set(
+    datasets.flatMap(({ body }) => [...body.series, ...body.coverage].map(workloadKey)),
+  );
+  if (requested !== null) {
+    if (datasets.length > 0 && !keys.has(requested)) {
+      throw argumentError(`Unknown EP workload. Available workloads: ${[...keys].join(', ')}`);
+    }
+    return requested;
+  }
+  if (keys.has('kimi-k3.1-pro')) return 'kimi-k3.1-pro';
+  return (
+    [...keys].filter((key) => key !== 'unknown').sort()[0] ?? (keys.size > 0 ? 'unknown' : null)
+  );
+}
+
+function epRows(dataset, responseIndex, workload) {
   const rows = [];
   dataset.series.forEach((series, seriesIndex) => {
     if (!object(series) || !Array.isArray(series.points)) throw new Error('Invalid EP series');
+    // Filter inside the original array so evidence pointers retain their source indices.
+    if (workload !== undefined && workloadKey(series) !== workload) return;
     const { points, ...configuration } = series;
     const issues = topologyIssues(series.system);
     for (const key of ['series_id', 'phase', 'mode', 'precision', 'backend']) {
       if (!text(series[key])) issues.push(`missing_or_invalid_${key}`);
+    }
+    if (workload !== undefined) {
+      if (workload === 'unknown') issues.push('missing_or_invalid_workload');
+      if (!text(series.routing)) issues.push('missing_or_invalid_routing');
+      for (const key of ['hidden', 'topk', 'experts']) {
+        if (!positive(series[key])) issues.push(`missing_or_invalid_${key}`);
+      }
     }
     if (!text(series.system?.sku) || !['nvidia', 'amd'].includes(series.system?.vendor)) {
       issues.push('missing_hardware_identity');
@@ -350,18 +379,13 @@ function validateDataset(data, runId) {
   }
 }
 
-function comparisonRows(datasets) {
+function comparisonRows(datasets, workload) {
   if (datasets.length !== 2) return [];
-  return compare(
-    [
-      ...epRows(datasets[0].body, datasets[0].index),
-      ...kvRows(datasets[0].body, datasets[0].index),
-    ],
-    [
-      ...epRows(datasets[1].body, datasets[1].index),
-      ...kvRows(datasets[1].body, datasets[1].index),
-    ],
-  );
+  const rows = ({ body, index }) => [
+    ...epRows(body, index, workload),
+    ...(workload === null || workload === undefined ? kvRows(body, index) : []),
+  ];
+  return compare(rows(datasets[0]), rows(datasets[1]));
 }
 
 function comparisonSummary(comparisons) {
@@ -379,7 +403,11 @@ export function normalizeArgs(args) {
     if (Array.isArray(args)) {
       const parsed = parseArgs({
         args,
-        options: { left: { type: 'string' }, right: { type: 'string' } },
+        options: {
+          left: { type: 'string' },
+          right: { type: 'string' },
+          workload: { type: 'string' },
+        },
         tokens: true,
         strict: true,
         allowPositionals: false,
@@ -389,17 +417,28 @@ export function normalizeArgs(args) {
         if (seen.has(token.name)) throw new Error(`Duplicate option --${token.name}`);
         seen.add(token.name);
       }
-      values = { left: parsed.values.left ?? null, right: parsed.values.right ?? null };
+      values = {
+        left: parsed.values.left ?? null,
+        right: parsed.values.right ?? null,
+        workload: parsed.values.workload ?? null,
+      };
     } else {
       const keys = ['left', 'right'];
       if (
         !object(args) ||
-        Object.keys(args).length !== keys.length ||
+        Object.keys(args).some((key) => ![...keys, 'workload'].includes(key)) ||
         keys.some((key) => !Object.hasOwn(args, key))
       ) {
         throw new Error('Invalid saved CollectiveX options');
       }
       values = { ...args };
+    }
+    if (
+      Object.hasOwn(values, 'workload') &&
+      values.workload !== null &&
+      (!text(values.workload) || values.workload !== values.workload.trim())
+    ) {
+      throw new Error('--workload requires an exact nonempty EP workload key');
     }
     const explicit = values.left !== null || values.right !== null;
     if (explicit && (!id(values.left) || !id(values.right) || values.left === values.right)) {
@@ -456,7 +495,14 @@ export function collect(options, context) {
         datasets.push(response);
       }
     }
-    const comparisons = comparisonRows(datasets);
+    // Only old saved arguments and pre-workload source bodies can replay the original byte format.
+    const legacy =
+      !Object.hasOwn(normalized, 'workload') &&
+      datasets.every(({ body }) =>
+        [...body.series, ...body.coverage].every((item) => !Object.hasOwn(item, 'workload')),
+      );
+    const workload = legacy ? undefined : resolveWorkload(datasets, normalized.workload ?? null);
+    const comparisons = comparisonRows(datasets, workload);
     const summary = comparisonSummary(comparisons);
     const comparablePairs = comparisons.filter(
       (row) =>
@@ -482,6 +528,7 @@ export function collect(options, context) {
       selection: {
         mode: explicit ? 'explicit_run_ids' : 'newest_two_measured_from_one_list',
         run_ids: runIds,
+        workload,
       },
       outcome,
       discovery,

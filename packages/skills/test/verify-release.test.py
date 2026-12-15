@@ -1277,6 +1277,21 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
         with self.assertRaisesRegex(ValueError, 'CSV.*metrics_json'):
             check.check_bundle(directory, self.VERSION)
 
+    def test_collectivex_workload_scope_and_source_indices(self):
+        for variant, pairs in [('mixed', 1), ('mixed-deepseek', 1), ('new-model', 0)]:
+            with self.subTest(variant=variant):
+                directory = self.collected('collectivex', variant)
+                self.assertEqual(check.check_bundle(directory, self.VERSION)['comparable_pairs'], pairs)
+                self.rehash_result(directory, lambda result: result['selection'].update(workload='wrong'))
+                with self.assertRaisesRegex(ValueError, 'CollectiveX.*scope'):
+                    check.check_bundle(directory, self.VERSION)
+
+    def test_collectivex_workload_identity_cannot_be_relabelled(self):
+        directory = self.collected('collectivex', 'mixed')
+        self.rehash_response(directory, 2, lambda body: body['series'][1].update(topk=6))
+        with self.assertRaisesRegex(ValueError, 'CollectiveX.*identity'):
+            check.check_bundle(directory, self.VERSION)
+
     def test_collectivex_optional_percentiles_and_parent_roundtrip_metrics(self):
         def missing(fixture):
             del fixture['responses'][1]['body']['series'][0]['points'][0][

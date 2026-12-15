@@ -1,11 +1,14 @@
 import {
-  COLLECTIVEX_KNOWN_SUPPORT,
+  collectiveXKnownSupport,
   COLLECTIVEX_KNOWN_FOOTNOTES,
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
 import {
   chartPoints,
+  collectiveXRangeBands,
+  collectiveXWorkloads,
+  collectiveXWorkloadData,
   collectiveXSeriesForRun,
   fitAlphaBeta,
   normalizeCollectiveXSku,
@@ -60,7 +63,16 @@ export function GET(request: NextRequest) {
         readResponse<CollectiveXDataset>(await run(source, { params: Promise.resolve({ runId }) })),
       ),
     );
-    const combined = datasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i));
+    const workloads = collectiveXWorkloads(datasets);
+    const workload = s.get('workload') ?? workloads[0] ?? null;
+    if (workload !== null && !workloads.includes(workload)) {
+      throw new ViewsApiParamError('workload', 'Unknown EP workload', workloads);
+    }
+    const epDatasets = datasets.map((dataset) => ({
+      runId: dataset.run.run_id,
+      ...collectiveXWorkloadData(dataset, workload),
+    }));
+    const combined = epDatasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.runId, i));
     const epSizes = [...new Set(combined.map((item) => item.system.ep_size))].toSorted(
       (a, b) => a - b,
     );
@@ -138,7 +150,7 @@ export function GET(request: NextRequest) {
     const active = (key: string, id: string) => !s.has(key) || s.get(key)!.split(',').includes(id);
     const series = combined.filter(
       (item) =>
-        seriesMatchesSelection(item, { epSize, phase, modes, precision }) &&
+        seriesMatchesSelection(item, { workload, epSize, phase, modes, precision }) &&
         (sku === 'all' || normalizeCollectiveXSku(item.system.sku) === sku) &&
         (backend === 'all' || item.backend === backend) &&
         active('activeSeries', item.series_id),
@@ -182,12 +194,13 @@ export function GET(request: NextRequest) {
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
-      knownSupport: COLLECTIVEX_KNOWN_SUPPORT,
+      knownSupport: collectiveXKnownSupport(workload),
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
         version,
         runs: runIds,
         suite,
+        workload,
         epSize,
         phase,
         modes,
@@ -214,10 +227,12 @@ export function GET(request: NextRequest) {
               0),
       ),
       discoveryComplete: list.discovery_complete,
-      coverage: datasets.map((d) => ({ runId: d.run.run_id, coverage: d.coverage })),
+      coverage: epDatasets.map(({ runId, coverage }) => ({ runId, coverage })),
       ep: {
         series,
         points: chartPoints(series, operation, percentile, yAxis),
+        ranges:
+          backend === 'all' ? collectiveXRangeBands(series, operation, percentile, yAxis) : [],
         fits: series.map((item) => ({
           seriesId: item.series_id,
           fit: fitAlphaBeta(item, operation, percentile),
@@ -230,6 +245,7 @@ export function GET(request: NextRequest) {
         rooflines: swapRooflines(swapPoints, swapDirection),
       },
       options: {
+        workloads,
         epSizes,
         phases,
         modes: availableModes,

@@ -18,6 +18,17 @@ import { VIEW_QUERY_PARAMS, type ReadonlyView } from '../registry';
 const object: ApiSchema = { type: 'object', additionalProperties: true };
 const objects: ApiSchema = { type: 'array', items: object };
 const strings: ApiSchema = { type: 'array', items: { type: 'string' } };
+export const collectiveXEpCaseSchema: ApiSchema = {
+  ...object,
+  properties: {
+    workload: { type: ['string', 'null'] },
+    routing: { type: ['string', 'null'] },
+    hidden: { type: ['integer', 'null'] },
+    topk: { type: ['integer', 'null'] },
+    experts: { type: ['integer', 'null'] },
+  },
+  required: ['workload', 'routing', 'hidden', 'topk', 'experts'],
+};
 const clipQuality: ApiSchema & { 'x-description-zh': string } = {
   type: 'object',
   description:
@@ -310,6 +321,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'CollectiveX 数据集 schema 版本，默认 1。',
   ],
   suite: ['Run-list filter: all, ep or swap.', '运行列表筛选：all、ep 或 swap。'],
+  workload: [
+    'Exact EP model key from options.workloads across the selected runs. Defaults to kimi-k3.1-pro when present, otherwise the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
+    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。优先选择 kimi-k3.1-pro，否则默认选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
+  ],
   epSize: [
     'EP size, default 8 when available, otherwise the first available size.',
     'EP 大小，有 8 时默认选 8，否则选首个可用值。',
@@ -324,8 +339,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '精度键；CollectiveX 有 fp8 时默认使用 fp8。镜像视图去除首尾空白、不区分大小写，默认 all。',
   ],
   operation: [
-    'EP operation: pair_period (default when the run carries it, else roundtrip; the chained steady-state period), roundtrip (fresh entry), dispatch or combine.',
-    'EP 操作：pair_period（运行包含该指标时为默认，否则为 roundtrip；连续成对的稳态周期）、roundtrip（单次）、dispatch 或 combine。',
+    'EP operation: pair_period (the chained steady-state period, selected by default when available for the model, otherwise roundtrip), roundtrip (fresh entry), dispatch or combine.',
+    'EP 操作：pair_period（连续成对的稳态周期，所选模型有该指标时默认使用，否则使用 roundtrip）、roundtrip（单次）、dispatch 或 combine。',
   ],
   yAxis: [
     'CollectiveX: latency, tokens-per-second, activation-rate or payload-rate.',
@@ -347,7 +362,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'best (default), range or series. best and range return swap.ranges: one entry per run and SKU with, at each block size, the lowest, median and highest value across block counts and every block count in members, best first (highest bandwidth, lowest latency). The best view plots members[0]; the range view plots the band and median. series returns an empty swap.ranges.',
     'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下各块数量的最低值、中位数和最高值，并在 members 中按最佳优先（带宽最高、延迟最低）列出各块数量。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
   ],
-  backend: ['Backend filter; omit for all.', '后端筛选；省略时选择全部。'],
+  backend: [
+    'Omit for all backends. ep.ranges then gives the minimum, median and maximum at each token count by run, workload, SKU and EP degree, with members ordered best first. A specific backend returns no bands. deepep-v26 (DeepEP V2.6) is a normal-mode candidate only for kimi-k3.1-pro.',
+    '省略时选择全部后端。此时 ep.ranges 按运行、工作负载、SKU 和 EP 并行度分组，列出每个 token 数对应的最小值、中位数和最大值，members 按性能从优到劣排列。指定单个后端时不返回范围。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。',
+  ],
   sku: ['CollectiveX chip SKU filter; default all.', 'CollectiveX 芯片 SKU 筛选，默认 all。'],
   metric: [
     'View-specific metric key. GPU metrics: power, temperature, clocks, utilization or available AMD metrics.',
@@ -606,7 +624,14 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
             ? { type: 'string', enum: ['interpolated', 'measured'], default: 'measured' }
             : { type: 'string' },
     description: text(...note),
-    example: name === 'model' ? 'DeepSeek-V4-Pro' : name === 'runId' ? '123' : '',
+    example:
+      name === 'workload'
+        ? 'kimi-k3.1-pro'
+        : name === 'model'
+          ? 'DeepSeek-V4-Pro'
+          : name === 'runId'
+            ? '123'
+            : '',
   };
 }
 
@@ -653,10 +678,33 @@ const NEW_VIEWS = {
     'CollectiveX EP and swap views',
     'CollectiveX EP 与 swap 视图',
     {
+      params: {
+        ...object,
+        properties: { workload: { type: ['string', 'null'] } },
+        required: ['workload'],
+      },
       runs: objects,
-      ep: object,
+      coverage: {
+        type: 'array',
+        items: {
+          ...object,
+          properties: {
+            runId: { type: 'string' },
+            coverage: { type: 'array', items: collectiveXEpCaseSchema },
+          },
+        },
+      },
+      ep: {
+        ...object,
+        properties: {
+          series: { type: 'array', items: collectiveXEpCaseSchema },
+          points: objects,
+          ranges: objects,
+          fits: objects,
+        },
+      },
       swap: object,
-      options: object,
+      options: { ...object, properties: { workloads: strings } },
       knownSupport: object,
       knownSupportFootnotes: object,
     },
@@ -872,7 +920,15 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
             required: ['view', 'apiVersion', 'params'],
             additionalProperties: true,
           },
-          example: { view, apiVersion: 'v1', params: {} },
+          example:
+            view === 'collectivex'
+              ? {
+                  view,
+                  apiVersion: 'v1',
+                  params: { workload: 'kimi-k3.1-pro' },
+                  options: { workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'] },
+                }
+              : { view, apiVersion: 'v1', params: {} },
           mediaType: 'application/json',
           ...(view === 'video'
             ? {

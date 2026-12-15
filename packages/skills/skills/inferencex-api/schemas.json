@@ -3768,6 +3768,10 @@
           "mode": {
             "enum": ["explicit_run_ids", "newest_two_measured_from_one_list"]
           },
+          "workload": {
+            "type": ["string", "null"],
+            "description": "EP workload selected across the pair, or null without an EP selection."
+          },
           "run_ids": {
             "type": "array",
             "items": {

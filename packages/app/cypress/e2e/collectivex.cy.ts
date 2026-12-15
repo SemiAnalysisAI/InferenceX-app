@@ -10,6 +10,7 @@ import {
 import {
   buildDataset,
   makeCollectiveXDataset,
+  makeMixedWorkloadDataset,
   makeRawShard,
 } from '@/components/collectivex/test-fixture';
 import type { CollectiveXDataset } from '@/components/collectivex/types';
@@ -87,6 +88,68 @@ function openCollectiveX() {
   cy.wait('@run');
   cy.get('[data-testid="collectivex-display"]').should('be.visible');
 }
+
+describe('CollectiveX EP workload selection', () => {
+  const mixed = makeMixedWorkloadDataset();
+  const selector = '[data-testid="collectivex-model-select"]';
+  const description = '[data-testid="collectivex-workload-description"]';
+  const chart = '[data-testid="collectivex-main-chart"]';
+  const cell = '[data-mode="normal"][data-sku="b200"][data-library="deepep-v26"]';
+
+  beforeEach(() => {
+    installRuns([mixed]);
+    installRun(mixed);
+  });
+
+  it('defaults to Kimi, restores DeepSeek from the URL and scopes coverage, versions and series', () => {
+    openCollectiveX();
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    cy.get(description).should(
+      'contain.text',
+      '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
+    );
+    cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
+    cy.get('dl').should('contain.text', '2/3');
+    cy.get(cell).should('contain.text', '2.6');
+    cy.get('[data-testid="collectivex-known-version"]')
+      .should('contain.text', 'kimi-build')
+      .and('not.contain.text', 'deepseek-build');
+    showView('Series');
+    cy.get(chart).should('contain.text', 'DeepEP V2.6').and('not.contain.text', 'DeepSeek V4 Pro');
+    cy.get(chart).find('.line-path').should('have.length', 2);
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    cy.location('search').should('include', 'cx_workload=deepseek-v4-pro');
+    cy.get(description).should(
+      'contain.text',
+      '384 experts, top-6, 7168-wide tokens, uniform routing',
+    );
+    cy.get('dl').should('contain.text', '2/2');
+    cy.get(cell).find('[data-testid="collectivex-known-na"]').should('exist');
+    cy.get(chart).find('.line-path').should('have.length', 1);
+    cy.reload();
+    cy.wait('@run');
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.get(chart)
+      .should('contain.text', 'DeepSeek V4 Pro')
+      .and('not.contain.text', 'Kimi K3.1 Pro');
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+    cy.location('search').should('not.include', 'cx_workload');
+  });
+
+  it('shows the model and recorded routing on the Chinese page', () => {
+    cy.visit('/zh/colx');
+    cy.wait('@run');
+    cy.get('label[for="collectivex-model-select"]').should('have.text', '模型');
+    cy.get(description)
+      .should('contain.text', '896 个专家')
+      .and('contain.text', 'SPEED-Bench 80 道编程题');
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    cy.get(description).should('contain.text', '均匀随机路由');
+  });
+});
 
 describe('CollectiveX neutral run view', () => {
   beforeEach(() => {

@@ -152,6 +152,14 @@ case instead, upload its corrected result: the new run replaces that case and ke
   it, and a run without EP series opens on its first suite. The kv-transfer suite was archived on
   2026-11-10 and has no section: a stored run that still carries kv cases keeps them in the API
   (`kv`, `kv_cases`), and the page does not show them.
+- **EP model**: `cx_workload` selects one model from the measured and requested EP
+  cases. Kimi K3.1 Pro (`kimi-k3.1-pro`) leads when present. Its `speedbench-coding`
+  routing replays the expert choices recorded on the 80 SPEED-Bench coding prompts.
+  DeepSeek V4 Pro (`deepseek-v4-pro`) uses uniform random routing. The reader preserves
+  missing workload, routing and shape fields as null. A missing model has its own
+  `unknown` choice. The page counts EP coverage for the selected model. The views API
+  resolves `workload` once across all requested runs, so a run without that model
+  contributes no EP measurements. Run-list totals still cover the entire run.
 - **Run list**: `/api/v1/collectivex/runs` always reports `discovery_complete: true`; the
   field stays for existing clients.
 - **No deletion or ingest in the app**: the app exposes no CollectiveX mutation. Runs are
@@ -182,8 +190,10 @@ case instead, upload its corrected result: the new run replaces that case and ke
 ## Known-support matrix
 
 The bottom of the page carries the curated known-support matrix: every SKU × library pairing for
-throughput (`normal`) and `low-latency` kernels at EP8 and EP16, independent of the shown run
-and suite. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
+throughput (`normal`) and `low-latency` kernels at EP8 and EP16, for the selected EP model.
+DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on h200-dgxc,
+b200-nscale, gb200 and gb300. The low-latency table marks it unavailable.
+Recorded versions come only from the selected workload. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
 carrying a numbered note with the investigated reason (upstream issue references included, e.g.
 ROCm/mori#610); gray degrees do not exist for that pairing (vendor-mismatched library, a kernel
 with no such mode, or a pool the library was never brought up on). The table is maintained by hand

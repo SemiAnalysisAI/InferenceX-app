@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '20eb387588dd0abb151c534dbafdf7b532cd93e1771b2cfb2a93ccec680bd1fe',
+    sourceSha256: '5299cf4d8846afdc4eed8e15b0ba7a2f26eea03eabe77180c8f457b59657eb0a',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -2122,7 +2122,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'fce50baa854f3b713d33ca02e57404b24f76fc3bfc7e47d06e39a551eea5e9c5',
+    sourceSha256: '33b49c8ea42206edb621c8d1a8c0788fd16e4f4f43511d39fcbea8558a9a5a16',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2372,7 +2372,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/types.ts',
-    sourceSha256: '9ca3df6d847e180bff96199fcc0bf6fa42b89898257d97570de0a1add2c872ea',
+    sourceSha256: '1f9fad57c9c1060a678cdd906bcf06de7584c8a198949aefe9b3e977c646af6c',
     reviewArea: {
       en: 'CollectiveX version negotiation and versioned dataset/run response types.',
       zh: 'CollectiveX 版本协商以及带版本的数据集与运行响应类型。',

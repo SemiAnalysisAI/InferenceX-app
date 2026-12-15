@@ -7,6 +7,12 @@ import {
   swapMatrix,
   swapMeta,
 } from '@semianalysisai/inferencex-db/collectivex/swap-test-fixture';
+import {
+  chartPoints,
+  collectiveXRangeBands,
+  collectiveXSeriesForRun,
+} from '@/components/collectivex/data';
+import { buildDataset, makeMixedWorkloadDataset } from '@/components/collectivex/test-fixture';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 
 const { cachedJson } = {
@@ -16,7 +22,7 @@ const { cachedJson } = {
 };
 
 const h200 = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
-// The run the mocked routes serve; one test swaps in another pool.
+const older = buildDataset({ meta: { run_id: '159' } });
 let dataset = h200;
 
 mock.module('@/app/api/v1/collectivex/runs/route', () => ({
@@ -27,7 +33,10 @@ mock.module('@/app/api/v1/collectivex/runs/route', () => ({
     }),
 }));
 mock.module('@/app/api/v1/collectivex/runs/[runId]/route', () => ({
-  GET: () => Response.json(dataset),
+  GET: async (_request: Request, { params }: { params: Promise<{ runId: string }> }) => {
+    const { runId } = await params;
+    return Response.json(runId === older.run.run_id ? older : dataset);
+  },
 }));
 mock.module('@/lib/cache/api-cache', () => ({
   cachedJson,
@@ -41,11 +50,88 @@ const get = async (query: string) => {
   return GET(new NextRequest(new URL(`/api/v1/views/collectivex${query}`, 'http://localhost')));
 };
 
+async function readView(query: string) {
+  const response = await get(query);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it('uses one model across runs even when only the second run contains Kimi', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const body = await readView('?runs=159,160');
+      expect(body.params.workload).toBe('kimi-k3.1-pro');
+      expect(body.coverage[0]).toEqual({ runId: '159', coverage: [] });
+      expect(body.ep.series).toEqual(collectiveXSeriesForRun(dataset.series.slice(1, 3), '160', 1));
+      const shared = await readView('?runs=159,160&workload=deepseek-v4-pro');
+      expect(shared.ep.series).toEqual([
+        ...collectiveXSeriesForRun(older.series, '159'),
+        ...collectiveXSeriesForRun(dataset.series.slice(0, 1), '160', 1),
+      ]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('scopes defaults, options, points, ranges, fits and coverage before applying EP controls', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const body = await readView('');
+      const selected = collectiveXSeriesForRun(dataset.series.slice(1, 3), dataset.run.run_id);
+      expect(body.params).toMatchObject({
+        workload: 'kimi-k3.1-pro',
+        precision: 'bf16',
+        activeSeries: selected.map((s) => s.series_id),
+      });
+      expect(body.options).toMatchObject({
+        workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'],
+        epSizes: [8],
+        precisions: ['bf16'],
+      });
+      expect(body.ep.series).toEqual(selected);
+      expect(body.ep.points).toEqual(chartPoints(selected, 'pair_period', 'p50', 'latency'));
+      expect(body.ep.ranges).toEqual(
+        collectiveXRangeBands(selected, 'pair_period', 'p50', 'latency'),
+      );
+      expect(body.ep.fits.map((fit: { seriesId: string }) => fit.seriesId)).toEqual(
+        body.params.activeSeries,
+      );
+      expect(body.coverage[0].coverage).toEqual(
+        dataset.coverage.filter((row) => row.workload === 'kimi-k3.1-pro'),
+      );
+      expect(body.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe('works');
+
+      const other = await readView('?workload=deepseek-v4-pro');
+      expect(other.params.workload).toBe('deepseek-v4-pro');
+      expect(other.options.epSizes).toEqual([8, 16]);
+      expect(other.ep.series).toEqual(
+        collectiveXSeriesForRun(dataset.series.slice(0, 1), dataset.run.run_id),
+      );
+      expect(other.coverage[0].coverage).toEqual(
+        dataset.coverage.filter((row) => row.workload === 'deepseek-v4-pro'),
+      );
+      expect(other.knownSupport.normal.b200['deepep-v26'].ep8.status).toBe('na');
+      const excluded = await readView('?workload=deepseek-v4-pro&backend=deepep-v26');
+      expect(excluded.ep).toMatchObject({ series: [], points: [], ranges: [], fits: [] });
+      const bad = await get('?workload=typo');
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toMatchObject({
+        param: 'workload',
+        allowed: body.options.workloads,
+      });
+    } finally {
+      dataset = h200;
+    }
+  });
+});
+
 describe('GET /api/v1/views/collectivex swap view', () => {
   it('defaults to the Best by SKU view and returns the dashboard bands', async () => {
     const res = await get('?swapPercentile=p90');
     const body = await res.json();
-    expect(body.params).toMatchObject({ swapView: 'best', swapPercentile: 'p90' });
+    expect(body.params).toMatchObject({ workload: null, swapView: 'best', swapPercentile: 'p90' });
+    expect(body.options.workloads).toEqual([]);
     const points = swapChartPoints([dataset], {
       direction: 'h2d',
       layout: 'contiguous',

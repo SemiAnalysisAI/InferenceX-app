@@ -61,6 +61,7 @@ export const VIEW_QUERY_PARAMS = {
     'swapPercentile',
     'swapView',
     'version',
+    'workload',
     'yAxis',
   ],
   compare: ['format', 'gpus', 'model', 'scenario', 'slug', 'tiers', 'variant'],

@@ -268,6 +268,7 @@ export const DASHBOARD_ROUTES = [
     shareLiveParams: [
       'cx_version',
       'cx_suite',
+      'cx_workload',
       'cx_ep',
       'cx_phase',
       'cx_mode',

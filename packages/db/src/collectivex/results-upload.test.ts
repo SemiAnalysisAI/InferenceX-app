@@ -14,6 +14,7 @@ import {
   uploadSourceSha,
   validateResults,
 } from './results-upload';
+import { buildDatasetFromNeutral } from './reader';
 import { makeRawMatrix, makeRawShard } from './test-fixture';
 import { makeSwapDoc, makeSwapRequestedCase, swapCaseId } from './swap-test-fixture';
 
@@ -341,6 +342,27 @@ describe('buildUploadedRun', () => {
   const mi325x = epResult({ sku: 'mi325x', vendor: 'amd' }, OTHER_SHA);
   const h200 = epResult({ sku: 'h200-dgxc' });
   const all = casesFor([mi300x, mi325x, h200]);
+
+  it('keeps the stored DeepSeek measurement when a new upload adds Kimi to the same pool', () => {
+    const stored = storedRow('1800000000', casesFor([h200]), [h200]);
+    const kimi = epResult({ workload: 'kimi-k3.1-pro' });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    const { run, docs, plan } = buildUploadedRun(upload, stored, {
+      maxStoredRunId: stored.run_id,
+      now: NOW,
+    });
+    expect(plan).toMatchObject({ kept: 1, replaced: 0, uploaded: 1, dropped: [] });
+    const dataset = buildDatasetFromNeutral(matrix, docs, run);
+    expect(dataset.series.map((item) => item.workload).toSorted()).toEqual([
+      'deepseek-v4-pro',
+      'kimi-k3.1-pro',
+    ]);
+    expect(dataset.coverage.map((item) => [item.workload, item.outcome])).toEqual([
+      ['deepseek-v4-pro', 'success'],
+      ['kimi-k3.1-pro', 'success'],
+    ]);
+  });
 
   it('is just the upload when nothing is stored yet', () => {
     const upload = validateResults(filesOf(all, { [pathOf(h200)]: h200 }));
