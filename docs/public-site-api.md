@@ -97,16 +97,24 @@ display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that
 version, so an older series ID can disappear when a new run replaces it.
 
-Without a model key, both reads prefer the only model with measurements matching the
-EP filters, then fall back to Kimi when available. Legacy legend scopes and range IDs
-restore on DeepSeek V4 Pro or the sole available model. Switching models drops invalid
-filters and old visibility state. API `activeSeries` limits series, points and fits.
-Ranges and winners still use every matching library when `backend=all`.
+The [EP link policy](./collectivex.md)
+applies to both reads. Bare visits default to Kimi. Without a model key, legacy
+controls prefer DeepSeek V4 Pro when its measurements match. A unique match
+selects that model. The page pins the resolved model in shares and warns about
+an unavailable explicit key. The API rejects unavailable keys with 400.
+API `activeSeries` can identify one model and its EP defaults before limiting
+series, points and fits. Repeated case IDs include the pool, and old IDs must
+be unambiguous. Ranges and winners still include every matching library when
+`backend=all`. Only the selected EP series determine pair-period availability,
+before legend visibility. Switching models clears invalid filters and old legend state.
 
-省略模型键时，若只有一个模型的实测结果符合 EP 筛选条件，页面和 API 都会选用该模型。
-其他情况下优先选用 Kimi。旧链接的图例状态和范围 ID 可在 DeepSeek V4 Pro 或唯一可用的模型上恢复。
-切换模型时会清除失效的筛选条件和原有图例状态。API 的 `activeSeries` 仅筛选序列、数据点和拟合结果。
-当 `backend=all` 时，范围和最优值仍按所有符合条件的通信库计算。
+页面和 API 遵循相同的 EP 链接规则。直接访问时默认选用 Kimi。旧链接未指定模型时，
+若 DeepSeek V4 Pro 的实测序列符合筛选条件，则优先选用该模型。若只有一个模型符合条件，
+则选用该模型。分享链接会记录所选模型。若指定的模型不可用，页面会给出提示，API 返回 400。
+API 的 `activeSeries` 可用于确定唯一匹配的模型和 EP 默认值，再筛选序列、数据点和拟合结果。
+重复的用例 ID 会附带 GPU 池名，旧 ID 须能唯一确定序列。范围和最优值仍按 `backend=all`
+时所有符合条件的通信库计算。是否提供成对周期取决于当前 EP 筛选结果，与图例可见性无关。
+切换模型时会清除失效的筛选条件和原有图例状态。
 
 The [page map](../packages/app/src/lib/api/public-pages.ts) reuses the dashboard
 registry. The [coverage test](../packages/app/src/lib/api/public-pages.test.ts)

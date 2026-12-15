@@ -322,8 +322,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   suite: ['Run-list filter: all, ep or swap.', '运行列表筛选：all、ep 或 swap。'],
   workload: [
-    'Exact EP model key from options.workloads across the selected runs. When omitted, EP filters that match measured series for only one model select it and use compatible defaults. Otherwise kimi-k3.1-pro leads when available, followed by the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
-    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。省略时，如果只有一个模型的实测序列符合 EP 筛选条件，就选用该模型，并为其余筛选项选择匹配的默认值。其他情况下优先选用 kimi-k3.1-pro，若不可用则选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
+    'Exact EP model key from options.workloads across the selected runs. Without workload, activeSeries matching just one model selects it first. Other dashboard controls prefer deepseek-v4-pro when its measurements match, then the sole matching model. Bare and runs-only reads default to kimi-k3.1-pro when available, then the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
+    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。省略时，若 activeSeries 只匹配一个模型，则优先选用该模型。指定其他页面筛选项时，优先选用实测序列符合条件的 deepseek-v4-pro。若只有其他某个模型符合条件，则选用该模型。无参数或仅指定 runs 时优先选用 kimi-k3.1-pro，若不可用则选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
   ],
   epSize: [
     'EP size, default 8 when available, otherwise the first available size.',
@@ -339,16 +339,16 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '精度键；CollectiveX 有 fp8 时默认使用 fp8。镜像视图去除首尾空白、不区分大小写，默认 all。',
   ],
   operation: [
-    'EP operation: pair_period (the chained steady-state period, selected by default when available for the model, otherwise roundtrip), roundtrip (fresh entry), dispatch or combine.',
-    'EP 操作：pair_period（连续成对的稳态周期，所选模型有该指标时默认使用，否则使用 roundtrip）、roundtrip（单次）、dispatch 或 combine。',
+    'EP operation: pair_period (the chained steady-state period, the default when any series matching the current EP filters measures it, otherwise resolved to roundtrip), roundtrip (fresh entry), dispatch or combine.',
+    'EP 操作：pair_period（连续成对的稳态周期，当前 EP 筛选结果中有该指标时默认使用，否则改用 roundtrip）、roundtrip（单次）、dispatch 或 combine。',
   ],
   yAxis: [
     'CollectiveX: latency, tokens-per-second, activation-rate or payload-rate.',
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated run-namespaced EP series IDs. Omit for all. This filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
-    '以逗号分隔的 EP 序列 ID，每个 ID 都带运行 ID 前缀。省略时选择全部。此项仅筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
+    'Comma-separated EP IDs from params.activeSeries. Omit for all. Repeated case IDs use runId@sku:caseId with the URL-encoded pool name. Legacy runId:caseId must identify one pool. Without workload, matches in one model guide the model and EP defaults. Visibility filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
+    '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 是经过 URL 编码的完整 GPU 池名。旧格式 runId:caseId 须能唯一确定 GPU 池。未指定 workload 时，若只匹配一个模型，则据此确定模型和 EP 默认值。可见性筛选仅影响序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
   ],
   swapSeries: [
     'Comma-separated swap series IDs. Omit for all.',
@@ -680,7 +680,11 @@ const NEW_VIEWS = {
     {
       params: {
         ...object,
-        properties: { workload: { type: ['string', 'null'] } },
+        properties: {
+          workload: { type: ['string', 'null'] },
+          activeSeries: strings,
+          operation: { type: 'string', enum: ['pair_period', 'roundtrip', 'dispatch', 'combine'] },
+        },
         required: ['workload'],
       },
       runs: objects,
@@ -697,7 +701,13 @@ const NEW_VIEWS = {
       ep: {
         ...object,
         properties: {
-          series: { type: 'array', items: collectiveXEpCaseSchema },
+          series: {
+            type: 'array',
+            items: {
+              ...collectiveXEpCaseSchema,
+              properties: { ...collectiveXEpCaseSchema.properties, series_id: { type: 'string' } },
+            },
+          },
           points: objects,
           ranges: objects,
           fits: objects,
@@ -925,7 +935,14 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
               ? {
                   view,
                   apiVersion: 'v1',
-                  params: { workload: 'kimi-k3.1-pro' },
+                  params: {
+                    workload: 'kimi-k3.1-pro',
+                    operation: 'pair_period',
+                    activeSeries: [
+                      '160:b200-nscale-deepep-v2-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+                      '160:b200-nscale-deepep-v26-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
+                    ],
+                  },
                   options: { workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'] },
                 }
               : { view, apiVersion: 'v1', params: {} },

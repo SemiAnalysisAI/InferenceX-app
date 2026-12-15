@@ -369,6 +369,9 @@ describe('published API documentation invariants', () => {
           false,
         );
         expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
+        expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
+        expect(series.items?.properties?.series_id.type).toBe('string');
+        expect(fields.params.properties?.operation.enum).toContain('roundtrip');
         expect(fields.options.properties?.workloads.items?.type).toBe('string');
       }
     }

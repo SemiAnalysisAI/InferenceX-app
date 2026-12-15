@@ -1,7 +1,7 @@
 'use client';
 
 import { BookOpen, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { GITHUB_REPO_FULL } from '@semianalysisai/inferencex-constants';
 
@@ -46,13 +46,14 @@ import {
   collectiveXLegendLabel,
   collectiveXSelectionDescription,
   legacyRangeAliases,
+  legacySeriesAliases,
   collectiveXRangeBands,
   collectiveXRangeColorKey,
   collectiveXRunDasharray,
   collectiveXTopologyLabel,
   collectiveXWorkloadLabel,
 } from './data';
-import { changeEpControl, dashboardEpControls, type EpControl } from './selection';
+import { changeEpControl, dashboardEpControls, epOperation, type EpControl } from './selection';
 import {
   COLLECTIVEX_VERSIONS,
   COLLECTIVEX_DEFAULT_VERSION,
@@ -138,6 +139,8 @@ const STRINGS = {
     loadingRuns: 'Loading runs…',
     latestPublished: 'Latest run',
     modelControl: 'Model',
+    unavailableModel: (model: string) => `${model} is unavailable in this run.`,
+    chooseModel: 'Choose a model',
     epControl: 'EP degree',
     operationControl: 'Operation',
     phaseControl: 'Phase',
@@ -226,6 +229,8 @@ const STRINGS = {
     modeControl: 'Kernel 模式',
     modeAria: 'CollectiveX Kernel 模式',
     modelControl: '模型',
+    unavailableModel: (model: string) => `本次运行中没有 ${model} 的数据。`,
+    chooseModel: '选择模型',
     epControl: 'EP 并行度',
     operationControl: '操作',
     phaseControl: '阶段',
@@ -316,6 +321,7 @@ export default function CollectiveXDisplay() {
     workloads,
     workload,
     legacyModel,
+    unavailableWorkload,
     epDatasets,
     combined: combinedSeries,
     epSizes: availableEpSizes,
@@ -333,6 +339,11 @@ export default function CollectiveXDisplay() {
     selected: phaseSeries,
     hasPairPeriod,
   } = useMemo(() => dashboardEpControls(datasets, params), [datasets, params]);
+  // Share reads the live URL. Pin the resolved model before any chart or swap
+  // control can turn a bare visit into what looks like a pre-selector link.
+  useEffect(() => {
+    if (workload && !params.has('cx_workload')) replaceClientParam('cx_workload', workload);
+  }, [params, workload]);
   const updateEpControl = (key: EpControl, value: string) =>
     replaceClientSearch(changeEpControl(datasets, params, key, value));
   const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
@@ -371,8 +382,7 @@ export default function CollectiveXDisplay() {
   const pinnedBandRef = useRef<string | null>(null);
   // Results older than the chained family carry no pair period: fall back to the round trip.
   // Derived, not an effect: a run without a pair period never renders the empty headline.
-  const operation: CollectiveXOperation =
-    selectedOperation === 'pair_period' && !hasPairPeriod ? 'roundtrip' : selectedOperation;
+  const operation = epOperation(selectedOperation, hasPairPeriod);
   // Token rate exists for the round trip only, whichever way the operation was reached.
   const yAxis: CollectiveXYAxis =
     selectedYAxis === 'tokens-per-second' && operation !== 'roundtrip' ? 'latency' : selectedYAxis;
@@ -405,6 +415,7 @@ export default function CollectiveXDisplay() {
     seriesKeys,
     scope,
     legacyScope,
+    legacySeriesAliases(phaseSeries),
   );
   const activeSeries = useMemo(
     () => phaseSeries.filter((item) => !hiddenSeriesIds.has(item.series_id)),
@@ -454,14 +465,7 @@ export default function CollectiveXDisplay() {
   );
   const restoreHighlight = () =>
     restoreCollectiveXSeries(mainChartRef.current, pinnedBandRef.current);
-  // Editing or resetting the last legacy scope must not switch back to the default model.
-  const keepLegendModel = () => {
-    if (workload && workload !== workloads[0] && !params.has('cx_workload')) {
-      replaceClientParam('cx_workload', workload);
-    }
-  };
   const toggle = (id: string, hide = false) => {
-    keepLegendModel();
     restoreHighlight();
     const options = hide ? { enabled: false } : {};
     if (rangeView) {
@@ -548,6 +552,23 @@ export default function CollectiveXDisplay() {
   const shownSuite = suiteOptions.some((option) => option.value === suite)
     ? suite
     : suiteOptions[0].value;
+  const modelSelect = workloads.length > 0 && (
+    <SelectControl
+      className="w-full sm:w-52"
+      label={t.modelControl}
+      testId="collectivex-model-select"
+      value={workload ?? ''}
+      placeholder={t.chooseModel}
+      options={workloads.map((value) => ({
+        value,
+        label: collectiveXWorkloadLabel(value, locale),
+      }))}
+      onChange={(next) => {
+        updateEpControl('cx_workload', next);
+        track('collectivex_workload_changed', { workload: next });
+      }}
+    />
+  );
   const description = collectiveXSelectionDescription([...combinedSeries, ...coverage], locale);
   const swapResults = datasets.flatMap((dataset) => dataset.swap_blocks ?? []);
   const measuredCases =
@@ -674,10 +695,20 @@ export default function CollectiveXDisplay() {
 
       {datasets.length > 0 && (
         <>
+          {unavailableWorkload !== null && (
+            <Card className="flex flex-wrap items-end gap-4">
+              <p role="alert" className="text-sm text-destructive">
+                {t.unavailableModel(
+                  collectiveXWorkloadLabel(unavailableWorkload, locale) || 'cx_workload',
+                )}
+              </p>
+              {modelSelect}
+            </Card>
+          )}
           {shownSuite === 'swap' && (
             <CollectiveXSwapSection datasets={datasets} runIndexById={selectedRunIndexById} />
           )}
-          {shownSuite === 'ep' && (
+          {shownSuite === 'ep' && unavailableWorkload === null && (
             <>
               {phaseSeries.length === 0 && (
                 <EmptyState data-testid="collectivex-empty-state">{t.noSeries}</EmptyState>
@@ -689,20 +720,7 @@ export default function CollectiveXDisplay() {
                 >
                   {workload && (
                     <div className="col-span-full flex min-w-0 flex-wrap items-end gap-x-5 gap-y-1.5">
-                      <SelectControl
-                        className="w-full sm:w-52"
-                        label={t.modelControl}
-                        testId="collectivex-model-select"
-                        value={workload}
-                        options={workloads.map((value) => ({
-                          value,
-                          label: collectiveXWorkloadLabel(value, locale),
-                        }))}
-                        onChange={(next) => {
-                          updateEpControl('cx_workload', next);
-                          track('collectivex_workload_changed', { workload: next });
-                        }}
-                      />
+                      {modelSelect}
                       {description && (
                         <p
                           data-testid="collectivex-workload-description"
@@ -893,7 +911,6 @@ export default function CollectiveXDisplay() {
                           : activeSeries.length >= phaseSeries.length,
                         onClick: () => {
                           restoreHighlight();
-                          keepLegendModel();
                           if (rangeView) setHiddenRangeIds(new Set());
                           else setHiddenSeriesIds(new Set());
                           track('collectivex_series_filter_reset');
@@ -929,7 +946,9 @@ export default function CollectiveXDisplay() {
           )}
         </>
       )}
-      <CollectiveXSupportMatrices series={combinedSeries} workload={workload ?? null} />
+      {unavailableWorkload === null && (
+        <CollectiveXSupportMatrices series={combinedSeries} workload={workload} />
+      )}
       <CollectiveXChangelog version={version} />
     </section>
   );

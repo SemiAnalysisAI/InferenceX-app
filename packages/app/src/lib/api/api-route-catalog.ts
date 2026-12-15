@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '938115f6ae9b7f2b89959c5df45bd5237e7a926d712de49bd3de01780302203d',
+    sourceSha256: '9e88954580b9287e656d13b1f7647dd2f78c60b5df56ea557914c67056ec194b',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '90fca4b6870018410babe7ee2a6857d9e33f9d7332b75c001a9fea9800154097',
+    sourceSha256: '5bd2969f379a33cb84b2348c70d7de714b45ee25f798c1e8aee8c9bdd795b770',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '271af11489fd149255c7000d0d97403db251649f7247cd3a219cdaa77cf78efb',
+    sourceSha256: '60bc4da6c2485a84ed29cd4be6cf66e5ef9b20f1177f6faf75bdb9604b490756',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -2388,7 +2388,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/reader.ts',
-    sourceSha256: 'f69b85e8a8cac592c4df4ddf423fa6bc938b29e3207e16f2da6bd8f7f4089260',
+    sourceSha256: '774bba4980b5cb05fa0e75d9222493d3e5bc3a12bd8bcf6ebe0711a8ff2c2015',
     reviewArea: {
       en: 'CollectiveX workload identity and coverage by GPU pool and case ID.',
       zh: 'CollectiveX 按 GPU 池和用例 ID 核对的工作负载信息及覆盖情况。',

@@ -106,6 +106,19 @@ describe('CollectiveX artifact assembly', () => {
     }
   });
 
+  it('rejects duplicate requests before one result can count for both models', () => {
+    const deepseek = makeRawShard({ caseId: 'shared' });
+    const kimi = makeRawShard({ caseId: 'shared', workload: 'kimi-k3.1-pro' });
+    for (const first of [deepseek, kimi]) {
+      const matrix = makeRawMatrix([requestedOf(first), requestedOf(kimi)]);
+      for (const docs of [[kimi], []]) {
+        expect(() => buildDatasetFromNeutral(matrix, docs, makeRunMeta())).toThrow(
+          /duplicate.*h200-dgxc\/shared/iu,
+        );
+      }
+    }
+  });
+
   it('does not emit a measurement without a coverage row for the same pool', () => {
     const requested = makeRawShard({ sku: 'h200-dgxc', caseId: 'shared' });
     const other = makeRawShard({ sku: 'b200-nscale', caseId: 'shared' });

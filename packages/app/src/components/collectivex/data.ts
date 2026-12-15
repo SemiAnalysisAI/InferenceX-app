@@ -207,12 +207,39 @@ export function collectiveXSeriesForRun(
   runId: string,
   runIndex = 0,
 ): CollectiveXRunSeries[] {
+  const seen = new Set<string>();
+  const collisions = new Set<string>();
+  for (const { series_id } of series) {
+    if (seen.has(series_id)) collisions.add(series_id);
+    seen.add(series_id);
+  }
   return series.map((item) => ({
     ...item,
-    series_id: `${runId}:${item.series_id}`,
+    // Qualify the numeric run prefix, not the opaque case ID. Even a case ID
+    // containing a colon cannot collide with a pool-qualified ID.
+    series_id: collisions.has(item.series_id)
+      ? `${runId}@${encodeURIComponent(item.system.sku)}:${item.series_id}`
+      : `${runId}:${item.series_id}`,
     run_id: runId,
     run_index: runIndex,
   }));
+}
+
+/** A legacy ID can still identify one pool after the other filters are applied. */
+export function legacySeriesAliases(series: readonly CollectiveXRunSeries[]) {
+  const aliases = new Map<string, string | null>();
+  for (const { run_id, series_id } of series) {
+    if (!series_id.startsWith(`${run_id}@`)) continue;
+    const legacy = run_id + series_id.slice(series_id.indexOf(':'));
+    aliases.set(legacy, aliases.has(legacy) ? null : series_id);
+  }
+  return aliases;
+}
+
+export function visibleEpSeries(series: CollectiveXRunSeries[], ids: readonly string[]) {
+  const aliases = legacySeriesAliases(series);
+  const visible = new Set(ids.map((id) => aliases.get(id) ?? id));
+  return series.filter((item) => visible.has(item.series_id));
 }
 
 export function seriesMatchesSelection(

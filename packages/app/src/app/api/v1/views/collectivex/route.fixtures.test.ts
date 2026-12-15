@@ -14,6 +14,28 @@ const { GET: run } = await import('@/app/api/v1/collectivex/runs/[runId]/route')
 const { GET: view } = await import('./route');
 const request = (path: string) => new NextRequest(`http://localhost/api/v1/${path}`);
 
+it('infers DeepSeek from the committed active series before resolving EP defaults and ranges', async () => {
+  const raw = await latest(request('collectivex/latest?version=1'));
+  const dataset: CollectiveXDataset = await raw.json();
+  const series = dataset.series.filter((s) => s.workload === 'deepseek-v4-pro');
+  expect(series.map((s) => s.system.ep_size)).toEqual([8, 16]);
+  for (const item of series) {
+    const id = `${dataset.run.run_id}:${item.series_id}`;
+    const query = `activeSeries=${encodeURIComponent(id)}`;
+    const response = await view(request(`views/collectivex?${query}`));
+    const body = await response.json();
+    expect(body.params.workload).toBe('deepseek-v4-pro');
+    expect(body.params.activeSeries).toEqual([id]);
+    expect(body.ep.ranges[0].points[0].mid).toBe(802);
+    const explicit = await view(request(`views/collectivex?workload=kimi-k3.1-pro&${query}`));
+    const pinned = await explicit.json();
+    expect(pinned.params).toMatchObject({
+      workload: 'kimi-k3.1-pro',
+      activeSeries: [],
+    });
+  }
+});
+
 it('serves both committed workloads through the fixture handlers and default projection', async () => {
   expect(FIXTURES_MODE).toBe(true);
   const response = await latest(request('collectivex/latest?version=1'));

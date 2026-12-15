@@ -5,9 +5,10 @@ import {
   collectiveXWorkloads,
   normalizeCollectiveXSku,
   seriesMatchesSelection,
+  visibleEpSeries,
   type CollectiveXSeriesSelection,
 } from './data';
-import type { CollectiveXDataset, CollectiveXSeries } from './types';
+import type { CollectiveXDataset, CollectiveXOperation, CollectiveXSeries } from './types';
 
 interface EpFilters extends Partial<CollectiveXSeriesSelection> {
   sku?: string;
@@ -36,11 +37,14 @@ export function resolveEpControls(
   datasets: readonly CollectiveXDataset[],
   filters: EpFilters,
   source: 'api' | 'dashboard',
-  legacyLegend = false,
+  legacyLink = false,
+  activeSeries?: readonly string[],
 ) {
   const workloads = collectiveXWorkloads(datasets);
-  const { workload: requested, ...selectors } = filters;
-  const compatible = datasets.flatMap((d) => d.series.filter((item) => matches(item, selectors)));
+  const { workload: requested = null, ...selectors } = filters;
+  // Assign IDs across the whole run so filtering a pool or workload cannot change them.
+  const all = datasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i));
+  const compatible = all.filter((item) => matches(item, selectors));
   const compatibleModels = unique(compatible.map(collectiveXWorkloadKey));
   const legacyModel = workloads.includes(DEEPSEEK)
     ? DEEPSEEK
@@ -50,22 +54,41 @@ export function resolveEpControls(
   const constrained = Object.values(selectors).some(
     (value) => value !== undefined && value !== 'all',
   );
+  // Resolve old IDs only against explicit constraints. An inferred default must
+  // not make an ambiguous ID appear to identify just one pool.
+  const active = activeSeries
+    ? visibleEpSeries(
+        requested === null
+          ? compatible
+          : compatible.filter((item) => collectiveXWorkloadKey(item) === requested),
+        activeSeries,
+      )
+    : [];
+  const activeModels = requested === null ? unique(active.map(collectiveXWorkloadKey)) : [];
+  const fromIds = activeModels.length === 1 ? activeModels[0] : null;
+  // Filtered links predate Kimi. A bare visit still uses the first workload.
+  const legacy =
+    (legacyLink || constrained) && compatibleModels.includes(DEEPSEEK) ? DEEPSEEK : null;
   const inferred = constrained && compatibleModels.length === 1 ? compatibleModels[0] : null;
+  const unavailableWorkload =
+    requested !== null && !workloads.includes(requested) ? requested : null;
   const workload =
-    typeof requested === 'string' && workloads.includes(requested)
-      ? requested
-      : (inferred ?? (legacyLegend ? legacyModel : null) ?? workloads[0] ?? null);
+    unavailableWorkload === null
+      ? (requested ?? fromIds ?? legacy ?? inferred ?? workloads[0] ?? null)
+      : null;
   const epDatasets = datasets.map((dataset) => ({
     runId: dataset.run.run_id,
     ...collectiveXWorkloadData(dataset, workload),
   }));
-  const combined = epDatasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.runId, i));
+  const combined = all.filter((item) => collectiveXWorkloadKey(item) === workload);
 
   // When only a later filter was shared (e.g. FP8 on EP16), choose compatible
   // earlier defaults. Keep all choices available in the dropdowns.
-  const preferred = constrained
-    ? compatible.filter((item) => collectiveXWorkloadKey(item) === workload)
-    : [];
+  const preferred = fromIds
+    ? active
+    : constrained
+      ? compatible.filter((item) => collectiveXWorkloadKey(item) === workload)
+      : [];
   // An explicit API filter is a constraint, even when it yields no measurements.
   const pick = <T>(value: T | undefined, options: T[], defaults: T[], fallback: T): T => {
     if (value !== undefined && (source === 'api' || options.includes(value))) return value;
@@ -118,10 +141,12 @@ export function resolveEpControls(
   const backendOptions = ['all', ...unique(bySku.map((s) => s.backend))];
   const backend = pick(filters.backend, backendOptions, [], 'all');
   const selected = bySku.filter((item) => backend === 'all' || item.backend === backend);
+  const visible = activeSeries ? new Set(active) : null;
   return {
     workloads,
     workload,
     legacyModel,
+    unavailableWorkload,
     epDatasets,
     combined,
     epSizes,
@@ -137,29 +162,18 @@ export function resolveEpControls(
     backendOptions,
     backend,
     selected,
-    hasPairPeriod: combined.some((item) =>
+    visibleSeries: visible ? selected.filter((item) => visible.has(item)) : selected,
+    hasPairPeriod: selected.some((item) =>
       item.points.some((point) => point.components.pair_period !== null),
     ),
   };
 }
 
-function hasLegacyLegend(params: URLSearchParams) {
-  return ['cx_hidden', 'cx_range_hidden'].some((key) => {
-    const raw = params.get(key);
-    if (!raw) return false;
-    try {
-      const saved = JSON.parse(raw);
-      return (
-        Array.isArray(saved) &&
-        saved[0] === '/colx' &&
-        Array.isArray(saved[2]) &&
-        typeof saved[1] === 'string' &&
-        /^(?:decode|prefill):[^:]+:[^:]+$/u.test(saved[1])
-      );
-    } catch {
-      return false;
-    }
-  });
+export function epOperation(
+  requested: CollectiveXOperation,
+  hasPairPeriod: boolean,
+): CollectiveXOperation {
+  return requested === 'pair_period' && !hasPairPeriod ? 'roundtrip' : requested;
 }
 
 export function dashboardEpControls(
@@ -181,18 +195,24 @@ export function dashboardEpControls(
       backend: params.get('cx_backend') ?? undefined,
     },
     'dashboard',
-    hasLegacyLegend(params),
+    [...params.keys()].some((key) => key.startsWith('cx_')),
   );
 }
 
-export type EpControl =
-  | 'cx_workload'
-  | 'cx_ep'
-  | 'cx_phase'
-  | 'cx_mode'
-  | 'cx_precision'
-  | 'cx_sku'
-  | 'cx_backend';
+// In cascade order. An edit may invalidate the controls below it, never the ones above it.
+function epValues(controls: ReturnType<typeof dashboardEpControls>) {
+  return {
+    cx_workload: controls.workload,
+    cx_ep: String(controls.epSize),
+    cx_phase: controls.phase,
+    cx_mode: controls.modes.length === controls.availableModes.length ? 'all' : controls.modes[0],
+    cx_precision: controls.precision,
+    cx_sku: controls.sku,
+    cx_backend: controls.backend,
+  };
+}
+
+export type EpControl = keyof ReturnType<typeof epValues>;
 
 /** Keep the resolved model when editing a legacy link, even if its only distinguishing
  * filter is being removed. Resolve the explicit change before omitting defaults. */
@@ -203,27 +223,31 @@ export function changeEpControl(
   value: string,
 ) {
   const params = new URLSearchParams(current);
+  const previous = epValues(dashboardEpControls(datasets, current));
+  const keys = Object.keys(previous) as EpControl[];
+  for (const upstream of keys.slice(0, keys.indexOf(key))) {
+    const resolved = previous[upstream];
+    if (resolved !== null) params.set(upstream, resolved);
+  }
   if (key === 'cx_workload') {
     params.delete('cx_hidden');
     params.delete('cx_range_hidden');
-  } else {
-    const { workload } = dashboardEpControls(datasets, current);
-    if (workload) params.set('cx_workload', workload);
   }
   params.set(key, value);
   const controls = dashboardEpControls(datasets, params);
-  const choices: Record<EpControl, readonly string[]> = {
-    cx_workload: controls.workloads,
-    cx_ep: controls.epSizes.map(String),
-    cx_phase: controls.phases,
-    cx_mode: ['all', ...controls.availableModes],
-    cx_precision: controls.precisions,
-    cx_sku: controls.skuOptions,
-    cx_backend: controls.backendOptions,
-  };
-  for (const [param, values] of Object.entries(choices)) {
-    const saved = params.get(param);
-    if (saved !== null && !values.includes(saved)) params.delete(param);
+  const target = epValues(controls);
+  // Write the complete resolved selection first. Removing even an apparent default
+  // can let a later filter pull an earlier control onto a different measurement.
+  for (const param of keys) {
+    const resolved = target[param];
+    if (resolved === null) params.delete(param);
+    else params.set(param, resolved);
+  }
+  for (const param of keys.toReversed()) {
+    if (param === 'cx_workload') continue;
+    params.delete(param);
+    const restored = epValues(dashboardEpControls(datasets, params));
+    if (keys.some((k) => restored[k] !== target[k])) params.set(param, target[param]);
   }
   if (params.get('cx_operation') === 'pair_period' && !controls.hasPairPeriod) {
     params.delete('cx_operation');
@@ -232,15 +256,5 @@ export function changeEpControl(
     params.get('cx_operation') ?? (controls.hasPairPeriod ? 'pair_period' : 'roundtrip');
   if (params.get('cx_axis') === 'tokens-per-second' && operation !== 'roundtrip')
     params.delete('cx_axis');
-  if (params.get('cx_workload') === controls.workloads[0]) params.delete('cx_workload');
-  const defaults: Partial<Record<EpControl, string>> = {
-    cx_ep: '8',
-    cx_phase: 'decode',
-    cx_mode: 'all',
-    cx_precision: 'fp8',
-    cx_sku: 'all',
-    cx_backend: 'all',
-  };
-  if (value === defaults[key]) params.delete(key);
   return params;
 }

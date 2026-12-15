@@ -229,7 +229,7 @@ function dimension(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-function epWorkload(kase: RawCase): CollectiveXEpWorkload {
+function epWorkload(kase: Partial<CollectiveXEpWorkload>): CollectiveXEpWorkload {
   return {
     workload: textOf(kase.workload)?.trim() || null,
     routing: textOf(kase.routing)?.trim() || null,
@@ -237,6 +237,21 @@ function epWorkload(kase: RawCase): CollectiveXEpWorkload {
     topk: dimension(kase.topk),
     experts: dimension(kase.experts),
   };
+}
+
+/** Compare the identity the reader would publish, including missing dimensions. */
+export function epWorkloadMismatch(
+  left: Partial<CollectiveXEpWorkload>,
+  right: Partial<CollectiveXEpWorkload>,
+) {
+  const actual = epWorkload(left);
+  const expected = epWorkload(right);
+  for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts'] as const) {
+    if (actual[field] !== expected[field]) {
+      return { field, actual: actual[field], expected: expected[field] };
+    }
+  }
+  return null;
 }
 
 function buildSeries({ shard, vendor }: SupportedShard): CollectiveXSeries {
@@ -363,6 +378,26 @@ function shardKey({ identity }: RawShard): string {
   return caseKey(identity.case_factors.sku, identity.case_id);
 }
 
+/** Check the entire matrix, including unsupported cases and pools with no results yet. */
+export function indexRequestedCases<T extends { sku?: unknown; case?: { case_id?: unknown } }>(
+  requests: readonly T[],
+) {
+  const byKey = new Map<string, T>();
+  for (const entry of requests) {
+    const caseId = entry.case?.case_id;
+    if (!caseId) continue;
+    const key = caseKey(entry.sku, caseId);
+    if (byKey.has(key)) {
+      const id = `${entry.sku}/${caseId}`;
+      throw new Error(
+        `Duplicate request in cases.json for ${id} / cases.json 中重复请求了用例 ${id}`,
+      );
+    }
+    byKey.set(key, entry);
+  }
+  return byKey;
+}
+
 function validateWorkload(shard: RawShard, requested: RawCase) {
   const { sku, case: measured } = shard.identity.case_factors;
   const id = `${sku}/${shard.identity.case_id}`;
@@ -370,14 +405,12 @@ function validateWorkload(shard: RawShard, requested: RawCase) {
     throw new Error(`CollectiveX suite mismatch for ${id} / ${id} 的测试套件与 cases.json 不符`);
   }
   if (isKvCase(requested)) return;
-  const actual = epWorkload(measured);
-  const expected = epWorkload(requested);
-  for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts'] as const) {
-    if (actual[field] !== expected[field]) {
-      throw new Error(
-        `CollectiveX workload mismatch for ${id} / ${id} 的工作负载与 cases.json 不符 (${field}: ${actual[field]}, cases.json: ${expected[field]})`,
-      );
-    }
+  const mismatch = epWorkloadMismatch(measured, requested);
+  if (mismatch) {
+    const { field, actual, expected } = mismatch;
+    throw new Error(
+      `CollectiveX workload mismatch for ${id} / ${id} 的工作负载与 cases.json 不符 (${field}: ${actual}, cases.json: ${expected})`,
+    );
   }
 }
 
@@ -447,13 +480,10 @@ export function buildDatasetFromNeutral(
   run: CollectiveXNeutralRunMeta,
 ): CollectiveXDataset {
   const matrix = matrixOf(matrixRaw);
+  const requestedByKey = indexRequestedCases(matrix.requested_cases);
   const swapRequested = matrix.requested_cases.filter((requested) => isSwapCase(requested.case));
   const swap = readSwapResults(matrix.requested_cases, docs);
   const swapPoints = swap.reduce((count, result) => count + result.points.length, 0);
-  // Upload validation assembles each incoming and retained document against this matrix.
-  const requestedByKey = new Map(
-    matrix.requested_cases.map(({ sku, case: kase }) => [caseKey(sku, kase.case_id), kase]),
-  );
   const shards = docs.flatMap((doc) => {
     const shard = shardOf(doc);
     if (!shard) return [];
@@ -462,7 +492,7 @@ export function buildDatasetFromNeutral(
         `CollectiveX version mismatch: ${shard.identity.case_id} has version ${String(shard.version)}, cases.json has ${matrix.version}`,
       );
     }
-    const requested = requestedByKey.get(shardKey(shard));
+    const requested = requestedByKey.get(shardKey(shard))?.case;
     if (!requested) {
       const id = `${shard.identity.case_factors.sku}/${shard.identity.case_id}`;
       throw new Error(`No requested case for ${id} / cases.json 中没有与 ${id} 对应的用例`);

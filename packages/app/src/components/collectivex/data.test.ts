@@ -9,6 +9,7 @@ import {
   collectiveXWorkloads,
   collectiveXColorKey,
   collectiveXLegendLabel,
+  legacySeriesAliases,
   collectiveXRunDasharray,
   collectiveXSeriesForRun,
   collectiveXSeriesLabel,
@@ -238,6 +239,23 @@ describe('collectiveXColorKey', () => {
 });
 
 describe('collectiveXSeriesForRun', () => {
+  it('qualifies only collisions using full pool names and accepts a legacy ID only in a unique scope', () => {
+    const input = [
+      makeCollectiveXSeries({ caseId: 'shared', sku: 'b200-nscale' }),
+      makeCollectiveXSeries({ caseId: 'shared', sku: 'b200-dgxc' }),
+      makeCollectiveXSeries({ caseId: 'b200-nscale:shared' }),
+    ];
+    const series = collectiveXSeriesForRun(input, '160');
+    expect(series.map((item) => item.series_id)).toEqual([
+      '160@b200-nscale:shared',
+      '160@b200-dgxc:shared',
+      '160:b200-nscale:shared',
+    ]);
+    expect(legacySeriesAliases(series).get('160:shared')).toBeNull();
+    expect(legacySeriesAliases(series.slice(1)).get('160:shared')).toBe('160@b200-dgxc:shared');
+    expect(input[0].series_id).toBe('shared');
+  });
+
   it('namespaces otherwise-colliding series ids without mutating the source', () => {
     const originalId = scaleUp.series_id;
     const [first] = collectiveXSeriesForRun([scaleUp], '30165164821', 2);

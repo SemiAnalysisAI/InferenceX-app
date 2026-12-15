@@ -5,7 +5,7 @@ import {
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
 import { chartPoints, collectiveXRangeBands, fitAlphaBeta } from '@/components/collectivex/data';
-import { resolveEpControls } from '@/components/collectivex/selection';
+import { epOperation, resolveEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
@@ -56,9 +56,11 @@ export function GET(request: NextRequest) {
       ),
     );
     const requestedWorkload = s.get('workload');
+    const activeSeries = s.get('activeSeries')?.split(',');
     const {
       workloads,
       workload,
+      unavailableWorkload,
       epDatasets,
       hasPairPeriod,
       epSizes,
@@ -72,6 +74,7 @@ export function GET(request: NextRequest) {
       sku,
       backend,
       selected,
+      visibleSeries: series,
     } = resolveEpControls(
       datasets,
       {
@@ -92,17 +95,24 @@ export function GET(request: NextRequest) {
         backend: s.get('backend') ?? undefined,
       },
       'api',
+      // Run IDs have no cx_* counterpart. A run-only read opens the default view.
+      [...s.keys()].some((key) => key !== 'runs' && key !== 'activeSeries'),
+      activeSeries,
     );
-    if (requestedWorkload !== null && !workloads.includes(requestedWorkload)) {
-      throw new ViewsApiParamError('workload', 'Unknown EP workload', workloads);
+    if (unavailableWorkload !== null) {
+      throw new ViewsApiParamError(
+        'workload',
+        'Unknown EP workload / 当前运行中没有该 EP 模型',
+        workloads,
+      );
     }
-    const operation = parseEnumParam(
+    const requestedOperation = parseEnumParam(
       s.get('operation'),
       'operation',
       ['pair_period', 'roundtrip', 'dispatch', 'combine'],
-      // Runs older than the chained family carry no pair period: default to the round trip there.
-      hasPairPeriod ? 'pair_period' : 'roundtrip',
+      'pair_period',
     );
+    const operation = epOperation(requestedOperation, hasPairPeriod);
     const percentile = parseEnumParam(
       s.get('percentile'),
       'percentile',
@@ -120,8 +130,7 @@ export function GET(request: NextRequest) {
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
         ? 'latency'
         : requestedYAxis;
-    const active = (key: string, id: string) => !s.has(key) || s.get(key)!.split(',').includes(id);
-    const series = selected.filter((item) => active('activeSeries', item.series_id));
+    const swapSeries = s.get('swapSeries')?.split(',');
     const swapDirection = parseEnumParam(
       s.get('swapDirection'),
       'swapDirection',
@@ -157,7 +166,7 @@ export function GET(request: NextRequest) {
       layout: swapLayout,
       metric: swapMetric,
       percentile: swapPercentile,
-    }).filter((p) => active('swapSeries', p.seriesId));
+    }).filter((p) => !swapSeries || swapSeries.includes(p.seriesId));
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',

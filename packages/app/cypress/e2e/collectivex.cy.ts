@@ -128,7 +128,29 @@ describe('CollectiveX EP workload selection', () => {
       .and('not.contain.text', 'Kimi K3.1 Pro');
     cy.get(selector).click();
     cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
-    cy.location('search').should('not.include', 'cx_workload');
+    cy.location('search').should('include', 'cx_workload=kimi-k3.1-pro');
+    cy.reload();
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    cy.get(chart).find('.line-path').should('have.length', 2);
+  });
+
+  it('migrates a shared backend to DeepSeek and warns about a missing model in both locales', () => {
+    cy.visit('/colx?cx_backend=deepep-v2');
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.location('search').should('include', 'cx_workload=deepseek-v4-pro');
+    for (const [path, message] of [
+      ['/colx', 'unavailable'],
+      ['/zh/colx', '没有'],
+    ]) {
+      cy.visit(`${path}?cx_workload=missing`);
+      cy.get('[data-testid="collectivex-display"] [role="alert"]')
+        .should('contain.text', message)
+        .and('contain.text', 'missing');
+      cy.get(chart).should('not.exist');
+      cy.get(selector).click();
+      cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+      cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+    }
   });
 
   it('shows the model and recorded routing on the Chinese page', () => {

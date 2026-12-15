@@ -170,6 +170,13 @@ describe('validateResults', () => {
     expect(validateResults(filesOf(casesFor([epResult()]), {})).results).toEqual([]);
   });
 
+  it('rejects duplicate matrix keys even before any files have arrived', () => {
+    const ep = epResult({ caseId: 'shared' });
+    expect(() => validateResults(filesOf(casesFor([ep, ep]), {}))).toThrow(
+      /duplicate.*h200-dgxc\/shared/iu,
+    );
+  });
+
   it('rejects a file whose name does not match its case_id', () => {
     const ep = epResult();
     expect(() =>
@@ -342,6 +349,21 @@ describe('buildUploadedRun', () => {
   const mi325x = epResult({ sku: 'mi325x', vendor: 'amd' }, OTHER_SHA);
   const h200 = epResult({ sku: 'h200-dgxc' });
   const all = casesFor([mi300x, mi325x, h200]);
+
+  it('refuses to replace a stored DeepSeek case with a Kimi upload under the same key', () => {
+    const stored = storedRow('159', casesFor([h200]), [h200]);
+    const kimi = epResult({ workload: 'kimi-k3.1-pro', caseId: h200.identity.case_id });
+    for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts']) {
+      const replacement = field === 'workload' ? kimi : structuredClone(h200);
+      requestedOf(replacement).case[field] = requestedOf(kimi).case[field];
+      const upload = validateResults(
+        filesOf(casesFor([replacement]), { [pathOf(h200)]: replacement }),
+      );
+      expect(() => buildUploadedRun(upload, stored, { maxStoredRunId: '159', now: NOW })).toThrow(
+        new RegExp(`stored run 159: h200-dgxc/.*workload mismatch.*${field}`, 'u'),
+      );
+    }
+  });
 
   it('rejects mismatched or missing EP identity fields on uploaded and retained results', () => {
     const kimi = epResult({ workload: 'kimi-k3.1-pro' });

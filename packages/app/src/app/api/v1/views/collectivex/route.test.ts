@@ -13,6 +13,7 @@ import {
   collectiveXSeriesForRun,
 } from '@/components/collectivex/data';
 import { buildDataset, makeMixedWorkloadDataset } from '@/components/collectivex/test-fixture';
+import { dashboardEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 
 const { cachedJson } = {
@@ -57,6 +58,78 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it('agrees with the page for ambiguous, unique and presentation-only legacy filters', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const [filter, expected] of [
+        ['backend=deepep-v2', 'deepseek-v4-pro'],
+        ['percentile=p95', 'deepseek-v4-pro'],
+        ['backend=deepep-v26', 'kimi-k3.1-pro'],
+      ]) {
+        const ui = dashboardEpControls([dataset], new URLSearchParams(`cx_${filter}`));
+        const api = await readView(`?${filter}`);
+        expect(api.params.workload).toBe(expected);
+        expect(ui.workload).toBe(expected);
+        expect(api.ep.series).toEqual(ui.selected);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('keeps repeated case IDs separate in points, fits, range members and visibility', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const [, first, second] = dataset.series;
+      first.series_id = 'shared';
+      second.series_id = 'shared';
+      second.system.sku = 'h200-dgxc';
+      const body = await readView('');
+      const ids = body.params.activeSeries;
+      expect(new Set(ids).size).toBe(2);
+      expect(body.ep.fits.map((fit: { seriesId: string }) => fit.seriesId)).toEqual(ids);
+      expect(body.ep.fits[0].fit.alphaUs).toBeCloseTo(400);
+      expect(body.ep.fits[1].fit.alphaUs).toBeCloseTo(300);
+      expect(new Set(body.ep.points.map((p: { seriesId: string }) => p.seriesId))).toEqual(
+        new Set(ids),
+      );
+      expect(
+        body.ep.ranges.map(
+          (r: { points: { members: { seriesId: string }[] }[] }) => r.points[0].members[0].seriesId,
+        ),
+      ).toEqual(ids);
+      const single = await readView(`?activeSeries=${encodeURIComponent(ids[1])}`);
+      expect(single.params.activeSeries).toEqual([ids[1]]);
+      expect(single.ep.series[0].system.sku).toBe('h200-dgxc');
+      const ambiguous = await readView('?workload=kimi-k3.1-pro&activeSeries=160:shared');
+      expect(ambiguous.params.activeSeries).toEqual([]);
+      const scoped = await readView('?sku=h200&activeSeries=160:shared');
+      expect(scoped.params.activeSeries).toEqual([ids[1]]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('falls back to ten round trips for EP8 even when EP16 measures pair period', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const p of dataset.series[0].points) p.components.pair_period = null;
+      const ep8 = await readView('?workload=deepseek-v4-pro');
+      expect(ep8.params.operation).toBe('roundtrip');
+      const stale = await readView('?workload=deepseek-v4-pro&operation=pair_period');
+      expect(stale.params.operation).toBe('roundtrip');
+      expect(stale.ep.points).toEqual(ep8.ep.points);
+      expect(ep8.ep.points).toHaveLength(10);
+      expect(ep8.ep.points[0].y).toBe(
+        dataset.series[0].points[0].components.roundtrip!.latency_us.p50,
+      );
+      const ep16 = await readView('?workload=deepseek-v4-pro&epSize=16');
+      expect(ep16.params.operation).toBe('pair_period');
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('keeps the best library and median in range bands even when only the slower series is visible', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
@@ -90,7 +163,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         });
         expect(legacy.ep.series).toHaveLength(1);
       }
-      const kimi = await readView('?backend=deepep-v2');
+      const kimi = await readView('?workload=kimi-k3.1-pro&backend=deepep-v2');
       const deepseek = await readView('?workload=deepseek-v4-pro&backend=deepep-v2');
       for (const [view, alpha, beta, first, payload] of [
         [kimi, 400, 64, 401, 512000],
