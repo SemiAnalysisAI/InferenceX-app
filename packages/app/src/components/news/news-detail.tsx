@@ -18,16 +18,23 @@ import {
 } from '@/components/ui/reading-layout';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
-import { getModelLabel } from '@/lib/catalog/data-mappings';
+import { getModelLabel, isModelVisible } from '@/lib/catalog/data-mappings';
 import { toModel } from '@/lib/compare/compare-enum-coerce';
 import { enAlternates, isZhPathname, localePath, zhAlternates, type Locale } from '@/lib/i18n/i18n';
 import { getAllNews, newsEntryHref, NEWS_TAGS, type NewsEntry } from '@/lib/news/news';
 import { newsLogos } from '@/lib/news/news-facets';
-import { getDashboardRoute, AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
-import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
+import {
+  getDashboardRoute,
+  AGENTX_ROUTE,
+  DEFAULT_INFERENCE_MODEL_SLUG,
+} from '@/lib/routing/dashboard-routes';
+import {
+  getInferenceModelBySlug,
+  inferenceModelForPathname,
+} from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
-import { NewsChart } from './news-chart';
+import { NewsChart } from './news-chart-lazy';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
 
@@ -92,11 +99,11 @@ function chartCaption({ compare, snapshot }: NewsEntry, locale: Locale) {
   const model = toModel(view.model);
   const label = model ? getModelLabel(model) : view.model;
   if ('system' in view) {
-    const chip = getHardwareConfig(view.system, view.model).label;
+    const hardwareLabel = getHardwareConfig(view.system, view.model).label;
     const date = formatBlogDate(view.date, locale);
     return zh
-      ? `高亮曲线表示 ${chip} 在 ${date} 运行 ${label} 时的表现。`
-      : `The highlighted curve shows ${chip} running ${label} on ${date}.`;
+      ? `高亮曲线表示 ${hardwareLabel} 在 ${date} 运行 ${label} 时的表现。`
+      : `The highlighted curve shows ${hardwareLabel} running ${label} on ${date}.`;
   }
   const before = formatBlogDate(view.before, locale);
   const after = formatBlogDate(view.after, locale);
@@ -113,9 +120,12 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
   const target = newsEntryHref(entry);
   const href =
     target?.startsWith('/') && !isZhPathname(target) ? localePath(target, locale) : target;
-  const model = target && inferenceModelForPathname(target);
-  const chart =
-    entry.compare || entry.snapshot || model || target === getDashboardRoute('inference').path;
+  const saved = entry.compare ?? entry.snapshot;
+  const model = saved
+    ? toModel(saved.model)
+    : target === getDashboardRoute('inference').path
+      ? getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)?.model
+      : inferenceModelForPathname(target);
   return (
     <main className={cn(READING_PAGE_CLASS, READING_TOP_CLASS, 'pb-12')} data-testid="news-detail">
       <article className="flex min-w-0 flex-col gap-6">
@@ -140,10 +150,10 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           <p className={READING_TEXT_CLASS}>{t.intro}</p>
         </header>
         {href &&
-          (chart ? (
+          (model && isModelVisible(model) ? (
             <NewsChart
               href={href}
-              model={model || undefined}
+              model={model}
               locale={locale}
               caption={chartCaption(entry, locale)}
             />
