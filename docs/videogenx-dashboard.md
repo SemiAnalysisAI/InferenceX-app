@@ -206,7 +206,7 @@ The address bar names each selection the way the rest of the site does; the API 
   - A trace with only totals and no `per_gpu_watts` says Not recorded rather than drawing a total as a chip.
   - Collector comes from `power.semantics.scope` (DCGM on NVIDIA, the AMD device metrics exporter on MI355X); `power.source` names only the harness (`srt-slurm`).
   - GPUs are numbered in `power.gpu_uuids` order. `videoPowerSeries` buckets the same rows into a PowerX `GpuPowerSeries`.
-- Under a drawn trace, a link opens the deployment in PowerX's video scenario: `/pwx` Over Time with its model, workload, precision and `i_vpoint`. An engine `/vgx` does not chart for that GPU opens PowerX's first deployment instead. See [PowerX video scenario](./powerx-permanent-view.md#video-scenario-i_seqvideo-clip).
+- The per-GPU power chart is available in VideoGenX even when PowerX is locked. When PowerX is unlocked in this browser, a link below the chart opens [Over Time](./powerx-permanent-view.md#video-scenario-i_seqvideo-clip) on `/pwx` with the deployment's model, workload, precision and `i_vpoint`. If VideoGenX doesn't chart that engine for this GPU, PowerX selects its first deployment.
 - The trace `Skeleton` shows only when History marks power valid and does not record zero samples (older History has no count). Otherwise the panel says Not recorded.
 - Switching deployments keeps the previous read's trace, time split, peak memory and Configuration on screen, dimmed by `motion-stale`, until the new read lands. `Skeleton`s show only on the first read.
 
@@ -690,6 +690,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - History 不含功率时间序列、启动记录、峰值显存和耗时拆分（见 [History snapshot](./video-history.md#history-snapshot)）。详情页打开时从产物读取它们（`use-published-cell.ts`）。
 - 读取使用 `format=published`；指定运行返回 204 时改用 `format=live` 重试。其他非 OK 状态显示“无法加载”提示。
 - 只有 History 标记功率有效、且没有记录为 0 个采样点时（旧版 History 没有该计数），功率图才显示 `Skeleton`。否则面板显示“未记录”。
+- VideoGenX 的逐卡功率图无需解锁 PowerX 即可查看。当前浏览器已解锁 PowerX 时，图下方会显示链接，按该部署的模型、工作负载、精度和 `i_vpoint` 打开 [PowerX 功率时序图](./powerx-permanent-view.md#video-scenario-i_seqvideo-clip)。如果 VideoGenX 未绘制该 GPU 上该引擎的曲线，PowerX 会选中首个部署。
 - 切换部署时，上一次读取的功率图、耗时拆分、峰值显存和配置保留在屏幕上，并以 `motion-stale` 变暗，直到新的读取完成。`Skeleton` 只在首次读取时出现。
 
 #### 复现

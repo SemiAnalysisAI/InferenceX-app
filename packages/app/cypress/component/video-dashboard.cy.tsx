@@ -10,6 +10,10 @@ import type { ResultsEvidence } from '@/components/video-benchmark/results-evide
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import {
+  FEATURE_GATE_LOCKED_EVENT,
+  FEATURE_GATE_UNLOCKED_EVENT,
+} from '@/lib/runtime/use-feature-gate';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { APP_THEMES } from '@/lib/themes/themes';
@@ -352,7 +356,19 @@ describe('VideoGenX Results', () => {
     cy.viewport(1280, 900);
     // The power panel is the PowerX per-chip telemetry view over the measurement window only.
     cy.get('[data-testid="results-power-trace"]').within(() => {
-      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('exist');
+      const powerX = '[data-testid="results-power-trace-powerx"]';
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
+      cy.get(powerX).should('not.exist');
+      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT)));
+      searchParam('v_point').then((point) => {
+        cy.get<HTMLAnchorElement>(powerX).should(([link]) => {
+          expect(link.pathname).to.equal('/pwx');
+          expect(new URLSearchParams(link.search).get('i_vpoint')).to.equal(point);
+        });
+      });
+      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT)));
+      cy.get(powerX).should('not.exist');
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');
       cy.contains('NVIDIA DCGM').should('be.visible');
       cy.get('[data-testid="gpu-stats-scope"]').should('contain', 'Measurement-window');
