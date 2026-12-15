@@ -100,14 +100,40 @@ describe('CollectiveX artifact assembly', () => {
     for (const workload of ['kimi-k3.1-pro', undefined]) {
       const stored = structuredClone(requested);
       requestedOf(stored).case.workload = workload;
-      const dataset = buildDatasetFromNeutral(matrix, [stored], makeRunMeta());
-      expect(dataset.series[0].workload).toBe(workload ?? null);
-      expect(dataset.coverage[0]).toMatchObject({
-        workload: 'deepseek-v4-pro',
-        outcome: 'pending',
-      });
-      expect(dataset.run.measured_cases).toBe(0);
+      expect(() => buildDatasetFromNeutral(matrix, [stored], makeRunMeta())).toThrow(
+        /workload mismatch/,
+      );
     }
+  });
+
+  it('does not emit a measurement without a coverage row for the same pool', () => {
+    const requested = makeRawShard({ sku: 'h200-dgxc', caseId: 'shared' });
+    const other = makeRawShard({ sku: 'b200-nscale', caseId: 'shared' });
+    const matrix = makeRawMatrix([requestedOf(requested)]);
+    expect(() => buildDatasetFromNeutral(matrix, [other], makeRunMeta())).toThrow(
+      'No requested case for b200-nscale/shared',
+    );
+  });
+
+  it('isolates successful, failed and unsupported vendor attempts sharing a case ID across pools', () => {
+    const caseId = 'shared-id';
+    const dataset = buildDataset({
+      shards: [
+        makeRawShard({ caseId, sku: 'h200-dgxc' }),
+        makeRawShard({ caseId, sku: 'b200-nscale', workload: 'kimi-k3.1-pro' }),
+        makeRawShard({ caseId, sku: 'gb200', status: 'failed' }),
+        makeRawShard({ caseId, sku: 'gb300', status: 'invalid' }),
+        makeRawShard({ caseId, sku: 'other', vendor: 'other' }),
+      ],
+    });
+    expect(dataset.series.map((item) => item.system.sku)).toEqual(['h200-dgxc', 'b200-nscale']);
+    expect(dataset.coverage.map((item) => [item.sku, item.outcome])).toEqual([
+      ['h200-dgxc', 'success'],
+      ['b200-nscale', 'success'],
+      ['gb200', 'failed'],
+      ['gb300', 'invalid'],
+    ]);
+    expect(dataset.run).toMatchObject({ requested_cases: 4, measured_cases: 2, failed_cases: 2 });
   });
 
   it('maps series identity and points', () => {

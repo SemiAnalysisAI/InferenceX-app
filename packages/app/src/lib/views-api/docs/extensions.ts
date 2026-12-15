@@ -322,8 +322,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   suite: ['Run-list filter: all, ep or swap.', '运行列表筛选：all、ep 或 swap。'],
   workload: [
-    'Exact EP model key from options.workloads across the selected runs. Defaults to kimi-k3.1-pro when present, otherwise the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
-    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。优先选择 kimi-k3.1-pro，否则默认选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
+    'Exact EP model key from options.workloads across the selected runs. When omitted, EP filters that match measured series for only one model select it and use compatible defaults. Otherwise kimi-k3.1-pro leads when available, followed by the first available key. unknown isolates cases with no recorded model. params.workload is null without EP cases. The selection scopes EP controls, series, ranges, fits, coverage and kernel support. Run summaries and swap results stay independent. Unavailable keys return 400.',
+    '从 options.workloads 中选择所选运行包含的 EP 模型，键名须完全匹配。省略时，如果只有一个模型的实测序列符合 EP 筛选条件，就选用该模型，并为其余筛选项选择匹配的默认值。其他情况下优先选用 kimi-k3.1-pro，若不可用则选第一项。未记录模型的用例单列为 unknown。没有 EP 用例时，params.workload 为 null。模型选择适用于 EP 筛选项、序列、范围、拟合结果、覆盖情况和 Kernel 支持矩阵，不影响运行摘要或 swap 结果。指定不可用的键时返回 400。',
   ],
   epSize: [
     'EP size, default 8 when available, otherwise the first available size.',
@@ -347,8 +347,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'CollectiveX 支持 latency、tokens-per-second、activation-rate、payload-rate。',
   ],
   activeSeries: [
-    'Comma-separated run-namespaced EP series IDs. Omit for all.',
-    '以逗号分隔、带运行命名空间的 EP 曲线 ID。省略时选择全部。',
+    'Comma-separated run-namespaced EP series IDs. Omit for all. This filters series, points and fits. With backend=all, ranges and winners use every matching series before this visibility filter.',
+    '以逗号分隔的 EP 序列 ID，每个 ID 都带运行 ID 前缀。省略时选择全部。此项仅筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按应用此项筛选前的全部匹配序列计算。',
   ],
   swapSeries: [
     'Comma-separated swap series IDs. Omit for all.',

@@ -379,11 +379,11 @@ function validateDataset(data, runId) {
   }
 }
 
-function comparisonRows(datasets, workload) {
+function comparisonRows(datasets, workload, includeKv) {
   if (datasets.length !== 2) return [];
   const rows = ({ body, index }) => [
     ...epRows(body, index, workload),
-    ...(workload === null || workload === undefined ? kvRows(body, index) : []),
+    ...(includeKv ? kvRows(body, index) : []),
   ];
   return compare(rows(datasets[0]), rows(datasets[1]));
 }
@@ -495,14 +495,11 @@ export function collect(options, context) {
         datasets.push(response);
       }
     }
-    // Only old saved arguments and pre-workload source bodies can replay the original byte format.
-    const legacy =
-      !Object.hasOwn(normalized, 'workload') &&
-      datasets.every(({ body }) =>
-        [...body.series, ...body.coverage].every((item) => !Object.hasOwn(item, 'workload')),
-      );
-    const workload = legacy ? undefined : resolveWorkload(datasets, normalized.workload ?? null);
-    const comparisons = comparisonRows(datasets, workload);
+    // A pre-selector CLI may have saved responses from a newer deployment.
+    // Its two-key argument contract compared all EP and archived KV rows.
+    const legacy = !Object.hasOwn(normalized, 'workload');
+    const workload = legacy ? undefined : resolveWorkload(datasets, normalized.workload);
+    const comparisons = comparisonRows(datasets, workload, legacy || normalized.workload === null);
     const summary = comparisonSummary(comparisons);
     const comparablePairs = comparisons.filter(
       (row) =>

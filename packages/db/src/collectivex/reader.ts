@@ -355,6 +355,32 @@ function textOf(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+export function caseKey(sku: unknown, caseId: unknown): string {
+  return JSON.stringify([sku, caseId]);
+}
+
+function shardKey({ identity }: RawShard): string {
+  return caseKey(identity.case_factors.sku, identity.case_id);
+}
+
+function validateWorkload(shard: RawShard, requested: RawCase) {
+  const { sku, case: measured } = shard.identity.case_factors;
+  const id = `${sku}/${shard.identity.case_id}`;
+  if (isSwapCase(requested) || isKvCase(measured) !== isKvCase(requested)) {
+    throw new Error(`CollectiveX suite mismatch for ${id} / ${id} 的测试套件与 cases.json 不符`);
+  }
+  if (isKvCase(requested)) return;
+  const actual = epWorkload(measured);
+  const expected = epWorkload(requested);
+  for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts'] as const) {
+    if (actual[field] !== expected[field]) {
+      throw new Error(
+        `CollectiveX workload mismatch for ${id} / ${id} 的工作负载与 cases.json 不符 (${field}: ${actual[field]}, cases.json: ${expected[field]})`,
+      );
+    }
+  }
+}
+
 function buildKvCases(
   requestedCases: RawMatrix['requested_cases'],
   successful: Map<string, SupportedShard>,
@@ -364,9 +390,10 @@ function buildKvCases(
   return requestedCases.flatMap((requested) => {
     const kase = requested.case;
     const caseId = kase.case_id;
-    if (!isKvCase(kase) || !caseId || hiddenCaseIds.has(caseId)) return [];
-    const measured = successful.get(caseId);
-    const failed = terminal.get(caseId);
+    const key = caseKey(requested.sku, caseId);
+    if (!isKvCase(kase) || !caseId || hiddenCaseIds.has(key)) return [];
+    const measured = successful.get(key);
+    const failed = terminal.get(key);
     let outcome: CollectiveXOutcome;
     let reason: string | null;
     if (measured) {
@@ -423,6 +450,10 @@ export function buildDatasetFromNeutral(
   const swapRequested = matrix.requested_cases.filter((requested) => isSwapCase(requested.case));
   const swap = readSwapResults(matrix.requested_cases, docs);
   const swapPoints = swap.reduce((count, result) => count + result.points.length, 0);
+  // Upload validation assembles each incoming and retained document against this matrix.
+  const requestedByKey = new Map(
+    matrix.requested_cases.map(({ sku, case: kase }) => [caseKey(sku, kase.case_id), kase]),
+  );
   const shards = docs.flatMap((doc) => {
     const shard = shardOf(doc);
     if (!shard) return [];
@@ -431,41 +462,44 @@ export function buildDatasetFromNeutral(
         `CollectiveX version mismatch: ${shard.identity.case_id} has version ${String(shard.version)}, cases.json has ${matrix.version}`,
       );
     }
+    const requested = requestedByKey.get(shardKey(shard));
+    if (!requested) {
+      const id = `${shard.identity.case_factors.sku}/${shard.identity.case_id}`;
+      throw new Error(`No requested case for ${id} / cases.json 中没有与 ${id} 对应的用例`);
+    }
+    validateWorkload(shard, requested);
     return [shard];
   });
   const supportedShards = shards.flatMap((shard): SupportedShard[] => {
     const vendor = toSupportedVendor(shard.runtime.vendor);
     return vendor ? [{ shard, vendor }] : [];
   });
-  const supportedCaseIds = new Set(supportedShards.map(({ shard }) => shard.identity.case_id));
+  const supportedCaseIds = new Set(supportedShards.map(({ shard }) => shardKey(shard)));
   const hiddenCaseIds = new Set(
     shards
       .filter(
         (shard) =>
-          !toSupportedVendor(shard.runtime.vendor) && !supportedCaseIds.has(shard.identity.case_id),
+          !toSupportedVendor(shard.runtime.vendor) && !supportedCaseIds.has(shardKey(shard)),
       )
-      .map((shard) => shard.identity.case_id),
+      .map(shardKey),
   );
   const successful = new Map<string, SupportedShard>();
   const terminal = new Map<string, SupportedShard>();
   for (const supported of supportedShards) {
     const { shard } = supported;
     const target = shard.outcome.status === 'success' ? successful : terminal;
-    if (!target.has(shard.identity.case_id)) target.set(shard.identity.case_id, supported);
+    const key = shardKey(shard);
+    if (!target.has(key)) target.set(key, supported);
   }
 
   const coverage: CollectiveXCoverage[] = matrix.requested_cases.flatMap((requested) => {
     const kase = requested.case;
     const caseId = kase.case_id;
-    if (isKvCase(kase) || isSwapCase(kase) || !caseId || hiddenCaseIds.has(caseId)) return [];
+    const key = caseKey(requested.sku, caseId);
+    if (isKvCase(kase) || isSwapCase(kase) || !caseId || hiddenCaseIds.has(key)) return [];
     const identity = epWorkload(kase);
-    // A retained document must never make a different model's requested case look measured.
-    const matchingShard = (entry: SupportedShard | undefined) =>
-      entry && epWorkload(entry.shard.identity.case_factors.case).workload === identity.workload
-        ? entry.shard
-        : undefined;
-    const measured = matchingShard(successful.get(caseId));
-    const failed = matchingShard(terminal.get(caseId));
+    const measured = successful.get(key)?.shard;
+    const failed = terminal.get(key)?.shard;
     let outcome: CollectiveXOutcome;
     let reason: string | null;
     let points: CollectiveXCoveragePoint[];
@@ -486,13 +520,16 @@ export function buildDatasetFromNeutral(
       reason = 'pending';
       points = terminalPoints(kase, 'pending', reason);
     }
+    const model =
+      identity.workload ??
+      `unknown (${identity.routing ?? '–'}, hidden=${identity.hidden ?? '–'}, topk=${identity.topk ?? '–'}, experts=${identity.experts ?? '–'})`;
     const mode = toMode(kase.mode);
     const precision = toPrecision(kase.precision);
     return [
       {
         case_id: caseId,
         ...identity,
-        label: `${requested.sku} · ${identity.workload ?? 'unknown'} · ${kase.backend} · ${mode} · ${kase.phase} · EP${kase.ep} · ${precision}`,
+        label: `${requested.sku} · ${model} · ${kase.backend} · ${mode} · ${kase.phase} · EP${kase.ep} · ${precision}`,
         disposition: requested.disposition,
         sku: requested.sku,
         backend: kase.backend,

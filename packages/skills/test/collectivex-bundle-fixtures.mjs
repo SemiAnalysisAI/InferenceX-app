@@ -191,6 +191,9 @@ const discoveryList = {
 function mixed(dataset) {
   const body = structuredClone(dataset);
   body.series.push({ ...structuredClone(body.series[0]), ...kimi, series_id: 'case-b' });
+  const dispatch = body.series[1].points[0].components.dispatch;
+  dispatch.payload_bytes = 4096;
+  dispatch.latency_us = percentiles(dispatch.latency_us.p50 / 2);
   body.coverage.push({ ...body.coverage[0], ...kimi, case_id: 'case-b' });
   for (const key of [
     'requested_cases',
@@ -205,10 +208,20 @@ function mixed(dataset) {
   return body;
 }
 
+function withKv(dataset, archive) {
+  const body = mixed(dataset);
+  body.kv = archive.kv;
+  for (const key of ['requested_cases', 'terminal_cases', 'measured_cases']) body.run[key]++;
+  body.run.kv_requested_cases = 1;
+  body.run.kv_measured_cases = 1;
+  return body;
+}
+
 const both = explicit(mixed(left), mixed(right));
 export const COLLECTIVEX_BUNDLE_VARIANTS = freeze({
   positive: explicit(left, right),
   mixed: both,
+  'mixed-kv': explicit(withKv(left, kvLeft), withKv(right, kvRight)),
   'mixed-deepseek': { ...both, args: [...both.args, '--workload', 'deepseek-v4-pro'] },
   'new-model': explicit(left, mixed(right)),
   'zero-denominator': explicit(zeroLeft, right),

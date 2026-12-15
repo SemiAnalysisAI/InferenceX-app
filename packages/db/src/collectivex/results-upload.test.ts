@@ -343,6 +343,47 @@ describe('buildUploadedRun', () => {
   const h200 = epResult({ sku: 'h200-dgxc' });
   const all = casesFor([mi300x, mi325x, h200]);
 
+  it('rejects mismatched or missing EP identity fields on uploaded and retained results', () => {
+    const kimi = epResult({ workload: 'kimi-k3.1-pro' });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts']) {
+      for (const value of [requestedOf(kimi).case[field], undefined]) {
+        const conflicting = structuredClone(h200);
+        requestedOf(conflicting).case[field] = value;
+        expect(() => validateResults(filesOf(matrix, { [pathOf(h200)]: conflicting }))).toThrow(
+          `${pathOf(h200)}: CollectiveX workload mismatch`,
+        );
+        const stored = storedRow('159', casesFor([conflicting]), [conflicting]);
+        expect(() => buildUploadedRun(upload, stored, { maxStoredRunId: '159', now: NOW })).toThrow(
+          /stored run 159: h200-dgxc\/.*workload mismatch/u,
+        );
+      }
+    }
+  });
+
+  it('keeps both pools visible when an incoming case reuses another pool’s ID', () => {
+    const stored = storedRow('159', casesFor([h200]), [h200]);
+    const kimi = epResult({
+      sku: 'b200-nscale',
+      workload: 'kimi-k3.1-pro',
+      caseId: h200.identity.case_id,
+    });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    const { run, docs, plan } = buildUploadedRun(upload, stored, {
+      maxStoredRunId: '159',
+      now: NOW,
+    });
+    expect(plan).toMatchObject({ kept: 1, replaced: 0, uploaded: 1 });
+    const dataset = buildDatasetFromNeutral(matrix, docs, run);
+    expect(dataset.series.map((item) => [item.system.sku, item.workload])).toEqual([
+      ['b200-nscale', 'kimi-k3.1-pro'],
+      ['h200-dgxc', 'deepseek-v4-pro'],
+    ]);
+    expect(dataset.run).toMatchObject({ requested_cases: 2, measured_cases: 2 });
+  });
+
   it('keeps the stored DeepSeek measurement when a new upload adds Kimi to the same pool', () => {
     const stored = storedRow('1800000000', casesFor([h200]), [h200]);
     const kimi = epResult({ workload: 'kimi-k3.1-pro' });

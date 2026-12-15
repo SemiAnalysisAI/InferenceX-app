@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/select';
 import { Stat } from '@/components/ui/stat';
 import { useCollectiveXRunDatasets, useCollectiveXRuns } from '@/hooks/api/use-collectivex';
+import { useClientSearchParams } from '@/hooks/useClientSearch';
+import { replaceClientParam, replaceClientSearch } from '@/lib/routing/client-navigation';
 import { useChartChoice } from '@/hooks/useChartChoice';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
@@ -42,19 +44,15 @@ import {
   collectiveXBackendLabel,
   collectiveXColorKey,
   collectiveXLegendLabel,
+  collectiveXSelectionDescription,
+  legacyRangeAliases,
   collectiveXRangeBands,
   collectiveXRangeColorKey,
   collectiveXRunDasharray,
-  collectiveXSeriesForRun,
   collectiveXTopologyLabel,
-  collectiveXWorkloadDescription,
-  collectiveXWorkloadData,
   collectiveXWorkloadLabel,
-  collectiveXWorkloads,
-  normalizeCollectiveXSku,
-  seriesMatchesSelection,
-  type CollectiveXSeriesSelection,
 } from './data';
+import { changeEpControl, dashboardEpControls, type EpControl } from './selection';
 import {
   COLLECTIVEX_VERSIONS,
   COLLECTIVEX_DEFAULT_VERSION,
@@ -65,7 +63,6 @@ import {
   type CollectiveXPercentile,
   type CollectiveXPhase,
   type CollectiveXPrecision,
-  type CollectiveXRunSeries,
   type CollectiveXVersion,
   type CollectiveXYAxis,
 } from './types';
@@ -314,28 +311,31 @@ export default function CollectiveXDisplay() {
     () => new Map(orderedVisibleRunIds.map((runId, index) => [runId, index])),
     [orderedVisibleRunIds],
   );
-  const workloads = useMemo(() => collectiveXWorkloads(datasets), [datasets]);
-  const [workload, setWorkload] = useChartChoice('cx_workload', workloads);
-  const epDatasets = useMemo(
-    () =>
-      datasets.map((dataset) => ({
-        run: dataset.run,
-        ...collectiveXWorkloadData(dataset, workload),
-      })),
-    [datasets, workload],
-  );
+  const params = useClientSearchParams();
+  const {
+    workloads,
+    workload,
+    legacyModel,
+    epDatasets,
+    combined: combinedSeries,
+    epSizes: availableEpSizes,
+    epSize,
+    phases: availablePhases,
+    phase,
+    availableModes,
+    modes,
+    precisions: availablePrecisions,
+    precision,
+    skuOptions,
+    sku,
+    backendOptions,
+    backend,
+    selected: phaseSeries,
+    hasPairPeriod,
+  } = useMemo(() => dashboardEpControls(datasets, params), [datasets, params]);
+  const updateEpControl = (key: EpControl, value: string) =>
+    replaceClientSearch(changeEpControl(datasets, params, key, value));
   const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
-  const combinedSeries = useMemo<CollectiveXRunSeries[]>(
-    () =>
-      epDatasets.flatMap((dataset) =>
-        collectiveXSeriesForRun(
-          dataset.series,
-          dataset.run.run_id,
-          selectedRunIndexById.get(dataset.run.run_id) ?? 0,
-        ),
-      ),
-    [epDatasets, selectedRunIndexById],
-  );
   const loadingRunIds = useMemo(
     () =>
       new Set(
@@ -370,13 +370,6 @@ export default function CollectiveXDisplay() {
   // The band a pinned point focused before a legend hover took over the highlight.
   const pinnedBandRef = useRef<string | null>(null);
   // Results older than the chained family carry no pair period: fall back to the round trip.
-  const hasPairPeriod = useMemo(
-    () =>
-      combinedSeries.some((item) =>
-        item.points.some((point) => point.components.pair_period !== null),
-      ),
-    [combinedSeries],
-  );
   // Derived, not an effect: a run without a pair period never renders the empty headline.
   const operation: CollectiveXOperation =
     selectedOperation === 'pair_period' && !hasPairPeriod ? 'roundtrip' : selectedOperation;
@@ -395,122 +388,24 @@ export default function CollectiveXDisplay() {
     label: collectiveXVersionLabel(value),
   }));
 
-  const availableEpSizes = useMemo(
-    () => [...new Set(combinedSeries.map((item) => item.system.ep_size))].toSorted((a, b) => a - b),
-    [combinedSeries],
-  );
-  const [epKey, setEpKey] = useChartChoice('cx_ep', ['8', ...availableEpSizes.map(String)]);
-  const epSize = availableEpSizes.includes(Number(epKey))
-    ? Number(epKey)
-    : (availableEpSizes[0] ?? 8);
-  const availablePhases = useMemo(
-    () =>
-      [
-        ...new Set(
-          combinedSeries.filter((item) => item.system.ep_size === epSize).map((item) => item.phase),
-        ),
-      ].toSorted((left, right) =>
-        left === right ? 0 : left === 'decode' ? -1 : right === 'decode' ? 1 : 0,
-      ),
-    [combinedSeries, epSize],
-  );
   const phaseOptions: SegmentedToggleOption<CollectiveXPhase>[] = availablePhases.map((value) => ({
     value,
     label: t.phase[value],
   }));
-  const [phase, setPhase] = useChartChoice<CollectiveXPhase>(
-    'cx_phase',
-    availablePhases.length > 0 ? availablePhases : ['decode'],
-  );
-  const availableModes = useMemo(
-    () =>
-      [
-        ...new Set(
-          combinedSeries
-            .filter((item) => item.system.ep_size === epSize && item.phase === phase)
-            .map((item) => item.mode),
-        ),
-      ].toSorted((left, right) =>
-        left === right ? 0 : left === 'normal' ? -1 : right === 'normal' ? 1 : 0,
-      ),
-    [combinedSeries, epSize, phase],
-  );
-  const modeOptions = availableModes.map((value) => ({
-    value,
-    label: t.mode[value],
-  }));
-  const [modeChoice, setModeChoice] = useChartChoice<CollectiveXMode | 'all'>('cx_mode', [
-    'all',
-    ...availableModes,
-  ]);
-  const modes = useMemo<CollectiveXMode[]>(
-    () => (modeChoice === 'all' ? availableModes : [modeChoice]),
-    [modeChoice, availableModes],
-  );
-  const availablePrecisions = useMemo(
-    () =>
-      [
-        ...new Set(
-          combinedSeries
-            .filter(
-              (item) =>
-                item.system.ep_size === epSize && item.phase === phase && modes.includes(item.mode),
-            )
-            .map((item) => item.precision),
-        ),
-      ].toSorted(),
-    [combinedSeries, epSize, modes, phase],
-  );
+  const modeOptions = availableModes.map((value) => ({ value, label: t.mode[value] }));
   const precisionOptions: SegmentedToggleOption<CollectiveXPrecision>[] = availablePrecisions.map(
     (value) => ({ value, label: t.precision[value] }),
   );
-  const [requestedPrecision, setPrecision] = useChartChoice<CollectiveXPrecision>('cx_precision', [
-    'fp8',
-    'bf16',
-  ]);
-  const precision = availablePrecisions.includes(requestedPrecision)
-    ? requestedPrecision
-    : (availablePrecisions[0] ?? 'fp8');
-  const seriesSelection = useMemo<CollectiveXSeriesSelection>(
-    () => ({ workload, epSize, phase, modes, precision }),
-    [workload, epSize, modes, phase, precision],
-  );
-  const matchedSeries = useMemo(
-    () => combinedSeries.filter((item) => seriesMatchesSelection(item, seriesSelection)),
-    [combinedSeries, seriesSelection],
-  );
-  const skuOptions = useMemo(
-    () => [
-      'all',
-      ...new Set(matchedSeries.map((item) => normalizeCollectiveXSku(item.system.sku))),
-    ],
-    [matchedSeries],
-  );
-  const [sku, setSku] = useChartChoice('cx_sku', skuOptions);
-  const backendOptions = useMemo(
-    () => [
-      'all',
-      ...new Set(
-        matchedSeries
-          .filter((item) => sku === 'all' || normalizeCollectiveXSku(item.system.sku) === sku)
-          .map((item) => item.backend),
-      ),
-    ],
-    [matchedSeries, sku],
-  );
-  const [backend, setBackend] = useChartChoice('cx_backend', backendOptions);
-  const phaseSeries = useMemo(
-    () =>
-      matchedSeries.filter(
-        (item) =>
-          (sku === 'all' || normalizeCollectiveXSku(item.system.sku) === sku) &&
-          (backend === 'all' || item.backend === backend),
-      ),
-    [backend, matchedSeries, sku],
-  );
   const seriesKeys = useMemo(() => phaseSeries.map((item) => item.series_id), [phaseSeries]);
-  const scope = `${workload}:${phase}:${sku}:${backend}`;
-  const [hiddenSeriesIds, setHiddenSeriesIds] = useChartSeriesParam('cx_hidden', seriesKeys, scope);
+  const oldScope = `${phase}:${sku}:${backend}`;
+  const scope = `${workload}:${oldScope}`;
+  const legacyScope = workload === legacyModel ? oldScope : undefined;
+  const [hiddenSeriesIds, setHiddenSeriesIds] = useChartSeriesParam(
+    'cx_hidden',
+    seriesKeys,
+    scope,
+    legacyScope,
+  );
   const activeSeries = useMemo(
     () => phaseSeries.filter((item) => !hiddenSeriesIds.has(item.series_id)),
     [hiddenSeriesIds, phaseSeries],
@@ -531,6 +426,8 @@ export default function CollectiveXDisplay() {
     'cx_range_hidden',
     rangeKeys,
     scope,
+    legacyScope,
+    legacyScope ? legacyRangeAliases(phaseSeries) : undefined,
   );
   const shownRangeBands = useMemo(
     () => rangeBands.filter((band) => !hiddenRangeIds.has(band.id)),
@@ -557,7 +454,14 @@ export default function CollectiveXDisplay() {
   );
   const restoreHighlight = () =>
     restoreCollectiveXSeries(mainChartRef.current, pinnedBandRef.current);
+  // Editing or resetting the last legacy scope must not switch back to the default model.
+  const keepLegendModel = () => {
+    if (workload && workload !== workloads[0] && !params.has('cx_workload')) {
+      replaceClientParam('cx_workload', workload);
+    }
+  };
   const toggle = (id: string, hide = false) => {
+    keepLegendModel();
     restoreHighlight();
     const options = hide ? { enabled: false } : {};
     if (rangeView) {
@@ -644,7 +548,7 @@ export default function CollectiveXDisplay() {
   const shownSuite = suiteOptions.some((option) => option.value === suite)
     ? suite
     : suiteOptions[0].value;
-  const model = combinedSeries[0] ?? coverage[0];
+  const description = collectiveXSelectionDescription([...combinedSeries, ...coverage], locale);
   const swapResults = datasets.flatMap((dataset) => dataset.swap_blocks ?? []);
   const measuredCases =
     shownSuite === 'ep'
@@ -783,7 +687,7 @@ export default function CollectiveXDisplay() {
                   legend={t.chartControlsHeading}
                   className="gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6"
                 >
-                  {model && (
+                  {workload && (
                     <div className="col-span-full flex min-w-0 flex-wrap items-end gap-x-5 gap-y-1.5">
                       <SelectControl
                         className="w-full sm:w-52"
@@ -795,16 +699,18 @@ export default function CollectiveXDisplay() {
                           label: collectiveXWorkloadLabel(value, locale),
                         }))}
                         onChange={(next) => {
-                          setWorkload(next);
+                          updateEpControl('cx_workload', next);
                           track('collectivex_workload_changed', { workload: next });
                         }}
                       />
-                      <p
-                        data-testid="collectivex-workload-description"
-                        className="py-1.5 text-sm text-muted-foreground"
-                      >
-                        {collectiveXWorkloadDescription(model, locale)}
-                      </p>
+                      {description && (
+                        <p
+                          data-testid="collectivex-workload-description"
+                          className="py-1.5 text-sm text-muted-foreground"
+                        >
+                          {description}
+                        </p>
+                      )}
                     </div>
                   )}
                   <SelectControl
@@ -816,7 +722,7 @@ export default function CollectiveXDisplay() {
                       label: `EP${value}`,
                     }))}
                     onChange={(value) => {
-                      setEpKey(value);
+                      updateEpControl('cx_ep', value);
                       track('collectivex_ep_changed', { ep: Number(value) });
                     }}
                   />
@@ -837,7 +743,7 @@ export default function CollectiveXDisplay() {
                       value={phase}
                       options={phaseOptions}
                       onValueChange={(next) => {
-                        setPhase(next);
+                        updateEpControl('cx_phase', next);
                         track('collectivex_phase_changed', { phase: next });
                       }}
                       ariaLabel={t.phaseAria}
@@ -855,7 +761,7 @@ export default function CollectiveXDisplay() {
                         onChange={(values) => {
                           const next = values as CollectiveXMode[];
                           if (next.length === 0) return;
-                          setModeChoice(next.length > 1 ? 'all' : next[0]);
+                          updateEpControl('cx_mode', next.length > 1 ? 'all' : next[0]);
                           track('collectivex_mode_changed', { modes: next });
                         }}
                         minSelections={1}
@@ -870,7 +776,7 @@ export default function CollectiveXDisplay() {
                       value={precision}
                       options={precisionOptions}
                       onValueChange={(next) => {
-                        setPrecision(next);
+                        updateEpControl('cx_precision', next);
                         track('collectivex_precision_changed', { precision: next });
                       }}
                       ariaLabel={t.precisionAria}
@@ -896,7 +802,7 @@ export default function CollectiveXDisplay() {
                     value={sku}
                     options={selectOptions(skuOptions, t.all, (value) => value.toUpperCase())}
                     onChange={(next) => {
-                      setSku(next);
+                      updateEpControl('cx_sku', next);
                       track('collectivex_sku_changed', { gpu: next });
                     }}
                   />
@@ -906,7 +812,7 @@ export default function CollectiveXDisplay() {
                     value={backend}
                     options={selectOptions(backendOptions, t.all, collectiveXBackendLabel)}
                     onChange={(next) => {
-                      setBackend(next);
+                      updateEpControl('cx_backend', next);
                       track('collectivex_backend_changed', { backend: next });
                     }}
                   />
@@ -987,6 +893,7 @@ export default function CollectiveXDisplay() {
                           : activeSeries.length >= phaseSeries.length,
                         onClick: () => {
                           restoreHighlight();
+                          keepLegendModel();
                           if (rangeView) setHiddenRangeIds(new Set());
                           else setHiddenSeriesIds(new Set());
                           track('collectivex_series_filter_reset');

@@ -4,16 +4,8 @@ import {
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
-import {
-  chartPoints,
-  collectiveXRangeBands,
-  collectiveXWorkloads,
-  collectiveXWorkloadData,
-  collectiveXSeriesForRun,
-  fitAlphaBeta,
-  normalizeCollectiveXSku,
-  seriesMatchesSelection,
-} from '@/components/collectivex/data';
+import { chartPoints, collectiveXRangeBands, fitAlphaBeta } from '@/components/collectivex/data';
+import { resolveEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
@@ -63,70 +55,53 @@ export function GET(request: NextRequest) {
         readResponse<CollectiveXDataset>(await run(source, { params: Promise.resolve({ runId }) })),
       ),
     );
-    const workloads = collectiveXWorkloads(datasets);
-    const workload = s.get('workload') ?? workloads[0] ?? null;
-    if (workload !== null && !workloads.includes(workload)) {
+    const requestedWorkload = s.get('workload');
+    const {
+      workloads,
+      workload,
+      epDatasets,
+      hasPairPeriod,
+      epSizes,
+      epSize,
+      phases,
+      phase,
+      availableModes,
+      modes,
+      precisions: availablePrecisions,
+      precision,
+      sku,
+      backend,
+      selected,
+    } = resolveEpControls(
+      datasets,
+      {
+        workload: requestedWorkload,
+        epSize: s.get('epSize')
+          ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
+          : undefined,
+        phase: s.get('phase')
+          ? parseEnumParam(s.get('phase'), 'phase', ['decode', 'prefill'] as const, 'decode')
+          : undefined,
+        modes: s.has('modes')
+          ? parseListParam(s.get('modes'), 'modes', ['normal', 'low-latency'])
+          : undefined,
+        precision: s.get('precision')
+          ? parseEnumParam(s.get('precision'), 'precision', ['fp8', 'bf16'] as const, 'fp8')
+          : undefined,
+        sku: s.get('sku') ?? undefined,
+        backend: s.get('backend') ?? undefined,
+      },
+      'api',
+    );
+    if (requestedWorkload !== null && !workloads.includes(requestedWorkload)) {
       throw new ViewsApiParamError('workload', 'Unknown EP workload', workloads);
     }
-    const epDatasets = datasets.map((dataset) => ({
-      runId: dataset.run.run_id,
-      ...collectiveXWorkloadData(dataset, workload),
-    }));
-    const combined = epDatasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.runId, i));
-    const epSizes = [...new Set(combined.map((item) => item.system.ep_size))].toSorted(
-      (a, b) => a - b,
-    );
-    const epSize = parseNumberParam(
-      s.get('epSize'),
-      'epSize',
-      epSizes.includes(8) ? 8 : (epSizes[0] ?? 8),
-      { integer: true, min: 1 },
-    );
-    const phases = [
-      ...new Set(
-        combined.filter((item) => item.system.ep_size === epSize).map((item) => item.phase),
-      ),
-    ];
-    const phase = parseEnumParam(
-      s.get('phase'),
-      'phase',
-      ['decode', 'prefill'],
-      phases.includes('decode') ? 'decode' : (phases[0] ?? 'decode'),
-    );
-    const availableModes = [
-      ...new Set(
-        combined
-          .filter((item) => item.system.ep_size === epSize && item.phase === phase)
-          .map((item) => item.mode),
-      ),
-    ];
-    const modes = s.has('modes')
-      ? parseListParam(s.get('modes'), 'modes', ['normal', 'low-latency'])
-      : availableModes;
-    const availablePrecisions = [
-      ...new Set(
-        combined
-          .filter(
-            (item) =>
-              item.system.ep_size === epSize && item.phase === phase && modes.includes(item.mode),
-          )
-          .map((item) => item.precision),
-      ),
-    ].toSorted();
-    const precision = parseEnumParam(
-      s.get('precision'),
-      'precision',
-      ['fp8', 'bf16'],
-      availablePrecisions.includes('fp8') ? 'fp8' : (availablePrecisions[0] ?? 'fp8'),
-    );
     const operation = parseEnumParam(
       s.get('operation'),
       'operation',
       ['pair_period', 'roundtrip', 'dispatch', 'combine'],
       // Runs older than the chained family carry no pair period: default to the round trip there.
-      combined.some((item) => item.points.some((point) => point.components.pair_period !== null))
-        ? 'pair_period'
-        : 'roundtrip',
+      hasPairPeriod ? 'pair_period' : 'roundtrip',
     );
     const percentile = parseEnumParam(
       s.get('percentile'),
@@ -145,16 +120,8 @@ export function GET(request: NextRequest) {
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
         ? 'latency'
         : requestedYAxis;
-    const sku = s.get('sku') ?? 'all',
-      backend = s.get('backend') ?? 'all';
     const active = (key: string, id: string) => !s.has(key) || s.get(key)!.split(',').includes(id);
-    const series = combined.filter(
-      (item) =>
-        seriesMatchesSelection(item, { workload, epSize, phase, modes, precision }) &&
-        (sku === 'all' || normalizeCollectiveXSku(item.system.sku) === sku) &&
-        (backend === 'all' || item.backend === backend) &&
-        active('activeSeries', item.series_id),
-    );
+    const series = selected.filter((item) => active('activeSeries', item.series_id));
     const swapDirection = parseEnumParam(
       s.get('swapDirection'),
       'swapDirection',
@@ -232,7 +199,7 @@ export function GET(request: NextRequest) {
         series,
         points: chartPoints(series, operation, percentile, yAxis),
         ranges:
-          backend === 'all' ? collectiveXRangeBands(series, operation, percentile, yAxis) : [],
+          backend === 'all' ? collectiveXRangeBands(selected, operation, percentile, yAxis) : [],
         fits: series.map((item) => ({
           seriesId: item.series_id,
           fit: fitAlphaBeta(item, operation, percentile),

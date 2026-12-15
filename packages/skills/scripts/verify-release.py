@@ -705,7 +705,7 @@ def _collective_expected(manifest, requests, bodies, result):
               parse_qs(urlsplit(request['url']).query, keep_blank_values=True))
              for request in requests] == expected_requests, 'CollectiveX request scope differs')
     cases = [item for body in bodies[dataset_start:] for item in body['series'] + body['coverage']]
-    legacy = 'workload' not in options and all('workload' not in item for item in cases)
+    legacy = 'workload' not in options
     available = {_collective_workload(item) for item in cases}
     workload = options.get('workload')
     if workload is not None:
@@ -727,7 +727,7 @@ def _collective_expected(manifest, requests, bodies, result):
                     for operation in ('dispatch', 'stage', 'combine', 'roundtrip')]
         pointers += [f'/kv/{case_index}/rows/{row_index}'
                      for case_index, case in enumerate(dataset.get('kv', []))
-                     if workload is None
+                     if options.get('workload') is None
                      for row_index in range(len(case['rows']))]
         for pointer in pointers:
             reference = {'response_index': dataset_index, 'json_pointer': pointer}

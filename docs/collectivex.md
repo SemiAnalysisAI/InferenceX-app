@@ -64,6 +64,12 @@ from committed code (`source_dirty: false` and a 40-hex `source_sha`), an EP res
 exactly the `cases.json` version, and no string holds an IPv4 address and no key names a
 machine (`host`, `hosts`, `hostname`, `nodelist`, `slurm_nodelist`, `master_addr`,
 case-insensitive). Each document is then assembled alone, so every failure names its file.
+For both uploaded and retained EP attempts, the reader checks `workload`, `routing`,
+`hidden`, `topk` and `experts` against the requested `(sku, case_id)`. Missing values must
+agree on both sides. A conflict stops the merge before replacement.
+
+读取器按 `(sku, case_id)` 核对新上传及保留的 EP 结果，逐项检查 `workload`、`routing`、
+`hidden`、`topk` 和 `experts`。缺失字段也须与用例定义一致。发现冲突时会在替换结果前终止合并。
 
 - **CLI**: `bun run admin:db:ingest:collectivex (--dir <results-dir> --pr <n>... |
   --link-run <run_id> --pr <n>... | --delete-run <run_id>) [--yes] [--no-ssl]`. `--dir` reads and

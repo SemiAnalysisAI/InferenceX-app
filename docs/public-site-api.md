@@ -97,6 +97,17 @@ display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that
 version, so an older series ID can disappear when a new run replaces it.
 
+Without a model key, both reads prefer the only model with measurements matching the
+EP filters, then fall back to Kimi when available. Legacy legend scopes and range IDs
+restore on DeepSeek V4 Pro or the sole available model. Switching models drops invalid
+filters and old visibility state. API `activeSeries` limits series, points and fits.
+Ranges and winners still use every matching library when `backend=all`.
+
+省略模型键时，若只有一个模型的实测结果符合 EP 筛选条件，页面和 API 都会选用该模型。
+其他情况下优先选用 Kimi。旧链接的图例状态和范围 ID 可在 DeepSeek V4 Pro 或唯一可用的模型上恢复。
+切换模型时会清除失效的筛选条件和原有图例状态。API 的 `activeSeries` 仅筛选序列、数据点和拟合结果。
+当 `backend=all` 时，范围和最优值仍按所有符合条件的通信库计算。
+
 The [page map](../packages/app/src/lib/api/public-pages.ts) reuses the dashboard
 registry. The [coverage test](../packages/app/src/lib/api/public-pages.test.ts)
 checks exact route patterns in both locales, including explicit exclusions.

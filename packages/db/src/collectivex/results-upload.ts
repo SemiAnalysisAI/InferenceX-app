@@ -12,7 +12,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { CollectiveXRunInsert, CollectiveXRunRow } from '../queries/collectivex';
-import { buildDatasetFromNeutral, buildRunSummary, type CollectiveXNeutralRunMeta } from './reader';
+import {
+  buildDatasetFromNeutral,
+  buildRunSummary,
+  caseKey,
+  type CollectiveXNeutralRunMeta,
+} from './reader';
 
 export const CASES_FILE = 'cases.json';
 const SWAP_SCHEMA = 'collectivex-swap-blocks-v1';
@@ -176,10 +181,6 @@ interface CasesContract {
   version: number;
   matrix: unknown;
   runnable: Set<string>;
-}
-
-function caseKey(sku: unknown, caseId: unknown): string {
-  return JSON.stringify([sku, caseId]);
 }
 
 function casesContract(matrixRaw: unknown): CasesContract {

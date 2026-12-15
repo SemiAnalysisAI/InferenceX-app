@@ -118,6 +118,9 @@ test('selects one EP workload across both runs and preserves original pointers o
     assert.equal(report.selection.workload, workload);
     assert.equal(report.summary.matched, 1);
     assert.equal(report.comparisons.length, 4);
+    const { metrics, identity } = report.comparisons.find((row) => row.status === 'matched');
+    assert.equal(metrics.find((m) => m.name === 'latency_us.p50').left.value, index ? 10 : 20);
+    assert.equal(identity.payload_bytes, index ? 4096 : 8192);
     for (const row of report.comparisons) {
       assert.equal(row.identity.configuration.workload, workload);
       assert.ok(row.left[0].json_pointer.startsWith(`/series/${index}/`));
@@ -135,6 +138,38 @@ test('selects one EP workload across both runs and preserves original pointers o
   assert.ok(
     report.comparisons.every((row) => row.identity.configuration.workload === 'kimi-k3.1-pro'),
   );
+});
+
+test('replays pre-selector arguments byte for byte against new EP and KV responses', async () => {
+  const { responses } = COLLECTIVEX_BUNDLE_VARIANTS['mixed-kv'];
+  let cursor = 0;
+  const saved = await collectivex.collect(
+    { left: COLLECTIVEX_IDS[0], right: COLLECTIVEX_IDS[1] },
+    {
+      producerVersion: '1.0.0',
+      get: () => Promise.resolve(savedResponse(responses[cursor].body, cursor++)),
+    },
+  );
+  // Recorded with the collector from 30bbf0a4f, including both EP models and the KV row.
+  assert.equal(
+    sha256(saved.bytes),
+    'b900e3390d9634ff1770726a33b4d3a6a0ad0a537694f287f981e32fd605c40d',
+  );
+  assert.equal(JSON.parse(saved.bytes).summary.matched, 3);
+});
+
+test('includes archived KV independently of the default EP model', () => {
+  const saved = bundles.create('collectivex', 'mixed-kv');
+  assert.equal(saved.result.status, 0, saved.result.stderr);
+  const report = bundles.readResult(saved.directory);
+  assert.equal(report.selection.workload, 'kimi-k3.1-pro');
+  assert.equal(report.summary.matched, 2);
+  const matched = report.comparisons.filter((row) => row.status === 'matched');
+  assert.deepEqual(matched.map((row) => row.left[0].json_pointer).sort(), [
+    '/kv/0/rows/0',
+    '/series/1/points/0/components/dispatch',
+  ]);
+  assert.equal(bundles.verify(saved.directory).status, 0);
 });
 
 test('keeps old evidence replayable without treating fresh unidentified series as DeepSeek', async () => {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-10-17T05:15:55.279Z",
+  "generatedAt": "2026-12-15T16:00:32.579Z",
   "fixtures": {
     "agentic-catalog": {
       "bytes": 10027,
@@ -16,13 +16,6 @@
       "source": null,
       "topLevel": "array"
     },
-    "benchmarks": {
-      "bytes": 775884,
-      "capturedAt": null,
-      "sha256": "f46823a76cb63248705329f327e1494df02b4dfa4df0898b7ee084c75c20bd52",
-      "source": null,
-      "topLevel": "array"
-    },
     "benchmarks-history": {
       "bytes": 1859995,
       "capturedAt": null,
@@ -30,24 +23,31 @@
       "source": null,
       "topLevel": "array"
     },
+    "benchmarks": {
+      "bytes": 775884,
+      "capturedAt": null,
+      "sha256": "f46823a76cb63248705329f327e1494df02b4dfa4df0898b7ee084c75c20bd52",
+      "source": null,
+      "topLevel": "array"
+    },
     "collectivex-latest": {
-      "bytes": 63278,
-      "capturedAt": "2026-08-20T08:25:30.857Z",
-      "sha256": "66dd9287f7b5c1d33fa2dc76f69622b25dc42d89fcd62644b01c8edd7d6290b3",
+      "bytes": 103014,
+      "capturedAt": "2026-12-15T16:00:32.579Z",
+      "sha256": "a719ead8541da202beac8fda0b23b37f3e8adf47773fe06179cc3af8e714c93b",
       "source": "synthetic://collectivex",
       "topLevel": "object"
     },
     "collectivex-run-159": {
-      "bytes": 20374,
-      "capturedAt": "2026-08-20T08:25:30.857Z",
-      "sha256": "54e33df39b51158ed3fb0956dd70e10e2c3540845dd62ab7c64fabad175d2259",
+      "bytes": 103014,
+      "capturedAt": "2026-12-15T16:00:32.579Z",
+      "sha256": "bb7be6431771741169dc10f08fef43c9c1e4b8ce0cf33d102a974b1518418e84",
       "source": "synthetic://collectivex",
       "topLevel": "object"
     },
     "collectivex-runs": {
-      "bytes": 687,
-      "capturedAt": "2026-08-20T08:25:30.857Z",
-      "sha256": "9f3d47af2543fc56b0afec7b0c577ba08fcfc2d6c91b07d98163e721e50146c8",
+      "bytes": 747,
+      "capturedAt": "2026-12-15T16:00:32.579Z",
+      "sha256": "a1c94ff0bef100ee5efb413c812b207f95d82916d4207fd751fe9e738d7886df",
       "source": "synthetic://collectivex",
       "topLevel": "object"
     },
@@ -100,18 +100,18 @@
       "source": null,
       "topLevel": "object"
     },
-    "workflow-info": {
-      "bytes": 4941,
-      "capturedAt": null,
-      "sha256": "f28d2220e5246ad70113e38e49394bc7a0bfe9afba8cedf08b90e39042e53357",
-      "source": null,
-      "topLevel": "object"
-    },
     "video-history": {
       "bytes": 107566,
       "capturedAt": "2026-10-17T05:15:55.279Z",
       "sha256": "fa2084470f7ada9106d62bef8bb50ad9ac5bfe0e9db522d8ed2454c90619ab06",
       "source": "Retained public H3 metadata replay; fixture-only synthetic approval flags exercise chart layout and do not record an actual publication. No new benchmark or production publication.",
+      "topLevel": "object"
+    },
+    "workflow-info": {
+      "bytes": 4941,
+      "capturedAt": null,
+      "sha256": "f28d2220e5246ad70113e38e49394bc7a0bfe9afba8cedf08b90e39042e53357",
+      "source": null,
       "topLevel": "object"
     }
   }

@@ -2,11 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { buildRunSummary } from '@semianalysisai/inferencex-db/collectivex/reader';
-import {
-  buildDataset,
-  makeCollectiveXDataset,
-  makeRawShard,
-} from '@semianalysisai/inferencex-db/collectivex/test-fixture';
+import { makeMixedWorkloadDataset } from '@semianalysisai/inferencex-db/collectivex/test-fixture';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 import {
   FIXTURE_MANIFEST_FILENAME,
@@ -150,14 +146,11 @@ async function writeFixtureManifest(updatedNames: Set<string>, source: string): 
 }
 
 async function writeCollectiveXFixtures(): Promise<[string, number][]> {
-  const latest = makeCollectiveXDataset();
-  const comparison = buildDataset({
-    shards: [makeRawShard({ precision: 'fp8' })],
-    meta: {
-      run_id: '159',
-      generated_at: '2026-07-07T12:20:00Z',
-      source_sha: 'd'.repeat(40),
-    },
+  const latest = makeMixedWorkloadDataset();
+  const comparison = makeMixedWorkloadDataset({
+    run_id: '159',
+    generated_at: '2026-07-07T12:20:00Z',
+    source_sha: 'd'.repeat(40),
   });
   const datasets = [latest, comparison];
   const sizes: [string, number][] = [

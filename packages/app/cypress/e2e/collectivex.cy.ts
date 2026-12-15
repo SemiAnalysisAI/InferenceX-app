@@ -10,7 +10,6 @@ import {
 import {
   buildDataset,
   makeCollectiveXDataset,
-  makeMixedWorkloadDataset,
   makeRawShard,
 } from '@/components/collectivex/test-fixture';
 import type { CollectiveXDataset } from '@/components/collectivex/types';
@@ -90,19 +89,14 @@ function openCollectiveX() {
 }
 
 describe('CollectiveX EP workload selection', () => {
-  const mixed = makeMixedWorkloadDataset();
   const selector = '[data-testid="collectivex-model-select"]';
   const description = '[data-testid="collectivex-workload-description"]';
   const chart = '[data-testid="collectivex-main-chart"]';
   const cell = '[data-mode="normal"][data-sku="b200"][data-library="deepep-v26"]';
 
-  beforeEach(() => {
-    installRuns([mixed]);
-    installRun(mixed);
-  });
-
+  // Exercise the committed snapshots and fixture handlers without intercepting CollectiveX.
   it('defaults to Kimi, restores DeepSeek from the URL and scopes coverage, versions and series', () => {
-    openCollectiveX();
+    cy.visit('/colx');
     cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
     cy.get(description).should(
       'contain.text',
@@ -128,7 +122,6 @@ describe('CollectiveX EP workload selection', () => {
     cy.get(cell).find('[data-testid="collectivex-known-na"]').should('exist');
     cy.get(chart).find('.line-path').should('have.length', 1);
     cy.reload();
-    cy.wait('@run');
     cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
     cy.get(chart)
       .should('contain.text', 'DeepSeek V4 Pro')
@@ -140,7 +133,6 @@ describe('CollectiveX EP workload selection', () => {
 
   it('shows the model and recorded routing on the Chinese page', () => {
     cy.visit('/zh/colx');
-    cy.wait('@run');
     cy.get('label[for="collectivex-model-select"]').should('have.text', '模型');
     cy.get(description)
       .should('contain.text', '896 个专家')

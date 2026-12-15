@@ -57,6 +57,56 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it('keeps the best library and median in range bands even when only the slower series is visible', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const selected = collectiveXSeriesForRun(dataset.series.slice(1, 3), dataset.run.run_id);
+      const body = await readView(`?activeSeries=${encodeURIComponent(selected[0].series_id)}`);
+      expect(body.ep.series).toEqual([selected[0]]);
+      expect(body.ep.points).toEqual(chartPoints([selected[0]], 'pair_period', 'p50', 'latency'));
+      expect(body.ep.fits).toHaveLength(1);
+      expect(body.ep.ranges).toEqual(
+        collectiveXRangeBands(selected, 'pair_period', 'p50', 'latency'),
+      );
+      const first = body.ep.ranges[0].points[0];
+      expect(first).toMatchObject({ x: 1, lo: 300.5, mid: 350.75, hi: 401, libraries: 2 });
+      expect(first.members[0].backend).toBe('deepep-v26');
+      const oneBackend = await readView('?backend=deepep-v2');
+      expect(oneBackend.ep.ranges).toEqual([]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('recovers unique legacy filters and keeps per-model latency, payload and fit values separate', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const query of ['?epSize=16', '?precision=fp8']) {
+        const legacy = await readView(query);
+        expect(legacy.params).toMatchObject({
+          workload: 'deepseek-v4-pro',
+          epSize: 16,
+          precision: 'fp8',
+        });
+        expect(legacy.ep.series).toHaveLength(1);
+      }
+      const kimi = await readView('?backend=deepep-v2');
+      const deepseek = await readView('?workload=deepseek-v4-pro&backend=deepep-v2');
+      for (const [view, alpha, beta, first, payload] of [
+        [kimi, 400, 64, 401, 512000],
+        [deepseek, 800, 96, 802, 1536000],
+      ] as const) {
+        expect(view.ep.points[0].y).toBe(first);
+        expect(view.ep.points[0].point.components.pair_period.payload_bytes).toBe(payload);
+        expect(view.ep.fits[0].fit.alphaUs).toBeCloseTo(alpha, 8);
+        expect(view.ep.fits[0].fit.betaGbps).toBeCloseTo(beta, 8);
+        expect(view.ep.fits[0].fit.pointCount).toBe(10);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('uses one model across runs even when only the second run contains Kimi', async () => {
     dataset = makeMixedWorkloadDataset();
     try {

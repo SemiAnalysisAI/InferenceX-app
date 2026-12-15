@@ -458,7 +458,7 @@ const fixture = JSON.parse(readFileSync(0, 'utf8'));
 const modules = { result: 'investigate-result', collectivex: 'compare-collectivex',
   agentx: 'export-agentx', tco: 'compare-tco', releases: 'compare-releases' };
 const mod = await import(`./skills/inferencex-api/scripts/${modules[fixture.kind]}.mjs`);
-const options = mod.normalizeArgs(fixture.args.slice(2));
+const options = mod.normalizeArgs(fixture.savedOptions ?? fixture.args.slice(2));
 let cursor = 0;
 const built = await mod.collect(options, {
   producerVersion: '0.12.0', generatedAt: '2026-09-07T00:00:00.000Z',
@@ -1285,6 +1285,18 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
                 self.rehash_result(directory, lambda result: result['selection'].update(workload='wrong'))
                 with self.assertRaisesRegex(ValueError, 'CollectiveX.*scope'):
                     check.check_bundle(directory, self.VERSION)
+
+    def test_collectivex_mixed_archive_replay_uses_saved_arguments(self):
+        def legacy(fixture):
+            fixture['savedOptions'] = dict(zip(('left', 'right'), fixture['args'][3::2]))
+
+        def explicit(fixture):
+            fixture['args'].extend(['--workload', 'deepseek-v4-pro'])
+
+        for arguments, pairs in [(legacy, 3), (None, 2), (explicit, 1)]:
+            with self.subTest(pairs=pairs):
+                directory = self.collected('collectivex', 'mixed-kv', arguments)
+                self.assertEqual(check.check_bundle(directory, self.VERSION)['comparable_pairs'], pairs)
 
     def test_collectivex_workload_identity_cannot_be_relabelled(self):
         directory = self.collected('collectivex', 'mixed')

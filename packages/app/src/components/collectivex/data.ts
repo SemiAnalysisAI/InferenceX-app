@@ -86,6 +86,26 @@ export function collectiveXWorkloadDescription(
     .join(zh ? '，' : ', ');
 }
 
+export function collectiveXSelectionDescription(
+  items: CollectiveXEpWorkload[],
+  locale: Locale,
+): string {
+  const first = items[0];
+  if (!first || items.some((item) => workloadColorKey(item) !== workloadColorKey(first))) return '';
+  return collectiveXWorkloadDescription(first, locale);
+}
+
+function workloadLegendLabel(item: CollectiveXEpWorkload, locale: Locale) {
+  const name = collectiveXWorkloadLabel(collectiveXWorkloadKey(item), locale);
+  if (item.workload) return name;
+  const { routing, hidden, topk, experts } = item;
+  const shape =
+    locale === 'zh'
+      ? [experts && `${experts} 个专家`, topk && `top-${topk}`, hidden && `维度 ${hidden}`]
+      : [experts && `${experts} experts`, topk && `top-${topk}`, hidden && `width ${hidden}`];
+  return [name, routing, ...shape].filter(Boolean).join(' · ');
+}
+
 function workloadColorKey(item: CollectiveXEpWorkload): string {
   return [collectiveXWorkloadKey(item), item.routing, item.hidden, item.topk, item.experts].join(
     '_',
@@ -168,7 +188,7 @@ export function collectiveXCandidateMark(series: Pick<CollectiveXSeries, 'maturi
 export function collectiveXLegendLabel(series: CollectiveXSeries, locale: Locale = 'en'): string {
   const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
   const phase = locale === 'zh' ? COLLECTIVEX_PHASE_LABELS_ZH[series.phase] : series.phase;
-  return `${collectiveXSkuLabel(series.system.sku)} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${collectiveXWorkloadLabel(collectiveXWorkloadKey(series), locale)}${collectiveXCandidateMark(series)}`;
+  return `${collectiveXSkuLabel(series.system.sku)} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale)}${collectiveXCandidateMark(series)}`;
 }
 
 export function collectiveXSeriesLabel(
@@ -197,14 +217,14 @@ export function collectiveXSeriesForRun(
 
 export function seriesMatchesSelection(
   series: CollectiveXSeries,
-  selection: CollectiveXSeriesSelection,
+  selection: Partial<CollectiveXSeriesSelection>,
 ): boolean {
   return (
-    collectiveXWorkloadKey(series) === selection.workload &&
-    series.system.ep_size === selection.epSize &&
-    series.phase === selection.phase &&
-    selection.modes.includes(series.mode) &&
-    series.precision === selection.precision
+    (selection.workload === undefined || collectiveXWorkloadKey(series) === selection.workload) &&
+    (selection.epSize === undefined || series.system.ep_size === selection.epSize) &&
+    (!selection.phase || series.phase === selection.phase) &&
+    (!selection.modes || selection.modes.includes(series.mode)) &&
+    (!selection.precision || series.precision === selection.precision)
   );
 }
 
@@ -348,8 +368,23 @@ export interface CollectiveXRangeBand {
   points: CollectiveXRangePoint[];
 }
 
+function rangePrefix(series: CollectiveXSeries) {
+  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_ep${series.system.ep_size}`;
+}
+
+/** A legacy band may have split into multiple recorded shapes. Never guess which one to hide. */
+export function legacyRangeAliases(series: readonly CollectiveXRunSeries[]) {
+  const aliases = new Map<string, string | null>();
+  for (const item of series) {
+    const oldId = `${item.run_id}:${rangePrefix(item)}_range`;
+    const id = `${item.run_id}:${collectiveXRangeColorKey(item)}`;
+    aliases.set(oldId, aliases.has(oldId) && aliases.get(oldId) !== id ? null : id);
+  }
+  return aliases;
+}
+
 export function collectiveXRangeColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
-  return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_ep${series.system.ep_size}_${workloadColorKey(series)}_range`;
+  return `${rangePrefix(series)}_${workloadColorKey(series)}_range`;
 }
 
 function rangeMemberLabel(series: CollectiveXSeries, locale: Locale): string {
@@ -381,7 +416,7 @@ export function collectiveXRangeBands(
       entry = {
         band: {
           id,
-          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${collectiveXWorkloadLabel(collectiveXWorkloadKey(item), locale)}`,
+          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${workloadLegendLabel(item, locale)}`,
           colorKey: collectiveXRangeColorKey(item),
           runIndex: item.run_index,
         },

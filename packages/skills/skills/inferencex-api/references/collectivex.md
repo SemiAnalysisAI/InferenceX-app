@@ -31,8 +31,16 @@ The default is `kimi-k3.1-pro` when present in either run, then the first
 available named workload. Requested cases count even when pending. Select the
 same model for both runs. If only one run has Kimi, its rows have no DeepSeek
 counterpart. Select DeepSeek explicitly to compare the shared older cases.
-The CLI compares archived KV rows when there is no EP selection. It saves the
-full run responses and retains original array indices in the source pointers.
+Omit `--workload` to include archived KV rows alongside the default EP model.
+An explicit `--workload` restricts the comparison to that EP model. Replay uses
+the saved arguments. Bundles from the CLI before the selector compare all EP
+and KV rows even if the responses already contain model fields. The CLI saves
+the full run responses and retains original array indices in the source pointers.
+
+省略 `--workload` 时，CLI 会同时比较默认 EP 模型和已归档的 KV 数据。显式指定
+`--workload` 时只比较该 EP 模型。回放以保存的参数为准。旧版 CLI 尚未支持模型选择，
+即使响应中已有模型字段，回放时也会比较全部 EP 和 KV 数据。CLI 保存完整响应，
+来源指针保留数组中的原始下标。
 
 | Model key         | Experts | Top-k | Token width | Routing                                                                                                   |
 | ----------------- | ------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------- |
@@ -45,6 +53,12 @@ The view scopes EP series, points, fits, ranges, coverage and kernel support to
 the selected model. With all backends selected, `ep.ranges` groups each run,
 model, SKU and EP degree at each token count. The range line uses `mid` and the
 best line uses `members[0]`. A specific backend returns no bands.
+`activeSeries` limits series, points and fits. Ranges and winners include all
+matching series before this filter. Without `workload`, the view selects the
+only model with measurements matching the EP filters when there is exactly one.
+
+`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按应用此项筛选前的全部匹配序列计算。
+省略 `workload` 时，若只有一个模型的实测结果符合 EP 筛选条件，视图会选用该模型。
 
 ## 1. Discover and export
 

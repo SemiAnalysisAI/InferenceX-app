@@ -71,6 +71,27 @@ describe('EP workloads', () => {
     expect(collectiveXSeriesLabel(candidate)).toContain('Kimi K3.1 Pro †');
   });
 
+  it('identifies unrecorded models by their measured shapes and routing in both locales', () => {
+    const unnamed = [deepseek, kimi].map((item) => ({ ...item, workload: null }));
+    for (const locale of ['en', 'zh'] as const) {
+      const labels = unnamed.map((item) => collectiveXSeriesLabel(item, locale));
+      const bands = collectiveXRangeBands(
+        collectiveXSeriesForRun(unnamed, '160'),
+        'pair_period',
+        'p50',
+        'latency',
+        locale,
+      );
+      for (const pair of [labels, bands.map((band) => band.label)]) {
+        expect(new Set(pair).size).toBe(2);
+        expect(pair.join(' ')).toContain(locale === 'zh' ? '模型未记录' : 'Unspecified model');
+        expect(pair.join(' ')).toContain('speedbench-coding');
+        expect(pair.join(' ')).toContain('7168');
+        expect(pair.join(' ')).toContain('3584');
+      }
+    }
+  });
+
   it('separates otherwise identical series and range members even before filtering', () => {
     const selection: CollectiveXSeriesSelection = {
       workload: 'kimi-k3.1-pro',
@@ -94,7 +115,7 @@ describe('EP workloads', () => {
     expect(bands).toHaveLength(2);
     expect(bands.map((band) => band.points[0].members.map((m) => m.backend))).toEqual([
       ['deepep-v2'],
-      ['deepep-v2', 'deepep-v26'],
+      ['deepep-v26', 'deepep-v2'],
     ]);
     for (const changed of [{ routing: 'other' }, { hidden: 512 }, { topk: 2 }, { experts: 256 }]) {
       expect(collectiveXRangeColorKey({ ...kimi, ...changed })).not.toBe(
