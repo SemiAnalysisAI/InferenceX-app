@@ -495,8 +495,15 @@ function collectTabParams(): URLSearchParams {
 
 function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: readonly string[]) {
   for (const key of keys) {
-    const value = live.get(key);
-    if (value) target.set(key, value);
+    // Preserve malformed CollectiveX links so reopening a share shows the
+    // same validation error instead of silently running a broader query.
+    if (key.startsWith('cx_') && live.has(key)) {
+      target.delete(key);
+      for (const value of live.getAll(key)) target.append(key, value);
+    } else {
+      const value = live.get(key);
+      if (value) target.set(key, value);
+    }
   }
 }
 

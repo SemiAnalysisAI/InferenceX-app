@@ -52,7 +52,9 @@ Routing follows the model. An unrecorded workload is grouped separately as
 The view scopes EP series, points, fits, ranges, coverage and kernel support to
 the selected model. With all backends selected, `ep.ranges` groups each run,
 model, SKU and EP degree at each token count. The range line uses `mid` and the
-best line uses `members[0]`. A specific backend returns no bands.
+best line uses `members[0]`. Only a resolved single backend suppresses
+bands. If the legacy cascade drops the requested backend, `params.backend` is
+`all` and the response can still include ranges.
 
 The bare page and a view request with only `runs` prefer Kimi. Pending cases
 keep the EP tab and Model selector available even if only swap has measurements.
@@ -63,9 +65,15 @@ match. A pending Kimi EP16 request returns zero series.
 Without a model, any `cx_*` control or its API equivalent selects DeepSeek V4 Pro.
 Resolve EP degree, phase, modes, precision, SKU and backend in that order, dropping
 incompatible later choices. For example, `?sku=h200&epSize=16` drops H200 if
-only MI355X has DeepSeek EP16. Only when DeepSeek has no EP cases does the legacy
+only MI355X has DeepSeek EP16. Check `params.discardedFilters` before using the
+result. It contains the dropped keys and parsed values (`{"sku":"h200"}` here),
+or `{}` if none were dropped. Only when DeepSeek has no EP cases does the legacy
 link use the default model. The page explains the switch and the API returns
 `legacyWorkloadNotice` with `en` and `zh` messages, otherwise `null`.
+
+Pass explicit filters even when they equal today's defaults. EP enums ignore
+case. The view supports `operation=stage` and `percentile=p90`. Use `modes=all`
+or a comma-separated list of modes. Empty modes, SKU or backend values return 400.
 
 Use the IDs in `params.activeSeries`. A repeated `runId:caseId` becomes
 `runId@sku:caseId` with the URL-encoded pool name. Old IDs must be unambiguous.
@@ -84,8 +92,15 @@ winners use all matching series. If none of those series measures
 未指定模型但含任意 `cx_*` 参数或对应 API 参数时，选用 DeepSeek V4 Pro。依次确定
 EP 并行度、阶段、模式、精度、SKU 和后端，忽略与前面选项不兼容的后续条件。
 例如，若只有 MI355X 有 DeepSeek EP16 结果，`?sku=h200&epSize=16` 会忽略 H200。
+使用结果前先检查 `params.discardedFilters`。该字段列出被忽略的筛选条件及其解析后的值
+（本例为 `{"sku":"h200"}`），未忽略任何条件时为 `{}`。仅当 `params.backend` 最终选定
+单个后端时才不返回范围。若指定的后端被忽略，`params.backend` 为 `all`，仍可返回范围。
 仅当没有 DeepSeek EP 用例时，旧链接才改用默认模型。页面会说明原因，API 在
 `legacyWorkloadNotice` 中返回中英文提示（`en` 和 `zh`），其他情况下该字段为 `null`。
+
+即使显式指定的选项与当前默认值相同，也要传入该选项。EP 枚举值不区分大小写。
+视图支持 `operation=stage` 和 `percentile=p90`。`modes` 可设为 `all`，也可用逗号分隔多个模式。
+模式列表、SKU 或后端为空时返回 400。
 
 请使用 `params.activeSeries` 中的 ID。同一次运行中重复的 `runId:caseId` 会改为
 `runId@sku:caseId`，其中 `sku` 是经过 URL 编码的完整 GPU 池名。旧 ID 须能唯一确定序列。
@@ -152,6 +167,12 @@ The public operations require `version=1`:
 | [`/collectivex/changelog`](https://inferencex.semianalysis.com/api/v1/collectivex/changelog?version=1) | The perf-changelog.yaml PR entries linked to stored runs, with each changed case's before/after p50. |
 
 The changelog lists an entry only for a run that changed at least one of the cases it selects.
+Pass `workload` to `/collectivex/changelog?version=1` to reproduce the dashboard
+filter. Keep changes with missing or null `workload` for every model. Only the
+page limits each filtered entry to the first six changes.
+
+查询变更记录时传入 `workload`，即可按仪表板所选的模型筛选。所有模型都保留 `workload`
+缺失或为 null 的用例变更。只有页面会在筛选后将每条记录的展示数量限制为六项。
 
 All paths above are under `/api/v1`. Consult the [public API reference](https://inferencex.semianalysis.com/api)
 and [OpenAPI document](https://inferencex.semianalysis.com/api/openapi.json) for the

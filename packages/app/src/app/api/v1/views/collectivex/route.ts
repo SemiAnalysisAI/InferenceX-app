@@ -5,14 +5,18 @@ import {
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
 import { chartPoints, collectiveXRangeBands, fitAlphaBeta } from '@/components/collectivex/data';
-import { epOperation, resolveEpControls } from '@/components/collectivex/selection';
+import {
+  CX_CHOICES,
+  epOperation,
+  parseEpModes,
+  resolveEpControls,
+} from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
   assertRunIdList,
   parseEnumParam,
-  parseListParam,
   parseNumberParam,
   parseRunIdListParam,
   validateParams as validateViewParams,
@@ -37,11 +41,22 @@ export function GET(request: NextRequest) {
     });
     if (!(COLLECTIVEX_VERSIONS as readonly number[]).includes(version))
       throw new ViewsApiParamError('version', 'Unknown version', COLLECTIVEX_VERSIONS.map(String));
+    const requestedModes = parseEpModes(s.get('modes'));
+    if (requestedModes === null) {
+      throw new ViewsApiParamError('modes', 'Invalid EP modes / EP 模式无效', [
+        ...CX_CHOICES.cx_mode,
+        'all',
+      ]);
+    }
+    for (const key of ['sku', 'backend']) {
+      if (s.has(key) && !s.get(key)?.trim())
+        throw new ViewsApiParamError(key, 'Expected a nonempty filter / 筛选条件不能为空');
+    }
     const source = sourceRequest(request, '/api/v1/collectivex/runs', { version: String(version) });
     const list = await readResponse<{ runs: CollectiveXRunSummary[]; discovery_complete: boolean }>(
       await runs(source),
     );
-    const suite = parseEnumParam(s.get('suite'), 'suite', ['all', 'ep', 'swap'], 'all');
+    const suite = parseEnumParam(s.get('suite'), 'suite', ['all', ...CX_CHOICES.cx_suite], 'all');
     const runIds = s.has('runs')
       ? parseRunIdListParam(s.get('runs'), 'runs')
       : [list.runs.find((r) => r.measured_cases > 0)?.run_id ?? list.runs[0]?.run_id].filter(
@@ -62,6 +77,7 @@ export function GET(request: NextRequest) {
       workload,
       unavailableWorkload,
       legacyWorkloadNotice,
+      discardedFilters,
       epDatasets,
       hasPairPeriod,
       epSizes,
@@ -84,13 +100,11 @@ export function GET(request: NextRequest) {
           ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
           : undefined,
         phase: s.get('phase')
-          ? parseEnumParam(s.get('phase'), 'phase', ['decode', 'prefill'] as const, 'decode')
+          ? parseEnumParam(s.get('phase'), 'phase', CX_CHOICES.cx_phase, 'decode')
           : undefined,
-        modes: s.has('modes')
-          ? parseListParam(s.get('modes'), 'modes', ['normal', 'low-latency'])
-          : undefined,
+        modes: requestedModes,
         precision: s.get('precision')
-          ? parseEnumParam(s.get('precision'), 'precision', ['fp8', 'bf16'] as const, 'fp8')
+          ? parseEnumParam(s.get('precision'), 'precision', CX_CHOICES.cx_precision, 'fp8')
           : undefined,
         sku: s.get('sku') ?? undefined,
         backend: s.get('backend') ?? undefined,
@@ -111,22 +125,17 @@ export function GET(request: NextRequest) {
     const requestedOperation = parseEnumParam(
       s.get('operation'),
       'operation',
-      ['pair_period', 'roundtrip', 'dispatch', 'combine'],
+      CX_CHOICES.cx_operation,
       'pair_period',
     );
     const operation = epOperation(requestedOperation, hasPairPeriod);
     const percentile = parseEnumParam(
       s.get('percentile'),
       'percentile',
-      ['p50', 'p95', 'p99'],
+      CX_CHOICES.cx_percentile,
       'p50',
     );
-    const requestedYAxis = parseEnumParam(
-      s.get('yAxis'),
-      'yAxis',
-      ['latency', 'tokens-per-second', 'activation-rate', 'payload-rate'],
-      'latency',
-    );
+    const requestedYAxis = parseEnumParam(s.get('yAxis'), 'yAxis', CX_CHOICES.cx_axis, 'latency');
     // Token rate exists for the round trip only; fold to latency as the EP chart does.
     const yAxis =
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
@@ -136,33 +145,28 @@ export function GET(request: NextRequest) {
     const swapDirection = parseEnumParam(
       s.get('swapDirection'),
       'swapDirection',
-      ['h2d', 'd2h', 'd2d'],
+      CX_CHOICES.cx_swap_direction,
       'h2d',
     );
     const swapLayout = parseEnumParam(
       s.get('swapLayout'),
       'swapLayout',
-      ['contiguous', 'random'],
+      CX_CHOICES.cx_swap_layout,
       'contiguous',
     );
     const swapMetric = parseEnumParam(
       s.get('swapMetric'),
       'swapMetric',
-      ['bandwidth', 'latency'],
+      CX_CHOICES.cx_swap_metric,
       'bandwidth',
     );
     const swapPercentile = parseEnumParam(
       s.get('swapPercentile'),
       'swapPercentile',
-      ['p50', 'p90', 'p95', 'p99'],
+      CX_CHOICES.cx_swap_percentile,
       'p50',
     );
-    const swapView = parseEnumParam(
-      s.get('swapView'),
-      'swapView',
-      ['best', 'range', 'series'],
-      'best',
-    );
+    const swapView = parseEnumParam(s.get('swapView'), 'swapView', CX_CHOICES.cx_swap_view, 'best');
     const swapPoints = swapChartPoints(datasets, {
       direction: swapDirection,
       layout: swapLayout,
@@ -180,6 +184,7 @@ export function GET(request: NextRequest) {
         runs: runIds,
         suite,
         workload,
+        discardedFilters,
         epSize,
         phase,
         modes,

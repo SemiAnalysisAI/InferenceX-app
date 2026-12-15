@@ -370,6 +370,17 @@ describe('published API documentation invariants', () => {
         );
         expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
         expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
+        expect(fields.params.required).toContain('discardedFilters');
+        expect(fields.params.properties?.discardedFilters.properties).toMatchObject({
+          epSize: { type: 'integer' },
+          phase: { type: 'string' },
+          modes: { items: { type: 'string' } },
+          precision: { type: 'string' },
+          sku: { type: 'string' },
+          backend: { type: 'string' },
+        });
+        expect(fields.params.properties?.operation.enum).toContain('stage');
+        expect(fields.params.properties?.percentile.enum).toContain('p90');
         expect(fields.legacyWorkloadNotice).toMatchObject({
           type: ['object', 'null'],
           properties: { en: { type: 'string' }, zh: { type: 'string' } },
@@ -380,6 +391,15 @@ describe('published API documentation invariants', () => {
         expect(fields.options.properties?.workloads.items?.type).toBe('string');
       }
     }
+  });
+
+  it('documents model-filtered changelog reads and pre-workload changes', () => {
+    const operation = apiOperations.find((entry) => entry.id === 'list-collectivex-changelog')!;
+    expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(false);
+    const entries = operation.responses.find((r) => r.status === '200')!.schema.properties!.entries;
+    const change = entries.items!.properties!.changes.items!;
+    expect(change.properties?.workload.type).toEqual(['string', 'null']);
+    expect(change.required).not.toContain('workload');
   });
 
   it('documents optional submission topology and CollectiveX KV fields', () => {

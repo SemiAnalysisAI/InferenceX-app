@@ -14,13 +14,14 @@ import {
 } from './test-fixture';
 
 let dataset = makeMixedWorkloadDataset();
+let entries: unknown[] = [];
 mock.module('@/lib/i18n/use-locale', () => ({
   useLocale: () => (window.location.pathname.startsWith('/zh/') ? 'zh' : 'en'),
 }));
 mock.module('@/hooks/api/use-collectivex', () => ({
   useCollectiveXRuns: () => ({ data: { runs: [dataset.run] } }),
   useCollectiveXRunDatasets: () => [{ data: dataset }],
-  useCollectiveXChangelog: () => ({ data: { entries: [] } }),
+  useCollectiveXChangelog: () => ({ data: { entries } }),
 }));
 
 const { default: CollectiveXDisplay } = await import('./CollectiveXDisplay');
@@ -31,9 +32,95 @@ const versions = () =>
   $$('[data-testid="collectivex-known-version"]').map((item) => item.textContent);
 
 afterEach(() => {
+  entries = [];
   dataset = makeMixedWorkloadDataset();
   window.history.replaceState(null, '', '/');
 });
+
+const change = (case_id: string, workload?: string | null) => ({
+  case_id,
+  workload,
+  sku: 'b200',
+  before: { pair_period_p50_us: [[1, 600]] },
+  after: { pair_period_p50_us: [[1, 300]] },
+});
+const changelog = () => get('[data-testid="collectivex-changelog"]').textContent;
+
+it('reopens the mixed-case FP8 share with the same EP16 chart and controls', () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/colx?cx_workload=deepseek-v4-pro&cx_precision=FP8&cx_phase=DECODE&cx_mode=Normal&cx_operation=ROUNDTRIP&cx_percentile=P90&cx_axis=PAYLOAD-RATE',
+  );
+  fakeLayout(1280);
+  for (let visit = 0; visit < 2; visit++) {
+    const mounted = render(<CollectiveXDisplay />);
+    expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
+    expect(
+      get('[data-testid="collectivex-precision-toggle"] [aria-selected="true"]').textContent,
+    ).toBe('FP8');
+    expect(
+      get('[data-testid="collectivex-percentile-toggle"] [aria-selected="true"]').textContent,
+    ).toBe('p90');
+    expect(chart().textContent).toContain('Round trip (fresh entry)');
+    expect(chart().textContent).toContain('Payload bandwidth');
+    expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
+    const share = buildShareUrl();
+    mounted.unmount();
+    window.history.replaceState(null, '', share);
+  }
+});
+
+it('filters changes before the six-case limit and keeps unscoped history for either model', async () => {
+  const deepseek = Array.from({ length: 7 }, (_, i) => change(`deep-${i}`, 'deepseek-v4-pro'));
+  const entry = { run_id: '160', pools: ['b200'], pr_number: 1 };
+  entries = [
+    { ...entry, entry_index: 0, changes: [...deepseek, change('kimi-only', 'kimi-k3.1-pro')] },
+    { ...entry, entry_index: 1, description: 'DeepSeek only', changes: deepseek.slice(0, 1) },
+    { ...entry, entry_index: 2, changes: [change('older'), change('unidentified', null)] },
+  ];
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(changelog()).toContain('kimi-only · T=1: 600 → 300 µs (-50%)');
+  expect(changelog()).not.toContain('deep-');
+  expect(changelog()).not.toContain('DeepSeek only');
+  expect(changelog()).not.toContain('more');
+  expect(changelog()).toContain('older');
+  expect(changelog()).toContain('unidentified');
+  click(model());
+  click(await eventually(() => contains('[role="option"]', 'DeepSeek V4 Pro')));
+  expect(changelog()).not.toContain('kimi-only');
+  expect(changelog()).toContain('deep-5');
+  expect(changelog()).toContain('and 1 more');
+  expect(changelog()).toContain('DeepSeek only');
+  expect(changelog()).toContain('older');
+  expect(changelog()).toContain('unidentified');
+});
+
+it.each([
+  ['/colx', 'cx_workload=deepseek-v4-pro&cx_precision=FP16', 'Invalid'],
+  ['/zh/colx', 'cx_phase=typo', '无效'],
+  ['/colx', 'cx_workload=deepseek-v4-pro&cx_mode=invalid', 'Invalid'],
+  ['/zh/colx', 'cx_ep=-1', '无效'],
+  ['/colx', 'cx_operation=unknown', 'Invalid'],
+])(
+  'identifies a malformed value on %s?%s and lets the reader remove it',
+  (path, query, message) => {
+    window.history.replaceState(null, '', `${path}?${query}`);
+    fakeLayout(390);
+    render(<CollectiveXDisplay />);
+    const alert = get('[role="alert"]');
+    expect(alert.textContent).toContain(message);
+    expect(alert.textContent).toContain(query.split('&').at(-1)!);
+    expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
+    expect(window.location.search).toBe(`?${query}`);
+    click(get('button', alert));
+    expect($('[role="alert"]')).toBeNull();
+    expect(model().textContent).toBe('DeepSeek V4 Pro');
+    expect(chart()).toBeDefined();
+  },
+);
 
 it.each(['cx_backend=deepep-v2', 'cx_view=series', 'cx_percentile=p95'])(
   'migrates a compatible legacy link and shares its resolved DeepSeek model (%s)',
@@ -110,10 +197,11 @@ it.each([
 
 it('keeps pending models accessible from a measured swap run', async () => {
   dataset = makeSwapWithPendingEp();
-  window.history.replaceState(null, '', '/colx?cx_suite=swap');
+  window.history.replaceState(null, '', '/colx?cx_suite=SWAP&cx_swap_metric=LATENCY');
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect($('[data-testid="collectivex-swap-section"]')).not.toBeNull();
+  expect(get('[data-testid="swap-metric"] [aria-selected="true"]').textContent).toBe('Latency');
   click(contains('[data-testid="collectivex-suite-filter"] [role="tab"]', 'EP'));
   expect(model().textContent).toBe('DeepSeek V4 Pro');
   expect(get('dl').textContent).toContain('0/1');
@@ -225,7 +313,9 @@ it('keeps the inferred model when changing EP size removes the last unique filte
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
   click(get('[data-testid="collectivex-ep-select"]'));
   click(await eventually(() => contains('[role="option"]', 'EP8')));
-  await eventually(() => expect(window.location.search).toBe('?cx_workload=deepseek-v4-pro'));
+  await eventually(() =>
+    expect(window.location.search).toBe('?cx_workload=deepseek-v4-pro&cx_ep=8'),
+  );
   expect(model().textContent).toBe('DeepSeek V4 Pro');
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP8');
 });

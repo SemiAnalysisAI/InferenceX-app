@@ -2257,8 +2257,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/changelog',
     summary: text('List CollectiveX changelog entries', '列出 CollectiveX 变更记录'),
     description: text(
-      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first: one row per run and entry, with the pair-period p50 before and after for every selected case that run changed. An entry is omitted for a run that changed none of its selected cases.',
-      '按从新到旧返回已关联到已存储运行的 InferenceX collectivex/perf-changelog.yaml 记录：每个运行与记录一行，并附上该运行改变的每个被选中用例在之前和之后的 pair-period p50。若某次运行未改变某条记录选中的任何用例，则不返回该行。',
+      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first. Each row covers one entry in one run and gives the pair-period p50 before and after each selected case changed. Each change records the EP workload when known. Older changes may omit workload. Entries with no matching changes are omitted.',
+      '按时间从新到旧返回已关联到运行的 InferenceX collectivex/perf-changelog.yaml 变更记录。每次运行的每条记录占一行，列出相关用例变更前后的成对周期 p50。若能确定 EP 模型，变更中会注明 workload。旧记录可能缺少该字段。没有匹配用例变更的记录不会返回。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2273,11 +2273,21 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      parameter(
+        'workload',
+        'query',
+        false,
+        'string',
+        'Filter changes by EP model key. Cases with a missing or null workload appear under every model. Omit to read all models. The dashboard shows the first six changes per entry after filtering.',
+        '按 EP 模型键筛选用例变更。workload 缺失或为 null 的用例在每个模型下都会显示。省略此参数时返回所有模型的变更。仪表板在筛选后只展示每条记录的前六项变更。',
+        stringSchema,
+        'deepseek-v4-pro',
+      ),
     ],
     responses: [
       success(
-        'Version and linked changelog entries.',
-        '版本与已关联的变更记录。',
+        'Version and linked changelog entries. The example uses synthetic case data.',
+        '版本和已关联的变更记录。示例中的用例数据为模拟数据。',
         objectSchema({
           version: integerSchema,
           entries: arraySchema(
@@ -2290,7 +2300,18 @@ export const apiOperations: readonly ApiOperation[] = [
               pools: arraySchema(stringSchema),
               selectors: anyObjectSchema,
               description: stringSchema,
-              changes: arraySchema(anyObjectSchema),
+              changes: arraySchema(
+                objectSchema(
+                  {
+                    sku: stringSchema,
+                    case_id: stringSchema,
+                    workload: nullableStringSchema,
+                    before: { type: ['object', 'null'], additionalProperties: true },
+                    after: anyObjectSchema,
+                  },
+                  ['sku', 'case_id', 'before', 'after'],
+                ),
+              ),
             }),
           ),
         }),
@@ -2306,7 +2327,21 @@ export const apiOperations: readonly ApiOperation[] = [
               pools: ['mi300x'],
               selectors: { backends: ['uccl-ep'], modes: ['low-latency'], precisions: ['fp8'] },
               description: "Model uccl-ep's in-kernel FP8 cast exactly in low-latency mode.",
-              changes: [],
+              changes: [
+                {
+                  sku: 'mi300x',
+                  case_id: 'mi300x-uccl-ep-deepseek-v4-pro-low-latency-decode-ep8-uniform-fp8',
+                  workload: 'deepseek-v4-pro',
+                  before: null,
+                  after: {
+                    run_id: '1793344844',
+                    status: 'success',
+                    kernel_generation: null,
+                    library_version: null,
+                    pair_period_p50_us: [[1, 871]],
+                  },
+                },
+              ],
             },
           ],
         },

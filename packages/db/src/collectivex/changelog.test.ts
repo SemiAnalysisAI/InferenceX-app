@@ -52,6 +52,21 @@ describe('linkRows', () => {
   const fp8 = epResult({ precision: 'fp8' });
   const matrix = matrixOf([bf16, fp8]);
 
+  it('records each EP model from its request without guessing from the case ID', () => {
+    const docs = [
+      epResult({ caseId: 'one' }),
+      epResult({ caseId: 'two', workload: 'kimi-k3.1-pro' }),
+      epResult({ caseId: 'three' }),
+    ];
+    delete docs[2].identity.case_factors.case.workload;
+    const [row] = linkRows([entryFor()], matrixOf(docs), { runId: '160', docs }, null);
+    expect(row.changes.map((change) => change.workload)).toEqual([
+      'deepseek-v4-pro',
+      'kimi-k3.1-pro',
+      null,
+    ]);
+  });
+
   it('does not report a re-uploaded document that only differs in key order from the stored one', () => {
     // Negative zero is the one number jsonb does not return as written: it comes back as 0.
     const uploaded = structuredClone(bf16);

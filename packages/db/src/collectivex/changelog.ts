@@ -136,6 +136,8 @@ export interface CaseSummary {
 export interface CaseChange {
   sku: string;
   case_id: string;
+  /** Absent on older links, null for cases without an identified EP model. */
+  workload?: string | null;
   before: CaseSummary | null;
   after: CaseSummary;
 }
@@ -240,10 +242,13 @@ export function linkRows(
       const previous = beforeDocs.get(key);
       if (!selects(entry, requested) || doc === undefined) return [];
       if (previous !== undefined && sameJson(previous, doc)) return [];
+      const { suite, workload } = requested.case;
+      const isEp = suite !== 'kv-transfer' && suite !== 'swap-blocks';
       return [
         {
           sku: requested.sku,
           case_id: String(requested.case.case_id),
+          workload: isEp && typeof workload === 'string' ? workload.trim() || null : null,
           before: previous === undefined ? null : summarize(previous, before!.runId),
           after: summarize(doc, after.runId),
         },

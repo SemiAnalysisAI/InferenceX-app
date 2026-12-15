@@ -5,6 +5,7 @@ import { FIXTURES_MODE, getCollectiveXWriteDb } from '@semianalysisai/inferencex
 import { listCollectiveXChangelog } from '@semianalysisai/inferencex-db/queries/collectivex';
 
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
+import { collectiveXChangelogForWorkload } from '@/components/collectivex/data';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -18,7 +19,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const entries = await listCollectiveXChangelog(getCollectiveXWriteDb(), version);
-    return cachedJson(request, { version, entries }, { tag: collectiveXCacheTag() });
+    const workload = request.nextUrl.searchParams.get('workload');
+    return cachedJson(
+      request,
+      { version, entries: collectiveXChangelogForWorkload(entries, workload) },
+      { tag: collectiveXCacheTag() },
+    );
   } catch (error) {
     console.error('Error listing the CollectiveX changelog:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

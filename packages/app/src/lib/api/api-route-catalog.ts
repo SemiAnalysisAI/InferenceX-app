@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: 'df7616378af3ecd5cd6d7a8a9eb6b24a12606370a0841230d448b3e836fcd701',
+    sourceSha256: '757900fd96559af3ddd4a4f6dd5fff0171ac6fc05fde76d509357f59cd332603',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -787,7 +787,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-collectivex-changelog',
-    sourceSha256: 'abad71b135910ba5f9d471a70e1064f362fd5453a30ddd2163d5533587d907c0',
+    sourceSha256: '54a73c6daf26955654c2b4169a7f3b94fd8e558a4816050f47c78f4c8ee2c6a3',
   },
   {
     source: 'src/app/api/v1/collectivex/latest/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '8806a383df5030a78714d190056eb30183ee170a149bd1ef203017551e4e11ba',
+    sourceSha256: '79f7836c5030259c202da3a09149b2d35f308967b7f9e1fefe170d166689ab32',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '60bc4da6c2485a84ed29cd4be6cf66e5ef9b20f1177f6faf75bdb9604b490756',
+    sourceSha256: '2e2269ea1bd7bff7a624bbd62dc58a3cd605b4130dfb0f8c85b0a1bf23b0d6a3',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -2384,6 +2384,14 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',
+    },
+  },
+  {
+    source: '../db/src/collectivex/changelog.ts',
+    sourceSha256: 'd75bcb2849ec993d8fa818ed0a596ad2f4758b4cdd292b6d8b58bce7aa4567b3',
+    reviewArea: {
+      en: 'CollectiveX changelog case identity and before/after comparisons.',
+      zh: 'CollectiveX 变更记录中的用例标识和变更前后对比。',
     },
   },
   {

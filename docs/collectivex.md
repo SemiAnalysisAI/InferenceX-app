@@ -114,6 +114,15 @@ changed at least one case, and the CollectiveX page lists them under the support
 whose run changed none of its selected cases stays stored, so a later `--link-run` can rewrite it,
 but is not served or listed.
 
+Each new EP change carries the requested `workload`. The changelog API accepts
+an optional `workload` key. The page shows the first six matching changes per
+entry for the selected EP model and counts any additional matches. Older changes
+without the key and cases with a null model appear under every model.
+
+新增的 EP 用例变更会记录请求中的 `workload`。变更记录 API 可按 `workload` 筛选。
+页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
+旧记录中缺少模型键的用例和模型为 null 的用例在每个模型下都会显示。
+
 ## Operator runbook
 
 **Upload results** from a cluster checkout after `collectivex/run.sh` finishes:
@@ -219,7 +228,10 @@ present if it has measurements **or requested cases**, including pending cases.
    If a preferred value is unavailable, use the first available option. Later
    filters never change earlier choices. For example, `?cx_sku=h200&cx_ep=16`
    (API `?sku=h200&epSize=16`) keeps DeepSeek EP16 on MI355X and drops H200
-   when only MI355X has EP16. Even a Kimi-only backend cannot switch the model.
+   when only MI355X has EP16. The API reports `params.discardedFilters` as
+   `{"sku":"h200"}` in this example. This object contains the parsed values of
+   dropped EP filters, or `{}` when none were dropped. Even a Kimi-only backend
+   cannot switch the model.
    Only if DeepSeek has no EP cases does a legacy link use the default model.
    The page explains the switch in the current language. The API returns both
    languages in `legacyWorkloadNotice` (`en` and `zh`), otherwise `null`.
@@ -231,14 +243,23 @@ API `activeSeries` IDs matching one model on an otherwise bare read select that
 model. With an explicit or ID-selected model, matching IDs guide omitted EP degree,
 phase and precision within the supplied filters. For example, the DeepSeek EP16 FP8
 ID selects the same measurements with or without `workload=deepseek-v4-pro`.
-Visibility limits series, points and fits. Ranges still include all matching
-libraries. Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
+Visibility limits series, points and fits. When `params.backend` resolves
+to `all`, including after the legacy cascade discards a backend, ranges include
+all matching libraries. A resolved single backend suppresses ranges.
+Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
 The usual `runId:caseId` must identify one series in scope.
 
 When migrating a legacy link, the page writes the resolved model and filters
 together. New shares always pin the model, even for a single-model run. Editing a
 control fixes the earlier choices and discards incompatible later filters. The
-page omits a default only if reopening the link restores the selection.
+page preserves explicit choices even when they match the current defaults.
+A model switch uses compatible choices to fill omitted controls. Only inferred
+defaults that can be recovered on reopen are omitted.
+
+EP enum values are case-insensitive. `cx_mode` (API `modes`) accepts `all` or
+comma-separated mode keys. The page identifies malformed filters and offers to
+remove them. The API returns 400 for invalid enums, repeated parameters, invalid
+EP degrees and empty mode lists, SKU or backend values.
 
 页面与视图 API 使用相同的 EP 筛选逻辑。只要运行中有某个模型的实测序列或请求用例，
 就可以选择该模型。即使只有 swap_blocks 有实测结果，所有 EP 用例都还在等待测试，
@@ -256,6 +277,8 @@ page omits a default only if reopening the link restores the selection.
    全部可用模式、FP8、全部 SKU 和全部后端。首选值不可用时选第一项。后面的筛选条件不会
    改变前面的选择。例如，若仅 MI355X 有 EP16 实测结果，`?cx_sku=h200&cx_ep=16`
    （API 为 `?sku=h200&epSize=16`）会忽略 H200，显示 MI355X 上的 DeepSeek EP16 结果。
+   此时 API 返回的 `params.discardedFilters` 为 `{"sku":"h200"}`。该字段列出被忽略的
+   EP 筛选条件及其解析后的值，未忽略任何条件时为 `{}`。
    即使指定了仅 Kimi 支持的后端，也不会切换模型。仅当运行中没有任何 DeepSeek EP 用例时，
    才改用默认模型。页面会用当前语言说明原因，API 在 `legacyWorkloadNotice` 中返回英文
    （`en`）和中文（`zh`）提示，其他情况下该字段为 `null`。
@@ -265,13 +288,21 @@ page omits a default only if reopening the link restores the selection.
 若 API 只指定了 `activeSeries` 和可选的 `runs`，且序列 ID 只匹配一个模型，则选用该模型。
 无论模型是显式指定的还是由 ID 确定的，都会根据满足筛选条件的 ID 确定未指定的 EP 并行度、
 阶段和精度。例如，按 DeepSeek EP16 FP8 序列 ID 查询时，加上 `workload=deepseek-v4-pro`
-仍会得到同一组实测结果。可见性筛选只影响序列、数据点和拟合结果，范围仍按所有匹配的通信库
-计算。若同一次运行中多个 GPU 池的用例 ID 相同，则使用 `runId@sku:caseId`，其中 `sku`
+仍会得到同一组实测结果。可见性筛选只影响序列、数据点和拟合结果。当 `params.backend` 为
+`all` 时，范围按所有匹配的通信库计算，包括旧链接指定的后端被忽略的情况。最终选定单个后端
+时不返回范围。若同一次运行中多个 GPU 池的用例 ID 相同，则使用 `runId@sku:caseId`，其中 `sku`
 为经过 URL 编码的完整池名。常规格式 `runId:caseId` 须在当前范围内唯一确定一条序列。
 
 打开旧链接时，页面会将解析后的模型和筛选项一起写入地址栏。新分享的链接始终包含模型键，
 即使运行中只有一个模型。修改筛选项时，保留前面的选择，清除后面不再适用的选项。
-只有重新打开链接仍能恢复原选择时，才会省略默认值。若当前 EP 筛选结果没有成对周期数据，
+显式指定的选项即使与当前默认值相同也会保留。切换模型时，按兼容的筛选条件补全未指定的选项。
+只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。
+
+EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `all`，也可用逗号分隔多个模式键。
+页面会指出无效的筛选条件，并提供移除按钮。枚举值或 EP 并行度无效、参数重复，或模式列表、
+SKU、后端为空时，API 返回 400。
+
+若当前 EP 筛选结果没有成对周期数据，
 页面和 API 都使用单次往返延迟。隐藏图例中的序列不会改变这一选择。
 
 ## Known-support matrix

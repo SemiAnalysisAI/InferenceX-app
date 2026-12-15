@@ -53,7 +53,9 @@ import {
   collectiveXTopologyLabel,
   collectiveXWorkloadLabel,
 } from './data';
+import { useCollectiveXChoice } from './use-collectivex-choice';
 import {
+  CX_CHOICES,
   changeEpControl,
   dashboardEpControls,
   epOperation,
@@ -86,12 +88,8 @@ const METHODOLOGY_DOC: Record<CollectiveXSuite, string> = {
   swap: 'swap-blocks',
 };
 
-const PERCENTILE_OPTIONS: SegmentedToggleOption<CollectiveXPercentile>[] = [
-  { value: 'p50', label: 'p50' },
-  { value: 'p90', label: 'p90' },
-  { value: 'p95', label: 'p95' },
-  { value: 'p99', label: 'p99' },
-];
+const PERCENTILE_OPTIONS: SegmentedToggleOption<CollectiveXPercentile>[] =
+  CX_CHOICES.cx_percentile.map((value) => ({ value, label: value }));
 const STRINGS = {
   en: {
     operation: {
@@ -145,6 +143,8 @@ const STRINGS = {
     loadingRuns: 'Loading runs…',
     latestPublished: 'Latest run',
     modelControl: 'Model',
+    invalidFilters: 'Invalid filter values in this link',
+    removeInvalid: 'Remove invalid filters',
     unavailableModel: (model: string) => `${model} is unavailable in this run.`,
     chooseModel: 'Choose a model',
     epControl: 'EP degree',
@@ -235,6 +235,8 @@ const STRINGS = {
     modeControl: 'Kernel 模式',
     modeAria: 'CollectiveX Kernel 模式',
     modelControl: '模型',
+    invalidFilters: '链接中有无效的筛选值',
+    removeInvalid: '移除无效筛选条件',
     unavailableModel: (model: string) => `本次运行中没有 ${model} 的数据。`,
     chooseModel: '选择模型',
     epControl: 'EP 并行度',
@@ -304,7 +306,7 @@ export default function CollectiveXDisplay() {
     COLLECTIVEX_VERSIONS.toReversed().map(String),
   );
   const version = parseCollectiveXVersion(versionKey) ?? COLLECTIVEX_DEFAULT_VERSION;
-  const [suite, setSuite] = useChartChoice<CollectiveXSuite>('cx_suite', ['ep', 'swap']);
+  const [suite, setSuite] = useCollectiveXChoice('cx_suite');
   const runsQuery = useCollectiveXRuns(version);
   // The page shows the latest run: the newest with a measured case, else the newest. It is
   // derived from the current list, so a refresh or a removed run moves it without extra state.
@@ -353,7 +355,7 @@ export default function CollectiveXDisplay() {
     notice: NonNullable<typeof controls.legacyWorkloadNotice>;
   } | null>(null);
   useEffect(() => {
-    if (!workload || params.has('cx_workload')) return;
+    if (!workload || params.has('cx_workload') || controls.invalidFilters.length > 0) return;
     const pinned = pinEpControls(datasets, params, controls);
     const notice = controls.legacyWorkloadNotice;
     setMigration(
@@ -375,24 +377,10 @@ export default function CollectiveXDisplay() {
   );
   const selectedRunErrors = runQueries.filter((query) => query.error).length;
   const isFetching = runsQuery.isFetching || runQueries.some((query) => query.isFetching);
-  const [selectedOperation, setOperation] = useChartChoice<CollectiveXOperation>('cx_operation', [
-    'pair_period',
-    'dispatch',
-    'stage',
-    'combine',
-    'roundtrip',
-  ]);
-  const [percentile, setPercentile] = useChartChoice(
-    'cx_percentile',
-    PERCENTILE_OPTIONS.map(({ value }) => value),
-  );
-  const [selectedYAxis, setYAxis] = useChartChoice<CollectiveXYAxis>('cx_axis', [
-    'latency',
-    'tokens-per-second',
-    'activation-rate',
-    'payload-rate',
-  ]);
-  const [view, setView] = useChartChoice('cx_view', ['range', 'series', 'best'] as const);
+  const [selectedOperation, setOperation] = useCollectiveXChoice('cx_operation');
+  const [percentile, setPercentile] = useCollectiveXChoice('cx_percentile');
+  const [selectedYAxis, setYAxis] = useCollectiveXChoice('cx_axis');
+  const [view, setView] = useCollectiveXChoice('cx_view');
   const [legendExpanded, setLegendExpanded] = useState(true);
   const mainChartRef = useRef<HTMLDivElement | null>(null);
   // The band a pinned point focused before a legend hover took over the highlight.
@@ -562,6 +550,40 @@ export default function CollectiveXDisplay() {
             {t.retry}
           </Button>
         </div>
+      </Card>
+    );
+  }
+  if (controls.invalidFilters.length > 0) {
+    return (
+      <Card role="alert" className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-destructive">{t.invalidFilters}</p>
+        {controls.invalidFilters.map((key) => (
+          <code className="break-all text-sm" key={key}>
+            {params
+              .getAll(key)
+              .map((value) => `${key}=${value}`)
+              .join(' & ')}
+          </code>
+        ))}
+        <Button
+          variant="outline"
+          onClick={() => {
+            const clean = new URLSearchParams(params);
+            for (const key of controls.invalidFilters) clean.delete(key);
+            // Removing the only legacy control must not switch models.
+            if (
+              workload &&
+              !clean.has('cx_workload') &&
+              ![...clean.keys()].some((key) => key.startsWith('cx_'))
+            ) {
+              clean.set('cx_workload', workload);
+            }
+            replaceClientSearch(clean);
+            track('collectivex_invalid_filters_removed', { filters: controls.invalidFilters });
+          }}
+        >
+          {t.removeInvalid}
+        </Button>
       </Card>
     );
   }
@@ -988,7 +1010,9 @@ export default function CollectiveXDisplay() {
       {unavailableWorkload === null && (
         <CollectiveXSupportMatrices series={combinedSeries} workload={workload} />
       )}
-      <CollectiveXChangelog version={version} />
+      {unavailableWorkload === null && datasets.length > 0 && (
+        <CollectiveXChangelog version={version} workload={workload} />
+      )}
     </section>
   );
 }

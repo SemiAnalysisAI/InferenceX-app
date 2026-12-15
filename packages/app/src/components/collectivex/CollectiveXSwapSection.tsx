@@ -11,7 +11,7 @@ import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
-import { useChartChoice } from '@/hooks/useChartChoice';
+import { useCollectiveXChoice } from './use-collectivex-choice';
 import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -268,20 +268,11 @@ export function CollectiveXSwapSection({
   runIndexById: ReadonlyMap<string, number>;
 }) {
   const t = STRINGS[useLocale()];
-  const [metric, setMetric] = useChartChoice('cx_swap_metric', ['bandwidth', 'latency'] as const);
-  const [direction, setDirection] = useChartChoice('cx_swap_direction', [
-    'h2d',
-    'd2h',
-    'd2d',
-  ] as const);
-  const [layout, setLayout] = useChartChoice('cx_swap_layout', ['contiguous', 'random'] as const);
-  const [percentile, setPercentile] = useChartChoice('cx_swap_percentile', [
-    'p50',
-    'p90',
-    'p95',
-    'p99',
-  ] as const);
-  const [view, setView] = useChartChoice('cx_swap_view', ['best', 'range', 'series'] as const);
+  const [metric, setMetric] = useCollectiveXChoice('cx_swap_metric');
+  const [direction, setDirection] = useCollectiveXChoice('cx_swap_direction');
+  const [layout, setLayout] = useCollectiveXChoice('cx_swap_layout');
+  const [percentile, setPercentile] = useCollectiveXChoice('cx_swap_percentile');
+  const [view, setView] = useCollectiveXChoice('cx_swap_view');
   const [expanded, setExpanded] = useState(true);
   const cardRef = useRef<HTMLDivElement>(null);
   // Legend entry of the pinned point, so its spotlight survives hover-end until the pin is dismissed.

@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test';
 
-import { changeEpControl, dashboardEpControls } from './selection';
+import { collectiveXKnownSupport, type CollectiveXKnownLibrary } from './known-support';
+import { changeEpControl, dashboardEpControls, pinEpControls } from './selection';
 import {
   buildDataset,
   makeCollectiveXDataset,
@@ -8,6 +9,69 @@ import {
   makeMixedWorkloadDataset,
   makeRawShard,
 } from './test-fixture';
+
+it('keeps an explicit BF16 choice through a model where BF16 is the only precision', () => {
+  const datasets = [
+    buildDataset({
+      shards: [
+        makeRawShard(),
+        makeRawShard({ precision: 'fp8' }),
+        makeRawShard({ workload: 'kimi-k3.1-pro' }),
+      ],
+    }),
+  ];
+  const start = new URLSearchParams('cx_workload=deepseek-v4-pro');
+  expect(dashboardEpControls(datasets, start).precision).toBe('fp8');
+  const chosen = changeEpControl(datasets, start, 'cx_precision', 'bf16');
+  const kimi = changeEpControl(datasets, chosen, 'cx_workload', 'kimi-k3.1-pro');
+  const back = changeEpControl(
+    datasets,
+    new URLSearchParams(kimi.toString()),
+    'cx_workload',
+    'deepseek-v4-pro',
+  );
+  expect(dashboardEpControls(datasets, back).precision).toBe('bf16');
+  expect(kimi.get('cx_precision')).toBe('bf16');
+});
+
+it('migrates an explicit BF16 constraint before an FP8 measurement arrives', () => {
+  const before = [buildDataset()];
+  const legacy = new URLSearchParams('cx_precision=bf16');
+  const share = pinEpControls(before, legacy, dashboardEpControls(before, legacy));
+  const after = [buildDataset({ shards: [makeRawShard(), makeRawShard({ precision: 'fp8' })] })];
+  const reopened = dashboardEpControls(after, new URLSearchParams(share.toString()));
+  expect(reopened.selected.map((s) => s.precision)).toEqual(['bf16']);
+  expect(share.get('cx_precision')).toBe('bf16');
+});
+
+it('keeps BF16 on a model where it requires EP16, even if a later backend is stale', () => {
+  const datasets = [
+    buildDataset({
+      shards: [
+        makeRawShard({ precision: 'fp8' }),
+        makeRawShard({ ep: 16 }),
+        makeRawShard({ workload: 'kimi-k3.1-pro', backend: 'deepep-v26' }),
+      ],
+    }),
+  ];
+  const start = new URLSearchParams(
+    'cx_workload=kimi-k3.1-pro&cx_precision=bf16&cx_backend=deepep-v26',
+  );
+  const switched = changeEpControl(datasets, start, 'cx_workload', 'deepseek-v4-pro');
+  expect(switched.get('cx_precision')).toBe('bf16');
+  expect(switched.has('cx_backend')).toBe(false);
+  expect(dashboardEpControls(datasets, switched)).toMatchObject({ epSize: 16, precision: 'bf16' });
+});
+
+it('keeps a named mode through a single-mode run and a downstream edit', () => {
+  const before = [buildDataset()];
+  const legacy = new URLSearchParams('cx_ep=8&cx_phase=decode&cx_mode=normal');
+  const share = pinEpControls(before, legacy, dashboardEpControls(before, legacy));
+  const edited = changeEpControl(before, share, 'cx_sku', 'h200');
+  const after = [buildDataset({ shards: [makeRawShard(), makeRawShard({ mode: 'low-latency' })] })];
+  expect(dashboardEpControls(after, edited).modes).toEqual(['normal']);
+  expect(Object.fromEntries(edited)).toMatchObject(Object.fromEntries(legacy));
+});
 
 it('resolves EP16 before a stale H200 filter even after adding Kimi on H200', () => {
   const dataset = makeCollectiveXDataset();
@@ -64,7 +128,7 @@ it('applies FP8 on the current EP8 and clears the conflicting SKU instead of rev
   expect(result.selected.map((s) => s.system.sku)).toEqual(['h200-dgxc']);
 });
 
-it('pins inferred EP16 when switching to FP8 removes the last distinguishing filter', () => {
+it('pins inferred EP16 alongside an explicit switch to the default FP8', () => {
   const datasets = [
     buildDataset({
       shards: [
@@ -77,7 +141,7 @@ it('pins inferred EP16 when switching to FP8 removes the last distinguishing fil
   const url = new URLSearchParams('cx_workload=deepseek-v4-pro&cx_precision=bf16');
   expect(dashboardEpControls(datasets, url).epSize).toBe(16);
   const edited = changeEpControl(datasets, url, 'cx_precision', 'fp8');
-  expect(edited.has('cx_precision')).toBe(false);
+  expect(edited.get('cx_precision')).toBe('fp8');
   expect(edited.get('cx_ep')).toBe('16');
   expect(dashboardEpControls(datasets, edited)).toMatchObject({
     workload: 'deepseek-v4-pro',
@@ -91,7 +155,7 @@ it('keeps the resolved phase when a SKU click invalidates a backend in that phas
     buildDataset({
       shards: [
         makeRawShard({ backend: 'deepep-v2', phase: 'prefill' }),
-        makeRawShard({ sku: 'b200-nscale', backend: 'deepep-v26', phase: 'prefill' }),
+        makeRawShard({ sku: 'b200-nscale', backend: 'uccl-ep', phase: 'prefill' }),
         makeRawShard({ sku: 'b200-nscale', backend: 'deepep-v2' }),
       ],
     }),
@@ -99,11 +163,15 @@ it('keeps the resolved phase when a SKU click invalidates a backend in that phas
   const url = new URLSearchParams('cx_workload=deepseek-v4-pro&cx_sku=h200&cx_backend=deepep-v2');
   expect(dashboardEpControls(datasets, url).phase).toBe('prefill');
   const edited = changeEpControl(datasets, url, 'cx_sku', 'b200');
-  expect(dashboardEpControls(datasets, edited)).toMatchObject({
+  const result = dashboardEpControls(datasets, edited);
+  expect(result).toMatchObject({
     phase: 'prefill',
     sku: 'b200',
     backend: 'all',
   });
+  const [series] = result.selected;
+  const support = collectiveXKnownSupport(series.workload);
+  expect(support.normal.b200[series.backend as CollectiveXKnownLibrary].ep8.status).toBe('works');
 });
 
 it('offers pair period only where the selected series measure it', () => {

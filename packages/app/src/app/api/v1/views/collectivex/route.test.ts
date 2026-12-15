@@ -20,7 +20,7 @@ import {
   makeRawShard,
   makeSwapWithPendingEp,
 } from '@/components/collectivex/test-fixture';
-import { dashboardEpControls } from '@/components/collectivex/selection';
+import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 
 const { cachedJson } = {
@@ -65,6 +65,130 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it('accepts the dashboard all-modes sentinel and preserves explicit mode lists on reopen', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const modes of ['ALL', 'Normal,normal', 'LOW-LATENCY, Normal']) {
+        const params = new URLSearchParams({ cx_workload: 'deepseek-v4-pro', cx_mode: modes });
+        const ui = dashboardEpControls([dataset], params);
+        expect(ui.invalidFilters).toEqual([]);
+        const api = await readView(`?workload=deepseek-v4-pro&modes=${encodeURIComponent(modes)}`);
+        expect(api.params.modes).toEqual(
+          modes.includes('LOW') ? ['low-latency', 'normal'] : ['normal'],
+        );
+        expect(ui.modes).toEqual(api.params.modes);
+        const reopened = dashboardEpControls([dataset], pinEpControls([dataset], params, ui));
+        expect(reopened.modes).toEqual(ui.modes);
+        expect(reopened.selected).toEqual(api.ep.series);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('rejects empty or repeated constraints instead of sharing a broader selection', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const [uiKey, apiKey, value] of [
+        ['cx_sku', 'sku', ''],
+        ['cx_backend', 'backend', ''],
+        ['cx_mode', 'modes', ''],
+        ['cx_phase', 'phase', 'decode'],
+        ['cx_precision', 'precision', 'FP8'],
+      ]) {
+        const params = new URLSearchParams({ cx_workload: 'deepseek-v4-pro', [uiKey]: value });
+        const query = new URLSearchParams({ workload: 'deepseek-v4-pro', [apiKey]: value });
+        if (value) {
+          params.append(uiKey, value);
+          query.append(apiKey, value);
+        }
+        expect(dashboardEpControls([dataset], params).invalidFilters).toEqual([uiKey]);
+        const rejected = await get(`?${query}`);
+        expect(rejected.status).toBe(400);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('matches mixed-case EP enums and rejects malformed values on both surfaces', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const workload = 'deepseek-v4-pro';
+      const ui = dashboardEpControls(
+        [dataset],
+        new URLSearchParams(
+          `cx_workload=${workload}&cx_precision=FP8&cx_phase=DECODE&cx_mode=Normal`,
+        ),
+      );
+      const api = await readView(`?workload=${workload}&precision=FP8&phase=DECODE&modes=Normal`);
+      expect(api.params).toMatchObject({
+        epSize: 16,
+        precision: 'fp8',
+        phase: 'decode',
+        modes: ['normal'],
+      });
+      expect(ui.selected).toEqual(api.ep.series);
+      expect(ui.selected).toHaveLength(1);
+      for (const [dashboard, param] of [
+        ['cx_phase', 'phase'],
+        ['cx_mode', 'modes'],
+        ['cx_precision', 'precision'],
+        ['cx_ep', 'epSize'],
+      ]) {
+        const rejected = await get(`?${param}=typo`);
+        expect(rejected.status).toBe(400);
+        const invalid = dashboardEpControls([dataset], new URLSearchParams(`${dashboard}=typo`));
+        expect(invalid.selected).toEqual([]);
+        expect(invalid.invalidFilters).toEqual([dashboard]);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('exposes discarded legacy values, including a backend whose removal restores ranges', async () => {
+    dataset = makeCollectiveXDataset();
+    try {
+      const stale = await readView(
+        '?sku=h200&epSize=16&backend=deepep-v2&phase=prefill&modes=low-latency&precision=FP8',
+      );
+      expect(stale.params.discardedFilters).toEqual({
+        phase: 'prefill',
+        modes: ['low-latency'],
+        precision: 'fp8',
+        sku: 'h200',
+        backend: 'deepep-v2',
+      });
+      expect(stale.params).toMatchObject({ epSize: 16, sku: 'all', backend: 'all' });
+      expect(stale.ep.ranges).toHaveLength(1);
+      const unavailable = await readView('?epSize=32');
+      expect(unavailable.params.discardedFilters).toEqual({ epSize: 32 });
+      for (const query of [
+        '',
+        '?epSize=16&backend=mori',
+        '?workload=deepseek-v4-pro&epSize=16&sku=h200',
+      ]) {
+        const api = await readView(query);
+        expect(api.params.discardedFilters).toEqual({});
+        if (query) expect(api.ep.ranges).toEqual([]);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('accepts the Stage and p90 chart choices', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const api = await readView('?operation=STAGE&percentile=P90');
+      expect(api.params).toMatchObject({ operation: 'stage', percentile: 'p90' });
+      expect(api.ep.points).toEqual(chartPoints(api.ep.series, 'stage', 'p90', 'latency'));
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('resolves legacy filters in cascade order even when only another model matches', async () => {
     dataset = makeMixedWorkloadDataset();
     try {

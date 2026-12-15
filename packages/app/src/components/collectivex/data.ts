@@ -1,4 +1,5 @@
 import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
+import type { ChangelogLinkRow } from '@semianalysisai/inferencex-db/collectivex/changelog';
 
 import type { Locale } from '@/lib/i18n/i18n';
 
@@ -52,6 +53,20 @@ export function collectiveXWorkloadData(dataset: CollectiveXDataset, workload: s
     series: dataset.series.filter(matches),
     coverage: dataset.coverage.filter(matches),
   };
+}
+
+/** Older links and non-EP changes have no EP identity and belong in every model's history. */
+export function collectiveXChangelogForWorkload(
+  entries: ChangelogLinkRow[],
+  workload: string | null,
+) {
+  if (workload === null) return entries;
+  return entries.flatMap((entry) => {
+    const changes = entry.changes.filter(
+      (change) => !change.workload || change.workload === workload,
+    );
+    return changes.length > 0 ? [{ ...entry, changes }] : [];
+  });
 }
 
 export function collectiveXWorkloadLabel(key: string, locale: Locale = 'en'): string {
