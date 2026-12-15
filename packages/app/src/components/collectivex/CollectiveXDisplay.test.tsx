@@ -35,6 +35,12 @@ const { default: CollectiveXDisplay } = await import('./CollectiveXDisplay');
 
 const model = () => get('[data-testid="collectivex-model-select"]');
 const chart = () => get('[data-testid="collectivex-main-chart"]');
+const visibleLineIds = () =>
+  $$('.line-path', chart())
+    .map((line) => line.dataset.lineKey)
+    .toSorted();
+const deepSeekBand = (sku: string, width = 7168) =>
+  `160:nvidia_${sku}_ep8_deepseek-v4-pro_uniform_${width}_6_384_range`;
 const versions = () =>
   $$('[data-testid="collectivex-known-version"]').map((item) => item.textContent);
 
@@ -459,16 +465,57 @@ it.each([true, false])(
     fakeLayout(1280);
     render(<CollectiveXDisplay />);
     expect(model().textContent).toBe('DeepSeek V4 Pro');
-    await eventually(() => expect($$('[data-testid="collectivex-range-band"]')).toHaveLength(1));
+    await eventually(() => expect(visibleLineIds()).toEqual([deepSeekBand('b200')]));
     click(get('[data-testid="collectivex-view-select"]'));
     click(await eventually(() => contains('[role="option"]', 'Series')));
-    await eventually(() => expect($$('.line-path', chart())).toHaveLength(1));
+    const b200 = `160:${dataset.series[0].series_id}`;
+    await eventually(() => expect(visibleLineIds()).toEqual([b200]));
     click(get('[data-testid="collectivex-reset-filter"]'));
-    await eventually(() => expect($$('.line-path', chart())).toHaveLength(2));
+    await eventually(() => expect(visibleLineIds()).toEqual([b200, `160:${other.series_id}`]));
     expect(model().textContent).toBe('DeepSeek V4 Pro');
     if (!single) expect(window.location.search).toContain('cx_workload=deepseek-v4-pro');
   },
 );
+
+it.each([
+  ['range', 'only'],
+  ['range', 'exclude'],
+  ['series', 'only'],
+  ['series', 'exclude'],
+])('restores all successors of a split legacy %s ID in %s mode', async (view, mode) => {
+  dataset = buildDataset({
+    shards: [
+      makeRawShard({ caseId: 'h200' }),
+      makeRawShard({ caseId: 'shared', sku: 'b200-nscale' }),
+      makeRawShard({ caseId: 'shared', sku: 'b200-dgxc' }),
+      makeRawShard({ caseId: 'gb300', sku: 'gb300' }),
+    ],
+  });
+  dataset.series[2].hidden = 8192;
+  const range = view === 'range';
+  const old = (sku: string) =>
+    range ? `160:nvidia_${sku}_ep8_range` : `160:${sku === 'b200' ? 'shared' : sku}`;
+  const ids = mode === 'only' ? [old('h200'), old('b200')] : [old('b200')];
+  const params = new URLSearchParams({
+    cx_view: view,
+    [range ? 'cx_range_hidden' : 'cx_hidden']: JSON.stringify([
+      '/colx',
+      'decode:all:all',
+      ids,
+      ...(mode === 'only' ? ['only'] : []),
+    ]),
+  });
+  window.history.replaceState(null, '', `/colx?${params}`);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  const h200 = range ? deepSeekBand('h200') : '160:h200';
+  const gb300 = range ? deepSeekBand('gb300') : '160:gb300';
+  const b200 = range
+    ? [deepSeekBand('b200'), deepSeekBand('b200', 8192)]
+    : ['160@b200-nscale:shared', '160@b200-dgxc:shared'];
+  const expected = mode === 'only' ? [h200, ...b200] : [h200, gb300];
+  await eventually(() => expect(visibleLineIds()).toEqual(expected.toSorted()));
+});
 
 it('draws two lines for a repeated case ID and can hide just one pool', async () => {
   dataset = buildDataset({

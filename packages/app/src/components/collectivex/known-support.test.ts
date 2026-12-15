@@ -6,6 +6,7 @@ import {
   COLLECTIVEX_KNOWN_SKUS,
   COLLECTIVEX_KNOWN_SUPPORT,
   collectiveXKnownFootnoteOrder,
+  collectiveXKnownSkuOf,
   collectiveXKnownSupport,
   collectiveXKnownVersions,
   collectiveXShortLibraryVersion,
@@ -28,8 +29,14 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
     const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
     const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
     expect(COLLECTIVEX_KNOWN_LIBRARIES).toContain('deepep-v26');
+    // The matrix groups by SKU. Only the published footnote names the qualified pools.
+    const pools = ['h200-dgxc', 'b200-nscale', 'gb200', 'gb300'];
+    for (const note of Object.values(COLLECTIVEX_KNOWN_FOOTNOTES['deepep-v26-pools'])) {
+      expect(note.match(/\b[a-z]+\d+[a-z0-9-]*\b/gu)?.toSorted()).toEqual(pools.toSorted());
+    }
+    const supportedSkus = pools.map(collectiveXKnownSkuOf);
     for (const sku of COLLECTIVEX_KNOWN_SKUS) {
-      const offered = ['h200', 'b200', 'gb200', 'gb300'].includes(sku);
+      const offered = supportedSkus.includes(sku);
       for (const degree of ['ep8', 'ep16'] as const) {
         expect(kimi.normal[sku]['deepep-v26'][degree].status).toBe(offered ? 'works' : 'na');
         expect(deepseek.normal[sku]['deepep-v26'][degree]).toEqual({

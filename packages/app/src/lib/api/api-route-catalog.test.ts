@@ -375,6 +375,10 @@ describe('published API documentation invariants', () => {
         );
         expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
         expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
+        expect(fields.params.properties?.epSize.type).toBe('integer');
+        expect(fields.params.properties?.phase.enum).toEqual(['decode', 'prefill']);
+        expect(fields.params.properties?.modes.items?.enum).toEqual(['normal', 'low-latency']);
+        expect(fields.params.properties?.precision.enum).toEqual(['fp8', 'bf16']);
         expect(fields.params.required).toEqual(['workload']);
         expect(fields.params.properties?.runs.items?.type).toBe('string');
         expect(fields.params.properties).not.toHaveProperty('discardedFilters');

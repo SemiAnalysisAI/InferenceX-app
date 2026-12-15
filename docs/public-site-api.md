@@ -102,21 +102,27 @@ strict API reads. A bare page and every API request without `workload` prefer Ki
 Only the dashboard resolves old `cx_*` links to DeepSeek V4 Pro and drops stale
 downstream choices. It pins the model and compatible choices together. A missing
 model produces a page warning and API 400. Pending cases keep EP and Model accessible.
-Pass all resolved controls, including the operation, to reproduce the chart.
+Within a model, the API and pinned page infer omitted EP controls from all explicit
+filters. Both default to round trips if the matching series lack pair periods.
 Unmatched EP filters return no series. `runs=` selects no runs and still returns
 kernel support. `activeSeries` filters series, points and fits after defaults resolve.
 With `backend=all`, ranges and winners include all matching libraries. Pool names
-distinguish repeated case IDs. Distinct recorded routings and shapes get separate
-labels and ranges. Changing models clears old legend state.
+distinguish repeated case IDs. An ambiguous short ID selects nothing. Only explicit
+filters can disambiguate it. Distinct recorded routings and shapes get separate
+labels and ranges. Old legend links include or exclude every successor of each
+split ID. Changing models clears old legend state.
 
 [EP 链接规则](./collectivex.md)区分旧页面链接与 API 查询。直接访问页面或查询 API 时省略
 `workload`，均优先选用 Kimi。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
 忽略不兼容的后续条件，并将模型和兼容选项一起写入链接。指定模型不可用时，页面会提示，
-API 返回 400。有待测用例时仍可选择 EP 和模型。要复现图表，请显式传入页面解析后的全部选值，
-包括操作类型。API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` 表示不选择运行，
+API 返回 400。有待测用例时仍可选择 EP 和模型。选定模型后，API 与仪表板均根据全部显式条件
+补全省略的 EP 选项。若匹配的序列均无成对周期数据，则默认使用单次往返。
+API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` 表示不选择运行，
 仍返回 Kernel 支持矩阵。确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。
 `backend=all` 时，范围和最优值按所有匹配的通信库计算。重复的用例 ID 通过 GPU 池名区分。
-不同路由或张量形状的实测序列分别标注并单独计算范围。切换模型时会清除原有图例状态。
+旧格式的短 ID 只能通过显式筛选条件消除歧义，仍有歧义时不会选中任何序列。
+不同路由或张量形状的实测序列分别标注并单独计算范围。旧图例链接会选中或隐藏原 ID 拆分后的
+全部条目。切换模型时会清除原有图例状态。
 
 For changelog comparisons, pass the selected EP model to
 `GET /api/v1/collectivex/changelog?version=1&workload=deepseek-v4-pro`.

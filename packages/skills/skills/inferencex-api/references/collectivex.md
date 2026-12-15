@@ -58,16 +58,18 @@ Every view request without `workload` uses the bare dashboard default, Kimi when
 present. A pending case counts. A blank or unavailable model key returns 400.
 The API applies all EP filters strictly. If only MI355X has EP16, the query
 `?epSize=16&sku=h200` returns no series. On decode-only data `?phase=prefill`
-also returns no series. Later filters never change earlier defaults.
+also returns no series. Within that model, omitted EP controls use defaults
+compatible with all explicit filters. For example, `?backend=deepep-v26`
+selects BF16 if that backend has only BF16 measurements.
 
 Only the dashboard migrates old `cx_*` links without `cx_workload` to DeepSeek
-V4 Pro when present and drops incompatible downstream filters. To reproduce the
-chart, send the resolved `workload`, `epSize`, `phase`, `modes`, `precision`, `sku`
-and `backend`, even if the link omits defaults. Pass the displayed `operation`,
-`percentile` and `yAxis` too. The API defaults to `pair_period` when the selected
-model has it anywhere in the requested runs. The chart uses `roundtrip` when
-the filtered series lack pair periods. The view accepts `stage` and `p90`.
-EP enums ignore case. Use `modes=all` or a comma-separated list.
+V4 Pro when present and drops incompatible downstream filters. For those
+links, send the resolved model and filters. The API and dashboard default to
+`pair_period` if any series matching the EP controls has it, otherwise
+`roundtrip`. An explicit API operation stays strict. The view accepts `stage`
+and `p90`. EP enums ignore case. Use `modes=all` or a comma-separated list.
+Default modes follow source order in the API. The dashboard lists normal first.
+The API run list defaults to `suite=all` while the page shows one suite.
 
 Omit `runs` for the latest measured run. Use `?runs=` for kernel support without
 selecting runs (HTTP 200). Empty numeric and enum parameters use their defaults.
@@ -75,9 +77,12 @@ Empty `sku` and `backend` match nothing. Empty `modes`, `activeSeries` and
 `swapSeries` lists select nothing. Omit unused filters.
 
 Use IDs from `params.activeSeries`. Repeated IDs use `runId@sku:caseId` with the
-URL-encoded pool name. Old `runId:caseId` IDs must be unambiguous. Labels and
-range members distinguish pools. `activeSeries` only limits series, points and
-fits after defaults resolve. Ranges and winners use all matching series.
+URL-encoded pool name. Old `runId:caseId` IDs must match exactly one series
+after explicit filters alone. If the ID spans models, specify `workload` or
+another distinguishing filter. An ambiguous ID selects nothing. `activeSeries`
+only limits series, points and fits after defaults resolve. Ranges and winners
+use all matching series. To reproduce a legacy legend link, include or exclude
+every pool or shape the old ID now represents.
 
 请以各行记录的字段为准。未记录模型的用例归入 `unknown`。缺少模型、路由或维度信息的 EP 行
 无法比较。同一模型有多种张量形状或路由时，序列和范围标签会显示相应字段。`backend=all`
@@ -87,23 +92,25 @@ fits after defaults resolve. Ranges and winners use all matching series.
 任何视图请求省略 `workload` 时，都与直接访问仪表板一样优先选用 Kimi，只有待测用例也算可选。
 模型键为空或不可用时返回 400。API 严格应用全部 EP 筛选条件。若只有 MI355X 有 EP16 结果，
 `?epSize=16&sku=h200` 返回空序列列表。若只有解码数据，`?phase=prefill` 也返回空序列列表。
-后续条件不会改变前面选项的默认值。
+选定模型后，API 根据全部显式条件补全省略的 EP 选项。例如，若 DeepEP V2.6 只有 BF16
+的实测结果，`?backend=deepep-v26` 会选用 BF16。
 
 只有仪表板会为缺少 `cx_workload` 的旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，并忽略不兼容的
-后续条件。要复现图表，请传入页面解析后的 `workload`、`epSize`、`phase`、`modes`、`precision`、
-`sku` 和 `backend`，包括链接省略的默认值。还要传入页面显示的 `operation`、`percentile` 和
-`yAxis`。只要所选模型在任一指定运行中有成对周期数据，API 默认使用 `pair_period`。
-若筛选后的序列均无成对周期数据，页面改用 `roundtrip`。视图支持 `stage` 和 `p90`。
-EP 枚举值不区分大小写。`modes` 可设为 `all`，也可用逗号分隔多个模式。
+后续条件。要复现这类链接的图表，请传入页面解析后的模型和筛选条件。只要符合 EP 筛选条件的
+任一序列有成对周期数据，API 和仪表板就默认使用 `pair_period`，否则使用 `roundtrip`。
+API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。EP 枚举值不区分大小写。
+`modes` 可设为 `all`，也可用逗号分隔多个模式。API 默认按原始数据顺序返回模式，仪表板
+将 normal 排在前面。API 的运行列表默认使用 `suite=all`，页面每次只展示一个套件。
 
 省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
 （HTTP 200）。数值和枚举参数留空时使用默认值。`sku` 或 `backend` 留空时没有匹配结果。
 `modes`、`activeSeries` 和 `swapSeries` 传入空列表表示不选任何项。请省略不用的筛选条件。
 
 请使用 `params.activeSeries` 中的 ID。重复的用例 ID 使用 `runId@sku:caseId`，其中 `sku`
-为经过 URL 编码的 GPU 池名。旧格式 `runId:caseId` 须能唯一确定序列。图例和范围内各序列的标签
-会区分 GPU 池。确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按所有
-匹配序列计算。
+为经过 URL 编码的 GPU 池名。旧格式 `runId:caseId` 在仅应用显式筛选条件后须能唯一确定一个序列。
+若多个模型共用同一 ID，请指定 `workload` 或其他能区分序列的条件。仍有歧义的 ID 不会选中任何序列。
+确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按所有匹配序列计算。
+要复现旧图例链接，请选中或隐藏原 ID 对应的全部 GPU 池或张量形状。
 
 ## 1. Discover and export
 

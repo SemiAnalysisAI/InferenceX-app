@@ -89,8 +89,8 @@ function unique<T>(values: T[]) {
   return [...new Set(values)];
 }
 
-/** The API resolves omitted controls in order. Pinned dashboard links can infer
- * omitted controls from later constraints. Only old page links allow fallback. */
+/** API requests and pinned dashboard links infer omitted controls from all
+ * explicit filters. Only old page links may discard incompatible filters. */
 export function resolveEpControls(
   datasets: readonly CollectiveXDataset[],
   filters: EpFilters,
@@ -119,10 +119,9 @@ export function resolveEpControls(
     ...collectiveXWorkloadData(dataset, workload),
   }));
   // Allocate IDs before filtering so a repeated case ID keeps its pool qualifier.
-  const combined = datasets
-    .flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i))
-    .filter((item) => collectiveXWorkloadKey(item) === workload);
-  const preferred = policy === 'pinned' ? combined.filter((s) => matches(s, selectors)) : [];
+  const allSeries = datasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i));
+  const combined = allSeries.filter((item) => collectiveXWorkloadKey(item) === workload);
+  const preferred = legacy ? [] : combined.filter((s) => matches(s, selectors));
   const pick = <T>(
     key: EpControl,
     value: T | undefined,
@@ -146,6 +145,7 @@ export function resolveEpControls(
     8,
   );
   const bySize = combined.filter((item) => item.system.ep_size === epSize);
+  // Preserve the API's source order for phases and modes. The UI sorts the controls.
   const phases = unique(bySize.map((item) => item.phase));
   if (policy !== 'api') phases.sort();
   const preferredSize = preferred.filter((s) => s.system.ep_size === epSize);
@@ -210,13 +210,13 @@ export function resolveEpControls(
     backendOptions,
     backend,
     selected,
-    // Visibility never drives defaults. Resolve short IDs against explicit
-    // filters so an inferred EP degree cannot silently pick an ambiguous pool.
+    // Visibility never drives defaults, and no inferred value (even the model)
+    // may disambiguate a short ID.
     visibleSeries: activeSeries
       ? visibleEpSeries(
           selected,
           activeSeries,
-          combined.filter((row) => matches(row, selectors)),
+          (requested === null ? allSeries : combined).filter((row) => matches(row, selectors)),
         )
       : selected,
     hasPairPeriod: selected.some((item) =>

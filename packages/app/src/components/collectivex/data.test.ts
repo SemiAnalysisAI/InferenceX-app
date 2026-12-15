@@ -264,7 +264,7 @@ describe('collectiveXColorKey', () => {
 });
 
 describe('collectiveXSeriesForRun', () => {
-  it('qualifies only collisions using full pool names and accepts a legacy ID only in a unique scope', () => {
+  it('qualifies only collisions and maps their old legend ID to every pool', () => {
     const input = [
       makeCollectiveXSeries({ caseId: 'shared', sku: 'b200-nscale' }),
       makeCollectiveXSeries({ caseId: 'shared', sku: 'b200-dgxc' }),
@@ -276,8 +276,13 @@ describe('collectiveXSeriesForRun', () => {
       '160@b200-dgxc:shared',
       '160:b200-nscale:shared',
     ]);
-    expect(legacySeriesAliases(series).get('160:shared')).toBeNull();
-    expect(legacySeriesAliases(series.slice(1)).get('160:shared')).toBe('160@b200-dgxc:shared');
+    expect(legacySeriesAliases(series).get('160:shared')).toEqual([
+      '160@b200-nscale:shared',
+      '160@b200-dgxc:shared',
+    ]);
+    expect(legacySeriesAliases(series.slice(1)).get('160:shared')).toEqual([
+      '160@b200-dgxc:shared',
+    ]);
     expect(input[0].series_id).toBe('shared');
   });
 

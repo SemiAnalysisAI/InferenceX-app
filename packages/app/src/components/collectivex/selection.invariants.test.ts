@@ -1,6 +1,14 @@
 import { expect, it } from 'bun:test';
 
-import { changeEpControl, dashboardEpControls, pinEpControls, type EpControl } from './selection';
+import {
+  changeEpControl,
+  dashboardChoice,
+  dashboardEpControls,
+  parseEpModes,
+  pinEpControls,
+  resolveEpControls,
+  type EpControl,
+} from './selection';
 import { asymmetric, measuredStates, selectionRuns, type EpState } from './selection-fixtures';
 
 const order: EpControl[] = [
@@ -13,7 +21,7 @@ const order: EpControl[] = [
   'cx_backend',
 ];
 
-function values(c: ReturnType<typeof dashboardEpControls>, url: URLSearchParams): EpState {
+function values(c: ReturnType<typeof resolveEpControls>, url: URLSearchParams): EpState {
   return {
     cx_workload: c.workload!,
     cx_ep: String(c.epSize),
@@ -50,6 +58,37 @@ it.each(['decode', 'prefill'])('keeps the BF16-only DeepEP V2.6 backend on %s', 
   expect(reopened).toMatchObject({ phase, precision: 'bf16', backend: 'deepep-v26' });
   if (phase === 'decode') expect(edited.toString()).toBe(url.toString());
 });
+
+it.each(selectionRuns)(
+  'matches the dashboard for every subset of explicit API filters (%s)',
+  (_, run) => {
+    const datasets = [run];
+    const defaultModel = dashboardEpControls(datasets, new URLSearchParams()).workload;
+    for (const search of shares(measuredStates(run))) {
+      const url = new URLSearchParams(search);
+      const ui = dashboardEpControls(datasets, url);
+      // Send only the pins. Passing the resolved values would mask differences in defaults.
+      for (const workload of ui.workload === defaultModel ? [ui.workload, null] : [ui.workload]) {
+        const api = resolveEpControls(datasets, {
+          workload,
+          epSize: url.has('cx_ep') ? Number(url.get('cx_ep')) : undefined,
+          phase: dashboardChoice(url, 'cx_phase'),
+          modes: parseEpModes(url.get('cx_mode')) ?? undefined,
+          precision: dashboardChoice(url, 'cx_precision'),
+          sku: url.get('cx_sku') ?? undefined,
+          backend: url.get('cx_backend') ?? undefined,
+        });
+        expect(values(api, url), search).toEqual(values(ui, url));
+        expect(new Set(api.modes), search).toEqual(new Set(ui.modes));
+        expect(api.hasPairPeriod, search).toBe(ui.hasPairPeriod);
+        expect(
+          api.selected.map((row) => row.series_id),
+          search,
+        ).toEqual(ui.selected.map((row) => row.series_id));
+      }
+    }
+  },
+);
 
 it.each(selectionRuns)(
   'preserves every compatible choice on every single edit (%s)',

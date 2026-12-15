@@ -276,14 +276,20 @@ export function collectiveXSeriesForRun(
   }));
 }
 
-/** A legacy ID can still identify one pool after the other filters are applied. */
+function addSuccessor(aliases: Map<string, string[]>, legacy: string, id: string) {
+  const successors = aliases.get(legacy);
+  if (!successors) aliases.set(legacy, [id]);
+  else if (!successors.includes(id)) successors.push(id);
+}
+
+/** Old legend IDs cover every pool that previously shared the same case ID. */
 export function legacySeriesAliases(series: readonly CollectiveXRunSeries[]) {
-  const aliases = new Map<string, string | null>();
+  const aliases = new Map<string, string[]>();
   for (const item of series) {
     if (!qualifiedPool(item)) continue;
     const { run_id, series_id } = item;
     const legacy = run_id + series_id.slice(series_id.indexOf(':'));
-    aliases.set(legacy, aliases.has(legacy) ? null : series_id);
+    addSuccessor(aliases, legacy, series_id);
   }
   return aliases;
 }
@@ -294,7 +300,13 @@ export function visibleEpSeries(
   aliasScope: readonly CollectiveXRunSeries[] = series,
 ) {
   const aliases = legacySeriesAliases(aliasScope);
-  const visible = new Set(ids.map((id) => aliases.get(id) ?? id));
+  // Unlike a legend group, an API ID must identify exactly one series.
+  const visible = new Set<string>();
+  for (const id of ids) {
+    const successors = aliases.get(id);
+    if (!successors) visible.add(id);
+    else if (successors.length === 1) visible.add(successors[0]);
+  }
   return series.filter((item) => visible.has(item.series_id));
 }
 
@@ -456,13 +468,13 @@ function rangePrefix(series: CollectiveXSeries) {
   return `${series.system.vendor}_${normalizeCollectiveXSku(series.system.sku)}_ep${series.system.ep_size}`;
 }
 
-/** A legacy band may have split into multiple recorded shapes. Never guess which one to hide. */
+/** One legacy SKU band can cover several shapes, each with multiple libraries. */
 export function legacyRangeAliases(series: readonly CollectiveXRunSeries[]) {
-  const aliases = new Map<string, string | null>();
+  const aliases = new Map<string, string[]>();
   for (const item of series) {
     const oldId = `${item.run_id}:${rangePrefix(item)}_range`;
     const id = `${item.run_id}:${collectiveXRangeColorKey(item)}`;
-    aliases.set(oldId, aliases.has(oldId) && aliases.get(oldId) !== id ? null : id);
+    addSuccessor(aliases, oldId, id);
   }
   return aliases;
 }

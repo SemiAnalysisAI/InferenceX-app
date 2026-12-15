@@ -10,7 +10,7 @@ import {
   fitAlphaBeta,
   workloadsWithVariants,
 } from '@/components/collectivex/data';
-import { CX_CHOICES, resolveEpControls } from '@/components/collectivex/selection';
+import { CX_CHOICES, epOperation, resolveEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
@@ -65,6 +65,11 @@ export function GET(request: NextRequest) {
     );
     // Empty enum/number values use the data-dependent defaults. Empty lists
     // select nothing, and SKU/backend are literal strings (including '').
+    const choice = <T extends string>(
+      key: string,
+      options: readonly [T, ...T[]],
+      fallback = options[0],
+    ) => parseEnumParam(s.get(key), key, options, fallback);
     const rawModes = s.get('modes');
     const {
       workloads,
@@ -83,6 +88,7 @@ export function GET(request: NextRequest) {
       sku,
       backend,
       selected,
+      hasPairPeriod,
       visibleSeries: series,
     } = resolveEpControls(datasets, {
       activeSeries: s.get('activeSeries')?.split(','),
@@ -90,16 +96,12 @@ export function GET(request: NextRequest) {
       epSize: s.get('epSize')
         ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
         : undefined,
-      phase: s.get('phase')
-        ? parseEnumParam(s.get('phase'), 'phase', CX_CHOICES.cx_phase, 'decode')
-        : undefined,
+      phase: s.get('phase') ? choice('phase', CX_CHOICES.cx_phase) : undefined,
       modes:
         rawModes === null || rawModes.trim().toLowerCase() === 'all'
           ? undefined
           : parseListParam(rawModes, 'modes', CX_CHOICES.cx_mode),
-      precision: s.get('precision')
-        ? parseEnumParam(s.get('precision'), 'precision', CX_CHOICES.cx_precision, 'fp8')
-        : undefined,
+      precision: s.get('precision') ? choice('precision', CX_CHOICES.cx_precision) : undefined,
       sku: s.get('sku') ?? undefined,
       backend: s.get('backend') ?? undefined,
     });
@@ -111,52 +113,24 @@ export function GET(request: NextRequest) {
       );
     }
     const variants = workloadsWithVariants(combined);
-    const operation = parseEnumParam(
-      s.get('operation'),
+    const operation = choice(
       'operation',
       CX_CHOICES.cx_operation,
-      combined.some((item) => item.points.some((point) => point.components.pair_period !== null))
-        ? 'pair_period'
-        : 'roundtrip',
+      epOperation(CX_CHOICES.cx_operation[0], hasPairPeriod),
     );
-    const percentile = parseEnumParam(
-      s.get('percentile'),
-      'percentile',
-      CX_CHOICES.cx_percentile,
-      'p50',
-    );
-    const requestedYAxis = parseEnumParam(s.get('yAxis'), 'yAxis', CX_CHOICES.cx_axis, 'latency');
+    const percentile = choice('percentile', CX_CHOICES.cx_percentile);
+    const requestedYAxis = choice('yAxis', CX_CHOICES.cx_axis);
     // Token rate exists for the round trip only; fold to latency as the EP chart does.
     const yAxis =
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
         ? 'latency'
         : requestedYAxis;
     const swapSeries = s.get('swapSeries')?.split(',');
-    const swapDirection = parseEnumParam(
-      s.get('swapDirection'),
-      'swapDirection',
-      CX_CHOICES.cx_swap_direction,
-      'h2d',
-    );
-    const swapLayout = parseEnumParam(
-      s.get('swapLayout'),
-      'swapLayout',
-      CX_CHOICES.cx_swap_layout,
-      'contiguous',
-    );
-    const swapMetric = parseEnumParam(
-      s.get('swapMetric'),
-      'swapMetric',
-      CX_CHOICES.cx_swap_metric,
-      'bandwidth',
-    );
-    const swapPercentile = parseEnumParam(
-      s.get('swapPercentile'),
-      'swapPercentile',
-      CX_CHOICES.cx_swap_percentile,
-      'p50',
-    );
-    const swapView = parseEnumParam(s.get('swapView'), 'swapView', CX_CHOICES.cx_swap_view, 'best');
+    const swapDirection = choice('swapDirection', CX_CHOICES.cx_swap_direction);
+    const swapLayout = choice('swapLayout', CX_CHOICES.cx_swap_layout);
+    const swapMetric = choice('swapMetric', CX_CHOICES.cx_swap_metric);
+    const swapPercentile = choice('swapPercentile', CX_CHOICES.cx_swap_percentile);
+    const swapView = choice('swapView', CX_CHOICES.cx_swap_view);
     const swapPoints = swapChartPoints(datasets, {
       direction: swapDirection,
       layout: swapLayout,

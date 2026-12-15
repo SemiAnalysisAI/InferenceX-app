@@ -201,10 +201,9 @@ case instead, upload its corrected result: the new run replaces that case and ke
 - **Headline is the pair period**: the reader maps each result's `components.pair_period` (the
   chained steady-state period the methodology ranks on) into `series[].points[].components`
   beside `dispatch`, `stage`, `combine` and `roundtrip`, with the round trip's payload bytes. The
-  chart and view prefer `pair_period` at p50. The chart checks for pair periods
-  among the matching series before legend visibility. The API checks the whole
-  selected model across the requested runs. Pass the chart's resolved operation
-  explicitly if it falls back to `roundtrip` for a narrower selection.
+  chart and view prefer `pair_period` at p50. Both default to `roundtrip` when
+  none of the matching series has a pair period, before legend visibility is
+  applied. An explicit API `operation=pair_period` stays strict.
 - **Withheld tails**: an EP result may publish p90/p95/p99 as `null` when too many of a
   series' samples were misaligned or host-stalled (p50 is always present). The reader keeps
   the derived rates `null` there, the alpha-beta fit skips them, and the tooltip shows them
@@ -239,17 +238,27 @@ The page pins the resolved model and compatible filters together. An edit fixes
 the earlier controls and the requested choice. Among the remaining controls,
 keep compatible explicit choices in order, then compatible inferred values.
 Reselecting the current value leaves the URL unchanged. Omit only inferred
-defaults that reproduce the same selection on reopen. Changing models clears
-the previous legend state. Blank, repeated or malformed page controls prompt
-the reader to remove them.
+defaults that reproduce the same selection on reopen. If a legacy `cx_hidden`
+series splits by pool or a `cx_range_hidden` band splits by recorded shape,
+the old ID selects or hides all its successors. Changing models clears the
+previous legend state. Blank, repeated or malformed page controls prompt the
+reader to remove them.
 
-**API requests.** Send the resolved model and controls explicitly to reproduce a
-chart. Omitted controls take defaults in order. Later filters and visible IDs
-cannot change earlier defaults. Every filter is strict. On decode-only data,
+**API requests.** After choosing a model, the API fills omitted EP controls
+like a dashboard link pinned to that model. It prefers EP8, decode and FP8
+among series compatible with all supplied filters. For example, `?backend=mori`
+selects EP16 if that is the only degree with MoRI measurements. A backend
+measured only in BF16 selects BF16. Every explicit filter is strict. On decode-only data,
 `?phase=prefill` returns no series. If only MI355X has EP16, `?epSize=16&sku=h200`
 returns no series, while the old dashboard link `?cx_ep=16&cx_sku=h200` can show
 DeepSeek EP16 on MI355X. The API returns empty points, fits and bands for
 unmatched EP filters.
+
+For compatibility, `suite` defaults to `all` for the API run list while the
+dashboard opens a single suite. The API preserves source order for phase and
+mode options and for the default `params.modes`. For example, if low-latency
+rows come first, a bare query returns `["low-latency", "normal"]`. The dashboard
+lists normal first. Both select the same series.
 
 Omit `runs` for the latest measured run. Use `?runs=` to read kernel support with
 no runs selected (HTTP 200). Empty numeric and enum parameters use their defaults.
@@ -260,7 +269,11 @@ and `backend` match nothing. A blank `workload` returns 400. EP enums ignore cas
 `activeSeries` limits series, points and fits after selection. With `backend=all`,
 ranges and winners include all matching libraries. A specific backend suppresses
 ranges. Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
-The shorter `runId:caseId` must identify one pool. Labels and range members
+The shorter `runId:caseId` must identify exactly one series across the requested
+runs after applying only explicit filters. If two models share a case ID, an
+inferred model cannot resolve it. The ambiguous ID selects nothing. Specify
+`workload` or another distinguishing filter, or use the qualified ID.
+Labels and range members
 distinguish these pools, which still share a band on the same SKU. When a model
 has multiple recorded routings or shapes, the series and band labels include
 the routing, expert count, top-k and token width. Missing dimensions use a dash.
@@ -280,14 +293,23 @@ API 返回 400，页面会保留原链接并列出可选模型。
 
 页面将选定的模型和兼容的筛选条件一起写入链接。修改某项时，保留前面的选项并应用新值。
 对于后面的选项，先依次保留兼容的显式选择，再保留仍然兼容的自动推断值。重选当前值不会改变链接。
-只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。切换模型会清除原有的图例状态。
+只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。若旧链接中的 `cx_hidden` 序列
+按 GPU 池拆分，或 `cx_range_hidden` 范围按张量形状拆分，原 ID 会选中或隐藏拆分后的全部条目。
+切换模型会清除原有的图例状态。
 页面会提示移除空值、重复或格式错误的参数。
 
-**API 请求。** 要复现图表，请显式传入页面解析后的模型和各项选值。省略的参数按顺序取默认值，
-后续筛选条件和序列 ID 不会改变前面的默认值。API 严格应用筛选条件。若只有解码数据，
+**API 请求。** 选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。
+在满足全部指定条件的序列中，优先选择 EP8、解码和 FP8。例如，若只有 EP16 有 MoRI 的实测结果，
+`?backend=mori` 会选用 EP16。若某后端只有 BF16 的实测结果，则默认选用 BF16。
+API 严格应用显式指定的筛选条件。若只有解码数据，
 `?phase=prefill` 返回空序列列表。若只有 MI355X 有 EP16 数据，`?epSize=16&sku=h200`
 也返回空序列列表，旧页面链接 `?cx_ep=16&cx_sku=h200` 则可能显示 MI355X 上的 DeepSeek EP16 结果。
 没有匹配的 EP 序列时，API 返回的数据点、拟合结果和范围也为空。
+
+为兼容旧版客户端，API 的运行列表默认使用 `suite=all`，仪表板每次只展示一个套件。
+API 按原始数据顺序返回阶段和模式选项，默认的 `params.modes` 也沿用这一顺序。例如，
+若低延迟模式的记录排在前面，不带参数的查询会返回 `["low-latency", "normal"]`。
+仪表板将 normal 排在前面，两者选中的序列相同。
 
 省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
 （HTTP 200）。数值和枚举参数留空时使用默认值。`modes`、`activeSeries` 和 `swapSeries`
@@ -297,10 +319,12 @@ EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `
 确定筛选结果后，`activeSeries` 仅影响序列、数据点和拟合结果。`backend=all` 时，范围和最优值
 按所有匹配的通信库计算，指定单个后端时不返回范围。同一次运行中重复的用例 ID 使用
 `runId@sku:caseId`，其中 `sku` 是经过 URL 编码的完整 GPU 池名。旧格式 `runId:caseId`
-须能唯一确定一个池。图例和范围内各序列的标签会显示完整池名，同一 SKU 的各池仍共用一个范围。
+在仅应用显式筛选条件后须能唯一确定一个序列。若两个模型共用同一用例 ID，自动选用的模型
+不能消除歧义，该 ID 不会选中任何序列。请指定 `workload` 或其他能区分序列的条件，也可直接
+使用带池名的 ID。图例和范围内各序列的标签会显示完整池名，同一 SKU 的各池仍共用一个范围。
 同一模型有多种路由或张量形状时，序列和范围标签会列出路由、专家数、top-k 和 token 维度，
-缺失的数值用横线表示。页面根据当前筛选结果判断是否提供成对周期，API 则按所选模型在各次指定运行中
-的全部序列判断。若页面改用单次往返，请传入 `operation=roundtrip`。
+缺失的数值用横线表示。仪表板和 API 均在应用图例可见性之前判断筛选出的序列中是否有成对周期数据。
+若都没有，默认使用 `roundtrip`。API 请求显式指定 `operation=pair_period` 时不会自动切换。
 
 ## Known-support matrix
 
