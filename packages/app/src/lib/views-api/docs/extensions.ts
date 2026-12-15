@@ -374,8 +374,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下各块数量的最低值、中位数和最高值，并在 members 中按最佳优先（带宽最高、延迟最低）列出各块数量。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
   ],
   backend: [
-    'Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a normal-mode candidate only for kimi-k3.1-pro.',
-    '省略或设为 all 时选择全部后端，此时 ep.ranges 按运行、模型、记录的路由与张量形状、SKU 和 EP 并行度分组，列出各 token 数对应的最小值、中位数和最大值。members 按性能从优到劣排列。指定单个后端时不返回范围，传入空值时没有匹配结果。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。',
+    'Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a normal-mode candidate only for kimi-k3.1-pro. To reproduce the dashboard link ?cx_backend=deepep-v26, pass workload=kimi-k3.1-pro&backend=deepep-v26. If the selected runs lack Kimi, the API returns 400 and the dashboard preserves the link.',
+    '省略或设为 all 时选择全部后端，此时 ep.ranges 按运行、模型、记录的路由与张量形状、SKU 和 EP 并行度分组，列出各 token 数对应的最小值、中位数和最大值。members 按性能从优到劣排列。指定单个后端时不返回范围，传入空值时没有匹配结果。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。要复现仪表板链接 ?cx_backend=deepep-v26 的选择，请传入 workload=kimi-k3.1-pro&backend=deepep-v26。若所选运行均无 Kimi 用例，API 返回 400，仪表板会保留原链接。',
   ],
   sku: [
     'CollectiveX chip SKU. Omit or use all for every SKU. An empty value matches nothing.',

@@ -237,9 +237,13 @@ Missing model names use `unknown`. The view reports `options.workloads` and
 result. Omitted controls can use compatible defaults. For example, a backend
 available only in BF16 implies BF16. A pending Kimi EP16 selection stays empty.
 Without `cx_workload`, the dashboard checks each EP filter value independently.
-If a value occurs in another model's measured or requested cases and is absent
-from DeepSeek V4 Pro, the page uses the default model and keeps all filters.
-For example, `?cx_backend=deepep-v26` selects Kimi. An incompatible combination
+If a value occurs only in other models' measured or requested cases, the page
+keeps all filters. It uses the default model unless the support tables and
+loaded cases identify a single non-DeepSeek model. For example,
+`?cx_backend=deepep-v26` selects Kimi even when a cached run has only DeepSeek.
+The page then reports Kimi as unavailable and leaves the URL unchanged. When
+the mixed run loads, the page pins Kimi and keeps the backend.
+An incompatible combination
 of individually valid DeepSeek choices still qualifies for legacy recovery.
 An old link with other `cx_*` controls but no model selects DeepSeek V4 Pro
 when present. Otherwise the page explains the switch to the default model.
@@ -310,8 +314,11 @@ API 返回 400，页面会保留原链接并列出可选模型。
 **仪表板链接。** 指定 `cx_workload` 后，实测序列必须满足全部指定条件，页面会根据匹配结果
 补全未指定的选项。例如，若所选后端仅支持 BF16，页面会自动选用 BF16。若 Kimi EP16 尚未测试，
 选择该组合后不会显示其他结果。未指定 `cx_workload` 时，页面会逐项检查 EP 筛选值。
-若某个值出现在其他模型的实测结果或请求用例中，但 DeepSeek V4 Pro 没有该值，
-页面会选用默认模型并保留所有显式条件。例如，`?cx_backend=deepep-v26` 会选用 Kimi。
+若某个值只出现在其他模型的实测结果或请求用例中，页面会保留所有显式条件。
+若结合支持矩阵和已加载的用例能确定该值仅适用于某个非 DeepSeek 模型，页面就选用该模型，
+否则选用默认模型。例如，即使缓存中只有 DeepSeek 的数据，`?cx_backend=deepep-v26`
+仍指向 Kimi。此时页面会提示 Kimi 暂无数据，并保留原链接。加载包含两种模型的新运行后，
+页面会将 Kimi 的模型键写入链接，并保留后端参数。
 若每个值在 DeepSeek V4 Pro 中都有效，即使组合起来没有匹配结果，页面仍按旧链接处理。
 旧链接含其他 `cx_*` 参数但缺少模型键时，优先选用 DeepSeek V4 Pro。
 若没有该模型的用例，页面会改用默认模型并说明原因。只有页面会按旧链接规则依次确定 EP 并行度、

@@ -70,27 +70,54 @@ function savedResponse(body, index = 0) {
   };
 }
 
-async function collectDatasets(left, right) {
+async function collectDatasets(
+  left,
+  right,
+  options = collectivex.normalizeArgs([
+    '--left',
+    COLLECTIVEX_IDS[0],
+    '--right',
+    COLLECTIVEX_IDS[1],
+  ]),
+) {
   const responses = [COLLECTIVEX_BUNDLE_VARIANTS.positive.responses[0].body, left, right];
   let cursor = 0;
-  const collected = await collectivex.collect(
-    collectivex.normalizeArgs(['--left', COLLECTIVEX_IDS[0], '--right', COLLECTIVEX_IDS[1]]),
-    {
-      producerVersion: '1.0.0',
-      get: () => Promise.resolve(savedResponse(responses[cursor], cursor++)),
-    },
-  );
+  const collected = await collectivex.collect(options, {
+    producerVersion: '1.0.0',
+    get: () => Promise.resolve(savedResponse(responses[cursor], cursor++)),
+  });
   assert.equal(cursor, 3);
   return JSON.parse(collected.bytes);
 }
 
-test('the cookbook counts EP series, topology and coverage within each selected workload', () => {
+function cookbookCounts(dataset, selection) {
   const cookbook = readFileSync(
     new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
     'utf8',
   );
   const example = cookbook.match(/```js\n(?<code>[^]+?)\n```/u);
   assert.ok(example, 'missing executable EP count recipe');
+  const counts = runInNewContext(
+    `${example.groups.code}\n[series.length, byEpSize[8]?.length ?? 0, byEpSize[16]?.length ?? 0, coverage.length]`,
+    { dataset, selection },
+  );
+  return [...counts];
+}
+
+test('the cookbook counts both EP models in legacy evidence without a workload', async () => {
+  const [, left, right] = COLLECTIVEX_BUNDLE_VARIANTS.mixed.responses;
+  const report = await collectDatasets(left.body, right.body, {
+    left: COLLECTIVEX_IDS[0],
+    right: COLLECTIVEX_IDS[1],
+  });
+  assert.equal(Object.hasOwn(report.selection, 'workload'), false);
+  assert.equal(report.summary.matched, 2);
+  for (const { body } of [left, right]) {
+    assert.deepEqual(cookbookCounts(body, report.selection), [2, 2, 0, 2]);
+  }
+});
+
+test('the cookbook counts EP series, topology and coverage within each selected workload', () => {
   // Mirror the committed mixed run's EP sizes and pending Kimi case. The
   // packed-skills CI checkout contains only packages/skills.
   const dataset = structuredClone(COLLECTIVEX_BUNDLE_VARIANTS.mixed.responses[1].body);
@@ -108,11 +135,7 @@ test('the cookbook counts EP series, topology and coverage within each selected 
     ['kimi-k3.1-pro', 2, 0, 3],
     ['deepseek-v4-pro', 1, 1, 2],
   ]) {
-    const counts = runInNewContext(
-      `${example.groups.code}\n[series.length, byEpSize[8]?.length ?? 0, byEpSize[16]?.length ?? 0, coverage.length]`,
-      { dataset, selection: { workload } },
-    );
-    assert.deepEqual([...counts], [2, ep8, ep16, requested]);
+    assert.deepEqual(cookbookCounts(dataset, { workload }), [2, ep8, ep16, requested]);
   }
 });
 

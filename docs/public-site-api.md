@@ -100,8 +100,10 @@ version, so an older series ID can disappear when a new run replaces it.
 The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
 strict API reads. With runs selected, a bare page and API reads without `workload`
 prefer Kimi. If a value exists for another model and is absent from DeepSeek
-V4 Pro, the dashboard uses strict defaults. For example, `?cx_backend=deepep-v26`
-keeps the default model and all filters.
+V4 Pro, the dashboard keeps all filters. A value exclusive to one other model
+in the support tables and loaded cases identifies that model. For example,
+`?cx_backend=deepep-v26` keeps the original URL while Kimi is unavailable.
+To reproduce that selection, send `workload=kimi-k3.1-pro&backend=deepep-v26`.
 Only the dashboard resolves old `cx_*` links to DeepSeek V4 Pro and drops stale
 downstream choices. It pins the model and compatible choices together. A missing
 model produces a page warning and API 400. Pending cases keep EP and Model accessible.
@@ -119,8 +121,10 @@ labels and ranges. Old legend links include or exclude every successor of each
 split ID. Changing models clears old legend state.
 
 [EP 链接规则](./collectivex.md)区分旧页面链接与 API 查询。选定运行后，直接访问页面或查询 API 时省略
-`workload`，均优先选用 Kimi。若其他模型有某个筛选值而 DeepSeek V4 Pro 没有，页面会选用默认模型并
-保留所有显式条件，例如 `?cx_backend=deepep-v26`。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
+`workload`，均优先选用 Kimi。若其他模型有某个筛选值而 DeepSeek V4 Pro 没有，页面会保留所有显式条件。
+若结合支持矩阵和已加载的用例能确定该值仅适用于其中一个模型，页面就选用该模型。例如，Kimi 暂无数据时，
+页面会保留原链接 `?cx_backend=deepep-v26`。要通过 API 复现该选择，传入
+`workload=kimi-k3.1-pro&backend=deepep-v26`。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
 忽略不兼容的后续条件，并将模型和兼容选项一起写入链接。指定模型不可用时，页面会提示，
 API 返回 400。有待测用例时仍可选择 EP 和模型。选定模型后，API 与仪表板均根据全部显式条件
 补全省略的 EP 选项。若匹配的序列均无成对周期数据，则默认使用单次往返。

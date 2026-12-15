@@ -66,8 +66,11 @@ selects BF16 if that backend has only BF16 measurements.
 Only the dashboard migrates old `cx_*` links without `cx_workload` to DeepSeek
 V4 Pro when present and drops incompatible downstream filters. For those
 links, send the resolved model and filters. A value found only in other models'
-measured or requested cases rules out legacy recovery. For example,
-`?cx_backend=deepep-v26` uses the default model and keeps every explicit filter.
+measured or requested cases rules out legacy recovery. A value exclusive to a
+single non-DeepSeek model in the support tables and loaded cases identifies that
+model. For example, `?cx_backend=deepep-v26` keeps the original URL and reports
+Kimi as unavailable on a DeepSeek-only run. To reproduce the selection, send
+`workload=kimi-k3.1-pro&backend=deepep-v26` to the view API.
 The API and dashboard default to
 `pair_period` if any series matching the EP controls has it, otherwise
 `roundtrip`. An explicit API operation stays strict. The view accepts `stage`
@@ -110,8 +113,11 @@ IDs differ. Within one run, both pools contribute to the same SKU range.
 
 只有仪表板会为缺少 `cx_workload` 的旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，并忽略不兼容的
 后续条件。要复现这类链接的图表，请传入页面解析后的模型和筛选条件。若某个筛选值仅出现在
-其他模型的实测结果或请求用例中，页面会选用默认模型并保留所有显式条件，例如
-`?cx_backend=deepep-v26`。只要符合 EP 筛选条件的
+其他模型的实测结果或请求用例中，页面会保留所有显式条件。若结合支持矩阵和已加载的用例
+能确定该值仅适用于某个非 DeepSeek 模型，页面就选用该模型。例如，若本次运行只有 DeepSeek
+的数据，页面会保留原链接 `?cx_backend=deepep-v26` 并提示 Kimi 暂无数据。
+要通过视图 API 复现该选择，传入 `workload=kimi-k3.1-pro&backend=deepep-v26`。
+只要符合 EP 筛选条件的
 任一序列有成对周期数据，API 和仪表板就默认使用 `pair_period`，否则使用 `roundtrip`。
 API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。EP 枚举值不区分大小写。
 `modes` 可设为 `all`，也可用逗号分隔多个模式。API 默认按原始数据顺序返回模式，仪表板
@@ -265,14 +271,15 @@ Determine a group's side from its non-empty `left[]` and `right[]` source-pointe
 arrays, not its status. `incomparable` and `ambiguous` groups can contain pointers
 from either or both sides.
 
-For each run, filter **both** raw `series[]` and `coverage[]` by
-`selection.workload` **before** counting series, grouping by topology or
-counting outcomes. Use the same resolved key on both sides, even if one run
-has no matching rows. For example, with the comparison's `selection` and one
-saved run response as `dataset`, count series by EP size as follows.
+When the saved `selection` includes `workload`, filter **both** raw `series[]`
+and `coverage[]` by that key before counting series, grouping by topology or
+counting outcomes. Use the same key on both sides, even if one run has no
+matching rows. Legacy evidence omits `selection.workload`, so count all EP
+models in each run. With one saved run response as `dataset`, group by EP size.
 
 ```js
-const selected = (row) => (row.workload ?? 'unknown') === selection.workload;
+const selected = (row) =>
+  !Object.hasOwn(selection, 'workload') || (row.workload ?? 'unknown') === selection.workload;
 const series = dataset.series.filter(selected);
 const coverage = dataset.coverage.filter(selected);
 const byEpSize = Object.groupBy(series, (row) => row.system.ep_size);
@@ -284,9 +291,10 @@ breakdowns, group those same filtered series by the relevant `system` fields.
 Keep original indices for evidence pointers. Unavailable component groups do
 not add measured series.
 
-按运行统计时，先用 `selection.workload` 筛选原始 `series[]` 和 `coverage[]`，
-再统计序列数、按拓扑分组或汇总用例结果。两次运行须使用同一模型键。若其中一次
-没有匹配项，该模型的计数为零。引用原始数据时保留筛选前的数组下标。
+若保存的 `selection` 含有 `workload` 字段，先用该模型键筛选原始 `series[]` 和
+`coverage[]`，再统计序列数、按拓扑分组或汇总用例结果。两次运行须使用同一模型键。
+若其中一次没有匹配项，该模型的计数为零。旧版证据包没有 `selection.workload` 字段，
+应分别统计两次运行中所有 EP 模型的数据。引用原始数据时保留筛选前的数组下标。
 
 Report returned points and source-reported `skipped_points` as separate counts.
 Their sum describes those two categories only; an execution count needs explicit

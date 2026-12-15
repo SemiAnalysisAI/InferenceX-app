@@ -11,6 +11,12 @@ import {
   type CollectiveXSeriesSelection,
 } from './data';
 import {
+  COLLECTIVEX_KNOWN_LIBRARIES,
+  COLLECTIVEX_KNOWN_SKUS,
+  COLLECTIVEX_KNOWN_WORKLOADS,
+  collectiveXKnownSupport,
+} from './known-support';
+import {
   parseCollectiveXVersion,
   type CollectiveXCoverage,
   type CollectiveXDataset,
@@ -246,33 +252,83 @@ function dashboardFilters(params: URLSearchParams): EpFilters {
   };
 }
 
-// Test each value independently. An impossible combination of old choices (e.g.
+// An upload can leave the previous run in cache. Index the working cells once
+// so links can identify a model before its first cases reach the dashboard.
+const knownEpValues = COLLECTIVEX_KNOWN_WORKLOADS.map((workload) => {
+  const support = collectiveXKnownSupport(workload);
+  const epSizes = new Set<number>();
+  const modes = new Set<CollectiveXMode>();
+  const skus = new Set<string>();
+  const backends = new Set<string>();
+  for (const mode of CX_CHOICES.cx_mode) {
+    for (const sku of COLLECTIVEX_KNOWN_SKUS) {
+      for (const backend of COLLECTIVEX_KNOWN_LIBRARIES) {
+        const { ep8, ep16 } = support[mode][sku][backend];
+        if (ep8.status !== 'works' && ep16.status !== 'works') continue;
+        if (ep8.status === 'works') epSizes.add(8);
+        if (ep16.status === 'works') epSizes.add(16);
+        modes.add(mode);
+        skus.add(sku);
+        backends.add(backend);
+      }
+    }
+  }
+  return { workload, epSizes, modes, skus, backends };
+});
+
+// Check values independently. An impossible combination of old choices (e.g.
 // EP16 and H200) still needs legacy recovery, as does a completely stale value.
-function hasNonDeepSeekFilter(datasets: readonly CollectiveXDataset[], filters: EpFilters) {
+function unpinnedEpLink(datasets: readonly CollectiveXDataset[], filters: EpFilters) {
   const cases = datasets.flatMap(({ series, coverage }) => [...series, ...coverage]);
-  function exclusive<T>(
+  const inferred = new Set<string>();
+  let legacy = true;
+  function check<T>(
     value: T | undefined,
     read: (row: CollectiveXSeries | CollectiveXCoverage) => T,
+    known?: (model: (typeof knownEpValues)[number]) => ReadonlySet<T>,
   ) {
-    if (value === undefined) return false;
-    let found = false;
-    for (const row of cases) {
-      if (read(row) !== value) continue;
-      if (row.workload === DEEPSEEK_WORKLOAD) return false;
-      found = true;
+    if (value === undefined) return;
+    const observed = cases.filter((row) => read(row) === value);
+    if (observed.some((row) => row.workload === DEEPSEEK_WORKLOAD)) return;
+    // Run-only evidence keeps strict filters on the default model. Only a
+    // unique curated model consistent with the run can imply a specific model.
+    if (observed.length > 0) legacy = false;
+    if (!known) return;
+    const owners = knownEpValues.filter((model) => known(model).has(value));
+    if (owners.length !== 1) return;
+    const { workload } = owners[0];
+    if (workload !== DEEPSEEK_WORKLOAD && observed.every((row) => row.workload === workload)) {
+      inferred.add(workload);
     }
-    return found;
   }
-  return (
-    exclusive(filters.epSize, (row) => ('system' in row ? row.system : row.topology).ep_size) ||
-    exclusive(filters.phase, (row) => row.phase) ||
-    filters.modes?.some((mode) => exclusive(mode, (row) => row.mode)) ||
-    exclusive(filters.precision, (row) => row.precision) ||
-    exclusive(filters.sku, (row) =>
-      normalizeCollectiveXSku('system' in row ? row.system.sku : row.sku),
-    ) ||
-    exclusive(filters.backend, (row) => row.backend)
+  check(
+    filters.epSize,
+    (row) => ('system' in row ? row.system : row.topology).ep_size,
+    (m) => m.epSizes,
   );
+  check(filters.phase, (row) => row.phase);
+  for (const mode of filters.modes ?? []) {
+    check(
+      mode,
+      (row) => row.mode,
+      (m) => m.modes,
+    );
+  }
+  check(filters.precision, (row) => row.precision);
+  check(
+    filters.sku,
+    (row) => normalizeCollectiveXSku('system' in row ? row.system.sku : row.sku),
+    (m) => m.skus,
+  );
+  check(
+    filters.backend,
+    (row) => row.backend,
+    (m) => m.backends,
+  );
+  return {
+    legacy: legacy && inferred.size === 0,
+    workload: inferred.size === 1 ? [...inferred][0] : null,
+  };
 }
 
 export function dashboardEpControls(
@@ -299,11 +355,12 @@ export function dashboardEpControls(
       invalidFilters.push(key);
     }
   }
-  const legacy =
-    filters.workload === null &&
-    [...params.keys()].some((key) => key.startsWith('cx_')) &&
-    !hasNonDeepSeekFilter(datasets, filters);
-  const controls = resolveEpControls(datasets, filters, legacy ? 'legacy' : 'pinned');
+  const link =
+    filters.workload === null && [...params.keys()].some((key) => key.startsWith('cx_'))
+      ? unpinnedEpLink(datasets, filters)
+      : null;
+  if (link) filters.workload = link.workload;
+  const controls = resolveEpControls(datasets, filters, link?.legacy ? 'legacy' : 'pinned');
   // Keep a malformed link intact until the user removes the invalid parameters.
   if (invalidFilters.length > 0) {
     return { ...controls, invalidFilters, selected: [], visibleSeries: [], hasPairPeriod: false };

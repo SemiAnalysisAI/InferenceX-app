@@ -327,6 +327,29 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
+  it('requires the implied dashboard model to reproduce an unavailable backend link in the API', async () => {
+    const link = new URLSearchParams('cx_backend=deepep-v26');
+    const page = dashboardEpControls([older], link);
+    expect(page).toMatchObject({
+      workload: null,
+      unavailableWorkload: 'kimi-k3.1-pro',
+      backend: 'deepep-v26',
+      selected: [],
+    });
+    expect(page.dropped.size).toBe(0);
+    expect(pinEpControls([older], link, page).toString()).toBe(link.toString());
+    const query = `?runs=${older.run.run_id}&backend=${page.backend}`;
+    const implicit = await readView(query);
+    expect(implicit.params.workload).toBe('deepseek-v4-pro');
+    expect(implicit.ep.series).toEqual([]);
+    const explicit = await get(`${query}&workload=${page.unavailableWorkload}`);
+    expect(explicit.status).toBe(400);
+    expect(await explicit.json()).toMatchObject({
+      param: 'workload',
+      allowed: ['deepseek-v4-pro'],
+    });
+  });
+
   it('keeps unmatched explicit constraints empty on the page and in the API', async () => {
     dataset = makeMixedWorkloadDataset();
     try {

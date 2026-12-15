@@ -187,6 +187,35 @@ it.each(['cx_backend=deepep-v2', 'cx_view=series', 'cx_percentile=p95'])(
   },
 );
 
+it.each([
+  ['/colx', 'Kimi K3.1 Pro is unavailable in this run.'],
+  ['/zh/colx', '本次运行中没有 Kimi K3.1 Pro 的数据。'],
+])(
+  'preserves a Kimi-only link across a cached DeepSeek run and the next upload on %s',
+  (path, message) => {
+    dataset = buildDataset({ meta: { run_id: '159' } });
+    window.history.replaceState(null, '', `${path}?cx_backend=deepep-v26`);
+    const original = window.location.href;
+    fakeLayout(1280);
+    const mounted = render(<CollectiveXDisplay />);
+    expect(window.location.href).toBe(original);
+    expect(new URL(buildShareUrl()).search).toBe('?cx_backend=deepep-v26');
+    expect(get('[role="alert"]').textContent).toBe(message);
+    expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
+
+    dataset = makeMixedWorkloadDataset({ run_id: '160' });
+    mounted.rerender(<CollectiveXDisplay />);
+    expect($('[role="alert"]')).toBeNull();
+    expect(model().textContent).toBe('Kimi K3.1 Pro');
+    expect(chart().textContent).toContain('DeepEP V2.6');
+    expect(visibleLineIds()).toHaveLength(1);
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      cx_workload: 'kimi-k3.1-pro',
+      cx_backend: 'deepep-v26',
+    });
+  },
+);
+
 it('pins Kimi and preserves the model-exclusive backend in the shared URL', () => {
   window.history.replaceState(null, '', '/colx?cx_backend=deepep-v26');
   fakeLayout(1280);

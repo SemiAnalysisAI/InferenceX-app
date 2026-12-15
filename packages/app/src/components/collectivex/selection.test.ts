@@ -124,6 +124,34 @@ it.each([
   expect(pinned.has(filter.split('=')[0])).toBe(true);
 });
 
+it('keeps the curated backend strict when Kimi is present but its backend is missing', () => {
+  const run = buildDataset({
+    shards: [makeRawShard(), makeRawShard({ workload: 'kimi-k3.1-pro' })],
+  });
+  const url = new URLSearchParams('cx_backend=deepep-v26&cx_precision=fp8');
+  const ui = dashboardEpControls([run], url);
+  expect(ui).toMatchObject({
+    workload: 'kimi-k3.1-pro',
+    backend: 'deepep-v26',
+    precision: 'fp8',
+    selected: [],
+  });
+  expect(Object.fromEntries(pinEpControls([run], url, ui))).toEqual({
+    cx_backend: 'deepep-v26',
+    cx_precision: 'fp8',
+    cx_workload: 'kimi-k3.1-pro',
+  });
+});
+
+it('respects a DeepSeek case when a newer run extends curated backend support', () => {
+  const run = buildDataset({
+    shards: [makeRawShard({ backend: 'deepep-v26' }), makeRawShard({ workload: 'kimi-k3.1-pro' })],
+  });
+  const ui = dashboardEpControls([run], new URLSearchParams('cx_backend=deepep-v26'));
+  expect(ui.workload).toBe('deepseek-v4-pro');
+  expect(ui.selected.map((row) => row.backend)).toEqual(['deepep-v26']);
+});
+
 it('keeps the default model even when only a third model has the requested backend', () => {
   const run = buildDataset({
     shards: [
