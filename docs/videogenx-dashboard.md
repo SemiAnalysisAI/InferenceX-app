@@ -80,6 +80,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 ### Find a deployment
 
+- **Maximum wait per video** is the time allowed from sending each request to finishing its download. A 60 s limit selects deployments where all 20 measured videos arrived within 60 s each. This filter leaves playback length unchanged.
 - **Find by time** (`VideoDeploymentFinder.tsx`) uses the same `deadlineChoices` as overview JSON. It considers the selected workload's filtered `cells`, including engines the chart omits. Only approved, verified deployments with concurrency 1, 20 of 20 valid client delivery times and no known lossy optimization qualify. PSNR does not affect ranking.
 - `measured` counts these deployments. `quickestMax` is the smallest of their slowest delivery times in seconds, or null when none qualify. `byTime` lists `runId:pointId` keys for deployments whose slowest delivery met `r_deadline` (default 120 s), ordered by client median then key. Future deliveries may take longer.
 - `participating` and `allocated` rank those matches by cost per video, omitting missing or nonpositive estimates. Electricity alone has no allocation ranking. Switching between GPUs used and full allocation only changes the dialog. The chart keeps its participating basis and no URL key records this choice.
@@ -566,6 +567,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 
 #### 按时限选择部署
 
+- **每条视频最长等待时间**从发出请求算到对应视频下载完成。设为 60 秒时，只有 20 条实测视频各自的交付耗时都不超过 60 秒的部署才达标。这个筛选条件不影响视频的播放时长。
 - **按时限选**（`VideoDeploymentFinder.tsx`）和概览 JSON 共用 `deadlineChoices`。比较范围是所选工作负载下筛选后的 `cells`，包括图表未绘制的引擎。只纳入已获批准、通过校验、并发数为 1、20 条视频均有有效客户端交付耗时且未使用已知有损优化的部署。PSNR 不参与排序。
 - `measured` 是这些部署的数量。`quickestMax` 是各部署最慢交付耗时中的最小值（秒），没有符合条件的部署时为 null。`byTime` 列出最慢一条视频也在 `r_deadline`（默认 120 秒）内交付的部署键 `runId:pointId`，按客户端交付耗时中位数升序排列，同值时按键排序。今后的交付耗时可能更长。
 - `participating` 和 `allocated` 分别按参与计算和已分配的 GPU 核算单条视频成本，将按时交付且成本已知、为正的部署按成本升序排列。仅计电费时，`allocated` 为空。切换计费口径只影响弹窗，图表始终按参与计算的 GPU 计价，URL 不记录此选项。

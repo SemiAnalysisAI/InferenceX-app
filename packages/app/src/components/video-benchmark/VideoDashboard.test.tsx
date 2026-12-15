@@ -704,7 +704,9 @@ describe('VideoGenX Results', () => {
       return { status: 204 };
     });
     click(get('#results-workload'));
-    click(await eventually(() => contains('[role="option"]', 'Wan2.2 T2V A14B')));
+    const wanOption = await eventually(() => contains('[role="option"]', 'Wan2.2 T2V A14B'));
+    expect(get('img', wanOption).getAttribute('src')).toBe('/logos/wan-mark.webp');
+    click(wanOption);
     await eventually(() => {
       expect(hardwarePoints('b200').length).toBeGreaterThan(0);
       expect(hardwarePoints('h200')).toHaveLength(0);
@@ -725,6 +727,8 @@ describe('VideoGenX Results', () => {
     click(edit);
     expect(edit.getAttribute('aria-expanded')).toBe('false');
     expect(edit.textContent).toContain('Wan2.2 T2V A14B');
+    expect(get('img', edit).getAttribute('src')).toBe('/logos/wan-mark.webp');
+    expect(get('[data-testid="video-results"] h1').classList.contains('sr-only')).toBe(true);
   });
 
   it('jumps to the deployment views without changing the selection or the link', async () => {
@@ -1907,6 +1911,7 @@ describe('VideoGenX Results', () => {
     const href = window.location.href;
     click(get('[data-testid="results-find"]'));
     const input = await eventually(() => get<HTMLInputElement>('#results-find-deadline'));
+    expect(text(`#${input.getAttribute('aria-describedby')}`)).toBeTruthy();
     const [cheap, fast] = choices();
     expect(cheap).toEndWith('-vllm');
     expect(fast).toStartWith(`${B200_RUN}:`);

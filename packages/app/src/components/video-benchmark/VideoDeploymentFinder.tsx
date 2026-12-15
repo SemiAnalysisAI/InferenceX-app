@@ -28,9 +28,9 @@ import { resultsPointKey, type CostBasis } from './results-chart';
 const STRINGS = {
   en: {
     find: 'Find by time',
-    shortFind: 'Find',
     title: 'Find a deployment',
-    deadline: 'Time limit per clip',
+    deadline: 'Maximum wait per video',
+    waitHelp: 'Request sent → file downloaded. Excludes playback.',
     seconds: 'seconds',
     invalid: 'Enter a positive number of seconds.',
     costBasis: 'Cost per clip',
@@ -59,9 +59,9 @@ const STRINGS = {
   },
   zh: {
     find: '按时限选',
-    shortFind: '选部署',
     title: '按时限选择部署',
-    deadline: '单条视频交付时限',
+    deadline: '每条视频最长等待时间',
+    waitHelp: '从发出请求到视频下载完成，不含播放时长。',
     seconds: '秒',
     invalid: '请输入大于零的秒数。',
     costBasis: '每条视频成本',
@@ -129,8 +129,7 @@ export default function VideoDeploymentFinder(props: FinderProps) {
           }}
         >
           <Timer aria-hidden="true" className="max-[350px]:hidden" />
-          <span className="max-[384px]:hidden">{s.find}</span>
-          <span className="min-[384px]:hidden">{s.shortFind}</span>
+          {s.find}
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -254,9 +253,14 @@ function Choices({
   return (
     <>
       <div className="space-y-1.5">
-        <label htmlFor="results-find-deadline" className="text-sm font-medium">
-          {s.deadline}
-        </label>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <label htmlFor="results-find-deadline" className="text-sm font-medium">
+            {s.deadline}
+          </label>
+          <span id="results-find-wait" className="text-xs text-balance text-muted-foreground">
+            {s.waitHelp}
+          </span>
+        </div>
         <div className="flex gap-2">
           <div className="relative w-20 self-start min-[365px]:w-24 sm:w-28">
             <Input
@@ -267,6 +271,7 @@ function Choices({
               min={0}
               step="any"
               aria-label={`${s.deadline} (${s.seconds})`}
+              aria-describedby="results-find-wait"
               className="pr-7 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               value={raw}
               aria-invalid={!valid}

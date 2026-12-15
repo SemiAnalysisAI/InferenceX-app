@@ -34,7 +34,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ControlPanel } from '@/components/ui/control-panel';
 import { PrecisionSelector } from '@/components/ui/chart-selectors';
 import { InfoHelp } from '@/components/ui/option-info';
-import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
@@ -886,14 +885,55 @@ export default function VideoDashboard({
       <Activity mode={detailCell ? 'hidden' : 'visible'}>
         <div className="flex flex-col gap-4">
           <Card className="gap-3 max-md:px-3 max-md:pt-2 md:gap-4">
-            <header className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1 sm:gap-y-2 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-5">
-              <DashboardSectionHeader
-                title={s.title}
-                headingAs="h1"
-                className="block sm:block max-[350px]:[&>h1]:text-lg"
-              />
-              <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 max-[400px]:gap-0 lg:col-start-3 md:gap-3">
-                <div className="flex items-center text-xs text-muted-foreground max-sm:mr-auto">
+            <header className="grid min-w-0 grid-cols-1 items-center gap-x-2 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-5">
+              <Heading as="h1" level="section" className="sr-only">
+                {s.title}
+              </Heading>
+              <div className="@container/workload flex min-w-0 items-center gap-2 lg:gap-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={editWorkload}
+                  aria-controls="results-benchmark-config"
+                  data-testid="results-workload-edit"
+                  className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 border-border/60 px-3 py-0.5 text-left whitespace-normal shadow-none md:h-auto md:min-h-9 lg:flex-initial"
+                  onClick={() => {
+                    setEditWorkload(!editWorkload);
+                    track('video_results_benchmark_toggled', { enabled: !editWorkload });
+                  }}
+                >
+                  <span
+                    className="flex min-w-0 items-center gap-2"
+                    data-testid="results-workload-summary"
+                  >
+                    {selectedModel ? (
+                      <>
+                        <LogoImage logo={modelLogo(selectedModel)} className="size-5" />
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+                          <span className="font-semibold [overflow-wrap:anywhere]">
+                            {modelLabel(selectedModel)}
+                          </span>
+                          <span className="text-xs font-normal tabular-nums text-muted-foreground lg:text-sm">
+                            {summary}
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      s.benchmarkConfig
+                    )}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-brand-fill lg:ml-2 lg:text-sm">
+                    <span className="@max-[17.5rem]/workload:sr-only">
+                      {editWorkload ? s.done : s.edit}
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn('size-4', editWorkload && 'rotate-180')}
+                    />
+                  </span>
+                </Button>
+                <div className="flex shrink-0 items-center text-xs text-muted-foreground">
                   <span className="hidden xl:inline">{s.cohortShort}</span>
                   <InfoHelp
                     label={s.cohort}
@@ -904,6 +944,8 @@ export default function VideoDashboard({
                     {s.cohortHelp}
                   </InfoHelp>
                 </div>
+              </div>
+              <div className="flex items-center justify-between gap-1 sm:justify-end md:gap-3">
                 <VideoDeploymentFinder
                   cells={visible}
                   state={state}
@@ -926,7 +968,7 @@ export default function VideoDashboard({
                   variant="ghost"
                   size="xs"
                   title={s.allDeployments}
-                  className="text-brand-fill max-sm:min-w-11 max-sm:gap-1 max-sm:has-[>svg]:px-0"
+                  className="text-brand-fill max-sm:has-[>svg]:px-1"
                   data-testid="results-all-deployments"
                   aria-controls="results-deployments"
                   onClick={() => {
@@ -935,53 +977,11 @@ export default function VideoDashboard({
                     track('video_results_deployments_jump');
                   }}
                 >
-                  <span className="max-sm:sr-only">{s.allDeployments}</span>
-                  <BarChart3 aria-hidden="true" className="size-4 sm:hidden" />
-                  <ArrowDown aria-hidden="true" className="size-3.5 max-sm:hidden" />
+                  {s.allDeployments}
+                  <ArrowDown aria-hidden="true" className="size-3.5" />
                 </Button>
                 <ShareButton className="max-sm:border-transparent max-sm:shadow-none dark:max-sm:border-transparent dark:max-sm:bg-transparent" />
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-expanded={editWorkload}
-                aria-controls="results-benchmark-config"
-                data-testid="results-workload-edit"
-                className="col-span-2 h-auto min-h-11 min-w-0 justify-between gap-2 border-border/60 px-3 py-0.5 text-left whitespace-normal shadow-none md:h-auto md:min-h-9 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:w-fit lg:max-w-full"
-                onClick={() => {
-                  setEditWorkload(!editWorkload);
-                  track('video_results_benchmark_toggled', { enabled: !editWorkload });
-                }}
-              >
-                <span
-                  className="flex min-w-0 items-center gap-2"
-                  data-testid="results-workload-summary"
-                >
-                  {selectedModel ? (
-                    <>
-                      <LogoImage logo={modelLogo(selectedModel)} className="size-5" />
-                      <span className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3">
-                        <span className="font-semibold [overflow-wrap:anywhere]">
-                          {modelLabel(selectedModel)}
-                        </span>
-                        <span className="text-xs font-normal tabular-nums text-muted-foreground lg:text-sm">
-                          {summary}
-                        </span>
-                      </span>
-                    </>
-                  ) : (
-                    s.benchmarkConfig
-                  )}
-                </span>
-                <span className="flex shrink-0 items-center gap-1 text-xs text-brand-fill sm:ml-2 lg:text-sm">
-                  {editWorkload ? s.done : s.edit}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn('size-4', editWorkload && 'rotate-180')}
-                  />
-                </span>
-              </Button>
             </header>
             {replay && (
               <span
