@@ -1,8 +1,10 @@
 // @test-environment jsdom
 import { afterEach, beforeEach, expect, it, mock, vi } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { act, Profiler } from 'react';
 
 import { click, dispatch, get, press, render } from '@/test/dom';
+import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
 // jsdom has no media queries: this is a phone's touch screen.
@@ -47,7 +49,13 @@ beforeEach(() => {
   });
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  unstubAllGlobals();
+  Reflect.deleteProperty(document, 'scrollingElement');
+  Reflect.deleteProperty(document.documentElement, 'clientWidth');
+  document.documentElement.style.removeProperty('overflow-y');
+});
 
 const touch = (type: string, target: Element, clientX: number, clientY = 100) =>
   dispatch(
@@ -63,6 +71,13 @@ const touch = (type: string, target: Element, clientX: number, clientY = 100) =>
     }),
   );
 const stage = () => get('[data-testid="video-results-stage"]');
+const contact = (type: string, clientX: number, clientY = 100, identifier = 0) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const point = { clientX, clientY, identifier };
+  Object.assign(event, { touches: type === 'touchmove' ? [point] : [], changedTouches: [point] });
+  dispatch(stage(), event);
+  return event.defaultPrevented;
+};
 const split = () =>
   Number.parseFloat(
     get('[data-testid="video-results-split"]').parentElement!.style.getPropertyValue('--vgx-split'),
@@ -195,16 +210,10 @@ it('keeps a horizontal wipe through vertical drift but leaves page scroll availa
   mountWipe();
   const picture = stage();
   const capture = vi.spyOn(picture, 'setPointerCapture');
-  const scrollBlocked = (clientX: number, clientY: number) => {
-    const move = new Event('touchmove', { bubbles: true, cancelable: true });
-    Object.defineProperty(move, 'touches', { value: [{ clientX, clientY }] });
-    dispatch(picture, move);
-    return move.defaultPrevented;
-  };
 
   touch('pointerdown', picture, 60);
   touch('pointermove', picture, 68, 130);
-  expect(scrollBlocked(68, 130)).toBe(false);
+  expect(contact('touchmove', 68, 130)).toBe(false);
   expect(capture).not.toHaveBeenCalled();
   touch('pointercancel', picture, 68, 130);
   expect(split()).toBe(50);
@@ -212,11 +221,90 @@ it('keeps a horizontal wipe through vertical drift but leaves page scroll availa
   touch('pointerdown', picture, 60);
   touch('pointermove', picture, 69, 111);
   expect(capture).toHaveBeenCalledWith(7);
-  expect(scrollBlocked(69, 111)).toBe(true);
+  expect(contact('touchmove', 69, 111)).toBe(true);
   touch('pointermove', picture, 120, 230);
-  expect(scrollBlocked(120, 230)).toBe(true);
+  expect(contact('touchmove', 120, 230)).toBe(true);
   paint();
   expect(split()).toBe(30);
   touch('pointerup', picture, 120, 230);
-  expect(scrollBlocked(120, 230)).toBe(false);
+  expect(contact('touchmove', 120, 230)).toBe(false);
+});
+
+function mountPage() {
+  const mounted = mountWipe();
+  const root = document.documentElement;
+  Object.defineProperty(document, 'scrollingElement', { configurable: true, value: root });
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: window.innerWidth });
+  stubGlobal('visualViewport', { scale: 1, height: window.innerHeight });
+  // Bun omits CSS modules. Give jsdom the stage's real scroll rules and their local class.
+  stage().parentElement!.classList.add('stageColumn');
+  const css = document.createElement('style');
+  css.textContent = readFileSync(new URL('results.module.css', import.meta.url), 'utf8');
+  document.body.append(css);
+  return mounted;
+}
+
+const pageLocked = () => getComputedStyle(document.documentElement).overflowY === 'hidden';
+function handOff() {
+  const picture = stage();
+  touch('pointerdown', picture, 60);
+  expect(pageLocked()).toBe(false);
+  touch('pointermove', picture, 69, 111);
+  paint();
+  touch('pointermove', picture, 76, 124);
+  expect(contact('touchmove', 76, 124)).toBe(true);
+  paint();
+  expect(pageLocked()).toBe(true);
+  expect(contact('touchmove', 88, 134)).toBe(false);
+  touch('pointercancel', picture, 88, 134);
+  touch('lostpointercapture', picture, 88, 134);
+}
+
+it('keeps following the first finger after pan-y cancels the pointer', () => {
+  mountPage();
+  handOff();
+  contact('touchmove', 280);
+  contact('touchmove', 340, 100, 1);
+  contact('touchend', 340, 100, 1);
+  paint();
+  expect(split()).toBe(70);
+  expect(pageLocked()).toBe(true);
+  contact('touchend', 300);
+  expect(split()).toBe(75);
+  expect(pageLocked()).toBe(false);
+});
+
+it.each(['fast start', 'CSS override', 'nested scroller'])(
+  'keeps canceling scroll on %s',
+  (caseName) => {
+    mountPage();
+    const picture = stage();
+    if (caseName === 'CSS override') document.documentElement.style.overflowY = 'auto';
+    if (caseName === 'nested scroller') {
+      const parent = picture.parentElement!;
+      parent.style.overflowY = 'auto';
+      Object.defineProperty(parent, 'scrollHeight', { value: 600 });
+    }
+    touch('pointerdown', picture, 60);
+    touch('pointermove', picture, 74, 118);
+    if (caseName === 'fast start') expect(contact('touchmove', 74, 118)).toBe(true);
+    paint();
+    touch('pointermove', picture, 90, 135);
+    paint();
+    expect(pageLocked()).toBe(false);
+    expect(contact('touchmove', 90, 135)).toBe(true);
+    touch('pointerup', picture, 120);
+    expect(split()).toBe(30);
+  },
+);
+
+it.each(['cancel', 'blur', 'unmount'])('releases page scroll on %s during a swipe', (reason) => {
+  const mounted = mountPage();
+  handOff();
+  contact('touchmove', 200);
+  if (reason === 'unmount') mounted.unmount();
+  else if (reason === 'blur') dispatch(window, new Event('blur'));
+  else contact('touchcancel', 200);
+  expect(pageLocked()).toBe(false);
+  expect(frames.size).toBe(0);
 });

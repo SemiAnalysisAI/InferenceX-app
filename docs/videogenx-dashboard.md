@@ -307,6 +307,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - Four views, in `v_view`: Wipe (default, omitted), `side`, `toggle`, `diff`.
 - Wipe starts locked on a mouse. Click the picture to let the split follow the pointer. On touch, drag across the picture or grab the 44 px strip along the split. Vertical swipes outside the strip can scroll the page.
   - `useWipe` moves the divider and mask without re-rendering the clips. The split position and lock are local to the stage and leave the URL and API response unchanged.
+  - Once a sideways swipe starts outside the strip, the stage can temporarily disable page scrolling and follow the same finger through a browser `pointercancel`. Fast starts, nested scrollers and zoomed pages keep blocking scroll on each touch move instead. Releasing or canceling the touch restores scrolling.
 - Keys act only on the focused stage, never the document. Space and Enter on an inner button still press it.
   - Space plays or pauses; in Toggle, holding it peeks at the other side.
   - `T` flips Toggle.
@@ -783,6 +784,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 四种视图，记录在 `v_view` 中：卷帘（默认，省略）、`side`（并排）、`toggle`（切换）、`diff`（差异）。
 - 使用鼠标时，卷帘分界线默认锁定。点击画面即可让分界线跟随指针。使用触屏时，可在画面上横向滑动，也可拖动分界线所在的 44 px 宽区域。在该区域外纵向滑动仍可滚动页面。
   - `useWipe` 移动分界线和遮罩时不会触发视频组件重新渲染。分界线的位置和锁定状态仅保存在对比区内，不改变 URL 或 API 响应。
+  - 在拖动条以外开始横向滑动后，对比区可以临时禁止页面滚动。即使浏览器发出 `pointercancel`，分界线也会继续跟随同一根手指。起手过快、处于嵌套滚动区或页面已缩放时，会继续在手指每次移动时阻止滚动。松手或取消触摸后即可恢复滚动。
 - 快捷键只作用于获得焦点的对比区，不监听整个页面。对比区内按钮上的空格键和回车键仍触发按钮本身。
   - 空格键播放或暂停；切换视图中按住空格键可临时查看另一侧。
   - `T` 在切换视图中换到另一侧。
