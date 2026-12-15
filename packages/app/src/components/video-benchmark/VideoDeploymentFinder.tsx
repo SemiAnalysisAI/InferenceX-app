@@ -21,9 +21,8 @@ import { cost, figures } from './format';
 import { hardwareLabel } from './hardware';
 import { positive, type VideoPoint } from './metrics';
 import { shortTierName } from './VideoCostContext';
-import { precisionOf } from './precision';
 import type { ResultCell, ResultsState } from './results';
-import { resultsPointKey, type CostBasis } from './results-chart';
+import { COST_BASES, resultsPointKey, type CostBasis } from './results-chart';
 
 const STRINGS = {
   en: {
@@ -90,13 +89,17 @@ const STRINGS = {
   },
 };
 
-const gpu = (cell: ResultCell) =>
-  [
-    hardwareLabel(cell.point.hardwareKey ?? ''),
-    cell.point.participating && `×${cell.point.participating}`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+const gpu = ({ point }: ResultCell) => {
+  const label = hardwareLabel(point.hardwareKey ?? '');
+  return point.participating ? `${label} ×${point.participating}` : label;
+};
+
+const option = <T extends string>(value: T, label: string) => ({
+  value,
+  label,
+  testId: `results-find-${value}`,
+});
+const presets = [30, 60, 120, 180].map((v) => option(String(v), `${v} s`));
 
 interface FinderProps {
   workload: string;
@@ -179,22 +182,24 @@ function Choices({
   const [edit, setEdit] = useState(false);
   const deadline = Number(raw);
   const valid = positive(deadline);
+  const tier = shortTierName(state.costTier, locale);
   const choices = deadlineChoices(cells, valid ? deadline : 0, state.costTier);
+  const { measured, quickestMax, byTime, [basis]: priced } = choices;
   const byKey = new Map(cells.map((cell) => [resultsPointKey(cell), cell]));
-  const priced = choices[basis];
-  const fastest = byKey.get(choices.byTime[0] ?? '');
-  const cheapest = byKey.get(priced[0] ?? '');
-  const two = cheapest && cheapest !== fastest;
-  const others = choices.byTime.filter((key) => key !== priced[0] && key !== choices.byTime[0]);
-  const next = choices.quickestMax && Math.ceil(choices.quickestMax * 10) / 10;
-  const pair = (candidate: ResultCell, baseline?: ResultCell) => {
+  const fastest = byKey.get(byTime[0]);
+  const cheapest = byKey.get(priced[0]);
+  const baseline = cheapest === fastest ? undefined : cheapest;
+  const others = byTime.slice(1).filter((key) => key !== priced[0]);
+  const against = fastest && s.compareWith(gpu(fastest));
+  const next = quickestMax && Math.ceil(quickestMax * 10) / 10;
+  const pair = (candidate: ResultCell, other?: ResultCell) => {
     track('video_results_finder_compared', {
       deadline,
       basis,
       gpu: candidate.point.hardwareKey,
       cost_tier: state.costTier,
     });
-    onCompare(deadline, candidate.point, baseline ? resultsPointKey(baseline) : 'reference');
+    onCompare(deadline, candidate.point, other ? resultsPointKey(other) : 'reference');
   };
   const dollars = (cell: ResultCell) => cost(cell.cost[basis]?.perVideo) ?? s.noPrice;
 
@@ -206,7 +211,7 @@ function Choices({
   const runtime = ({ metadata, point }: ResultCell) =>
     [
       metadata.engine && engineLabel(metadata.engine),
-      precisionOf(point).toUpperCase(),
+      metadata.precision.toUpperCase(),
       positive(point.allocated) &&
         (basis === 'allocated' || point.allocated !== point.participating) &&
         s.reserved(point.allocated),
@@ -214,6 +219,7 @@ function Choices({
       .filter(Boolean)
       .join(' · ');
 
+  const valueStyle = 'text-right text-sm font-semibold max-[360px]:text-left sm:not-last:text-base';
   const choice = (cell: ResultCell, label: string) => (
     <div
       className="flex min-w-0 flex-1 flex-col rounded-lg bg-brand-fill/8 p-3 sm:p-4"
@@ -226,17 +232,11 @@ function Choices({
       </p>
       <dl className="mt-3 grid grid-cols-[1fr_auto] items-baseline gap-1 text-xs tabular-nums [overflow-wrap:anywhere] max-[360px]:grid-cols-1 max-[360px]:gap-0.5">
         <dt>{s.cost}</dt>
-        <dd className="text-right text-sm font-semibold max-[360px]:text-left sm:text-base">
-          {dollars(cell)}
-        </dd>
+        <dd className={valueStyle}>{dollars(cell)}</dd>
         <dt>{s.median}</dt>
-        <dd className="text-right text-sm font-semibold max-[360px]:text-left sm:text-base">
-          {seconds(cell.deliveryP50!)}
-        </dd>
+        <dd className={valueStyle}>{seconds(cell.deliveryP50!)}</dd>
         <dt>{s.slowest}</dt>
-        <dd className="text-right text-sm font-semibold max-[360px]:text-left">
-          {seconds(cell.deliveryMax!)}
-        </dd>
+        <dd className={valueStyle}>{seconds(cell.deliveryMax!)}</dd>
       </dl>
       <div
         aria-hidden="true"
@@ -292,11 +292,7 @@ function Choices({
             className="flex-1 flex-nowrap"
             buttonClassName="flex-auto whitespace-nowrap px-0 min-[365px]:px-1 sm:px-3"
             activeButtonClassName="bg-foreground text-background"
-            options={[30, 60, 120, 180].map((v) => ({
-              value: String(v),
-              label: `${v} s`,
-              testId: `results-find-${v}`,
-            }))}
+            options={presets}
             ariaLabel={s.deadline}
             onValueChange={setRaw}
           />
@@ -310,12 +306,12 @@ function Choices({
             variant="ghost"
             size="xs"
             aria-expanded={edit}
-            aria-label={`${shortTierName(state.costTier, locale)} · ${s.prices}`}
+            aria-label={`${tier} · ${s.prices}`}
             data-testid="results-find-price"
             className="text-brand-fill"
             onClick={() => setEdit(!edit)}
           >
-            {shortTierName(state.costTier, locale)} <ChevronDown aria-hidden="true" />
+            {tier} <ChevronDown aria-hidden="true" />
           </Button>
         </div>
         {state.costTier !== 'e' && (
@@ -326,11 +322,7 @@ function Choices({
             className="w-full"
             activeButtonClassName="bg-foreground text-background"
             buttonClassName="flex-auto"
-            options={(['participating', 'allocated'] as const).map((value) => ({
-              value,
-              label: s[value],
-              testId: `results-find-${value}`,
-            }))}
+            options={COST_BASES.map((value) => option(value, s[value]))}
             onValueChange={onBasisChange}
           />
         )}
@@ -338,68 +330,65 @@ function Choices({
       </div>
       <div role="status" className="space-y-2">
         <p className="text-sm" data-testid="results-find-count">
-          {valid
-            ? choices.measured > 0
-              ? s.measured(choices.byTime.length, choices.measured)
-              : s.empty
-            : s.invalid}
-          {priced.length < choices.byTime.length && ` ${s.coverage(priced.length)}`}
+          {valid ? (measured > 0 ? s.measured(byTime.length, measured) : s.empty) : s.invalid}
+          {priced.length < byTime.length && ` ${s.coverage(priced.length)}`}
         </p>
         {fastest && (
           <div className="flex gap-2 sm:gap-3">
-            {two && choice(cheapest, s.cheapest)}
+            {baseline && choice(baseline, s.cheapest)}
             {choice(fastest, cheapest === fastest ? s.both : s.fastest)}
           </div>
         )}
       </div>
-      {fastest ? (
-        <>
-          <Button
-            type="button"
-            variant="brand"
-            data-testid="results-find-compare"
-            onClick={() => pair(fastest, two ? cheapest : undefined)}
-          >
-            {two ? s.compare : s.reference} <ArrowRight aria-hidden="true" />
-          </Button>
-          {others.length > 0 && (
-            <details className="text-xs">
-              <summary className="-my-2 cursor-pointer py-2 font-medium text-brand-fill">
-                {s.more(others.length)}
-              </summary>
-              <div className="divide-y divide-border/30">
-                <p className="py-2 text-muted-foreground">{s.compareWith(gpu(fastest))}</p>
-                {others.map((key) => {
-                  const item = byKey.get(key)!;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      data-match={key}
-                      onClick={() => pair(item, fastest)}
-                      title={s.compareWith(gpu(fastest))}
-                      className="flex w-full items-center gap-2 rounded-md px-1 py-2 text-left hover:bg-accent"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <b>{gpu(item)}</b>
-                        <span className="block text-muted-foreground">{runtime(item)}</span>
-                      </span>
-                      <span className="text-right tabular-nums">
-                        <b>{dollars(item)}</b>
-                        <span className="block text-muted-foreground">
-                          {s.median} {seconds(item.deliveryP50!)}
-                        </span>
-                      </span>
-                      <span className="sr-only">{s.compareWith(gpu(fastest))}</span>
-                      <ArrowRight aria-hidden="true" className="size-4" />
-                    </button>
-                  );
-                })}
-              </div>
-            </details>
-          )}
-        </>
-      ) : valid && next ? (
+      {fastest && (
+        <Button
+          type="button"
+          variant="brand"
+          data-testid="results-find-compare"
+          onClick={() => pair(fastest, baseline)}
+        >
+          {baseline ? s.compare : s.reference} <ArrowRight aria-hidden="true" />
+        </Button>
+      )}
+      {others.length > 0 && (
+        <details className="text-xs">
+          <summary className="-my-2 cursor-pointer py-2 font-medium text-brand-fill">
+            {s.more(others.length)}
+          </summary>
+          <div className="divide-y divide-border/30">
+            <p id="results-find-against" className="py-2 text-muted-foreground">
+              {against}
+            </p>
+            {others.map((key) => {
+              const item = byKey.get(key)!;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  data-match={key}
+                  onClick={() => pair(item, fastest)}
+                  title={against}
+                  aria-describedby="results-find-against"
+                  className="flex w-full items-center gap-2 rounded-md px-1 py-2 text-left hover:bg-accent"
+                >
+                  <span className="min-w-0 flex-1">
+                    <b>{gpu(item)}</b>
+                    <span className="block text-muted-foreground">{runtime(item)}</span>
+                  </span>
+                  <span className="text-right tabular-nums">
+                    <b>{dollars(item)}</b>
+                    <span className="block text-muted-foreground">
+                      {s.median} {seconds(item.deliveryP50!)}
+                    </span>
+                  </span>
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </button>
+              );
+            })}
+          </div>
+        </details>
+      )}
+      {!fastest && valid && next !== null && (
         <Button
           variant="outline"
           type="button"
@@ -408,7 +397,7 @@ function Choices({
         >
           {s.tryTime(next)}
         </Button>
-      ) : null}
+      )}
       <p className="text-xs leading-relaxed text-muted-foreground">
         {fastest && `${s.scale} `}
         {s.note}

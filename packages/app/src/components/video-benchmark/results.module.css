@@ -4,6 +4,66 @@
 .page [data-overridden] input {
   color: var(--brand-fill);
 }
+.stageColumn {
+  max-width: var(--stage-width);
+}
+.stageColumn:fullscreen {
+  --stage-reserve: 5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--background);
+}
+.stageColumn:fullscreen:has(.transport [aria-expanded='true']) {
+  --stage-reserve: 9rem;
+}
+.stageColumn:fullscreen > * {
+  width: min(100%, var(--stage-width));
+  flex-shrink: 0;
+}
+.transport {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem clamp(0.25rem, 1.5%, 0.75rem);
+}
+.transport > input {
+  grid-area: 1 / 2;
+  width: 100%;
+}
+.play {
+  width: 5.5rem;
+}
+@container (width < 26rem) {
+  .play {
+    width: auto;
+    aspect-ratio: 1;
+    padding-inline: 0;
+  }
+  .play > span {
+    display: none;
+  }
+}
+@media (width < 40rem) and (orientation: portrait) {
+  .transport {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .transport > input {
+    grid-column: 1 / -1;
+  }
+  @container (width >= 19rem) {
+    .play {
+      width: 5.5rem;
+    }
+    .play > span {
+      display: inline;
+    }
+  }
+}
 @property --vgx-split {
   syntax: '<percentage>';
   inherits: false;
@@ -235,13 +295,5 @@
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .page {
     --stage-reserve: 8rem;
-  }
-  .stageColumn {
-    display: flex;
-    flex-direction: column;
-  }
-  .timeline {
-    order: 0;
-    flex-basis: 3rem;
   }
 }

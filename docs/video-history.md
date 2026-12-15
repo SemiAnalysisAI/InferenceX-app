@@ -163,31 +163,17 @@ and the original media unchanged. A manual dispatch with `backfill_renditions` s
 publication and processes every stored index instead. Only `publish` holds the
 `h3-media-publication` concurrency group, which queues incoming publications while a writer runs. Each rendition job has its own group
 per source run (one for backfill), so jobs for different runs overlap; uploads never overwrite. An unreadable index is logged and fails the job after the other clips
-are encoded. For each sealed
-MP4 without a current preview receipt, the script downloads the original, checks its recorded
-SHA256 and encodes `web-h264-crf23-g8` with libx264 High, CRF 23, preset slow, yuv420p,
-audio copied and faststart. A fixed eight-frame GOP with no B-frames trades a larger download
-for seeks that need at most seven preceding frames. The script rejects output that fails
-to decode, lacks faststart or differs in duration from the original by more than 0.05 s.
-It uploads the MP4 to
-`objects/<output sha256>/web-h264-crf23-g8.mp4`, then writes the receipt
-`renditions/<source sha256>/web-h264-crf23-g8/<output sha256>.json` with the ffmpeg version
-and arguments. The receipt marks the clip done, so a rerun after a crash repeats only
-unfinished clips. The output hash in the receipt path lets readers resolve every
-rendition from one listing. `--dry-run` lists the work and `--out-dir <dir>` encodes
-locally; neither writes to Blob. `--limit <n>` bounds a run.
+are encoded. For each candidate or reference without a current receipt, the script
+verifies the sealed MP4’s SHA256. `web-h264-crf23-g8` uses libx264 High, CRF 23, slow,
+yuv420p, copied audio and faststart. A fixed eight-frame GOP without B-frames reduces
+seek work. Output must decode, be faststart and match the original duration within 0.05 s.
+The upload to `objects/<output sha256>/web-h264-crf23-g8.mp4` precedes the receipt
+`renditions/<source sha256>/web-h264-crf23-g8/<output sha256>.json` (ffmpeg version
+and arguments). Readers fall back to `web-h264-crf23` until the new receipt exists.
 
-To upgrade previews alone, install ffmpeg and ffprobe, set `BLOB_READ_WRITE_TOKEN` for
-the target store and inspect the plan from the repository root. Omit `--dry-run` to
-publish the new previews. Add `--run <id>` to limit the backfill to one source run.
-
-```sh
-bun packages/app/scripts/video-renditions.ts --previews-only --dry-run
-```
-
-Existing `web-h264-crf23` receipts and MP4s remain available. Readers use them until a
-current receipt appears for the same source, regardless of listing order. The backfill
-deduplicates candidates and references by source SHA256 and skips finished previews.
+With ffmpeg, ffprobe and the store’s `BLOB_READ_WRITE_TOKEN`, run
+`bun packages/app/scripts/video-renditions.ts --previews-only --dry-run` to list pending previews.
+Limit by `--run <id>` or `--limit <n>`. Omit `--dry-run` to upload or use `--out-dir <dir>` to encode locally.
 
 The same job also writes a poster for each sealed MP4: the `poster-f0-w672-q4` profile
 decodes the first frame, with no seek, so the still matches the frame playback starts on.
@@ -199,8 +185,8 @@ to `objects/<output sha256>/poster-f0-w672-q4.jpg`, then writes the receipt
 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json` with its bytes, size,
 the ffmpeg version and the arguments. The plan is per original and profile: each original
 is downloaded and verified once, the poster encodes first, then the rendition, and a
-profile with a receipt is skipped. `--previews-only` skips even missing posters.
-Changed encoding arguments need a new profile id.
+profile with a receipt is skipped. `--previews-only` skips all posters. Changed encoding
+arguments need a new profile id.
 
 Published media reads add `previewUrl` and `posterUrl` to each asset and stored reference
 whose sealed SHA256 has the matching receipt, from one listing shared across instances. A
@@ -211,11 +197,7 @@ stays the sealed original, and metrics, PSNR and the media link never read a
 rendition or poster. A failed listing serves the originals only. Indexes, approvals and History are
 unchanged.
 
-中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。如果封存的 MP4 尚无当前预览配置的回执，脚本会下载原始文件、核对记录的 SHA256，并按 `web-h264-crf23-g8` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。每八帧固定一个关键帧，不使用 B 帧。文件会更大，但拖动进度条定位到任意一帧时，最多只需额外解码前面的七帧。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。
-
-只升级预览时，先安装 ffmpeg 和 ffprobe，设置目标存储的 `BLOB_READ_WRITE_TOKEN`，在仓库根目录运行上面的命令检查计划。去掉 `--dry-run` 即可发布，加上 `--run <id>` 可只处理一次运行。`--previews-only` 跳过所有封面，包括缺失的封面。候选视频和参考视频按原始 SHA256 去重，已有新回执的预览不会重复转码。原有的 `web-h264-crf23` 回执和 MP4 会保留。只要同一原始视频有新回执，读取端就优先使用新预览，与列表顺序无关。
-
-同一 job 还为每个封存 MP4 生成封面：`poster-f0-w672-q4` 配置不做 seek，直接解码第一帧，使封面与开始播放时的画面一致；按原始宽高比缩放到最宽 672 px（1344x768 的视频为 672x384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。只有原始视频与记录的 SHA256 一致，且 ffprobe 显示输出为单帧 `mjpeg`、宽度不超过 672 px、宽高比与原始视频相差不超过 1% 时，封面才会被接受。脚本先把 JPEG 上传到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。处理计划按原始视频和配置分别计算：每个原始视频只下载并校验一次，先生成封面再转码，已有回执的配置直接跳过，因此当前预览已存在时，默认只补齐缺失的封面。编码参数变化时须使用新的配置 ID。读取已发布媒体和已存参考视频时，封存 SHA256 有对应回执的媒体会附加 `previewUrl` 和 `posterUrl`；没有回执时对应字段不出现。回执列表跨实例共享缓存。转码和封面都在发布清除缓存之后才生成，因此该列表 60 秒后在后台刷新，而不是等到下一次发布；其缓存键随值结构升级版本。`url` 仍是封存的原始视频，指标、PSNR 和视频文件链接都不读取转码版本或封面；列表读取失败时只返回原始视频。索引、发布批准和 History 不变。
+中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。候选或参考视频缺少新回执时，脚本核对封存 MP4 的 SHA256，按 `web-h264-crf23-g8` 转码（libx264 High、CRF 23、slow、yuv420p、音频直接复制、faststart）。每八帧一个关键帧，无 B 帧，减少跳转时的解码量。输出须能解码，支持 faststart，时长误差不超过 0.05 秒。上传后写入回执，记录输出 SHA256、ffmpeg 版本和参数。新回执生成前仍可读取 `web-h264-crf23`。安装 ffmpeg 和 ffprobe，设置目标存储的 `BLOB_READ_WRITE_TOKEN`，用上述命令列出补转计划。去掉 `--dry-run` 即可上传，或用 `--out-dir` 本地转码。`--run` 指定运行，`--limit` 限制单次数量。同一 job 还为每个封存 MP4 生成封面：`poster-f0-w672-q4` 配置不做 seek，直接解码第一帧，使封面与开始播放时的画面一致；按原始宽高比缩放到最宽 672 px（1344x768 的视频为 672x384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。只有原始视频与记录的 SHA256 一致，且 ffprobe 显示输出为单帧 `mjpeg`、宽度不超过 672 px、宽高比与原始视频相差不超过 1% 时，封面才会被接受。脚本先把 JPEG 上传到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。处理计划按原始视频和配置分别计算：每个原始视频只下载并校验一次，先生成封面再转码，跳过已有回执的配置。`--previews-only` 跳过所有封面。编码参数变化时须更换配置 ID。读取已发布媒体和已存参考视频时，封存 SHA256 有对应回执的媒体会附加 `previewUrl` 和 `posterUrl`；没有回执时对应字段不出现。回执列表跨实例共享缓存。转码和封面都在发布清除缓存之后才生成，因此该列表 60 秒后在后台刷新，而不是等到下一次发布；其缓存键随值结构升级版本。`url` 仍是封存的原始视频，指标、PSNR 和视频文件链接都不读取转码版本或封面；列表读取失败时只返回原始视频。索引、发布批准和 History 不变。
 
 ## Evidence boundaries
 

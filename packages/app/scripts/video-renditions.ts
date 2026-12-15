@@ -145,10 +145,7 @@ const work = plan.pending.slice(0, limit);
 const pendingOf = (profile: MediaProfile) =>
   plan.pending.filter((clip) => clip.profiles.includes(profile)).length;
 const profileCounts = profiles
-  .map(
-    (profile) =>
-      `${profile} ${plan.existing[profile]} with a receipt, ${pendingOf(profile)} pending`,
-  )
+  .map((id) => `${id} ${plan.existing[id]} with a receipt, ${pendingOf(id)} pending`)
   .join('; ');
 console.log(
   `${artifacts.length} stored artifacts (${unreadable} unreadable), ${plan.sources} sealed MP4s: ` +

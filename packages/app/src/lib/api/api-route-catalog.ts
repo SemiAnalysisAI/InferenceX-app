@@ -1804,7 +1804,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/video-benchmark/deadline-choices.ts',
-    sourceSha256: '65d33a2aca105f7b18ec467a2bc98bf3e9bd4cdb7e02a622b8dda05aaf140515',
+    sourceSha256: '91cd6147b05c5c870e1993a94b618145d97bc1634cd391e6b814ceb59f9e228b',
     reviewArea: {
       en: 'VideoGenX deployment eligibility and rankings by observed delivery time and cost per video under a deadline.',
       zh: 'VideoGenX 按交付时限筛选部署，并按实测交付耗时与单条视频成本排序。',

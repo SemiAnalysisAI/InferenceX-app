@@ -5,53 +5,47 @@ import { qualifies } from './points';
 import type { ResultCell } from './results';
 import { type CostBasis, resultsPointKey } from './results-chart';
 
-export interface DeadlineChoices {
-  measured: number;
-  quickestMax: number | null;
-  byTime: string[];
-  participating: string[];
-  allocated: string[];
+type Delivery = ResultCell & { deliveryP50: number; deliveryMax: number };
+
+function completeDelivery(cell: ResultCell): cell is Delivery {
+  const { point, evidence, deliveryP50, deliveryMax } = cell;
+  return (
+    point.approved === true &&
+    !point.preview &&
+    !cell.overlay &&
+    qualifies(point) &&
+    !isLossy(point) &&
+    evidence?.verified === true &&
+    point.valid === point.scheduled &&
+    evidence.latencies?.length === point.valid &&
+    positive(deliveryP50) &&
+    positive(deliveryMax) &&
+    evidence.latencies.every((time) => positive(time) && time <= deliveryMax)
+  );
 }
 
-/** Compare complete observed deliveries across the selected workload, including undrawn engines. */
-export function deadlineChoices(
-  cells: readonly ResultCell[],
-  deadlineSeconds: number,
-  tier: CostTier,
-): DeadlineChoices {
-  const measured = cells.flatMap((cell) => {
-    const { point, evidence, deliveryP50, deliveryMax } = cell;
-    if (
-      point.approved !== true ||
-      point.preview ||
-      cell.overlay ||
-      !qualifies(point) ||
-      isLossy(point) ||
-      evidence?.verified !== true ||
-      point.valid !== point.scheduled ||
-      evidence.latencies?.length !== point.valid ||
-      !positive(deliveryP50) ||
-      !positive(deliveryMax) ||
-      !evidence.latencies.every((time) => positive(time) && time <= deliveryMax)
-    )
-      return [];
-    return [{ key: resultsPointKey(cell), median: deliveryP50, max: deliveryMax, cost: cell.cost }];
-  });
-  const within = measured
-    .filter((row) => row.max <= deadlineSeconds)
-    .toSorted((a, b) => a.median - b.median || a.key.localeCompare(b.key));
-  const priced = (basis: CostBasis) =>
-    within
-      .flatMap(({ key, cost }) => {
-        const amount = cost[basis]?.perVideo;
-        return positive(amount) ? [{ key, amount }] : [];
-      })
-      .toSorted((a, b) => a.amount - b.amount)
-      .map(({ key }) => key);
+/** Rank observed deliveries for the selected workload, including engines outside the chart. */
+export function deadlineChoices(cells: readonly ResultCell[], seconds: number, tier: CostTier) {
+  const measured = cells.filter(completeDelivery);
+  const byTime = measured
+    .filter((cell) => cell.deliveryMax <= seconds)
+    .sort(
+      (a, b) =>
+        a.deliveryP50 - b.deliveryP50 || resultsPointKey(a).localeCompare(resultsPointKey(b)),
+    );
+
+  const priced = (basis: CostBasis) => {
+    const price = (cell: Delivery) => cell.cost[basis]?.perVideo ?? 0;
+    // Stable sort keeps median time and point key as the price tie-breakers.
+    return byTime
+      .filter((cell) => positive(price(cell)))
+      .sort((a, b) => price(a) - price(b))
+      .map(resultsPointKey);
+  };
   return {
     measured: measured.length,
-    quickestMax: measured.length > 0 ? Math.min(...measured.map((row) => row.max)) : null,
-    byTime: within.map(({ key }) => key),
+    quickestMax: measured.length > 0 ? Math.min(...measured.map((cell) => cell.deliveryMax)) : null,
+    byTime: byTime.map(resultsPointKey),
     participating: priced('participating'),
     allocated: tier === 'e' ? [] : priced('allocated'),
   };

@@ -1,5 +1,4 @@
 import { canonical, type Json } from '@/components/video-benchmark/bundle';
-import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   liveHistoryEntry,
   videoHistoryEntry,
@@ -207,42 +206,38 @@ beforeEach(() => {
 });
 
 describe('VideoGenX view API', () => {
-  it('ranks all selected engines by observed delivery and cost exactly as the dashboard does', async () => {
-    const history = page(
-      [engine('sglang', 100, 3600), engine('vllm-omni', 125, 3000)].map((o) => ({
-        ...o,
-        results: {
-          ...o.results,
-          verified: true,
-          clientP50: o.p50,
-          latencies: [...Array.from({ length: 19 }, () => o.p50), o.p50 + 5],
-        },
-      })),
-      null,
-    );
+  it('ranks each GPU basis at the exact slowest delivery in overview JSON only', async () => {
+    const fast = engine('sglang', 100, 3600);
+    const cheap = { ...engine('vllm-omni', 125, 4000), participating: 1 };
+    for (const row of [fast, cheap]) {
+      row.results.verified = true;
+      row.results.clientP50 = row.p50;
+      row.results.latencies = [...Array.from({ length: 19 }, () => row.p50), row.p50 + 5.001];
+    }
     source.mockImplementation((req: NextRequest) =>
       req.nextUrl.searchParams.get('format') === 'history'
-        ? Response.json(history)
+        ? Response.json(page([fast, cheap], null))
         : new Response(null, { status: 204 }),
     );
-    const query = 'r_deadline=130&r_tier=r';
-    const state = parseResultsState(query);
-    const { cells } = resultProjection(videoPoints([history]), state);
-    const { deadlineChoices: choices } = await viewBody(query);
-    expect(choices).toEqual(deadlineChoices(cells, state.deadlineSeconds, state.costTier));
-    const fast = '123:h200:sglang',
-      cheap = '123:h200:vllm-omni';
-    expect(choices).toEqual({
+    const { deadlineChoices } = await viewBody('r_deadline=130.001&r_tier=r');
+    const ordered = ['123:h200:sglang', '123:h200:vllm-omni'];
+    expect(deadlineChoices).toEqual({
       measured: 2,
-      quickestMax: 105,
-      byTime: [fast, cheap],
-      participating: [cheap, fast],
-      allocated: [cheap, fast],
+      quickestMax: 105.001,
+      byTime: ordered,
+      participating: ordered.toReversed(),
+      allocated: ordered,
     });
-    const tighter = await viewBody('r_deadline=129&r_tier=e');
-    expect(tighter.deadlineChoices.byTime).toEqual([fast]);
-    expect(tighter.deadlineChoices.allocated).toEqual([]);
-    const hidden = await viewBody(`${query}&r_hidden=h200`);
+    const early = await viewBody('r_deadline=105');
+    expect(early.deadlineChoices).toEqual({
+      ...deadlineChoices,
+      byTime: [],
+      participating: [],
+      allocated: [],
+    });
+    const tighter = await viewBody('r_deadline=130&r_tier=e');
+    expect(tighter.deadlineChoices).toMatchObject({ byTime: [ordered[0]], allocated: [] });
+    const hidden = await viewBody('r_hidden=h200');
     expect(hidden.deadlineChoices.measured).toBe(0);
     expect(await viewBody('view=engines')).not.toHaveProperty('deadlineChoices');
   });

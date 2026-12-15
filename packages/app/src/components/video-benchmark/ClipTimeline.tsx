@@ -2,8 +2,6 @@
 
 import { useEffectEvent, useLayoutEffect, type RefObject } from 'react';
 import { rangeProgressStyle } from '@/components/ui/control-styles';
-import { cn } from '@/lib/shared/utils';
-import styles from './results.module.css';
 
 export function paintRange(input: HTMLInputElement | null, at: number, duration: number) {
   if (!input) return;
@@ -100,10 +98,7 @@ export function ClipTimeline({
       defaultValue={0}
       disabled={duration === 0}
       aria-label={label}
-      className={cn(
-        styles.timeline,
-        'range-slider h-11 min-w-0 flex-1 basis-28 touch-none disabled:opacity-60 max-md:order-first max-md:basis-full md:h-8',
-      )}
+      className="range-slider h-11 min-w-0 touch-none disabled:opacity-60 md:h-8"
       onInput={({ currentTarget }) => onPreview(currentTarget.valueAsNumber)}
     />
   );

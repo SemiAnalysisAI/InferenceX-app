@@ -34,8 +34,6 @@ import { servingArtifact } from '../../../cypress/support/video-artifacts';
 import type { VideoHistoryObservation, VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
 import { namedRunPoints, videoPoints } from './points';
-import { verifiedQuality } from './reference-quality';
-import { referenceQualityFixture } from './reference-quality.fixture';
 import { parseResultsState, resultProjection } from './results';
 import { costTierName, resultsPointKey } from './results-chart';
 import type { ResultsEvidence } from './results-evidence';
@@ -317,17 +315,12 @@ const competingEngines = (page: VideoHistoryPage) => {
   for (const entry of page.entries)
     for (const source of entry.sources) {
       const row = source.observations.find((o) => o.concurrency === 1 && o.valid === 20);
-      if (!row) continue;
+      if (!row || row.hardware.includes('H100')) continue;
       row.results = evidence(row);
-      if (row.hardware.includes('H100')) {
-        row.valid = 19;
-        row.results.latencies = row.results.latencies!.slice(0, 19);
-      }
       if (entry.runId !== B200_RUN) continue;
       source.observations.push({
         ...row,
         id: `${row.id}-vllm`,
-        allocated: 8,
         p50: 30,
         wallSeconds: 601,
         results: {
@@ -347,6 +340,7 @@ const competingEngines = (page: VideoHistoryPage) => {
 
 const finder = (id: string) => get(`[data-testid="results-find-${id}"]`);
 const choices = () => $$('[data-choice]', finder('dialog')).map((card) => card.dataset.choice!);
+const selectedClips = () => [valueOf(config()), valueOf(against())];
 
 /** The detail view's pressed deployment button. */
 const pressedDeployment = () =>
@@ -731,18 +725,6 @@ describe('VideoGenX Results', () => {
     expect(get('[data-testid="video-results"] h1').classList.contains('sr-only')).toBe(true);
   });
 
-  it('jumps to the deployment views without changing the selection or the link', async () => {
-    await mount({ search: '?v_view=side' });
-    const target = await eventually(() => get('#results-deployments'));
-    const scroll = vi.spyOn(target, 'scrollIntoView');
-    const href = window.location.href;
-    click(get('[data-testid="results-all-deployments"]'));
-    expect(scroll).toHaveBeenCalled();
-    expect(document.activeElement).toBe(target);
-    expect(target.contains(get('[data-testid="results-view-toggle"]'))).toBe(true);
-    expect(window.location.href).toBe(href);
-  });
-
   it('lists a model once and picks its resolution under Video workload', async () => {
     await mount({
       editPage: (page) => {
@@ -1078,9 +1060,7 @@ describe('VideoGenX Results', () => {
     // The stage plays that history point, and its TCO comes from the history cell too.
     await eventually(() => expect(searchParam('v_clip')).toMatch(/^34341996789:/u));
     await eventually(() =>
-      expect(
-        text('[data-testid="video-results-readout"] [data-metric="cost"] [data-side-value="a"]'),
-      ).toMatch(/^\$\d/u),
+      expect(text('[data-metric="cost"] [data-side-value="a"]')).toMatch(/^\$\d/u),
     );
     // Against the reference the readout still says how many requests stand behind the subject.
     expect(text('[data-testid="video-results-readout-population"]')).toBe(
@@ -1254,25 +1234,6 @@ describe('VideoGenX Results', () => {
     await eventually(() => expect(plottedY('b200')).toBeCloseTo(atDefault * 10, 6));
   });
 
-  it('edits and resets the shared GPU rate from the clip comparison', async () => {
-    await mount({ search: '?v_view=side' });
-    const trigger = await eventually(() => get('#video-results-edit-cost'));
-    click(trigger);
-    await chooseOption('#results-dialog-cost-tier', costTierName('u', 'en'));
-    const input = await eventually(() => get('#results-dialog-tco-b200'));
-    const chartPrice = get<HTMLInputElement>('#results-tco-b200');
-    const original = chartPrice.valueAsNumber;
-    type(input, '{selectall}3');
-    await eventually(() => expect(chartPrice.valueAsNumber).toBe(3));
-    expect(searchParam('v_rates')).toBe('b200:3');
-    click(get('[data-testid="results-dialog-tco-reset"]'));
-    await eventually(() => expect(chartPrice.valueAsNumber).toBe(original));
-    expect(searchParam('v_rates')).toBeNull();
-    dispatch(input, new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await eventually(() => expect(document.activeElement).toBe(trigger));
-    expect(searchParam('v_view')).toBe('side');
-  });
-
   it('offers no cost tier that would leave every measured GPU without a rate', async () => {
     await mount({
       search: '',
@@ -1407,23 +1368,14 @@ describe('VideoGenX Results', () => {
     });
   });
 
-  it('shows timing and pricing on open menu choices, leaving the reference and triggers unpriced', async () => {
+  it('adds timing and pricing to deployment choices but leaves the reference unpriced', async () => {
     await mount({ pathname: '/zh/vgx' });
-    await eventually(() => expect(labelOf(config())).toContain('B200'));
-    for (const picker of [config(), against()]) {
-      expect(labelOf(picker)).not.toContain('$');
-      click(picker);
-      const h100 = await eventually(() => contains('[data-select-option]', 'H100'));
-      expect(text('[data-slot="select-label"]')).toContain('每条有效视频');
-      const metrics = get('[data-option-metrics]', h100);
-      expect(metrics.textContent).toContain('167 s');
-      expect(metrics.textContent).toContain('$0.218');
-      if (picker === against()) {
-        const reference = get('[data-select-option][data-value="reference"]');
-        expect(reference.querySelector('[data-option-metrics]')).toBeNull();
-      }
-      click(picker);
-    }
+    click(await eventually(against));
+    const h100 = await eventually(() => contains('[data-select-option]', 'H100'));
+    expect(text('[data-slot="select-label"]')).toContain('每条有效视频');
+    expect(get('[data-option-metrics]', h100).textContent).toMatch(/167 s.*\$0\.218/u);
+    expect(labelOf(against())).not.toContain('$');
+    expect($('[data-value="reference"] [data-option-metrics]')).toBeNull();
   });
 
   it('names the precision the Compare row plays when BF16 and FP8 share a GPU', async () => {
@@ -1501,16 +1453,8 @@ describe('VideoGenX Results', () => {
     // The baseline plays the same deployment.
     expect(second).toBe(first);
     click(get('[data-testid="video-results-view-toggle"]'));
-    await eventually(() => {
-      for (const [role, picker] of [
-        ['a', config()],
-        ['b', against()],
-      ] as const) {
-        const name = text(`label[for="${picker.id}"]`);
-        expect(text(`[data-testid="video-results-toggle-${role}"]`)).toBe(name);
-        expect(stagePill(role).title).toContain('B200');
-      }
-    });
+    const labels = [against(), config()].map((picker) => text(`label[for="${picker.id}"]`));
+    await eventually(() => expect(toggleNames()).toEqual(labels));
   });
 
   it('opens B200 on the middle of its frontier and reads it against another of its GPU counts', async () => {
@@ -1567,28 +1511,6 @@ describe('VideoGenX Results', () => {
     );
   });
 
-  it('flags a cost reversal only when both full allocations can be priced', async () => {
-    await mount({
-      search: '?v_vs=h100',
-      editPage: (page) => {
-        b200Frontier(page);
-        const source = page.entries.find((entry) => entry.runId === B200_RUN)!.sources[0];
-        for (const o of source.observations) o.allocated = o.participating === 4 ? 4 : 8;
-      },
-    });
-    await eventually(() => expect(labelOf(config())).toContain('4 GPU'));
-    await pick(against(), 'B200 · 2 GPU');
-    const reversal = '[data-testid="video-results-cost-reversal"]';
-    await eventually(() => expect(text(reversal)).toContain('50%'));
-    click(get('#video-results-edit-cost'));
-    await chooseOption('#results-dialog-cost-tier', costTierName('e', 'en'));
-    await eventually(() => {
-      expect(searchParam('v_tier')).toBe('e');
-      expect($(reversal)).toBeNull();
-      expect($('[data-metric="allocated"]')).toBeNull();
-    });
-  });
-
   it('opens the exact deployment under either picker and restores the swapped pair on Back', async () => {
     await mount({
       search: `?unofficialrun=${NAMED_RUN}&v_view=side&r_y=videosPerGpuHour`,
@@ -1596,56 +1518,22 @@ describe('VideoGenX Results', () => {
     });
     const telemetry = '[data-testid="video-results-readout-telemetry"]';
     await eventually(() => expect($$(telemetry)).toHaveLength(2));
-    const subject = valueOf(config());
-    const baseline = valueOf(against());
-    expect(subject).toStartWith(`${NAMED_RUN}:`);
-    expect(baseline).toStartWith(`${B200_RUN}:`);
-    expect($$(telemetry)[1].getAttribute('aria-label')).toContain('Unofficial');
+    const pair = selectedClips();
+    expect(pair[0]).toStartWith(`${NAMED_RUN}:`);
+    expect(pair[1]).toStartWith(`${B200_RUN}:`);
     click(get('[data-testid="video-results-swap"]'));
     await eventually(() =>
       expect(get(telemetry).getAttribute('aria-label')).toContain('Unofficial'),
     );
     const href = window.location.href;
-    for (const [index, key] of [subject, baseline].entries()) {
+    for (const [index, key] of pair.entries()) {
       click($$(telemetry)[index]);
-      await eventually(() => get('[data-testid="results-detail-back"]'));
+      const back = await eventually(() => get('[data-testid="results-detail-back"]'));
       expect(searchParam('v_point')).toBe(key);
-      click(get('[data-testid="results-detail-back"]'));
-      await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
-      expect(window.location.href).toBe(href);
-      expect(valueOf(config())).toBe(subject);
-      expect(valueOf(against())).toBe(baseline);
+      click(back);
+      await eventually(() => expect(window.location.href).toBe(href));
+      expect(selectedClips()).toEqual(pair);
     }
-  });
-
-  it('reveals the sealed Diffusers source without navigating away from the comparison', async () => {
-    const original = 'https://media.test/reference.mp4';
-    await mount({
-      editPage: (page) => {
-        const { saved, url } = receiptOf(page, 'B200');
-        const sha = new Map(saved.sources[0].checksums).get('manifest.json')!;
-        const { attachment, descriptor, stored } = referenceQualityFixture(
-          4,
-          saved.runId,
-          saved.artifact.id,
-          sha,
-          'NVIDIA B200',
-        );
-        saved.quality = verifiedQuality(attachment, descriptor, stored, '9'.repeat(64)).pairs;
-        saved.quality[0].reference.url = original;
-        intercept('GET', url, { body: saved });
-      },
-    });
-    const reference = await eventually(() =>
-      get('[data-testid="video-results-readout-reference"]'),
-    );
-    const href = window.location.href;
-    click(reference);
-    const sources = get<HTMLDetailsElement>('[data-testid="video-results-sources"]');
-    expect(sources.open).toBe(true);
-    expect(document.activeElement).toBe(get('summary', sources));
-    expect(get(`a[href="${original}"]`, sources)).toBeDefined();
-    expect(window.location.href).toBe(href);
   });
 
   it('says what limits a pair of deployments and which requests failed', async () => {
@@ -1879,39 +1767,13 @@ describe('VideoGenX Results', () => {
     expect(cells()[0].slice(2, 4)).toEqual(['$0.321', '$0.037']);
   });
 
-  it('selects and reveals the exact published deployment from its table row', async () => {
-    await mount({
-      editPage: (page) => {
-        b200Frontier(page);
-        for (const entry of page.entries) if (entry.runId !== B200_RUN) entry.publishedAt = null;
-      },
-    });
-    const point = await eventually(() => {
-      const eight = hardwarePoints('b200').find((node) => gpusOf(node) === 8);
-      expect(eight).toBeDefined();
-      return datum<{ key: string }>(eight!);
-    });
-    const eligible = points('[data-clips="true"]').length;
-    click(get('[data-testid="results-table-view-btn"]'));
-    const table = await eventually(() => get('[data-testid="video-results-table"]'));
-    expect($$('[data-testid="video-results-table-compare"]', table)).toHaveLength(eligible);
-    expect(eligible).toBeLessThan(tableRows(table).length);
-    click(contains('[data-testid="video-results-table-compare"]', 'B200 ×8'));
-    await eventually(() => expect(searchParam('v_clip')).toBe(point.key));
-    await eventually(() => expect(valueOf(config())).toBe(point.key));
-    await eventually(() =>
-      expect(document.activeElement).toBe(get('[data-testid="video-results-stage"]')),
-    );
-  });
-
   it('previews time limits, both GPU bases and shared prices before picking clips', async () => {
     await mount({ search: '?v_view=side', editPage: competingEngines });
-    const subject = await eventually(() => valueOf(config()));
-    const baseline = valueOf(against());
+    const pair = await eventually(selectedClips);
     const href = window.location.href;
     click(get('[data-testid="results-find"]'));
     const input = await eventually(() => get<HTMLInputElement>('#results-find-deadline'));
-    expect(text(`#${input.getAttribute('aria-describedby')}`)).toBeTruthy();
+    expect(text(`#${input.getAttribute('aria-describedby')}`)).toContain('downloaded');
     const [cheap, fast] = choices();
     expect(cheap).toEndWith('-vllm');
     expect(fast).toStartWith(`${B200_RUN}:`);
@@ -1937,19 +1799,25 @@ describe('VideoGenX Results', () => {
     expect(get<HTMLInputElement>('#results-tco-b200').valueAsNumber).toBe(9);
     const h200 = datum<{ key: string }>(hardwarePoints('h200')[0]).key;
     expect(choices()).toEqual([h200, fast]);
-    expect(valueOf(config())).toBe(subject);
-    expect(valueOf(against())).toBe(baseline);
+    expect(selectedClips()).toEqual(pair);
     expect(searchParam('v_view')).toBe('side');
-    expect(searchParam('v_deadline')).toBeNull();
     click(get('[data-testid="results-dialog-tco-reset"]'));
     await eventually(() => expect(choices()).toEqual([cheap, fast]));
+    expect(searchParam('v_rates')).toBeNull();
     click(finder('allocated'));
     const alternate = get(`[data-match="${cheap}"]`, finder('dialog'));
     click(get('summary', alternate.closest('details')!));
     click(alternate);
-    await eventually(() => expect(valueOf(config())).toBe(cheap));
-    expect(valueOf(against())).toBe(fast);
+    await eventually(() => expect(selectedClips()).toEqual([cheap, fast]));
     expect(searchParam('v_view')).toBeNull();
+    // Paying for eight GPUs reverses the cost comparison. Electricity has no allocation cost.
+    const reversal = '[data-testid="video-results-cost-reversal"]';
+    await eventually(() => expect(text(reversal)).toContain('79% higher'));
+    click(get('#video-results-edit-cost'));
+    await chooseOption('#results-dialog-cost-tier', costTierName('e', 'en'));
+    await eventually(() => expect(searchParam('v_tier')).toBe('e'));
+    expect($(reversal)).toBeNull();
+    expect($('[data-metric="allocated"]')).toBeNull();
   });
 
   it('restores either engine by its exact clip key even off the chart, until its GPU is hidden', async () => {
@@ -1962,20 +1830,18 @@ describe('VideoGenX Results', () => {
     const [cheap, fast] = choices();
     expect([cheap, fast]).toContain(datum<{ key: string }>(hardwarePoints('b200')[0]).key);
     click(finder('compare'));
-    await eventually(() => expect($('[data-testid="results-find-dialog"]')).toBeNull());
     await eventually(() =>
       expect(document.activeElement).toBe(get('[data-testid="video-results-stage"]')),
     );
     expect(searchParam('v_deadline')).toBe('51');
     expect(searchParam('v_clip')).toBe(fast);
     expect(searchParam('v_vs')).toBe(cheap);
-    expect(valueOf(config())).toBe(fast);
-    expect(valueOf(against())).toBe(cheap);
+    expect(selectedClips()).toEqual([fast, cheap]);
+    expect(text('[data-testid="video-results-cost-reversal"]')).toContain('44% lower');
     expect(labelOf(config())).not.toBe(labelOf(against()));
     // A shared link can play the same deployments in the opposite roles.
     popstate(`?${new URLSearchParams({ v_clip: cheap, v_vs: fast })}`);
-    await eventually(() => expect(valueOf(config())).toBe(cheap));
-    expect(valueOf(against())).toBe(fast);
+    await eventually(() => expect(selectedClips()).toEqual([cheap, fast]));
     expect(hardwarePoints('b200')).toHaveLength(1);
     removeHardware('b200');
     await eventually(() => expect(hardwarePoints('b200')).toHaveLength(0));

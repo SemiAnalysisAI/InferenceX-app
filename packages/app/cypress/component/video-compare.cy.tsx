@@ -47,16 +47,15 @@ const scrub = (time: number) => {
 };
 /** Both sides, so a reloaded side cannot fall behind the group unnoticed. */
 const expectClipsAt = (time: number) =>
-  cy
-    .get('[data-testid="video-results-stage"] video')
-    .should('have.length', 2)
-    .each(($video) =>
-      cy.wrap($video).should(($element) => {
-        const video = $element[0] as HTMLVideoElement;
-        expect(video.seeking).to.equal(false);
-        expect(video.currentTime).to.be.closeTo(time, 0.002);
-      }),
-    );
+  cy.get<HTMLVideoElement>('[data-testid="video-results-stage"] video').should(($clips) => {
+    expect($clips).to.have.length(2);
+    for (const video of $clips) {
+      expect(video.readyState, 'decoded a frame').to.be.at.least(2);
+      expect(video.paused).to.equal(true);
+      expect(video.seeking).to.equal(false);
+      expect(video.currentTime).to.be.closeTo(time, 0.002);
+    }
+  });
 const expectAudio = (side: 'a' | 'b' | null) =>
   cy.get<HTMLVideoElement>('[data-testid="video-results-stage"] video').should(($videos) => {
     for (const video of $videos) {
@@ -398,12 +397,6 @@ describe('Video results clip stage', () => {
     cy.document().should((doc) => {
       expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
     });
-    cy.get('[data-testid="video-results-scrub"]').should(([timeline]) => {
-      const stage = timeline.ownerDocument.querySelector('[data-testid="video-results-stage"]')!;
-      const bounds = timeline.getBoundingClientRect();
-      expect(bounds.width).to.be.closeTo(stage.getBoundingClientRect().width, 1);
-      expect(bounds.height).to.be.at.least(44);
-    });
     // The reference has no serving measurements of its own.
     cy.get(readout).should('have.attr', 'data-pair', 'reference');
     cy.get(`${readout} [data-side-value="b"]`).should('not.exist');
@@ -596,13 +589,10 @@ describe('Video results clip stage', () => {
     cy.viewport(1280, 600);
     mountResultsClips(['b200', 'h200'], '/vgx');
     cy.get('[data-testid="video-results-stage"]').should(([stage]) => {
-      const picture = stage.getBoundingClientRect();
+      const { height, left, right } = stage.getBoundingClientRect();
       const lead = stage.closest('[data-testid="video-results-lead"]')!.getBoundingClientRect();
-      expect(picture.left - lead.left, 'centered in player column').to.be.closeTo(
-        lead.right - picture.right,
-        1,
-      );
-      expect(picture.height).to.be.closeTo(312, 1);
+      expect(left - lead.left).to.be.closeTo(lead.right - right, 1);
+      expect(height).to.be.closeTo(312, 1);
     });
     cy.get('[data-testid="video-results-view-side"]').click();
     cy.get('[data-testid="video-results-clip"]').should(($clips) => {
@@ -686,12 +676,6 @@ describe('Video results clip stage', () => {
     );
     cy.get('[data-testid="video-results-scrub"]').should('not.be.disabled').focus();
     cy.press(Cypress.Keyboard.Keys.RIGHT);
-    cy.get<HTMLVideoElement>('[data-testid="video-results-stage"] video').should(($clips) => {
-      for (const video of $clips) {
-        expect(video.readyState, 'decoded a frame').to.be.at.least(2);
-        expect(video.paused).to.equal(true);
-      }
-    });
     expectClipsAt(0.02);
     scrub(0.8);
     expectClipsAt(0.8);
@@ -724,17 +708,7 @@ describe('Video results clip stage', () => {
     cy.get('[data-side="a"]').should('contain', 'Unofficial run');
     const videos = '[data-testid="video-results-stage"] video';
     /** Both sides paused on one frame; the workload's 24 fps sets the frame, not the fixture's. */
-    const expectFrame = (frame: number) =>
-      cy
-        .get(videos)
-        .should('have.length', 2)
-        .each(($video) =>
-          cy.wrap($video).should(($element) => {
-            const video = $element[0] as HTMLVideoElement;
-            expect(video.paused).to.equal(true);
-            expect(video.currentTime).to.be.closeTo((frame + 0.5) / 24, 0.002);
-          }),
-        );
+    const expectFrame = (frame: number) => expectClipsAt((frame + 0.5) / 24);
     const expectTransforms = (expected: string[]) =>
       cy
         .get<HTMLVideoElement>(videos)
@@ -832,14 +806,7 @@ describe('Video results clip stage', () => {
   });
 
   it('keeps the selectors and both measurement tables in picture order when swapping GPUs', () => {
-    // Paying for 32 GPUs instead of the four used reverses this pair's price comparison.
-    const subject = { ...c1('b200'), allocated: 32 };
-    mountResultsClips(['b200', 'h100'], '/vgx', subject.runId, [], false, [], {
-      leads: [subject, c1('h100')],
-      costs: {
-        [stagePointKey(subject)]: { participating: cost(0.1, 0.02), allocated: cost(0.8, 0.16) },
-      },
-    });
+    mountResultsClips(['b200', 'h100'], '/vgx', c1('b200').runId);
     pickCompare('video-results-against', stagePointKey(c1('h100')));
     cy.get(readout).should('have.attr', 'data-pair', 'deployment');
     readoutTables(['median', 'energy', 'cost', 'allocated'], ['wall', 'psnr']);
@@ -855,34 +822,23 @@ describe('Video results clip stage', () => {
     expectHelp('cost', '67%');
     for (const swapped of [false, true]) {
       if (swapped) cy.get('[data-testid="video-results-swap"]').click();
-      const order = swapped ? ['a', 'b'] : ['b', 'a'];
-      cy.get('[data-testid="video-results-compare"]').should(([pickers]) => {
-        const left = (name: string) =>
-          pickers.querySelector(`[data-testid="video-results-${name}"]`)!.getBoundingClientRect()
-            .left;
-        expect(left('config') < left('against')).to.equal(swapped);
+      const order = swapped ? ['B200', 'H100'] : ['H100', 'B200'];
+      cy.get('[data-testid="video-results-compare"] [role=combobox]').should(([left, right]) => {
+        expect(left.textContent).to.contain(order[0]);
+        expect(left.getBoundingClientRect().right).to.be.at.most(
+          right.getBoundingClientRect().left,
+        );
       });
       cy.get(`${readout} table`).should(($tables) => {
         for (const table of $tables) {
-          const names = [...table.querySelectorAll('th[scope="col"]')].map(
-            (col) => col.textContent,
-          );
-          expect(names).to.deep.equal(swapped ? ['B200', 'H100'] : ['H100', 'B200']);
-          for (const row of table.querySelectorAll('tr[data-metric]')) {
-            const sides = [...row.querySelectorAll('td')].map((td) => td.dataset.sideValue);
-            expect(sides).to.deep.equal(order);
-          }
+          const cols = table.querySelectorAll('th[scope="col"]');
+          expect([...cols].map((col) => col.textContent)).to.deep.equal(order);
+          for (const row of table.querySelectorAll<HTMLTableRowElement>('tr[data-metric]'))
+            expect(row.cells[1].dataset.sideValue).to.equal(swapped ? 'a' : 'b');
         }
       });
-      cy.get(headline).should('contain', 'B200').and('contain', 'H100');
-      headlineMedian().should('have.text', '77.9 s');
       speedRatio().should('contain', '2.15× faster');
-      cy.get(`${headlineCost} dd:first-of-type`).should('contain', '$0.100').and('contain', 'clip');
-      cy.get(`${headlineCost} dd[data-relative]`).should('contain', '67% lower');
-      cy.get('[data-testid="video-results-cost-reversal"]').should('contain', '33% higher');
-      readoutValue('median').should('have.text', '77.9 s');
-      readoutValue('median', 'b').should('have.text', '167 s');
-      readoutValue('cost').should('have.text', '$0.100');
+      cy.get(headlineCost).should('contain', '$0.100').and('contain', '67% lower');
       readoutValue('cost', 'b').should('have.text', '$0.300');
     }
   });

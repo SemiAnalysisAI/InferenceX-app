@@ -65,23 +65,11 @@ it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).err
       const boxes = mp4TopLevelBoxes(readFileSync(output));
       expect(boxes).toContain('moov');
       expect(boxes.indexOf('mdat')).toBeGreaterThan(boxes.indexOf('moov'));
-      const { frames } = JSON.parse(
-        execFileSync(
-          'ffprobe',
-          [
-            '-v',
-            'error',
-            '-select_streams',
-            'v:0',
-            '-show_entries',
-            'frame=key_frame,pict_type',
-            '-of',
-            'json',
-            output,
-          ],
-          { encoding: 'utf8' },
-        ),
-      ) as { frames: { key_frame: number; pict_type: string }[] };
+      const fields = ['-select_streams', 'v:0', '-show_entries', 'frame=key_frame,pict_type'];
+      const report = execFileSync('ffprobe', ['-v', 'error', ...fields, '-of', 'json', output]);
+      const { frames } = JSON.parse(report.toString()) as {
+        frames: { key_frame: number; pict_type: string }[];
+      };
       expect(frames).toHaveLength(20);
       for (const [index, frame] of frames.entries()) {
         expect(frame.key_frame).toBe(index % 8 === 0 ? 1 : 0);

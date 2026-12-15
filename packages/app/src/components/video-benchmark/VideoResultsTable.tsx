@@ -106,51 +106,48 @@ export default function VideoResultsTable({
       runtimeLabel(item.engine, item.optimizations) ?? s.engineNotRecorded;
     const precision = (row: Row) => getPrecisionLabel(row.series.precision as Precision);
     const layout = ({ point }: Row) => layoutLabel(point.cell.point, locale);
+    const note = (text: string) => (
+      <span className="block text-xs text-muted-foreground">{text}</span>
+    );
+    const detail = (
+      header: string,
+      cell: (row: Row) => string,
+      sortValue: (row: Row) => number | string = cell,
+    ): DataTableColumn<Row> => ({
+      header,
+      cell,
+      sortValue,
+      importance: 'key',
+    });
     return [
       {
         header: s.chip,
         headerContent: s.count,
         cell: (row) => {
           const { point, metadata } = row.point.cell;
-          const { hardwareKey, overlay, lossy } = row.series;
+          const { hardwareKey: gpu, overlay, lossy } = row.series;
           const label = (
             <span className="text-left whitespace-normal [overflow-wrap:normal]">
-              {hardwareLabel(hardwareKey)} ×{point.participating ?? '—'}
-              {overlay && (
-                <span className="block text-xs text-muted-foreground"> {s.unofficialPill}</span>
-              )}
-              {point.preview && (
-                <span className="block text-xs text-muted-foreground">{s.preview}</span>
-              )}
+              {hardwareLabel(gpu)} ×{point.participating ?? '—'}
+              {overlay && note(` ${s.unofficialPill}`)}
+              {point.preview && note(s.preview)}
             </span>
           );
           if (!clipLink || !mayHaveClips(point)) return label;
+          const identity = [s.compare, chip(row), layout(row), engine(row), precision(row)];
+          if (point.preview) identity.push(s.preview);
+          if (history && metadata.date) identity.push(metadata.date);
           return (
             <Button
               type="button"
               variant="ghost"
               className="-mx-1 h-auto min-h-11 flex-col items-start gap-0 px-1 py-1 md:h-auto"
               data-testid="video-results-table-compare"
-              aria-label={[
-                s.compare,
-                chip(row),
-                layout(row),
-                engine(row),
-                precision(row),
-                point.preview && s.preview,
-                history && metadata.date,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              aria-label={identity.filter(Boolean).join(' · ')}
               onClick={() => {
-                track('video_results_compare_revealed', { gpu: hardwareKey });
-                track('video_results_clip_selected', {
-                  source: 'table',
-                  gpu: hardwareKey,
-                  overlay,
-                  lossy,
-                  engine: row.series.engine,
-                });
+                const context = { source: 'table', gpu, overlay, lossy, engine: row.series.engine };
+                track('video_results_compare_revealed', { gpu });
+                track('video_results_clip_selected', context);
                 clipLink.onSelect(row.point.key);
                 clipLink.onReveal();
               }}
@@ -182,11 +179,9 @@ export default function VideoResultsTable({
           return (
             <>
               {seconds.cell(row, index)}
-              {deliveryMin !== null && deliveryMax !== null && (
-                <span className="block text-xs text-muted-foreground">
-                  {figures(deliveryMin)}–{figures(deliveryMax)}
-                </span>
-              )}
+              {deliveryMin !== null &&
+                deliveryMax !== null &&
+                note(`${figures(deliveryMin)}–${figures(deliveryMax)}`)}
             </>
           );
         },
@@ -196,25 +191,11 @@ export default function VideoResultsTable({
         className: 'max-sm:px-1.5',
       },
       number(s.perVideoSecond, (cell) => cell.cost[state.costBasis]?.perVideoSecond, cost),
+      { ...detail(s.engine, engine), className: 'whitespace-nowrap' },
+      detail(s.precision, precision, (row) => row.series.precision),
       {
-        header: s.engine,
-        cell: engine,
-        sortValue: engine,
+        ...detail(s.deployment, layout, ({ point }) => point.cell.point.participating ?? ''),
         className: 'whitespace-nowrap',
-        importance: 'key',
-      },
-      {
-        header: s.precision,
-        cell: precision,
-        sortValue: (row) => row.series.precision,
-        importance: 'key',
-      },
-      {
-        header: s.deployment,
-        cell: layout,
-        sortValue: ({ point }) => point.cell.point.participating ?? '',
-        className: 'whitespace-nowrap',
-        importance: 'key',
       },
       number(s.gpuSeconds, (cell) => cell.gpuSecondsPerClip),
       number(s.wattHours, (cell) =>

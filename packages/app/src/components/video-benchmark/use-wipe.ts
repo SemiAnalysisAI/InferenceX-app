@@ -12,7 +12,6 @@ interface Press {
   y: number;
   grip: boolean;
   touch: boolean;
-  moved: boolean;
   viewport?: 'fresh' | 'pending' | 'locked';
   touchId?: number;
 }
@@ -67,7 +66,7 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
 
   const paint = () => {
     const held = press.current;
-    if (held?.moved && held.viewport === 'fresh') held.viewport = 'pending';
+    if (dragged.current && held?.viewport === 'fresh') held.viewport = 'pending';
     else if (held?.viewport === 'pending') {
       const style = getComputedStyle(document.documentElement);
       if (style.overflowY === 'hidden' && style.overscrollBehaviorY === 'none')
@@ -81,13 +80,10 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
     const value = `${split.current}%`;
     for (const part of parts.current) part.style.setProperty(SPLIT, value);
   };
-  const position = (clientX: number) => {
+  const position = (clientX: number, final = false) => {
     const bounds = rect.current;
     if (bounds?.width) split.current = clamp(((clientX - bounds.left) / bounds.width) * 100);
-  };
-  const follow = (x: number) => {
-    position(x);
-    frame.current ||= requestAnimationFrame(paint);
+    if (!final) frame.current ||= requestAnimationFrame(paint);
   };
   const release = (event?: PointerEvent<HTMLDivElement>) => {
     const held = press.current;
@@ -97,13 +93,13 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
       return;
     }
     press.current = null;
-    if (event?.type === 'pointerup' && held?.moved) position(event.clientX);
-    if (frame.current || held?.moved) {
+    const moved = held && dragged.current;
+    if (moved && event?.type === 'pointerup') position(event.clientX, true);
+    if (frame.current || moved) {
       cancelAnimationFrame(frame.current);
       paint();
     }
     delete stage.current?.dataset.wipeMoving;
-    if (held) dragged.current = held.moved;
     rect.current = null;
   };
 
@@ -116,41 +112,35 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
     const observer = new ResizeObserver(resize);
     observer.observe(element);
     window.addEventListener('resize', resize);
-    const contact = (event: TouchEvent, id: number | undefined) =>
-      [...event.changedTouches].find((point) => point.identifier === id);
     // Wait for a frame with page scrolling disabled before allowing default panning.
     // When pan-y cancels the pointer, the original touch still owns the swipe.
-    const touchMove = (event: TouchEvent) => {
+    const onTouch = (event: TouchEvent) => {
       const held = press.current;
       if (!held?.touch || held.grip) return;
-      if (held.id === null) {
-        const point = contact(event, held.touchId);
-        if (point) follow(point.clientX);
+      const moving = event.type === 'touchmove';
+      if (held.touchId !== undefined) {
+        if (moving && held.id !== null) return;
+        const point = [...event.changedTouches].find((p) => p.identifier === held.touchId);
+        if (!point) return;
+        if (event.type !== 'touchcancel') position(point.clientX, !moving);
+        if (!moving) release();
         return;
       }
-      if (event.touches.length !== 1) return;
+      if (!moving || event.touches.length !== 1) return;
       const point = event.touches[0];
       // A pan that starts before the lock's first frame can still fling the page on release.
       if (held.viewport === 'fresh') {
         held.viewport = undefined;
-        if (held.moved) element.dataset.wipeMoving = '';
+        if (dragged.current) element.dataset.wipeMoving = '';
       }
-      if (held.viewport === 'locked') held.touchId ??= point.identifier;
-      else if (event.cancelable && (held.moved || startsWipe(held, point))) event.preventDefault();
+      if (held.viewport === 'locked') held.touchId = point.identifier;
+      else if (event.cancelable && (dragged.current || startsWipe(held, point)))
+        event.preventDefault();
     };
-    const touchEnd = (event: TouchEvent) => {
-      const held = press.current;
-      if (held?.touchId === undefined) return;
-      const point = contact(event, held.touchId);
-      if (!point) return;
-      if (event.type === 'touchend') position(point.clientX);
-      release();
-    };
+    const events = ['touchmove', 'touchend', 'touchcancel'] as const;
     const abort = () => release();
     if (!locked) {
-      element.addEventListener('touchmove', touchMove, { passive: false });
-      element.addEventListener('touchend', touchEnd);
-      element.addEventListener('touchcancel', touchEnd);
+      for (const type of events) element.addEventListener(type, onTouch, { passive: false });
       window.addEventListener('blur', abort);
       document.addEventListener('visibilitychange', abort);
     }
@@ -158,9 +148,7 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
       release();
       observer.disconnect();
       window.removeEventListener('resize', resize);
-      element.removeEventListener('touchmove', touchMove);
-      element.removeEventListener('touchend', touchEnd);
-      element.removeEventListener('touchcancel', touchEnd);
+      for (const type of events) element.removeEventListener(type, onTouch);
       window.removeEventListener('blur', abort);
       document.removeEventListener('visibilitychange', abort);
     };
@@ -191,7 +179,6 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
         y: event.clientY,
         grip: Boolean(grip),
         touch: finger,
-        moved: false,
         viewport:
           event.pointerType === 'touch' && !grip && pageOwnsScroll(element) ? 'fresh' : undefined,
       };
@@ -206,17 +193,17 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
       const element = event.currentTarget;
       const samples = event.nativeEvent.getCoalescedEvents?.();
       const point = samples?.at(-1) ?? event;
-      if (held && !held.moved) {
+      if (held && !dragged.current) {
         if (!startsWipe(held, point) && !samples?.some((sample) => startsWipe(held, sample)))
           return;
-        held.moved = true;
+        dragged.current = true;
         if (held.viewport === 'fresh') element.dataset.wipeMoving = 'touch';
         if (!held.grip) element.setPointerCapture(event.pointerId);
       }
       // An unlocked mouse can re-enter without a pointerdown.
       rect.current ??= element.getBoundingClientRect();
       element.dataset.wipeMoving ??= '';
-      follow(point.clientX);
+      position(point.clientX);
     },
   };
 }

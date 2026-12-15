@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import {
   useEffect,
-  useEffectEvent,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -43,7 +42,6 @@ import { useClipGroup } from './use-clip-group';
 import { useFirstFrame } from './use-first-frame';
 import { useWipe } from './use-wipe';
 import styles from './results.module.css';
-import layout from './clip-stage.module.css';
 
 const STRINGS = {
   en: {
@@ -257,8 +255,6 @@ export default function VideoClipStage({
 }: VideoClipStageProps) {
   const s = STRINGS[useLocale()];
   const clips = { a, b };
-  const latest = useRef(clips);
-  latest.current = clips;
   const [armedSelection, setArmed] = useState<string | null>(null);
   const armed = armedSelection === selection;
   if (armedSelection !== null && !armed) setArmed(null);
@@ -291,18 +287,7 @@ export default function VideoClipStage({
     });
     return () => images.forEach((image) => image.removeAttribute('src'));
   }, [a.posterUrl, b.posterUrl]);
-  /**
-   * One pan gesture. `from` is the lens it started on while the pointer is held; `moved` outlives
-   * the release, so the click that ends a pan is not a lock or flip.
-   */
-  const drag = useRef<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    from: typeof lens | null;
-    moved: boolean;
-  }>(null);
+  const pan = useRef<(point: PointerEvent) => void>(null);
   // A finger cannot hover, so on a touch screen the split follows a press dragged sideways.
   const touch = useIsCoarsePointer();
   // A mouse crosses the clips on its way elsewhere, so its split starts locked: it follows the
@@ -317,11 +302,7 @@ export default function VideoClipStage({
     playable,
     audible,
     selection,
-    (rejected) =>
-      setErrors(
-        (previous) =>
-          new Set([...previous, ...rejected.map((role) => latest.current[role as Role].url)]),
-      ),
+    (keys) => setErrors((urls) => new Set([...urls, ...keys.map((key) => clips[key as Role].url)])),
     playback,
     paintTime,
   );
@@ -329,12 +310,22 @@ export default function VideoClipStage({
   const both = playable.length === 2;
   const shown: Role = peek ? OTHER[toggled] : toggled;
   const overlay = view !== 'side';
+  const width = overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side;
+  const engineClass = overlay
+    ? '@max-[32rem]/picture:hidden'
+    : 'min-[640px]:@max-[30rem]/picture:hidden';
+  const metaClass = overlay
+    ? '@max-[40rem]/picture:hidden'
+    : 'min-[640px]:@max-[36rem]/picture:hidden';
   // Difference shows playback pixels. Only the sealed originals are used for reported quality.
   const src = { a: a.previewUrl || a.url, b: b.previewUrl || b.url };
   const firstFrame = {
     a: useFirstFrame(() => videos.current.get('a'), a.url ? src.a : undefined),
     b: useFirstFrame(() => videos.current.get('b'), b.url ? src.b : undefined),
   };
+  useLayoutEffect(() => {
+    for (const role of ROLES) if (firstFrame[role]) group.presented(role);
+  }, [firstFrame.a, firstFrame.b]);
   const posterLoaded = (url = '') => loadedPosters.has(url) || Boolean(loadedFrames?.has(url));
   // Keep both posters on the initial play or paused scrub. Otherwise the faster download
   // can put its sought frame beside a poster from the start of the other clip.
@@ -387,13 +378,7 @@ export default function VideoClipStage({
     setPeek(false);
   }, [selection, view]);
 
-  // Rendition fallback retains the group position. A new selection starts at 0.
-  const resumeSources = useEffectEvent(group.resumeSources);
-  const resumed = useRef(selection);
-  useLayoutEffect(() => {
-    if (resumed.current === selection) resumeSources();
-    resumed.current = selection;
-  }, [selection, src.a, src.b]);
+  useLayoutEffect(group.resumeSources, [selection, src.a, src.b]);
 
   useEffect(() => {
     const selected = [...videos.current.values()];
@@ -483,6 +468,7 @@ export default function VideoClipStage({
   }, [view, both, src.a, src.b]);
 
   const active = clipGroupActive(phase);
+  const PlayIcon = active ? Pause : Play;
   const arm = (intent: 'play' | 'scrub') => {
     if (armed) return;
     setArmed(selection);
@@ -529,7 +515,7 @@ export default function VideoClipStage({
     if (!repeat) track('video_results_frame_step', { direction: delta < 0 ? 'previous' : 'next' });
   };
   const release = (event?: PointerEvent<HTMLDivElement>) => {
-    if (drag.current) drag.current.from = null;
+    pan.current = null;
     wipe.release(event);
   };
   const zoomTo = (zoom: number) => {
@@ -539,42 +525,25 @@ export default function VideoClipStage({
     track('video_results_zoom_changed', { zoom });
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    drag.current = null;
+    pan.current = null;
     wipe.down(event, lens.zoom > 1);
-    const onPicture = event.target === event.currentTarget;
-    // Only the picture pans; a press on a pill or control keeps its own action.
-    if (lens.zoom === 1 || !onPicture) return;
-    // Pan is a share of one side, which is the whole stage except in Side by side.
+    if (lens.zoom === 1 || event.target !== event.currentTarget) return;
     const side = event.currentTarget.querySelector('[data-side]')?.getBoundingClientRect();
-    if (!side || side.width === 0 || side.height === 0) return;
-    drag.current = {
-      x: event.clientX,
-      y: event.clientY,
-      width: side.width,
-      height: side.height,
-      from: lens,
-      moved: false,
-    };
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current;
-    const from = start?.from;
-    if (start && from) {
-      const dx = event.clientX - start.x;
-      const dy = event.clientY - start.y;
-      if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
-      // Keeps the scaled side covering the stage: at 2× it may shift by a quarter of its width.
-      const limit = ((from.zoom - 1) / (2 * from.zoom)) * 100;
-      const pan = (offset: number, delta: number, size: number) =>
-        Math.min(limit, Math.max(-limit, offset + (delta / size) * (100 / from.zoom)));
+    if (!side?.width || !side.height) return;
+    // Pan in percentages of one scaled picture, keeping its edges outside the viewport.
+    const scale = 100 / lens.zoom;
+    const limit = (100 - scale) / 2;
+    const clamp = (value: number) => Math.min(limit, Math.max(-limit, value));
+    pan.current = (point) => {
+      const dx = point.clientX - event.clientX;
+      const dy = point.clientY - event.clientY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) wipe.dragged.current = true;
       setLens({
-        zoom: from.zoom,
-        x: pan(from.x, dx, start.width),
-        y: pan(from.y, dy, start.height),
+        zoom: lens.zoom,
+        x: clamp(lens.x + (dx / side.width) * scale),
+        y: clamp(lens.y + (dy / side.height) * scale),
       });
-      return;
-    }
-    wipe.move(event);
+    };
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -638,14 +607,9 @@ export default function VideoClipStage({
       // A reveal from the chart keeps the view switcher clear of the sticky header.
       className={cn(
         styles.stageColumn,
-        layout.column,
         'mx-auto w-full min-w-0 scroll-mt-32 space-y-2 md:scroll-mt-28',
       )}
-      style={
-        {
-          '--stage-width': overlay ? STAGE_FIT_WIDTH.overlay : STAGE_FIT_WIDTH.side,
-        } as CSSProperties
-      }
+      style={{ '--stage-width': width } as CSSProperties}
     >
       <div
         ref={wipe.stage}
@@ -663,7 +627,7 @@ export default function VideoClipStage({
           lens.zoom > 1 && 'cursor-grab touch-none',
         )}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
+        onPointerMove={(event) => (pan.current ?? wipe.move)(event)}
         onPointerUp={release}
         onPointerLeave={release}
         onPointerCancel={release}
@@ -672,8 +636,7 @@ export default function VideoClipStage({
           // Picture layers pass the pointer through, so only a click on the picture targets the
           // stage itself; pills and controls keep theirs.
           if (event.target !== event.currentTarget) return;
-          if (drag.current?.moved || wipe.dragged.current) {
-            drag.current = null;
+          if (wipe.dragged.current) {
             wipe.dragged.current = false;
             return;
           }
@@ -735,9 +698,8 @@ export default function VideoClipStage({
                       onProgress={group.refresh}
                       onCanPlayThrough={group.refresh}
                       onSeeked={group.seeked}
-                      onEmptied={group.emptied}
-                      onLoadedMetadata={group.measure(role)}
-                      onDurationChange={group.measure(role)}
+                      onLoadedMetadata={group.measure}
+                      onDurationChange={group.measure}
                       onError={(event) => {
                         const preview = clip.previewUrl;
                         if (preview && event.currentTarget.currentSrc === preview)
@@ -808,29 +770,11 @@ export default function VideoClipStage({
                 <SideDot color={clip.color} />
                 <b className="min-w-0 truncate font-semibold">
                   {label}
-                  {clip.engine && (
-                    <span
-                      className={
-                        overlay
-                          ? '@max-[32rem]/picture:hidden'
-                          : 'min-[640px]:@max-[30rem]/picture:hidden'
-                      }
-                    >
-                      {' '}
-                      · {clip.engine}
-                    </span>
-                  )}
+                  {clip.engine && <span className={engineClass}> · {clip.engine}</span>}
                 </b>
                 {/* The GPU count and tag start from a zero basis, so they take only the width the name leaves. */}
                 {clip.meta && (
-                  <span
-                    className={cn(
-                      'max-w-fit grow basis-0 truncate text-white/70',
-                      overlay
-                        ? '@max-[40rem]/picture:hidden'
-                        : 'min-[640px]:@max-[36rem]/picture:hidden',
-                    )}
-                  >
+                  <span className={cn('max-w-fit grow basis-0 truncate text-white/70', metaClass)}>
                     {clip.meta}
                   </span>
                 )}
@@ -966,22 +910,18 @@ export default function VideoClipStage({
           </span>
         )}
       </div>
-      <div className={layout.transport} data-testid="video-results-transport">
+      <div className={styles.transport} data-testid="video-results-transport">
         <Button
           data-testid="video-results-play"
           variant="brand"
           size="sm"
-          className={layout.play}
+          className={styles.play}
           disabled={playable.length === 0}
           aria-label={active ? s.pause : s.play}
           aria-pressed={active}
           onClick={togglePlay}
         >
-          {active ? (
-            <Pause aria-hidden="true" className="size-3.5 fill-current" />
-          ) : (
-            <Play aria-hidden="true" className="size-3.5 fill-current" />
-          )}
+          <PlayIcon aria-hidden="true" className="size-3.5 fill-current" />
           <span>{active ? s.pause : s.play}</span>
         </Button>
         <ClipTimeline
@@ -1000,7 +940,7 @@ export default function VideoClipStage({
         />
         <span
           data-testid="video-results-time"
-          className="flex flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground"
+          className="flex min-w-[15ch] flex-col items-center font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:portrait:min-w-0"
         >
           <span>
             <span ref={elapsed} className="text-foreground">
@@ -1030,7 +970,7 @@ export default function VideoClipStage({
             data-testid="video-results-inspect-toggle"
             variant="ghost"
             size="sm"
-            className={cn(layout.inspect, 'aria-expanded:bg-muted')}
+            className="aria-expanded:bg-muted @max-[36rem]:aspect-square @max-[36rem]:px-0!"
             aria-label={s.inspect}
             title={s.inspect}
             aria-expanded={inspect}
@@ -1041,7 +981,7 @@ export default function VideoClipStage({
             }}
           >
             <ScanSearch aria-hidden="true" />
-            <span>{s.inspect}</span>
+            <span className="@max-[36rem]:hidden">{s.inspect}</span>
           </Button>
           <FullscreenButton enter={s.fullscreen} exit={s.exitFullscreen} />
         </div>

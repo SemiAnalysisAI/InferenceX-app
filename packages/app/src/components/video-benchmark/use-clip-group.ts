@@ -20,16 +20,11 @@ const FIRST_FRAME_SECONDS = 0.25;
 interface SeekTarget {
   time: number;
   preview: boolean;
-  beforeMetadata?: boolean;
 }
 
-const clipTime = (video: HTMLVideoElement, pending?: SeekTarget) =>
-  pending?.time ?? video.currentTime;
-
 function clipSnapshot(key: string, video: HTMLVideoElement, pending?: SeekTarget): ClipSnapshot {
-  // seeking can clear before the seeked event runs. Keep playback waiting and frame steps
-  // relative to the latest requested time even in that interval.
-  const time = clipTime(video, pending);
+  // Until seeked drains the queue, step from the latest target and hold playback.
+  const time = pending?.time ?? video.currentTime;
   const ranges = video.buffered;
   let bufferedEnd = 0;
   for (let index = 0; index < ranges.length; index += 1)
@@ -66,36 +61,23 @@ export function useClipGroup(
 ) {
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const pending = useRef(new WeakMap<HTMLVideoElement, SeekTarget>());
-  const approximate = useRef(new WeakSet<HTMLVideoElement>());
+  const waitFor = useRef(new WeakMap<HTMLVideoElement, 'first' | 'paint'>());
   const scrubbing = useRef(false);
   const playhead = useRef(0);
-  const status = useRef<{ atStart: boolean; loadingPercent: number | null }>({
-    atStart: true,
-    loadingPercent: null,
-  });
-  const [shown, setShown] = useState(status.current);
+  const [atStart, setAtStart] = useState(true);
+  const [loadingPercent, setLoadingPercent] = useState<number | null>(null);
   const [phase, setPhase] = useState<ClipPhase>('paused');
   const phaseRef = useRef<ClipPhase>('paused');
-  const [durations, setDurations] = useState<Record<string, number>>({});
+  const [duration, setDuration] = useState(0);
   const keyList = keys.join(',');
-  const known = keys.flatMap((key) => (durations[key] > 0 ? [durations[key]] : []));
-  const duration = known.length > 0 ? Math.min(...known) : 0;
-
+  const measureDuration = () => {
+    const known = keys
+      .map((key) => videos.current.get(key)?.duration ?? 0)
+      .filter((value) => value > 0 && Number.isFinite(value));
+    setDuration(known.length > 0 ? Math.min(...known) : 0);
+  };
   // Media can load metadata before React attaches its listeners, for example under SSR.
-  useLayoutEffect(() => {
-    const loaded = [...videos.current].map(
-      ([key, video]) =>
-        [
-          key,
-          video.readyState >= 1 && Number.isFinite(video.duration) ? video.duration : 0,
-        ] as const,
-    );
-    setDurations((previous) =>
-      loaded.some(([key, value]) => (previous[key] ?? 0) !== value)
-        ? { ...previous, ...Object.fromEntries(loaded) }
-        : previous,
-    );
-  }, [keyList, selection]);
+  useLayoutEffect(measureDuration, [keyList, selection]);
 
   // Owns `muted`: <Activity> re-runs this body on reveal, whereas an unchanged muted prop would not be reapplied.
   useLayoutEffect(() => {
@@ -110,42 +92,32 @@ export function useClipGroup(
   live.current = inputs;
 
   const seek = (video: HTMLVideoElement, target: SeekTarget) => {
-    // Loading can discard the default start position. Keep the latest target through
-    // emptied until metadata makes an actual seek possible.
+    const { time, preview } = target;
+    const fast = typeof video.fastSeek === 'function';
+    pending.current.delete(video);
     if (video.readyState === 0) {
-      if (target.time > 0) pending.current.set(video, { ...target, beforeMetadata: true });
-      else pending.current.delete(video);
-      if (!target.preview && video.currentTime !== target.time) video.currentTime = target.time;
-      return;
-    }
-    if (video.seeking) {
-      // Without fastSeek the in-flight seek is already exact. A release at its target
-      // supersedes any queued move and can finish on this seeked event.
-      if (!target.preview && !video.fastSeek && video.currentTime === target.time)
-        pending.current.delete(video);
-      else pending.current.set(video, target);
-      return;
-    }
-    if (target.preview && typeof video.fastSeek === 'function') {
-      // WebKit can report the requested time while showing only the keyframe, then
-      // discard an exact seek to that same timestamp. Only the preview gets an offset.
-      pending.current.delete(video);
-      approximate.current.add(video);
-      video.fastSeek(target.time + (target.time < video.duration ? 0.001 : -0.001));
-    } else if (approximate.current.has(video)) {
-      // Give the approximate frame a paint first, or it can arrive after the exact one.
+      // Loading may discard a replacement's starting position. Keep it until metadata arrives.
+      if (time > 0) pending.current.set(video, target);
+      // WebKit can paint frame 0 over an exact seek issued before the first picture.
+      if (fast) waitFor.current.set(video, 'first');
+      else if (!preview && video.currentTime !== time) video.currentTime = time;
+    } else if (video.seeking || waitFor.current.get(video) === 'first') {
+      if (fast || video.currentTime !== time) pending.current.set(video, target);
+    } else if (preview && fast) {
+      // WebKit can reuse the keyframe on exact release unless the preview timestamp
+      // differs and the approximate frame has had a chance to paint.
+      waitFor.current.set(video, 'paint');
+      video.fastSeek(time + (time < video.duration ? 0.001 : -0.001));
+    } else if (waitFor.current.get(video) === 'paint') {
       pending.current.set(video, target);
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (pending.current.get(video) !== target || !video.isConnected) return;
-          approximate.current.delete(video);
+          waitFor.current.delete(video);
           seek(video, target);
         }),
       );
-    } else {
-      pending.current.delete(video);
-      video.currentTime = target.time;
-    }
+    } else video.currentTime = time;
   };
 
   const dispatch = (event: ClipEvent, preview = false): ClipGroupStep => {
@@ -243,20 +215,15 @@ export function useClipGroup(
     if (step.phase !== phaseRef.current) setPhaseNow(step.phase);
     return step;
   };
-  const showTime = (time: number) => {
-    if (playhead.current === time) return;
-    playhead.current = time;
-    live.current.paintTime(time);
-  };
   const show = ({ time, buffered, ready, phase: next }: ClipGroupStep) => {
-    showTime(time);
-    const atStart = time <= FIRST_FRAME_SECONDS;
+    if (time !== playhead.current) {
+      playhead.current = time;
+      live.current.paintTime(time);
+    }
+    if (scrubbing.current) return;
+    setAtStart(time <= FIRST_FRAME_SECONDS);
     const waiting = !ready && (next === 'buffering' || next === 'loading');
-    const loadingPercent = waiting ? Math.round(buffered * 100) : null;
-    if (atStart === status.current.atStart && loadingPercent === status.current.loadingPercent)
-      return;
-    status.current = { atStart, loadingPercent };
-    setShown(status.current);
+    setLoadingPercent(waiting ? Math.round(buffered * 100) : null);
   };
   /** Idle clips have no frame loop to update the transport when data arrives. */
   const refresh = () => {
@@ -274,12 +241,8 @@ export function useClipGroup(
   const selected = useRef<string | null>(null);
   useEffect(() => {
     scrubbing.current = false;
-    // Activity reconnects effects on Back from telemetry. Keep that comparison paused
-    // at its existing position, including any seek still waiting for metadata.
-    if (selected.current === selection) {
-      show(dispatch('pause'));
-      return;
-    }
+    // Back from telemetry reconnects the same comparison at its paused position.
+    if (selected.current === selection) return show(dispatch('pause'));
     selected.current = selection;
     pending.current = new WeakMap();
     for (const [key, video] of videos.current) if (!keyList.split(',').includes(key)) video.pause();
@@ -314,9 +277,12 @@ export function useClipGroup(
     videos,
     /** Before metadata, currentTime sets the start position of a replacement source. */
     resumeSources: () => {
+      if (selected.current !== selection) return;
       const clips = [...videos.current.values()];
       const anchor = clips.find((video) => video.readyState > 0);
-      const start = anchor ? clipTime(anchor, pending.current.get(anchor)) : playhead.current;
+      const start = anchor
+        ? (pending.current.get(anchor)?.time ?? anchor.currentTime)
+        : playhead.current;
       for (const video of clips)
         if (video.readyState === 0) seek(video, { time: start, preview: false });
     },
@@ -325,18 +291,19 @@ export function useClipGroup(
       if (element) videos.current.set(key, element);
       else videos.current.delete(key);
     },
-    /** For onLoadedMetadata and onDurationChange: a source swap resets the duration to NaN. */
-    measure: (key: string) => (event: SyntheticEvent<HTMLVideoElement>) => {
-      const video = event.currentTarget;
-      const value = video.duration;
-      const next = Number.isFinite(value) && value > 0 ? value : 0;
-      setDurations((previous) =>
-        (previous[key] ?? 0) === next ? previous : { ...previous, [key]: next },
-      );
-      if (event.type !== 'loadedmetadata') return;
+    presented: (key: string) => {
+      const video = videos.current.get(key);
+      if (!video || waitFor.current.get(video) !== 'first') return;
+      waitFor.current.delete(video);
       const target = pending.current.get(video);
-      if (!target?.beforeMetadata) return;
-      if (next > 0 && target.time > next) show(dispatch({ type: 'seek', time: next }));
+      if (target) seek(video, { time: target.time, preview: scrubbing.current });
+    },
+    measure: ({ currentTarget: video, type }: SyntheticEvent<HTMLVideoElement>) => {
+      measureDuration();
+      const target = pending.current.get(video);
+      if (!target || type !== 'loadedmetadata') return;
+      if (video.duration > 0 && target.time > video.duration)
+        show(dispatch({ type: 'seek', time: video.duration }));
       else seek(video, { time: target.time, preview: scrubbing.current });
     },
     seeked: ({ currentTarget }: SyntheticEvent<HTMLVideoElement>) => {
@@ -346,14 +313,11 @@ export function useClipGroup(
       else if (!scrubbing.current && !document.hidden && phaseRef.current === 'loading')
         show(dispatch('tick'));
     },
-    emptied: ({ currentTarget }: SyntheticEvent<HTMLVideoElement>) => {
-      if (!pending.current.get(currentTarget)?.beforeMetadata)
-        pending.current.delete(currentTarget);
-    },
     refresh,
     phase,
     playhead,
-    ...shown,
+    atStart,
+    loadingPercent,
     duration,
     /** Plays or pauses the group; returns whether it is now starting. */
     toggle: () => {
@@ -363,8 +327,7 @@ export function useClipGroup(
     },
     scrub: (time: number) => {
       scrubbing.current = true;
-      dispatch({ type: 'seek', time }, true);
-      showTime(time);
+      show(dispatch({ type: 'seek', time }, true));
     },
     finishScrub: (time: number) => {
       if (!scrubbing.current) return false;

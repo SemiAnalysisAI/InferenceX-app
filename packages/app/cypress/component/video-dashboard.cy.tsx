@@ -111,10 +111,7 @@ const against = () => cy.get('[data-testid="video-results-against"]');
 const pickAgainst = (label: RegExp) => {
   against().click();
   cy.get('[data-select-option]')
-    .filter((_, item) => {
-      const name = item.querySelector('[data-option-metrics]')?.previousElementSibling ?? item;
-      return label.test(name.textContent ?? '');
-    })
+    .filter((_, item) => label.test(item.textContent ?? ''))
     .first()
     .click();
 };
@@ -469,7 +466,7 @@ describe('VideoGenX Results', () => {
       cy.get('[data-select-option]').should('have.length.greaterThan', 0);
       against().click();
     });
-    pickAgainst(/^B200 .*unofficial run$/u);
+    pickAgainst(/^B200 .*unofficial run/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
 
@@ -512,25 +509,25 @@ describe('VideoGenX Results', () => {
         for (const entry of page.entries) if (entry.runId !== B200_RUN) entry.publishedAt = null;
       },
     });
-    cy.get('#results-deployments').should('exist');
-    cy.get('[data-testid="results-all-deployments"]').focus();
-    cy.press(Cypress.Keyboard.Keys.SPACE);
-    cy.focused().should('have.id', 'results-deployments');
+    cy.location('search').then((query) => {
+      cy.get('[data-testid="results-all-deployments"]').focus();
+      cy.press(Cypress.Keyboard.Keys.SPACE);
+      cy.focused().should('have.id', 'results-deployments');
+      cy.location('search').should('equal', query);
+    });
     cy.get('[data-testid="results-table-view-btn"]').closest('select').select('table');
     const rows = '[data-testid="video-results-table"] tbody tr';
     const compare = '[data-testid="video-results-table-compare"]';
     cy.contains(rows, 'H100').find(compare).should('not.exist');
-    cy.get(rows)
-      .first()
-      .should(([row]) => {
-        const [gpu, median, cost] = [...row.querySelectorAll('td')];
-        expect(gpu.textContent).to.contain('B200 ×8');
-        expect(median.textContent).to.contain('40');
-        expect(cost.textContent).to.match(/^\$/u);
-        const scroller = row.closest('table')!.parentElement!.getBoundingClientRect();
-        expect(gpu.getBoundingClientRect().left).to.be.at.least(scroller.left);
-        expect(cost.getBoundingClientRect().right).to.be.at.most(scroller.right + 1);
-      });
+    cy.get(compare).should('have.length', 4);
+    cy.contains(rows, 'B200 ×8').should(([row]) => {
+      const [gpu, median, cost] = row.querySelectorAll('td');
+      expect(median.textContent).to.contain('40');
+      expect(cost.textContent).to.match(/^\$/u);
+      const frame = row.closest('table')!.parentElement!.getBoundingClientRect();
+      expect(gpu.getBoundingClientRect().left).to.be.at.least(frame.left);
+      expect(cost.getBoundingClientRect().right).to.be.at.most(frame.right + 1);
+    });
     assertResultsFit();
     cy.contains(compare, 'B200 ×8').focus();
     cy.press(Cypress.Keyboard.Keys.SPACE);
@@ -606,6 +603,14 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     searchParam('v_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
     stageInView();
+    cy.location('search').then((query) => {
+      cy.get('[data-testid="video-results-readout-reference"]').click();
+      cy.focused().should('match', '[data-testid="video-results-sources"][open] summary');
+      cy.get(
+        '[data-testid="video-results-sources"] a[href="https://media.test/reference.mp4"]',
+      ).should('exist');
+      cy.location('search').should('equal', query);
+    });
 
     cy.get('[data-testid="video-results-view-side"]').click();
     // The legend below the comparison can reveal a different pair.
@@ -958,12 +963,10 @@ describe('VideoGenX Results', () => {
       cy.get('[data-testid="video-results"] h1').should('contain', 'VideoGenX');
       const edit = '[data-testid="results-workload-edit"]';
       cy.get(edit).should('have.attr', 'aria-expanded', 'false').click();
-      cy.get(edit).should('have.attr', 'aria-expanded', 'true');
-      cy.get('[data-testid="results-workload"]').should('be.visible');
-      cy.get('#results-video-workload').should('be.visible');
-      cy.get('[data-testid="results-precision"]').should('be.visible');
+      for (const id of ['results-workload', 'results-video-workload', 'results-precision'])
+        cy.get(`#${id}`).should('be.visible');
       assertResultsFit();
-      cy.get(edit).click().should('have.attr', 'aria-expanded', 'false');
+      cy.get(edit).should('have.attr', 'aria-expanded', 'true').click();
       cy.get('#results-benchmark-config').should('not.be.visible');
       cy.get('#video-results-chart-title').should(
         'contain',
@@ -997,14 +1000,14 @@ describe('VideoGenX Results', () => {
         expect(stage.right).to.be.at.most(width);
         expect(transport.width).to.be.closeTo(stage.width, 1);
         if (width >= 1024) {
-          const lead = bounds('lead');
-          expect(stage.left - lead.left).to.be.closeTo(lead.right - stage.right, 1);
           expect(stage.width).to.be.greaterThan(panel.width);
           expect(panel.left).to.be.greaterThan(stage.right);
           expect(panel.top).to.be.lessThan(stage.bottom);
         } else {
           expect(stage.width).to.be.closeTo(clips.getBoundingClientRect().width, 1);
           expect(panel.top).to.be.at.least(transport.bottom);
+          expect(bounds('scrub').width).to.be.closeTo(stage.width, 1);
+          expect(bounds('scrub').height).to.be.at.least(44);
         }
         for (const table of clips.querySelectorAll('[data-testid="video-results-readout"] table')) {
           expect(table.getBoundingClientRect().right).to.be.at.most(panel.right + 1);

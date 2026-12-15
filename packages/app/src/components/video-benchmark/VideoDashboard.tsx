@@ -389,9 +389,7 @@ export default function VideoDashboard({
   const labels = labelsPick ?? !phone;
   const [legendExpanded, setLegendExpanded] = useState(true);
   const [editWorkload, setEditWorkload] = useState(false);
-  const [editCost, setEditCost] = useState(false);
-  useDialogCloseTracking(editCost, 'video_results_price_dialog_closed');
-  const deploymentsRef = useRef<HTMLDivElement>(null);
+  const deploymentsRef = useRef<HTMLElement>(null);
   const [pickedView, setView] = useState<'chart' | 'table' | 'scaling'>('chart');
   // A view's code loads on its first pick; the view on screen stays until it lands.
   const [viewChanging, startViewChange] = useTransition();
@@ -710,18 +708,15 @@ export default function VideoDashboard({
   );
   const clipKey = useStageValue('clip');
   const offeredPoints = useMemo(() => {
-    const keys = new Set(drawnPoints.map(stagePointKey));
-    const extra = visible.filter((cell) => {
-      const key = resultsPointKey(cell);
-      return (
-        (key === clipKey || key === against) &&
-        !keys.has(key) &&
-        cell.point.approved &&
-        !cell.point.preview &&
-        !isLossy(cell.point)
-      );
-    });
-    return extra.length > 0 ? [...drawnPoints, ...extra.map(({ point }) => point)] : drawnPoints;
+    const pinned = visible.filter(
+      ({ point }) =>
+        [clipKey, against].includes(stagePointKey(point)) &&
+        !drawnPoints.includes(point) &&
+        point.approved === true &&
+        !point.preview &&
+        !isLossy(point),
+    );
+    return pinned.length > 0 ? [...drawnPoints, ...pinned.map(({ point }) => point)] : drawnPoints;
   }, [visible, clipKey, against, drawnPoints]);
   const deploymentPoints = useMemo(
     () => [...deploymentCells, ...projection.history].map((cell) => cell.point),
@@ -753,10 +748,7 @@ export default function VideoDashboard({
   const clipCosts = useMemo(
     () =>
       Object.fromEntries(
-        [...projection.history, ...deploymentCells].map((cell) => [
-          resultsPointKey(cell),
-          cell.cost,
-        ]),
+        [...projection.history, ...deploymentCells].map((c) => [resultsPointKey(c), c.cost]),
       ),
     [projection.history, deploymentCells],
   );
@@ -844,7 +836,12 @@ export default function VideoDashboard({
       onPrices={(prices) => commit({ ...latest.current, ...prices }, 'replace')}
     />
   );
-  // A plain call, not a component, so the views keep the element tree they had inline.
+  const priceEditor = (id: string) => (
+    <>
+      {costTierSelect(id)}
+      {costContext(true)}
+    </>
+  );
   const tableCard = (title: string, basis: string, table: ReactNode) => (
     <div>
       <figcaption>{cardHeading(title, basis)}</figcaption>
@@ -952,12 +949,7 @@ export default function VideoDashboard({
                   workload={
                     selectedModel ? `${modelLabel(selectedModel)} · ${summary}` : s.benchmarkConfig
                   }
-                  prices={() => (
-                    <>
-                      {costTierSelect('results-find-cost-tier')}
-                      {costContext(true)}
-                    </>
-                  )}
+                  prices={() => priceEditor('results-find-cost-tier')}
                   onCompare={(deadlineSeconds, point, againstKey) => {
                     update({ deadlineSeconds });
                     showOnStage(point, againstKey, true);
@@ -1056,10 +1048,20 @@ export default function VideoDashboard({
               phone={phone}
               cohortLoading={pending || loading}
               costTier={state.costTier}
-              onEditCost={() => {
-                setEditCost(true);
-                track('video_results_price_dialog_opened');
-              }}
+              priceDialog={
+                <DialogContent
+                  aria-describedby={undefined}
+                  data-testid="results-price-dialog"
+                  className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-xl"
+                  onOpenAutoFocus={(event) => {
+                    event.preventDefault();
+                    document.querySelector<HTMLElement>('#results-dialog-cost-tier')?.focus();
+                  }}
+                >
+                  <DialogTitle>{s.prices}</DialogTitle>
+                  {priceEditor('results-dialog-cost-tier')}
+                </DialogContent>
+              }
               initialSides={initialData?.sides}
               points={clipPoints}
               openings={stageClipPoints}
@@ -1374,135 +1376,131 @@ export default function VideoDashboard({
               </Button>
             </div>
           )}
-          <div
+          <ChartSection
             ref={deploymentsRef}
-            role="region"
             aria-label={s.allDeployments}
             tabIndex={-1}
             id="results-deployments"
             data-testid="results-deployments"
             className="min-w-0 scroll-mt-24 rounded-xl"
+            chartId={VIDEO_RESULTS_CHART_ID}
+            analyticsPrefix="video_results"
+            setIsLegendExpanded={setLegendExpanded}
+            exportFileName="videogenx-results"
+            hideImageExport={firstLoad || view !== 'chart'}
+            leadingControls={
+              <SegmentedToggle
+                value={view}
+                options={[
+                  {
+                    value: 'chart',
+                    label: s.chart,
+                    icon: <BarChart3 className="size-3.5" />,
+                    testId: 'results-chart-view-btn',
+                  },
+                  {
+                    value: 'table',
+                    label: s.table,
+                    icon: <Table2 className="size-3.5" />,
+                    testId: 'results-table-view-btn',
+                  },
+                  ...(scaling.length > 0
+                    ? [
+                        {
+                          value: 'scaling' as const,
+                          label: s.scaling,
+                          icon: <TrendingUp className="size-3.5" />,
+                          testId: 'results-scaling-view-btn',
+                        },
+                      ]
+                    : []),
+                ]}
+                onValueChange={(next) => {
+                  startViewChange(() => setView(next));
+                  track('video_results_view_changed', { view: next });
+                }}
+                ariaLabel={s.viewMode}
+                testId="results-view-toggle"
+                // Four segments wrap on a phone; one select keeps the toolbar to a row.
+                variant={phone ? 'select' : 'segments'}
+                className={phone ? 'w-full' : undefined}
+              />
+            }
+            onExportCsv={() => {
+              const link = document.createElement('a');
+              link.href = csvUrl;
+              link.download = 'videogenx-results.csv';
+              link.click();
+            }}
           >
-            <ChartSection
-              chartId={VIDEO_RESULTS_CHART_ID}
-              analyticsPrefix="video_results"
-              setIsLegendExpanded={setLegendExpanded}
-              exportFileName="videogenx-results"
-              hideImageExport={firstLoad || view !== 'chart'}
-              leadingControls={
-                <SegmentedToggle
-                  value={view}
-                  options={[
-                    {
-                      value: 'chart',
-                      label: s.chart,
-                      icon: <BarChart3 className="size-3.5" />,
-                      testId: 'results-chart-view-btn',
-                    },
-                    {
-                      value: 'table',
-                      label: s.table,
-                      icon: <Table2 className="size-3.5" />,
-                      testId: 'results-table-view-btn',
-                    },
-                    ...(scaling.length > 0
-                      ? [
-                          {
-                            value: 'scaling' as const,
-                            label: s.scaling,
-                            icon: <TrendingUp className="size-3.5" />,
-                            testId: 'results-scaling-view-btn',
-                          },
-                        ]
-                      : []),
-                  ]}
-                  onValueChange={(next) => {
-                    startViewChange(() => setView(next));
-                    track('video_results_view_changed', { view: next });
-                  }}
-                  ariaLabel={s.viewMode}
-                  testId="results-view-toggle"
-                  // Four segments wrap on a phone; one select keeps the toolbar to a row.
-                  variant={phone ? 'select' : 'segments'}
-                  className={phone ? 'w-full' : undefined}
-                />
-              }
-              onExportCsv={() => {
-                const link = document.createElement('a');
-                link.href = csvUrl;
-                link.download = 'videogenx-results.csv';
-                link.click();
-              }}
+            <div
+              className="motion-stale flex min-w-0 flex-col gap-6"
+              data-testid="video-results-chart-card"
+              data-stale={chartStale || undefined}
+              // The dim waits one fast beat, so a switch that draws at once never flickers.
+              style={chartStale ? { transitionDelay: 'var(--motion-dur-fast)' } : undefined}
             >
-              <div
-                className="motion-stale flex min-w-0 flex-col gap-6"
-                data-testid="video-results-chart-card"
-                data-stale={chartStale || undefined}
-                // The dim waits one fast beat, so a switch that draws at once never flickers.
-                style={chartStale ? { transitionDelay: 'var(--motion-dur-fast)' } : undefined}
-              >
-                {/* Already showing a view, so a transition to an unread table keeps it; only a
+              {/* Already showing a view, so a transition to an unread table keeps it; only a
                   table first drawn outside a transition waits here, at the chart's height. */}
-                <Suspense fallback={<VideoResultsChartSkeleton />}>
-                  {view === 'scaling' ? (
-                    tableCard(
-                      s.scalingTitle,
-                      s.scalingBasis,
-                      <VideoScalingTable
-                        lines={scaling}
-                        basis={state.costBasis}
-                        colorFor={colorFor}
-                      />,
-                    )
-                  ) : view === 'table' && !firstLoad ? (
-                    tableCard(
-                      s.tableTitle,
-                      s.tableBasis,
-                      <VideoResultsTable
-                        clipLink={clipLink}
-                        series={drawnSeries}
-                        state={state}
-                        history={chipHistory}
-                        onOpen={openFromTable}
-                      />,
-                    )
-                  ) : (
-                    <VideoResultsChart
-                      cells={deploymentCells}
-                      published={published}
-                      history={chipHistory ? projection.history : null}
-                      state={state}
+              <Suspense fallback={<VideoResultsChartSkeleton />}>
+                {view === 'scaling' ? (
+                  tableCard(
+                    s.scalingTitle,
+                    s.scalingBasis,
+                    <VideoScalingTable
+                      lines={scaling}
+                      basis={state.costBasis}
                       colorFor={colorFor}
-                      labels={labels}
-                      onLabelsChange={setLabels}
-                      legendExpanded={legendExpanded}
-                      onLegendExpandedChange={setLegendExpanded}
-                      onUpdate={update}
-                      onOpen={openPoint}
-                      onShowPoints={(gpu) => {
-                        setPointsHardware(gpu);
-                        track('video_results_legend_points_table_opened', { gpu });
-                      }}
+                    />,
+                  )
+                ) : view === 'table' && !firstLoad ? (
+                  tableCard(
+                    s.tableTitle,
+                    s.tableBasis,
+                    <VideoResultsTable
                       clipLink={clipLink}
-                      loading={firstLoad}
-                      phone={phone}
-                      heading={cardHeading(
-                        resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
-                        `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
-                      )}
-                      lossyNote={
-                        <LossyQualityHint
-                          lossy={seeChangesCell}
-                          onSeeChanges={(lossy) => showOnStage(lossy, 'twin')}
-                        />
-                      }
-                      footer={costContext()}
-                    />
-                  )}
-                </Suspense>
-              </div>
-            </ChartSection>
-          </div>
+                      series={drawnSeries}
+                      state={state}
+                      history={chipHistory}
+                      onOpen={openFromTable}
+                    />,
+                  )
+                ) : (
+                  <VideoResultsChart
+                    cells={deploymentCells}
+                    published={published}
+                    history={chipHistory ? projection.history : null}
+                    state={state}
+                    colorFor={colorFor}
+                    labels={labels}
+                    onLabelsChange={setLabels}
+                    legendExpanded={legendExpanded}
+                    onLegendExpandedChange={setLegendExpanded}
+                    onUpdate={update}
+                    onOpen={openPoint}
+                    onShowPoints={(gpu) => {
+                      setPointsHardware(gpu);
+                      track('video_results_legend_points_table_opened', { gpu });
+                    }}
+                    clipLink={clipLink}
+                    loading={firstLoad}
+                    phone={phone}
+                    heading={cardHeading(
+                      resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
+                      `${s.vs} ${RESULTS_X_METRICS[xMetric].label[locale]}`,
+                    )}
+                    lossyNote={
+                      <LossyQualityHint
+                        lossy={seeChangesCell}
+                        onSeeChanges={(lossy) => showOnStage(lossy, 'twin')}
+                      />
+                    }
+                    footer={costContext()}
+                  />
+                )}
+              </Suspense>
+            </div>
+          </ChartSection>
           {phone ? (
             // A phone folds the notes into one closed row, in the style of "How we score quality".
             <details
@@ -1564,28 +1562,6 @@ export default function VideoDashboard({
           </footer>
         </div>
       </Activity>
-      <Dialog open={editCost} onOpenChange={setEditCost}>
-        <DialogContent
-          aria-describedby={undefined}
-          data-testid="results-price-dialog"
-          className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-xl"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            document.querySelector<HTMLElement>('#results-dialog-cost-tier')?.focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const target =
-              document.querySelector<HTMLElement>('#video-results-edit-cost') ??
-              deploymentsRef.current;
-            target?.focus({ preventScroll: true });
-          }}
-        >
-          <DialogTitle>{s.prices}</DialogTitle>
-          {costTierSelect('results-dialog-cost-tier')}
-          {costContext(true)}
-        </DialogContent>
-      </Dialog>
       {pointsHardware !== null && (
         <Dialog open onOpenChange={(open) => !open && setPointsHardware(null)}>
           <DialogContent

@@ -34,15 +34,9 @@ export const approvalPath = (runId: string, artifact: CIArtifact) =>
 export const qualityPath = (runId: string, artifact: CIArtifact, family: QualityArtifact) =>
   `${PREFIX}/quality/${runId}/${artifact.name}_${artifact.id}${family === 'h3-quality' ? '' : `.${family}`}.json`;
 const renditionsPrefix = `${PREFIX}/renditions/`;
-const legacyPreview = 'web-h264-crf23';
 /** Content-addressed by the derived output, like every other stored object. */
-export function derivedMediaPath(
-  profile: MediaProfile | typeof legacyPreview,
-  outputSha256: string,
-) {
-  const extension = profile === legacyPreview ? 'mp4' : MEDIA_PROFILES[profile].extension;
-  return `${PREFIX}/objects/${outputSha256}/${profile}.${extension}`;
-}
+export const derivedMediaPath = (profile: MediaProfile, outputSha256: string) =>
+  `${PREFIX}/objects/${outputSha256}/${profile}.${MEDIA_PROFILES[profile].extension}`;
 /** The output hash in the receipt path lets one listing resolve every derived media URL. */
 export const derivedReceiptPath = (
   profile: MediaProfile,
@@ -504,17 +498,16 @@ export async function derivedMedia({ currentOnly = false } = {}): Promise<
         /^h3-video-media\/v1\/renditions\/(?<source>[a-f0-9]{64})\/(?<profile>[^/]+)\/(?<output>[a-f0-9]{64})\.json$/u.exec(
           blob.pathname,
         )?.groups;
-      if (!match) continue;
-      const { profile, source, output } = match;
-      if (!isMediaProfile(profile) && (profile !== legacyPreview || currentOnly)) continue;
-      const url = new URL(`/${derivedMediaPath(profile, output)}`, blob.url).href;
-      if (profile === legacyPreview) {
-        if (!fallback.has(source)) fallback.set(source, url);
-      } else {
-        const derived = media.get(source) ?? {};
-        derived[MEDIA_PROFILES[profile].field] ??= url;
-        media.set(source, derived);
+      if (match?.profile === 'web-h264-crf23' && !currentOnly && !fallback.has(match.source)) {
+        const path = `/${PREFIX}/objects/${match.output}/${match.profile}.mp4`;
+        fallback.set(match.source, new URL(path, blob.url).href);
       }
+      if (!match || !isMediaProfile(match.profile)) continue;
+      const { field } = MEDIA_PROFILES[match.profile];
+      const derived = media.get(match.source) ?? {};
+      if (derived[field]) continue;
+      derived[field] = new URL(`/${derivedMediaPath(match.profile, match.output)}`, blob.url).href;
+      media.set(match.source, derived);
     }
     cursor = batch.hasMore ? batch.cursor : undefined;
   } while (cursor);

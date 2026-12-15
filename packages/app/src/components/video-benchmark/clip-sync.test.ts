@@ -269,20 +269,6 @@ describe('stepClipGroup', () => {
     });
   });
 
-  it('sets a late clip’s starting position without repeatedly pausing during a scrub', () => {
-    const loading = group(
-      [
-        clip('b200', { paused: true }),
-        clip('h100', { paused: true, readyState: 0, currentTime: 0 }),
-      ],
-      { phase: 'loading' },
-    );
-    expect(stepClipGroup(loading, { type: 'seek', time: 1.4 }).actions).toEqual([
-      { type: 'seek', key: 'b200', time: 1.4 },
-      { type: 'seek', key: 'h100', time: 1.4 },
-    ]);
-  });
-
   it('loops by rewinding every clip together, also when one side reaches the end first', () => {
     const looped = stepClipGroup(
       group([clip('b200', { currentTime: 4.9 }), clip('h100', { currentTime: 5, ended: true })], {

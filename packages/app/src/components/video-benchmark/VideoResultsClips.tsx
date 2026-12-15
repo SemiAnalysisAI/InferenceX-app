@@ -8,7 +8,7 @@ import {
   MoveHorizontal,
   PanelLeftDashed,
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
 import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -210,7 +210,7 @@ export interface VideoResultsClipsProps {
   /** Modelled cost by `stagePointKey`. Separate runs can share an observation ID. */
   costs?: Readonly<Record<string, ResultCell['cost']>>;
   costTier?: CostTier;
-  onEditCost?: () => void;
+  priceDialog?: ReactNode;
   unofficialRun?: string;
   initialSides?: VideoInitialData['sides'];
   /** The chart points the two sides play, for the chart's Playing and Baseline badges. */
@@ -317,7 +317,7 @@ export default function VideoResultsClips({
   colorFor,
   costs,
   costTier = 'h',
-  onEditCost,
+  priceDialog,
   unofficialRun,
   initialSides = {},
   onPairChange,
@@ -463,7 +463,7 @@ export default function VideoResultsClips({
     const pairedSide = paired ? sideOf(paired) : null;
     const pairs =
       !choice || choice.kind === 'reference'
-        ? resultsClipReference(shownGroup, new Set())?.posterUrl
+        ? resultsClipReference(shownGroup, NO_HIDDEN)?.posterUrl
         : pairedSide
           ? pairedGroup(resultsClipGroups([pairedSide]), shownGroup)?.clips.get(
               pairedSide.hardwareKey,
@@ -511,26 +511,13 @@ export default function VideoResultsClips({
   const [held, setHeld] = useState<{
     pair: Pair;
     prompt: string | null;
-    costs: Record<string, ResultCell['cost'] | undefined>;
+    costs: VideoResultsClipsProps['costs'];
   } | null>(null);
   // The first ready pair is on screen as soon as it is read, so it is held at once; only a switch
   // away from a held pair waits for frames.
   if ((nextReady && !held) || (shownNext && (held?.pair !== next || held.prompt !== stage.prompt)))
-    setHeld({
-      pair: next,
-      prompt: stage.prompt,
-      costs: Object.fromEntries(
-        [next.subject?.point, next.other].flatMap((p) => {
-          if (!p) return [];
-          const key = stagePointKey(p);
-          return [[key, costs?.[key]]];
-        }),
-      ),
-    });
-  const costOf = (p: VideoPoint) => {
-    const key = stagePointKey(p);
-    return costs?.[key] ?? held?.costs[key];
-  };
+    setHeld({ pair: next, prompt: stage.prompt, costs });
+  const costOf = (key: string) => costs?.[key] ?? held?.costs?.[key];
   // A selection with nothing to play shows that at once instead of holding the last pair.
   const heldPair = !shownNext && held && next.subject !== null ? held.pair : null;
   const holding = heldPair !== null;
@@ -650,7 +637,7 @@ export default function VideoResultsClips({
     });
   }, [playing, baseline, postersJson, promptId, promptSeed, onPairChange]);
   const clip = group && subject?.side ? (group.clips.get(subject.side.hardwareKey) ?? null) : null;
-  const reference = resultsClipReference(group, new Set());
+  const reference = resultsClipReference(group, NO_HIDDEN);
   const point = subject?.point;
   const hardware = point?.hardwareKey ?? '';
   const otherSide = other ? sideOf(other) : null;
@@ -753,11 +740,6 @@ export default function VideoResultsClips({
     if (item.kind === 'twin' || !item.point) return s.twin(hardwareLabel(nextHardware));
     const name = configLabel(item.point);
     return item.point === next.own ? `${name} ${s.official}` : name;
-  };
-  /** Each side's configuration as the Compare row names it. */
-  const sideNames = {
-    a: point ? configLabel(point) : '',
-    b: other ? configLabel(other) : b.label,
   };
   // A held pair may belong to the previous selection or workload.
   const telemetry = (shown: string, selectedKey: string | null) =>
@@ -871,6 +853,7 @@ export default function VideoResultsClips({
     });
     writeStage({ ...parseStage(location.search), prompt: promptKey(item) });
   };
+  const selectedPrompt = stagePrompt(groups, stage.prompt);
   const fit = { maxWidth: stage.view === 'side' ? STAGE_FIT_WIDTH.side : STAGE_FIT_WIDTH.overlay };
   return (
     <section
@@ -933,66 +916,63 @@ export default function VideoResultsClips({
               </div>
               <PromptRow
                 fullRow={stage.view === 'side' && !phone}
-                className="min-w-0 max-md:order-last"
                 groups={groups}
-                group={stagePrompt(groups, stage.prompt)}
+                group={selectedPrompt}
                 s={s}
                 onPick={pickPrompt}
               />
             </div>
-            <div className="min-w-0 lg:border-l lg:border-border/30 lg:pl-5">
-              <div
-                className="motion-stale"
-                data-stale={stale || undefined}
-                aria-busy={stale || undefined}
-              >
-                <VideoClipReadout
-                  swapped={stage.swap}
-                  costTier={costTier}
-                  onEditCost={onEditCost}
-                  prompts={
-                    groups.length > 1 && (
-                      <PromptStrip
-                        groups={groups}
-                        group={stagePrompt(groups, stage.prompt)}
-                        s={s}
-                        onPick={(item, index, poster) => pickPrompt(item, index, poster, true)}
-                      />
-                    )
-                  }
-                  controls={
-                    <div data-testid="video-results-compare" className="grid grid-cols-2 gap-3">
-                      {stage.swap
-                        ? [deploymentSelect, baselineSelect]
-                        : [baselineSelect, deploymentSelect]}
-                    </div>
-                  }
-                  kind={option?.kind ?? 'reference'}
-                  a={{
-                    name: a.label,
-                    label: sideNames.a,
-                    pill: a,
-                    onOpen: telemetry(a.source, playing),
-                    point,
-                    clip: subject?.pending ? undefined : clip,
-                    cost: costOf(point),
-                    side: subject?.pending ? undefined : subject?.side,
-                  }}
-                  b={{
-                    name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
-                    label: sideNames.b,
-                    pill: b,
-                    onOpen:
-                      b.source === 'reference' && reference && !holding
-                        ? openSources
-                        : telemetry(b.source, baseline),
-                    point: other,
-                    clip: other && otherSide === undefined ? undefined : otherClip,
-                    cost: other ? costOf(other) : undefined,
-                    side: otherSide,
-                  }}
-                />
-              </div>
+            <div
+              className="motion-stale min-w-0 lg:border-l lg:border-border/30 lg:pl-5"
+              data-stale={stale || undefined}
+              aria-busy={stale || undefined}
+            >
+              <VideoClipReadout
+                swapped={stage.swap}
+                costTier={costTier}
+                priceDialog={priceDialog}
+                prompts={
+                  groups.length > 1 && (
+                    <PromptStrip
+                      groups={groups}
+                      group={selectedPrompt}
+                      s={s}
+                      onPick={(item, index, poster) => pickPrompt(item, index, poster, true)}
+                    />
+                  )
+                }
+                controls={
+                  <div data-testid="video-results-compare" className="grid grid-cols-2 gap-3">
+                    {stage.swap
+                      ? [deploymentSelect, baselineSelect]
+                      : [baselineSelect, deploymentSelect]}
+                  </div>
+                }
+                kind={option?.kind ?? 'reference'}
+                a={{
+                  name: a.label,
+                  label: configLabel(point),
+                  pill: a,
+                  onOpen: telemetry(a.source, playing),
+                  point,
+                  clip,
+                  cost: costOf(a.source),
+                  side: subject?.side,
+                }}
+                b={{
+                  name: option?.kind === 'twin' ? s.twin(hardwareLabel(hardware)) : b.label,
+                  label: other ? configLabel(other) : b.label,
+                  pill: b,
+                  onOpen:
+                    b.source === 'reference' && reference && !holding
+                      ? openSources
+                      : telemetry(b.source, baseline),
+                  point: other,
+                  clip: other && otherSide === undefined ? undefined : otherClip,
+                  cost: costOf(b.source),
+                  side: otherSide,
+                }}
+              />
             </div>
           </div>
           <QualityMethod
@@ -1241,14 +1221,12 @@ function PromptRow({
   group,
   s,
   onPick,
-  className,
   fullRow,
 }: {
   groups: readonly ResultsClipGroup[];
   group: ResultsClipGroup | null;
   s: Strings;
   onPick: (group: ResultsClipGroup, index: number, poster: boolean) => void;
-  className: string;
   fullRow: boolean;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -1277,7 +1255,7 @@ function PromptRow({
     <div
       ref={row}
       data-testid="video-results-prompt-row"
-      className={cn('flex flex-wrap items-center gap-x-4 gap-y-3', className)}
+      className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 max-md:order-last"
     >
       {groups.length > 1 && (
         <div

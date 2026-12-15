@@ -1,73 +1,48 @@
 import { describe, expect, it } from 'bun:test';
-import fixture from '../../../cypress/fixtures/api/video-history.json';
 import { deadlineChoices } from './deadline-choices';
-import type { VideoHistoryPage } from './history';
+import { videoHistoryEntry } from './history';
 import type { VideoPoint } from './metrics';
-import { qualifies, videoPoints } from './points';
+import { videoPoints } from './points';
+import { referenceQualityFixture } from './reference-quality.fixture';
 import { DEFAULT_RESULTS_STATE, resultProjection } from './results';
-import { resultsChartSeries, resultsPointKey, resultsSelection } from './results-chart';
+import { resultsChartSeries, resultsSelection } from './results-chart';
 import type { ResultsEvidence } from './results-evidence';
 
 const state = DEFAULT_RESULTS_STATE;
-const base = videoPoints([fixture as unknown as VideoHistoryPage]).find(
-  (point) => point.hardwareKey === 'b200' && qualifies(point),
-)!;
-const deployment = (id: string, gpus: number, median: number, max = median): VideoPoint => ({
+const entry = videoHistoryEntry(referenceQualityFixture(20).stored, null);
+const [base] = videoPoints([
+  { schemaVersion: 1, nextPage: null, entries: [{ ...entry, approved: true }] },
+]);
+const deployment = (id: string, gpus: number, median: number): VideoPoint => ({
   ...base,
   id,
   participating: gpus,
-  allocated: 8,
+  allocated: gpus,
   p50: median,
-  wallSeconds: median * 19 + max,
+  wallSeconds: median * 20,
   results: {
-    verified: true,
+    ...base.results!,
     engine: 'sglang',
     clientP50: median,
-    latencies: [...Array.from({ length: 19 }, () => median), max],
-    workloadHash: null,
-    manifestHash: id,
-    mode: null,
-    attempted: 20,
-    notStarted: 0,
-    powerValid: true,
-    peakPowerW: null,
-    gpuMemoryMiB: null,
-    warmupSeconds: null,
-    failures: null,
+    latencies: Array.from({ length: 20 }, () => median),
   },
 });
-const key = (point: VideoPoint) => resultsPointKey({ point });
-const fast = deployment('fast', 8, 20, 21);
-const cheap = deployment('cheap', 1, 72, 72.001);
+const fast = deployment('a', 2, 30);
+const slow = deployment('0', 1, 60);
 const none = { measured: 0, quickestMax: null, byTime: [], participating: [], allocated: [] };
 
 describe('deadlineChoices', () => {
-  it('requires the slowest delivery to meet the exact limit and ranks each GPU basis separately', () => {
-    const { cells } = resultProjection([fast, cheap], state);
-    const at = (seconds: number) => deadlineChoices(cells, seconds, 'h');
-    expect(at(20)).toEqual({ ...none, measured: 2, quickestMax: 21 });
-    expect(at(72).byTime).toEqual([key(fast)]);
-    expect(at(72.001)).toEqual({
-      measured: 2,
-      quickestMax: 21,
-      byTime: [key(fast), key(cheap)],
-      participating: [key(cheap), key(fast)],
-      allocated: [key(fast), key(cheap)],
-    });
-  });
-
   it('includes undrawn engines and orders equal prices by median, then point key', () => {
-    const a = deployment('a', 2, 30);
-    const b = { ...a, id: 'b', results: { ...a.results!, engine: 'vllm-omni' } };
-    const slow = deployment('0', 1, 60);
-    const { cells } = resultProjection([slow, b, a], state);
+    const b = { ...fast, id: 'b', results: { ...fast.results!, engine: 'vllm-omni' } };
+    const { cells } = resultProjection([slow, b, fast], state);
     const series = resultsChartSeries(cells, resultsSelection(state));
     expect(series.flatMap((item) => item.points)).toHaveLength(1);
-    const ranked = [key(a), key(b), key(slow)];
+    const ranked = ['123:a', '123:b', '123:0'];
     for (const order of [cells, cells.toReversed()]) {
-      const choices = deadlineChoices(order, 60, 'h');
-      expect(choices.byTime).toEqual(ranked);
-      expect(choices.participating).toEqual(ranked);
+      expect(deadlineChoices(order, 60, 'h')).toMatchObject({
+        byTime: ranked,
+        participating: ranked,
+      });
     }
   });
 
@@ -75,19 +50,19 @@ describe('deadlineChoices', () => {
     const { cells } = resultProjection(
       [
         { ...fast, allocated: null },
-        { ...cheap, wallSeconds: null },
+        { ...slow, wallSeconds: null },
       ],
       state,
     );
     expect(deadlineChoices(cells, 90, 'h')).toMatchObject({
-      byTime: [key(fast), key(cheap)],
-      participating: [key(fast)],
+      byTime: ['123:a', '123:0'],
+      participating: ['123:a'],
       allocated: [],
     });
     const electricity = resultProjection([fast], { ...state, costTier: 'e' });
     expect(electricity.cells[0].cost.allocated).not.toBeNull();
     expect(deadlineChoices(electricity.cells, 90, 'e')).toMatchObject({
-      participating: [key(fast)],
+      participating: ['123:a'],
       allocated: [],
     });
   });
@@ -119,7 +94,7 @@ describe('deadlineChoices', () => {
     ];
     expect(deadlineChoices(invalid, 90, 'h')).toEqual(none);
     expect(deadlineChoices([evidence({ optimizations: ['cuda-graph'] })], 90, 'h').byTime).toEqual([
-      key(fast),
+      '123:a',
     ]);
   });
 });
