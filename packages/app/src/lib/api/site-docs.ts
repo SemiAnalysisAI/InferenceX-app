@@ -54,28 +54,27 @@ const dashboard = {
   spec: stringSchema,
 };
 const nullable = (schema: ApiSchema): ApiSchema => ({ oneOf: [schema, { type: 'null' }] });
-const newsEntry = objectSchema({
+const newsCopy = objectSchema({ title: stringSchema, summary: stringSchema });
+const newsFields = {
   id: stringSchema,
   date: stringSchema,
   tag: stringSchema,
   tagLabel: stringSchema,
-  title: stringSchema,
-  summary: stringSchema,
-  anchor: stringSchema,
-  url: stringSchema,
   logo: stringSchema,
   badge: nullableStringSchema,
   accelerator: nullableStringSchema,
-  engines: strings,
-  vendors: strings,
   compare: nullable(
-    objectSchema({ ...dashboard, gpus: strings, before: stringSchema, after: stringSchema }, [
-      'model',
-      'precision',
-      'gpus',
-      'before',
-      'after',
-    ]),
+    objectSchema(
+      {
+        ...dashboard,
+        gpus: strings,
+        before: stringSchema,
+        after: stringSchema,
+        runs: objectSchema({ before: stringSchema, after: stringSchema }),
+        focus: strings,
+      },
+      ['model', 'precision', 'gpus', 'before', 'after'],
+    ),
   ),
   snapshot: nullable(
     objectSchema({ ...dashboard, system: stringSchema, date: stringSchema, pinned: strings }, [
@@ -85,7 +84,17 @@ const newsEntry = objectSchema({
       'date',
     ]),
   ),
+};
+const newsEntry = objectSchema({
+  ...newsFields,
+  title: stringSchema,
+  summary: stringSchema,
+  anchor: stringSchema,
+  url: stringSchema,
+  engines: strings,
+  vendors: strings,
 });
+const newsSlug = '2026-10-12-agentx-quickstart';
 const detail: ApiSchema = {
   type: 'object',
   additionalProperties: true,
@@ -195,8 +204,8 @@ export const operations: ApiOperation[] = [
     responseShapeName: 'SiteNews',
     summary: text('Read news', '读取站点动态'),
     description: text(
-      'Newest first. The landing dialog links to the first five unfiltered entries using anchor. Site links follow the locale; external publications keep their original URLs. logo and badge are the displayed image URLs. accelerator identifies the chip used for a new model’s first results when specified. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
-      '按日期倒序返回动态。首页弹窗展示未筛选时的前五条动态，点击标题可通过 anchor 跳转到对应条目。站内链接随语言切换，站外文章保留原始网址。logo 和 badge 分别为页面主图标和角标的图片地址。新模型首次测试的芯片如有注明，可从 accelerator 字段读取。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
+      'Newest first. The landing dialog shows the first five unfiltered entries. Use id for /news/{id} or /zh/news/{id}; anchor still points to the list and url to the original destination. Site links follow the locale; external publications keep their original URLs. logo and badge are the displayed image URLs. accelerator identifies the chip used for a new model’s first results when specified. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
+      '按日期倒序返回动态。首页弹窗展示未筛选时的前五条动态，点击标题可通过 id 打开 /news/{id} 或 /zh/news/{id} 详情页。anchor 仍指向列表中的条目，url 指向原始目标。站内链接随语言切换，站外文章保留原始网址。logo 和 badge 分别为页面主图标和角标的图片地址。新模型首次测试的芯片如有注明，可从 accelerator 字段读取。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
     ),
     parameters: [
       locale,
@@ -296,6 +305,92 @@ export const operations: ApiOperation[] = [
         },
       },
       ...errors,
+    ],
+  },
+  {
+    ...base,
+    id: 'get-news-detail',
+    path: '/api/v1/news/{slug}',
+    responseShapeName: 'SiteNewsDetail',
+    summary: text('Read one news item', '读取单条动态'),
+    description: text(
+      'Use the permanent id from /api/v1/news as slug. Both languages and detailUrls are always present. locale selects tagLabel and the original destination url. href preserves the original link and all saved filters. For a snapshot or comparison, GET savedChartApiUrl to read the series from /api/v1/views/inference. Set xmode and metric on that read to change the X and Y axes. Curve highlights affect display only. Other items have no saved chart.',
+      'slug 取自 /api/v1/news 返回的永久 id。响应始终包含中英文标题、摘要和详情页地址 detailUrls。locale 决定标签 tagLabel 和原始目标网址 url 的语言。href 保留原始链接和全部筛选条件。对于快照或对比图，可通过 GET 请求 savedChartApiUrl，从 /api/v1/views/inference 读取曲线数据。在该请求中设置 xmode 和 metric 可分别调整横轴和纵轴。曲线高亮只影响显示。其他动态没有已保存的图表。',
+    ),
+    parameters: [
+      {
+        name: 'slug',
+        location: 'path',
+        required: true,
+        type: 'string',
+        description: text(
+          'Exact news ID, including its original date.',
+          '完整的动态 ID，含首次发布日期。',
+        ),
+        schema: stringSchema,
+        example: newsSlug,
+      },
+      locale,
+    ],
+    curlUrl: `${API_BASE_URL}/api/v1/news/${newsSlug}`,
+    responses: [
+      {
+        status: '200',
+        description: text(
+          'Bilingual news item and original destination.',
+          '双语动态及原始目标链接。',
+        ),
+        schema: objectSchema({
+          params: objectSchema({ slug: stringSchema, locale: localeSchema }),
+          entry: objectSchema({
+            ...newsFields,
+            en: newsCopy,
+            zh: newsCopy,
+            detailUrls: objectSchema({ en: stringSchema, zh: stringSchema }),
+            href: nullableStringSchema,
+            url: nullableStringSchema,
+            savedChartApiUrl: nullableStringSchema,
+          }),
+        }),
+        example: {
+          params: { slug: newsSlug, locale: 'en' },
+          entry: {
+            id: newsSlug,
+            date: '2026-10-12',
+            tag: 'feature',
+            tagLabel: 'New feature',
+            en: {
+              title: 'Benchmark your own chips with AgentX',
+              summary:
+                'A new quickstart shows how to install agentx-harness, point it at your own inference server and replay a public agentic workload on your own hardware.',
+            },
+            zh: {
+              title: '用 AgentX 测试你自己的芯片',
+              summary:
+                '新的快速入门介绍如何安装 agentx-harness、将其指向你自己的推理服务，并在自有硬件上重放公开的智能体负载。',
+            },
+            logo: `${API_BASE_URL}/favicon-192.webp`,
+            badge: null,
+            accelerator: null,
+            detailUrls: {
+              en: `${API_BASE_URL}/news/${newsSlug}`,
+              zh: `${API_BASE_URL}/zh/news/${newsSlug}`,
+            },
+            href: '/infx/agentx/quickstart',
+            url: `${API_BASE_URL}/infx/agentx/quickstart`,
+            compare: null,
+            snapshot: null,
+            savedChartApiUrl: null,
+          },
+        },
+      },
+      ...errors,
+      {
+        status: '404',
+        description: text('No news item has this ID.', '没有对应此 ID 的动态。'),
+        schema: errorSchema,
+        example: { error: PUBLIC_API_ERRORS.notFound },
+      },
     ],
   },
   {

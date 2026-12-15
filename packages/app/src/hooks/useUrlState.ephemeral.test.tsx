@@ -19,7 +19,12 @@ mock.module('@/lib/routing/url-state', () => ({
   writeUrlParams: mocks.writeUrlParams,
 }));
 
-import { EphemeralUrlStateContext, useEphemeralUrlState, useUrlState } from './useUrlState';
+import {
+  EphemeralUrlStateContext,
+  SavedUrlStateContext,
+  useEphemeralUrlState,
+  useUrlState,
+} from './useUrlState';
 
 let root: Root | undefined;
 let container: HTMLDivElement | undefined;
@@ -42,6 +47,8 @@ function mount(ui: React.ReactElement): void {
 beforeEach(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   mocks.writeUrlParams.mockClear();
+  mocks.readUrlParams.mockClear();
+  mocks.refreshUrlParamsOnNavigation.mockClear();
   mocks.readUrlParams.mockReturnValue({});
 });
 
@@ -71,6 +78,22 @@ describe('useUrlState outside an ephemeral scope', () => {
 });
 
 describe('useUrlState inside an ephemeral scope', () => {
+  it('reads only the saved link and never refreshes or edits the shared state', () => {
+    mocks.readUrlParams.mockReturnValue({ i_gpus: 'b300_vllm' });
+    mount(
+      <SavedUrlStateContext.Provider value={{ i_focus: 'h200_vllm' }}>
+        <Probe />
+      </SavedUrlStateContext.Provider>,
+    );
+    expect(ephemeralValue).toBe(true);
+    expect(hookValue?.getUrlParam('i_focus')).toBe('h200_vllm');
+    expect(hookValue?.hasUrlParam('i_gpus')).toBe(false);
+    expect(mocks.refreshUrlParamsOnNavigation).not.toHaveBeenCalled();
+    expect(mocks.readUrlParams).not.toHaveBeenCalled();
+    act(() => hookValue?.setUrlParams({ g_model: 'Kimi-K3' }));
+    expect(mocks.writeUrlParams).not.toHaveBeenCalled();
+  });
+
   it('drops writes so embed state cannot leak into the dashboard', () => {
     mount(
       <EphemeralUrlStateContext.Provider value={true}>

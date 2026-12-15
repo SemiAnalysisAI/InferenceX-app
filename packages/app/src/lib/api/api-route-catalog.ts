@@ -70,6 +70,14 @@ export const apiRouteCatalog = [
     sourceSha256: '5778f689b12ea53b7f942d15a49cb1f8169a24a98f59d24e7d474b89bb3fea92',
   },
   {
+    source: 'src/app/api/v1/news/[slug]/route.ts',
+    path: '/api/v1/news/{slug}',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-news-detail',
+    sourceSha256: 'f0cd462821bf87213493d7c721f7d712a43bcf6e34ad70e3618d753cfd08fb4e',
+  },
+  {
     source: 'src/app/api/v1/run-pages/route.ts',
     path: '/api/v1/run-pages',
     method: 'GET',
@@ -1344,7 +1352,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: 'a88406b456f123f784c28f8527797b0111e1b4182c029752ecc9891240c16f99',
+    sourceSha256: 'e464b0fcadcd0c156c5871f562dbe6855b932ee9b99012cfed5f044388e7ab95',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',

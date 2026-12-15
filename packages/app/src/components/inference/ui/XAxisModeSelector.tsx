@@ -49,7 +49,10 @@ const STRINGS = {
 } as const;
 
 /** `className` goes on the cell. */
-export function XAxisModeSelector({ className }: { className?: string } = {}) {
+export function XAxisModeSelector({
+  className,
+  showServiceStatistic = true,
+}: { className?: string; showServiceStatistic?: boolean } = {}) {
   const {
     selectedXAxisMode: value,
     selectedPercentile,
@@ -116,8 +119,8 @@ export function XAxisModeSelector({ className }: { className?: string } = {}) {
         {/* The server cannot tell whether the sequence is agentic, so the statistic picker
             waits for mount. Hold its half until then so the X-axis picker does not shrink
             under the pointer when it appears. */}
-        {!mounted && <div aria-hidden="true" className="min-w-36 flex-1" />}
-        {mounted && !isAgentic && (
+        {showServiceStatistic && !mounted && <div aria-hidden="true" className="min-w-36 flex-1" />}
+        {showServiceStatistic && mounted && !isAgentic && (
           <div className="flex min-w-36 flex-1 flex-col space-y-1.5">
             <LabelWithTooltip
               htmlFor="fixed-sequence-statistic-select"

@@ -29,7 +29,7 @@ interface VendorMarkGradient {
   stops: readonly { offset: string; color: string }[];
 }
 
-const VENDOR_MARKS: readonly {
+export const VENDOR_MARKS: readonly {
   name: string;
   viewBox: string;
   width: number;
@@ -411,6 +411,49 @@ const VENDOR_MARKS: readonly {
   },
 ] as const;
 
+export function VendorMark({
+  mark,
+  className,
+  id,
+}: {
+  mark: (typeof VENDOR_MARKS)[number];
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <svg
+      id={id}
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={mark.viewBox}
+      width={mark.width}
+      height={mark.height}
+      className={className}
+    >
+      {mark.gradients ? (
+        <defs>
+          {mark.gradients.map((gradient) => (
+            <linearGradient
+              key={gradient.id}
+              id={gradient.id}
+              x1={gradient.x1}
+              y1={gradient.y1}
+              x2={gradient.x2}
+              y2={gradient.y2}
+            >
+              {gradient.stops.map((stop) => (
+                <stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
+              ))}
+            </linearGradient>
+          ))}
+        </defs>
+      ) : null}
+      {mark.paths.map((path) => (
+        <path key={path.d} d={path.d} fill={path.fill} />
+      ))}
+    </svg>
+  );
+}
+
 // Square Amazon mark for the results list; the logo row above uses the wordmark.
 // From https://cdn.jsdelivr.net/npm/simple-icons/icons/amazon.svg (Simple Icons).
 const AMAZON_RESULT_MARK = {
@@ -579,36 +622,11 @@ export function AgentXCompareHero({
             >
               {VENDOR_MARKS.filter((mark) => surface === 'landing' || mark.name !== 'Huawei').map(
                 (mark) => (
-                  <svg
+                  <VendorMark
                     key={mark.name}
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox={mark.viewBox}
-                    width={mark.width}
-                    height={mark.height}
+                    mark={mark}
                     className={`h-auto max-w-full shrink-0 justify-self-center ${surface === 'landing' && mark.width > 60 ? 'col-span-2' : ''}`}
-                  >
-                    {mark.gradients ? (
-                      <defs>
-                        {mark.gradients.map((gradient) => (
-                          <linearGradient
-                            key={gradient.id}
-                            id={gradient.id}
-                            x1={gradient.x1}
-                            y1={gradient.y1}
-                            x2={gradient.x2}
-                            y2={gradient.y2}
-                          >
-                            {gradient.stops.map((stop) => (
-                              <stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
-                            ))}
-                          </linearGradient>
-                        ))}
-                      </defs>
-                    ) : null}
-                    {mark.paths.map((path) => (
-                      <path key={path.d} d={path.d} fill={path.fill} />
-                    ))}
-                  </svg>
+                  />
                 ),
               )}
             </div>

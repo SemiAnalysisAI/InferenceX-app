@@ -90,6 +90,10 @@ describe('public page coverage', () => {
       /news\/notify|\/feedback|\/invalidate|\/unofficial-run|agentic-workload-explorer/u,
     );
     expect(body.pages).toContainEqual({ pattern: '/news', reads: ['/api/v1/news'] });
+    expect(body.pages).toContainEqual({
+      pattern: '/news/[slug]',
+      reads: ['/api/v1/news/{slug}', '/api/v1/views/inference'],
+    });
     const bad = await GET(new Request('https://example.org/api/v1/site?locale=fr'));
     expect(bad.status).toBe(400);
   });

@@ -21,6 +21,7 @@ export const publicPages = [
   page('/', api('news'), view('compare'), view('submissions')),
   page('/api', '/api/openapi.json', api('site')),
   page('/news', api('news')),
+  page('/news/[slug]', api('news/{slug}'), inference),
   ...[
     '/about',
     '/land-acknowledgement',

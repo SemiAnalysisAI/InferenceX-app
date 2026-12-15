@@ -94,6 +94,7 @@ function localizedHeroImagePair(
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const news = getAllNews();
   const availabilityRead = getCachedAvailability();
   const [compareSlugs, precisionSlugs, specDecodeSlugs, datasets, runEntries, availability] =
     await Promise.all([
@@ -227,10 +228,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }),
     ...localizedPair('/news', {
-      lastModified: getAllNews()[0]?.date,
+      lastModified: news[0]?.date,
       changeFrequency: 'weekly',
       priority: 0.7,
     }),
+    ...news.flatMap((entry) =>
+      localizedPair(`/news/${entry.id}`, {
+        lastModified: entry.date,
+        changeFrequency: 'monthly',
+        priority: 0.6,
+      }),
+    ),
     ...localizedPair('/glossary', {
       changeFrequency: 'monthly',
       priority: 0.7,

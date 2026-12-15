@@ -765,30 +765,45 @@ export function GlobalFilterProvider({
   /** Starting chip basis for surfaces without URL state, such as embeds. */
   initialChipBasis?: ChipBasis;
 }) {
-  const { getUrlParam, setUrlParams } = useUrlState();
-
-  const pathname = usePathname();
+  const { getUrlParam, setUrlParams, hasUrlParam, isSaved } = useUrlState();
+  const isExplicit = isSaved ? hasUrlParam : hasExplicitUrlParam;
+  const routePathname = usePathname();
+  const pathname = isSaved ? null : routePathname;
+  const initialValidPrecisions = useMemo(
+    () => validPrecisions(initialPrecisions),
+    [initialPrecisions],
+  );
+  const navigationOverrides = () =>
+    resolveFilterNavigationOverrides({
+      pathname,
+      getUrlParam,
+      hasExplicitUrlParam: isExplicit,
+      initialPrecisions: initialValidPrecisions,
+      initialChipBasis,
+    });
+  // Unlike the browser URL, a saved link is available on both server and client. Seed before
+  // the first query so cached availability for another model cannot discard pinned hardware.
+  const [saved] = useState(() => (isSaved ? navigationOverrides() : null));
 
   const featureGateUnlocked = useFeatureGate();
   const [featureGateReady, setFeatureGateReady] = useState(false);
   useEffect(() => setFeatureGateReady(true), []);
-  const [requestedModel, setSelectedModel] = useState<Model>(() =>
-    initialRequestedModel(initialModel, pathname),
+  const [requestedModel, setSelectedModel] = useState<Model>(
+    () => saved?.model ?? initialRequestedModel(initialModel, pathname),
   );
   const modelGatePending = modelRequiresFeatureGate(requestedModel) && !featureGateReady;
   // Derive the safe value during render, including the first SSR/hydration render
   // and the render immediately after relocking. Every consumer sees this value.
   const selectedModel = visibleSelectedModel(requestedModel, featureGateUnlocked);
-  // Server renders carry no URL params, so a shared g_engine is applied in the navigation layout
-  // pass below, before paint, like the other filters; reading it here would mismatch on hydration.
-  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(null);
+  // Only saved links can seed g_engine during SSR. Browser URLs apply in the layout pass below.
+  const [requestedDrafter, setRequestedDrafter] = useState<string | null>(saved?.drafter ?? null);
   const selectedDrafter = useMemo(
     () => (engineSplit ? resolveDrafterVariant(selectedModel, requestedDrafter) : null),
     [engineSplit, selectedModel, requestedDrafter],
   );
   useIsomorphicLayoutEffect(() => {
-    if (!modelGatePending) setInferenceNavigationModel(selectedModel);
-  }, [selectedModel, modelGatePending]);
+    if (!isSaved && !modelGatePending) setInferenceNavigationModel(selectedModel);
+  }, [selectedModel, modelGatePending, isSaved]);
   // The model the user last picked. A path sync counts as a pageview only when it applies that pick.
   const userSelectedModelRef = useRef<Model | null>(null);
   const selectModel = useCallback(
@@ -808,54 +823,55 @@ export function GlobalFilterProvider({
     [featureGateUnlocked, selectModel],
   );
 
-  const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(() =>
-    initialSelectedScenario(
-      initialScenario,
-      hasExplicitUrlParam('i_seq') ? getUrlParam('i_seq') : undefined,
-    ),
+  const [selectedScenario, setSelectedScenarioRaw] = useState<Scenario>(
+    () =>
+      saved?.sequence ??
+      initialSelectedScenario(
+        initialScenario,
+        isExplicit('i_seq') ? getUrlParam('i_seq') : undefined,
+      ),
   );
   const [scenarioExplicit, setScenarioExplicit] = useState<boolean>(
-    () => initialScenario !== undefined || hasExplicitUrlParam('i_seq'),
+    () => initialScenario !== undefined || isExplicit('i_seq'),
   );
   const setSelectedScenario = useCallback((scenario: Scenario) => {
     setSelectedScenarioRaw(scenario);
     setScenarioExplicit(true);
   }, []);
 
-  const initialValidPrecisions = useMemo(
-    () => validPrecisions(initialPrecisions),
-    [initialPrecisions],
-  );
-  const [selectedPrecisions, setSelectedPrecisionsRaw] = useState<string[]>(() =>
-    initialValidPrecisions.length > 0 ? initialValidPrecisions : [Precision.FP4],
+  const [selectedPrecisions, setSelectedPrecisionsRaw] = useState<string[]>(
+    () =>
+      saved?.precisions?.selected ??
+      (initialValidPrecisions.length > 0 ? initialValidPrecisions : [Precision.FP4]),
   );
   const [precisionExplicit, setPrecisionExplicit] = useState<boolean>(
-    () => initialValidPrecisions.length > 0,
+    () => saved?.precisions?.explicit ?? initialValidPrecisions.length > 0,
   );
   const setSelectedPrecisions = useCallback((precisions: string[]) => {
     setSelectedPrecisionsRaw(precisions);
     setPrecisionExplicit(true);
   }, []);
 
-  const [requestedRunDate, setRequestedRunDate] = useState<string>(() => initialRunDate ?? '');
+  const [requestedRunDate, setRequestedRunDate] = useState<string>(
+    () => saved?.runDate ?? initialRunDate ?? '',
+  );
   const [selectedRunDateRev, setSelectedRunDateRev] = useState(0);
   const requestedRunDateExplicitRef = useRef(
-    initialRunDate !== undefined || hasExplicitUrlParam('g_rundate'),
+    initialRunDate !== undefined || isExplicit('g_rundate'),
   );
 
-  const [requestedRunId, setRequestedRunId] = useState<string>(() => initialRunId ?? '');
-  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(DEFAULT_TCO_BASIS);
-  const [chipBasis, setChipBasis] = useState<ChipBasis>(initialChipBasis ?? DEFAULT_CHIP_BASIS);
+  const [requestedRunId, setRequestedRunId] = useState<string>(
+    () => saved?.runId ?? initialRunId ?? '',
+  );
+  const [tcoBasis, setTcoBasis] = useState<TcoBasis>(saved?.tcoBasis ?? DEFAULT_TCO_BASIS);
+  const [chipBasis, setChipBasis] = useState<ChipBasis>(
+    saved?.chipBasis ?? initialChipBasis ?? DEFAULT_CHIP_BASIS,
+  );
 
   useIsomorphicLayoutEffect(() => {
+    if (isSaved) return;
     refreshUrlParams();
-    const overrides = resolveFilterNavigationOverrides({
-      pathname,
-      getUrlParam,
-      hasExplicitUrlParam,
-      initialPrecisions: initialValidPrecisions,
-      initialChipBasis,
-    });
+    const overrides = navigationOverrides();
     if (overrides.model !== undefined) setSelectedModel(overrides.model);
     if (overrides.sequence !== undefined) setSelectedScenario(overrides.sequence);
     if (overrides.precisions) {
@@ -908,7 +924,7 @@ export function GlobalFilterProvider({
   // opens its own engine's graph; a reader's pick for the same overlay is left alone.
   const overlayEngineKeyRef = useRef('');
   useEffect(() => {
-    if (hasExplicitUrlParam('g_engine')) return;
+    if (isExplicit('g_engine')) return;
     const variant = overlayOnlyDrafter(unofficialAvailable, selectedModel);
     const key =
       variant === null
@@ -917,7 +933,7 @@ export function GlobalFilterProvider({
     if (key === overlayEngineKeyRef.current) return;
     overlayEngineKeyRef.current = key;
     if (variant !== null) setRequestedDrafter(variant);
-  }, [unofficialAvailable, selectedModel]);
+  }, [unofficialAvailable, selectedModel, isExplicit]);
 
   const availableModels = useMemo(
     () => resolveAvailableModels(availability, offeredAvailable, featureGateUnlocked),
@@ -928,7 +944,7 @@ export function GlobalFilterProvider({
   useEffect(() => {
     const decision = computeAutoSwitchDecision(
       unofficialAvailable.filter((entry) => isModelVisible(entry.model, featureGateUnlocked)),
-      hasExplicitUrlParam('g_model') ? getUrlParam('g_model') : undefined,
+      isExplicit('g_model') ? getUrlParam('g_model') : undefined,
       selectedModel,
       lastAutoSwitchKeyRef.current,
     );
@@ -936,7 +952,7 @@ export function GlobalFilterProvider({
     if (decision.modelToSet !== null) {
       setSelectedModel(decision.modelToSet);
     }
-  }, [unofficialAvailable, selectedModel, featureGateUnlocked]);
+  }, [unofficialAvailable, selectedModel, featureGateUnlocked, isExplicit, getUrlParam]);
 
   const availableScenarios = useMemo(
     () => resolveAvailableScenarios(modelLines, offeredAvailable, selectedModel),
@@ -1047,7 +1063,7 @@ export function GlobalFilterProvider({
   useEffect(() => {
     // Do not canonicalize an explicitly unlocked deep link before localStorage
     // has been read by the existing feature-gate hook.
-    if (!featureGateReady) return;
+    if (isSaved || !featureGateReady) return;
     const modelChanged = syncedModelRef.current !== selectedModel;
     syncedModelRef.current = selectedModel;
     const userSwitchedModel = modelChanged && userSelectedModelRef.current === selectedModel;
@@ -1075,6 +1091,7 @@ export function GlobalFilterProvider({
       replaceClientPathname(pathnameRewrite, [], { pageview: userSwitchedModel });
     }
   }, [
+    isSaved,
     featureGateReady,
     selectedModel,
     requestedRunDate,

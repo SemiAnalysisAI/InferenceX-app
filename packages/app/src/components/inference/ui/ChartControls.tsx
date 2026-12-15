@@ -196,6 +196,10 @@ const METRIC_TITLE_ZH_MAP = new Map(
   ]),
 );
 
+const metricGroupMap = new Map<string, string>(
+  METRIC_GROUPS.flatMap((g) => g.metrics.map((m) => [m, g.label] as const)),
+);
+
 interface ChartControlsProps {
   scenarioInFooter?: boolean;
   hideGpuComparison?: boolean;
@@ -290,115 +294,8 @@ export default function ChartControls({
   const powerXModelBadges = usePowerXModelBadges(powerXSurface, selectableModels);
   const analyticsContext = useInferenceAnalyticsContext();
 
-  const visibleGroups = useMemo(
-    () =>
-      METRIC_GROUPS.filter(
-        (g) =>
-          !g.gated ||
-          featureGateUnlocked ||
-          (g.metrics as readonly string[]).includes(selectedYAxisMetric),
-      ),
-    [featureGateUnlocked, selectedYAxisMetric],
-  );
-  const metricGroupMap = useMemo(
-    () =>
-      new Map<string, string>(
-        visibleGroups.flatMap((g) => g.metrics.map((m) => [m, g.label] as const)),
-      ),
-    [visibleGroups],
-  );
-  const selectedMetricKey = selectedYAxisMetric.replace(/^y_/u, '');
-  const selectedTier: CostTier | undefined = isMetricKey(selectedMetricKey)
-    ? metricCostTier(selectedMetricKey)
-    : undefined;
-  const carriedTier: CostTier = selectedTier ?? 'hyperscaler';
-
-  const searchableYAxisOptions = useMemo(() => {
-    const seenFamilies = new Set<CostMetricFamilyId>();
-    return visibleGroups
-      .map((group) => {
-        const options = group.metrics.flatMap((m) => {
-          // A trend value blends points whose basis is Measured or Assumed, so J per active
-          // token and the per-query percentiles are offered only per point on PowerX.
-          if (!METRIC_TITLE_MAP.has(m) || isPerPointOnlyMetric(m)) return [];
-          const key = m.replace(/^y_/u, '') as MetricKey;
-          const family = costMetricFamily(key);
-          if (family) {
-            if (seenFamilies.has(family)) return [];
-            seenFamilies.add(family);
-            const tieredKey = metricForCostTier(family, carriedTier) ?? key;
-            return [
-              {
-                value: `y_${tieredKey}`,
-                help: <MetricExplanation metricKey={tieredKey} />,
-                label: metricChartTitle(key, locale),
-              },
-            ];
-          }
-          return [
-            {
-              value: m,
-              help: <MetricExplanation metricKey={key} />,
-              label:
-                (locale === 'zh' ? METRIC_TITLE_ZH_MAP.get(m) : undefined) ??
-                METRIC_TITLE_MAP.get(m)!,
-            },
-          ];
-        });
-        return {
-          groupLabel: locale === 'zh' ? group.labelZh : group.label,
-          options,
-        };
-      })
-      .filter((g) => g.options.length > 0);
-  }, [visibleGroups, locale, carriedTier]);
-
   // Measured power and energy live on PowerX; only Historical Trends keeps them here.
   const showsMeasuredMetrics = tcoSource === 'historical';
-  const pickerYAxisOptions = useMemo(
-    () =>
-      showsMeasuredMetrics
-        ? searchableYAxisOptions
-        : searchableYAxisOptions
-            .map((group) => ({
-              ...group,
-              options: group.options.filter((option) => !getMeasuredMetricConfig(option.value)),
-            }))
-            .filter((group) => group.options.length > 0),
-    [searchableYAxisOptions, showsMeasuredMetrics],
-  );
-
-  const groupedYAxisOptions = useMemo(() => {
-    const selectedConfig = getMeasuredMetricConfig(selectedYAxisMetric);
-    const seen = new Set<MeasuredMetricFamily>();
-    return pickerYAxisOptions.map((group) => ({
-      ...group,
-      groupLabel: group.options.some((option) => getMeasuredMetricConfig(option.value))
-        ? t.measuredGroup
-        : group.groupLabel,
-      options: group.options.flatMap((option) => {
-        const config = getMeasuredMetricConfig(option.value);
-        if (!config) return [option];
-        if (seen.has(config.family)) return [];
-        seen.add(config.family);
-        const value =
-          selectedConfig?.family === config.family
-            ? selectedYAxisMetric
-            : selectedConfig
-              ? changeMeasuredMetricConfig(selectedYAxisMetric, {
-                  family: config.family,
-                })
-              : MEASURED_METRIC_DEFAULTS[config.family];
-        return [
-          {
-            value,
-            label: config.family === 'power' ? t.measuredPower : t.measuredEnergy,
-            help: <MetricExplanation metricKey={value.replace(/^y_/u, '') as MetricKey} />,
-          },
-        ];
-      }),
-    }));
-  }, [pickerYAxisOptions, selectedYAxisMetric, t]);
 
   const trackCombinedFilters = () => {
     if (selectedModel && selectedScenario && selectedPrecisions.length > 0 && selectedYAxisMetric) {
@@ -664,42 +561,13 @@ export default function ChartControls({
                     xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
                   })
                 : showXAxisMode && <XAxisModeSelector />}
-              <div
-                className={`flex min-w-0 flex-col space-y-1.5 ${showXAxisMode ? '' : 'sm:col-span-2'}`}
+              <YAxisMetricSelector
+                className={showXAxisMode ? undefined : 'sm:col-span-2'}
                 hidden={powerXSurface}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <LabelWithTooltip
-                    htmlFor="y-axis-select"
-                    label={t.yAxisMetric}
-                    tooltip={t.yAxisMetricTooltip}
-                  />
-                  {tokenBasisVisible && <TokenBasisToggle />}
-                </div>
-                <SearchableSelect
-                  triggerId="y-axis-select"
-                  triggerTestId="yaxis-metric-selector"
-                  value={selectedYAxisMetric}
-                  onValueChange={handleYAxisMetricChange}
-                  placeholder={t.yAxisMetric}
-                  trackPrefix="yaxis_metric"
-                  groups={groupedYAxisOptions.map((g) => ({
-                    label: g.groupLabel,
-                    options: g.options,
-                  }))}
-                  searchGroups={groupedYAxisOptions.map((g, index) => ({
-                    label: g.groupLabel,
-                    options: [
-                      ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
-                      ...pickerYAxisOptions[index].options,
-                    ],
-                  }))}
-                  searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
-                  searchAriaLabel={locale === 'zh' ? '搜索指标选项' : undefined}
-                  noResultsLabel={locale === 'zh' ? '无结果' : undefined}
-                  clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
-                />
-              </div>
+                tokenBasisVisible={tokenBasisVisible}
+                showsMeasuredMetrics={showsMeasuredMetrics}
+                onValueChange={handleYAxisMetricChange}
+              />
 
               {mounted && showsMeasuredMetrics && getMeasuredMetricConfig(selectedYAxisMetric) && (
                 <MeasuredMetricControls
@@ -898,5 +766,160 @@ export default function ChartControls({
         {trailingPanel && <div className="min-w-0 lg:col-span-7">{trailingPanel}</div>}
       </div>
     </TooltipProvider>
+  );
+}
+
+export function YAxisMetricSelector({
+  onValueChange,
+  showsMeasuredMetrics = false,
+  tokenBasisVisible = false,
+  className,
+  hidden,
+}: {
+  onValueChange: (value: string) => void;
+  showsMeasuredMetrics?: boolean;
+  tokenBasisVisible?: boolean;
+  className?: string;
+  hidden?: boolean;
+}) {
+  const locale = useLocale();
+  const t = STRINGS[locale];
+  const { selectedYAxisMetric } = useInferenceDisplay();
+  const featureGateUnlocked = useFeatureGate();
+  const visibleGroups = useMemo(
+    () =>
+      METRIC_GROUPS.filter(
+        (g) =>
+          !g.gated ||
+          featureGateUnlocked ||
+          (g.metrics as readonly string[]).includes(selectedYAxisMetric),
+      ),
+    [featureGateUnlocked, selectedYAxisMetric],
+  );
+  const selectedMetricKey = selectedYAxisMetric.replace(/^y_/u, '');
+  const selectedTier: CostTier | undefined = isMetricKey(selectedMetricKey)
+    ? metricCostTier(selectedMetricKey)
+    : undefined;
+  const carriedTier: CostTier = selectedTier ?? 'hyperscaler';
+
+  const searchableYAxisOptions = useMemo(() => {
+    const seenFamilies = new Set<CostMetricFamilyId>();
+    return visibleGroups
+      .map((group) => {
+        const options = group.metrics.flatMap((m) => {
+          // A trend value blends points whose basis is Measured or Assumed, so J per active
+          // token and the per-query percentiles are offered only per point on PowerX.
+          if (!METRIC_TITLE_MAP.has(m) || isPerPointOnlyMetric(m)) return [];
+          const key = m.replace(/^y_/u, '') as MetricKey;
+          const family = costMetricFamily(key);
+          if (family) {
+            if (seenFamilies.has(family)) return [];
+            seenFamilies.add(family);
+            const tieredKey = metricForCostTier(family, carriedTier) ?? key;
+            return [
+              {
+                value: `y_${tieredKey}`,
+                help: <MetricExplanation metricKey={tieredKey} />,
+                label: metricChartTitle(key, locale),
+              },
+            ];
+          }
+          return [
+            {
+              value: m,
+              help: <MetricExplanation metricKey={key} />,
+              label:
+                (locale === 'zh' ? METRIC_TITLE_ZH_MAP.get(m) : undefined) ??
+                METRIC_TITLE_MAP.get(m)!,
+            },
+          ];
+        });
+        return {
+          groupLabel: locale === 'zh' ? group.labelZh : group.label,
+          options,
+        };
+      })
+      .filter((g) => g.options.length > 0);
+  }, [visibleGroups, locale, carriedTier]);
+
+  const pickerYAxisOptions = useMemo(
+    () =>
+      showsMeasuredMetrics
+        ? searchableYAxisOptions
+        : searchableYAxisOptions
+            .map((group) => ({
+              ...group,
+              options: group.options.filter((option) => !getMeasuredMetricConfig(option.value)),
+            }))
+            .filter((group) => group.options.length > 0),
+    [searchableYAxisOptions, showsMeasuredMetrics],
+  );
+
+  const groupedYAxisOptions = useMemo(() => {
+    const selectedConfig = getMeasuredMetricConfig(selectedYAxisMetric);
+    const seen = new Set<MeasuredMetricFamily>();
+    return pickerYAxisOptions.map((group) => ({
+      ...group,
+      groupLabel: group.options.some((option) => getMeasuredMetricConfig(option.value))
+        ? t.measuredGroup
+        : group.groupLabel,
+      options: group.options.flatMap((option) => {
+        const config = getMeasuredMetricConfig(option.value);
+        if (!config) return [option];
+        if (seen.has(config.family)) return [];
+        seen.add(config.family);
+        const value =
+          selectedConfig?.family === config.family
+            ? selectedYAxisMetric
+            : selectedConfig
+              ? changeMeasuredMetricConfig(selectedYAxisMetric, {
+                  family: config.family,
+                })
+              : MEASURED_METRIC_DEFAULTS[config.family];
+        return [
+          {
+            value,
+            label: config.family === 'power' ? t.measuredPower : t.measuredEnergy,
+            help: <MetricExplanation metricKey={value.replace(/^y_/u, '') as MetricKey} />,
+          },
+        ];
+      }),
+    }));
+  }, [pickerYAxisOptions, selectedYAxisMetric, t]);
+
+  return (
+    <div className={cn('flex min-w-0 flex-col space-y-1.5', className)} hidden={hidden}>
+      <div className="flex items-center justify-between gap-2">
+        <LabelWithTooltip
+          htmlFor="y-axis-select"
+          label={t.yAxisMetric}
+          tooltip={t.yAxisMetricTooltip}
+        />
+        {tokenBasisVisible && <TokenBasisToggle />}
+      </div>
+      <SearchableSelect
+        triggerId="y-axis-select"
+        triggerTestId="yaxis-metric-selector"
+        value={selectedYAxisMetric}
+        onValueChange={onValueChange}
+        placeholder={t.yAxisMetric}
+        trackPrefix="yaxis_metric"
+        groups={groupedYAxisOptions.map((g) => ({
+          label: g.groupLabel,
+          options: g.options,
+        }))}
+        searchGroups={groupedYAxisOptions.map((g, index) => ({
+          label: g.groupLabel,
+          options: [
+            ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
+            ...pickerYAxisOptions[index].options,
+          ],
+        }))}
+        searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
+        searchAriaLabel={locale === 'zh' ? '搜索指标选项' : undefined}
+        noResultsLabel={locale === 'zh' ? '无结果' : undefined}
+        clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
+      />
+    </div>
   );
 }

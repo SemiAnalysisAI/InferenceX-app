@@ -26,6 +26,7 @@ import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 import { setProfitRouteUnofficialRuns } from '@/lib/routing/profit-estimator-routes';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
+import { SavedUrlStateContext } from '@/hooks/useUrlState';
 import { type Model, Scenario } from '@/lib/catalog/data-mappings';
 import { ApiRequestError } from '@/lib/api/api-request-error';
 import {
@@ -412,7 +413,9 @@ export function UnofficialRunProvider({
   showBanner?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const search = useClientRouteSearch();
+  // Saved official charts must not pick up an unofficial overlay from the surrounding page.
+  const routeSearch = useClientRouteSearch();
+  const search = useContext(SavedUrlStateContext) === null ? routeSearch : '';
   const runIds = useMemo(() => parseUnofficialRunIds(search), [search]);
   const runIdsKey = runIds.join(',');
   const query = useQuery({
