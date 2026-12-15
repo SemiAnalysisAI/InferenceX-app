@@ -28,6 +28,8 @@ export interface NewsDashboardView {
   engine?: string;
   /** Y-axis metric (`i_metric`) when the default cost metric cannot plot every system. */
   metric?: string;
+  /** Save the latency axis for results compared at an end-to-end latency target. */
+  xmode?: 'interactivity' | 'e2e';
   /** Spec decoding filter (`i_spec`): `stp` when the system ran without it, so chips compare like for like. */
   spec?: 'stp';
 }
@@ -133,7 +135,7 @@ function dashboardHref(
     g_rundate: runDate,
     i_seq: view.sequence ?? 'agentic-traces',
     i_prec: view.precision,
-    i_xmode: 'interactivity',
+    i_xmode: view.xmode ?? 'interactivity',
   });
   if (gpus) query.set('i_gpus', gpus.join(','));
   if (dates) query.set('i_dates', dates);

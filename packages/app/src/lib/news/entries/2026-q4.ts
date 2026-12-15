@@ -1284,4 +1284,29 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 AgentX FP4 测试中，P90 单用户速度同为 102 tok/s 时，采用 SGLang 新配置后，MI355X 的单卡总吞吐量从 5,354 tok/s 增至 14,980 tok/s。',
     },
   },
+  {
+    id: '2026-12-14-agentx-jalapeno-muse-spark',
+    date: '2026-12-14',
+    tag: 'results',
+    logo: LOGO.openai,
+    snapshot: {
+      model: 'Muse-Spark-Open',
+      precision: 'fp4',
+      system: 'jalapeno_teacup',
+      pinned: ['vr200_dynamo-trt'],
+      date: '2026-12-14',
+      xmode: 'e2e',
+      metric: 'y_tpPerMw',
+    },
+    en: {
+      title: 'OpenAI Jalapeño: up to 17x Rubin’s performance per watt',
+      summary:
+        'On Muse Spark 1.3/Open 816B in AgentX FP4, OpenAI Jalapeño delivered 22.1 million tok/s per MW of provisioned utility power at 4.36 s P90 end-to-end latency. NVIDIA Vera Rubin NVL72 delivered 1.29 million tok/s per MW at 4.39 s.',
+    },
+    zh: {
+      title: 'OpenAI Jalapeño 每瓦性能最高达 Rubin 的 17 倍',
+      summary:
+        '在 Muse Spark 1.3/Open 816B 的 AgentX FP4 测试中，按每兆瓦预配市电功率计算，OpenAI Jalapeño 在 P90 端到端延迟为 4.36 秒时的吞吐量为 2,210 万 tok/s，NVIDIA Vera Rubin NVL72 在 4.39 秒时为 129 万 tok/s。',
+    },
+  },
 ];

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { getAllNews, newsComparisonHref } from './news';
+import { getAllNews, newsComparisonHref, newsSnapshotHref } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
@@ -21,6 +21,18 @@ function engineOf(key: string): string {
 
 describe('news entries', () => {
   const entries = getAllNews();
+
+  it('opens the Muse Spark efficiency comparison at P90 end-to-end latency', () => {
+    const snapshot = entries.find(
+      (entry) => entry.id === '2026-12-14-agentx-jalapeno-muse-spark',
+    )?.snapshot;
+    if (!snapshot) throw new Error('Missing OpenAI Jalapeño snapshot');
+    const query = new URL(newsSnapshotHref(snapshot), 'https://example.org').searchParams;
+    expect(query.get('i_gpus')).toBe('jalapeno_teacup,vr200_dynamo-trt');
+    expect(query.get('i_xmode')).toBe('e2e');
+    expect(query.get('i_metric')).toBe('y_tpPerMw');
+    expect(query.get('i_focus')).toBe('jalapeno_teacup');
+  });
 
   it('pins the two B200 runs without changing the dashboard date or unpinned links', () => {
     const view = entries.find(
