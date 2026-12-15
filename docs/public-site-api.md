@@ -11,6 +11,10 @@ pagination and allow five minutes of shared caching.
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 
+Both languages share `/news/feed.xml`. Each RSS link opens `/news/{id}`.
+The GUID stays at `/news#{id}` so subscribers recognize existing items.
+Use the API's `url` for the original dashboard, article or other destination.
+
 ## Page and control inventory
 
 | Page family                                                                                                         | Read and selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

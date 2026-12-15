@@ -85,7 +85,7 @@ describe('public news', () => {
     }
   });
 
-  it('retains every RSS identity and target in publication order', async () => {
+  it('retains the original targets and archive anchors in publication order', async () => {
     const response = await read();
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=300');
     const { entries } = await response.json();

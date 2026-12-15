@@ -1,4 +1,4 @@
-import { getAllNews, NEWS_TAGS, newsAnchorUrl, newsEntryUrl } from '@/lib/news/news';
+import { getAllNews, NEWS_TAGS, newsAnchorUrl } from '@/lib/news/news';
 import { rssDate, rssResponse } from '@/lib/seo/rss';
 import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
@@ -11,7 +11,8 @@ export async function GET() {
     selfUrl: `${SITE_URL}/news/feed.xml`,
     items: getAllNews().map((entry) => ({
       title: entry.en.title,
-      link: newsEntryUrl(entry),
+      link: `${SITE_URL}/news/${entry.id}`,
+      // Readers use the original archive anchor to recognize items they already received.
       guid: newsAnchorUrl(entry.id),
       description: entry.en.summary,
       pubDate: rssDate(entry.date),
