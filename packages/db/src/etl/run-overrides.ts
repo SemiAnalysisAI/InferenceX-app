@@ -498,6 +498,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
       appendOnly: true,
     },
   },
+  {
+    id: 'run-49345139786-restore-append-only',
+    reason:
+      'Audited exception: PR #5613 added the two Kimi-K3.1-Pro GB300 llm-d+vLLM DEP24 disaggregated points (c752 and c1024) under a new config key, which the sweep planner does not accept as append-only. It was ingested as a full replacement, which hid the four points from run 49086659457 (PR #5559) on the same curve; those points run the same image, were not affected, and carry forward.',
+    githubRunId: 49345139786,
+    runAttempt: 1,
+    baseRef: 'befd24ba50d8c2aa2bfa2c5e26330fc0f2cd6ab8',
+    headRef: 'bc15ab08c39e1c3df62eff63e1e8fa408f532946',
+    set: {
+      appendOnly: true,
+    },
+  },
 ];
 
 export type JsonValue =
