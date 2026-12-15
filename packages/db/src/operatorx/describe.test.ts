@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 
-import { opLabels, touchedExperts, usefulBytes, usefulFlops } from './describe';
+import {
+  attentionCorePrecision,
+  opLabels,
+  touchedExperts,
+  usefulBytes,
+  usefulFlops,
+} from './describe';
 
 const operand = (dtype: string, group: number[], isStatic: boolean) => ({
   dtype,
@@ -150,6 +156,21 @@ describe('OperatorX useful FLOPs and bytes', () => {
 });
 
 const zipf = (s: number) => ({ distribution: { kind: 'zipf', s }, seed: 0 });
+
+describe('OperatorX attention core precision', () => {
+  it('follows the cache format for a module with an attention core', () => {
+    expect(attentionCorePrecision('gqa', { kv_cache_dtype: 'fp8' })).toBe('fp8');
+    expect(attentionCorePrecision('gqa', { kv_cache_dtype: 'bf16' })).toBe('bf16');
+    expect(attentionCorePrecision('dsv4_attn', { kv_cache_dtype: 'fp8_ds_mla' })).toBe('fp8');
+    expect(attentionCorePrecision('mla', {})).toBe('bf16');
+  });
+
+  it('has none for a linear recurrence or a non-attention op', () => {
+    expect(attentionCorePrecision('gdn', { kv_cache_dtype: 'fp8' })).toBeNull();
+    expect(attentionCorePrecision('kda', {})).toBeNull();
+    expect(attentionCorePrecision('gemm', {})).toBeNull();
+  });
+});
 
 describe('OperatorX touched experts by routing distribution', () => {
   it('keeps the uniform estimate for natural routing and a missing routing block', () => {

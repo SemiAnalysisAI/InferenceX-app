@@ -1365,7 +1365,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/operatorx/compare.ts',
-    sourceSha256: 'fa3993772c8960c3b356a02dab02d86849468b115a4d1cea7216e250203b546f',
+    sourceSha256: '263271f6b8b730dbcaf7965b6e91deadeed99db32d144ec8681222cafcd96824',
     reviewArea: {
       en: 'OperatorX page-owned comparison: workload filtering and optional hardware normalization references; excluded from published OpenAPI.',
       zh: 'OperatorX 页面专属对比：workload 筛选及可选的硬件归一化参考值；不纳入公开 OpenAPI。',
@@ -1397,7 +1397,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/operatorx/comparison-cache.ts',
-    sourceSha256: '830ad5b7466ea1def07e1b4ba32842eb079e485cd1e8c0372c5358d9fe29a96e',
+    sourceSha256: 'ddc3719f22b459c894b0e2d6ae2849be38ad1a7262141c5acde99034ba937f26',
     reviewArea: {
       en: 'Versioned ingest-time OperatorX projections and newest-first merge preserving statuses, source ordering and timeline provenance.',
       zh: 'OperatorX 写入时生成的版本化对比数据及最新优先合并规则，保留状态、来源顺序和时间线归属。',

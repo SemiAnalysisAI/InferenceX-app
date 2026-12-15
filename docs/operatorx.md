@@ -141,7 +141,10 @@ B200 and B300), closing
 the replay. `withoutHarnessFlush` (`packages/db/src/operatorx/timeline.ts`) removes it from the
 kernel list and the timeline and re-times the replay, for any profile that has a memset and
 reports fewer excluded flushes than replays. The comparison's kernel name and the timeline both
-read the repaired profile, so `TIMELINE_VERSION` is 5 and `OPERATORX_COMPARISON_VERSION` is 7.
+read the repaired profile, so `TIMELINE_VERSION` is 5. `OPERATORX_COMPARISON_VERSION` is 8: an
+attention case is filed under its attention core's precision (the cache's format), not its
+projections', since the core carries most of its work; a linear recurrence (`gdn`, `kda`) keeps
+its projections' precision.
 Measured latency never included the flush. Two things stay as profiled. Where the op launches
 fill kernels of its own, the profiler removed two of those as the flush. A replay longer than
 the 64 events a timeline keeps still counts the flush in its span.
@@ -151,7 +154,7 @@ kernel 把这次清空从 profile 中剔除。torch 2.15 起 `zero_()` 改用设
 于是每次调用多出一次 `Memset (Device)`（B200 和 B300 上约 85 us），排在重放末尾。`withoutHarnessFlush` 会在 profile
 含 memset 且已剔除的清空次数少于重放次数时，把它从 kernel 列表和时间线中去掉并重新计算重放耗时。
 比较数据中的 kernel 名称和时间线都读取修正后的 profile，因此 `TIMELINE_VERSION` 为 5，
-`OPERATORX_COMPARISON_VERSION` 为 7。实测延迟从不包含这次清空。有两处仍保持 profiling 原样：算子自身
+`OPERATORX_COMPARISON_VERSION` 为 8：attention 用例按 attention core 的计算精度（即缓存格式）归类，而不是按投影的精度，因为 core 承担了大部分计算；线性递推（`gdn`、`kda`）仍按投影精度归类。实测延迟从不包含这次清空。有两处仍保持 profiling 原样：算子自身
 launch fill kernel 时，profiler 误把其中两个当作清空剔除；重放超过时间线保留的 64 个事件时，span
 仍计入这次清空。
 

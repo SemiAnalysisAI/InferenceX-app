@@ -13,7 +13,7 @@ import {
  * Bump when persisted shape/derivation changes, then backfill existing runs.
  * Includes normalize, compare, describe, workloads, and model display mappings.
  */
-export const OPERATORX_COMPARISON_VERSION = 7;
+export const OPERATORX_COMPARISON_VERSION = 8;
 
 /** The op families each run stores a comparison for. */
 export const OPERATORX_COMPARISON_OPS = [

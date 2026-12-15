@@ -155,6 +155,16 @@ const CACHE_BYTES = (dtype: unknown): number =>
 const corePrecision = (dtype: unknown): ComputePrecision =>
   typeof dtype === 'string' && dtype.startsWith('fp8') ? 'fp8' : 'bf16';
 
+/**
+ * The math precision of an attention module's core, or null for a module without one (a
+ * linear recurrence, a non-attention op). The core carries most of an attention case's work,
+ * so charts file the case under it rather than under its projections.
+ */
+export function attentionCorePrecision(type: string, a: Args): ComputePrecision | null {
+  if (!ATTENTION_TYPES.includes(type) || type === 'gdn' || type === 'kda') return null;
+  return corePrecision(a.kv_cache_dtype);
+}
+
 function attentionWork(type: string, a: Args): AttentionWork | null {
   const gs = groups(a);
   const h = num(a.hidden);

@@ -60,6 +60,77 @@ function comparison(dtype = 'bf16', runner = 'ascend950pr-external', backend = '
   return buildComparison('gemm', [{ runner, dataset }]);
 }
 
+const scaled = (dtype: string) =>
+  dtype === 'bf16' ? { dtype } : { dtype, scale: { dtype: 'fp32', group: [-1, -1], static: true } };
+
+function gqaComparison(projDtype: string, cache: string) {
+  const pair = { a: scaled(projDtype), b: scaled(projDtype) };
+  const op = {
+    type: 'gqa',
+    args: {
+      hidden: 4096,
+      q_heads: 32,
+      kv_heads: 2,
+      head_dim: 256,
+      rope_dim: 64,
+      rope_theta: 10000000,
+      gate: true,
+      qk_norm: true,
+      kv_cache_dtype: cache,
+      proj: { q_proj: pair, k_proj: pair, v_proj: pair, o_proj: pair },
+      batch: { groups: [{ count: 1, q: 8192, ctx: 131072 }] },
+    },
+    sources: ['Qwen/Qwen3.5-397B-A17B/attn'],
+    backend: 'vllm',
+  };
+  const dataset = normalizeBundle({
+    run: {
+      run_id: 'gqa-test',
+      run_attempt: 1,
+      source_sha: 'test',
+      source_branch: null,
+      generated_at: '2026-11-24T00:00:00Z',
+      conclusion: 'success',
+    },
+    manifest: {
+      include: [
+        {
+          id: 's1',
+          runner: 'cluster:b300-dsxe',
+          mode: 'timing',
+          backends: ['vllm'],
+          cases: [{ testlist: 'attn_qwen3_5', shape: op }],
+        },
+      ],
+    },
+    shards: [
+      {
+        id: 's1',
+        attempt: 1,
+        docs: [
+          {
+            rows: [{ testlist: 'attn_qwen3_5', op, status: 'ok', metrics: { latency_us: 12500 } }],
+          },
+        ],
+      },
+    ],
+  });
+  return buildComparison('attention', [{ runner: 'b300-dsxe', dataset }]);
+}
+
+describe('attention case precision', () => {
+  it('files a case under its attention core, not its projections', () => {
+    const fp8Cache = gqaComparison('bf16', 'fp8').rows[0];
+    expect(fp8Cache.computePrecision).toBe('fp8');
+    // core 4 x 32 heads x 256 dims x (8192 x 131072 + 8192 x 8193 / 2) keys = 36,284 GFLOP,
+    // projections 1,718 GFLOP, in 12.5 ms: 3,040 TFLOPS, between B300's bf16 and fp8 peaks
+    const tflops = fp8Cache.flops! / (fp8Cache.latencyUs! * 1e6);
+    expect(tflops).toBeGreaterThan(peakTflops('b300', 'bf16')!);
+    expect(tflops).toBeLessThan(peakTflops('b300', fp8Cache.computePrecision)!);
+    expect(gqaComparison('e4m3', 'bf16').rows[0].computePrecision).toBe('bf16');
+  });
+});
+
 describe('Ascend OperatorX reference', () => {
   it('exposes the same qualified normalization basis through the comparison API and UI', () => {
     const view = comparisonView(comparison(), 'gemm:DeepSeek-V4-Pro');

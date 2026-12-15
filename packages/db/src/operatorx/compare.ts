@@ -5,6 +5,7 @@
  */
 import {
   ATTENTION_TYPES,
+  attentionCorePrecision,
   attentionTokens,
   type ComputePrecision,
   mathPrecision,
@@ -219,7 +220,8 @@ export function buildComparison(op: ComparisonOp, inputs: ComparisonInput[]): Co
         workloads: sources.map((s) => s.id),
         sources: sourcesByModel(r.sources),
         ...opLabels(r.opType, r.args),
-        computePrecision: mathPrecision(quantOperands(op, r.args)),
+        computePrecision:
+          attentionCorePrecision(r.opType, r.args) ?? mathPrecision(quantOperands(op, r.args)),
         x: sizeOf(op, r.args),
         dims: dims(op, r.args),
         status: r.status,
