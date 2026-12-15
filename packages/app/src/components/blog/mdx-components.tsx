@@ -9,6 +9,7 @@ import { HeadingLink } from '@/components/blog/heading-link';
 import { ThemedFigureImage } from '@/components/blog/themed-figure-image';
 import { JsonLd } from '@/components/seo/json-ld';
 import { buttonVariants } from '@/components/ui/button';
+import { READING_CAPTION_CLASS } from '@/components/ui/reading-layout';
 import { cn } from '@/lib/shared/utils';
 
 const FIGURE_DIMENSIONS: Record<string, readonly number[] | undefined> = figureDimensions;
@@ -201,7 +202,7 @@ export function createMdxComponents(
             )
           )}
           {props.caption && (
-            <figcaption className="text-sm text-muted-foreground">
+            <figcaption className={READING_CAPTION_CLASS}>
               {renderCaption(props.caption)}
             </figcaption>
           )}

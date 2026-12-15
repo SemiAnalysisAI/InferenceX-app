@@ -6,7 +6,13 @@ import { notFound } from 'next/navigation';
 
 import { buttonVariants } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
-import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
+import {
+  ARTICLE_H2_CLASS,
+  READING_DEK_CLASS,
+  READING_LINK_CLASS,
+  READING_PAGE_CLASS,
+  READING_TEXT_CLASS,
+} from '@/components/ui/reading-layout';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel } from '@/lib/catalog/data-mappings';
@@ -110,7 +116,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
   return (
     <main className={cn(READING_PAGE_CLASS, 'pt-4 pb-12 sm:pt-6')} data-testid="news-detail">
       <article className="flex min-w-0 flex-col gap-6">
-        <header className="space-y-3">
+        <header className="space-y-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
@@ -127,8 +133,8 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           <Heading as="h1" level="page" className="text-balance leading-tight">
             {title}
           </Heading>
-          <p className="max-w-4xl text-base leading-relaxed sm:text-lg">{summary}</p>
-          <p className="max-w-4xl text-sm leading-relaxed text-muted-foreground">{t.intro}</p>
+          <p className={READING_DEK_CLASS}>{summary}</p>
+          <p className={READING_TEXT_CLASS}>{t.intro}</p>
         </header>
         {href &&
           (chart ? (
@@ -152,10 +158,10 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             </a>
           ))}
         <NewsSupporters locale={locale} />
-        <section className="space-y-2">
-          <Heading level="section">{t.method}</Heading>
-          <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">{t.body}</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <section className="max-w-measure space-y-4 sm:pt-2">
+          <h2 className={ARTICLE_H2_CLASS}>{t.method}</h2>
+          <p className={READING_TEXT_CLASS}>{t.body}</p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link
               href={localePath(`${AGENTX_ROUTE.path}/methodology`, locale)}
               className={READING_LINK_CLASS}

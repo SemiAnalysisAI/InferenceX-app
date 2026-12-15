@@ -12,6 +12,8 @@ export const READING_DEK_CLASS = 'max-w-measure text-lg leading-7 text-muted-for
 
 export const READING_TEXT_CLASS = 'max-w-measure text-base leading-reading text-foreground';
 
+export const READING_CAPTION_CLASS = 'text-sm text-muted-foreground';
+
 export const ARTICLE_H2_CLASS =
   'scroll-mt-24 text-2xl font-semibold text-balance text-foreground md:text-title';
 

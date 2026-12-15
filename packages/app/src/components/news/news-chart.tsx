@@ -9,6 +9,7 @@ import {
 import InferenceChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { defaultInferenceXAxisMode } from '@/components/inference/utils/model-defaults';
 import { buttonVariants } from '@/components/ui/button';
+import { READING_CAPTION_CLASS } from '@/components/ui/reading-layout';
 import { SavedUrlStateContext } from '@/hooks/useUrlState';
 import type { Model } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -59,9 +60,7 @@ export function NewsChart({ href, locale, caption, model }: ChartProps) {
             <figure className="min-w-0 space-y-3" data-testid="news-chart">
               <NewsAxes />
               <InferenceChartDisplay embedded headerLevel="card" />
-              <figcaption className="text-sm leading-relaxed text-muted-foreground">
-                {caption}
-              </figcaption>
+              <figcaption className={READING_CAPTION_CLASS}>{caption}</figcaption>
             </figure>
             <div className="flex justify-center">
               <DashboardLink href={href} locale={locale} />
