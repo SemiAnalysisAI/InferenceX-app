@@ -98,6 +98,8 @@ export interface NewsEntry {
   compare?: NewsComparison;
   /** The entry links to the dashboard as it stood on its date instead of `href`. */
   snapshot?: NewsSnapshot;
+  /** Published posts only. Keep the excerpt readable without third-party scripts. */
+  social?: { x: string; linkedin: string; excerpt: { en: string; zh: string } };
   en: NewsCopy;
   zh: NewsCopy;
 }

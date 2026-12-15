@@ -1,10 +1,36 @@
 describe('News layout', () => {
+  for (const [prefix, width, height] of [
+    ['', 1440, 900],
+    ['/zh', 390, 844],
+  ] as const) {
+    it(`opens the published post and chart together at ${width}px`, () => {
+      cy.viewport(width, height);
+      cy.visit(`${prefix}/news/2026-12-14-agentx-jalapeno-muse-spark`);
+      cy.get('[data-testid="news-social-post"] blockquote').should('contain.text', 'Jalapeño');
+      cy.get('[data-testid="news-social-post"] a').should('have.length', 2);
+      cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
+      cy.get('[data-testid="news-detail"]').should(($main) => {
+        const bounds = (selector: string) => $main.find(selector)[0].getBoundingClientRect();
+        const post = bounds('[data-testid="news-social-post"]');
+        const supporters = bounds('[data-testid="news-supporters"]');
+        const chart = bounds('[data-testid="news-chart"]');
+        expect(bounds('h1').bottom).to.be.at.most(post.top);
+        expect(post.bottom).to.be.at.most(supporters.top);
+        expect(supporters.height).to.be.lessThan(60);
+        expect(supporters.bottom).to.be.at.most(chart.top);
+        expect(chart.top).to.be.lessThan(height - 200);
+        expect($main[0].scrollWidth).to.be.at.most($main[0].clientWidth);
+      });
+    });
+  }
+
   it('keeps pinned dates, engine and focus when the reader changes axes', () => {
     const slug = '2026-12-14-kimi-k31-pro-mi355x-sglang';
     const path = `/news/${slug}`;
     cy.viewport(390, 844);
     cy.visit(path);
     cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
+    cy.get('[data-testid="news-social-post"]').should('not.exist');
     const link = '[data-testid="news-dashboard-link"]';
     cy.get(link).then(($link) => {
       const original = new URL(($link[0] as HTMLAnchorElement).href);

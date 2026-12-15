@@ -314,8 +314,8 @@ export const operations: ApiOperation[] = [
     responseShapeName: 'SiteNewsDetail',
     summary: text('Read one news item', '读取单条动态'),
     description: text(
-      'Use the permanent id from /api/v1/news as slug. Both languages and detailUrls are always present. locale selects tagLabel and the original destination url. href preserves the original link and all saved filters. For a snapshot or comparison, GET savedChartApiUrl to read the series from /api/v1/views/inference. Set xmode and metric on that read to change the X and Y axes. Curve highlights affect display only. Other items have no saved chart.',
-      'slug 取自 /api/v1/news 返回的永久 id。响应始终包含中英文标题、摘要和详情页地址 detailUrls。locale 决定标签 tagLabel 和原始目标网址 url 的语言。href 保留原始链接和全部筛选条件。对于快照或对比图，可通过 GET 请求 savedChartApiUrl，从 /api/v1/views/inference 读取曲线数据。在该请求中设置 xmode 和 metric 可分别调整横轴和纵轴。曲线高亮只影响显示。其他动态没有已保存的图表。',
+      'Use the permanent id from /api/v1/news as slug. Both languages and detailUrls are always present. social contains X and LinkedIn post URLs and excerpts in both languages, or null if absent. locale selects tagLabel and the original destination url. href preserves the original link and all saved filters. For a snapshot or comparison, GET savedChartApiUrl to read the series from /api/v1/views/inference. Set xmode and metric on that read to change the X and Y axes. Curve highlights affect display only. Other items have no saved chart.',
+      'slug 取自 /api/v1/news 返回的永久 id。响应始终包含中英文标题、摘要和详情页地址 detailUrls。social 包含 X 和 LinkedIn 帖子链接及中英文摘录，没有关联帖子时为 null。locale 决定标签 tagLabel 和原始目标网址 url 的语言。href 保留原始链接和全部筛选条件。对于快照或对比图，可通过 GET 请求 savedChartApiUrl，从 /api/v1/views/inference 读取曲线数据。在该请求中设置 xmode 和 metric 可分别调整横轴和纵轴。曲线高亮只影响显示。其他动态没有已保存的图表。',
     ),
     parameters: [
       {
@@ -346,6 +346,13 @@ export const operations: ApiOperation[] = [
             ...newsFields,
             en: newsCopy,
             zh: newsCopy,
+            social: nullable(
+              objectSchema({
+                x: stringSchema,
+                linkedin: stringSchema,
+                excerpt: objectSchema({ en: stringSchema, zh: stringSchema }),
+              }),
+            ),
             detailUrls: objectSchema({ en: stringSchema, zh: stringSchema }),
             href: nullableStringSchema,
             url: nullableStringSchema,
@@ -381,6 +388,7 @@ export const operations: ApiOperation[] = [
             compare: null,
             snapshot: null,
             savedChartApiUrl: null,
+            social: null,
           },
         },
       },

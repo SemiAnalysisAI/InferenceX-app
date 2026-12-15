@@ -1,9 +1,9 @@
 .toggle {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 1px solid var(--border);
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -18,6 +18,8 @@
 }
 
 .viewport {
+  min-width: 0;
+  flex: 1;
   overflow: clip;
   mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
 }
@@ -30,12 +32,17 @@
 
 /* Equal half-gaps at the ends keep spacing constant across the loop seam. */
 .row {
-  --gap: clamp(2rem, 5vw, 3.5rem);
+  --gap: clamp(1.5rem, 3vw, 2.5rem);
   display: flex;
   align-items: center;
   gap: var(--gap);
   padding-inline: calc(var(--gap) / 2);
-  min-height: 3.5rem;
+  min-height: 2.5rem;
+}
+
+.row li > svg {
+  width: auto;
+  height: 1.25rem;
 }
 
 .row li {

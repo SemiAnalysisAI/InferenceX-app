@@ -21,6 +21,7 @@ describe('public news detail', () => {
       expect(entry.id).toBe(item.id);
       expect(entry.en).toEqual(item.en);
       expect(entry.zh).toEqual(item.zh);
+      expect(entry.social).toEqual(item.social ?? null);
       expect(entry.detailUrls).toEqual({
         en: `${SITE_URL}/news/${item.id}`,
         zh: `${SITE_URL}/zh/news/${item.id}`,
@@ -57,6 +58,18 @@ describe('public news detail', () => {
         expect(query.get('gpus')).toBe(pinned ? [system, ...pinned].join(',') : null);
         expect(query.has('dates')).toBe(false);
       }
+    }
+  });
+
+  it('returns both post links and both excerpts regardless of locale', async () => {
+    for (const locale of ['en', 'zh']) {
+      const response = await read('2026-12-14-agentx-jalapeno-muse-spark', `?locale=${locale}`);
+      const { entry } = await response.json();
+      expect(entry.social).toEqual({
+        x: 'https://x.com/SemiAnalysis_/status/2132922319513239687',
+        linkedin: 'https://www.linkedin.com/feed/update/urn:li:activity:7538688097178517505',
+        excerpt: { en: expect.stringContaining('Jalapeño'), zh: expect.stringContaining('芯片') },
+      });
     }
   });
 

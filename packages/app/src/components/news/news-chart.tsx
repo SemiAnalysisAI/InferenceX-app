@@ -58,8 +58,8 @@ export function NewsChart({ href, locale, caption, model }: ChartProps) {
         <GlobalFilterProvider initialModel={model}>
           <InferenceProvider activeTab="inference" minimalChrome quietEngineResolution>
             <figure className="min-w-0 space-y-3" data-testid="news-chart">
-              <NewsAxes />
               <InferenceChartDisplay embedded headerLevel="card" />
+              <NewsAxes />
               <figcaption className={READING_CAPTION_CLASS}>{caption}</figcaption>
             </figure>
             <div className="flex justify-center">
