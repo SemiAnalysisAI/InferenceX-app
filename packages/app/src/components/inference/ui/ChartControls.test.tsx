@@ -77,6 +77,7 @@ it('shows just the two axis pickers on fixed-sequence news charts', () => {
   });
   expect($('[data-testid="fixed-sequence-statistic-selector"]')).toBeNull();
   const panel = testId('inference-chart-configuration');
+  expect(panel.closest('[data-slot="card"]')).not.toBeNull();
   expect(panel.matches('fieldset[data-slot="control-panel"]')).toBe(true);
   expect(panel.querySelector('legend')?.textContent).toBe('Chart Config');
   expect(panel.contains(testId('x-axis-mode-selector'))).toBe(true);
