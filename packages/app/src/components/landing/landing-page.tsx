@@ -68,13 +68,13 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
       />
       <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
+        <IntroSection locale={locale} />
+
         <div className="contents" {...analyticsPlacement('landing_hero')}>
           <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
         </div>
 
         <LatestNews locale={locale} />
-
-        <IntroSection locale={locale} />
 
         <section className="flex flex-col gap-6" {...analyticsPlacement('landing_section')}>
           <Card className="lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-12">

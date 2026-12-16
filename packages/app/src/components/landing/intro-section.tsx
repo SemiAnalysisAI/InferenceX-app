@@ -14,22 +14,23 @@ export function IntroSection({ locale = 'en' }: { locale?: Locale } = {}) {
   const isZh = locale === 'zh';
   const quotesPath = isZh ? '/zh/quotes' : '/quotes';
   return (
-    <section {...analyticsPlacement('landing_section')}>
-      <Card data-testid="intro-section">
-        <h2 className="mb-4 text-center text-lg font-semibold text-balance">{HEADING[locale]}</h2>
-        <SupportersStrip
-          moreHref={quotesPath}
-          moreLabel={isZh ? '查看全部评价与支持者' : undefined}
-        >
-          <SupporterMarquee
-            renderLink={(org, label, logo, copy) => (
-              <SupporterLink href={`${quotesPath}#${orgAnchorId(org)}`} label={label} copy={copy}>
-                {logo}
-              </SupporterLink>
-            )}
-          />
-        </SupportersStrip>
-      </Card>
-    </section>
+    <Card
+      {...analyticsPlacement('landing_section')}
+      data-testid="intro-section"
+      className="gap-1 py-2 md:py-3"
+    >
+      <p className="text-center text-sm font-semibold text-balance md:text-base">
+        {HEADING[locale]}
+      </p>
+      <SupportersStrip locale={locale}>
+        <SupporterMarquee
+          renderLink={(org, label, logo, copy) => (
+            <SupporterLink href={`${quotesPath}#${orgAnchorId(org)}`} label={label} copy={copy}>
+              {logo}
+            </SupporterLink>
+          )}
+        />
+      </SupportersStrip>
+    </Card>
   );
 }
