@@ -18,12 +18,12 @@ describe('social card page descriptors', () => {
     });
     expect(socialCardForPath('/infx/inference', 'en')).toMatchObject({
       title: 'InferenceX',
-      caption: 'Throughput, latency and cost',
+      caption: 'AI inference benchmarks',
     });
     expect(socialCardForPath('/vgx/quality', 'zh')).toMatchObject({
       art: 'quality',
       title: 'VideoGenX',
-      caption: '如何评估视频质量？',
+      caption: '视频质量评分方法',
     });
   });
 

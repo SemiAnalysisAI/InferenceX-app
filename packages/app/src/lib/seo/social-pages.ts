@@ -44,25 +44,10 @@ function brand(art: SocialArt, name: string, en: string, zh: string): PageCard {
 }
 
 const pages: Record<string, PageCard> = {
-  '/': brand(
-    'home',
-    'AcceleratorX',
-    'Which chip runs your model best?',
-    '哪款芯片最适合你的模型？',
-  ),
-  '/infx/agentx': brand(
-    'agentx',
-    'AgentX',
-    'Coding agents, turn by turn',
-    '逐轮解析编程智能体的工作负载',
-  ),
-  '/vgx/quality': brand(
-    'quality',
-    'VideoGenX',
-    'How is video quality scored?',
-    '如何评估视频质量？',
-  ),
-  '/pwx/tutorial': brand('powerx', 'PowerX', 'How we measure GPU power', '如何测量 GPU 功耗'),
+  '/': brand('home', 'AcceleratorX', 'AI accelerator benchmarks', 'AI 加速器基准测试'),
+  '/infx/agentx': brand('agentx', 'AgentX', 'Agentic inference benchmarks', '智能体推理基准测试'),
+  '/vgx/quality': brand('quality', 'VideoGenX', 'Video quality scoring guide', '视频质量评分方法'),
+  '/pwx/tutorial': brand('powerx', 'PowerX', 'GPU power measurement guide', 'GPU 功耗测量指南'),
   '/about': section('reference', 'About InferenceX', '关于 InferenceX'),
   '/api': brand('reference', 'InferenceX API', 'Public benchmark data', '公开的基准测试数据'),
   '/overview': section('economics', 'Agentic Inference Costs', '智能体推理成本'),
@@ -82,32 +67,22 @@ const pages: Record<string, PageCard> = {
   '/quotes': section('reference', 'Supporters', '业界与社区评价'),
   '/land-acknowledgement': section('reference', 'Land Acknowledgement', '原住民传统领地声明'),
   '/infx/agentx/methodology': brand('agentx', 'AgentX', 'Benchmark methodology', '测试方法'),
-  '/infx/agentx/quickstart': brand(
-    'agentx',
-    'AgentX',
-    'Run your first benchmark',
-    '运行第一个基准测试',
-  ),
-  '/infx/agentx/telemetry': brand(
-    'agentx',
-    'AgentX',
-    'How to read telemetry charts',
-    '如何解读遥测图表',
-  ),
+  '/infx/agentx/quickstart': brand('agentx', 'AgentX', 'Benchmark quickstart', '基准测试入门指南'),
+  '/infx/agentx/telemetry': brand('agentx', 'AgentX', 'Telemetry chart guide', '遥测图表解读'),
   '/infx/agentx/optimizations': brand('agentx', 'AgentX', 'Serving optimizations', '推理服务优化'),
   '/infx/inference/agentic': section('agentx', 'AgentX Telemetry', 'AgentX 遥测数据'),
 };
 
 const dashboardCards = {
   video: null,
-  inference: brand('inference', 'InferenceX', 'Throughput, latency and cost', '吞吐量、延迟与成本'),
-  powerx: brand('powerx', 'PowerX', 'How much energy per token?', '每个 token 耗多少电？'),
-  operatorx: brand('operatorx', 'OperatorX', 'GEMM, attention and MoE', 'GEMM、Attention 与 MoE'),
+  inference: brand('inference', 'InferenceX', 'AI inference benchmarks', 'AI 推理基准测试'),
+  powerx: brand('powerx', 'PowerX', 'GPU power and energy per token', 'GPU 功耗与每 token 能耗'),
+  operatorx: brand('operatorx', 'OperatorX', 'GPU operator benchmarks', 'GPU 算子性能测试'),
   collectivex: brand(
     'collectivex',
     'CollectiveX',
-    'How fast is MoE communication?',
-    'MoE 通信有多快？',
+    'GPU communication benchmarks',
+    'GPU 通信性能测试',
   ),
   historical: 'trends',
   fleet: 'economics',
@@ -133,7 +108,7 @@ type UbenchPath =
   | `huawei/${HuaweiTestSlug}`;
 
 const ubenchTopics: Record<UbenchPath, Localized> = {
-  'mem-bw': { en: 'How fast can HBM move data?', zh: 'HBM 传输数据有多快？' },
+  'mem-bw': { en: 'HBM bandwidth benchmarks', zh: 'HBM 带宽测试' },
   'tpc-skyline': { en: 'TPC Skyline and SKU configurations', zh: 'TPC Skyline 与 SKU 配置' },
   'blackwell/tpc-skyline': { en: 'SM-to-SM latency', zh: 'SM 间延迟' },
   'blackwell/async-copy-vs-tma': { en: 'Asynchronous copy vs TMA', zh: '异步拷贝与 TMA 对比' },
@@ -215,7 +190,7 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
       model && {
         art: 'inference',
         title: 'InferenceX',
-        caption: locale === 'zh' ? `${model.seoName} 推理性能` : `Serving ${model.seoName}`,
+        caption: locale === 'zh' ? `${model.seoName} 推理性能` : `${model.seoName} benchmarks`,
         locale,
       }
     );
