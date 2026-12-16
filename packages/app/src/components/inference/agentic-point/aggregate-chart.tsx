@@ -31,6 +31,7 @@ export interface AggregatePoint {
   values: Partial<Record<PercentileKey, number>>;
   id?: number;
   chartSample?: boolean;
+  missingEndSeconds?: number;
 }
 
 export function AggregateChart({
@@ -119,8 +120,15 @@ export function AggregateChart({
         label: locale === 'zh' ? '数据' : 'Data',
         value: unavailable ?? (locale === 'zh' ? '暂无数据' : 'Unavailable'),
       });
-    return { items, title: p.chartSample ? `${p.label} · ${sampling}` : p.label };
+    const suffix = p.missingEndSeconds ? ` · ${partial(p.missingEndSeconds)}` : '';
+    return { items, title: p.chartSample ? `${p.label} · ${sampling}${suffix}` : p.label };
   };
+
+  function partial(seconds: number) {
+    return locale === 'zh'
+      ? `仅覆盖部分时段，末尾缺少 ${seconds.toFixed(3)} 秒`
+      : `Partial coverage: final ${seconds.toFixed(3)} s missing`;
+  }
 
   return (
     <div className="w-full">
@@ -131,6 +139,13 @@ export function AggregateChart({
             ? '，已排除边界不明确的样本。'
             : '. Ambiguous boundary samples are excluded.'}
         </p>
+      )}
+      {points.map((p, i) =>
+        p.missingEndSeconds ? (
+          <p key={i} className="mb-2 text-xs text-muted-foreground">
+            † {p.label}: {partial(p.missingEndSeconds)}
+          </p>
+        ) : null,
       )}
       {computed.missing > 0 && unavailable && (
         <p className="mb-2 text-xs text-muted-foreground">
@@ -214,7 +229,7 @@ export function AggregateChart({
                 transform={`rotate(-30 ${x} ${PAD.top + innerH + 8})`}
               >
                 {p.label}
-                {p.chartSample && ' *'}
+                {p.chartSample && (p.missingEndSeconds ? ' *†' : ' *')}
               </text>
             </g>
           );

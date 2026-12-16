@@ -909,6 +909,54 @@ const sourceSeries = (source: Record<string, unknown>, prompt: number, generatio
   kvCacheUsageByEngine: [],
 });
 
+describe('Response usage without a server metrics file', () => {
+  it('keeps response counts and client charts without claiming server gauges', () => {
+    cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/request-chart-data*', {
+      body: requestChartPayload([timelineRequest(0, 100, 10)]),
+    });
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+      body: {
+        meta: {
+          ...pointMeta,
+          server_counter_status: 'missing',
+          server_cache_available: false,
+          server_response_prompt_tokens: 111,
+          server_response_generation_tokens: 27,
+          server_response_requests: 3,
+        },
+        scope: 'pooled',
+        startNs: 0,
+        endNs: 0,
+        durationS: 0,
+        timeslicesCount: 0,
+        kvCachePoolTokens: null,
+        kvCacheUsage: [],
+        kvCacheUsageByEngine: [],
+        hostKvCacheUsage: [],
+        prefillTps: [],
+        decodeTps: [],
+        queueDepth: [],
+        metricSources: [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+      },
+    });
+    cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    cy.get('[data-testid="completed-response-usage"]').should(
+      'contain.text',
+      '111 input tokens · 27 output tokens · 3 requests',
+    );
+    cy.contains('No server trace was returned').should('be.visible');
+    cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
+    cy.get(
+      '[data-testid="request-activity-queue"], [data-testid="prompt-source-chart"], [data-testid="metric-scope-note"]',
+    ).should('not.exist');
+    cy.contains('h2', 'KV Cache Utilization').should('not.exist');
+  });
+});
+
 describe('Rejected trace data', () => {
   for (const [flag, reason] of [
     ['server_trace_identity_mismatch', 'The attached trace does not match'],

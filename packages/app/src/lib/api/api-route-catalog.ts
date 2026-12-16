@@ -714,7 +714,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-agentic-aggregates',
-    sourceSha256: 'ef9692c6609b8d815901b582e85d2308f8f1aecea1d69eefc3d1121f8eae28b0',
+    sourceSha256: '6653ade4e00ef06dc1303a5b2ae9f022fcbd6d049ec2db60f885a404cd7c7b74',
   },
   {
     source: 'src/app/api/v1/availability/route.ts',
@@ -2458,7 +2458,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: '23542413cdbdfd24aba08e84c5cea32cea892e2fdc27920a4107e13ae97783e4',
+    sourceSha256: '40e0d1a9adce190529fb35a157379ff57e48defc9e24b8780ec8d79fe2fb1673',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: 'c9badc245be5662487fbf124e3571cd951ba9754389b81deeb073109367d802a',
+    sourceSha256: 'cea8c986888a1879eb65a366a70289b2f9bc26fefbf08e56cdfb01d3ad23da03',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

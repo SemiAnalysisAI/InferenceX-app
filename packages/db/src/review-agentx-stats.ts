@@ -99,6 +99,38 @@ function paired(trace: TraceServerMetrics, samples: Point[]) {
     return null;
   const denominators = new Map(prefillTps.map((p) => [p.t, p.value]));
   const hits = new Map(prefixCacheHitsTps.map((p) => [p.t, p.value]));
+  // vLLM reports worker reuse when the prefill actually runs, which can
+  // differ from the frontend's admission tick. Verify every published
+  // sample against the complete worker partition, including observed zeros.
+  if (scope === 'frontend' && /vllm/iu.test(meta.framework)) {
+    const sources = trace.promptTokensBySource;
+    const local = sources.local_cache_hit;
+    const compute = sources.local_compute;
+    const transfer = sources.external_kv_transfer;
+    if (
+      Object.keys(sources).length !== 3 ||
+      !local ||
+      !compute ||
+      !transfer ||
+      !valid(local) ||
+      !valid(compute) ||
+      !valid(transfer)
+    )
+      return null;
+    const workerHits = new Map(local.map((p) => [p.t, p.value]));
+    const computed = new Map(compute.map((p) => [p.t, p.value]));
+    const transferred = new Map(transfer.map((p) => [p.t, p.value]));
+    for (const { t, value } of samples) {
+      const h = workerHits.get(t);
+      const m = computed.get(t);
+      const x = transferred.get(t);
+      if (h === undefined || m === undefined || x === undefined || hits.get(t) !== h) return null;
+      const total = h + m + x;
+      if (!Number.isFinite(total) || total <= 0 || value > 1 || Math.abs(h / total - value) > 1e-9)
+        return null;
+    }
+    return percentilesOf(samples.map((p) => p.value));
+  }
   // TokenSpeed measures hits at admission, not completion. Earlier charts
   // kept the disjoint admission components, but not their total.
   if (meta.framework.toLowerCase() === 'tokenspeed') {
@@ -134,6 +166,19 @@ function paired(trace: TraceServerMetrics, samples: Point[]) {
 
 export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Bounds): Stats {
   const prior = stats.serverChartWindow;
+  // Use the observed end on a short capture. Never stretch the final bin or
+  // infer a missing duration from sample counts on a sparse chart.
+  if (
+    !Number.isFinite(trace.durationS) ||
+    !Number.isFinite(trace.endNs) ||
+    Math.abs((trace.endNs - trace.startNs) / 1e9 - trace.durationS) > 1e-6
+  )
+    return {};
+  const endNs = Math.min(bounds.endNs, trace.endNs);
+  const span = bounds.endNs - bounds.startNs;
+  const observed = endNs - Math.max(bounds.startNs, trace.startNs);
+  if (!(span > 0 && observed >= span * 0.95)) return {};
+  const missingEndSeconds = (bounds.endNs - endNs) / 1e9;
   // A newly supported cache distribution may share a previous KV window.
   // Never re-label an existing distribution with different phase bounds.
   if (
@@ -142,7 +187,8 @@ export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Boun
       !stats.kvCacheUtil ||
       prior.prefixCacheHitRate ||
       prior.startNs !== bounds.startNs ||
-      prior.endNs !== bounds.endNs)
+      prior.endNs !== endNs ||
+      (prior.missingEndSeconds ?? 0) !== missingEndSeconds)
   )
     return {};
   if (
@@ -153,20 +199,17 @@ export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Boun
   )
     return {};
   const start = (bounds.startNs - trace.startNs) / 1e9;
-  const end = (bounds.endNs - trace.startNs) / 1e9;
+  const end = (endNs - trace.startNs) / 1e9;
   // The historical grid can round a partial warmup bin into the first
   // second. Discard both edges; do not claim parity with raw samples.
-  if (
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
-    start < -1 ||
-    end > trace.durationS + 1 ||
-    end <= start + 2
-  )
-    return {};
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < -1 || end <= start + 2) return {};
   const inside = (p: Point) => p.t >= start + 1 && p.t < end - 1;
   const patch: Stats = {};
-  const window: NonNullable<Stats['serverChartWindow']> = { ...bounds };
+  const window: NonNullable<Stats['serverChartWindow']> = {
+    startNs: bounds.startNs,
+    endNs,
+    ...(missingEndSeconds > 0 && { missingEndSeconds }),
+  };
   if (stats.kvCacheUtil === null || stats.kvCacheUtil === undefined) {
     const kv = trace.kvCacheUsage.filter(inside);
     if (kv.length > 0 && valid(kv) && kv.every((p) => p.value <= 1)) {

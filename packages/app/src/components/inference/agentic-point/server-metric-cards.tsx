@@ -264,7 +264,7 @@ export function RequestActivityCard({
   phaseTimeline: RequestChartData | null;
   timelineLoading: boolean;
   timelineError?: string;
-  view: RequestActivityView;
+  view?: RequestActivityView;
   onViewChange: (view: RequestActivityView) => void;
 }) {
   const locale = useLocale();
@@ -282,20 +282,22 @@ export function RequestActivityCard({
       title={view === 'queue' ? `${t.queueTitle} · ${scopeLabel ?? t.pooled}` : t.completedTitle}
       testId="request-activity-chart"
       controls={
-        <SegmentedToggle
-          value={view}
-          options={requestActivityOptions}
-          onValueChange={(value) => {
-            onViewChange(value);
-            track('inference_agentic_request_activity_changed', { view: value });
-          }}
-          ariaLabel={t.activityAria}
-          testId="request-activity-toggle"
-          buttonClassName="px-2 py-1 text-xs"
-        />
+        view && (
+          <SegmentedToggle
+            value={view}
+            options={requestActivityOptions}
+            onValueChange={(value) => {
+              onViewChange(value);
+              track('inference_agentic_request_activity_changed', { view: value });
+            }}
+            ariaLabel={t.activityAria}
+            testId="request-activity-toggle"
+            buttonClassName="px-2 py-1 text-xs"
+          />
+        )
       }
       render={(size) => {
-        if (view === 'completed') {
+        if (view !== 'queue') {
           if (!phaseTimeline) {
             if (timelineLoading) return <ChartSkeleton />;
             return <ChartEmpty message={timelineError} />;

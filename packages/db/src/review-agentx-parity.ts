@@ -136,6 +136,9 @@ const header = [
   'prefix_stats_mean',
   'interior_prefix_total',
   'interior_prefix_omitted',
+  'interior_unpaired',
+  'partial_capture',
+  'missing_end_seconds',
   'violations',
 ];
 
@@ -213,6 +216,13 @@ export function checkParity(
       const end = (window.endNs - trace.startNs) / 1e9;
       if (!(start >= -1 && end <= trace.durationS + 1 && end > start + 2))
         issues.push('chart_bounds');
+      if (
+        window.missingEndSeconds !== undefined &&
+        (!(window.missingEndSeconds > 0) ||
+          window.endNs !== trace.endNs ||
+          (end - start) / (end - start + window.missingEndSeconds) < 0.95)
+      )
+        issues.push('partial_bounds');
       const distribution = (points: TraceServerMetrics['kvCacheUsage']) =>
         percentilesOf(points.filter(({ t }) => t >= start + 1 && t < end - 1).map((p) => p.value));
       if (chartKv && !isDeepStrictEqual(agg?.kvCacheUtil, distribution(trace.kvCacheUsage)))
@@ -223,6 +233,7 @@ export function checkParity(
     expectedWindow = {
       startNs: window.startNs,
       endNs: window.endNs,
+      ...(window.missingEndSeconds && { missingEndSeconds: window.missingEndSeconds }),
       ...(chartKv && { kvCacheUtil: true }),
       ...(chartPrefix && { prefixCacheHitRate: true }),
     };
@@ -230,9 +241,11 @@ export function checkParity(
   if (!isDeepStrictEqual(agg?.serverChartWindow, expectedWindow)) issues.push('chart_provenance');
   const reason = identityMismatch ? 'identity_mismatch' : invalid ? 'profile_invalid' : null;
   const gap = point.linked ? (point.blob ? reason : 'no_blob') : 'no_replay';
-  if (blocked) {
+  const usageOnly = point.linked && !point.blob && !blocked && Boolean(responseUsage(metrics));
+  if (blocked || usageOnly) {
     const warning = identityMismatch ? 'server_trace_identity_mismatch' : 'server_profile_invalid';
-    if (trace?.meta[warning] !== 1) issues.push('missing_warning');
+    if (usageOnly ? !trace : trace?.meta[warning] !== 1)
+      issues.push(usageOnly ? 'missing_usage' : 'missing_warning');
     if (
       trace &&
       (trace.startNs ||
@@ -246,7 +259,9 @@ export function checkParity(
         trace.queueDepth.length > 0 ||
         trace.metricSources.length > 0)
     )
-      issues.push(identityMismatch ? 'identity_leak' : 'profile_leak');
+      issues.push(
+        usageOnly ? 'usage_only_leak' : identityMismatch ? 'identity_leak' : 'profile_leak',
+      );
   } else {
     if (Boolean(trace) !== point.blob && path !== 'stale_or_missing_chart')
       issues.push('trace_presence');
@@ -354,6 +369,15 @@ export function checkParity(
     agg?.prefixCacheHitRate?.mean,
     interiorTotal,
     interiorOmitted,
+    trace && chartPrefix && valid
+      ? trace.prefixCacheHitRate.filter(
+          ({ t }) =>
+            t >= (window.startNs - trace.startNs) / 1e9 + 1 &&
+            t < (window.endNs - trace.startNs) / 1e9 - 1,
+        ).length - (agg?.prefixCacheHitRate?.n ?? 0)
+      : '',
+    Number(trace?.meta.server_partial_capture === 1),
+    agg?.serverChartWindow?.missingEndSeconds,
     issues.join('|'),
   ].join(',');
   return {

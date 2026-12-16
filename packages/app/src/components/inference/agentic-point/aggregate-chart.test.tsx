@@ -60,7 +60,12 @@ it('marks only chart-sampled metrics within a configuration', () => {
             osl: null,
             kvCacheUtil: values,
             prefixCacheHitRate: values,
-            serverChartWindow: { startNs: 1, endNs: 2, kvCacheUtil: true },
+            serverChartWindow: {
+              startNs: 1,
+              endNs: 2,
+              kvCacheUtil: true,
+              missingEndSeconds: 23.378,
+            },
           },
         }}
         isLoading={false}
@@ -70,6 +75,8 @@ it('marks only chart-sampled metrics within a configuration', () => {
   const sliders = document.querySelectorAll('[role="slider"]');
   expect(sliders).toHaveLength(2);
   expect(sliders[0]?.getAttribute('aria-valuetext')).toContain('profiling 阶段内的图表样本');
+  expect(sliders[0]?.getAttribute('aria-valuetext')).toContain('末尾缺少 23.378 秒');
+  expect(sliders[1]?.getAttribute('aria-valuetext')).not.toContain('23.378');
   expect(sliders[1]?.getAttribute('aria-valuetext')).not.toContain('profiling');
 });
 

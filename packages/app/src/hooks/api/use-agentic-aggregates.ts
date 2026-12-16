@@ -15,6 +15,7 @@ export interface AgenticAggregate {
   serverChartWindow?: {
     startNs: number;
     endNs: number;
+    missingEndSeconds?: number;
     kvCacheUtil?: true;
     prefixCacheHitRate?: true;
   };

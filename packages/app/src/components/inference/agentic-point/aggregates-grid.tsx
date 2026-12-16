@@ -75,8 +75,10 @@ export function AggregatesGrid({
       const aggregate = aggregates?.[s.id];
       const blocked = key === 'prefixCacheHitRate' && s.id === blockedPrefixId;
       const point = toAggPoint(s, blocked ? null : aggregate?.[key], 1);
-      if (aggregate?.serverChartWindow?.[key] && Object.keys(point.values).length > 0)
+      if (aggregate?.serverChartWindow?.[key] && Object.keys(point.values).length > 0) {
         point.chartSample = true;
+        point.missingEndSeconds = aggregate.serverChartWindow.missingEndSeconds;
+      }
       return point;
     });
   const kvPoints = serverPoints('kvCacheUtil');

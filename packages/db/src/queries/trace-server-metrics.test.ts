@@ -229,6 +229,113 @@ describe('getTraceServerMetrics', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('returns only linked completed response usage when the server export is absent (#440016)', async () => {
+    const usage = {
+      server_response_prompt_tokens: 480022918,
+      server_response_generation_tokens: 3173466,
+      server_response_requests: 3026,
+    };
+    const evidence = {
+      ...usage,
+      total_requests_completed: 3026,
+      mean_input_tokens: 158632.82155,
+      mean_output_tokens_actual: 1048.73298,
+      total_prompt_tokens: 480022918,
+      total_generation_tokens: 3173466,
+    };
+    const row = metaRow({
+      id: 440016,
+      trace_replay_id: 1266,
+      has_blob: false,
+      disagg: false,
+      server_evidence: evidence,
+      summary_gz: 'never decode',
+      kv_cache_pool_tokens: '1000',
+      server_gpu_cache_hit_rate: 0.9,
+    });
+    const { sql, calls } = mockSql([[row], [row]]);
+    const trace = await getTraceServerMetrics(sql, 440016);
+    expect(trace).toMatchObject({
+      meta: {
+        id: 440016,
+        ...usage,
+        server_counter_status: 'unverified',
+        server_cache_available: false,
+        server_gpu_cache_hit_rate: null,
+      },
+      scope: 'aggregate',
+      startNs: 0,
+      endNs: 0,
+      timeslicesCount: 0,
+      durationS: 0,
+      kvCachePoolTokens: null,
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+      kvCacheUsage: [],
+      hostKvCacheUsage: [],
+      kvCacheUsageByEngine: [],
+      queueDepth: [],
+      metricSources: [],
+    });
+    expect(trace?.meta).not.toHaveProperty('server_partial_capture');
+    expect(await getTraceServerMetricSource(sql, 440016, 'physical')).toBeNull();
+    expect(calls).toHaveLength(2);
+    for (const override of [
+      { trace_replay_id: null },
+      { server_evidence: { ...evidence, server_response_requests: 3025 } },
+      { server_evidence: { ...evidence, server_response_generation_tokens: undefined } },
+    ]) {
+      const missing = mockSql([[{ ...row, ...override }]]);
+      expect(await getTraceServerMetrics(missing.sql, 440016)).toBeNull();
+      expect(missing.calls).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    ['gauge-only', {}, verified, false, undefined],
+    [
+      'partial input and output',
+      { prefillTps: point(100), decodeTps: point(10) },
+      verified,
+      false,
+      1,
+    ],
+    ['one axis only', { decodeTps: currentSeries().decodeTps }, verified, false, 1],
+    ['unverified', { prefillTps: point(100) }, {}, false, undefined],
+    ['pooled', { prefillTps: point(100) }, verified, true, undefined],
+  ] as const)(
+    'distinguishes %s captures from a failed aggregate coverage check',
+    async (_, rates, evidence, disagg, partial) => {
+      const chart = {
+        ...currentSeries(),
+        prefillTps: [],
+        decodeTps: [],
+        kvCacheUsage: point(0.3),
+        ...rates,
+      };
+      const { sql, calls } = mockSql([
+        [
+          metaRow({
+            disagg,
+            server_evidence: evidence,
+            summary_gz: gzipSync(JSON.stringify(chart)).toString('base64'),
+          }),
+        ],
+      ]);
+      const result = await getTraceServerMetrics(sql, 42);
+      expect(result?.meta.server_partial_capture).toBe(partial);
+      expect(result).toMatchObject({
+        prefillTps: [],
+        decodeTps: [],
+        kvCacheUsage: chart.kvCacheUsage,
+      });
+      expect(calls).toHaveLength(1);
+    },
+  );
+
   it.each([
     ['mismatch', { ...verified, total_generation_tokens: 120 }],
     ['unverified', { ...verified, server_metrics_ingest_version: undefined }],
@@ -314,7 +421,9 @@ describe('getTraceServerMetrics', () => {
           }),
         ],
       ]);
-      expect(await getTraceServerMetrics(sql, 42)).toMatchObject({
+      const projected = await getTraceServerMetrics(sql, 42);
+      expect(projected?.meta.server_partial_capture).toBe(throughput ? undefined : 1);
+      expect(projected).toMatchObject({
         scope: 'aggregate',
         meta: {
           server_counter_status: 'verified',

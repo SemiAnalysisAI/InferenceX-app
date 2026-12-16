@@ -298,14 +298,18 @@ function PointDetail({ id }: Props) {
     selectedMetricSource && metricSourceId !== 'physical'
       ? `${selectedMetricSource.label} · ${scope.physical}`
       : (selectedMetricSource?.label ?? scope.label);
-  const availability = chartAvailability(metrics, locale, Boolean(selectedMetricSource));
+  const availability = chartAvailability(
+    scope.responseOnly ? null : metrics,
+    locale,
+    Boolean(selectedMetricSource),
+  );
   const metricSourceQuery = useTraceServerMetricSource(
     id,
     metricSourceId,
     view === 'point' && metricSourceId !== 'all',
   );
   const baseServerSeries: ServerSeriesLike | undefined = useMemo(() => {
-    if (traceBlocked) return undefined;
+    if (traceBlocked || scope.responseOnly) return undefined;
     if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
     if (src) {
@@ -322,7 +326,7 @@ function PointDetail({ id }: Props) {
       };
     }
     return undefined;
-  }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked]);
+  }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked, scope.responseOnly]);
   const serverLoading =
     metricSourceId === 'all' ? metricsQuery.isLoading : metricSourceQuery.isLoading;
   const sliced = useMemo(
@@ -412,7 +416,8 @@ function PointDetail({ id }: Props) {
         />
       )}
       {renderedView !== 'logs' &&
-        metricsQuery.data === null &&
+        (metricsQuery.data === null || scope.responseOnly) &&
+        !traceBlocked &&
         !metricsQuery.isLoading &&
         !metricsQuery.isError && <EmptyState>{availability.throughput}</EmptyState>}
 
@@ -554,10 +559,8 @@ function PointDetail({ id }: Props) {
               cacheUnavailable={availability.cache}
               intervalsUnavailable={availability.intervals}
               prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
-              pooledGauges={
-                !selectedMetricSource &&
-                (scope.scope !== 'aggregate' || Boolean(metrics && availability.throughput))
-              }
+              pooledGauges={!selectedMetricSource && scope.pooledGauges}
+              responseOnly={scope.responseOnly}
               promptDenominator={
                 selectedMetricSource
                   ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)
@@ -600,6 +603,7 @@ const PointCharts = memo(
     intervalsUnavailable,
     prefixMeta,
     pooledGauges,
+    responseOnly,
     promptDenominator,
     combinedCache,
     atom,
@@ -620,6 +624,7 @@ const PointCharts = memo(
     intervalsUnavailable?: string;
     prefixMeta?: PointMeta;
     pooledGauges: boolean;
+    responseOnly: boolean;
     promptDenominator: boolean;
     combinedCache: boolean;
     atom: boolean;
@@ -650,7 +655,9 @@ const PointCharts = memo(
         </>
       )}
 
-      <KvCacheUtilizationCard sliced={sliced} scopeLabel={pooledGauges ? null : scopeLabel} />
+      {!responseOnly && (
+        <KvCacheUtilizationCard sliced={sliced} scopeLabel={pooledGauges ? null : scopeLabel} />
+      )}
 
       <RequestActivityCard
         sliced={sliced}
@@ -658,43 +665,47 @@ const PointCharts = memo(
         phaseTimeline={timeline}
         timelineLoading={timelineLoading}
         timelineError={timelineFailed ? t.requestChartsError : undefined}
-        view={requestActivityView}
+        view={responseOnly ? undefined : requestActivityView}
         onViewChange={onRequestActivityViewChange}
       />
 
-      <PrefixCacheHitRateCard
-        sliced={sliced}
-        prefixMeta={prefixMeta}
-        unavailable={
-          cacheUnavailable ??
-          (sliced?.series.prefixCacheHitRate.length === 0 ? intervalsUnavailable : undefined)
-        }
-        scopeLabel={scopeLabel}
-        combinedCache={combinedCache}
-        promptDenominator={promptDenominator}
-      />
+      {!responseOnly && (
+        <>
+          <PrefixCacheHitRateCard
+            sliced={sliced}
+            prefixMeta={prefixMeta}
+            unavailable={
+              cacheUnavailable ??
+              (sliced?.series.prefixCacheHitRate.length === 0 ? intervalsUnavailable : undefined)
+            }
+            scopeLabel={scopeLabel}
+            combinedCache={combinedCache}
+            promptDenominator={promptDenominator}
+          />
 
-      <ThroughputCard
-        sliced={sliced}
-        unavailable={throughputUnavailable}
-        scopeLabel={scopeLabel}
-        selected={throughputSeries}
-        onSelectedChange={onThroughputSeriesChange}
-      />
+          <ThroughputCard
+            sliced={sliced}
+            unavailable={throughputUnavailable}
+            scopeLabel={scopeLabel}
+            selected={throughputSeries}
+            onSelectedChange={onThroughputSeriesChange}
+          />
 
-      <PromptTokenSourceCard
-        sliced={sliced}
-        unavailable={
-          cacheUnavailable ??
-          (sliced &&
-          !Object.values(sliced.series.promptTokensBySource).some((points) => points.length)
-            ? intervalsUnavailable
-            : undefined)
-        }
-        atom={atom}
-        scopeLabel={scopeLabel}
-        combinedCache={combinedCache}
-      />
+          <PromptTokenSourceCard
+            sliced={sliced}
+            unavailable={
+              cacheUnavailable ??
+              (sliced &&
+              !Object.values(sliced.series.promptTokensBySource).some((points) => points.length)
+                ? intervalsUnavailable
+                : undefined)
+            }
+            atom={atom}
+            scopeLabel={scopeLabel}
+            combinedCache={combinedCache}
+          />
+        </>
+      )}
 
       {!timelineFailed && (
         <InflightUniqueTokensCard

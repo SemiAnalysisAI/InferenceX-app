@@ -55,6 +55,7 @@ export interface AgenticAggregate {
   serverChartWindow?: {
     startNs: number;
     endNs: number;
+    missingEndSeconds?: number;
     kvCacheUtil?: true;
     prefixCacheHitRate?: true;
   };
@@ -412,6 +413,9 @@ async function readAgenticAggregates(
           agg.serverChartWindow = {
             startNs: window.startNs,
             endNs: window.endNs,
+            ...(typeof window.missingEndSeconds === 'number' &&
+              Number.isFinite(window.missingEndSeconds) &&
+              window.missingEndSeconds > 0 && { missingEndSeconds: window.missingEndSeconds }),
             ...(kv && { kvCacheUtil: true }),
             ...(prefix && { prefixCacheHitRate: true }),
           };

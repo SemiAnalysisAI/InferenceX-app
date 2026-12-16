@@ -15,6 +15,7 @@ function trace() {
       server_cache_available: true,
     },
     startNs: 0,
+    endNs: 15e9,
     durationS: 15,
     kvCacheUsage: samples,
     prefixCacheHitRate: samples,
@@ -66,6 +67,58 @@ it('uses measured admission components for TokenSpeed, never completed TPS or pa
   t.promptTokensBySource['compute (miss)'] = [{ t: 6, value: 1 }];
   expect(chartPatch(t, {}, bounds).prefixCacheHitRate).toBeUndefined();
 });
+it('checks vLLM frontend reuse against the same-tick worker partition without replacing raw stats', () => {
+  const t = trace();
+  t.meta.framework = 'dynamo-vllm';
+  t.meta.disagg = true;
+  t.scope = 'frontend';
+  t.prefillTps = [
+    { t: 6, value: 100 },
+    { t: 7, value: 50 },
+  ];
+  const local = [
+    { t: 6, value: 1 },
+    { t: 7, value: 2 },
+  ];
+  const compute = [
+    { t: 6, value: 2 },
+    { t: 7, value: 2 },
+  ];
+  const transfer = [
+    { t: 6, value: 1 },
+    { t: 7, value: 0 },
+  ];
+  t.promptTokensBySource = {
+    local_cache_hit: local,
+    local_compute: compute,
+    external_kv_transfer: transfer,
+  };
+  const raw = chartPatch(trace(), {}, bounds).prefixCacheHitRate!;
+  const prior = { prefixCacheHitRate: { ...raw, mean: 0.9 }, kvCacheUtil: raw };
+  const patch = chartPatch(t, prior, bounds);
+  expect(patch.serverPrefixScope).toBe('frontend');
+  expect(patch.chartPrefixCacheHitRate).toEqual(raw);
+  expect(patch.prefixCacheHitRate).toBeUndefined();
+  expect(patch.kvCacheUtil).toBeUndefined();
+  expect(chartPatch(t, { ...prior, ...patch }, bounds)).toEqual({});
+  const replacements: TraceServerMetrics['promptTokensBySource'][] = [
+    { local_cache_hit: [{ t: 6, value: 2 }, local[1]!] },
+    { external_kv_transfer: transfer.slice(0, 1) },
+    { local_compute: [{ t: 6.01, value: 2 }, compute[1]!] },
+    { external_kv_transfer: [...transfer, transfer[1]!] },
+    { local_compute: [{ t: 6, value: 3 }, compute[1]!] },
+    { unclassified: local },
+  ];
+  for (const replacement of replacements) {
+    expect(
+      chartPatch(
+        { ...t, promptTokensBySource: { ...t.promptTokensBySource, ...replacement } },
+        prior,
+        bounds,
+      ),
+    ).toEqual({});
+  }
+});
 it('never recovers gauges or paired rates from empty profiling populations (#445010)', () => {
   for (const meta of [
     { server_profile_invalid: 1 },
@@ -100,6 +153,27 @@ it('omits ambiguous bins and labels only new distributions', () => {
   expect(chartPatch(trace(), { kvCacheUtil: patch.kvCacheUtil }, bounds).serverChartWindow).toEqual(
     { ...bounds, prefixCacheHitRate: true },
   );
+});
+it('clips the profiling suffix to the chart clock at 95% coverage without extending samples', () => {
+  const t = trace();
+  t.endNs = 100e9;
+  t.durationS = 100;
+  t.kvCacheUsage = [
+    { t: 98, value: 0.6 },
+    { t: 99, value: 0.7 },
+  ];
+  const b = { startNs: 5e9, endNs: 105e9 };
+  const patch = chartPatch(t, {}, b);
+  expect(patch.kvCacheUtil).toMatchObject({ n: 1, mean: 0.6 });
+  expect(patch.serverChartWindow).toEqual({
+    startNs: 5e9,
+    endNs: 100e9,
+    missingEndSeconds: 5,
+    kvCacheUtil: true,
+    prefixCacheHitRate: true,
+  });
+  expect(chartPatch(t, {}, { ...b, endNs: 105.01e9 })).toEqual({});
+  expect(chartPatch({ ...t, durationS: 99 }, {}, b)).toEqual({});
 });
 it('refuses pooled diagnostics or unsupported paired samples without suppressing independent KV', () => {
   const t = trace();

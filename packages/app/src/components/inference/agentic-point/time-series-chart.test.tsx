@@ -10,6 +10,7 @@ import {
   KvCacheUtilizationCard,
   PrefixCacheHitRateCard,
   PromptTokenSourceCard,
+  RequestActivityCard,
   ThroughputCard,
 } from './server-metric-cards';
 import { counterAvailability } from './counter-availability';
@@ -343,6 +344,42 @@ function renderCacheCards(path: string, combinedCache: boolean, hitKey: string |
     ),
   );
 }
+
+it('keeps client completions without a queue selector for a metadata-only response', () => {
+  act(() =>
+    root.render(
+      <RequestActivityCard
+        sliced={undefined}
+        scopeLabel={null}
+        phaseTimeline={{
+          version: 1,
+          timelineVersion: 6,
+          startNs: 0,
+          endNs: 1e9,
+          durationS: 1,
+          requests: [
+            {
+              cid: 'a',
+              phase: 'profiling',
+              start: 0,
+              end: 1e9,
+              ttftMs: null,
+              tpotMs: null,
+              isl: 111,
+              osl: 27,
+              cancelled: false,
+            },
+          ],
+        }}
+        timelineLoading={false}
+        onViewChange={() => {}}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain('Cumulative Completed Requests · Client');
+  expect(container.querySelector('[data-testid="request-activity-toggle"]')).toBeNull();
+  expect(container.querySelector('[role="slider"]')).not.toBeNull();
+});
 
 describe('combined cache chart coverage', () => {
   it.each([

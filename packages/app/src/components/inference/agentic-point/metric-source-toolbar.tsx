@@ -112,6 +112,12 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const label = withheld || scope === 'pooled' ? t.service : t[scope];
   return {
     scope,
+    responseOnly:
+      metrics?.timeslicesCount === 0 &&
+      metrics.startNs === 0 &&
+      metrics.endNs === 0 &&
+      meta?.server_response_requests !== undefined,
+    pooledGauges: scope !== 'aggregate' || withheld || meta?.server_partial_capture === 1,
     label,
     sources,
     coverage,
@@ -132,7 +138,7 @@ export function MetricScopeNote({
 }) {
   const t = TOOLBAR_STRINGS[useLocale()];
   const aggregate = scope.scope === 'aggregate';
-  if (aggregate && !diagnostic) return null;
+  if (scope.responseOnly || (aggregate && !diagnostic)) return null;
   const note = diagnostic
     ? t.diagnosticNote
     : scope.withheld || scope.scope === 'aggregate'

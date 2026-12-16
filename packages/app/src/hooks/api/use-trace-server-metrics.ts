@@ -59,6 +59,7 @@ export interface PointMeta {
   server_counter_status?: ServerCounterStatus;
   server_trace_identity_mismatch?: 1;
   server_profile_invalid?: 1;
+  server_partial_capture?: 1;
   server_cache_available?: boolean;
   server_prefix_samples_total?: number;
   server_prefix_samples_omitted?: number;

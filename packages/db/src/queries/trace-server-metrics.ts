@@ -20,6 +20,7 @@ import {
   projectMetricSource,
   projectTraceServerMetrics,
   summarizeChartSeries,
+  type ChartSeriesSummary,
   type KvMetricSource,
   type MetricSourceDescriptor,
   type PrefixOmissions,
@@ -54,7 +55,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 17;
+const POINT_META_VERSION = 18;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -109,6 +110,8 @@ export interface PointMeta extends Partial<PrefixOmissions> {
   server_trace_identity_mismatch?: 1;
   /** Nonpositive client data or completed requests without either token mean. */
   server_profile_invalid?: 1;
+  /** A stored aggregate throughput grid failed the profiling coverage check. */
+  server_partial_capture?: 1;
   /** Completed response usage is independent of the sampled server counters. */
   server_response_prompt_tokens?: number;
   server_response_generation_tokens?: number;
@@ -354,10 +357,16 @@ export async function getTraceServerMetrics(
   const row = rows[0];
   if (!row) return null;
   const meta = buildMeta(row);
-  // Keep the benchmark identity so the UI can distinguish a wrong replay
-  // or invalid profile from a missing export. Never decode or recompute a
-  // blocked replay, even for a diagnostic.
-  if (meta.server_trace_identity_mismatch === 1 || meta.server_profile_invalid === 1) {
+  // Completed response records belong to the linked replay, not to the
+  // optional server export. Never manufacture a chart from those totals
+  // or decode a blocked replay, even for a diagnostic.
+  const responseOnly =
+    !row.has_blob && row.trace_replay_id !== null && meta.server_response_requests !== undefined;
+  if (
+    meta.server_trace_identity_mismatch === 1 ||
+    meta.server_profile_invalid === 1 ||
+    responseOnly
+  ) {
     return {
       meta,
       scope: meta.disagg ? 'pooled' : 'aggregate',
@@ -391,14 +400,23 @@ export async function getTraceServerMetrics(
   };
   const kvCachePoolTokens =
     row.kv_cache_pool_tokens === null ? null : Number(row.kv_cache_pool_tokens);
-  const response = ({
-    prefixOmissions,
-    ...chart
-  }: ReturnType<typeof projectTraceServerMetrics>) => ({
-    meta: prefixOmissions ? { ...meta, ...prefixOmissions } : meta,
-    kvCachePoolTokens,
-    ...chart,
-  });
+  const response = (
+    stored: ChartSeriesSummary,
+    workers: MetricSourceSeries[],
+  ): TraceServerMetrics => {
+    const { prefixOmissions, ...chart } = projectTraceServerMetrics(stored, workers, coverage);
+    const partial =
+      chart.scope === 'aggregate' &&
+      meta.server_counter_status === 'verified' &&
+      (stored.prefillTps.length > 0 || stored.decodeTps.length > 0) &&
+      chart.prefillTps.length === 0 &&
+      chart.decodeTps.length === 0;
+    return {
+      meta: { ...meta, ...prefixOmissions, ...(partial ? { server_partial_capture: 1 } : {}) },
+      kvCachePoolTokens,
+      ...chart,
+    };
+  };
 
   const summary = row.summary_gz
     ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
@@ -409,7 +427,7 @@ export async function getTraceServerMetrics(
     const needsWorkers =
       meta.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
     const workers = needsWorkers ? await readWorkerSeries(sql, row.trace_replay_id) : [];
-    return response(projectTraceServerMetrics(summary, workers, coverage));
+    return response(summary, workers);
   }
 
   // Slow path only: fetch the large raw blob after establishing that the
@@ -432,7 +450,7 @@ export async function getTraceServerMetrics(
   writeBackChartSeries(sql, row.trace_replay_id, series);
 
   const derived = summarizeChartSeries(series, series.metricSources);
-  return response(projectTraceServerMetrics(derived, series.metricSources, coverage));
+  return response(derived, series.metricSources);
 }
 
 interface RawMetricSourceRow {

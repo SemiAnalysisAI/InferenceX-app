@@ -416,7 +416,13 @@ describe('getAgenticAggregates evidence and write-back', () => {
   });
 
   it('masks pooled split prefixes and their provenance while retaining independent KV', async () => {
-    const window = { startNs: 100, endNs: 200, kvCacheUtil: true, prefixCacheHitRate: true };
+    const window = {
+      startNs: 100,
+      endNs: 200,
+      missingEndSeconds: 23.38,
+      kvCacheUtil: true,
+      prefixCacheHitRate: true,
+    };
     const base = {
       version: STATS_VERSION,
       metrics: verified,
@@ -440,6 +446,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
       expect(result[id]?.serverChartWindow).toEqual({
         startNs: 100,
         endNs: 200,
+        missingEndSeconds: 23.38,
         kvCacheUtil: true,
       });
     }

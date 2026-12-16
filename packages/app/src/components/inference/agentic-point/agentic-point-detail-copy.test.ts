@@ -39,6 +39,50 @@ describe('agentic point detail copy', () => {
     expect(note).not.toMatch(/warmup\s+warmup/iu);
   });
 
+  it('keeps a gauge-only aggregate distinct from rejected rates and a metadata-only trace', () => {
+    const aggregate: TraceServerMetrics = {
+      scope: 'aggregate',
+      meta: {
+        server_counter_status: 'verified',
+        server_response_requests: 3,
+        server_response_prompt_tokens: 111,
+        server_response_generation_tokens: 27,
+      } as TraceServerMetrics['meta'],
+      timeslicesCount: 1,
+      startNs: 0,
+      endNs: 0,
+      durationS: 0,
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+      queueDepth: [],
+      kvCachePoolTokens: null,
+      kvCacheUsageByEngine: [],
+      hostKvCacheUsage: [],
+      prefillTps: [],
+      decodeTps: [],
+      kvCacheUsage: points([0.25]),
+      metricSources: [],
+    };
+    expect(metricScope(aggregate, 'en').pooledGauges).toBe(false);
+    expect(metricScope(aggregate, 'en').responseOnly).toBe(false);
+    expect(
+      metricScope(
+        {
+          ...aggregate,
+          meta: { ...aggregate.meta, server_partial_capture: 1 },
+        },
+        'zh',
+      ).pooledGauges,
+    ).toBe(true);
+    const empty = { ...aggregate, timeslicesCount: 0, kvCacheUsage: [] };
+    expect(metricScope(empty, 'en').responseOnly).toBe(true);
+    expect(
+      metricScope({ ...empty, meta: { ...empty.meta, server_response_requests: undefined } }, 'en')
+        .responseOnly,
+    ).toBe(false);
+  });
+
   it('separates worker coverage from pools and never displays endpoint identities', () => {
     const source = {
       id: 'decode-2',
