@@ -214,6 +214,7 @@ export async function bulkIngestBenchmarkRows(
                       scrape @> '{"server_mixed_window":1}'::jsonb
                       and excluded.metrics->'total_prompt_tokens' = scrape->'total_prompt_tokens'
                       and excluded.metrics->'total_generation_tokens' = scrape->'total_generation_tokens'
+                      and not (excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
                       and not (excluded.metrics ? 'server_warmup_requests_excluded' or excluded.metrics ? 'server_request_histogram_verified')
                     )
                     or (
@@ -228,6 +229,9 @@ export async function bulkIngestBenchmarkRows(
                 (excluded.metrics - ${SCRAPE_KEYS}::text[]) || scrape
               when excluded.metrics ? 'server_metrics_ingest_version' and (
                 excluded.metrics ? 'server_cache_incomplete'
+                -- A reverified pair supersedes the old mixed window's cache hold too.
+                or (scrape @> '{"server_mixed_window":1}'::jsonb
+                  and excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
                 or scrape->'total_prompt_tokens' <> excluded.metrics->'total_prompt_tokens'
                 or scrape->'total_generation_tokens' <> excluded.metrics->'total_generation_tokens'
               ) then excluded.metrics

@@ -139,6 +139,7 @@ export async function reviewAborts(
     ),
   );
   await processAgentxProfile(metrics, candidate, profile());
+  if (agentxEvidence(metrics).status === 'verified') return;
   const patch = observedFields(m);
   for (const key of [
     'server_counter_pair_verified',

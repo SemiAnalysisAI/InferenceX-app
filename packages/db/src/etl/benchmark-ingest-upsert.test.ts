@@ -164,8 +164,18 @@ describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
     expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
     await ingest(row({ metrics: mixed }));
     expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    const samePair = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
+    for (const metrics of [
+      samePair,
+      { ...samePair, server_metrics_ingest_version: 1 },
+      { ...corrected, server_token_coverage_mismatch: 1 },
+    ]) {
+      await ingest(row({ metrics }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    }
     await ingest(row({ metrics: corrected }));
-    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+    await ingest(row({ metrics: mixed }));
     const clean = {
       ...mixed,
       total_prompt_tokens: 980,

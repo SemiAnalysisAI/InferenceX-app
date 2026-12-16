@@ -1,5 +1,6 @@
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
+import { cancellationAccumulator } from './agentx-cancellations';
 import { agrees, deriveAgentxMeasurement, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
@@ -29,6 +30,12 @@ interface HistogramEvidence {
 }
 
 interface ProfileCandidate {
+  pendingWindow?: {
+    excess: number;
+    prompt: number;
+    generation: number;
+    cache: Record<string, number>;
+  };
   abortWitness?: boolean;
   splitPopulation?: boolean;
   clientPromptTokens: number;
@@ -70,7 +77,7 @@ function wholeCounter(scrape: Scrape, name: string) {
 
 /** Bind aborts to the measured decode window, not to prefill bootstrap work.
  * Reject duplicate engines instead of letting shard copies inflate the count. */
-function decodeAborts(decode: Scrape, completed: number, measured: number): boolean {
+function decodeAborts(decode: Scrape, completed: number, measured: number) {
   const histograms = decode.get('vllm:request_generation_tokens');
   const generations =
     decode.get('vllm:generation_tokens') ?? decode.get('vllm:generation_tokens_total');
@@ -140,7 +147,9 @@ function decodeAborts(decode: Scrape, completed: number, measured: number): bool
     if (reason === 'abort') aborted += n;
     else if (reason === 'length' || reason === 'stop') normal += n;
   }
-  return aborted > 0 && normal >= completed && [...counts.values()].every((n) => n === 0);
+  return (
+    aborted > 0 && normal >= completed && [...counts.values()].every((n) => n === 0) && requests
+  );
 }
 
 function counterTotal(scope: Scrape, name: string) {
@@ -155,7 +164,7 @@ function differentVllmLegs(prefill: Scrape, decode: Scrape, completed: number) {
   const output = requestHistogram(decode, 'vllm:request_generation_tokens');
   if (!prompt || !output || received?.count !== output.count) return false;
   if (prompt.count === completed && output.count > completed)
-    return output.sum === counterTotal(decode, 'vllm:generation_tokens');
+    return output.sum === counterTotal(decode, 'vllm:generation_tokens') && output.count;
   if (prompt.count <= completed || output.count !== completed) return false;
   const bootstrap = requestHistogram(prefill, 'vllm:request_generation_tokens');
   const tokens = counterTotal(prefill, 'vllm:prompt_tokens');
@@ -164,7 +173,8 @@ function differentVllmLegs(prefill: Scrape, decode: Scrape, completed: number) {
     prompt.sum === tokens + prompt.count &&
     counterTotal(prefill, 'vllm:generation_tokens') === prompt.count &&
     (counterTotal(decode, 'vllm:prompt_tokens') === prompt.sum ||
-      (bootstrap?.count === prompt.count && bootstrap.sum === prompt.count))
+      (bootstrap?.count === prompt.count && bootstrap.sum === prompt.count)) &&
+    prompt.count
   );
 }
 
@@ -210,7 +220,10 @@ function overlongFrontendInput(
     measured <= Math.round(input)
   )
     return false;
-  if (useFrontend) return counterTotal(scrape, 'dynamo_frontend_requests_started') === prompt.count;
+  if (useFrontend)
+    return (
+      counterTotal(scrape, 'dynamo_frontend_requests_started') === prompt.count && prompt.count
+    );
   if (!disagg || !scrape.has('trtllm_generation_tokens')) return false;
   const role = rolesFor(scrape, 'trtllm_', { ...coverage, disagg });
   const prefill = new Map<string, ScrapeSeries[]>();
@@ -226,7 +239,7 @@ function overlongFrontendInput(
     counterTotal(prefill, 'trtllm_generation_tokens') === prompt.count &&
     counterTotal(prefill, 'trtllm_request_success') === prompt.count;
   if (bound && review) review.prefillBootstrap = prompt.count;
-  return bound;
+  return bound && prompt.count;
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -484,10 +497,14 @@ export function applyAgentxScrape(
     nd >= completed &&
     ((np > completed && input && workerPrompt !== null && workerPrompt > Math.round(input)) ||
       (nd > completed && output && workerOutput !== null && workerOutput > Math.round(output)));
-  const splitPopulation =
-    extraMori ||
-    longerSglang ||
-    (vllmPrefill && vllmDecode && differentVllmLegs(vllmPrefill, vllmDecode, completed));
+  // The same cancellation can reach both roles. Each leg must independently
+  // fit the trace budget; never sum or net their excesses.
+  const splitPopulation = Math.max(
+    extraMori ? Math.max(np, nd) : 0,
+    longerSglang ? Math.max(p.count, d.count) : 0,
+    (vllmPrefill && vllmDecode && differentVllmLegs(vllmPrefill, vllmDecode, completed)) || 0,
+  );
+  let frontendPopulation: number | false = false;
   let candidate: ProfileCandidate | undefined;
   if (
     !histogramConflict &&
@@ -507,7 +524,7 @@ export function applyAgentxScrape(
       completed,
       measuredPrompt,
       measuredGeneration,
-      workerAborts,
+      Boolean(workerAborts),
       useFrontend === true,
     );
     const check = {
@@ -568,7 +585,7 @@ export function applyAgentxScrape(
         },
       };
     else if (
-      overlongFrontendInput(
+      (frontendPopulation = overlongFrontendInput(
         scrape,
         completed,
         measuredPrompt,
@@ -577,7 +594,7 @@ export function applyAgentxScrape(
         coverage,
         config.disagg,
         review,
-      )
+      ))
     )
       candidate = { ...check, splitPopulation: true };
     else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))
@@ -667,6 +684,30 @@ export function applyAgentxScrape(
     metrics.server_counter_pair_verified === 1 &&
     (candidate?.abortWitness || candidate?.splitPopulation || candidate?.histogram)
   ) {
+    const population = Math.max(
+      candidate.histogram?.histogramCount ?? 0,
+      frontendPopulation || 0,
+      useFrontend ? 0 : splitPopulation,
+      useFrontend ? 0 : workerAborts || 0,
+    );
+    if (population > completed && Number.isSafeInteger(population)) {
+      const cache = Object.fromEntries(
+        [
+          ...CACHE_RATE_KEYS,
+          'server_cache_tiers_verified',
+          'server_cache_hit_rate_source',
+          'server_cache_incomplete',
+        ]
+          .filter((key) => key in metrics)
+          .map((key) => [key, metrics[key]!]),
+      );
+      candidate.pendingWindow = {
+        excess: population - completed,
+        prompt: metrics.total_prompt_tokens,
+        generation: metrics.total_generation_tokens,
+        cache,
+      };
+    }
     delete metrics.server_counter_pair_verified;
     metrics.server_mixed_window = 1;
     metrics.server_token_coverage_mismatch = 1;
@@ -778,9 +819,12 @@ export async function processAgentxProfile(
     return;
   }
   const usage = completedUsageAccumulator(metrics.total_requests_completed);
+  const pending = candidate?.pendingWindow;
+  const cancellations = pending && cancellationAccumulator(candidate.completed);
   async function* observed() {
     for await (const line of lines) {
       usage.add(line);
+      cancellations?.add(line);
       yield line;
     }
   }
@@ -796,6 +840,27 @@ export async function processAgentxProfile(
   for (;;) {
     const { done } = await stream.next();
     if (done) break;
+  }
+  // Recovery is provisional until EOF. Invalid records, duplicate requests
+  // or stream failures cannot turn a partial cancellation count into credit.
+  if (
+    pending &&
+    cancellations &&
+    metrics.server_mixed_window === 1 &&
+    pending.excess <= cancellations.result() &&
+    metrics.total_requests_completed === candidate?.completed &&
+    metrics.total_prompt_tokens === pending.prompt &&
+    metrics.total_generation_tokens === pending.generation
+  ) {
+    const restored: Record<string, number> = { ...metrics, server_counter_pair_verified: 1 };
+    delete restored.server_mixed_window;
+    delete restored.server_token_coverage_mismatch;
+    if (agentxEvidence(restored).status === 'verified') {
+      delete metrics.server_mixed_window;
+      delete metrics.server_token_coverage_mismatch;
+      delete metrics.server_cache_incomplete;
+      Object.assign(metrics, pending.cache, { server_counter_pair_verified: 1 });
+    }
   }
   if (agentxEvidence(metrics).status !== 'verified') Object.assign(metrics, usage.result());
 }

@@ -26,7 +26,19 @@ function makePoint() {
   )!;
 }
 
-it('withholds a longer Dynamo frontend window only when both histogram sums match the pair', () => {
+function profileWindow(successes: number, cancelled: number) {
+  return Array.from({ length: successes + cancelled }, (_, i) =>
+    JSON.stringify({
+      metadata: {
+        benchmark_phase: 'profiling',
+        x_request_id: String(i),
+        was_cancelled: i >= successes,
+      },
+    }),
+  );
+}
+
+it('requires the trace to account for the extra Dynamo frontend requests', async () => {
   const completed = 10907;
   function ingest(count: number, sum: number) {
     const point = makePoint();
@@ -56,6 +68,14 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
   expect(metrics.server_external_cache_hit_rate).toBeUndefined();
   expect(ingest(10907, 10106748).metrics.server_counter_pair_verified).toBe(1);
   expect(ingest(10920, 10106749).metrics.server_counter_pair_verified).toBe(1);
+  for (const n of [12, 13]) {
+    const sample = ingest(10920, 10106748);
+    await processAgentxProfile(sample.metrics, sample.candidate, profileWindow(completed, n));
+    expect(sample.metrics.server_counter_pair_verified).toBe(n === 13 ? 1 : undefined);
+    expect(sample.metrics.server_mixed_window).toBe(n === 13 ? undefined : 1);
+    expect(sample.metrics.total_prompt_tokens).toBe(928608950);
+    if (n === 13) expect(sample.metrics.server_gpu_cache_hit_rate).toBeGreaterThan(0);
+  }
 });
 
 it('uses a matched frontend start count or independent TRT prefill finishes to reject extra input', () => {
@@ -312,7 +332,7 @@ d,histogram,sglang:e2e_request_latency_seconds,11,1,decode`;
     expect(retained.server_gpu_cache_hit_rate).toBeUndefined();
     expect(retained.server_warmup_requests_excluded).toBeUndefined();
   });
-  it('binds mismatched SGLang legs to their own sums or matching MORI event counts', () => {
+  it('binds mismatched SGLang legs to their own sums or matching MORI event counts', async () => {
     const base = `Endpoint,Type,Metric,total,engine_type
 p,counter,sglang:prompt_tokens,1002,prefill
 d,counter,sglang:generation_tokens,101,decode
@@ -330,6 +350,14 @@ d,histogram,sglang:generation_tokens_histogram,11,101,decode`;
       return applyAgentxScrape(point, {}, Buffer.from(csv));
     };
     expect(measureLegs('sglang')?.splitPopulation).toBe(true);
+    for (const n of [1, 2]) {
+      const point = makePoint();
+      Object.assign(point.config, { framework: 'sglang', disagg: true });
+      Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
+      const candidate = applyAgentxScrape(point, {}, Buffer.from(base));
+      await processAgentxProfile(point.metrics, candidate, profileWindow(10, n));
+      expect(point.metrics.server_counter_pair_verified).toBe(n === 2 ? 1 : undefined);
+    }
     const longer = base.replace('12,1002,prefill', '14,1102,prefill');
     expect(measureLegs('sglang', longer)?.splitPopulation).toBeUndefined();
     expect(measureLegs('mori-sglang', longer)?.splitPopulation).toBe(true);
@@ -417,6 +445,26 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
         expect(metrics.server_warmup_requests_excluded).toBeUndefined();
       }
     }
+  });
+  it('accepts only a complete cancellation budget for measured aborts', async () => {
+    for (const lines of [
+      profileWindow(10, 1),
+      profileWindow(10, 2),
+      [...profileWindow(10, 2), '{'],
+    ]) {
+      const { metrics, candidate } = check(combined, false);
+      await processAgentxProfile(metrics, candidate, lines);
+      expect(metrics.server_counter_pair_verified).toBe(lines.length === 12 ? 1 : undefined);
+    }
+    const { metrics, candidate } = check(combined, false);
+    async function* brokenWindow() {
+      yield* profileWindow(metrics.total_requests_completed, 2);
+      throw new Error('truncated');
+    }
+    await expect(processAgentxProfile(metrics, candidate, brokenWindow())).rejects.toThrow(
+      'truncated',
+    );
+    expect(metrics.server_mixed_window).toBe(1);
   });
   it('keeps verified frontend totals but not reuse from an aborted worker window', () => {
     const frontend = csv.replace(
