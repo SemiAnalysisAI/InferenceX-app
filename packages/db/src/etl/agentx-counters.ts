@@ -745,6 +745,7 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   values: Counters;
   scrape: Scrape;
   vllmDecode?: Scrape;
+  useFrontend?: boolean;
   histogramConflict?: boolean;
 } {
   if (!input.csv?.length) return { values: {}, scrape: new Map() };
@@ -917,9 +918,8 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   }
   // Keep independent frontend observations, but never sum a discarded
   // worker mirror back into the request-window proof.
-  const vllmDecode =
-    engine === 'vllm:' && !useFrontend && !histogramConflict ? generationScope : undefined;
-  if (all === workers) return { values: out, scrape, vllmDecode };
+  const vllmDecode = engine === 'vllm:' && !histogramConflict ? generationScope : undefined;
+  if (all === workers) return { values: out, scrape, vllmDecode, useFrontend };
   const window = new Map(scrape);
   for (const name of scrape.keys()) {
     if (!name.startsWith(engine)) continue;
@@ -932,6 +932,7 @@ export function deriveAgentxMeasurement(input: CounterInput): {
     values: out,
     scrape: window,
     vllmDecode,
+    useFrontend,
     histogramConflict: !useFrontend && histogramConflict,
   };
 }

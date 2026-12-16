@@ -321,6 +321,7 @@ export function applyAgentxScrape(
   point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics' | 'agentxScrapeKeys'>,
   raw: Record<string, unknown>,
   csv: Buffer | null,
+  review?: { workerCacheAborts?: boolean },
 ): ProfileCandidate | undefined {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
@@ -332,7 +333,7 @@ export function applyAgentxScrape(
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
-  const { values, scrape, histogramConflict, vllmDecode } = deriveAgentxMeasurement({
+  const { values, scrape, histogramConflict, vllmDecode, useFrontend } = deriveAgentxMeasurement({
     csv,
     framework: config.framework,
     disagg: config.disagg,
@@ -468,8 +469,21 @@ export function applyAgentxScrape(
   // The coverage tolerance can hide warmup. Excess on both axes warrants
   // checking the trace, but is not on its own evidence of contamination.
   const completedRequests = metrics.total_requests_completed;
+  // The frontend can count only completed responses while the workers
+  // also handled aborted requests. Check the worker's own generation
+  // sum, not the independent frontend counter, before using worker reuse.
+  if (useFrontend && vllmDecode) {
+    const generated =
+      wholeCounter(vllmDecode, 'vllm:generation_tokens') ??
+      wholeCounter(vllmDecode, 'vllm:generation_tokens_total');
+    if (generated !== null && decodeAborts(vllmDecode, completedRequests, generated)) {
+      holdCache(metrics);
+      if (review) review.workerCacheAborts = true;
+    }
+  }
   if (
     vllmDecode &&
+    !useFrontend &&
     input &&
     output &&
     metrics.server_counter_pair_verified === 1 &&

@@ -558,6 +558,8 @@ cover completed requests and that same measurement includes aborts,
 retain the observed work but withhold service totals and cache rates.
 Show completed response usage separately when available. Never subtract
 an estimated token count per abort or classify the excess as warmup.
+If a separate frontend pair passes coverage, keep those totals but
+withhold cache measurements from the affected worker window.
 
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
 `prompt_cache_hit_tokens` per level. Only split a headline into tiers when

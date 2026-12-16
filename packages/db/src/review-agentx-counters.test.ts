@@ -44,6 +44,26 @@ describe('child-only server replay', () => {
     });
     expect(change?.patch.server_counter_pair_verified).toBeUndefined();
     expect(change?.patch.server_gpu_cache_hit_rate).toBeUndefined();
+    const frontend = {
+      ...row,
+      csv: Buffer.from(
+        `${row.csv.toString() 
+          }\nf,counter,dynamo_frontend_input_sequence_tokens,100,,,\nf,counter,dynamo_frontend_output_tokens,100,,,`,
+      ),
+      metrics: { ...row.metrics, total_generation_tokens: 100 },
+    };
+    Object.assign(frontend.metrics, { server_cache_hit_rate_source: 'trace_counters' });
+    const held = await reviewAborts(frontend, () => {
+      throw new Error('frontend profile should not be read');
+    });
+    expect(held?.patch).toMatchObject({
+      server_counter_pair_verified: 1,
+      total_generation_tokens: 100,
+      server_cache_incomplete: 1,
+    });
+    expect(held?.patch.server_mixed_window).toBeUndefined();
+    expect(held?.patch.server_cache_hit_rate_source).toBeUndefined();
+    expect(held?.patch.server_gpu_cache_hit_rate).toBeUndefined();
     expect(
       await reviewAborts(
         { ...row, metrics: { ...row.metrics, total_generation_tokens: 100 } },

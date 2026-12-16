@@ -76,11 +76,31 @@ export async function reviewAborts(
   )
     return;
   const metrics = { ...m };
+  const review: { workerCacheAborts?: boolean } = {};
   const candidate = applyAgentxScrape(
     { config: row.config, benchmarkType: 'agentic_traces', metrics },
     {},
     csv,
+    review,
   );
+  if (
+    review.workerCacheAborts &&
+    agentxEvidence(m).cacheAvailable &&
+    m.total_prompt_tokens === metrics.total_prompt_tokens &&
+    m.total_generation_tokens === metrics.total_generation_tokens
+  ) {
+    const patch = observedFields(m);
+    for (const key of [
+      'server_cache_tiers_verified',
+      'server_cache_hit_rate_source',
+      'server_gpu_cache_hit_rate',
+      'server_cpu_cache_hit_rate',
+      'server_external_cache_hit_rate',
+    ])
+      delete patch[key];
+    patch.server_cache_incomplete = 1;
+    return { id, revision, patch };
+  }
   if (!candidate?.abortWitness || m.total_generation_tokens !== metrics.total_generation_tokens)
     return;
   assert.ok(metrics.server_mixed_window === 1 && !metrics.server_counter_pair_verified);
@@ -271,7 +291,11 @@ async function main() {
               const patch = change?.patch;
               if (patch)
                 assert.ok(
-                  patch.server_mixed_window || patch.server_warmup_requests_excluded,
+                  patch.server_mixed_window ||
+                    patch.server_warmup_requests_excluded ||
+                    (aborts &&
+                      patch.server_cache_incomplete === 1 &&
+                      patch.server_counter_pair_verified === 1),
                   'Unexpected adjustment during phase-only review',
                 );
               ledger.push(
@@ -280,7 +304,13 @@ async function main() {
                   row.metrics.total_requests_completed,
                   Number(read),
                   Number(row.metrics.server_counter_pair_verified === 1),
-                  patch ? (patch.server_mixed_window ? 'withheld' : 'phase_verified') : 'unchanged',
+                  patch
+                    ? patch.server_mixed_window
+                      ? 'withheld'
+                      : aborts
+                        ? 'worker_cache_held'
+                        : 'phase_verified'
+                    : 'unchanged',
                   patch?.server_warmup_requests_excluded,
                   patch?.server_response_requests,
                 ].join(','),

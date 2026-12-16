@@ -185,6 +185,24 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
       }
     }
   });
+  it('keeps verified frontend totals but not reuse from an aborted worker window', () => {
+    const frontend = csv.replace(
+      'Endpoint,Type,Metric,count,sum,engine_type',
+      'f,counter,dynamo_frontend_input_sequence_tokens,1000,\nf,counter,dynamo_frontend_output_tokens,100,\nEndpoint,Type,Metric,count,sum,engine_type',
+    );
+    const { metrics } = check(frontend);
+    expect(metrics).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_mixed_window).toBeUndefined();
+    expect(
+      check(frontend.replace('decode,abort', 'decode,stop')).metrics.server_gpu_cache_hit_rate,
+    ).toBe(0.8);
+  });
   it('does not use a mismatched count, sum, engine, reason or insufficient normal finishes', () => {
     for (const data of [
       csv.replace('12,101', '13,101'),
