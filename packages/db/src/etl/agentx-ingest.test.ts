@@ -236,6 +236,31 @@ describe('completed usage shares the strict profile stream', () => {
 });
 
 describe('aborted requests in a measured generation window', () => {
+  it('binds mismatched SGLang legs to their own sums or matching MORI event counts', () => {
+    const base = `Endpoint,Type,Metric,total,engine_type
+p,counter,sglang:prompt_tokens,1002,prefill
+d,counter,sglang:generation_tokens,101,decode
+p,counter,sglang:num_requests,12,prefill
+d,counter,sglang:num_requests,11,decode
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,sglang:e2e_request_latency_seconds,12,1,prefill
+d,histogram,sglang:e2e_request_latency_seconds,11,1,decode
+p,histogram,sglang:prompt_tokens_histogram,12,1002,prefill
+d,histogram,sglang:generation_tokens_histogram,11,101,decode`;
+    const measureLegs = (framework: string, csv = base) => {
+      const point = makePoint();
+      Object.assign(point.config, { framework, disagg: true });
+      Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
+      return applyAgentxScrape(point, {}, Buffer.from(csv));
+    };
+    expect(measureLegs('sglang')?.splitPopulation).toBe(true);
+    const longer = base.replace('12,1002,prefill', '14,1102,prefill');
+    expect(measureLegs('sglang', longer)?.splitPopulation).toBeUndefined();
+    expect(measureLegs('mori-sglang', longer)?.splitPopulation).toBe(true);
+    expect(
+      measureLegs('mori-sglang', longer.replace('12,1,prefill', '11,1,prefill'))?.splitPopulation,
+    ).toBeUndefined();
+  });
   it('separates additional prefill work from a complete decode window', async () => {
     const split = `Endpoint,Type,Metric,total,engine_type
 p,counter,vllm:prompt_tokens,1003,prefill

@@ -882,6 +882,7 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   scrape: Scrape;
   vllmDecode?: Scrape;
   vllmPrefill?: Scrape;
+  sglangLegs?: { prefill: Scrape; decode: Scrape };
   useFrontend?: boolean;
   histogramConflict?: boolean;
 } {
@@ -1068,7 +1069,12 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   // worker mirror back into the request-window proof.
   const vllmDecode = engine === 'vllm:' && !histogramConflict ? generationScope : undefined;
   const vllmPrefill = split && vllmDecode && !partial ? resolved.scrape : undefined;
-  if (all === workers) return { values: out, scrape, vllmDecode, vllmPrefill, useFrontend };
+  const sglangLegs =
+    split && engine === 'sglang:' && !partial && !histogramConflict
+      ? { prefill: resolved.scrape, decode }
+      : undefined;
+  if (all === workers)
+    return { values: out, scrape, vllmDecode, vllmPrefill, sglangLegs, useFrontend };
   const window = new Map(scrape);
   for (const name of scrape.keys()) {
     if (!name.startsWith(engine)) continue;
@@ -1082,6 +1088,7 @@ export function deriveAgentxMeasurement(input: CounterInput): {
     scrape: window,
     vllmDecode,
     vllmPrefill,
+    sglangLegs,
     useFrontend,
     histogramConflict: !useFrontend && histogramConflict,
   };

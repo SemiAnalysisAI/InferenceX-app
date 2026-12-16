@@ -194,25 +194,42 @@ function counterTotal(scope: Scrape, name: string) {
 }
 
 // A prefill may finish its one bootstrap token even if decode never
-// completes. Bind the debit to the transferred prompt, not to client ISL.
-function extraPrefills(prefill: Scrape, decode: Scrape, completed: number) {
+// completes. A transfer counter or the bootstrap histogram binds that debit.
+function differentVllmLegs(prefill: Scrape, decode: Scrape, completed: number) {
   const prompt = requestHistogram(prefill, 'vllm:request_prompt_tokens');
   const received = requestHistogram(decode, 'vllm:request_prompt_tokens');
   const output = requestHistogram(decode, 'vllm:request_generation_tokens');
-  if (
-    !prompt ||
-    prompt.count <= completed ||
-    received?.count !== completed ||
-    output?.count !== completed
-  )
-    return false;
+  if (!prompt || !output || received?.count !== output.count) return false;
+  if (prompt.count === completed && output.count > completed)
+    return output.sum === counterTotal(decode, 'vllm:generation_tokens');
+  if (prompt.count <= completed || output.count !== completed) return false;
+  const bootstrap = requestHistogram(prefill, 'vllm:request_generation_tokens');
   const tokens = counterTotal(prefill, 'vllm:prompt_tokens');
   return (
     tokens !== null &&
     prompt.sum === tokens + prompt.count &&
     counterTotal(prefill, 'vllm:generation_tokens') === prompt.count &&
-    counterTotal(decode, 'vllm:prompt_tokens') === prompt.sum
+    (counterTotal(decode, 'vllm:prompt_tokens') === prompt.sum ||
+      (bootstrap?.count === prompt.count && bootstrap.sum === prompt.count))
   );
+}
+
+function measuredMoriRequests(leg: Scrape, role: string) {
+  const name = 'sglang:e2e_request_latency_seconds';
+  const times = leg.get(name);
+  const counters = leg.get('sglang:num_requests') ?? leg.get('sglang:num_requests_total');
+  if (
+    !times?.length ||
+    !counters?.length ||
+    !times.every(
+      (r) =>
+        r.labels.engine_type === role && Number.isSafeInteger(r.stats.count) && r.stats.count! >= 0,
+    ) ||
+    !counters.every((r) => r.labels.engine_type === role)
+  )
+    return null;
+  const n = counterTotal(leg, 'sglang:num_requests');
+  return n === sumStat(leg, name, undefined, ['count']) ? n : null;
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -382,7 +399,7 @@ export function applyAgentxScrape(
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
-  const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, useFrontend } =
+  const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, sglangLegs, useFrontend } =
     deriveAgentxMeasurement({
       csv,
       framework: config.framework,
@@ -444,8 +461,37 @@ export function applyAgentxScrape(
     vllmDecode !== undefined &&
     typeof workerGeneration === 'number' &&
     decodeAborts(vllmDecode, completed, workerGeneration);
+  const p = sglangLegs && requestHistogram(sglangLegs.prefill, 'sglang:prompt_tokens_histogram');
+  const d = sglangLegs && requestHistogram(sglangLegs.decode, 'sglang:generation_tokens_histogram');
+  const longerSglang =
+    sglangLegs &&
+    p &&
+    d &&
+    p.count >= completed &&
+    d.count >= completed &&
+    (p.count > completed || d.count > completed) &&
+    p.sum === counterTotal(sglangLegs.prefill, 'sglang:prompt_tokens') &&
+    d.sum === counterTotal(sglangLegs.decode, 'sglang:generation_tokens');
+  const mori = config.framework === 'mori-sglang' && !useFrontend && sglangLegs;
+  const np = mori ? measuredMoriRequests(mori.prefill, 'prefill') : null;
+  const nd = mori ? measuredMoriRequests(mori.decode, 'decode') : null;
+  const extraMori =
+    np !== null &&
+    nd !== null &&
+    np >= completed &&
+    nd >= completed &&
+    ((np > completed &&
+      input &&
+      typeof measuredPrompt === 'number' &&
+      measuredPrompt > Math.round(input)) ||
+      (nd > completed &&
+        output &&
+        typeof measuredGeneration === 'number' &&
+        measuredGeneration > Math.round(output)));
   const splitPopulation =
-    vllmPrefill && vllmDecode && extraPrefills(vllmPrefill, vllmDecode, completed);
+    extraMori ||
+    longerSglang ||
+    (vllmPrefill && vllmDecode && differentVllmLegs(vllmPrefill, vllmDecode, completed));
   let candidate: ProfileCandidate | undefined;
   if (
     !histogramConflict &&
@@ -470,6 +516,11 @@ export function applyAgentxScrape(
     );
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
+    else if (longerSglang && !useFrontend && p.count === d.count)
+      candidate = {
+        ...check,
+        histogram: { csvPromptTokens: p.sum, csvGenerationTokens: d.sum, histogramCount: p.count },
+      };
     else if (splitPopulation && !useFrontend) candidate = { ...check, splitPopulation: true };
     else if (histogram) candidate = { ...check, histogram };
     else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))

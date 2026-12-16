@@ -587,6 +587,69 @@ describe('getAgenticAggregates evidence and write-back', () => {
     },
   );
 
+  it.each([
+    ['sglang', 'sglang:cached_tokens', 'sglang:prompt_tokens', false],
+    ['atom', 'atom:prefix_cache_cached_tokens', 'atom:prefix_cache_full_tokens', false],
+    ['vllm', 'vllm:prefix_cache_hits', 'vllm:prefix_cache_queries', false],
+    ['sglang', 'sglang:cached_tokens', 'sglang:prompt_tokens', true],
+  ] as const)(
+    'checks stale %s %s against %s before serving or stamping prefix stats (identified router: %s)',
+    async (framework, hits, queries, identified) => {
+      const profile = gzipSync(
+        profileRec({ cid: 's1', isl: 120, osl: 30, ttft_ms: 100, latency_ms: 1000 }),
+      );
+      const ports = (direct: number, forwarded: number) => ({
+        series: [
+          { ...counter('a:1234', [direct]), labels: { worker_id: 'a' } },
+          {
+            ...counter('b:1234', [forwarded]),
+            labels: { worker_id: 'b', role: identified ? 'router' : undefined },
+          },
+        ],
+      });
+      const data = gzipSync(
+        JSON.stringify({
+          metrics: {
+            [hits]: ports(960, 0),
+            [queries]: ports(1200, 1200),
+            [framework === 'sglang'
+              ? 'sglang:token_usage'
+              : framework === 'atom'
+                ? 'atom:kv_cache_usage_ratio'
+                : 'vllm:kv_cache_usage_perc']: {
+              series: [{ endpoint_url: 'a:1234', timeslices: [{ start_ns: 0, avg: 0.62 }] }],
+            },
+          },
+        }),
+      );
+      const { sql, calls } = mockSql([
+        [
+          {
+            benchmark_result_id: 9,
+            trace_replay_id: 7,
+            framework,
+            disagg: false,
+            metrics: verified,
+            version: STATS_VERSION - 1,
+          },
+        ],
+        [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
+        [{ parts: 0, inline_size: profile.length }],
+        [{ data: profile }],
+        [{ size: data.length }],
+        [{ data }],
+      ]);
+      const result = await getAgenticAggregates(sql, [9]);
+      expect(result[9]?.isl?.mean).toBe(120);
+      expect(result[9]?.kvCacheUtil?.mean).toBe(0.62);
+      if (identified) expect(result[9]?.prefixCacheHitRate?.mean).toBe(0.8);
+      else expect(result[9]?.prefixCacheHitRate).toBeNull();
+      expect(calls.some((call) => call.text.includes('update agentic_trace_replay'))).toBe(
+        identified,
+      );
+    },
+  );
+
   it.each(['vllm:kv_cache_usage_perc', 'tokenspeed:kv_cache_usage_perc'])(
     'recomputes all profile and %s fields and writes a complete bundle back on the stale path',
     async (kvMetric) => {

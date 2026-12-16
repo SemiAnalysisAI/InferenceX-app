@@ -23,7 +23,10 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamObject } from 'stream-json/streamers/stream-object.js';
 
 import { gunzipJsonWithinLimit } from '../etl/gzip-json-stream';
-import { aggregateMirrorCheck } from '../etl/chart-source-scope';
+import { clientCoverage } from '../etl/agentx-ingest';
+import { aggregateMirrorCheck, scopeChartSources } from '../etl/chart-source-scope';
+import { CHART_METRIC_KEYS } from '../etl/compute-chart-series';
+import type { ServerMetricsContext } from '../etl/server-metrics-adapters';
 import { agentxEvidence, invalidPopulation } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
@@ -176,12 +179,17 @@ export function extractServerMetricSamples(json: string): {
   needsScope?: true;
 } {
   const parsed = JSON.parse(json) as MetricsJson;
-  const metrics = parsed.metrics ?? {};
+  return samplesFromMetrics(parsed.metrics ?? {});
+}
 
+function samplesFromMetrics(
+  raw: Record<string, MetricMeta>,
+  context?: ServerMetricsContext,
+): ReturnType<typeof extractServerMetricSamples> {
   // KV cache util — per-engine gauge in [0, 1]. Average across engines so the
   // value stays a percentage; summing would give meaningless 0..N.
   const kvSeriesAll = pickFirstNonEmpty(
-    metrics,
+    raw,
     'vllm:kv_cache_usage_perc',
     'vllm:gpu_cache_usage_perc',
     'sglang:token_usage',
@@ -192,8 +200,14 @@ export function extractServerMetricSamples(json: string): {
   const kvCacheUtil = [...aggregateSeriesByStart(kvSeriesAll, 'avg', 'avg').values()];
   // A legacy read cannot resolve copied ports. Keep the gauges but let
   // the profiling-aware backfill repair the missing prefix measurement.
-  if (aggregateMirrorCheck(metrics))
+  if (aggregateMirrorCheck(raw)) return { kvCacheUtil, prefixCacheHitRate: [], needsScope: true };
+  // Stale aggregate reads can lack the ingest-only router hints.
+  // Use the same endpoint selection as chart repair, even for engines
+  // whose copies do not share a worker ID or expose both token axes.
+  const scoped = context ? scopeChartSources(raw, context) : undefined;
+  if (scoped?.mirrorCheck === 'unresolved' || scoped?.cacheHeld)
     return { kvCacheUtil, prefixCacheHitRate: [], needsScope: true };
+  const metrics = scoped?.metrics ?? raw;
 
   // Prefix cache hit rate per interval = Σhits.rate / Σqueries.rate across
   // all engines. Sum first, then divide. SGLang names: cached_tokens / prompt_tokens.
@@ -245,35 +259,10 @@ export function extractServerMetricSamples(json: string): {
 
 /** Metrics our aggregates pipeline cares about. Anything else in the blob is skipped. */
 const TARGET_METRIC_KEYS = new Set([
-  // vLLM
-  'vllm:kv_cache_usage_perc',
-  'vllm:gpu_cache_usage_perc',
-  'vllm:prefix_cache_hits',
-  'vllm:prefix_cache_queries',
+  // Role markers must survive the streaming path too.
+  ...CHART_METRIC_KEYS,
   'vllm:gpu_prefix_cache_hits',
   'vllm:gpu_prefix_cache_queries',
-  'vllm:prompt_tokens',
-  'vllm:generation_tokens',
-  // SGLang
-  'sglang:token_usage',
-  'sglang:cached_tokens',
-  'sglang:prompt_tokens',
-  // ATOM
-  'atom:kv_cache_usage_ratio',
-  'atom:prefix_cache_cached_tokens',
-  'atom:prefix_cache_full_tokens',
-  'atom:prefix_cache_hit_ratio',
-  // TokenSpeed
-  ...TOKENSPEED_AGGREGATE_METRIC_KEYS,
-  // TensorRT-LLM
-  'trtllm_generation_tokens',
-  'trtllm_generation_tokens_total',
-  'trtllm_kv_cache_utilization',
-  'trtllm_kv_cache_hit_rate',
-  'trtllm_prompt_cached_tokens',
-  'trtllm_prompt_cached_tokens_total',
-  'trtllm_prompt_tokens',
-  'trtllm_prompt_tokens_total',
 ]);
 
 /**
@@ -290,6 +279,7 @@ const TARGET_METRIC_KEYS = new Set([
  */
 async function streamExtractServerMetricSamples(
   buffer: Buffer,
+  context?: ServerMetricsContext,
 ): Promise<ReturnType<typeof extractServerMetricSamples>> {
   const collected: Record<string, MetricMeta> = {};
   // stream-json's TypeScript types don't compose cleanly with node:stream's
@@ -314,7 +304,7 @@ async function streamExtractServerMetricSamples(
     (pipeline as any).on('error', reject);
   });
   /* eslint-enable @typescript-eslint/no-explicit-any */
-  return extractServerMetricSamples(JSON.stringify({ metrics: collected }));
+  return samplesFromMetrics(collected, context);
 }
 
 export function getAgenticAggregates(
@@ -367,7 +357,12 @@ async function readAgenticAggregates(
   `) as unknown as AggregateStatsRow[];
 
   const idsNeedingProfile: number[] = [];
-  const idsNeedingServer: { id: number; traceReplayId: number; allowPrefix: boolean }[] = [];
+  const idsNeedingServer: {
+    id: number;
+    traceReplayId: number;
+    allowPrefix: boolean;
+    context?: ServerMetricsContext;
+  }[] = [];
   const leaveStale = new Set<number>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
@@ -431,6 +426,13 @@ async function readAgenticAggregates(
         id,
         traceReplayId: Number(row.trace_replay_id),
         allowPrefix: cacheAvailable && !row.disagg,
+        context: row.disagg
+          ? undefined
+          : {
+              framework: row.framework,
+              requireAggregateRoles: true,
+              ...clientCoverage(row.metrics ?? {}, (row.metrics ?? {}) as Record<string, number>),
+            },
       });
     }
     result[id] = agg;
@@ -506,7 +508,7 @@ async function readAgenticAggregates(
   // Serial to avoid OOM on the decompressed JSON of a high-conc TP+EP row
   // (>500 MB raw). The aggregator is fronted by a blob cache, so the slow
   // path runs at most once per sibling set.
-  for (const { id, traceReplayId, allowPrefix } of idsNeedingServer) {
+  for (const { id, traceReplayId, allowPrefix, context } of idsNeedingServer) {
     result[id] ??= blankAggregate(id);
     const blob = await readServerMetricsGz(sql, traceReplayId);
     if (!blob) continue;
@@ -515,10 +517,11 @@ async function readAgenticAggregates(
       const json = gunzipJsonWithinLimit(blob);
       parsed =
         json === null
-          ? await streamExtractServerMetricSamples(blob)
-          : extractServerMetricSamples(json);
+          ? await streamExtractServerMetricSamples(blob, context)
+          : samplesFromMetrics((JSON.parse(json) as MetricsJson).metrics ?? {}, context);
     } catch {
-      // malformed blob or failed stream fallback — leave nulls
+      // A parse or scope failure cannot justify stamping a profile-only bundle.
+      leaveStale.add(traceReplayId);
     }
     if (parsed) {
       const kvPct = percentilesOf(parsed.kvCacheUtil);

@@ -2459,7 +2459,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: '40e0d1a9adce190529fb35a157379ff57e48defc9e24b8780ec8d79fe2fb1673',
+    sourceSha256: 'bc8824042e974a65ce77bffef649f4bf5d83a17463c3ed9619fcbbb31323cca8',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',

@@ -113,6 +113,13 @@ export async function reviewAborts(
     patch.server_cache_incomplete = 1;
     return { id, revision, patch };
   }
+  if (
+    candidate?.histogram &&
+    metrics.server_mixed_window === 1 &&
+    m.total_prompt_tokens === metrics.total_prompt_tokens &&
+    m.total_generation_tokens === metrics.total_generation_tokens
+  )
+    return reviewChange(row, profile);
   if (candidate?.splitPopulation && m.total_prompt_tokens !== metrics.total_prompt_tokens) return;
   if (
     !(candidate?.abortWitness || candidate?.splitPopulation) ||
