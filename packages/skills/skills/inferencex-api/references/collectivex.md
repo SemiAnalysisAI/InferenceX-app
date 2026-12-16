@@ -415,7 +415,10 @@ returned snapshots and state that no new benchmarks were run.
 curated fleet qualifications for the selected model. DeepEP V2.6 (`deepep-v26`)
 is a Kimi-only candidate in normal mode on h200-dgxc, b200-nscale, gb200 and
 gb300 at EP8 and EP16. Its single dispatch path has no low-latency mode.
-DeepSeek and low-latency cells show `na`.
+DeepSeek and low-latency cells show `na`. V2.6 and V2 differ in NCCL version and
+dispatch handle-copy settings, so compare the full library stacks.
+On MI300X and MI325X, low-latency `uccl-ep` is `na` at EP8 and EP16 for Kimi K3.1 Pro.
+DeepSeek V4 Pro supports EP16 on both pools, including FP8.
 Read the notes: NCCL EP v0.2 fixes the old GIN and low-latency fence blockers.
 B300 throughput EP16 is verified too. NCCL EP qualification is BF16 only.
 
@@ -423,5 +426,8 @@ B300 throughput EP16 is verified too. NCCL EP qualification is BF16 only.
 这些是所选模型在集群上的验证结论，由人工维护。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
 在 h200-dgxc、b200-nscale、gb200 和 gb300 上作为常规模式的候选后端，支持 EP8 和 EP16。
 它只有一条 dispatch 路径，不单独提供低延迟模式。DeepSeek 和低延迟模式对应的单元格均标为 `na`。
+V2.6 和 V2 的 NCCL 版本及 dispatch 句柄复制设置均不同，因此应对比两套通信库栈的整体性能。
+在 MI300X 和 MI325X 上，Kimi K3.1 Pro 的低延迟 `uccl-ep` 在 EP8 和 EP16 下均标为 `na`。
+DeepSeek V4 Pro 在这两个资源池上均支持低延迟 EP16，包括 FP8。
 NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 吞吐量 EP16 也已验证通过；
 NCCL EP 当前仅验证 BF16。

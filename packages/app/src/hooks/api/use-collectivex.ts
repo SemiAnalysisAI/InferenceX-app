@@ -1,4 +1,6 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   fetchCollectiveXChangelog,
@@ -27,9 +29,20 @@ export function useCollectiveXRunDatasets(version: CollectiveXVersion, runIds: r
   });
 }
 
+const changelogKey = (version: CollectiveXVersion) =>
+  ['collectivex-changelog', COLLECTIVEX_READER_VERSION, version] as const;
+
 export function useCollectiveXChangelog(version: CollectiveXVersion) {
   return useQuery({
-    queryKey: ['collectivex-changelog', COLLECTIVEX_READER_VERSION, version],
+    queryKey: changelogKey(version),
     queryFn: ({ signal }) => fetchCollectiveXChangelog(version, signal),
   });
+}
+
+export function useInvalidateCollectiveXChangelog(version: CollectiveXVersion) {
+  const client = useQueryClient();
+  return useCallback(
+    () => client.invalidateQueries({ queryKey: changelogKey(version) }),
+    [client, version],
+  );
 }

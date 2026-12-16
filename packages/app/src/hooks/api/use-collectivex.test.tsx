@@ -3,11 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, it, vi } from 'bun:test';
 
 import { historical } from '@semianalysisai/inferencex-db/collectivex/legacy-changelog-fixture';
+import CollectiveXDisplay from '@/components/collectivex/CollectiveXDisplay';
 import { buildDataset, makeRawShard } from '@/components/collectivex/test-fixture';
 import { collectiveXChangelogForWorkload } from '@/components/collectivex/data';
 import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
 import previous from '@/lib/api/collectivex-pre-selector.json';
-import { eventually, render } from '@/test/dom';
+import { click, contains, eventually, fakeLayout, render } from '@/test/dom';
 import { stubGlobal } from '@/test/helpers';
 
 import { useCollectiveXChangelog, useCollectiveXRunDatasets } from './use-collectivex';
@@ -24,6 +25,36 @@ const history = {
     { ...historical, changes: [{ ...historical.changes[0], workload: 'deepseek-v4-pro' }] },
   ],
 };
+
+it('refreshes the version-wide changelog even when the latest run stays the same', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const dataset = buildDataset();
+  const changelog = '/api/v1/collectivex/changelog?version=1&v=2';
+  const responses = new Map<string, unknown>([
+    ['/api/v1/collectivex/runs?version=1', { runs: [dataset.run] }],
+    ['/api/v1/collectivex/runs/160?version=1&v=2', dataset],
+    [changelog, history],
+  ]);
+  stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(responses.get(url))));
+  fakeLayout(1280);
+  const mounted = render(
+    <QueryClientProvider client={client}>
+      <CollectiveXDisplay />
+    </QueryClientProvider>,
+  );
+  const card = '[data-testid="collectivex-changelog"]';
+  await eventually(() => contains(card, historical.description));
+  responses.set(changelog, {
+    version: 1,
+    entries: [{ ...history.entries[0], description: 'Updated' }],
+  });
+  click(contains('button', 'Refresh'));
+  await eventually(() => contains(card, 'Updated'));
+  mounted.unmount();
+  client.clear();
+});
 
 it('ignores pre-selector queries and HTTP responses on migration and reopens the resolved share', async () => {
   expect(previous.series[0].series_id).toBe(current.series[0].series_id);
