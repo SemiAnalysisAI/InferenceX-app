@@ -44,7 +44,8 @@ const points = [
 const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 export function checkRestore(args: string[], url: string, identity: string) {
-  assert.deepEqual(args, [`--restore-${branch}`]);
+  const repair = args[0] === `--repair-json-${branch}`;
+  assert.deepEqual(args, [repair ? `--repair-json-${branch}` : `--restore-${branch}`]);
   assert.ok(URL.canParse(url), 'REVIEW_CHILD_URL required');
   checkChild(url, branch, identity);
   const u = new URL(url);
@@ -56,6 +57,7 @@ export function checkRestore(args: string[], url: string, identity: string) {
       [...u.searchParams.keys()].every((k) => ['sslmode', 'channel_binding'].includes(k)),
     'Wrong child URL',
   );
+  return repair;
 }
 
 export function checkSession(row: Record<string, unknown> | undefined) {
@@ -67,10 +69,15 @@ export function checkSession(row: Record<string, unknown> | undefined) {
 
 export function checkTargets(
   rows: readonly { id: string; conc: number; trace_replay_id: unknown }[],
+  repair = false,
 ) {
   assert.deepEqual(
-    rows.map((r) => [String(r.id), r.conc, r.trace_replay_id]),
-    points.map((p) => [String(p.id), p.conc, null]),
+    rows.map((r) => [
+      String(r.id),
+      r.conc,
+      r.trace_replay_id === null ? null : String(r.trace_replay_id),
+    ]),
+    points.map((p, i) => [String(p.id), p.conc, repair ? ['8043', '8044'][i] : null]),
   );
 }
 
@@ -146,7 +153,7 @@ async function prepare(p: (typeof points)[number]) {
 async function main(args: string[]) {
   const checkOnly = args.length === 1 && args[0] === '--check-archives';
   const url = checkOnly ? '' : (process.env.REVIEW_CHILD_URL ?? '');
-  if (!checkOnly) checkRestore(args, url, process.env.REVIEW_CHILD_IDENTITY ?? '');
+  const repair = !checkOnly && checkRestore(args, url, process.env.REVIEW_CHILD_IDENTITY ?? '');
   const traces: Awaited<ReturnType<typeof prepare>>[] = [];
   for (const p of points) traces.push(await prepare(p));
   if (checkOnly) return;
@@ -170,24 +177,60 @@ async function main(args: string[]) {
           and not c.prefill_dp_attention and not c.decode_dp_attention
           and c.prefill_num_workers=0 and c.decode_num_workers=0 and c.num_prefill_gpu=4 and c.num_decode_gpu=4
         order by b.id for update of b for share of c,w`;
-      checkTargets(rows);
+      checkTargets(rows, repair);
+      if (repair) {
+        // Lock and authenticate BOTH linked replays before changing either one.
+        for (const [i, t] of traces.entries()) {
+          const row = rows[i]!;
+          const traceId = Number(row.trace_replay_id);
+          const [stored] = await tx`
+            select encode(sha256(a.server_metrics_csv),'hex') csv,
+              encode(sha256(a.server_metrics_json_gz),'hex') metrics
+            from agentic_trace_replay a
+            where a.id=${traceId} and a.id in (8043,8044)
+              and jsonb_typeof(a.aggregate_stats)='string' and jsonb_typeof(a.chart_series)='string'
+              and jsonb_typeof((a.aggregate_stats #>> '{}')::jsonb)='object'
+              and jsonb_typeof((a.chart_series #>> '{}')::jsonb)='object'
+              and not exists (select 1 from benchmark_results b where b.trace_replay_id=a.id and b.id<>${row.id})
+            for update of a`;
+          assert.equal(stored?.csv, hash(t.serverMetricsCsv));
+          assert.equal(stored?.metrics, hash(t.serverMetricsJsonGz));
+          const digest = createHash('sha256');
+          for await (const part of readTraceProfileChunks(tx, traceId)) digest.update(part);
+          assert.equal(digest.digest('hex'), hash(t.profileGz));
+        }
+        const fixed = await tx`
+          update agentic_trace_replay
+          set aggregate_stats=(aggregate_stats #>> '{}')::jsonb,
+              chart_series=(chart_series #>> '{}')::jsonb
+          where id in (8043,8044) and jsonb_typeof(aggregate_stats)='string' and jsonb_typeof(chart_series)='string'
+          returning jsonb_typeof(aggregate_stats) stats,jsonb_typeof(chart_series) chart`;
+        assert.equal(fixed.length, 2);
+        for (const result of fixed) {
+          assert.equal(result.stats, 'object');
+          assert.equal(result.chart, 'object');
+        }
+        return;
+      }
       // Normal ingest also edits benchmark metrics. Insert only the prepared replay here.
       for (const [i, t] of traces.entries()) {
         const row = rows[i]!;
         const chunked = t.profileGz.length > PROFILE_INLINE_BYTES;
-        const [trace] = await tx<{ id: number }[]>`
+        const [trace] = await tx<{ id: number; stats: string; chart: string }[]>`
           insert into agentic_trace_replay(profile_export_jsonl_gz,profile_export_uncompressed_size,
             server_metrics_csv,server_metrics_csv_size,server_metrics_json_gz,server_metrics_json_uncompressed_size,
             aggregate_stats,chart_series,chart_series_summary_gz,chart_series_summary_version,
             request_timeline_gz,request_timeline_version,request_count,request_chart_data_gz,request_chart_data_version,
             sequence_length_sketches,sequence_length_sketches_version)
           values (${chunked ? null : t.profileGz},${t.profileSize},${t.serverMetricsCsv},${t.serverMetricsCsvSize},
-            ${t.serverMetricsJsonGz},${t.serverMetricsJsonSize},${t.aggregateStatsJson.toString()}::jsonb,
-            ${t.chartSeriesJson.toString()}::jsonb,${t.chartSeriesSummaryGz},${CHART_SERIES_SUMMARY_VERSION},
+            ${t.serverMetricsJsonGz},${t.serverMetricsJsonSize},convert_from(${t.aggregateStatsJson}::bytea,'UTF8')::jsonb,
+            convert_from(${t.chartSeriesJson}::bytea,'UTF8')::jsonb,${t.chartSeriesSummaryGz},${CHART_SERIES_SUMMARY_VERSION},
             ${t.requestTimelineGz},${REQUEST_TIMELINE_VERSION},${t.timelineRequests},${t.requestChartDataGz},
             ${REQUEST_CHART_DATA_VERSION},${t.sequenceLengthSketches},${t.sequenceLengthSketches ? SEQUENCE_LENGTH_SKETCHES_VERSION : null})
-          returning id`;
+          returning id,jsonb_typeof(aggregate_stats) stats,jsonb_typeof(chart_series) chart`;
         assert.ok(trace);
+        assert.equal(trace.stats, 'object');
+        assert.equal(trace.chart, 'object');
         if (chunked) await writeTraceProfileChunks(tx, trace.id, t.profileGz);
         const changed = await tx`update benchmark_results set trace_replay_id=${trace.id}
           where id=${row.id} and trace_replay_id is null returning id`;
@@ -204,7 +247,11 @@ async function main(args: string[]) {
         assert.equal(digest.digest('hex'), hash(t.profileGz));
       }
     });
-    console.log(`Restored only the trace links for 442141 and 442150 on ${branch}`);
+    console.log(
+      repair
+        ? `Corrected JSON encoding for 8043 and 8044 on ${branch}`
+        : `Restored only the trace links for 442141 and 442150 on ${branch}`,
+    );
   } finally {
     await sql.end();
   }

@@ -30,6 +30,10 @@ on:
         description: SHA256 of database|branch ID|endpoint ID|direct host, independently checked before dispatch
         type: string
         default: ''
+      review-repair-json:
+        description: Unwrap only the two existing review-child ATOM JSON summaries for run 34834280359
+        type: boolean
+        default: false
       atom-kv-capacity-only:
         description: Backfill only ATOM KV capacity from stored logs and metrics
         required: false
@@ -66,9 +70,13 @@ jobs:
           ATOM_ONLY: ${{ inputs.atom-kv-capacity-only }}
           RESTORE_TRACE: ${{ inputs.restore-missing-trace }}
           REVIEW: ${{ inputs.review-stored-counters }}
+          REPAIR_JSON: ${{ inputs.review-repair-json }}
           CHILD: ${{ inputs.neon-branch }}
           CHILD_IDENTITY: ${{ inputs.child-identity }}
         run: |
+          if [[ "$REPAIR_JSON" == true ]]; then
+            [[ "$REVIEW" == true && "$RUN_ID" == 34834280359 ]] || exit 1
+          fi
           if [[ "$REVIEW" == true ]]; then
             [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
             [[ "$RUN_ID" == all || ( "$RUN_ID" == 34834280359 && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
@@ -169,7 +177,13 @@ jobs:
         if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == '34834280359'
         env:
           REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
-        run: bun packages/db/src/restore-minimax-child.ts --restore-br-dry-hill-aib9iap4
+          REPAIR_JSON: ${{ inputs.review-repair-json }}
+        run: |
+          if [[ "$REPAIR_JSON" == true ]]; then
+            bun packages/db/src/restore-minimax-child.ts --repair-json-br-dry-hill-aib9iap4
+          else
+            bun packages/db/src/restore-minimax-child.ts --restore-br-dry-hill-aib9iap4
+          fi
       - name: Replay stored server counters on a pinned review child
         if: inputs.review-stored-counters == true && inputs.neon-branch != '' && inputs.run-id == 'all'
         env:

@@ -14,6 +14,24 @@ const rows = [
 ];
 
 describe('MiniMax review child trace restore', () => {
+  it('repairs only the exact two linked replays with separate opt-in', () => {
+    const flag = `--repair-json-${session.br}`;
+    expect(checkRestore([flag], url, digest(host))).toBe(true);
+    expect(checkRestore(args, url, digest(host))).toBe(false);
+    expect(() => checkRestore([flag, ...args], url, digest(host))).toThrow();
+    expect(() => checkRestore([flag], url, '')).toThrow();
+    const linked = rows.map((r, i) => ({ ...r, trace_replay_id: String(8043 + i) }));
+    checkTargets(linked, true);
+    expect(() => checkTargets(linked)).toThrow();
+    expect(() => checkTargets(rows, true)).toThrow();
+    expect(() => checkTargets([linked[0]!, rows[1]!], true)).toThrow();
+    expect(() =>
+      checkTargets(
+        linked.map((r, i) => ({ ...r, trace_replay_id: 8044 - i })),
+        true,
+      ),
+    ).toThrow();
+  });
   it('requires explicit opt-in, a matching review digest and a pinned direct endpoint', () => {
     checkRestore(args, url, digest(host));
     expect(() => checkRestore([], url, digest(host))).toThrow();
