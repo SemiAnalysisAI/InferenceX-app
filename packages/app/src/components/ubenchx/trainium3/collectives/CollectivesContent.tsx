@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice, useChartChoices } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -13,11 +14,11 @@ import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import {
@@ -26,13 +27,13 @@ import {
   COLLECTIVES_INTRA_LNC,
   COLLECTIVES_RESULT,
   COLLECTIVES_SOFTWARE,
-  type Collective,
   type CollectiveConfiguration,
   type CollectiveGeneration,
   type CollectiveRun,
   type CollectiveSoftware,
 } from './result';
 import {
+  COLLECTIVE_COMPARISONS,
   COLLECTIVE_METRICS,
   collectiveComparison,
   collectiveComparisons,
@@ -278,7 +279,6 @@ const STRINGS = {
     source: (date: string, file: string) => `Run ${date}, source ${file}`,
     listSeparator: ', ',
     sentenceGap: ' ',
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote: (collective: string, comparison: string, generations: string) =>
       `Trainium3 collectives, ${collective}, ${comparison}: ${generations}`,
   },
@@ -445,7 +445,6 @@ const STRINGS = {
     source: (date: string, file: string) => `运行日期 ${date}，数据文件 ${file}`,
     listSeparator: '、',
     sentenceGap: '',
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     csvNote: (collective: string, comparison: string, generations: string) =>
       `Trainium3 collectives, ${collective}, ${comparison}: ${generations}`,
   },
@@ -483,13 +482,19 @@ export function CollectivesContent() {
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
   const narrow = useIsMobileViewport();
-  const [collective, setCollective] = useState<Collective>('all-gather');
+  const [collective, setCollective] = useChartChoice('u_collective', COLLECTIVES);
   // The comparison the reader asked for. With both switch trays selected only World size has
   // jobs to compare on both, so the choice is kept for when one tray is removed again.
-  const [preferredComparison, setPreferredComparison] =
-    useState<CollectiveComparison>('world-size');
-  const [generations, setGenerations] = useState(DEFAULT_GENERATIONS);
-  const [metric, setMetric] = useState<CollectiveMetric>('bus_bandwidth_gbps');
+  const [preferredComparison, setPreferredComparison] = useChartChoice(
+    'u_comparison',
+    COLLECTIVE_COMPARISONS,
+  );
+  const [generations, setGenerations] = useChartChoices(
+    'u_trays',
+    COLLECTIVE_GENERATIONS,
+    DEFAULT_GENERATIONS,
+  );
+  const [metric, setMetric] = useChartChoice('u_metric', COLLECTIVE_METRICS);
   const comparisons = collectiveComparisons(COLLECTIVES_RESULT, collective, generations);
   const comparison = collectiveComparison(
     COLLECTIVES_RESULT,
@@ -762,7 +767,6 @@ export function CollectivesContent() {
             : { label: t.yLabels[metric], scale: 'linear' }
         }
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...collectivesCsvTable(COLLECTIVES_RESULT, selection),
           notes: [
@@ -771,7 +775,7 @@ export function CollectivesContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{unbroken(qualifier)}</HeadingQualifier>

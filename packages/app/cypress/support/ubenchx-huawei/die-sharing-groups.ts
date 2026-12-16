@@ -8,6 +8,7 @@ import {
   readCapturedCsv,
   styleOf,
 } from './common';
+import { capturePngDownloads, downloadPng, type PngExport } from '../png-download';
 
 const SLUG = 'die-sharing-groups';
 const ID = 'huawei-die-sharing-groups';
@@ -37,6 +38,52 @@ const cellText = (row: ApiRow) =>
   `S${row.subsystem} / ${row.group}${
     row.observed ? `C${row.cube}V${row.vector_a}V${row.vector_b}` : 'Unobserved'
   }`;
+
+/**
+ * The copy of the figure that the PNG is taken of, with subsystem S0 of die 1 pressed. It holds
+ * the title, the legend, both dies drawn at their size on screen, the card of the pressed cell, the
+ * key and the source lines.
+ */
+function expectPressedCellExport({ clone, fileName }: PngExport) {
+  expect(fileName).to.match(new RegExp(`^InferenceX_${ID}-\\d{13}\\.png$`, 'u'));
+  expect(clone.querySelector('figcaption h2')?.textContent).to.contain(
+    'Ascend 950PR die sharing groups',
+  );
+  expect(
+    [...clone.querySelectorAll(`[data-testid^="${ID}-group-"]`)].map((button) =>
+      button.textContent?.trim(),
+    ),
+  ).to.deep.eq(['A', 'B', 'C', 'D', 'E', 'F']);
+  const cells = [...clone.querySelectorAll<HTMLElement>(CELLS)];
+  expect(cells).to.have.length(36);
+  expect(clone.querySelectorAll(`[data-testid="${ID}-cpu"]`)).to.have.length(4);
+  // The live figure comes first in the page, before the copy in its export container.
+  const live = [...clone.ownerDocument.querySelectorAll<HTMLElement>(CELLS)].slice(0, 36);
+  cells.forEach((copy, index) => {
+    expect(copy.textContent).to.eq(live[index].textContent);
+    // The exporter sets every span to 14 px, and the cells still keep their size on screen.
+    const [copyStrip, liveStrip] = [copy, live[index]].map((element) =>
+      element.querySelector('span')!,
+    );
+    expect(styleOf(copyStrip).fontSize).to.eq(styleOf(liveStrip).fontSize);
+    expect(copy.getBoundingClientRect().height).to.be.closeTo(
+      live[index].getBoundingClientRect().height,
+      1,
+    );
+  });
+  expect(clone.querySelector(CARD)?.textContent)
+    .to.contain('Subsystem S0 · AI die 1')
+    .and.contain('C54')
+    .and.contain('V72, V73');
+  expect(clone.querySelector(`[data-testid="${ID}-key"]`)?.textContent).to.eq(
+    'S subsystem · C Cube · V Vector · dashed: one observed subsystem · positions schematic',
+  );
+  expect(clone.textContent).to.contain('SemiAnalysis InferenceX™');
+  expect(clone.querySelector(`[data-testid="huawei-${SLUG}-sources"] a`)?.textContent).to.eq(
+    'ascend-inferred-resource-groups.png',
+  );
+  expect(clone.querySelector('[data-testid="export-button"]')).to.eq(null);
+}
 
 export function dieSharingGroupsTests() {
   describe('Die sharing groups', () => {
@@ -248,6 +295,21 @@ export function dieSharingGroupsTests() {
         expect(lines).to.include('0,0,A,0,0,true,0,18,19');
         expect(lines).to.include('1,17,F,4,0,false,,,');
       });
+    });
+
+    it('downloads both dies as a PNG at their size on screen, with the pressed cell’s card', () => {
+      cy.visit(huaweiPath(SLUG), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          capturePngDownloads(win);
+        },
+      });
+      cy.get(CELLS).should('have.length', 36);
+      cell(1, 0).click();
+      cell(1, 0).should('have.attr', 'aria-pressed', 'true');
+      cell(1, 0).blur();
+      cy.get(CARD).should('contain', 'Subsystem S0 · AI die 1');
+      downloadPng(ID, expectPressedCellExport);
     });
 
     it('stacks the two dies on a phone, with room round every label', () => {

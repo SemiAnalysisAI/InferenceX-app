@@ -14,12 +14,12 @@ import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3MultiSelect } from '../Trn3MultiSelect';
 import { Trn3Select } from '../Trn3Select';
 import { HBM_BANDWIDTH_RESULT } from './result';
@@ -114,7 +114,6 @@ const STRINGS = {
     change: 'Change with eight running',
     partial: (share: string) =>
       `Partial capture: the trace holds ${share} of the burst, and the value covers that part only.`,
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote: (access: string, scopes: string) => `Trainium3 HBM bandwidth: ${access}, ${scopes}`,
   },
   zh: {
@@ -178,7 +177,6 @@ const STRINGS = {
     change: '八个同时运行时的变化',
     partial: (share: string) =>
       `采集不完整：trace 只记录了突发传输的 ${share}，数值仅覆盖这一部分。`,
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     csvNote: (access: string, scopes: string) => `Trainium3 HBM bandwidth: ${access}, ${scopes}`,
   },
 } as const;
@@ -338,7 +336,6 @@ export function HbmBandwidthContent() {
         y={{ label: t.yLabels[metric], scale: 'linear' }}
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...hbmCsvTable(HBM_BANDWIDTH_RESULT, direction, scopes),
           notes: [
@@ -347,7 +344,7 @@ export function HbmBandwidthContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.title(t.titles[metric], t.titleAccess[direction], scopeNames)}
               <HeadingQualifier>

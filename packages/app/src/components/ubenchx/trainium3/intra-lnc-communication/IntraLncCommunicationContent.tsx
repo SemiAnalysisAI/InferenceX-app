@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -18,12 +19,12 @@ import { trainium3SeriesColor, type Trainium3Theme } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import { INTRA_LNC_COMMUNICATION_RESULT } from './result';
 
@@ -40,7 +41,6 @@ const COMPARISONS = [
 type Comparison = (typeof COMPARISONS)[number];
 
 const METRICS = ['latency_cycles', 'bandwidth_gbps'] as const;
-type Metric = (typeof METRICS)[number];
 
 type Method = 'sr_dma' | 'sr_gpsimd' | 'sr_add' | 'src_add' | 'shm_barrier' | 'local_copy';
 
@@ -218,7 +218,6 @@ const STRINGS = {
     queueFamily: (family: string) =>
       `Timed from DMA queue family ${family}; the other points of this method are timed from Q1.`,
     source: (files: string) => `Source: ${files}`,
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote: (comparison: string) => `Trainium3 intra-LNC communication, ${comparison}`,
   },
   zh: {
@@ -310,7 +309,6 @@ const STRINGS = {
     queueFamily: (family: string) =>
       `该点按 DMA 队列族 ${family} 计时；此方法的其他数据点按 Q1 计时。`,
     source: (files: string) => `数据来源：${files}`,
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     csvNote: (comparison: string) => `Trainium3 LNC 内通信，${comparison}`,
   },
 } as const;
@@ -319,8 +317,8 @@ export function IntraLncCommunicationContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [comparison, setComparison] = useState<Comparison>('sendrecv');
-  const [metric, setMetric] = useState<Metric>('latency_cycles');
+  const [comparison, setComparison] = useChartChoice('u_comparison', COMPARISONS);
+  const [metric, setMetric] = useChartChoice('u_metric', METRICS);
 
   const chart = trainium3Chart(INTRA_LNC_COMMUNICATION_RESULT, comparison);
   const perPartition = chart.x.key === 'partition_bytes';
@@ -498,7 +496,6 @@ export function IntraLncCommunicationContent() {
         curve="linear"
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...trainium3ChartTable(chart),
           notes: [
@@ -507,7 +504,7 @@ export function IntraLncCommunicationContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[comparison]}
               <HeadingQualifier>{t.subtitles[comparison]}</HeadingQualifier>

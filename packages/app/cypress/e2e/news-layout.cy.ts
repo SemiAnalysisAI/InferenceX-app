@@ -92,6 +92,21 @@ describe('News layout', () => {
       cy.get('[data-testid="x-axis-mode-e2e"]').click();
       original.searchParams.set('i_xmode', 'e2e');
       cy.get(link).should('have.attr', 'href', original.pathname + original.search);
+      cy.get('[data-testid="yaxis-metric-selector"][data-value="y_tpPerGpu"]').click('right', {
+        scrollBehavior: 'center',
+      });
+      cy.get('[data-select-option]').should(($items) => {
+        expect([...$items].map((item) => item.dataset.value)).to.deep.equal([
+          'y_tokensPerDollarH',
+          'y_tpPerGpu',
+          'y_tpPerMw',
+          'y_outputTokensPerDollarH',
+          'y_outputTputPerGpu',
+        ]);
+      });
+      cy.get('[data-select-option][data-value="y_outputTputPerGpu"]').click();
+      original.searchParams.set('i_metric', 'y_outputTputPerGpu');
+      cy.get(link).should('have.attr', 'href', original.pathname + original.search);
       cy.location('pathname').should('eq', path);
       cy.location('search').should('eq', '');
     });

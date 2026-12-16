@@ -116,6 +116,8 @@ export interface Scene3D {
   resetView: () => void;
   /** Keyboard and button control: turn by radians, tilt by radians, or zoom by a factor. */
   nudge: (turn: number, tilt: number, zoom: number) => void;
+  /** Draws the current view now and returns it as a PNG data URL, for the image export. */
+  snapshot: () => string;
   dispose: () => void;
 }
 
@@ -932,6 +934,11 @@ export function createScene3D(options: Scene3DOptions): Scene3D {
       requestFrame();
     },
     nudge,
+    snapshot: () => {
+      // Without a preserved drawing buffer the pixels can be read only in the task that drew them.
+      renderer.render(scene, camera);
+      return canvas.toDataURL('image/png');
+    },
     dispose: () => {
       disposed = true;
       if (frameId) cancelAnimationFrame(frameId);

@@ -1,9 +1,9 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useTheme } from 'next-themes';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
+import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
@@ -14,15 +14,14 @@ import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { isDarkTheme } from '@/lib/themes/themes';
 
 import type { Trainium3Row } from './dataset';
 import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import { TRAINIUM3_MOTION_MS, trainium3MotionFrame, trainium3MotionStart } from './motion';
-import type { Trainium3Theme } from './palette';
 import { gapSpacedTrainium3Ticks, spacedTrainium3Ticks } from './tick-spacing';
+import { useTrainium3Theme } from './use-trainium3-theme';
 
 export interface Trn3Point {
   x: number;
@@ -112,19 +111,6 @@ export interface Trn3Csv {
   notes?: string[];
 }
 
-const subscribeNoop = () => () => {};
-
-/** `light` until hydrated, then the resolved theme; picks the palette column. */
-export function useTrainium3Theme(): Trainium3Theme {
-  const { resolvedTheme } = useTheme();
-  const hydrated = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-  return hydrated && isDarkTheme(resolvedTheme) ? 'dark' : 'light';
-}
-
 /** Axis tick text: whole numbers above 100, three significant digits below 1. */
 export function formatTrainium3Tick(value: number): string {
   if (value === 0) return '0';
@@ -189,7 +175,6 @@ export function Trn3LineChart({
   caption,
   footer,
   csv,
-  instructions,
   height = 440,
   curve = 'monotone',
   legendKey,
@@ -240,7 +225,6 @@ export function Trn3LineChart({
   footer?: ReactNode;
   /** Builds the table behind the chart for the CSV export. */
   csv?: () => Trn3Csv;
-  instructions?: string;
   height?: number;
   /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
   curve?: keyof typeof CURVES;
@@ -262,6 +246,7 @@ export function Trn3LineChart({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const { view, toggle } = useUbenchxChartView(chartId, test);
   const keys = useMemo(() => series.map((entry) => entry.key), [series]);
   const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
     keys,
@@ -832,7 +817,6 @@ export function Trn3LineChart({
       margin={PLOT_MARGIN}
       watermark="logo"
       grabCursor
-      instructions={instructions}
       xScale={{ type: x.scale, domain: xDomain, nice: false }}
       yScale={{
         type: y.scale,
@@ -945,6 +929,8 @@ export function Trn3LineChart({
       zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
       setIsLegendExpanded={setLegendExpanded}
       exportFileName={`InferenceX_${chartId}`}
+      hideImageExport={view === 'table'}
+      leadingControls={csv ? toggle : undefined}
       onExportCsv={
         csv
           ? () => {
@@ -955,7 +941,17 @@ export function Trn3LineChart({
           : undefined
       }
     >
-      {chart}
+      {view === 'table' && csv ? (
+        <>
+          <figcaption>{caption}</figcaption>
+          <div className="mt-3">
+            <UbenchxDataTable table={csv()} testId={`${chartId}-table`} />
+          </div>
+          {footer && <div data-slot="chart-footer">{footer}</div>}
+        </>
+      ) : (
+        chart
+      )}
     </ChartSection>
   );
 }

@@ -2403,7 +2403,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '717a4a51d895de8e604d2eb6426b8d82d590c18f0a632feba4a7a66b1830cb7b',
+    sourceSha256: '03ab6ab563612643f5604a8159cf77fbe5999e844f3805a088b0ed36dd9d2097',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

@@ -4,6 +4,8 @@ import { BLACKWELL_TEST_SLUGS } from '@/components/ubenchx/blackwell/tests';
 import { HUAWEI_DEFAULT_TEST, huaweiTestPath } from '@/components/ubenchx/huawei/tests';
 import { TRAINIUM3_TEST_SLUGS } from '@/components/ubenchx/trainium3/tests';
 
+import { chartFrameTests } from '../support/ubenchx-chart-frame';
+import { memBwChartTests } from '../support/ubenchx-mem-bw';
 import { hideLegendSeries, legendLabel } from '../support/ubenchx-trainium3/common';
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
@@ -811,7 +813,7 @@ describe('Trainium3 microbenchmark set', () => {
     }
   });
 
-  it('shows only the source links under a Trainium3 view: no notes and no methodology fold', () => {
+  it('shows the attribution and the source links under a Trainium3 view: no notes and no methodology fold', () => {
     for (const slug of TRAINIUM3_TEST_SLUGS) {
       cy.visit(`/ubx/trainium3/${slug}`, dismiss);
       const sources = `[data-testid="trainium3-${slug}-sources"]`;
@@ -820,6 +822,9 @@ describe('Trainium3 microbenchmark set', () => {
         cy.get('[data-testid="systolic-cycle"]').should('be.visible');
         cy.get(sources).should('not.exist');
       } else {
+        cy.get(sources)
+          .prev('[data-testid="result-context"]')
+          .should('have.text', 'SourceSemiAnalysis InferenceX™');
         cy.get(sources)
           .should('contain', 'Source data: ')
           .find('a')
@@ -918,10 +923,13 @@ describe('Blackwell microbenchmark set', () => {
     cy.location('pathname').should('equal', '/zh/ubx/blackwell/async-copy-vs-tma');
   });
 
-  it('shows only the source links under a Blackwell view: no notes and no methodology fold', () => {
+  it('shows the attribution and the source links under a Blackwell view: no notes and no methodology fold', () => {
     // The latency heatmap links to its own measurement PR, tested separately.
     for (const slug of BLACKWELL_TEST_SLUGS.filter((view) => view !== 'tpc-skyline')) {
       cy.visit(`/ubx/blackwell/${slug}`, dismiss);
+      cy.get(`[data-testid="blackwell-${slug}-sources"]`)
+        .prev('[data-testid="result-context"]')
+        .should('have.text', 'SourceSemiAnalysis InferenceX™');
       cy.get(`[data-testid="blackwell-${slug}-sources"]`)
         .should('contain', 'Source data: ')
         .find('a')
@@ -1036,3 +1044,6 @@ describe('Ascend 950PR microbenchmark set', () => {
   gemmTests();
   aicpuOffloadTests();
 });
+
+chartFrameTests();
+memBwChartTests();

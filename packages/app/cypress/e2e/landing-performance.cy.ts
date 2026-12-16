@@ -43,6 +43,7 @@ function expectLowCls() {
 }
 
 const marquee = '[data-testid="intro-section"] [data-testid="supporter-marquee"]';
+const supportersLink = '[data-testid="supporters-more-row"] > a';
 const primaryLinks = `${marquee} > div > ul:first-child > li > a[href*="#quote-"]`;
 
 describe('Landing page performance', () => {
@@ -54,6 +55,9 @@ describe('Landing page performance', () => {
         cy.viewport(width, 844);
         cy.get('[data-testid="intro-section"]').should(($card) => {
           const card = $card[0];
+          expect(card.querySelector('[data-testid="supporters-more-row"]')).to.equal(
+            card.firstElementChild,
+          );
           const root = card.ownerDocument.documentElement;
           expect(root.scrollWidth).to.be.at.most(root.clientWidth);
           const rows = card.querySelectorAll('[data-testid="supporter-marquee"] > div > ul');
@@ -75,11 +79,19 @@ describe('Landing page performance', () => {
             expect(copies[index].tabIndex).to.equal(-1);
             expect(copies[index].querySelector('img')!.getAttribute('alt')).to.equal('');
           }
-          const more = card.querySelector('[data-testid="supporters-more-row"]')!;
-          expect(more.querySelector('a')!.getBoundingClientRect().right).to.be.closeTo(
-            more.getBoundingClientRect().right,
-            1,
+          const hero = root.querySelector('[data-testid="compare-agentx-primary"]')!;
+          expect(card.getBoundingClientRect().bottom).to.be.at.most(
+            hero.getBoundingClientRect().top,
           );
+          const more = card.querySelector<HTMLAnchorElement>(supportersLink)!;
+          expect(more.pathname).to.equal(path === '/' ? '/quotes' : '/zh/quotes');
+          const link = more.getBoundingClientRect();
+          const logos = card
+            .querySelector('[data-testid="supporter-marquee"]')!
+            .getBoundingClientRect();
+          expect(link.right).to.be.lessThan(logos.left);
+          expect(link.top + link.height / 2).to.be.closeTo(first.top + first.height / 2, 1);
+          expect(logos.width).to.be.greaterThan(0);
         });
       }
     }
@@ -88,6 +100,9 @@ describe('Landing page performance', () => {
   it('reveals the last logo when tabbing and skips the duplicate links', () => {
     cy.viewport(375, 844);
     cy.visit('/');
+    cy.get(supportersLink).focus();
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.get(primaryLinks).first().should('have.focus');
     cy.get(primaryLinks).eq(-2).focus();
     cy.press(Cypress.Keyboard.Keys.TAB);
     cy.get(primaryLinks).last().should('have.focus').and('be.visible');
@@ -100,7 +115,7 @@ describe('Landing page performance', () => {
       expect(last.right).to.be.at.most(viewport.right + 1);
     });
     cy.press(Cypress.Keyboard.Keys.TAB);
-    cy.get('[data-testid="supporters-more-row"] a').should('have.focus');
+    cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').should('have.focus');
   });
 
   it('opens the localized Google quote from the focused logo', () => {
@@ -122,7 +137,7 @@ describe('Landing page performance', () => {
     cy.viewport(412, 823);
     cy.request('/')
       .its('body')
-      .should('contain', 'All quotes and supporters')
+      .should('contain', 'InferenceX supporters')
       .and('contain', 'href="/quotes#quote-minimax"')
       .and('not.contain', 'data-testid="launch-banner"')
       .and('not.contain', 'data-banner-variant=')
@@ -148,11 +163,9 @@ describe('Landing page performance', () => {
     });
 
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-    cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
+    cy.get(supportersLink).should('contain.text', 'InferenceX supporters');
     cy.get('[data-testid="compare-agentx-primary"]').should('be.visible');
-    cy.get('[data-testid="supporters-more-row"]')
-      .find('a')
-      .should('have.text', 'All quotes and supporters');
+    cy.get(supportersLink).find('span:visible').should('have.text', 'Supporters');
     expectLowCls();
   });
 
@@ -167,7 +180,7 @@ describe('Landing page performance', () => {
 
     cy.get('html').should('not.have.attr', 'data-landing-banner-dismissed');
     cy.get('[data-testid="launch-banner"]').should('not.exist');
-    cy.get('[data-testid="intro-section"]').should('contain.text', 'All quotes and supporters');
+    cy.get(supportersLink).find('span:visible').should('have.text', 'Supporters');
     expectLowCls();
   });
 

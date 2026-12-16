@@ -1,3 +1,10 @@
+import { captureCsvDownloads, exportFirstChart, readCapturedCsv } from '../csv-download';
+import {
+  capturePngDownloads,
+  downloadPng,
+  expectDownloadTopRight,
+  inExport,
+} from '../png-download';
 import { blackwellApi, blackwellPath, dismissStarModal } from './common';
 
 const SLUG = 'tpc-skyline';
@@ -6,6 +13,8 @@ const HEADING = 'figcaption h2';
 const TITLE = 'SM-to-SM Latency';
 const TABLE = '[data-testid="tpc-skyline-table"]';
 const HEATMAP = '[data-testid="sm-l2-heatmap"]';
+/** The DOM id of the heatmap card's figure, which names its downloads. */
+const CHART = 'sm-l2-b200-sxm';
 const TOOLTIP = '[data-testid="sm-l2-tooltip"]';
 /** The transparent rect over the cells, which takes the pointer. */
 const OVERLAY = `${HEATMAP} svg rect[fill="transparent"]`;
@@ -166,6 +175,98 @@ export function tpcSkylineTests() {
         // A click outside the heatmap releases it.
         cy.get('h1').first().click({ force: true });
         cy.get(TOOLTIP).should('have.css', 'display', 'none');
+      });
+    });
+
+    it('downloads the card as a PNG with the matrix, its axes and colour bar, the means and the source', () => {
+      cy.visit(blackwellPath(SLUG), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          capturePngDownloads(win);
+        },
+      });
+      cy.get(`${HEATMAP} svg image`).should('exist');
+      expectDownloadTopRight(CHART);
+      withResult((skyline, heatmap) => {
+        downloadPng(CHART, ({ root, clone, fileName }) => {
+          expect(fileName).to.match(/^InferenceX_sm-l2-b200-sxm-\d+\.png$/u);
+          const heading = clone.querySelector('figcaption h2')!;
+          expect(inExport(heading, root)).to.eq(true);
+          expect(heading.textContent).to.contain(TITLE).and.contain(`${skyline.gpu} · TPC skyline`);
+
+          // The heatmap as drawn: the cells as one image, both dies, every GPC outlined and
+          // labelled, and the colour bar with its round ticks and label.
+          const svg = clone.querySelector(`${HEATMAP} svg`)!;
+          expect(inExport(svg, root)).to.eq(true);
+          expect(svg.querySelector('image')!.getAttribute('href')).to.match(/^data:image\//u);
+          expect(svg.querySelectorAll('rect[stroke="#aaaaaa"]')).to.have.length(
+            heatmap.gpcBounds.length,
+          );
+          const texts = [...svg.querySelectorAll('text')].map((text) => text.textContent ?? '');
+          expect(texts).to.include.members([
+            'Die A',
+            'Die B',
+            'mean |diff| per address (clock64 cycles)',
+          ]);
+          expect(texts.filter((text) => text.startsWith('GPC'))).to.deep.eq(
+            heatmap.gpcBounds.map((bound) => `GPC${bound.gpc}${bound.size <= 4 ? '*' : ''}`),
+          );
+          expect(texts.filter((text) => /^\d+$/u.test(text)).map(Number)).to.deep.eq([
+            0, 50, 100, 150, 200, 250,
+          ]);
+
+          const stats = [...clone.querySelectorAll('[data-slot="stat"]')];
+          expect(stats.map((stat) => inExport(stat, root))).to.deep.eq([true, true, true]);
+          for (const [index, value] of [
+            heatmap.stats.intraGpcMean,
+            heatmap.stats.interGpcSameDieMean,
+            heatmap.stats.crossDieMean,
+          ].entries())
+            expect(stats[index].textContent).to.contain(`${value.toFixed(1)} cycles`);
+
+          const attribution = [...clone.querySelectorAll('p, span, dd, div')].find(
+            (element) => element.textContent?.trim() === 'SemiAnalysis InferenceX™',
+          )!;
+          expect(inExport(attribution, root), 'attribution').to.eq(true);
+          const source = clone.querySelector(`a[href="${heatmap.metadata.sourceUrl}"]`)!;
+          expect(inExport(source, root)).to.eq(true);
+          expect(source.textContent).to.eq('PR #3881');
+          // Nothing of the download controls is drawn.
+          expect(clone.querySelector('[data-testid="export-button"]')).to.eq(null);
+        });
+      });
+    });
+
+    it('downloads every cell of the heatmap as CSV, one row per ordered pair of SMs', () => {
+      cy.visit(blackwellPath(SLUG), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          captureCsvDownloads(win);
+        },
+      });
+      cy.get(`${HEATMAP} svg image`).should('exist');
+      exportFirstChart();
+      withResult((_skyline, heatmap) => {
+        readCapturedCsv().should((csv) => {
+          const lines = csv.split('\n');
+          expect(lines.filter((line) => line.startsWith('#'))).to.include.members([
+            '# B200 SXM SM-SM L2 latency difference, one row per ordered pair of SMs in the heatmap’s order',
+            `# ${heatmap.metadata.sourceUrl}`,
+          ]);
+          const [header, ...rows] = lines.filter((line) => !line.startsWith('#'));
+          expect(header).to.eq(
+            'row_sm,row_gpc,row_die,column_sm,column_gpc,column_die,mean_abs_diff_clock64_cycles',
+          );
+          expect(rows).to.have.length(heatmap.numSms * heatmap.numSms);
+          // A pair across the dies, in the heatmap's order of rows and columns.
+          const [i, j] = [10, heatmap.dieACount + 30];
+          const row = heatmap.smInfo[i];
+          const column = heatmap.smInfo[j];
+          expect(row.die).not.to.eq(column.die);
+          expect(rows[i * heatmap.numSms + j]).to.eq(
+            `${row.sm},${row.gpc},${row.die},${column.sm},${column.gpc},${column.die},${heatmap.matrix[i][j]}`,
+          );
+        });
       });
     });
 

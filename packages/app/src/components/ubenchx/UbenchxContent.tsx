@@ -6,7 +6,7 @@ import { useTheme } from 'next-themes';
 import { isDarkTheme } from '@/lib/themes/themes';
 import { generateVendorColors, getVendor } from '@/lib/charts/dynamic-colors';
 
-import ChartLegend from '@/components/ui/chart-legend';
+import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -29,6 +30,8 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useScrollFade } from '@/hooks/useScrollFade';
 
 import { UbenchxHub } from './UbenchxHub';
+import { UbenchxDataTable, useUbenchxChartView } from './chart-view';
+import { useHighContrastColors } from './use-high-contrast-colors';
 import { deviceSpecs } from './device-specs';
 import trainium3 from './data/trainium3-bandwidth.json';
 import { UBENCHX_GPU_KEYS, UBENCHX_RUNS, type UbenchxRunMetadata } from './ubenchx-data';
@@ -53,6 +56,9 @@ const GPU_COLORS: Record<string, string> = {
   MI325X: 'oklch(0.55 0.20 28)',
   MI300X: 'oklch(0.48 0.20 38)',
 };
+
+// A display name such as `B300 SXM` starts with its hardware key.
+const hardwareKeyOf = (name: string) => name.split(' ')[0];
 
 function ubenchxColors(theme: 'light' | 'dark'): Record<string, string> {
   return {
@@ -121,11 +127,11 @@ const STRINGS = {
     sources: 'Sources: ',
     specs: 'Device specifications',
     moreColumns: 'More columns',
+    highContrast: 'High Contrast',
     device: 'Device',
     hardware: 'Hardware',
     driver: 'Driver',
     runtime: 'Runtime',
-    instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
     tooltipSize: 'Size',
     tooltipLatency: 'Latency',
     tooltipBandwidth: 'Bandwidth',
@@ -165,11 +171,11 @@ const STRINGS = {
     sources: '数据来源：',
     specs: '设备规格',
     moreColumns: '查看更多列',
+    highContrast: '高对比度',
     device: '设备',
     hardware: '硬件',
     driver: '驱动',
     runtime: '运行时',
-    instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
     tooltipSize: '大小',
     tooltipLatency: '延迟',
     tooltipBandwidth: '带宽',
@@ -218,6 +224,29 @@ function makePoints(
     gpuKey,
     peakBandwidthGbps,
   }));
+}
+
+function memBwCsvTable(points: readonly ChartPoint[]) {
+  return {
+    headers: [
+      'device',
+      'bytes',
+      'size',
+      'time_ms',
+      'bandwidth_gbps',
+      'mbu_pct',
+      'peak_bandwidth_gbps',
+    ],
+    rows: points.map((point) => [
+      point.gpuKey,
+      point.bytes,
+      point.sizeLabel,
+      point.timeMs,
+      point.bandwidthGbps,
+      point.mbuPercent,
+      point.peakBandwidthGbps,
+    ]),
+  };
 }
 
 function paddedDomain(values: number[]): [number, number] {
@@ -275,6 +304,7 @@ function UbenchxChart({
   theme,
   caption,
   footer,
+  legendSwitches,
 }: {
   chartId: string;
   allPoints: ChartPoint[];
@@ -288,9 +318,11 @@ function UbenchxChart({
   theme: 'light' | 'dark';
   caption: ReactNode;
   footer: ReactNode;
+  legendSwitches: LegendSwitchConfig[];
 }) {
   const t = STRINGS[locale];
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const { view, toggle } = useUbenchxChartView(chartId, 'mem-bw');
   const { hidden } = legend;
   const visiblePoints = useMemo(
     () => allPoints.filter((p) => !hidden.has(p.gpuKey)),
@@ -354,106 +386,123 @@ function UbenchxChart({
       zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
       setIsLegendExpanded={setLegendExpanded}
       exportFileName={`InferenceX_${chartId}`}
+      hideImageExport={view === 'table'}
+      leadingControls={toggle}
+      onExportCsv={() => {
+        const { headers, rows } = memBwCsvTable(visiblePoints);
+        exportToCsv(`InferenceX_${chartId}`, headers, rows);
+        track('ubenchx_csv_exported', { test: 'mem-bw' });
+      }}
     >
-      <D3Chart<ChartPoint>
-        chartId={chartId}
-        caption={caption}
-        footer={footer}
-        displayIdentity={theme}
-        data={visiblePoints}
-        height={440}
-        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
-        watermark="logo"
-        grabCursor
-        instructions={t.instructions}
-        xScale={{ type: 'log', domain: xDomain, nice: false }}
-        yScale={{
-          type: yScaleType,
-          domain: yDomain,
-          nice: yScaleType === 'linear' && !percent,
-        }}
-        xAxis={{
-          label: t.xAxis,
-          tickCount: 8,
-          tickValues: xTickValues,
-          tickFormat: (value) => formatBytes(Number(value)),
-        }}
-        yAxis={{
-          label: yLabel,
-          tickCount: 6,
-          tickValues: yTickValues,
-          tickFormat: (value) => {
-            const v = Number(value);
-            if (v === 0) return '0';
-            if (v >= 1000) return `${Number((v / 1000).toFixed(v >= 10000 ? 0 : 1))}k`;
-            if (v >= 1) return String(Number(v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)));
-            return String(Number(v.toPrecision(2)));
-          },
-        }}
-        layers={[
-          {
-            type: 'line',
-            key: `ubenchx-line-${chartId}`,
-            lines,
-            config: {
-              getColor: (key) => colors[key] ?? '#888',
-              strokeWidth: 2.25,
-              curve: d3.curveMonotoneX,
+      {view === 'table' ? (
+        <>
+          <figcaption>{caption}</figcaption>
+          <div className="mt-3">
+            <UbenchxDataTable table={memBwCsvTable(visiblePoints)} testId={`${chartId}-table`} />
+          </div>
+          <div data-slot="chart-footer">{footer}</div>
+        </>
+      ) : (
+        <D3Chart<ChartPoint>
+          chartId={chartId}
+          caption={caption}
+          footer={footer}
+          displayIdentity={theme}
+          data={visiblePoints}
+          height={440}
+          margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
+          watermark="logo"
+          grabCursor
+          xScale={{ type: 'log', domain: xDomain, nice: false }}
+          yScale={{
+            type: yScaleType,
+            domain: yDomain,
+            nice: yScaleType === 'linear' && !percent,
+          }}
+          xAxis={{
+            label: t.xAxis,
+            tickCount: 8,
+            tickValues: xTickValues,
+            tickFormat: (value) => formatBytes(Number(value)),
+          }}
+          yAxis={{
+            label: yLabel,
+            tickCount: 6,
+            tickValues: yTickValues,
+            tickFormat: (value) => {
+              const v = Number(value);
+              if (v === 0) return '0';
+              if (v >= 1000) return `${Number((v / 1000).toFixed(v >= 10000 ? 0 : 1))}k`;
+              if (v >= 1) return String(Number(v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2)));
+              return String(Number(v.toPrecision(2)));
             },
-          },
-          {
-            type: 'point',
-            key: `ubenchx-points-${chartId}`,
-            data: drawnPoints,
-            config: {
-              getCx: () => 0,
-              getCy: () => 0,
-              getX: (point) => point.x,
-              getY: (point) => point.y,
-              getColor: (point) => colors[point.gpuKey] ?? '#888',
-              getRadius: (point) => (denseKeys.has(point.gpuKey) ? 1.75 : 3.5),
-              stroke: 'var(--background)',
-              getStrokeWidth: (point) => (denseKeys.has(point.gpuKey) ? 0 : 1),
-              keyFn: (point) => `${point.gpuKey}-${point.bytes}`,
-              maxPoints: Infinity,
+          }}
+          layers={[
+            {
+              type: 'line',
+              key: `ubenchx-line-${chartId}`,
+              lines,
+              config: {
+                getColor: (key) => colors[key] ?? '#888',
+                strokeWidth: 2.25,
+                curve: d3.curveMonotoneX,
+              },
             },
-          },
-        ]}
-        zoom={{
-          enabled: true,
-          resetEventName: `ubenchx_zoom_reset_${chartId}`,
-        }}
-        tooltip={{
-          rulerType: 'crosshair',
-          getRulerX: (point, scale) => (scale as d3.ScaleLogarithmic<number, number>)(point.x),
-          getRulerY: (point, scale) => scale(point.y),
-          attachToLayer: 1,
-          content: (point, isPinned) => formatTooltip(point, isPinned, STRINGS[locale], colors),
-        }}
-        legendElement={
-          <ChartLegend
-            variant="sidebar"
-            isLegendExpanded={legendExpanded}
-            onExpandedChange={setLegendExpanded}
-            legendItems={gpuKeys.map((key) => ({
-              name: key,
-              label: key,
-              color: colors[key] ?? '#888',
-              lineDasharray: 'none',
-              isActive: !hidden.has(key),
-              onClick: legend.select,
-            }))}
-            onItemRemove={legend.remove}
-            onItemHover={legend.onItemHover}
-            onItemHoverEnd={legend.onItemHoverEnd}
-            reset={{
-              id: 'ubenchx-reset-filter',
-              disabled: hidden.size === 0,
-              onClick: legend.reset,
-            }}
-          />
-        }
-      />
+            {
+              type: 'point',
+              key: `ubenchx-points-${chartId}`,
+              data: drawnPoints,
+              config: {
+                getCx: () => 0,
+                getCy: () => 0,
+                getX: (point) => point.x,
+                getY: (point) => point.y,
+                getColor: (point) => colors[point.gpuKey] ?? '#888',
+                getRadius: (point) => (denseKeys.has(point.gpuKey) ? 1.75 : 3.5),
+                stroke: 'var(--background)',
+                getStrokeWidth: (point) => (denseKeys.has(point.gpuKey) ? 0 : 1),
+                keyFn: (point) => `${point.gpuKey}-${point.bytes}`,
+                maxPoints: Infinity,
+              },
+            },
+          ]}
+          zoom={{
+            enabled: true,
+            resetEventName: `ubenchx_zoom_reset_${chartId}`,
+          }}
+          tooltip={{
+            rulerType: 'crosshair',
+            getRulerX: (point, scale) => (scale as d3.ScaleLogarithmic<number, number>)(point.x),
+            getRulerY: (point, scale) => scale(point.y),
+            attachToLayer: 1,
+            content: (point, isPinned) => formatTooltip(point, isPinned, STRINGS[locale], colors),
+          }}
+          legendElement={
+            <ChartLegend
+              variant="sidebar"
+              isLegendExpanded={legendExpanded}
+              onExpandedChange={setLegendExpanded}
+              legendItems={gpuKeys.map((key) => ({
+                name: key,
+                label: key,
+                color: colors[key] ?? '#888',
+                lineDasharray: 'none',
+                isActive: !hidden.has(key),
+                onClick: legend.select,
+              }))}
+              onItemRemove={legend.remove}
+              onItemHover={legend.onItemHover}
+              onItemHoverEnd={legend.onItemHoverEnd}
+              switches={legendSwitches}
+              reset={{
+                id: 'ubenchx-reset-filter',
+                disabled: hidden.size === 0,
+                onClick: legend.reset,
+              }}
+            />
+          }
+        />
+      )}
     </ChartSection>
   );
 }
@@ -503,7 +552,7 @@ export function UbenchxContent() {
     () => false,
   );
   const theme = hydrated && isDarkTheme(resolvedTheme) ? 'dark' : 'light';
-  const colors = useMemo(() => ubenchxColors(theme), [theme]);
+  const [highContrast, setHighContrast] = useChartChoice('u_hc', ['0', '1']);
   const locale = useLocale();
   const t = STRINGS[locale];
 
@@ -521,6 +570,9 @@ export function UbenchxContent() {
   );
   const metric = Y_METRICS.find((m) => m.key === metricKey) ?? Y_METRICS[0];
   const gpuKeys = useMemo(() => viewResults.map((r) => r.gpu), [viewResults]);
+  const vendorColors = useMemo(() => ubenchxColors(theme), [theme]);
+  const colors =
+    useHighContrastColors(highContrast === '1', gpuKeys, theme, hardwareKeyOf) ?? vendorColors;
   const chartId = `ubenchx-${metric.key}`;
   const legend = useSeriesLegend(gpuKeys, chartId);
 
@@ -595,8 +647,19 @@ export function UbenchxContent() {
         percent={metric.key === 'mbu'}
         colors={colors}
         theme={theme}
+        legendSwitches={[
+          {
+            id: 'ubenchx-high-contrast',
+            label: t.highContrast,
+            checked: highContrast === '1',
+            onCheckedChange: (checked) => {
+              setHighContrast(checked ? '1' : '0');
+              track('ubenchx_high_contrast_toggled', { test: 'mem-bw', enabled: checked });
+            },
+          },
+        ]}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t[metric.title]}
               {metric.key === 'mbu' && <HeadingQualifier>{t.peakNote}</HeadingQualifier>}

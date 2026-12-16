@@ -394,6 +394,7 @@ describe('writeUrlParams + buildShareUrl', () => {
 
   it.each([
     ['/ubx/mem-bw', 'u_metric=latency&u_hidden=series'],
+    ['/ubx/blackwell/mma', 'u_metric=latency_cycles&u_modes=1sm.2sm&u_hidden=series'],
     [
       '/zh/ubx/trainium3/hbm-bandwidth/',
       'u_direction=store&u_scopes=both&u_metric=mbu_pct&u_hidden=series',
@@ -446,7 +447,7 @@ describe('writeUrlParams + buildShareUrl', () => {
     writeUrlParams({ i_active: 'b300' });
     location.pathname = '/ubx/huawei/gemm';
     location.search = '?u_hidden=series&u_metric=latency&select=core1';
-    expect(new URL(buildShareUrl()).search).toBe('?u_hidden=series');
+    expect(new URL(buildShareUrl()).search).toBe('?u_hidden=series&u_metric=latency');
   });
 
   it('keeps news comparison dates on inference links, without unrelated live controls', async () => {

@@ -1,13 +1,29 @@
-import { dismissStarModal, huaweiApi, huaweiPath } from './common';
+import {
+  capturePngDownloads,
+  downloadPng,
+  expectDownloadTopRight,
+  inExport,
+} from '../png-download';
+import {
+  capturingCsv,
+  dismissStarModal,
+  exportFirstChart,
+  huaweiApi,
+  huaweiPath,
+  readCapturedCsv,
+} from './common';
 
 const SLUG = 'core-memory-profile';
 const CARD = '[data-testid="ascend-core-profiles"]';
 const PANEL = '[data-testid="profile-scalar_128MiB_cube_isolated"]';
 const VALUE = '[data-testid="profile-scalar_128MiB_cube_isolated-value"]';
+/** The DOM id of the card's figure, which names its downloads. */
+const CHART = 'huawei-core-memory-profile';
 
 interface ApiPanel {
   condition: string;
   coreIds: number[];
+  dieGroups: string[];
   matrix: number[][];
   stats: { withinDieGroupMean: number; betweenDieGroupMean: number };
 }
@@ -97,7 +113,7 @@ export function coreMemoryProfileTests() {
           cy.wrap($output).should('be.empty').and('not.be.visible');
         });
       cy.get(`${CARD} button`)
-        .not('[data-testid="core-profile-methodology-toggle"]')
+        .not('[data-testid="core-profile-methodology-toggle"], [data-testid="export-button"]')
         .should('not.exist');
       cy.contains('Hover or focus a heatmap').should('not.exist');
       const toggle = '[data-testid="core-profile-methodology-toggle"]';
@@ -132,6 +148,110 @@ export function coreMemoryProfileTests() {
       clickCell(0, 1);
       cy.get(`${PANEL} svg`).trigger('keydown', { key: 'Escape' });
       cy.get(VALUE).should('be.empty').and('not.be.visible');
+    });
+
+    it('downloads the card as a PNG with the shared scale, the four panels and the source', () => {
+      cy.visit(huaweiPath(SLUG), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          capturePngDownloads(win);
+        },
+      });
+      cy.get(`${PANEL} svg image`).should('exist');
+      expectDownloadTopRight(CHART);
+      cy.request(huaweiApi(SLUG)).then(({ body }) => {
+        const { profile } = body.extras;
+        const panels = profile.panels as ApiPanel[];
+        downloadPng(CHART, ({ root, clone, fileName }) => {
+          expect(fileName).to.match(/^InferenceX_huawei-core-memory-profile-\d+\.png$/u);
+          const heading = clone.querySelector('figcaption h2')!;
+          expect(inExport(heading, root)).to.eq(true);
+          expect(heading.textContent).to.eq(
+            'Huawei 950PR Ascend 950PR_9579 · 128 MiB · Cube and Vector scalar controllers',
+          );
+          // The one colour scale of the four panels, with its upper end.
+          const scale = [...clone.querySelectorAll('p')].find(
+            (p) => p.textContent === 'All four panels use the same color scale',
+          )!;
+          expect(inExport(scale, root)).to.eq(true);
+          expect(scale.parentElement!.textContent).to.contain(profile.colorLimits[1].toFixed(2));
+
+          const sections = [
+            ...clone.querySelectorAll<HTMLElement>('section[data-testid^="profile-"]'),
+          ];
+          expect(sections.map((section) => section.dataset.testid)).to.deep.eq(
+            panels.map((panel) => `profile-${panel.condition}`),
+          );
+          for (const [index, section] of sections.entries()) {
+            expect(inExport(section, root)).to.eq(true);
+            expect(section.querySelector('svg image')!.getAttribute('href')).to.match(
+              /^data:image\//u,
+            );
+            // The export copies no stylesheet into a drawing, so the axis labels carry their
+            // size themselves rather than through a class.
+            for (const ticks of section.querySelectorAll<SVGGElement>('svg g'))
+              expect(ticks.style.fontSize, 'axis label size').to.eq('0.75rem');
+            expect(section.textContent).to.contain(
+              `Between decoded die groups: ${panels[index].stats.betweenDieGroupMean.toFixed(2)} SYS_CNT ticks`,
+            );
+          }
+
+          const attribution = [...clone.querySelectorAll('p, span, dd, div')].find(
+            (element) => element.textContent?.trim() === 'SemiAnalysis InferenceX™',
+          )!;
+          expect(inExport(attribution, root), 'attribution').to.eq(true);
+          const source = clone.querySelector(`a[href="${body.metadata.sources[0].url}"]`)!;
+          expect(inExport(source, root)).to.eq(true);
+          expect(source.textContent).to.eq('Source data');
+          // The Methodology fold and the device table stay on the page only.
+          for (const testId of ['core-profile-methodology-toggle', 'core-profile-device-specs'])
+            expect(inExport(clone.querySelector(`[data-testid="${testId}"]`), root), testId).to.eq(
+              false,
+            );
+        });
+      });
+    });
+
+    it('downloads every cell of the four panels as one CSV, named by panel and core ids', () => {
+      cy.visit(huaweiPath(SLUG), capturingCsv);
+      cy.get(`${PANEL} svg image`).should('exist');
+      exportFirstChart();
+      cy.request(huaweiApi(SLUG)).then(({ body }) => {
+        const panels = body.extras.profile.panels as ApiPanel[];
+        readCapturedCsv().should((csv) => {
+          const lines = csv.split('\n');
+          expect(lines.filter((line) => line.startsWith('#'))).to.include.members([
+            '# Ascend 950PR core memory-access profiles, one row per ordered pair of cores in each of the four panels',
+            `# ${body.metadata.sources[0].url}`,
+          ]);
+          const [header, ...rows] = lines.filter((line) => !line.startsWith('#'));
+          expect(header).to.eq(
+            'panel,core_type,launch_mode,row_core_id,row_die_group,column_core_id,column_die_group,mean_abs_diff_sys_cnt_ticks',
+          );
+          expect(rows).to.have.length(2 * 28 * 28 + 2 * 56 * 56);
+          const cells = rows.map((row) => row.split(','));
+          expect([...new Set(cells.map(([panel]) => panel))]).to.deep.eq([
+            'scalar_128MiB_cube_isolated',
+            'scalar_128MiB_cube_concurrent',
+            'scalar_128MiB_vector_isolated',
+            'scalar_128MiB_vector_concurrent',
+          ]);
+          // Cores 0 and 2 of the Cube panel with one active core: the pair the keyboard reaches.
+          const [cube] = panels;
+          const cell = cells[2];
+          expect(cell.slice(0, 7)).to.deep.eq([
+            'scalar_128MiB_cube_isolated',
+            'cube',
+            'isolated',
+            String(cube.coreIds[0]),
+            cube.dieGroups[0],
+            String(cube.coreIds[2]),
+            cube.dieGroups[2],
+          ]);
+          expect(Number(cell[7])).to.be.closeTo(cube.matrix[0][2], 1e-9);
+          expect(Number(cell[7]).toFixed(2)).to.eq('15.30');
+        });
+      });
     });
 
     it('keeps its Chinese copy on the /zh page and fits a phone screen', () => {

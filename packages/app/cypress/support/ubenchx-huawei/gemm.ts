@@ -13,6 +13,19 @@ import {
   readCapturedCsv,
   tooltipOf,
 } from './common';
+import {
+  cssColor,
+  expectFirstRow,
+  expectLegendColors,
+  expectLegendUnclipped,
+  expectPngExport,
+  expectTable,
+  legendColors,
+  setHighContrast,
+  showChart,
+  showTable,
+  swatchColor,
+} from '../ubenchx-chart-view';
 
 const SLUG = 'gemm';
 const CHART = 'huawei-gemm';
@@ -59,6 +72,24 @@ const expectMedianLabelsInsideFills = () =>
 
 const medianLabel = (accelerator: string) =>
   cy.get(`${ROWS}[data-accelerator="${accelerator}"] text.huawei-gemm-median-label`);
+
+const ACCELERATORS = ['ascend950pr', 'h100', 'h200', 'b300', 'b200', 'mi355x', 'mi325x', 'mi300x'];
+const HIGH_CONTRAST = 'huawei-gemm-high-contrast';
+
+/** Every bar's fill and outline take its legend swatch's colour. */
+const expectBarsLikeSwatches = () =>
+  cy.get(ROWS).should(($rows) => {
+    expect($rows).to.have.length(8);
+    const document = $rows[0].ownerDocument;
+    for (const row of $rows) {
+      const key = row.dataset.accelerator!;
+      const swatch = swatchColor(document.querySelector(`label[for="checkbox-${key}"]`)!);
+      const fill = row.querySelector('rect.huawei-gemm-median')!.getAttribute('fill')!;
+      const outline = row.querySelector('path.huawei-gemm-best')!.getAttribute('stroke')!;
+      expect(cssColor(document, fill), `${key} fill`).to.eq(swatch);
+      expect(cssColor(document, outline), `${key} outline`).to.eq(swatch);
+    }
+  });
 
 export function gemmTests() {
   describe('GEMM', () => {
@@ -217,6 +248,72 @@ export function gemmTests() {
         expect(lines[header]).to.contain('best_tflops');
         expect(lines.length - header - 1, 'data rows').to.eq(8);
         expect(lines.find((line) => line.startsWith('ascend950pr,'))).to.contain('86,99.7,325,377');
+      });
+    });
+
+    it('shows the eight accelerators as the CSV table, and the chart again', () => {
+      cy.visit(huaweiPath(SLUG), capturingCsv);
+      cy.get(ROWS).should('have.length', 8);
+      showTable(CHART);
+      expectTable(
+        CHART,
+        [
+          'accelerator',
+          'label',
+          'vendor',
+          'median_flop_utilization_pct',
+          'best_flop_utilization_pct',
+          'median_tflops',
+          'best_tflops',
+          'utilization_rank',
+          'throughput_rank',
+        ],
+        8,
+      );
+      expectFirstRow(CHART, ['ascend950pr', 'Ascend 950PR', 'huawei', '86', '99.7', '325', '377']);
+      cy.contains('h2', 'BF16 GEMM FLOP utilization across eight accelerators').should(
+        'be.visible',
+      );
+      cy.get('[data-testid="huawei-gemm-sources"]').should('be.visible');
+      expectPngExport(false);
+      exportFirstChart();
+      readCapturedCsv().should((csv) => {
+        const lines = csv.split('\n');
+        const header = lines.findIndex((line) => !line.startsWith('#'));
+        expect(lines[header]).to.match(/^accelerator,label,vendor,/u);
+        expect(lines.length - header - 1, 'data rows').to.eq(8);
+      });
+      showChart(CHART);
+      cy.get(ROWS).should('have.length', 8);
+      expectPngExport(true);
+    });
+
+    it('recolours the bars with High Contrast, kept in the URL across a reload', () => {
+      cy.visit(huaweiPath(SLUG), dismissStarModal);
+      cy.get(ROWS).should('have.length', 8);
+      cy.location('search').should('not.contain', 'u_hc');
+      expectBarsLikeSwatches();
+      legendColors(ACCELERATORS).then((vendor) => {
+        setHighContrast(HIGH_CONTRAST, true);
+        expectLegendColors(ACCELERATORS, (contrast) => {
+          for (const key of ['h100', 'h200', 'b300', 'b200'])
+            expect(contrast[key], `${key} recoloured`).not.to.eq(vendor[key]);
+          expect(new Set(Object.values(contrast)).size, 'distinct colours').to.eq(8);
+        });
+        expectBarsLikeSwatches();
+        // The switch does not push an accelerator out of the legend's view.
+        expectLegendUnclipped();
+        for (const key of ACCELERATORS) cy.get(`label[for="checkbox-${key}"]`).should('be.visible');
+
+        legendColors(ACCELERATORS).then((contrast) => {
+          cy.reload();
+          cy.get(`[data-testid="${HIGH_CONTRAST}"]`).should('have.attr', 'aria-checked', 'true');
+          expectLegendColors(ACCELERATORS, (colors) => expect(colors).to.deep.eq(contrast));
+          expectBarsLikeSwatches();
+        });
+        setHighContrast(HIGH_CONTRAST, false);
+        expectLegendColors(ACCELERATORS, (colors) => expect(colors).to.deep.eq(vendor));
+        expectBarsLikeSwatches();
       });
     });
 

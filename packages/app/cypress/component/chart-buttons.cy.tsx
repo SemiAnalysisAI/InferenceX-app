@@ -109,6 +109,15 @@ describe('ChartButtons', () => {
     cy.get('[data-testid="export-csv-button"]').should('be.visible');
   });
 
+  it('offers the PNG of a figure that is not one chart at its own size only', () => {
+    cy.mount(<ChartButtons chartId="diagram" analyticsPrefix="test" hidePngAspectRatio />);
+    cy.get('[data-testid="export-button"]').click();
+    cy.get('[data-testid="png-aspect-ratio"]').should('not.exist');
+    cy.get('[data-testid="export-png-button"]')
+      .should('be.visible')
+      .and('not.have.attr', 'aria-disabled', 'true');
+  });
+
   describe('without CSV export', () => {
     beforeEach(() => {
       cy.mount(

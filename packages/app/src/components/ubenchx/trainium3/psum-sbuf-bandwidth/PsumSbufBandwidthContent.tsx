@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -13,12 +14,12 @@ import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import { PSUM_SBUF_BANDWIDTH_RESULT } from './result';
 import {
@@ -28,7 +29,6 @@ import {
   psumSeries,
   type PsumChart,
   type PsumEngine,
-  type PsumMetric,
 } from './view-model';
 
 const TEST = 'psum-sbuf-bandwidth';
@@ -118,7 +118,6 @@ const STRINGS = {
     overlapLabel: 'Overlap of the two busy windows',
     summary: (fdim: string, partition: string, copies: string, traces: string, spread: string) =>
       `${fdim} fp32 per partition (${partition}) · burst of ${copies} copies · median of ${traces} profiled executions, spread ${spread}`,
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote:
       'Trainium3 PSUM to SBUF bandwidth: each engine alone, both engines at once, and their sum',
   },
@@ -184,7 +183,6 @@ const STRINGS = {
     overlapLabel: '两个工作窗口的重叠比例',
     summary: (fdim: string, partition: string, copies: string, traces: string, spread: string) =>
       `每个 partition ${fdim} 个 fp32（${partition}）· 一次突发传输 ${copies} 次拷贝 · ${traces} 次被采样执行的中位数，波动 ${spread}`,
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     csvNote:
       'Trainium3 PSUM to SBUF bandwidth: each engine alone, both engines at once, and their sum',
   },
@@ -194,7 +192,7 @@ export function PsumSbufBandwidthContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<PsumMetric>('bytes_per_cycle');
+  const [metric, setMetric] = useChartChoice('u_metric', PSUM_METRICS);
 
   const model = useMemo(() => psumSeries(PSUM_SBUF_BANDWIDTH_RESULT, metric), [metric]);
   const modelByKey = useMemo(() => new Map(model.map((entry) => [entry.key, entry])), [model]);
@@ -336,7 +334,6 @@ export function PsumSbufBandwidthContent() {
         }
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...psumCsvTable(PSUM_SBUF_BANDWIDTH_RESULT),
           notes: [
@@ -345,7 +342,7 @@ export function PsumSbufBandwidthContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>

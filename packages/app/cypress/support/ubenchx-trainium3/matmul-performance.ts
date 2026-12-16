@@ -2,6 +2,15 @@ import {
   MATMUL_PERFORMANCE_RESULT,
   matmulPageChart,
 } from '@/components/ubenchx/trainium3/matmul-performance/result';
+import { trainium3ChartTable } from '@/components/ubenchx/trainium3/dataset';
+
+import {
+  expectFirstRow,
+  expectPngExport,
+  expectTable,
+  showChart,
+  showTable,
+} from '../ubenchx-chart-view';
 
 import {
   chartPoint,
@@ -276,6 +285,25 @@ export function matmulPerformanceTests() {
           expect(served.reduce((total, series) => total + series.rows.length, 0)).to.eq(87);
         },
       );
+    });
+
+    it('shows the drawn modes as the CSV table, without PNG export, and the chart again', () => {
+      cy.visit(trainium3Path(SLUG), dismissStarModal);
+      chartPoints(ALTERNATING).should('have.length', 61);
+      const table = trainium3ChartTable(alternating);
+      expect(table.rows).to.have.length(61);
+      showTable(ALTERNATING);
+      expectTable(ALTERNATING, table.headers, 61);
+      expectFirstRow(ALTERNATING, ['bf16', 'bf16', 'bf16', '8', '128', '128', '13.741']);
+      cy.contains(
+        'h2',
+        'Tensor Engine matmul throughput by mode: alternating LoadStationary + MultiplyMoving',
+      ).should('be.visible');
+      cy.get('[data-testid="trainium3-matmul-performance-sources"] a').should('have.length', 10);
+      expectPngExport(false);
+      showChart(ALTERNATING);
+      chartPoints(ALTERNATING).should('have.length', 61);
+      expectPngExport(true);
     });
 
     it('draws the chart on /zh', () => {

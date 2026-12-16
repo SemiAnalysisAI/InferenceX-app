@@ -360,14 +360,13 @@ function visibleTickValues(
   scale: ContinuousScale | d3.ScaleTime<number, number>,
   values: (number | Date)[],
 ): (number | Date)[] {
-  const domain = scale.domain();
-  const start = Number(domain[0]);
-  const end = Number(domain.at(-1));
-  const min = Math.min(start, end);
-  const max = Math.max(start, end);
+  // Compared in pixels: a zoom reset rescales the domain, and its ends drift by a rounding error.
+  const [start, end] = scale.range();
+  const min = Math.min(start, end) - 0.5;
+  const max = Math.max(start, end) + 0.5;
   return values.filter((value) => {
-    const numeric = Number(value);
-    return Number.isFinite(numeric) && numeric >= min && numeric <= max;
+    const position = (scale as (value: number | Date) => number)(value);
+    return Number.isFinite(position) && position >= min && position <= max;
   });
 }
 

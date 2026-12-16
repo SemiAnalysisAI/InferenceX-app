@@ -43,7 +43,7 @@ One card holds the diagram and, under it, the controls with a cycle counter. The
 - **Moving columns (N)** changes which schedule is drawn. The API returns all three, so the control needs no parameter. The page animates the very objects that `result.ts` puts into `extras`, so it cannot draw a step the API does not return.
 - Reset, Back, Next, Play, the arrow keys, Show all and isolating an output are presentation-only: they choose a frame, or dim parts of it.
 - The page draws each frame of the schedule as it is and computes nothing from it. `systolicOutputTimeline` in `model.ts` reads the cycle of each product and of the write of one output off the schedule; the tests use it.
-- There is no CSV or image export: the view has no data series, and the schedule is available from the API.
+- Download PNG captures the diagram at the current step, with its cycle counter but without the playback buttons. There is no CSV export, since the view has no data series and the schedule is available from the API.
 - No inference or unofficial-run overlay is involved.
 
 ## Not included

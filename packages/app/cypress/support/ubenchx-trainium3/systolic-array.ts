@@ -1,9 +1,21 @@
+import {
+  SYSTOLIC_ROLES,
+  SYSTOLIC_TOKENS,
+  systolicRoleColors,
+} from '@/components/ubenchx/trainium3/systolic-array/colors';
 import { systolicOutputTimeline } from '@/components/ubenchx/trainium3/systolic-array/model';
 import {
   SYSTOLIC_ARRAY_MODELS,
   type SystolicColumns,
 } from '@/components/ubenchx/trainium3/systolic-array/result';
 
+import {
+  capturePngDownloads,
+  downloadPng,
+  expectDownloadTopRight,
+  inExport,
+  type PngExport,
+} from '../png-download';
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const id = (name: string) => `[data-testid="${name}"]`;
@@ -73,6 +85,74 @@ function assertFrame(n: SystolicColumns, step: number, isolated?: { i: number; j
   );
   cy.get('[data-testid^="systolic-wire-"]').should('have.length', model.m);
   cy.get('[data-testid^="systolic-wire-"][data-active="true"]').should('have.length', litWires);
+}
+
+/** The DOM id of the card's figure, which names its downloads. */
+const CHART = 'trainium3-systolic-array';
+const PLAYBACK = ['reset', 'back', 'next', 'play', 'show-all'] as const;
+
+/**
+ * A PNG export of frame `step` of the model with N moving columns: the title, the drawing at that
+ * step in the theme's role colours and the cycle counter, without the playback buttons, the
+ * focus rings or the cells still fading out of the step before.
+ */
+function expectExportedFrame(
+  { root, clone, fileName }: PngExport,
+  n: SystolicColumns,
+  step: number,
+  theme: 'light' | 'dark',
+) {
+  const model = SYSTOLIC_ARRAY_MODELS[n];
+  const frame = model.schedule[step];
+  expect(fileName).to.match(
+    new RegExp(`^InferenceX_trainium3-systolic-array_n${n}-\\d+\\.png$`, 'u'),
+  );
+  const heading = clone.querySelector('figcaption h2')!;
+  expect(inExport(heading, root)).to.eq(true);
+  expect(heading.textContent)
+    .to.contain('Systolic array model of the Tensor Engine')
+    .and.contain(`N = ${n} · ${model.steps} MultiplyMoving cycles`);
+
+  const svg = clone.querySelector<SVGSVGElement>('[data-testid="systolic-array"]')!;
+  expect(inExport(svg, root)).to.eq(true);
+  expect(svg.dataset.step).to.eq(String(step));
+  expect(svg.dataset.cycle).to.eq(frame.cycle === null ? '' : String(frame.cycle));
+  const cycle = clone.querySelector('[data-testid="systolic-cycle"]')!;
+  expect(inExport(cycle, root)).to.eq(true);
+  expect(cycle.textContent).to.eq(`Cycle: ${frame.cycle ?? '–'}/${model.schedule.at(-1)!.cycle}`);
+  for (const name of PLAYBACK)
+    expect(inExport(clone.querySelector(`[data-testid="systolic-${name}"]`), root), name).to.eq(
+      false,
+    );
+
+  // The export keeps no stylesheet, so the drawing's role colours must come from its container:
+  // without them every cell would be black.
+  const colors = systolicRoleColors(theme);
+  for (const role of SYSTOLIC_ROLES)
+    for (const token of SYSTOLIC_TOKENS)
+      expect(
+        root.style.getPropertyValue(`--systolic-${role}-${token}`).trim(),
+        `${role} ${token}`,
+      ).to.eq(colors[role][token]);
+  const used = new Set(
+    [...svg.outerHTML.matchAll(/var\((?<name>--systolic-[a-z]+-[a-z]+)\)/gu)].map(
+      (match) => match.groups!.name,
+    ),
+  );
+  expect([...used]).to.include.members([
+    '--systolic-x-fill',
+    '--systolic-y-fill',
+    '--systolic-z-fill',
+  ]);
+  for (const name of used) expect(root.style.getPropertyValue(name), name).not.to.eq('');
+
+  // No focus ring on a PSUM cell, and no cell of the step before.
+  const rings = [...svg.querySelectorAll('[data-testid^="systolic-z-"] > rect:first-of-type')];
+  expect(rings).to.have.length(model.m * model.n);
+  for (const ring of rings) expect(ring.getAttribute('visibility')).to.eq('hidden');
+  const leaving = [...svg.querySelectorAll('g.no-export')];
+  expect(leaving).to.have.length(1);
+  expect(inExport(leaving[0], root)).to.eq(false);
 }
 
 export function systolicArrayTests() {
@@ -359,6 +439,55 @@ export function systolicArrayTests() {
 
       cy.viewport(1280, 720);
       cy.get(id('systolic-scroll-hint')).should('not.exist');
+    });
+
+    it('downloads the step on show as a PNG, offering no CSV for a model', () => {
+      cy.visit(trainium3Path('systolic-array'), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          win.localStorage.setItem('theme', 'light');
+          capturePngDownloads(win);
+        },
+      });
+      assertFrame(5, 0);
+      expectDownloadTopRight(CHART);
+      // A model has no measured data, so its menu has no CSV item.
+      cy.get(`#${CHART}`)
+        .closest('[data-slot="card"]')
+        .find('[data-testid="export-button"]')
+        .click();
+      cy.get('[data-testid="export-png-button"]').should('contain.text', 'Download PNG');
+      cy.get('[data-testid="export-csv-button"]').should('not.exist');
+      cy.get('body').type('{esc}');
+      cy.get('[data-testid="export-png-button"]').should('not.exist');
+
+      press('next', 4);
+      assertFrame(5, 4);
+      downloadPng(CHART, (exported) => expectExportedFrame(exported, 5, 4, 'light'));
+      // The download leaves the page on the same step.
+      assertFrame(5, 4);
+    });
+
+    it('downloads an isolated output in the dark theme in its colours', () => {
+      cy.visit(trainium3Path('systolic-array'), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          win.localStorage.setItem('theme', 'dark');
+          capturePngDownloads(win);
+        },
+      });
+      cy.get('html').should('have.class', 'dark');
+      press('next', 2);
+      output(0, 0).click();
+      press('next', 3);
+      assertFrame(5, 5, { i: 0, j: 0 });
+      downloadPng(CHART, (exported) => {
+        expectExportedFrame(exported, 5, 5, 'dark');
+        const outline = exported.clone.querySelector(
+          '[data-testid="systolic-z-0-0"] [data-testid="systolic-selected-outline"]',
+        );
+        expect(inExport(outline, exported.root), 'isolated output').to.eq(true);
+      });
     });
 
     // Chinese copy is pending the translation pass: check only that the page draws the model.

@@ -921,6 +921,14 @@ export function isAllInMeasuredConfigKey(configKey: string): boolean {
   return ALL_IN_MEASURED_CONFIG_KEY_SET.has(configKey);
 }
 
+export const PRIMARY_Y_AXIS_METRICS = [
+  'y_tokensPerDollarH',
+  'y_tpPerGpu',
+  'y_tpPerMw',
+  'y_outputTokensPerDollarH',
+  'y_outputTputPerGpu',
+] as const satisfies readonly MetricConfigKey[];
+
 export const METRIC_CONTROL_GROUPS: readonly MetricControlGroup[] = [
   {
     label: 'Throughput',

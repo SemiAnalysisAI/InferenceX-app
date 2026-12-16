@@ -14,7 +14,7 @@ export function NewsAxes() {
         <ChartConfigPanel>
           <XAxisModeSelector showServiceStatistic={false} />
           <TooltipProvider>
-            <YAxisMetricSelector onValueChange={setSelectedYAxisMetric} />
+            <YAxisMetricSelector primaryOnly onValueChange={setSelectedYAxisMetric} />
           </TooltipProvider>
         </ChartConfigPanel>
       </Card>

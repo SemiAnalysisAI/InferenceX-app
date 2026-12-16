@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -13,12 +14,12 @@ import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import { TRANSCENDENTAL_FUNCTIONS_RESULT, activationAgreement, transcendentalFit } from './result';
 import {
@@ -27,7 +28,6 @@ import {
   transcendentalReferences,
   transcendentalSeries,
   type TranscendentalCurve,
-  type TranscendentalMetric,
 } from './view-model';
 
 const TEST = 'transcendental-functions';
@@ -131,7 +131,6 @@ const STRINGS = {
     agreementExact: 'The six functions measure the same interval at this fdim.',
     agreementWithin: (cycles: string) =>
       `The six functions differ by at most ${cycles} cycles at this fdim.`,
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote: 'Trainium3 transcendental functions: softmax exp and activation functions',
   },
   zh: {
@@ -199,7 +198,6 @@ const STRINGS = {
       `实测值减线性拟合值 ${overhead} + ${slope} × fdim（低于 fdim ${minimum}，属于外推）`,
     agreementExact: '在该 fdim 下，六个函数测得的间隔完全相同。',
     agreementWithin: (cycles: string) => `在该 fdim 下，六个函数之间最多相差 ${cycles} 个周期。`,
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     // zh pending: English placeholder until the final translation pass.
     csvNote: 'Trainium3 transcendental functions: softmax exp and activation functions',
   },
@@ -210,7 +208,7 @@ export function TranscendentalFunctionsContent() {
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
   const mobile = useIsMobileViewport();
-  const [metric, setMetric] = useState<TranscendentalMetric>('throughput_elements_per_cycle');
+  const [metric, setMetric] = useChartChoice('u_metric', TRANSCENDENTAL_METRICS);
 
   const model = useMemo(
     () => transcendentalSeries(TRANSCENDENTAL_FUNCTIONS_RESULT, metric),
@@ -363,7 +361,6 @@ export function TranscendentalFunctionsContent() {
         }}
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...transcendentalCsvTable(TRANSCENDENTAL_FUNCTIONS_RESULT),
           notes: [
@@ -372,7 +369,7 @@ export function TranscendentalFunctionsContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>
