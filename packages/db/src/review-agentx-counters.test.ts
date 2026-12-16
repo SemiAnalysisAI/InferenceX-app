@@ -47,8 +47,11 @@ describe('child-only server replay', () => {
     const frontend = {
       ...row,
       csv: Buffer.from(
-        `${row.csv.toString() 
-          }\nf,counter,dynamo_frontend_input_sequence_tokens,100,,,\nf,counter,dynamo_frontend_output_tokens,100,,,`,
+        [
+          row.csv.toString(),
+          'f,counter,dynamo_frontend_input_sequence_tokens,100,,,',
+          'f,counter,dynamo_frontend_output_tokens,100,,,',
+        ].join('\n'),
       ),
       metrics: { ...row.metrics, total_generation_tokens: 100 },
     };
@@ -64,6 +67,11 @@ describe('child-only server replay', () => {
     expect(held?.patch.server_mixed_window).toBeUndefined();
     expect(held?.patch.server_cache_hit_rate_source).toBeUndefined();
     expect(held?.patch.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(
+      await reviewAborts({ ...frontend, metrics: { ...frontend.metrics, ...held?.patch } }, () => {
+        throw new Error('a cache-only hold should not be replayed');
+      }),
+    ).toBeUndefined();
     expect(
       await reviewAborts(
         { ...row, metrics: { ...row.metrics, total_generation_tokens: 100 } },
