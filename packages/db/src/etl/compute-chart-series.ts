@@ -281,6 +281,8 @@ export interface PromptTokenTotals {
 export interface ChartData {
   series: ChartSeries;
   promptTokenTotals: PromptTokenTotals;
+  /** The worker counters pool unassigned prefill and decode endpoints. */
+  pooled?: true;
 }
 
 export async function computeChartData(
@@ -1549,5 +1551,5 @@ function buildChartData(
       combined(accounting(promptSeries, hitsSeries));
     }
   }
-  return { series, promptTokenTotals };
+  return { series, promptTokenTotals, ...(pooled && { pooled: true }) };
 }

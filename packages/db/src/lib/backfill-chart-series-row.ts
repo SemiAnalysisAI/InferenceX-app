@@ -105,8 +105,21 @@ export async function backfillChartSeriesRow(
           (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
       ),
   };
+  // Roles supplied only in server_metrics_metadata are lost after mapping.
+  // Pooled workers can count prompts twice. Keep their diagnostics and any
+  // independently verified frontend pair, but withhold pooled service data.
+  const withholdPooled = data.pooled && !series.serviceSource;
   const review: string[] = [];
+  if (withholdPooled) {
+    series.promptTokensBySource = {};
+    if (Object.keys(previous?.promptTokensBySource ?? {}).length > 0)
+      review.push('promptTokensBySource');
+  }
   for (const field of Object.keys(withheld) as (keyof typeof withheld)[]) {
+    if (withholdPooled && series[field].length > 0) {
+      series[field] = [];
+      withheld[field] = true;
+    }
     if (withheld[field] && (previous?.[field]?.length ?? 0) > 0 && series[field].length === 0) {
       review.push(field);
     } else {

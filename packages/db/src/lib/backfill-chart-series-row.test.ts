@@ -3,11 +3,15 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
+import { clientCoverage } from '../etl/agentx-ingest';
+import { mapBenchmarkRow } from '../etl/benchmark-mapper';
 import { CHART_SERIES_SUMMARY_VERSION } from '../etl/chart-series-summary';
 import {
   CHART_SERIES_VERSION,
   computeChartDataFromMetricPhases,
+  type MetricsMap,
 } from '../etl/compute-chart-series';
+import { createSkipTracker } from '../etl/skip-tracker';
 import {
   backfillChartSeriesRow,
   readBackfillMetricsContext,
@@ -80,10 +84,21 @@ const coverage = {
   mean_output_tokens_actual: 10,
   total_requests_completed: 5,
 };
-async function prepare(counts = coverage) {
+const pair = (prefill: number, decode: number) => ({
+  series: [prefill, decode].map((rate, i) => ({
+    endpoint_url: `http://node${i + 1}:6100/metrics`,
+    timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+  })),
+});
+const unlabelled = {
+  'vllm:prompt_tokens': pair(100, 100),
+  'vllm:generation_tokens': pair(1, 50),
+  'vllm:prefix_cache_hits': pair(25, 95),
+};
+async function prepare(counts: Record<string, number> = coverage, exported: MetricsMap = metrics) {
   await sql`update benchmark_results set metrics = metrics || ${counts}::jsonb where id = 10`;
   await sql`update agentic_trace_replay set server_metrics_json_gz =
-      ${gzipSync(JSON.stringify({ metrics }))} where id = 1`;
+      ${gzipSync(JSON.stringify({ metrics: exported }))} where id = 1`;
 }
 const benchmarks = () => sql`select * from benchmark_results order by id`;
 async function chart() {
@@ -100,6 +115,77 @@ const copies = (rate: number) => ({
   })),
 });
 describe('backfillChartSeriesRow', () => {
+  it('does not pool unlabelled workers when only the original result supplied their roles', async () => {
+    const raw = {
+      infmax_model_prefix: 'dsr1',
+      hw: 'h200-nv',
+      framework: 'dynamo-vllm',
+      precision: 'fp8',
+      scenario_type: 'agentic-coding',
+      users: 16,
+      disagg: true,
+      ...coverage,
+      server_metrics_metadata: {
+        version: 1,
+        endpoint_roles: { 'node1:6100': 'prefill', 'node2:6100': 'decode' },
+      },
+    };
+    const point = mapBenchmarkRow(raw, createSkipTracker())!;
+    const { series: ingested } = computeChartDataFromMetricPhases(
+      unlabelled,
+      {},
+      {
+        ...point.config,
+        ...clientCoverage(raw, point.metrics),
+      },
+    );
+    await prepare(point.metrics, unlabelled);
+    await writeChartSeriesBackfill(sql, 1, ingested, null);
+    const before = await chart();
+    expect(before.chart_series).toMatchObject({
+      serviceSource: 'workers',
+      prefillTps: [{ t: 0, value: 100 }],
+      prefixCacheHitRate: [{ t: 0, value: 0.25 }],
+    });
+    const rows = await benchmarks();
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('skipped');
+    expect(await chart()).toEqual(before);
+    expect(await benchmarks()).toEqual(rows);
+  });
+
+  it('keeps unlabelled workers inspectable without promoting their pooled rates', async () => {
+    await prepare(coverage, unlabelled);
+    const rows = await benchmarks();
+    expect(await backfillChartSeriesRow(sql, 1, false)).toBe('ok');
+    const { chart_series: next } = await chart();
+    expect(next).toMatchObject({
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitsTps: [],
+      prefixCacheHitRate: [],
+      promptTokensBySource: {},
+    });
+    expect(next.metricSources[0].prefixCacheHitRate).toEqual([{ t: 0, value: 0.25 }]);
+    expect(next.metricSources[1].prefixCacheHitRate).toEqual([{ t: 0, value: 0.95 }]);
+    expect(await benchmarks()).toEqual(rows);
+  });
+
+  it('retains independently verified frontend rates with unlabelled workers', async () => {
+    await prepare(coverage, {
+      ...unlabelled,
+      dynamo_frontend_input_sequence_tokens: counter('frontend', 100),
+      dynamo_frontend_output_tokens: counter('frontend', 50),
+    });
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('ok');
+    const { chart_series: next } = await chart();
+    expect(next).toMatchObject({
+      serviceSource: 'frontend',
+      prefillTps: [{ t: 0, value: 100 }],
+      decodeTps: [{ t: 0, value: 50 }],
+      prefixCacheHitRate: [],
+    });
+  });
+
   it('skips a populated aggregate when overlapping ports cannot be reconciled', async () => {
     const blob = gzipSync(
       JSON.stringify({

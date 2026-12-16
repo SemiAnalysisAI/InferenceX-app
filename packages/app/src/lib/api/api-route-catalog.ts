@@ -2448,7 +2448,8 @@ export const apiContractSourceDigests = [
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
-    sourceSha256: '68ae352262b584d146bcd3e0b41b80e0f61b9fb5a64e41f90355870ec55a4ffa',
+    // The pooled flag stays on the internal computation result for backfill only.
+    sourceSha256: '997ed80f8c5d0a0ebd28ed7725f3c18e4f0892f3a482bf602f0990cc4b4d1b62',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',

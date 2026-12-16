@@ -612,9 +612,18 @@ Ingest picks each row's cache hit rates and records the choice in
   gave a usable rate.
 
 `db:backfill-chart-series` refreshes stored chart series and linked row rates
-atomically and leaves `producer` rates as they are; failure leaves the previous
-chart version retryable. Merging changes to this parser triggers the existing
-`recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
+atomically on stale rows, preserving `producer` rates. A failed write leaves
+the previous version retryable. Forced rebuilds leave benchmark rows unchanged.
+
+Endpoint roles supplied only in `server_metrics_metadata` are absent from
+stored benchmark metrics. If the trace cannot distinguish prefill from decode,
+backfill keeps per-worker diagnostics and withholds pooled throughput and
+cache series. Independently verified frontend counters remain usable. If
+withholding would erase a populated series, backfill skips the row and keeps
+the previous chart and summary together.
+
+Merging changes to this parser triggers the existing `recompute-agentic-metrics.yml`
+stale-only repair and cache invalidation workflow.
 
 ### TokenSpeed Server Metrics
 
