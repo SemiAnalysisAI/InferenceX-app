@@ -162,6 +162,8 @@ const TOOLTIP_STRINGS = {
     outputTputPerChip: 'Output Token Throughput per Chip',
     power: 'Power',
     readings: 'GPU readings',
+    minute: 'min',
+    second: 's',
     coverage: (seen: number, expected: number) => `${seen}/${POWERX_VOCAB.en.gpus(expected)}`,
     facilityRule: (pue: number) =>
       `IT includes the server and network. Facility = IT × ${pue} (PUE).`,
@@ -189,6 +191,8 @@ const TOOLTIP_STRINGS = {
     outputTputPerChip: '每芯片输出 token 吞吐量',
     power: '功耗',
     readings: 'GPU 采样',
+    minute: '分',
+    second: '秒',
     coverage: (seen: number, expected: number) => `${seen}/${expected} 张 GPU`,
     facilityRule: (pue: number) => `IT 包含服务器和网络。数据中心功耗 = IT 功耗 × ${pue}（PUE）。`,
     runDetails: '运行配置',
@@ -281,9 +285,8 @@ const powerHeadingHTML = (d: InferenceData, locale: Locale, powerX: boolean): st
       window_end_unix > window_start_unix
     ) {
       const seconds = Math.round(window_end_unix - window_start_unix);
-      coverage.push(
-        seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds} s`,
-      );
+      const minutes = seconds >= 60 ? `${Math.floor(seconds / 60)} ${t.minute} ` : '';
+      coverage.push(`${minutes}${seconds % 60} ${t.second}`);
     }
   }
   const heading = powerX ? coverage.join(' · ') || t.readings : t.power;

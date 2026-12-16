@@ -395,6 +395,7 @@ describe('modeled system-power tooltip', () => {
     );
     doc.querySelectorAll('details').forEach((section) => section.remove());
     expect(doc.body.textContent).toContain('16/16 GPUs · 2 min 5 s');
+    expect(detailsText({ ...config, locale: 'zh' })).toContain('16/16 张 GPU · 2 分 5 秒');
     expect(doc.querySelector('tr[aria-current]')?.lastElementChild?.textContent).toBe('0.09');
   });
 
