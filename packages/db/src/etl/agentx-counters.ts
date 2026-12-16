@@ -211,9 +211,13 @@ function cacheRates(engine: Engine, scrape: Scrape, prompt: number | null, split
       // SGLang creates the host series only after the first HiCache hit.
       const configured = (gaugeStat(scrape, 'sglang:hicache_host_total_tokens') ?? 0) > 0;
       const host = cached.get('host') ?? (configured && cached.size > 0 ? 0 : null);
+      // Mooncake/HiCache L3 hits arrive as cache_source=storage: off-GPU, but not CPU memory.
+      const storage = cached.get('storage') ?? null;
+      const offGpu = storage === null ? host : (host ?? 0) + storage;
       return {
         gpu: rate(cached.get('device') ?? null, prompt),
-        external: rate(host, prompt),
+        cpu: rate(host, prompt),
+        external: rate(offGpu, prompt),
       };
     }
     case 'tokenspeed:': {
@@ -340,17 +344,18 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
     out.server_cpu_cache_hit_rate = null;
     out.server_external_cache_hit_rate = null;
   } else {
-    const { gpu, external } = cacheRates(
+    const rates: { gpu: number | null; external: number | null; cpu?: number | null } = cacheRates(
       engine,
       scope,
       prompt ?? (split ? null : frontendPrompt),
       split,
     );
+    const { gpu, external } = rates;
+    const cpu = rates.cpu === undefined ? external : rates.cpu;
     if (gpu !== null) out.server_gpu_cache_hit_rate = gpu >= 0 && gpu <= 1 ? gpu : null;
-    if (external !== null) {
-      out.server_cpu_cache_hit_rate = external >= 0 && external <= 1 ? external : null;
-      out.server_external_cache_hit_rate = out.server_cpu_cache_hit_rate;
-    }
+    const bounded = (value: number) => (value >= 0 && value <= 1 ? value : null);
+    if (cpu !== null) out.server_cpu_cache_hit_rate = bounded(cpu);
+    if (external !== null) out.server_external_cache_hit_rate = bounded(external);
   }
   return out;
 }

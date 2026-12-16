@@ -142,6 +142,26 @@ a,gauge,sglang:token_usage,87`,
 });
 
 describe('AgentX counter families', () => {
+  it('counts SGLang Mooncake storage hits as external but not CPU', () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type,cache_source
+p,counter,sglang:prompt_tokens,1000,prefill
+d,counter,sglang:prompt_tokens,1000,decode
+p,counter,sglang:generation_tokens,10,prefill
+p,counter,sglang:cached_tokens,500,prefill,device
+p,counter,sglang:cached_tokens,100,prefill,host
+p,counter,sglang:cached_tokens,200,prefill,storage
+d,counter,sglang:cached_tokens,900,decode,storage`;
+    const result = derive(csv, { framework: 'dynamo-sglang', disagg: true });
+    expect(result.server_gpu_cache_hit_rate).toBe(0.5);
+    expect(result.server_cpu_cache_hit_rate).toBe(0.1);
+    expect(result.server_external_cache_hit_rate).toBeCloseTo(0.3);
+    const storageOnly = derive(csv.replace(/\n.*,host$/m, ''), {
+      framework: 'dynamo-sglang',
+      disagg: true,
+    });
+    expect(storageOnly.server_cpu_cache_hit_rate).toBeUndefined();
+    expect(storageOnly.server_external_cache_hit_rate).toBe(0.2);
+  });
   for (const [label, decode] of [
     ['engine_type', 'decode'],
     ['dynamo_component', 'backend'],
