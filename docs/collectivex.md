@@ -291,6 +291,13 @@ Empty `modes`, `activeSeries` and `swapSeries` lists select nothing. Empty `sku`
 and `backend` match nothing. A blank `workload` returns 400. EP enums ignore case.
 `cx_mode` (API `modes`) accepts `all` or comma-separated mode keys.
 
+Each fit carries `r2`, `bandwidthShare` (the transfer term over the largest
+measured latency) and `betaReliable`. `betaReliable` is false when `r2` is under
+0.9 or `bandwidthShare` is under 0.25, the thresholds of `collectivex/bandwidth.py`
+in the benchmark repository. `betaGbps` is then not a bandwidth: the ladder is
+noisy or its latency is not set by payload size. The chart tooltip says so
+instead of printing a value.
+
 `activeSeries` limits series, points and fits after selection. With `backend=all`,
 ranges and winners include all matching libraries. A specific backend suppresses
 ranges. Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.

@@ -452,6 +452,33 @@ describe('fitAlphaBeta', () => {
     expect(fit?.alphaUs).toBeCloseTo(10, 3);
     expect(fit?.betaGbps).toBeCloseTo(250, 3);
     expect(fit?.pointCount).toBe(3);
+    expect(fit?.r2).toBeCloseTo(1, 6);
+    expect(fit?.bandwidthShare).toBeCloseTo(12 / 22, 6);
+    expect(fit?.betaReliable).toBe(true);
+  });
+
+  const withLatencies = (latencies: number[]): CollectiveXSeries => {
+    const series = fitSeries();
+    return {
+      ...series,
+      points: series.points.map((item, index) => {
+        const component = { ...item.components.dispatch!, latency_us: pct(latencies[index]) };
+        return { ...item, components: { ...item.components, dispatch: component } };
+      }),
+    };
+  };
+
+  it('marks a noisy ladder unreliable instead of publishing its slope', () => {
+    const fit = fitAlphaBeta(withLatencies([100, 90, 101]), 'dispatch');
+    expect(fit?.r2).toBeLessThan(0.9);
+    expect(fit?.betaReliable).toBe(false);
+  });
+
+  it('marks a latency-bound ladder unreliable even when the line fits well', () => {
+    const fit = fitAlphaBeta(withLatencies([100, 100.5, 101]), 'dispatch');
+    expect(fit?.r2).toBeCloseTo(1, 6);
+    expect(fit?.bandwidthShare).toBeLessThan(0.25);
+    expect(fit?.betaReliable).toBe(false);
   });
 
   it('returns null when the byte axis has no variance across the ladder', () => {

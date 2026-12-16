@@ -66,6 +66,8 @@ const STRINGS = {
       `${perRank} tokens/rank · ${global} global tokens`,
     latencyRanks: 'Latency p50 / p90 / p95 / p99',
     fit: (beta: string, alpha: string) => `Fit β=${beta} GB/s · α=${alpha} µs (p50, per chip)`,
+    fitUnreliable: (r2: string, share: string) =>
+      `No bandwidth fit: latency here is not set by payload size (R²=${r2}, transfer share ${share}%)`,
     unavailableValue: 'unavailable',
     measured: ' (measured)',
     roundTrip: 'Round trip',
@@ -98,6 +100,8 @@ const STRINGS = {
       `每 rank ${perRank} 个 token · 全局 ${global} 个 token`,
     latencyRanks: '延迟 p50 / p90 / p95 / p99',
     fit: (beta: string, alpha: string) => `拟合 β=${beta} GB/s · α=${alpha} µs（p50，每芯片）`,
+    fitUnreliable: (r2: string, share: string) =>
+      `无带宽拟合：此处延迟不由载荷大小决定（R²=${r2}，传输占比 ${share}%）`,
     unavailableValue: '不可用',
     measured: '（实测）',
     roundTrip: '往返',
@@ -413,7 +417,9 @@ export function CollectiveXChart({
         { label: t.roundTrip, value: `${ranks(roundtrip)}${roundtrip ? t.measured : ''}` },
       ],
       note: fit
-        ? t.fit(fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1), fit.alphaUs.toFixed(1))
+        ? fit.betaReliable
+          ? t.fit(fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1), fit.alphaUs.toFixed(1))
+          : t.fitUnreliable(fit.r2.toFixed(2), (100 * fit.bandwidthShare).toFixed(0))
         : undefined,
     };
   };

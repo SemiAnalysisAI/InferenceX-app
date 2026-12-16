@@ -98,6 +98,10 @@ every pool or shape the old ID now represents. When two pools would share a
 series label and color, use `display_pool` to distinguish them even if their case
 IDs differ. Within one run, both pools contribute to the same SKU range.
 
+Report a fit's `betaGbps` as a bandwidth only when its `betaReliable` is true.
+When it is false (`r2` under 0.9 or `bandwidthShare` under 0.25), say the series
+has no bandwidth fit; `alphaUs` and the measured points remain valid.
+
 请以各行记录的字段为准。未记录模型的用例归入 `unknown`，仪表板不会将该值写入分享链接。
 支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi 的性能。
 若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。缺少模型、路由或维度信息的 EP 行
