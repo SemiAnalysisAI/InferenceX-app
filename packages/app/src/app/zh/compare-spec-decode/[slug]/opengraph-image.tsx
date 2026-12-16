@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { renderSocialCard, size } from '@/lib/seo/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import {
   canonicalSpecDecodeCompareSlug,
   parseSpecDecodeCompareSlug,
@@ -11,8 +11,7 @@ import {
 } from '@/lib/compare/compare-variant-slug';
 
 export const alt = '芯片推理投机解码基准测试对比';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams(): { slug: string }[] {
   return [];

@@ -2,11 +2,10 @@ import { notFound } from 'next/navigation';
 
 import { getAllPosts, getPostBySlug } from '@/lib/blog/blog';
 import { articleCard } from '@/lib/seo/article-card';
-import { renderSocialCard, size } from '@/lib/seo/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 
 export const alt = 'InferenceX Articles';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams() {
   return getAllPosts().map((post) => ({ slug: post.slug }));

@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ImageResponse } from 'next/og';
+import sharp from 'sharp';
 
 import type { Locale } from '@/lib/i18n/i18n';
 
 export const size = { width: 1200, height: 630 };
+export const contentType = 'image/jpeg';
 
 export type SocialArt =
   | 'home'
@@ -104,7 +106,7 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
   ]);
   const wordmark = mark !== null || title === 'VideoGenX';
   const fontSize = headlineSize(title);
-  return new ImageResponse(
+  const png = new ImageResponse(
     <div
       lang={locale === 'zh' ? 'zh-CN' : 'en'}
       style={{
@@ -199,4 +201,11 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
     </div>,
     { ...size, fonts: [...latin, ...cjk] },
   );
+  // Keep photographic covers below WhatsApp's 600 KB preview limit without
+  // downsampling the colored letters or fine strokes in Chinese captions.
+  const jpeg = await sharp(await png.arrayBuffer())
+    .jpeg({ quality: 92, chromaSubsampling: '4:4:4' })
+    .toBuffer();
+  png.headers.set('Content-Type', contentType);
+  return new Response(jpeg, { headers: png.headers });
 }

@@ -1,11 +1,10 @@
 import { notFound } from 'next/navigation';
 
-import { renderSocialCard, size } from '@/lib/seo/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import { getModelPage, getModelPageSlugs } from '@/lib/catalog/model-pages';
 
 export const alt = 'InferenceX Model Architecture Deep-Dive';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams() {
   return getModelPageSlugs().map((slug) => ({ slug }));

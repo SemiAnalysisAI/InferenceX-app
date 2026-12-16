@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { renderSocialCard, size } from '@/lib/seo/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import {
   canonicalPrecisionCompareSlug,
   parsePrecisionCompareSlug,
@@ -10,8 +10,7 @@ import {
 } from '@/lib/compare/compare-variant-slug';
 
 export const alt = 'Chip precision inference benchmark comparison';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams(): { slug: string }[] {
   return [];

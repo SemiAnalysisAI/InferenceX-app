@@ -3,11 +3,10 @@ import { notFound } from 'next/navigation';
 import { getAllHardwarePages, getHardwarePageBySlug } from '@/lib/hardware/hardware';
 
 import { articleCard } from '@/lib/seo/article-card';
-import { renderSocialCard, size } from '@/lib/seo/og-image-render';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 
 export const alt = 'InferenceX 硬件结果';
-export { size };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams() {
   return getAllHardwarePages('zh').map((page) => ({ slug: page.slug }));
