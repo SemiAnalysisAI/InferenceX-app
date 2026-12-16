@@ -184,6 +184,8 @@ export interface PromptTokenTotals {
   rolesUnidentified?: true;
   /** TokenSpeed Host cache that is configured, so zero CPU offload hits is a measured zero. */
   hostCacheConfigured?: true;
+  /** ATOM P/D totals read from prefill endpoints only. */
+  prefillOnly?: true;
 }
 
 export interface ChartData {
@@ -1022,6 +1024,7 @@ function buildChartData(
     bySource: {},
   };
   if (rolesUnidentified) promptTokenTotals.rolesUnidentified = true;
+  if (atomPd) promptTokenTotals.prefillOnly = true;
   for (const source of Object.keys(promptTokensBySource)) {
     promptTokenTotals.bySource[source] = countTotal(promptBySrc.get(source));
   }

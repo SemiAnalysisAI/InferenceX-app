@@ -182,6 +182,7 @@ describe('ATOM server metrics', () => {
     });
     expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: 0.15 });
     expect(pd.producerCacheHitRatesSumRoles).toBe(true);
+    expect(pd.prefillPromptTokens).toBe(200);
     const aggregated = await prepareTraceReplay(null, null, json, { framework: 'atom' });
     expect(aggregated.producerCacheHitRatesSumRoles).toBeUndefined();
   });
