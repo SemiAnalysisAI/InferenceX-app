@@ -30,6 +30,7 @@ import type { ConfigParams } from './etl/config-cache';
 import { createAdminSql, type Sql } from './etl/db-utils';
 import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild';
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
+import { readStoredPhase } from './lib/agentx-stored-phase';
 
 const evidenceKeys = [
   'server_phase_cancellations',
@@ -110,6 +111,8 @@ type Metrics = Record<string, number>;
 type Rebuild = typeof prepareChartStatsRebuild;
 type Chart = Awaited<ReturnType<Rebuild>>;
 interface Snapshot {
+  log_id?: number | null;
+  conc?: number;
   id: number;
   trace: number | null;
   revision: string;
@@ -131,6 +134,7 @@ export async function planEvidence(
   row: Snapshot,
   profile: () => AsyncIterable<string> | Iterable<string>,
   recheck?: () => Promise<boolean>,
+  phaseLog?: () => Promise<number | null | undefined>,
 ): Promise<{ skip: string; metrics?: never } | { metrics: Metrics; quarantine: boolean }> {
   const { metrics: prior, config, csv } = row;
   if (!row.trace) return { skip: 'unlinked' } as const;
@@ -199,11 +203,14 @@ export async function planEvidence(
     row.has_profile &&
     (candidate || (!responseUsage(prior) && agentxEvidence(metrics).status !== 'verified'))
   ) {
+    const logged = candidate?.pendingWindow && phaseLog ? await phaseLog() : undefined;
     await processAgentxProfile(
       metrics,
       candidate,
       profile(),
-      csv ? { csv, replay: true } : undefined,
+      csv
+        ? { csv, logged, replay: logged === undefined || 'server_phase_fingerprint' in prior }
+        : undefined,
     );
     if (!responseUsage(metrics) && agentxEvidence(metrics).status !== 'verified')
       Object.assign(metrics, responseUsage(prior));
@@ -275,6 +282,9 @@ async function verify(tx: TransactionSql, options: Options, write = false) {
 async function snapshot(tx: TransactionSql, id: number) {
   const [row] = await tx<Snapshot[]>`
     select b.id::int id, a.id::int trace, b.xmin::text revision, a.xmin::text trace_revision,
+      b.conc::int conc, case when not exists (
+        select 1 from benchmark_results other where other.server_log_id=b.server_log_id and other.id<>b.id
+      ) then b.server_log_id::int end as log_id,
       c.xmin::text config_revision, b.metrics, b.error is not null as failed,
       exists(select 1 from benchmark_results other where other.trace_replay_id=a.id
         and other.id<>b.id) as shared,
@@ -388,6 +398,11 @@ async function processRow(
         progress.step = 'scrape';
         return stale;
       },
+      () => {
+        if (!row.log_id || !row.conc) return Promise.resolve(undefined);
+        progress.step = 'phase_log';
+        return readStoredPhase(tx, row.log_id, row.conc, row.metrics.total_requests_completed);
+      },
     );
     if ('skip' in plan) return { skip: plan.skip };
     const { metrics, quarantine } = plan;
@@ -408,7 +423,7 @@ async function processRow(
           endpointRoles: clientCoverage(metrics, metrics).endpointRoles,
         });
     if ('skip' in chart && chart.skip === 'identity_mismatch') {
-      const held = { ...row.metrics, server_trace_identity_mismatch: 1 };
+      const held: Metrics = { ...row.metrics, server_trace_identity_mismatch: 1 };
       return { row, change: delta(row.metrics, held), chart, metrics: held };
     }
     return { row, change, chart, metrics };
@@ -435,6 +450,9 @@ async function processRow(
     Number(before.cacheAvailable),
     Number(after.cacheAvailable),
     Number(Boolean(responseUsage(metrics))),
+    '',
+    '',
+    metrics.server_phase_cancellations ?? '',
   ];
 }
 
@@ -445,7 +463,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
     errors = 0;
   try {
     await file.writeFile(
-      'id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code\n',
+      'id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations\n',
     );
     const ceiling = await sql.begin(readOnly, async (tx) => {
       await verify(tx, options);
@@ -476,7 +494,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
           entry = [id, 'error', '', '', '', '', '', '', '', '', progress.step, failureCode(error)];
           errors++;
         }
-        await file.writeFile(`${entry.join(',')}${','.repeat(12 - entry.length)}\n`);
+        await file.writeFile(`${entry.join(',')}${','.repeat(13 - entry.length)}\n`);
         after = id;
         scanned++;
       }

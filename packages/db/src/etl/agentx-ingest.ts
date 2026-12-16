@@ -858,7 +858,12 @@ export async function processAgentxProfile(
     if (done) break;
   }
   const digest = fingerprint?.digest('hex');
-  const logged = phase?.replay && (!digest || digest !== priorHash) ? undefined : count;
+  const conflictingLog = phase?.replay && phase.logged !== undefined && phase.logged !== previous;
+  const logged = conflictingLog
+    ? null
+    : phase?.replay && (!digest || digest !== priorHash)
+      ? undefined
+      : count;
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (

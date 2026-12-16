@@ -15,7 +15,7 @@ function requestCount(value: string | undefined) {
   return Number(value.replaceAll(',', ''));
 }
 
-async function phaseCount(lines: AsyncIterable<string>, completed: number) {
+export async function phaseCount(lines: AsyncIterable<string>, completed: number) {
   let started = false;
   let sent: number | undefined;
   let cancelled: number | undefined;

@@ -62,6 +62,28 @@ afterEach(async () => {
 });
 
 describe('AgentX production evidence planner', () => {
+  it('uses the linked profiling log once and rejects conflicts on replay', async () => {
+    const row = point(1, {
+      csv: Buffer.from(`Endpoint,Type,Metric,total,finished_reason
+w,counter,vllm:prompt_tokens,101,
+w,counter,vllm:generation_tokens,10,
+w,counter,vllm:request_success,1,length
+w,counter,vllm:request_success,1,abort
+Endpoint,Type,Metric,count,sum
+w,histogram,vllm:request_generation_tokens,2,10`),
+    });
+    const records = [completed.replace('"profiling"', '"profiling","x_request_id":"test"')];
+    const profile = () => records;
+    const plan = await planEvidence(row, profile, undefined, () => Promise.resolve(1));
+    expect(plan.metrics).toMatchObject({
+      server_phase_cancellations: 1,
+      server_counter_pair_verified: 1,
+    });
+    const prior = { ...row, metrics: plan.metrics! };
+    expect(await planEvidence(prior, profile)).toEqual(plan);
+    const changed = await planEvidence(prior, profile, undefined, () => Promise.resolve(0));
+    expect(changed.metrics?.server_mixed_window).toBe(1);
+  });
   it('requires independent identity and rejects ambiguous or unbounded arguments', () => {
     const args = ['--audit', 'audit.csv'];
     expect(evidenceOptions(args, env)).toMatchObject({
