@@ -26,6 +26,38 @@ function makePoint() {
   )!;
 }
 
+it('withholds a longer Dynamo frontend window only when both histogram sums match the pair', () => {
+  const completed = 10907;
+  function ingest(count: number, sum: number) {
+    const point = makePoint();
+    point.config.framework = 'dynamo-sglang';
+    Object.assign(point.metrics, {
+      total_requests_completed: completed,
+      mean_input_tokens: 926332058 / 10907,
+      mean_output_tokens_actual: 10044011 / 10907,
+    });
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
+f,counter,dynamo_frontend_output_tokens,10106748,
+w,counter,sglang:prompt_tokens,928608950,
+w,counter,sglang:generation_tokens,10107357,
+w,counter,sglang:cached_tokens,510921600,device
+w,counter,sglang:cached_tokens,364188480,host
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,10920,928608950
+f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
+    const candidate = applyAgentxScrape(point, {}, csv);
+    return { metrics: point.metrics, candidate };
+  }
+  const { metrics, candidate } = ingest(10920, 10106748);
+  expect(candidate?.histogram?.histogramCount).toBe(10920);
+  expect(metrics).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
+  expect(metrics.server_counter_pair_verified).toBeUndefined();
+  expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+  expect(metrics.server_external_cache_hit_rate).toBeUndefined();
+  expect(ingest(10907, 10106748).metrics.server_counter_pair_verified).toBe(1);
+  expect(ingest(10920, 10106749).metrics.server_counter_pair_verified).toBe(1);
+});
+
 describe('AgentX endpoint identities', () => {
   const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
 w1:6100,counter,sglang:prompt_tokens,960

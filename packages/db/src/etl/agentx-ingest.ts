@@ -205,7 +205,26 @@ function longerWindow(
   measuredPrompt: number,
   measuredGeneration: number,
   workerAborts: boolean,
+  useFrontend: boolean,
 ): HistogramEvidence | undefined {
+  if (useFrontend) {
+    const prompt = requestHistogram(scrape, 'dynamo_frontend_input_sequence_tokens');
+    const generation = requestHistogram(scrape, 'dynamo_frontend_output_sequence_tokens');
+    if (
+      prompt &&
+      generation &&
+      prompt.count > completed &&
+      prompt.count === generation.count &&
+      prompt.sum === measuredPrompt &&
+      generation.sum === measuredGeneration
+    ) {
+      return {
+        csvPromptTokens: prompt.sum,
+        csvGenerationTokens: generation.sum,
+        histogramCount: prompt.count,
+      };
+    }
+  }
   if (config.disagg) {
     const split = splitWindow(scrape, config.framework, completed);
     if (
@@ -417,6 +436,7 @@ export function applyAgentxScrape(
       measuredPrompt,
       measuredGeneration,
       workerAborts,
+      useFrontend === true,
     );
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
