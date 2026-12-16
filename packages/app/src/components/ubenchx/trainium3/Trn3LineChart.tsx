@@ -189,7 +189,6 @@ export function Trn3LineChart({
   caption,
   footer,
   csv,
-  instructions,
   height = 440,
   curve = 'monotone',
   legendKey,
@@ -240,7 +239,6 @@ export function Trn3LineChart({
   footer?: ReactNode;
   /** Builds the table behind the chart for the CSV export. */
   csv?: () => Trn3Csv;
-  instructions?: string;
   height?: number;
   /** How a line joins its points: a smooth monotone curve, straight segments, or steps. */
   curve?: keyof typeof CURVES;
@@ -832,7 +830,6 @@ export function Trn3LineChart({
       margin={PLOT_MARGIN}
       watermark="logo"
       grabCursor
-      instructions={instructions}
       xScale={{ type: x.scale, domain: xDomain, nice: false }}
       yScale={{
         type: y.scale,

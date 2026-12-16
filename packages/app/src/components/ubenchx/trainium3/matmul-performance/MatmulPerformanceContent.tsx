@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
@@ -28,7 +29,6 @@ import {
   matmulPageChart,
   matmulPeakRatios,
   type MatmulPageModeKey,
-  type MatmulWorkload,
 } from './result';
 
 const TEST = 'matmul-performance';
@@ -39,7 +39,6 @@ const METRICS = [
   'ii_cycles',
   'latency_cycles',
 ] as const;
-type Metric = (typeof METRICS)[number];
 
 /**
  * A number format and array shape keeps one palette slot in every state. The legend lists the
@@ -171,7 +170,6 @@ const STRINGS = {
       `${file} · NeuronCore ${core} (chip ${index})`,
     warmup: (matmuls: number) => (matmuls === 0 ? 'no warmup' : `${matmuls} warmup matmuls`),
     superseded: (executions: number) => `re-run, replaces ${executions} earlier executions`,
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     csvNote: (title: string) => `Trainium3 matmul performance, ${title}`,
   },
   zh: {
@@ -273,7 +271,6 @@ const STRINGS = {
       `${file} · NeuronCore ${core}（${index} 号芯片）`,
     warmup: (matmuls: number) => (matmuls === 0 ? '无 warmup' : `warmup ${matmuls} 次 matmul`),
     superseded: (executions: number) => `重跑结果，替换此前的 ${executions} 次执行`,
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     csvNote: (title: string) => `Trainium3 matmul 性能，${title}`,
   },
 } as const;
@@ -284,8 +281,8 @@ export function MatmulPerformanceContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<Metric>('throughput_tflops');
-  const [workload, setWorkload] = useState<MatmulWorkload>('alternating');
+  const [metric, setMetric] = useChartChoice('u_metric', METRICS);
+  const [workload, setWorkload] = useChartChoice('u_workload', MATMUL_WORKLOADS);
 
   // The page draws the sweep over N, without the untiled Kp = 64 and Kp = 32 kernels. Those two
   // series and the sweep over M stay in the read-only API.
@@ -484,7 +481,6 @@ export function MatmulPerformanceContent() {
         }}
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...trainium3ChartTable(chart),
           notes: [

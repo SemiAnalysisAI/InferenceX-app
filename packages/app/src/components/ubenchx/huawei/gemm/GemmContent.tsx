@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { contrastColors } from '@/lib/d3-chart/contrast-colors';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -246,7 +247,7 @@ export function GemmContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<GemmMetric>('flop_utilization_pct');
+  const [metric, setMetric] = useChartChoice('u_metric', GEMM_METRICS);
 
   const bars = useMemo(() => gemmBars(GEMM_RESULT, metric), [metric]);
   const colors = useMemo(

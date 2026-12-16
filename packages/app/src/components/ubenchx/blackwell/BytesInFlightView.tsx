@@ -22,7 +22,6 @@ import { BLACKWELL_BYTES_TICK_SPACING, blackwellKibTick, blackwellPowerOfTwoTick
 const EN = {
   metric: 'Y-axis',
   xLabel: 'Bytes in flight per SM (KiB)',
-  instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
 } as const;
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
@@ -163,7 +162,6 @@ export function BytesInFlightView<TMetric extends string>({
         references={references}
         tooltip={tooltip}
         legendKey={legendKey}
-        instructions={t.instructions}
         csv={() => ({
           ...csv(),
           notes: [csvNote, ...result.metadata.sources.map((source) => source.url)],

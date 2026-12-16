@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -125,7 +126,6 @@ const STRINGS = {
     hardware: 'Hardware',
     driver: 'Driver',
     runtime: 'Runtime',
-    instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
     tooltipSize: 'Size',
     tooltipLatency: 'Latency',
     tooltipBandwidth: 'Bandwidth',
@@ -169,7 +169,6 @@ const STRINGS = {
     hardware: '硬件',
     driver: '驱动',
     runtime: '运行时',
-    instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
     tooltipSize: '大小',
     tooltipLatency: '延迟',
     tooltipBandwidth: '带宽',
@@ -218,6 +217,29 @@ function makePoints(
     gpuKey,
     peakBandwidthGbps,
   }));
+}
+
+function memBwCsvTable(points: readonly ChartPoint[]) {
+  return {
+    headers: [
+      'device',
+      'bytes',
+      'size',
+      'time_ms',
+      'bandwidth_gbps',
+      'mbu_pct',
+      'peak_bandwidth_gbps',
+    ],
+    rows: points.map((point) => [
+      point.gpuKey,
+      point.bytes,
+      point.sizeLabel,
+      point.timeMs,
+      point.bandwidthGbps,
+      point.mbuPercent,
+      point.peakBandwidthGbps,
+    ]),
+  };
 }
 
 function paddedDomain(values: number[]): [number, number] {
@@ -354,6 +376,11 @@ function UbenchxChart({
       zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
       setIsLegendExpanded={setLegendExpanded}
       exportFileName={`InferenceX_${chartId}`}
+      onExportCsv={() => {
+        const { headers, rows } = memBwCsvTable(visiblePoints);
+        exportToCsv(`InferenceX_${chartId}`, headers, rows);
+        track('ubenchx_csv_exported', { test: 'mem-bw' });
+      }}
     >
       <D3Chart<ChartPoint>
         chartId={chartId}
@@ -365,7 +392,6 @@ function UbenchxChart({
         margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
         watermark="logo"
         grabCursor
-        instructions={t.instructions}
         xScale={{ type: 'log', domain: xDomain, nice: false }}
         yScale={{
           type: yScaleType,

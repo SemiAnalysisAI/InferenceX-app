@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { formatBytes } from '../../ubenchx-transform';
@@ -81,7 +82,7 @@ export function TmaMulticastContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<MulticastMetric>('smem_fill_tbps');
+  const [metric, setMetric] = useChartChoice('u_metric', MULTICAST_METRICS);
 
   const series = useMemo<Trn3Series[]>(
     () =>

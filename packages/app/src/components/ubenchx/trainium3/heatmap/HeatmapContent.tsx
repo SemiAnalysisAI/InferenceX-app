@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { track } from '@/lib/analytics/analytics';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -73,7 +74,7 @@ function HeatmapKey({ t, kind }: { t: TopologyStrings; kind: HeatmapKind }) {
 
 export function HeatmapContent() {
   const t = STRINGS[useLocale()];
-  const [kind, setKind] = useState<HeatmapKind>('chip');
+  const [kind, setKind] = useChartChoice('u_kind', HEATMAP_KINDS);
   const [pinned, setPinned] = useState<HeatmapPin | null>(null);
 
   const scales = TOPOLOGY_EXTRAS.heatmap_scales;

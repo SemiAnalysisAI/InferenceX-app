@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Card } from '@/components/ui/card';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -140,7 +141,6 @@ const STRINGS = {
     sentenceSeparator: ' ',
     flagSettling:
       'For about 1.5 s after a start the driver’s throttle level still includes idle time.',
-    instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
     loading: 'Loading the run timelines…',
     loadError: 'The run timelines could not be loaded.',
     retry: 'Try again',
@@ -223,7 +223,6 @@ const STRINGS = {
     probeSeparator: ' · ',
     sentenceSeparator: ' ',
     flagSettling: '启动后约 1.5 s 内，驱动给出的降频等级仍包含空闲时间。',
-    instructions: '滚动缩放，拖动平移，点击数据点可固定其数值',
     loading: '正在加载各次运行的时间线…',
     loadError: '各次运行的时间线加载失败。',
     retry: '重试',
@@ -433,7 +432,6 @@ function PowerChart({
         tickFormat: powerMetricIsPercent(metric) ? String : undefined,
       }}
       tooltip={tooltip}
-      instructions={t.instructions}
       legendKey={<MarkKey t={t} />}
       csv={() => ({
         ...powerCsvTable(timeline),
@@ -455,9 +453,9 @@ function PowerChart({
 export function PowerThrottlingContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const [clock, setClock] = useState<PowerClock>(POWER_VIEW_PROFILES[0]);
-  const [metric, setMetric] = useState<PowerMetric>(POWER_METRICS[0]);
-  const [scope, setScope] = useState<PowerScope>(CHIP);
+  const [clock, setClock] = useChartChoice('u_clock', POWER_VIEW_PROFILES);
+  const [metric, setMetric] = useChartChoice('u_metric', POWER_METRICS);
+  const [scope, setScope] = useChartChoice('u_scope', POWER_VIEW_SCOPES);
   const [timelines, setTimelines] = useState<Timelines>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 

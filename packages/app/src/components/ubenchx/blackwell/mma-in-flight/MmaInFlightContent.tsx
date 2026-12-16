@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -21,7 +22,6 @@ import { Trn3Select } from '../../trainium3/Trn3Select';
 import { blackwellCount, blackwellPercent } from '../units';
 import { MMA_IN_FLIGHT_RESULT } from './result';
 import {
-  IN_FLIGHT_DEFAULT,
   IN_FLIGHT_METRICS,
   IN_FLIGHT_MODES,
   IN_FLIGHT_PRECISIONS,
@@ -34,9 +34,7 @@ import {
   inFlightYAxis,
   type InFlightConfiguration,
   type InFlightMetric,
-  type InFlightMode,
   type InFlightPoint,
-  type InFlightPrecision,
 } from './view-model';
 
 const TEST = 'mma-in-flight';
@@ -90,7 +88,6 @@ const EN = {
   cyclesValue: (cycles: string) => `${cycles} cycles`,
   cyclesPerMma: 'Cycles per MMA',
   measured: 'Configurations measured here',
-  instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
   csvNote: (title: string) => `Blackwell ${title}`,
 } as const;
 
@@ -101,9 +98,9 @@ export function MmaInFlightContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [precision, setPrecision] = useState<InFlightPrecision>(IN_FLIGHT_DEFAULT.precision);
-  const [mode, setMode] = useState<InFlightMode>(IN_FLIGHT_DEFAULT.mode);
-  const [metric, setMetric] = useState<InFlightMetric>(IN_FLIGHT_DEFAULT.metric);
+  const [precision, setPrecision] = useChartChoice('u_precision', IN_FLIGHT_PRECISIONS);
+  const [mode, setMode] = useChartChoice('u_mode', IN_FLIGHT_MODES);
+  const [metric, setMetric] = useChartChoice('u_metric', IN_FLIGHT_METRICS);
   const selection = useMemo(() => ({ precision, mode, metric }), [precision, mode, metric]);
   const chartId = inFlightChartId(precision, mode);
 
@@ -224,7 +221,6 @@ export function MmaInFlightContent() {
         curve="linear"
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...inFlightCsvTable(MMA_IN_FLIGHT_RESULT, chartId),
           notes: [

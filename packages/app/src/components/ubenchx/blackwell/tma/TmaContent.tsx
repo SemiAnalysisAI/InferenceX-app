@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { formatBytes } from '../../ubenchx-transform';
@@ -15,7 +16,7 @@ import {
 } from '../../trainium3/Trn3LineChart';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import { BytesInFlightView } from '../BytesInFlightView';
-import type { BlackwellLoadMetric } from '../load';
+import { BLACKWELL_LOAD_METRICS } from '../load';
 import {
   BLACKWELL_LOAD_STRINGS,
   blackwellLatencyLine,
@@ -29,12 +30,12 @@ import { TMA_RESULT } from './result';
 import {
   tmaChart,
   tmaConfiguration,
+  TMA_CONNECTIONS,
   tmaConnections,
   tmaCsvTable,
   tmaSeries,
   tmaSizes,
   type TmaConfiguration,
-  type TmaConnection,
 } from './view-model';
 
 const TEST = 'tma';
@@ -100,8 +101,8 @@ export function TmaContent() {
   const t = STRINGS[locale];
   const shared = BLACKWELL_LOAD_STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<BlackwellLoadMetric>('throughput_tbps');
-  const [connection, setConnection] = useState<TmaConnection>('envelope');
+  const [metric, setMetric] = useChartChoice('u_metric', BLACKWELL_LOAD_METRICS);
+  const [connection, setConnection] = useChartChoice('u_connection', TMA_CONNECTIONS);
   const chart = tmaChart(metric);
   const connections = tmaConnections(metric);
   const drawn = chart === 'latency' ? 'latency' : connection;

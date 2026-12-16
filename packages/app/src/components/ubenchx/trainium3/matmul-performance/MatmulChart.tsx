@@ -64,7 +64,6 @@ export function MatmulChart({
   caption,
   footer,
   csv,
-  instructions,
 }: {
   chartId: string;
   /** The Trainium3 test slug, for analytics. */
@@ -90,7 +89,6 @@ export function MatmulChart({
   footer?: ReactNode;
   /** Builds the table behind the chart for the CSV export. */
   csv: () => Trn3Csv;
-  instructions: string;
 }) {
   const locale = useLocale();
   const theme = useTrainium3Theme();
@@ -282,7 +280,6 @@ export function MatmulChart({
         margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
         watermark="logo"
         grabCursor
-        instructions={instructions}
         xScale={{ type: x.scale, domain: xDomain, nice: false }}
         yScale={{
           type: y.scale === 'linear' ? 'linear' : 'log',

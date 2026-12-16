@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { formatBytes } from '../../ubenchx-transform';
@@ -14,7 +15,7 @@ import {
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
 import { BytesInFlightView } from '../BytesInFlightView';
-import type { BlackwellLoadMetric } from '../load';
+import { BLACKWELL_LOAD_METRICS } from '../load';
 import {
   BLACKWELL_LOAD_STRINGS,
   blackwellLatencyLine,
@@ -100,7 +101,7 @@ export function AsyncCopyVsTmaContent() {
   const t = STRINGS[locale];
   const shared = BLACKWELL_LOAD_STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<BlackwellLoadMetric>('throughput_tbps');
+  const [metric, setMetric] = useChartChoice('u_metric', BLACKWELL_LOAD_METRICS);
   const chart = comparisonChart(metric);
 
   const series = useMemo<Trn3Series[]>(

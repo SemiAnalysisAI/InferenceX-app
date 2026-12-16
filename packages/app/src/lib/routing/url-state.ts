@@ -519,11 +519,11 @@ function standaloneShareKeys(path: string): readonly string[] | null {
   if (path === '/overview') return OVERVIEW_SEARCH_ORDER;
   if (path === '/news') return ['engine', 'vendor'];
   if (path === '/ubx/trainium3/topology') return ['view', 'select'];
-  if (path === '/ubx/mem-bw') return ['u_metric', 'u_hidden'];
-  if (path === '/ubx/trainium3/hbm-bandwidth') {
-    return ['u_direction', 'u_scopes', 'u_metric', 'u_hidden'];
+  if (path.startsWith('/ubx/')) {
+    return [...new URLSearchParams(window.location.search).keys()].filter((key) =>
+      key.startsWith('u_'),
+    );
   }
-  if (path.startsWith('/ubx/')) return ['u_hidden'];
   return null;
 }
 
