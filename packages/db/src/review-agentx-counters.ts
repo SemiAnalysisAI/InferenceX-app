@@ -253,7 +253,8 @@ async function main() {
     process.env.REVIEW_BRANCH_ID ?? '',
     process.env.REVIEW_CHILD_IDENTITY ?? '',
   );
-  const aborts = process.env.REVIEW_ABORTS === '1';
+  const scan = process.env.REVIEW_WINDOW_SCAN === '1';
+  const aborts = scan || process.env.REVIEW_ABORTS === '1';
   const audit = aborts || process.env.REVIEW_PHASE_CHECK === '1';
   const shard = audit ? Number(process.env.PARITY_SHARD) : 0;
   const shards = audit ? Number(process.env.PARITY_SHARDS) : 1;
@@ -307,6 +308,7 @@ async function main() {
               audit && agentxEvidence(row.metrics).status !== 'verified'
                 ? undefined
                 : await review(row, () => {
+                    if (scan) return [];
                     read = true;
                     return readTraceProfileLines(sql, Number(row.trace));
                   });
@@ -347,7 +349,7 @@ async function main() {
     }
     console.log('Validated server-only candidates:', changes.length);
     if (audit) await writeFile(process.env.PARITY_CSV!, `${ledger.join('\n')}\n`);
-    if (changes.length === 0) return;
+    if (scan || changes.length === 0) return;
     // One transaction after the full dry run. A concurrent ingest changes
     // xmin, causing a count mismatch and rolling the whole update back.
     await sql.begin(async (tx) => {

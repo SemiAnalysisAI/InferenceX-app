@@ -58,6 +58,46 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
   expect(ingest(10920, 10106749).metrics.server_counter_pair_verified).toBe(1);
 });
 
+it('uses a matched frontend start count or independent TRT prefill finishes to reject extra input', () => {
+  const header = 'Endpoint,Type,Metric,total,engine_type';
+  const checkWindow = (frontend: boolean, n: number) => {
+    const point = makePoint();
+    Object.assign(point.config, {
+      framework: frontend ? 'dynamo-sglang' : 'dynamo-trt',
+      disagg: true,
+    });
+    Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
+    const workers = frontend
+      ? [`f,counter,dynamo_frontend_requests_started,${n},`]
+      : [
+          'p,counter,trtllm_prompt_tokens,1005,prefill',
+          'p,counter,trtllm_generation_tokens,11,prefill',
+          `p,counter,trtllm_request_success,${n},prefill`,
+          'd,counter,trtllm_generation_tokens,90,decode',
+        ];
+    const csv = Buffer.from(
+      [
+        header,
+        ...workers,
+        `f,counter,dynamo_frontend_output_tokens,${frontend ? 101 : 70},`,
+        'Endpoint,Type,Metric,count,sum',
+        'f,histogram,dynamo_frontend_input_sequence_tokens,11,1005',
+        'f,histogram,dynamo_frontend_output_sequence_tokens,9,94',
+      ].join('\n'),
+    );
+    applyAgentxScrape(point, {}, csv);
+    return point.metrics;
+  };
+  for (const frontend of [true, false]) {
+    expect(checkWindow(frontend, 11)).toMatchObject({
+      server_mixed_window: 1,
+      server_cache_incomplete: 1,
+      total_prompt_tokens: 1005,
+    });
+    expect(checkWindow(frontend, 10).server_counter_pair_verified).toBe(1);
+  }
+});
+
 describe('AgentX endpoint identities', () => {
   const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
 w1:6100,counter,sglang:prompt_tokens,960

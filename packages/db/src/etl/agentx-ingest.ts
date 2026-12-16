@@ -6,6 +6,8 @@ import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics'
 import { engineKey, sumStat, type Scrape, type ScrapeSeries } from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
 import { clientCoverage } from './agentx-coverage';
+import { longerAggregateWindow } from './agentx-worker-population';
+import { admissionWindowMismatch } from './agentx-admission-window';
 export { clientCoverage, endpointRoles } from './agentx-coverage';
 
 export const CACHE_RATE_KEYS = [
@@ -182,6 +184,41 @@ function measuredMoriRequests(leg: Scrape, role: string) {
     return null;
   const n = counterTotal(leg, 'sglang:num_requests');
   return n === sumStat(leg, name, undefined, ['count']) ? n : null;
+}
+
+function overlongFrontendInput(
+  scrape: Scrape,
+  completed: number,
+  measured: number,
+  input: number,
+  useFrontend: boolean,
+  coverage: ReturnType<typeof clientCoverage>,
+  disagg: boolean,
+) {
+  const prompt = requestHistogram(scrape, 'dynamo_frontend_input_sequence_tokens');
+  if (
+    !prompt ||
+    prompt.sum !== measured ||
+    prompt.count <= completed ||
+    measured <= Math.round(input)
+  )
+    return false;
+  if (useFrontend) return counterTotal(scrape, 'dynamo_frontend_requests_started') === prompt.count;
+  if (!disagg || !scrape.has('trtllm_generation_tokens')) return false;
+  const role = rolesFor(scrape, 'trtllm_', { ...coverage, disagg });
+  const prefill = new Map<string, ScrapeSeries[]>();
+  for (const [name, rows] of scrape) {
+    if (name.startsWith('trtllm_'))
+      prefill.set(
+        name,
+        rows.filter((r) => role(r) === 'prefill'),
+      );
+  }
+  return (
+    counterTotal(prefill, 'trtllm_prompt_tokens') === measured &&
+    counterTotal(prefill, 'trtllm_generation_tokens') === prompt.count &&
+    counterTotal(prefill, 'trtllm_request_success') === prompt.count
+  );
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -463,6 +500,10 @@ export function applyAgentxScrape(
       useFrontend === true,
     );
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
+    const aggregate = !config.disagg && !useFrontend;
+    const observedCount =
+      aggregate &&
+      longerAggregateWindow(scrape, completed, measuredPrompt, measuredGeneration, input, output);
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
     else if (
       !useFrontend &&
@@ -486,6 +527,28 @@ export function applyAgentxScrape(
       };
     else if (splitPopulation && !useFrontend) candidate = { ...check, splitPopulation: true };
     else if (histogram) candidate = { ...check, histogram };
+    else if (observedCount)
+      candidate = {
+        ...check,
+        histogram: {
+          csvPromptTokens: measuredPrompt,
+          csvGenerationTokens: measuredGeneration,
+          histogramCount: observedCount,
+        },
+      };
+    else if (
+      overlongFrontendInput(
+        scrape,
+        completed,
+        measuredPrompt,
+        input,
+        useFrontend === true,
+        coverage,
+        config.disagg,
+      ) ||
+      (aggregate && admissionWindowMismatch(scrape, completed, measuredPrompt, input))
+    )
+      candidate = { ...check, splitPopulation: true };
     else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))
       candidate = {
         ...check,

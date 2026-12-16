@@ -580,8 +580,12 @@ export function resolveMirrors(
     (role === 'decode' && !output) ||
     (output && agrees(counter(unique, generationName), output))
   ) {
-    const histogramConflict = reconcileWindowCopies(scrape, unique, mirrors, role);
-    return { scrape: unique, cacheHeld, histogramConflict };
+    const conflict = reconcileWindowCopies(scrape, unique, mirrors, role);
+    return {
+      scrape: unique,
+      cacheHeld: cacheHeld || conflict === 'finish',
+      histogramConflict: conflict === 'histogram',
+    };
   }
   return kept(scrape);
 }
@@ -914,10 +918,17 @@ function reconcileWindowCopies(
       if (existing.length === 0) {
         selected.push(...incoming.map((row) => ({ ...row, endpoint: first })));
         unique.set(name, selected);
-      } else if (windowSignature(existing) !== windowSignature(incoming)) return true;
+      } else if (windowSignature(existing) !== windowSignature(incoming)) {
+        if (!name.startsWith('vllm:request_success')) return 'histogram';
+        // Disputed finish reasons cannot attest to an abort. Retain the
+        // independent token histograms, but do not choose either finish copy.
+        unique.delete('vllm:request_success');
+        unique.delete('vllm:request_success_total');
+        return 'finish';
+      }
     }
   }
-  return false;
+  return undefined;
 }
 
 const USAGE: Record<Engine, string[]> = {
