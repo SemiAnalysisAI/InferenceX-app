@@ -13,7 +13,7 @@ describe('Kimi K3 TCO selection', () => {
     expect(defaults.sequence).toBe(
       sequence === 'agentic' ? Scenario.AgenticTraces : Scenario.EightK_OneK,
     );
-    expect(defaults.tcoBasis).toBe('internal');
+    expect(defaults.tcoBasis).toBe('external');
     for (const basis of ['external', 'internal']) {
       search.set('tcoBasis', basis);
       expect(selection(search)).toEqual({ ...defaults, tcoBasis: basis });
@@ -29,7 +29,7 @@ describe('AgentX-only TCO selection', () => {
       const defaults = selection(search);
       expect(defaults.model).toBe(model);
       expect(defaults.sequence).toBe(Scenario.AgenticTraces);
-      expect(defaults.tcoBasis).toBe('internal');
+      expect(defaults.tcoBasis).toBe('external');
       for (const basis of ['external', 'internal']) {
         search.set('tcoBasis', basis);
         expect(selection(search)).toEqual({ ...defaults, tcoBasis: basis });

@@ -12,6 +12,7 @@ import {
   hardwareKeyMatchesAnyBase,
   hardwareKeyMatchesBase,
   isKnownGpu,
+  tcoBasisFromParam,
 } from '@/lib/catalog/constants';
 
 describe('GPU_KEY_ALIASES', () => {
@@ -327,10 +328,17 @@ describe('getGpuSpecs', () => {
     expect(getGpuSpecs('tpuv7_vllm', 'internal').costr).toBe(2);
   });
 
-  it('defaults to the internal owner cost basis', () => {
-    expect(DEFAULT_TCO_BASIS).toBe('internal');
-    expect(getGpuSpecs('tpuv7_vllm')).toEqual(getGpuSpecs('tpuv7_vllm', 'internal'));
-    expect(getGpuSpecs('tpuv7_vllm').costh).toBe(1.03);
+  it('defaults to the external customer pricing basis', () => {
+    expect(DEFAULT_TCO_BASIS).toBe('external');
+    expect(getGpuSpecs('tpuv7_vllm')).toEqual(getGpuSpecs('tpuv7_vllm', 'external'));
+    expect(getGpuSpecs('tpuv7_vllm').costh).toBe(1.21);
+  });
+
+  it('reads either basis from a URL param and falls back to the default', () => {
+    expect(tcoBasisFromParam('internal')).toBe('internal');
+    expect(tcoBasisFromParam('external')).toBe('external');
+    expect(tcoBasisFromParam(undefined)).toBe('external');
+    expect(tcoBasisFromParam('bogus')).toBe('external');
   });
 
   it('keeps hardware without an owner cost on external rates', () => {

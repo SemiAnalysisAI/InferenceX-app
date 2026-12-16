@@ -131,7 +131,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   g_model: 'DeepSeek-V4-Pro',
   g_rundate: '',
   g_runid: '',
-  g_tco: 'internal',
+  g_tco: 'external',
   g_chips: 'pool',
   g_engine: '',
   i_seq: '',
