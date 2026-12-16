@@ -32,16 +32,15 @@ export interface SocialCard {
   locale: Locale;
 }
 
-const accents: Record<string, string> = {
-  AcceleratorX: '#F9B950',
-  InferenceX: '#46D9CE',
-  AgentX: '#B49AFF',
-  PowerX: '#FF8157',
-  OperatorX: '#F5BA61',
-  CollectiveX: '#70B7FF',
-  uBenchX: '#A9F475',
-  VideoGenX: '#F7B041',
-};
+const markTitles = new Set([
+  'AcceleratorX',
+  'InferenceX',
+  'AgentX',
+  'PowerX',
+  'OperatorX',
+  'uBenchX',
+  'CollectiveX',
+]);
 
 const assets = new Map<string, Promise<Buffer>>();
 
@@ -84,7 +83,7 @@ function headlineSize(title: string) {
 }
 
 export async function renderSocialCard({ art, title, caption, locale }: SocialCard) {
-  const [background, logo, latin, cjk] = await Promise.all([
+  const [background, logo, latin, cjk, mark] = await Promise.all([
     load(join(process.cwd(), 'public/brand/social', `${art}.jpg`)),
     load(join(process.cwd(), 'public/brand/logo-white.png')),
     fonts(
@@ -99,8 +98,11 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
           new URL('../compare-og-fonts/NotoSansCJKsc-Social-Bold.otf', import.meta.url),
         )
       : [],
+    markTitles.has(title)
+      ? load(join(process.cwd(), 'public/brand/social', `${title.toLowerCase()}.svg`))
+      : null,
   ]);
-  const accent = accents[title];
+  const wordmark = mark !== null || title === 'VideoGenX';
   const fontSize = headlineSize(title);
   return new ImageResponse(
     <div
@@ -136,7 +138,7 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
           gap: 20,
         }}
       >
-        {accent ? (
+        {wordmark ? (
           <div
             style={{
               display: 'flex',
@@ -144,10 +146,24 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
               fontWeight: 700,
               lineHeight: 1.04,
               letterSpacing: -6,
+              alignItems: 'center',
             }}
           >
             <span>{title.slice(0, -1)}</span>
-            <span style={{ color: accent }}>X</span>
+            {mark ? (
+              <img
+                src={`data:image/svg+xml;base64,${mark.toString('base64')}`}
+                alt="X"
+                style={{
+                  width: title === 'AcceleratorX' ? 70 : 80,
+                  height: title === 'AcceleratorX' ? 74 : 84,
+                  marginLeft: 3,
+                  flexShrink: 0,
+                }}
+              />
+            ) : (
+              <span style={{ color: '#F7B041' }}>X</span>
+            )}
           </div>
         ) : (
           <div
@@ -169,7 +185,7 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
             style={{
               display: 'block',
               color: '#E2E8EA',
-              fontSize: accent ? 39 : 34,
+              fontSize: wordmark ? 39 : 34,
               fontWeight: 400,
               lineHeight: 1.22,
               textWrap: 'balance',
