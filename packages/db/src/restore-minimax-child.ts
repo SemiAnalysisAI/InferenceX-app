@@ -2,9 +2,11 @@
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
+import type { TransactionSql } from 'postgres';
 import { checkChild } from './review-agentx-counters';
 import { createAdminSql } from './etl/db-utils';
 import { prepareTraceReplay } from './etl/trace-replay-ingest';
+import type { ServerMetricsContext } from './etl/server-metrics-adapters';
 import { CHART_SERIES_SUMMARY_VERSION } from './etl/chart-series-summary';
 import { REQUEST_TIMELINE_VERSION } from './etl/compute-request-timeline';
 import { REQUEST_CHART_DATA_VERSION } from './queries/request-chart-data';
@@ -46,6 +48,11 @@ const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 export function checkRestore(args: string[], url: string, identity: string) {
   const repair = args[0] === `--repair-json-${branch}`;
   assert.deepEqual(args, [repair ? `--repair-json-${branch}` : `--restore-${branch}`]);
+  checkReviewUrl(url, identity);
+  return repair;
+}
+
+export function checkReviewUrl(url: string, identity: string) {
   assert.ok(URL.canParse(url), 'REVIEW_CHILD_URL required');
   checkChild(url, branch, identity);
   const u = new URL(url);
@@ -57,7 +64,6 @@ export function checkRestore(args: string[], url: string, identity: string) {
       [...u.searchParams.keys()].every((k) => ['sslmode', 'channel_binding'].includes(k)),
     'Wrong child URL',
   );
-  return repair;
 }
 
 export function checkSession(row: Record<string, unknown> | undefined) {
@@ -111,8 +117,17 @@ async function prepare(p: (typeof points)[number]) {
       row.kv_offload_backend.name === 'lmcache',
   );
   const zip = await archive(`agentic_${key}_${p.trace}.zip`, p.traceHash);
+  return prepareReviewTrace(zip, p, { framework: 'atom', disagg: false });
+}
+
+export async function prepareReviewTrace(
+  zip: AdmZip,
+  p: { id: number; conc: number },
+  context: ServerMetricsContext,
+  prefix = '',
+) {
   const read = (name: string) => {
-    const data = zip.readFile(`aiperf_artifacts/${name}`);
+    const data = zip.readFile(`${prefix}aiperf_artifacts/${name}`);
     assert.ok(data?.length);
     return data;
   };
@@ -120,7 +135,7 @@ async function prepare(p: (typeof points)[number]) {
     read('profile_export.jsonl'),
     read('server_metrics_export.csv'),
     read('server_metrics_export.json'),
-    { framework: 'atom', disagg: false },
+    context,
   );
   assert.deepEqual(t.warnings, []);
   const { profileGz, serverMetricsCsv, serverMetricsJsonGz, aggregateStatsJson, chartSeriesJson } =
@@ -148,6 +163,33 @@ async function prepare(p: (typeof points)[number]) {
     aggregateStatsJson,
     chartSeriesJson,
   };
+}
+
+export async function insertReviewTrace(
+  tx: TransactionSql,
+  t: Awaited<ReturnType<typeof prepareReviewTrace>>,
+) {
+  const [session] =
+    await tx`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
+  checkSession(session);
+  const chunked = t.profileGz.length > PROFILE_INLINE_BYTES;
+  const [trace] = await tx<{ id: number; stats: string; chart: string }[]>`
+          insert into agentic_trace_replay(profile_export_jsonl_gz,profile_export_uncompressed_size,
+            server_metrics_csv,server_metrics_csv_size,server_metrics_json_gz,server_metrics_json_uncompressed_size,
+            aggregate_stats,chart_series,chart_series_summary_gz,chart_series_summary_version,
+            request_timeline_gz,request_timeline_version,request_count,request_chart_data_gz,request_chart_data_version,
+            sequence_length_sketches,sequence_length_sketches_version)
+          values (${chunked ? null : t.profileGz},${t.profileSize},${t.serverMetricsCsv},${t.serverMetricsCsvSize},
+            ${t.serverMetricsJsonGz},${t.serverMetricsJsonSize},convert_from(${t.aggregateStatsJson}::bytea,'UTF8')::jsonb,
+            convert_from(${t.chartSeriesJson}::bytea,'UTF8')::jsonb,${t.chartSeriesSummaryGz},${CHART_SERIES_SUMMARY_VERSION},
+            ${t.requestTimelineGz},${REQUEST_TIMELINE_VERSION},${t.timelineRequests},${t.requestChartDataGz},
+            ${REQUEST_CHART_DATA_VERSION},${t.sequenceLengthSketches},${t.sequenceLengthSketches ? SEQUENCE_LENGTH_SKETCHES_VERSION : null})
+          returning id,jsonb_typeof(aggregate_stats) stats,jsonb_typeof(chart_series) chart`;
+  assert.ok(trace);
+  assert.equal(trace.stats, 'object');
+  assert.equal(trace.chart, 'object');
+  if (chunked) await writeTraceProfileChunks(tx, trace.id, t.profileGz);
+  return trace;
 }
 
 async function main(args: string[]) {
@@ -215,23 +257,7 @@ async function main(args: string[]) {
       // Normal ingest also edits benchmark metrics. Insert only the prepared replay here.
       for (const [i, t] of traces.entries()) {
         const row = rows[i]!;
-        const chunked = t.profileGz.length > PROFILE_INLINE_BYTES;
-        const [trace] = await tx<{ id: number; stats: string; chart: string }[]>`
-          insert into agentic_trace_replay(profile_export_jsonl_gz,profile_export_uncompressed_size,
-            server_metrics_csv,server_metrics_csv_size,server_metrics_json_gz,server_metrics_json_uncompressed_size,
-            aggregate_stats,chart_series,chart_series_summary_gz,chart_series_summary_version,
-            request_timeline_gz,request_timeline_version,request_count,request_chart_data_gz,request_chart_data_version,
-            sequence_length_sketches,sequence_length_sketches_version)
-          values (${chunked ? null : t.profileGz},${t.profileSize},${t.serverMetricsCsv},${t.serverMetricsCsvSize},
-            ${t.serverMetricsJsonGz},${t.serverMetricsJsonSize},convert_from(${t.aggregateStatsJson}::bytea,'UTF8')::jsonb,
-            convert_from(${t.chartSeriesJson}::bytea,'UTF8')::jsonb,${t.chartSeriesSummaryGz},${CHART_SERIES_SUMMARY_VERSION},
-            ${t.requestTimelineGz},${REQUEST_TIMELINE_VERSION},${t.timelineRequests},${t.requestChartDataGz},
-            ${REQUEST_CHART_DATA_VERSION},${t.sequenceLengthSketches},${t.sequenceLengthSketches ? SEQUENCE_LENGTH_SKETCHES_VERSION : null})
-          returning id,jsonb_typeof(aggregate_stats) stats,jsonb_typeof(chart_series) chart`;
-        assert.ok(trace);
-        assert.equal(trace.stats, 'object');
-        assert.equal(trace.chart, 'object');
-        if (chunked) await writeTraceProfileChunks(tx, trace.id, t.profileGz);
+        const trace = await insertReviewTrace(tx, t);
         const changed = await tx`update benchmark_results set trace_replay_id=${trace.id}
           where id=${row.id} and trace_replay_id is null returning id`;
         assert.equal(changed.length, 1);
