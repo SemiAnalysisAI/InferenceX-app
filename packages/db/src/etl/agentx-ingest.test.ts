@@ -49,6 +49,25 @@ f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
     });
     expect(run(old, 170, csv.replace(/10,100$/u, '9,100'))).toMatchObject(old);
   });
+  it.each(['atom:', 'tokenspeed:', 'trtllm_'])(
+    'does not pool %s generation across unidentified P/D workers',
+    (engine) => {
+      const old = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
+      const generation = `a,counter,${engine}generation_tokens,10
+b,counter,${engine}generation_tokens,100`;
+      for (const rows of [generation, `a,counter,${engine}prompt_tokens,500\n${generation}`]) {
+        const point = makePoint();
+        point.config.disagg = true;
+        Object.assign(point.metrics, old);
+        applyAgentxScrape(point, {}, Buffer.from(`Endpoint,Type,Metric,total\n${rows}`));
+        expect(point.metrics).toMatchObject({
+          ...old,
+          server_token_coverage_mismatch: 1,
+          server_cache_incomplete: 1,
+        });
+      }
+    },
+  );
   it('keeps legacy totals for unidentified P/D workers but clears a known short prefill', () => {
     const old = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
     const replay = (

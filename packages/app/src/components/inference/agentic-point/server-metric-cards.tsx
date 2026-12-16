@@ -58,6 +58,8 @@ const SERVER_STRINGS = {
     promptHit: 'Hits / prompt tokens (n=50)',
     combinedPromptHit: 'Combined hits / prompt tokens (n=50)',
     combinedHit: 'Combined cache hit rate (avg n=50)',
+    matchedNote:
+      'Only intervals with paired hit and prompt counters are included. Full profiling totals may differ.',
     hitAxis: 'Hit rate (%)',
     throughputSource: (source: string) => `Throughput · ${source}`,
     throughputSeriesAria: 'Throughput series',
@@ -97,6 +99,8 @@ const SERVER_STRINGS = {
     promptHit: '命中量 / prompt token 数（50 点）',
     combinedPromptHit: '综合命中量 / prompt token 数（50 点）',
     combinedHit: '综合 cache 命中率（50 点均值）',
+    matchedNote:
+      '仅统计命中数和 prompt token 数能配对的区间，结果可能与整个 profiling 阶段的汇总值不同。',
     hitAxis: '命中率 (%)',
     throughputSource: (source: string) => `吞吐量 · ${source}`,
     throughputSeriesAria: '吞吐量序列',
@@ -165,6 +169,14 @@ interface CacheProps {
   sliced: SlicedServerSeries;
   scopeLabel: string;
   combinedCache: boolean;
+}
+
+function cacheIntervalNote(sliced: SlicedServerSeries, combined: boolean, locale: Locale) {
+  // Only the paired TRT fallback guarantees matched intervals, not legacy HBM labels.
+  const sources = sliced?.series.promptTokensBySource;
+  return combined && sources?.['cache hit']?.length && sources['compute (miss)']?.length
+    ? SERVER_STRINGS[locale].matchedNote
+    : undefined;
 }
 
 const validRate = ({ value }: TimeSeriesPoint) =>
@@ -371,6 +383,7 @@ export function PrefixCacheHitRateCard({
   return (
     <ExpandableChart
       title={`${t.prefixTitle} · ${scopeLabel}`}
+      note={cacheIntervalNote(sliced, combinedCache, locale)}
       render={(size) => {
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         return (
@@ -486,10 +499,12 @@ export function PromptTokenSourceCard({
   combinedCache,
   atom,
 }: CacheProps & { atom: boolean }) {
-  const t = SERVER_STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = SERVER_STRINGS[locale];
   return (
     <ExpandableChart
       title={`${t.promptTitle} · ${scopeLabel}`}
+      note={cacheIntervalNote(sliced, combinedCache, locale)}
       testId="prompt-source-chart"
       render={(size) => {
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;

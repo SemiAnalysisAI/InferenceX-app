@@ -6,6 +6,7 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
+import { PrefixCacheHitRateCard, PromptTokenSourceCard } from './server-metric-cards';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -301,6 +302,56 @@ describe('time series keyboard navigation', () => {
     );
     expect(container.textContent).toContain('芯片 + CPU 综合命中');
     expect(container.textContent).not.toContain('HBM');
+  });
+});
+
+const points = (value: number) => [{ t: 0, value }];
+
+function renderCacheCards(path: string, combinedCache: boolean, hitKey: string) {
+  const sliced = {
+    durationS: 1,
+    series: {
+      prefixCacheHitRate: points(0.75),
+      prefixCacheHitsTps: points(3),
+      prefillTps: points(4),
+      promptTokensBySource: { [hitKey]: points(3), 'compute (miss)': points(1) },
+      decodeTps: [],
+      queueDepth: [],
+      kvCacheUsage: [],
+      kvCacheUsageByEngine: [],
+      hostKvCacheUsage: [],
+    },
+  };
+  const props = { sliced, combinedCache, scopeLabel: 'Frontend' };
+  act(() =>
+    root.render(
+      <PathnameContext.Provider value={path}>
+        <PrefixCacheHitRateCard {...props} promptDenominator={false} />
+        <PromptTokenSourceCard {...props} atom={false} />
+      </PathnameContext.Provider>,
+    ),
+  );
+}
+
+describe('combined cache chart coverage', () => {
+  it.each([
+    ['/infx/inference', 'paired hit and prompt counters', 'Full profiling totals may differ'],
+    ['/zh/infx/inference', '能配对的区间', '整个 profiling 阶段的汇总值'],
+  ])('explains matched intervals on both charts in %s', (path, coverage, comparison) => {
+    renderCacheCards(path, true, 'cache hit');
+    const cards = container.querySelectorAll('section');
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.textContent).toContain(coverage);
+      expect(card.textContent).toContain(comparison);
+    }
+  });
+
+  it('does not claim paired counters for legacy or non-TRT sources', () => {
+    renderCacheCards('/infx/inference', true, 'cache hit (HBM)');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
+    renderCacheCards('/infx/inference', false, 'cache hit');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
   });
 });
 

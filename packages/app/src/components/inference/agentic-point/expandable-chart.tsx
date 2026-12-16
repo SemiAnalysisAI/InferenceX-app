@@ -18,11 +18,13 @@ import {
 
 export function ExpandableChart({
   title,
+  note,
   render,
   controls,
   testId,
 }: {
   title: string;
+  note?: string;
   render: (size: { width: number; height: number }) => ReactNode;
   controls?: ReactNode;
   testId?: string;
@@ -45,6 +47,7 @@ export function ExpandableChart({
     return () => observer.disconnect();
   }, []);
 
+  const caption = note && <p className="mb-2 text-xs text-muted-foreground">{note}</p>;
   const chart = (
     <section ref={sectionRef} className="min-w-0" data-testid={testId}>
       <div className="mb-3 flex min-h-8 flex-wrap items-center justify-between gap-2">
@@ -67,6 +70,7 @@ export function ExpandableChart({
           </Button>
         </div>
       </div>
+      {caption}
       <TraceChartTitle.Provider value={title}>
         {render({ width: inlineWidth, height: CHART_SIZES.inline.height })}
       </TraceChartTitle.Provider>
@@ -92,6 +96,7 @@ export function ExpandableChart({
               <DialogTitle>{title}</DialogTitle>
               {controls}
             </div>
+            {caption}
           </DialogHeader>
           <TraceChartTitle.Provider
             value={locale === 'zh' ? `${title}（已展开）` : `${title} (expanded)`}
