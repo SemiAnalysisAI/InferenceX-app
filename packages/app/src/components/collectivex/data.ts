@@ -365,13 +365,26 @@ export function metricValue(
   return component.activation_data_rate_gbps_at_latency_percentile?.[percentile] ?? null;
 }
 
+/**
+ * Same thresholds as `collectivex/bandwidth.py` in the benchmark repository. Below them the
+ * slope does not describe the ladder: two noisy rungs once produced a bandwidth above the
+ * link's peak, and a latency-bound ladder fits well while its slope stays unidentifiable.
+ */
+export const COLLECTIVEX_FIT_MIN_R2 = 0.9;
+export const COLLECTIVEX_FIT_MIN_BANDWIDTH_SHARE = 0.25;
+
 interface CollectiveXFit {
   alphaUs: number;
   betaGbps: number;
   pointCount: number;
+  r2: number;
+  /** Transfer term over the largest measured latency, at the largest payload. */
+  bandwidthShare: number;
+  /** False when `betaGbps` must not be read as a bandwidth. */
+  betaReliable: boolean;
 }
 
-function ols(xs: number[], ys: number[]): [number, number] {
+function ols(xs: number[], ys: number[]): [number, number, number] {
   const n = xs.length;
   const meanX = xs.reduce((a, b) => a + b, 0) / n;
   const meanY = ys.reduce((a, b) => a + b, 0) / n;
@@ -382,7 +395,15 @@ function ols(xs: number[], ys: number[]): [number, number] {
     sxy += (xs[i] - meanX) * (ys[i] - meanY);
   }
   const slope = sxy / sxx;
-  return [meanY - slope * meanX, slope];
+  const intercept = meanY - slope * meanX;
+  let ssTot = 0;
+  let ssRes = 0;
+  for (let i = 0; i < n; i++) {
+    ssTot += (ys[i] - meanY) ** 2;
+    ssRes += (ys[i] - (intercept + slope * xs[i])) ** 2;
+  }
+  // No variance to explain means the fit cannot be credited with anything.
+  return [intercept, slope, ssTot > 0 ? 1 - ssRes / ssTot : 0];
 }
 
 export function fitAlphaBeta(
@@ -405,9 +426,18 @@ export function fitAlphaBeta(
   const min = Math.min(...bytesPerGpu);
   const max = Math.max(...bytesPerGpu);
   if (max - min <= 1e-9 * max) return null;
-  const [alphaUs, slopeUsPerByte] = ols(bytesPerGpu, latencies);
+  const [alphaUs, slopeUsPerByte, r2] = ols(bytesPerGpu, latencies);
   if (slopeUsPerByte <= 0) return null;
-  return { alphaUs, betaGbps: 1e-3 / slopeUsPerByte, pointCount: bytesPerGpu.length };
+  const bandwidthShare = (slopeUsPerByte * max) / Math.max(...latencies);
+  return {
+    alphaUs,
+    betaGbps: 1e-3 / slopeUsPerByte,
+    pointCount: bytesPerGpu.length,
+    r2,
+    bandwidthShare,
+    betaReliable:
+      r2 >= COLLECTIVEX_FIT_MIN_R2 && bandwidthShare >= COLLECTIVEX_FIT_MIN_BANDWIDTH_SHARE,
+  };
 }
 
 const COLLECTIVEX_LATENCY_PERCENTILES = ['p50', 'p90', 'p95', 'p99'] as const;

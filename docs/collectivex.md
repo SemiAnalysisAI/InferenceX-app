@@ -291,6 +291,13 @@ Empty `modes`, `activeSeries` and `swapSeries` lists select nothing. Empty `sku`
 and `backend` match nothing. A blank `workload` returns 400. EP enums ignore case.
 `cx_mode` (API `modes`) accepts `all` or comma-separated mode keys.
 
+Each fit carries `r2`, `bandwidthShare` (the transfer term over the largest
+measured latency) and `betaReliable`. `betaReliable` is false when `r2` is under
+0.9 or `bandwidthShare` is under 0.25, the thresholds of `collectivex/bandwidth.py`
+in the benchmark repository. `betaGbps` is then not a bandwidth and `alphaUs` is
+not a measured floor. The chart tooltip says there is no reliable p50 bandwidth
+estimate instead of printing a value.
+
 `activeSeries` limits series, points and fits after selection. With `backend=all`,
 ranges and winners include all matching libraries. A specific backend suppresses
 ranges. Repeated case IDs use `runId@sku:caseId` with the URL-encoded pool name.
@@ -354,6 +361,11 @@ API 按原始数据顺序返回阶段和模式选项，默认的 `params.modes` 
 覆盖记录和实测结果均为空。数值和枚举参数留空时使用默认值。`modes`、`activeSeries` 和 `swapSeries`
 传入空列表表示不选任何项。`sku` 或 `backend` 留空时没有匹配结果。`workload` 为空时返回 400。
 EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `all`，也可用逗号分隔多个模式键。
+
+每个拟合结果带有 `r2`、`bandwidthShare`（最大载荷处的传输项与最大实测延迟之比）和
+`betaReliable`。`r2` 低于 0.9 或 `bandwidthShare` 低于 0.25 时，`betaReliable` 为 false，
+阈值与基准仓库的 `collectivex/bandwidth.py` 相同。此时 `betaGbps` 不是带宽，`alphaUs`
+也不是实测的固定开销。图表提示会说明无法根据 p50 延迟可靠估算带宽，不再显示数值。
 
 确定筛选结果后，`activeSeries` 仅影响序列、数据点和拟合结果。`backend=all` 时，范围和最优值
 按所有匹配的通信库计算，指定单个后端时不返回范围。同一次运行中重复的用例 ID 使用
