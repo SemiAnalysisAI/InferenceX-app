@@ -295,17 +295,26 @@ function boundOccluder(occluder: PillOccluder): BoundedOccluder {
   return { ...occluder, bounds };
 }
 
-function coversOtherPath(
+function coversPath(
   box: RectBounds,
-  key: string,
-  occluders: readonly BoundedOccluder[],
+  { points, bounds }: BoundedOccluder,
+  allowForBend = false,
 ): boolean {
-  for (const { key: occluderKey, points, bounds } of occluders) {
-    if (occluderKey === key || !rectsOverlap(box, bounds)) continue;
-    if (points.length === 1) return true;
-    for (let i = 1; i < points.length; i++) {
-      if (segmentHitsRect(points[i - 1], points[i], box)) return true;
-    }
+  if (!rectsOverlap(box, bounds)) return false;
+  if (points.length === 1) return true;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    // A monotone spline stays inside the rectangle between consecutive points.
+    if (allowForBend && points.length > 2) {
+      const span = {
+        left: Math.min(a.x, b.x),
+        right: Math.max(a.x, b.x),
+        top: Math.min(a.y, b.y),
+        bottom: Math.max(a.y, b.y),
+      };
+      if (rectsOverlap(box, span)) return true;
+    } else if (segmentHitsRect(a, b, box)) return true;
   }
   return false;
 }
@@ -440,6 +449,8 @@ function layoutPills(
       const ty = cy + shift.y;
       return { tx, ty, box: pillBoxAt(local, tx, ty) };
     };
+    const ownCurve = anchors && lines.find((line) => line.key === label.key);
+    let acrossOwnCurve: ReturnType<typeof placeNear>;
     const placeNear = (anchor: CartesianPoint, avoidLines = true, reach = maxLeader) => {
       const ax = anchor.x + offsetX;
       const ay = anchor.y + offsetY;
@@ -495,7 +506,13 @@ function layoutPills(
           const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
           if (length > reach) continue;
           if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
-          if (avoidLines && coversOtherPath(box, label.key, lines)) continue;
+          const crossesOwn = ownCurve && coversPath(box, ownCurve);
+          if (
+            avoidLines &&
+            lines.some((line) => line.key !== label.key && coversPath(box, line, crossesOwn))
+          ) {
+            continue;
+          }
           const moved = Math.hypot(candidate.tx - ax, candidate.ty - ay) > LEADER_MIN_SHIFT;
           if (
             avoidLines &&
@@ -503,6 +520,11 @@ function layoutPills(
             length >= LEADER_MIN_GAP &&
             leaderCrossesOtherPath(anchor, end, label.key, lines)
           ) {
+            continue;
+          }
+          // A caption may cover its own curve as a last resort.
+          if (crossesOwn) {
+            acrossOwnCurve ??= { ...candidate, anchor, moved };
             continue;
           }
           return { ...candidate, anchor, moved };
@@ -519,6 +541,7 @@ function layoutPills(
         if (chosen) break;
       }
     }
+    chosen ??= acrossOwnCurve;
     // Naming every curve: reach anywhere in the plot on a leader line, then let the
     // pill cross other lines, and only as a last resort overlap another pill. Curves
     // anchored outside the plot (zoomed out of view) are left unlabeled.
@@ -567,6 +590,7 @@ export function plotAreaBounds(
 }
 
 export interface GradientSegment extends LineLabelPlacement {
+  curveKey: string;
   precision: string;
   points: readonly CartesianPoint[];
 }
@@ -592,7 +616,8 @@ export function placeGradientLabels(
       segment.visible && middle && (!bounds || (local && local.right - local.left <= bounds.right));
     this.dataset.visible = fits ? '1' : '0';
     this.style.opacity = fits ? '1' : '0';
-    if (fits) items.push({ node: this, label: { ...segment, ...middle }, anchors });
+    if (fits)
+      items.push({ node: this, label: { ...segment, key: segment.curveKey, ...middle }, anchors });
   });
   layoutPills(
     items,

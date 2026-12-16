@@ -2983,6 +2983,7 @@ const ScatterGraph = React.memo(
                 const midPt = seg.points[Math.floor(seg.points.length / 2)];
                 labelSegments.push({
                   key: `${key}-${idx}`,
+                  curveKey: key,
                   seriesId: hw,
                   precision,
                   label: seg.label,
