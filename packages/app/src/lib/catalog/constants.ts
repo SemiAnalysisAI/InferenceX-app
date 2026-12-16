@@ -26,7 +26,11 @@ export interface GpuSpecs {
 
 export type TcoBasis = 'external' | 'internal';
 
-export const DEFAULT_TCO_BASIS: TcoBasis = 'internal';
+export const DEFAULT_TCO_BASIS: TcoBasis = 'external';
+
+export function tcoBasisFromParam(value: string | null | undefined): TcoBasis {
+  return value === 'external' || value === 'internal' ? value : DEFAULT_TCO_BASIS;
+}
 
 const DEFAULT_SPECS: GpuSpecs = { tdp: null, power: 0, costh: 0, costr: 0 };
 

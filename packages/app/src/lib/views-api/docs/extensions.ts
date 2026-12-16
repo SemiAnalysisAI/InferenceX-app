@@ -190,8 +190,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '适用于 Kimi-K3.1-Pro，其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）不会出现在同一图表中：sglang（默认）或 vllm。保留该引擎的数据行以及其他引擎的数据行（包括非官方运行叠加数据），与仪表板中该引擎的图表一致（推理、计算器、Fleet Lifecycle 和 Historical Trends），并在 params.engine 中返回解析后的取值（其他模型为 null，传入任何取值都会被拒绝）。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行两者都保留。',
   ],
   tcoBasis: [
-    'internal (default) or external. Applies the same configured owning/rental cost basis as the UI.',
-    'internal（默认）或 external，使用与界面相同的自有或租赁成本口径。',
+    'external (default) or internal. Applies the same configured owning/rental cost basis as the UI.',
+    'external（默认）或 internal，使用与界面相同的自有或租赁成本口径。',
   ],
   chipBasis: [
     'pool (default) or total. Chips that divide disaggregated input and output throughput and every metric derived from them: pool uses prefill chips for input and decode chips for output; total uses every chip in the deployment, the basis aggregated configs and tput_per_gpu always use. Aggregated rows are identical under both.',
