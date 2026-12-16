@@ -50,6 +50,7 @@ describe('ChartPointDetails', () => {
 
   it('leaves readable inference metrics in place even when later details are clipped', () => {
     cy.viewport(375, 812);
+    cy.scrollTo('top', { ensureScrollable: false });
     cy.mount(
       <div style={{ paddingTop: 625, paddingBottom: 900 }}>
         <ChartPointDetails title="GB300 NVL72" metrics={[]} onClose={() => {}}>
