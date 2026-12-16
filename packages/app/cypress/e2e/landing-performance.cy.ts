@@ -55,6 +55,9 @@ describe('Landing page performance', () => {
         cy.viewport(width, 844);
         cy.get('[data-testid="intro-section"]').should(($card) => {
           const card = $card[0];
+          expect(card.querySelector('[data-testid="supporters-more-row"]')).to.equal(
+            card.firstElementChild,
+          );
           const root = card.ownerDocument.documentElement;
           expect(root.scrollWidth).to.be.at.most(root.clientWidth);
           const rows = card.querySelectorAll('[data-testid="supporter-marquee"] > div > ul');
