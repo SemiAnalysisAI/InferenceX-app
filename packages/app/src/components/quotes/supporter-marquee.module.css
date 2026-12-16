@@ -25,8 +25,24 @@
   flex: none;
 }
 
-section:is(:hover, :focus-within, :active) > .viewport .track {
+.viewport:is(:hover, :focus-within, :active) .track,
+section:focus-within > .viewport .track {
   animation-play-state: paused;
+}
+
+/* Expose a stationary, scrollable row while tabbing through the quote links. */
+.viewport:has(:focus-visible) {
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: none;
+}
+
+.viewport:has(:focus-visible) .track {
+  animation: none;
+}
+
+.viewport:has(:focus-visible) .row[aria-hidden] {
+  display: none;
 }
 
 @keyframes scroll {
