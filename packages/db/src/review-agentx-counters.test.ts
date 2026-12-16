@@ -79,9 +79,28 @@ describe('child-only server replay', () => {
       ),
       metrics: { ...frontend.metrics, total_prompt_tokens: 102, total_generation_tokens: 102 },
     };
+    // Identical token sums do not turn worker histograms into frontend evidence.
+    expect((await reviewAborts(mixed, () => []))?.patch).toMatchObject({
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    const frontendWindow = {
+      ...mixed,
+      config: { ...mixed.config, framework: 'dynamo-vllm', disagg: true },
+      csv: Buffer.from(`Endpoint,Type,Metric,total,engine_type,finished_reason
+p,counter,vllm:prompt_tokens,102,prefill
+d,counter,vllm:generation_tokens,102,decode
+d,counter,vllm:request_success,1,decode,length
+d,counter,vllm:request_success,1,decode,abort
+f,counter,dynamo_frontend_output_tokens,102,
+Endpoint,Type,Metric,count,sum,engine_type
+d,histogram,vllm:request_generation_tokens,2,102,decode
+f,histogram,dynamo_frontend_input_sequence_tokens,2,102,
+f,histogram,dynamo_frontend_output_sequence_tokens,1,100,`),
+    };
     for (const server_cache_incomplete of [0, 1]) {
       const rejected = await reviewAborts(
-        { ...mixed, metrics: { ...mixed.metrics, server_cache_incomplete } },
+        { ...frontendWindow, metrics: { ...mixed.metrics, server_cache_incomplete } },
         () => [event('profiling', 100, 100)],
       );
       expect(rejected?.patch).toMatchObject({

@@ -91,7 +91,9 @@ export async function reviewAborts(
     // A matching longer-window histogram can also invalidate the frontend pair.
     // Recheck this even on rows whose cache was already withheld.
     if (metrics.server_mixed_window === 1) return reviewChange(row, profile);
-    if (agentxEvidence(metrics).status !== 'verified' || !agentxEvidence(m).cacheAvailable) return;
+    // A rejected rescrape can leave an older pair intact. Worker cache
+    // evidence still fails independently of that pair.
+    if (!agentxEvidence(m).cacheAvailable) return;
     const patch = observedFields(m);
     for (const key of [
       'server_cache_tiers_verified',
