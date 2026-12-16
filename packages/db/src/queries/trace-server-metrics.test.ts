@@ -696,6 +696,53 @@ describe('getTraceServerMetrics', () => {
 });
 
 describe('getTraceServerMetricSource', () => {
+  it.each([
+    ['no companion fields', {}, [], {}],
+    ['missing tiers', { prefixCacheHitsTps: [...point(0), { t: 1, value: 42 }] }, point(0), {}],
+    [
+      'missing hit counts',
+      { promptTokensBySource: { local: [...point(0), { t: 1, value: 42 }] } },
+      [],
+      { local: point(0) },
+    ],
+    ['null fields', { prefixCacheHitsTps: null, promptTokensBySource: null }, [], {}],
+  ] as const)(
+    'filters bad worker ratios with %s in legacy JSON',
+    async (_, fields, hits, tiers) => {
+      const worker = {
+        source: workerSource('prefill', 'a', []).source,
+        promptTps: point(100),
+        prefixCacheHitRate: [...point(0), { t: 1, value: 1.25 }],
+        ...fields,
+      };
+      const { sql, calls } = mockSql([
+        [metaRow({ chart_series_version: CHART_SERIES_VERSION, metric_source: worker })],
+      ]);
+      expect(await getTraceServerMetricSource(sql, 42, worker.source.id)).toMatchObject({
+        promptTps: worker.promptTps,
+        prefixCacheHitRate: point(0),
+        prefixCacheHitsTps: hits,
+        promptTokensBySource: tiers,
+      });
+      expect(worker.prefixCacheHitRate).toHaveLength(2);
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it('does not infer a measured zero from a legacy diagnostic without cache fields', async () => {
+    const worker = { source: workerSource('prefill', 'a', []).source, promptTps: point(100) };
+    const { sql } = mockSql([
+      [metaRow({ chart_series_version: CHART_SERIES_VERSION })],
+      [{ worker }],
+    ]);
+    expect(await getTraceServerMetricSource(sql, 42, 'physical')).toMatchObject({
+      promptTps: worker.promptTps,
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+    });
+  });
+
   it.each(['prefill-0', 'role:prefill', 'physical'])(
     'removes impossible ratios and related bins without changing physical work on %s',
     async (id) => {

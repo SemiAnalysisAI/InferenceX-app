@@ -325,6 +325,14 @@ do not use any metrics from the linked trace. Pooled rates are opt-in
 diagnostics, not service throughput. Label each distribution flagged by
 `serverChartWindow` as measured from chart samples inside the profiling
 window; it does not include the boundary bins.
+If the window reports `missingEndSeconds`, label the distribution partial
+and quote the missing duration. Do not extrapolate over that gap.
+The trace's `server_prefix_samples_omitted` and `server_prefix_samples_total`
+refer to the full default series, not just profiling. A missing tier at a
+timestamp can also exclude that interval from an aggregate. Use its own `n`.
+With `server_partial_capture=1`, KV and queue describe reporting endpoints.
+An empty server series can accompany valid response usage even if the
+profile has no server export. Never turn that empty series into zeros.
 The header's profiling rates in `meta` and sampled time-series shares have
 different windows. If `server_cache_incomplete=1`, keep the header unavailable.
 Host hits are part of external reuse. Add local and external at most once.

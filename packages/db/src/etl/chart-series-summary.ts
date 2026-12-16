@@ -84,7 +84,14 @@ const endpointKey = ({ role, endpointUrl }: Source) => JSON.stringify([role, end
 
 /** A named worker supersedes its URL alias, not another worker on the same host. */
 function measuredWorkers(entries: readonly Worker[]): Worker[] {
-  const workers = entries.filter(hasChartMeasurements);
+  const workers = entries.filter(hasChartMeasurements).map((worker) => ({
+    ...cacheArrays(worker),
+    promptTps: worker.promptTps ?? [],
+    generationTps: worker.generationTps ?? [],
+    queueDepth: worker.queueDepth ?? [],
+    kvCacheUsage: worker.kvCacheUsage ?? [],
+    hostKvCacheUsage: worker.hostKvCacheUsage ?? [],
+  }));
   const named = new Set(
     workers
       .filter(
@@ -116,14 +123,28 @@ type CacheSeries = Pick<
   'prefixCacheHitRate' | 'prefixCacheHitsTps' | 'promptTokensBySource'
 >;
 
+// Legacy JSON can have ratios but neither their numerator nor tier arrays.
+// Missing series are empty, never zero-valued or rejected observations.
+function cacheArrays<T extends CacheSeries>(series: T): T {
+  if (series.prefixCacheHitRate && series.prefixCacheHitsTps && series.promptTokensBySource)
+    return series;
+  return {
+    ...series,
+    prefixCacheHitRate: series.prefixCacheHitRate ?? [],
+    prefixCacheHitsTps: series.prefixCacheHitsTps ?? [],
+    promptTokensBySource: series.promptTokensBySource ?? {},
+  };
+}
+
 // These series can be sparse and need not have matching indices. If a
 // ratio is impossible, do not display its numerator or a tier breakdown
 // at that instant. Leave raw data, throughput and independent gauges alone.
 export function filterPrefixSamples<T extends CacheSeries>(
-  series: T,
+  stored: T,
 ): { series: T; omissions?: PrefixOmissions } {
+  const series = cacheArrays(stored);
   const rates = series.prefixCacheHitRate;
-  if (!rates?.length) return { series };
+  if (rates.length === 0) return { series };
   const invalid = new Set<number>();
   for (const { t, value } of rates) {
     if (!Number.isFinite(value) || value < 0 || value > 1) invalid.add(instant(t));
@@ -491,7 +512,7 @@ function projectScope(
   } =
     meta.disagg && summary.serviceRates === undefined ? withWorkerRates(summary, workers) : summary;
   if (!meta.disagg) return { ...raw, scope: 'aggregate' };
-  const base = labelWorkerOverlay(raw);
+  const base = labelWorkerOverlay(cacheArrays(raw));
   // New charts can contain a validated frontend pair, or deliberately
   // withhold a worker axis that failed its client check. Never reconstruct
   // those missing values from the diagnostics they rejected.

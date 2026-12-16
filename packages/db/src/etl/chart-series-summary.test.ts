@@ -725,6 +725,50 @@ describe('chart_series_summary_gz', () => {
     expect(stored.json).toBe(derived.json);
   });
 
+  it('keeps later invalid worker ratios out of a plausible legacy service sum', async () => {
+    const id = 24;
+    const chart = roleFixture();
+    const p1 = chart.metricSources[1]!;
+    const p2 = chart.metricSources[2]!;
+    p1.prefixCacheHitRate = points(2 / 3, 1.2, 0.5, -0.01, 1);
+    p1.prefixCacheHitsTps = points(20, 6);
+    p2.prefixCacheHitsTps = points(5, 0);
+    await insertPoint(id, chart);
+    await pg`
+      update benchmark_results set metrics = '{"total_prompt_tokens":55,"total_generation_tokens":15,
+        "mean_input_tokens":55,"mean_output_tokens_actual":15,"total_requests_completed":1,
+        "server_counter_pair_verified":1,"server_metrics_ingest_version":1,"server_gpu_cache_hit_rate":0.6,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
+      where id = ${id}
+    `;
+    const legacy = gzipSync(JSON.stringify(summarizeChartSeries(chart, chart.metricSources)));
+    await pg`
+      update agentic_trace_replay set chart_series_summary_gz = ${legacy},
+          chart_series_summary_version = ${LEGACY_CHART_SERIES_SUMMARY_VERSION} where id = ${id}
+    `;
+    const read: DbClient = async (strings, ...values) => {
+      const rows = await pg(strings, ...values);
+      if (rows[0]?.worker) {
+        const workers = rows.map((row) => row.worker as MetricSourceSeries);
+        const inspected = workers.find((w) => w.source.workerId === 'p1');
+        expect(inspected?.prefixCacheHitRate).toEqual(
+          p1.prefixCacheHitRate.filter((p) => p.t === 0 || p.value < 0 || p.value > 1),
+        );
+      }
+      return rows;
+    };
+    const result = await getTraceServerMetrics(read, id);
+    // At 0.5s the aggregate ratio 6 / 10 looks valid despite P1's 6 / 5.
+    expect(result).toMatchObject({
+      scope: 'service',
+      prefillTps: points(100, 10),
+      decodeTps: points(10, 20),
+      prefixCacheHitRate: points(0.25),
+      prefixCacheHitsTps: points(25),
+      promptTokensBySource: { local: points(20) },
+    });
+    expect(result?.meta).not.toHaveProperty('server_prefix_samples_omitted');
+  });
+
   it('projects existing summaries without writing, and serves the same bytes after ingest', async () => {
     const id = 15;
     const chart = roleFixture();

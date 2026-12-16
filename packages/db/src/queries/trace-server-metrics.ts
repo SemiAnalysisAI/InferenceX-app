@@ -55,7 +55,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 18;
+const POINT_META_VERSION = 19;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -188,7 +188,14 @@ async function readWorkerSeries(
             'kvCacheUsage', jsonb_path_query_array(metric_source, '$.kvCacheUsage[0]'),
             'hostKvCacheUsage', jsonb_path_query_array(metric_source, '$.hostKvCacheUsage[0]'),
             'queueDepth', jsonb_path_query_array(metric_source, '$.queueDepth[0]'),
-            'prefixCacheHitRate', jsonb_path_query_array(metric_source, '$.prefixCacheHitRate[0]')
+            -- Keep the availability marker and all later invalid instants.
+            -- Other valid ratios are not needed for the token-weighted sum.
+            'prefixCacheHitRate',
+              jsonb_path_query_array(metric_source, '$.prefixCacheHitRate[0] ? (@.type() == "object")') ||
+              jsonb_path_query_array(metric_source,
+                '$.prefixCacheHitRate[1 to last] ? (@.type() == "object" && (
+                  !(exists(@.value)) || @.value.type() != "number" || @.value < 0 || @.value > 1
+                ))')
           ) end as worker
       from agentic_trace_replay atr,
         lateral jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
