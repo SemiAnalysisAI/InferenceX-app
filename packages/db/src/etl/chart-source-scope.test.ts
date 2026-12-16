@@ -398,6 +398,117 @@ const trt = (): MetricsMap => ({
 });
 describe('TRT tier validation', () => {
   const context = { ...pd, framework: 'dynamo-trt' };
+  it.each([
+    ['frontend', 980506504, 930926854, 287000000],
+    ['prefill', 17240660571, 15362581120, 2900000000],
+  ] as const)(
+    'rejects %s matched misses exceeding the entire profile (#448587, #449330)',
+    (scope, input, hits, misses) => {
+      const frontend = scope === 'frontend';
+      const samples = (a: number, b: number) =>
+        metric({
+          endpoint_url: frontend ? 'frontend' : 'p',
+          labels: frontend ? {} : p,
+          timeslices: [a, b].map((delta, index) => ({
+            start_ns: index * 1e9,
+            end_ns: (index + 1) * 1e9,
+            ...(frontend ? { sum: delta } : { total: delta, rate: delta }),
+          })),
+        });
+      const metrics: MetricsMap = {
+        trtllm_prompt_cache_hit_tokens_total: metric(tier('gpu', 5)),
+        [frontend ? 'dynamo_frontend_input_sequence_tokens' : 'trtllm_prompt_tokens']: samples(
+          input - 10,
+          10,
+        ),
+        [frontend ? 'dynamo_frontend_cached_tokens' : 'trtllm_prompt_cached_tokens']: samples(
+          input - 10 - misses,
+          hits - input + 10 + misses,
+        ),
+      };
+      if (frontend) metrics.dynamo_frontend_output_tokens = metric(counter('frontend', 50));
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        metrics,
+        {},
+        { ...context, clientPromptTokens: input },
+      );
+      expect(series.prefillTps.length).toBeGreaterThan(0);
+      expect(series.prefixCacheHitRate).toEqual([]);
+      expect(series.prefixCacheHitsTps).toEqual([]);
+      expect(series.promptTokensBySource).toEqual({});
+      expect(series.frontendCacheVerified).toBeUndefined();
+      expect(promptTokenTotals.combinedCacheVerified).toBeUndefined();
+      expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+      if (!frontend) expect(series.metricSources[0]?.prefixCacheHitRate).toEqual([]);
+    },
+  );
+
+  it.each([94, 96])('caps a P fallback with %i hits by the validated FE profile', (hits) => {
+    const metrics = trt();
+    metrics.trtllm_prompt_tokens = metric(counter('p', 100, p));
+    metrics.trtllm_prompt_cached_tokens = metric(counter('p', hits, p));
+    metrics.trtllm_prompt_cache_hit_tokens_total = metric(tier('gpu', 5));
+    metrics.dynamo_frontend_cached_tokens = metric({
+      endpoint_url: 'frontend',
+      timeslices: [{ start_ns: 0.1e9, end_ns: 1.1e9, sum: 95 }],
+    });
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(series.serviceSource).toBe('frontend');
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(promptTokenTotals.combinedCacheVerified).toBeUndefined();
+    expect(
+      series.metricSources.find((w) => w.source.role === 'prefill')?.prefixCacheHitRate,
+    ).toEqual(point(hits / 100));
+  });
+
+  it('rejects matched hits exceeding the reported profiling histogram sum', () => {
+    const metrics = trt();
+    metrics.dynamo_frontend_cached_tokens = metric({ ...histogram(93), stats: { sum: 80 } });
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(promptTokenTotals.combinedCacheVerified).toBeUndefined();
+  });
+
+  it('uses actual fractional durations, excluding warmup from the profiling cap', () => {
+    const metrics: MetricsMap = {
+      trtllm_prompt_cache_hit_tokens_total: metric(tier('gpu', 5)),
+      trtllm_prompt_tokens: metric({
+        endpoint_url: 'p',
+        labels: p,
+        stats: { total: 100 },
+        timeslices: [{ start_ns: 0, end_ns: 0.25e9, rate: 400 }],
+      }),
+      trtllm_prompt_cached_tokens: metric({
+        endpoint_url: 'p',
+        labels: p,
+        stats: { total: 90 },
+        timeslices: [{ start_ns: 0, end_ns: 0.25e9, rate: 360 }],
+      }),
+    };
+    const warmup = {
+      trtllm_prompt_tokens: metric(counter('p', 500, p, -1)),
+      trtllm_prompt_cached_tokens: metric(counter('p', 200, p, -1)),
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      metrics,
+      warmup,
+      context,
+    );
+    expect(series.prefixCacheHitRate).toEqual([
+      { t: 0, value: 0.4 },
+      { t: 1, value: 0.9 },
+    ]);
+    expect(series.promptTokensBySource['compute (miss)']).toEqual([
+      { t: 0, value: 300 },
+      { t: 1, value: 40 },
+    ]);
+    expect(promptTokenTotals.combinedCacheVerified).toBe(true);
+    metrics.trtllm_prompt_cached_tokens!.series![0]!.timeslices!.push({ start_ns: 1e9, rate: 20 });
+    const unknown = computeChartDataFromMetricPhases(metrics, warmup, context);
+    expect(unknown.series.prefixCacheHitRate).toEqual([]);
+    expect(unknown.promptTokenTotals.combinedCacheVerified).toBeUndefined();
+  });
+
   it('reports corroborated combined cache and misses when tier totals fall short (#449330)', () => {
     const metrics = trt();
     metrics.trtllm_prompt_tokens = metric(counter('p', 100, p));
@@ -449,6 +560,7 @@ describe('TRT tier validation', () => {
       'compute (miss)': point(49579650),
     });
     expect(result?.promptTokenTotals.combinedCacheVerified).toBe(true);
+    expect(result?.promptTokenTotals.trtTiersVerified).toBeUndefined();
     expect(cacheHitRatesFromPromptTokenTotals(result!.promptTokenTotals)).toBeNull();
   });
 
@@ -483,6 +595,7 @@ describe('TRT tier validation', () => {
       'cache hit (remote)': 1,
     });
     expect(result?.promptTokenTotals.cacheEvidenceMissing).toBeUndefined();
+    expect(result?.promptTokenTotals.trtTiersVerified).toBe(true);
   });
 
   it('accepts a corroborated worker token pair but never adds duplicate family spellings', () => {

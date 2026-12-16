@@ -267,6 +267,8 @@ export interface PromptTokenTotals {
   cacheEvidenceMissing?: true;
   /** The chart and stats still have measured combined reuse, without a tier attribution. */
   combinedCacheVerified?: true;
+  /** Per-tier TRT counters passed the paired reference and window checks. */
+  trtTiersVerified?: true;
   /** TokenSpeed Host cache that is configured, so zero CPU offload hits is a measured zero. */
   hostCacheConfigured?: true;
 }
@@ -703,6 +705,45 @@ function summedSeries(
 
 function byT(points: readonly TimeSeriesPoint[]): Map<number, number> {
   return new Map(points.map((p) => [p.t, p.value]));
+}
+
+// A sampled rate isn't a token count. Keep raw profiling deltas (including
+// fractional boundary windows) on the same sampled ticks as the rates.
+function trtProfileDeltas(
+  rows: readonly RawSeries[],
+  tOf: (ns: number) => number,
+  tickS: number | null,
+) {
+  const profile = rows.filter((row) => !row.warmup);
+  const totals: RawSeries[] = [];
+  for (const row of profile) {
+    if (!row.timeslices?.length) return null;
+    let previousEnd = -Infinity;
+    let measured = 0;
+    for (const { start_ns: start, end_ns: end, total, rate } of row.timeslices) {
+      if (
+        start === undefined ||
+        end === undefined ||
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start < previousEnd ||
+        end <= start
+      )
+        return null;
+      const count = total ?? (rate === undefined ? Number.NaN : rate * ((end - start) / 1e9));
+      if (!Number.isFinite(count) || count < 0) return null;
+      measured += count;
+      previousEnd = end;
+    }
+    // FE histograms report sum; P counters report total. Use the same
+    // component resolution as the chart rather than summing mirrored ranks.
+    const reported = row.stats?.sum ?? row.stats?.total ?? measured;
+    if (!Number.isFinite(reported) || reported < 0) return null;
+    totals.push({ ...row, timeslices: [{ start_ns: 0, total: reported }] });
+  }
+  const [budget] = summedSeries(totals, () => 0, 'total', null);
+  if (!budget) return null;
+  return { budget: budget.value, deltas: byT(summedSeries(profile, tOf, 'total', tickS)) };
 }
 
 /** Check support before grid sampling. Two different worker windows can
@@ -1300,7 +1341,10 @@ function buildChartData(
         summedSeries(rows, tOf, 'rate', tickS),
       );
     if (split) {
-      return { series: { ...series, ...split.series }, promptTokenTotals: split.totals };
+      return {
+        series: { ...series, ...split.series },
+        promptTokenTotals: { ...split.totals, trtTiersVerified: true },
+      };
     }
     // A stale process-wide zero can coexist with active per-level counters.
     // Do not turn it into a measured 0%, or a batch histogram into all input.
@@ -1313,11 +1357,23 @@ function buildChartData(
     // A partial or asynchronous tier export does not discredit the frontend's
     // own paired histograms. Only these can bypass incomplete worker coverage.
     // A complete P prompt/cached pair is also useful, but never a GPU claim.
-    const combined = (prompts: readonly RawSeries[], cached: readonly RawSeries[]) => {
+    const accounting = (prompts: readonly RawSeries[], cached: readonly RawSeries[]) => {
       const total = countTotal(prompts);
       const hits = countTotal(cached);
-      if (!(total > 0 && hits >= 0 && hits <= total) || !observed(cached)) return false;
-      if (hits === 0 && countTotal(trtTiers) > 0) return false;
+      if (!(total > 0 && hits >= 0 && hits <= total) || !observed(cached)) return null;
+      if (hits === 0 && countTotal(trtTiers) > 0) return null;
+      const inputCounts = trtProfileDeltas(prompts, tOf, tickS);
+      const cachedCounts = trtProfileDeltas(cached, tOf, tickS);
+      if (!inputCounts || !cachedCounts) return null;
+      const hitBudget = Math.min(hits, cachedCounts.budget);
+      const missBudget = Math.min(total - hits, inputCounts.budget - cachedCounts.budget);
+      if (!Number.isFinite(hitBudget + missBudget) || missBudget < 0) return null;
+      return { prompts, cached, inputCounts, cachedCounts, hitBudget, missBudget };
+    };
+    const service = frontend && frontIn ? accounting(frontIn, frontend) : null;
+    const combined = (pair: ReturnType<typeof accounting>) => {
+      if (!pair || (frontend && !service)) return false;
+      const { prompts, cached, inputCounts, cachedCounts } = pair;
       const paired = pairedWindows(cached, prompts, tOf, tickS, 'rate', true);
       const profile =
         cached.some((s) => s.warmup) || prompts.some((s) => s.warmup)
@@ -1334,21 +1390,47 @@ function buildChartData(
       const misses: TimeSeriesPoint[] = [];
       const pairedHits: TimeSeriesPoint[] = [];
       const rates: TimeSeriesPoint[] = [];
+      let matchedHits = 0;
+      let matchedMisses = 0;
       for (const { t, value } of summedSeries(prompts, tOf, 'rate', tickS)) {
         const hit = numerator.get(t);
         if (!paired.has(t) || hit === undefined || value <= 0 || hit < 0 || hit > value) continue;
+        if (profile.has(t)) {
+          const inputDelta = inputCounts.deltas.get(t);
+          const hitDelta = cachedCounts.deltas.get(t);
+          if (
+            inputDelta === undefined ||
+            hitDelta === undefined ||
+            inputDelta <= 0 ||
+            hitDelta > inputDelta
+          )
+            return false;
+          matchedHits += hitDelta;
+          matchedMisses += inputDelta - hitDelta;
+        }
         pairedHits.push({ t, value: hit });
         rates.push({ t, value: hit / value });
         misses.push({ t, value: value - hit });
       }
-      if (!rates.some(({ t }) => profile.has(t))) return false;
+      // Dropping impossible intervals (e.g. cached > input) can leave a
+      // plausible-looking subset whose misses exceed the entire profile.
+      // Check both exported totals and measured deltas; never rescale.
+      // A worker fallback must fit inside the validated frontend too.
+      const hitBudget = Math.min(pair.hitBudget, (service ?? pair).hitBudget);
+      const missBudget = Math.min(pair.missBudget, (service ?? pair).missBudget);
+      if (
+        !(matchedHits + matchedMisses > 0) ||
+        matchedHits > hitBudget + GRID_EPSILON ||
+        matchedMisses > missBudget + GRID_EPSILON
+      )
+        return false;
       series.prefixCacheHitsTps = pairedHits;
       series.prefixCacheHitRate = rates;
       series.promptTokensBySource = { 'cache hit': pairedHits, 'compute (miss)': misses };
       promptTokenTotals.combinedCacheVerified = true;
       return true;
     };
-    if (frontend && frontIn && combined(frontIn, frontend)) {
+    if (combined(service)) {
       series.frontendCacheVerified = true;
     } else if (
       covered &&
@@ -1360,7 +1442,7 @@ function buildChartData(
       (!frontend ||
         Math.abs(countTotal(frontend) - prefixCacheHitsTotal) <= promptTokenTotals.prompt * 0.01)
     ) {
-      combined(promptSeries, hitsSeries);
+      combined(accounting(promptSeries, hitsSeries));
     }
   }
   return { series, promptTokenTotals };

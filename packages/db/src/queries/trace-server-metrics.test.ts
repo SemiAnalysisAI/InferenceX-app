@@ -87,7 +87,55 @@ function mockSql(queue: unknown[][]): { sql: DbClient; calls: string[] } {
   return { sql, calls };
 }
 
+const point = (value: number) => [{ t: 0, value }];
+
 describe('getTraceServerMetrics', () => {
+  it.each([
+    // Rounded millions of tokens on the warmup-inclusive child summary grids.
+    [448587, true, 981, 1042, 444, 299, 0.94889, 0.00424],
+    [449330, true, 17235, 18732, 10463, 3231, 0.89107, null],
+    // A complete aggregate with more hits than even all warmup can explain.
+    [42, false, 100, 120, 95, 25, 0.6, null],
+  ] as const)(
+    'withholds incompatible combined TRT pairs for %i',
+    async (id, disagg, total, input, hits, misses, rate, external) => {
+      const chart = {
+        ...currentSeries(),
+        ...(disagg ? { serviceSource: 'frontend', frontendCacheVerified: true } : {}),
+        timeslicesCount: 2,
+        durationS: 2,
+        prefillTps: [...point(hits + misses), { t: 1, value: input - hits - misses }],
+        decodeTps: point(3),
+        prefixCacheHitRate: point(hits / (hits + misses)),
+        prefixCacheHitsTps: point(hits),
+        promptTokensBySource: { 'cache hit': point(hits), 'compute (miss)': point(misses) },
+      };
+      const row = metaRow({
+        id,
+        disagg,
+        framework: 'dynamo-trt',
+        summary_gz: gzipSync(JSON.stringify({ ...chart, serviceRates: null })).toString('base64'),
+        server_gpu_cache_hit_rate: rate,
+        server_external_cache_hit_rate: external,
+        server_cache_tiers_verified: external === null ? null : 1,
+        server_cache_hit_rate_source: 'trace_counters',
+        total_prompt_tokens: total,
+      });
+      const { sql, calls } = mockSql([[row]]);
+      expect(await getTraceServerMetrics(sql, id)).toMatchObject({
+        scope: disagg ? 'frontend' : 'aggregate',
+        prefillTps: chart.prefillTps,
+        decodeTps: chart.decodeTps,
+        meta: { server_gpu_cache_hit_rate: rate },
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("br.metrics ->> 'total_prompt_tokens'");
+    },
+  );
+
   it('returns current precomputed series without selecting the raw blob', async () => {
     const { sql, calls } = mockSql([
       [

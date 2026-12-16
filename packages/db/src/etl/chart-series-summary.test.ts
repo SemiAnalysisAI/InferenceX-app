@@ -311,6 +311,34 @@ describe('worker projections', () => {
     expect(project(chart, { ...partial, framework: 'vllm' }).prefixCacheHitRate).toEqual([]);
   });
 
+  it('allows fully paired TRT warmup and counts verified external hits once on a half-second grid', () => {
+    const context = {
+      framework: 'trtllm',
+      disagg: false,
+      clientPromptTokens: 100,
+      server_cache_hit_rate_source: 'trace_counters',
+      server_cache_tiers_verified: 1,
+      server_gpu_cache_hit_rate: 0.5,
+      server_external_cache_hit_rate: 0.25,
+    };
+    const chart = {
+      ...trickySeries([]),
+      prefillTps: points(40, 200),
+      prefixCacheHitsTps: points(0, 150),
+      prefixCacheHitRate: points(0, 0.75),
+      promptTokensBySource: { 'cache hit': points(0, 150), 'compute (miss)': points(40, 50) },
+    };
+    expect(project(chart, context).prefixCacheHitRate).toEqual(chart.prefixCacheHitRate);
+    expect(
+      project(chart, { ...context, server_external_cache_hit_rate: 0 }).prefixCacheHitRate,
+    ).toEqual([]);
+    const sparse = { ...chart, prefillTps: points(40, 200, 20) };
+    expect(project(sparse, context).prefixCacheHitRate).toEqual([]);
+    expect(
+      project(sparse, { ...context, server_gpu_cache_hit_rate: null }).prefixCacheHitRate,
+    ).toEqual([]);
+  });
+
   it('requires both independent TokenSpeed checks before accepting multiple endpoints per worker', () => {
     const context = {
       ...meta,

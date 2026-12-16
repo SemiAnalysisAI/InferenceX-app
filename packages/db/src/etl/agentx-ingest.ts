@@ -99,7 +99,12 @@ export function applyAgentxScrape(
     values.total_generation_tokens === undefined
       ? metrics.total_generation_tokens
       : values.total_generation_tokens;
-  const rejected = mismatch(nextIn, input) || mismatch(nextOut, output);
+  // Unidentified P/D workers intentionally emit no totals. Their explicit
+  // rejection still permits independent, exact frontend histogram recovery.
+  const rejected =
+    values.server_token_coverage_mismatch === 1 ||
+    mismatch(nextIn, input) ||
+    mismatch(nextOut, output);
   // Keep the measured pair before applying the legacy preservation guard.
   // A response-usage investigation must never validate a producer fallback.
   const candidate =

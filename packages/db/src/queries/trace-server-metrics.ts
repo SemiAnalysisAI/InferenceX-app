@@ -46,7 +46,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 10;
+const POINT_META_VERSION = 11;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -178,6 +178,7 @@ async function readWorkerSeries(
 }
 
 interface RawMetaRow extends PointMeta {
+  total_prompt_tokens: number | null;
   client_prompt_tokens: number | null;
   client_generation_tokens: number | null;
   trace_replay_id: number | null;
@@ -289,6 +290,7 @@ export async function getTraceServerMetrics(
       (br.metrics ->> 'server_cache_incomplete')::int as server_cache_incomplete,
       nullif(br.metrics ->> 'server_cache_hit_rate_source', '') as server_cache_hit_rate_source,
       (br.metrics ->> 'server_cache_tiers_verified')::int as server_cache_tiers_verified,
+      (br.metrics ->> 'total_prompt_tokens')::float8 as total_prompt_tokens,
       (br.metrics ->> 'mean_input_tokens')::float8 *
         (br.metrics ->> 'total_requests_completed')::float8 as client_prompt_tokens,
       (br.metrics ->> 'mean_output_tokens_actual')::float8 *
@@ -313,6 +315,7 @@ export async function getTraceServerMetrics(
   const meta = buildMeta(row);
   const coverage = {
     ...meta,
+    total_prompt_tokens: row.total_prompt_tokens,
     clientPromptTokens: row.client_prompt_tokens,
     clientGenerationTokens: row.client_generation_tokens,
   };

@@ -245,6 +245,75 @@ function profileRec(fields: {
 }
 
 describe('getAgenticAggregates write-back', () => {
+  it('masks only unverified TRT P/D reuse without reading raw payloads (#449330, #448587)', async () => {
+    const base = {
+      trace_replay_id: 1,
+      version: STATS_VERSION,
+      framework: 'dynamo-trt',
+      disagg: true,
+      isl: { mean: 120 },
+      osl: { mean: 30 },
+      kv_cache_util: { mean: 0.6 },
+      prefix_cache_hit_rate: { mean: 0.7647 },
+    };
+    const { sql, calls } = mockSql([
+      [
+        { ...base, benchmark_result_id: 449330 },
+        {
+          ...base,
+          benchmark_result_id: 448587,
+          prefix_cache_hit_rate: { mean: 0.3087 },
+          trt_cache_pair_verified: 'true',
+        },
+        { ...base, benchmark_result_id: 3, trt_cache_pair_verified: true },
+        { ...base, benchmark_result_id: 4, framework: 'dynamo-sglang' },
+        { ...base, benchmark_result_id: 5, disagg: false },
+      ],
+    ]);
+    const result = await getAgenticAggregates(sql, [449330, 448587, 3, 4, 5]);
+    for (const id of [449330, 448587]) {
+      expect(result[id]).toEqual({
+        id,
+        isl: base.isl,
+        osl: base.osl,
+        kvCacheUtil: base.kv_cache_util,
+        prefixCacheHitRate: null,
+      });
+    }
+    for (const id of [3, 4, 5])
+      expect(result[id]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.text).not.toMatch(/server_metrics_json_gz|chart_series|profile_export/u);
+  });
+
+  it('does not reintroduce pooled TRT cache through the stale fallback', async () => {
+    const data = gzipSync(
+      JSON.stringify({
+        metrics: {
+          trtllm_kv_cache_utilization: { series: [{ timeslices: [{ start_ns: 0, avg: 0.75 }] }] },
+          trtllm_kv_cache_hit_rate: { series: [{ timeslices: [{ start_ns: 0, avg: 0.8 }] }] },
+        },
+      }),
+    );
+    const { sql } = mockSql([
+      [
+        {
+          benchmark_result_id: 7,
+          trace_replay_id: 1,
+          version: STATS_VERSION - 1,
+          framework: 'trt',
+          disagg: true,
+        },
+      ],
+      [],
+      [{ size: data.length }],
+      [{ data }],
+    ]);
+    const result = await getAgenticAggregates(sql, [7]);
+    expect(result[7]?.kvCacheUtil?.mean).toBe(0.75);
+    expect(result[7]?.prefixCacheHitRate).toBeNull();
+  });
+
   it.each(['vllm:kv_cache_usage_perc', 'tokenspeed:kv_cache_usage_perc'])(
     'recomputes all profile and %s fields and writes a complete bundle back on the stale path',
     async (kvMetric) => {

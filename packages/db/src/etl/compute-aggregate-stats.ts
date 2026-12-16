@@ -25,6 +25,7 @@ export { STATS_VERSION };
 
 export interface AggregateStats {
   version: number;
+  trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;
@@ -159,6 +160,7 @@ export async function computeProfileAggregateStatsFromCompressedChunks(
 }
 
 interface ProfileUpgradeCarryover {
+  trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;
@@ -171,6 +173,7 @@ export function mergeProfileStatsUpgrade(
 ): AggregateStats {
   return {
     ...profile,
+    ...(existing.trtCachePairVerified && { trtCachePairVerified: true }),
     isl: profile.isl ?? existing.isl,
     osl: profile.osl ?? existing.osl,
     kvCacheUtil: existing.kvCacheUtil,
@@ -216,6 +219,8 @@ function serverSamples(
   onProfilingChart?.(chart);
   const { series, promptTokenTotals } = chart;
   return {
+    trtCachePairVerified:
+      promptTokenTotals.combinedCacheVerified || promptTokenTotals.trtTiersVerified,
     kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
     prefixCacheHitRate:
       // A validated combined pair can measure reuse even when no tier can
@@ -240,6 +245,9 @@ export function withServerMetricAggregateStats(
     const server = serverSamples(metrics, context, profilingChart, onProfilingChart);
     return {
       ...profileStats,
+      ...('trtCachePairVerified' in server &&
+        server.trtCachePairVerified === true &&
+        server.prefixCacheHitRate.length > 0 && { trtCachePairVerified: true }),
       kvCacheUtil: percentilesOf(server.kvCacheUtil),
       prefixCacheHitRate: percentilesOf(server.prefixCacheHitRate),
     };

@@ -30,6 +30,12 @@ interface Context {
   decode_num_workers?: number;
   clientPromptTokens?: number | null;
   clientGenerationTokens?: number | null;
+  total_prompt_tokens?: number | null;
+  server_gpu_cache_hit_rate?: number | null;
+  server_external_cache_hit_rate?: number | null;
+  server_cache_hit_rate_source?: string | null;
+  server_cache_incomplete?: number | null;
+  server_cache_tiers_verified?: number | null;
 }
 export type TraceScope = 'service' | 'frontend' | 'aggregate' | 'pooled';
 type ServiceRates = Pick<
@@ -231,8 +237,84 @@ function labelWorkerOverlay(summary: ChartSeriesSummary): ChartSeriesSummary {
   return { ...summary, kvCacheUsageByEngine };
 }
 
-/** Compact read projection. Unknown roles never justify dividing pooled TPS by two. */
+// A frontend can admit prompts and count cache hits on different requests
+// in the same window. Discarding only windows with hits > prompts biases
+// the remaining pairs toward misses. Check both sides against the full run.
+function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
+  const hits = series.promptTokensBySource['cache hit'];
+  if (!hits || !/trt/i.test(meta.framework)) return true;
+  const misses = series.promptTokensBySource['compute (miss)'];
+  const prompts = series.prefillTps;
+  if (hits.length === 0 || !misses || hits.length !== misses.length || prompts.length === 0)
+    return false;
+
+  // Only the prompt grid gives the sample period. A gap between surviving
+  // cache observations must not multiply either count.
+  let tick = series.timeslicesCount === 1 ? series.durationS : Infinity;
+  let input = 0;
+  let matched = 0;
+  let complete = true;
+  for (const [i, p] of prompts.entries()) {
+    if (i) tick = Math.min(tick, p.t - prompts[i - 1]!.t);
+    input += p.value;
+    if (p.value === 0) continue;
+    const h = hits[matched];
+    if (!h || h.t !== p.t || Math.abs(h.value + misses[matched]!.value - p.value) > p.value * 1e-9)
+      complete = false;
+    else matched++;
+  }
+  let hit = 0;
+  let miss = 0;
+  for (const [i, h] of hits.entries()) {
+    const m = misses[i]!;
+    if (h.t !== m.t || !(h.value >= 0 && m.value >= 0)) return false;
+    hit += h.value;
+    miss += m.value;
+  }
+  complete &&= matched === hits.length;
+  const total = meta.total_prompt_tokens ?? meta.clientPromptTokens;
+  const rate = meta.server_gpu_cache_hit_rate;
+  if (
+    !total ||
+    total <= 0 ||
+    rate === null ||
+    rate === undefined ||
+    meta.server_cache_hit_rate_source !== 'trace_counters' ||
+    meta.server_cache_incomplete ||
+    !Number.isFinite(tick) ||
+    tick <= 0
+  )
+    return complete;
+
+  // TRT's unclassified counter already includes reuse. Only verified
+  // disjoint tiers add external hits (including CPU) to the local count.
+  const combined =
+    rate +
+    (meta.server_cache_tiers_verified === 1 ? (meta.server_external_cache_hit_rate ?? 0) : 0);
+  if (!(combined >= 0 && combined <= 1)) return false;
+  // These summaries include warmup without a phase boundary. Give fully
+  // paired charts the entire excess as possible warmup. For partial pairs,
+  // we cannot attribute an overrun to warmup, so withhold ambiguous rates.
+  const excess = complete ? Math.max(0, input * tick - total) : 0;
+  const allowance = excess + total * 0.01;
+  return (
+    hit * tick <= total * combined + allowance && miss * tick <= total * (1 - combined) + allowance
+  );
+}
+
 export function projectTraceServerMetrics(
+  summary: StoredSummary,
+  workers: readonly Worker[],
+  meta: Context,
+): ChartSeriesSummary & { scope: TraceScope } {
+  const view = projectScope(summary, workers, meta);
+  return supportedTrtPairs(view, meta)
+    ? view
+    : { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
+}
+
+/** Compact read projection. Unknown roles never justify dividing pooled TPS by two. */
+function projectScope(
   summary: StoredSummary,
   workers: readonly Worker[],
   meta: Context,

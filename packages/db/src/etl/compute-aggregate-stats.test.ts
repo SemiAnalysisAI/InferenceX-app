@@ -312,11 +312,14 @@ describe('withServerMetricAggregateStats', () => {
     };
     const stats = withServerMetricAggregateStats(profile, metrics, [], context);
     expect(stats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.91 });
+    expect(stats.trtCachePairVerified).toBe(true);
+    expect(mergeProfileStatsUpgrade(stats, profile).trtCachePairVerified).toBe(true);
     const partial = withServerMetricAggregateStats(profile, metrics, [], {
       ...context,
       clientGenerationTokens: 100,
     });
     expect(partial.prefixCacheHitRate).toBeNull();
+    expect(partial.trtCachePairVerified).toBeUndefined();
   });
 
   it('retains a verified combined TRT reuse rate without inferring a GPU share (#449330)', async () => {

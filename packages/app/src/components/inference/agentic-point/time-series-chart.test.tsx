@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
 import { PrefixCacheHitRateCard, PromptTokenSourceCard } from './server-metric-cards';
+import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -307,14 +308,14 @@ describe('time series keyboard navigation', () => {
 
 const points = (value: number) => [{ t: 0, value }];
 
-function renderCacheCards(path: string, combinedCache: boolean, hitKey: string) {
-  const sliced = {
+function renderCacheCards(path: string, combinedCache: boolean, hitKey: string | null) {
+  const sliced: PhaseSlicedSeries<ServerSeriesLike> = {
     durationS: 1,
     series: {
-      prefixCacheHitRate: points(0.75),
-      prefixCacheHitsTps: points(3),
+      prefixCacheHitRate: hitKey ? points(0.75) : [],
+      prefixCacheHitsTps: hitKey ? points(3) : [],
       prefillTps: points(4),
-      promptTokensBySource: { [hitKey]: points(3), 'compute (miss)': points(1) },
+      promptTokensBySource: hitKey ? { [hitKey]: points(3), 'compute (miss)': points(1) } : {},
       decodeTps: [],
       queueDepth: [],
       kvCacheUsage: [],
@@ -352,6 +353,15 @@ describe('combined cache chart coverage', () => {
     expect(container.textContent).not.toContain('paired hit and prompt counters');
     renderCacheCards('/infx/inference', false, 'cache hit');
     expect(container.textContent).not.toContain('paired hit and prompt counters');
+  });
+
+  it('clears withheld cache intervals even when frontend prompt throughput remains', () => {
+    renderCacheCards('/infx/inference', true, 'cache hit');
+    expect(container.querySelectorAll('[role="slider"]')).toHaveLength(2);
+    renderCacheCards('/infx/inference', true, null);
+    expect(container.querySelectorAll('[data-testid="agentic-chart-empty"]')).toHaveLength(2);
+    expect(container.querySelector('[role="slider"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/paired hit and prompt counters|%/);
   });
 });
 

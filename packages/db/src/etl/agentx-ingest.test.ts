@@ -21,8 +21,9 @@ function makePoint() {
   )!;
 }
 
-function run(legacy: Record<string, number>, generation: number, extra = '') {
+function run(legacy: Record<string, number>, generation: number, extra = '', disagg = false) {
   const point = makePoint();
+  point.config.disagg = disagg;
   Object.assign(point.metrics, legacy);
   applyAgentxScrape(
     point,
@@ -48,6 +49,33 @@ f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
       server_request_histogram_verified: 1,
     });
     expect(run(old, 170, csv.replace(/10,100$/u, '9,100'))).toMatchObject(old);
+
+    // No worker has an assigned P/D role. Only the complete frontend
+    // histogram pair can recover the missing or rejected headline.
+    const cases: Record<string, number>[] = [{}, old];
+    for (const legacy of cases) {
+      const recovered = run(legacy, 170, csv, true);
+      expect(recovered).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_request_histogram_verified: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(recovered.server_token_coverage_mismatch).toBeUndefined();
+      for (const invalid of [
+        '',
+        csv.replace(/10,100$/u, '9,100'),
+        csv.replace('10,1000', '10,1001'),
+      ]) {
+        const held = run(legacy, 170, invalid, true);
+        expect(held.total_prompt_tokens).toBe(legacy.total_prompt_tokens);
+        expect(held.total_generation_tokens).toBe(legacy.total_generation_tokens);
+        expect(held.server_request_histogram_verified).toBeUndefined();
+        expect(held.server_token_coverage_mismatch).toBe(1);
+      }
+    }
+    const corroborated = { total_prompt_tokens: 1001, total_generation_tokens: 99 };
+    expect(run(corroborated, 170, csv, true)).toMatchObject(corroborated);
   });
   it.each(['atom:', 'tokenspeed:', 'trtllm_'])(
     'does not pool %s generation across unidentified P/D workers',

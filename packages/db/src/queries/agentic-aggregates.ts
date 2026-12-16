@@ -317,6 +317,8 @@ export async function getAgenticAggregates(
     select
       br.id as benchmark_result_id,
       atr.id as trace_replay_id,
+      c.framework, c.disagg,
+      atr.aggregate_stats->'trtCachePairVerified' as trt_cache_pair_verified,
       atr.aggregate_stats->'version' as version,
       atr.aggregate_stats->'isl' as isl,
       atr.aggregate_stats->'osl' as osl,
@@ -324,19 +326,26 @@ export async function getAgenticAggregates(
       atr.aggregate_stats->'prefixCacheHitRate' as prefix_cache_hit_rate
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+    left join configs c on c.id = br.config_id
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as AggregateStatsRow[];
 
   const idsNeedingProfile: number[] = [];
   const idsNeedingServer: { id: number; traceReplayId: number }[] = [];
+  const trtPd = new Set<number>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
     const agg = blankAggregate(id);
+    if (row.disagg && /trt/i.test(row.framework ?? '')) trtPd.add(id);
     if (Number(row.version) === STATS_VERSION) {
       agg.isl = row.isl ?? null;
       agg.osl = row.osl ?? null;
       agg.kvCacheUtil = row.kv_cache_util ?? null;
-      agg.prefixCacheHitRate = row.prefix_cache_hit_rate ?? null;
+      // Earlier TRT P/D bundles dropped impossible hit windows, biasing
+      // the surviving rates. A fresh chart or CSV cannot verify this bundle.
+      if (!trtPd.has(id) || row.trt_cache_pair_verified === true) {
+        agg.prefixCacheHitRate = row.prefix_cache_hit_rate ?? null;
+      }
     } else {
       // No stats (or stale version) — schedule the blob-parse fallback below
       // so the response still surfaces data. Backfill should drain these.
@@ -432,7 +441,8 @@ export async function getAgenticAggregates(
     }
     if (parsed) {
       const kvPct = percentilesOf(parsed.kvCacheUtil);
-      const prefixPct = percentilesOf(parsed.prefixCacheHitRate);
+      // The legacy fallback has neither role scope nor paired-window proof.
+      const prefixPct = trtPd.has(id) ? null : percentilesOf(parsed.prefixCacheHitRate);
       result[id].kvCacheUtil = kvPct;
       result[id].prefixCacheHitRate = prefixPct;
       const pending = pendingById.get(id);
@@ -460,6 +470,9 @@ export async function getAgenticAggregates(
 interface AggregateStatsRow {
   benchmark_result_id: number;
   trace_replay_id: number;
+  framework: string | null;
+  disagg: boolean | null;
+  trt_cache_pair_verified: unknown;
   version: unknown;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
