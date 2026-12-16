@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { ConversationView } from '@/components/datasets/conversation-view';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
+import { pageSocialImage, socialMetadata } from '@/lib/seo/social-metadata';
+import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 interface Props {
   params: Promise<{ slug: string; convId: string }>;
@@ -20,6 +22,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates: enAlternates(path),
     robots: { index: false },
+    ...socialMetadata({
+      title: 'AgentX Methodology and Datasets | InferenceX',
+      description: 'Explore AgentX datasets and per-conversation flamegraphs.',
+      url: `${SITE_URL}${path}`,
+      locale: 'en',
+      images: [pageSocialImage(AGENTX_ROUTE.path, 'en', 'AgentX methodology and datasets')],
+    }),
   };
 }
 

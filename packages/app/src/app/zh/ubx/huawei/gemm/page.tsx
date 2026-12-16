@@ -1,27 +1,12 @@
-import type { Metadata } from 'next';
-
 import { GemmContent } from '@/components/ubenchx/huawei/gemm/GemmContent';
-import { zhAlternates, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const TITLE = 'uBenchX: Ascend 950PR GEMM';
 const DESCRIPTION =
   'BF16 GEMM on Huawei Ascend 950PR and seven GPUs: median and best FLOP utilization and throughput over 1,055 shapes.';
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: zhAlternates('/ubx/huawei/gemm'),
-  robots: { index: false, follow: false },
-  openGraph: {
-    title: `${TITLE} | InferenceX`,
-    description: DESCRIPTION,
-    url: `${SITE_URL}/zh/ubx/huawei/gemm`,
-    locale: ZH_OG_LOCALE,
-  },
-  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
-};
+export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/huawei/gemm', 'zh');
 
 export default function UbenchxHuaweiGemmPageZh() {
   return (

@@ -5,9 +5,10 @@ import {
   OG_IMAGE,
   SITE_NAME,
   SITE_TITLE,
+  SITE_URL,
 } from '@semianalysisai/inferencex-constants';
 
-import { ZH_OG_LOCALE } from '@/lib/i18n/i18n';
+import { type Locale, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
 
 export interface SocialImage {
   url: string;
@@ -25,6 +26,16 @@ export const DEFAULT_SOCIAL_IMAGE: SocialImage = {
 
 export const VIDEO_SOCIAL_IMAGE = { url: '/og-vgx.jpg', width: 1200, height: 630 };
 
+export function pageSocialImage(path: string, locale: Locale, alt: string): SocialImage {
+  if (path === '/feedback') return DEFAULT_SOCIAL_IMAGE;
+  return {
+    url: `${SITE_URL}/social-card/${locale}${path === '/' ? '' : path}`,
+    width: 1200,
+    height: 630,
+    alt,
+  };
+}
+
 export function socialMetadata(opts: {
   title: string;
   description: string;
@@ -33,7 +44,15 @@ export function socialMetadata(opts: {
   images?: SocialImage[];
   type?: 'website' | 'article';
 }): Pick<Metadata, 'openGraph' | 'twitter'> {
-  const images = opts.images && opts.images.length > 0 ? opts.images : [DEFAULT_SOCIAL_IMAGE];
+  const pageUrl = new URL(opts.url, SITE_URL);
+  const enPath =
+    opts.locale === 'zh' ? pageUrl.pathname.replace(/^\/zh(?=\/|$)/u, '') || '/' : pageUrl.pathname;
+  const images =
+    opts.images && opts.images.length > 0
+      ? opts.images
+      : pageUrl.origin === new URL(SITE_URL).origin
+        ? [pageSocialImage(enPath, opts.locale, opts.title)]
+        : [DEFAULT_SOCIAL_IMAGE];
   return {
     openGraph: {
       title: opts.title,

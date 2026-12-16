@@ -1,0 +1,340 @@
+import { getOptimizationFramework } from '@/lib/agentx/agentx-optimizations';
+import { EXPLORER_SECTION_META } from '@/lib/agentic-workload-explorer/page-meta';
+import { getChipPage, getChipVsPage } from '@/lib/catalog/chip-pages';
+import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
+import { type GlossaryCategory, getGlossaryEntry } from '@/lib/content/glossary';
+import { getZhGlossaryEntry } from '@/lib/content/glossary-zh';
+import { getWhitepaper, whitepaperCopy } from '@/lib/content/whitepapers';
+import type { Locale } from '@/lib/i18n/i18n';
+import { getRankingPageEntry, rankingPageHeading } from '@/lib/live-seo/rankings';
+import { rankingPageHeadingZh } from '@/lib/live-seo/rankings-zh';
+import { getRunPageEntry } from '@/lib/live-seo/run-pages';
+import { runPageHeadingZh } from '@/lib/live-seo/run-pages-zh';
+import { type NewsTag, getAllNews } from '@/lib/news/news';
+import { getInferenceModelBySlug } from '@/lib/routing/inference-model-slug';
+import { DASHBOARD_ROUTES, type DashboardRouteKey } from '@/lib/routing/dashboard-routes';
+import { TAB_META } from '@/lib/routing/tab-meta';
+import { TAB_META_ZH } from '@/lib/routing/tab-meta-zh';
+import {
+  modelRouteAvailableForTab,
+  parseModelRoutePathname,
+  resolveModelRouteSlug,
+} from '@/lib/routing/model-routes';
+import { OPERATORX_CATEGORIES } from '@/lib/routing/operatorx-category';
+import type { BlackwellTestSlug } from '@/components/ubenchx/blackwell/tests';
+import type { HuaweiTestSlug } from '@/components/ubenchx/huawei/tests';
+import type { Trainium3TestSlug } from '@/components/ubenchx/trainium3/tests';
+
+import { articleCard } from './article-card';
+import type { SocialArt, SocialCard } from './og-image-render';
+
+type Localized = Record<Locale, string>;
+interface PageCard {
+  art: SocialArt;
+  title: Localized;
+  caption?: Localized;
+}
+
+function section(art: SocialArt, en: string, zh: string): PageCard {
+  return { art, title: { en, zh } };
+}
+
+function brand(art: SocialArt, name: string, en: string, zh: string): PageCard {
+  return { art, title: { en: name, zh: name }, caption: { en, zh } };
+}
+
+const pages: Record<string, PageCard> = {
+  '/': brand(
+    'home',
+    'AcceleratorX',
+    'Which chip runs your model best?',
+    '哪款芯片最适合你的模型？',
+  ),
+  '/infx/agentx': brand(
+    'agentx',
+    'AgentX',
+    'Coding agents, turn by turn',
+    '逐轮解析编程智能体的工作负载',
+  ),
+  '/vgx/quality': brand(
+    'quality',
+    'VideoGenX',
+    'How is video quality scored?',
+    '如何评估视频质量？',
+  ),
+  '/pwx/tutorial': brand('powerx', 'PowerX', 'How we measure GPU power', '如何测量 GPU 功耗'),
+  '/about': section('reference', 'About InferenceX', '关于 InferenceX'),
+  '/api': brand('reference', 'InferenceX API', 'Public benchmark data', '公开的基准测试数据'),
+  '/overview': section('economics', 'Agentic Inference Costs', '智能体推理成本'),
+  '/news': section('trends', 'InferenceX News', 'InferenceX 动态'),
+  '/blog': section('research', 'InferenceX Articles', 'InferenceX 文章'),
+  '/glossary': section('reference', 'AI Inference Glossary', 'AI 推理术语表'),
+  '/whitepaper': section('research', 'Whitepapers', '白皮书'),
+  '/hardware': section('hardware', 'Hardware Results', '硬件实测结果'),
+  '/chips': section('hardware', 'AI Chips for LLM Inference', 'LLM 推理芯片'),
+  '/model': section('model', 'Model Architectures', '模型架构'),
+  '/run': section('inference', 'Model and GPU Results', '模型与 GPU 实测结果'),
+  '/rankings': section('inference', 'GPU Rankings for LLM Inference', 'LLM 推理 GPU 排行榜'),
+  '/compare': section('compare', 'AgentX Chip Comparisons', 'AgentX 芯片对比'),
+  '/compare-per-dollar': section('compare', 'Performance per Dollar', '每美元推理性能'),
+  '/compare-precision': section('compare', 'Precision Comparisons', '数值精度对比'),
+  '/compare-spec-decode': section('compare', 'Speculative Decoding', '投机解码对比'),
+  '/quotes': section('reference', 'Supporters', '业界与社区评价'),
+  '/land-acknowledgement': section('reference', 'Land Acknowledgement', '原住民传统领地声明'),
+  '/infx/agentx/methodology': brand('agentx', 'AgentX', 'Benchmark methodology', '测试方法'),
+  '/infx/agentx/quickstart': brand(
+    'agentx',
+    'AgentX',
+    'Run your first benchmark',
+    '运行第一个基准测试',
+  ),
+  '/infx/agentx/telemetry': brand(
+    'agentx',
+    'AgentX',
+    'How to read telemetry charts',
+    '如何解读遥测图表',
+  ),
+  '/infx/agentx/optimizations': brand('agentx', 'AgentX', 'Serving optimizations', '推理服务优化'),
+  '/infx/inference/agentic': section('agentx', 'AgentX Telemetry', 'AgentX 遥测数据'),
+};
+
+const dashboardCards = {
+  video: null,
+  inference: brand('inference', 'InferenceX', 'Throughput, latency and cost', '吞吐量、延迟与成本'),
+  powerx: brand('powerx', 'PowerX', 'How much energy per token?', '每个 token 耗多少电？'),
+  operatorx: brand('operatorx', 'OperatorX', 'GEMM, attention and MoE', 'GEMM、Attention 与 MoE'),
+  collectivex: brand(
+    'collectivex',
+    'CollectiveX',
+    'How fast is MoE communication?',
+    'MoE 通信有多快？',
+  ),
+  historical: 'trends',
+  fleet: 'economics',
+  calculator: 'economics',
+  'profit-estimator': 'economics',
+  'profit-estimator-per-gigawatt': 'economics',
+  'first-token': 'inference',
+  'cache-reuse': 'inference',
+  'gpu-specs': 'hardware',
+  evaluation: 'model',
+  submissions: 'inference',
+  'ai-chart': 'inference',
+  'current-inferencex-image': 'reference',
+  'agentic-workload-explorer': 'agentx',
+  feedback: null,
+} satisfies Record<DashboardRouteKey, PageCard | SocialArt | null>;
+
+type UbenchPath =
+  | 'mem-bw'
+  | 'tpc-skyline'
+  | `blackwell/${BlackwellTestSlug}`
+  | `trainium3/${Trainium3TestSlug}`
+  | `huawei/${HuaweiTestSlug}`;
+
+const ubenchTopics: Record<UbenchPath, Localized> = {
+  'mem-bw': { en: 'How fast can HBM move data?', zh: 'HBM 传输数据有多快？' },
+  'tpc-skyline': { en: 'TPC Skyline and SKU configurations', zh: 'TPC Skyline 与 SKU 配置' },
+  'blackwell/tpc-skyline': { en: 'SM-to-SM latency', zh: 'SM 间延迟' },
+  'blackwell/async-copy-vs-tma': { en: 'Asynchronous copy vs TMA', zh: '异步拷贝与 TMA 对比' },
+  'blackwell/async-copy': { en: 'Asynchronous copy', zh: '异步拷贝' },
+  'blackwell/tma': { en: 'Tensor Memory Accelerator', zh: 'Tensor Memory Accelerator' },
+  'blackwell/tma-multicast': { en: 'TMA multicast', zh: 'TMA 多播' },
+  'blackwell/mma': { en: 'Tensor Core MMA', zh: 'Tensor Core MMA' },
+  'blackwell/mma-in-flight': { en: 'MMA instructions in flight', zh: 'MMA 并发指令数' },
+  'trainium3/matmul-performance': { en: 'Matrix multiplication performance', zh: '矩阵乘法性能' },
+  'trainium3/systolic-array': { en: 'Systolic array model', zh: '脉动阵列模型' },
+  'trainium3/power-throttling': { en: 'Power throttling', zh: '功耗降频' },
+  'trainium3/transcendental-functions': { en: 'Transcendental functions', zh: '超越函数' },
+  'trainium3/hbm-bandwidth': { en: 'HBM bandwidth', zh: 'HBM 带宽' },
+  'trainium3/psum-sbuf-bandwidth': { en: 'PSUM and SBUF bandwidth', zh: 'PSUM 与 SBUF 带宽' },
+  'trainium3/intra-lnc-communication': { en: 'Intra-LNC communication', zh: 'LNC 内部通信' },
+  'trainium3/collectives': { en: 'Collectives', zh: '集合通信' },
+  'trainium3/topology': { en: 'UltraServer topology', zh: 'UltraServer 拓扑' },
+  'trainium3/heatmap': { en: 'Latency and bandwidth heatmaps', zh: '延迟与带宽热力图' },
+  'huawei/concurrent-pointer-chases': { en: 'Concurrent pointer chases', zh: '并发指针链访存' },
+  'huawei/core-memory-profile': { en: 'Core memory access', zh: 'Cube 与 Vector 核访存特征' },
+  'huawei/die-sharing-groups': { en: 'Die sharing groups', zh: 'Die 共享组' },
+  'huawei/gemm': { en: 'GEMM', zh: 'GEMM' },
+  'huawei/aicpu-offload': { en: 'AICPU vs host CPU', zh: 'AICPU 与主机 CPU 对比' },
+};
+
+function localize(page: PageCard, locale: Locale): SocialCard {
+  return {
+    art: page.art,
+    title: page.title[locale],
+    caption: page.caption?.[locale],
+    locale,
+  };
+}
+
+function detail(art: SocialArt, title: string, locale: Locale, caption?: string): SocialCard {
+  return { art, title, caption, locale };
+}
+
+const glossaryArt: Record<GlossaryCategory, SocialArt> = {
+  'Benchmark metrics': 'inference',
+  Serving: 'home',
+  'Agentic inference': 'agentx',
+  Parallelism: 'collectivex',
+  Hardware: 'hardware',
+  'Numerical precision': 'operatorx',
+  'Model architecture': 'model',
+  Software: 'reference',
+};
+
+const newsArt: Record<NewsTag, SocialArt> = {
+  preview: 'trends',
+  optimization: 'inference',
+  'new-model': 'model',
+  'new-accelerator': 'hardware',
+  results: 'trends',
+  feature: 'trends',
+  article: 'research',
+  supporter: 'reference',
+};
+
+/** Only published or registry-validated page data can become card text. */
+export function socialCardForPath(enPath: string, locale: Locale): SocialCard | null {
+  const staticCard = pages[enPath];
+  if (staticCard) return localize(staticCard, locale);
+
+  const dashboard = DASHBOARD_ROUTES.find((route) => route.path === enPath);
+  if (dashboard) {
+    const card = dashboardCards[dashboard.key];
+    if (!card) return null;
+    if (typeof card !== 'string') return localize(card, locale);
+    return detail(card, (locale === 'zh' ? TAB_META_ZH : TAB_META)[dashboard.key].title, locale);
+  }
+
+  const parts = enPath.slice(1).split('/');
+
+  if (parts[0] === 'infx' && parts[1] === 'inference' && parts.length === 3) {
+    const model = getInferenceModelBySlug(parts[2]);
+    return (
+      model && {
+        art: 'inference',
+        title: 'InferenceX',
+        caption: locale === 'zh' ? `${model.seoName} 推理性能` : `Serving ${model.seoName}`,
+        locale,
+      }
+    );
+  }
+  const modelRoute = parseModelRoutePathname(enPath);
+  if (modelRoute?.slug && !modelRoute.zh && modelRoute.filters.length === 0) {
+    const model = resolveModelRouteSlug(modelRoute.slug)?.route;
+    if (!model || !modelRouteAvailableForTab(modelRoute.tab, model.model)) return null;
+    const base = (locale === 'zh' ? TAB_META_ZH : TAB_META)[modelRoute.tab].title;
+    return detail(dashboardCards[modelRoute.tab], model.seoName, locale, base);
+  }
+  if (parts[0] === 'opx' && parts.length === 2) {
+    const category = OPERATORX_CATEGORIES.find((item) => item.slug === parts[1]);
+    return category ? detail('operatorx', 'OperatorX', locale, category.label[locale]) : null;
+  }
+  if (parts[0] === 'news' && parts.length === 2) {
+    const entry = getAllNews().find((item) => item.id === parts[1]);
+    return entry
+      ? articleCard(
+          { slug: entry.id, title: entry[locale].title, date: entry.date },
+          locale,
+          newsArt[entry.tag],
+        )
+      : null;
+  }
+  if (parts[0] === 'model' && parts.length === 2 && locale === 'zh') {
+    const page = getLocalizedModelPage(parts[1], locale);
+    return page && detail('model', page.meta.title, locale, '模型架构与评估结果');
+  }
+  if (parts[0] === 'whitepaper' && parts.length === 2) {
+    const paper = getWhitepaper(parts[1]);
+    return paper ? detail('research', whitepaperCopy(paper, locale).title, locale) : null;
+  }
+  if (parts[0] === 'glossary' && parts.length === 2) {
+    const entry = locale === 'zh' ? getZhGlossaryEntry(parts[1]) : getGlossaryEntry(parts[1]);
+    return entry
+      ? detail(
+          glossaryArt[entry.category],
+          entry.term,
+          locale,
+          entry.expansion ?? (locale === 'zh' ? '推理术语' : 'Inference glossary'),
+        )
+      : null;
+  }
+  if (parts[0] === 'chips' && parts.length === 2) {
+    const chip = getChipPage(parts[1]);
+    if (chip)
+      return detail(
+        'hardware',
+        chip.title,
+        locale,
+        locale === 'zh' ? '规格与推理基准测试' : 'Specs and inference benchmarks',
+      );
+    const pair = getChipVsPage(parts[1]);
+    return pair
+      ? detail(
+          'compare',
+          `${pair.a.label} vs ${pair.b.label}`,
+          locale,
+          locale === 'zh' ? '芯片规格与性能对比' : 'Chip specs and performance',
+        )
+      : null;
+  }
+  if (parts[0] === 'run' && parts.length === 2) {
+    const run = getRunPageEntry(parts[1]);
+    return run
+      ? detail(
+          'inference',
+          locale === 'zh' ? runPageHeadingZh(run) : `${run.model.seoName} on ${run.chip.label}`,
+          locale,
+          locale === 'zh' ? '推理性能实测' : 'Measured inference performance',
+        )
+      : null;
+  }
+  if (parts[0] === 'rankings' && parts.length === 2) {
+    const ranking = getRankingPageEntry(parts[1]);
+    return ranking
+      ? detail(
+          'inference',
+          locale === 'zh' ? rankingPageHeadingZh(ranking) : rankingPageHeading(ranking),
+          locale,
+        )
+      : null;
+  }
+  if (
+    parts[0] === 'infx' &&
+    parts[1] === 'agentx' &&
+    parts[2] === 'optimizations' &&
+    parts.length === 4
+  ) {
+    const framework = getOptimizationFramework(parts[3]);
+    return framework
+      ? detail(
+          'agentx',
+          `${framework.name} · AgentX`,
+          locale,
+          locale === 'zh' ? '智能体推理优化' : 'Agentic inference optimizations',
+        )
+      : null;
+  }
+  if (parts[0] === 'infx' && parts[1] === 'agentic-workload-explorer' && parts.length === 3) {
+    const key = `/${parts[2]}` as keyof typeof EXPLORER_SECTION_META;
+    const copy = EXPLORER_SECTION_META[key]?.[locale];
+    return copy
+      ? detail(
+          'agentx',
+          copy.title,
+          locale,
+          locale === 'zh' ? '智能体工作负载分析' : 'Agentic Workload Explorer',
+        )
+      : null;
+  }
+  if (parts[0] === 'ubx') {
+    const key = parts.slice(1).join('/');
+    if (!Object.hasOwn(ubenchTopics, key)) return null;
+    const topic = ubenchTopics[key as UbenchPath][locale];
+    const vendor = { blackwell: 'Blackwell', trainium3: 'Trainium3', huawei: 'Ascend 950PR' };
+    const prefix = vendor[parts[1] as keyof typeof vendor];
+    return detail('ubenchx', 'uBenchX', locale, prefix ? `${prefix} ${topic}` : topic);
+  }
+  return null;
+}

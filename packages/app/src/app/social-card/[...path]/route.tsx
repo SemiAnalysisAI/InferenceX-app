@@ -1,0 +1,33 @@
+import { lookupDatasetPage } from '@/lib/agentx/dataset-pages.server';
+import { renderSocialCard } from '@/lib/seo/og-image-render';
+import { socialCardForPath } from '@/lib/seo/social-pages';
+
+interface Props {
+  params: Promise<{ path: string[] }>;
+}
+
+export async function GET(request: Request, { params }: Props): Promise<Response> {
+  const {
+    path: [locale, ...segments],
+  } = await params;
+  if ((locale !== 'en' && locale !== 'zh') || new URL(request.url).search) {
+    return new Response(null, { status: 404 });
+  }
+  const path = `/${segments.join('/')}`;
+  let card = socialCardForPath(path, locale);
+  if (!card && segments.length === 3 && segments[0] === 'infx' && segments[1] === 'agentx') {
+    const dataset = await lookupDatasetPage(segments[2]);
+    if (dataset.kind === 'found') {
+      card = { art: 'agentx', title: 'AgentX', caption: dataset.record.label, locale };
+    } else if (dataset.kind === 'unchecked') {
+      card = socialCardForPath('/infx/agentx', locale);
+    }
+  }
+  if (!card) return new Response(null, { status: 404 });
+  const image = await renderSocialCard(card);
+  image.headers.set(
+    'Cache-Control',
+    'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+  );
+  return image;
+}

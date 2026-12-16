@@ -1,25 +1,11 @@
-import type { Metadata } from 'next';
-
 import { CollectivesContent } from '@/components/ubenchx/trainium3/collectives/CollectivesContent';
-import { enAlternates } from '@/lib/i18n/i18n';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 const TITLE = 'uBenchX: Trainium3 Collectives';
 const DESCRIPTION =
   'Amazon Trainium3 and Trainium3n: all-reduce, all-gather, reduce-scatter and all-to-all bandwidth and latency from one chip to a four-node server.';
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: enAlternates('/ubx/trainium3/collectives'),
-  robots: { index: false, follow: false },
-  openGraph: {
-    title: `${TITLE} | InferenceX`,
-    description: DESCRIPTION,
-    url: `${SITE_URL}/ubx/trainium3/collectives`,
-  },
-  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
-};
+export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/trainium3/collectives', 'en');
 
 export default function UbenchxTrainium3CollectivesPage() {
   return (

@@ -1,31 +1,37 @@
 import { describe, expect, it } from 'bun:test';
 
-import { AUTHOR_HANDLE, OG_IMAGE, SITE_NAME } from '@semianalysisai/inferencex-constants';
+import { AUTHOR_HANDLE, OG_IMAGE, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import { DEFAULT_SOCIAL_IMAGE, socialMetadata } from './social-metadata';
 
 const base = {
   title: 'Page | InferenceX',
   description: 'About the page.',
-  url: 'https://inferencex.semianalysis.com/page',
+  url: 'https://inferencex.semianalysis.com/about',
 };
 
 describe('socialMetadata', () => {
-  it('falls back to the site OG image so child segments never drop og:image or the large card', () => {
+  it('points both cards at the page-specific server image', () => {
     const meta = socialMetadata({ ...base, locale: 'en' });
+    const image = {
+      url: `${SITE_URL}/social-card/en/about`,
+      width: 1200,
+      height: 630,
+      alt: base.title,
+    };
     expect(meta.openGraph).toMatchObject({
       ...base,
       siteName: SITE_NAME,
       locale: 'en_US',
       type: 'website',
-      images: [DEFAULT_SOCIAL_IMAGE],
+      images: [image],
     });
     expect(DEFAULT_SOCIAL_IMAGE.url).toBe(OG_IMAGE);
     expect(meta.twitter).toMatchObject({
       card: 'summary_large_image',
       title: base.title,
       description: base.description,
-      images: [DEFAULT_SOCIAL_IMAGE],
+      images: [image],
       site: AUTHOR_HANDLE,
       creator: AUTHOR_HANDLE,
     });
@@ -40,6 +46,25 @@ describe('socialMetadata', () => {
 
   it('treats an empty image list as missing', () => {
     const meta = socialMetadata({ ...base, locale: 'en', images: [] });
-    expect(meta.openGraph).toMatchObject({ images: [DEFAULT_SOCIAL_IMAGE] });
+    expect(meta.openGraph).toMatchObject({ images: [{ url: `${SITE_URL}/social-card/en/about` }] });
+  });
+
+  it('drops /zh from the card route while keeping the localized page URL', () => {
+    const meta = socialMetadata({ ...base, url: `${SITE_URL}/zh/about`, locale: 'zh' });
+    expect(meta.openGraph).toMatchObject({
+      url: `${SITE_URL}/zh/about`,
+      images: [{ url: `${SITE_URL}/social-card/zh/about` }],
+    });
+  });
+
+  it('keeps query and fragment values out of the image URL', () => {
+    const meta = socialMetadata({
+      ...base,
+      url: `${SITE_URL}/about?secret=example#section`,
+      locale: 'en',
+    });
+    expect(meta.openGraph).toMatchObject({
+      images: [{ url: `${SITE_URL}/social-card/en/about` }],
+    });
   });
 });

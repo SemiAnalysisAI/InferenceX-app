@@ -7,6 +7,7 @@ import { cachedDerivedData } from '../cache/api-cache';
 import { enAlternates, type Locale, ZH_OG_LOCALE, zhAlternates } from '../i18n/i18n';
 import { getHardwareByModelSlug } from '../compare/compare-availability';
 import { toModel } from '../compare/compare-enum-coerce';
+import { pageSocialImage } from '../seo/social-metadata';
 import { getModelArchitecture } from './model-architectures';
 import { modelMetaDescription } from './model-meta-description';
 import { getLocalizedModelPage } from './model-pages-zh';
@@ -38,7 +39,7 @@ export function modelIndexMetadata(locale: Locale): Metadata {
     ? `${t.indexTitle}：各模型的 MoE 架构、注意力机制与评估结果`
     : `${t.indexTitle} — MoE, Attention & Evals per Model`;
   const url = `${SITE_URL}${isZh ? '/zh' : ''}${enPath}`;
-  const image = `${SITE_URL}/model/opengraph-image`;
+  const image = pageSocialImage(enPath, locale, socialTitle);
 
   return {
     title: { absolute: title },
@@ -73,7 +74,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
   const title = t.detailTitle(page.meta.title);
   const enPath = `/model/${slug}`;
   const url = `${SITE_URL}${isZh ? '/zh' : ''}${enPath}`;
-  const image = `${SITE_URL}${enPath}/opengraph-image`;
+  const image = pageSocialImage(enPath, locale, title);
   const model = toModel(page.entry.displayName);
   const description = modelMetaDescription(
     page.meta.title,
