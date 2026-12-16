@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 // hand-written string would pin the route to stale blob hits forever.
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
 // The response also filters unverified TRT intervals in existing summaries.
-export const CACHE_KEY_PREFIX = `agentic-aggregates-v${STATS_VERSION}-evidence-v3`;
+export const CACHE_KEY_PREFIX = `agentic-aggregates-v${STATS_VERSION}-evidence-v4`;
 
 const getCachedAgenticAggregates = cachedQuery(
   (ids: number[]): Promise<AgenticAggregateMap> =>

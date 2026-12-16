@@ -15,15 +15,21 @@ function currentSeries(): ChartSeries {
   return {
     version: CHART_SERIES_VERSION,
     startNs: 0,
-    endNs: 1e9,
-    durationS: 1,
-    timeslicesCount: 1,
+    endNs: 2e9,
+    durationS: 2,
+    timeslicesCount: 2,
     kvCacheUsage: [],
     prefixCacheHitRate: [],
     queueDepth: [],
     promptTokensBySource: {},
-    prefillTps: [{ t: 0, value: 100 }],
-    decodeTps: [],
+    prefillTps: [
+      { t: 0, value: 500 },
+      { t: 1, value: 500 },
+    ],
+    decodeTps: [
+      { t: 0, value: 50 },
+      { t: 1, value: 50 },
+    ],
     prefixCacheHitsTps: [],
     hostKvCacheUsage: [],
     kvCacheUsageByEngine: [],
@@ -47,6 +53,7 @@ function metaRow(overrides: Record<string, unknown> = {}) {
   return {
     id: 42,
     server_evidence: verified,
+    total_prompt_tokens: verified.total_prompt_tokens,
     trace_replay_id: 7,
     has_blob: true,
     summary_gz: null,
@@ -242,8 +249,53 @@ describe('getTraceServerMetrics', () => {
     },
   );
 
+  it.each([
+    ['input spike', { prefillTps: [...point(1001), { t: 1, value: 0 }] }, false],
+    ['doubled generation', { decodeTps: [...point(99), { t: 1, value: 98 }] }, false],
+    ['hit spike', { prefixCacheHitsTps: point(1001) }, true],
+    ['impossible ratio', { prefixCacheHitRate: point(1.01) }, true],
+    ['tier spike', { promptTokensBySource: { local: point(1001) } }, true],
+  ] as const)(
+    'keeps the independent header on an aggregate %s',
+    async (_, override, throughput) => {
+      const chart = {
+        ...currentSeries(),
+        kvCacheUsage: point(0.4),
+        prefixCacheHitRate: point(0.6),
+        prefixCacheHitsTps: point(300),
+        promptTokensBySource: { local: point(300) },
+        ...override,
+      };
+      const { sql, calls } = mockSql([
+        [
+          metaRow({
+            disagg: false,
+            chart_series: chart,
+            server_gpu_cache_hit_rate: 0.6,
+            server_cache_hit_rate_source: 'trace_counters',
+          }),
+        ],
+      ]);
+      expect(await getTraceServerMetrics(sql, 42)).toMatchObject({
+        scope: 'aggregate',
+        meta: {
+          server_counter_status: 'verified',
+          server_cache_available: true,
+          server_gpu_cache_hit_rate: 0.6,
+        },
+        prefillTps: throughput ? chart.prefillTps : [],
+        decodeTps: throughput ? chart.decodeTps : [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+        kvCacheUsage: chart.kvCacheUsage,
+      });
+      expect(calls).toHaveLength(1);
+    },
+  );
+
   it('keeps corroborated throughput without resurrecting a rejected cache observation', async () => {
-    const chart = { ...currentSeries(), decodeTps: point(10), prefixCacheHitRate: point(0) };
+    const chart = { ...currentSeries(), prefixCacheHitRate: point(0) };
     const { sql } = mockSql([
       [
         metaRow({
@@ -266,8 +318,8 @@ describe('getTraceServerMetrics', () => {
     // Rounded millions of tokens on the warmup-inclusive child summary grids.
     [448587, true, 981, 1042, 444, 299, 0.94889, 0.00424],
     [449330, true, 17235, 18732, 10463, 3231, 0.89107, null],
-    // A complete aggregate with more hits than even all warmup can explain.
-    [42, false, 100, 120, 95, 25, 0.6, null],
+    // A complete aggregate with more hits than the profile can explain.
+    [42, false, 100, 100, 95, 5, 0.6, null],
   ] as const)(
     'withholds incompatible combined TRT pairs for %i',
     async (id, disagg, total, input, hits, misses, rate, external) => {
@@ -277,7 +329,6 @@ describe('getTraceServerMetrics', () => {
         timeslicesCount: 2,
         durationS: 2,
         prefillTps: [...point(hits + misses), { t: 1, value: input - hits - misses }],
-        decodeTps: point(3),
         prefixCacheHitRate: point(hits / (hits + misses)),
         prefixCacheHitsTps: point(hits),
         promptTokensBySource: { 'cache hit': point(hits), 'compute (miss)': point(misses) },
@@ -286,6 +337,12 @@ describe('getTraceServerMetrics', () => {
         id,
         disagg,
         framework: 'dynamo-trt',
+        server_evidence: {
+          ...verified,
+          duration_seconds: 1,
+          total_prompt_tokens: total,
+          mean_input_tokens: total / 10,
+        },
         summary_gz: gzipSync(JSON.stringify({ ...chart, serviceRates: null })).toString('base64'),
         server_gpu_cache_hit_rate: rate,
         server_external_cache_hit_rate: external,
@@ -312,6 +369,7 @@ describe('getTraceServerMetrics', () => {
     const { sql, calls } = mockSql([
       [
         metaRow({
+          disagg: false,
           kv_offloading: 'dram',
           kv_offload_backend: 'lmcache',
           kv_offload_backend_version: '0.5.1',
@@ -325,7 +383,7 @@ describe('getTraceServerMetrics', () => {
 
     const result = await getTraceServerMetrics(sql, 42);
 
-    expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
+    expect(result?.prefillTps).toEqual(currentSeries().prefillTps);
     expect(result?.meta).toMatchObject({
       kv_offloading: 'dram',
       kv_offload_backend: 'lmcache',
@@ -360,7 +418,24 @@ describe('getTraceServerMetrics', () => {
         JSON.stringify({
           metrics: {
             'vllm:prompt_tokens': {
-              series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 321 }] }],
+              series: [
+                {
+                  timeslices: [
+                    { start_ns: 0, end_ns: 1e9, rate: 321 },
+                    { start_ns: 1e9, end_ns: 2e9, rate: 679 },
+                  ],
+                },
+              ],
+            },
+            'vllm:generation_tokens': {
+              series: [
+                {
+                  timeslices: [
+                    { start_ns: 0, end_ns: 1e9, rate: 50 },
+                    { start_ns: 1e9, end_ns: 2e9, rate: 50 },
+                  ],
+                },
+              ],
             },
           },
         }),
@@ -368,14 +443,17 @@ describe('getTraceServerMetrics', () => {
     );
     const stale = { ...currentSeries(), version: CHART_SERIES_VERSION - 1 };
     const { sql, calls } = mockSql([
-      [metaRow({ chart_series: stale })],
+      [metaRow({ chart_series: stale, disagg: false })],
       [{ size: raw.length }],
       [{ data: raw }],
     ]);
 
     const result = await getTraceServerMetrics(sql, 42);
 
-    expect(result?.prefillTps).toEqual([{ t: 0, value: 321 }]);
+    expect(result?.prefillTps).toEqual([
+      { t: 0, value: 321 },
+      { t: 1, value: 679 },
+    ]);
     expect(calls).toHaveLength(4);
     expect(calls[3]).toContain('set chart_series = ');
     expect(calls[3]).toContain('chart_series_summary_gz = ');

@@ -78,6 +78,7 @@ export function hasChartMeasurements(series: MetricSourceSeries): boolean {
 interface RawSlice {
   start_ns?: number;
   end_ns?: number;
+  is_complete?: boolean;
   avg?: number;
   rate?: number;
   total?: number;
@@ -431,10 +432,36 @@ function spanOf(scrapes: ScrapeMap): number {
   return hi >= lo ? hi - lo : 0;
 }
 
+// AIPerf can end a phase with a sub-millisecond scrape. Its instantaneous
+// rate is not sustained for a full grid tick. Bin only the observed delta;
+// keep the actual duration for total-count and coverage calculations.
+function binnedCounter(
+  ts: RawSlice,
+  field: 'rate' | 'sumRate',
+  durationS: number,
+  tickS: number | null,
+) {
+  const rate =
+    field === 'rate'
+      ? ts.rate
+      : ts.sum !== undefined && durationS > 0
+        ? ts.sum / durationS
+        : undefined;
+  const bin = tickS ?? (ts.is_complete === false ? 1 : null);
+  if (!bin || durationS >= bin || (ts.is_complete !== false && durationS <= 0)) return rate;
+  if (!(durationS > 0)) return;
+  const delta =
+    field === 'sumRate'
+      ? ts.sum
+      : (ts.total ?? (rate === undefined ? undefined : rate * durationS));
+  return delta === undefined ? undefined : delta / bin;
+}
+
 function resolveComponents(
   series: readonly RawSeries[] | undefined,
   tOf: (ns: number) => number,
   field: RawSliceField = 'avg',
+  tickS: number | null = null,
 ): ResolvedEngine[] {
   const groups = new Map<string, EngineGroup>();
   for (const s of series ?? []) {
@@ -457,10 +484,8 @@ function resolveComponents(
           ? (ts.end_ns - ts.start_ns) / 1e9
           : 0;
       const value =
-        field === 'sumRate'
-          ? typeof ts.sum === 'number' && durationS > 0
-            ? ts.sum / durationS
-            : undefined
+        field === 'sumRate' || field === 'rate'
+          ? binnedCounter(ts, field, durationS, tickS)
           : field === 'total'
             ? (ts.total ??
               (typeof ts.rate === 'number' && durationS > 0 ? ts.rate * durationS : undefined))
@@ -651,6 +676,7 @@ function stepValueAt(state: StepCursor, t: number, epsilon: number): number | nu
 function sumOntoGrid(
   components: readonly (readonly TimeSeriesPoint[])[],
   tickS: number | null,
+  origin = 0,
 ): TimeSeriesPoint[] {
   const active = components.filter((points) => points.length > 0);
   if (active.length === 0) return [];
@@ -660,11 +686,11 @@ function sumOntoGrid(
 
   let timeline: number[];
   if (tickS && tickS > 0) {
-    const firstTick = Math.ceil(first / tickS - GRID_EPSILON);
-    const lastTick = Math.floor(last / tickS + GRID_EPSILON);
+    const firstTick = Math.ceil((first - origin) / tickS - GRID_EPSILON);
+    const lastTick = Math.floor((last - origin) / tickS + GRID_EPSILON);
     const ticks = lastTick - firstTick + 1;
     if (ticks < 1 || ticks > MAX_GRID_TICKS) return [];
-    timeline = Array.from({ length: ticks }, (_, i) => (firstTick + i) * tickS);
+    timeline = Array.from({ length: ticks }, (_, i) => origin + (firstTick + i) * tickS);
   } else {
     timeline = [...new Set(active.flatMap((points) => points.map((p) => p.t)))].toSorted(
       (a, b) => a - b,
@@ -693,14 +719,35 @@ function sumOntoGrid(
   return out;
 }
 
+type Clock = ((ns: number) => number) & { profileStart?: number };
+
 function summedSeries(
   series: readonly RawSeries[] | undefined,
-  tOf: (ns: number) => number,
+  tOf: Clock,
   field: RawSliceField,
   tickS: number | null,
 ): TimeSeriesPoint[] {
-  const components = resolveComponents(series, tOf, field).map((c) => c.points);
-  return sumOntoGrid(components, tickS);
+  const sample = (rows: readonly RawSeries[] | undefined, origin: number) =>
+    sumOntoGrid(
+      resolveComponents(rows, tOf, field, tickS).map((c) => c.points),
+      tickS,
+      origin,
+    );
+  const boundary = tOf.profileStart;
+  if (boundary === undefined || field === 'avg') return sample(series, 0);
+  // Never average two phase observations with a common timestamp, nor
+  // carry the last warmup rate forward onto the first profiling tick.
+  const warmup = sample(
+    series?.filter((s) => s.warmup),
+    0,
+  ).filter((p) => p.t < boundary);
+  return [
+    ...warmup,
+    ...sample(
+      series?.filter((s) => !s.warmup),
+      boundary,
+    ),
+  ];
 }
 
 function byT(points: readonly TimeSeriesPoint[]): Map<number, number> {
@@ -751,7 +798,7 @@ function trtProfileDeltas(
 function pairedWindows(
   first: readonly RawSeries[] | undefined,
   second: readonly RawSeries[] | undefined,
-  tOf: (ns: number) => number,
+  tOf: Clock,
   tickS: number | null,
   field: 'avg' | 'rate' | 'sum',
   ratio: boolean,
@@ -781,7 +828,15 @@ function pairedWindows(
           const ns = slice.start_ns;
           if (ns === undefined || !Number.isFinite(ns)) continue;
           const window = windows.get(ns) ?? { end: slice.end_ns, values: [] };
-          const value = slice[field === 'sum' && side === 1 ? 'rate' : field];
+          const value =
+            field === 'avg'
+              ? slice.avg
+              : binnedCounter(
+                  slice,
+                  field === 'sum' && side === 0 ? 'sumRate' : 'rate',
+                  ((slice.end_ns ?? ns) - ns) / 1e9,
+                  tickS,
+                );
           window.values[side] =
             value === undefined ||
             value < 0 ||
@@ -797,7 +852,11 @@ function pairedWindows(
     for (const [ns, window] of windows) {
       const [a, b] = window.values;
       const t = tOf(ns);
-      const tick = tickS ? Math.ceil(t / tickS - GRID_EPSILON) * tickS : t;
+      const warmup = pair[0][0]?.warmup ?? pair[1][0]?.warmup;
+      const boundary = field === 'avg' ? undefined : tOf.profileStart;
+      const origin = warmup ? 0 : (boundary ?? 0);
+      const tick = tickS ? origin + Math.ceil((t - origin) / tickS - GRID_EPSILON) * tickS : t;
+      if (warmup && boundary !== undefined && tick >= boundary) continue;
       if (
         a === undefined ||
         b === undefined ||
@@ -851,12 +910,15 @@ function buildChartData(
   context: ServerMetricsContext,
   includeMetricSources = true,
   originStartNs?: number,
+  profileStartNs?: number,
 ): ChartData {
   const { metrics, workers, rolesUnidentified, pooled } = includeMetricSources
     ? scopeChartSources(scopeTokenspeedCounters(rawMetrics, context.disagg === true), context)
     : { metrics: rawMetrics, workers: [], rolesUnidentified: false, pooled: false };
   const atomPd = context.disagg && Boolean(rawMetrics['atom:prefix_cache_offload_tokens']);
   let startNs = Number.POSITIVE_INFINITY;
+  let firstProfile = Number.POSITIVE_INFINITY;
+  let hasWarmup = false;
   let endNs = 0;
   let timeslicesCount = 0;
   // The shared clock must include diagnostic-only workers (e.g. unknown-role
@@ -868,12 +930,17 @@ function buildChartData(
       timeslicesCount = Math.max(timeslicesCount, ts.length);
       const first = ts[0]!;
       const last = ts.at(-1)!;
+      if (s.warmup) hasWarmup = true;
+      else if (typeof first.start_ns === 'number' && first.start_ns < firstProfile)
+        firstProfile = first.start_ns;
       if (typeof first.start_ns === 'number' && first.start_ns < startNs) startNs = first.start_ns;
       if (typeof last.end_ns === 'number' && last.end_ns > endNs) endNs = last.end_ns;
     }
   }
   if (!Number.isFinite(startNs)) startNs = 0;
-  const tOf = (ns: number) => (ns - (originStartNs ?? startNs)) / 1e9;
+  const tOf: Clock = (ns: number) => (ns - (originStartNs ?? startNs)) / 1e9;
+  if (hasWarmup && Number.isFinite(firstProfile)) profileStartNs ??= firstProfile;
+  if (profileStartNs !== undefined) tOf.profileStart = tOf(profileStartNs);
   const tickNs = canonicalTickNs(metrics);
   const tickS = tickNs === null ? null : tickNs / 1e9;
 
@@ -1195,6 +1262,7 @@ function buildChartData(
         context,
         false,
         originStartNs ?? startNs,
+        profileStartNs,
       );
       // One missing worker numerator cannot be turned into a zero and
       // divided by the prompts of all workers. Keep the individual traces.

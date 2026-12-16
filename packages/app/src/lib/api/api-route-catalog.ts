@@ -714,7 +714,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-agentic-aggregates',
-    sourceSha256: '2ec84bcc6fa90a4bb365c23fb4bd4b9fbe0f339d5c47e115553b9b77ac93b891',
+    sourceSha256: 'd3a6b2a203febf4048d81505d31c2e25f87a230e631c04d16418786db1b92c4c',
   },
   {
     source: 'src/app/api/v1/availability/route.ts',
@@ -2448,7 +2448,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
-    sourceSha256: '76e6960a51c24eff1685d6a986101868c9054e6611219bfeb4a4a57fea6e2ede',
+    sourceSha256: '8be4aae1922d478ece89eeff5b3991bd6bcefc50c173563694ef1f5d8833b5ad',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2458,7 +2458,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: 'd151bcfce9f88ac9f22427ad690b76e2b3dc84af54b7b17b513fa900c96108ae',
+    sourceSha256: 'a3318607f0cfafcda14d01b68d2ccc8667560884a017f5270d13e399e4454029',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '05b91645f83d5c88ec80a2f43920d15726c7d7ed561eb5647e83d9447a985529',
+    sourceSha256: '0ef92523f41ac10248b7fc88f8d762420d396a9c352f13d85634f5ba10ba9677',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

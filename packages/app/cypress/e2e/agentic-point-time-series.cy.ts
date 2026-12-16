@@ -760,6 +760,7 @@ describe('Agentic point request metric time series', () => {
     });
     cy.get('[data-testid="agentic-aggregates-query-error"]').contains('button', '重试').click();
     cy.contains('h2', '各配置的 ISL 分布').should('be.visible');
+    cy.contains('没有经过核实的 cache 命中率采样区间').should('be.visible');
     cy.then(() => expect(aggregateAttempts).to.be.greaterThan(aggregateAttemptsBeforeRetry));
 
     fastForwardQueryRetry('[data-testid="agentic-timeline-query-error"]', () => {
@@ -944,6 +945,51 @@ describe('Mismatched trace identity', () => {
     cy.location('search').should('contain', 'view=timeline');
     cy.get('[data-testid="request-timeline-scroll"]').should('not.exist');
     cy.get('[data-testid="point-summary"]').should('contain.text', 'Trace charts unavailable');
+  });
+});
+
+function expectPooledRatesBlocked() {
+  cy.get('[data-testid="prompt-source-chart"]').should('contain.text', 'Pooled counters');
+  cy.get('[data-testid="throughput-series-select"]').should('not.exist');
+  cy.contains('h2', 'KV Cache Utilization · Reported endpoints').should('be.visible');
+}
+
+describe('Pooled metric sources', () => {
+  it('shows physical work only after selection and clears it on return', () => {
+    const measured = sourceSeries({ id: 'physical', role: 'combined' }, 400, 401);
+    cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/trace-server-metric-source*', { body: measured });
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+      body: {
+        ...measured,
+        meta: {
+          ...pointMeta,
+          disagg: true,
+          server_counter_status: 'verified',
+          server_cache_available: true,
+        },
+        scope: 'pooled',
+        durationS: 61,
+        startNs: 0,
+        endNs: 61_000_000_000,
+        prefillTps: measured.promptTps,
+        decodeTps: measured.generationTps,
+        metricSources: [{ source: measured.source }],
+      },
+    });
+    cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    expectPooledRatesBlocked();
+    cy.get('[data-testid="metric-source-select"]').click();
+    cy.contains('[role="option"]', 'Physical work').click();
+    cy.contains('h2', 'Throughput · Physical work')
+      .closest('section')
+      .find('[role="slider"]')
+      .should('have.attr', 'aria-valuetext')
+      .and('contain', 'Input (avg n=50): 400');
+    cy.get('[data-testid="metric-source-select"]').click();
+    cy.contains('[role="option"]', 'Service').click();
+    expectPooledRatesBlocked();
   });
 });
 

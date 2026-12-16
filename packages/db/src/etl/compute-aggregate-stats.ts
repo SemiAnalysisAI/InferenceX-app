@@ -25,6 +25,7 @@ export { STATS_VERSION };
 
 export interface AggregateStats {
   version: number;
+  serverPrefixScope?: 'service' | 'frontend';
   trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
@@ -160,6 +161,7 @@ export async function computeProfileAggregateStatsFromCompressedChunks(
 }
 
 interface ProfileUpgradeCarryover {
+  serverPrefixScope?: 'service' | 'frontend';
   trtCachePairVerified?: true;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
@@ -173,6 +175,7 @@ export function mergeProfileStatsUpgrade(
 ): AggregateStats {
   return {
     ...profile,
+    ...(existing.serverPrefixScope && { serverPrefixScope: existing.serverPrefixScope }),
     ...(existing.trtCachePairVerified && { trtCachePairVerified: true }),
     isl: profile.isl ?? existing.isl,
     osl: profile.osl ?? existing.osl,
@@ -218,7 +221,14 @@ function serverSamples(
   const chart = profilingChart ?? computeChartDataFromMetricPhases(metrics, {}, context);
   onProfilingChart?.(chart);
   const { series, promptTokenTotals } = chart;
+  const scope =
+    context.disagg &&
+    series.prefillTps.some((p) => p.value > 0) &&
+    series.decodeTps.some((p) => p.value > 0)
+      ? series.serviceSource
+      : undefined;
   return {
+    serverPrefixScope: scope === 'workers' ? ('service' as const) : scope,
     trtCachePairVerified:
       promptTokenTotals.combinedCacheVerified || promptTokenTotals.trtTiersVerified,
     kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
@@ -245,6 +255,9 @@ export function withServerMetricAggregateStats(
     const server = serverSamples(metrics, context, profilingChart, onProfilingChart);
     return {
       ...profileStats,
+      ...('serverPrefixScope' in server &&
+        server.serverPrefixScope &&
+        server.prefixCacheHitRate.length > 0 && { serverPrefixScope: server.serverPrefixScope }),
       ...('trtCachePairVerified' in server &&
         server.trtCachePairVerified === true &&
         server.prefixCacheHitRate.length > 0 && { trtCachePairVerified: true }),

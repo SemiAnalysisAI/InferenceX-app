@@ -2537,8 +2537,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/agentic-aggregates',
     summary: text('Read agentic aggregate percentiles', '读取智能体汇总百分位'),
     description: text(
-      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. Prefix percentiles are null when cache evidence or interval coverage cannot be verified. KV utilization is independent. If the trace identity does not match the point, all four percentile sets are null. IDs are deduplicated and at most 200 are accepted.',
-      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。无法核实缓存计数或采样区间覆盖范围时，前缀缓存命中率百分位为 null，KV 利用率独立统计。关联的 trace 与数据点不匹配时，四类百分位均为 null。ID 会去重，最多接受 200 个。',
+      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. Prefix percentiles are null when cache evidence or interval coverage cannot be verified. Split deployments require verified service or frontend measurements for prefix percentiles. Pooled samples are excluded. KV utilization is independent. The optional serverChartWindow gives profiling bounds in nanoseconds. Only metrics flagged true use chart samples within that window, excluding ambiguous boundary samples. If the trace identity does not match the point, all four percentile sets are null. IDs are deduplicated and at most 200 are accepted.',
+      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。无法核实缓存计数或采样区间覆盖范围时，前缀缓存命中率百分位为 null。分离式部署的前缀缓存命中率百分位仅使用经过核实的服务或前端数据，不采用 pooled 样本。KV 利用率独立统计。可选的 serverChartWindow 给出 profiling 阶段的起止时间（纳秒）。仅标记为 true 的指标采用该范围内的图表样本，已排除边界不明确的样本。关联的 trace 与数据点不匹配时，四类百分位均为 null。ID 会去重，最多接受 200 个。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2559,13 +2559,25 @@ export const apiOperations: readonly ApiOperation[] = [
         'Result IDs mapped to aggregate percentiles or null metric groups.',
         '结果 ID 映射到汇总百分位或 null 指标组。',
         mapSchema(
-          objectSchema({
-            id: integerSchema,
-            isl: nullablePercentileSchema,
-            osl: nullablePercentileSchema,
-            kvCacheUtil: nullablePercentileSchema,
-            prefixCacheHitRate: nullablePercentileSchema,
-          }),
+          objectSchemaWithOptional(
+            {
+              id: integerSchema,
+              isl: nullablePercentileSchema,
+              osl: nullablePercentileSchema,
+              kvCacheUtil: nullablePercentileSchema,
+              prefixCacheHitRate: nullablePercentileSchema,
+              serverChartWindow: objectSchema(
+                {
+                  startNs: integerSchema,
+                  endNs: integerSchema,
+                  kvCacheUtil: { type: 'boolean', enum: [true] },
+                  prefixCacheHitRate: { type: 'boolean', enum: [true] },
+                },
+                ['startNs', 'endNs'],
+              ),
+            },
+            ['serverChartWindow'],
+          ),
         ),
         {
           '421': {
@@ -3634,8 +3646,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'If meta.server_trace_identity_mismatch is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. Otherwise, when meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      'meta.server_trace_identity_mismatch 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。其他情况下，meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 汇总各端点，可能重复计数。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'If meta.server_trace_identity_mismatch is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. Otherwise, when meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. In pooled scope the default prefillTps, decodeTps, prefixCacheHitRate, prefixCacheHitsTps and promptTokensBySource are empty even if separate profiling totals are verified. Select an explicit source to inspect physical work. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      'meta.server_trace_identity_mismatch 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。其他情况下，meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 表示各端点可能重复计数。scope 为 pooled 时，即使单独核实了 profiling 汇总值，默认的 prefillTps、decodeTps、prefixCacheHitRate、prefixCacheHitsTps 和 promptTokensBySource 仍为空。需要主动选择数据源才能查看物理工作量。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3702,7 +3714,7 @@ export const apiOperations: readonly ApiOperation[] = [
             type: 'string',
             enum: ['aggregate', 'service', 'frontend', 'pooled'],
             description:
-              'Scope of token series. Queue and occupancy still describe the deployment.',
+              'Scope of token series. Pooled scope withholds default throughput and cache-hit intervals. Queue and occupancy still describe the deployment.',
           },
           metricSources: arraySchema(anyObjectSchema),
         }),

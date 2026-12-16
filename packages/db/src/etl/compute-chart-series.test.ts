@@ -1009,7 +1009,71 @@ describe('metric source identity', () => {
   });
 });
 
+const at = (rate: number) => ({
+  series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate }] }],
+});
+
 describe('computeChartSeries summed series', () => {
+  it.each([
+    [442431, 411290, 236614],
+    [443347, 664968, 5394000],
+  ])('bins actual deltas on each side of the warmup boundary (#%i)', (_, tokens, ns) => {
+    const boundary = 1e9 + ns;
+    const counter = (start: number, first: number, last: number) => ({
+      series: [
+        {
+          timeslices: [
+            { start_ns: start, end_ns: start + 1e9, rate: first },
+            {
+              start_ns: start + 1e9,
+              end_ns: start + 1e9 + ns,
+              total: last,
+              rate: (last * 1e9) / ns,
+              is_complete: false,
+            },
+          ],
+        },
+      ],
+    });
+    const warmup = {
+      'sglang:prompt_tokens': counter(0, 10, tokens),
+      'sglang:cached_tokens': {
+        series: counter(0, 3, tokens / 2).series.map((s) => ({
+          ...s,
+          labels: { cache_source: 'device' },
+        })),
+      },
+    };
+    const profile = {
+      'sglang:prompt_tokens': counter(boundary, 100, 40),
+      'sglang:cached_tokens': {
+        series: counter(boundary, 80, 30).series.map((s) => ({
+          ...s,
+          labels: { cache_source: 'device' },
+        })),
+      },
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(profile, warmup);
+    expect(series.prefillTps.map((p) => p.value)).toEqual([10, tokens, 100, 40]);
+    expect(series.prefillTps[2]?.t).toBeCloseTo(boundary / 1e9, 8);
+    expect(series.prefixCacheHitsTps.map((p) => p.value)).toEqual([3, tokens / 2, 80, 30]);
+    expect(series.prefixCacheHitRate.map((p) => p.value)).toEqual([0.3, 0.5, 0.8, 0.75]);
+    expect(promptTokenTotals.prompt).toBe(140);
+    expect(promptTokenTotals.prefixCacheHits).toBe(110);
+  });
+
+  it('does not average coincident phase scrapes or infer hits from a different phase', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': at(120),
+        'vllm:prefix_cache_queries': at(120),
+      },
+      { 'vllm:prompt_tokens': at(80), 'vllm:prefix_cache_hits': at(40) },
+    );
+    expect(series.prefillTps).toEqual([{ t: 0, value: 120 }]);
+    expect(series.prefixCacheHitRate).toEqual([]);
+  });
+
   it('sums components scraped on offset grids instead of emitting a comb', async () => {
     const cs = await computeChartSeries(
       rateBlob('vllm:prompt_tokens', [

@@ -370,12 +370,47 @@ describe('getAgenticAggregates evidence and write-back', () => {
     );
   });
 
+  it('masks pooled split prefixes and their provenance while retaining independent KV', async () => {
+    const window = { startNs: 100, endNs: 200, kvCacheUtil: true, prefixCacheHitRate: true };
+    const base = {
+      version: STATS_VERSION,
+      metrics: verified,
+      disagg: true,
+      framework: 'sglang',
+      server_chart_window: window,
+      prefix_cache_hit_rate: { mean: 0.5 },
+      kv_cache_util: { mean: 0.6 },
+    };
+    const { sql } = mockSql([
+      [undefined, 'pooled', 'service', 'frontend'].map((scope, i) => ({
+        ...base,
+        benchmark_result_id: i + 1,
+        server_prefix_scope: scope,
+        chart_prefix_cache_hit_rate: { mean: 0.123 },
+      })),
+    ]);
+    const result = await getCachedAgenticAggregates(sql, [1, 2, 3, 4]);
+    for (const id of [1, 2]) {
+      expect(result[id]?.prefixCacheHitRate).toBeNull();
+      expect(result[id]?.serverChartWindow).toEqual({
+        startNs: 100,
+        endNs: 200,
+        kvCacheUtil: true,
+      });
+    }
+    for (const id of [3, 4]) {
+      expect(result[id]?.serverChartWindow).toEqual(window);
+      expect(result[id]?.prefixCacheHitRate).toEqual({ mean: 0.123 });
+    }
+  });
+
   it('masks only unverified TRT P/D reuse without reading raw payloads (#449330, #448587)', async () => {
     const base = {
       trace_replay_id: 1,
       version: STATS_VERSION,
       framework: 'dynamo-trt',
       metrics: verified,
+      server_prefix_scope: 'service',
       disagg: true,
       isl: { mean: 120 },
       osl: { mean: 30 },

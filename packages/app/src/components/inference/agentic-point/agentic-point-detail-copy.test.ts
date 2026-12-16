@@ -6,7 +6,7 @@ import {
   showMetricSourceToolbar,
 } from './agentic-point-detail';
 import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
-import { counterAvailability } from './counter-availability';
+import { chartAvailability, counterAvailability } from './counter-availability';
 import { availableOverlaySources } from './overlay-sources';
 import { engineSeriesName, intervalHitRates } from './server-metric-cards';
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
@@ -88,8 +88,52 @@ describe('agentic point detail copy', () => {
     expect(metricScope(wrongTrace, 'en').sources).toEqual([]);
     expect(availableOverlaySources(wrongTrace)).toEqual([]);
     const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
-    expect(legacy.label).toBe('Raw counters');
+    expect(legacy.label).toBe('Service');
     expect(legacy.sources).toEqual([]);
+  });
+
+  it('keeps pooled rates out of default charts and overlays even for a verified profile', () => {
+    const metrics = {
+      scope: 'pooled',
+      meta: { disagg: true, server_counter_status: 'verified', server_cache_available: true },
+      kvCacheUsage: points([0]),
+      hostKvCacheUsage: points([0.6]),
+      queueDepth: [{ t: 0, running: 2, waiting: 1, total: 3 }],
+      prefillTps: points([600]),
+      decodeTps: points([30]),
+      prefixCacheHitRate: points([0.9]),
+      prefixCacheHitsTps: points([540]),
+    } as TraceServerMetrics;
+    for (const scope of ['pooled', undefined] as const) {
+      const pooled = { ...metrics, scope };
+      expect(chartAvailability(pooled, 'en').throughput).toContain('Pooled counters');
+      expect(chartAvailability(pooled, 'zh').cache).toContain('重复统计');
+      expect(availableOverlaySources(pooled).map((s) => s.key)).toEqual([
+        'kvCacheUsage',
+        'hostKvCacheUsage',
+        'queueDepth',
+      ]);
+    }
+    expect(counterAvailability(metrics.meta, 'en').cache).toBeUndefined();
+    expect(chartAvailability(metrics, 'en', true).throughput).toBeUndefined();
+    expect(chartAvailability(metrics, 'en', true).cache).toBeUndefined();
+    const rejected = {
+      ...metrics,
+      meta: { ...metrics.meta, server_counter_status: 'mismatch' as const },
+    };
+    expect(chartAvailability(rejected, 'en').throughput).toContain('disagree');
+    expect(chartAvailability(rejected, 'en', true).cache).toContain('disagree');
+    expect(chartAvailability(rejected, 'en', true).throughput).toBeUndefined();
+    expect(availableOverlaySources({ ...rejected, scope: 'service' }).map((s) => s.key)).toEqual([
+      'kvCacheUsage',
+      'hostKvCacheUsage',
+      'queueDepth',
+    ]);
+    const service = { ...metrics, scope: 'service' as const, decodeTps: [] };
+    expect(chartAvailability(service, 'en').throughput).toBeUndefined();
+    expect(chartAvailability({ ...service, prefillTps: [] }, 'en').throughput).toContain(
+      'No verified server token intervals',
+    );
   });
 
   it('keeps KV worker labels independent of line order and hides endpoint identities', () => {

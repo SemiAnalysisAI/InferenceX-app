@@ -155,6 +155,7 @@ function roleFixture(): ChartSeries {
     ...trickySeries([alias, p1, p2, d, empty]),
     prefillTps: points(200, 20),
     decodeTps: points(11, 20),
+    promptTokensBySource: { local: points(20), miss: points(80, 10) },
   };
 }
 
@@ -164,6 +165,8 @@ describe('worker projections', () => {
     framework: 'dynamo-vllm',
     server_counter_status: 'verified' as const,
     server_cache_available: true,
+    clientPromptTokens: 55,
+    clientGenerationTokens: 15,
   };
   const project = (
     series: ChartSeries,
@@ -257,15 +260,127 @@ describe('worker projections', () => {
     chart.metricSources[2]!.prefixCacheHitsTps = points(100, 0);
     expect(project(chart).prefixCacheHitRate).toEqual([{ t: 0.5, value: 0 }]);
     expect(project(chart, { ...meta, framework: 'atom' }).scope).toBe('pooled');
-    expect(project(chart, { ...meta, disagg: false }).prefillTps).toEqual(chart.prefillTps);
+    expect(project(chart, { ...meta, disagg: false, clientPromptTokens: 110 }).prefillTps).toEqual(
+      chart.prefillTps,
+    );
     chart.metricSources[3]!.generationTps = [];
-    expect(project(chart)).toMatchObject({ scope: 'pooled', prefillTps: chart.prefillTps });
+    expect(project(chart)).toMatchObject({ scope: 'pooled', prefillTps: [], decodeTps: [] });
+  });
+
+  it('checks actual rate workers separately from gauge-only diagnostics in both summary formats', () => {
+    const chart = roleFixture();
+    const counts = { ...meta, prefill_num_workers: 2, decode_num_workers: 1 };
+    const p2 = chart.metricSources[2]!;
+    p2.source.endpointUrl = 'http://host-2:7500/metrics';
+    const extra = workerSource('prefill', 'gauge-only', [0.4]);
+    extra.promptTps = [];
+    extra.source.endpointUrl = 'http://host-3:7500/metrics';
+    chart.metricSources.push(extra);
+    const compact = decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(chart)));
+    for (const view of [project(chart, counts), projectTraceServerMetrics(compact, [], counts)]) {
+      expect(view).toMatchObject({
+        scope: 'service',
+        prefillTps: points(100, 10),
+        decodeTps: points(10, 20),
+        promptTokensBySource: { local: points(20, 3) },
+      });
+      expect(view.metricSources.some(({ source }) => source.workerId === 'gauge-only')).toBe(true);
+      expect(view).not.toHaveProperty('rateWorkers');
+    }
+    expect(project(chart, meta).scope).toBe('pooled');
+    expect(project(chart, { ...counts, prefill_num_workers: 3 }).scope).toBe('pooled');
+    expect(project(chart, { ...counts, clientGenerationTokens: 30 }).scope).toBe('pooled');
+    expect(project(chart, { ...counts, clientGenerationTokens: null }).scope).toBe('pooled');
+    expect(
+      projectTraceServerMetrics({ ...compact, rateWorkers: undefined }, [], counts).scope,
+    ).toBe('pooled');
+    for (const untrusted of [
+      { generationTps: points(1) },
+      { prefixCacheHitRate: points(0) },
+      { prefixCacheHitsTps: points(1) },
+      { promptTokensBySource: { local: points(1) } },
+    ]) {
+      expect(
+        project(
+          {
+            ...chart,
+            metricSources: [...chart.metricSources.slice(0, -1), { ...extra, ...untrusted }],
+          },
+          counts,
+        ).scope,
+      ).toBe('pooled');
+    }
+    p2.source.workerId = 'p1';
+    expect(project(chart, counts).scope).toBe('pooled');
+    p2.source.workerId = 'p2';
+    p2.source.endpointUrl = chart.metricSources[1]!.source.endpointUrl;
+    expect(project(chart, counts).scope).toBe('pooled');
+  });
+
+  it('never defaults to physical totals when only pooled measurements are available', () => {
+    const chart = roleFixture();
+    const pooled = project(chart, { ...meta, decode_num_workers: 4 });
+    expect(pooled).toMatchObject({
+      scope: 'pooled',
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+      kvCacheUsage: chart.kvCacheUsage,
+      queueDepth: chart.queueDepth,
+    });
+    expect(pooled.metricSources.some(({ source }) => source.id === 'physical')).toBe(true);
+    expect(projectMetricSource(chart.metricSources, 'physical')?.promptTps).toEqual(
+      points(200, 20),
+    );
+  });
+
+  it('tests both chart axes against profiling work without guessing the warmup boundary', () => {
+    const profile = {
+      ...meta,
+      disagg: false,
+      duration_seconds: 2,
+      total_prompt_tokens: 200,
+      total_generation_tokens: 20,
+    };
+    const chart = {
+      ...trickySeries([]),
+      durationS: 3,
+      prefillTps: points(350, 100, 100, 100, 100, 0),
+      decodeTps: points(0, 10, 10, 10, 10, 20),
+    };
+    // The complete integrated grid exceeds the profile by 87.5% and 50%.
+    // A supported two-second window exists; preserve every original tick.
+    expect(project(chart, profile)).toMatchObject({
+      prefillTps: chart.prefillTps,
+      decodeTps: chart.decodeTps,
+    });
+    for (const bad of [
+      { prefillTps: points(195, 195, 195, 195, 195, 195) },
+      { decodeTps: points(20, 20, 20, 20, 20, 20) },
+      { prefillTps: points(401, 100, 100, 100, 100, 0) },
+      { decodeTps: points(0, 5, 5, 5, 5, 0) },
+      { prefillTps: points(100, 100, 100) },
+    ]) {
+      expect(project({ ...chart, ...bad }, profile)).toMatchObject({
+        scope: 'aggregate',
+        prefillTps: [],
+        decodeTps: [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+        kvCacheUsage: chart.kvCacheUsage,
+        queueDepth: chart.queueDepth,
+      });
+    }
+    expect(project(chart, { ...profile, duration_seconds: null }).prefillTps).toEqual([]);
   });
 
   it('respects validated frontend and rejected worker counters on newly scoped charts', () => {
     const chart = roleFixture();
-    const view = project({ ...chart, serviceSource: 'frontend', prefillTps: points(101) });
-    expect(view).toMatchObject({ scope: 'frontend', prefillTps: points(101) });
+    const view = project({ ...chart, serviceSource: 'frontend', prefillTps: points(101, 9) });
+    expect(view).toMatchObject({ scope: 'frontend', prefillTps: points(101, 9) });
     expect(view).not.toHaveProperty('serviceSource');
     expect(view).not.toHaveProperty('serviceRates');
     const rejected = project({
@@ -329,6 +444,7 @@ describe('worker projections', () => {
       framework: 'trtllm',
       disagg: false,
       clientPromptTokens: 100,
+      duration_seconds: 0.5,
       server_cache_hit_rate_source: 'trace_counters',
       server_cache_tiers_verified: 1,
       server_gpu_cache_hit_rate: 0.5,
@@ -336,7 +452,9 @@ describe('worker projections', () => {
     };
     const chart = {
       ...trickySeries([]),
+      durationS: 1,
       prefillTps: points(40, 200),
+      decodeTps: points(10, 20),
       prefixCacheHitsTps: points(0, 150),
       prefixCacheHitRate: points(0, 0.75),
       promptTokensBySource: { 'cache hit': points(0, 150), 'compute (miss)': points(40, 50) },
@@ -424,7 +542,9 @@ describe('worker projections', () => {
     expect(project(chart, { ...counts, clientPromptTokens: 200 }).scope).toBe('pooled');
     const partial = { ...counts, prefill_num_workers: 4 };
     expect(project(chart, partial).scope).toBe('pooled');
-    expect(project({ ...chart, serviceSource: 'frontend' }, partial)).toMatchObject({
+    expect(
+      project({ ...chart, serviceSource: 'frontend' }, { ...partial, clientPromptTokens: 110 }),
+    ).toMatchObject({
       scope: 'frontend',
       prefillTps: chart.prefillTps,
       prefixCacheHitRate: [],

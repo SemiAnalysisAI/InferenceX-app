@@ -12,15 +12,14 @@ import { useLocale } from '@/lib/i18n/use-locale';
 function toAggPoint(
   sibling: { id: number; label: string },
   pct: MetricPercentiles | null | undefined,
+  max = Infinity,
 ): AggregatePoint {
   const values: Partial<Record<PercentileKey, number>> = {};
-  if (pct) {
-    values.mean = pct.mean;
-    values.p50 = pct.p50;
-    values.p75 = pct.p75;
-    values.p90 = pct.p90;
-    values.p95 = pct.p95;
-    values.p99 = pct.p99;
+  if (pct && pct.n > 0) {
+    for (const key of ['mean', 'p50', 'p75', 'p90', 'p95', 'p99'] as const) {
+      const value = pct[key];
+      if (Number.isFinite(value) && value >= 0 && value <= max) values[key] = value;
+    }
   }
   return { id: sibling.id, label: sibling.label, values };
 }
@@ -29,10 +28,12 @@ export function AggregatesGrid({
   siblings,
   aggregates,
   isLoading,
+  blockedPrefixId,
 }: {
   siblings: BenchmarkSibling[];
   aggregates: AgenticAggregateMap | undefined;
   isLoading: boolean;
+  blockedPrefixId?: number;
 }) {
   const locale = useLocale();
   const t =
@@ -42,8 +43,11 @@ export function AggregatesGrid({
           loading: (count: number) => `正在解析 trace 数据，并汇总 ${count} 个配置……`,
           isl: '各配置的 ISL 分布',
           osl: '各配置的 OSL 分布',
-          kv: '各配置的 KV cache 利用率（服务端原始采样）',
-          prefix: '各配置的 Prefix cache 命中率（服务端原始采样）',
+          kv: '各配置的 KV cache 利用率',
+          prefix: '各配置的 Prefix cache 命中率（已核实的区间）',
+          noRequests: '数据不可用。没有有效的请求样本。',
+          noKv: '数据不可用。没有有效的 KV cache 利用率样本。',
+          noPrefix: '数据不可用。没有经过核实的 cache 命中率采样区间。',
         }
       : {
           missing: 'SKU sibling list not loaded yet — open a point to populate.',
@@ -51,8 +55,11 @@ export function AggregatesGrid({
             `Computing aggregates across ${count} configs… (parsing trace blobs)`,
           isl: 'ISL Distribution (Across Configs)',
           osl: 'OSL Distribution (Across Configs)',
-          kv: 'KV Cache Utilization (Raw Server Samples)',
-          prefix: 'Prefix Cache Hit Rate (Raw Server Samples)',
+          kv: 'KV Cache Utilization (Across Configs)',
+          prefix: 'Prefix Cache Hit Rate (Verified Intervals)',
+          noRequests: 'Unavailable. No valid request samples.',
+          noKv: 'Unavailable. No valid KV utilization samples.',
+          noPrefix: 'Unavailable. No verified cache intervals.',
         };
   if (siblings.length === 0) {
     return <EmptyState>{t.missing}</EmptyState>;
@@ -63,15 +70,17 @@ export function AggregatesGrid({
   const labeled = siblings.map((s) => ({ id: s.id, label: chipLabel(s) }));
   const islPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.isl));
   const oslPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.osl));
-  const kvPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.kvCacheUtil));
-  const prefixPoints = labeled.map((s) => {
-    const point = toAggPoint(s, aggregates?.[s.id]?.prefixCacheHitRate);
-    for (const key of Object.keys(point.values) as PercentileKey[]) {
-      const value = point.values[key];
-      if (value === undefined || !(value >= 0 && value <= 1)) delete point.values[key];
-    }
-    return point;
-  });
+  const serverPoints = (key: 'kvCacheUtil' | 'prefixCacheHitRate') =>
+    labeled.map((s) => {
+      const aggregate = aggregates?.[s.id];
+      const blocked = key === 'prefixCacheHitRate' && s.id === blockedPrefixId;
+      const point = toAggPoint(s, blocked ? null : aggregate?.[key], 1);
+      if (aggregate?.serverChartWindow?.[key] && Object.keys(point.values).length > 0)
+        point.chartSample = true;
+      return point;
+    });
+  const kvPoints = serverPoints('kvCacheUtil');
+  const prefixPoints = serverPoints('prefixCacheHitRate');
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-2">
       <ExpandableChart
@@ -79,6 +88,7 @@ export function AggregatesGrid({
         render={(size) => (
           <AggregateChart
             points={islPoints}
+            unavailable={t.noRequests}
             unit={locale === 'zh' ? 'token' : 'tokens'}
             {...size}
           />
@@ -89,6 +99,7 @@ export function AggregatesGrid({
         render={(size) => (
           <AggregateChart
             points={oslPoints}
+            unavailable={t.noRequests}
             unit={locale === 'zh' ? 'token' : 'tokens'}
             {...size}
           />
@@ -99,6 +110,7 @@ export function AggregatesGrid({
         render={(size) => (
           <AggregateChart
             points={kvPoints}
+            unavailable={t.noKv}
             unit="%"
             yMax={1}
             yFmt={(v) => `${(v * 100).toFixed(0)}%`}
@@ -111,6 +123,7 @@ export function AggregatesGrid({
         render={(size) => (
           <AggregateChart
             points={prefixPoints}
+            unavailable={t.noPrefix}
             unit="%"
             yMax={1}
             yFmt={(v) => `${(v * 100).toFixed(0)}%`}

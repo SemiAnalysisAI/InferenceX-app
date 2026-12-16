@@ -51,6 +51,12 @@ export {
 
 export interface AgenticAggregate {
   id: number;
+  serverChartWindow?: {
+    startNs: number;
+    endNs: number;
+    kvCacheUtil?: true;
+    prefixCacheHitRate?: true;
+  };
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;
@@ -336,6 +342,9 @@ async function readAgenticAggregates(
       atr.id as trace_replay_id,
       c.framework, c.disagg, br.metrics,
       atr.aggregate_stats->'trtCachePairVerified' as trt_cache_pair_verified,
+      atr.aggregate_stats->'serverChartWindow' as server_chart_window,
+      atr.aggregate_stats->'serverPrefixScope' as server_prefix_scope,
+      atr.aggregate_stats->'chartPrefixCacheHitRate' as chart_prefix_cache_hit_rate,
       atr.aggregate_stats->'version' as version,
       atr.aggregate_stats->'isl' as isl,
       atr.aggregate_stats->'osl' as osl,
@@ -368,20 +377,47 @@ async function readAgenticAggregates(
       agg.kvCacheUtil = row.kv_cache_util ?? null;
       // Earlier TRT P/D bundles dropped impossible hit windows, biasing
       // the surviving rates. A fresh chart or CSV cannot verify this bundle.
-      if (cacheAvailable && (!trtPd || row.trt_cache_pair_verified === true)) {
-        agg.prefixCacheHitRate = row.prefix_cache_hit_rate ?? null;
+      const scoped =
+        !row.disagg ||
+        row.server_prefix_scope === 'service' ||
+        row.server_prefix_scope === 'frontend';
+      const window = row.server_chart_window;
+      const validWindow =
+        window &&
+        Number.isFinite(window.startNs) &&
+        Number.isFinite(window.endNs) &&
+        window.startNs > 0 &&
+        window.endNs > window.startNs;
+      if (cacheAvailable && scoped && (!trtPd || row.trt_cache_pair_verified === true)) {
+        agg.prefixCacheHitRate =
+          row.disagg && row.chart_prefix_cache_hit_rate
+            ? validWindow && window.prefixCacheHitRate === true
+              ? row.chart_prefix_cache_hit_rate
+              : null
+            : (row.prefix_cache_hit_rate ?? null);
+      }
+      if (validWindow) {
+        const kv = agg.kvCacheUtil && window.kvCacheUtil === true;
+        const prefix = agg.prefixCacheHitRate && window.prefixCacheHitRate === true;
+        if (kv || prefix)
+          agg.serverChartWindow = {
+            startNs: window.startNs,
+            endNs: window.endNs,
+            ...(kv && { kvCacheUtil: true }),
+            ...(prefix && { prefixCacheHitRate: true }),
+          };
       }
     } else if (allowFallback) {
       // No stats (or stale version) — schedule the blob-parse fallback below
       // so the response still surfaces data. Backfill should drain these.
       idsNeedingProfile.push(id);
-      // Only full ingest/backfill can verify TRT P/D paired windows.
+      // Only full ingest/backfill can verify P/D service scope.
       // Version-stamping a fallback null would block that repair.
-      if (trtPd) leaveStale.add(Number(row.trace_replay_id));
+      if (row.disagg) leaveStale.add(Number(row.trace_replay_id));
       idsNeedingServer.push({
         id,
         traceReplayId: Number(row.trace_replay_id),
-        allowPrefix: cacheAvailable && !trtPd,
+        allowPrefix: cacheAvailable && !row.disagg,
       });
     }
     result[id] = agg;
@@ -510,6 +546,9 @@ interface AggregateStatsRow {
   disagg: boolean | null;
   metrics: Record<string, unknown> | null;
   trt_cache_pair_verified: unknown;
+  server_chart_window?: AgenticAggregate['serverChartWindow'];
+  server_prefix_scope: unknown;
+  chart_prefix_cache_hit_rate?: MetricPercentiles | null;
   version: unknown;
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;

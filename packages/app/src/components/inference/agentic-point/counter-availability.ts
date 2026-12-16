@@ -1,9 +1,11 @@
-import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
+import type { PointMeta, TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { counterStatus } from '@/lib/benchmarks/server-evidence';
 import type { Locale } from '@/lib/i18n/i18n';
 
 const COPY = {
   en: {
+    pooled: 'Service intervals unavailable. Pooled counters can count the same prompt twice.',
+    throughput: 'Throughput unavailable. No verified server token intervals for this point.',
     identity: 'Trace charts unavailable. The attached trace does not match this benchmark point.',
     absent:
       'Server metrics unavailable. No server trace was returned. The metrics CSV may be missing.',
@@ -18,6 +20,8 @@ const COPY = {
       'Cache intervals unavailable. A profiling total cannot establish per-interval values.',
   },
   zh: {
+    pooled: '服务端分时段指标不可用。合并各端点计数可能重复统计同一条 prompt。',
+    throughput: '吞吐量不可用。该点没有经过核实的服务端 token 采样区间。',
     identity: 'trace 图表不可用。关联的 trace 与当前基准测试数据点不匹配。',
     absent: '服务端指标不可用。未返回服务端 trace，可能缺少指标 CSV。',
     missing: '服务吞吐量和 cache 命中数据不可用。必要的 token 数或请求数缺失或无效。',
@@ -44,4 +48,33 @@ export function counterAvailability(meta: PointMeta | null | undefined, locale: 
       ? t.cache
       : undefined);
   return { throughput, cache, intervals: status === 'verified' ? t.intervals : undefined };
+}
+
+// A verified profiling total does not establish the scope of the stored series.
+function pooledScope(metrics: TraceServerMetrics) {
+  return metrics.scope === 'pooled' || (!metrics.scope && metrics.meta?.disagg);
+}
+
+export function chartAvailability(
+  metrics: TraceServerMetrics | null | undefined,
+  locale: Locale,
+  diagnostic = false,
+) {
+  const base = counterAvailability(metrics === null ? null : metrics?.meta, locale);
+  if (!metrics || metrics.meta?.server_trace_identity_mismatch === 1) return base;
+  if (diagnostic) return { throughput: undefined, cache: base.cache, intervals: undefined };
+  const t = COPY[locale];
+  if (pooledScope(metrics))
+    return {
+      throughput: base.throughput ?? t.pooled,
+      cache: base.cache ?? t.pooled,
+      intervals: undefined,
+    };
+  if (
+    metrics.meta?.server_counter_status === 'verified' &&
+    metrics.prefillTps.length === 0 &&
+    metrics.decodeTps.length === 0
+  )
+    return { ...base, throughput: t.throughput };
+  return base;
 }

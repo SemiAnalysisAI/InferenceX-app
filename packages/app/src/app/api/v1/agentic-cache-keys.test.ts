@@ -25,7 +25,7 @@ import { CACHE_KEY_PREFIX as residentSequenceLengthsKey } from './resident-seque
 
 describe('agentic blob-cache keys are version-derived', () => {
   it('agentic-aggregates key embeds STATS_VERSION', () => {
-    expect(agenticAggregatesKey).toBe(`agentic-aggregates-v${STATS_VERSION}-evidence-v3`);
+    expect(agenticAggregatesKey).toBe(`agentic-aggregates-v${STATS_VERSION}-evidence-v4`);
   });
 
   it('request-timeline key embeds REQUEST_TIMELINE_VERSION', () => {

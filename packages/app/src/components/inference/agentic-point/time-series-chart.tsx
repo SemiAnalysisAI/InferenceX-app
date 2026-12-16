@@ -167,7 +167,17 @@ export function TimeSeriesChart({
   };
 
   if (series.every((s) => s.data.length === 0)) {
-    return <ChartEmpty width={W} height={height} />;
+    return (
+      <ChartEmpty
+        width={W}
+        height={height}
+        message={
+          locale === 'zh'
+            ? '数据不可用。所选范围内没有有效样本。'
+            : 'Unavailable. No valid samples for this selection.'
+        }
+      />
+    );
   }
 
   const plot = (
@@ -484,7 +494,17 @@ export function StackedAreaChart({
   }, [sourceSeries, xMax]);
 
   if (!computed) {
-    return <ChartEmpty width={W} height={height} />;
+    return (
+      <ChartEmpty
+        width={W}
+        height={height}
+        message={
+          locale === 'zh'
+            ? '数据不可用。没有有效的 prompt 来源样本。'
+            : 'Unavailable. No valid prompt source samples.'
+        }
+      />
+    );
   }
   const { tValues, shares, fractions, timeAt } = computed;
 

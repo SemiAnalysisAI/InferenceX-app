@@ -12,6 +12,12 @@ export interface MetricPercentiles {
 
 export interface AgenticAggregate {
   id: number;
+  serverChartWindow?: {
+    startNs: number;
+    endNs: number;
+    kvCacheUtil?: true;
+    prefixCacheHitRate?: true;
+  };
   isl: MetricPercentiles | null;
   osl: MetricPercentiles | null;
   kvCacheUtil: MetricPercentiles | null;

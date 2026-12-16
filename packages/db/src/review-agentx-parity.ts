@@ -9,6 +9,7 @@ import type { DbClient } from './connection';
 import { createAdminSql } from './etl/db-utils';
 import {
   getCachedAgenticAggregates,
+  percentilesOf,
   STATS_VERSION,
   type AgenticAggregate,
 } from './queries/agentic-aggregates';
@@ -49,7 +50,14 @@ interface Point {
   framework: string;
   linked: boolean;
   blob: boolean;
-  stats: (Partial<AgenticAggregate> & { version?: number; trtCachePairVerified?: boolean }) | null;
+  stats:
+    | (Partial<AgenticAggregate> & {
+        version?: number;
+        trtCachePairVerified?: boolean;
+        serverPrefixScope?: string;
+        chartPrefixCacheHitRate?: AgenticAggregate['prefixCacheHitRate'];
+      })
+    | null;
 }
 
 // Permit only the live route's metadata and legacy worker reads. Stop before
@@ -98,8 +106,26 @@ const header = [
   'pair_verified',
   'identity_mismatch',
   'response_usage',
+  'prefix_scoped',
+  'chart_prefix',
+  'chart_kv',
   'violations',
 ];
+
+function observedPrefix(trace: TraceServerMetrics) {
+  if (trace.meta.framework.toLowerCase() !== 'tokenspeed') return trace.prefixCacheHitRate;
+  // Admission counters have their own time grid. An absent tier sample is
+  // not an observed zero, and completed prompts are not the denominator.
+  const src = trace.promptTokensBySource;
+  const cpu = src['cache hit (CPU offload)'];
+  const required = [
+    trace.prefixCacheHitsTps,
+    src['cache hit (HBM)'] ?? [],
+    src['compute (miss)'] ?? [],
+    ...(cpu ? [cpu] : []),
+  ].map((series) => new Set(series.map(({ t }) => t)));
+  return trace.prefixCacheHitRate.filter(({ t }) => required.every((times) => times.has(t)));
+}
 
 export function checkParity(
   point: Point,
@@ -114,14 +140,57 @@ export function checkParity(
   if (!pairVerified && status === 'verified') issues.push('unproven_pair');
   if (identityMismatch && (status !== 'mismatch' || cacheAvailable)) issues.push('identity_status');
   const current = !identityMismatch && Number(stats?.version) === STATS_VERSION;
+  const scoped = stats?.serverPrefixScope === 'frontend' || stats?.serverPrefixScope === 'service';
   const allowPrefix =
-    cacheAvailable && (!disagg || !/trt/i.test(framework) || stats?.trtCachePairVerified === true);
+    cacheAvailable &&
+    (!disagg || (scoped && (!/trt/i.test(framework) || stats?.trtCachePairVerified === true)));
   if (agg?.id !== id) issues.push('aggregate_id');
-  for (const key of ['isl', 'osl', 'kvCacheUtil', 'prefixCacheHitRate'] as const) {
-    const expected =
-      current && (key !== 'prefixCacheHitRate' || allowPrefix) ? (stats?.[key] ?? null) : null;
+  for (const key of ['isl', 'osl', 'kvCacheUtil'] as const) {
+    const expected = current ? (stats?.[key] ?? null) : null;
     if (!isDeepStrictEqual(agg?.[key], expected)) issues.push(key);
   }
+  const window = stats?.serverChartWindow;
+  const valid =
+    window &&
+    window.startNs > 0 &&
+    window.endNs > window.startNs &&
+    Number.isFinite(window.startNs) &&
+    Number.isFinite(window.endNs);
+  let expectedPrefix = stats?.prefixCacheHitRate ?? null;
+  if (disagg && stats?.chartPrefixCacheHitRate)
+    expectedPrefix =
+      valid && window.prefixCacheHitRate === true ? stats.chartPrefixCacheHitRate : null;
+  if (!current || !allowPrefix) expectedPrefix = null;
+  if (!isDeepStrictEqual(agg?.prefixCacheHitRate, expectedPrefix))
+    issues.push('prefixCacheHitRate');
+  if (disagg && agg?.prefixCacheHitRate && trace?.scope !== stats?.serverPrefixScope)
+    issues.push('prefix_scope');
+  const chartKv = valid && current && stats?.kvCacheUtil && window.kvCacheUtil === true;
+  const chartPrefix = valid && expectedPrefix && window.prefixCacheHitRate === true;
+  let expectedWindow: AgenticAggregate['serverChartWindow'];
+  if (window && (chartKv || chartPrefix)) {
+    // The profiling window sits inside the deployment chart. Check the
+    // published statistics against its interior bins, excluding both edges.
+    if (trace) {
+      const start = (window.startNs - trace.startNs) / 1e9;
+      const end = (window.endNs - trace.startNs) / 1e9;
+      if (!(start >= -1 && end <= trace.durationS + 1 && end > start + 2))
+        issues.push('chart_bounds');
+      const distribution = (points: TraceServerMetrics['kvCacheUsage']) =>
+        percentilesOf(points.filter(({ t }) => t >= start + 1 && t < end - 1).map((p) => p.value));
+      if (chartKv && !isDeepStrictEqual(agg?.kvCacheUtil, distribution(trace.kvCacheUsage)))
+        issues.push('chart_kv');
+      if (chartPrefix && !isDeepStrictEqual(expectedPrefix, distribution(observedPrefix(trace))))
+        issues.push('chart_prefix');
+    } else issues.push('chart_missing');
+    expectedWindow = {
+      startNs: window.startNs,
+      endNs: window.endNs,
+      ...(chartKv && { kvCacheUtil: true }),
+      ...(chartPrefix && { prefixCacheHitRate: true }),
+    };
+  }
+  if (!isDeepStrictEqual(agg?.serverChartWindow, expectedWindow)) issues.push('chart_provenance');
   const gap = identityMismatch
     ? 'identity_mismatch'
     : point.linked
@@ -174,15 +243,17 @@ export function checkParity(
           : null;
       if (meta[key] !== expected) issues.push(key);
     }
+    if (status !== 'verified' && trace.scope !== (disagg ? 'pooled' : 'aggregate'))
+      issues.push('scope');
     if (
-      status !== 'verified' &&
-      (trace.prefillTps.length > 0 ||
-        trace.decodeTps.length > 0 ||
-        trace.scope !== (disagg ? 'pooled' : 'aggregate'))
+      (status !== 'verified' || trace.scope === 'pooled') &&
+      (trace.prefillTps.length > 0 || trace.decodeTps.length > 0)
     )
       issues.push('throughput');
     if (
-      !cacheAvailable &&
+      (!cacheAvailable ||
+        trace.scope === 'pooled' ||
+        (trace.prefillTps.length === 0 && trace.decodeTps.length === 0)) &&
       (trace.prefixCacheHitRate.length > 0 || trace.prefixCacheHitsTps.length > 0 || sources)
     )
       issues.push('cache_series');
@@ -214,6 +285,9 @@ export function checkParity(
     Number(pairVerified),
     Number(identityMismatch),
     Number(Boolean(trace?.meta.server_response_requests)),
+    Number(scoped),
+    Number(Boolean(agg?.serverChartWindow?.prefixCacheHitRate)),
+    Number(Boolean(agg?.serverChartWindow?.kvCacheUtil)),
     issues.join('|'),
   ].join(',');
   return {
@@ -252,6 +326,9 @@ async function main() {
                 'version',a.aggregate_stats->'version','isl',a.aggregate_stats->'isl',
                 'osl',a.aggregate_stats->'osl','kvCacheUtil',a.aggregate_stats->'kvCacheUtil',
                 'prefixCacheHitRate',a.aggregate_stats->'prefixCacheHitRate',
+                'chartPrefixCacheHitRate',a.aggregate_stats->'chartPrefixCacheHitRate',
+                'serverPrefixScope',a.aggregate_stats->'serverPrefixScope',
+                'serverChartWindow',a.aggregate_stats->'serverChartWindow',
                 'trtCachePairVerified',a.aggregate_stats->'trtCachePairVerified') end as stats
             from benchmark_results b left join configs c on c.id=b.config_id
             left join agentic_trace_replay a on a.id=b.trace_replay_id

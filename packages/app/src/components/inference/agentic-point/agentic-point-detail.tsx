@@ -29,7 +29,7 @@ import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin'
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
-import { counterAvailability } from './counter-availability';
+import { chartAvailability } from './counter-availability';
 import {
   phaseBoundarySec,
   sliceRequestChartDataByPhase,
@@ -298,7 +298,7 @@ function PointDetail({ id }: Props) {
     selectedMetricSource && metricSourceId !== 'physical'
       ? `${selectedMetricSource.label} · ${scope.physical}`
       : (selectedMetricSource?.label ?? scope.label);
-  const availability = counterAvailability(metrics === null ? null : metrics?.meta, locale);
+  const availability = chartAvailability(metrics, locale, Boolean(selectedMetricSource));
   const metricSourceQuery = useTraceServerMetricSource(
     id,
     metricSourceId,
@@ -474,11 +474,12 @@ function PointDetail({ id }: Props) {
               onRetry={aggregatesQuery.refetch}
               testId="agentic-aggregates-query-error"
             />
-          ) : (
+          ) : traceBlocked && !aggregateSiblings?.length ? null : (
             <AggregatesGrid
               siblings={aggregateSiblings ?? []}
               aggregates={aggregatesQuery.data}
               isLoading={aggregatesQuery.isLoading}
+              blockedPrefixId={metrics && chartAvailability(metrics, locale).cache ? id : undefined}
             />
           )
         ) : traceBlocked ? null : renderedView === 'timeline' ? (
@@ -549,12 +550,11 @@ function PointDetail({ id }: Props) {
               requestActivityView={requestActivityView}
               onRequestActivityViewChange={setRequestActivityView}
               scopeLabel={scopeLabel}
-              throughputUnavailable={selectedMetricSource ? undefined : availability.throughput}
+              throughputUnavailable={availability.throughput}
               cacheUnavailable={availability.cache}
-              intervalsUnavailable={selectedMetricSource ? undefined : availability.intervals}
+              intervalsUnavailable={availability.intervals}
               pooledGauges={
-                !selectedMetricSource &&
-                (scope.withheld || scope.scope === 'service' || scope.scope === 'frontend')
+                !selectedMetricSource && (scope.withheld || scope.scope !== 'aggregate')
               }
               promptDenominator={
                 selectedMetricSource

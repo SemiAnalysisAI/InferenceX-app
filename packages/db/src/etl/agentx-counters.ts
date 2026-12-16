@@ -326,7 +326,8 @@ function aggregatePort(
     const direct = endpoints.filter((key) => key !== endpoint).flatMap((key) => series.get(key)!);
     return (
       engines.get(endpoint)!.size > 1 &&
-      new Set(direct).size === direct.length &&
+      // The port's own series are unique, so equality also rules out a
+      // label repeated across the direct endpoints.
       sameKeys(direct.toSorted(), series.get(endpoint)!)
     );
   });

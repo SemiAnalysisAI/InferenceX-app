@@ -30,11 +30,13 @@ export interface AggregatePoint {
   label: string;
   values: Partial<Record<PercentileKey, number>>;
   id?: number;
+  chartSample?: boolean;
 }
 
 export function AggregateChart({
   points,
   unit,
+  unavailable,
   yMax,
   yFmt,
   width = 720,
@@ -42,12 +44,15 @@ export function AggregateChart({
 }: {
   points: readonly AggregatePoint[];
   unit: string;
+  unavailable?: string;
   yMax?: number;
   yFmt?: (v: number) => string;
   width?: number;
   height?: number;
 }) {
   const locale = useLocale();
+  const sampling =
+    locale === 'zh' ? 'profiling 阶段内的图表样本' : 'Chart samples within profiling window';
   const percentileLines = useMemo(
     () =>
       PERCENTILE_LINES.map((line) =>
@@ -67,22 +72,27 @@ export function AggregateChart({
           : v.toFixed(0);
 
   const computed = useMemo(() => {
-    if (points.length === 0) return null;
     let yMaxComputed = 0;
+    let missing = 0;
     for (const p of points) {
+      let present = false;
       for (const line of percentileLines) {
         const v = p.values[line.key];
-        if (typeof v === 'number' && Number.isFinite(v) && v > yMaxComputed) yMaxComputed = v;
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        present = true;
+        if (v > yMaxComputed) yMaxComputed = v;
       }
+      if (!present) missing++;
     }
+    if (missing === points.length) return null;
     const axis = yMax
       ? { top: yMax, ticks: Array.from({ length: 5 }, (_, i) => (yMax * i) / 4) }
       : niceAxis(yMaxComputed);
-    return { yTop: axis.top, yTicks: axis.ticks };
+    return { yTop: axis.top, yTicks: axis.ticks, missing };
   }, [points, yMax, percentileLines]);
 
   if (!computed) {
-    return <ChartEmpty width={W} height={H} />;
+    return <ChartEmpty width={W} height={H} message={unavailable} />;
   }
   const { yTop, yTicks } = computed;
   const PAD = chartPadForYTicks(yTicks.map(fmt), false, BASE_PAD);
@@ -107,13 +117,29 @@ export function AggregateChart({
       items.push({
         color: 'currentColor',
         label: locale === 'zh' ? '数据' : 'Data',
-        value: locale === 'zh' ? '暂无数据' : 'Unavailable',
+        value: unavailable ?? (locale === 'zh' ? '暂无数据' : 'Unavailable'),
       });
-    return { items, title: p.label };
+    return { items, title: p.chartSample ? `${p.label} · ${sampling}` : p.label };
   };
 
   return (
     <div className="w-full">
+      {points.some((point) => point.chartSample) && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          * {sampling}
+          {locale === 'zh'
+            ? '，已排除边界不明确的样本。'
+            : '. Ambiguous boundary samples are excluded.'}
+        </p>
+      )}
+      {computed.missing > 0 && unavailable && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          {locale === 'zh'
+            ? `${computed.missing} 个配置：`
+            : `${computed.missing} / ${points.length}: `}
+          {unavailable}
+        </p>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {percentileLines.map((line) => (
           <div key={line.key} className="flex items-center gap-1.5">
@@ -188,6 +214,7 @@ export function AggregateChart({
                 transform={`rotate(-30 ${x} ${PAD.top + innerH + 8})`}
               >
                 {p.label}
+                {p.chartSample && ' *'}
               </text>
             </g>
           );

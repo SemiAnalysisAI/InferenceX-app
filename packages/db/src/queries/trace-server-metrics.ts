@@ -47,7 +47,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 14;
+const POINT_META_VERSION = 15;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -361,9 +361,13 @@ export async function getTraceServerMetrics(
     };
   }
   if (!row.has_blob || row.trace_replay_id === null) return null;
+  const { total_generation_tokens, duration_seconds } = row.server_evidence ?? {};
   const coverage = {
     ...meta,
     total_prompt_tokens: row.total_prompt_tokens,
+    total_generation_tokens:
+      typeof total_generation_tokens === 'number' ? total_generation_tokens : null,
+    duration_seconds: typeof duration_seconds === 'number' ? duration_seconds : null,
     clientPromptTokens: row.client_prompt_tokens,
     clientGenerationTokens: row.client_generation_tokens,
   };

@@ -15,7 +15,13 @@ export interface ServerEvidence {
 
 export function counterStatus(m: ServerEvidence): ServerCounterStatus | undefined {
   const status = m.server_counter_status;
-  if (status === 'verified' || status === 'mismatch' || status === 'missing') return status;
+  if (
+    status === 'verified' ||
+    status === 'mismatch' ||
+    status === 'missing' ||
+    status === 'unverified'
+  )
+    return status;
   if (m.server_token_coverage_mismatch === 1) return 'mismatch';
   if (
     status !== undefined ||

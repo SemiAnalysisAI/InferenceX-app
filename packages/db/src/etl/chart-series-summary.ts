@@ -34,6 +34,8 @@ interface Context {
   clientPromptTokens?: number | null;
   clientGenerationTokens?: number | null;
   total_prompt_tokens?: number | null;
+  total_generation_tokens?: number | null;
+  duration_seconds?: number | null;
   server_gpu_cache_hit_rate?: number | null;
   server_external_cache_hit_rate?: number | null;
   server_cache_hit_rate_source?: string | null;
@@ -48,7 +50,12 @@ type ServiceRates = Pick<
 
 // Stored alongside (not in place of) the raw summary: the framework and
 // deployment mode are known only when joining the point to its config.
-type StoredSummary = ChartSeriesSummary & { serviceRates?: ServiceRates | null };
+type StoredSummary = ChartSeriesSummary & {
+  serviceRates?: ServiceRates | null;
+  // Optional proof for charts with extra gauge-only descriptors. Older
+  // compact summaries cannot recover this from descriptor names alone.
+  rateWorkers?: { prefill: number; decode: number } | null;
+};
 
 const diagnosticRoles = new Map<string, Source['role']>([
   ['role:prefill', 'prefill'],
@@ -158,10 +165,40 @@ function promptRates(workers: readonly Worker[]) {
   };
 }
 
+// A deployment can export gauges on other endpoints. Do not drop these
+// from diagnostics, count them as service workers, or import their tiers.
+// Any nonempty counter, including just a tier or the opposite leg, still
+// requires an assigned role-specific throughput series.
+function hasRates(worker: Worker): boolean {
+  return (
+    worker.promptTps.length > 0 ||
+    worker.generationTps.length > 0 ||
+    worker.prefixCacheHitsTps.length > 0 ||
+    worker.prefixCacheHitRate.length > 0 ||
+    Object.values(worker.promptTokensBySource).some((points) => points.length > 0)
+  );
+}
+
+function distinctRateWorkers(workers: Worker[]): boolean {
+  const ids = new Set<string>();
+  const endpoints = new Set<string>();
+  for (const { source } of workers) {
+    const { workerId, endpointUrl } = source;
+    if (!workerId || !endpointUrl || workerId.includes('***') || endpointUrl.includes('***'))
+      return false;
+    if (ids.has(workerId) || endpoints.has(endpointUrl)) return false;
+    ids.add(workerId);
+    endpoints.add(endpointUrl);
+  }
+  return true;
+}
+
 function withWorkerRates(summary: ChartSeriesSummary, entries: readonly Worker[]): StoredSummary {
   const workers = measuredWorkers(entries);
-  const prefill = workers.filter((w) => w.source.role === 'prefill');
-  const decode = workers.filter((w) => w.source.role === 'decode');
+  const roles = workers.filter((w) => w.source.role === 'prefill' || w.source.role === 'decode');
+  const rates = roles.filter(hasRates);
+  const prefill = rates.filter((w) => w.source.role === 'prefill');
+  const decode = rates.filter((w) => w.source.role === 'decode');
   const metricSources = workers.map(({ source }) => ({ source }));
   const hasP = prefill.some((w) => w.promptTps.some((p) => p.value > 0));
   const hasD = decode.some((w) => w.generationTps.some((p) => p.value > 0));
@@ -169,13 +206,12 @@ function withWorkerRates(summary: ChartSeriesSummary, entries: readonly Worker[]
   if (hasD) metricSources.push({ source: diagnosticSource('role:decode') });
   if (hasP && hasD) metricSources.push({ source: diagnosticSource('physical') });
   let serviceRates: ServiceRates | null = null;
-  if (
-    !summary.serviceSource &&
+  const paired =
     hasP &&
     hasD &&
     prefill.every((w) => w.promptTps.length) &&
-    decode.every((w) => w.generationTps.length)
-  ) {
+    decode.every((w) => w.generationTps.length);
+  if (paired && !summary.serviceSource) {
     const { promptTps, ...cache } = promptRates(prefill);
     serviceRates = {
       ...cache,
@@ -183,21 +219,53 @@ function withWorkerRates(summary: ChartSeriesSummary, entries: readonly Worker[]
       decodeTps: sumRates(decode.map((w) => w.generationTps)),
     };
   }
-  return { ...summary, metricSources, serviceRates };
+  if (rates.length === roles.length) return { ...summary, metricSources, serviceRates };
+  const rateWorkers =
+    paired && distinctRateWorkers(prefill) && distinctRateWorkers(decode)
+      ? { prefill: prefill.length, decode: decode.length }
+      : null;
+  return { ...summary, metricSources, serviceRates, rateWorkers };
 }
 
-// Old charts include warmup and their exact profiling boundary is absent.
-// Never infer a corrected total. Reject a clearly short capture when even
-// counting the full chart at a full interval per sample misses client work.
-function shortCapture(points: TimeSeriesPoint[], expected?: number | null): boolean {
-  if (!expected || expected <= 0) return false;
-  if (points.length < 2) return true;
-  const gaps = points
-    .slice(1)
-    .map((p, i) => p.t - points[i]!.t)
-    .sort((a, b) => a - b);
-  const tick = gaps[gaps.length >> 1]!;
-  return points.reduce((total, p) => total + p.value, 0) * tick < expected * 0.95;
+// The chart grid includes warmup, while the independently checked counters
+// cover profiling only. Bound the work without guessing a phase boundary,
+// stretching rates across missing samples, or scaling the observed data.
+function supportedAxis(
+  points: TimeSeriesPoint[],
+  expected: number | null | undefined,
+  duration: number,
+  profile?: number | null,
+): boolean {
+  if (!expected || expected <= 0 || !Number.isFinite(expected)) return false;
+  if (points.length < 2) return false;
+  let tick = Infinity;
+  let sum = 0;
+  let peak = 0;
+  for (const [i, p] of points.entries()) {
+    if (i) tick = Math.min(tick, p.t - points[i - 1]!.t);
+    if (p.value < 0 || !Number.isFinite(p.value)) return false;
+    sum += p.value;
+    peak = Math.max(peak, p.value);
+  }
+  if (!(tick > 0) || !Number.isFinite(tick) || peak * tick > expected) return false;
+  if (sum * tick < expected * 0.95) return false;
+  const limit = expected * 1.05;
+  if (sum * tick <= limit) return true;
+  if (!profile || profile <= 0 || !Number.isFinite(duration)) return false;
+
+  // Allow the whole excess duration to fall at either edge, in any
+  // proportion. Every possible profile must contain at least this many
+  // adjacent samples. A single rolling sum checks all placements.
+  const extra = Math.ceil(Math.max(0, duration - profile) / tick);
+  const width = points.length - extra;
+  if (width <= 0) return false;
+  let window = 0;
+  for (const [i, p] of points.entries()) {
+    window += p.value;
+    if (i >= width) window -= points[i - width]!.value;
+    if (i + 1 >= width && window * tick <= limit) return true;
+  }
+  return false;
 }
 
 /**
@@ -243,22 +311,27 @@ function labelWorkerOverlay(summary: ChartSeriesSummary): ChartSeriesSummary {
 // A frontend can admit prompts and count cache hits on different requests
 // in the same window. Discarding only windows with hits > prompts biases
 // the remaining pairs toward misses. Check both sides against the full run.
-function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
+function supportedCache(series: ChartSeriesSummary, meta: Context): boolean {
+  if (series.prefixCacheHitRate.some(({ value }) => !(value >= 0 && value <= 1))) return false;
+  const total = meta.total_prompt_tokens ?? meta.clientPromptTokens;
+  if (!total || !Number.isFinite(total) || total <= 0) return false;
+  // Use the validated prompt clock, never the spacing between sparse hits.
+  const prompts = series.prefillTps;
+  let tick = Infinity;
+  for (let i = 1; i < prompts.length; i++) tick = Math.min(tick, prompts[i]!.t - prompts[i - 1]!.t);
+  if (!Number.isFinite(tick) || tick <= 0) return false;
+  for (const points of [series.prefixCacheHitsTps, ...Object.values(series.promptTokensBySource)]) {
+    if (points.some(({ value }) => !(value >= 0 && value * tick <= total))) return false;
+  }
   const hits = series.promptTokensBySource['cache hit'];
   if (!hits || !/trt/i.test(meta.framework)) return true;
   const misses = series.promptTokensBySource['compute (miss)'];
-  const prompts = series.prefillTps;
-  if (hits.length === 0 || !misses || hits.length !== misses.length || prompts.length === 0)
-    return false;
+  if (hits.length === 0 || !misses || hits.length !== misses.length) return false;
 
-  // Only the prompt grid gives the sample period. A gap between surviving
-  // cache observations must not multiply either count.
-  let tick = Infinity;
   let input = 0;
   let matched = 0;
   let complete = true;
-  for (const [i, p] of prompts.entries()) {
-    if (i) tick = Math.min(tick, p.t - prompts[i - 1]!.t);
+  for (const p of prompts) {
     input += p.value;
     if (p.value === 0) continue;
     const h = hits[matched];
@@ -275,18 +348,12 @@ function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
     miss += m.value;
   }
   complete &&= matched === hits.length;
-  const total = meta.total_prompt_tokens ?? meta.clientPromptTokens;
   const rate = meta.server_gpu_cache_hit_rate;
   if (
-    !total ||
-    !Number.isFinite(total) ||
-    total <= 0 ||
     rate === null ||
     rate === undefined ||
     meta.server_cache_hit_rate_source !== 'trace_counters' ||
-    meta.server_cache_incomplete ||
-    !Number.isFinite(tick) ||
-    tick <= 0
+    meta.server_cache_incomplete
   )
     return false;
 
@@ -315,7 +382,22 @@ export function projectTraceServerMetrics(
   // Role evidence can disambiguate a chart, but cannot rehabilitate a
   // rejected or absent profiling capture. Leave independent gauges and
   // source descriptors in place for explicitly selected physical work.
-  if (meta.server_counter_status !== 'verified') {
+  if (
+    meta.server_counter_status !== 'verified' ||
+    view.scope === 'pooled' ||
+    !supportedAxis(
+      view.prefillTps,
+      meta.total_prompt_tokens ?? meta.clientPromptTokens,
+      view.durationS,
+      meta.duration_seconds,
+    ) ||
+    !supportedAxis(
+      view.decodeTps,
+      meta.total_generation_tokens ?? meta.clientGenerationTokens,
+      view.durationS,
+      meta.duration_seconds,
+    )
+  ) {
     return {
       ...view,
       scope: meta.disagg ? 'pooled' : 'aggregate',
@@ -326,7 +408,7 @@ export function projectTraceServerMetrics(
       promptTokensBySource: {},
     };
   }
-  return meta.server_cache_available && supportedTrtPairs(view, meta)
+  return meta.server_cache_available && supportedCache(view, meta)
     ? view
     : { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
 }
@@ -337,7 +419,14 @@ function projectScope(
   workers: readonly Worker[],
   meta: Context,
 ): ChartSeriesSummary & { scope: TraceScope } {
-  const { serviceSource, serviceRates, tokenSpeedCoverageVerified, frontendCacheVerified, ...raw } =
+  const {
+    serviceSource,
+    serviceRates,
+    rateWorkers,
+    tokenSpeedCoverageVerified,
+    frontendCacheVerified,
+    ...raw
+  } =
     meta.disagg && summary.serviceRates === undefined ? withWorkerRates(summary, workers) : summary;
   if (!meta.disagg) return { ...raw, scope: 'aggregate' };
   const base = labelWorkerOverlay(raw);
@@ -350,8 +439,12 @@ function projectScope(
   const prefill = sourceCount('prefill');
   const decode = sourceCount('decode');
   const complete =
-    (!meta.prefill_num_workers || prefill === meta.prefill_num_workers) &&
-    (!meta.decode_num_workers || decode === meta.decode_num_workers);
+    rateWorkers === undefined
+      ? (!meta.prefill_num_workers || prefill === meta.prefill_num_workers) &&
+        (!meta.decode_num_workers || decode === meta.decode_num_workers)
+      : rateWorkers !== null &&
+        rateWorkers.prefill === meta.prefill_num_workers &&
+        rateWorkers.decode === meta.decode_num_workers;
   const scopedPair =
     serviceSource === 'workers' &&
     base.prefillTps.some((p) => p.value > 0) &&
@@ -396,12 +489,7 @@ function projectScope(
     if (scopedAtom) return { ...base, scope: 'service' };
     return { ...base, ...cacheRates(base.prefillTps, base.prefixCacheHitsTps), scope: 'service' };
   }
-  if (
-    !serviceRates ||
-    shortCapture(serviceRates.prefillTps, meta.clientPromptTokens) ||
-    shortCapture(serviceRates.decodeTps, meta.clientGenerationTokens)
-  )
-    return { ...base, scope: 'pooled' };
+  if (!serviceRates) return { ...base, scope: 'pooled' };
   return { ...base, ...serviceRates, scope: 'service' };
 }
 

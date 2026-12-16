@@ -40,7 +40,6 @@ const TOOLBAR_STRINGS = {
     frontend: 'Validated frontend',
     frontendNote:
       'Input and output use frontend counts checked against the client. Combined hits do not identify a cache tier.',
-    pooled: 'Raw counters',
     aggregate: 'Server aggregate',
     physical: 'Physical work',
     prefill: 'Prefill total',
@@ -51,8 +50,7 @@ const TOOLBAR_STRINGS = {
     atomNote: 'Input and cache use prefill counters. Output includes generation on both roles.',
     tokenSpeedNote: 'Throughput uses completed tokens. Cache hit rates use admitted prompts.',
     queue: 'Queue counts are physical tasks. One request can appear on multiple workers.',
-    pooledNote:
-      'Cannot separate prefill and decode reliably. Raw counters can count the same prompt twice.',
+    pooledNote: 'Service intervals unavailable. Prefill and decode work may overlap.',
     diagnosticNote: 'Physical work only. Worker counts can overlap and include KV handoffs.',
   },
   zh: {
@@ -65,7 +63,6 @@ const TOOLBAR_STRINGS = {
     service: '服务指标',
     frontend: '已核实的前端计数',
     frontendNote: '输入和输出取自与客户端核对过的前端计数器。综合命中量无法区分 cache 层级。',
-    pooled: '原始计数器',
     aggregate: '服务端汇总',
     physical: '物理工作量',
     prefill: '预填充合计',
@@ -76,7 +73,7 @@ const TOOLBAR_STRINGS = {
     atomNote: '输入和 cache 指标取自预填充端，输出包含预填充和解码两端的生成量。',
     tokenSpeedNote: '吞吐量按已完成的 token 统计，cache 命中率按已接纳的 prompt 统计。',
     queue: '队列统计物理任务，同一请求可能出现在多个 worker 上。',
-    pooledNote: '无法可靠区分预填充和解码。原始计数器可能重复统计同一条 prompt。',
+    pooledNote: '服务端分时段指标不可用，预填充和解码的工作量可能重叠。',
     diagnosticNote: '仅显示物理工作量。各 worker 的计数可能重叠，也可能包含 KV 交接。',
   },
 } as const;
@@ -112,7 +109,7 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const incomplete = !prefillComplete || counts.decode === 0 || counts.decode !== d;
   const coverage = `${t.coverage}: P ${counts.prefill}/${p ?? '?'} · D ${counts.decode}/${d ?? '?'}`;
   const family = frameworkFamily(meta?.framework);
-  const label = withheld ? t.service : t[scope];
+  const label = withheld || scope === 'pooled' ? t.service : t[scope];
   return {
     scope,
     label,

@@ -233,6 +233,153 @@ a,gauge,sglang:token_usage,87`,
   });
 });
 
+const copies = `Endpoint,Type,Metric,total,engine
+a:8888,counter,vllm:prompt_tokens,600,0
+a:8888,counter,vllm:prompt_tokens,400,1
+a:8888,counter,vllm:generation_tokens,70,0
+a:8888,counter,vllm:generation_tokens,60,1
+a:8888,counter,vllm:prefix_cache_hits,300,0
+a:8888,counter,vllm:prefix_cache_hits,100,1
+a:8888,counter,vllm:prefix_cache_queries,600,0
+a:8888,counter,vllm:prefix_cache_queries,400,1
+b:8889,counter,vllm:prompt_tokens,630,0
+b:8889,counter,vllm:prompt_tokens,400,1
+b:8889,counter,vllm:generation_tokens,70,0
+b:8889,counter,vllm:generation_tokens,60,1
+b:8889,counter,vllm:prefix_cache_hits,300,0
+b:8889,counter,vllm:prefix_cache_hits,100,1
+b:8889,counter,vllm:prefix_cache_queries,630,0
+b:8889,counter,vllm:prefix_cache_queries,400,1`;
+
+const ported = `Endpoint,Type,Metric,total,engine
+d0:6100,counter,vllm:prompt_tokens,600,0
+d0:6100,counter,vllm:generation_tokens,70,0
+d0:6100,counter,vllm:prefix_cache_hits,300,0
+d0:6100,counter,vllm:prefix_cache_queries,600,0
+d1:6100,counter,vllm:prompt_tokens,400,1
+d1:6100,counter,vllm:generation_tokens,60,1
+d1:6100,counter,vllm:prefix_cache_hits,100,1
+d1:6100,counter,vllm:prefix_cache_queries,400,1
+p:8000,counter,vllm:prompt_tokens,520,0
+p:8000,counter,vllm:prompt_tokens,360,1
+p:8000,counter,vllm:generation_tokens,65,0
+p:8000,counter,vllm:generation_tokens,50,1
+p:8000,counter,vllm:prefix_cache_hits,250,0
+p:8000,counter,vllm:prefix_cache_hits,90,1
+p:8000,counter,vllm:prefix_cache_queries,520,0
+p:8000,counter,vllm:prefix_cache_queries,360,1`;
+
+describe('AgentX copied engine scrapes', () => {
+  const context = { clientPromptTokens: 1000, clientGenerationTokens: 130 };
+  const tokens = (text: string, input = context) => {
+    const { total_prompt_tokens, total_generation_tokens } = derive(text, input);
+    return [total_prompt_tokens, total_generation_tokens];
+  };
+
+  it('keeps one whole endpoint when an exact reuse counter ties each engine to its copy', () => {
+    // Engine 0 drifts 5% on prompt between the scrapes; its hits do not.
+    const kept = derive(copies, context);
+    expect(kept).toMatchObject({ total_prompt_tokens: 1030, total_generation_tokens: 130 });
+    // 400/1000 against 400/1030: the copies disagree, so neither is published.
+    expect(kept.server_gpu_cache_hit_rate).toBeNull();
+    // The later copy wins on generation before prompt, and is never spliced.
+    const later = copies.replace(
+      'a:8888,counter,vllm:generation_tokens,70,0',
+      'a:8888,counter,vllm:generation_tokens,71,0',
+    );
+    expect(tokens(later)).toEqual([1000, 131]);
+  });
+
+  it('publishes reuse only when both copies report the same rate', () => {
+    const same = copies.replace('prefix_cache_queries,630,0', 'prefix_cache_queries,600,0');
+    expect(derive(same, context)).toMatchObject({
+      total_prompt_tokens: 1030,
+      total_generation_tokens: 130,
+      server_gpu_cache_hit_rate: 0.4,
+    });
+  });
+
+  it('keeps both endpoints unless each alone covers the client on both axes', () => {
+    expect(tokens(copies.replace('630,0', '700,0'))).toEqual([2100, 260]);
+    expect(tokens(copies, { clientPromptTokens: 1000, clientGenerationTokens: 140 })).toEqual([
+      2030, 260,
+    ]);
+    expect(tokens(copies, { clientPromptTokens: 2030, clientGenerationTokens: 260 })).toEqual([
+      2030, 260,
+    ]);
+    expect(derive(copies, { clientPromptTokens: 1000 }).total_prompt_tokens).toBe(2030);
+    expect(derive(copies).total_prompt_tokens).toBe(2030);
+  });
+
+  it('keeps both endpoints without engine labels or an exact counter per engine', () => {
+    expect(tokens(copies.replace('total,engine', 'total,worker'))).toEqual([2030, 260]);
+    const drifted = copies.replace(
+      'b:8889,counter,vllm:prefix_cache_hits,300,0',
+      'b:8889,counter,vllm:prefix_cache_hits,301,0',
+    );
+    expect(tokens(drifted)).toEqual([2030, 260]);
+    // The other engine still matches exactly; one engine's evidence is not shared.
+    expect(
+      tokens(drifted.replace('prefix_cache_queries,630,0', 'prefix_cache_queries,600,0')),
+    ).toEqual([1030, 130]);
+    const relabelled = copies.replaceAll(/(?<=^b:8889,.*),1$/gmu, ',2');
+    expect(tokens(relabelled)).toEqual([2030, 260]);
+    // A port with one more engine is a different set, however small the extra.
+    const extra = `${copies}\nb:8889,counter,vllm:prompt_tokens,5,2\nb:8889,counter,vllm:generation_tokens,1,2`;
+    expect(tokens(extra)).toEqual([2035, 261]);
+  });
+
+  it('does not treat one equal number as an engine identity', () => {
+    const single = `Endpoint,Type,Metric,total,engine
+a:8888,counter,vllm:prompt_tokens,1000,0
+a:8888,counter,vllm:generation_tokens,130,0
+a:8888,counter,vllm:prefix_cache_hits,130,0
+b:8889,counter,vllm:prompt_tokens,1030,0
+b:8889,counter,vllm:generation_tokens,131,0
+b:8889,counter,vllm:prefix_cache_hits,130,0`;
+    expect(tokens(single)).toEqual([2030, 261]);
+    const queried = `${single}
+a:8888,counter,vllm:prefix_cache_queries,900,0
+b:8889,counter,vllm:prefix_cache_queries,900,0`;
+    expect(tokens(queried)).toEqual([1030, 131]);
+  });
+
+  it('drops an aggregate port whose engines are exactly those of the direct endpoints', () => {
+    // The port undercounts to 0.88x; only the direct endpoints must cover the client.
+    const direct = derive(ported, context);
+    expect(direct).toMatchObject({ total_prompt_tokens: 1000, total_generation_tokens: 130 });
+    expect(direct.server_gpu_cache_hit_rate).toBeNull();
+    const agreeing = ported
+      .replace('prefix_cache_hits,250,0', 'prefix_cache_hits,208,0')
+      .replace('prefix_cache_hits,90,1', 'prefix_cache_hits,144,1');
+    expect(derive(agreeing, context)).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 130,
+      server_gpu_cache_hit_rate: 0.4,
+    });
+  });
+
+  it('keeps an aggregate port unless labels and both client axes establish the relation', () => {
+    const all = [1880, 245];
+    expect(tokens(ported, { clientPromptTokens: 1000, clientGenerationTokens: 150 })).toEqual(all);
+    expect(tokens(ported, { clientPromptTokens: 1100, clientGenerationTokens: 130 })).toEqual(all);
+    expect(derive(ported, { clientPromptTokens: 1000 }).total_prompt_tokens).toBe(1880);
+    // Direct endpoints that repeat a label are not distinct engines.
+    expect(tokens(ported.replaceAll(/(?<=^d1:6100,.*),1$/gmu, ',0'))).toEqual(all);
+    // The port must list exactly the direct engines, with both counters each.
+    expect(tokens(ported.replaceAll(/(?<=^p:8000,.*),1$/gmu, ',2'))).toEqual(all);
+    expect(
+      tokens(
+        `${ported}\np:8000,counter,vllm:prompt_tokens,0,2\np:8000,counter,vllm:generation_tokens,0,2`,
+      ),
+    ).toEqual(all);
+    expect(tokens(ported.replace('p:8000,counter,vllm:generation_tokens,50,1\n', ''))).toEqual([
+      1880, 195,
+    ]);
+    expect(tokens(ported.replace('total,engine', 'total,worker'))).toEqual(all);
+  });
+});
+
 describe('AgentX counter families', () => {
   it('counts SGLang Mooncake storage hits as external but not CPU', () => {
     const csv = `Endpoint,Type,Metric,total,engine_type,cache_source
