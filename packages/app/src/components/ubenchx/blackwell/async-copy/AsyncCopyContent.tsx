@@ -9,11 +9,11 @@ import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../../trainium3/dataset';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import {
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import { BytesInFlightView } from '../BytesInFlightView';
 import { BLACKWELL_LOAD_METRICS } from '../load';

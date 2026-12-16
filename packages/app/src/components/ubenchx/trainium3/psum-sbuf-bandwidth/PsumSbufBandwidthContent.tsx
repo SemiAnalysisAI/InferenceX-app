@@ -14,12 +14,12 @@ import { trainium3SeriesColor } from '../palette';
 import { Trn3Footer } from '../Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import { PSUM_SBUF_BANDWIDTH_RESULT } from './result';
 import {

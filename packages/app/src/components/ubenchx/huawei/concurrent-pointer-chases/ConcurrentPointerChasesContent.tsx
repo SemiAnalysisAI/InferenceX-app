@@ -12,12 +12,12 @@ import { trainium3Number } from '../../trainium3/dataset';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import {
   CONCURRENT_POINTER_CHASES_PROVENANCE,

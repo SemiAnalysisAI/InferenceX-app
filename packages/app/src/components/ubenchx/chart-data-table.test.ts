@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { formatUbenchxCell, ubenchxTableColumns } from './chart-view';
+import { formatUbenchxCell, ubenchxTableColumns } from './chart-data-table';
 
 describe('formatUbenchxCell', () => {
   it('groups integers and keeps five significant figures of a fraction', () => {

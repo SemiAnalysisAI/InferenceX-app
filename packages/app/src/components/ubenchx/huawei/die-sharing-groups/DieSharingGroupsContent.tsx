@@ -13,7 +13,7 @@ import { cn } from '@/lib/shared/utils';
 import { UbenchxHub } from '../../UbenchxHub';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
-import { useTrainium3Theme } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import {
   DIE_SHARING_GROUPS_PROVENANCE,
   DIE_SHARING_GROUPS_RESULT,

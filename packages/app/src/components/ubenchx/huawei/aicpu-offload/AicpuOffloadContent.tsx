@@ -10,7 +10,7 @@ import { UbenchxHub } from '../../UbenchxHub';
 import { trainium3Number } from '../../trainium3/dataset';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
-import { useTrainium3Theme } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import {
   HuaweiBandChart,
   type HuaweiBandEntry,

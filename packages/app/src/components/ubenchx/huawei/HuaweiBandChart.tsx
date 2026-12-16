@@ -19,11 +19,8 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { trainium3LegendName } from '../trainium3/legend-name';
 import { spacedTrainium3Ticks } from '../trainium3/tick-spacing';
-import {
-  useTrainium3Theme,
-  type Trn3Csv,
-  type Trn3TooltipContent,
-} from '../trainium3/Trn3LineChart';
+import { type Trn3Csv, type Trn3TooltipContent } from '../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../trainium3/use-trainium3-theme';
 
 export type HuaweiBandScale = d3.ScaleBand<string>;
 export type HuaweiValueScale = d3.ScaleLinear<number, number>;

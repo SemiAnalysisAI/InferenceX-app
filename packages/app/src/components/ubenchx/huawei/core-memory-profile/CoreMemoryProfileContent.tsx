@@ -13,7 +13,8 @@ import { ResultContext, sourceLinkClassName } from '@/components/ui/result-conte
 import { heatmapDataUrl } from '../../heatmap-image';
 import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
-import { ASCEND_CORE_MEMORY_PROFILE, coreProfileCsvTable, type CoreProfilePanel } from './result';
+import { coreProfileCsvTable } from './csv';
+import { ASCEND_CORE_MEMORY_PROFILE, type CoreProfilePanel } from './result';
 
 const TEST = 'core-memory-profile';
 const ID = 'huawei-core-memory-profile';

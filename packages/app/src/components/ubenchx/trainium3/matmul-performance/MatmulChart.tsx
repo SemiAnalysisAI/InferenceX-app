@@ -17,12 +17,12 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import {
   formatTrainium3Tick,
-  useTrainium3Theme,
   type Trn3Csv,
   type Trn3Point,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { trainium3LegendName } from '../legend-name';
 
 /**

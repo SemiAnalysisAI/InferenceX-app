@@ -5,7 +5,6 @@ import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 import { isDarkTheme } from '@/lib/themes/themes';
 import { generateVendorColors, getVendor } from '@/lib/charts/dynamic-colors';
-import { generateHighContrastColors } from '@/lib/charts/high-contrast-colors';
 
 import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
@@ -32,6 +31,7 @@ import { useScrollFade } from '@/hooks/useScrollFade';
 
 import { UbenchxHub } from './UbenchxHub';
 import { UbenchxDataTable, useUbenchxChartView } from './chart-view';
+import { useHighContrastColors } from './use-high-contrast-colors';
 import { deviceSpecs } from './device-specs';
 import trainium3 from './data/trainium3-bandwidth.json';
 import { UBENCHX_GPU_KEYS, UBENCHX_RUNS, type UbenchxRunMetadata } from './ubenchx-data';
@@ -56,6 +56,9 @@ const GPU_COLORS: Record<string, string> = {
   MI325X: 'oklch(0.55 0.20 28)',
   MI300X: 'oklch(0.48 0.20 38)',
 };
+
+// A display name such as `B300 SXM` starts with its hardware key.
+const hardwareKeyOf = (name: string) => name.split(' ')[0];
 
 function ubenchxColors(theme: 'light' | 'dark'): Record<string, string> {
   return {
@@ -567,14 +570,9 @@ export function UbenchxContent() {
   );
   const metric = Y_METRICS.find((m) => m.key === metricKey) ?? Y_METRICS[0];
   const gpuKeys = useMemo(() => viewResults.map((r) => r.gpu), [viewResults]);
-  const colors = useMemo(
-    () =>
-      highContrast === '1'
-        ? // A display name such as `B300 SXM` starts with its hardware key.
-          generateHighContrastColors(gpuKeys, theme, (key) => key.split(' ')[0])
-        : ubenchxColors(theme),
-    [highContrast, gpuKeys, theme],
-  );
+  const vendorColors = useMemo(() => ubenchxColors(theme), [theme]);
+  const colors =
+    useHighContrastColors(highContrast === '1', gpuKeys, theme, hardwareKeyOf) ?? vendorColors;
   const chartId = `ubenchx-${metric.key}`;
   const legend = useSeriesLegend(gpuKeys, chartId);
 

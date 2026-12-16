@@ -1,8 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useTheme } from 'next-themes';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
@@ -15,15 +14,14 @@ import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { isDarkTheme } from '@/lib/themes/themes';
 
 import type { Trainium3Row } from './dataset';
 import { coincidentTrainium3Points, insideTrainium3Plot } from './coincident';
 import { trainium3LegendName } from './legend-name';
 import { trainium3LogAxis } from './log-axis';
 import { TRAINIUM3_MOTION_MS, trainium3MotionFrame, trainium3MotionStart } from './motion';
-import type { Trainium3Theme } from './palette';
 import { gapSpacedTrainium3Ticks, spacedTrainium3Ticks } from './tick-spacing';
+import { useTrainium3Theme } from './use-trainium3-theme';
 
 export interface Trn3Point {
   x: number;
@@ -111,19 +109,6 @@ export interface Trn3Csv {
   headers: string[];
   rows: (string | number | boolean | null)[][];
   notes?: string[];
-}
-
-const subscribeNoop = () => () => {};
-
-/** `light` until hydrated, then the resolved theme; picks the palette column. */
-export function useTrainium3Theme(): Trainium3Theme {
-  const { resolvedTheme } = useTheme();
-  const hydrated = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-  return hydrated && isDarkTheme(resolvedTheme) ? 'dark' : 'light';
 }
 
 /** Axis tick text: whole numbers above 100, three significant digits below 1. */

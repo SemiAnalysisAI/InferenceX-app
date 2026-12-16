@@ -19,7 +19,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
-import { useTrainium3Theme } from '../Trn3LineChart';
+import { useTrainium3Theme } from '../use-trainium3-theme';
 import { Trn3Select } from '../Trn3Select';
 import {
   SYSTOLIC_ROLE_CLASSES,

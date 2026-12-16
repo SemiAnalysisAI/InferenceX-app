@@ -12,12 +12,12 @@ import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { Trn3MultiSelect } from '../../trainium3/Trn3MultiSelect';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import { blackwellCount, blackwellPercent } from '../units';
