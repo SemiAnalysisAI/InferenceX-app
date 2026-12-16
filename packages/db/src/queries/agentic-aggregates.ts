@@ -23,7 +23,7 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamObject } from 'stream-json/streamers/stream-object.js';
 
 import { gunzipJsonWithinLimit } from '../etl/gzip-json-stream';
-import { clientCoverage } from '../etl/agentx-ingest';
+import { clientCoverage } from '../etl/agentx-coverage';
 import { aggregateMirrorCheck, scopeChartSources } from '../etl/chart-source-scope';
 import { CHART_METRIC_KEYS } from '../etl/compute-chart-series';
 import type { ServerMetricsContext } from '../etl/server-metrics-adapters';
