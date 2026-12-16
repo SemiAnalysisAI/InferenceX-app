@@ -191,6 +191,26 @@ describe('GET /api/v1/views/options', () => {
     expect(metric.polarity).toBe('higher');
   });
 
+  it('lists the news and dashboard Y-axis choices in order alongside the full catalog', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    expect(body.primaryYAxisMetrics).toEqual([
+      'y_tokensPerDollarH',
+      'y_tpPerGpu',
+      'y_tpPerMw',
+      'y_outputTokensPerDollarH',
+      'y_outputTputPerGpu',
+    ]);
+    const keys = body.metrics.map((metric: { configKey: string }) => metric.configKey);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ...body.primaryYAxisMetrics,
+        'y_tokensPerDollarR',
+        'y_inputTputPerGpu',
+      ]),
+    );
+  });
+
   it('exposes dashboard-parity defaults', async () => {
     const bodyRes = await GET(request('/api/v1/views/options'));
     const body = await bodyRes.json();

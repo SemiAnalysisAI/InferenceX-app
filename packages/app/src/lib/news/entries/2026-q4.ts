@@ -1357,4 +1357,27 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         'AMD 团队修复了 vLLM Ergo 镜像的问题（https://github.com/vllm-project/vllm/issues/73556），并加入了解码专用内核。现在 MI355X 的表现可与 GB300 NVL72 媲美。',
     },
   },
+  {
+    id: '2026-12-16-tpuv7-glm-53-flash-sglang-gb300-fp8',
+    date: '2026-12-16',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp8',
+      system: 'tpuv7_sglang',
+      pinned: ['gb300_sglang'],
+      date: '2026-12-16',
+    },
+    en: {
+      title: 'TPU7x on SGLang beats GB300 NVL72 FP8 on GLM-5.3 Flash',
+      summary:
+        'New SGLang results put TPU7x ahead of GB300 NVL72 on AgentX GLM-5.3 Flash when both run at FP8. From 110 to 310 tok/s/user, TPU7x delivers 1.2x to 1.6x the total tokens per chip and 2.3x to 3.0x the tokens per dollar. However, for FP4, GB300 NVL72 with Dynamo SGLang still leads, at 1.2x to 2.2x the tokens per dollar of TPU7x.',
+    },
+    zh: {
+      title: '基于 SGLang 的 TPU7x 在 GLM-5.3 Flash 上领先 GB300 NVL72 FP8',
+      summary:
+        '在 GLM-5.3 Flash 的 AgentX 测试中，同为 FP8 精度时，基于 SGLang 的 TPU7x 新结果领先 GB300 NVL72。单用户速度在 110 至 310 tok/s 之间时，TPU7x 的单芯片总 token 吞吐量为后者的 1.2 至 1.6 倍，每美元处理的 token 数为 2.3 至 3.0 倍。不过在 FP4 精度下，采用 Dynamo SGLang 的 GB300 NVL72 仍然领先，每美元处理的 token 数为 TPU7x 的 1.2 至 2.2 倍。',
+    },
+  },
 ];

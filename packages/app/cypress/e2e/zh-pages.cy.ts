@@ -308,7 +308,9 @@ describe('Chinese (/zh) pages', () => {
       });
       cy.contains('a[href="/zh"]', '返回首页').click();
       cy.location('pathname').should('eq', '/zh');
-      cy.get('[data-testid="intro-section"]').should('contain.text', 'AI 加速器系统基准测试');
+      cy.get('[data-testid="intro-section"] a[href="/zh/quotes"]')
+        .should('be.visible')
+        .and('contain.text', '支持者');
     });
   });
 

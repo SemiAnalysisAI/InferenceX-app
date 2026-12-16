@@ -13,6 +13,7 @@ import {
   DEFAULT_METRIC_CONFIG_KEY,
   METRIC_CONTROL_GROUPS,
   METRIC_REGISTRY,
+  PRIMARY_Y_AXIS_METRICS,
   type MetricKey,
 } from '@/components/inference/metric-registry';
 import { LIFECYCLE_DEFAULTS, LIFECYCLE_METRICS } from '@/components/calculator/lifecycle';
@@ -154,6 +155,7 @@ export function buildOptionsPayload() {
     fixedSequenceStatistics: ['median', 'mean'],
     scaleModes: ['auto', 'linear', 'log'],
     metrics,
+    primaryYAxisMetrics: PRIMARY_Y_AXIS_METRICS,
     quickFilters: {
       vendors: VENDOR_VALUES,
       frameworkFamilies: FRAMEWORK_FAMILIES.map((family) => family.key),

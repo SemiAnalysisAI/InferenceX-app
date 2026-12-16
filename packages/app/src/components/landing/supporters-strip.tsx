@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { SupportersLink } from '@/components/quotes/supporters-link';
+import type { Locale } from '@/lib/i18n/i18n';
 import { track } from '@/lib/analytics/analytics';
 import { placementFor } from '@/lib/analytics/placement';
 
@@ -16,8 +17,7 @@ interface SupporterLinkProps {
 
 export interface SupportersStripProps {
   children: ReactNode;
-  moreHref: string;
-  moreLabel?: string;
+  locale: Locale;
 }
 
 export function SupporterLink({ label, href, copy, children }: SupporterLinkProps) {
@@ -44,26 +44,18 @@ export function SupporterLink({ label, href, copy, children }: SupporterLinkProp
   );
 }
 
-export function SupportersStrip({ children, moreHref, moreLabel }: SupportersStripProps) {
+export function SupportersStrip({ children, locale }: SupportersStripProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-w-0">{children}</div>
-
-      <div className="flex justify-end" data-testid="supporters-more-row">
-        <Link
-          href={moreHref}
-          prefetch={false}
-          className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline"
-          onClick={(event) =>
-            track('quote_carousel_see_more_clicked', {
-              placement: placementFor(event.currentTarget),
-            })
-          }
-        >
-          {moreLabel ?? 'All quotes and supporters'}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
+    <div className="flex min-w-0 items-start gap-2 sm:gap-4" data-testid="supporters-more-row">
+      <SupportersLink
+        locale={locale}
+        onClick={(event) =>
+          track('quote_carousel_see_more_clicked', {
+            placement: placementFor(event.currentTarget),
+          })
+        }
+      />
+      {children}
     </div>
   );
 }
