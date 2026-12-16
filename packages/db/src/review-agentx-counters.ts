@@ -59,6 +59,56 @@ function observedFields(metrics: Record<string, number>) {
   );
 }
 
+// Reopen only accepted pairs whose generation total can be tied to a
+// larger request population with measured aborts. Do not reapply warmup,
+// replace the observed work, or invalidate a different, better window.
+export async function reviewAborts(
+  row: Row,
+  profile: () => AsyncIterable<string> | Iterable<string>,
+) {
+  const { id, revision, metrics: m, csv } = row;
+  if (
+    !csv ||
+    agentxEvidence(m).status !== 'verified' ||
+    m.server_warmup_requests_excluded ||
+    m.server_request_histogram_verified ||
+    m.server_trace_identity_mismatch
+  )
+    return;
+  const metrics = { ...m };
+  const candidate = applyAgentxScrape(
+    { config: row.config, benchmarkType: 'agentic_traces', metrics },
+    {},
+    csv,
+  );
+  if (!candidate?.abortWitness || m.total_generation_tokens !== metrics.total_generation_tokens)
+    return;
+  assert.ok(metrics.server_mixed_window === 1 && !metrics.server_counter_pair_verified);
+  assert.ok(
+    [row.profileIn, row.profileOut].every(
+      (n) => n === null || n === undefined || n === m.total_requests_completed,
+    ),
+  );
+  await processAgentxProfile(metrics, candidate, profile());
+  const patch = observedFields(m);
+  for (const key of [
+    'server_counter_pair_verified',
+    'server_cache_tiers_verified',
+    'server_cache_hit_rate_source',
+    'server_gpu_cache_hit_rate',
+    'server_cpu_cache_hit_rate',
+    'server_external_cache_hit_rate',
+    ...responseKeys,
+  ])
+    delete patch[key];
+  Object.assign(
+    patch,
+    { server_mixed_window: 1, server_token_coverage_mismatch: 1, server_cache_incomplete: 1 },
+    responseUsage(metrics),
+  );
+  return { id, revision, patch };
+}
+
 export async function reviewChange(
   row: Row,
   profile: () => AsyncIterable<string> | Iterable<string>,
@@ -160,7 +210,8 @@ async function main() {
     process.env.REVIEW_BRANCH_ID ?? '',
     process.env.REVIEW_CHILD_IDENTITY ?? '',
   );
-  const audit = process.env.REVIEW_PHASE_CHECK === '1';
+  const aborts = process.env.REVIEW_ABORTS === '1';
+  const audit = aborts || process.env.REVIEW_PHASE_CHECK === '1';
   const shard = audit ? Number(process.env.PARITY_SHARD) : 0;
   const shards = audit ? Number(process.env.PARITY_SHARDS) : 1;
   if (audit) {
@@ -208,10 +259,11 @@ async function main() {
         await Promise.all(
           rows.slice(offset, offset + lanes).map(async (row) => {
             let read = false;
+            const review = aborts ? reviewAborts : reviewChange;
             const change =
               audit && agentxEvidence(row.metrics).status !== 'verified'
                 ? undefined
-                : await reviewChange(row, () => {
+                : await review(row, () => {
                     read = true;
                     return readTraceProfileLines(sql, Number(row.trace));
                   });

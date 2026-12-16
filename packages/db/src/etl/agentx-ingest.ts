@@ -3,7 +3,7 @@ import { completedUsageAccumulator } from './agentx-completed-usage';
 import { agrees, deriveAgentxMeasurement, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
-import { sumStat, type Scrape, type ScrapeSeries } from './agentx-server-metrics/scrape';
+import { engineKey, sumStat, type Scrape, type ScrapeSeries } from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
 
 export const CACHE_RATE_KEYS = [
@@ -76,6 +76,7 @@ interface HistogramEvidence {
 }
 
 interface ProfileCandidate {
+  abortWitness?: boolean;
   clientPromptTokens: number;
   clientGenerationTokens: number;
   completed: number;
@@ -111,6 +112,81 @@ function wholeCounter(scrape: Scrape, name: string) {
   )
     return null;
   return sumStat(scrape, name, undefined, ['total']);
+}
+
+/** Bind aborts to the measured decode window, not to prefill bootstrap work.
+ * Reject duplicate engines instead of letting shard copies inflate the count. */
+function decodeAborts(decode: Scrape, completed: number, measured: number): boolean {
+  const histograms = decode.get('vllm:request_generation_tokens');
+  const generations =
+    decode.get('vllm:generation_tokens') ?? decode.get('vllm:generation_tokens_total');
+  const finishes = decode.get('vllm:request_success') ?? decode.get('vllm:request_success_total');
+  if (
+    !histograms?.length ||
+    !generations ||
+    !finishes ||
+    !Number.isSafeInteger(completed) ||
+    completed <= 0
+  )
+    return false;
+  const sums = new Map<string, number>();
+  for (const row of generations) {
+    const key = engineKey(row);
+    const n = row.stats.total;
+    if (n === undefined || !Number.isSafeInteger(n) || n < 0 || sums.has(key)) return false;
+    sums.set(key, n);
+  }
+  const counts = new Map<string, number>();
+  let requests = 0,
+    tokens = 0,
+    aborted = 0,
+    normal = 0;
+  for (const row of histograms) {
+    const key = engineKey(row);
+    const { count, sum } = row.stats;
+    if (
+      count === undefined ||
+      !Number.isSafeInteger(count) ||
+      count < 0 ||
+      sum === undefined ||
+      sums.get(key) !== sum ||
+      counts.has(key)
+    )
+      return false;
+    counts.set(key, count);
+    requests += count;
+    tokens += sum;
+  }
+  if (
+    counts.size !== sums.size ||
+    !Number.isSafeInteger(requests) ||
+    requests <= completed ||
+    tokens !== measured
+  )
+    return false;
+  const seen = new Set<string>();
+  for (const row of finishes) {
+    const { finished_reason: reason, ...labels } = row.labels;
+    const key = engineKey({ ...row, labels });
+    const remaining = counts.get(key);
+    const n = row.stats.total;
+    const id = engineKey(row);
+    if (
+      !reason ||
+      seen.has(id) ||
+      remaining === undefined ||
+      n === undefined ||
+      !Number.isSafeInteger(n) ||
+      n < 0 ||
+      n > remaining
+    )
+      return false;
+    seen.add(id);
+    counts.set(key, remaining - n);
+    if (reason === 'abort') aborted += n;
+    else if (reason === 'length' || reason === 'stop') normal += n;
+  }
+  return aborted > 0 && normal >= completed && [...counts.values()].every((n) => n === 0);
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -245,7 +321,7 @@ export function applyAgentxScrape(
   point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics' | 'agentxScrapeKeys'>,
   raw: Record<string, unknown>,
   csv: Buffer | null,
-) {
+): ProfileCandidate | undefined {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
   if (!csv?.length) {
@@ -256,7 +332,7 @@ export function applyAgentxScrape(
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
-  const { values, scrape, histogramConflict } = deriveAgentxMeasurement({
+  const { values, scrape, histogramConflict, vllmDecode } = deriveAgentxMeasurement({
     csv,
     framework: config.framework,
     disagg: config.disagg,
@@ -393,6 +469,25 @@ export function applyAgentxScrape(
   // checking the trace, but is not on its own evidence of contamination.
   const completedRequests = metrics.total_requests_completed;
   if (
+    vllmDecode &&
+    input &&
+    output &&
+    metrics.server_counter_pair_verified === 1 &&
+    typeof values.total_generation_tokens === 'number' &&
+    decodeAborts(vllmDecode, completedRequests, values.total_generation_tokens)
+  ) {
+    delete metrics.server_counter_pair_verified;
+    metrics.server_mixed_window = 1;
+    metrics.server_token_coverage_mismatch = 1;
+    holdCache(metrics);
+    return {
+      clientPromptTokens: input,
+      clientGenerationTokens: output,
+      completed: completedRequests,
+      abortWitness: true,
+    };
+  }
+  if (
     metrics.server_counter_pair_verified === 1 &&
     input &&
     output &&
@@ -493,6 +588,7 @@ export async function recoverAgentxProfile(
   candidate: NonNullable<ReturnType<typeof applyAgentxScrape>>,
   lines: AsyncIterable<string> | Iterable<string>,
 ) {
+  if (candidate.abortWitness) return;
   const usage = await readAgentxResponseUsage(lines);
   if (!usage) return;
   let pair = correctAgentxResponseUsage(usage, candidate);

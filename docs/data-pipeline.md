@@ -551,6 +551,14 @@ exactly and profiling covers the completed requests. Neither recovery
 supplies cache rates. The metadata records the histogram check or the
 number of warmup responses excluded.
 
+Passing the 5% check does not rule out aborts. For vLLM worker counters,
+match each engine's generation histogram sum to its token counter and
+the histogram count to its finish reasons. If normal finishes already
+cover completed requests and that same measurement includes aborts,
+retain the observed work but withhold service totals and cache rates.
+Show completed response usage separately when available. Never subtract
+an estimated token count per abort or classify the excess as warmup.
+
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
 `prompt_cache_hit_tokens` per level. Only split a headline into tiers when
 the sum is at most the prompt and agrees within one percentage point with

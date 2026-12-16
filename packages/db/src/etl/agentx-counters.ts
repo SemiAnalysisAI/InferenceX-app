@@ -406,20 +406,8 @@ export function resolveMirrors(
     }
   }
   const seen = new Map<string, string>();
-  const mirrors = new Set<string>();
+  const mirrors = new Map<string, string>();
   let cacheHeld = false;
-  let histogramConflict = false;
-  function histograms(endpoint: string) {
-    const entries: string[] = [];
-    for (const name of REQUEST_HISTOGRAMS) {
-      for (const row of scrape.get(name) ?? []) {
-        if (row.endpoint !== endpoint) continue;
-        const { count, sum } = row.stats;
-        entries.push(JSON.stringify([name, Object.entries(row.labels).toSorted(), count, sum]));
-      }
-    }
-    return JSON.stringify(entries.toSorted());
-  }
   for (const [endpoint, { counters, entries }] of vectors) {
     if (counters.size !== 2) continue;
     const signature = JSON.stringify(entries.toSorted());
@@ -428,9 +416,7 @@ export function resolveMirrors(
       seen.set(signature, endpoint);
       continue;
     }
-    mirrors.add(endpoint);
-    // Equal token counters alone do not establish an identical request window.
-    if (role) histogramConflict ||= histograms(first) !== histograms(endpoint);
+    mirrors.set(endpoint, first);
     if (role === 'prefill') {
       const side = (key: string) => select(scrape, (row) => row.endpoint === key);
       cacheHeld ||= reuseDiffers(side(first), side(endpoint), promptName, engine);
@@ -518,7 +504,7 @@ export function resolveMirrors(
       kept(scrape)
     );
   }
-  const unique = select(scrape, (row) => !mirrors.has(row.endpoint));
+  const unique = new Map(select(scrape, (row) => !mirrors.has(row.endpoint)));
   // Prefill generation is bootstrap work. It must match its copy exactly
   // above, but only decode can be compared with the client's output count.
   if (!agrees(counter(unique, promptName), client)) return kept(scrape);
@@ -527,6 +513,7 @@ export function resolveMirrors(
     (role === 'decode' && !output) ||
     (output && agrees(counter(unique, generationName), output))
   ) {
+    const histogramConflict = reconcileWindowCopies(scrape, unique, mirrors, role);
     return { scrape: unique, cacheHeld, histogramConflict };
   }
   return kept(scrape);
@@ -703,6 +690,45 @@ const REQUEST_HISTOGRAMS = [
   'sglang:generation_tokens_histogram',
 ];
 
+function windowSignature(group: ScrapeSeries[]) {
+  return JSON.stringify(
+    group
+      .map(({ labels, stats }) =>
+        JSON.stringify([Object.entries(labels).toSorted(), stats.count, stats.sum, stats.total]),
+      )
+      .toSorted(),
+  );
+}
+
+// A mirror may expose only counters. Carry the sole observed series to the
+// retained endpoint; never let CSV order decide conflicting observations.
+function reconcileWindowCopies(
+  scrape: Scrape,
+  unique: Map<string, readonly ScrapeSeries[]>,
+  mirrors: Map<string, string>,
+  role?: Role,
+) {
+  const names =
+    role === 'prefill'
+      ? REQUEST_HISTOGRAMS
+      : [...REQUEST_HISTOGRAMS, 'vllm:request_success', 'vllm:request_success_total'];
+  for (const name of names) {
+    const rows = scrape.get(name);
+    if (!rows) continue;
+    const selected = [...(unique.get(name) ?? [])];
+    for (const [copy, first] of mirrors) {
+      const incoming = rows.filter((row) => row.endpoint === copy);
+      if (incoming.length === 0) continue;
+      const existing = selected.filter((row) => row.endpoint === first);
+      if (existing.length === 0) {
+        selected.push(...incoming.map((row) => ({ ...row, endpoint: first })));
+        unique.set(name, selected);
+      } else if (windowSignature(existing) !== windowSignature(incoming)) return true;
+    }
+  }
+  return false;
+}
+
 const USAGE: Record<Engine, string[]> = {
   'atom:': ['atom:kv_cache_usage_ratio', 'atom_kv_cache_usage_ratio'],
   'vllm:': ['vllm:kv_cache_usage_perc', 'vllm:gpu_cache_usage_perc'],
@@ -718,6 +744,7 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
 export function deriveAgentxMeasurement(input: CounterInput): {
   values: Counters;
   scrape: Scrape;
+  vllmDecode?: Scrape;
   histogramConflict?: boolean;
 } {
   if (!input.csv?.length) return { values: {}, scrape: new Map() };
@@ -757,11 +784,13 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   let all = split ? workers : scope;
   if (split && (resolved.scrape !== prefill || decode !== decodeWorkers)) {
     // Some engines sum generation across both roles, including bootstrap work.
-    const keptRows = new Set([...resolved.scrape.values(), ...decode.values()].flat());
-    all = select(workers, (row) => {
-      const kind = role(row);
-      return (kind !== 'prefill' && kind !== 'decode') || keptRows.has(row);
-    });
+    const combined = new Map(
+      select(workers, (row) => role(row) !== 'prefill' && role(row) !== 'decode'),
+    );
+    for (const leg of [resolved.scrape, decode]) {
+      for (const [name, rows] of leg) combined.set(name, [...(combined.get(name) ?? []), ...rows]);
+    }
+    all = combined;
   }
   const prompt = counter(scope, `${engine}prompt_tokens`);
   const transferred = split ? counter(decode, `${engine}prompt_tokens`) : null;
@@ -888,7 +917,9 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   }
   // Keep independent frontend observations, but never sum a discarded
   // worker mirror back into the request-window proof.
-  if (!split || all === workers) return { values: out, scrape };
+  const vllmDecode =
+    engine === 'vllm:' && !useFrontend && !histogramConflict ? generationScope : undefined;
+  if (all === workers) return { values: out, scrape, vllmDecode };
   const window = new Map(scrape);
   for (const name of scrape.keys()) {
     if (!name.startsWith(engine)) continue;
@@ -900,6 +931,7 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   return {
     values: out,
     scrape: window,
+    vllmDecode,
     histogramConflict: !useFrontend && histogramConflict,
   };
 }

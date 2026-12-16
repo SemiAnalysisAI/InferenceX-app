@@ -137,6 +137,73 @@ describe('completed usage shares the strict profile stream', () => {
   });
 });
 
+describe('aborted requests in a measured generation window', () => {
+  const csv = `Endpoint,Type,Metric,total,engine_type,finished_reason
+p,counter,vllm:prompt_tokens,1000,prefill
+p,counter,vllm:generation_tokens,13,prefill
+p,counter,vllm:prefix_cache_hits,800,prefill
+d,counter,vllm:prompt_tokens,1000,decode
+d,counter,vllm:generation_tokens,101,decode
+d,counter,vllm:request_success,11,decode,length
+d,counter,vllm:request_success,1,decode,abort
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,vllm:request_prompt_tokens,13,1013,prefill
+d,histogram,vllm:request_generation_tokens,12,101,decode`;
+  const combined = csv.replaceAll(/^p,.*\n/gmu, '').replaceAll('decode', 'combined');
+  function check(data = csv, disagg = true) {
+    const point = makePoint();
+    point.config.disagg = disagg;
+    Object.assign(point.metrics, {
+      mean_input_tokens: 100,
+      mean_output_tokens_actual: 10,
+      server_gpu_cache_hit_rate: 0.7,
+    });
+    const candidate = applyAgentxScrape(point, {}, Buffer.from(data));
+    return { candidate, metrics: point.metrics };
+  }
+  it('retains measured totals and completed usage without inferring warmup or requiring excess prompt tokens', async () => {
+    for (const data of [csv, combined]) {
+      for (const observation of [
+        data,
+        data.replaceAll(/^d,.*$/gmu, (line) => `${line}\nmirror${line.slice(1)}`),
+      ]) {
+        const { candidate, metrics } = check(observation, data === csv);
+        expect(candidate?.abortWitness).toBe(true);
+        await processAgentxProfile(metrics, candidate, trace);
+        expect(metrics).toMatchObject({
+          total_prompt_tokens: 1000,
+          total_generation_tokens: 101,
+          server_mixed_window: 1,
+          server_cache_incomplete: 1,
+          server_response_prompt_tokens: 1000,
+          server_response_generation_tokens: 100,
+          server_response_requests: 10,
+        });
+        expect(metrics.server_counter_pair_verified).toBeUndefined();
+        expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+        expect(metrics.server_warmup_requests_excluded).toBeUndefined();
+      }
+    }
+  });
+  it('does not use a mismatched count, sum, engine, reason or insufficient normal finishes', () => {
+    for (const data of [
+      csv.replace('12,101', '13,101'),
+      csv.replace('12,101', '12,102'),
+      csv.replace('decode,abort', 'decode,stop'),
+      csv.replace('decode,abort', 'prefill,abort'),
+      csv.replace('d,counter,vllm:request_success,1,', 'other,counter,vllm:request_success,1,'),
+      csv
+        .replace('11,decode,length', '9,decode,length')
+        .replace('1,decode,abort', '3,decode,abort'),
+    ]) {
+      const { candidate, metrics } = check(data);
+      expect(candidate?.abortWitness).toBeUndefined();
+      expect(metrics.server_counter_pair_verified).toBe(1);
+      expect(metrics.server_mixed_window).toBeUndefined();
+    }
+  });
+});
+
 describe('warmup inside the coverage tolerance', () => {
   const split = `Endpoint,Type,Metric,total,engine_type
 p,counter,vllm:prompt_tokens,1006,prefill
@@ -217,6 +284,20 @@ d,histogram,vllm:request_generation_tokens,11,101,decode`;
           expect(result.server_cache_incomplete).toBe(1);
           expect(result.server_gpu_cache_hit_rate).toBeUndefined();
         }
+      }
+    });
+
+    it(`uses the only reported ${endpoint} histogram regardless of mirror order`, async () => {
+      for (const source of [endpoint, 'mirror']) {
+        const one = mirrored.replaceAll(new RegExp(`^${source},histogram,.*$`, 'gmu'), '');
+        const held = await recover(one, [], true);
+        expect(held.server_mixed_window).toBe(1);
+        const verified = await recover(one, trace, true);
+        expect(verified.server_counter_pair_verified).toBe(1);
+        expect(verified.server_warmup_requests_excluded).toBe(1);
+        const ordinary = await recover(one.replaceAll('11,101,decode', '10,101,decode'), [], true);
+        expect(ordinary.server_counter_pair_verified).toBe(1);
+        expect(ordinary.server_token_coverage_mismatch).toBeUndefined();
       }
     });
 

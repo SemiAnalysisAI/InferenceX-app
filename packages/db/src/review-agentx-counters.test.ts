@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'bun:test';
-import { checkChild, inspectRow, reviewChange } from './review-agentx-counters';
+import { checkChild, inspectRow, reviewAborts, reviewChange } from './review-agentx-counters';
 
 const event = (phase: string, prompt: number, output: number) =>
   JSON.stringify({
@@ -9,6 +9,50 @@ const event = (phase: string, prompt: number, output: number) =>
   });
 
 describe('child-only server replay', () => {
+  it('withdraws only the matching abort-contaminated generation window', async () => {
+    const row = {
+      id: '7',
+      revision: '1',
+      config: { framework: 'vllm', disagg: false } as Parameters<typeof reviewAborts>[0]['config'],
+      metrics: {
+        total_requests_completed: 1,
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 100,
+        total_prompt_tokens: 100,
+        total_generation_tokens: 102,
+        server_metrics_ingest_version: 1,
+        server_counter_pair_verified: 1,
+        server_gpu_cache_hit_rate: 0.5,
+      },
+      csv: Buffer.from(
+        [
+          'Endpoint,Type,Metric,total,count,sum,finished_reason',
+          'w,counter,vllm:prompt_tokens,100,,,',
+          'w,counter,vllm:generation_tokens,102,,,',
+          'w,histogram,vllm:request_generation_tokens,,2,102,',
+          'w,counter,vllm:request_success,1,,,length',
+          'w,counter,vllm:request_success,1,,,abort',
+        ].join('\n'),
+      ),
+    };
+    const change = await reviewAborts(row, () => [event('profiling', 100, 100)]);
+    expect(change?.patch).toMatchObject({
+      total_generation_tokens: 102,
+      server_response_generation_tokens: 100,
+      server_mixed_window: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(change?.patch.server_counter_pair_verified).toBeUndefined();
+    expect(change?.patch.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(
+      await reviewAborts(
+        { ...row, metrics: { ...row.metrics, total_generation_tokens: 100 } },
+        () => {
+          throw new Error('wrong generation window');
+        },
+      ),
+    ).toBeUndefined();
+  });
   it('rechecks within-tolerance excess once and preserves ambiguous pairs', async () => {
     const row = {
       id: '42',
