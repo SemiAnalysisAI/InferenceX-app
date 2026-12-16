@@ -290,12 +290,12 @@
   padding-block: 0.25rem;
 }
 
-.powerx-run .pinned-idle :is(th, td):not(:first-child, :last-child) {
-  padding-inline: 3px;
+.powerx-run .pinned-idle :is(th, td) {
+  padding-inline: 2px;
 }
 
-.powerx-run .pinned-idle td:first-child {
-  white-space: normal;
+.powerx-run .pinned-idle [data-basis] {
+  margin-left: 0;
 }
 
 .powerx-run tr[aria-current] {
@@ -334,6 +334,10 @@
 }
 
 @media (max-width: 767px) {
+  .powerx-run .pinned-idle td:first-child {
+    white-space: normal;
+  }
+
   .powerx-run :is([data-action], summary, .tooltip-line > a) {
     min-height: 2.75rem;
   }
