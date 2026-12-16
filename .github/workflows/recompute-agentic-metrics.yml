@@ -23,7 +23,7 @@ on:
         required: false
         type: string
       review-stored-counters:
-        description: Replay stored profiling CSVs only on the verified review child. Requires run-id all and a pinned identity.
+        description: Review child only. Use all to replay stored CSVs or 34834280359 to restore its two missing ATOM traces.
         type: boolean
         default: false
       child-identity:
@@ -70,7 +70,8 @@ jobs:
           CHILD_IDENTITY: ${{ inputs.child-identity }}
         run: |
           if [[ "$REVIEW" == true ]]; then
-            [[ "$RUN_ID" == all && "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            [[ "$RUN_ID" == all || ( "$RUN_ID" == 34834280359 && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
             echo 'count=1' >> "$GITHUB_OUTPUT"
           elif [[ "$RUN_ID" == all ]]; then
@@ -164,8 +165,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.INFX_MAIN_PAT }}
           RUN_ID: ${{ inputs.run-id }}
         run: bun packages/db/src/backfill-missing-agentic-trace.ts --run-id "$RUN_ID" --yes
+      - name: Restore two verified ATOM bundles on the review child
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == '34834280359'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/restore-minimax-child.ts --restore-br-dry-hill-aib9iap4
       - name: Replay stored server counters on a pinned review child
-        if: inputs.review-stored-counters == true && inputs.neon-branch != ''
+        if: inputs.review-stored-counters == true && inputs.neon-branch != '' && inputs.run-id == 'all'
         env:
           REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
         run: bun packages/db/src/review-agentx-counters.ts
