@@ -236,6 +236,29 @@ describe('completed usage shares the strict profile stream', () => {
 });
 
 describe('aborted requests in a measured generation window', () => {
+  it('recovers matched MORI request counts without token histograms only on exact phase closure', async () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type
+p,counter,sglang:prompt_tokens,1017,prefill
+d,counter,sglang:generation_tokens,101,decode
+p,counter,sglang:num_requests,11,prefill
+d,counter,sglang:num_requests,11,decode
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,sglang:e2e_request_latency_seconds,11,1,prefill
+d,histogram,sglang:e2e_request_latency_seconds,11,1,decode`;
+    expect(await recover(csv, trace, true, 'mori-sglang')).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_warmup_requests_excluded: 1,
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(await recover(csv.replaceAll(',11,', ',12,'), trace, true, 'mori-sglang')).toMatchObject(
+      { server_mixed_window: 1 },
+    );
+    expect(await recover(csv.replace('1017', '1018'), trace, true, 'mori-sglang')).toMatchObject({
+      server_mixed_window: 1,
+    });
+  });
   it('binds mismatched SGLang legs to their own sums or matching MORI event counts', () => {
     const base = `Endpoint,Type,Metric,total,engine_type
 p,counter,sglang:prompt_tokens,1002,prefill

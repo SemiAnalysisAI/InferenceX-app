@@ -468,7 +468,21 @@ export function applyAgentxScrape(
     );
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
-    else if (longerSglang && !useFrontend && p.count === d.count)
+    else if (
+      extraMori &&
+      np !== null &&
+      np === nd &&
+      (!longerSglang || (p.count === np && d.count === nd))
+    )
+      candidate = {
+        ...check,
+        histogram: {
+          csvPromptTokens: measuredPrompt,
+          csvGenerationTokens: measuredGeneration,
+          histogramCount: np,
+        },
+      };
+    else if (longerSglang && !useFrontend && !extraMori && p.count === d.count)
       candidate = {
         ...check,
         histogram: { csvPromptTokens: p.sum, csvGenerationTokens: d.sum, histogramCount: p.count },
