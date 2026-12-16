@@ -308,27 +308,48 @@ function withWorkerRates(summary: ChartSeriesSummary, entries: readonly Worker[]
   return { ...summary, metricSources, serviceRates, rateWorkers };
 }
 
+// Warmup and profiling use the same bin width but different grid origins.
+// The join may be shorter than a bin, whose delta was already prorated.
+// Ignore just one short gap when the next spacing dominates. Otherwise
+// keep the shortest spacing so missing samples don't widen every bin.
+function gridStep(points: readonly TimeSeriesPoint[]): number {
+  const counts = new Map<number, number>();
+  for (let i = 1; i < points.length; i++) {
+    const gap = instant(points[i]!.t - points[i - 1]!.t);
+    if (!Number.isFinite(gap) || gap <= 0) return Number.NaN;
+    counts.set(gap, (counts.get(gap) ?? 0) + 1);
+  }
+  const [shortest, next] = [...counts.keys()].toSorted((a, b) => a - b);
+  if (shortest === undefined) return Number.NaN;
+  if (
+    next !== undefined &&
+    counts.get(shortest) === 1 &&
+    counts.get(next)! > (points.length - 1) / 2
+  )
+    return next;
+  return shortest;
+}
+
 // The chart grid includes warmup, while the independently checked counters
 // cover profiling only. Bound the work without guessing a phase boundary,
 // stretching rates across missing samples, or scaling the observed data.
 function supportedAxis(
   points: TimeSeriesPoint[],
+  tick: number,
   expected: number | null | undefined,
   duration: number,
   profile?: number | null,
 ): boolean {
   if (!expected || expected <= 0 || !Number.isFinite(expected)) return false;
-  if (points.length < 2) return false;
-  let tick = Infinity;
+  if (!Number.isFinite(tick) || tick <= 0) return false;
   let sum = 0;
   let peak = 0;
-  for (const [i, p] of points.entries()) {
-    if (i) tick = Math.min(tick, p.t - points[i - 1]!.t);
+  for (const p of points) {
     if (p.value < 0 || !Number.isFinite(p.value)) return false;
     sum += p.value;
     peak = Math.max(peak, p.value);
   }
-  if (!(tick > 0) || !Number.isFinite(tick) || peak * tick > expected) return false;
+  if (peak * tick > expected) return false;
   if (sum * tick < expected * 0.95) return false;
   const limit = expected * 1.05;
   if (sum * tick <= limit) return true;
@@ -392,14 +413,11 @@ function labelWorkerOverlay(summary: ChartSeriesSummary): ChartSeriesSummary {
 // A frontend can admit prompts and count cache hits on different requests
 // in the same window. Discarding only windows with hits > prompts biases
 // the remaining pairs toward misses. Check both sides against the full run.
-function supportedCache(series: ChartSeriesSummary, meta: Context): boolean {
+function supportedCache(series: ChartSeriesSummary, meta: Context, tick: number): boolean {
   const total = meta.total_prompt_tokens ?? meta.clientPromptTokens;
   if (!total || !Number.isFinite(total) || total <= 0) return false;
   // Use the validated prompt clock, never the spacing between sparse hits.
   const prompts = series.prefillTps;
-  let tick = Infinity;
-  for (let i = 1; i < prompts.length; i++) tick = Math.min(tick, prompts[i]!.t - prompts[i - 1]!.t);
-  if (!Number.isFinite(tick) || tick <= 0) return false;
   for (const points of [series.prefixCacheHitsTps, ...Object.values(series.promptTokensBySource)]) {
     if (points.some(({ value }) => !(value >= 0 && value * tick <= total))) return false;
   }
@@ -459,6 +477,7 @@ export function projectTraceServerMetrics(
   meta: Context,
 ): ChartSeriesSummary & { scope: TraceScope; prefixOmissions?: PrefixOmissions } {
   const view = projectScope(summary, workers, meta);
+  const promptTick = gridStep(view.prefillTps);
   // Role evidence can disambiguate a chart, but cannot rehabilitate a
   // rejected or absent profiling capture. Leave independent gauges and
   // source descriptors in place for explicitly selected physical work.
@@ -467,12 +486,14 @@ export function projectTraceServerMetrics(
     view.scope === 'pooled' ||
     !supportedAxis(
       view.prefillTps,
+      promptTick,
       meta.total_prompt_tokens ?? meta.clientPromptTokens,
       view.durationS,
       meta.duration_seconds,
     ) ||
     !supportedAxis(
       view.decodeTps,
+      gridStep(view.decodeTps),
       meta.total_generation_tokens ?? meta.clientGenerationTokens,
       view.durationS,
       meta.duration_seconds,
@@ -491,7 +512,7 @@ export function projectTraceServerMetrics(
   if (!meta.server_cache_available)
     return { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
   const { series, omissions } = filterPrefixSamples(view);
-  if (!supportedCache(series, meta))
+  if (!supportedCache(series, meta, promptTick))
     return { ...series, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
   return omissions ? { ...series, prefixOmissions: omissions } : series;
 }

@@ -18,6 +18,7 @@ import {
 } from './chart-series-summary';
 import {
   CHART_SERIES_VERSION,
+  computeChartDataFromMetricPhases,
   type ChartSeries,
   type MetricSourceSeries,
   type TimeSeriesPoint,
@@ -156,6 +157,29 @@ function roleFixture(): ChartSeries {
     prefillTps: points(200, 20),
     decodeTps: points(11, 20),
     promptTokensBySource: { local: points(20), miss: points(80, 10) },
+  };
+}
+
+function vllmPhase(start: number, seconds: number) {
+  const counter = (rate: number) => ({
+    series: [
+      {
+        endpoint_url: 'http://worker:8000/metrics',
+        labels: { engine: '0' },
+        timeslices: Array.from({ length: Math.ceil(seconds) }, (_, i) => ({
+          start_ns: (start + i) * 1e9,
+          end_ns: (start + Math.min(i + 1, seconds)) * 1e9,
+          rate,
+          total: rate * Math.min(1, seconds - i),
+        })),
+      },
+    ],
+  });
+  return {
+    'vllm:prompt_tokens': counter(100),
+    'vllm:generation_tokens': counter(10),
+    'vllm:prefix_cache_hits': counter(60),
+    'vllm:prefix_cache_queries': counter(100),
   };
 }
 
@@ -334,6 +358,92 @@ describe('worker projections', () => {
     expect(projectMetricSource(chart.metricSources, 'physical')?.promptTps).toEqual(
       points(200, 20),
     );
+  });
+
+  it('preserves throughput and cache across a fractional warmup boundary on a one-second grid', () => {
+    const boundary = 30.5;
+    const context = {
+      framework: 'vllm',
+      disagg: false,
+      server_counter_status: 'verified' as const,
+      server_cache_available: true,
+      total_prompt_tokens: 60_000,
+      total_generation_tokens: 6_000,
+      duration_seconds: 600,
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      vllmPhase(boundary, 600),
+      vllmPhase(0, boundary),
+      context,
+    );
+    expect(promptTokenTotals).toMatchObject({ prompt: 60_000, prefixCacheHits: 36_000 });
+    const stored = decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(series)));
+    const view = projectTraceServerMetrics(stored, [], context);
+    for (const name of [
+      'prefillTps',
+      'decodeTps',
+      'prefixCacheHitsTps',
+      'prefixCacheHitRate',
+    ] as const) {
+      expect(series[name]).toHaveLength(631);
+      expect(view[name]).toEqual(series[name]);
+    }
+    expect(view.prefillTps.slice(30, 32)).toEqual([
+      { t: 30, value: 50 },
+      { t: 30.5, value: 100 },
+    ]);
+    expect(view.prefixCacheHitRate[31]).toEqual({ t: 30.5, value: 0.6 });
+    expect(view.promptTokensBySource).toEqual(series.promptTokensBySource);
+
+    // Half a tick would wrongly allow this rate through the cache budget.
+    const oversized = projectTraceServerMetrics(
+      { ...stored, prefixCacheHitsTps: [{ t: 30.5, value: 60_001 }] },
+      [],
+      context,
+    );
+    expect(oversized.prefillTps).toHaveLength(631);
+    expect(oversized.prefixCacheHitRate).toEqual([]);
+    expect(oversized.prefixCacheHitsTps).toEqual([]);
+    expect(oversized.promptTokensBySource).toEqual({});
+
+    // The half-second join made double profiling work look like 102.54%
+    // of the expected total on both axes, including the unchanged warmup.
+    const doubleProfile = (rates: TimeSeriesPoint[]) =>
+      rates.map((p) => (p.t < boundary ? p : { t: p.t, value: p.value * 2 }));
+    const doubled = {
+      ...stored,
+      prefillTps: doubleProfile(stored.prefillTps),
+      decodeTps: doubleProfile(stored.decodeTps),
+    };
+    expect(projectTraceServerMetrics(doubled, [], context)).toMatchObject({
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+    });
+  });
+
+  it('does not integrate missing or invalid intervals as wider bins', () => {
+    const context = {
+      ...meta,
+      disagg: false,
+      total_prompt_tokens: 600,
+      total_generation_tokens: 60,
+    };
+    for (const times of [
+      [0, 0.5, 1, 2, 3, 4],
+      [0, 0.5, 1.25, 2.25, 3.25, 4.25],
+      [0, 1, 1, 2, 3, 4],
+      [0, 1, 0.5, 1.5, 2.5, 3.5],
+    ]) {
+      const chart = {
+        ...trickySeries([]),
+        prefillTps: times.map((t) => ({ t, value: 100 })),
+        decodeTps: times.map((t) => ({ t, value: 10 })),
+      };
+      expect(project(chart, context).prefillTps).toEqual([]);
+    }
   });
 
   it('tests both chart axes against profiling work without guessing the warmup boundary', () => {
