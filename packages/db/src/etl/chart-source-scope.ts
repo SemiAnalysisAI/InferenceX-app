@@ -73,34 +73,103 @@ function overlappingEndpoints(rows: RawSeries[]) {
   return false;
 }
 
-// Old vLLM exports can scrape the same local engine through two API ports.
-// Preserve that case only for identical multi-tick observations, not similar
-// means or one coincidentally equal sample on unrelated workers.
-function identicalLoopbackTicks(rows: RawSeries[]) {
-  const first = rows[0];
-  const ticks = first?.timeslices;
-  if (!first?.labels?.engine || !ticks || ticks.length < 2) return false;
-  return rows.every(
-    (row) =>
-      /^(?:localhost|127\.0\.0\.1):\d+$/u.test(hostPort(row.endpoint_url ?? '')) &&
-      row.labels?.engine === first.labels?.engine &&
-      row.timeslices?.length === ticks.length &&
-      row.timeslices.every((tick, i) => {
-        const other = ticks[i]!;
-        const duration = (tick.end_ns ?? 0) - (tick.start_ns ?? 0);
-        return (
-          duration > 0 &&
-          duration === (other.end_ns ?? 0) - (other.start_ns ?? 0) &&
-          Math.abs(tick.start_ns! - other.start_ns!) < duration &&
-          Number.isFinite(tick.rate) &&
-          tick.rate === other.rate &&
-          tick.total === other.total
-        );
-      }),
+// Legacy vLLM can expose one set of engines on multiple loopback ports.
+// Compare corresponding ticks, never the mean or one coincidentally equal sample.
+function sameTicks(a: RawSeries, b: RawSeries, minimum: number) {
+  const ticks = a.timeslices;
+  return Boolean(
+    ticks &&
+    ticks.length >= minimum &&
+    ticks.length === b.timeslices?.length &&
+    ticks.every((tick, i) => {
+      const other = b.timeslices![i]!;
+      const duration = (tick.end_ns ?? 0) - (tick.start_ns ?? 0);
+      return (
+        duration > 0 &&
+        duration === (other.end_ns ?? 0) - (other.start_ns ?? 0) &&
+        Math.abs(tick.start_ns! - other.start_ns!) < duration &&
+        Number.isFinite(tick.rate) &&
+        tick.rate === other.rate &&
+        tick.total === other.total &&
+        (tick.is_complete === false) === (other.is_complete === false)
+      );
+    }),
   );
 }
 
-function separateUnverifiedCounters(raw: MetricsMap): MetricsMap {
+type PortVector = Map<string, RawSeries>;
+function sameVector(a: PortVector, b: PortVector, minimum: number) {
+  if (a.size !== b.size) return false;
+  for (const [key, row] of a) {
+    const other = b.get(key);
+    if (!other || !sameTicks(row, other, minimum)) return false;
+  }
+  return true;
+}
+
+function loopbackCopies(raw: MetricsMap) {
+  const dropped = new Set<RawSeries>();
+  if (
+    !overlappingEndpoints(raw['vllm:prompt_tokens']?.series ?? []) &&
+    !overlappingEndpoints(raw['vllm:generation_tokens']?.series ?? [])
+  )
+    return { dropped, cacheHeld: false };
+  const profile = new Map<string, string>();
+  let cacheHeld = false;
+  for (const warmup of [false, true]) {
+    const ports = new Map<string, { tokens: PortVector; cache: PortVector }>();
+    const ambiguous = new Set<string>();
+    for (const [name, family] of Object.entries(raw)) {
+      if (!name.startsWith('vllm:')) continue;
+      const axis = name === 'vllm:prompt_tokens' || name === 'vllm:generation_tokens';
+      if (!axis && !PREFILL_METRICS.has(name)) continue;
+      for (const row of family.series ?? []) {
+        const port = row.endpoint_url;
+        if (
+          Boolean(row.warmup) !== warmup ||
+          !port ||
+          !/^(?:localhost|127\.0\.0\.1):\d+$/u.test(hostPort(port))
+        )
+          continue;
+        const vector = ports.get(port) ?? {
+          tokens: new Map<string, RawSeries>(),
+          cache: new Map<string, RawSeries>(),
+        };
+        ports.set(port, vector);
+        const group = axis ? vector.tokens : vector.cache;
+        const key = JSON.stringify([name, Object.entries(row.labels ?? {}).toSorted()]);
+        if (group.has(key) || (axis && !row.labels?.engine)) ambiguous.add(port);
+        group.set(key, row);
+      }
+    }
+    const kept: string[] = [];
+    for (const port of [...ports.keys()].sort()) {
+      const vector = ports.get(port)!;
+      if (ambiguous.has(port) || vector.tokens.size === 0) continue;
+      // Profiling can establish a copy for a short warmup, never vice versa.
+      const first = kept.find((other) =>
+        sameVector(
+          vector.tokens,
+          ports.get(other)!.tokens,
+          warmup && profile.get(port) === other ? 1 : 2,
+        ),
+      );
+      if (!first) {
+        kept.push(port);
+        continue;
+      }
+      if (!warmup) profile.set(port, first);
+      for (const row of vector.tokens.values()) dropped.add(row);
+      const cache = ports.get(first)!.cache;
+      if (!sameVector(vector.cache, cache, 1)) cacheHeld = true;
+      for (const row of vector.cache.values()) dropped.add(row);
+    }
+  }
+  return { dropped, cacheHeld };
+}
+
+function separateUnverifiedCounters(raw: MetricsMap) {
+  const { dropped, cacheHeld } = loopbackCopies(raw);
   let metrics = raw;
   for (const [name, family] of Object.entries(raw)) {
     const counter = name.replace(/_total$/u, '');
@@ -111,20 +180,21 @@ function separateUnverifiedCounters(raw: MetricsMap): MetricsMap {
     )
       continue;
     const rows = family.series ?? [];
-    if (!overlappingEndpoints(rows)) continue;
-    if (name === 'vllm:prompt_tokens' && identicalLoopbackTicks(rows)) continue;
+    if (!overlappingEndpoints(rows) && !rows.some((row) => dropped.has(row))) continue;
     if (metrics === raw) metrics = { ...raw };
     metrics[name] = {
-      series: rows.map((row) => ({
-        ...row,
-        labels: {
-          ...row.labels,
-          metric_endpoint: row.endpoint_url ?? row.labels?.dynamo_endpoint ?? '',
-        },
-      })),
+      series: rows
+        .filter((row) => !dropped.has(row))
+        .map((row) => ({
+          ...row,
+          labels: {
+            ...row.labels,
+            metric_endpoint: row.endpoint_url ?? row.labels?.dynamo_endpoint ?? '',
+          },
+        })),
     };
   }
-  return metrics;
+  return { metrics, cacheHeld };
 }
 
 export function aggregateMirrorCheck(raw: MetricsMap): ChartScope['mirrorCheck'] {
@@ -228,7 +298,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
     !context.clientGenerationTokens &&
     !Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown')
   )
-    return { ...unchanged, metrics: separateUnverifiedCounters(raw) };
+    return { ...unchanged, ...separateUnverifiedCounters(raw) };
 
   const scrape = new Map<string, ScrapeSeries[]>();
   const workersByEndpoint = new Map<string, Set<string>>();

@@ -86,6 +86,59 @@ it('does not merge local ports whose equal means conceal different observations'
   expect(total([90, 110])).toBe(200);
 });
 
+function loopbackPhase(ports: number[], warmup = false, generation = false): MetricsMap {
+  const family = (base: number, source?: string) =>
+    metric(
+      ...ports.flatMap((port) =>
+        (port === 1 ? [0, 1] : [1, 0]).map((id) => ({
+          endpoint_url: `localhost:${port}`,
+          labels: { engine: String(id), ...(source ? { source } : {}) },
+          timeslices: (warmup ? [-1] : [0, 1]).map((i) => ({
+            start_ns: i * 1e9,
+            end_ns: (i + 1) * 1e9,
+            rate: base * (id + 2 + i),
+          })),
+        })),
+      ),
+    );
+  if (generation) return { 'vllm:generation_tokens': family(10) };
+  return {
+    'vllm:prompt_tokens': family(10),
+    'vllm:prefix_cache_hits': family(4),
+    'vllm:prefix_cache_queries': family(10),
+    'vllm:prompt_tokens_by_source': metric(
+      ...family(4, 'local_cache_hit').series,
+      ...family(6, 'local_compute').series,
+    ),
+  };
+}
+const loopbackChart = (ports: number[]) =>
+  computeChartDataFromMetricPhases(loopbackPhase(ports), loopbackPhase(ports, true), {});
+const loopbackDecode = (ports: number[]) =>
+  computeChartDataFromMetricPhases(loopbackPhase(ports, false, true), {}, {}).series.decodeTps;
+
+describe('clientless vLLM loopback copies', () => {
+  it('matches a single port across engines, phases and cache families', () => {
+    const one = loopbackChart([1]);
+    expect(one.promptTokenTotals.prompt).toBe(120);
+    expect(one.promptTokenTotals.prefixCacheHits).toBe(48);
+    expect(one.promptTokenTotals.bySource.local_cache_hit).toBe(48);
+    expect(loopbackChart([2, 1])).toEqual(one);
+  });
+  it('matches a single port when only generation is exported', () => {
+    expect(loopbackDecode([1])).toHaveLength(2);
+    expect(loopbackDecode([1, 2])).toEqual(loopbackDecode([1]));
+  });
+  it('holds conflicting cache evidence without dropping prompt throughput', () => {
+    const raw = loopbackPhase([1, 2]);
+    raw['vllm:prefix_cache_hits']!.series![2]!.timeslices![0]!.rate = 99;
+    const result = computeChartDataFromMetricPhases(raw, {}, {});
+    expect(result.promptTokenTotals.prompt).toBe(120);
+    expect(result.promptTokenTotals.mirrorCacheHeld).toBe(true);
+    expect(result.series.prefixCacheHitsTps).toEqual([]);
+  });
+});
+
 it('compares aggregate mirror cache deltas even without exported summary totals', () => {
   const context = { clientPromptTokens: 1000, clientGenerationTokens: 100 };
   for (const [a, b] of [

@@ -1152,7 +1152,8 @@ describe('Agentic point orchestrator metric sources', () => {
     const content = '[data-testid="option-help-content-metric-source"]';
     cy.get(help).focus();
     cy.focused().should('match', help);
-    cy.press(Cypress.Keyboard.Keys.ENTER);
+    // Cypress 16 sends Enter key events without a click in Chrome. Space activates the button.
+    cy.press(Cypress.Keyboard.Keys.SPACE);
     cy.get(help).should('have.attr', 'aria-expanded', 'true');
     cy.get(content).should('be.visible').and('contain.text', 'Service counts each prompt once.');
     cy.press(Cypress.Keyboard.Keys.ESC);
