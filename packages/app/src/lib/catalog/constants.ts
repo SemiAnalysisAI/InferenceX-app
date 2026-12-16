@@ -28,6 +28,16 @@ export type TcoBasis = 'external' | 'internal';
 
 export const DEFAULT_TCO_BASIS: TcoBasis = 'internal';
 
+/** Models whose pages open on a different TCO basis than the app-wide default. */
+const MODEL_DEFAULT_TCO_BASIS: Readonly<Record<string, TcoBasis>> = {
+  // Google asked for list (external) TPU pricing on this page.
+  'Qwen3.8-Flash-Next': 'external',
+};
+
+export function defaultTcoBasisForModel(model: string | null | undefined): TcoBasis {
+  return (model ? MODEL_DEFAULT_TCO_BASIS[model] : undefined) ?? DEFAULT_TCO_BASIS;
+}
+
 const DEFAULT_SPECS: GpuSpecs = { tdp: null, power: 0, costh: 0, costr: 0 };
 
 const INTERNAL_OWNER_COST: Record<string, number> = { tpuv7: 1.03, trn3: 0.83 };

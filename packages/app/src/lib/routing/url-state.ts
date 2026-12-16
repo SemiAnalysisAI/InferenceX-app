@@ -1,4 +1,5 @@
 import { LIFECYCLE_DEFAULTS } from '@/components/calculator/lifecycle';
+import { defaultTcoBasisForModel } from '@/lib/catalog/constants';
 import { OVERVIEW_SEARCH_ORDER } from '@/lib/overview/overview-search-keys';
 import {
   dashboardRouteForPathname,
@@ -411,6 +412,13 @@ function syncProfitRoute(): void {
  * drops its own default, so that default never follows the reader to other tabs.
  */
 function defaultParamValue(key: UrlStateKey): string {
+  // Keep an explicit pick of the global basis in the URL on a page with its own default.
+  if (key === 'g_tco' && typeof window !== 'undefined') {
+    const pathname = window.location.pathname;
+    return defaultTcoBasisForModel(
+      inferenceModelForPathname(pathname) ?? routeModelForPathname(pathname),
+    );
+  }
   const tabModel =
     key === 'g_model' && typeof window !== 'undefined'
       ? tabDefaultModelForPathname(window.location.pathname)

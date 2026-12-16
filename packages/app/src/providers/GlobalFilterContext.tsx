@@ -80,7 +80,7 @@ import {
   datesOfLines,
   linesForModels,
 } from '@/lib/benchmarks/availability-index';
-import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
+import { DEFAULT_TCO_BASIS, defaultTcoBasisForModel, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 
 const RUNDATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -314,9 +314,7 @@ export function resolveFilterNavigationOverrides({
   initialPrecisions: string[];
   initialChipBasis: ChipBasis | undefined;
 }): FilterNavigationOverrides {
-  const overrides: FilterNavigationOverrides = {
-    tcoBasis: getUrlParam('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
-  };
+  const overrides: FilterNavigationOverrides = { tcoBasis: DEFAULT_TCO_BASIS };
 
   const tabModel = tabDefaultModelForPathname(pathname);
   if (tabModel) overrides.model = tabModel;
@@ -340,6 +338,12 @@ export function resolveFilterNavigationOverrides({
       overrides.sequence = urlScenario;
     }
   }
+
+  const urlTco = getUrlParam('g_tco');
+  overrides.tcoBasis =
+    urlTco === 'external' || urlTco === 'internal'
+      ? urlTco
+      : defaultTcoBasisForModel(overrides.model);
 
   const urlPrec = isExplicit('i_prec') ? getUrlParam('i_prec') : undefined;
   if (urlPrec) {
