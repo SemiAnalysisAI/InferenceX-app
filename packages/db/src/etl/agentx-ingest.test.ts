@@ -598,3 +598,83 @@ for (const [id, conc, completed, input, output, oldIn, oldOut, expectedIn, expec
     }
   });
 }
+
+describe('AgentX scrape corrections on mapped rows', () => {
+  const raw = {
+    infmax_model_prefix: 'dsr1',
+    hw: 'b200',
+    framework: 'dynamo-trt',
+    precision: 'fp4',
+    scenario_type: 'agentic-coding',
+    disagg: true,
+    prefill_tp: 4,
+    decode_tp: 4,
+    prefill_num_workers: 1,
+    decode_num_workers: 2,
+    conc: 64,
+    request_metrics: { tokens: { input: { total: 1000 } } },
+  };
+
+  it('removes the legacy summed TRT-LLM pool when only one of two decode workers reports', () => {
+    const legacy = { ...raw, kv_cache_pool_tokens: 1920 };
+    const point = mapBenchmarkRow(legacy, createSkipTracker())!;
+    expect(point.metrics.kv_cache_pool_tokens).toBe(1920);
+    applyAgentxScrape(
+      point,
+      legacy,
+      Buffer.from(`Endpoint,Type,Metric,max,dynamo_component
+p,gauge,trtllm_kv_cache_max_blocks,10,prefill
+p,gauge,trtllm_kv_cache_tokens_per_block,128,prefill
+d,gauge,trtllm_kv_cache_max_blocks,20,backend
+d,gauge,trtllm_kv_cache_tokens_per_block,32,backend`),
+    );
+    expect(point.metrics.kv_cache_pool_prefill_tokens).toBe(1280);
+    expect(point.metrics.kv_cache_pool_decode_tokens).toBeUndefined();
+    expect(point.metrics.kv_cache_pool_tokens).toBeUndefined();
+  });
+
+  it('preserves unreported legacy tiers when CSV measures GPU reuse alone', () => {
+    const legacy = {
+      ...raw,
+      server_metrics: {
+        cache: { gpu_cache_hit_rate: 0.4, cpu_cache_hit_rate: 0.1, external_cache_hit_rate: 0.2 },
+      },
+    };
+    const point = mapBenchmarkRow(legacy, createSkipTracker())!;
+    applyAgentxScrape(
+      point,
+      legacy,
+      Buffer.from(`Endpoint,Type,Metric,total,dynamo_component
+p,counter,trtllm_prompt_tokens,1000,prefill
+p,counter,trtllm_prompt_cached_tokens,700,prefill`),
+    );
+    expect(point.metrics).toMatchObject({
+      server_gpu_cache_hit_rate: 0.7,
+      server_cpu_cache_hit_rate: 0.1,
+      server_external_cache_hit_rate: 0.2,
+      server_cache_hit_rate_source: 'trace_counters',
+    });
+  });
+
+  it('distinguishes JSON-only producer fallback from unidentified CSV roles', () => {
+    const point = mapBenchmarkRow(raw, createSkipTracker())!;
+    applyAgentxScrape(point, raw, null);
+    expect(point.metrics.total_prompt_tokens).toBeUndefined();
+    expect(point.metrics.total_generation_tokens).toBeUndefined();
+    expect(point.metrics.server_cache_incomplete).toBe(1);
+    const legacy = { ...raw, server_metrics: { cache: { gpu_cache_hit_rate: 0.6 } } };
+    const mapped = mapBenchmarkRow(legacy, createSkipTracker())!;
+    applyAgentxScrape(mapped, legacy, null);
+    expect(mapped.metrics.server_gpu_cache_hit_rate).toBe(0.6);
+    expect(mapped.metrics.server_cache_incomplete).toBeUndefined();
+    applyAgentxScrape(
+      mapped,
+      legacy,
+      Buffer.from(`Endpoint,Type,Metric,total
+a,counter,trtllm_prompt_tokens,1000
+b,counter,trtllm_prompt_tokens,1000`),
+    );
+    expect(mapped.metrics.server_cache_incomplete).toBe(1);
+    expect(mapped.metrics.server_gpu_cache_hit_rate).toBeUndefined();
+  });
+});

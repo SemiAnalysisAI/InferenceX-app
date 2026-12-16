@@ -489,20 +489,40 @@ Engines are ordered by role, then numeric rank, then worker — never by the com
 Deploy the app reader before removing the InferenceX producer roll-up. The
 per-point benchmark JSON supplies client statistics, the successful request
 count and optional `server_metrics_metadata` (version 1, endpoint roles by
-host:port). The matching `agentic_*` artifact supplies the profiling summary
-in `server_metrics_export.csv`. The JSON time series still feeds the trace
-charts. Worker startup logs and capacity gauges supply KV pool sizes. For
-separate prefill and decode, the headline pool is decode, not both pools added.
+host:port). In the matching artifact, ingest looks for `profile_export.jsonl`
+directly under `aiperf_artifacts/`, then in the first child directory by name
+that contains it (for example, `run_0/`). It reads the server exports from the
+same directory for both single-node and multinode bundles.
+
+`server_metrics_export.csv` supplies the profiling summary. If only
+`server_metrics_export.json` is available, ingest warns before the trace-link
+check and leaves missing server totals unset. The JSON still feeds the trace
+charts. Ingest retains producer observations and sets `server_cache_incomplete=1`
+when there are no producer rates, so trace linking cannot fill the gap from
+the time series.
+
+Worker startup logs and capacity gauges supply KV pool sizes. With separate
+prefill and decode, only the decode pool supplies the headline. Incomplete
+TRT-LLM decode coverage invalidates the legacy sum of both pools. Verified
+prefill capacity remains available separately.
 
 Ingest counts DP workers separately and averages duplicate shard copies.
+If redaction collapses two endpoints with identical labels, including shard
+ranks, ingest withholds the affected totals.
 It excludes a known forwarding router when engines report directly. For older
 vLLM runs without a router label, the engine counter vectors must match and
-the client count must corroborate removing a copy. Client counts are never
-substituted for measured server totals. A complete prefill group supplies
+the client count must corroborate removing a copy within each role. Prefill
+generation includes bootstrap work, so the output check applies to decode.
+Client counts only check coverage. A complete prefill group supplies
 prompt counts and cache hits. When prefill coverage is incomplete, a complete
 decode prompt counter can supply the total if independently corroborated.
-Transferred KV is not cache reuse. Ingest sets `server_cache_incomplete=1`
-and withholds the affected rates, including on subsequent trace backfills.
+
+Ingest checks cache denominators separately from prompt totals. For vLLM,
+both GPU and external hits use the full prompt population even when only GPU
+misses query the connector. A missing hit counter on a querying engine can
+invalidate the rate even when the query total looks complete. Decode transfers
+cannot establish reuse. Incomplete coverage sets `server_cache_incomplete=1`
+and withholds affected rates through subsequent trace backfills.
 Only collecting all prefill ranks on a new run can restore those measurements.
 
 Where client totals are available, the 5% screen applies separately to input
@@ -547,6 +567,10 @@ its matching raw artifacts. Derivation runs before the trace-link check, so
 it does not upload an already linked trace again. Older aggregate-only inputs
 retain producer fields when no better evidence exists. A later aggregate-only
 retry preserves prior CSV corrections (`server_metrics_ingest_version=1`).
+Replaying the same window retains linked cache rates and log-derived role
+capacities absent from the CSV. A GPU-only measurement can retain compatible
+offload measurements. A fresh external measurement supersedes prior tier
+assignments because those hits may already have been counted on GPU or CPU.
 Aggregate-only unofficial overlays do not download raw trace bundles and
 cannot supply server-only metrics absent from the aggregate. Throughput is
 always computed from the client, independently of the server counters.
@@ -568,20 +592,21 @@ which carries neither label; there the `phase` label on `trtllm_openengine_*`
 series names the endpoint's role (both phases on one endpoint mean an aggregated
 engine). Per-worker sources retain their own counters, including decode
 measurements. Decode-only scrapes do not supply aggregate prefill measurements.
-When a disaggregated run's endpoints carry no role at all, the totals still
-count every endpoint, so ingest keeps the run's reported hit rate and records a
-warning instead of writing the doubled-denominator rate.
+When the JSON identifies neither role, its totals count every endpoint.
+Ingest warns and skips the JSON-derived rate. If the CSV and role metadata
+also fail to identify prefill, CSV ingestion removes producer rates and sets
+`server_cache_incomplete=1`. JSON-only ingestion can retain a producer rate.
 
-The same scoped token totals produce chart data and the counter-derived row
-rates. Ingest picks each row's cache hit rates and records the choice in
+Ingest picks each row's cache hit rates and records the choice in
 `server_cache_hit_rate_source`:
 
 - `producer`: the result's own `server_gpu_cache_hit_rate` and
   `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
   On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
   reuse ratio, not a token ratio.
-- `trace_counters`: the profiling CSV pair when available. Without that pair,
-  trace-derived rates replace missing or invalid producer rates and the
+- `trace_counters`: measured profiling CSV rates, including external-only
+  observations. When the CSV makes no cache decision and fallback is allowed,
+  trace-derived rates can replace missing or invalid producer rates and the
   ATOM P/D producer pair, which sums both roles.
 - No label: the row was ingested before the label existed, or neither source
   gave a usable rate.

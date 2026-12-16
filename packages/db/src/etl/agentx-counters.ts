@@ -1,7 +1,9 @@
 /** AgentX headline metrics from AIPerf's profiling window, never the warmup or per-tick rates. */
 import {
+  engineKey,
   fraction,
   gaugeStat,
+  hasRedactedCollision,
   parseScrapeCsv,
   rate,
   type Scrape,
@@ -271,10 +273,16 @@ function strictCopy(
 const REUSE_PRECISION = 5e-5;
 
 /** Two observations of the same engines must publish the same reuse. */
-function reuseDiffers(a: Scrape, b: Scrape, promptName: string): boolean {
+function reuseDiffers(a: Scrape, b: Scrape, promptName: string, prefillEngine?: Engine): boolean {
   const reuse = (side: Scrape) => {
-    const { gpu, external } = cacheRates('vllm:', side, counter(side, promptName), false, null);
-    return [gpu, external];
+    const { gpu, external, cpu } = cacheRates(
+      prefillEngine ?? 'vllm:',
+      side,
+      counter(side, promptName),
+      Boolean(prefillEngine),
+      null,
+    );
+    return [gpu, external, cpu ?? null];
   };
   const other = reuse(b);
   return reuse(a).some((value, i) => {
@@ -360,6 +368,7 @@ export function resolveMirrors(
   client?: number,
   output?: number,
   engine: Engine = 'vllm:',
+  role?: 'prefill' | 'decode',
 ): Resolved {
   const promptName = `${engine}prompt_tokens`;
   const generationName = `${engine}generation_tokens`;
@@ -382,7 +391,8 @@ export function resolveMirrors(
   const vectors = new Map<string, { counters: Set<string>; entries: string[] }>();
   for (const name of [promptName, generationName]) {
     for (const row of scrape.get(name) ?? scrape.get(`${name}_total`) ?? []) {
-      if (!row.endpoint || row.stats.total === undefined) continue;
+      if (!row.endpoint || row.endpoint.includes('***REDACTED***') || row.stats.total === undefined)
+        continue;
       const vector = vectors.get(row.endpoint) ?? {
         counters: new Set<string>(),
         entries: [] as string[],
@@ -394,13 +404,22 @@ export function resolveMirrors(
       vectors.set(row.endpoint, vector);
     }
   }
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const mirrors = new Set<string>();
+  let cacheHeld = false;
   for (const [endpoint, { counters, entries }] of vectors) {
     if (counters.size !== 2) continue;
     const signature = JSON.stringify(entries.toSorted());
-    if (seen.has(signature)) mirrors.add(endpoint);
-    seen.add(signature);
+    const first = seen.get(signature);
+    if (!first) {
+      seen.set(signature, endpoint);
+      continue;
+    }
+    mirrors.add(endpoint);
+    if (role === 'prefill') {
+      const side = (key: string) => select(scrape, (row) => row.endpoint === key);
+      cacheHeld ||= reuseDiffers(side(first), side(endpoint), promptName, engine);
+    }
   }
   if (mirrors.size === 0) {
     // Staggered scrapes can straddle one rank's last prefill. Require the
@@ -485,13 +504,38 @@ export function resolveMirrors(
     );
   }
   const unique = select(scrape, (row) => !mirrors.has(row.endpoint));
-  return kept(
-    agrees(counter(unique, promptName), client) &&
-      output &&
-      agrees(counter(unique, generationName), output)
-      ? unique
-      : scrape,
-  );
+  // Prefill generation is bootstrap work. It must match its copy exactly
+  // above, but only decode can be compared with the client's output count.
+  if (!agrees(counter(unique, promptName), client)) return kept(scrape);
+  if (
+    role === 'prefill' ||
+    (role === 'decode' && !output) ||
+    (output && agrees(counter(unique, generationName), output))
+  ) {
+    return { scrape: unique, cacheHeld };
+  }
+  return kept(scrape);
+}
+
+// A full query total can still be missing one engine's hit counter.
+function missingVllmHits(scrape: Scrape, prefix: string): boolean {
+  const rows = (name: string) => scrape.get(name) ?? scrape.get(`${name}_total`) ?? [];
+  const hits = rows(`vllm:${prefix}hits`);
+  if (hits.length === 0) return false;
+  const reported = new Set(hits.filter((row) => row.stats.total !== undefined).map(engineKey));
+  const queries = rows(`vllm:${prefix}queries`);
+  const expected =
+    queries.length === 0 && prefix === 'prefix_cache_' ? rows('vllm:prompt_tokens') : queries;
+  return expected.some((row) => (row.stats.total ?? 0) > 0 && !reported.has(engineKey(row)));
+}
+
+interface CacheRates {
+  gpu: number | null;
+  external: number | null;
+  cpu?: number | null;
+  verified?: boolean;
+  denominator?: number | null;
+  incomplete?: boolean;
 }
 
 function cacheRates(
@@ -500,13 +544,14 @@ function cacheRates(
   prompt: number | null,
   split: boolean,
   frontendHits: number | null,
-) {
+): CacheRates {
   const read = (stem: string) => counter(scrape, engine + stem);
   switch (engine) {
     case 'atom:': {
       const full = read('prefix_cache_full_tokens');
       const offload = split ? read('prefix_cache_offload_tokens') : null;
       return {
+        denominator: full,
         gpu: rate(read('prefix_cache_cached_tokens'), full),
         external: rate(offload ?? read('lmcache_loaded_tokens'), full),
       };
@@ -550,6 +595,7 @@ function cacheRates(
         host = sumStat(scrape, 'tokenspeed:prefix_host_hit_ratio', undefined, ['sum']);
       }
       return {
+        denominator: admitted,
         gpu: rate(read('prefix_device_hit_tokens'), admitted),
         external: rate(host, admitted),
       };
@@ -601,10 +647,11 @@ function cacheRates(
         'source',
       );
       const total = [...bySource.values()].reduce((sum, n) => sum + n, 0);
+      const queries = read('prefix_cache_queries');
       if (prompt && total && Math.abs(total - prompt) > prompt * 0.01) {
-        const queries = read('prefix_cache_queries');
         const hits = read('prefix_cache_hits');
         return {
+          incomplete: missingVllmHits(scrape, 'prefix_cache_'),
           gpu:
             queries && hits !== null && Math.abs(queries - prompt) <= prompt * 0.01
               ? hits / queries
@@ -612,13 +659,23 @@ function cacheRates(
           external: null,
         };
       }
+      // External queries can cover only GPU misses. Both tiers must use
+      // the full source partition or the full local lookup population.
+      const denominator = total || (queries ?? prompt);
+      const local = bySource.get('local_cache_hit') ?? read('prefix_cache_hits');
+      const external = bySource.get('external_kv_transfer') ?? read('external_prefix_cache_hits');
       return {
-        gpu:
-          rate(bySource.get('local_cache_hit') ?? null, total) ??
-          rate(read('prefix_cache_hits'), read('prefix_cache_queries')),
-        external:
-          rate(bySource.get('external_kv_transfer') ?? null, total) ??
-          rate(read('external_prefix_cache_hits'), read('external_prefix_cache_queries')),
+        denominator,
+        incomplete:
+          (external !== null && !denominator) ||
+          (!bySource.has('local_cache_hit') &&
+            local !== null &&
+            (missingVllmHits(scrape, 'prefix_cache_') ||
+              (total > 0 && queries !== null && !agrees(queries, total)))) ||
+          (!bySource.has('external_kv_transfer') &&
+            missingVllmHits(scrape, 'external_prefix_cache_')),
+        gpu: rate(local, denominator),
+        external: rate(external, denominator),
       };
     }
   }
@@ -641,22 +698,38 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
   const direct = select(scrape, (row) => role(row) !== 'router');
   const workers = hasEngine(direct, engine) ? direct : scrape;
   const prefill = select(workers, (row) => role(row) === 'prefill');
-  const decode = select(workers, (row) => role(row) === 'decode');
+  const decodeWorkers = select(workers, (row) => role(row) === 'decode');
   const split =
     input.disagg ||
-    (prefill.size > 0 && decode.size > 0) ||
-    (engine === 'tokenspeed:' && decode.size > 0);
+    (prefill.size > 0 && decodeWorkers.size > 0) ||
+    (engine === 'tokenspeed:' && decodeWorkers.size > 0);
+  // Compare copies only within an identified role. The same prompt is
+  // legitimately reported once on each side of a transfer.
   const resolved = split
-    ? { scrape: workers, cacheHeld: false }
+    ? resolveMirrors(prefill, input.clientPromptTokens, undefined, engine, 'prefill')
     : resolveMirrors(workers, input.clientPromptTokens, input.clientGenerationTokens, engine);
-  const all = resolved.scrape;
-  let scope = all;
-  if (split) {
-    // TokenSpeed marks only decode. Prefer a positive prefill identification when available.
-    scope =
-      hasEngine(prefill, engine) || !hasEngine(decode, engine)
-        ? prefill
-        : select(workers, (row) => role(row) !== 'decode');
+  const decode = split
+    ? resolveMirrors(
+        decodeWorkers,
+        input.clientPromptTokens,
+        input.clientGenerationTokens,
+        engine,
+        'decode',
+      ).scrape
+    : decodeWorkers;
+  // TokenSpeed marks only decode. Prefer a positive prefill identification when available.
+  const scope =
+    split && !hasEngine(prefill, engine) && hasEngine(decode, engine)
+      ? select(workers, (row) => role(row) !== 'decode')
+      : resolved.scrape;
+  let all = split ? workers : scope;
+  if (split && (resolved.scrape !== prefill || decode !== decodeWorkers)) {
+    // Some engines sum generation across both roles, including bootstrap work.
+    const keptRows = new Set([...resolved.scrape.values(), ...decode.values()].flat());
+    all = select(workers, (row) => {
+      const kind = role(row);
+      return (kind !== 'prefill' && kind !== 'decode') || keptRows.has(row);
+    });
   }
   const prompt = counter(scope, `${engine}prompt_tokens`);
   const transferred = split ? counter(decode, `${engine}prompt_tokens`) : null;
@@ -725,39 +798,60 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
       out.total_generation_tokens = Math.round(totalGeneration);
   }
   if (usage !== null && usage >= 0 && usage <= 1) out.gpu_kv_cache_usage_pct = usage;
-  if (partial || incompletePrompt || resolved.cacheHeld) {
+  const collisions = [...workers].filter(
+    ([name, rows]) => /tokens|cache_hits|cache_queries/u.test(name) && hasRedactedCollision(rows),
+  );
+  if (totalPrompt === null && collisions.some(([name]) => name.includes('prompt_tokens')))
+    out.total_prompt_tokens = null;
+  if (totalGeneration === null && collisions.some(([name]) => name.includes('generation_tokens')))
+    out.total_generation_tokens = null;
+
+  const rates = cacheRates(
+    engine,
+    scope,
+    prompt ?? (split && engine !== 'trtllm_' ? null : frontendPrompt),
+    split,
+    useFrontend && engine === 'trtllm_' ? counter(scrape, 'dynamo_frontend_cached_tokens') : null,
+  );
+  const { gpu, external, denominator } = rates;
+  // Only explicit host counters establish CPU residency. External can include storage.
+  const cpu = engine === 'tokenspeed:' ? external : (rates.cpu ?? null);
+  const expected = prompt ?? reference ?? transferred;
+  // ATOM and TokenSpeed count admissions, which can exceed completed prompts.
+  const shortCache =
+    denominator !== null &&
+    denominator !== undefined &&
+    (expected === null
+      ? split
+      : engine === 'vllm:'
+        ? !agrees(denominator, expected)
+        : denominator < expected * (1 - COVERAGE_TOLERANCE));
+  const unscopedHits =
+    split &&
+    gpu === null &&
+    external === null &&
+    [...workers.keys()].some((name) =>
+      /cached_tokens|cache_hits|hit_tokens|prompt_tokens_by_source|offload_tokens/u.test(name),
+    );
+  if (
+    partial ||
+    incompletePrompt ||
+    resolved.cacheHeld ||
+    collisions.length > 0 ||
+    rates.incomplete ||
+    shortCache ||
+    unscopedHits ||
+    (gpu ?? 0) + (external ?? cpu ?? 0) > 1 + 1e-9 ||
+    [gpu, external, cpu].some((n) => n !== null && bounded(n) === null)
+  ) {
     out.server_gpu_cache_hit_rate = null;
     out.server_cpu_cache_hit_rate = null;
     out.server_external_cache_hit_rate = null;
   } else {
-    const rates: {
-      gpu: number | null;
-      external: number | null;
-      cpu?: number | null;
-      verified?: boolean;
-    } = cacheRates(
-      engine,
-      scope,
-      prompt ?? (split && engine !== 'trtllm_' ? null : frontendPrompt),
-      split,
-      useFrontend && engine === 'trtllm_' ? counter(scrape, 'dynamo_frontend_cached_tokens') : null,
-    );
-    const { gpu, external } = rates;
     if (rates.verified) out.server_cache_tiers_verified = 1;
-    // Only explicit host counters establish CPU residency. vLLM transfer
-    // and ATOM offload counters can include remote or storage hits.
-    const cpu = engine === 'tokenspeed:' ? external : (rates.cpu ?? null);
-    if (gpu !== null) out.server_gpu_cache_hit_rate = gpu >= 0 && gpu <= 1 ? gpu : null;
-    if (cpu !== null) out.server_cpu_cache_hit_rate = bounded(cpu);
-    if (external !== null) out.server_external_cache_hit_rate = bounded(external);
-    if (
-      (gpu ?? 0) + (external ?? cpu ?? 0) > 1 + 1e-9 ||
-      Object.values({ gpu, external, cpu }).some((n) => n !== null && bounded(n) === null)
-    ) {
-      out.server_gpu_cache_hit_rate = null;
-      out.server_cpu_cache_hit_rate = null;
-      out.server_external_cache_hit_rate = null;
-    }
+    if (gpu !== null) out.server_gpu_cache_hit_rate = gpu;
+    if (cpu !== null) out.server_cpu_cache_hit_rate = cpu;
+    if (external !== null) out.server_external_cache_hit_rate = external;
   }
   return out;
 }

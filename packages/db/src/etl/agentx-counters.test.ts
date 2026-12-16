@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'bun:test';
 
 import { deriveAgentxCounters } from './agentx-counters';
@@ -36,6 +37,99 @@ p:1,histogram,vllm:request_decode_time_seconds,10,0
 d:1,histogram,vllm:request_decode_time_seconds,20,70`;
 
 describe('AgentX worker identity and P/D coverage', () => {
+  const fixture = readFileSync(new URL('fixtures/agentx-5603/449600.csv', import.meta.url), 'utf8');
+  const split = {
+    disagg: true,
+    clientPromptTokens: 11_851_238_885,
+    clientGenerationTokens: 85_562_645,
+  };
+
+  it('deduplicates a corroborated decode mirror despite incomplete prefill in 449600', () => {
+    const copy = fixture.replaceAll(
+      /^node1\.example:6100,.*$/gmu,
+      (line) => `${line}\n${line.replace('node1.example', 'mirror.example')}`,
+    );
+    expect(
+      derive(copy, { ...split, clientGenerationTokens: 171_260_696 }).total_generation_tokens,
+    ).toBe(171_260_696);
+    expect(derive(copy, split)).toMatchObject({
+      total_prompt_tokens: 11_852_098_345,
+      total_generation_tokens: 85_630_348,
+      server_gpu_cache_hit_rate: null,
+    });
+  });
+
+  it('deduplicates a prefill mirror independently of the decode worker', () => {
+    const csv = pd
+      .replace('prompt_tokens,1000', 'prompt_tokens,500')
+      .replaceAll(/^p:1,.*$/gmu, (line) => `${line}\n${line.replace('p:1', 'mirror:1')}`);
+    const context = { disagg: true, clientPromptTokens: 500, clientGenerationTokens: 150 };
+    expect(derive(csv, context)).toMatchObject({
+      total_prompt_tokens: 500,
+      total_generation_tokens: 150,
+      server_gpu_cache_hit_rate: 0.8,
+    });
+    const drift = csv.replace('400,local_cache_hit', '399,local_cache_hit');
+    expect(derive(drift, context).server_gpu_cache_hit_rate).toBeNull();
+  });
+
+  it('checks cache coverage against the reference even without prefill prompt counters', () => {
+    const csv = fixture.replaceAll(/^node2\.example:.*?,counter,vllm:prompt_tokens,.*$/gmu, '');
+    expect(csv).not.toMatch(/^node2\.example:.*?,counter,vllm:prompt_tokens,/mu);
+    expect(derive(csv, split)).toMatchObject({
+      total_prompt_tokens: 11_852_098_345,
+      server_gpu_cache_hit_rate: null,
+      server_cpu_cache_hit_rate: null,
+      server_external_cache_hit_rate: null,
+    });
+  });
+
+  it('withholds a redacted SGLang decode total while keeping identified prefill prompts', () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type,dp_rank
+p,counter,sglang:prompt_tokens,1000,prefill,0
+***REDACTED***:6100,counter,sglang:generation_tokens,20,decode,0
+***REDACTED***:6100,counter,sglang:generation_tokens,30,decode,0`;
+    expect(derive(csv, { framework: 'sglang', disagg: true })).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: null,
+      server_gpu_cache_hit_rate: null,
+    });
+  });
+
+  it.each([
+    'p1,counter,vllm:prompt_tokens_by_source,400,local_cache_hit\np1,counter,vllm:prompt_tokens_by_source,100,local_compute',
+    'p1,counter,vllm:prefix_cache_queries,500\np1,counter,vllm:prefix_cache_hits,400',
+    'p1,counter,vllm:prefix_cache_queries,500\np2,counter,vllm:prefix_cache_queries,500\np1,counter,vllm:prefix_cache_hits,400',
+    'p1,counter,vllm:prefix_cache_hits,400',
+    'p1,counter,vllm:prompt_tokens_by_source,1000,local_compute\np1,counter,vllm:prefix_cache_queries,500\np1,counter,vllm:prefix_cache_hits,400',
+  ])('withholds incomplete cache counters despite complete prompt totals (%s)', (cache) => {
+    const csv = `Endpoint,Type,Metric,total,source
+p1,counter,vllm:prompt_tokens,500
+p2,counter,vllm:prompt_tokens,500
+${cache}`;
+    expect(derive(csv, { disagg: true, endpointRoles: { p1: 'prefill', p2: 'prefill' } })).toEqual({
+      total_prompt_tokens: 1000,
+      server_gpu_cache_hit_rate: null,
+      server_cpu_cache_hit_rate: null,
+      server_external_cache_hit_rate: null,
+    });
+  });
+
+  it('withholds indistinguishable redacted workers instead of averaging them as shards', () => {
+    const csv = `Endpoint,Type,Metric,total,dp_rank,tp_rank
+***REDACTED***:6100,counter,tokenspeed:prompt_tokens,600,0,0
+***REDACTED***:6100,counter,tokenspeed:prompt_tokens,400,0,0
+***REDACTED***:6100,counter,tokenspeed:generation_tokens,70,0,0
+***REDACTED***:6100,counter,tokenspeed:generation_tokens,60,0,0`;
+    expect(derive(csv, { framework: 'tokenspeed', clientPromptTokens: 1000 })).toEqual({
+      total_prompt_tokens: null,
+      total_generation_tokens: null,
+      server_gpu_cache_hit_rate: null,
+      server_cpu_cache_hit_rate: null,
+      server_external_cache_hit_rate: null,
+    });
+  });
+
   it('requires both frontend counters to match before preferring them to workers', () => {
     const csv = `Endpoint,Type,Metric,total,engine_type
 p,counter,sglang:prompt_tokens,1002,prefill
@@ -381,6 +475,23 @@ b:8889,counter,vllm:prefix_cache_queries,900,0`;
 });
 
 describe('AgentX counter families', () => {
+  it('divides vLLM external hits by all prompts even when only GPU misses query the connector', () => {
+    const csv = `Endpoint,Type,Metric,total
+w,counter,vllm:prefix_cache_queries,1000
+w,counter,vllm:prefix_cache_hits,900
+w,counter,vllm:external_prefix_cache_queries,100
+w,counter,vllm:external_prefix_cache_hits,50`;
+    expect(derive(csv)).toEqual({
+      server_gpu_cache_hit_rate: 0.9,
+      server_external_cache_hit_rate: 0.05,
+    });
+    const externalOnly = csv.replaceAll(/\nw,counter,vllm:prefix_.*$/gmu, '');
+    expect(derive(externalOnly).server_external_cache_hit_rate).toBeNull();
+    expect(
+      derive(`${externalOnly}\nw,counter,vllm:prompt_tokens,1000`).server_external_cache_hit_rate,
+    ).toBe(0.05);
+  });
+
   it('counts SGLang Mooncake storage hits as external but not CPU', () => {
     const csv = `Endpoint,Type,Metric,total,engine_type,cache_source
 p,counter,sglang:prompt_tokens,1000,prefill
@@ -394,10 +505,11 @@ d,counter,sglang:cached_tokens,900,decode,storage`;
     expect(result.server_gpu_cache_hit_rate).toBe(0.5);
     expect(result.server_cpu_cache_hit_rate).toBe(0.1);
     expect(result.server_external_cache_hit_rate).toBeCloseTo(0.3);
-    const storageOnly = derive(csv.replace(/\n.*,host$/m, ''), {
+    const storageOnly = derive(csv.replaceAll(/\n.*,(?:host|device)$/gmu, ''), {
       framework: 'dynamo-sglang',
       disagg: true,
     });
+    expect(storageOnly.server_gpu_cache_hit_rate).toBeUndefined();
     expect(storageOnly.server_cpu_cache_hit_rate).toBeUndefined();
     expect(storageOnly.server_external_cache_hit_rate).toBe(0.2);
     expect(
@@ -502,6 +614,17 @@ w,counter,atom_lmcache_loaded_tokens_total,0`,
     expect(result.total_generation_tokens).toBe(50);
     expect(result.server_gpu_cache_hit_rate).toBe(0.2);
     expect(result.server_external_cache_hit_rate).toBe(0);
+  });
+
+  it.each([
+    ['atom:', 'prefix_cache_full_tokens', 'prefix_cache_cached_tokens'],
+    ['tokenspeed:', 'prefix_prompt_tokens', 'prefix_device_hit_tokens'],
+  ])('withholds %s reuse when admissions cover only half the prompts', (engine, full, hits) => {
+    const csv = `Endpoint,Type,Metric,total
+w,counter,${engine}prompt_tokens,1000
+w,counter,${engine}${full},500
+w,counter,${engine}${hits},400`;
+    expect(derive(csv).server_gpu_cache_hit_rate).toBeNull();
   });
 
   it('selects ATOM prefill by batch histogram, using explicit offload counters', () => {

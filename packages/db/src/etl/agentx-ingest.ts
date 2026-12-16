@@ -2,7 +2,7 @@ import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
 import { agrees, deriveAgentxCounters, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
-import { deriveAgentxKvCapacity } from './agentx-server-metrics';
+import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
 import {
   parseScrapeCsv,
   sumStat,
@@ -10,6 +10,12 @@ import {
   type ScrapeSeries,
 } from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
+
+export const CACHE_RATE_KEYS = [
+  'server_gpu_cache_hit_rate',
+  'server_cpu_cache_hit_rate',
+  'server_external_cache_hit_rate',
+];
 
 const matches = (n: number | null | undefined, expected: number | undefined) =>
   expected !== undefined && typeof n === 'number' && agrees(n, expected);
@@ -113,9 +119,7 @@ function wholeCounter(scrape: Scrape, name: string) {
 }
 
 function holdCache(metrics: Record<string, number>) {
-  delete metrics.server_gpu_cache_hit_rate;
-  delete metrics.server_cpu_cache_hit_rate;
-  delete metrics.server_external_cache_hit_rate;
+  for (const key of CACHE_RATE_KEYS) delete metrics[key];
   delete metrics.server_cache_tiers_verified;
   delete metrics.server_cache_hit_rate_source;
   metrics.server_cache_incomplete = 1;
@@ -243,12 +247,17 @@ function splitWindow(
  * an old run must repair the headline even when its multi-GB trace is already linked.
  */
 export function applyAgentxScrape(
-  point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics'>,
+  point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics' | 'agentxScrapeKeys'>,
   raw: Record<string, unknown>,
-  csv: Buffer,
+  csv: Buffer | null,
 ) {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
+  if (!csv?.length) {
+    // JSON alone feeds the charts but cannot verify the profiling window.
+    if (!CACHE_RATE_KEYS.some((key) => key in metrics)) metrics.server_cache_incomplete = 1;
+    return;
+  }
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
@@ -263,7 +272,18 @@ export function applyAgentxScrape(
     scrapeCsv: csv,
     endpointRoles: coverage.endpointRoles,
   });
-  if (Object.keys(pools).length > 0) Object.assign(metrics, pools, { server_kv_ingest_version: 1 });
+  const supplied = Object.keys(pools);
+  point.agentxScrapeKeys = supplied;
+  if (
+    config.disagg &&
+    capacityEngine(config.framework) === 'trtllm' &&
+    !pools.kv_cache_pool_decode_tokens
+  ) {
+    // A legacy TRT headline sums both roles. Only a verified decode pool can replace it.
+    delete metrics.kv_cache_pool_tokens;
+    supplied.push('kv_cache_pool_tokens');
+  }
+  if (supplied.length > 0) Object.assign(metrics, pools, { server_kv_ingest_version: 1 });
   if (Object.keys(values).length === 0) return;
   // A profiling-window difference is evidence to investigate, not a scale
   // factor. Do not replace an independently corroborated pair with a partial
@@ -342,18 +362,33 @@ export function applyAgentxScrape(
     metrics.server_counter_pair_verified = 1;
     delete metrics.server_token_coverage_mismatch;
   }
-  if (
-    'server_gpu_cache_hit_rate' in values ||
-    'server_external_cache_hit_rate' in values ||
-    'server_cpu_cache_hit_rate' in values
-  ) {
-    if (!('server_gpu_cache_hit_rate' in values)) delete metrics.server_gpu_cache_hit_rate;
-    if (!('server_cpu_cache_hit_rate' in values)) delete metrics.server_cpu_cache_hit_rate;
-    if (!('server_external_cache_hit_rate' in values))
-      delete metrics.server_external_cache_hit_rate;
-    if (values.server_gpu_cache_hit_rate === null) {
+  if (CACHE_RATE_KEYS.some((key) => key in values)) {
+    // A GPU-only counter says nothing about offload. A measured external
+    // tier, however, can include hits the producer attributed to GPU or CPU.
+    if (
+      typeof values.server_gpu_cache_hit_rate === 'number' &&
+      values.server_external_cache_hit_rate === undefined &&
+      values.server_cpu_cache_hit_rate === undefined &&
+      !values.server_cache_tiers_verified
+    ) {
+      supplied.push('server_gpu_cache_hit_rate');
+    } else {
+      supplied.push(...CACHE_RATE_KEYS);
+      for (const key of CACHE_RATE_KEYS) if (!(key in values)) delete metrics[key];
+    }
+    const gpu = metrics.server_gpu_cache_hit_rate ?? 0;
+    const cpu = metrics.server_cpu_cache_hit_rate ?? 0;
+    const external = metrics.server_external_cache_hit_rate ?? cpu;
+    if (!values.server_cache_tiers_verified) delete metrics.server_cache_tiers_verified;
+    if (
+      values.server_gpu_cache_hit_rate === null ||
+      cpu < 0 ||
+      cpu > external + 1e-9 ||
+      gpu + external > 1 + 1e-9
+    ) {
       holdCache(metrics);
     } else {
+      delete metrics.server_cache_incomplete;
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }

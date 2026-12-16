@@ -96,8 +96,9 @@ export async function computeTraceDerivedPayloads(
       promptTokenTotals = data.promptTokenTotals;
       if (promptTokenTotals.rolesUnidentified) {
         warnings.push(
-          'disaggregated TRT-LLM server metrics name no prefill or decode endpoint, so the ' +
-            "prefix cache hit rate keeps the run's reported value",
+          'Disaggregated TRT-LLM JSON identifies no prefill or decode endpoint. ' +
+            'Skipping JSON-derived rates. Unresolved CSV roles invalidate producer rates, ' +
+            'while JSON-only ingestion can retain them.',
         );
       }
     } catch (error) {

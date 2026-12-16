@@ -181,6 +181,25 @@ describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
     await ingest(row({ metrics: verified }));
     expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: verified }]);
   });
+
+  it('keeps a rejected summed pool out of aggregate retries and retains a verified decode pool', async () => {
+    const legacy = row({ metrics: { kv_cache_pool_tokens: 1920 } });
+    const verified = row({
+      recipeFingerprint: null,
+      metrics: { kv_cache_pool_tokens: 640, kv_cache_pool_decode_tokens: 640 },
+    });
+    await ingest(legacy, verified);
+    const partial = {
+      metrics: { server_kv_ingest_version: 1, kv_cache_pool_prefill_tokens: 1280 },
+      agentxScrapeKeys: ['kv_cache_pool_prefill_tokens', 'kv_cache_pool_tokens'],
+    };
+    await ingest({ ...legacy, ...partial }, { ...verified, ...partial });
+    await ingest(legacy, { ...legacy, recipeFingerprint: null });
+    expect(await sql`select metrics from benchmark_results order by id`).toEqual([
+      { metrics: partial.metrics },
+      { metrics: { ...partial.metrics, ...verified.metrics } },
+    ]);
+  });
 });
 
 describe('AgentX response usage on conflict', () => {

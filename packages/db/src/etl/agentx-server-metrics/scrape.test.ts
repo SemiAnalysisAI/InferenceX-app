@@ -74,6 +74,17 @@ a,counter,y,19,cached,0,0,0,0,0,0,0`);
     expect(sumStat(ranks, 'x', (s) => s.labels.tp_rank === '1')).toBe(34);
   });
 
+  it('rejects a redacted label collision but still averages identifiable shards', () => {
+    const rows = `Endpoint,Type,Metric,total,tp_rank,cache_source
+***REDACTED***:1,counter,sglang:cached_tokens,20,0,device
+***REDACTED***:1,counter,sglang:cached_tokens,30,0,device`;
+    const ambiguous = parseScrapeCsv(rows);
+    expect(sumStat(ambiguous, 'sglang:cached_tokens')).toBeNull();
+    expect(sumByLabel(ambiguous, 'sglang:cached_tokens', 'cache_source').size).toBe(0);
+    const shards = parseScrapeCsv(rows.replace('30,0', '30,1'));
+    expect(sumStat(shards, 'sglang:cached_tokens')).toBe(25);
+  });
+
   it('infers roles from OpenEngine phases only when no explicit role is available', () => {
     const phases = parseScrapeCsv(`Endpoint,Type,Metric,dynamo_component,phase
 a,gauge,trtllm_openengine_requests,,ctx

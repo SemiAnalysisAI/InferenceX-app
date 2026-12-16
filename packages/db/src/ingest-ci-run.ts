@@ -600,11 +600,19 @@ async function main(): Promise<void> {
       // The CSV contains profiling summaries. Do not decompress the JSON time
       // series on the main thread, including when replaying an already-linked run.
       const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
-      if (csv || trace?.profileJsonl) {
+      const jsonOnly = !csv?.length && Boolean(trace?.serverMetricsJson);
+      if (jsonOnly) {
+        tracker.recordDbWarning(
+          'trace_replay',
+          relativeFile,
+          'Server metrics JSON has no profiling CSV. Server token totals and cache rates absent from the producer result will remain unset.',
+        );
+      }
+      if (csv || jsonOnly || trace?.profileJsonl) {
         for (const { mapped, raw } of file.rows) {
           if (!mapped || !rows.includes(mapped) || mapped.benchmarkType !== 'agentic_traces')
             continue;
-          const candidate = csv ? applyAgentxScrape(mapped, raw, csv) : undefined;
+          const candidate = csv || jsonOnly ? applyAgentxScrape(mapped, raw, csv) : undefined;
           if (
             trace?.profileJsonl &&
             (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
@@ -624,7 +632,7 @@ async function main(): Promise<void> {
               input.destroy();
             }
           }
-          if (mapped.metrics.server_cache_incomplete) {
+          if (!jsonOnly && mapped.metrics.server_cache_incomplete) {
             tracker.recordDbWarning(
               'trace_replay',
               relativeFile,

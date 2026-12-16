@@ -159,6 +159,8 @@ export interface BenchmarkParams {
   image: string | null;
   recipeFingerprint: string | null;
   metrics: Record<string, number>;
+  /** Cache tiers and pools measured or invalidated by the CSV, excluding producer fallbacks. */
+  agentxScrapeKeys?: string[];
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   powerAudit?: PowerAudit;

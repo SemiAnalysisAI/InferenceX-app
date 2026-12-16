@@ -92,6 +92,26 @@ function seriesOf(scrape: Scrape, names: string | readonly string[]): readonly S
 // copies before summing, keeping separate endpoints, engines, workers and DP ranks.
 const SHARD_RANKS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);
 
+export function engineKey({ endpoint, labels }: ScrapeSeries): string {
+  const identity = Object.keys(labels)
+    .filter((key) => !SHARD_RANKS.has(key))
+    .sort()
+    .map((key) => [key, labels[key]]);
+  return JSON.stringify([endpoint, identity]);
+}
+
+/** Old exports can map distinct hosts to the same placeholder, even at the same shard rank. */
+export function hasRedactedCollision(rows: readonly ScrapeSeries[]): boolean {
+  const seen = new Set<string>();
+  for (const { endpoint, labels } of rows) {
+    if (!endpoint.includes('***REDACTED***')) continue;
+    const id = JSON.stringify([endpoint, Object.entries(labels).toSorted()]);
+    if (seen.has(id)) return true;
+    seen.add(id);
+  }
+  return false;
+}
+
 function engineStats(
   scrape: Scrape,
   names: string | readonly string[],
@@ -100,15 +120,12 @@ function engineStats(
 ) {
   const engines = new Map<string, { labels: Record<string, string>; sum: number; count: number }>();
   for (const name of typeof names === 'string' ? [names] : names) {
-    for (const s of scrape.get(name) ?? []) {
-      if (!filter(s)) continue;
+    const rows = (scrape.get(name) ?? []).filter(filter);
+    if (hasRedactedCollision(rows)) return [];
+    for (const s of rows) {
       const value = seriesStat(s, keys);
       if (value === null) continue;
-      const labels = Object.keys(s.labels)
-        .filter((key) => !SHARD_RANKS.has(key))
-        .sort()
-        .map((key) => [key, s.labels[key]]);
-      const id = JSON.stringify([name, s.endpoint, labels]);
+      const id = `${name}|${engineKey(s)}`;
       const engine = engines.get(id);
       if (engine) {
         engine.sum += value;
