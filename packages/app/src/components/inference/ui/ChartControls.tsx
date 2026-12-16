@@ -947,6 +947,11 @@ export function YAxisMetricSelector({
       <SearchableSelect
         triggerId="y-axis-select"
         triggerTestId="yaxis-metric-selector"
+        fallbackLabel={
+          primaryOnly && isMetricKey(selectedMetricKey)
+            ? metricChartTitle(selectedMetricKey, locale)
+            : undefined
+        }
         value={selectedYAxisMetric}
         onValueChange={onValueChange}
         placeholder={t.yAxisMetric}

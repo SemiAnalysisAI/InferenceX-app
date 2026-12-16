@@ -95,6 +95,15 @@ const primaryMetrics = [
   'y_outputTputPerGpu',
 ];
 
+it('labels a saved news metric without adding it to the five choices', async () => {
+  mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_inputTputPerGpu' }, unofficial: {} });
+  expect(get('[data-testid="yaxis-metric-selector"]').textContent).toContain(
+    'Input Token Throughput per Chip',
+  );
+  await openMenu('yaxis-metric-selector');
+  expect(selectItems().map((item) => item.dataset.value)).toEqual(primaryMetrics);
+});
+
 it('limits news charts to five metrics and keeps the active cost tier', async () => {
   mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_tokensPerDollarR' }, unofficial: {} });
   await openMenu('yaxis-metric-selector');
