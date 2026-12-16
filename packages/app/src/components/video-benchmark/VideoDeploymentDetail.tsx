@@ -16,6 +16,7 @@ import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { powerXVideoHref } from '@/lib/power/video-powerx-href';
+import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 import { layoutLabel } from './deployment';
 import { detailLinks } from './detail-links';
 import { runtimeLabel } from './optimizations';
@@ -482,6 +483,7 @@ export default function VideoDeploymentDetail({
   onPsnr: () => void;
 }) {
   const locale = useLocale();
+  const featureGateUnlocked = useFeatureGate();
   const s = STRINGS[locale];
   const { point, evidence } = cell;
   const hardware = hardwareLabel(point.hardwareKey ?? '');
@@ -869,16 +871,18 @@ export default function VideoDeploymentDetail({
                     windowLabel={s.traceWindow}
                     statsScope={s.traceStatsScope}
                   />
-                  <Link
-                    href={powerXVideoHref(cell, state.workload, locale)}
-                    className="self-start text-xs text-primary underline-offset-4 hover:underline"
-                    data-testid="results-power-trace-powerx"
-                    onClick={() =>
-                      track('video_results_power_powerx_opened', { gpu: point.hardwareKey ?? '' })
-                    }
-                  >
-                    {s.powerX} →
-                  </Link>
+                  {featureGateUnlocked && (
+                    <Link
+                      href={powerXVideoHref(cell, state.workload, locale)}
+                      className="self-start text-xs text-primary underline-offset-4 hover:underline"
+                      data-testid="results-power-trace-powerx"
+                      onClick={() =>
+                        track('video_results_power_powerx_opened', { gpu: point.hardwareKey ?? '' })
+                      }
+                    >
+                      {s.powerX} →
+                    </Link>
+                  )}
                 </div>
               ) : traced && (read.status === 'loading' || stale) ? (
                 <Skeleton className="h-150 w-full" role="status" aria-label={s.traceLoading} />

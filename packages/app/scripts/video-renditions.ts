@@ -2,7 +2,7 @@
 // rendition per sealed original. Originals stay sealed. Each output is uploaded before its
 // receipt, and a receipt exists only for a validated upload, so a rerun after a crash redoes
 // exactly the unfinished clip and profile pairs. Usage:
-//   bun packages/app/scripts/video-renditions.ts [--run <id>] [--limit <n>] [--dry-run | --out-dir <dir>]
+//   bun packages/app/scripts/video-renditions.ts [--previews-only] [--run <id>] [--limit <n>] [--dry-run | --out-dir <dir>]
 // --dry-run lists the work; --out-dir encodes and validates locally. Neither writes to Blob.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -43,6 +43,7 @@ import {
 const { values } = parseArgs({
   options: {
     'dry-run': { type: 'boolean', default: false },
+    'previews-only': { type: 'boolean', default: false },
     'out-dir': { type: 'string' },
     run: { type: 'string' },
     limit: { type: 'string' },
@@ -138,13 +139,14 @@ const saved = await Promise.all(
   ),
 );
 const artifacts = saved.flatMap((item) => (item ? [item] : []));
-const plan = renditionPlan(artifacts, await derivedMedia());
+const profiles: MediaProfile[] = values['previews-only'] ? [RENDITION_PROFILE] : MEDIA_PROFILE_IDS;
+const plan = renditionPlan(artifacts, await derivedMedia({ currentOnly: true }), profiles);
 const work = plan.pending.slice(0, limit);
 const pendingOf = (profile: MediaProfile) =>
   plan.pending.filter((clip) => clip.profiles.includes(profile)).length;
-const profileCounts = MEDIA_PROFILE_IDS.map(
-  (profile) => `${profile} ${plan.existing[profile]} with a receipt, ${pendingOf(profile)} pending`,
-).join('; ');
+const profileCounts = profiles
+  .map((id) => `${id} ${plan.existing[id]} with a receipt, ${pendingOf(id)} pending`)
+  .join('; ');
 console.log(
   `${artifacts.length} stored artifacts (${unreadable} unreadable), ${plan.sources} sealed MP4s: ` +
     `${profileCounts}; ${plan.pending.length} pending, ${work.length} selected`,

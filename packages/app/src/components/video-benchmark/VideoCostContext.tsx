@@ -9,41 +9,48 @@ import { CaptionField, ResultContext } from '@/components/ui/result-context';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { kwhText } from './format';
-import { costPerGpuHour, hardwareLabel } from './hardware';
+import { costPerGpuHour, hardwareLabel, type CostTier } from './hardware';
 import { positive } from './metrics';
 import { DEFAULT_RESULTS_STATE, type ResultsState } from './results';
 import { costTierName } from './results-chart';
 import { useScrollFade } from './use-scroll-fade';
 import styles from './results.module.css';
 
-const TCO_TABLE = 'results-tco-table';
-
 const STRINGS = {
   en: {
+    tier: { h: 'Owned GPU TCO', r: '3-year rental', u: 'Custom rates', e: 'Electricity only' },
     basis: 'GPU basis',
     basisHelp:
-      'Participating counts the GPUs that generated the clips. Allocated counts every GPU the job reserved, idle ones included.',
+      'The chart prices only the GPUs that generated the clips. Allocated cost includes every GPU reserved for the job, even idle ones.',
     participating: 'Participating GPUs',
+    custom: 'Unedited rates use the ownership estimate where available.',
     official: 'SemiAnalysis InferenceX™',
     overlay: 'SemiAnalysis InferenceX™ + unofficial overlays',
     unpublished: 'n/a',
     allGpus: 'All GPUs',
+    rate: 'Rate',
     kwhInput: 'Electricity price, $/kWh',
     electricityNote:
       'Measured GPU-board energy × your $/kWh. No host, cooling, idle GPUs or purchase cost.',
   },
   zh: {
+    tier: { h: '自有 GPU', r: '3 年租约', u: '自定义价格', e: '仅电费' },
     basis: 'GPU 口径',
-    basisHelp: '“参与计算”只计入生成视频的 GPU；“分配”计入作业预留的全部 GPU，包括闲置的 GPU。',
+    basisHelp:
+      '图表按参与计算的 GPU 估算成本，只计入生成视频的 GPU。“分配”计入作业预留的全部 GPU，包括闲置的 GPU。',
     participating: '参与计算的 GPU',
+    custom: '如有自购 GPU 的成本估算，未修改的单价会沿用该估算值。',
     official: 'SemiAnalysis InferenceX™',
     overlay: 'SemiAnalysis InferenceX™ + 非官方 overlays',
     unpublished: '暂无',
     allGpus: '所有 GPU',
+    rate: '单价',
     kwhInput: '电价（$/kWh）',
     electricityNote: '实测 GPU 板卡能耗 × 自填电价（$/kWh）。不含主机、散热、闲置 GPU 和购置成本。',
   },
 } as const;
+
+export const shortTierName = (tier: CostTier, locale: 'en' | 'zh') => STRINGS[locale].tier[tier];
 
 /**
  * The chart footer: the prices behind the tier picked in Chart Config, and the GPU basis. The
@@ -51,11 +58,13 @@ const STRINGS = {
  */
 export default function VideoCostContext({
   state,
+  editor = false,
   hardwareKeys,
   date,
   onPrices,
 }: {
   state: ResultsState;
+  editor?: boolean;
   /** Hardware plotted on the chart; only their rates are listed. */
   hardwareKeys: readonly string[];
   date: string | null;
@@ -89,7 +98,50 @@ export default function VideoCostContext({
     : custom && Object.keys(state.userRates).length > 0;
   // The shared price table scrolls sideways once its GPU columns outgrow a phone.
   const context = useRef<HTMLDivElement>(null);
-  useScrollFade(context, `[data-testid="${TCO_TABLE}"]`, rates.length);
+  const prefix = editor ? 'results-dialog-tco' : 'results-tco';
+  const tableId = `${prefix}-table`;
+  useScrollFade(context, `[data-testid="${tableId}"]`, rates.length);
+  const priceTable =
+    rates.length > 0 ? (
+      <TcoPriceTable
+        header={electricity ? '$/kWh' : undefined}
+        rowLabel={electricity ? s.rate : undefined}
+        items={rates}
+        editable={electricity || custom}
+        twoDecimals={!electricity}
+        onChange={setPrice}
+        onCommit={(base, raw) =>
+          track('video_results_price_set', { tier: state.costTier, price: base, value: raw })
+        }
+        inputLabel={electricity ? () => s.kwhInput : undefined}
+        onReset={
+          edited
+            ? () => {
+                track('video_results_price_reset', { tier: state.costTier });
+                onPrices(
+                  electricity ? { kwhPrice: DEFAULT_RESULTS_STATE.kwhPrice } : { userRates: {} },
+                );
+              }
+            : undefined
+        }
+        resetTestId={`${prefix}-reset`}
+        testId={tableId}
+        cellTestId={`${prefix}-rate`}
+        inputIdPrefix={prefix}
+      />
+    ) : undefined;
+  if (editor)
+    return (
+      <div
+        ref={context}
+        className={`${styles.page} min-w-0 space-y-3 text-sm text-muted-foreground`}
+      >
+        {priceTable}
+        {custom && <p>{s.custom}</p>}
+        <p>{electricity ? s.electricityNote : s.basisHelp}</p>
+        {!electricity && <PricesSourceLink />}
+      </div>
+    );
   return (
     <div ref={context} data-testid="results-cost-context">
       <ResultContext
@@ -112,43 +164,13 @@ export default function VideoCostContext({
                   // Between the legend and the price table, closer than a finger.
                   triggerClassName={styles.roomy}
                 >
-                  {s.basisHelp}
+                  {electricity ? s.electricityNote : s.basisHelp}
                 </InfoHelp>
               </span>
             }
           />
         }
-        priceTable={
-          rates.length > 0 ? (
-            <TcoPriceTable
-              header={electricity ? '$/kWh' : undefined}
-              items={rates}
-              editable={electricity || custom}
-              twoDecimals={!electricity}
-              onChange={setPrice}
-              onCommit={(base, raw) =>
-                track('video_results_price_set', { tier: state.costTier, price: base, value: raw })
-              }
-              inputLabel={electricity ? () => s.kwhInput : undefined}
-              onReset={
-                edited
-                  ? () => {
-                      track('video_results_price_reset', { tier: state.costTier });
-                      onPrices(
-                        electricity
-                          ? { kwhPrice: DEFAULT_RESULTS_STATE.kwhPrice }
-                          : { userRates: {} },
-                      );
-                    }
-                  : undefined
-              }
-              resetTestId="results-tco-reset"
-              testId={TCO_TABLE}
-              cellTestId="results-tco-rate"
-              inputIdPrefix="results-tco"
-            />
-          ) : undefined
-        }
+        priceTable={priceTable}
         date={date ?? undefined}
         source={state.unofficialRun ? s.overlay : s.official}
         metaEnd={

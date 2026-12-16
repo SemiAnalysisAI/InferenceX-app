@@ -1,4 +1,5 @@
 import { GET as videoRuns } from '@/app/api/video-runs/route';
+import { deadlineChoices } from '@/components/video-benchmark/deadline-choices';
 import {
   publishedResultsSide,
   resultsClipEvidence,
@@ -21,7 +22,11 @@ import {
   type ResultCell,
   type ResultsState,
 } from '@/components/video-benchmark/results';
-import { chartedCells, resultsDetailCell } from '@/components/video-benchmark/results-chart';
+import {
+  chartedCells,
+  resultsDetailCell,
+  resultsPointKey,
+} from '@/components/video-benchmark/results-chart';
 import { RESULT_CSV_COLUMNS, resultCsvRows } from '@/components/video-benchmark/results-csv';
 import { videoPowerChips } from '@/components/video-benchmark/power-telemetry';
 import { powerTrace } from '@/components/video-benchmark/results-evidence';
@@ -343,11 +348,18 @@ async function viewResponse(request: NextRequest, view: View, format: 'json' | '
       sides.length === selected.length ? 'ready' : sides.length > 0 ? 'partial' : 'unavailable',
     groups: resultsClipEvidence(sides),
   };
+  const choices = deadlineChoices(projection.cells, state.deadlineSeconds, state.costTier);
   return NextResponse.json(
     {
       view: 'video',
       apiVersion: 'v1',
       ...overview,
+      deadlineChoices: {
+        ...choices,
+        byTime: choices.byTime.map(resultsPointKey),
+        participating: choices.participating.map(resultsPointKey),
+        allocated: choices.allocated.map(resultsPointKey),
+      },
       clipQuality,
       params: {
         ...overview.state,

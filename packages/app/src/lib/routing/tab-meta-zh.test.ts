@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 import { DASHBOARD_ROUTES } from './dashboard-routes';
 
-import { isValidTab, TAB_META } from './tab-meta';
+import { isValidTab, TAB_META, tabMetadata } from './tab-meta';
 import { isZhTab, TAB_LABELS_ZH, TAB_META_ZH, tabMetadataZh } from './tab-meta-zh';
 
 const HAN_REGEX = /\p{Script=Han}/u;
@@ -20,6 +20,14 @@ describe('mirrored dashboard routes', () => {
     expect(TAB_META_ZH[key].title).toMatch(HAN_REGEX);
     expect(TAB_META_ZH[key].description).toMatch(HAN_REGEX);
     expect(TAB_LABELS_ZH[key]).toMatch(HAN_REGEX);
+  });
+
+  it('shares the VideoGenX card with a localized title on both video routes', () => {
+    for (const meta of [tabMetadata('video'), tabMetadataZh('video')]) {
+      const images = [{ url: '/og-vgx.jpg', width: 1200, height: 630, alt: String(meta.title) }];
+      expect(meta.openGraph?.images).toEqual(images);
+      expect(meta.twitter).toMatchObject({ card: 'summary_large_image', images });
+    }
   });
 });
 

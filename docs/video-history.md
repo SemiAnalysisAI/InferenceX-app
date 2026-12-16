@@ -155,25 +155,31 @@ not, is reused for 5 minutes.
 
 ### Web playback renditions
 
-The sealed CI MP4s are about 10 Mbit/s with the `moov` box at the end, so a browser
-must download most of each file before playback. After a successful publication, the
-separate `renditions` job in `h3-media` installs ffmpeg and runs
-`scripts/video-renditions.ts --run <source run>`; its failure leaves the publication result
-and the original media unchanged. A manual dispatch with `backfill_renditions` skips
-publication and processes every stored index instead. Only `publish` holds the
-`h3-media-publication` concurrency group, which queues incoming publications while a writer runs. Each rendition job has its own group
-per source run (one for backfill), so jobs for different runs overlap; uploads never overwrite. An unreadable index is logged and fails the job after the other clips
-are encoded. For each sealed
-MP4 without a receipt, the script downloads the original, checks its recorded SHA256 and
-encodes the fixed `web-h264-crf23` profile: libx264 High, CRF 23, preset slow, yuv420p,
-audio copied and faststart. It rejects output that does not decode, is not faststart, or
-whose duration differs from the original by more than 0.05 s. It uploads the MP4 to
-`objects/<output sha256>/web-h264-crf23.mp4`, then writes the receipt
-`renditions/<source sha256>/web-h264-crf23/<output sha256>.json` with the ffmpeg version
-and arguments. The receipt marks the clip done, so a rerun after a crash repeats only
-unfinished clips. The output hash in the receipt path lets readers resolve every
-rendition from one listing. `--dry-run` lists the work and `--out-dir <dir>` encodes
-locally; neither writes to Blob. `--limit <n>` bounds a run.
+The sealed CI MP4s are about 10 Mbit/s with `moov` at the end. Browsers must download
+most of each file before playback. After publication, the separate `renditions` job in
+`h3-media` installs ffmpeg and runs `scripts/video-renditions.ts --run <source run>`.
+Job failure leaves the publication and originals unchanged.
+
+Dispatch with `backfill_renditions` to skip publication and process every stored index.
+The job logs unreadable indexes and fails after encoding the remaining clips.
+
+Only `publish` uses the bounded `h3-media-publication` queue. Rendition jobs have one
+concurrency group per source run and one for backfills. Different runs can encode in
+parallel. Uploads never overwrite existing files.
+
+For each candidate or reference without a current receipt, the script verifies the sealed
+MP4’s SHA256. `web-h264-crf23-g8` uses libx264 High, CRF 23, slow, yuv420p, copied audio
+and faststart. A fixed eight-frame GOP without B-frames reduces decoding on seek.
+
+Output must decode, support faststart and match the original duration within 0.05 s.
+The script uploads `objects/<output sha256>/web-h264-crf23-g8.mp4` before recording
+the ffmpeg version and arguments in
+`renditions/<source sha256>/web-h264-crf23-g8/<output sha256>.json`.
+Readers fall back to `web-h264-crf23` until the new receipt exists.
+
+With ffmpeg, ffprobe and the store’s `BLOB_READ_WRITE_TOKEN`, run
+`bun packages/app/scripts/video-renditions.ts --previews-only --dry-run` to list pending previews.
+Limit by `--run <id>` or `--limit <n>`. Omit `--dry-run` to upload or use `--out-dir <dir>` to encode locally.
 
 The same job also writes a poster for each sealed MP4: the `poster-f0-w672-q4` profile
 decodes the first frame, with no seek, so the still matches the frame playback starts on.
@@ -185,8 +191,8 @@ to `objects/<output sha256>/poster-f0-w672-q4.jpg`, then writes the receipt
 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json` with its bytes, size,
 the ffmpeg version and the arguments. The plan is per original and profile: each original
 is downloaded and verified once, the poster encodes first, then the rendition, and a
-profile with a receipt is skipped. A backfill after renditions exist therefore encodes
-posters only. Changed poster arguments need a new profile id.
+profile with a receipt is skipped. `--previews-only` skips all posters. Changed encoding
+arguments need a new profile id.
 
 Published media reads add `previewUrl` and `posterUrl` to each asset and stored reference
 whose sealed SHA256 has the matching receipt, from one listing shared across instances. A
@@ -197,7 +203,33 @@ stays the sealed original, and metrics, PSNR and the media link never read a
 rendition or poster. A failed listing serves the originals only. Indexes, approvals and History are
 unchanged.
 
-中文：封存的 CI MP4 码率约 10 Mbit/s，且 `moov` 位于文件末尾，浏览器须先下载大部分文件才能播放。发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`；该 job 失败不影响发布结果和原始视频。手动触发并勾选 `backfill_renditions` 时跳过发布，处理全部已存储索引。只有 `publish` 占用 `h3-media-publication` 并发组：发布 job 使用有界队列，长时间转码单独排队。每个转码 job 按来源运行使用独立并发组（补转共用一个），不同运行的转码可以并行，上传从不覆盖已有文件。无法读取的索引会记录日志，并在其余视频转码完成后让 job 失败。脚本对每个尚无回执的封存 MP4 下载原始文件、核对记录的 SHA256，并按固定的 `web-h264-crf23` 配置转码（libx264 High、CRF 23、preset slow、yuv420p、音频直接复制、faststart）。无法解码、不是 faststart 或时长与原始视频相差超过 0.05 秒的输出会被拒绝。脚本先上传 MP4，再写入记录 ffmpeg 版本和参数的回执；回执存在即表示完成，中断后重跑只处理未完成的视频；回执路径包含输出文件的 SHA256，因此读取端只需列出一次回执，就能得到全部转码版本的地址。`--dry-run` 只列出待处理项，`--out-dir` 在本地转码，均不写入 Blob；`--limit` 限制单次处理数量。同一 job 还为每个封存 MP4 生成封面：`poster-f0-w672-q4` 配置不做 seek，直接解码第一帧，使封面与开始播放时的画面一致；按原始宽高比缩放到最宽 672 px（1344x768 的视频为 672x384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。只有原始视频与记录的 SHA256 一致，且 ffprobe 显示输出为单帧 `mjpeg`、宽度不超过 672 px、宽高比与原始视频相差不超过 1% 时，封面才会被接受。脚本先把 JPEG 上传到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。处理计划按原始视频和配置分别计算：每个原始视频只下载并校验一次，先生成封面再转码，已有回执的配置直接跳过，因此转码版本已存在时补转只生成封面。封面参数变化时须使用新的配置 ID。读取已发布媒体和已存参考视频时，封存 SHA256 有对应回执的媒体会附加 `previewUrl` 和 `posterUrl`；没有回执时对应字段不出现。回执列表跨实例共享缓存。转码和封面都在发布清除缓存之后才生成，因此该列表 60 秒后在后台刷新，而不是等到下一次发布；其缓存键随值结构升级版本。`url` 仍是封存的原始视频，指标、PSNR 和视频文件链接都不读取转码版本或封面；列表读取失败时只返回原始视频。索引、发布批准和 History 不变。
+中文：封存的 CI MP4 码率约 10 Mbit/s，`moov` 位于文件末尾。浏览器须先下载大部分文件才能播放。
+
+发布成功后，`h3-media` 中独立的 `renditions` job 安装 ffmpeg 并运行 `scripts/video-renditions.ts --run <source run>`。该 job 失败不影响发布结果和原始视频。
+
+手动触发时勾选 `backfill_renditions` 可跳过发布，处理所有已存索引。遇到无法读取的索引，脚本会记录日志，待其余视频转码完成后再将 job 标为失败。
+
+只有 `publish` 使用 `h3-media-publication` 有界队列。每个来源运行有独立的转码并发组，补转任务共用一个组。不同运行可并行转码，上传不会覆盖已有文件。
+
+候选或参考视频缺少当前配置的回执时，脚本先核对封存 MP4 的 SHA256。`web-h264-crf23-g8` 使用 libx264 High、CRF 23、slow、yuv420p 和 faststart，直接复制音频。每八帧一个关键帧，无 B 帧，减少跳转时的解码量。
+
+输出须能解码，支持 faststart，时长与原始视频相差不超过 0.05 秒。脚本按上述路径先上传视频，再写入回执，记录输出 SHA256、ffmpeg 版本和参数。新回执生成前仍可读取 `web-h264-crf23`。
+
+安装 ffmpeg 和 ffprobe，设置目标存储的 `BLOB_READ_WRITE_TOKEN`，用上述 `--dry-run` 命令列出补转计划。`--run` 指定运行，`--limit` 限制单次数量。去掉 `--dry-run` 即可上传，或用 `--out-dir` 本地转码。
+
+同一 job 用 `poster-f0-w672-q4` 为封存的 MP4 生成封面。脚本从第一帧直接解码，按原始宽高比缩放到最宽 672 px（1344×768 缩至 672×384），以 `-q:v 4` 输出单张 JPEG 并去除元数据。
+
+封面须通过两项校验。原始视频的 SHA256 须与记录一致。ffprobe 须报告单帧 `mjpeg`，宽度不超过 672 px，宽高比与原始视频相差不超过 1%。
+
+脚本先上传 JPEG 到 `objects/<output sha256>/poster-f0-w672-q4.jpg`，再写入回执 `renditions/<source sha256>/poster-f0-w672-q4/<output sha256>.json`，记录字节数、尺寸、ffmpeg 版本和参数。
+
+每个原始视频只下载和校验一次，先生成封面再转码。脚本按原始视频和配置跳过已有回执的任务。`--previews-only` 跳过所有封面。编码参数变化时须更换配置 ID。
+
+读取已发布媒体和已存参考视频时，按封存 SHA256 查找回执，附加相应的 `previewUrl` 和 `posterUrl`。缺少回执时省略对应字段。
+
+发布清除缓存后才生成预览和封面。各实例共享回执列表缓存，60 秒后在后台刷新，缓存键随值结构升级版本。列表读取失败时只返回原始视频。
+
+`url` 始终指向封存的原始视频。指标、PSNR 和视频文件链接均使用原件。索引、发布批准和 History 不变。
 
 ## Evidence boundaries
 

@@ -13,6 +13,7 @@ import {
   storeVideoArtifact,
   storeVideoQuality,
 } from './video-storage';
+import { RENDITION_PROFILE, renditionPlan } from './video-renditions';
 import { publishedVideoHistory } from './video-history-store';
 import { fidelityFixture } from '@/components/video-benchmark/fidelity.fixture';
 import {
@@ -419,6 +420,36 @@ const uploadReceipt = (pathname: string) => ({
 describe('rendition receipts', () => {
   const source = 'a'.repeat(64);
   const output = 'b'.repeat(64);
+
+  it('backfills from the sealed original once and prefers the new preview in either listing order', async () => {
+    stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');
+    const { saved } = await stored();
+    const path = 'synthetic.mp4';
+    const hash = new Map(saved.sources[0].checksums).get(path)!;
+    const url = new Map(saved.sources[0].assets).get(path)!.url;
+    const prefix = `h3-video-media/v1/renditions/${hash}`;
+    const legacy = uploadReceipt(`${prefix}/web-h264-crf23/${source}.json`);
+    const current = uploadReceipt(`${prefix}/${RENDITION_PROFILE}/${output}.json`);
+    const receipts = (blobs: (typeof legacy)[], currentOnly = false) => {
+      mocked(list).mockResolvedValueOnce({ blobs, hasMore: false, cursor: undefined });
+      return derivedMedia({ currentOnly });
+    };
+    const backfill = async (blobs: (typeof legacy)[]) =>
+      renditionPlan([saved], await receipts(blobs, true), [RENDITION_PROFILE]).pending;
+    expect(await backfill([legacy])).toEqual([
+      { sha256: hash, path, url, profiles: [RENDITION_PROFILE] },
+    ]);
+    for (const blobs of [
+      [legacy, current],
+      [current, legacy],
+    ]) {
+      const media = await receipts(blobs);
+      expect(media.get(hash)?.previewUrl).toBe(
+        `https://store.public.blob.vercel-storage.com/h3-video-media/v1/objects/${output}/${RENDITION_PROFILE}.mp4`,
+      );
+      expect(await backfill(blobs)).toEqual([]);
+    }
+  });
 
   it('resolves each original hash to its rendition MP4 from listed receipt paths alone', async () => {
     stubEnv('BLOB_READ_WRITE_TOKEN', 'synthetic-test-token');

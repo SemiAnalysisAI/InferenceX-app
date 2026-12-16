@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import type { StoredArtifact, StoredSource } from '@/components/video-benchmark/stored';
@@ -8,6 +10,7 @@ import {
   POSTER_PROFILE,
   posterProblems,
   posterReceipt,
+  RENDITION_ARGS,
   RENDITION_PROFILE,
   renditionPlan,
   renditionProblems,
@@ -47,6 +50,36 @@ const artifact = (runId: string, sources: StoredSource[]): StoredArtifact => ({
   sources,
 });
 const clip = (n: number) => `gpu/c1/baseline/artifacts/measurement-r001-c00${n}.mp4`;
+const original = path.resolve(
+  import.meta.dirname,
+  '../../../cypress/fixtures/video-results/candidate.mp4',
+);
+
+it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
+  'encodes a faststart preview with a keyframe every eight frames and no B-frames',
+  () => {
+    const scratch = mkdtempSync(path.join(tmpdir(), 'rendition-'));
+    try {
+      const output = path.join(scratch, 'preview.mp4');
+      execFileSync('ffmpeg', ['-v', 'error', '-i', original, ...RENDITION_ARGS, output]);
+      const boxes = mp4TopLevelBoxes(readFileSync(output));
+      expect(boxes).toContain('moov');
+      expect(boxes.indexOf('mdat')).toBeGreaterThan(boxes.indexOf('moov'));
+      const fields = ['-select_streams', 'v:0', '-show_entries', 'frame=key_frame,pict_type'];
+      const report = execFileSync('ffprobe', ['-v', 'error', ...fields, '-of', 'json', output]);
+      const { frames } = JSON.parse(report.toString()) as {
+        frames: { key_frame: number; pict_type: string }[];
+      };
+      expect(frames).toHaveLength(20);
+      for (const [index, frame] of frames.entries()) {
+        expect(frame.key_frame).toBe(index % 8 === 0 ? 1 : 0);
+        expect(frame.pict_type).not.toBe('B');
+      }
+    } finally {
+      rmSync(scratch, { recursive: true });
+    }
+  },
+);
 
 describe('renditionPlan', () => {
   const stored = [
@@ -105,9 +138,7 @@ const join = (...parts: Uint8Array[]) => {
 
 describe('mp4TopLevelBoxes', () => {
   it('reads the box order of a real faststart MP4', () => {
-    const file = readFileSync(
-      path.resolve(import.meta.dirname, '../../../cypress/fixtures/video-results/candidate.mp4'),
-    );
+    const file = readFileSync(original);
     expect(mp4TopLevelBoxes(new Uint8Array(file))).toEqual(['ftyp', 'moov', 'free', 'mdat']);
   });
 
@@ -182,10 +213,6 @@ describe('poster profile', () => {
     );
     expect(derivedReceiptPath(POSTER_PROFILE, sha('a'), sha('e'))).toBe(
       `h3-video-media/v1/renditions/${sha('a')}/poster-f0-w672-q4/${sha('e')}.json`,
-    );
-    // The rendition paths stay where existing receipts already live.
-    expect(derivedMediaPath(RENDITION_PROFILE, sha('e'))).toBe(
-      `h3-video-media/v1/objects/${sha('e')}/web-h264-crf23.mp4`,
     );
     const output = { sha256: sha('e'), url: 'https://store.test/p.jpg', bytes: 23_000 };
     expect(posterReceipt(sha('a'), { ...output, width: 672, height: 384 }, 'ffmpeg 6.1')).toEqual({

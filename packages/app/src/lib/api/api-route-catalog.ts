@@ -261,7 +261,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-video-view',
-    sourceSha256: 'af79b36a241d739be68a7bae12ad26f002edf49278c2938f4b716e87daf09859',
+    sourceSha256: '7ac25c41f10dc2099869247f4386a943411f406db0ce8c912f554d88d1ee3a53',
   },
   {
     source: 'src/app/api/v1/views/operatorx/route.ts',
@@ -1835,6 +1835,14 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/components/video-benchmark/deadline-choices.ts',
+    sourceSha256: '21903b75fcfed3d42be25bd6a0fe3bed421e3417d41100509dceaecd938ea275',
+    reviewArea: {
+      en: 'VideoGenX deployment eligibility and rankings by observed delivery time and cost per video under a deadline.',
+      zh: 'VideoGenX 按交付时限筛选部署，并按实测交付耗时与单条视频成本排序。',
+    },
+  },
+  {
     source: 'src/components/video-benchmark/results-chart.ts',
     sourceSha256: '025b152a5063bd69672af28755fb5311c041afb00d52fc266d208cbb424ef0f5',
     reviewArea: {
@@ -1876,7 +1884,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/video/video-renditions.ts',
-    sourceSha256: '90d79fd57bf930bf3f22bfd823dbccf538433a6cc490f0311d2ca538ba63e558',
+    sourceSha256: 'ff6a5bf145a19fe37f2735f555c2a20f266d9b353f187eabf40f339c18e4b4c0',
     reviewArea: {
       en: 'VideoGenX derived media profiles (web playback rendition and first-frame poster), their receipts keyed by the sealed source SHA256, and the read-time previewUrl and posterUrl on published media and stored reference clips; url and PSNR keep the sealed original.',
       zh: 'VideoGenX 派生媒体配置（网页播放转码版本与首帧封面）、按封存原始视频 SHA256 记录的回执，以及读取时附加到已发布媒体和已存参考视频的 previewUrl 与 posterUrl；url 和 PSNR 仍使用封存的原始视频。',

@@ -1,23 +1,32 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { track } from '@/lib/analytics/analytics';
 import { getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
-import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { mayHaveClips } from './clip-stage';
 import { layoutLabel } from './deployment';
 import { cost, figures, type reading } from './format';
 import { hardwareLabel } from './hardware';
 import { runtimeLabel } from './optimizations';
 import type { ResultCell, ResultsState } from './results';
 import { costTierName, type ResultsChartPoint, type ResultsChartSeries } from './results-chart';
-import { STRINGS as CHART_STRINGS } from './VideoResultsChart';
+import styles from './results.module.css';
+import { useScrollFade } from './use-scroll-fade';
+import { STRINGS as CHART_STRINGS, type ClipLink } from './VideoResultsChart';
 import { numberColumn } from './VideoRowList';
 
 const STRINGS = {
   en: {
     ...CHART_STRINGS.en,
+    count: 'GPU × count',
+    compare: 'Compare',
+    costBasis: {
+      participating: 'Modelled cost for participating GPUs',
+      allocated: 'Modelled cost for allocated GPUs',
+    },
     engine: 'Engine',
     precision: 'Precision',
     seconds: 'Median s per clip · min–max',
@@ -28,6 +37,12 @@ const STRINGS = {
   },
   zh: {
     ...CHART_STRINGS.zh,
+    count: 'GPU × 数量',
+    compare: '对比视频',
+    costBasis: {
+      participating: '按参与计算的 GPU 估算成本',
+      allocated: '按分配的 GPU 估算成本',
+    },
     engine: '引擎',
     precision: '精度',
     seconds: '单条视频中位耗时 (s) · 最短–最长',
@@ -37,9 +52,6 @@ const STRINGS = {
     date: '运行日期',
   },
 };
-
-/** The columns ahead of the two costs: chip, engine, precision, deployment and seconds per clip. */
-const COST_COLUMN = 5;
 
 interface Row {
   series: ResultsChartSeries;
@@ -53,6 +65,7 @@ export default function VideoResultsTable({
   history,
   searchable,
   onOpen,
+  clipLink,
 }: {
   series: readonly ResultsChartSeries[];
   state: ResultsState;
@@ -60,10 +73,11 @@ export default function VideoResultsTable({
   history: boolean;
   searchable?: boolean;
   onOpen: (pointKey: string) => void;
+  clipLink?: Pick<ClipLink, 'onSelect' | 'onReveal'>;
 }) {
   const locale = useLocale();
-  const phone = useIsMobileViewport();
   const s = STRINGS[locale];
+  const wrapper = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () =>
       series
@@ -73,6 +87,7 @@ export default function VideoResultsTable({
         ),
     [series],
   );
+  useScrollFade(wrapper, '.overflow-x-auto', rows.length);
   const columns = useMemo<DataTableColumn<Row>[]>(() => {
     const number = (
       header: string,
@@ -89,65 +104,99 @@ export default function VideoResultsTable({
         .join(' · ');
     const engine = ({ series: item }: Row) =>
       runtimeLabel(item.engine, item.optimizations) ?? s.engineNotRecorded;
+    const precision = (row: Row) => getPrecisionLabel(row.series.precision as Precision);
+    const layout = ({ point }: Row) => layoutLabel(point.cell.point, locale);
+    const note = (text: string) => (
+      <span className="block text-xs text-muted-foreground">{text}</span>
+    );
+    const detail = (
+      header: string,
+      cell: (row: Row) => string,
+      sortValue: (row: Row) => number | string = cell,
+    ): DataTableColumn<Row> => ({
+      header,
+      cell,
+      sortValue,
+      importance: 'key',
+    });
     return [
       {
         header: s.chip,
-        // The pinned cell wraps anywhere, which would split "MI355X".
-        cell: (row) => (
-          <>
-            <span className="whitespace-nowrap">{chip(row)}</span>
-            {/* The chart's preview box is not on screen here, so the row says it. */}
-            {row.point.cell.point.preview && (
-              <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground">
-                {s.preview}
+        headerContent: s.count,
+        cell: (row) => {
+          const { point, metadata } = row.point.cell;
+          const { hardwareKey: gpu, overlay, lossy } = row.series;
+          const label = (
+            <span className="text-left whitespace-normal [overflow-wrap:normal]">
+              {hardwareLabel(gpu)} ×{point.participating ?? '—'}
+              {overlay && note(` ${s.unofficialPill}`)}
+              {point.preview && note(s.preview)}
+            </span>
+          );
+          if (!clipLink || !mayHaveClips(point)) return label;
+          const identity = [s.compare, chip(row), layout(row), engine(row), precision(row)];
+          if (point.preview) identity.push(s.preview);
+          if (history && metadata.date) identity.push(metadata.date);
+          return (
+            <Button
+              type="button"
+              variant="ghost"
+              className="-mx-1 h-auto min-h-11 flex-col items-start gap-0 px-1 py-1 md:h-auto"
+              data-testid="video-results-table-compare"
+              aria-label={identity.filter(Boolean).join(' · ')}
+              onClick={() => {
+                const context = { source: 'table', gpu, overlay, lossy, engine: row.series.engine };
+                track('video_results_compare_revealed', { gpu });
+                track('video_results_clip_selected', context);
+                clipLink.onSelect(row.point.key);
+                clipLink.onReveal();
+              }}
+            >
+              {label}
+              <span className="text-xs text-brand-fill underline underline-offset-2">
+                {s.compare}
               </span>
-            )}
-          </>
-        ),
+            </Button>
+          );
+        },
         sortValue: chip,
-        className: 'font-medium',
+        className: 'font-medium max-sm:px-1.5 max-sm:[&>div]:w-24',
         importance: 'key',
         pinned: true,
       },
       {
-        header: s.engine,
-        cell: engine,
-        sortValue: engine,
-        className: 'whitespace-nowrap',
-        importance: 'key',
-      },
-      {
-        header: s.precision,
-        cell: (row) => getPrecisionLabel(row.series.precision as Precision),
-        sortValue: (row) => row.series.precision,
-        importance: 'key',
-      },
-      {
-        header: s.deployment,
-        cell: ({ point }) => layoutLabel(point.cell.point, locale),
-        sortValue: ({ point }) => point.cell.point.participating ?? '',
-        className: 'whitespace-nowrap',
-        importance: 'key',
-      },
-      {
         ...seconds,
+        className: 'whitespace-nowrap max-sm:px-1.5',
+        headerContent: (
+          <span title={s.seconds}>
+            {s.median} (s)
+            <span className="block text-xs font-normal">{s.minToMax}</span>
+          </span>
+        ),
         cell: (row, index) => {
           // Twenty clips give a range, not a tail percentile.
           const { deliveryMin, deliveryMax } = row.point.cell;
           return (
             <>
               {seconds.cell(row, index)}
-              {deliveryMin !== null && deliveryMax !== null && (
-                <span className="block text-xs text-muted-foreground">
-                  {figures(deliveryMin)}–{figures(deliveryMax)}
-                </span>
-              )}
+              {deliveryMin !== null &&
+                deliveryMax !== null &&
+                note(`${figures(deliveryMin)}–${figures(deliveryMax)}`)}
             </>
           );
         },
       },
-      number(s.perClip, (cell) => cell.cost[state.costBasis]?.perVideo, cost),
+      {
+        ...number(s.perClip, (cell) => cell.cost[state.costBasis]?.perVideo, cost),
+        className: 'max-sm:px-1.5',
+      },
       number(s.perVideoSecond, (cell) => cell.cost[state.costBasis]?.perVideoSecond, cost),
+      { ...detail(s.engine, engine), className: 'whitespace-nowrap' },
+      detail(s.precision, precision, (row) => row.series.precision),
+      {
+        ...detail(s.deployment, layout, ({ point }) => point.cell.point.participating ?? ''),
+        className: 'whitespace-nowrap',
+      },
       number(s.gpuSeconds, (cell) => cell.gpuSecondsPerClip),
       number(s.wattHours, (cell) =>
         cell.joulesPerClip === null ? null : cell.joulesPerClip / 3600,
@@ -186,25 +235,21 @@ export default function VideoResultsTable({
         importance: 'key',
       },
     ];
-  }, [state.costBasis, history, locale, s, onOpen]);
+  }, [state.costBasis, history, locale, s, onOpen, clipLink]);
 
   return (
-    <DataTable
-      data={rows}
-      columns={columns}
-      // The $/GPU/hr basis of both costs, named as the cost tier select names it. On a phone the
-      // header sits off screen over an empty band, and the price table under the rows names the tier.
-      headerGroups={
-        phone
-          ? undefined
-          : [
-              { header: '', colSpan: COST_COLUMN },
-              { header: costTierName(state.costTier, locale), colSpan: 2 },
-            ]
-      }
-      searchable={searchable}
-      testId="video-results-table"
-      analyticsPrefix="video_results_table"
-    />
+    <div ref={wrapper}>
+      <p data-testid="video-results-table-basis" className="text-xs text-muted-foreground">
+        {s.costBasis[state.costBasis]} · {costTierName(state.costTier, locale)}
+      </p>
+      <DataTable
+        data={rows}
+        columns={columns}
+        scrollClassName={styles.deploymentTable}
+        searchable={searchable}
+        testId="video-results-table"
+        analyticsPrefix="video_results_table"
+      />
+    </div>
   );
 }

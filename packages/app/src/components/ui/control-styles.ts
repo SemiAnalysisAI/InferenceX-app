@@ -12,9 +12,13 @@ export const CONTROL_MIN_HEIGHT = {
 
 export const CONTROL_FOCUS = 'outline-none';
 
-export function rangeProgressStyle(value: number, min: number, max: number): CSSProperties {
+export function rangeProgressStyle(
+  value: number,
+  min: number,
+  max: number,
+): CSSProperties & { '--range-progress': string } {
   const progress = max > min ? ((value - min) / (max - min)) * 100 : 0;
-  return { '--range-progress': `${Math.min(100, Math.max(0, progress))}%` } as CSSProperties;
+  return { '--range-progress': `${Math.min(100, Math.max(0, progress))}%` };
 }
 
 export const HEADER_ACTION_STYLE =

@@ -206,6 +206,60 @@ beforeEach(() => {
 });
 
 describe('VideoGenX view API', () => {
+  it('ranks each GPU basis at the exact slowest delivery in overview JSON only', async () => {
+    // All engines share one GPU model. Equal prices sort by median, then point key.
+    const rows = [
+      { ...engine('sglang', 100, 3600), participating: 8 },
+      { ...engine('vllm-omni', 100, 3600), participating: 8, allocated: null },
+      { ...engine('diffusers', 125, 3600), participating: 8 },
+      { ...engine('sol-engine', 125, 4000), participating: 1 },
+      { ...engine('unpriced', 125, 4000), wallSeconds: null },
+    ];
+    const [fast, tied, slower, cheap, unpriced] = rows.map((row) => `123:${row.id}`);
+    for (const row of rows) {
+      row.results.verified = true;
+      row.results.powerValid = true;
+      row.results.clientP50 = row.p50;
+      row.results.latencies = [...Array.from({ length: 19 }, () => row.p50), row.p50 + 5.001];
+    }
+    source.mockImplementation((req: NextRequest) =>
+      req.nextUrl.searchParams.get('format') === 'history'
+        ? Response.json(page(rows, null))
+        : new Response(null, { status: 204 }),
+    );
+    const atLimit = 'r_deadline=130.001&r_tier=r';
+    const { deadlineChoices } = await viewBody(atLimit);
+    expect(deadlineChoices).toEqual({
+      measured: 5,
+      quickestMax: 105.001,
+      byTime: [fast, tied, slower, cheap, unpriced],
+      participating: [cheap, fast, tied, slower],
+      allocated: [fast, slower, cheap],
+    });
+    rows.reverse();
+    expect(await viewBody(atLimit)).toMatchObject({ deadlineChoices });
+    const early = await viewBody('r_deadline=105');
+    expect(early.deadlineChoices).toEqual({
+      ...deadlineChoices,
+      byTime: [],
+      participating: [],
+      allocated: [],
+    });
+    const tighter = await viewBody('r_deadline=130&r_tier=e');
+    // Power was metered with all eight GPUs participating. Rank that electricity cost only once.
+    expect(tighter.cells).toContainEqual(
+      expect.objectContaining({ cost: expect.objectContaining({ allocated: expect.any(Object) }) }),
+    );
+    expect(tighter.deadlineChoices).toMatchObject({
+      byTime: [fast, tied],
+      participating: [fast, tied],
+      allocated: [],
+    });
+    const hidden = await viewBody('r_hidden=h200');
+    expect(hidden.deadlineChoices.measured).toBe(0);
+    expect(await viewBody('view=engines')).not.toHaveProperty('deadlineChoices');
+  });
+
   it('overlays an unstored named run from its live artifact read without approving it', async () => {
     const official = referenceQualityFixture(20, '124', 8, '4'.repeat(64)).stored;
     const history: VideoHistoryPage = {

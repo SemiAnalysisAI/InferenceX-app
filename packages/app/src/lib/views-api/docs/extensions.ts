@@ -528,8 +528,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '以逗号分隔的隐藏硬件键，作用于概览图表、表格、部署详情和视频。',
   ],
   r_deadline: [
-    'Delivery deadline seconds, default 120. Attainment divides on-time valid clips by valid clips; goodput divides by measured wall time.',
-    '交付 deadline，单位秒，默认 120。达标率为按时交付的有效视频占比；goodput 为按时交付的有效视频数除以测量窗口时长。',
+    'Delivery deadline in seconds, default 120. Attainment divides on-time valid clips by valid clips. Goodput divides by measured wall time. In overview JSON, deadlineChoices ranks deployments that delivered all 20 clips within this limit.',
+    '交付时限，单位秒，默认 120。达标率是有效视频中按时交付的比例。goodput 是按时交付的有效视频数除以测量窗口时长。概览 JSON 中的 deadlineChoices 对 20 条视频全部按时交付的部署排序。',
   ],
   r_tier: [
     'Cost tier: h (owning, default), r (renting), u (your $/GPU/hr from r_rates) or e (electricity only, measured GPU energy at r_kwh). Both GPU cost bases are returned; e prices only the participating GPUs.',
@@ -843,6 +843,27 @@ const NEW_VIEWS = {
     'VideoGenX 结果视图',
     {
       cells: objects,
+      deadlineChoices: {
+        type: 'object',
+        description:
+          'Overview JSON only. measured counts approved, verified deployments in filtered cells, including off-chart engines, with 20 valid client delivery times at concurrency 1 and no known lossy optimization. quickestMax is the lowest of their maximum times in seconds, or null. Both precede the deadline check. Future latency and quality may vary.',
+        'x-description-zh':
+          '仅概览 JSON。measured 统计筛选后已批准、通过校验、无已知有损优化且并发 1 时有 20 条有效交付记录的部署，含未绘制的引擎。quickestMax 是各部署最慢耗时的最小值（秒），无部署时为 null。两者均不受时限影响。未来耗时和质量可能变化。',
+        properties: {
+          measured: { type: 'integer', minimum: 0 },
+          quickestMax: { type: ['number', 'null'] },
+          byTime: {
+            ...strings,
+            description:
+              'point.runId:point.id keys with all 20 times ≤ r_deadline, ordered by client median then key. participating and allocated rank these keys by positive cost per clip on GPUs used and all allocated GPUs respectively. Ties keep byTime order. Unpriced entries are omitted. For electricity, allocated is empty.',
+            'x-description-zh':
+              '列出 20 条耗时均 ≤ r_deadline 的部署键 point.runId:point.id，按客户端耗时中位数、键升序排列。participating 和 allocated 分别按参与和分配的 GPU 核算单条成本，仅列正值，按成本升序排列，同价沿用 byTime 顺序。仅计电费时 allocated 为空。',
+          },
+          participating: strings,
+          allocated: strings,
+        },
+        required: ['measured', 'quickestMax', 'byTime', 'participating', 'allocated'],
+      },
       workloadMix: {
         ...objects,
         description:

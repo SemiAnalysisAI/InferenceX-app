@@ -10,6 +10,10 @@ import type { ResultsEvidence } from '@/components/video-benchmark/results-evide
 import { ThemeProvider } from '@/components/ui/theme-provider';
 import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
+import {
+  FEATURE_GATE_LOCKED_EVENT,
+  FEATURE_GATE_UNLOCKED_EVENT,
+} from '@/lib/runtime/use-feature-gate';
 import { verifiedQuality } from '@/components/video-benchmark/reference-quality';
 import { referenceQualityFixture } from '@/components/video-benchmark/reference-quality.fixture';
 import { APP_THEMES } from '@/lib/themes/themes';
@@ -349,7 +353,19 @@ describe('VideoGenX Results', () => {
     cy.viewport(1280, 900);
     // The power panel is the PowerX per-chip telemetry view over the measurement window only.
     cy.get('[data-testid="results-power-trace"]').within(() => {
-      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('exist');
+      const powerX = '[data-testid="results-power-trace-powerx"]';
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
+      cy.get(powerX).should('not.exist');
+      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT)));
+      searchParam('v_point').then((point) => {
+        cy.get<HTMLAnchorElement>(powerX).should(([link]) => {
+          expect(link.pathname).to.equal('/pwx');
+          expect(new URLSearchParams(link.search).get('i_vpoint')).to.equal(point);
+        });
+      });
+      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT)));
+      cy.get(powerX).should('not.exist');
+      cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');
       cy.contains('NVIDIA DCGM').should('be.visible');
       cy.get('[data-testid="gpu-stats-scope"]').should('contain', 'Measurement-window');
@@ -450,7 +466,7 @@ describe('VideoGenX Results', () => {
       cy.get('[data-select-option]').should('have.length.greaterThan', 0);
       against().click();
     });
-    pickAgainst(/^B200 .*unofficial run$/u);
+    pickAgainst(/^B200 .*unofficial run/u);
     stagePill('b').should('contain', 'B200').and('contain', 'Unofficial run');
     points('[data-clip-role="baseline"]').should('have.attr', 'data-overlay', 'true');
 
@@ -468,14 +484,62 @@ describe('VideoGenX Results', () => {
       .invoke('text')
       .should('match', /^B200 .* official$/u);
     stagePill('b').should('contain', 'B200').and('not.contain', 'Unofficial run');
-    // Both sides are B200, so the readout names the baseline as the official run.
-    cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
-      .last()
-      .should('contain', 'B200 official')
-      .and('not.contain', 'Unofficial run');
+    cy.get('[data-testid="video-results-pill"] b').should(([a, b]) => {
+      expect(a.textContent, 'distinct labels on the same hardware').not.to.equal(b.textContent);
+    });
     points('[data-clip-role="baseline"]')
       .should('have.attr', 'data-hardware', 'b200')
       .and('have.attr', 'data-overlay', 'false');
+    // Both sides are B200. The left-hand telemetry action opens the official baseline.
+    cy.get('[data-testid="video-results-readout"] [data-readout-side="b200"]')
+      .first()
+      .should('not.contain', 'Unofficial run')
+      .find('[data-testid="video-results-readout-telemetry"]')
+      .should(($button) => expect($button.attr('aria-label')).to.contain('B200 official'))
+      .click();
+    cy.get('[data-testid="video-results-detail"] h1').should('contain', 'B200');
+    searchParam('v_point').should('match', new RegExp(`^${B200_RUN}:`, 'u'));
+  });
+
+  it('reaches a published deployment from the table by keyboard and returns focus to the player', () => {
+    cy.viewport(390, 844);
+    mount({
+      editPage: (page) => {
+        b200Frontier(page);
+        for (const entry of page.entries) if (entry.runId !== B200_RUN) entry.publishedAt = null;
+      },
+    });
+    cy.location('search').then((query) => {
+      cy.get('[data-testid="results-all-deployments"]').focus();
+      cy.press(Cypress.Keyboard.Keys.SPACE);
+      cy.focused().should('have.id', 'results-deployments');
+      cy.location('search').should('equal', query);
+    });
+    cy.get('[data-testid="results-table-view-btn"]').closest('select').select('table');
+    const rows = '[data-testid="video-results-table"] tbody tr';
+    const compare = '[data-testid="video-results-table-compare"]';
+    cy.contains(rows, 'H100').find(compare).should('not.exist');
+    cy.get(compare).should('have.length', 4);
+    cy.contains(rows, 'B200 ×8').should(([row]) => {
+      const [gpu, median, cost] = row.querySelectorAll('td');
+      expect(median.textContent).to.contain('40');
+      expect(cost.textContent).to.match(/^\$/u);
+      const frame = row.closest('table')!.parentElement!.getBoundingClientRect();
+      expect(gpu.getBoundingClientRect().left).to.be.at.least(frame.left);
+      expect(cost.getBoundingClientRect().right).to.be.at.most(frame.right + 1);
+    });
+    assertResultsFit();
+    cy.contains(compare, 'B200 ×8').focus();
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    searchParam('v_clip').should('match', /^34341996789:.*-g8$/u);
+    cy.focused().should('have.attr', 'data-testid', 'video-results-stage');
+    // The sticky site header is 56 px plus a 1 px border.
+    cy.get('[data-testid="video-results-view-wipe"]').should(([mode]) => {
+      expect(mode.getBoundingClientRect().top).to.be.at.least(57);
+    });
+    stageInView();
+    stagePill('a').should('contain', 'B200');
+    cy.get('[data-testid="video-results-config"]').should('contain', '8 GPU');
   });
 
   it('plays the B200 lead against its reference and a lossy cell against its twin, in view', () => {
@@ -531,7 +595,7 @@ describe('VideoGenX Results', () => {
     });
     pickAgainst(/^H200/u);
     cy.get('[data-testid="video-results-quality-method"] summary').click();
-    // The button sits below the stage; once it tops the viewport the stage is out of view above.
+    // Start with the stage outside the viewport.
     cy.get('[data-testid="video-results-quality-show-me"]')
       .scrollIntoView()
       .click({ scrollBehavior: false });
@@ -539,9 +603,17 @@ describe('VideoGenX Results', () => {
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
     searchParam('v_clip').should('match', new RegExp(`^${run}:[^-]+$`, 'u'));
     stageInView();
+    cy.location('search').then((query) => {
+      cy.get('[data-testid="video-results-readout-reference"]').click();
+      cy.focused().should('match', '[data-testid="video-results-sources"][open] summary');
+      cy.get(
+        '[data-testid="video-results-sources"] a[href="https://media.test/reference.mp4"]',
+      ).should('exist');
+      cy.location('search').should('equal', query);
+    });
 
     cy.get('[data-testid="video-results-view-side"]').click();
-    // From the legend above, the stage is out of view below.
+    // The legend below the comparison can reveal a different pair.
     cy.get('[data-testid="video-results-lossy-see-changes"]')
       .scrollIntoView()
       .click({ scrollBehavior: false });
@@ -549,7 +621,7 @@ describe('VideoGenX Results', () => {
     against().should('have.attr', 'data-value', 'twin');
     stagePill('a').should('contain', 'FirstBlockCache');
     cy.get('[data-testid="video-results-stage"]').should('have.attr', 'data-view', 'wipe');
-    // The lossy cell's own read restores the prompt row above the stage; the stage stays in view.
+    // The stage stays in view when the delayed artifact restores the prompt.
     cy.get('[data-testid="video-results-prompt"]').should('exist');
     stageInView();
     cy.focused().should('have.attr', 'data-testid', 'video-results-stage');
@@ -857,7 +929,7 @@ describe('VideoGenX Results', () => {
     cy.viewport(1440, 900);
     mount();
     hardwarePoints('b200').find('.visible-shape').click({ force: true });
-    // The controls card takes the inference card's three rows, so the chart starts lower.
+    // The chart sits below the comparison.
     cy.get('[data-testid="video-results-chart-card"]').scrollIntoView();
     cy.get('[data-testid="point-details-panel"]').then(($panel) => {
       const body = $panel[0].querySelector('[data-slot="point-details-body"]')!;
@@ -889,6 +961,13 @@ describe('VideoGenX Results', () => {
       cy.viewport(width, 844);
       mount({ pathname, search: '?i_metric=y_videosPerGpuHour' });
       cy.get('[data-testid="video-results"] h1').should('contain', 'VideoGenX');
+      const edit = '[data-testid="results-workload-edit"]';
+      cy.get(edit).should('have.attr', 'aria-expanded', 'false').click();
+      for (const id of ['results-workload', 'results-video-workload', 'results-precision'])
+        cy.get(`#${id}`).should('be.visible');
+      assertResultsFit();
+      cy.get(edit).should('have.attr', 'aria-expanded', 'true').click();
+      cy.get('#results-benchmark-config').should('not.be.visible');
       cy.get('#video-results-chart-title').should(
         'contain',
         pathname.startsWith('/zh') ? '每 GPU 小时生成视频数' : 'Videos per GPU-hour',
@@ -911,23 +990,40 @@ describe('VideoGenX Results', () => {
         expect(label.left, 'x-axis title starts inside the chart').to.be.at.least(svg.left);
         expect(label.right, 'x-axis title ends inside the chart').to.be.at.most(svg.right);
       });
-      cy.get('[data-testid="video-results-stage"]').should(($stage) => {
-        const rect = $stage[0].getBoundingClientRect();
-        expect(rect.left, 'stage inside the page').to.be.at.least(0);
-        expect(rect.right).to.be.at.most(width);
-        expect(rect.width, 'stage spans the card').to.be.greaterThan(width * 0.6);
+      cy.get('[data-testid="video-results-clips"]').should(([clips]) => {
+        const bounds = (name: string) =>
+          clips.querySelector(`[data-testid="video-results-${name}"]`)!.getBoundingClientRect();
+        const stage = bounds('stage');
+        const transport = bounds('transport');
+        const panel = bounds('readout');
+        expect(stage.left).to.be.at.least(0);
+        expect(stage.right).to.be.at.most(width);
+        expect(transport.width).to.be.closeTo(stage.width, 1);
+        if (width >= 1024) {
+          expect(stage.width).to.be.greaterThan(panel.width);
+          expect(panel.left).to.be.greaterThan(stage.right);
+          expect(panel.top).to.be.lessThan(stage.bottom);
+        } else {
+          expect(stage.width).to.be.closeTo(clips.getBoundingClientRect().width, 1);
+          expect(panel.top).to.be.at.least(transport.bottom);
+          expect(bounds('scrub').width).to.be.closeTo(stage.width, 1);
+          expect(bounds('scrub').height).to.be.at.least(44);
+        }
+        for (const table of clips.querySelectorAll('[data-testid="video-results-readout"] table')) {
+          expect(table.getBoundingClientRect().right).to.be.at.most(panel.right + 1);
+          expect(table.scrollWidth).to.be.at.most(table.clientWidth + 1);
+        }
       });
-      cy.get('[data-testid="video-results-readout"] dl').should(($grid) => {
-        const cells = [...$grid[0].children];
-        const rows = new Set(cells.map((cell) => cell.getBoundingClientRect().top)).size;
-        // One row from 1024 px, two columns from 768 px, and one column on a phone.
-        expect(rows, 'readout rows').to.equal(
-          width >= 1024 ? 1 : width >= 768 ? Math.ceil(cells.length / 2) : cells.length,
-        );
-        expect($grid.find('[data-metric="cost"]').attr('title')).to.contain(
-          pathname.startsWith('/zh') ? '分配 GPU' : 'allocated',
-        );
-      });
+      cy.get('[data-testid="video-results-cost-help"]').click();
+      cy.get('[data-testid="option-help-content-readout-cost"]')
+        .should('be.visible')
+        .and('contain', pathname.startsWith('/zh') ? '分配 GPU' : 'allocated');
+      cy.get('body').type('{esc}');
+      cy.get('#video-results-edit-cost').click();
+      cy.get('#results-dialog-cost-tier').should('be.visible');
+      assertResultsFit();
+      cy.get('body').type('{esc}');
+      cy.focused().should('have.id', 'video-results-edit-cost');
       cy.get('[data-testid="video-results-sources"] summary').click();
       cy.get('[data-testid="video-results-sources"] table').should(($table) => {
         const container = $table[0].parentElement!;

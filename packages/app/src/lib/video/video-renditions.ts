@@ -1,10 +1,8 @@
 import type { StoredArtifact, StoredSource } from '@/components/video-benchmark/stored';
 
-/**
- * Web playback renditions of sealed H3 MP4s. The original stays the measured artifact;
- * a rendition only shortens the Clip view download.
- */
-export const RENDITION_PROFILE = 'web-h264-crf23';
+// Limit seek backtracking to seven frames. Immutable receipts require a distinct profile.
+const GOP = '8';
+export const RENDITION_PROFILE = `web-h264-crf23-g${GOP}` as const;
 /**
  * Still poster of a sealed H3 MP4: its first decoded frame, so the stage does not jump when
  * Play starts. Presentation only; metrics, PSNR and Difference never read it.
@@ -36,6 +34,14 @@ export const RENDITION_ARGS = [
   'high',
   '-pix_fmt',
   'yuv420p',
+  '-g',
+  GOP,
+  '-keyint_min',
+  GOP,
+  '-sc_threshold',
+  '0',
+  '-bf',
+  '0',
   '-c:a',
   'copy',
   '-movflags',
@@ -133,6 +139,7 @@ export interface PendingSource extends RenditionSource {
 export function renditionPlan(
   artifacts: readonly StoredArtifact[],
   done: ReadonlyMap<string, DerivedMedia>,
+  requested: readonly MediaProfile[] = MEDIA_PROFILE_IDS,
 ): { pending: PendingSource[]; sources: number; existing: Record<MediaProfile, number> } {
   const sources = new Map<string, RenditionSource>();
   for (const saved of artifacts)
@@ -159,7 +166,7 @@ export function renditionPlan(
   for (const source of sources.values()) {
     const derived = done.get(source.sha256);
     const profiles: MediaProfile[] = [];
-    for (const profile of MEDIA_PROFILE_IDS)
+    for (const profile of requested)
       if (derived?.[MEDIA_PROFILES[profile].field]) existing[profile]++;
       else profiles.push(profile);
     if (profiles.length > 0) pending.push({ ...source, profiles });

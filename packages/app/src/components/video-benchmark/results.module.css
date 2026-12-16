@@ -1,6 +1,103 @@
 .page {
   --results-rule: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
 }
+.page [data-overridden] input {
+  color: var(--brand-fill);
+}
+.stageColumn {
+  max-width: var(--stage-width);
+}
+.stageColumn:fullscreen {
+  --stage-reserve: 5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--background);
+}
+.stageColumn:fullscreen:has(.transport [aria-expanded='true']) {
+  --stage-reserve: 9rem;
+}
+.stageColumn:fullscreen > * {
+  width: min(100%, var(--stage-width));
+  flex-shrink: 0;
+}
+.transport {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem clamp(0.25rem, 1.5%, 0.75rem);
+}
+.transport > input {
+  --range-fill: var(--foreground);
+  grid-area: 1 / 2;
+  width: 100%;
+}
+.play {
+  width: 5.5rem;
+}
+@container (width < 26rem) {
+  .play {
+    width: auto;
+    aspect-ratio: 1;
+    padding-inline: 0;
+  }
+  .play > span {
+    display: none;
+  }
+}
+@media (width < 40rem) and (orientation: portrait) {
+  .transport {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .transport > input {
+    grid-column: 1 / -1;
+  }
+  @container (width >= 19rem) {
+    .play {
+      width: 5.5rem;
+    }
+    .play > span {
+      display: inline;
+    }
+  }
+}
+@property --vgx-split {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 50%;
+}
+.wipeDivider {
+  transform: translateX(var(--vgx-split, 50%));
+}
+/* Both boxes stay stage-sized: the mask clips at the divider while the picture stays
+   registered with the other clip, including when the lens inside it is zoomed. */
+.wipeMask {
+  --wipe-origin: 0%;
+  overflow: hidden;
+  transform: translateX(calc(var(--vgx-split, 50%) - var(--wipe-origin)));
+}
+.wipeMask[data-wipe-side='left'] {
+  --wipe-origin: 100%;
+}
+.wipeMask > div {
+  transform: translateX(calc(var(--wipe-origin) - var(--vgx-split, 50%)));
+}
+:root:has(.stageColumn > [data-wipe-moving='touch']) {
+  overflow-y: hidden;
+  overscroll-behavior-y: none;
+}
+.stageColumn > [data-wipe-moving='touch'] {
+  overscroll-behavior-y: none;
+}
+[data-wipe-moving] .wipeDivider,
+[data-wipe-moving] .wipeMask,
+[data-wipe-moving] .wipeMask > div {
+  will-change: transform;
+}
 .scroll {
   max-width: 100%;
   overflow: auto;
@@ -38,7 +135,7 @@
 }
 /* A cut-off edge of a sideways-scrolling table fades; `useScrollFade` names the edges with more
    content. A table that hides none gets no mask, which would redraw its rounded corners. */
-.page [data-scroll-more]:not([data-scroll-more='']) {
+.page [data-scroll-more]:where(:not([data-scroll-more=''], .deploymentTable)) {
   --fade-start: 0px;
   --fade-end: 0px;
   mask-image: linear-gradient(
@@ -54,6 +151,10 @@
 }
 .page [data-scroll-more~='end'] {
   --fade-end: 24px;
+}
+/* The GPU and its Compare action stay pinned on the left, including in the legend dialog. */
+.deploymentTable[data-scroll-more~='end'] {
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
 }
 /* A pinned point's panel is as tall as the plot and scrolls inside, as on the inference chart, so
    pinning moves nothing under the chart. Beside the plot it starts at the top of the chart, as
@@ -191,31 +292,9 @@
 }
 
 /* A phone on its side keeps only the sticky header and the transport in view with the picture;
-   the stage sentence follows the transport, which keeps Play on screen under the whole picture. */
+   the controls stay on one row. */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
   .page {
     --stage-reserve: 8rem;
-  }
-  .stageColumn {
-    display: flex;
-    flex-direction: column;
-  }
-  .stageSentence {
-    order: 1;
-    margin-block: 0.75rem 0;
-  }
-}
-
-/* The phone layout, clip first. The card of the page header and the clips leaves no box, so its
-   blocks join the page column: the stage block leads by `order` (LEAD_BLOCK in
-   VideoResultsClips.tsx), the blocks from the intro to the chart follow (`max-md:-order-1` in
-   VideoDashboard.tsx) and the other clip blocks come after the chart. The page's title row moves
-   into the stage block. */
-@media (max-width: 767px) {
-  .lifted {
-    display: contents;
-  }
-  .intro h1 {
-    display: none;
   }
 }

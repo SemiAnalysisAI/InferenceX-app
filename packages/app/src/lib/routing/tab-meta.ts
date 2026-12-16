@@ -13,7 +13,7 @@ import {
   type ModelRoute,
   type ModelRouteTab,
 } from '@/lib/routing/model-routes';
-import { socialMetadata } from '@/lib/seo/social-metadata';
+import { socialMetadata, VIDEO_SOCIAL_IMAGE } from '@/lib/seo/social-metadata';
 
 export const LANDING_META = {
   title: 'AI Accelerator System Benchmark',
@@ -109,9 +109,9 @@ export const TAB_META: Record<DashboardRouteKey, { title: string; description: s
       'Current InferenceX Docker image tags per model, chip SKU and config, compared against the latest vLLM and SGLang releases to flag outdated tags.',
   },
   video: {
-    title: 'VideoGenX Results',
+    title: 'VideoGenX — Video Generation Benchmarks',
     description:
-      'Compare matched generation clips, latency, throughput, GPU-board energy and both GPU cost bases with retained CI evidence.',
+      'Compare matched videos across GPU deployments by median generation time, estimated cost per clip and average GPU energy per clip.',
   },
   feedback: {
     title: 'User Feedback',
@@ -197,6 +197,7 @@ export function tabMetadata(tab: DashboardRouteKey): Metadata {
       description: meta.description,
       url,
       locale: 'en',
+      images: tab === 'video' ? [{ ...VIDEO_SOCIAL_IMAGE, alt: meta.title }] : undefined,
     }),
   };
 }

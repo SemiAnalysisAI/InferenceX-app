@@ -318,7 +318,7 @@ describe('H3 video performance history', () => {
       nextPage: null,
     }).as('historyList');
   });
-  it('keeps the hidden Video tab behind the shared unlock and noindex', () => {
+  it('keeps the hidden VideoGenX tab behind the shared unlock and noindex', () => {
     cy.viewport(1440, 1000);
     cy.visit('/vgx', {
       onBeforeLoad(win) {
@@ -328,13 +328,20 @@ describe('H3 video performance history', () => {
     // The dashboard loads published history in the same hydration pass that attaches the unlock
     // key listener, so wait for that request before typing.
     cy.wait('@historyList');
-    cy.get('video[data-role]').should('not.exist');
+    cy.get('[data-testid="video-results-stage"] video').should('not.exist');
     cy.get('[data-testid="tab-trigger-hidden"]').should('not.exist');
+    cy.viewport(390, 844);
+    cy.get('[data-testid="mobile-tab-video"]').should(($tab) => {
+      const { left, right } = $tab[0].getBoundingClientRect();
+      expect(left).to.be.at.least(0);
+      expect(right).to.be.at.most(390);
+    });
+    cy.viewport(1440, 1000);
     cy.get('body').type(
       '{upArrow}{upArrow}{downArrow}{downArrow}{leftArrow}{rightArrow}{leftArrow}{rightArrow}BA',
     );
     cy.get('[data-testid="tab-trigger-hidden"]').click();
-    cy.contains('a', 'Video').should('have.attr', 'href', '/vgx');
+    cy.get('[data-testid="tab-trigger-video"][href="/vgx"]').should('have.text', 'VideoGenX');
     cy.get('head meta[name="robots"]').should('have.attr', 'content', 'noindex, nofollow');
   });
 });

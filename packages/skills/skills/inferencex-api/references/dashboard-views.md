@@ -628,6 +628,7 @@ console.log(
     params: data.params,
     coverage: data.coverage,
     cells: data.cells,
+    deadlineChoices: data.deadlineChoices,
     clipQuality: data.clipQuality,
   }),
 );
@@ -1246,6 +1247,13 @@ memory or startup fields (`evidence.gpuMemoryMiB` stays null); `view=detail` rea
 Per-clip PSNR requires separately sealed pairs against the pinned official Diffusers
 reference. Playable clips or hardware labels alone do not establish a reference.
 Never replace nulls with example numbers.
+
+Overview `deadlineChoices` ranks deployments that delivered all 20 clips within
+`r_deadline`. Match `runId:id` keys to `cell.point`. `byTime` sorts by median delivery,
+`participating` and `allocated` by cost per video when priced. Report the GPU basis.
+See the overview schema for eligibility and empty rankings.
+
+概览中的 `deadlineChoices` 对 20 条视频均在 `r_deadline` 内交付的部署排序。用 `runId:id` 匹配 `cell.point`。`byTime` 按交付耗时中位数排序，`participating` 和 `allocated` 按单条视频成本排序，只计有价格的部署。引用时注明 GPU 计费口径。纳入条件和空列表的含义见概览 schema。
 
 The comparison player's audio selector starts muted and enables one visible,
 playable hardware clip at a time. Changing the case or hiding or failing that

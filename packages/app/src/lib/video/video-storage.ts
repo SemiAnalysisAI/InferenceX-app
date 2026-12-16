@@ -481,11 +481,15 @@ export async function storeVideoArtifact(
 /**
  * Map each original MP4 SHA256 to its derived media (web rendition, poster) from one listing.
  * A receipt is written only after its validated upload, so its path alone identifies the
- * object. The first listed receipt of a profile wins; unknown profiles are ignored.
+ * object. Keep the first receipt per profile. A legacy preview can serve playback until
+ * backfill reaches it, but cannot mark the current profile done.
  */
-export async function derivedMedia(): Promise<Map<string, DerivedMedia>> {
+export async function derivedMedia({ currentOnly = false } = {}): Promise<
+  Map<string, DerivedMedia>
+> {
   const media = new Map<string, DerivedMedia>();
   if (!videoStorageEnabled()) return media;
+  const fallback = new Map<string, string>();
   let cursor: string | undefined;
   do {
     const batch = await list({ prefix: renditionsPrefix, cursor });
@@ -494,6 +498,10 @@ export async function derivedMedia(): Promise<Map<string, DerivedMedia>> {
         /^h3-video-media\/v1\/renditions\/(?<source>[a-f0-9]{64})\/(?<profile>[^/]+)\/(?<output>[a-f0-9]{64})\.json$/u.exec(
           blob.pathname,
         )?.groups;
+      if (match?.profile === 'web-h264-crf23' && !currentOnly && !fallback.has(match.source)) {
+        const path = `/${PREFIX}/objects/${match.output}/${match.profile}.mp4`;
+        fallback.set(match.source, new URL(path, blob.url).href);
+      }
       if (!match || !isMediaProfile(match.profile)) continue;
       const { field } = MEDIA_PROFILES[match.profile];
       const derived = media.get(match.source) ?? {};
@@ -503,5 +511,7 @@ export async function derivedMedia(): Promise<Map<string, DerivedMedia>> {
     }
     cursor = batch.hasMore ? batch.cursor : undefined;
   } while (cursor);
+  for (const [source, previewUrl] of fallback)
+    if (!media.get(source)?.previewUrl) media.set(source, { ...media.get(source), previewUrl });
   return media;
 }

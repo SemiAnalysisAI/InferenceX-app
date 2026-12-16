@@ -20,6 +20,13 @@ test('VideoGenX skill example uses documented selectors and preserves partial co
     params: { view: 'overview', costTier: 'r', deadlineSeconds: 120, hidden: ['mi355x'] },
     coverage: { pagesRead: 5, maxPages: 5, nextPage: 6, truncated: true },
     cells: [{ point: { id: 'source:c1' }, joulesPerClip: null }],
+    deadlineChoices: {
+      measured: 0,
+      quickestMax: null,
+      byTime: [],
+      participating: [],
+      allocated: [],
+    },
     clipQuality: { status: 'partial', groups: [] },
   };
   await example(
