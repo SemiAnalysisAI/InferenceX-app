@@ -4,8 +4,15 @@ import { createGunzip } from 'node:zlib';
 
 import { gunzipJsonWithinLimit, streamCollectKeys } from './gzip-json-stream';
 import {
+  CHART_METRIC_KEYS,
+  computeChartDataFromMetricPhases,
+  type ChartData,
+  type MetricsMap,
+  type RawMetric,
+} from './compute-chart-series';
+import type { ServerMetricsContext } from './server-metrics-adapters';
+import {
   STATS_VERSION,
-  TOKENSPEED_AGGREGATE_METRIC_KEYS,
   extractServerMetricSamples,
   percentilesOf,
   sequenceLengthSketches,
@@ -172,43 +179,52 @@ export function mergeProfileStatsUpgrade(
 }
 
 export const AGGREGATE_SERVER_METRIC_KEYS = new Set([
-  'vllm:kv_cache_usage_perc',
-  'vllm:gpu_cache_usage_perc',
-  'vllm:prefix_cache_hits',
-  'vllm:prefix_cache_queries',
+  // Include role markers and coverage counters even on the streaming path.
+  ...CHART_METRIC_KEYS,
   'vllm:gpu_prefix_cache_hits',
   'vllm:gpu_prefix_cache_queries',
-  'atom:kv_cache_usage_ratio',
-  ...TOKENSPEED_AGGREGATE_METRIC_KEYS,
-  'atom:prefix_cache_cached_tokens',
-  'atom:prefix_cache_full_tokens',
-  'atom:prefix_cache_hit_ratio',
-  'trtllm_kv_cache_utilization',
-  'trtllm_kv_cache_hit_rate',
-  'trtllm_prompt_cached_tokens',
-  'trtllm_prompt_cached_tokens_total',
-  'trtllm_prompt_tokens',
-  'trtllm_prompt_tokens_total',
 ]);
 
-async function streamExtractServer(
-  buffer: Buffer,
-): Promise<{ kvCacheUtil: number[]; prefixCacheHitRate: number[] }> {
-  const collected = await streamCollectKeys<unknown>(
-    buffer,
-    'metrics',
-    AGGREGATE_SERVER_METRIC_KEYS,
+function serverSamples(
+  metrics: MetricsMap,
+  context: ServerMetricsContext,
+  profilingChart?: ChartData,
+) {
+  // Preserve the historical interpretation of legacy exports without a
+  // service context or a tier label, including the old GPU counter aliases.
+  const tiered = metrics['sglang:cached_tokens']?.series?.some((s) => s.labels?.cache_source);
+  const scoped = context.disagg || context.clientPromptTokens || context.endpointRoles;
+  const supported = Object.keys(metrics).some((name) =>
+    /^(?:vllm:|sglang:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent)/u.test(name),
   );
-  return extractServerMetricSamples(JSON.stringify({ metrics: collected }));
+  const legacyGpu =
+    !metrics['vllm:prefix_cache_hits']?.series?.length &&
+    metrics['vllm:gpu_prefix_cache_hits']?.series?.length;
+  if (!supported || (!tiered && !scoped) || (legacyGpu && !context.disagg)) {
+    return extractServerMetricSamples(JSON.stringify({ metrics }));
+  }
+  // Percentiles describe intervals, not workers. Use the chart's sum of
+  // aligned hits / sum of eligible tokens at each tick, before warmup is added.
+  const { series, promptTokenTotals } =
+    profilingChart ?? computeChartDataFromMetricPhases(metrics, {}, context);
+  return {
+    kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
+    prefixCacheHitRate:
+      context.disagg && promptTokenTotals.cacheEvidenceMissing
+        ? []
+        : series.prefixCacheHitRate.map((p) => p.value),
+  };
 }
 
 export function withServerMetricAggregateStats(
   profileStats: AggregateStats,
-  metrics: Record<string, unknown>,
+  metrics: MetricsMap,
   warnings: string[] = [],
+  context: ServerMetricsContext = {},
+  profilingChart?: ChartData,
 ): AggregateStats {
   try {
-    const server = extractServerMetricSamples(JSON.stringify({ metrics }));
+    const server = serverSamples(metrics, context, profilingChart);
     return {
       ...profileStats,
       kvCacheUtil: percentilesOf(server.kvCacheUtil),
@@ -232,6 +248,7 @@ export async function computeAggregateStats(
   args: {
     profileBlob: Buffer | null;
     serverBlob: Buffer | null;
+    metricsContext?: ServerMetricsContext;
   },
   warnings: string[] = [],
 ): Promise<AggregateStats> {
@@ -240,28 +257,21 @@ export async function computeAggregateStats(
     warnings,
   );
 
-  let kvPct: MetricPercentiles | null = null;
-  let prefixPct: MetricPercentiles | null = null;
   if (args.serverBlob) {
-    let server: { kvCacheUtil: number[]; prefixCacheHitRate: number[] } | null = null;
     try {
       const json = gunzipJsonWithinLimit(args.serverBlob);
-      server =
+      const metrics =
         json === null
-          ? await streamExtractServer(args.serverBlob)
-          : extractServerMetricSamples(json);
+          ? await streamCollectKeys<RawMetric>(
+              args.serverBlob,
+              'metrics',
+              AGGREGATE_SERVER_METRIC_KEYS,
+            )
+          : ((JSON.parse(json) as { metrics?: MetricsMap }).metrics ?? {});
+      return withServerMetricAggregateStats(profile, metrics, warnings, args.metricsContext);
     } catch (error) {
       warnings.push(serverStatsWarning(error));
     }
-    if (server) {
-      kvPct = percentilesOf(server.kvCacheUtil);
-      prefixPct = percentilesOf(server.prefixCacheHitRate);
-    }
   }
-
-  return {
-    ...profile,
-    kvCacheUtil: kvPct,
-    prefixCacheHitRate: prefixPct,
-  };
+  return profile;
 }

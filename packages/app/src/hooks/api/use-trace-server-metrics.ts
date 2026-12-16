@@ -49,6 +49,7 @@ export interface PointMeta {
   run_url: string | null;
   server_gpu_cache_hit_rate: number | null;
   server_cpu_cache_hit_rate: number | null;
+  server_cache_tiers_verified?: number | null;
 }
 
 export type MetricSourceRole = 'router' | 'prefill' | 'decode' | 'combined' | 'unknown';
@@ -83,6 +84,8 @@ export interface MetricSourceDescriptor {
 
 export interface TraceServerMetrics {
   meta: PointMeta;
+  /** Absent on cached responses from before role-aware chart projection. */
+  scope?: 'service' | 'frontend' | 'pooled' | 'aggregate';
   startNs: number;
   endNs: number;
   durationS: number;

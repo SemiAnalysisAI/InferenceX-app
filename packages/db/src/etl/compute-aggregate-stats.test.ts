@@ -213,6 +213,45 @@ describe('computeAggregateStats', () => {
 });
 
 describe('withServerMetricAggregateStats', () => {
+  it('pairs hits and prompts by timestamp, not array position', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const stats = withServerMetricAggregateStats(profile, {
+      'sglang:cached_tokens': {
+        series: [
+          {
+            labels: { cache_source: 'device' },
+            timeslices: [{ start_ns: 1e9, end_ns: 2e9, rate: 8 }],
+          },
+        ],
+      },
+      'sglang:prompt_tokens': {
+        series: [
+          {
+            timeslices: [
+              { start_ns: 0, end_ns: 1e9, rate: 100 },
+              { start_ns: 1e9, end_ns: 2e9, rate: 10 },
+            ],
+          },
+        ],
+      },
+    });
+    expect(stats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.8 });
+  });
+
+  it('keeps the legacy GPU aliases on aggregate vLLM exports', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const stats = withServerMetricAggregateStats(
+      profile,
+      {
+        'vllm:gpu_prefix_cache_hits': { series: [{ timeslices: [{ start_ns: 0, rate: 7 }] }] },
+        'vllm:gpu_prefix_cache_queries': { series: [{ timeslices: [{ start_ns: 0, rate: 10 }] }] },
+      },
+      [],
+      { framework: 'vllm', clientPromptTokens: 100 },
+    );
+    expect(stats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.7 });
+  });
+
   it('keeps the profile stats and warns when the metrics cannot be read', async () => {
     const profile = await computeAggregateStats({
       profileBlob: makeProfileBlob([{ isl: 100, osl: 50 }]),
@@ -220,8 +259,8 @@ describe('withServerMetricAggregateStats', () => {
     });
     const warnings: string[] = [];
     // JSON.stringify throws on a cycle, standing in for any unreadable metric.
-    const cyclic: Record<string, unknown> = {};
-    cyclic.self = cyclic;
+    const cyclic = {};
+    Object.assign(cyclic, { self: cyclic });
     expect(withServerMetricAggregateStats(profile, cyclic, warnings)).toBe(profile);
     expect(warnings).toEqual([expect.stringMatching(/^server metrics unreadable \(/u)]);
   });

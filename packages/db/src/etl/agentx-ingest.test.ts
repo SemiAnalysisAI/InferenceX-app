@@ -4,6 +4,61 @@ import { applyAgentxScrape } from './agentx-ingest';
 import { mapBenchmarkRow } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
 
+function run(legacy: Record<string, number>, generation: number, extra = '') {
+  const point = mapBenchmarkRow(
+    {
+      infmax_model_prefix: 'dsv41flash',
+      hw: 'cluster:mi355x-amds',
+      framework: 'vllm',
+      precision: 'fp4',
+      scenario_type: 'agentic-coding',
+      conc: 512,
+      tp: 8,
+      num_requests_successful: 10,
+      request_metrics: { tokens: { input: { total: 1000 }, output_actual: { total: 100 } } },
+    },
+    createSkipTracker(),
+  )!;
+  Object.assign(point.metrics, legacy);
+  applyAgentxScrape(
+    point,
+    { request_metrics: { tokens: { input: { total: 1000 }, output_actual: { total: 100 } } } },
+    Buffer.from(`Endpoint,Type,Metric,total,source
+w,counter,vllm:prompt_tokens,1002
+w,counter,vllm:generation_tokens,${generation}
+${extra}`),
+  );
+  return point.metrics;
+}
+describe('profiling window guard', () => {
+  it('preserves both axes when a shorter scrape would regress a corroborated pair', () => {
+    const old = { total_prompt_tokens: 1001, total_generation_tokens: 99 };
+    const result = run(old, 75);
+    expect(result).toMatchObject(old);
+    expect(result.server_token_coverage_mismatch).toBe(1);
+    expect(result.server_cache_incomplete).toBe(1);
+  });
+  it('flags unresolved pairs without silently repairing one axis', () => {
+    const old = { total_prompt_tokens: 2000, total_generation_tokens: 99 };
+    expect(run(old, 75)).toMatchObject({ ...old, server_token_coverage_mismatch: 1 });
+    expect(run({}, 75)).toMatchObject({
+      total_prompt_tokens: 1002,
+      total_generation_tokens: 75,
+      server_token_coverage_mismatch: 1,
+    });
+  });
+  it('never pairs a new external-only measurement with stale producer GPU or CPU hits', () => {
+    const result = run(
+      { server_gpu_cache_hit_rate: 0.7, server_cpu_cache_hit_rate: 0.3 },
+      100,
+      'w,counter,vllm:prompt_tokens_by_source,100,external_kv_transfer\nw,counter,vllm:prompt_tokens_by_source,900,local_compute',
+    );
+    expect(result.server_external_cache_hit_rate).toBe(0.1);
+    expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(result.server_cpu_cache_hit_rate).toBeUndefined();
+  });
+});
+
 // Run 49214696844, profiling CSV rows only. Hostnames are anonymized; the
 // expected counts are independent sums over the original per-engine sources.
 const points = [

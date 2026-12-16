@@ -5,7 +5,8 @@ import {
   agenticDetailViewOptions,
   showMetricSourceToolbar,
 } from './agentic-point-detail';
-import { metricSourceLabel, stagePhaseLabels } from './metric-source-toolbar';
+import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
+import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { timelinePhaseLabels } from './request-timeline';
 import { formatSubagentLabel } from './timeline-rows';
 
@@ -18,20 +19,44 @@ describe('agentic point detail copy', () => {
     expect(note).not.toMatch(/warmup\s+warmup/iu);
   });
 
-  it('localizes generated metric-source fallback labels without changing English', () => {
+  it('separates worker coverage from pools and never displays endpoint identities', () => {
     const source = {
       id: 'decode-2',
       role: 'decode',
       adapter: 'vllm',
-      endpointUrl: null,
+      endpointUrl: 'internal.example:8000',
       nativeRole: null,
       workerId: null,
       dpRank: null,
       engine: '2',
     } as const;
 
-    expect(metricSourceLabel(source, 'en')).toBe('Decode · engine 2');
-    expect(metricSourceLabel(source, 'zh')).toBe('解码 · 引擎 2');
+    const metrics = {
+      scope: 'service',
+      meta: { disagg: true, prefill_num_workers: 2, decode_num_workers: 1 },
+      metricSources: [
+        { source },
+        { source: { ...source, role: 'prefill', id: 'prefill-a' } },
+        { source: { ...source, role: 'prefill', id: 'role:prefill' } },
+        { source: { ...source, id: 'role:decode' } },
+        { source: { ...source, id: 'physical' } },
+      ],
+    } as TraceServerMetrics;
+    const scope = metricScope(metrics, 'en');
+    expect(scope.coverage).toContain('P 1/2 · D 1/1');
+    expect(scope.prefillComplete).toBe(false);
+    expect(scope.incomplete).toBe(true);
+    expect(scope.sources.map(({ label }) => label)).toEqual([
+      'Decode · worker 1',
+      'Prefill · worker 1',
+      'Prefill total',
+      'Decode total',
+      'Physical work',
+    ]);
+    expect(metricScope(metrics, 'zh').sources[0]?.label).toBe('解码 · worker 1');
+    const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
+    expect(legacy.label).toBe('Raw counters');
+    expect(legacy.sources).toEqual([]);
   });
 
   it('keeps warmup and profiling as established English terms in Chinese controls', () => {
@@ -74,8 +99,8 @@ describe('metric source toolbar slot', () => {
     expect(showMetricSourceToolbar({ sourceCount: 2, hasWarmup: false })).toBe(true);
   });
 
-  it('hides the toolbar for a single source without warmup, including while loading', () => {
+  it('offers a single diagnostic alongside the default, but not while loading', () => {
     expect(showMetricSourceToolbar({ sourceCount: 0, hasWarmup: false })).toBe(false);
-    expect(showMetricSourceToolbar({ sourceCount: 1, hasWarmup: false })).toBe(false);
+    expect(showMetricSourceToolbar({ sourceCount: 1, hasWarmup: false })).toBe(true);
   });
 });

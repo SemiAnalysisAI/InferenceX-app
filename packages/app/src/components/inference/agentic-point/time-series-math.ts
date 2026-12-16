@@ -568,10 +568,13 @@ export function cumulativeDifferenceMonotonic(
 }
 
 function sumSeries(a: TimeSeriesPoint[], b: TimeSeriesPoint[]): TimeSeriesPoint[] {
-  const n = Math.min(a.length, b.length);
-  const out: TimeSeriesPoint[] = Array.from({ length: n });
-  for (let i = 0; i < n; i++) {
-    out[i] = { t: a[i]!.t, value: a[i]!.value + b[i]!.value };
+  // P and D can start at different times or miss a scrape. A missing leg is not zero.
+  // Timestamps originate in nanoseconds; discard only floating-point conversion noise.
+  const byTime = new Map(b.map(({ t, value }) => [Math.round(t * 1e9), value]));
+  const out: TimeSeriesPoint[] = [];
+  for (const { t, value } of a) {
+    const other = byTime.get(Math.round(t * 1e9));
+    if (other !== undefined) out.push({ t, value: value + other });
   }
   return out;
 }

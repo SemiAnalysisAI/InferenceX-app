@@ -1136,7 +1136,7 @@ export const apiRouteCatalog = [
       en: 'Agentic point-detail BFF that lazily returns the full time-series arrays for one UI-selected metric source.',
       zh: '智能体数据点详情页专用 BFF；按界面选择按需返回单个指标来源的完整时间序列。',
     },
-    sourceSha256: '90bdff4069eb95efc28697a5d162e10fcbf1e6fe47bee3a5e21b09bf7799a136',
+    sourceSha256: '3ff4257c8634ef0a45e24c974df90f98163b844f31119762b30d3f07730afb53',
   },
   {
     source: 'src/app/api/v1/trace-server-metrics/route.ts',
@@ -2446,12 +2446,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/etl/compute-chart-series.ts',
-    // Reviewed for version 24: TokenSpeed prompt, generation and prefix-hit counters now fill the
-    // cache-hit, throughput and prompt-token source series, with hit rates over admitted prompt
-    // tokens (documented on /api/v1/trace-server-metrics). Other engines' series, the response
-    // fields and the log-style sanitizing of source ids, endpoint URLs and engine labels are
-    // unchanged.
-    sourceSha256: '3dfdb054422fc9807ebe04128bf9f3db3889a61e6946a265c1a582d43cabb969',
+    // Version 24 is readable with both summary formats. The response projection
+    // distinguishes pooled work from role-scoped service and frontend counts.
+    sourceSha256: 'd9df46fd634549d3d86ab2bcd765c4560950ab6fd2f9b150a8f592b9b0654e59',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2574,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: 'a3ac1f7c532956abb2d3beda136edf1adf9aa7b92a0d5e46a57dd75a5e2f9873',
+    sourceSha256: '8e089e85b9ceb999e9cdc4b32f2951f0c581f59094f35e17690725f4168940d4',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

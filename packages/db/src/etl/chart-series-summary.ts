@@ -2,12 +2,15 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 import {
   CHART_SERIES_VERSION,
+  averageAcrossEngines,
+  hasChartMeasurements,
   type ChartSeries,
   type MetricSourceSeries,
   type TimeSeriesPoint,
 } from './compute-chart-series';
 
-const SUMMARY_FORMAT = 1;
+const SUMMARY_FORMAT = 2;
+export const LEGACY_CHART_SERIES_SUMMARY_VERSION = CHART_SERIES_VERSION * 100 + 1;
 export const CHART_SERIES_SUMMARY_VERSION = CHART_SERIES_VERSION * 100 + SUMMARY_FORMAT;
 
 export interface MetricSourceDescriptor {
@@ -17,6 +20,262 @@ export interface MetricSourceDescriptor {
 export type ChartSeriesSummary = Omit<ChartSeries, 'version' | 'metricSources'> & {
   metricSources: MetricSourceDescriptor[];
 };
+
+type Worker = MetricSourceSeries;
+type Source = Worker['source'];
+interface Context {
+  framework: string;
+  disagg: boolean;
+  prefill_num_workers?: number;
+  decode_num_workers?: number;
+  clientPromptTokens?: number | null;
+  clientGenerationTokens?: number | null;
+}
+export type TraceScope = 'service' | 'frontend' | 'aggregate' | 'pooled';
+type ServiceRates = Pick<
+  ChartSeriesSummary,
+  'prefillTps' | 'decodeTps' | 'prefixCacheHitRate' | 'prefixCacheHitsTps' | 'promptTokensBySource'
+>;
+
+// Stored alongside (not in place of) the raw summary: the framework and
+// deployment mode are known only when joining the point to its config.
+type StoredSummary = ChartSeriesSummary & { serviceRates?: ServiceRates | null };
+
+const diagnosticRoles = new Map<string, Source['role']>([
+  ['role:prefill', 'prefill'],
+  ['role:decode', 'decode'],
+  ['physical', 'combined'],
+]);
+
+export function isDiagnosticTotal(id: string): boolean {
+  return diagnosticRoles.has(id);
+}
+
+function diagnosticSource(id: string): Source {
+  return {
+    id,
+    role: diagnosticRoles.get(id)!,
+    adapter: 'workers',
+    workerId: null,
+    endpointUrl: null,
+    nativeRole: null,
+    dpRank: null,
+    engine: null,
+  };
+}
+
+const endpointKey = ({ role, endpointUrl }: Source) => JSON.stringify([role, endpointUrl]);
+
+/** A named worker supersedes its URL alias, not another worker on the same host. */
+function measuredWorkers(entries: readonly Worker[]): Worker[] {
+  const workers = entries.filter(hasChartMeasurements);
+  const named = new Set(
+    workers
+      .filter(
+        ({ source }) =>
+          source.workerId && source.endpointUrl && !source.endpointUrl.includes('***REDACTED***'),
+      )
+      .map(({ source }) => endpointKey(source)),
+  );
+  const seen = new Set<string>();
+  return workers.filter(({ source }) => {
+    if (!source.workerId && source.endpointUrl && named.has(endpointKey(source))) return false;
+    if (seen.has(source.id)) return false;
+    seen.add(source.id);
+    return true;
+  });
+}
+
+// Round sub-nanosecond floating-point noise back to the scrape clock.
+const instant = (t: number) => Math.round(t * 1e9) / 1e9;
+
+// Published rates are already on the replay's shared time grid. In particular
+// promptTokensBySource omits zero samples: carrying a hit forward through a
+// gap fabricates hits. Never sum by array position or pad unobserved ticks.
+function sumRates(components: readonly TimeSeriesPoint[][]): TimeSeriesPoint[] {
+  const sums = new Map<number, number>();
+  for (const points of components) {
+    for (const { t, value } of points) {
+      const key = instant(t);
+      sums.set(key, (sums.get(key) ?? 0) + value);
+    }
+  }
+  return [...sums.entries()].toSorted(([a], [b]) => a - b).map(([t, value]) => ({ t, value }));
+}
+
+function cacheRates(promptTps: TimeSeriesPoint[], hits: TimeSeriesPoint[]) {
+  const prompts = new Map(promptTps.map((p) => [p.t, p.value]));
+  const prefixCacheHitsTps: TimeSeriesPoint[] = [];
+  const prefixCacheHitRate: TimeSeriesPoint[] = [];
+  for (const { t, value } of hits) {
+    const count = prompts.get(t);
+    if (!count || count <= 0 || value < 0 || value > count) continue;
+    prefixCacheHitsTps.push({ t, value });
+    prefixCacheHitRate.push({ t, value: value / count });
+  }
+  return { prefixCacheHitsTps, prefixCacheHitRate };
+}
+
+function promptRates(workers: readonly Worker[]) {
+  const promptTps = sumRates(workers.map((w) => w.promptTps));
+  const bySource = new Map<string, TimeSeriesPoint[][]>();
+  for (const worker of workers) {
+    for (const [name, points] of Object.entries(worker.promptTokensBySource)) {
+      if (!bySource.has(name)) bySource.set(name, []);
+      bySource.get(name)!.push(points);
+    }
+  }
+  // Worker charts do not store query counts. Use a token-weighted hits /
+  // prompt share, not the mean of ratios, and only where coverage matches.
+  const unmatched = new Set<number>();
+  for (const worker of workers) {
+    const hits = new Set(worker.prefixCacheHitsTps.map((p) => instant(p.t)));
+    const prompts = new Set(worker.promptTps.map((p) => instant(p.t)));
+    for (const { t, value } of worker.promptTps) {
+      if (value > 0 && !hits.has(instant(t))) unmatched.add(instant(t));
+    }
+    for (const t of hits) if (!prompts.has(t)) unmatched.add(t);
+  }
+  const hits = sumRates(workers.map((w) => w.prefixCacheHitsTps));
+  return {
+    promptTps,
+    ...cacheRates(
+      promptTps,
+      hits.filter((p) => !unmatched.has(p.t)),
+    ),
+    promptTokensBySource: Object.fromEntries(
+      [...bySource].map(([key, rates]) => [key, sumRates(rates)]),
+    ),
+  };
+}
+
+function withWorkerRates(summary: ChartSeriesSummary, entries: readonly Worker[]): StoredSummary {
+  const workers = measuredWorkers(entries);
+  const prefill = workers.filter((w) => w.source.role === 'prefill');
+  const decode = workers.filter((w) => w.source.role === 'decode');
+  const metricSources = workers.map(({ source }) => ({ source }));
+  const hasP = prefill.some((w) => w.promptTps.some((p) => p.value > 0));
+  const hasD = decode.some((w) => w.generationTps.some((p) => p.value > 0));
+  if (hasP) metricSources.push({ source: diagnosticSource('role:prefill') });
+  if (hasD) metricSources.push({ source: diagnosticSource('role:decode') });
+  if (hasP && hasD) metricSources.push({ source: diagnosticSource('physical') });
+  let serviceRates: ServiceRates | null = null;
+  if (
+    !summary.serviceSource &&
+    hasP &&
+    hasD &&
+    prefill.every((w) => w.promptTps.length) &&
+    decode.every((w) => w.generationTps.length)
+  ) {
+    const { promptTps, ...cache } = promptRates(prefill);
+    serviceRates = {
+      ...cache,
+      prefillTps: promptTps,
+      decodeTps: sumRates(decode.map((w) => w.generationTps)),
+    };
+  }
+  return { ...summary, metricSources, serviceRates };
+}
+
+// Old charts include warmup and their exact profiling boundary is absent.
+// Never infer a corrected total. Reject a clearly short capture when even
+// counting the full chart at a full interval per sample misses client work.
+function shortCapture(points: TimeSeriesPoint[], expected?: number | null): boolean {
+  if (!expected || expected <= 0) return false;
+  if (points.length < 2) return true;
+  const gaps = points
+    .slice(1)
+    .map((p, i) => p.t - points[i]!.t)
+    .sort((a, b) => a - b);
+  const tick = gaps[gaps.length >> 1]!;
+  return points.reduce((total, p) => total + p.value, 0) * tick < expected * 0.95;
+}
+
+/** Compact read projection. Unknown roles never justify dividing pooled TPS by two. */
+export function projectTraceServerMetrics(
+  summary: StoredSummary,
+  workers: readonly Worker[],
+  meta: Context,
+): ChartSeriesSummary & { scope: TraceScope } {
+  const { serviceSource, serviceRates, ...base } =
+    meta.disagg && summary.serviceRates === undefined ? withWorkerRates(summary, workers) : summary;
+  if (!meta.disagg) return { ...base, scope: 'aggregate' };
+  // New charts can contain a validated frontend pair, or deliberately
+  // withhold a worker axis that failed its client check. Never reconstruct
+  // those missing values from the diagnostics they rejected.
+  const covered = (role: Source['role'], expected?: number) =>
+    !expected ||
+    base.metricSources.filter(({ source }) => source.role === role && !isDiagnosticTotal(source.id))
+      .length === expected;
+  const complete =
+    covered('prefill', meta.prefill_num_workers) && covered('decode', meta.decode_num_workers);
+  if (serviceSource === 'frontend') {
+    return complete
+      ? { ...base, scope: 'frontend' }
+      : {
+          ...base,
+          scope: 'frontend',
+          prefixCacheHitRate: [],
+          prefixCacheHitsTps: [],
+          promptTokensBySource: {},
+        };
+  }
+  if (!complete || !/vllm|sglang|trt/i.test(meta.framework)) return { ...base, scope: 'pooled' };
+  if (
+    serviceSource === 'workers' &&
+    base.prefillTps.some((p) => p.value > 0) &&
+    base.decodeTps.some((p) => p.value > 0)
+  ) {
+    return { ...base, ...cacheRates(base.prefillTps, base.prefixCacheHitsTps), scope: 'service' };
+  }
+  if (
+    !serviceRates ||
+    shortCapture(serviceRates.prefillTps, meta.clientPromptTokens) ||
+    shortCapture(serviceRates.decodeTps, meta.clientGenerationTokens)
+  )
+    return { ...base, scope: 'pooled' };
+  return { ...base, ...serviceRates, scope: 'service' };
+}
+
+/** Combine physical work only on demand. Routers may mirror both roles. */
+export function projectMetricSource(entries: readonly Worker[], id: string): Worker | null {
+  const role = diagnosticRoles.get(id);
+  if (!role) return entries.find((w) => w.source.id === id && hasChartMeasurements(w)) ?? null;
+  const workers = measuredWorkers(entries).filter(({ source }) =>
+    role === 'combined'
+      ? source.role === 'prefill' || source.role === 'decode'
+      : source.role === role,
+  );
+  if (workers.length === 0) return null;
+  const queue = new Map<number, Worker['queueDepth'][number]>();
+  for (const worker of workers) {
+    for (const { t: sampleTime, running, waiting, total } of worker.queueDepth) {
+      const t = instant(sampleTime);
+      const point = queue.get(t) ?? { t, running: 0, waiting: 0, total: 0 };
+      point.running += running;
+      point.waiting += waiting;
+      point.total += total;
+      queue.set(t, point);
+    }
+  }
+  // Workers scrape at different offsets. Use the chart's bounded step
+  // interpolation for gauges only, without capacity or duration weights.
+  const gaugeMean = (field: 'kvCacheUsage' | 'hostKvCacheUsage') =>
+    averageAcrossEngines(
+      workers.map((w) => ({
+        points: w[field].map(({ t, value }) => ({ t: instant(t), value })),
+      })),
+    );
+  return {
+    source: diagnosticSource(id),
+    ...promptRates(workers),
+    generationTps: sumRates(workers.map((w) => w.generationTps)),
+    queueDepth: [...queue.values()].toSorted((a, b) => a.t - b.t),
+    kvCacheUsage: gaugeMean('kvCacheUsage'),
+    hostKvCacheUsage: gaugeMean('hostKvCacheUsage'),
+    kvCacheUsageByEngine: [],
+  };
+}
 
 export type KvMetricSource = Pick<
   MetricSourceSeries,
@@ -87,6 +346,7 @@ export function summarizeChartSeries(
   sources: readonly KvMetricSource[],
 ): ChartSeriesSummary {
   return {
+    ...(series.serviceSource ? { serviceSource: series.serviceSource } : {}),
     startNs: series.startNs,
     endNs: series.endNs,
     durationS: series.durationS,
@@ -129,9 +389,10 @@ export function encodeChartSeriesSummary(chartSeriesJson: string): Buffer {
     kvCacheUsage: source.kvCacheUsage ?? [],
     kvCacheUsageByEngine: source.kvCacheUsageByEngine ?? [],
   }));
-  return gzipSync(JSON.stringify(summarizeChartSeries(series, sources)));
+  const summary = summarizeChartSeries(series, sources);
+  return gzipSync(JSON.stringify(withWorkerRates(summary, series.metricSources ?? [])));
 }
 
-export function decodeChartSeriesSummary(gz: Uint8Array): ChartSeriesSummary {
-  return JSON.parse(gunzipSync(gz).toString('utf8')) as ChartSeriesSummary;
+export function decodeChartSeriesSummary(gz: Uint8Array): StoredSummary {
+  return JSON.parse(gunzipSync(gz).toString('utf8')) as StoredSummary;
 }

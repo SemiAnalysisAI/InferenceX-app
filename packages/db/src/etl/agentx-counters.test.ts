@@ -36,8 +36,85 @@ p:1,histogram,vllm:request_decode_time_seconds,10,0
 d:1,histogram,vllm:request_decode_time_seconds,20,70`;
 
 describe('AgentX worker identity and P/D coverage', () => {
+  it('requires both frontend counters to match before preferring them to workers', () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type
+p,counter,sglang:prompt_tokens,1002,prefill
+d,counter,sglang:prompt_tokens,125,decode
+d,counter,sglang:generation_tokens,25,decode
+f,counter,dynamo_frontend_output_tokens,201,frontend
+Endpoint,Type,Metric,sum,count
+f,histogram,dynamo_frontend_input_sequence_tokens,1003,20`;
+    const context = {
+      framework: 'dynamo-sglang',
+      disagg: true,
+      clientPromptTokens: 1000,
+      clientGenerationTokens: 200,
+    };
+    expect(derive(csv, context)).toMatchObject({
+      total_prompt_tokens: 1003,
+      total_generation_tokens: 201,
+    });
+    const short = csv.replace('1003,20', '251,5').replace('25,decode\nf,', '199,decode\nf,');
+    expect(derive(short, context)).toMatchObject({
+      total_prompt_tokens: 1002,
+      total_generation_tokens: 199,
+    });
+  });
+
+  it('resolves one loopback TRT alias only with independent generation coverage', () => {
+    const csv = `Endpoint,Type,Metric,total
+localhost:8000/prometheus,counter,trtllm_generation_tokens,571112
+worker:8000/prometheus,counter,trtllm_generation_tokens,571112`;
+    expect(derive(csv, { clientGenerationTokens: 571112 }).total_generation_tokens).toBe(571112);
+    expect(derive(csv, { clientGenerationTokens: 1142224 }).total_generation_tokens).toBe(1142224);
+  });
+
+  it('recognizes the union of two separate ranks only when both axes and individual ranks close', () => {
+    const csv = mirrored
+      .replaceAll('a:6100,counter,vllm:prompt_tokens,400', 'c:6100,counter,vllm:prompt_tokens,400')
+      .replaceAll(
+        'a:6100,counter,vllm:generation_tokens,60',
+        'c:6100,counter,vllm:generation_tokens,60',
+      )
+      .replace('b:8000,counter,vllm:prompt_tokens,600', 'b:8000,counter,vllm:prompt_tokens,610');
+    expect(
+      derive(csv, { clientPromptTokens: 1000, clientGenerationTokens: 130 }).total_prompt_tokens,
+    ).toBe(1000);
+    expect(
+      derive(csv, { clientPromptTokens: 1000, clientGenerationTokens: 65 }).total_prompt_tokens,
+    ).toBe(2010);
+  });
+
+  it('does not turn two positive ATOM histograms into a pooled prefill estimate', () => {
+    const csv = `Endpoint,Type,Metric,total
+p,counter,atom:prompt_tokens,1000
+d,counter,atom:prompt_tokens,1000
+p,counter,atom:generation_tokens,1
+d,counter,atom:generation_tokens,199
+p,counter,atom:prefix_cache_full_tokens,1000
+p,counter,atom:prefix_cache_cached_tokens,700
+p,counter,atom:prefix_cache_offload_tokens,200
+d,counter,atom:prefix_cache_cached_tokens,900
+d,counter,atom:prefix_cache_full_tokens,1000
+Endpoint,Type,Metric,count
+p,histogram,atom:prefill_batch_tokens,100
+d,histogram,atom:prefill_batch_tokens,1`;
+    const context = {
+      framework: 'mooncake-atom',
+      disagg: true,
+      clientPromptTokens: 1000,
+      clientGenerationTokens: 200,
+    };
+    expect(derive(csv, context)).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 199,
+      server_gpu_cache_hit_rate: 0.7,
+      server_external_cache_hit_rate: 0.2,
+    });
+    expect(derive(csv.replace('199', '100'), context).server_gpu_cache_hit_rate).toBeNull();
+  });
   it('drops a matching forwarding endpoint only with corroborating client coverage', () => {
-    expect(derive(mirrored, { clientPromptTokens: 999 })).toEqual({
+    expect(derive(mirrored, { clientPromptTokens: 999, clientGenerationTokens: 130 })).toEqual({
       total_prompt_tokens: 1000,
       total_generation_tokens: 130,
     });
@@ -82,7 +159,8 @@ p:2,counter,vllm:prompt_tokens_by_source,100,local_compute`;
     expect(result.total_prompt_tokens).toBe(1001);
     expect(result.total_generation_tokens).toBe(150);
     expect(result.server_gpu_cache_hit_rate).toBeCloseTo(801 / 1001);
-    expect(result.server_cpu_cache_hit_rate).toBeCloseTo(25 / 1001);
+    expect(result.server_external_cache_hit_rate).toBeCloseTo(25 / 1001);
+    expect(result.server_cpu_cache_hit_rate).toBeUndefined();
   });
 
   it('does not pick roles from port numbers or publish unknown P/D cache rates', () => {
@@ -161,6 +239,12 @@ d,counter,sglang:cached_tokens,900,decode,storage`;
     });
     expect(storageOnly.server_cpu_cache_hit_rate).toBeUndefined();
     expect(storageOnly.server_external_cache_hit_rate).toBe(0.2);
+    expect(
+      derive(csv.replaceAll(',storage', ',storage_HiCacheNixl'), {
+        framework: 'dynamo-sglang',
+        disagg: true,
+      }).server_external_cache_hit_rate,
+    ).toBeCloseTo(0.3);
   });
   for (const [label, decode] of [
     ['engine_type', 'decode'],
@@ -217,6 +301,8 @@ Endpoint,Type,Metric,max
 d,gauge,dynamo_component_gpu_cache_usage_percent,61`,
         {
           framework: 'dynamo-vllm',
+          clientPromptTokens: 1000,
+          clientGenerationTokens: 200,
           disagg: true,
         },
       ),
@@ -237,7 +323,8 @@ w,counter,vllm:prompt_tokens_by_source,100,backend,local_compute`,
       { framework: 'dynamo-vllm' },
     );
     expect(rates.server_gpu_cache_hit_rate).toBe(0.7);
-    expect(rates.server_cpu_cache_hit_rate).toBe(0.2);
+    expect(rates.server_external_cache_hit_rate).toBe(0.2);
+    expect(rates.server_cpu_cache_hit_rate).toBeUndefined();
   });
 
   it('uses native and Atomesh names and a measured LMCache zero', () => {
@@ -273,7 +360,8 @@ d,histogram,atom:prefill_batch_tokens,0`,
     );
     expect(result.total_prompt_tokens).toBe(100);
     expect(result.server_gpu_cache_hit_rate).toBe(0.75);
-    expect(result.server_cpu_cache_hit_rate).toBe(0.15);
+    expect(result.server_external_cache_hit_rate).toBe(0.15);
+    expect(result.server_cpu_cache_hit_rate).toBeUndefined();
   });
 
   it('uses TRT OpenEngine roles, preferring window tokens to blocks and a lifetime gauge', () => {
@@ -297,16 +385,43 @@ p,gauge,trtllm_kv_cache_hit_rate,0.99`,
     expect(result.server_gpu_cache_hit_rate).toBe(0.74);
   });
 
-  it('falls back to TRT block counters, then average gauge', () => {
+  it('reconciles TRT levels against the verified frontend, without reusing decode transfers', () => {
+    const csv = `Endpoint,Type,Metric,total,dynamo_component,cache_tier,cache_level
+p,counter,trtllm_prompt_cached_tokens,0,prefill
+p,counter,trtllm_prompt_cache_hit_tokens,600,prefill,gpu,0
+p,counter,trtllm_prompt_cache_hit_tokens,50,prefill,gpu,1
+p,counter,trtllm_prompt_cache_hit_tokens,200,prefill,host,2
+p,counter,trtllm_prompt_cache_hit_tokens,100,prefill,remote,3
+d,counter,trtllm_prompt_cache_hit_tokens,1000,backend,gpu,0
+Endpoint,Type,Metric,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,1000
+f,histogram,dynamo_frontend_output_tokens,100
+f,histogram,dynamo_frontend_cached_tokens,948`;
+    const context = {
+      framework: 'dynamo-trt',
+      disagg: true,
+      clientPromptTokens: 1000,
+      clientGenerationTokens: 100,
+    };
+    expect(derive(csv, context)).toMatchObject({
+      server_cache_tiers_verified: 1,
+      server_gpu_cache_hit_rate: 0.65,
+      server_cpu_cache_hit_rate: 0.2,
+      server_external_cache_hit_rate: 0.3,
+    });
+    expect(derive(csv.replace('948', '720'), context).server_gpu_cache_hit_rate).toBeNull();
+  });
+
+  it('does not substitute TRT blocks or an average lifetime gauge for token reuse', () => {
     const gauge = `Endpoint,Type,Metric,avg,max
 p,gauge,trtllm_kv_cache_hit_rate,50,95`;
-    expect(derive(gauge).server_gpu_cache_hit_rate).toBe(0.5);
+    expect(derive(gauge).server_gpu_cache_hit_rate).toBeUndefined();
     expect(
       derive(`${gauge}
 Endpoint,Type,Metric,total
 p,counter,trtllm_kv_cache_reused_blocks_total,3
 p,counter,trtllm_kv_cache_missed_blocks,1`).server_gpu_cache_hit_rate,
-    ).toBe(0.75);
+    ).toBeUndefined();
   });
 
   it('excludes TokenSpeed decode admissions and uses the Host histogram only when configured', () => {

@@ -98,6 +98,7 @@ describe('getTraceServerMetrics', () => {
           kv_p2p_transfer: 'mooncake',
           router_name: 'vllm-router',
           router_version: '0.1.14',
+          server_cache_tiers_verified: 1,
         }),
       ],
     ]);
@@ -112,6 +113,7 @@ describe('getTraceServerMetrics', () => {
       kv_p2p_transfer: 'mooncake',
       router_name: 'vllm-router',
       router_version: '0.1.14',
+      server_cache_tiers_verified: 1,
     });
     expect(result?.meta).toMatchObject({
       prefill_tp: 4,
@@ -248,7 +250,10 @@ function run(metricSources: unknown[], fallback: unknown[] = []) {
     ...currentSeries(),
     kvCacheUsageByEngine: fallback,
   } as unknown as ChartSeries;
-  const { sql } = mockSql([[metaRow({ chart_series: series, metric_sources: metricSources })]]);
+  const { sql } = mockSql([
+    [metaRow({ chart_series: series, metric_sources: metricSources })],
+    metricSources.map((worker) => ({ worker })),
+  ]);
   return getTraceServerMetrics(sql, 42);
 }
 

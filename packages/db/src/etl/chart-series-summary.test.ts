@@ -1,11 +1,20 @@
+import { gzipSync } from 'node:zlib';
+
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
 import type { DbClient } from '../connection.js';
 import { backfillChartSeriesSummary } from '../lib/chart-series-summary-backfill';
 import { migratedPglite, pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
-import { getTraceServerMetrics } from '../queries/trace-server-metrics';
-import { CHART_SERIES_SUMMARY_VERSION, encodeChartSeriesSummary } from './chart-series-summary';
+import { getTraceServerMetrics, getTraceServerMetricSource } from '../queries/trace-server-metrics';
+import {
+  CHART_SERIES_SUMMARY_VERSION,
+  LEGACY_CHART_SERIES_SUMMARY_VERSION,
+  encodeChartSeriesSummary,
+  projectMetricSource,
+  projectTraceServerMetrics,
+  summarizeChartSeries,
+} from './chart-series-summary';
 import {
   CHART_SERIES_VERSION,
   type ChartSeries,
@@ -121,6 +130,139 @@ async function routeJson(id: number): Promise<{ json: string; fromSummary: boole
   return { json, fromSummary };
 }
 
+/** Two workers, a live URL alias, an empty endpoint and a decode mirror. */
+function roleFixture(): ChartSeries {
+  const p1 = workerSource('prefill', 'p1', [0.2]);
+  const p2 = workerSource('prefill', 'p2', [0.6]);
+  const d = workerSource('decode', 'd1', [0.7]);
+  p1.promptTps = points(30, 5);
+  p1.generationTps = points(1);
+  p1.prefixCacheHitsTps = points(20, 0);
+  p1.promptTokensBySource = { local: points(20) };
+  p2.promptTps = points(70, 5);
+  p2.prefixCacheHitsTps = points(5);
+  p2.promptTokensBySource = { local: points(0, 3).slice(1) };
+  d.promptTps = points(100, 10);
+  d.generationTps = points(10, 20);
+  d.prefixCacheHitsTps = points(90, 9);
+  d.promptTokensBySource = { transfer: points(90, 9) };
+  const alias = { ...p1, source: { ...p1.source, id: 'url', workerId: null } };
+  const empty = workerSource('decode', 'empty', []);
+  empty.promptTps = [];
+  empty.kvCacheUsage = [];
+  return {
+    ...trickySeries([alias, p1, p2, d, empty]),
+    prefillTps: points(200, 20),
+    decodeTps: points(11, 20),
+  };
+}
+
+describe('worker projections', () => {
+  const meta = { disagg: true, framework: 'dynamo-vllm' };
+  const project = (
+    series: ChartSeries,
+    context: Parameters<typeof projectTraceServerMetrics>[2] = meta,
+  ) =>
+    projectTraceServerMetrics(
+      summarizeChartSeries(series, series.metricSources),
+      series.metricSources,
+      context,
+    );
+
+  it('uses P input and token-weighted hits, D generation, and measured workers only', () => {
+    const chart = roleFixture();
+    const view = project(chart);
+    expect(view.scope).toBe('service');
+    expect(view.prefillTps).toEqual(points(100, 10));
+    expect(view.decodeTps).toEqual(points(10, 20));
+    expect(view.promptTokensBySource).toEqual({ local: points(20, 3) });
+    expect(view.prefixCacheHitsTps).toEqual(points(25));
+    expect(view.prefixCacheHitRate).toEqual(points(0.25));
+    expect(view.metricSources.map(({ source }) => source.id)).toEqual([
+      'dynamo|prefill|p1',
+      'dynamo|prefill|p2',
+      'dynamo|decode|d1',
+      'role:prefill',
+      'role:decode',
+      'physical',
+    ]);
+    expect(view.queueDepth).toEqual(chart.queueDepth);
+    expect(chart.prefillTps).toEqual(points(200, 20));
+  });
+
+  it('preserves measured zero but omits impossible ratios and unsupported roles', () => {
+    const chart = roleFixture();
+    chart.metricSources[2]!.prefixCacheHitsTps = points(100, 0);
+    expect(project(chart).prefixCacheHitRate).toEqual([{ t: 0.5, value: 0 }]);
+    expect(project(chart, { ...meta, framework: 'atom' }).scope).toBe('pooled');
+    expect(project(chart, { ...meta, disagg: false }).prefillTps).toEqual(chart.prefillTps);
+    chart.metricSources[3]!.generationTps = [];
+    expect(project(chart)).toMatchObject({ scope: 'pooled', prefillTps: chart.prefillTps });
+  });
+
+  it('respects validated frontend and rejected worker counters on newly scoped charts', () => {
+    const chart = roleFixture();
+    const view = project({ ...chart, serviceSource: 'frontend', prefillTps: points(101) });
+    expect(view).toMatchObject({ scope: 'frontend', prefillTps: points(101) });
+    expect(view).not.toHaveProperty('serviceSource');
+    expect(view).not.toHaveProperty('serviceRates');
+    const rejected = project({
+      ...chart,
+      serviceSource: 'workers',
+      prefillTps: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+    });
+    expect(rejected).toMatchObject({ scope: 'pooled', prefillTps: [], promptTokensBySource: {} });
+  });
+
+  it('does not promote a miscounted or short worker capture, or suppress a validated frontend', () => {
+    const chart = roleFixture();
+    const counts = { ...meta, prefill_num_workers: 2, decode_num_workers: 1 };
+    expect(project(chart, counts).scope).toBe('service');
+    expect(project(chart, { ...counts, clientGenerationTokens: 120 }).scope).toBe('pooled');
+    expect(project(chart, { ...counts, clientPromptTokens: 200 }).scope).toBe('pooled');
+    const partial = { ...counts, prefill_num_workers: 4 };
+    expect(project(chart, partial).scope).toBe('pooled');
+    expect(project({ ...chart, serviceSource: 'frontend' }, partial)).toMatchObject({
+      scope: 'frontend',
+      prefillTps: chart.prefillTps,
+      prefixCacheHitRate: [],
+      promptTokensBySource: {},
+    });
+  });
+
+  it('excludes routers and aligns worker and diagnostic gauges by timestamp', () => {
+    const chart = roleFixture();
+    const [p1, p2] = chart.metricSources.slice(1, 3);
+    p1!.queueDepth = [{ t: 1, running: 2, waiting: 1, total: 3 }];
+    p2!.queueDepth = [
+      { t: 0, running: 1, waiting: 0, total: 1 },
+      { t: 1 + Number.EPSILON, running: 0, waiting: 2, total: 2 },
+    ];
+    p1!.kvCacheUsage = points(0.2, 0.4);
+    p2!.kvCacheUsage = [
+      { t: 0.1, value: 0.6 },
+      { t: 0.6, value: 0.8 },
+    ];
+    chart.metricSources.push({ ...p1!, source: { ...p1!.source, id: 'router', role: 'router' } });
+    const total = projectMetricSource(chart.metricSources, 'role:prefill')!;
+    expect(total.queueDepth).toEqual([
+      { t: 0, running: 1, waiting: 0, total: 1 },
+      { t: 1, running: 2, waiting: 3, total: 5 },
+    ]);
+    expect(total.kvCacheUsage).toEqual([
+      { t: 0, value: 0.2 },
+      { t: 0.1, value: 0.4 },
+      { t: 0.5, value: 0.5 },
+      { t: 0.6, value: 0.8 },
+    ]);
+    expect(projectMetricSource(chart.metricSources, 'physical')?.promptTps).toEqual(
+      points(200, 20),
+    );
+  });
+});
+
 describe('chart_series_summary_gz', () => {
   const cases: [string, number, ChartSeries][] = [
     [
@@ -165,6 +307,45 @@ describe('chart_series_summary_gz', () => {
     expect(stored.json).toBe(derived.json);
   });
 
+  it('projects existing summaries without writing, and serves the same bytes after ingest', async () => {
+    const id = 15;
+    const chart = roleFixture();
+    await insertPoint(id, chart);
+    const derived = await routeJson(id);
+    const [row] = await pg`select chart_series from agentic_trace_replay where id = ${id}`;
+    const stored = row!.chart_series as ChartSeries;
+    const legacy = gzipSync(JSON.stringify(summarizeChartSeries(stored, stored.metricSources)));
+    await pg`
+      update agentic_trace_replay set chart_series_summary_gz = ${legacy},
+          chart_series_summary_version = ${LEGACY_CHART_SERIES_SUMMARY_VERSION} where id = ${id}
+    `;
+    const commands: string[] = [];
+    const read: DbClient = (strings, ...values) => {
+      commands.push(strings.join('?'));
+      return pg(strings, ...values);
+    };
+    const view = await getTraceServerMetrics(read, id);
+    expect(view?.scope).toBe('service');
+    expect(JSON.stringify(view)).toEqual(derived.json);
+    expect(commands).toHaveLength(2);
+    expect(commands[1]).toContain('pg_column_size');
+    expect(commands.join(' ')).not.toMatch(/\bupdate\b|server_metrics_json_gz as blob/i);
+    const decode = await getTraceServerMetricSource(pg, id, 'role:decode');
+    const physical = await getTraceServerMetricSource(pg, id, 'physical');
+    expect(decode?.promptTokensBySource).toEqual({ transfer: points(90, 9) });
+    expect(physical?.generationTps).toEqual(points(11, 20));
+    expect(await getTraceServerMetricSource(pg, id, 'dynamo|decode|d1')).toEqual(
+      stored.metricSources[3]!,
+    );
+    await pg`
+      update agentic_trace_replay set chart_series_summary_gz = ${encodeChartSeriesSummary(JSON.stringify(chart))},
+          chart_series_summary_version = ${CHART_SERIES_SUMMARY_VERSION} where id = ${id}
+    `;
+    commands.length = 0;
+    expect(JSON.stringify(await getTraceServerMetrics(read, id))).toEqual(derived.json);
+    expect(commands).toHaveLength(1);
+  });
+
   it('does not backfill from a stale chart series, and ignores a stale summary', async () => {
     const id = 14;
     const stale = { ...trickySeries([]), version: CHART_SERIES_VERSION - 1 };
@@ -175,7 +356,7 @@ describe('chart_series_summary_gz', () => {
       update agentic_trace_replay
       set chart_series = ${trickySeries([])}::jsonb,
           chart_series_summary_gz = ${encodeChartSeriesSummary(JSON.stringify(stale))},
-          chart_series_summary_version = ${CHART_SERIES_SUMMARY_VERSION - 1}
+          chart_series_summary_version = ${LEGACY_CHART_SERIES_SUMMARY_VERSION - 1}
       where id = ${id}
     `;
     const served = await routeJson(id);

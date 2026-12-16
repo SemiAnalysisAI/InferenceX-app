@@ -1,3 +1,6 @@
+import { agrees } from './agentx-counters';
+import { scopeChartSources } from './chart-source-scope';
+import { trtTokenTiers } from './chart-trt-tiers';
 import { collectMetricPhases } from './gzip-json-stream';
 import { redactText } from './log-redaction';
 import {
@@ -22,6 +25,8 @@ export interface QueueDepthPoint {
 
 export interface ChartSeries {
   version: number;
+  /** Internal only: a new scoped result must not be replaced by legacy worker sums. */
+  serviceSource?: 'frontend' | 'workers';
   startNs: number;
   endNs: number;
   durationS: number;
@@ -51,6 +56,21 @@ export interface MetricSourceSeries {
   kvCacheUsageByEngine: { engineLabel: string; points: TimeSeriesPoint[] }[];
 }
 
+/** A selector needs a plottable measurement, not just a role or histogram marker. */
+export function hasChartMeasurements(series: MetricSourceSeries): boolean {
+  return [
+    series.kvCacheUsage,
+    series.prefixCacheHitRate,
+    series.queueDepth,
+    series.promptTps,
+    series.generationTps,
+    series.prefixCacheHitsTps,
+    series.hostKvCacheUsage,
+    ...Object.values(series.promptTokensBySource ?? {}),
+    ...(series.kvCacheUsageByEngine ?? []).map((engine) => engine.points),
+  ].some((points) => points?.length > 0);
+}
+
 interface RawSlice {
   start_ns?: number;
   end_ns?: number;
@@ -63,10 +83,10 @@ interface RawSlice {
 /** `total` and `sum` are per-slice counts; the rest are levels or tok/s rates. */
 type RawSliceField = 'avg' | 'rate' | 'sumRate' | 'total' | 'sum';
 
-interface RawSeries {
+export interface RawSeries {
   endpoint_url?: string;
   labels?: Record<string, string>;
-  stats?: { count?: number };
+  stats?: { count?: number; sum?: number; total?: number };
   timeslices?: RawSlice[];
   /** Set on warmup-phase series merged into the chart; kept out of token totals. */
   warmup?: true;
@@ -114,6 +134,7 @@ export const CHART_METRIC_KEYS = new Set([
   'vllm:prompt_tokens',
   'vllm:generation_tokens',
   'vllm:prompt_tokens_by_source',
+  'vllm:request_decode_time_seconds',
   'tokenspeed:kv_cache_usage_perc',
   'tokenspeed:num_requests_running',
   'tokenspeed:num_requests_waiting',
@@ -141,11 +162,16 @@ export const CHART_METRIC_KEYS = new Set([
   'atom:prompt_tokens',
   'atom:generation_tokens',
   'dynamo_component_gpu_cache_usage_percent',
+  'dynamo_frontend_input_sequence_tokens',
+  'dynamo_frontend_input_tokens',
+  'dynamo_frontend_output_tokens',
+  'dynamo_frontend_cached_tokens',
   'trtllm_kv_cache_utilization',
   'trtllm_kv_cache_host_utilization',
   'trtllm_kv_cache_hit_rate',
   'trtllm_prompt_cached_tokens',
   'trtllm_prompt_cached_tokens_total',
+  'trtllm_prompt_cache_hit_tokens',
   'trtllm_prompt_tokens',
   'trtllm_prompt_tokens_total',
   'trtllm_prefill_batch_tokens',
@@ -156,7 +182,58 @@ export const CHART_METRIC_KEYS = new Set([
   'trtllm_request_type',
   'trtllm_request_type_total',
   'trtllm_openengine_rpc_outcomes',
+  'trtllm_openengine_requests',
 ]);
+
+// Raw Prometheus names and AIPerf's exported family names are aliases.
+// Select one spelling per phase before merging; never sum both.
+const aliases = new Map<string, string[]>();
+for (const name of CHART_METRIC_KEYS) {
+  if (!/^(?:atom:|dynamo_frontend_|trtllm_prompt_cache_hit_tokens$)/u.test(name)) continue;
+  const alternatives = [`${name}_total`];
+  if (name.startsWith('atom:')) {
+    const mesh = name.replace('atom:', 'atom_');
+    alternatives.push(mesh, `${mesh}_total`);
+  }
+  aliases.set(name, alternatives);
+}
+for (const keys of aliases.values()) for (const key of keys) CHART_METRIC_KEYS.add(key);
+
+function normalizePhase(raw: MetricsMap): MetricsMap {
+  const metrics = { ...raw };
+  for (const [name, alternatives] of aliases) {
+    for (const alias of alternatives) {
+      if (!metrics[name]?.series?.length && raw[alias]) metrics[name] = raw[alias]!;
+      delete metrics[alias];
+    }
+  }
+  // Frontend admission and cache observations can be histograms. A token
+  // count is their sum, not their observation count or average length.
+  for (const name of ['dynamo_frontend_input_sequence_tokens', 'dynamo_frontend_cached_tokens']) {
+    const rows = metrics[name]?.series;
+    if (!rows) continue;
+    metrics[name] = {
+      series: rows.map((s) => ({
+        ...s,
+        timeslices: s.timeslices?.map((slice) => {
+          if (
+            slice.sum === undefined ||
+            slice.start_ns === undefined ||
+            slice.end_ns === undefined ||
+            slice.end_ns <= slice.start_ns
+          )
+            return slice;
+          return {
+            ...slice,
+            total: slice.sum,
+            rate: (slice.sum * 1e9) / (slice.end_ns - slice.start_ns),
+          };
+        }),
+      })),
+    };
+  }
+  return metrics;
+}
 
 function mergePhaseMetrics(profiling: MetricsMap, warmup: MetricsMap): MetricsMap {
   if (Object.keys(warmup).length === 0) return profiling;
@@ -180,8 +257,10 @@ export interface PromptTokenTotals {
   prompt: number;
   prefixCacheHits: number;
   bySource: Record<string, number>;
-  /** Disaggregated TRT-LLM run whose endpoints carry no role, so the totals count every endpoint. */
+  /** Disaggregated TRT-LLM run whose endpoints carry no role. */
   rolesUnidentified?: true;
+  /** No usable profiling counter pair. Missing or partial evidence is not a zero hit rate. */
+  cacheEvidenceMissing?: true;
   /** TokenSpeed Host cache that is configured, so zero CPU offload hits is a measured zero. */
   hostCacheConfigured?: true;
 }
@@ -220,7 +299,10 @@ export function computeChartDataFromMetricPhases(
 ): ChartData {
   // Warmup series stay in the chart but not in the run's token totals, which must
   // match the profiling window the run reports its rates over.
-  return buildChartData(mergePhaseMetrics(profiling, warmup), context);
+  return buildChartData(
+    mergePhaseMetrics(normalizePhase(profiling), normalizePhase(warmup)),
+    context,
+  );
 }
 
 const INTRA_ENGINE_SHARD_LABELS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);
@@ -472,7 +554,7 @@ function resolveLogicalEngines(
   });
 }
 
-function averageAcrossEngines(
+export function averageAcrossEngines(
   engines: readonly { points: TimeSeriesPoint[] }[],
 ): TimeSeriesPoint[] {
   const active = engines.filter((engine) => engine.points.length > 0);
@@ -614,129 +696,6 @@ function byT(points: readonly TimeSeriesPoint[]): Map<number, number> {
   return new Map(points.map((p) => [p.t, p.value]));
 }
 
-const ATOM_PROMPT_COUNTERS = [
-  'atom:prompt_tokens',
-  'atom:prefix_cache_cached_tokens',
-  'atom:prefix_cache_full_tokens',
-  'atom:prefix_cache_offload_tokens',
-];
-
-/**
- * ATOM P/D endpoints carry no role label. Decode re-reports every prompt and
- * counts KV received from prefill as cached, so prompt and cache counters are
- * read from endpoints that ran prefill batches only.
- */
-function scopeAtomPdToPrefill(metrics: MetricsMap): { metrics: MetricsMap; pd: boolean } {
-  const prefill = new Set<string>();
-  for (const s of metrics['atom:prefill_batch_tokens']?.series ?? []) {
-    if (s.endpoint_url && (s.stats?.count ?? 0) > 0) prefill.add(s.endpoint_url);
-  }
-  if (prefill.size === 0) return { metrics, pd: false };
-  const counterEndpoints = ATOM_PROMPT_COUNTERS.flatMap((name) =>
-    (metrics[name]?.series ?? []).map((s) => s.endpoint_url),
-  );
-  if (counterEndpoints.every((url) => url !== undefined && prefill.has(url))) {
-    return { metrics, pd: false };
-  }
-  const scoped = { ...metrics };
-  for (const name of ATOM_PROMPT_COUNTERS) {
-    const series = metrics[name]?.series;
-    if (series) {
-      scoped[name] = {
-        series: series.filter((s) => s.endpoint_url && prefill.has(s.endpoint_url)),
-      };
-    }
-  }
-  return { metrics: scoped, pd: true };
-}
-
-const TRTLLM_PROMPT_METRICS = [
-  'trtllm_prompt_tokens',
-  'trtllm_prompt_tokens_total',
-  'trtllm_prompt_cached_tokens',
-  'trtllm_prompt_cached_tokens_total',
-  'trtllm_prefill_batch_tokens',
-  'trtllm_kv_cache_hit_rate',
-];
-
-const OPENENGINE_METRIC_PREFIX = 'trtllm_openengine_';
-
-/**
- * A Dynamo sidecar serves TRT-LLM's own OpenEngine endpoint, whose series carry
- * no Dynamo role label; the phase on its RPC series names the role the engine
- * serves. Returns a `disaggregation_mode` value per endpoint.
- */
-function openEngineEndpointRoles(metrics: MetricsMap): Map<string, string> {
-  const phases = new Map<string, Set<string>>();
-  for (const [name, metric] of Object.entries(metrics)) {
-    if (!name.startsWith(OPENENGINE_METRIC_PREFIX)) continue;
-    for (const s of metric.series ?? []) {
-      const phase = s.labels?.['phase'];
-      if (!s.endpoint_url || (phase !== 'prefill' && phase !== 'decode')) continue;
-      let seen = phases.get(s.endpoint_url);
-      if (!seen) {
-        seen = new Set();
-        phases.set(s.endpoint_url, seen);
-      }
-      seen.add(phase);
-    }
-  }
-  const roles = new Map<string, string>();
-  for (const [endpoint, seen] of phases) {
-    roles.set(endpoint, seen.size === 1 ? [...seen][0]! : 'aggregated');
-  }
-  return roles;
-}
-
-function withRoleHint(series: RawSeries, roleHint: string | undefined): RawSeries {
-  const labels = series.labels ?? {};
-  if (!roleHint || labels['disaggregation_mode'] || labels['dynamo_component']) return series;
-  return { ...series, labels: { ...labels, disaggregation_mode: roleHint } };
-}
-
-/**
- * A disaggregated TRT-LLM decode worker re-reports every prompt it receives
- * and counts the KV transferred from prefill as cached (or, on some builds, as
- * not cached at all), so the prompt and cache counters would count each prompt
- * twice. Prefer identified prefill endpoints, otherwise exclude identified decode endpoints.
- * `rolesUnidentified` marks a disaggregated run where no endpoint has a role.
- */
-function scopeTrtllmDisaggToPrefill(
-  metrics: MetricsMap,
-  context: ServerMetricsContext,
-): { metrics: MetricsMap; rolesUnidentified: boolean } {
-  const adapter = selectServerMetricsAdapter(context);
-  if (!context.disagg || adapter.id !== 'trtllm') return { metrics, rolesUnidentified: false };
-  const openEngineRoles = openEngineEndpointRoles(metrics);
-  const decode = new Set<string>();
-  const prefill = new Set<string>();
-  for (const metric of Object.values(metrics)) {
-    for (const s of metric.series ?? []) {
-      if (!s.endpoint_url) continue;
-      const role = adapter.identifySource(
-        withRoleHint(s, openEngineRoles.get(s.endpoint_url)),
-      ).role;
-      if (role === 'decode') decode.add(s.endpoint_url);
-      if (role === 'prefill') prefill.add(s.endpoint_url);
-    }
-  }
-  if (decode.size === 0 && prefill.size === 0) return { metrics, rolesUnidentified: true };
-  const scoped = { ...metrics };
-  for (const name of TRTLLM_PROMPT_METRICS) {
-    const series = metrics[name]?.series;
-    if (series) {
-      const prefillSeries = series.filter((s) =>
-        prefill.size > 0
-          ? typeof s.endpoint_url === 'string' && prefill.has(s.endpoint_url)
-          : !s.endpoint_url || !decode.has(s.endpoint_url),
-      );
-      scoped[name] = { series: prefillSeries };
-    }
-  }
-  // A decode worker's own source breakdown keeps its counters.
-  return { metrics: scoped, rolesUnidentified: false };
-}
-
 /**
  * Every TokenSpeed endpoint is its own engine, so its counters are summed across endpoints
  * that share labels instead of being fused as mirrors. A disaggregated decode engine reports
@@ -774,14 +733,16 @@ function buildChartData(
   includeMetricSources = true,
   originStartNs?: number,
 ): ChartData {
-  const { metrics: sourceMetrics, pd: atomPd } = scopeAtomPdToPrefill(rawMetrics);
-  const { metrics, rolesUnidentified } = includeMetricSources
-    ? scopeTrtllmDisaggToPrefill(scopeTokenspeedCounters(sourceMetrics), context)
-    : { metrics: sourceMetrics, rolesUnidentified: false };
+  const { metrics, workers, rolesUnidentified, pooled } = includeMetricSources
+    ? scopeChartSources(scopeTokenspeedCounters(rawMetrics), context)
+    : { metrics: rawMetrics, workers: [], rolesUnidentified: false, pooled: false };
+  const atomPd = context.disagg && Boolean(rawMetrics['atom:prefix_cache_offload_tokens']);
   let startNs = Number.POSITIVE_INFINITY;
   let endNs = 0;
   let timeslicesCount = 0;
-  for (const metricMeta of Object.values(metrics)) {
+  // The shared clock must include diagnostic-only workers (e.g. unknown-role
+  // scrapes with no surviving service counter), even if their first tick is earlier.
+  for (const metricMeta of Object.values(rawMetrics)) {
     for (const s of metricMeta?.series ?? []) {
       const ts = s.timeslices ?? [];
       if (ts.length === 0) continue;
@@ -830,16 +791,26 @@ function buildChartData(
   const kvCacheUsage: TimeSeriesPoint[] = averageAcrossEngines(engines);
   const kvCacheUsageByEngine = engines.length > 1 ? engines : [];
 
-  const hitsSeries = pickSeries(
-    'vllm:prefix_cache_hits',
-    'sglang:cached_tokens',
-    'atom:prefix_cache_cached_tokens',
-    'trtllm_prompt_cached_tokens',
-    'trtllm_prompt_cached_tokens_total',
-    ...TOKENSPEED_DEVICE_HIT_COUNTERS,
+  const sglangCache = metrics['sglang:cached_tokens']?.series ?? [];
+  const tieredCache = sglangCache.filter(
+    (s) => s.labels?.cache_source && s.labels.cache_source !== 'total',
   );
+  const localCache = tieredCache.filter((s) => s.labels?.cache_source === 'device');
+  const localVllm = metrics['vllm:prompt_tokens_by_source']?.series?.filter(
+    (s) => s.labels?.source === 'local_cache_hit',
+  );
+  const hitsSeries =
+    context.disagg && localVllm?.length
+      ? localVllm
+      : (pickSeries(
+          'vllm:prefix_cache_hits',
+          'atom:prefix_cache_cached_tokens',
+          'trtllm_prompt_cached_tokens',
+          'trtllm_prompt_cached_tokens_total',
+          ...TOKENSPEED_DEVICE_HIT_COUNTERS,
+        ) ?? (sglangCache.length > 0 ? localCache : localVllm));
   const qsSeries = pickSeries(
-    'vllm:prefix_cache_queries',
+    ...(context.disagg ? [] : ['vllm:prefix_cache_queries']),
     'vllm:prompt_tokens',
     'sglang:prompt_tokens',
     'atom:prefix_cache_full_tokens',
@@ -853,17 +824,17 @@ function buildChartData(
   const prefixCacheHitRate: TimeSeriesPoint[] = [];
   for (const { t, value: h } of hitsOnGrid) {
     const q = qsByT.get(t);
-    if (q !== undefined && q > 0) prefixCacheHitRate.push({ t, value: h / q });
+    if (q !== undefined && q > 0 && h >= 0 && h <= q) prefixCacheHitRate.push({ t, value: h / q });
   }
-  if (prefixCacheHitRate.length === 0) {
-    prefixCacheHitRate.push(
-      ...averageAcrossEngines(
-        resolveLogicalEngines(
-          pickSeries('trtllm_kv_cache_hit_rate', 'atom:prefix_cache_hit_ratio'),
-          tOf,
-        ),
-      ),
+  if (hitsOnGrid.length === 0) {
+    const gauges = resolveLogicalEngines(
+      pickSeries('trtllm_kv_cache_hit_rate', 'atom:prefix_cache_hit_ratio'),
+      tOf,
     );
+    // Gauge-only ratios from different engines have no common denominator.
+    if (gauges.length === 1) {
+      prefixCacheHitRate.push(...gauges[0]!.points.filter(({ value }) => value >= 0 && value <= 1));
+    }
   }
 
   const runSeries = pickSeries(
@@ -902,6 +873,19 @@ function buildChartData(
       tOf,
       field,
     ).reduce((sum, component) => sum + component.points.reduce((s, p) => s + p.value, 0), 0);
+  const observed = (series: readonly RawSeries[] | undefined, field: 'total' | 'sum' = 'total') =>
+    series?.some(
+      (s) =>
+        !s.warmup &&
+        s.timeslices?.some(
+          (slice) =>
+            Number.isFinite(slice.start_ns) &&
+            (Number.isFinite(slice[field]) ||
+              (field === 'total' &&
+                Number.isFinite(slice.rate) &&
+                (slice.end_ns ?? 0) > slice.start_ns!)),
+        ),
+    ) ?? false;
   const promptCounters = [
     'vllm:prompt_tokens',
     'sglang:prompt_tokens',
@@ -910,39 +894,38 @@ function buildChartData(
     'trtllm_prompt_tokens_total',
     ...TOKENSPEED_PROMPT_COUNTERS,
   ];
-  const prefixHitCounters = [
-    'vllm:prefix_cache_hits',
-    'sglang:cached_tokens',
-    'atom:prefix_cache_cached_tokens',
-    'trtllm_prompt_cached_tokens',
-    'trtllm_prompt_cached_tokens_total',
-    ...TOKENSPEED_DEVICE_HIT_COUNTERS,
-  ];
   const promptCounterTps = counterRate(...promptCounters);
-  const decodeTps = counterRate(
+  const generationCounters = [
     'vllm:generation_tokens',
     'sglang:generation_tokens',
     'atom:generation_tokens',
     'trtllm_generation_tokens',
     'trtllm_generation_tokens_total',
     ...TOKENSPEED_GENERATION_COUNTERS,
-  );
-  const prefixCacheHitsTps = counterRate(...prefixHitCounters);
+  ];
+  const decodeTps = counterRate(...generationCounters);
+  const prefixCacheHitsTps = hitsOnGrid;
   const trtllmComputedPromptTps = summedSeries(
     metrics['trtllm_prefill_batch_tokens']?.series,
     tOf,
     'sumRate',
     tickS,
   );
+  // A TRT batch histogram counts misses. Neither it nor a cache-hit
+  // counter alone is an input-token denominator.
+  const hitsByTime = byT(prefixCacheHitsTps);
   const prefillTps =
     promptCounterTps.length > 0
       ? promptCounterTps
-      : sumOntoGrid([trtllmComputedPromptTps, prefixCacheHitsTps], tickS);
+      : trtllmComputedPromptTps.flatMap(({ t, value }) => {
+          const hits = hitsByTime.get(t);
+          return hits === undefined ? [] : [{ t, value: value + hits }];
+        });
   if (prefixCacheHitRate.length === 0 && (!qsSeries || qsSeries.length === 0)) {
     const prefillByT = byT(prefillTps);
     for (const { t, value: cached } of prefixCacheHitsTps) {
       const prompt = prefillByT.get(t);
-      if (prompt !== undefined && prompt > 0) {
+      if (prompt !== undefined && prompt > 0 && cached >= 0 && cached <= prompt) {
         prefixCacheHitRate.push({ t, value: cached / prompt });
       }
     }
@@ -979,7 +962,7 @@ function buildChartData(
   };
   for (const series of metrics['vllm:prompt_tokens_by_source']?.series ?? []) {
     const labels = series.labels ?? {};
-    const source = labels['source'] ?? labels['reason'] ?? labels['kind'] ?? JSON.stringify(labels);
+    const source = labels['source'] ?? labels['reason'] ?? labels['kind'] ?? 'unknown';
     addSeriesRates(source, series);
   }
   if (promptBySrc.size === 0) {
@@ -989,9 +972,9 @@ function buildChartData(
       if (mode !== 'prefill_compute') continue;
       addSeriesRates('compute (miss)', series);
     }
-    for (const series of metrics['sglang:cached_tokens']?.series ?? []) {
+    for (const series of tieredCache.length > 0 ? tieredCache : sglangCache) {
       const labels = series.labels ?? {};
-      const src = labels['cache_source'] ?? 'cache hit';
+      const src = labels['cache_source'] ?? 'total';
       const label =
         src === 'device'
           ? 'cache hit (HBM)'
@@ -1005,121 +988,110 @@ function buildChartData(
   }
   const promptTokensBySource: Record<string, TimeSeriesPoint[]> = {};
   for (const [source, seriesForSource] of promptBySrc) {
-    const arr = summedSeries(seriesForSource, tOf, 'rate', tickS).filter((p) => p.value > 0);
+    const arr = summedSeries(seriesForSource, tOf, 'rate', tickS);
     if (arr.length > 0) promptTokensBySource[source] = arr;
   }
-  const prefixCacheHitsTotal = countTotal(pickSeries(...prefixHitCounters));
-  // TokenSpeed hit rates divide by admitted prompt tokens, not by those of ended requests.
-  const admittedSeries = pickSeries(...TOKENSPEED_ADMITTED_COUNTERS);
+  const prefixCacheHitsTotal = countTotal(hitsSeries);
+  // ATOM and TokenSpeed hit rates divide by admitted prompts, not completed requests.
+  const admittedSeries = pickSeries(
+    'atom:prefix_cache_full_tokens',
+    ...TOKENSPEED_ADMITTED_COUNTERS,
+  );
   const admittedTps = summedSeries(admittedSeries, tOf, 'rate', tickS);
+  const promptSeries = pickSeries(...promptCounters);
+  const trtMisses = metrics['trtllm_prefill_batch_tokens']?.series;
+  const trtTiers = metrics['trtllm_prompt_cache_hit_tokens']?.series;
+  const hasTrtPair =
+    observed(trtMisses, 'sum') &&
+    observed(hitsSeries) &&
+    trtllmComputedPromptTps.length > 0 &&
+    prefillTps.length > 0;
   const promptTokenTotals: PromptTokenTotals = {
     prompt: admittedSeries
       ? countTotal(admittedSeries)
-      : promptCounterTps.length > 0
-        ? countTotal(pickSeries(...promptCounters))
-        : countTotal(metrics['trtllm_prefill_batch_tokens']?.series, 'sum') + prefixCacheHitsTotal,
+      : promptSeries
+        ? countTotal(promptSeries)
+        : hasTrtPair
+          ? countTotal(trtMisses, 'sum') + prefixCacheHitsTotal
+          : 0,
     prefixCacheHits: prefixCacheHitsTotal,
     bySource: {},
   };
   if (rolesUnidentified) promptTokenTotals.rolesUnidentified = true;
-  for (const source of Object.keys(promptTokensBySource)) {
-    promptTokenTotals.bySource[source] = countTotal(promptBySrc.get(source));
+  for (const [source, counters] of promptBySrc) {
+    if (observed(counters)) promptTokenTotals.bySource[source] = countTotal(counters);
   }
-  if (Object.keys(promptTokensBySource).length === 0) {
-    promptTokenTotals.bySource['cache hit (HBM)'] = prefixCacheHitsTotal;
+  if (promptBySrc.size === 0) {
+    if (observed(hitsSeries)) promptTokenTotals.bySource['cache hit (HBM)'] = prefixCacheHitsTotal;
     const offloadSeries = atomPd
       ? pickSeries('atom:prefix_cache_offload_tokens')
       : pickSeries(...TOKENSPEED_HOST_HIT_COUNTERS);
-    if (atomPd || offloadSeries) {
-      promptTokenTotals.bySource['cache hit (CPU offload)'] = countTotal(offloadSeries);
+    const hostHistogram = pickSeries(TOKENSPEED_HOST_HIT_HISTOGRAM);
+    const offloadLabel = atomPd ? 'cache hit (LMCache)' : 'cache hit (CPU offload)';
+    if (observed(offloadSeries)) {
+      promptTokenTotals.bySource[offloadLabel] = countTotal(offloadSeries);
     } else if (
+      observed(hostHistogram, 'sum') &&
       metrics[TOKENSPEED_HOST_CACHE_BLOCKS]?.series?.some(
         (s) =>
-          s.labels?.['state'] === 'total' && s.timeslices?.some((slice) => (slice.avg ?? 0) > 0),
+          !s.warmup &&
+          s.labels?.['state'] === 'total' &&
+          s.timeslices?.some((slice) => (slice.avg ?? 0) > 0),
       )
     ) {
       // The Host hit counter has not been created yet, so read the admission histogram.
-      promptTokenTotals.bySource['cache hit (CPU offload)'] = countTotal(
-        pickSeries(TOKENSPEED_HOST_HIT_HISTOGRAM),
-        'sum',
-      );
+      promptTokenTotals.bySource['cache hit (CPU offload)'] = countTotal(hostHistogram, 'sum');
       promptTokenTotals.hostCacheConfigured = true;
     }
-    const cached = prefixCacheHitsTps.filter((point) => point.value > 0);
-    const offloadTps = summedSeries(offloadSeries, tOf, 'rate', tickS);
+    const offloadTps = promptTokenTotals.hostCacheConfigured
+      ? summedSeries(hostHistogram, tOf, 'sumRate', tickS)
+      : summedSeries(offloadSeries, tOf, 'rate', tickS);
     const offloadByT = byT(offloadTps);
-    const cachedByT = byT(prefixCacheHitsTps);
     const computed =
       trtllmComputedPromptTps.length > 0
-        ? trtllmComputedPromptTps.filter((point) => point.value > 0)
-        : (metrics['atom:prefix_cache_full_tokens']
-            ? counterRate('atom:prefix_cache_full_tokens')
-            : admittedTps.length > 0
-              ? admittedTps
-              : promptCounterTps
-          )
-            .map(({ t, value: prompt }) => ({
-              t,
-              value: Math.max(0, prompt - (cachedByT.get(t) ?? 0) - (offloadByT.get(t) ?? 0)),
-            }))
-            .filter((point) => point.value > 0);
-    const offloaded = offloadTps.filter((point) => point.value > 0);
-    if (cached.length > 0) promptTokensBySource['cache hit (HBM)'] = cached;
-    if (offloaded.length > 0) promptTokensBySource['cache hit (CPU offload)'] = offloaded;
+        ? trtllmComputedPromptTps
+        : (admittedSeries ? admittedTps : promptCounterTps).flatMap(({ t, value: prompt }) => {
+            const hits = hitsByTime.get(t);
+            const offload = offloadTps.length > 0 ? offloadByT.get(t) : 0;
+            if (hits === undefined || offload === undefined || hits + offload > prompt) return [];
+            return [{ t, value: prompt - hits - offload }];
+          });
+    if (prefixCacheHitsTps.length > 0) promptTokensBySource['cache hit (HBM)'] = prefixCacheHitsTps;
+    if (offloadTps.length > 0) promptTokensBySource[offloadLabel] = offloadTps;
     if (computed.length > 0) promptTokensBySource['compute (miss)'] = computed;
   }
+  if (pooled || (!observed(hitsSeries) && !observed(localVllm)))
+    promptTokenTotals.cacheEvidenceMissing = true;
 
   const metricSources: MetricSourceSeries[] = [];
-  const adapter = selectServerMetricsAdapter(context);
-  if (includeMetricSources && context.disagg && adapter.id !== 'generic') {
-    const endpointRoles = new Map<string, string>();
-    for (const metric of Object.values(sourceMetrics)) {
-      for (const series of metric.series ?? []) {
-        const endpointUrl = series.endpoint_url;
-        const role = series.labels?.['disaggregation_mode'] ?? series.labels?.['dynamo_component'];
-        if (endpointUrl && role) endpointRoles.set(endpointUrl, role);
-      }
-    }
-    for (const [endpointUrl, role] of openEngineEndpointRoles(sourceMetrics)) {
-      if (!endpointRoles.has(endpointUrl)) endpointRoles.set(endpointUrl, role);
-    }
-    const grouped = new Map<string, { source: MetricSource; metrics: MetricsMap }>();
-    for (const [metricName, metric] of Object.entries(sourceMetrics)) {
-      for (const series of metric.series ?? []) {
-        const roleHint = series.endpoint_url ? endpointRoles.get(series.endpoint_url) : undefined;
-        const identifiedSeries =
-          roleHint && !series.labels?.['disaggregation_mode']
-            ? { ...series, labels: { ...series.labels, disaggregation_mode: roleHint } }
-            : series;
-        const source = adapter.identifySource(identifiedSeries);
-        let group = grouped.get(source.id);
-        if (!group) {
-          group = { source, metrics: {} };
-          grouped.set(source.id, group);
-        }
-        group.metrics[metricName] ??= { series: [] };
-        const groupedMetric = group.metrics[metricName];
-        groupedMetric.series!.push(series);
-      }
-    }
+  if (workers.length > 0) {
     // Sources are grouped by their raw identity; only the served copy is sanitized like stored logs,
     // and two sources whose ids sanitize alike stay apart as `id#2`, `id#3`…
     const servedIds = new Set<string>();
-    for (const { source, metrics: workerMetrics } of grouped.values()) {
-      const sourceSeries = buildChartData(
+    for (const { source, metrics: workerMetrics } of workers) {
+      const { series: sourceSeries, promptTokenTotals: workerTotals } = buildChartData(
         workerMetrics,
         context,
         false,
         originStartNs ?? startNs,
-      ).series;
+      );
+      // One missing worker numerator cannot be turned into a zero and
+      // divided by the prompts of all workers. Keep the individual traces.
+      if (
+        source.role === 'prefill' &&
+        workerTotals.prompt > 0 &&
+        workerTotals.cacheEvidenceMissing
+      ) {
+        promptTokenTotals.cacheEvidenceMissing = true;
+      }
       const baseId = redactText(source.id);
       let id = baseId;
       for (let n = 2; servedIds.has(id); n++) id = `${baseId}#${n}`;
-      servedIds.add(id);
-      metricSources.push({
+      const diagnostic: MetricSourceSeries = {
         source: {
           ...source,
           id,
+          workerId: source.workerId === null ? null : redactText(source.workerId),
           endpointUrl: source.endpointUrl === null ? null : redactText(source.endpointUrl),
         },
         kvCacheUsage: sourceSeries.kvCacheUsage,
@@ -1131,7 +1103,10 @@ function buildChartData(
         prefixCacheHitsTps: sourceSeries.prefixCacheHitsTps,
         hostKvCacheUsage: sourceSeries.hostKvCacheUsage,
         kvCacheUsageByEngine: sourceSeries.kvCacheUsageByEngine,
-      });
+      };
+      if (!hasChartMeasurements(diagnostic)) continue;
+      servedIds.add(id);
+      metricSources.push(diagnostic);
     }
     const roleOrder: Record<MetricSource['role'], number> = {
       router: 0,
@@ -1164,5 +1139,75 @@ function buildChartData(
     kvCacheUsageByEngine,
     metricSources,
   };
+  const frontIn =
+    rawMetrics['dynamo_frontend_input_sequence_tokens']?.series ??
+    rawMetrics['dynamo_frontend_input_tokens']?.series;
+  if (includeMetricSources && context.disagg) {
+    const { clientPromptTokens: input, clientGenerationTokens: output } = context;
+    const inputCount = promptSeries ? countTotal(promptSeries) : promptTokenTotals.prompt;
+    if (
+      !pooled &&
+      metricSources.some(({ source }) => source.role === 'prefill') &&
+      metricSources.some(({ source }) => source.role === 'decode')
+    ) {
+      series.serviceSource = 'workers';
+    }
+    if (!pooled && input && !agrees(inputCount, input)) {
+      // Keep the raw counters on the worker, but do not report partial
+      // coverage as a service hit rate, even if the frontend has both totals.
+      promptTokenTotals.cacheEvidenceMissing = true;
+      series.prefillTps = [];
+    }
+    if (!pooled && output && !agrees(countTotal(pickSeries(...generationCounters)), output)) {
+      series.decodeTps = [];
+    }
+    if (input && output) {
+      const frontOut = rawMetrics['dynamo_frontend_output_tokens']?.series;
+      // Compare profiling counts, never the warmup-inclusive chart grid.
+      if (agrees(countTotal(frontIn), input) && agrees(countTotal(frontOut), output)) {
+        const prompt = summedSeries(frontIn, tOf, 'rate', tickS);
+        const generation = summedSeries(frontOut, tOf, 'rate', tickS);
+        if (prompt.length > 0 && generation.length > 0) {
+          series.serviceSource = 'frontend';
+          series.prefillTps = prompt;
+          series.decodeTps = generation;
+        }
+      }
+    }
+    if (
+      promptTokenTotals.cacheEvidenceMissing &&
+      (!pooled || series.serviceSource === 'frontend')
+    ) {
+      series.prefixCacheHitsTps = [];
+      series.prefixCacheHitRate = [];
+      series.promptTokensBySource = {};
+    }
+  }
+  if (trtTiers?.some((s) => !s.warmup)) {
+    const frontend =
+      series.serviceSource === 'frontend' && rawMetrics['dynamo_frontend_cached_tokens']?.series;
+    const denominator = frontend ? frontIn : promptSeries;
+    const covered =
+      !pooled &&
+      (!includeMetricSources ||
+        !context.clientPromptTokens ||
+        agrees(countTotal(denominator), context.clientPromptTokens));
+    const split =
+      covered &&
+      trtTokenTiers(trtTiers, denominator, frontend || hitsSeries, countTotal, (rows) =>
+        summedSeries(rows, tOf, 'rate', tickS),
+      );
+    if (split) {
+      return { series: { ...series, ...split.series }, promptTokenTotals: split.totals };
+    }
+    // A stale process-wide zero can coexist with active per-level counters.
+    // Do not turn it into a measured 0%, or a batch histogram into all input.
+    if (!promptSeries && series.serviceSource !== 'frontend') series.prefillTps = [];
+    series.prefixCacheHitRate = [];
+    series.prefixCacheHitsTps = [];
+    series.promptTokensBySource = {};
+    promptTokenTotals.cacheEvidenceMissing = true;
+    promptTokenTotals.bySource = {};
+  }
   return { series, promptTokenTotals };
 }

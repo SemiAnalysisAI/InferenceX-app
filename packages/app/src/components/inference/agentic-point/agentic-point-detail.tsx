@@ -11,7 +11,6 @@ import { useAgenticAggregates } from '@/hooks/api/use-agentic-aggregates';
 import { type RequestChartData, useRequestChartData } from '@/hooks/api/use-request-chart-data';
 import { useRequestTimeline } from '@/hooks/api/use-request-timeline';
 import {
-  type MetricSourceDescriptor,
   useTraceServerMetrics,
   useTraceServerMetricSource,
 } from '@/hooks/api/use-trace-server-metrics';
@@ -24,13 +23,14 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { isZhPathname, ZH_PREFIX } from '@/lib/i18n/i18n';
 import type { Model } from '@/lib/catalog/data-mappings';
+import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { inferenceModelPath, inferenceModelSlugForModel } from '@/lib/routing/inference-model-slug';
 import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 import { AggregatesGrid } from './aggregates-grid';
-import { MetricSourceToolbar } from './metric-source-toolbar';
+import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
 import {
   phaseBoundarySec,
   sliceRequestChartDataByPhase,
@@ -40,7 +40,7 @@ import {
   type ServerSeriesLike,
   type StagePhase,
 } from './phase-slice';
-import { PointSummary } from './point-summary';
+import { combinedChartCache, PointSummary } from './point-summary';
 import { RequestMetricOverTime, SequenceMetricCard } from './request-metric-cards';
 import {
   InflightUniqueTokensCard,
@@ -166,7 +166,7 @@ export function showMetricSourceToolbar({
   sourceCount: number;
   hasWarmup: boolean;
 }): boolean {
-  return sourceCount > 1 || hasWarmup;
+  return sourceCount > 0 || hasWarmup;
 }
 
 const RequestTimelineView = dynamic(() =>
@@ -237,7 +237,7 @@ export function AgenticPointDetail({ id }: Props) {
   useEffect(() => {
     setOpenedFromChart(resolveAgenticDetailOrigin(id));
   }, [id]);
-  const [metricSourceId, setMetricSourceId] = useState('all');
+  const [selection, setSelection] = useState<{ point: number; source: string } | null>(null);
   const [requestActivityView, setRequestActivityView] = useState<RequestActivityView>('queue');
   const [throughputSeries, setThroughputSeries] = useState<ReadonlySet<ThroughputSeriesKey>>(
     () => new Set(['input', 'decode']),
@@ -262,14 +262,20 @@ export function AgenticPointDetail({ id }: Props) {
     [requestChartData, effectivePhase],
   );
 
-  const metricSources = metrics?.metricSources ?? [];
-  const selectedMetricSource = metricSources.find(({ source }) => source.id === metricSourceId);
+  const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
+  const selectedMetricSource =
+    selection?.point === id
+      ? scope.sources.find(({ source }) => source.id === selection.source)
+      : undefined;
+  const metricSourceId = selectedMetricSource?.source.id ?? 'all';
+  const scopeLabel = selectedMetricSource?.label ?? scope.label;
   const metricSourceQuery = useTraceServerMetricSource(
     id,
     metricSourceId,
     view === 'point' && metricSourceId !== 'all',
   );
   const baseServerSeries: ServerSeriesLike | undefined = useMemo(() => {
+    if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
     if (src) {
       return {
@@ -284,7 +290,7 @@ export function AgenticPointDetail({ id }: Props) {
         kvCacheUsageByEngine: src.kvCacheUsageByEngine,
       };
     }
-    return metricSourceId === 'all' ? (metrics ?? undefined) : undefined;
+    return undefined;
   }, [metrics, metricSourceId, metricSourceQuery.data]);
   const sliced = useMemo(
     () =>
@@ -302,6 +308,7 @@ export function AgenticPointDetail({ id }: Props) {
     (sliced?.series.kvCacheUsage.length ?? 0) > 1 ||
     (sliced?.series.queueDepth.length ?? 0) > 1 ||
     (sliced?.series.prefillTps.length ?? 0) > 1 ||
+    (sliced?.series.decodeTps.length ?? 0) > 1 ||
     (sliced?.series.prefixCacheHitRate.length ?? 0) > 1;
 
   return (
@@ -351,7 +358,10 @@ export function AgenticPointDetail({ id }: Props) {
       ) : null}
 
       {metrics ? (
-        <PointSummary meta={metrics.meta} />
+        <PointSummary
+          meta={metrics.meta}
+          prefillSources={scope.prefillComplete ? metrics.promptTokensBySource : undefined}
+        />
       ) : metricsQuery.isLoading ? (
         <div className="mb-4 min-h-34 text-sm text-muted-foreground lg:min-h-[66px]">
           {t.loadingPoint}
@@ -395,14 +405,15 @@ export function AgenticPointDetail({ id }: Props) {
       </div>
 
       {renderedView === 'point' &&
-        (showMetricSourceToolbar({ sourceCount: metricSources.length, hasWarmup }) ? (
+        (showMetricSourceToolbar({ sourceCount: scope.sources.length, hasWarmup }) ? (
           <MetricSourceToolbar
             hasWarmup={hasWarmup}
             phase={phase}
             onPhaseChange={setPhase}
-            metricSources={metricSources}
+            metricSources={scope.sources}
+            defaultLabel={scope.label}
             selectedSource={selectedMetricSource}
-            onSourceChange={setMetricSourceId}
+            onSourceChange={(source) => setSelection({ point: id, source })}
             fallbackAdapter={metrics?.meta.framework}
           />
         ) : (
@@ -450,6 +461,7 @@ export function AgenticPointDetail({ id }: Props) {
           )
         ) : (
           <>
+            <MetricScopeNote scope={scope} diagnostic={Boolean(selectedMetricSource)} />
             {requestChartQuery.isError && (
               <RetryableQueryError
                 message={t.requestChartsError}
@@ -469,7 +481,8 @@ export function AgenticPointDetail({ id }: Props) {
                 {!slicedHasServerData && t.warmupNoServerData}
               </p>
             )}
-            {metricSourceQuery.isError && (
+            {(metricSourceQuery.isError ||
+              (selectedMetricSource && metricSourceQuery.data === null)) && (
               <RetryableQueryError
                 message={t.metricSourceError}
                 analyticsEvent="inference_agentic_metric_source_retry_clicked"
@@ -485,7 +498,19 @@ export function AgenticPointDetail({ id }: Props) {
               sliced={sliced}
               requestActivityView={requestActivityView}
               onRequestActivityViewChange={setRequestActivityView}
-              selectedMetricSource={selectedMetricSource}
+              scopeLabel={scopeLabel}
+              pooledGauges={
+                !selectedMetricSource && (scope.scope === 'service' || scope.scope === 'frontend')
+              }
+              promptDenominator={
+                selectedMetricSource
+                  ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)
+                  : scope.scope === 'service'
+              }
+              combinedCache={Boolean(
+                metrics && combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource),
+              )}
+              atom={frameworkFamily(metrics?.meta.framework) === 'atom'}
               throughputSeries={throughputSeries}
               onThroughputSeriesChange={setThroughputSeries}
               kvCachePoolTokens={metrics?.kvCachePoolTokens ?? null}
@@ -508,7 +533,11 @@ const PointCharts = memo(
     sliced,
     requestActivityView,
     onRequestActivityViewChange,
-    selectedMetricSource,
+    scopeLabel,
+    pooledGauges,
+    promptDenominator,
+    combinedCache,
+    atom,
     throughputSeries,
     onThroughputSeriesChange,
     kvCachePoolTokens,
@@ -520,7 +549,11 @@ const PointCharts = memo(
     sliced: PhaseSlicedSeries<ServerSeriesLike> | null;
     requestActivityView: RequestActivityView;
     onRequestActivityViewChange: (view: RequestActivityView) => void;
-    selectedMetricSource: MetricSourceDescriptor | undefined;
+    scopeLabel: string;
+    pooledGauges: boolean;
+    promptDenominator: boolean;
+    combinedCache: boolean;
+    atom: boolean;
     throughputSeries: ReadonlySet<ThroughputSeriesKey>;
     onThroughputSeriesChange: (next: ReadonlySet<ThroughputSeriesKey>) => void;
     kvCachePoolTokens: number | null;
@@ -548,10 +581,11 @@ const PointCharts = memo(
         </>
       )}
 
-      <KvCacheUtilizationCard sliced={sliced} />
+      <KvCacheUtilizationCard sliced={sliced} scopeLabel={pooledGauges ? null : scopeLabel} />
 
       <RequestActivityCard
         sliced={sliced}
+        scopeLabel={pooledGauges ? null : scopeLabel}
         phaseTimeline={timeline}
         timelineLoading={timelineLoading}
         timelineError={timelineFailed ? t.requestChartsError : undefined}
@@ -559,16 +593,26 @@ const PointCharts = memo(
         onViewChange={onRequestActivityViewChange}
       />
 
-      <PrefixCacheHitRateCard sliced={sliced} />
+      <PrefixCacheHitRateCard
+        sliced={sliced}
+        scopeLabel={scopeLabel}
+        combinedCache={combinedCache}
+        promptDenominator={promptDenominator}
+      />
 
       <ThroughputCard
         sliced={sliced}
-        selectedSource={selectedMetricSource}
+        scopeLabel={scopeLabel}
         selected={throughputSeries}
         onSelectedChange={onThroughputSeriesChange}
       />
 
-      <PromptTokenSourceCard sliced={sliced} />
+      <PromptTokenSourceCard
+        sliced={sliced}
+        atom={atom}
+        scopeLabel={scopeLabel}
+        combinedCache={combinedCache}
+      />
 
       {!timelineFailed && (
         <InflightUniqueTokensCard

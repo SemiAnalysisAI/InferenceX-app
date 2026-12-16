@@ -7,6 +7,7 @@ import {
 import {
   CHART_METRIC_KEYS,
   computeChartDataFromMetricPhases,
+  type ChartData,
   type ChartSeries,
   type MetricsMap,
   type PromptTokenTotals,
@@ -81,8 +82,7 @@ export async function computeTraceDerivedPayloads(
     const aggregateMetrics = phases.complete
       ? phases.metrics
       : selectMetrics(phases.metrics, AGGREGATE_SERVER_METRIC_KEYS);
-    aggregateStats = withServerMetricAggregateStats(aggregateStats, aggregateMetrics, warnings);
-
+    let profilingChart: ChartData | undefined;
     const profiling = phases.complete
       ? phases.metrics
       : selectMetrics(phases.metrics, CHART_METRIC_KEYS);
@@ -91,6 +91,7 @@ export async function computeTraceDerivedPayloads(
       : selectMetrics(phases.warmupMetrics, CHART_METRIC_KEYS);
     try {
       const data = computeChartDataFromMetricPhases(profiling, warmup, metricsContext);
+      if (Object.keys(warmup).length === 0) profilingChart = data;
       chartSeries = data.series;
       promptTokenTotals = data.promptTokenTotals;
       if (promptTokenTotals.rolesUnidentified) {
@@ -102,6 +103,13 @@ export async function computeTraceDerivedPayloads(
     } catch (error) {
       warnings.push(`chart series failed (${errorMessage(error)}), so it is empty`);
     }
+    aggregateStats = withServerMetricAggregateStats(
+      aggregateStats,
+      aggregateMetrics,
+      warnings,
+      metricsContext,
+      profilingChart,
+    );
   }
 
   return {

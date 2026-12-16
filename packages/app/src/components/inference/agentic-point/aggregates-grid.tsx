@@ -42,8 +42,8 @@ export function AggregatesGrid({
           loading: (count: number) => `正在解析 trace 数据，并汇总 ${count} 个配置……`,
           isl: '各配置的 ISL 分布',
           osl: '各配置的 OSL 分布',
-          kv: '各配置的 KV cache 利用率',
-          prefix: '各配置的 Prefix cache 命中率',
+          kv: '各配置的 KV cache 利用率（服务端原始采样）',
+          prefix: '各配置的 Prefix cache 命中率（服务端原始采样）',
         }
       : {
           missing: 'SKU sibling list not loaded yet — open a point to populate.',
@@ -51,8 +51,8 @@ export function AggregatesGrid({
             `Computing aggregates across ${count} configs… (parsing trace blobs)`,
           isl: 'ISL Distribution (Across Configs)',
           osl: 'OSL Distribution (Across Configs)',
-          kv: 'KV Cache Utilization (Across Configs)',
-          prefix: 'Prefix Cache Hit Rate (Across Configs)',
+          kv: 'KV Cache Utilization (Raw Server Samples)',
+          prefix: 'Prefix Cache Hit Rate (Raw Server Samples)',
         };
   if (siblings.length === 0) {
     return <EmptyState>{t.missing}</EmptyState>;
@@ -64,7 +64,14 @@ export function AggregatesGrid({
   const islPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.isl));
   const oslPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.osl));
   const kvPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.kvCacheUtil));
-  const prefixPoints = labeled.map((s) => toAggPoint(s, aggregates?.[s.id]?.prefixCacheHitRate));
+  const prefixPoints = labeled.map((s) => {
+    const point = toAggPoint(s, aggregates?.[s.id]?.prefixCacheHitRate);
+    for (const key of Object.keys(point.values) as PercentileKey[]) {
+      const value = point.values[key];
+      if (value === undefined || !(value >= 0 && value <= 1)) delete point.values[key];
+    }
+    return point;
+  });
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-2">
       <ExpandableChart

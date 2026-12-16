@@ -326,6 +326,32 @@ const benchmarkMetricsSchema: ApiSchema = {
       description:
         'Agentic rows: where the cache hit rates came from. producer = the benchmark result’s own valid rates; trace_counters = rates derived from the trace’s prompt-token counters. Absent on older rows.',
     },
+    server_cache_incomplete: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Cache evidence is incomplete, inconsistent or cannot be assigned to prefill. Missing rates are not zero.',
+    },
+    server_cache_tiers_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'TRT tier counters close to an independent cached-token measurement within one percentage point. External includes host.',
+    },
+    server_token_coverage_mismatch: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'An observed token counter differs from the client profiling window by more than 5%. This flag alone cannot identify the cause.',
+    },
+    server_metrics_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX profiling CSV derivation used at ingest.',
+    },
+    server_kv_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX KV capacity derivation from profiling gauges.',
+    },
   },
 };
 const powerAuditSchema: ApiSchema = {
@@ -3557,8 +3583,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      'scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 汇总各端点，可能重复计数。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3586,6 +3612,7 @@ export const apiOperations: readonly ApiOperation[] = [
               prefill_ep: integerSchema,
               prefill_dp_attention: booleanSchema,
               prefill_num_workers: integerSchema,
+              server_cache_tiers_verified: nullableNumberSchema,
               decode_tp: integerSchema,
               decode_ep: integerSchema,
               decode_dp_attention: booleanSchema,
@@ -3609,6 +3636,12 @@ export const apiOperations: readonly ApiOperation[] = [
           hostKvCacheUsage: arraySchema(anyObjectSchema),
           kvCacheUsageByEngine: arraySchema(anyObjectSchema),
           kvCachePoolTokens: nullableNumberSchema,
+          scope: {
+            type: 'string',
+            enum: ['aggregate', 'service', 'frontend', 'pooled'],
+            description:
+              'Scope of token series. Queue and occupancy still describe the deployment.',
+          },
           metricSources: arraySchema(anyObjectSchema),
         }),
         {
@@ -3634,6 +3667,7 @@ export const apiOperations: readonly ApiOperation[] = [
           hostKvCacheUsage: [],
           kvCacheUsageByEngine: [],
           kvCachePoolTokens: 983040,
+          scope: 'aggregate',
           metricSources: [],
         },
       ),

@@ -13,10 +13,15 @@
 
 import {
   CHART_SERIES_SUMMARY_VERSION,
+  LEGACY_CHART_SERIES_SUMMARY_VERSION,
   decodeChartSeriesSummary,
+  isDiagnosticTotal,
+  projectMetricSource,
+  projectTraceServerMetrics,
   summarizeChartSeries,
   type KvMetricSource,
   type MetricSourceDescriptor,
+  type TraceScope,
 } from '../etl/chart-series-summary';
 import {
   CHART_SERIES_VERSION,
@@ -41,7 +46,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 6;
+const POINT_META_VERSION = 7;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -84,9 +89,12 @@ export interface PointMeta {
   server_gpu_cache_hit_rate: number | null;
   /** Cumulative end-of-run CPU offload cache-hit. */
   server_cpu_cache_hit_rate: number | null;
+  server_cache_tiers_verified: number | null;
 }
 
 export interface TraceServerMetrics {
+  /** Token/cache scope. Queue depth and occupancy still describe the deployment. */
+  scope: TraceScope;
   /** Point context — hardware, model, conc, etc. for the page header. */
   meta: PointMeta;
   /** ns wall-clock of the first window's start; for debugging only. */
@@ -99,7 +107,7 @@ export interface TraceServerMetrics {
   timeslicesCount: number;
   /** vllm:kv_cache_usage_perc avg per scrape, values in 0..1. */
   kvCacheUsage: TimeSeriesPoint[];
-  /** Per-window prefix-cache hit rate computed as Δhits / Δqueries (0..1). */
+  /** Per-window hits / prompt for service totals; native ratio otherwise. */
   prefixCacheHitRate: TimeSeriesPoint[];
   /** Request queue depth: running, waiting, total per scrape. */
   queueDepth: QueueDepthPoint[];
@@ -131,7 +139,42 @@ export interface TraceServerMetrics {
   metricSources: MetricSourceDescriptor[];
 }
 
+/**
+ * Format 1 summaries contain identities but not their measurements. Fetch the
+ * chart's worker-level time series only for that case or an explicit role
+ * diagnostic. Never fetch raw scrapes or the much larger per-rank overlays.
+ * Fail closed on an oversized projection rather than returning a partial sum.
+ */
+async function readWorkerSeries(
+  sql: DbClient,
+  replayId: number,
+  diagnostic = false,
+): Promise<MetricSourceSeries[]> {
+  const rows = (await sql`
+    select case when sum(pg_column_size(worker)) over () <= ${INLINE_SUMMARY_BYTES}
+      then worker end as worker
+    from (
+      -- The service projection needs to know whether a gauge exists (to
+      -- retain gauge-only workers), not its entire history.
+      select case when ${diagnostic} then metric_source - 'kvCacheUsageByEngine'
+        else metric_source - array['kvCacheUsageByEngine', 'kvCacheUsage', 'hostKvCacheUsage', 'queueDepth', 'prefixCacheHitRate'] ||
+          jsonb_build_object(
+            'kvCacheUsage', jsonb_path_query_array(metric_source, '$.kvCacheUsage[0]'),
+            'hostKvCacheUsage', jsonb_path_query_array(metric_source, '$.hostKvCacheUsage[0]'),
+            'queueDepth', jsonb_path_query_array(metric_source, '$.queueDepth[0]'),
+            'prefixCacheHitRate', jsonb_path_query_array(metric_source, '$.prefixCacheHitRate[0]')
+          ) end as worker
+      from agentic_trace_replay atr,
+        lateral jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
+      where atr.id = ${replayId} and (atr.chart_series->>'version')::int = ${CHART_SERIES_VERSION}
+    ) workers
+  `) as unknown as { worker: MetricSourceSeries | null }[];
+  return rows.flatMap(({ worker }) => (worker ? [worker] : []));
+}
+
 interface RawMetaRow extends PointMeta {
+  client_prompt_tokens: number | null;
+  client_generation_tokens: number | null;
   trace_replay_id: number | null;
   has_blob: boolean;
   summary_gz: string | null;
@@ -179,6 +222,7 @@ function buildMeta(row: RawMetaRow): PointMeta {
       row.server_gpu_cache_hit_rate === null ? null : Number(row.server_gpu_cache_hit_rate),
     server_cpu_cache_hit_rate:
       row.server_cpu_cache_hit_rate === null ? null : Number(row.server_cpu_cache_hit_rate),
+    server_cache_tiers_verified: row.server_cache_tiers_verified === 1 ? 1 : null,
   };
 }
 
@@ -227,6 +271,11 @@ export async function getTraceServerMetrics(
       nullif(br.metrics ->> 'router_version', '') as router_version,
       (br.metrics ->> 'server_gpu_cache_hit_rate')::numeric as server_gpu_cache_hit_rate,
       (br.metrics ->> 'server_cpu_cache_hit_rate')::numeric as server_cpu_cache_hit_rate,
+      (br.metrics ->> 'server_cache_tiers_verified')::int as server_cache_tiers_verified,
+      (br.metrics ->> 'mean_input_tokens')::float8 *
+        (br.metrics ->> 'total_requests_completed')::float8 as client_prompt_tokens,
+      (br.metrics ->> 'mean_output_tokens_actual')::float8 *
+        (br.metrics ->> 'total_requests_completed')::float8 as client_generation_tokens,
       (br.metrics ->> 'kv_cache_pool_tokens')::numeric as kv_cache_pool_tokens
     from benchmark_results br
     join configs c on c.id = br.config_id
@@ -234,7 +283,7 @@ export async function getTraceServerMetrics(
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
     cross join lateral (
       select coalesce(
-        atr.chart_series_summary_version = ${CHART_SERIES_SUMMARY_VERSION}
+        atr.chart_series_summary_version in (${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION})
           and octet_length(atr.chart_series_summary_gz) <= ${INLINE_SUMMARY_BYTES},
         false
       ) as is_current
@@ -245,21 +294,27 @@ export async function getTraceServerMetrics(
   if (!row) return null;
   if (!row.has_blob || row.trace_replay_id === null) return null;
   const meta = buildMeta(row);
+  const coverage = {
+    ...meta,
+    clientPromptTokens: row.client_prompt_tokens,
+    clientGenerationTokens: row.client_generation_tokens,
+  };
   const kvCachePoolTokens =
     row.kv_cache_pool_tokens === null ? null : Number(row.kv_cache_pool_tokens);
 
-  if (row.summary_gz !== null) {
+  const summary = row.summary_gz
+    ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
+    : row.chart_series && Number(row.chart_series.version) === CHART_SERIES_VERSION
+      ? summarizeChartSeries(row.chart_series, row.metric_sources)
+      : null;
+  if (summary) {
+    const needsWorkers =
+      meta.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
+    const workers = needsWorkers ? await readWorkerSeries(sql, row.trace_replay_id) : [];
     return {
       meta,
       kvCachePoolTokens,
-      ...decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64')),
-    };
-  }
-  if (row.chart_series && Number(row.chart_series.version) === CHART_SERIES_VERSION) {
-    return {
-      meta,
-      kvCachePoolTokens,
-      ...summarizeChartSeries(row.chart_series, row.metric_sources),
+      ...projectTraceServerMetrics(summary, workers, coverage),
     };
   }
 
@@ -275,15 +330,24 @@ export async function getTraceServerMetrics(
   const series = await computeChartSeries(blob, {
     framework: row.framework,
     disagg: row.disagg,
+    clientPromptTokens: row.client_prompt_tokens ?? undefined,
+    clientGenerationTokens: row.client_generation_tokens ?? undefined,
   });
   if (!series) return null;
 
   writeBackChartSeries(sql, row.trace_replay_id, series);
 
-  return { meta, kvCachePoolTokens, ...summarizeChartSeries(series, series.metricSources) };
+  const derived = summarizeChartSeries(series, series.metricSources);
+  return {
+    meta,
+    kvCachePoolTokens,
+    ...projectTraceServerMetrics(derived, series.metricSources, coverage),
+  };
 }
 
 interface RawMetricSourceRow {
+  client_prompt_tokens: number | null;
+  client_generation_tokens: number | null;
   trace_replay_id: number | null;
   has_blob: boolean;
   chart_series_version: number | null;
@@ -298,6 +362,7 @@ export async function getTraceServerMetricSource(
   benchmarkResultId: number,
   sourceId: string,
 ): Promise<MetricSourceSeries | null> {
+  const diagnostic = isDiagnosticTotal(sourceId);
   const rows = (await sql`
     select
       br.trace_replay_id,
@@ -305,12 +370,16 @@ export async function getTraceServerMetricSource(
       (atr.chart_series->>'version')::int as chart_series_version,
       c.framework,
       c.disagg,
-      (
+      (br.metrics ->> 'mean_input_tokens')::float8 *
+        (br.metrics ->> 'total_requests_completed')::float8 as client_prompt_tokens,
+      (br.metrics ->> 'mean_output_tokens_actual')::float8 *
+        (br.metrics ->> 'total_requests_completed')::float8 as client_generation_tokens,
+      case when not ${diagnostic} then (
         select metric_source
         from jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
         where metric_source->'source'->>'id' = ${sourceId}
         limit 1
-      ) as metric_source
+      ) end as metric_source
     from benchmark_results br
     join configs c on c.id = br.config_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
@@ -319,15 +388,20 @@ export async function getTraceServerMetricSource(
   const row = rows[0];
   if (!row || !row.has_blob || row.trace_replay_id === null) return null;
 
-  if (row.chart_series_version === CHART_SERIES_VERSION) return row.metric_source;
+  if (row.chart_series_version === CHART_SERIES_VERSION) {
+    if (!diagnostic) return row.metric_source;
+    return projectMetricSource(await readWorkerSeries(sql, row.trace_replay_id, true), sourceId);
+  }
 
   const blob = await readServerMetricsGz(sql, row.trace_replay_id);
   if (!blob) return null;
   const series = await computeChartSeries(blob, {
     framework: row.framework,
     disagg: row.disagg,
+    clientPromptTokens: row.client_prompt_tokens ?? undefined,
+    clientGenerationTokens: row.client_generation_tokens ?? undefined,
   });
   if (!series) return null;
   writeBackChartSeries(sql, row.trace_replay_id, series);
-  return series.metricSources.find(({ source }) => source.id === sourceId) ?? null;
+  return projectMetricSource(series.metricSources, sourceId);
 }

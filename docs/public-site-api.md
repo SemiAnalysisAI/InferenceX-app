@@ -8,6 +8,15 @@ patterns for both languages. Set `locale=zh` on site, news and content reads
 for Simplified Chinese. The default is English. These three reads have no
 pagination and allow five minutes of shared caching.
 
+For AgentX point diagnostics, read `scope` from
+`GET /api/v1/trace-server-metrics?id=…`. The default is `aggregate` on a
+non-disaggregated deployment. On a split deployment, `service` uses prefill
+input and decode output, `frontend` uses validated request-level counters,
+and `pooled` warns that workers may count the same request twice. Worker
+coverage and cache measurements can still be incomplete. Queue and KV
+occupancy describe the deployment. Diagnostic role totals and physical work
+are alternative views, not extra work to add to the workers.
+
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 

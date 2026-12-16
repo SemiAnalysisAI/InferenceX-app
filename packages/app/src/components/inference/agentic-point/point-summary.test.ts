@@ -10,7 +10,7 @@ mock.module('next/navigation', () => ({
 
 import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
 
-import { PointSummary } from './point-summary';
+import { combinedChartCache, PointSummary } from './point-summary';
 
 const withQueryClient = (ui: ReactNode) =>
   createElement(QueryClientProvider, { client: new QueryClient() }, ui);
@@ -71,7 +71,7 @@ describe('PointSummary', () => {
 
   it('hides a stale CPU cache hit rate when offload is disabled', () => {
     const html = renderToStaticMarkup(
-      withQueryClient(createElement(PointSummary, { meta: meta() })),
+      withQueryClient(createElement(PointSummary, { meta: meta({ disagg: false }) })),
     );
 
     expect(html).toContain('Chip cache hit');
@@ -80,7 +80,9 @@ describe('PointSummary', () => {
 
   it('shows the CPU cache hit rate when offload is enabled', () => {
     const html = renderToStaticMarkup(
-      withQueryClient(createElement(PointSummary, { meta: meta({ offload_mode: 'on' }) })),
+      withQueryClient(
+        createElement(PointSummary, { meta: meta({ disagg: false, offload_mode: 'on' }) }),
+      ),
     );
 
     expect(html).toContain('CPU cache hit');
@@ -93,6 +95,7 @@ describe('PointSummary', () => {
         createElement(PointSummary, {
           meta: meta({
             framework: 'dynamo-trt',
+            disagg: false,
             kv_offloading: 'dram',
             server_gpu_cache_hit_rate: 0.978,
             server_cpu_cache_hit_rate: null,
@@ -104,6 +107,101 @@ describe('PointSummary', () => {
     expect(html).toContain('Combined chip + CPU cache hit');
     expect(html).toContain('97.80%');
     expect(html).not.toContain('>CPU cache hit<');
+  });
+
+  it('does not transfer verified TRT header provenance to unsplit worker charts', () => {
+    const point = meta({
+      disagg: false,
+      framework: 'dynamo-trt',
+      kv_offloading: 'dram',
+      server_cache_tiers_verified: 1,
+    });
+    const html = renderToStaticMarkup(
+      withQueryClient(createElement(PointSummary, { meta: point })),
+    );
+    expect(html).toContain('CPU cache hit');
+    expect(html).toContain('42.00%');
+    expect(html).not.toContain('Combined');
+    expect(combinedChartCache(point, { 'cache hit (HBM)': [{ t: 0, value: 1 }] })).toBe(true);
+    for (const tier of ['gpu', 'remote', 'connector', 'CPU offload']) {
+      expect(combinedChartCache(point, { [`cache hit (${tier})`]: [{ t: 0, value: 0 }] })).toBe(
+        false,
+      );
+    }
+  });
+
+  it('never substitutes pooled hits for missing prefill evidence', () => {
+    const html = renderToStaticMarkup(
+      withQueryClient(createElement(PointSummary, { meta: meta({ offload_mode: 'on' }) })),
+    );
+    expect(html).toContain('Prefill · HBM share');
+    expect(html).not.toContain('50.00%');
+    expect(html).not.toContain('42.00%');
+  });
+
+  it('shows transfers as a share of prefill sources without assigning them to the CPU', () => {
+    const html = renderToStaticMarkup(
+      withQueryClient(
+        createElement(PointSummary, {
+          meta: meta({ offload_mode: 'on' }),
+          prefillSources: {
+            local_cache_hit: [
+              { t: 0, value: 15 },
+              { t: 1, value: 5 },
+            ],
+            external_kv_transfer: [{ t: 1, value: 75 }],
+            local_compute: [{ t: 1, value: 5 }],
+          },
+        }),
+      ),
+    );
+    expect(html).toContain('20.00%');
+    expect(html).toContain('75.00%');
+    expect(html).toContain('Prefill · external KV share');
+    expect(html).not.toContain('CPU');
+    expect(html).toContain('full trace');
+  });
+
+  it('retains the configured ATOM offload without inferring a CPU share from pooled counters', () => {
+    const html = renderToStaticMarkup(
+      withQueryClient(
+        createElement(PointSummary, {
+          meta: meta({
+            framework: 'mooncake-atom',
+            kv_offloading: 'dram',
+            server_cpu_cache_hit_rate: 0.36845,
+          }),
+        }),
+      ),
+    );
+    expect(html).toContain('DRAM');
+    expect(html).not.toContain('36.85%');
+    expect(html).not.toContain('CPU cache hit');
+  });
+
+  it('treats both legacy and split ATOM offload sources as external, not necessarily CPU', () => {
+    const point = meta({ framework: 'atom', kv_offloading: 'dram' });
+    for (const source of ['cache hit (CPU offload)', 'cache hit (LMCache)']) {
+      const html = renderToStaticMarkup(
+        withQueryClient(
+          createElement(PointSummary, {
+            meta: point,
+            prefillSources: {
+              'cache hit (HBM)': [{ t: 0, value: 55 }],
+              [source]: [{ t: 0, value: 35 }],
+              'compute (miss)': [{ t: 0, value: 10 }],
+            },
+          }),
+        ),
+      );
+      expect(html).toContain('Prefill · external KV share');
+      expect(html).toContain('35.00%');
+      expect(html).not.toContain('CPU');
+    }
+    const aggregate = renderToStaticMarkup(
+      withQueryClient(createElement(PointSummary, { meta: { ...point, disagg: false } })),
+    );
+    expect(aggregate).not.toContain('CPU cache hit');
   });
 
   it('shows runtime component names and independently reported versions', () => {

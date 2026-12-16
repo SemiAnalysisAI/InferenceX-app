@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 
 import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
-import type { MetricSourceDescriptor, QueueDepthPoint } from '@/hooks/api/use-trace-server-metrics';
+import type { QueueDepthPoint } from '@/hooks/api/use-trace-server-metrics';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
@@ -12,7 +12,6 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { ChartEmpty, ChartSkeleton } from './chart-shared';
 import { ExpandableChart } from './expandable-chart';
-import { metricSourceLabel } from './metric-source-toolbar';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
 import {
@@ -34,7 +33,8 @@ export type RequestActivityView = 'queue' | 'completed';
 
 const SERVER_STRINGS = {
   en: {
-    kvTitle: 'KV Cache Utilization over Time',
+    kvTitle: 'KV Cache Utilization',
+    pooled: 'All endpoints',
     hbmAvg: 'Chip HBM (avg n=50)',
     avg: 'Avg',
     chipKv: 'Chip KV cache (avg n=50)',
@@ -51,15 +51,17 @@ const SERVER_STRINGS = {
     waiting: 'Waiting (avg n=50)',
     total: 'Total (avg n=50)',
     prefixTitle: 'Prefix Cache Hit Rate per Interval',
-    hbmHit: 'Chip (HBM, avg n=50)',
+    reportedHit: 'Reported hit rate (avg n=50)',
+    promptHit: 'Hits / prompt tokens (n=50)',
+    combinedPromptHit: 'Chip + CPU hits / prompt tokens (n=50)',
+    combinedHit: 'Chip + CPU (avg n=50)',
     hitAxis: 'Hit rate (%)',
     throughputSource: (source: string) => `Throughput · ${source}`,
-    throughputTitle: 'Throughput (Input & Decode)',
     throughputSeriesAria: 'Throughput series',
     input: 'Input',
     decode: 'Decode',
     tokenRate: 'Tokens / sec',
-    promptTitle: 'Cumulative Prompt Token Source Breakdown',
+    promptTitle: 'Cumulative Prompt Source Shares',
     uniqueTitle: 'Total Unique Input Tokens over Time',
     uniqueSeries: 'Cumulative unique input tokens',
     tokensAxis: 'Tokens',
@@ -69,7 +71,8 @@ const SERVER_STRINGS = {
     cachePool: (value: string) => `KV cache pool · ${value}`,
   },
   zh: {
-    kvTitle: 'KV cache 利用率随时间变化',
+    kvTitle: 'KV cache 利用率',
+    pooled: '所有端点',
     hbmAvg: '芯片 HBM（50 点均值）',
     avg: '平均值',
     chipKv: '芯片 KV cache（50 点均值）',
@@ -86,10 +89,12 @@ const SERVER_STRINGS = {
     waiting: '等待中（50 点均值）',
     total: '总数（50 点均值）',
     prefixTitle: '每个采样区间的 prefix cache 命中率',
-    hbmHit: '芯片（HBM，50 点均值）',
+    reportedHit: '上报的命中率（50 点均值）',
+    promptHit: '命中量 / prompt token 数（50 点）',
+    combinedPromptHit: '芯片 + CPU 命中量 / prompt token 数（50 点）',
+    combinedHit: '芯片 + CPU（50 点均值）',
     hitAxis: '命中率 (%)',
     throughputSource: (source: string) => `吞吐量 · ${source}`,
-    throughputTitle: '吞吐量（输入与解码）',
     throughputSeriesAria: '吞吐量序列',
     input: '输入',
     decode: '解码',
@@ -136,16 +141,28 @@ const DP_RANK_PALETTE = [
   '#eab308',
 ];
 
-function engineSeriesName(engineLabel: string): string {
-  return /^\d+$/u.test(engineLabel) ? `DP ${engineLabel}` : engineLabel;
+function engineSeriesName(engineLabel: string, index: number, locale: Locale): string {
+  if (/^\d+$/u.test(engineLabel)) return `DP ${engineLabel}`;
+  if (/^(?:prefill|decode|router|combined)$/u.test(engineLabel)) return engineLabel;
+  return locale === 'zh' ? `引擎 ${index + 1}` : `Engine ${index + 1}`;
 }
 
-export function KvCacheUtilizationCard({ sliced }: { sliced: SlicedServerSeries }) {
+interface GaugeProps {
+  sliced: SlicedServerSeries;
+  scopeLabel: string | null;
+}
+interface CacheProps {
+  sliced: SlicedServerSeries;
+  scopeLabel: string;
+  combinedCache: boolean;
+}
+
+export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
   return (
     <ExpandableChart
-      title={t.kvTitle}
+      title={`${t.kvTitle} · ${scopeLabel ?? t.pooled}`}
       render={(size) => {
         if (!sliced) return <ChartSkeleton />;
         const serverSeries = sliced.series;
@@ -154,7 +171,7 @@ export function KvCacheUtilizationCard({ sliced }: { sliced: SlicedServerSeries 
         const hasPerEngine = allEngines.length > 1;
         const perEngine = allEngines
           .map((e, i) => ({
-            name: engineSeriesName(e.engineLabel),
+            name: engineSeriesName(e.engineLabel, i, locale),
             data: rollingAverage(e.points, 50),
             color: DP_RANK_PALETTE[i % DP_RANK_PALETTE.length]!,
             strokeWidth: 1,
@@ -199,13 +216,13 @@ export function KvCacheUtilizationCard({ sliced }: { sliced: SlicedServerSeries 
 
 export function RequestActivityCard({
   sliced,
+  scopeLabel,
   phaseTimeline,
   timelineLoading,
   timelineError,
   view,
   onViewChange,
-}: {
-  sliced: SlicedServerSeries;
+}: GaugeProps & {
   phaseTimeline: RequestChartData | null;
   timelineLoading: boolean;
   timelineError?: string;
@@ -224,7 +241,7 @@ export function RequestActivityCard({
   );
   return (
     <ExpandableChart
-      title={view === 'queue' ? t.queueTitle : t.completedTitle}
+      title={view === 'queue' ? `${t.queueTitle} · ${scopeLabel ?? t.pooled}` : t.completedTitle}
       testId="request-activity-chart"
       controls={
         <SegmentedToggle
@@ -313,31 +330,48 @@ export function RequestActivityCard({
   );
 }
 
-export function PrefixCacheHitRateCard({ sliced }: { sliced: SlicedServerSeries }) {
+export function PrefixCacheHitRateCard({
+  sliced,
+  scopeLabel,
+  combinedCache,
+  promptDenominator,
+}: CacheProps & { promptDenominator: boolean }) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
   const hitRateData = useMemo(() => {
     if (!sliced) return [];
     const serverSeries = sliced.series;
+    // A rejected or missing ratio must not re-enter the window as numerator-only data.
+    const rates = serverSeries.prefixCacheHitRate.filter(({ value }) => value >= 0 && value <= 1);
+    const covered = new Set(rates.map((point) => point.t));
     const weighted = rollingRatioFromComponents(
-      serverSeries.prefixCacheHitRate,
-      serverSeries.prefixCacheHitsTps,
+      rates,
+      serverSeries.prefixCacheHitsTps.filter((point) => covered.has(point.t)),
       serverSeries.prefillTps,
       50,
+      Infinity,
     );
-    return weighted.length > 0 ? weighted : rollingAverage(serverSeries.prefixCacheHitRate, 50);
+    return weighted.length > 0
+      ? weighted.filter(({ value }) => value <= 1)
+      : rollingAverage(rates, 50);
   }, [sliced]);
 
   return (
     <ExpandableChart
-      title={t.prefixTitle}
+      title={`${t.prefixTitle} · ${scopeLabel}`}
       render={(size) => {
         if (!sliced) return <ChartSkeleton />;
         return (
           <TimeSeriesChart
             series={[
               {
-                name: t.hbmHit,
+                name: promptDenominator
+                  ? combinedCache
+                    ? t.combinedPromptHit
+                    : t.promptHit
+                  : combinedCache
+                    ? t.combinedHit
+                    : t.reportedHit,
                 data: hitRateData,
                 color: '#a855f7',
                 strokeWidth: 2,
@@ -357,12 +391,12 @@ export function PrefixCacheHitRateCard({ sliced }: { sliced: SlicedServerSeries 
 
 export function ThroughputCard({
   sliced,
-  selectedSource,
+  scopeLabel,
   selected,
   onSelectedChange,
 }: {
   sliced: SlicedServerSeries;
-  selectedSource: MetricSourceDescriptor | undefined;
+  scopeLabel: string;
   selected: ReadonlySet<ThroughputSeriesKey>;
   onSelectedChange: (next: ReadonlySet<ThroughputSeriesKey>) => void;
 }) {
@@ -370,11 +404,7 @@ export function ThroughputCard({
   const t = SERVER_STRINGS[locale];
   return (
     <ExpandableChart
-      title={
-        selectedSource
-          ? t.throughputSource(metricSourceLabel(selectedSource.source, locale))
-          : t.throughputTitle
-      }
+      title={t.throughputSource(scopeLabel)}
       controls={
         <MultiSelect
           triggerTestId="throughput-series-select"
@@ -438,16 +468,24 @@ export function ThroughputCard({
   );
 }
 
-export function PromptTokenSourceCard({ sliced }: { sliced: SlicedServerSeries }) {
+export function PromptTokenSourceCard({
+  sliced,
+  scopeLabel,
+  combinedCache,
+  atom,
+}: CacheProps & { atom: boolean }) {
   const t = SERVER_STRINGS[useLocale()];
   return (
     <ExpandableChart
-      title={t.promptTitle}
+      title={`${t.promptTitle} · ${scopeLabel}`}
+      testId="prompt-source-chart"
       render={(size) => {
         if (!sliced) return <ChartSkeleton />;
         return (
           <StackedAreaChart
             sourceSeries={sliced.series.promptTokensBySource}
+            atom={atom}
+            combinedCache={combinedCache}
             durationS={sliced.durationS}
             {...size}
           />

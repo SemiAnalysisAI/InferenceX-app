@@ -47,7 +47,7 @@ import {
 } from './etl/reused-ingest-metadata';
 import type { BenchmarkParams } from './etl/benchmark-mapper';
 import { readBenchmarkArtifacts } from './etl/benchmark-artifacts';
-import { applyAgentxScrape, endpointRoles } from './etl/agentx-ingest';
+import { applyAgentxScrape, clientCoverage, endpointRoles } from './etl/agentx-ingest';
 import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
 import {
   benchmarkPointKey,
@@ -852,6 +852,10 @@ async function main(): Promise<void> {
                         serverMetricsCsv: trace.serverMetricsCsv,
                         serverMetricsJson: trace.serverMetricsJson,
                         metricsContext: {
+                          ...clientCoverage(
+                            file.rows.find(({ mapped }) => mapped === rows[0])?.raw ?? {},
+                            toInsert[0]?.metrics ?? {},
+                          ),
                           framework: toInsert[0]?.config.framework,
                           disagg: toInsert[0]?.config.disagg,
                         },

@@ -942,11 +942,18 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.intercept('GET', '/api/v1/request-timeline*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/trace-server-metric-source*', (request) => {
       const source = new URL(request.url).searchParams.get('source');
-      request.reply({ body: source === decode.source.id ? decode : prefill });
+      if (source === 'physical') {
+        request.reply({ body: sourceSeries({ id: 'physical', role: 'combined' }, 400, 401) });
+        return;
+      }
+      request.reply({
+        body: source === decode.source.id || source === 'role:decode' ? decode : prefill,
+      });
     });
     cy.intercept('GET', '/api/v1/trace-server-metrics*', {
       body: {
-        meta: pointMeta,
+        meta: { ...pointMeta, prefill_num_workers: 1, decode_num_workers: 1 },
+        scope: 'service',
         startNs: 0,
         endNs: 61_000_000_000,
         durationS: 61,
@@ -960,7 +967,13 @@ describe('Agentic point orchestrator metric sources', () => {
         prefixCacheHitsTps: prefill.prefixCacheHitsTps,
         hostKvCacheUsage: [],
         kvCacheUsageByEngine: [],
-        metricSources: [{ source: prefill.source }, { source: decode.source }],
+        metricSources: [
+          { source: prefill.source },
+          { source: decode.source },
+          { source: { id: 'role:prefill', role: 'prefill' } },
+          { source: { id: 'role:decode', role: 'decode' } },
+          { source: { id: 'physical', role: 'combined' } },
+        ],
       },
     });
     cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
@@ -970,16 +983,33 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.get('[data-testid="metric-source-toolbar"]')
       .should('have.css', 'position', 'sticky')
       .and('have.css', 'top', '64px');
-    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'All endpoints').click();
-    cy.contains('[role="option"]', 'Decode · decode-a').click();
+    cy.get('[data-testid="metric-scope-note"]').should('contain.text', 'P 1/1 · D 1/1');
+    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Service').click();
+    cy.get('[role="option"]').should('have.length', 6).and('not.contain.text', 'internal.test');
+    cy.contains('[role="option"]', 'Decode · worker 1').click();
 
-    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · decode-a');
-    cy.contains('h2', 'Throughput · Decode · decode-a').should('be.visible');
+    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · worker 1');
+    cy.contains('h2', 'Throughput · Decode · worker 1').should('be.visible');
     cy.contains(legendLabel, 'Decode (avg n=50)').should('be.visible');
 
     cy.get('[data-testid="metric-source-select"]').click();
-    cy.contains('[role="option"]', 'Prefill · prefill-a').click();
-    cy.contains('h2', 'Throughput · Prefill · prefill-a').should('be.visible');
+    cy.contains('[role="option"]', 'Prefill · worker 1').click();
+    cy.contains('h2', 'Throughput · Prefill · worker 1').should('be.visible');
+  });
+
+  it('restores service counters after inspecting role totals and physical work', () => {
+    for (const label of ['Prefill total', 'Decode total', 'Physical work', 'Service']) {
+      cy.get('[data-testid="metric-source-select"]').click();
+      cy.contains('[role="option"]', label).click();
+      cy.contains('h2', `Throughput · ${label}`)
+        .closest('section')
+        .find('[role="slider"]')
+        .should('have.attr', 'aria-valuetext')
+        .and(
+          'contain',
+          `Input (avg n=50): ${label === 'Physical work' ? 400 : label === 'Decode total' ? 300 : 100}`,
+        );
+    }
   });
 
   it('toggles input and decode independently while keeping one visible', () => {
@@ -1039,7 +1069,7 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.visit('/zh/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
     cy.get('[data-testid="metric-source-select"]').click();
     fastForwardQueryRetry('[data-testid="agentic-metric-source-query-error"]', () => {
-      cy.contains('[role="option"]', '解码 · decode-a').click();
+      cy.contains('[role="option"]', '解码 · worker 1').click();
     });
 
     cy.get('[data-testid="agentic-metric-source-query-error"]')
@@ -1047,7 +1077,7 @@ describe('Agentic point orchestrator metric sources', () => {
       .and('contain.text', '重试');
     cy.get('[data-testid="agentic-metric-source-query-error"]').contains('button', '重试').click();
     cy.get('[data-testid="agentic-metric-source-query-error"]').should('not.exist');
-    cy.contains('h2', '吞吐量 · 解码 · decode-a').should('be.visible');
+    cy.contains('h2', '吞吐量 · 解码 · worker 1').should('be.visible');
     cy.then(() => expect(attempts).to.equal(3));
   });
 });

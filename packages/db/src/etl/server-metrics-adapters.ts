@@ -8,6 +8,9 @@ export interface RawMetricSourceSeries {
 export interface ServerMetricsContext {
   framework?: string | null;
   disagg?: boolean;
+  endpointRoles?: Record<string, string>;
+  clientPromptTokens?: number;
+  clientGenerationTokens?: number;
 }
 
 export interface MetricSource {

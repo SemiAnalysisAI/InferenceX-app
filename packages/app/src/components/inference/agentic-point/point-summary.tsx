@@ -1,11 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
-import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
+import type { PointMeta, TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import type { Locale } from '@/lib/i18n/i18n';
-import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheReuseLink } from '@/components/inference/ui/CacheReuseLink';
 import {
@@ -27,6 +27,11 @@ export const POINT_SUMMARY_STRINGS = {
     gpuCacheHit: 'Chip cache hit',
     cpuCacheHit: 'CPU cache hit',
     combinedCacheHit: 'Combined chip + CPU cache hit',
+    prefillChip: 'Prefill · HBM share',
+    prefillCombined: 'Prefill · chip + CPU share',
+    prefillExternal: 'Prefill · external KV share',
+    prefillHost: 'Prefill · CPU share',
+    sourceTotal: 'Shares use the sum of reported prefill source samples over the full trace.',
     enabledLegacy: 'Enabled (legacy data)',
     disabledLegacy: 'Disabled (legacy data)',
     none: 'None',
@@ -44,6 +49,11 @@ export const POINT_SUMMARY_STRINGS = {
     gpuCacheHit: '芯片 cache 命中率',
     cpuCacheHit: 'CPU cache 命中率',
     combinedCacheHit: '芯片 + CPU 综合 cache 命中率',
+    prefillChip: '预填充 · HBM 占比',
+    prefillCombined: '预填充 · 芯片 + CPU 占比',
+    prefillExternal: '预填充 · 外部 KV 占比',
+    prefillHost: '预填充 · CPU 占比',
+    sourceTotal: '占比以整段 trace 中预填充端各来源的采样值总和为分母。',
     enabledLegacy: '已启用（旧版数据）',
     disabledLegacy: '已禁用（旧版数据）',
     none: '无',
@@ -51,11 +61,13 @@ export const POINT_SUMMARY_STRINGS = {
 } as const;
 
 const fmtPct = (v: number | null | undefined): string =>
-  v === null || v === undefined || Number.isNaN(v) ? '—' : `${(v * 100).toFixed(2)}%`;
+  v === null || v === undefined || !Number.isFinite(v) || v < 0 || v > 1
+    ? '—'
+    : `${(v * 100).toFixed(2)}%`;
 
 function MetaLine({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className="text-sm font-medium text-foreground">{value}</span>
     </div>
@@ -70,11 +82,60 @@ function offloadDisplay(meta: PointMeta, locale: Locale): string {
   return meta.offload_mode.toLowerCase() === 'on' ? t.enabledLegacy : t.disabledLegacy;
 }
 
-export function PointSummary({ meta }: { meta: PointMeta }) {
+type PromptSources = TraceServerMetrics['promptTokensBySource'];
+
+// A verified run summary does not upgrade older worker charts. Use the selected
+// chart's own tier evidence, including explicitly measured zero-valued buckets.
+export function combinedChartCache(meta: PointMeta, sources?: PromptSources) {
+  return (
+    isKvOffloadEnabled(meta) &&
+    frameworkFamily(meta.framework) === 'trt' &&
+    !['gpu', 'CPU offload', 'remote', 'connector'].some(
+      (tier) => sources?.[`cache hit (${tier})`]?.length,
+    )
+  );
+}
+
+// The same denominator as the cumulative source chart, not a claim about all requests.
+// A missing bucket can mean the counter was never exported; do not manufacture a zero.
+function sourceShares(sources: PromptSources | undefined, atom: boolean) {
+  if (!sources) return {};
+  const totals = Object.fromEntries(
+    Object.entries(sources)
+      .filter(([, points]) => points.length > 0)
+      .map(([name, points]) => [name, points.reduce((sum, point) => sum + point.value, 0)]),
+  );
+  const total = Object.values(totals).reduce((sum, value) => sum + value, 0);
+  if (!(total > 0)) return {};
+  const share = (count: number | undefined) => (count === undefined ? undefined : count / total);
+  // Older ATOM charts stored LMCache counters under the CPU bucket. They
+  // establish external reuse, not the memory tier that served it.
+  const host = totals['cache hit (CPU offload)'];
+  return {
+    chip: share(totals.local_cache_hit ?? totals['cache hit (HBM)'] ?? totals['cache hit (gpu)']),
+    external: share(
+      totals.external_kv_transfer ?? totals['cache hit (LMCache)'] ?? (atom ? host : undefined),
+    ),
+    cpu: atom ? undefined : share(host),
+  };
+}
+
+export function PointSummary({
+  meta,
+  prefillSources,
+}: {
+  meta: PointMeta;
+  prefillSources?: PromptSources;
+}) {
   const locale = useLocale();
   const t = POINT_SUMMARY_STRINGS[locale];
-  const showCpuCacheHit = isKvOffloadEnabled(meta);
-  const showCombinedCacheHit = showCpuCacheHit && frameworkFamily(meta.framework) === 'trt';
+  const atom = frameworkFamily(meta.framework) === 'atom';
+  const showCpuCacheHit = isKvOffloadEnabled(meta) && !atom;
+  const showCombinedCacheHit = meta.disagg
+    ? combinedChartCache(meta, prefillSources)
+    : combinedCacheHit(meta);
+  const recorded = engineCacheHit(meta);
+  const shares = useMemo(() => sourceShares(prefillSources, atom), [prefillSources, atom]);
   const offloadBackend = versionedComponentLabel(
     meta.kv_offload_backend,
     meta.kv_offload_backend_version,
@@ -116,16 +177,36 @@ export function PointSummary({ meta }: { meta: PointMeta }) {
         {transferEngine && <MetaLine label={t.transferEngine} value={transferEngine} />}
         {router && <MetaLine label={t.router} value={router} />}
         <MetaLine label={t.concurrency} value={meta.conc} />
-        <MetaLine
-          label={showCombinedCacheHit ? t.combinedCacheHit : t.gpuCacheHit}
-          value={fmtPct(meta.server_gpu_cache_hit_rate)}
-        />
-        {showCpuCacheHit && !showCombinedCacheHit && (
-          <MetaLine label={t.cpuCacheHit} value={fmtPct(meta.server_cpu_cache_hit_rate)} />
+        {meta.disagg ? (
+          <>
+            <MetaLine
+              label={showCombinedCacheHit ? t.prefillCombined : t.prefillChip}
+              value={fmtPct(shares.chip)}
+            />
+            {shares.external !== undefined && (
+              <MetaLine label={t.prefillExternal} value={fmtPct(shares.external)} />
+            )}
+            {showCpuCacheHit && !showCombinedCacheHit && shares.cpu !== undefined && (
+              <MetaLine label={t.prefillHost} value={fmtPct(shares.cpu)} />
+            )}
+          </>
+        ) : (
+          <>
+            <MetaLine
+              label={showCombinedCacheHit ? t.combinedCacheHit : t.gpuCacheHit}
+              value={fmtPct(recorded?.chip)}
+            />
+            {showCpuCacheHit && !showCombinedCacheHit && (
+              <MetaLine label={t.cpuCacheHit} value={fmtPct(recorded?.cpu)} />
+            )}
+          </>
         )}
         {meta.isl !== null && <MetaLine label="ISL" value={meta.isl} />}
         {meta.osl !== null && <MetaLine label="OSL" value={meta.osl} />}
       </div>
+      {meta.disagg && Object.values(shares).some((value) => value !== undefined) && (
+        <p className="mt-2 text-xs text-muted-foreground">{t.sourceTotal}</p>
+      )}
     </div>
   );
 }

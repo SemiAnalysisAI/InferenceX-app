@@ -12,7 +12,6 @@ mock.module('@/lib/cache/api-cache', () => ({
 
 import { STATS_VERSION } from '@semianalysisai/inferencex-db/queries/agentic-aggregates';
 import { REQUEST_TIMELINE_VERSION } from '@semianalysisai/inferencex-db/etl/compute-request-timeline';
-import { CHART_SERIES_VERSION } from '@semianalysisai/inferencex-db/etl/compute-chart-series';
 import { REQUEST_CHART_DATA_VERSION } from '@semianalysisai/inferencex-db/queries/request-chart-data';
 import { TRACE_SERVER_METRICS_VERSION } from '@semianalysisai/inferencex-db/queries/trace-server-metrics';
 
@@ -41,8 +40,10 @@ describe('agentic blob-cache keys are version-derived', () => {
     expect(traceServerMetricsKey).toBe(`trace-server-metrics-v${TRACE_SERVER_METRICS_VERSION}`);
   });
 
-  it('trace-server-metric-source key embeds CHART_SERIES_VERSION', () => {
-    expect(traceServerMetricSourceKey).toBe(`trace-server-metric-source-v${CHART_SERIES_VERSION}`);
+  it('trace-server-metric-source uses the same projection version as the selector', () => {
+    expect(traceServerMetricSourceKey).toBe(
+      `trace-server-metric-source-v${TRACE_SERVER_METRICS_VERSION}`,
+    );
   });
 
   it('trace-histograms key embeds REQUEST_TIMELINE_VERSION (its payload is read from request_timeline)', () => {

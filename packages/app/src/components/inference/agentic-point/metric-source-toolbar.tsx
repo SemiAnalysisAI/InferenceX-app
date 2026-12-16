@@ -1,6 +1,6 @@
 'use client';
 
-import type { MetricSource, MetricSourceDescriptor } from '@/hooks/api/use-trace-server-metrics';
+import type { MetricSource, TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import {
   Select,
@@ -26,18 +26,6 @@ const SOURCE_ROLE_LABEL: Record<Locale, Record<MetricSource['role'], string>> = 
   zh: { router: '路由', prefill: '预填充', decode: '解码', combined: '合并', unknown: '未知' },
 };
 
-export function metricSourceLabel(source: MetricSource, locale: Locale = 'en'): string {
-  const engineLabel = (engine: string) => (locale === 'zh' ? `引擎 ${engine}` : `engine ${engine}`);
-  const instance =
-    source.workerId ??
-    (source.dpRank ? `DP ${source.dpRank}` : null) ??
-    source.endpointUrl ??
-    (source.engine ? engineLabel(source.engine) : null);
-  return instance
-    ? `${SOURCE_ROLE_LABEL[locale][source.role]} · ${instance}`
-    : SOURCE_ROLE_LABEL[locale][source.role];
-}
-
 const TOOLBAR_STRINGS = {
   en: {
     stage: 'Stage',
@@ -46,7 +34,22 @@ const TOOLBAR_STRINGS = {
     stageAria: 'Stage phase',
     metrics: 'Server metrics',
     sourceAria: 'Server metrics source',
-    all: 'All endpoints',
+    service: 'Service',
+    frontend: 'Validated frontend',
+    frontendNote:
+      'Input and output use frontend counts checked against the client. Cache data, when available, comes from prefill workers.',
+    pooled: 'Raw counters',
+    aggregate: 'Server aggregate',
+    physical: 'Physical work',
+    prefill: 'Prefill total',
+    decode: 'Decode total',
+    coverage: 'Sources / configured workers',
+    partial: 'Incomplete or unverified coverage.',
+    serviceNote:
+      'Input and cache use prefill counters. Output uses reported decode generation. Queue and KV usage cover all endpoints.',
+    pooledNote:
+      'Cannot separate prefill and decode reliably. Raw counters can count the same prompt twice.',
+    diagnosticNote: 'Server diagnostics only. Transfers can include KV handoffs between workers.',
   },
   zh: {
     stage: '阶段',
@@ -55,9 +58,72 @@ const TOOLBAR_STRINGS = {
     stageAria: '运行阶段',
     metrics: '服务器指标',
     sourceAria: '服务器指标来源',
-    all: '所有端点',
+    service: '服务指标',
+    frontend: '已核实的前端计数',
+    frontendNote: '输入和输出取自与客户端核对过的前端计数器。若有 cache 数据，则来自预填充端。',
+    pooled: '原始计数器',
+    aggregate: '服务端汇总',
+    physical: '实际处理量',
+    prefill: '预填充合计',
+    decode: '解码合计',
+    coverage: '数据源数 / 配置的 worker 数',
+    partial: '数据不完整或覆盖范围未核实。',
+    serviceNote:
+      '输入和 cache 指标取自预填充端，输出取自解码端上报的生成量。队列和 KV 利用率涵盖所有端点。',
+    pooledNote: '无法可靠区分预填充和解码。原始计数器可能重复统计同一条 prompt。',
+    diagnosticNote: '仅用于服务端诊断。传输量可能包含 worker 之间的 KV 交接。',
   },
 } as const;
+
+interface SourceOption {
+  source: MetricSource;
+  label: string;
+  key: string;
+}
+
+export function metricScope(metrics: TraceServerMetrics | null | undefined, locale: Locale) {
+  const t = TOOLBAR_STRINGS[locale];
+  const meta = metrics?.meta;
+  const scope = metrics?.scope ?? (meta?.disagg ? 'pooled' : 'aggregate');
+  const counts = { prefill: 0, decode: 0, router: 0, combined: 0, unknown: 0 };
+  // A legacy summary has no availability information. Do not offer unverified URL aliases.
+  const descriptors = metrics?.scope ? metrics.metricSources : [];
+  const sources: SourceOption[] = descriptors.map(({ source }) => {
+    const { id, role } = source;
+    if (id === 'physical') return { source, label: t.physical, key: id };
+    if (id === 'role:prefill') return { source, label: t.prefill, key: id };
+    if (id === 'role:decode') return { source, label: t.decode, key: id };
+    const index = ++counts[role];
+    const label = `${SOURCE_ROLE_LABEL[locale][role]} · worker ${index}`;
+    return { source, label, key: `${role}:${index}` };
+  });
+  const p = meta?.prefill_num_workers || null;
+  const d = meta?.decode_num_workers || null;
+  const prefillComplete =
+    (scope === 'service' || scope === 'frontend') && counts.prefill > 0 && counts.prefill === p;
+  const incomplete = !prefillComplete || counts.decode === 0 || counts.decode !== d;
+  const coverage = `${t.coverage}: P ${counts.prefill}/${p ?? '?'} · D ${counts.decode}/${d ?? '?'}`;
+  return { scope, label: t[scope], sources, coverage, incomplete, prefillComplete };
+}
+
+export function MetricScopeNote({
+  scope,
+  diagnostic,
+}: {
+  scope: ReturnType<typeof metricScope>;
+  diagnostic: boolean;
+}) {
+  const t = TOOLBAR_STRINGS[useLocale()];
+  if (scope.scope === 'aggregate') return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="metric-scope-note">
+      <span className="font-medium text-foreground">{scope.coverage}</span>
+      {' · '}
+      {scope.incomplete && <span className="font-medium text-foreground">{t.partial} </span>}
+      {diagnostic ? t.diagnosticNote : t[`${scope.scope}Note`]}
+    </p>
+  );
+}
 
 export function stagePhaseLabels(locale: Locale): { profiling: string; warmup: string } {
   const t = TOOLBAR_STRINGS[locale];
@@ -69,6 +135,7 @@ export function MetricSourceToolbar({
   phase,
   onPhaseChange,
   metricSources,
+  defaultLabel,
   selectedSource,
   onSourceChange,
   fallbackAdapter,
@@ -76,8 +143,9 @@ export function MetricSourceToolbar({
   hasWarmup: boolean;
   phase: StagePhase;
   onPhaseChange: (phase: StagePhase) => void;
-  metricSources: MetricSourceDescriptor[];
-  selectedSource: MetricSourceDescriptor | undefined;
+  metricSources: SourceOption[];
+  defaultLabel: string;
+  selectedSource: SourceOption | undefined;
   onSourceChange: (id: string) => void;
   fallbackAdapter: string | undefined;
 }) {
@@ -90,7 +158,7 @@ export function MetricSourceToolbar({
   ];
   return (
     <div
-      className="sticky top-16 z-40 flex items-center justify-between gap-2 rounded-lg border border-border/40 bg-background/90 px-3 py-2 shadow-sm backdrop-blur"
+      className="sticky top-16 z-40 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/40 bg-background/90 px-3 py-2 shadow-sm backdrop-blur"
       data-testid="metric-source-toolbar"
     >
       {hasWarmup ? (
@@ -108,17 +176,15 @@ export function MetricSourceToolbar({
             buttonClassName="px-2.5 py-1 text-xs"
           />
         </div>
-      ) : (
-        <span />
-      )}
-      {metricSources.length > 1 ? (
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">{t.metrics}</span>
+      ) : null}
+      {metricSources.length > 0 ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-xs text-muted-foreground">{t.metrics}</span>
           <Select
-            value={selectedSource?.source.id ?? 'all'}
+            value={selectedSource?.key ?? 'all'}
             onValueChange={(value) => {
-              onSourceChange(value);
-              const source = metricSources.find((entry) => entry.source.id === value)?.source;
+              const source = metricSources.find((entry) => entry.key === value)?.source;
+              onSourceChange(source?.id ?? 'all');
               track('inference_agentic_metric_source_changed', {
                 source: value,
                 role: source?.role ?? 'all',
@@ -128,21 +194,17 @@ export function MetricSourceToolbar({
           >
             <SelectTrigger
               size="sm"
-              className="max-w-72"
+              className="min-w-0 max-w-72"
               aria-label={t.sourceAria}
               data-testid="metric-source-select"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t.all}</SelectItem>
-              {metricSources.map(({ source }) => (
-                <SelectItem
-                  key={source.id}
-                  value={source.id}
-                  title={source.endpointUrl ?? undefined}
-                >
-                  {metricSourceLabel(source, locale)}
+              <SelectItem value="all">{defaultLabel}</SelectItem>
+              {metricSources.map(({ key, label }) => (
+                <SelectItem key={key} value={key}>
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>

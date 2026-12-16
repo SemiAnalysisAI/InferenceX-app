@@ -362,9 +362,14 @@ export function TimeSeriesChart({
 const KNOWN_SOURCE_COLORS: Record<string, string> = {
   local_compute: '#f97316',
   local_cache_hit: '#3b82f6',
-  external_kv_transfer: '#22c55e',
+  external_kv_transfer: '#a855f7',
   miss: '#f97316',
   'cache hit (HBM)': '#3b82f6',
+  'cache hit (gpu)': '#3b82f6',
+  'cache hit (LMCache)': '#a855f7',
+  'cache hit (remote)': '#a855f7',
+  'cache hit (connector)': '#06b6d4',
+  'cache hit (storage)': '#8b5cf6',
   'cache hit (CPU offload)': '#22c55e',
   'cache hit': '#3b82f6',
   'compute (miss)': '#f97316',
@@ -374,13 +379,31 @@ const SOURCE_LABELS: Record<string, Record<string, string>> = {
   en: {
     local_compute: 'Prefill',
     local_cache_hit: 'HBM Cache Hit',
-    external_kv_transfer: 'Offload Cache Hit',
+    external_kv_transfer: 'External KV transfer',
+    'cache hit (HBM)': 'HBM cache hit',
+    'cache hit (gpu)': 'GPU cache hit',
+    'cache hit (LMCache)': 'LMCache hit',
+    'cache hit (remote)': 'Remote hit',
+    'cache hit (connector)': 'Connector hit',
+    'cache hit (CPU offload)': 'CPU offload hit',
+    'cache hit (storage)': 'Storage hit',
+    'cache hit': 'Cache hit',
+    'compute (miss)': 'Compute (miss)',
     miss: 'Miss',
   },
   zh: {
     local_compute: '预填充计算',
     local_cache_hit: 'HBM cache 命中',
-    external_kv_transfer: 'offload cache 命中',
+    external_kv_transfer: '外部 KV 传输',
+    'cache hit (HBM)': 'HBM cache 命中',
+    'cache hit (gpu)': 'GPU cache 命中',
+    'cache hit (LMCache)': 'LMCache 命中',
+    'cache hit (remote)': '远端命中',
+    'cache hit (connector)': '连接器命中',
+    'cache hit (CPU offload)': 'CPU offload 命中',
+    'cache hit (storage)': '存储层命中',
+    'cache hit': 'cache 命中',
+    'compute (miss)': '计算（未命中）',
     miss: '未命中',
   },
 };
@@ -398,18 +421,31 @@ const FALLBACK_PALETTE = [
 
 export function StackedAreaChart({
   sourceSeries,
+  combinedCache = false,
+  atom = false,
   durationS,
   width = 720,
   height = 260,
 }: {
   sourceSeries: Record<string, TimeSeriesPoint[]>;
+  combinedCache?: boolean;
+  atom?: boolean;
   durationS: number;
   width?: number;
   height?: number;
 }) {
   const PAD = CHART_PAD;
   const locale = useLocale();
-  const sourceLabels = SOURCE_LABELS[locale];
+  const sourceLabel = (name: string) =>
+    atom && name === 'cache hit (CPU offload)'
+      ? locale === 'zh'
+        ? '外部 KV'
+        : 'External KV'
+      : combinedCache && (name === 'cache hit (HBM)' || name === 'local_cache_hit')
+        ? locale === 'zh'
+          ? '芯片 + CPU 综合命中'
+          : 'Chip + CPU hit'
+        : (SOURCE_LABELS[locale][name] ?? name);
   const W = width;
   const xMax = Math.max(durationS, 1);
 
@@ -457,13 +493,16 @@ export function StackedAreaChart({
   const colorByName = new Map<string, string>();
   let fallbackIdx = 0;
   for (const name of stackOrder) {
-    const known = KNOWN_SOURCE_COLORS[name];
+    const known =
+      atom && name === 'cache hit (CPU offload)'
+        ? KNOWN_SOURCE_COLORS.external_kv_transfer
+        : KNOWN_SOURCE_COLORS[name];
     colorByName.set(name, known ?? FALLBACK_PALETTE[fallbackIdx++ % FALLBACK_PALETTE.length]!);
   }
   const colorFor = (name: string): string => colorByName.get(name) ?? FALLBACK_PALETTE[0]!;
 
   const legendEntries: ChartLegendEntry[] = stackOrder.map((name) => ({
-    label: sourceLabels[name] ?? name,
+    label: sourceLabel(name),
     color: colorFor(name),
     swatch: 'area',
     opacity: 0.75,
@@ -510,7 +549,7 @@ export function StackedAreaChart({
     }
     const items: HoverItem[] = stackOrder.map((name) => ({
       color: colorFor(name),
-      label: sourceLabels[name] ?? name,
+      label: sourceLabel(name),
       value: `${((shares[name]?.[idx] ?? 0) * 100).toFixed(1)}%`,
     }));
     return { items, title: fmtSeconds(t) };
@@ -528,8 +567,8 @@ export function StackedAreaChart({
       resolve={resolve}
       ariaLabel={
         locale === 'zh'
-          ? '各来源的预填充 token 占比随时间的变化'
-          : 'Prefill token share by source over time'
+          ? '各来源占已记录来源总量的累计比例'
+          : 'Cumulative shares of reported token sources'
       }
       keyboardSteps={fractions.length}
       keyboardFractions={fractions}
@@ -606,7 +645,7 @@ export function StackedAreaChart({
         textAnchor="middle"
         transform={`rotate(-90 10 ${(H - legend.extraHeight) / 2})`}
       >
-        {locale === 'zh' ? '预填充 token 占比' : '% of prefill tokens'}
+        {locale === 'zh' ? '占已记录来源总量的比例' : '% of source total'}
       </text>
       <ChartLegend
         entries={legendEntries}

@@ -24,6 +24,8 @@ type Sql = ReturnType<typeof postgres>;
 const SCRAPE_KEYS = [
   'server_metrics_ingest_version',
   'server_cache_incomplete',
+  'server_cache_tiers_verified',
+  'server_token_coverage_mismatch',
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',

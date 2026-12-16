@@ -307,6 +307,14 @@ For anchor differences, parse the original JSON with an integer-preserving parse
 then convert the difference to seconds.
 Reserialized JavaScript numbers cannot recover the original digits.
 
+Read `scope` before comparing server counts against client tokens. `aggregate`
+is a non-disaggregated deployment. `service` uses prefill input and decode
+output; `frontend` uses independently checked request-level counters. `pooled`
+does not establish worker roles and can count a request more than once.
+Do not sum role totals with worker series, or equate physical work with
+request throughput. Do not classify decode KV transfer as a CPU cache hit.
+For an older response without scope, treat disaggregated totals as unverified.
+
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'
 fields before calculating statistics. `queueDepth` carries `running`, `waiting`,

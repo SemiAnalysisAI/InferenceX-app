@@ -505,6 +505,34 @@ Transferred KV is not cache reuse. Ingest sets `server_cache_incomplete=1`
 and withholds the affected rates, including on subsequent trace backfills.
 Only collecting all prefill ranks on a new run can restore those measurements.
 
+Where client totals are available, the 5% screen applies separately to input
+and output. A short frontend window cannot override a complete worker pair.
+If the CSV still disagrees, keep an existing complete pair together and flag
+unresolved differences with `server_token_coverage_mismatch=1`. A raw-only
+result can carry the measured discrepancy. Never rescale a server counter.
+Cache shares outside [0, 1] or with a combined share above one are withheld.
+External includes host hits when present. Only explicit host measurements
+populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
+do not establish CPU residency.
+
+Chart series version 24 can contain older pooled measurements. The response
+projection advertises the scope it can recover. Unresolved P/D stays pooled;
+the physical view may count the same prompt on both sides. Do not infer
+profiling-window token shares from averages of sampled full-trace rates.
+Rebuilding historical charts or changing published rows requires separate
+review of each candidate, including downstream cache-based prices.
+
+For TRT, a zero `prompt_cached_tokens` can coexist with positive
+`prompt_cache_hit_tokens` per level. Only split a headline into tiers when
+the sum is at most the prompt and agrees within one percentage point with
+an independent cached-token observation. The flag
+`server_cache_tiers_verified=1` records that check, not proof that every
+transfer was exclusive. Block ratios and lifetime gauges are diagnostics.
+For vLLM, a source partition off by more than one percentage point requires
+a compatible query denominator or the rate is unavailable. For ATOM P/D,
+use decode output alone if it covers the client window; keep bootstrap work
+visible on the prefill worker.
+
 To repair a published point, re-ingest its original run **and attempt** with
 its matching raw artifacts. Derivation runs before the trace-link check, so
 it does not upload an already linked trace again. Older aggregate-only inputs

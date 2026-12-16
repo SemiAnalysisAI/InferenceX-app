@@ -165,7 +165,7 @@ describe('time series keyboard navigation', () => {
       ),
     );
     const slider = container.querySelector('[role="slider"]')!;
-    expect(slider.getAttribute('aria-label')).toContain('Prefill token share');
+    expect(slider.getAttribute('aria-label')).toContain('reported token sources');
     expect(slider.getAttribute('aria-valuemax')).toBe('3');
     press(slider, 'ArrowRight');
     const value = slider.getAttribute('aria-valuetext');
@@ -174,6 +174,55 @@ describe('time series keyboard navigation', () => {
     expect(value).toContain('HBM Cache Hit: 25.0%');
     press(slider, 'End');
     expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.0%');
+  });
+
+  it('keeps external KV transfers distinct from CPU offload in legends and tooltips', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          sourceSeries={{
+            external_kv_transfer: [{ t: 0, value: 3 }],
+            'cache hit (CPU offload)': [{ t: 0, value: 1 }],
+          }}
+        />,
+      ),
+    );
+    const text = container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext');
+    expect(text).toContain('External KV transfer: 75.0%');
+    expect(text).toContain('CPU offload hit: 25.0%');
+    expect(container.querySelectorAll('path[fill="#22c55e"]')).toHaveLength(1);
+  });
+
+  it('treats the legacy ATOM offload bucket as external, not proven CPU residence', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          atom
+          sourceSeries={{ 'cache hit (CPU offload)': [{ t: 0, value: 2 }] }}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain('External KV');
+    expect(container.textContent).not.toContain('CPU');
+    expect(container.querySelector('path[fill="#22c55e"]')).toBeNull();
+  });
+
+  it('does not call combined TRT reuse an HBM hit on the Chinese chart', () => {
+    act(() =>
+      root.render(
+        <PathnameContext.Provider value="/zh/infx/inference">
+          <StackedAreaChart
+            durationS={1}
+            combinedCache
+            sourceSeries={{ 'cache hit (HBM)': [{ t: 0, value: 1 }] }}
+          />
+        </PathnameContext.Provider>,
+      ),
+    );
+    expect(container.textContent).toContain('芯片 + CPU 综合命中');
+    expect(container.textContent).not.toContain('HBM');
   });
 });
 

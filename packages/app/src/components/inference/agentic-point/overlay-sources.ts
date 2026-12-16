@@ -45,7 +45,7 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
     label: { en: 'Prefix cache hit rate', zh: 'Prefix cache 命中率' },
     unit: '%',
     color: '#10b981',
-    points: (m) => percent(m.prefixCacheHitRate),
+    points: (m) => percent(m.prefixCacheHitRate.filter(({ value }) => value >= 0 && value <= 1)),
   },
   {
     key: 'prefixCacheHitsTps',
