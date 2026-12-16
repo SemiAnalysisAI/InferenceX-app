@@ -19,7 +19,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
 } from 'react';
 import {
@@ -44,7 +43,6 @@ import {
   OFFICIAL_PREVIEW_SERIES,
   selectPreviewSeries,
 } from '@/components/ui/official-preview-notice';
-import { ChartCardSkeleton } from '@/components/ui/skeleton';
 import { D3Chart, type D3ChartHandle } from '@/lib/d3-chart/D3Chart';
 import type {
   LayerConfig,
@@ -109,14 +107,12 @@ import {
   type ResultsChartSeries,
 } from './results-chart';
 import { detailLinks } from './detail-links';
-import { resultsNumber as n } from './VideoResultsCharts';
+import { PLOT_HEIGHT, resultsNumber as n, VIDEO_RESULTS_CHART_ID } from './VideoResultsCharts';
 
 const VideoPointReproduceSheet = dynamic(
   () => import('./VideoReproduceSheet').then((module) => module.VideoPointReproduceSheet),
   { ssr: false },
 );
-
-export const VIDEO_RESULTS_CHART_ID = 'video-results-chart';
 
 export const STRINGS = {
   en: {
@@ -343,8 +339,6 @@ function drawHollow(root: Element) {
 /** Opacity of the hardware a hovered legend row does not name, as on the inference chart. */
 const DIMMED = 0.15;
 const pointOpacity = (point: PlotPoint) => (point.optimal ? 1 : 0.35);
-/** The plot's height, which the loading skeleton keeps. */
-const PLOT_HEIGHT = 440;
 /** How long points and lines glide to new data, as on the inference scatter chart. */
 const TRANSITION_MS = 300;
 /** One display frame, so the marks' last redraw lands after the points' last step. */
@@ -799,7 +793,7 @@ function PanelRuntime({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ResultsChart({
+export default function VideoResultsChart({
   cells,
   published,
   history,
@@ -1864,21 +1858,4 @@ function ResultsChart({
       {figure}
     </>
   );
-}
-
-/** The inference page's chart skeleton at this chart's plot height. */
-export function VideoResultsChartSkeleton() {
-  return (
-    <div data-testid="video-results-chart-skeleton">
-      <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
-    </div>
-  );
-}
-
-/** The results chart, or its skeleton while the cohort's first read is out. */
-export default function VideoResultsChart({
-  loading,
-  ...props
-}: ComponentProps<typeof ResultsChart> & { loading: boolean }) {
-  return loading ? <VideoResultsChartSkeleton /> : <ResultsChart {...props} />;
 }

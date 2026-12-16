@@ -27,7 +27,7 @@ import { useStableValue } from '@/hooks/useStableValue';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import { Button } from '@/components/ui/button';
 import { ShareButton } from '@/components/ui/share-button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCardSkeleton, Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { ChartSection } from '@/components/ui/chart-section';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -85,11 +85,8 @@ import {
 } from './results-chart';
 import { isLossy, optimizationsOf, runtimeLabel } from './optimizations';
 import { scalingView } from './scaling';
-import VideoResultsChart, {
-  VIDEO_RESULTS_CHART_ID,
-  VideoResultsChartSkeleton,
-  type ClipLink,
-} from './VideoResultsChart';
+import type { ClipLink } from './VideoResultsChart';
+import { PLOT_HEIGHT, VIDEO_RESULTS_CHART_ID } from './VideoResultsCharts';
 import VideoCostContext from './VideoCostContext';
 import VideoDeploymentFinder from './VideoDeploymentFinder';
 import VideoResultsClips from './VideoResultsClips';
@@ -308,8 +305,14 @@ const subscribe = () => () => {};
  * fallback of their own: the view toggle switches in a transition, so the chart card keeps the
  * last view until the chunk arrives instead of shrinking into a short placeholder.
  */
+const VideoResultsChart = dynamic(() => import('./VideoResultsChart'));
 const VideoResultsTable = dynamic(() => import('./VideoResultsTable'));
 const VideoScalingTable = dynamic(() => import('./VideoScalingTable'));
+const chartSkeleton = (
+  <div data-testid="video-results-chart-skeleton">
+    <ChartCardSkeleton plotHeight={PLOT_HEIGHT} />
+  </div>
+);
 /**
  * A deployment's own page opens from a pinned point or a link to it; the Results page does not carry
  * it. Resting on a chart point starts the read, so the page is usually there by the time it opens.
@@ -1429,9 +1432,7 @@ export default function VideoDashboard({
               // The dim waits one fast beat, so a switch that draws at once never flickers.
               style={chartStale ? { transitionDelay: 'var(--motion-dur-fast)' } : undefined}
             >
-              {/* Already showing a view, so a transition to an unread table keeps it; only a
-                  table first drawn outside a transition waits here, at the chart's height. */}
-              <Suspense fallback={<VideoResultsChartSkeleton />}>
+              <Suspense fallback={chartSkeleton}>
                 {view === 'scaling' ? (
                   tableCard(
                     s.scalingTitle,
@@ -1442,7 +1443,9 @@ export default function VideoDashboard({
                       colorFor={colorFor}
                     />,
                   )
-                ) : view === 'table' && !firstLoad ? (
+                ) : firstLoad ? (
+                  chartSkeleton
+                ) : view === 'table' ? (
                   tableCard(
                     s.tableTitle,
                     s.tableBasis,
@@ -1472,7 +1475,6 @@ export default function VideoDashboard({
                       track('video_results_legend_points_table_opened', { gpu });
                     }}
                     clipLink={clipLink}
-                    loading={firstLoad}
                     phone={phone}
                     heading={cardHeading(
                       resultsMetricName(RESULTS_Y_METRICS[state.yMetric], locale, state.costTier),
