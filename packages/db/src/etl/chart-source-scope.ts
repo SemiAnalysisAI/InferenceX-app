@@ -73,6 +73,60 @@ function overlappingEndpoints(rows: RawSeries[]) {
   return false;
 }
 
+// Old vLLM exports can scrape the same local engine through two API ports.
+// Preserve that case only for identical multi-tick observations, not similar
+// means or one coincidentally equal sample on unrelated workers.
+function identicalLoopbackTicks(rows: RawSeries[]) {
+  const first = rows[0];
+  const ticks = first?.timeslices;
+  if (!first?.labels?.engine || !ticks || ticks.length < 2) return false;
+  return rows.every(
+    (row) =>
+      /^(?:localhost|127\.0\.0\.1):\d+$/u.test(hostPort(row.endpoint_url ?? '')) &&
+      row.labels?.engine === first.labels?.engine &&
+      row.timeslices?.length === ticks.length &&
+      row.timeslices.every((tick, i) => {
+        const other = ticks[i]!;
+        const duration = (tick.end_ns ?? 0) - (tick.start_ns ?? 0);
+        return (
+          duration > 0 &&
+          duration === (other.end_ns ?? 0) - (other.start_ns ?? 0) &&
+          Math.abs(tick.start_ns! - other.start_ns!) < duration &&
+          Number.isFinite(tick.rate) &&
+          tick.rate === other.rate &&
+          tick.total === other.total
+        );
+      }),
+  );
+}
+
+function separateUnverifiedCounters(raw: MetricsMap): MetricsMap {
+  let metrics = raw;
+  for (const [name, family] of Object.entries(raw)) {
+    const counter = name.replace(/_total$/u, '');
+    if (
+      !PREFILL_METRICS.has(counter) &&
+      !DECODE_METRICS.has(counter) &&
+      counter !== 'atom:generation_tokens'
+    )
+      continue;
+    const rows = family.series ?? [];
+    if (!overlappingEndpoints(rows)) continue;
+    if (name === 'vllm:prompt_tokens' && identicalLoopbackTicks(rows)) continue;
+    if (metrics === raw) metrics = { ...raw };
+    metrics[name] = {
+      series: rows.map((row) => ({
+        ...row,
+        labels: {
+          ...row.labels,
+          metric_endpoint: row.endpoint_url ?? row.labels?.dynamo_endpoint ?? '',
+        },
+      })),
+    };
+  }
+  return metrics;
+}
+
 export function aggregateMirrorCheck(raw: MetricsMap): ChartScope['mirrorCheck'] {
   const prompt = raw['vllm:prompt_tokens']?.series ?? [];
   const output = raw['vllm:generation_tokens']?.series ?? [];
@@ -165,16 +219,16 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
               : null;
   const unchanged = { metrics: raw, workers: [], rolesUnidentified: false, pooled: false };
   const mirrorCheck = context.disagg ? undefined : aggregateMirrorCheck(raw);
+  if (!engine) return unchanged;
   if (
-    !engine ||
-    (!context.disagg &&
-      !context.requireAggregateRoles &&
-      !mirrorCheck &&
-      !context.clientPromptTokens &&
-      !context.clientGenerationTokens &&
-      !Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown'))
+    !context.disagg &&
+    !context.requireAggregateRoles &&
+    !mirrorCheck &&
+    !context.clientPromptTokens &&
+    !context.clientGenerationTokens &&
+    !Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown')
   )
-    return unchanged;
+    return { ...unchanged, metrics: separateUnverifiedCounters(raw) };
 
   const scrape = new Map<string, ScrapeSeries[]>();
   const workersByEndpoint = new Map<string, Set<string>>();

@@ -532,6 +532,82 @@ b:8889,counter,vllm:prefix_cache_queries,900,0`;
 });
 
 describe('AgentX counter families', () => {
+  it('counts ATOM token aliases once while keeping distinct ranks, shards and workers', () => {
+    const csv = `Endpoint,Type,Metric,total,dp_rank,tp_rank,worker_id
+a,counter,atom:prompt_tokens,100,0,0,x
+a,counter,atom_prompt_tokens_total,100,0,0,x
+a,counter,atom:prompt_tokens_total,100,0,0,x
+a,counter,atom_prompt_tokens,100,0,0,x
+a,counter,atom_prompt_tokens,120,0,1,x
+a,counter,atom_prompt_tokens_total,50,1,0,x
+a,counter,atom:prompt_tokens_total,40,0,0,y
+a,counter,atom:generation_tokens,17,0,0,x
+a,counter,atom_generation_tokens_total,17,0,0,x`;
+    expect(derive(csv, { framework: 'atom' })).toEqual({
+      total_prompt_tokens: 200,
+      total_generation_tokens: 17,
+    });
+  });
+
+  it.each(['vllm:', 'sglang:', 'tokenspeed:', 'trtllm_', 'atom:'])(
+    'unions %s token spellings across workers but holds conflicting aliases on one worker',
+    (engine) => {
+      const csv = `Endpoint,Type,Metric,total,engine
+a,counter,${engine}prompt_tokens,100,0
+b,counter,${engine}prompt_tokens_total,200,0
+a,counter,${engine}generation_tokens_total,10,0
+b,counter,${engine}generation_tokens,20,0`;
+      expect(derive(csv)).toMatchObject({ total_prompt_tokens: 300, total_generation_tokens: 30 });
+      for (const rows of [
+        `${csv}\na,counter,${engine}prompt_tokens_total,111,0`,
+        `Endpoint,Type,Metric,total,engine\na,counter,${engine}prompt_tokens_total,111,0\n${csv}`,
+      ]) {
+        expect(derive(rows)).toMatchObject({
+          total_prompt_tokens: null,
+          total_generation_tokens: 30,
+          server_token_coverage_mismatch: 1,
+          server_gpu_cache_hit_rate: null,
+        });
+      }
+      expect(derive(`${csv}\nb,counter,${engine}generation_tokens_total,21,0`)).toMatchObject({
+        total_prompt_tokens: 300,
+        total_generation_tokens: null,
+        server_token_coverage_mismatch: 1,
+      });
+    },
+  );
+
+  it('does not guess which alias belongs to a redacted, missing or duplicated worker', () => {
+    for (const endpoint of ['***REDACTED***:6100', '', 'a']) {
+      const row = `${endpoint},counter,vllm:prompt_tokens,100,0`;
+      const csv = `Endpoint,Type,Metric,total,engine
+${row}
+${endpoint},counter,vllm:prompt_tokens_total,100,0${endpoint === 'a' ? `\n${row}` : ''}`;
+      expect(derive(csv).total_prompt_tokens).toBeNull();
+    }
+  });
+
+  it('keeps zero counters and verified frontend totals independent of worker conflicts', () => {
+    const csv = `Endpoint,Type,Metric,total,engine
+a,counter,vllm:prompt_tokens,100,0
+a,counter,vllm:prompt_tokens_total,110,0
+a,counter,vllm:generation_tokens,0,0
+a,counter,vllm:generation_tokens_total,0,0`;
+    expect(derive(csv).total_generation_tokens).toBe(0);
+    const result = derive(
+      `${csv}
+f,counter,dynamo_frontend_input_sequence_tokens,100
+f,counter,dynamo_frontend_output_tokens,12`,
+      { framework: 'dynamo-vllm', clientPromptTokens: 100, clientGenerationTokens: 12 },
+    );
+    expect(result).toMatchObject({
+      total_prompt_tokens: 100,
+      total_generation_tokens: 12,
+      server_gpu_cache_hit_rate: null,
+    });
+    expect(result.server_token_coverage_mismatch).toBeUndefined();
+  });
+
   it('checks each vLLM engine before accepting a nearly complete source partition', () => {
     const csv = `Endpoint,Type,Metric,total,engine,source
 w,counter,vllm:prompt_tokens,995,0

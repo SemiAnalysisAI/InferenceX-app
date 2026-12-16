@@ -186,6 +186,12 @@ function measuredMoriRequests(leg: Scrape, role: string) {
   return n === sumStat(leg, name, undefined, ['count']) ? n : null;
 }
 
+interface ScrapeReview {
+  workerCacheMismatch?: boolean;
+  coverageOnly?: boolean;
+  prefillBootstrap?: number;
+}
+
 function overlongFrontendInput(
   scrape: Scrape,
   completed: number,
@@ -194,6 +200,7 @@ function overlongFrontendInput(
   useFrontend: boolean,
   coverage: ReturnType<typeof clientCoverage>,
   disagg: boolean,
+  review?: ScrapeReview,
 ) {
   const prompt = requestHistogram(scrape, 'dynamo_frontend_input_sequence_tokens');
   if (
@@ -214,11 +221,12 @@ function overlongFrontendInput(
         rows.filter((r) => role(r) === 'prefill'),
       );
   }
-  return (
+  const bound =
     counterTotal(prefill, 'trtllm_prompt_tokens') === measured &&
     counterTotal(prefill, 'trtllm_generation_tokens') === prompt.count &&
-    counterTotal(prefill, 'trtllm_request_success') === prompt.count
-  );
+    counterTotal(prefill, 'trtllm_request_success') === prompt.count;
+  if (bound && review) review.prefillBootstrap = prompt.count;
+  return bound;
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -269,7 +277,10 @@ function longerWindow(
   // An aborted worker can report the same token sums as an independent
   // frontend. Only the frontend's own histogram can challenge that pair.
   if (workerAborts) return;
-  const role = rolesFor(scrape, 'vllm:', { ...coverage, disagg: config.disagg });
+  const role = rolesFor(scrape, 'vllm:', {
+    ...coverage,
+    disagg: config.disagg,
+  });
   function scope(leg: 'prefill' | 'decode'): Scrape {
     if (!config.disagg) return scrape;
     const selected = new Map<string, ScrapeSeries[]>();
@@ -376,7 +387,7 @@ export function applyAgentxScrape(
   point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics' | 'agentxScrapeKeys'>,
   raw: Record<string, unknown>,
   csv: Buffer | null,
-  review?: { workerCacheMismatch?: boolean },
+  review?: ScrapeReview,
 ): ProfileCandidate | undefined {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
@@ -499,11 +510,27 @@ export function applyAgentxScrape(
       workerAborts,
       useFrontend === true,
     );
-    const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
+    const check = {
+      clientPromptTokens: input,
+      clientGenerationTokens: output,
+      completed,
+    };
     const aggregate = !config.disagg && !useFrontend;
     const observedCount =
       aggregate &&
-      longerAggregateWindow(scrape, completed, measuredPrompt, measuredGeneration, input, output);
+      longerAggregateWindow(
+        scrape,
+        completed,
+        measuredPrompt,
+        measuredGeneration,
+        input,
+        output,
+        review,
+      );
+    // Admission and finish counters describe different lifecycle events.
+    // They cannot by themselves bind a measured token total to a request set.
+    if (review && aggregate && admissionWindowMismatch(scrape, completed, measuredPrompt, input))
+      review.coverageOnly = true;
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
     else if (
       !useFrontend &&
@@ -523,7 +550,11 @@ export function applyAgentxScrape(
     else if (longerSglang && !useFrontend && !extraMori && p.count === d.count)
       candidate = {
         ...check,
-        histogram: { csvPromptTokens: p.sum, csvGenerationTokens: d.sum, histogramCount: p.count },
+        histogram: {
+          csvPromptTokens: p.sum,
+          csvGenerationTokens: d.sum,
+          histogramCount: p.count,
+        },
       };
     else if (splitPopulation && !useFrontend) candidate = { ...check, splitPopulation: true };
     else if (histogram) candidate = { ...check, histogram };
@@ -545,8 +576,8 @@ export function applyAgentxScrape(
         useFrontend === true,
         coverage,
         config.disagg,
-      ) ||
-      (aggregate && admissionWindowMismatch(scrape, completed, measuredPrompt, input))
+        review,
+      )
     )
       candidate = { ...check, splitPopulation: true };
     else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))
@@ -621,7 +652,9 @@ export function applyAgentxScrape(
       holdCache(metrics);
     } else {
       delete metrics.server_cache_incomplete;
-      Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
+      Object.assign(metrics, {
+        server_cache_hit_rate_source: 'trace_counters',
+      });
     }
   }
   if (useFrontend && (workerAborts || splitPopulation)) {
@@ -648,7 +681,11 @@ export function applyAgentxScrape(
     if (config.disagg && !histogramConflict && !candidate?.histogram) {
       const histogram = splitWindow(scrape, config.framework, completed);
       if (histogram) {
-        candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };
+        candidate ??= {
+          clientPromptTokens: input,
+          clientGenerationTokens: output,
+          completed,
+        };
         candidate.histogram = histogram;
       }
     }
@@ -685,7 +722,11 @@ export function applyAgentxScrape(
         prompt.sum > 0 &&
         generation.sum > 0
       ) {
-        candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };
+        candidate ??= {
+          clientPromptTokens: input,
+          clientGenerationTokens: output,
+          completed,
+        };
         candidate.histogram = {
           csvPromptTokens: prompt.sum,
           csvGenerationTokens: generation.sum,
@@ -709,7 +750,10 @@ export async function recoverAgentxProfile(
   if (!usage) return;
   let pair = correctAgentxResponseUsage(usage, candidate);
   if (!pair && candidate.histogram) {
-    pair = correctAgentxResponseUsage(usage, { ...candidate, ...candidate.histogram });
+    pair = correctAgentxResponseUsage(usage, {
+      ...candidate,
+      ...candidate.histogram,
+    });
     if (pair) metrics.server_request_histogram_verified = 1;
   }
   if (!pair) return;

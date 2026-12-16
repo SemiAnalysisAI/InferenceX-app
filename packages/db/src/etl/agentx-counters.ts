@@ -62,6 +62,50 @@ function hasEngine(scrape: Scrape, engine: Engine): boolean {
   );
 }
 
+function aliasTotals(rows: ScrapeSeries[]) {
+  return rows.map((row) => row.stats.total).sort();
+}
+
+// Resolve aliases before role and mirror checks. A spelling can cover only
+// some workers; compare the full shard identity before engineStats averages it.
+function tokenAliases(scrape: Scrape, engine: Engine) {
+  const normalized = new Map(scrape);
+  function merge(stem: string) {
+    const name = engine + stem;
+    const names = [name, `${name}_total`];
+    if (engine === 'atom:') names.push(`atom_${stem}`, `atom_${stem}_total`);
+    const present = names.filter((key) => scrape.has(key));
+    if (present.length < 2) return false;
+    for (const key of present) normalized.delete(key);
+    const merged = new Map<string, ScrapeSeries[]>();
+    for (const key of present) {
+      const groups = new Map<string, ScrapeSeries[]>();
+      for (const row of scrape.get(key)!) {
+        const id = JSON.stringify([row.endpoint, Object.entries(row.labels).toSorted()]);
+        const group = groups.get(id) ?? [];
+        group.push(row);
+        groups.set(id, group);
+      }
+      for (const [id, rows] of groups) {
+        const prior = merged.get(id);
+        if (!prior) {
+          merged.set(id, rows);
+          continue;
+        }
+        const { endpoint } = rows[0]!;
+        if (!endpoint || endpoint.includes('***') || prior.length !== rows.length) return true;
+        const previous = aliasTotals(prior);
+        if (aliasTotals(rows).some((n, i) => n === undefined || n !== previous[i])) return true;
+      }
+    }
+    normalized.set(name, [...merged.values()].flat());
+    return false;
+  }
+  const promptConflict = merge('prompt_tokens');
+  const generationConflict = merge('generation_tokens');
+  return { scrape: normalized, promptConflict, generationConflict };
+}
+
 /** Prometheus raw names and AIPerf counter-family names are aliases, not extra work. */
 function counter(scrape: Scrape, name: string): number | null {
   const total = `${name}_total`;
@@ -953,9 +997,10 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   histogramConflict?: boolean;
 } {
   if (!input.csv?.length) return { values: {}, scrape: new Map() };
-  const scrape = parseScrapeCsv(input.csv.toString('utf8'));
-  const engine = engineOf(scrape, input.framework);
-  if (!engine || scrape.size === 0) return { values: {}, scrape };
+  const raw = parseScrapeCsv(input.csv.toString('utf8'));
+  const engine = engineOf(raw, input.framework);
+  if (!engine) return { values: {}, scrape: raw };
+  const { scrape, promptConflict, generationConflict } = tokenAliases(raw, engine);
   const role = rolesFor(scrape, engine, input);
   const direct = select(scrape, (row) => role(row) !== 'router');
   const workers = hasEngine(direct, engine) ? direct : scrape;
@@ -1038,21 +1083,26 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   const totalPrompt = frontendPrompt ?? (partial ? completeDecode : (prompt ?? completeDecode));
   // In P/D, SGLang and vLLM prefill report one token per request in addition
   // to the decode workers' output counters (InferenceX #5339).
-  // ATOM reports a prefill bootstrap token separately. When the decode
+  // Prefill can report a bootstrap token separately. When the decode
   // counter covers the whole client window, adding bootstrap again biases
   // short responses. Keep both observations available as worker diagnostics.
-  const atomDecode =
-    engine === 'atom:' &&
+  const decodeCovers =
+    split &&
     input.clientGenerationTokens !== undefined &&
-    agrees(counter(decode, 'atom:generation_tokens'), input.clientGenerationTokens);
+    agrees(counter(decode, `${engine}generation_tokens`), input.clientGenerationTokens);
   const generationScope =
-    split && (engine === 'vllm:' || engine === 'sglang:' || atomDecode) ? decode : all;
+    split && (engine === 'vllm:' || engine === 'sglang:' || decodeCovers) ? decode : all;
   const totalGeneration =
     frontendGeneration ?? counter(generationScope, `${engine}generation_tokens`);
   const usage = fraction(
     gaugeStat(all, USAGE[engine]) ?? gaugeStat(scrape, 'dynamo_component_gpu_cache_usage_percent'),
   );
   const out: Counters = {};
+  if (!useFrontend && (promptConflict || generationConflict)) {
+    out.server_token_coverage_mismatch = 1;
+    if (promptConflict) out.total_prompt_tokens = null;
+    if (generationConflict) out.total_generation_tokens = null;
+  }
   if (
     !useFrontend &&
     feIn !== null &&
@@ -1113,6 +1163,8 @@ export function deriveAgentxMeasurement(input: CounterInput): {
   if (
     partial ||
     incompletePrompt ||
+    promptConflict ||
+    generationConflict ||
     resolved.cacheHeld ||
     histogramConflict ||
     collisions.length > 0 ||

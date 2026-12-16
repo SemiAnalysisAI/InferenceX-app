@@ -66,6 +66,16 @@ it.each([
   expect(get('[data-testid="point-summary"]').textContent).not.toContain('50.00%');
 });
 
+it.each([
+  ['en', 'same requests'],
+  ['zh', '同一批请求'],
+])('explains what 5%% coverage means in %s', async (locale, copy) => {
+  header({}, locale);
+  expect(get('[data-testid="token-coverage"]').textContent).toContain('5%');
+  await act(() => click(get('[data-testid="token-coverage"] button')));
+  expect(get('[role="dialog"]').textContent).toContain(copy);
+});
+
 it('keeps a rejected trace distinct from missing cache counters', () => {
   header({ server_trace_identity_mismatch: 1 });
   expect($('[data-testid="point-summary"] button')).toBeNull();

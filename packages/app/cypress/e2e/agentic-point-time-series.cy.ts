@@ -93,6 +93,8 @@ const benchmarkSiblings = {
 };
 
 const legendLabel = '[data-slot="chart-legend-wrapper"] label';
+// The card's help icon also contains an SVG circle. Only the plot has a slider.
+const requestPlot = () => cy.get('rect[role="slider"]').closest('svg');
 
 describe('Agentic point request metric time series', () => {
   beforeEach(() => {
@@ -378,7 +380,7 @@ describe('Agentic point request metric time series', () => {
         .find('[role="tab"][aria-selected="true"]')
         .should('have.text', 'P90');
       cy.get('[data-testid="interactivity-point-count"]').should('have.text', '6 points');
-      cy.get('svg circle').should('have.length', 6);
+      requestPlot().find('circle').should('have.length', 6);
       cy.contains(legendLabel, 'P90 (rolling 50 req)').should('be.visible');
       cy.contains(legendLabel, '1 / cumulative P90 TPOT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
@@ -387,8 +389,8 @@ describe('Agentic point request metric time series', () => {
     cy.get('[data-testid="ttft-over-time-chart"]').within(() => {
       cy.contains('h2', 'TTFT over Time').should('be.visible');
       cy.get('[data-testid="ttft-point-count"]').should('have.text', '6 points');
-      cy.get('svg circle').should('have.length', 6);
-      cy.get('svg').should('contain.text', 'TTFT (s)');
+      requestPlot().find('circle').should('have.length', 6);
+      requestPlot().should('contain.text', 'TTFT (s)');
       cy.contains(legendLabel, 'Cumulative P90 TTFT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
@@ -445,8 +447,8 @@ describe('Agentic point request metric time series', () => {
       cy.get('[data-testid="latency-metric-e2e"]').click();
       cy.contains('h2', 'E2E Latency over Time').should('be.visible');
       cy.get('[data-testid="e2e-point-count"]').should('have.text', '8 points');
-      cy.get('svg circle').should('have.length', 8);
-      cy.get('svg').should('contain.text', 'E2E latency (s)');
+      requestPlot().find('circle').should('have.length', 8);
+      requestPlot().should('contain.text', 'E2E latency (s)');
       cy.contains(legendLabel, 'Cumulative P90 E2E latency').should('be.visible');
 
       cy.get('[data-testid="latency-metric-ttft"]').click();
@@ -1146,9 +1148,15 @@ describe('Agentic point orchestrator metric sources', () => {
       .should('have.css', 'position', 'sticky')
       .and('have.css', 'top', '64px');
     cy.get('[data-testid="metric-scope-note"]').should('contain.text', 'Prefill 1/1 · Decode 1/1');
-    cy.get('[data-testid="option-help-metric-source"]').focus().type('{enter}');
-    cy.contains('Service counts each prompt once.').should('be.visible');
-    cy.get('body').type('{esc}');
+    const help = '[data-testid="option-help-metric-source"]';
+    const content = '[data-testid="option-help-content-metric-source"]';
+    cy.get(help).focus();
+    cy.focused().should('match', help);
+    cy.press(Cypress.Keyboard.Keys.ENTER);
+    cy.get(help).should('have.attr', 'aria-expanded', 'true');
+    cy.get(content).should('be.visible').and('contain.text', 'Service counts each prompt once.');
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get(content).should('not.exist');
     cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Service').click();
     cy.get('[role="option"]').should('have.length', 5).and('not.contain.text', 'internal.test');
     cy.contains('[role="option"]', 'Decode · worker 1').click();

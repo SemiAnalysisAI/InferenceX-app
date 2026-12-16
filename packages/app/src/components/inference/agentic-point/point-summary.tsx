@@ -18,6 +18,9 @@ import {
 export const POINT_SUMMARY_STRINGS = {
   en: {
     selectedPoint: 'Selected point',
+    coverage: 'Server token totals are within 5% of the client totals.',
+    coverageHelp:
+      'This does not confirm that both counted the same requests. We check input and output separately against completed profiling requests.',
     disagg: 'disagg',
     multiNodeAggregate: 'multi-node aggregate',
     githubRun: 'GitHub Actions run →',
@@ -50,6 +53,9 @@ export const POINT_SUMMARY_STRINGS = {
   },
   zh: {
     selectedPoint: '已选数据点',
+    coverage: '服务端与客户端的 token 总数相差不超过 5%。',
+    coverageHelp:
+      '这并不能证明两端统计的是同一批请求。我们分别核对 profiling 阶段已完成请求的输入和输出 token 总数。',
     disagg: '分离式',
     multiNodeAggregate: '多节点聚合',
     githubRun: 'GitHub Actions 运行记录 →',
@@ -321,6 +327,21 @@ export function PointSummary({
           )}
         </div>
       </div>
+      {meta.server_counter_status === 'verified' && !traceBlockReason(meta) && (
+        <div
+          className="mb-2 flex items-center gap-1 text-xs text-muted-foreground"
+          data-testid="token-coverage"
+        >
+          {t.coverage}
+          <InfoHelp
+            label={t.coverage}
+            value="point-token-coverage"
+            analyticsEvent="selector_help_opened"
+          >
+            {t.coverageHelp}
+          </InfoHelp>
+        </div>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <MetaLine label={t.offloadType} value={offloadDisplay(meta, locale)} />
         {offloadBackend && <MetaLine label={t.offloadBackend} value={offloadBackend} />}

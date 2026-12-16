@@ -30,8 +30,63 @@ function witness(csv: string, completed = 10, p = 1010, g = 101) {
 }
 
 describe('aggregate worker populations', () => {
-  it('binds unified counters to the completed streaming population, not attempt histograms', () => {
-    expect(witness(unified)).toBe(11);
+  it('binds a single unlabelled histogram across the same worker streams only', () => {
+    const split = unified
+      .split('w,histogram,sglang:prompt_tokens_histogram')[0]!
+      .replace('requests,11,', 'requests,9,')
+      .replace('seconds,,11,', 'seconds,,9,')
+      .replace('prompt_tokens,1010,', 'prompt_tokens,810,')
+      .replace('generation_tokens,101,', 'generation_tokens,81,')
+      .replace('requests,0,', 'requests,2,')
+      .replace('seconds,,0,', 'seconds,,2,')
+      .replace('prompt_tokens,0,', 'prompt_tokens,200,')
+      .replace('generation_tokens,0,', 'generation_tokens,20,');
+    const header = 'Endpoint,Type,Metric,count,sum,engine_type,is_streaming,engine';
+    const summary = 'w,histogram,sglang:prompt_tokens_histogram,11,1010,unified,';
+    const csv = `${split}${header}\n${summary}`;
+    expect(witness(csv)).toBe(11);
+    expect(
+      witness(csv.replace('prompt_tokens_histogram,11,1010', 'generation_tokens_histogram,11,101')),
+    ).toBe(11);
+    for (const bad of [
+      `${csv}true`,
+      `${csv},1`,
+      csv.replace(summary, summary.replace('w,', 'other,')),
+      `${csv}\n${summary}true`,
+      csv.replace('11,1010,', '11,1009,'),
+      csv.replace('11,1010,', '10,1010,'),
+    ]) {
+      const review = {};
+      expect(
+        longerAggregateWindow(parseScrapeCsv(bad), 10, 1010, 101, 1000, 100, review),
+      ).toBeUndefined();
+      expect(review).toEqual({ coverageOnly: true });
+    }
+    const mismatch = split
+      .replace('seconds,,9,', 'seconds,,8,')
+      .replace('seconds,,2,', 'seconds,,3,');
+    const review = {};
+    expect(
+      longerAggregateWindow(
+        parseScrapeCsv(csv.replace(split, mismatch)),
+        10,
+        1010,
+        101,
+        1000,
+        100,
+        review,
+      ),
+    ).toBeUndefined();
+    expect(review).toEqual({});
+  });
+
+  it('does not bind a separate attempt histogram to completed streaming counters', () => {
+    expect(witness(unified)).toBeUndefined();
+    const matching = unified
+      .replace('count,engine_type', 'count,sum,engine_type')
+      .replaceAll(',unified,', ',,unified,')
+      .replace('15,,unified,', '11,1010,unified,true');
+    expect(witness(matching)).toBe(11);
     expect(witness(unified.replace(',,11,', ',,12,'))).toBeUndefined();
     expect(witness(unified.replace('11,unified,true', '11,unified,false'))).toBeUndefined();
     expect(

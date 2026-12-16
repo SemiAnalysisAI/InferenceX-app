@@ -1026,6 +1026,114 @@ const sameEngineMetric = (dp_rank: string, value: number) => ({
 const shardRate = (dp_rank: string, tp_rank: string, t: number, rate: number) =>
   rateSeriesFor('a:1', { tp_rank, dp_rank }, t * 1e9, [rate]);
 
+describe('prompt and generation counter aliases', () => {
+  it.each(['vllm:', 'sglang:', 'tokenspeed:', 'atom:', 'trtllm_'])(
+    'keeps %s workers using different spellings through compressed ingestion',
+    async (stem) => {
+      const a = { engine: '0', dp_rank: '0' };
+      const b = { engine: '0', dp_rank: '1' };
+      const metrics = {
+        [`${stem}prompt_tokens`]: { series: [rateSeriesFor('A', a, 0, [100])] },
+        [`${stem}prompt_tokens_total`]: { series: [rateSeriesFor('B', b, 0, [200])] },
+        [`${stem}generation_tokens_total`]: { series: [rateSeriesFor('A', a, 0, [10])] },
+        [`${stem}generation_tokens`]: { series: [rateSeriesFor('B', b, 0, [20])] },
+      };
+      const chart = await computeChartData(gzipSync(Buffer.from(JSON.stringify({ metrics }))), {
+        clientPromptTokens: 300,
+        clientGenerationTokens: 30,
+      });
+      expect(chart?.promptTokenTotals.prompt).toBe(300);
+      expect(chart?.series.prefillTps).toEqual([{ t: 0, value: 300 }]);
+      expect(chart?.series.decodeTps).toEqual([{ t: 0, value: 30 }]);
+    },
+  );
+
+  it('counts overlapping ATOM mesh aliases once, preserving other ranks and warmup', () => {
+    const a = rateSeriesFor('A', { engine: '0', dp_rank: '0' }, 1e9, [100]);
+    const b = rateSeriesFor('A', { dp_rank: '0', engine: '0' }, 1e9, [100]);
+    const other = rateSeriesFor('A', { dp_rank: '1', engine: '0' }, 1e9, [200]);
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'atom:prompt_tokens': { series: [a] },
+        atom_prompt_tokens_total: { series: [b, other] },
+        'atom:prompt_tokens_total': { series: [b] },
+        atom_prompt_tokens: { series: [a] },
+      },
+      { atom_prompt_tokens_total: { series: [rateSeriesFor('A', a.labels, 0, [10])] } },
+      { framework: 'atom', clientPromptTokens: 300 },
+    );
+    expect(promptTokenTotals.prompt).toBe(300);
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 10 },
+      { t: 1, value: 300 },
+    ]);
+  });
+
+  it.each(['prompt', 'generation'])('withholds the conflicting TRT %s axis only', (axis) => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        trtllm_prompt_tokens: { series: [rateSeriesFor('A', {}, 0, [100])] },
+        trtllm_generation_tokens: { series: [rateSeriesFor('A', {}, 0, [20])] },
+        [`trtllm_${axis}_tokens_total`]: { series: [rateSeriesFor('A', {}, 0, [111])] },
+        trtllm_prompt_cached_tokens: { series: [rateSeriesFor('A', {}, 0, [10])] },
+      },
+      {},
+      { framework: 'trt' },
+    );
+    expect(series.prefillTps).toEqual(axis === 'prompt' ? [] : [{ t: 0, value: 100 }]);
+    expect(series.decodeTps).toEqual(axis === 'generation' ? [] : [{ t: 0, value: 20 }]);
+    expect(promptTokenTotals.prompt).toBe(axis === 'prompt' ? 0 : 100);
+    expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(series.prefixCacheHitsTps).toEqual([]);
+    expect(series.promptTokensBySource).toEqual({});
+  });
+
+  it('does not choose between equal profile totals with different interval work', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': { series: [rateSeriesFor('A', {}, 0, [50, 50])] },
+        'vllm:prompt_tokens_total': { series: [rateSeriesFor('A', {}, 0, [40, 60])] },
+      },
+      {},
+    );
+    expect(series.prefillTps).toEqual([]);
+  });
+
+  it.each(['', '***REDACTED***:8000'])(
+    'cannot prove two spellings on an indistinguishable endpoint %s are copies',
+    (endpoint) => {
+      const worker = rateSeriesFor(endpoint, { engine: '0' }, 0, [100]);
+      const { series } = computeChartDataFromMetricPhases(
+        {
+          'vllm:prompt_tokens': { series: [worker] },
+          'vllm:prompt_tokens_total': { series: [worker] },
+        },
+        {},
+      );
+      expect(series.prefillTps).toEqual([]);
+    },
+  );
+
+  it('does not recover conflicting profile totals from warmup or TRT batch counts', () => {
+    const worker = rateSeriesFor('A', {}, 1e9, [100]);
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        trtllm_prompt_tokens: { series: [{ ...worker, stats: { total: 100 } }] },
+        trtllm_prompt_tokens_total: { series: [{ ...worker, stats: { total: 111 } }] },
+        trtllm_prompt_cached_tokens: { series: [rateSeriesFor('A', {}, 1e9, [10])] },
+        trtllm_prefill_batch_tokens: {
+          series: [{ endpoint_url: 'A', timeslices: [{ start_ns: 1e9, end_ns: 2e9, sum: 90 }] }],
+        },
+      },
+      { trtllm_prompt_tokens: { series: [rateSeriesFor('A', {}, 0, [20])] } },
+      { framework: 'trt' },
+    );
+    expect(series.prefillTps).toEqual([]);
+    expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(series.prefixCacheHitRate).toEqual([]);
+  });
+});
+
 describe('computeChartSeries summed series', () => {
   it.each([
     ['vllm', 'vllm:', 'prefix_cache_hits', 'prompt_tokens', 'engine'],

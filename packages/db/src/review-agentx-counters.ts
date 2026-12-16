@@ -65,6 +65,7 @@ function observedFields(metrics: Record<string, number>) {
 export async function reviewAborts(
   row: Row,
   profile: () => AsyncIterable<string> | Iterable<string>,
+  review: { workerCacheMismatch?: boolean; coverageOnly?: boolean; prefillBootstrap?: number } = {},
 ) {
   const { id, revision, metrics: m, csv } = row;
   if (
@@ -76,7 +77,6 @@ export async function reviewAborts(
   )
     return;
   const metrics = { ...m };
-  const review: { workerCacheMismatch?: boolean } = {};
   const candidate = applyAgentxScrape(
     { config: row.config, benchmarkType: 'agentic_traces', metrics },
     {},
@@ -121,9 +121,15 @@ export async function reviewAborts(
   )
     return reviewChange(row, profile);
   if (candidate?.splitPopulation && m.total_prompt_tokens !== metrics.total_prompt_tokens) return;
+  // A legacy TRT pair can include one prefill token per request. Keep that
+  // raw observation and reject it only if both the input and P+D close.
+  const legacyBootstrap =
+    candidate?.splitPopulation &&
+    review.prefillBootstrap !== undefined &&
+    m.total_generation_tokens === metrics.total_generation_tokens + review.prefillBootstrap;
   if (
     !(candidate?.abortWitness || candidate?.splitPopulation) ||
-    m.total_generation_tokens !== metrics.total_generation_tokens
+    (!legacyBootstrap && m.total_generation_tokens !== metrics.total_generation_tokens)
   )
     return;
   assert.ok(metrics.server_mixed_window === 1 && !metrics.server_counter_pair_verified);
@@ -146,7 +152,11 @@ export async function reviewAborts(
     delete patch[key];
   Object.assign(
     patch,
-    { server_mixed_window: 1, server_token_coverage_mismatch: 1, server_cache_incomplete: 1 },
+    {
+      server_mixed_window: 1,
+      server_token_coverage_mismatch: 1,
+      server_cache_incomplete: 1,
+    },
     responseUsage(metrics),
   );
   return { id, revision, patch };
@@ -167,7 +177,11 @@ export async function reviewChange(
     )
   ) {
     if (m.server_trace_identity_mismatch) return;
-    return { id, revision, patch: { ...original, server_trace_identity_mismatch: 1 } };
+    return {
+      id,
+      revision,
+      patch: { ...original, server_trace_identity_mismatch: 1 },
+    };
   }
   const verified = agentxEvidence(m).status === 'verified';
   // The preceding review pass already required exact whole-window sums for
@@ -180,7 +194,11 @@ export async function reviewChange(
   )
     return verified
       ? undefined
-      : { id, revision, patch: { ...original, server_counter_pair_verified: 1 } };
+      : {
+          id,
+          revision,
+          patch: { ...original, server_counter_pair_verified: 1 },
+        };
   const priorUsage = responseUsage(m);
   const change = await inspectRow(row, priorUsage && !verified ? undefined : profile);
   if (verified) {
@@ -303,15 +321,20 @@ async function main() {
         await Promise.all(
           rows.slice(offset, offset + lanes).map(async (row) => {
             let read = false;
+            const observation: { coverageOnly?: boolean } = {};
             const review = aborts ? reviewAborts : reviewChange;
             const change =
               audit && agentxEvidence(row.metrics).status !== 'verified'
                 ? undefined
-                : await review(row, () => {
-                    if (scan) return [];
-                    read = true;
-                    return readTraceProfileLines(sql, Number(row.trace));
-                  });
+                : await review(
+                    row,
+                    () => {
+                      if (scan) return [];
+                      read = true;
+                      return readTraceProfileLines(sql, Number(row.trace));
+                    },
+                    observation,
+                  );
             if (audit) {
               const patch = change?.patch;
               if (patch)
@@ -332,10 +355,12 @@ async function main() {
                   patch
                     ? patch.server_mixed_window
                       ? 'withheld'
-                      : aborts
-                        ? 'worker_cache_held'
-                        : 'phase_verified'
-                    : 'unchanged',
+                      : patch.server_warmup_requests_excluded
+                        ? 'phase_verified'
+                        : 'worker_cache_held'
+                    : observation.coverageOnly
+                      ? 'coverage_only'
+                      : 'unchanged',
                   patch?.server_warmup_requests_excluded,
                   patch?.server_response_requests,
                 ].join(','),

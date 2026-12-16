@@ -19,6 +19,33 @@ function whole(value: number | undefined): value is number {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0;
 }
 
+// SGLang can publish one token histogram across both streaming modes.
+// Only roll up the matching worker's counters when its histogram omits
+// that label. Request and E2E counts have already agreed per stream.
+function boundHistogram(
+  histogram: Map<string, ScrapeSeries> | undefined,
+  tokens: Map<string, ScrapeSeries>,
+  requests: Map<string, ScrapeSeries>,
+) {
+  if (!histogram?.size) return false;
+  const expected = new Map<string, { count: number; sum: number }>();
+  for (const [key, row] of tokens) {
+    const worker = engineKey(row, 'is_streaming');
+    const target = histogram.has(worker) ? worker : key;
+    const bucket = expected.get(target) ?? { count: 0, sum: 0 };
+    bucket.count += requests.get(key)!.stats.total!;
+    bucket.sum += row.stats.total!;
+    expected.set(target, bucket);
+  }
+  for (const [key, { count, sum }] of expected) {
+    const observed = histogram.get(key)?.stats;
+    if (!observed && count === 0 && sum === 0) continue;
+    if (observed?.count !== count || observed.sum !== sum) return false;
+  }
+  // Reject unrelated workers and overlapping per-stream + rolled-up rows.
+  return [...histogram.keys()].every((key) => expected.has(key));
+}
+
 /** Aggregate workers only, after mirror selection. A longer population
  * invalidates the pair but cannot identify warmup or supply replacement sums. */
 export function longerAggregateWindow(
@@ -28,6 +55,7 @@ export function longerAggregateWindow(
   measuredGeneration: number,
   clientPrompt: number,
   clientGeneration: number,
+  review?: { coverageOnly?: boolean },
 ): number | undefined {
   if (
     !whole(completed) ||
@@ -94,9 +122,23 @@ export function longerAggregateWindow(
     output !== measuredGeneration
   )
     return;
+  if (sglang) {
+    promptBound = boundHistogram(
+      workers(scrape, 'sglang:prompt_tokens_histogram'),
+      prompt,
+      requests,
+    );
+    generationBound = boundHistogram(
+      workers(scrape, 'sglang:generation_tokens_histogram'),
+      generation,
+      requests,
+    );
+  }
   if (
     (promptBound && input > Math.round(clientPrompt)) ||
     (generationBound && output > Math.round(clientGeneration))
   )
     return count;
+  if (review && (input > Math.round(clientPrompt) || output > Math.round(clientGeneration)))
+    review.coverageOnly = true;
 }

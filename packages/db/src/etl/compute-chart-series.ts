@@ -191,10 +191,14 @@ export const CHART_METRIC_KEYS = new Set([
 ]);
 
 // Raw Prometheus names and AIPerf's exported family names are aliases.
-// Select one spelling per phase before merging; never sum both.
+const tokenCounter = /^(?:(?:vllm|sglang|atom|tokenspeed):|trtllm_)(?:prompt|generation)_tokens$/u;
 const aliases = new Map<string, string[]>();
 for (const name of CHART_METRIC_KEYS) {
-  if (!/^(?:atom:|dynamo_frontend_|trtllm_prompt_cache_hit_tokens$)/u.test(name)) continue;
+  if (
+    !tokenCounter.test(name) &&
+    !/^(?:atom:|dynamo_frontend_|trtllm_prompt_cache_hit_tokens$)/u.test(name)
+  )
+    continue;
   const alternatives = [`${name}_total`];
   if (name.startsWith('atom:')) {
     const mesh = name.replace('atom:', 'atom_');
@@ -204,9 +208,77 @@ for (const name of CHART_METRIC_KEYS) {
 }
 for (const keys of aliases.values()) for (const key of keys) CHART_METRIC_KEYS.add(key);
 
-function normalizePhase(raw: MetricsMap): MetricsMap {
+// A matching profiling total alone cannot select between different chart
+// windows. A copy must also reproduce the measured deltas and rates.
+function sameTokenSeries(a: RawSeries, b: RawSeries): boolean {
+  if (a.stats?.total !== b.stats?.total) return false;
+  const left = a.timeslices ?? [];
+  const right = b.timeslices ?? [];
+  return (
+    left.length === right.length &&
+    left.every((slice, i) => {
+      const other = right[i]!;
+      return (
+        slice.start_ns === other.start_ns &&
+        slice.end_ns === other.end_ns &&
+        (slice.is_complete === false) === (other.is_complete === false) &&
+        slice.rate === other.rate &&
+        intervalCount(slice) === intervalCount(other)
+      );
+    })
+  );
+}
+
+// Match spellings before role selection and shard averaging. Never discard
+// a second worker just because the first one exported an unsuffixed name.
+function tokenAliasRows(raw: MetricsMap, names: string[]): RawSeries[] | null {
+  const present = names.filter((name) => raw[name]?.series?.length);
+  if (present.length === 0) return [];
+  if (present.length === 1) return raw[present[0]!]!.series!;
+  const merged = new Map<string, RawSeries[]>();
+  for (const name of present) {
+    const groups = new Map<string, RawSeries[]>();
+    for (const row of raw[name]!.series!) {
+      const key = JSON.stringify([
+        row.endpoint_url ?? '',
+        Object.entries(row.labels ?? {}).toSorted(),
+      ]);
+      const rows = groups.get(key) ?? [];
+      rows.push(row);
+      groups.set(key, rows);
+    }
+    for (const [key, rows] of groups) {
+      const prior = merged.get(key);
+      if (!prior) {
+        merged.set(key, rows);
+        continue;
+      }
+      const endpoint = rows[0]!.endpoint_url;
+      if (!endpoint || endpoint.includes('***') || rows.length !== prior.length) return null;
+      const remaining = [...prior];
+      for (const row of rows) {
+        const match = remaining.findIndex((other) => sameTokenSeries(row, other));
+        if (match === -1) return null;
+        remaining.splice(match, 1);
+      }
+    }
+  }
+  return [...merged.values()].flat();
+}
+
+function normalizePhase(raw: MetricsMap, conflicts?: Set<string>): MetricsMap {
   const metrics = { ...raw };
   for (const [name, alternatives] of aliases) {
+    if (tokenCounter.test(name)) {
+      if (!alternatives.some((alias) => raw[alias])) continue;
+      const series = tokenAliasRows(raw, [name, ...alternatives]);
+      for (const alias of alternatives) delete metrics[alias];
+      if (series === null) {
+        conflicts?.add(name);
+        delete metrics[name];
+      } else if (series.length > 0) metrics[name] = { series };
+      continue;
+    }
     for (const alias of alternatives) {
       if (!metrics[name]?.series?.length && raw[alias]) metrics[name] = raw[alias]!;
       delete metrics[alias];
@@ -314,10 +386,35 @@ export function computeChartDataFromMetricPhases(
 ): ChartData {
   // Warmup series stay in the chart but not in the run's token totals, which must
   // match the profiling window the run reports its rates over.
-  return buildChartData(
-    mergePhaseMetrics(normalizePhase(profiling), normalizePhase(warmup)),
+  const conflicts = new Set<string>();
+  const data = buildChartData(
+    mergePhaseMetrics(normalizePhase(profiling, conflicts), normalizePhase(warmup)),
     context,
   );
+  if (conflicts.size > 0) {
+    const { series, promptTokenTotals } = data;
+    // A warmup copy or a batch histogram cannot restore a disputed axis.
+    // Independently verified frontend counters remain a separate source.
+    if (series.serviceSource !== 'frontend') {
+      for (const name of conflicts) {
+        if (name.endsWith('prompt_tokens')) {
+          series.prefillTps = [];
+          promptTokenTotals.prompt = 0;
+        } else series.decodeTps = [];
+      }
+    }
+    if (!series.frontendCacheVerified) {
+      series.prefixCacheHitRate = [];
+      series.prefixCacheHitsTps = [];
+      series.promptTokensBySource = {};
+      promptTokenTotals.cacheEvidenceMissing = true;
+      promptTokenTotals.bySource = {};
+      promptTokenTotals.prefixCacheHits = 0;
+      delete promptTokenTotals.combinedCacheVerified;
+      delete promptTokenTotals.trtTiersVerified;
+    }
+  }
+  return data;
 }
 
 const INTRA_ENGINE_SHARD_LABELS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);

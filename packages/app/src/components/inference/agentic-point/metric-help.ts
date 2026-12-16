@@ -14,7 +14,7 @@ export const METRIC_HELP = {
       'Running and waiting are counts of tasks on each reporting worker. A single client request can have tasks on several workers at once.',
     completed:
       'The client counts each request at its recorded end time and skips cancellations. Switching workers does not change this count.',
-    kv: 'Each line shows the fraction of cache capacity in use on reporting engines. Missing engines are not counted as empty.',
+    kv: 'Chip usage averages reporting ranks. HiCache divides used host KV space by capacity on ranks reporting both. TensorRT-LLM reports host utilization directly. Missing ranks are excluded.',
     prefix:
       'The chart uses valid hit rates or matched hit and prompt counts over a rolling window of 50 samples. The profiling total covers the full measured phase and can differ.',
     omitted:
@@ -45,7 +45,7 @@ export const METRIC_HELP = {
     queue:
       '运行中和等待中分别统计各个上报数据的 worker 上的任务数。一个客户端请求可能同时在多个 worker 上产生任务。',
     completed: '客户端按记录的结束时间累计请求数，跳过已取消的请求。切换 worker 不会改变这个数值。',
-    kv: '曲线显示上报数据的引擎已使用的 KV cache 容量占比。未上报的引擎不会按使用量为零计算。',
+    kv: '芯片利用率取已上报数据的 rank 的平均值。HiCache 只统计同时上报主机 KV cache 用量和容量的 rank，用总用量除以总容量。TensorRT-LLM 直接上报主机利用率。未上报的 rank 不参与计算。',
     prefix:
       '图表按 50 个采样点的滚动窗口计算，使用有效命中率或配对的命中量和 prompt token 数。profiling 汇总值覆盖整个测量阶段，可能与曲线不同。',
     omitted: '排除数按完整 trace 统计，包含 warmup。无效命中率会被排除，不按零计算。',

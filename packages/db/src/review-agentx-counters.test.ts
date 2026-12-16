@@ -9,6 +9,49 @@ const event = (phase: string, prompt: number, output: number) =>
   });
 
 describe('child-only server replay', () => {
+  it('keeps legacy TRT P+D raw only when the excess is the measured prefill bootstrap', async () => {
+    const row = {
+      id: '9',
+      revision: '1',
+      config: { framework: 'dynamo-trt', disagg: true } as Parameters<
+        typeof reviewAborts
+      >[0]['config'],
+      metrics: {
+        total_requests_completed: 10,
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 100,
+        total_prompt_tokens: 1005,
+        total_generation_tokens: 1011,
+        server_metrics_ingest_version: 1,
+        server_counter_pair_verified: 1,
+      },
+      csv: Buffer.from(
+        [
+          'Endpoint,Type,Metric,total,engine_type',
+          'p,counter,trtllm_prompt_tokens,1005,prefill',
+          'p,counter,trtllm_generation_tokens,11,prefill',
+          'p,counter,trtllm_request_success,11,prefill',
+          'd,counter,trtllm_generation_tokens,1000,decode',
+          'f,counter,dynamo_frontend_output_tokens,700,frontend',
+          'Endpoint,Type,Metric,count,sum',
+          'f,histogram,dynamo_frontend_input_sequence_tokens,11,1005',
+        ].join('\n'),
+      ),
+    };
+    const profile = () =>
+      Array.from({ length: row.metrics.total_requests_completed }, () =>
+        event('profiling', 100, 100),
+      );
+    const change = await reviewAborts(row, profile);
+    expect(change?.patch).toMatchObject({
+      server_mixed_window: 1,
+      total_generation_tokens: 1011,
+      server_response_generation_tokens: 1000,
+    });
+    row.metrics.total_generation_tokens = 1012;
+    expect(await reviewAborts(row, profile)).toBeUndefined();
+  });
+
   it('withdraws only the matching abort-contaminated generation window', async () => {
     const row = {
       id: '7',

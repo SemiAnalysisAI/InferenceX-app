@@ -50,6 +50,42 @@ it('preserves historical aggregate grouping without usable endpoint roles', () =
 });
 const point = (value: number) => [{ t: 0, value }];
 
+it('counts independent ports sharing local ranks without guessing from close rates', () => {
+  const labels = { engine: '0', dp_rank: '0' };
+  for (const other of [100, 104]) {
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,engine,dp_rank
+A,counter,vllm:prompt_tokens,100,0,0
+B,counter,vllm:prompt_tokens,${other},0,0`);
+    const input = deriveAgentxCounters({ framework: 'vllm', disagg: false, csv });
+    const raw = {
+      'vllm:prompt_tokens': metric(counter('A', 100, labels), counter('B', other, labels)),
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(raw, {}, {});
+    expect(input.total_prompt_tokens).toBe(100 + other);
+    expect(promptTokenTotals.prompt).toBe(input.total_prompt_tokens);
+    expect(series.prefillTps).toEqual(point(100 + other));
+  }
+});
+
+it('does not merge local ports whose equal means conceal different observations', () => {
+  const labels = { engine: '0' };
+  const port = (endpoint_url: string, rates: number[]) => ({
+    endpoint_url,
+    labels,
+    timeslices: rates.map((rate, i) => ({ start_ns: i * 1e9, end_ns: (i + 1) * 1e9, rate })),
+  });
+  const total = (rates: number[]) =>
+    computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': metric(port('localhost:1', [90, 110]), port('localhost:2', rates)),
+      },
+      {},
+      {},
+    ).promptTokenTotals.prompt;
+  expect(total([110, 90])).toBe(400);
+  expect(total([90, 110])).toBe(200);
+});
+
 it('compares aggregate mirror cache deltas even without exported summary totals', () => {
   const context = { clientPromptTokens: 1000, clientGenerationTokens: 100 };
   for (const [a, b] of [
