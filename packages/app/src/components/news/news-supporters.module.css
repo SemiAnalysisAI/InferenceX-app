@@ -21,11 +21,6 @@
   min-height: 2.5rem;
 }
 
-.row li > svg {
-  width: auto;
-  height: 1.25rem;
-}
-
 .row li {
   flex: none;
 }

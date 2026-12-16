@@ -679,3 +679,9 @@ export const CAROUSEL_LABELS: Record<string, string> = {
   AMD: 'AMD Lisa Su',
   NVIDIA: 'NVIDIA Jensen',
 };
+
+// CAROUSEL_ORGS selects the organizations; their first quote determines display order.
+const carouselOrgs = new Set<string>(CAROUSEL_ORGS);
+export const CAROUSEL_SUPPORTERS = [
+  ...new Set(QUOTES.map(({ org }) => org).filter((org) => carouselOrgs.has(org))),
+].map((org) => ({ org, label: CAROUSEL_LABELS[org] ?? org }));
