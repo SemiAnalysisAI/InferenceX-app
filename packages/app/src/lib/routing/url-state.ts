@@ -8,7 +8,11 @@ import {
 import { routeModelForPathname, tabDefaultModelForPathname } from '@/lib/routing/model-routes';
 import { replaceClientPathname } from '@/lib/routing/client-navigation';
 import { getInferenceNavigationModel } from '@/lib/routing/inference-navigation-state';
-import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
+import {
+  inferenceModelForPathname,
+  inferenceModelRouteForSelection,
+  PUBLIC_INFERENCE_MODEL_SLUGS,
+} from '@/lib/routing/inference-model-slug';
 import {
   PROFIT_ROUTE_PARAMS,
   profitRouteParams,
@@ -546,8 +550,17 @@ export function buildShareUrl(): string {
       ? (standalone ?? detailShareKeys(path))
       : shareLiveParamsFor(dashboardRouteForPathname(pathname));
   copyLiveParams(new URLSearchParams(window.location.search), shared, liveKeys);
+  // Link previews read the model in the path, even when the chart was opened
+  // with a different model in the query.
+  const selected = shared.get('g_model');
+  const model =
+    selected && inferenceModelForPathname(pathname)
+      ? PUBLIC_INFERENCE_MODEL_SLUGS.find((entry) => entry.model === selected)
+      : undefined;
+  const modelPath = model && inferenceModelRouteForSelection(pathname, model.model);
+  if (modelPath) shared.delete('g_model');
   const search = shared.toString();
-  return `${origin}${profitPath ?? pathname}${search ? `?${search}` : ''}${hash}`;
+  return `${origin}${profitPath ?? modelPath ?? pathname}${search ? `?${search}` : ''}${hash}`;
 }
 
 export function currentChartSearch(): string {

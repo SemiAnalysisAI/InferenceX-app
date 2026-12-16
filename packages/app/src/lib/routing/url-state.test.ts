@@ -673,6 +673,14 @@ describe('buildShareUrl tab filtering', () => {
     unstubAllGlobals();
   });
 
+  it('shares the selected public model when a query overrides an inference page', async () => {
+    setupWindow('?g_model=GLM-5.3-Flash&i_prec=fp8', '/zh/infx/inference/deepseek-v41-flash');
+    const { buildShareUrl } = await importUrlState();
+    const url = new URL(buildShareUrl());
+    expect(url.pathname).toBe('/zh/infx/inference/glm-5-3-flash');
+    expect(url.searchParams.get('i_prec')).toBe('fp8');
+  });
+
   it('round-trips Neon on a localized model page with news focus and unofficial runs', async () => {
     const path = '/zh/infx/inference/kimi-k3';
     const { location } = setupWindow('?i_focus=b200_vllm&unofficialrun=12345', path);
