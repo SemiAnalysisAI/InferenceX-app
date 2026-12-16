@@ -94,6 +94,15 @@ describe('staged Pareto line links', () => {
     expect(
       new URL(buildStagedChartLinks(ORIGIN, '123', [scope()])[0]!.url).searchParams.has('g_engine'),
     ).toBe(false);
+    // TokenSpeed serves both drafters under one hardware key, so the label names the graph.
+    const labels = buildStagedChartLinks(ORIGIN, '123', [
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'mtp' }),
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'draft_model' }),
+    ]).map((link) => link.label);
+    expect(labels).toEqual([
+      'Kimi-K3.1-Pro · Inferact DSpark · agentic-traces · FP8 · mi355x_tokenspeed · 2026-10-10',
+      'Kimi-K3.1-Pro · RadixArk DFlash · agentic-traces · FP8 · mi355x_tokenspeed · 2026-10-10',
+    ]);
   });
 
   it('rejects unchartable scopes rather than linking to unrelated defaults', () => {

@@ -55,7 +55,9 @@ export function buildStagedChartLinks(
     if (variant && variant !== variants[0]) params.set('g_engine', variant.id);
     const url = `${origin.replace(/\/+$/u, '')}${getDashboardRoute('inference').path}?${params}`;
     links.set(url, {
-      label: `${model} · ${sequence} · ${scope.precision.toUpperCase()} · ${hardware} · ${scope.date}`,
+      label: [model, variant?.label, sequence, scope.precision.toUpperCase(), hardware, scope.date]
+        .filter(Boolean)
+        .join(' · '),
       url,
     });
   }
