@@ -29,7 +29,8 @@ function LogoRow({ copy = false }: { copy?: boolean }) {
               alt={copy ? '' : label}
               width={width}
               height={height}
-              loading="lazy"
+              loading={copy ? 'lazy' : 'eager'}
+              fetchPriority="low"
               darkClassName={invertInDark ? 'dark:invert dark:hue-rotate-180' : undefined}
             />
           </li>
