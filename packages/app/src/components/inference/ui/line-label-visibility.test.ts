@@ -15,10 +15,9 @@ describe('labelOpacityForActiveState', () => {
     ).toBe(1);
   });
 
-  it('keeps hidden duplicate line labels hidden even though their hw is active', () => {
-    expect(
-      labelOpacityForActiveState({ hwKey: 'b300_sglang', visible: '0' }, active, precisions),
-    ).toBe(0);
+  it.each([undefined, 'fp4'])('keeps a crowded label hidden after hover (%s)', (precision) => {
+    const label = { hwKey: 'b300_sglang', visible: '0', precision };
+    expect(labelOpacityForActiveState(label, active, precisions)).toBe(0);
   });
 
   it('hides line labels for inactive hardware types', () => {

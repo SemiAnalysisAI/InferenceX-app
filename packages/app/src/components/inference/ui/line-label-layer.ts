@@ -88,7 +88,7 @@ export function pillShiftIntoBounds(rect: RectBounds, bounds: RectBounds): Carte
 }
 
 function pillLocalBox(node: SVGGElement): RectBounds | null {
-  const background = node.querySelector<SVGRectElement>('.ll-bg');
+  const background = node.querySelector<SVGRectElement>('.ll-bg, .pl-bg');
   if (!background) return null;
   const x = Number(background.getAttribute('x'));
   const y = Number(background.getAttribute('y'));
@@ -111,6 +111,7 @@ function pillBoxAt(local: RectBounds, tx: number, ty: number): RectBounds {
 interface PillLayoutItem {
   node: SVGGElement;
   label: LineLabelPlacement;
+  anchors?: CartesianPoint[];
 }
 
 export interface PillOccluder {
@@ -383,18 +384,16 @@ function alternateAnchors(
   primary: CartesianPoint,
   lines: readonly BoundedOccluder[],
   bounds: RectBounds,
+  points = lines.filter((line) => line.key === key).flatMap((line) => line.points),
 ): CartesianPoint[] {
-  const inside = lines
-    .filter((line) => line.key === key)
-    .flatMap((line) => line.points)
-    .filter(
-      (point) =>
-        point.x >= bounds.left &&
-        point.x <= bounds.right &&
-        point.y >= bounds.top &&
-        point.y <= bounds.bottom &&
-        (point.x !== primary.x || point.y !== primary.y),
-    );
+  const inside = points.filter(
+    (point) =>
+      point.x >= bounds.left &&
+      point.x <= bounds.right &&
+      point.y >= bounds.top &&
+      point.y <= bounds.bottom &&
+      (point.x !== primary.x || point.y !== primary.y),
+  );
   const step = Math.max(1, inside.length / ALTERNATE_ANCHORS);
   const picked: CartesianPoint[] = [];
   for (let index = step / 2; index < inside.length; index += step) {
@@ -423,7 +422,7 @@ function layoutPills(
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
 
-  for (const { node, label } of items) {
+  for (const { node, label, anchors } of items) {
     const primary = { x: label.x, y: label.y };
     const tx0 = label.x + offsetX;
     const ty0 = label.y + offsetY;
@@ -515,7 +514,7 @@ function layoutPills(
 
     let chosen = shown < limit ? placeNear(primary) : undefined;
     if (shown < limit && !chosen) {
-      for (const anchor of alternateAnchors(label.key, primary, lines, bounds)) {
+      for (const anchor of alternateAnchors(label.key, primary, lines, bounds, anchors)) {
         chosen = placeNear(anchor);
         if (chosen) break;
       }
@@ -565,6 +564,46 @@ export function plotAreaBounds(
   const node = zoomGroup.node();
   const size = node ? plotClipSize(node) : null;
   return size ? { left: 0, top: 0, right: size.width, bottom: size.height } : null;
+}
+
+export interface GradientSegment extends LineLabelPlacement {
+  precision: string;
+  points: readonly CartesianPoint[];
+}
+
+/** Keep GPU names in place and anchor each caption to its own configuration segment. */
+export function placeGradientLabels(
+  group: d3.Selection<SVGGElement, unknown, null, undefined>,
+  xScale: (value: number) => number,
+  yScale: (value: number) => number,
+  { obstacles, occluders }: { obstacles: RectBounds[]; occluders: PillOccluder[] },
+): void {
+  const bounds = plotAreaBounds(group);
+  const items: PillLayoutItem[] = [];
+  group.selectAll<SVGGElement, GradientSegment>('.parallelism-label').each(function (segment) {
+    const anchors = segment.points
+      .map(({ x, y }) => ({ x: xScale(x), y: yScale(y) }))
+      .filter(
+        ({ x, y }) => !bounds || (x >= 0 && x <= bounds.right && y >= 0 && y <= bounds.bottom),
+      );
+    const local = pillLocalBox(this);
+    const middle = anchors[Math.floor(anchors.length / 2)];
+    const fits =
+      segment.visible && middle && (!bounds || (local && local.right - local.left <= bounds.right));
+    this.dataset.visible = fits ? '1' : '0';
+    this.style.opacity = fits ? '1' : '0';
+    if (fits) items.push({ node: this, label: { ...segment, ...middle }, anchors });
+  });
+  layoutPills(
+    items,
+    0,
+    14,
+    bounds,
+    [...pillObstacles(group, '.line-label'), ...obstacles],
+    occluders,
+    false,
+    Infinity,
+  );
 }
 
 export interface PlacedBox {

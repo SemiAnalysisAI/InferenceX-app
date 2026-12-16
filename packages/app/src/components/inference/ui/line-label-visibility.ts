@@ -20,11 +20,8 @@ export const labelOpacityForActiveState = (
   activeOverlayHwTypes?: ReadonlySet<string>,
 ): 0 | 1 => {
   const { hwKey, precision } = attrs;
-  if (!hwKey) return 0;
+  if (!hwKey || !renderKept(attrs)) return 0;
   const isOverlay = attrs.lineKey?.startsWith('overlay-') ?? false;
   const active = isOverlay && activeOverlayHwTypes ? activeOverlayHwTypes : activeHwTypes;
-  if (!precision) {
-    return active.has(hwKey) && renderKept(attrs) ? 1 : 0;
-  }
-  return active.has(hwKey) && selectedPrecisions.includes(precision) ? 1 : 0;
+  return active.has(hwKey) && (!precision || selectedPrecisions.includes(precision)) ? 1 : 0;
 };
