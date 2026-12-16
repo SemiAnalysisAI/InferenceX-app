@@ -85,10 +85,13 @@ export async function reviewAborts(
   );
   if (
     review.workerCacheAborts &&
-    agentxEvidence(m).cacheAvailable &&
     m.total_prompt_tokens === metrics.total_prompt_tokens &&
     m.total_generation_tokens === metrics.total_generation_tokens
   ) {
+    // A matching longer-window histogram can also invalidate the frontend pair.
+    // Recheck this even on rows whose cache was already withheld.
+    if (metrics.server_mixed_window === 1) return reviewChange(row, profile);
+    if (agentxEvidence(metrics).status !== 'verified' || !agentxEvidence(m).cacheAvailable) return;
     const patch = observedFields(m);
     for (const key of [
       'server_cache_tiers_verified',

@@ -67,6 +67,29 @@ describe('child-only server replay', () => {
     expect(held?.patch.server_mixed_window).toBeUndefined();
     expect(held?.patch.server_cache_hit_rate_source).toBeUndefined();
     expect(held?.patch.server_gpu_cache_hit_rate).toBeUndefined();
+    const mixed = {
+      ...frontend,
+      csv: Buffer.from(
+        [
+          row.csv.toString(),
+          'w,histogram,vllm:request_prompt_tokens,,2,102,',
+          'f,counter,dynamo_frontend_input_sequence_tokens,102,,,',
+          'f,counter,dynamo_frontend_output_tokens,102,,,',
+        ].join('\n'),
+      ),
+      metrics: { ...frontend.metrics, total_prompt_tokens: 102, total_generation_tokens: 102 },
+    };
+    for (const server_cache_incomplete of [0, 1]) {
+      const rejected = await reviewAborts(
+        { ...mixed, metrics: { ...mixed.metrics, server_cache_incomplete } },
+        () => [event('profiling', 100, 100)],
+      );
+      expect(rejected?.patch).toMatchObject({
+        server_mixed_window: 1,
+        server_response_generation_tokens: 100,
+      });
+      expect(rejected?.patch.server_counter_pair_verified).toBeUndefined();
+    }
     expect(
       await reviewAborts({ ...frontend, metrics: { ...frontend.metrics, ...held?.patch } }, () => {
         throw new Error('a cache-only hold should not be replayed');
