@@ -236,6 +236,40 @@ describe('completed usage shares the strict profile stream', () => {
 });
 
 describe('aborted requests in a measured generation window', () => {
+  it('separates additional prefill work from a complete decode window', async () => {
+    const split = `Endpoint,Type,Metric,total,engine_type
+p,counter,vllm:prompt_tokens,1003,prefill
+p,counter,vllm:generation_tokens,11,prefill
+p,counter,vllm:prefix_cache_hits,800,prefill
+d,counter,vllm:prompt_tokens,1014,decode
+d,counter,vllm:generation_tokens,101,decode
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,vllm:request_prompt_tokens,11,1014,prefill
+d,histogram,vllm:request_prompt_tokens,10,1000,decode
+d,histogram,vllm:request_generation_tokens,10,100,decode`;
+    const { metrics, candidate } = check(split);
+    expect(candidate?.splitPopulation).toBe(true);
+    await processAgentxProfile(metrics, candidate, trace);
+    expect(metrics).toMatchObject({
+      server_mixed_window: 1,
+      server_cache_incomplete: 1,
+      server_response_requests: 10,
+    });
+    expect(metrics.server_counter_pair_verified).toBeUndefined();
+    expect(
+      check(split.replace('11,1014,prefill', '11,1015,prefill')).candidate?.splitPopulation,
+    ).toBeUndefined();
+    const independent = check(
+      split.replace(
+        'Endpoint,Type,Metric,count,sum,engine_type',
+        'f,counter,dynamo_frontend_input_sequence_tokens,1000,\nf,counter,dynamo_frontend_output_tokens,100,\nEndpoint,Type,Metric,count,sum,engine_type',
+      ),
+    );
+    expect(independent.metrics).toMatchObject({
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+  });
   const csv = `Endpoint,Type,Metric,total,engine_type,finished_reason
 p,counter,vllm:prompt_tokens,1000,prefill
 p,counter,vllm:generation_tokens,13,prefill

@@ -76,7 +76,7 @@ export async function reviewAborts(
   )
     return;
   const metrics = { ...m };
-  const review: { workerCacheAborts?: boolean } = {};
+  const review: { workerCacheMismatch?: boolean } = {};
   const candidate = applyAgentxScrape(
     { config: row.config, benchmarkType: 'agentic_traces', metrics },
     {},
@@ -91,7 +91,7 @@ export async function reviewAborts(
     metrics.server_cache_incomplete === 1 &&
     agentxEvidence(metrics).status === 'verified';
   if (
-    (review.workerCacheAborts || conflictingCache) &&
+    (review.workerCacheMismatch || conflictingCache) &&
     m.total_prompt_tokens === metrics.total_prompt_tokens &&
     m.total_generation_tokens === metrics.total_generation_tokens
   ) {
@@ -113,7 +113,11 @@ export async function reviewAborts(
     patch.server_cache_incomplete = 1;
     return { id, revision, patch };
   }
-  if (!candidate?.abortWitness || m.total_generation_tokens !== metrics.total_generation_tokens)
+  if (candidate?.splitPopulation && m.total_prompt_tokens !== metrics.total_prompt_tokens) return;
+  if (
+    !(candidate?.abortWitness || candidate?.splitPopulation) ||
+    m.total_generation_tokens !== metrics.total_generation_tokens
+  )
     return;
   assert.ok(metrics.server_mixed_window === 1 && !metrics.server_counter_pair_verified);
   assert.ok(

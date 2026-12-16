@@ -76,6 +76,7 @@ interface HistogramEvidence {
 
 interface ProfileCandidate {
   abortWitness?: boolean;
+  splitPopulation?: boolean;
   clientPromptTokens: number;
   clientGenerationTokens: number;
   completed: number;
@@ -186,6 +187,32 @@ function decodeAborts(decode: Scrape, completed: number, measured: number): bool
     else if (reason === 'length' || reason === 'stop') normal += n;
   }
   return aborted > 0 && normal >= completed && [...counts.values()].every((n) => n === 0);
+}
+
+function counterTotal(scope: Scrape, name: string) {
+  return wholeCounter(scope, name) ?? wholeCounter(scope, `${name}_total`);
+}
+
+// A prefill may finish its one bootstrap token even if decode never
+// completes. Bind the debit to the transferred prompt, not to client ISL.
+function extraPrefills(prefill: Scrape, decode: Scrape, completed: number) {
+  const prompt = requestHistogram(prefill, 'vllm:request_prompt_tokens');
+  const received = requestHistogram(decode, 'vllm:request_prompt_tokens');
+  const output = requestHistogram(decode, 'vllm:request_generation_tokens');
+  if (
+    !prompt ||
+    prompt.count <= completed ||
+    received?.count !== completed ||
+    output?.count !== completed
+  )
+    return false;
+  const tokens = counterTotal(prefill, 'vllm:prompt_tokens');
+  return (
+    tokens !== null &&
+    prompt.sum === tokens + prompt.count &&
+    counterTotal(prefill, 'vllm:generation_tokens') === prompt.count &&
+    counterTotal(decode, 'vllm:prompt_tokens') === prompt.sum
+  );
 }
 
 function holdCache(metrics: Record<string, number>) {
@@ -343,7 +370,7 @@ export function applyAgentxScrape(
   point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics' | 'agentxScrapeKeys'>,
   raw: Record<string, unknown>,
   csv: Buffer | null,
-  review?: { workerCacheAborts?: boolean },
+  review?: { workerCacheMismatch?: boolean },
 ): ProfileCandidate | undefined {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
@@ -355,12 +382,13 @@ export function applyAgentxScrape(
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
-  const { values, scrape, histogramConflict, vllmDecode, useFrontend } = deriveAgentxMeasurement({
-    csv,
-    framework: config.framework,
-    disagg: config.disagg,
-    ...coverage,
-  });
+  const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, useFrontend } =
+    deriveAgentxMeasurement({
+      csv,
+      framework: config.framework,
+      disagg: config.disagg,
+      ...coverage,
+    });
   // A CSV can be the only capacity source (e.g. TRT-LLM without worker logs).
   const pools = deriveAgentxKvCapacity(config, [], {
     scrapeCsv: csv,
@@ -416,6 +444,8 @@ export function applyAgentxScrape(
     vllmDecode !== undefined &&
     typeof workerGeneration === 'number' &&
     decodeAborts(vllmDecode, completed, workerGeneration);
+  const splitPopulation =
+    vllmPrefill && vllmDecode && extraPrefills(vllmPrefill, vllmDecode, completed);
   let candidate: ProfileCandidate | undefined;
   if (
     !histogramConflict &&
@@ -440,6 +470,7 @@ export function applyAgentxScrape(
     );
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
+    else if (splitPopulation && !useFrontend) candidate = { ...check, splitPopulation: true };
     else if (histogram) candidate = { ...check, histogram };
     else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))
       candidate = {
@@ -516,15 +547,15 @@ export function applyAgentxScrape(
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }
-  if (useFrontend && workerAborts) {
+  if (useFrontend && (workerAborts || splitPopulation)) {
     holdCache(metrics);
-    if (review) review.workerCacheAborts = true;
+    if (review) review.workerCacheMismatch = true;
   }
   // Ordinary drift merits a trace check. Only a corroborated longer window
   // or a measured abort invalidates a verified pair before that check.
   if (
     metrics.server_counter_pair_verified === 1 &&
-    (candidate?.abortWitness || candidate?.histogram)
+    (candidate?.abortWitness || candidate?.splitPopulation || candidate?.histogram)
   ) {
     delete metrics.server_counter_pair_verified;
     metrics.server_mixed_window = 1;
@@ -596,7 +627,7 @@ export async function recoverAgentxProfile(
   candidate: NonNullable<ReturnType<typeof applyAgentxScrape>>,
   lines: AsyncIterable<string> | Iterable<string>,
 ) {
-  if (candidate.abortWitness) return;
+  if (candidate.abortWitness || candidate.splitPopulation) return;
   const usage = await readAgentxResponseUsage(lines);
   if (!usage) return;
   let pair = correctAgentxResponseUsage(usage, candidate);
