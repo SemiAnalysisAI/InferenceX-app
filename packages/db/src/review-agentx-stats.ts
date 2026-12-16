@@ -1,7 +1,9 @@
 // Isolated review only. Same connection, sharding and CSV flags as parity.
 // Default dry run. STATS_APPLY=1 permits additive patches on the pinned child.
+// STATS_REFRESH=1 instead selects only legacy worker prefix corrections.
 import { strict as assert } from 'node:assert';
 import { writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { constants, gunzipSync } from 'node:zlib';
 import type { DbClient } from './connection';
 import { invalidPopulation } from './agentx-evidence';
@@ -12,7 +14,7 @@ import {
   type AgenticAggregate,
   type MetricPercentiles,
 } from './queries/agentic-aggregates';
-import type { TraceServerMetrics } from './queries/trace-server-metrics';
+import type { TraceServerMetrics, MetricSourceSeries } from './queries/trace-server-metrics';
 import { cachedTrace, paritySettings, verifySession } from './review-agentx-parity';
 
 interface Bounds {
@@ -246,6 +248,90 @@ export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Boun
   return patch;
 }
 
+// Reproduce the first-ratio-only projection from the same snapshot, without
+// a second DB read. The corrected SQL includes all later invalid timestamps.
+async function readServiceViews(sql: DbClient, id: number) {
+  const invalid = new Set<number>();
+  const captured = new Map<string, Record<string, unknown>[]>();
+  const current = await cachedTrace(async (strings, ...values) => {
+    const rows = await sql(strings, ...values);
+    captured.set(strings.join('?'), rows);
+    return rows;
+  }, id);
+  if (current.trace?.scope !== 'service') return { trace: current.trace };
+  const previous = await cachedTrace((strings) => {
+    const query = strings.join('?');
+    const rows = captured.get(query);
+    assert.ok(rows);
+    if (!query.includes('pg_column_size(worker)')) return Promise.resolve(rows);
+    const legacy = rows.map((row) => {
+      const worker = row.worker as MetricSourceSeries | null;
+      if (!worker || worker.prefixCacheHitRate.length <= 1) return row;
+      if (worker.source.role === 'prefill') {
+        for (const { t, value } of worker.prefixCacheHitRate.slice(1)) {
+          if (Number.isFinite(t) && (!Number.isFinite(value) || value < 0 || value > 1))
+            invalid.add(Math.round(t * 1e9) / 1e9);
+        }
+      }
+      return { worker: { ...worker, prefixCacheHitRate: worker.prefixCacheHitRate.slice(0, 1) } };
+    });
+    return Promise.resolve(legacy);
+  }, id);
+  return { trace: current.trace, previous: previous.trace, invalid };
+}
+
+export function refreshServicePrefix(
+  trace: TraceServerMetrics,
+  previous: TraceServerMetrics,
+  invalid: ReadonlySet<number>,
+  stats: Stats,
+  bounds: Bounds,
+): Stats {
+  const window = stats.serverChartWindow;
+  const old = stats.chartPrefixCacheHitRate ?? stats.prefixCacheHitRate;
+  if (
+    !old ||
+    window?.prefixCacheHitRate !== true ||
+    stats.serverPrefixScope !== 'service' ||
+    !trace.meta.disagg ||
+    trace.scope !== 'service' ||
+    previous.scope !== 'service' ||
+    trace.meta.server_trace_identity_mismatch ||
+    invalidPopulation({ ...trace.meta }) ||
+    ('server_profile_invalid' in trace.meta && trace.meta.server_profile_invalid === 1) ||
+    previous.meta.id !== trace.meta.id ||
+    previous.startNs !== trace.startNs ||
+    previous.endNs !== trace.endNs ||
+    window.startNs !== bounds.startNs ||
+    window.endNs > bounds.endNs ||
+    (window.missingEndSeconds ?? 0) !== (bounds.endNs - window.endNs) / 1e9 ||
+    (window.missingEndSeconds !== undefined && window.endNs !== trace.endNs) ||
+    window.endNs > trace.endNs + 1e9 ||
+    invalid.size === 0
+  )
+    return {};
+  const start = (window.startNs - trace.startNs) / 1e9,
+    end = (window.endNs - trace.startNs) / 1e9;
+  if (!(start >= -1 && end > start + 2 && end <= trace.durationS + 1)) return {};
+  const inside = ({ t }: Point) => t >= start + 1 && t < end - 1;
+  const before = previous.prefixCacheHitRate.filter(inside);
+  const after = trace.prefixCacheHitRate.filter(inside);
+  if (
+    after.length >= before.length ||
+    !isDeepStrictEqual(
+      before.filter((p) => !invalid.has(p.t)),
+      after,
+    ) ||
+    !isDeepStrictEqual(paired(previous, before), old)
+  )
+    return {};
+  const next = paired(trace, after);
+  if (!next || next.n >= old.n) return {};
+  return stats.chartPrefixCacheHitRate
+    ? { chartPrefixCacheHitRate: next }
+    : { prefixCacheHitRate: next };
+}
+
 interface Input {
   id: number;
   metrics: Record<string, unknown>;
@@ -258,6 +344,8 @@ async function main() {
   assert.equal(branch, 'br-dry-hill-aib9iap4');
   assert.equal(endpoint, 'ep-flat-bar-aib3do83');
   const apply = process.env.STATS_APPLY === '1';
+  const refreshOnly = process.env.STATS_REFRESH === '1';
+  assert.ok(!process.env.STATS_REFRESH || refreshOnly || process.env.STATS_REFRESH === '0');
   const sql = createAdminSql({ url, max: workers, readonly: !apply, onnotice: () => {} });
   const rows: { id: number; csv: string }[] = [];
   try {
@@ -298,6 +386,9 @@ async function main() {
               and a.aggregate_stats->>'version'=${String(STATS_VERSION)}
               and a.server_metrics_json_gz is not null and b.metrics->>'server_trace_identity_mismatch' is distinct from '1'
               and not exists (select 1 from benchmark_results z where z.trace_replay_id=a.id and z.id<>b.id)
+              and (not ${refreshOnly}::boolean or (c.disagg and a.chart_series_summary_version=2401
+                and a.aggregate_stats->>'serverPrefixScope'='service'
+                and a.aggregate_stats#>'{serverChartWindow,prefixCacheHitRate}'='true'::jsonb))
               and (a.aggregate_stats->>'kvCacheUtil' is null or
                 (c.framework ~* '(sglang|vllm|tokenspeed)' and (a.aggregate_stats->>'prefixCacheHitRate' is null or c.disagg)))
             order by b.id ${apply ? tx`for update of a,b for share of c` : tx``}`;
@@ -306,13 +397,30 @@ async function main() {
                   (p) => p.id === id && !invalidPopulation(p.metrics ?? {}),
                 );
                 const bounds = input && readBounds(input.header);
-                const read = bounds && (await cachedTrace(tx as unknown as DbClient, id));
-                const trace = read?.trace;
-                const patch =
-                  input && bounds && trace ? chartPatch(trace, input.stats, bounds) : {};
+                const db = tx as unknown as DbClient;
+                let patch: Stats = {};
+                let scope: TraceServerMetrics['scope'] | undefined;
+                if (input && bounds) {
+                  if (refreshOnly) {
+                    const { trace, previous, invalid } = await readServiceViews(db, id);
+                    scope = trace?.scope;
+                    if (trace && previous && invalid)
+                      patch = refreshServicePrefix(trace, previous, invalid, input.stats, bounds);
+                  } else {
+                    const { trace } = await cachedTrace(db, id);
+                    scope = trace?.scope;
+                    if (trace) patch = chartPatch(trace, input.stats, bounds);
+                  }
+                }
                 const prefix = patch.chartPrefixCacheHitRate ?? patch.prefixCacheHitRate;
                 const changed = Object.keys(patch).length > 0;
                 if (input && changed && apply) {
+                  if (refreshOnly) {
+                    const key = input.stats.chartPrefixCacheHitRate
+                      ? 'chartPrefixCacheHitRate'
+                      : 'prefixCacheHitRate';
+                    assert.deepEqual(Object.keys(patch), [key]);
+                  }
                   const updated: { id: string }[] =
                     await tx`update agentic_trace_replay a set aggregate_stats=a.aggregate_stats||${JSON.stringify(patch)}::text::jsonb
                 from benchmark_results b where b.id=${id} and b.trace_replay_id=a.id and a.id=${input.trace_id}
@@ -324,14 +432,14 @@ async function main() {
                 let status = 'skip';
                 if (input) status = 'no_bounds';
                 if (bounds) status = 'no_chart';
-                if (trace) status = 'held';
+                if (scope) status = 'held';
                 if (changed) status = apply ? 'applied' : 'proposed';
                 rows.push({
                   id,
                   csv: [
                     id,
                     status,
-                    trace?.scope,
+                    scope,
                     bounds?.startNs,
                     bounds?.endNs,
                     patch.kvCacheUtil?.n,

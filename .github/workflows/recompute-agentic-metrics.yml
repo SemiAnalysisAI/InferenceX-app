@@ -79,7 +79,7 @@ jobs:
           fi
           if [[ "$REVIEW" == true ]]; then
             [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
-            if [[ "$RUN_ID" =~ ^(usage|parity|charts|chart-retry|stats|phase-check)$ ]]; then
+            if [[ "$RUN_ID" =~ ^(usage|parity|charts|chart-retry|stats|stats-refresh|phase-check)$ ]]; then
               [[ "$CHILD" == pr-2184-agentx-server-metrics ]] || exit 1
               echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' >> "$GITHUB_OUTPUT"
               echo 'count=16' >> "$GITHUB_OUTPUT"
@@ -174,7 +174,7 @@ jobs:
           echo "::add-mask::$database_url"
           echo "DATABASE_WRITE_URL=$database_url" >> "$GITHUB_ENV"
       - name: Run the selected review on the pinned child
-        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && contains(fromJSON('["usage","parity","charts","chart-retry","stats","phase-check"]'), inputs.run-id)
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && contains(fromJSON('["usage","parity","charts","chart-retry","stats","stats-refresh","phase-check"]'), inputs.run-id)
         env:
           REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
           PARITY_SHARD: ${{ matrix.shard }}
@@ -188,12 +188,13 @@ jobs:
             charts) PARITY_APPLY=1 bun packages/db/src/review-agentx-charts.ts ;;
             chart-retry) PARITY_RETRY_ONLY=1 PARITY_APPLY=1 bun packages/db/src/review-agentx-charts.ts ;;
             stats) STATS_APPLY=1 bun packages/db/src/review-agentx-stats.ts ;;
+            stats-refresh) STATS_REFRESH=1 STATS_APPLY=1 bun packages/db/src/review-agentx-stats.ts ;;
             phase-check) REVIEW_PHASE_CHECK=1 bun packages/db/src/review-agentx-counters.ts ;;
             *) exit 1 ;;
           esac
           test -s "$PARITY_CSV"
       - name: Retain only the aggregate review ledger
-        if: always() && inputs.review-stored-counters == true && contains(fromJSON('["usage","parity","charts","chart-retry","stats","phase-check"]'), inputs.run-id)
+        if: always() && inputs.review-stored-counters == true && contains(fromJSON('["usage","parity","charts","chart-retry","stats","stats-refresh","phase-check"]'), inputs.run-id)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: agentx-${{ inputs.run-id }}-${{ matrix.shard }}

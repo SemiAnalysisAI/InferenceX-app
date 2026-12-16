@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { it, expect } from 'bun:test';
 import type { TraceServerMetrics } from './queries/trace-server-metrics';
-import { chartPatch, readBounds } from './review-agentx-stats';
+import { chartPatch, readBounds, refreshServicePrefix } from './review-agentx-stats';
 
 const bounds = { startNs: 5e9, endNs: 15e9 };
 const samples = [0, 4.99, 5.01, 6, 7, 14, 15].map((t) => ({ t, value: t === 7 ? 0.5 : 0.25 }));
@@ -186,6 +186,85 @@ it('refuses pooled diagnostics or unsupported paired samples without suppressing
   t.meta.server_trace_identity_mismatch = 1;
   expect(chartPatch(t, {}, bounds)).toEqual({});
 });
+it('refreshes only the original chart-derived service prefix key after proven worker exclusions', () => {
+  const before = trace();
+  before.scope = 'service';
+  before.meta.disagg = true;
+  const prior = chartPatch(before, {}, bounds);
+  const after = {
+    ...before,
+    prefixCacheHitRate: before.prefixCacheHitRate.filter((p) => p.t !== 6),
+  };
+  const invalid = new Set([6]);
+  const next = refreshServicePrefix(after, before, invalid, prior, bounds);
+  expect(Object.keys(next)).toEqual(['prefixCacheHitRate']);
+  expect(next.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.5 });
+  const alternate = {
+    ...prior,
+    chartPrefixCacheHitRate: prior.prefixCacheHitRate!,
+    prefixCacheHitRate: { ...prior.prefixCacheHitRate!, mean: 0.9 },
+  };
+  expect(refreshServicePrefix(after, before, invalid, alternate, bounds)).toEqual({
+    chartPrefixCacheHitRate: next.prefixCacheHitRate,
+  });
+  expect(refreshServicePrefix(after, before, invalid, { ...prior, ...next }, bounds)).toEqual({});
+  expect(refreshServicePrefix(after, before, new Set([7]), prior, bounds)).toEqual({});
+  expect(
+    refreshServicePrefix(
+      after,
+      before,
+      invalid,
+      { ...prior, prefixCacheHitRate: { ...prior.prefixCacheHitRate!, p99: 0.99 } },
+      bounds,
+    ),
+  ).toEqual({});
+  expect(
+    refreshServicePrefix(
+      after,
+      before,
+      invalid,
+      { ...prior, serverChartWindow: undefined },
+      bounds,
+    ),
+  ).toEqual({});
+  expect(
+    refreshServicePrefix(
+      after,
+      before,
+      invalid,
+      { ...prior, serverPrefixScope: 'frontend' },
+      bounds,
+    ),
+  ).toEqual({});
+  expect(refreshServicePrefix(after, before, invalid, prior, { ...bounds, endNs: 14e9 })).toEqual(
+    {},
+  );
+  expect(
+    refreshServicePrefix({ ...after, scope: 'pooled' }, before, invalid, prior, bounds),
+  ).toEqual({});
+  expect(
+    refreshServicePrefix({ ...after, prefixCacheHitsTps: [] }, before, invalid, prior, bounds),
+  ).toEqual({});
+  expect(
+    refreshServicePrefix(
+      { ...after, prefixCacheHitRate: [{ t: 7, value: 0.4 }] },
+      before,
+      invalid,
+      prior,
+      bounds,
+    ),
+  ).toEqual({});
+  expect(
+    refreshServicePrefix(
+      { ...after, prefixCacheHitRate: [] },
+      before,
+      new Set([6, 7]),
+      prior,
+      bounds,
+    ),
+  ).toEqual({});
+});
+
 it('only authenticates the original split result when every percentile agrees', () => {
   const t = trace();
   t.meta.disagg = true;
