@@ -353,6 +353,9 @@ export interface PromptTokenTotals {
 export interface ChartData {
   series: ChartSeries;
   promptTokenTotals: PromptTokenTotals;
+  /** Rebuild-only diagnostics. Never persist them as measurements. */
+  rejectedAliases?: ('prefill' | 'decode')[];
+  rejectedCacheWindows?: true;
   /** The worker counters pool unassigned prefill and decode endpoints. */
   pooled?: true;
 }
@@ -393,6 +396,9 @@ export function computeChartDataFromMetricPhases(
   );
   if (conflicts.size > 0) {
     const { series, promptTokenTotals } = data;
+    data.rejectedAliases = [...conflicts].map((name) =>
+      name.endsWith('prompt_tokens') ? 'prefill' : 'decode',
+    );
     // A warmup copy or a batch histogram cannot restore a disputed axis.
     // Independently verified frontend counters remain a separate source.
     if (series.serviceSource !== 'frontend') {
@@ -1751,5 +1757,12 @@ function buildChartData(
       combined(accounting(promptSeries, hitsSeries));
     }
   }
-  return { series, promptTokenTotals, ...(pooled && { pooled: true }) };
+  return {
+    series,
+    promptTokenTotals,
+    ...(pooled && { pooled: true }),
+    ...(hitsOnGrid.length > 0 &&
+      qsOnGrid.length > 0 &&
+      series.prefixCacheHitRate.length === 0 && { rejectedCacheWindows: true }),
+  };
 }

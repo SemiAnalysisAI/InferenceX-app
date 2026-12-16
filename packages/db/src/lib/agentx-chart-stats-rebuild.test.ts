@@ -138,7 +138,33 @@ describe('AgentX chart and stats dry-run', () => {
     await sql`update agentic_trace_replay set chart_series='{"version":26}' where id=1`;
     expect(await plan()).toEqual({ skip: 'newer' });
     await sql`update agentic_trace_replay set chart_series='{"version":24,"queueDepth":[{"running":2}]}' where id=1`;
-    expect(await plan()).toEqual({ skip: 'would_drop_measurement' });
+    expect(await plan()).toEqual({ skip: 'would_drop_queue' });
+  });
+  it('removes a stale invalid cache interval, preserving measured throughput and KV', async () => {
+    const metrics = {
+      'sglang:prompt_tokens': metric({ rate: 100 }),
+      'sglang:generation_tokens': metric({ rate: 20 }),
+      'sglang:token_usage': metric({ avg: 0.6 }),
+      'sglang:cached_tokens': {
+        series: metric({ rate: 101 }).series.map((s) => ({
+          ...s,
+          labels: { cache_source: 'device' },
+        })),
+      },
+    };
+    await sql`update agentic_trace_replay set chart_series='{"version":24,"prefixCacheHitsTps":[{}],"prefixCacheHitRate":[{}]}',
+      aggregate_stats='{"version":10,"prefixCacheHitRate":{"mean":0.9}}',server_metrics_json_gz=${gzipSync(JSON.stringify({ metrics }))} where id=1`;
+    const result = await plan({ ...context, framework: 'sglang' });
+    if ('skip' in result) throw new Error(result.skip);
+    expect(JSON.parse(result.json)).toMatchObject({
+      prefixCacheHitsTps: [],
+      prefixCacheHitRate: [],
+      prefillTps: [{ t: 0, value: 100 }],
+      decodeTps: [{ t: 0, value: 20 }],
+    });
+    expect(result.patch).toMatchObject({ prefixCacheHitRate: null, kvCacheUtil: { mean: 0.6 } });
+    await sql`update agentic_trace_replay set server_metrics_json_gz=${gzipSync(JSON.stringify({ metrics: { ...metrics, 'sglang:cached_tokens': undefined } }))} where id=1`;
+    expect(await plan({ ...context, framework: 'sglang' })).toEqual({ skip: 'would_drop_hits' });
   });
   it('rejects incomplete inputs and reports contradictory request counts before decoding server data', async () => {
     await sql`update agentic_trace_replay set server_metrics_json_gz=${Buffer.from('corrupt')} where id=1`;

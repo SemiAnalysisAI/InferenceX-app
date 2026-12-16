@@ -15,6 +15,7 @@ import {
 import {
   CHART_SERIES_VERSION,
   computeChartDataFromMetricPhases,
+  type ChartData,
   type RawMetric,
 } from '../etl/compute-chart-series';
 import { collectMetricPhases } from '../etl/gzip-json-stream';
@@ -70,6 +71,21 @@ type RebuildResult =
 // or build an unservable summary just to advance a version marker.
 const MAX_SERVER_BYTES = 512 * 1024 * 1024;
 const MAX_SUMMARY_BYTES = 32 * 1024 * 1024;
+
+// An absent export is not a rejection. Require conflicting aliases, rejected
+// pairs, or direct worker observations that failed service coverage checks.
+function rejectedCache(data: ChartData, split: boolean) {
+  return Boolean(
+    data.rejectedAliases?.length ||
+    data.rejectedCacheWindows ||
+    data.promptTokenTotals.mirrorCacheHeld ||
+    (split &&
+      data.promptTokenTotals.cacheEvidenceMissing &&
+      data.series.metricSources.some(
+        (w) => w.prefixCacheHitsTps.length > 0 || w.prefixCacheHitRate.length > 0,
+      )),
+  );
+}
 
 /** SELECT only. The replay CLI owns the snapshot and guarded atomic update
  * of benchmark evidence, both payloads and their two compact sidecars. */
@@ -145,7 +161,7 @@ export async function prepareChartStatsRebuild(
   const { sketches, version: sketchVersion } = sequenceLengthSketchColumns(profile);
   if (!profile.isl || !profile.osl || !sketches || !sketchVersion)
     return { skip: 'invalid_profile' };
-  if (old.latency && !profile.e2elPerOsl) return { skip: 'would_drop_measurement' };
+  if (old.latency && !profile.e2elPerOsl) return { skip: 'would_drop_e2el_per_osl' };
 
   const blob = await readServerMetricsGz(tx as unknown as DbClient, traceId);
   if (!blob || blob.length !== old.size) return { skip: 'missing_raw' };
@@ -179,18 +195,31 @@ export async function prepareChartStatsRebuild(
     profiling,
   );
   if (warnings.length > 0) throw new Error('Server statistics unreadable');
+  if (old.kv && series.kvCacheUsage.length === 0) return { skip: 'would_drop_kv' };
+  if (old.host && series.hostKvCacheUsage.length === 0) return { skip: 'would_drop_host_kv' };
+  if (old.queue && series.queueDepth.length === 0) return { skip: 'would_drop_queue' };
+  if (old.kv_stats && !stats.kvCacheUtil) return { skip: 'would_drop_kv_stats' };
+  const workers = series.metricSources;
   if (
-    (old.kv && series.kvCacheUsage.length === 0) ||
-    (old.host && series.hostKvCacheUsage.length === 0) ||
-    (old.queue && series.queueDepth.length === 0) ||
-    (old.prefill && series.prefillTps.length === 0) ||
-    (old.decode && series.decodeTps.length === 0) ||
-    (old.hits && series.prefixCacheHitsTps.length === 0) ||
-    (old.rate && series.prefixCacheHitRate.length === 0) ||
-    (old.kv_stats && !stats.kvCacheUtil) ||
-    (old.prefix_stats && !stats.prefixCacheHitRate)
+    old.prefill &&
+    series.prefillTps.length === 0 &&
+    !data.rejectedAliases?.includes('prefill') &&
+    !(disagg && coverage.clientPromptTokens && workers.some((w) => w.promptTps.length > 0))
   )
-    return { skip: 'would_drop_measurement' };
+    return { skip: 'would_drop_prefill' };
+  if (
+    old.decode &&
+    series.decodeTps.length === 0 &&
+    !data.rejectedAliases?.includes('decode') &&
+    !(disagg && coverage.clientGenerationTokens && workers.some((w) => w.generationTps.length > 0))
+  )
+    return { skip: 'would_drop_decode' };
+  if (!rejectedCache(data, disagg)) {
+    if (old.hits && series.prefixCacheHitsTps.length === 0) return { skip: 'would_drop_hits' };
+    if (old.rate && series.prefixCacheHitRate.length === 0) return { skip: 'would_drop_rate' };
+  }
+  if (old.prefix_stats && !stats.prefixCacheHitRate && !rejectedCache(profiling, disagg))
+    return { skip: 'would_drop_prefix_stats' };
 
   const json = JSON.stringify(series);
   const summary = encodeChartSeriesSummary(json);
