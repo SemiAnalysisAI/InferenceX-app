@@ -94,6 +94,119 @@ const aggregate = new Set([
   ...drift,
 ]);
 const controls = [...stale, ...aggregate];
+// Retry-only controls never enter a write transaction, even when a verified
+// benchmark has already been refreshed by the first pass.
+const evidenceOnly = new Set([439287, 439288, 446731, 446732, 449466, 449472, 449474, 449475]);
+// Rejected IDs from child chart run 49850682026. Match both prior summary
+// version and compressed size before permitting any retry.
+const retryRows = new Map<number, number>([
+  [448503, 394251969],
+  [449158, 358285357],
+  [449157, 326800339],
+  [448718, 305120683],
+  [449311, 285734779],
+  [449623, 249269005],
+  [448725, 228860991],
+  [447876, 210388523],
+  [449622, 209321462],
+  [448724, 208423601],
+  [447609, 200183636],
+  [448925, 184123632],
+  [448723, 179422694],
+  [449621, 178024957],
+  [448128, 173037413],
+  [449620, 170313522],
+  [448924, 154093226],
+  [449641, 149097967],
+  [448127, 146051576],
+  [449639, 142547972],
+  [439867, 142467409],
+  [448056, 137610612],
+  [448058, 137378802],
+  [448057, 137210317],
+  [448923, 131075253],
+  [448520, 123607081],
+  [447919, 122767753],
+  [448055, 121982783],
+  [448001, 115682779],
+  [448922, 111816053],
+  [447009, 110302331],
+  [447006, 109568944],
+  [448604, 108967616],
+  [449638, 108465056],
+  [447918, 107598982],
+  [448854, 107238606],
+  [447021, 106190113],
+  [448054, 106015890],
+  [448603, 105897285],
+  [449568, 105649822],
+  [449567, 104864340],
+  [448053, 104175799],
+  [448000, 102172700],
+  [447023, 101896390],
+  [449566, 98015859],
+  [448684, 93805079],
+  [448921, 92317794],
+  [448852, 91375662],
+  [447917, 90617154],
+  [447916, 89714200],
+  [447019, 89375533],
+  [448052, 88509480],
+  [447018, 86832061],
+  [448851, 84976968],
+  [448683, 84291019],
+  [448519, 84288535],
+  [440975, 83775719],
+  [448472, 78731452],
+  [448685, 69256017],
+  [448848, 65630110],
+  [448847, 64636779],
+  [444941, 64166727],
+  [440970, 64098477],
+  [448466, 63296642],
+  [440972, 63040592],
+  [448517, 62948970],
+  [445573, 61620075],
+  [448516, 59529357],
+  [445572, 57045909],
+  [440973, 57006856],
+  [447915, 54291385],
+  [448051, 53992221],
+  [445162, 51843581],
+  [445571, 48556825],
+  [445163, 46963999],
+  [445574, 45651456],
+  [444974, 45449616],
+  [448465, 42890422],
+  [444942, 35130303],
+  [439874, 29371096],
+  [439876, 28149147],
+  [440278, 27340578],
+  [440971, 25320874],
+  [440279, 25001952],
+  [439873, 24148769],
+  [439997, 20957465],
+  [440282, 20147741],
+  [441061, 19546672],
+  [441062, 19322212],
+  [442100, 18954335],
+  [439998, 18945903],
+  [441060, 18200707],
+  [441063, 18166304],
+  [441064, 18080601],
+  [441066, 17683588],
+  [442098, 17537314],
+  [442094, 17307515],
+  [442093, 16934556],
+  [441057, 16074904],
+  [441058, 16025271],
+  [440280, 15698728],
+  [440222, 14024857],
+  [440227, 14015825],
+  [440224, 11195361],
+  [442096, 11054642],
+  [441059, 11051049],
+]);
 const excluded = new Set([...range(445233, 445241), ...range(447345, 447349)]);
 const maxBlob = 512 * 1024 * 1024;
 const maxSummary = 32 * 1024 * 1024;
@@ -114,6 +227,125 @@ interface Snapshot extends Point {
   stats_version: number | null;
   provenance?: AgenticAggregate['serverChartWindow'];
   summary_version: number | null;
+}
+
+// Never derive diagnostics from an exception: driver errors and assertion
+// diffs can contain the full payload, endpoint labels or database credentials.
+export class ReviewProgress {
+  stage = 'read_session';
+  clockDeltaNs?: number;
+  trimmedWarmup = 0;
+  alignedGauges = 0;
+}
+
+export function retryTarget(point: Snapshot, before: View) {
+  if (
+    excluded.has(point.id) ||
+    point.metrics.server_trace_identity_mismatch ||
+    before.trace?.meta.server_trace_identity_mismatch
+  )
+    return;
+  if (evidenceOnly.has(point.id))
+    return !point.disagg && before.trace?.scope === 'aggregate' ? 'evidence' : undefined;
+  if (retryRows.get(point.id) !== point.size) return;
+  const target = chartTarget(point, before);
+  if (target === 'stale' && point.summary_version === 2001) return target;
+  if (target === 'pooled' && point.summary_version === 2401) return target;
+}
+
+function emptyPlaceholder(prior: Partial<ChartSeries>) {
+  return (
+    prior.startNs === 0 &&
+    prior.endNs === 0 &&
+    prior.durationS === 0 &&
+    prior.timeslicesCount === 0 &&
+    [
+      prior.kvCacheUsage,
+      prior.hostKvCacheUsage,
+      prior.kvCacheUsageByEngine,
+      prior.queueDepth,
+      prior.metricSources,
+      prior.prefillTps,
+      prior.decodeTps,
+      prior.prefixCacheHitsTps,
+      prior.prefixCacheHitRate,
+    ].every((arr) => arr === undefined || (Array.isArray(arr) && arr.length === 0)) &&
+    Object.keys(prior.promptTokensBySource ?? {}).length === 0
+  );
+}
+
+// The old renderer started its clock at the first engine scrape. The new
+// one also sees frontend counters. Both clocks are absolute nanoseconds.
+// Translate new observations, never shift any previously stored gauge.
+function alignClock(
+  series: ChartSeries,
+  prior: Partial<ChartSeries>,
+  profileStart: number,
+  progress: ReviewProgress,
+) {
+  const delta = progress.clockDeltaNs!;
+  const duration = prior.durationS;
+  assert.ok(
+    prior.startNs &&
+      prior.endNs &&
+      duration &&
+      duration > 0 &&
+      Number.isSafeInteger(delta) &&
+      Math.abs(delta) < 1e9 &&
+      Math.abs(series.endNs - prior.endNs) < 1e9 &&
+      Math.abs((prior.endNs - prior.startNs) / 1e9 - duration) < 1e-6,
+  );
+  progress.stage = 'clock_anchor';
+  // Match raw, unsnapped worker occupancy timestamps, not an interpolated
+  // queue lattice. Require actual common scrapes throughout the old clock.
+  const times = new Set(series.kvCacheUsage.map((p) => Math.round(p.t * 1e9) + delta));
+  const old = prior.kvCacheUsage ?? [];
+  progress.alignedGauges = old.filter((p) => times.has(Math.round(p.t * 1e9))).length;
+  assert.ok(progress.alignedGauges >= 2);
+  progress.stage = 'profile_boundary';
+  const phase = profileStart - series.startNs;
+  const translate = <T extends { t: number }>(points: T[]): T[] => {
+    const out: T[] = [];
+    for (const point of points) {
+      const elapsed = Math.round(point.t * 1e9);
+      const ns = elapsed + delta;
+      assert.ok(Number.isSafeInteger(ns));
+      if (ns < 0) {
+        // No warmup metadata means no permission to trim.
+        assert.ok(phase > 0 && elapsed < phase);
+        progress.trimmedWarmup++;
+        continue;
+      }
+      assert.ok(ns <= Math.round(duration * 1e9));
+      out.push({ ...point, t: ns / 1e9 });
+    }
+    assert.ok(points.length === 0 || out.length > 0);
+    return out;
+  };
+  const common = (row: ChartSeries | ChartSeries['metricSources'][number]) => ({
+    kvCacheUsage: translate(row.kvCacheUsage),
+    hostKvCacheUsage: translate(row.hostKvCacheUsage),
+    kvCacheUsageByEngine: row.kvCacheUsageByEngine.map((e) => ({
+      ...e,
+      points: translate(e.points),
+    })),
+    queueDepth: translate(row.queueDepth),
+    prefixCacheHitsTps: translate(row.prefixCacheHitsTps),
+    prefixCacheHitRate: translate(row.prefixCacheHitRate),
+    promptTokensBySource: Object.fromEntries(
+      Object.entries(row.promptTokensBySource).map(([key, points]) => [key, translate(points)]),
+    ),
+  });
+  series.metricSources = series.metricSources.map((worker) => ({
+    ...worker,
+    ...common(worker),
+    promptTps: translate(worker.promptTps),
+    generationTps: translate(worker.generationTps),
+  }));
+  Object.assign(series, common(series), {
+    prefillTps: translate(series.prefillTps),
+    decodeTps: translate(series.decodeTps),
+  });
 }
 
 export function chartTarget(point: Point, { path, trace }: View) {
@@ -166,10 +398,20 @@ async function inspect(tx: TransactionSql, id: number) {
 
 // Keep the existing deployment clock and independent observations. The new
 // counter series use the same origin; never splice together shifted clocks.
-export function preserveObservations(series: ChartSeries, prior: Partial<ChartSeries> | null) {
-  if (!prior) return;
-  if (prior.startNs !== undefined && prior.startNs !== series.startNs)
-    throw new Error('Clock mismatch');
+export function preserveObservations(
+  series: ChartSeries,
+  prior: Partial<ChartSeries> | null,
+  progress = new ReviewProgress(),
+  retryProfileStart?: number,
+) {
+  if (!prior || emptyPlaceholder(prior)) return;
+  progress.stage = 'clock_mismatch';
+  if (prior.startNs !== undefined) progress.clockDeltaNs = series.startNs - prior.startNs;
+  if (prior.startNs !== undefined && prior.startNs !== series.startNs) {
+    assert.ok(retryProfileStart !== undefined, 'Clock mismatch');
+    alignClock(series, prior, retryProfileStart, progress);
+  }
+  progress.stage = 'preserve_gauges';
   for (const key of ['startNs', 'endNs', 'durationS', 'timeslicesCount'] as const) {
     const measured = prior[key];
     if (measured !== undefined && measured > 0) series[key] = measured;
@@ -266,6 +508,15 @@ const fields = [
   ...['prompt', 'generation'].flatMap((name) =>
     ['scoped_delta_sum', 'peak_rate', 'peak_duration_s', 'peak_delta'].map((k) => `${name}_${k}`),
   ),
+  'profile_prompt_count_total',
+  'merged_prompt_count_total',
+  'profile_input_grid_sum',
+  'profile_output_grid_sum',
+  'chart_input_grid_sum',
+  'chart_output_grid_sum',
+  'clock_delta_ns',
+  'warmup_points_omitted',
+  'aligned_gauges',
 ];
 
 export async function rebuild(
@@ -273,21 +524,27 @@ export async function rebuild(
   blob: Buffer,
   previous: Partial<ChartSeries> | null,
   project: (summary: Buffer) => Promise<TraceServerMetrics>,
+  progress = new ReviewProgress(),
+  retryOnly = false,
 ) {
+  progress.stage = 'decode_export';
   const { metrics, warmupMetrics } = await collectMetricPhases<RawMetric>(
     blob,
     AGGREGATE_SERVER_METRIC_KEYS,
   );
+  progress.stage = 'compute_chart';
   const context = {
     framework: point.framework,
     disagg: point.disagg,
     ...clientCoverage(point.metrics, point.metrics),
   };
   const data = computeChartDataFromMetricPhases(metrics, warmupMetrics, context);
+  progress.stage = 'compute_profile';
   const profile =
     Object.keys(warmupMetrics).length > 0
       ? computeChartDataFromMetricPhases(metrics, {}, context)
       : data;
+  progress.stage = 'profile_stats';
   const warnings: string[] = [];
   const stats = withServerMetricAggregateStats(
     await computeAggregateStats({ profileBlob: null, serverBlob: null }),
@@ -297,14 +554,27 @@ export async function rebuild(
     profile,
   );
   assert.equal(warnings.length, 0);
+  progress.stage = 'chart_window';
   const series = { ...data.series };
   assert.ok(series.timeslicesCount > 0 && series.endNs > series.startNs);
-  preserveObservations(series, previous);
+  const diagnostic = retryOnly && evidenceOnly.has(point.id);
+  if (!diagnostic)
+    preserveObservations(
+      series,
+      previous,
+      progress,
+      retryOnly ? profile.series.startNs : undefined,
+    );
+  progress.stage = 'encode_summary';
   const json = JSON.stringify(series);
   const summary = encodeChartSeriesSummary(json);
+  progress.stage = 'summary_size';
   assert.ok(summary.length <= maxSummary);
+  progress.stage = 'project_candidate';
   const view = await project(summary);
-  const patch = statsPatch(point.stats_version, stats, view, point.provenance);
+  progress.stage = 'stats_patch';
+  const patch = diagnostic ? {} : statsPatch(point.stats_version, stats, view, point.provenance);
+  progress.stage = 'evidence';
   const scoped = scopeChartSources(metrics, context).metrics;
   const bounds = (points: TimeSeriesPoint[]) => {
     const offset = (profile.series.startNs - series.startNs) / 1e9;
@@ -329,10 +599,20 @@ export async function rebuild(
     ...bounds(profile.series.prefixCacheHitRate),
     Number('kvCacheUtil' in patch),
     Number('prefixCacheHitRate' in patch),
-    ...counterEvidence(scoped, 'prompt'),
-    ...counterEvidence(scoped, 'generation'),
+    ...(['prompt', 'generation'] as const).flatMap((axis) => {
+      const values = counterEvidence(scoped, axis);
+      return values.length > 0 ? values : [null, null, null, null];
+    }),
+    profile.promptTokenTotals.prompt || null,
+    data.promptTokenTotals.prompt || null,
+    ...[
+      profile.series.prefillTps,
+      profile.series.decodeTps,
+      series.prefillTps,
+      series.decodeTps,
+    ].map((points) => (points.length > 0 ? points.reduce((sum, p) => sum + p.value, 0) : null)),
   ];
-  return { json, summary, patch, evidence, view };
+  return { json, summary, patch, evidence, view, diagnostic, retryOnly };
 }
 
 type Change = Awaited<ReturnType<typeof rebuild>>;
@@ -341,7 +621,14 @@ export async function apply(
   { branch, endpoint }: Settings,
   point: Snapshot,
   change: Change,
+  progress = new ReviewProgress(),
 ) {
+  progress.stage = 'write_session';
+  assert.ok(
+    !change.diagnostic &&
+      (!change.retryOnly ||
+        (!evidenceOnly.has(point.id) && retryRows.get(point.id) === point.size)),
+  );
   const clear = ['serverPrefixScope', 'serverChartWindow'];
   if ('prefixCacheHitRate' in change.patch)
     clear.push('chartPrefixCacheHitRate', 'trtCachePairVerified');
@@ -352,6 +639,7 @@ export async function apply(
       check?.db === 'neondb' && check.br === branch && check.ep === endpoint && check.ro === 'off',
     );
     await tx`set local statement_timeout = '90s'`;
+    progress.stage = 'write_chart';
     const updated = await tx`
       update agentic_trace_replay a
       set chart_series=${change.json}::text::jsonb,
@@ -376,22 +664,33 @@ export async function apply(
         a.chart_series_summary_version=${CHART_SERIES_SUMMARY_VERSION}
           and a.chart_series_summary_gz=${change.summary} as exact_summary,
         a.aggregate_stats @> ${JSON.stringify(change.patch)}::text::jsonb as patched`;
+    progress.stage = 'revision_guard';
     assert.equal(updated.length, 1);
-    assert.ok(
-      updated[0]?.valid === true &&
-        updated[0]?.exact_summary === true &&
-        (point.stats_version !== STATS_VERSION || updated[0]?.patched === true),
-    );
+    progress.stage = 'jsonb_shape';
+    assert.equal(updated[0]?.valid, true);
+    progress.stage = 'summary_bytes';
+    assert.equal(updated[0]?.exact_summary, true);
+    progress.stage = 'stats_containment';
+    assert.ok(point.stats_version !== STATS_VERSION || updated[0]?.patched === true);
+    progress.stage = 'summary_readback';
     const { trace, path } = await cachedTrace((strings, ...args) => {
       assert.ok(strings.join('?').includes('as summary_gz'));
       return (tx as unknown as DbClient)(strings, ...args);
     }, point.id);
     assert.equal(path, 'summary');
+    progress.stage = 'projection_equality';
     assert.deepEqual(trace, change.view);
+    progress.stage = 'commit';
   });
 }
 
-export async function snapshot(tx: TransactionSql, id: number) {
+export async function snapshot(
+  tx: TransactionSql,
+  id: number,
+  progress = new ReviewProgress(),
+  retryOnly = false,
+) {
+  progress.stage = 'point_metadata';
   const [point] = await tx<Snapshot[]>`
     select b.id::int id, b.metrics, c.framework,c.disagg,a.id::text replay,
       a.xmin::text revision,b.xmin::text benchmark_revision,c.xmin::text config_revision,
@@ -404,13 +703,16 @@ export async function snapshot(tx: TransactionSql, id: number) {
       and a.server_metrics_json_gz is not null
       and not exists (select 1 from benchmark_results other where other.trace_replay_id=a.id and other.id<>b.id)`;
   if (!point || excluded.has(id)) return;
+  progress.stage = 'cached_projection';
   const { before, project } = await inspect(tx, id);
-  const target = chartTarget(point, before);
+  const target = retryOnly ? retryTarget(point, before) : chartTarget(point, before);
   if (!target) return;
   const info = { point, target, project, before: before.trace?.scope ?? before.path };
   if (!(point.size > 0 && point.size <= maxBlob)) return { ...info, hold: 'size' } as const;
+  progress.stage = 'prior_chart';
   const [row] = await tx<{ prior: Partial<ChartSeries> | null }[]>`
-    select case when jsonb_typeof(chart_series)='object' then chart_series - array[
+    select case when chart_series->'startNs'='0'::jsonb then chart_series
+      when jsonb_typeof(chart_series)='object' then chart_series - array[
       'metricSources','prefillTps','decodeTps','prefixCacheHitsTps',
       'prefixCacheHitRate','promptTokensBySource']::text[] end as prior from agentic_trace_replay where id=${point.replay}`;
   assert.ok(row);
@@ -421,6 +723,7 @@ export async function snapshot(tx: TransactionSql, id: number) {
     return { ...info, hold: 'newer' } as const;
   const replay = Number(point.replay);
   assert.ok(Number.isSafeInteger(replay) && replay > 0);
+  progress.stage = 'read_blob';
   const blob = await readServerMetricsGz(tx as unknown as DbClient, replay);
   assert.ok(blob && blob.length === point.size);
   return { ...info, blob, previous: row.prior };
@@ -429,9 +732,14 @@ export async function snapshot(tx: TransactionSql, id: number) {
 async function main() {
   const settings = paritySettings();
   const { url, branch, endpoint, shard, shards } = settings;
+  assert.equal(branch, 'br-dry-hill-aib9iap4');
+  assert.equal(endpoint, 'ep-flat-bar-aib3do83');
   assert.equal(shards, 16);
   const commit = process.env.PARITY_APPLY === '1';
   const onlyControls = process.env.PARITY_CONTROLS_ONLY === '1';
+  const retryOnly = process.env.PARITY_RETRY_ONLY === '1';
+  assert.ok(process.env.PARITY_RETRY_ONLY === undefined || retryOnly);
+  assert.ok(!retryOnly || (!onlyControls && !process.env.PARITY_RESUME_AFTER));
   const path = process.env.PARITY_CSV ?? `charts-${shard}.csv`;
   const sql = createAdminSql({ url, max: 1, readonly: !commit, onnotice: () => {} });
   const read = <T>(fn: (tx: TransactionSql) => Promise<T>) =>
@@ -441,20 +749,23 @@ async function main() {
     });
   let failed = 0;
   try {
-    const split = onlyControls
-      ? []
-      : await read(
-          (tx) => tx<{ id: number }[]>`
+    const split =
+      onlyControls || retryOnly
+        ? []
+        : await read(
+            (tx) => tx<{ id: number }[]>`
       select b.id::int id from benchmark_results b join configs c on c.id=b.config_id
       where b.benchmark_type='agentic_traces' and b.trace_replay_id is not null and c.disagg
         and b.metrics->'server_counter_pair_verified'='1'::jsonb
         and b.metrics->>'server_trace_identity_mismatch' is distinct from '1'
         and b.id not between 445233 and 445241 and b.id not between 447345 and 447349
       order by b.id`,
-        );
-    const ids = [...new Set([...controls, ...split.map((p) => p.id)])].filter(
-      (_, i) => i % shards === shard,
-    );
+          );
+    const ids = (
+      retryOnly
+        ? [...evidenceOnly, ...retryRows.keys()]
+        : [...new Set([...controls, ...split.map((p) => p.id)])]
+    ).filter((_, i) => i % shards === shard);
     const resume = process.env.PARITY_RESUME_AFTER;
     const offset = resume ? ids.indexOf(Number(resume)) + 1 : 0;
     assert.ok(!resume || offset > 0);
@@ -466,25 +777,38 @@ async function main() {
         size: number | undefined,
         before = '';
       let evidence: Change['evidence'] = [];
+      const progress = new ReviewProgress();
       try {
-        const item = await read((tx) => snapshot(tx, id));
-        if (!item) continue;
-        ({ target, before } = item);
-        size = item.point.size;
-        if ('hold' in item) result = item.hold;
-        else {
-          result = 'rebuild_failed';
-          const change = await rebuild(item.point, item.blob, item.previous, item.project);
-          evidence = change.evidence;
-          result = 'apply_failed';
-          if (commit) await apply(sql, settings, item.point, change);
-          result = commit ? 'applied' : 'dry';
+        const item = await read((tx) => snapshot(tx, id, progress, retryOnly));
+        if (!item && !retryOnly) continue;
+        if (item) {
+          ({ target, before } = item);
+          size = item.point.size;
+          if ('hold' in item) result = item.hold;
+          else {
+            const change = await rebuild(
+              item.point,
+              item.blob,
+              item.previous,
+              item.project,
+              progress,
+              retryOnly,
+            );
+            evidence = change.evidence;
+            if (commit && !change.diagnostic)
+              await apply(sql, settings, item.point, change, progress);
+            result = change.diagnostic ? 'evidence' : commit ? 'applied' : 'dry';
+          }
+        } else {
+          result = 'not_eligible';
         }
       } catch {
         failed++;
+        result = `${progress.stage}_failed`;
       }
       const row = [id, target, result, Date.now() - start, size, before, ...evidence];
-      row.length = fields.length;
+      row.length = fields.length - 3;
+      row.push(progress.clockDeltaNs, progress.trimmedWarmup, progress.alignedGauges);
       await appendFile(path, `${row.join(',')}\n`);
       console.log({ id, target, result, elapsedMs: Date.now() - start });
     }
