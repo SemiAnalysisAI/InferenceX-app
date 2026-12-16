@@ -57,18 +57,13 @@ import {
   formatTokenPriceLabel,
   usesTokenSalePricing,
 } from '@/components/inference/token-revenue';
-import {
-  UTILIZATION_DEFAULT,
-  utilizationAppliesTo,
-} from '@/components/inference/utils/utilization';
 import { useOpenDropdown } from '@/hooks/useOpenDropdown';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { ModelArchitectureInfoLink } from './ModelArchitectureInfoLink';
-import { MetricExplanation } from './MetricExplanation';
+import { MetricExplanation } from './metric-explanation-lazy';
 import { MeasuredMetricControls } from './MeasuredMetricControls';
 import { usePowerXSurface } from './powerx-surface';
 import { usePowerXModelBadges } from '../powerx/PowerXModelBadges';
-import { powerXChangedCount } from '../powerx/powerx-views';
 import type { PowerXChartConfigSlots } from '../powerx/PowerXChartConfig';
 import {
   changeMeasuredMetricConfig,
@@ -203,23 +198,20 @@ const metricGroupMap = new Map<string, string>(
 export function ChartConfigPanel({
   children,
   className,
-  powerXSurface = false,
 }: {
   children: ReactNode;
   className?: string;
-  powerXSurface?: boolean;
 }) {
   const locale = useLocale();
-  const layout = powerXSurface
-    ? 'flex flex-col max-sm:items-stretch sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-3'
-    : 'grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
   return (
     <ControlPanel
       legend={STRINGS[locale].chartControls}
       data-testid="inference-chart-configuration"
       className={className}
     >
-      <div className={`min-w-0 items-start gap-3 ${layout}`}>{children}</div>
+      <div className="min-w-0 items-start gap-3 grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {children}
+      </div>
     </ControlPanel>
   );
 }
@@ -231,7 +223,7 @@ interface ChartControlsProps {
   showXAxisMode?: boolean;
   runContext?: ReactNode;
   trailingPanel?: ReactNode;
-  /** PowerX's Chart Config cells (GPU role and the tab's options); receives the X-Axis Metric cell. */
+  /** PowerX arranges the shared selectors beside the active view's own controls. */
   powerXControls?: (slots: PowerXChartConfigSlots) => ReactNode;
   /** Extra details on each model's row in the model dropdown, e.g. its benchmark history. */
   modelDetails?: ReadonlyMap<string, ReactNode>;
@@ -280,8 +272,6 @@ export default function ChartControls({
     defaultXAxisMode,
     scaleType,
     powerCompare,
-    powerRole,
-    utilization,
     video,
   } = useInferenceDisplay();
   const {
@@ -443,18 +433,7 @@ export default function ChartControls({
   };
 
   const secondaryCount =
-    // PowerX picks the metric through its tabs; its GPU role and the tab's Boundary,
-    // Energy per, Show as, Statistic, Provisioned bound and Utilization controls count instead.
-    (powerXSurface
-      ? powerXChangedCount({
-          metric: selectedYAxisMetric,
-          compare: powerCompare,
-        }) +
-        (powerRole === 'all' ? 0 : 1) +
-        (utilization !== UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric) ? 1 : 0)
-      : selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC
-        ? 0
-        : 1) +
+    (selectedYAxisMetric === DEFAULT_Y_AXIS_METRIC ? 0 : 1) +
     // A video model swaps in its own x axis and fixes the token x-axis mode.
     (video
       ? video.x === VIDEO_POWERX_DEFAULT_X
@@ -487,72 +466,177 @@ export default function ChartControls({
     </div>
   );
 
-  // Benchmark config takes its own row. Chart config shares the next row with compare history
-  // (or takes it alone when that is hidden), and run context closes out the panel. PowerX keeps
-  // chart config on its own row because it holds up to six cells.
-  const spans = powerXSurface
-    ? {
-        benchmark: 'lg:col-span-12',
-        chart: 'lg:col-span-12',
-        run: 'lg:col-span-8',
-        history: 'lg:col-span-4',
-      }
-    : {
-        benchmark: 'lg:col-span-12',
-        chart: trailingPanel
-          ? 'lg:col-span-5'
-          : hideGpuComparison
-            ? 'lg:col-span-12'
-            : 'lg:col-span-8',
-        run: 'lg:order-last lg:col-span-12',
-        history: 'lg:col-span-4',
-      };
+  const modelSelector = (
+    <ModelSelector
+      value={selectedModel}
+      onChange={handleModelChange}
+      drafter={selectedDrafter?.id ?? null}
+      onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
+      open={openDropdown === 'model'}
+      onOpenChange={handleDropdownOpenChange('model')}
+      onOptionIntent={handleModelIntent}
+      availableModels={selectableModels}
+      data-testid="model-selector"
+      trailing={<ModelArchitectureInfoLink model={selectedModel} locale={locale} />}
+      newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
+      modelDetails={modelDetails}
+      modelBadges={powerXModelBadges}
+    />
+  );
+  const precisionSelector = (
+    <PrecisionSelector
+      value={selectedPrecisions}
+      onChange={handlePrecisionChange}
+      open={openDropdown === 'precision'}
+      onOpenChange={handleDropdownOpenChange('precision')}
+      onOptionIntent={(precisions) => warmFilterChange({ precisions })}
+      availablePrecisions={availablePrecisions}
+      data-testid="precision-multiselect"
+    />
+  );
+  const xAxisScale = graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
+    selectedIsInputMetric && (
+      <div className="flex flex-col space-y-1.5 lg:col-span-1">
+        <LabelWithTooltip
+          htmlFor="scale-type-select"
+          label={t.xAxisScale}
+          tooltip={t.xAxisScaleTooltip}
+        />
+        <Select onValueChange={handleScaleTypeChange} value={scaleType}>
+          <SelectTrigger
+            id="scale-type-select"
+            data-testid="scale-type-selector"
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent portalled={false}>
+            <SelectItem value="auto">{t.scaleAuto}</SelectItem>
+            <SelectItem value="linear">{t.scaleLinear}</SelectItem>
+            <SelectItem value="log">{t.scaleLog}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  const historyControls = (
+    <>
+      {runContext && (
+        <div
+          className={cn(
+            'min-w-0',
+            powerXSurface ? 'lg:col-span-8' : 'lg:order-last lg:col-span-12',
+            // PowerX's run context shares its row with Compare history, so the date and run
+            // fields share the width and Changelog keeps the far right, as on Infx.
+            powerXSurface &&
+              'lg:[&_[data-testid=inference-run-context]>div]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]',
+          )}
+        >
+          {runContext}
+        </div>
+      )}
+      {!hideGpuComparison && (
+        <ControlPanel
+          legend={t.compareHistory}
+          className={powerXSurface && !runContext ? 'lg:col-span-12' : 'lg:col-span-4'}
+        >
+          <div className="grid min-w-0 gap-3">
+            <div className="flex min-w-0 flex-col space-y-1.5">
+              <LabelWithTooltip
+                htmlFor={chipConfigId}
+                label={t.gpuConfig}
+                tooltip={t.gpuConfigTooltip}
+              />
+              <div data-testid="gpu-multiselect" className="min-w-0">
+                <MultiSelect
+                  triggerId={chipConfigId}
+                  options={availableGPUs}
+                  value={selectedGPUs}
+                  onChange={handleGPUChange}
+                  open={openDropdown === 'gpu'}
+                  onOpenChange={handleDropdownOpenChange('gpu')}
+                  placeholder={t.gpuConfigPlaceholder}
+                  maxSelections={4}
+                  searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
+                  noResultsLabel={locale === 'zh' ? '无结果' : undefined}
+                  clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
+                  selectedSuffix={locale === 'zh' ? ' 已选' : undefined}
+                />
+              </div>
+            </div>
+
+            {selectedGPUs.length > 0 && (
+              <div className="flex min-w-0 flex-col space-y-1.5">
+                <LabelWithTooltip
+                  htmlFor="date-picker"
+                  label={t.comparisonDateRange}
+                  tooltip={t.comparisonDateRangeTooltip}
+                />
+                <DateRangePicker
+                  dateRange={selectedDateRange}
+                  onChange={handleDateRangeChange}
+                  placeholder={t.dateRangePlaceholder}
+                  availableDates={dateRangeAvailableDates}
+                  isCheckingAvailableDates={isCheckingAvailableDates}
+                />
+              </div>
+            )}
+          </div>
+        </ControlPanel>
+      )}
+    </>
+  );
+
+  if (powerXSurface) {
+    const workload = video
+      ? video.workloads.length > 1 && <VideoWorkloadSelector />
+      : availableScenarios.length > 1 && scenarioSelector;
+    return (
+      <TooltipProvider>
+        {powerXControls?.({
+          benchmark: (
+            <fieldset
+              className={cn(
+                'grid min-w-0 items-start gap-2 md:gap-3',
+                workload
+                  ? 'grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)] md:flex-[1_1_38rem] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(7rem,0.75fr)]'
+                  : 'grid-cols-[minmax(0,1fr)_6rem] md:flex-[1_1_29rem] md:grid-cols-[minmax(0,3fr)_minmax(7rem,1fr)]',
+              )}
+            >
+              <legend className="sr-only">{t.benchmarkControls}</legend>
+              <div
+                className={cn(
+                  'min-w-0 max-md:[&_[data-slot=select-trigger]]:py-px max-md:[&_[data-slot=select-values]_.truncate]:whitespace-normal max-md:[&_[data-slot=select-values]_.truncate]:text-left max-md:[&_a]:size-11',
+                  'max-sm:[&_[data-slot=select-trigger]]:px-1.5 max-sm:[&_[data-slot=select-trigger]]:gap-1 max-sm:[&_[data-slot=select-values]_img]:hidden max-sm:[&_[data-slot=select-content]]:min-w-[calc(100vw-4rem)]',
+                  'max-sm:[&_[data-slot=select-values]_.truncate]:text-balance max-sm:[&_[data-slot=select-values]_.truncate]:line-clamp-2',
+                  (workload || availablePrecisions.length === 0) && 'max-md:col-span-full',
+                )}
+              >
+                {modelSelector}
+              </div>
+              {workload && <div className="min-w-0">{workload}</div>}
+              {availablePrecisions.length > 0 && <div className="min-w-0">{precisionSelector}</div>}
+            </fieldset>
+          ),
+          xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
+          xAxisScale,
+          runs: !hideGpuComparison && (
+            <div className="grid min-w-0 items-start gap-3 lg:grid-cols-12">{historyControls}</div>
+          ),
+        })}
+      </TooltipProvider>
+    );
+  }
 
   return (
     <TooltipProvider>
       <div className="grid min-w-0 items-start gap-x-6 gap-y-4 lg:grid-cols-12">
-        <ControlPanel legend={t.benchmarkControls} className={spans.benchmark}>
+        <ControlPanel legend={t.benchmarkControls} className="lg:col-span-12">
           <div
             className={`grid min-w-0 grid-cols-2 items-start gap-3 ${scenarioInFooter ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}
           >
-            <div className="min-w-0 col-span-2">
-              <ModelSelector
-                value={selectedModel}
-                onChange={handleModelChange}
-                drafter={selectedDrafter?.id ?? null}
-                onDrafterChange={setSelectedModelDrafter && handleModelDrafterChange}
-                open={openDropdown === 'model'}
-                onOpenChange={handleDropdownOpenChange('model')}
-                onOptionIntent={handleModelIntent}
-                availableModels={selectableModels}
-                data-testid="model-selector"
-                trailing={<ModelArchitectureInfoLink model={selectedModel} locale={locale} />}
-                newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
-                modelDetails={modelDetails}
-                modelBadges={powerXModelBadges}
-              />
-            </div>
-            {/* PowerX keeps Scenario in Benchmark Config on phones too, so the fold opens on
-                Chart Config as on Infx. */}
-            {powerXSurface
-              ? (video ? video.workloads.length > 1 : scenarioSelector) && (
-                  <div className="col-span-2 min-w-0 md:col-span-1">
-                    {/* A video model has one scenario; its workloads take the cell instead. */}
-                    {video ? <VideoWorkloadSelector /> : scenarioSelector}
-                  </div>
-                )
-              : !isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
-            <div className="min-w-0 col-span-2 md:col-span-1">
-              <PrecisionSelector
-                value={selectedPrecisions}
-                onChange={handlePrecisionChange}
-                open={openDropdown === 'precision'}
-                onOpenChange={handleDropdownOpenChange('precision')}
-                onOptionIntent={(precisions) => warmFilterChange({ precisions })}
-                availablePrecisions={availablePrecisions}
-                data-testid="precision-multiselect"
-              />
-            </div>
+            <div className="min-w-0 col-span-2">{modelSelector}</div>
+            {!isMobile && <div className="hidden md:contents">{scenarioSelector}</div>}
+            <div className="min-w-0 col-span-2 md:col-span-1">{precisionSelector}</div>
           </div>
         </ControlPanel>
 
@@ -562,20 +646,23 @@ export default function ChartControls({
           countLabel={t.changed}
           testId="inference-secondary-controls"
         >
-          {isMobile && !powerXSurface && scenarioSelector && (
+          {isMobile && scenarioSelector && (
             <div className="grid min-w-0 grid-cols-2 items-start gap-3 md:hidden">
               {scenarioSelector}
             </div>
           )}
-          <ChartConfigPanel className={spans.chart} powerXSurface={powerXSurface}>
-            {powerXSurface && powerXControls
-              ? powerXControls({
-                  xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
-                })
-              : showXAxisMode && <XAxisModeSelector />}
+          <ChartConfigPanel
+            className={
+              trailingPanel
+                ? 'lg:col-span-5'
+                : hideGpuComparison
+                  ? 'lg:col-span-12'
+                  : 'lg:col-span-8'
+            }
+          >
+            {showXAxisMode && <XAxisModeSelector />}
             <YAxisMetricSelector
               className={showXAxisMode ? undefined : 'sm:col-span-2'}
-              hidden={powerXSurface}
               tokenBasisVisible={tokenBasisVisible}
               showsMeasuredMetrics={showsMeasuredMetrics}
               onValueChange={handleYAxisMetricChange}
@@ -687,92 +774,10 @@ export default function ChartControls({
                 </div>
               )}
 
-            {graphs.some((g) => g.chartDefinition?.chartType === 'interactivity') &&
-              selectedIsInputMetric && (
-                <div className="flex flex-col space-y-1.5 lg:col-span-1">
-                  <LabelWithTooltip
-                    htmlFor="scale-type-select"
-                    label={t.xAxisScale}
-                    tooltip={t.xAxisScaleTooltip}
-                  />
-                  <Select onValueChange={handleScaleTypeChange} value={scaleType}>
-                    <SelectTrigger
-                      id="scale-type-select"
-                      data-testid="scale-type-selector"
-                      className="w-full"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent portalled={false}>
-                      <SelectItem value="auto">{t.scaleAuto}</SelectItem>
-                      <SelectItem value="linear">{t.scaleLinear}</SelectItem>
-                      <SelectItem value="log">{t.scaleLog}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+            {xAxisScale}
           </ChartConfigPanel>
 
-          {runContext && (
-            <div
-              className={cn(
-                'min-w-0',
-                spans.run,
-                // PowerX's run context shares its row with Compare history, so the date and run
-                // fields share the width and Changelog keeps the far right, as on Infx.
-                powerXSurface &&
-                  'lg:[&_[data-testid=inference-run-context]>div]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]',
-              )}
-            >
-              {runContext}
-            </div>
-          )}
-          {!hideGpuComparison && (
-            <ControlPanel legend={t.compareHistory} className={spans.history}>
-              <div className="grid min-w-0 gap-3">
-                <div className="flex min-w-0 flex-col space-y-1.5">
-                  <LabelWithTooltip
-                    htmlFor={chipConfigId}
-                    label={t.gpuConfig}
-                    tooltip={t.gpuConfigTooltip}
-                  />
-                  <div data-testid="gpu-multiselect" className="min-w-0">
-                    <MultiSelect
-                      triggerId={chipConfigId}
-                      options={availableGPUs}
-                      value={selectedGPUs}
-                      onChange={handleGPUChange}
-                      open={openDropdown === 'gpu'}
-                      onOpenChange={handleDropdownOpenChange('gpu')}
-                      placeholder={t.gpuConfigPlaceholder}
-                      maxSelections={4}
-                      searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
-                      noResultsLabel={locale === 'zh' ? '无结果' : undefined}
-                      clearSearchLabel={locale === 'zh' ? '清除搜索' : undefined}
-                      selectedSuffix={locale === 'zh' ? ' 已选' : undefined}
-                    />
-                  </div>
-                </div>
-
-                {selectedGPUs.length > 0 && (
-                  <div className="flex min-w-0 flex-col space-y-1.5">
-                    <LabelWithTooltip
-                      htmlFor="date-picker"
-                      label={t.comparisonDateRange}
-                      tooltip={t.comparisonDateRangeTooltip}
-                    />
-                    <DateRangePicker
-                      dateRange={selectedDateRange}
-                      onChange={handleDateRangeChange}
-                      placeholder={t.dateRangePlaceholder}
-                      availableDates={dateRangeAvailableDates}
-                      isCheckingAvailableDates={isCheckingAvailableDates}
-                    />
-                  </div>
-                )}
-              </div>
-            </ControlPanel>
-          )}
+          {historyControls}
         </MobileControlSection>
         {trailingPanel && <div className="min-w-0 lg:col-span-7">{trailingPanel}</div>}
       </div>
@@ -785,13 +790,11 @@ export function YAxisMetricSelector({
   showsMeasuredMetrics = false,
   tokenBasisVisible = false,
   className,
-  hidden,
 }: {
   onValueChange: (value: string) => void;
   showsMeasuredMetrics?: boolean;
   tokenBasisVisible?: boolean;
   className?: string;
-  hidden?: boolean;
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -899,7 +902,7 @@ export function YAxisMetricSelector({
   }, [pickerYAxisOptions, selectedYAxisMetric, t]);
 
   return (
-    <div className={cn('flex min-w-0 flex-col space-y-1.5', className)} hidden={hidden}>
+    <div className={cn('flex min-w-0 flex-col space-y-1.5', className)}>
       <div className="flex items-center justify-between gap-2">
         <LabelWithTooltip
           htmlFor="y-axis-select"

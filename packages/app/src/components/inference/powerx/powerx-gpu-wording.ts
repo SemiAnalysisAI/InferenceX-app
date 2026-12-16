@@ -16,7 +16,12 @@ export function powerXGpuWording(text: string, locale: Locale): string {
     .replaceAll(/GPU(?<han>[\u3400-\u9FFF])/gu, 'GPU $<han>');
 }
 
-/** The shared string on /infx, the GPU wording on PowerX. */
+/** Use the same boundary names on the PowerX plot and in the energy comparison. */
 export function surfaceMetricText(text: string, powerX: boolean, locale: Locale): string {
-  return powerX ? powerXGpuWording(text, locale) : text;
+  if (!powerX) return text;
+  return powerXGpuWording(text, locale)
+    .replace('All in Measured IT J', 'Estimated IT J')
+    .replace('All in Measured J', 'Estimated Facility J')
+    .replace('token 整体实测 IT ', 'token 估算 IT ')
+    .replace('token 整体实测', 'token 数据中心估算');
 }

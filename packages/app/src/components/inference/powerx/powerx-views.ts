@@ -9,6 +9,7 @@ import {
 } from '../measured-metric-config';
 import type { PowerCompare } from '../types';
 import { powerCompareVariants } from '../utils/power-compare';
+import { POWERX_VOCAB } from './powerx-strings';
 
 /** The four PowerX views; each maps onto existing metric + compare state, so no new URL param. */
 export type PowerXView = 'energy' | 'power' | 'breakdown' | 'time';
@@ -106,8 +107,29 @@ const MEAN_QUERY_TITLE = {
   zh: '每次请求实测瓦时能耗（均值）',
 } as const satisfies Record<Locale, string>;
 
-/** PowerX names the per-query statistic in the GPU mean's title too; /infx keeps the shared title. */
-export function powerXChartTitle(metric: string, title: string, locale: Locale): string {
+/** Name the boundary and token denominator as in the results and run inspector. */
+export function powerXChartTitle(
+  metric: string,
+  title: string,
+  locale: Locale,
+  singleBoundary: boolean,
+  uncached: boolean,
+): string {
+  const per = energyPerFor(metric);
+  const boundary = powerXBoundaryFor(metric);
+  if (per === 'input' && uncached) {
+    return locale === 'zh'
+      ? 'GPU 实测能耗（J/未缓存输入 token）'
+      : 'Measured GPU energy (J/uncached input token)';
+  }
+  if ((per === 'total' || per === 'output') && ENERGY_METRICS[per][boundary] === metric) {
+    const t = POWERX_VOCAB[locale];
+    const unit = t.energyUnit[per === 'total' && uncached ? 'uncached' : per];
+    if (!singleBoundary) return `${t.tabs.energy} (${unit})`;
+    return locale === 'zh'
+      ? `${t.source[boundary]}能耗（${unit}）`
+      : `${t.source[boundary]} energy (${unit})`;
+  }
   return metric === ENERGY_METRICS.query.gpu ? MEAN_QUERY_TITLE[locale] : title;
 }
 
@@ -276,30 +298,6 @@ export function selectPowerXShowAs(next: PowerXShowAs): string {
 /** True on the Power draw view shown as % of TDP, where the headroom shading and table apply. */
 export function powerXShowsHeadroom(metric: string, compare: PowerCompare): boolean {
   return metric === POWER_PERCENT_TDP_METRIC && compare === 'none';
-}
-
-/**
- * How many PowerX Chart Config controls are off their default, for the mobile
- * "More chart controls (N changed)" fold: Boundary (GPU only), Energy per (all tokens, or
- * per clip, video's only unit), the per-query Statistic (mean), Show as (W per GPU), Power
- * statistic (average) and
- * Provisioned bound (off). The GPU role is counted by the caller.
- */
-export function powerXChangedCount(selection: PowerXSelection): number {
-  const view = powerXViewFor(selection.metric, selection.compare);
-  if (view !== 'energy' && view !== 'power') return 0;
-  const config = getMeasuredMetricConfig(selection.metric);
-  let changed = powerXCountFor(selection.metric, selection.compare) === 'gpu' ? 0 : 1;
-  if (view === 'energy') {
-    const per = energyPerFor(selection.metric);
-    if (per !== DEFAULT_ENERGY_PER && per !== 'clip') changed += 1;
-    if (queryStatisticOf(selection.metric) !== 'average') changed += 1;
-    if (powerXRatedOn(selection.compare)) changed += 1;
-  } else {
-    if (powerXShowAsFor(selection.metric) === 'tdp') changed += 1;
-    if (config?.family === 'power' && config.statistic !== 'average') changed += 1;
-  }
-  return changed;
 }
 
 /**

@@ -3,6 +3,10 @@ import type { EnergyPer, PowerXCount, PowerXView } from './powerx-views';
 
 type Pool = 'prefill' | 'decode';
 
+export const formatPowerXResult = new Intl.NumberFormat('en-US', {
+  maximumSignificantDigits: 4,
+}).format;
+
 /**
  * The PowerX words more than one surface says: the page title, tab names, GPU roles, pools,
  * Over Time lanes and the control names. The view tabs, Chart Config and pin line read them from here, so a rename lands
@@ -11,10 +15,6 @@ type Pool = 'prefill' | 'decode';
 export const POWERX_VOCAB = {
   en: {
     title: 'PowerX',
-    description:
-      'Measured GPU power and energy per token for every benchmark point, with a modeled IT and facility breakdown.',
-    videoDescription:
-      'Measured GPU power and energy per clip for every video deployment, with a modeled IT and facility breakdown.',
     tabs: {
       energy: 'Energy per Token',
       power: 'Power Draw',
@@ -33,6 +33,19 @@ export const POWERX_VOCAB = {
     laneAll: (count: number) => `All ${count} GPU${count === 1 ? '' : 's'}`,
     aggregated: 'aggregated',
     boundary: 'Boundary',
+    gpus: (n: number) => (n === 1 ? '1 GPU' : `${n} GPUs`),
+    source: { gpu: 'Measured GPU', it: 'Estimated IT', system: 'Estimated facility' },
+    energyUnit: {
+      total: 'J/total token',
+      output: 'J/output token',
+      uncached: 'J/uncached token',
+    },
+    preview: 'Preview',
+    tokenCount: {
+      total: 'Counts all input, including cached input, and all output.',
+      output: 'All serving energy, including prompt processing, is divided by output tokens.',
+      uncached: 'Counts uncached input and output. Cache reuse is assumed.',
+    },
     boundaries: { gpu: 'GPU', it: 'IT', system: 'Facility', both: 'All' } satisfies Record<
       PowerXCount,
       string
@@ -52,10 +65,6 @@ export const POWERX_VOCAB = {
   },
   zh: {
     title: 'PowerX 功耗',
-    description:
-      '每个基准测试点的实测 GPU 功耗与每 Token 能耗，并附模型估算的 IT 与数据中心功耗构成。',
-    videoDescription:
-      '每个视频部署的实测 GPU 功耗与每条视频能耗，并附模型估算的 IT 与数据中心功耗构成。',
     tabs: {
       energy: '每 Token 能耗',
       power: '功耗',
@@ -74,6 +83,15 @@ export const POWERX_VOCAB = {
     laneAll: (count: number) => `全部 ${count} 个 GPU`,
     aggregated: '聚合',
     boundary: '功耗边界',
+    gpus: (n: number) => `${n} 张 GPU`,
+    source: { gpu: 'GPU 实测', it: 'IT 估算', system: '数据中心估算' },
+    energyUnit: { total: 'J/总 token', output: 'J/输出 token', uncached: 'J/未缓存 token' },
+    preview: '预览',
+    tokenCount: {
+      total: '分母是全部输入和输出 token，命中缓存的输入也计入。',
+      output: '总能耗包含处理输入的能耗，分母仅计输出 token。',
+      uncached: '按假设的缓存命中率扣除已缓存的输入，分母计其余输入和全部输出 token。',
+    },
     boundaries: { gpu: 'GPU', it: 'IT', system: '数据中心', both: '全部' } satisfies Record<
       PowerXCount,
       string

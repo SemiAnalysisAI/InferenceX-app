@@ -16,11 +16,11 @@ import chartDefinitions, {
   costTierLabel,
   costTierOptionLabel,
   metricCostTier,
+  metricOptionTitle,
   tokenBasisForMetric,
   tokenMetricTypeForConfigKey,
   type MetricKey,
 } from '@/components/inference/metric-registry';
-import { metricRowLabel } from '@/components/inference/axis-metric-explanations';
 import {
   getMeasuredMetricConfig,
   queryEnergyOmittedRows,
@@ -94,6 +94,7 @@ import {
   useSetPowerXCompareRange,
 } from '@/components/inference/ui/powerx-surface';
 import { powerXCoveredRangeOfRows } from '@/components/inference/powerx/powerx-compare-at';
+import { POWERX_LEGEND_NOTICE_QUERY } from '@/components/inference/powerx/PowerXChartNotices';
 import { surfaceMetricText } from '@/components/inference/powerx/powerx-gpu-wording';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Card } from '@/components/ui/card';
@@ -172,8 +173,8 @@ import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelLogo } from '@/components/ui/model-logo';
 
 import ChartNotices from './ChartNotices';
-import { MetricExplanation } from './MetricExplanation';
-import { OptionInfo } from '@/components/ui/option-info';
+import { MetricExplanation } from './metric-explanation-lazy';
+import { InfoHelp, OptionInfo } from '@/components/ui/option-info';
 import ChartControls from './ChartControls';
 import { CostTierSelector } from './CostTierSelector';
 import { TcoBasisCaption } from './TcoBasisCaption';
@@ -236,10 +237,6 @@ const PowerXChartConfig = dynamic(() =>
     (module) => module.PowerXChartConfig,
   ),
 );
-const PowerXViewTabs = dynamic(() =>
-  import('@/components/inference/powerx/PowerXChartConfig').then((module) => module.PowerXViewTabs),
-);
-
 type InferenceViewMode = 'chart' | 'table';
 
 const NEON_TIP_KEY = 'inferencex-neon-export-tip';
@@ -521,15 +518,15 @@ export default function ChartDisplay({
     [setPowerRole, setPowerXActivePoint],
   );
   const powerXHeadroom = powerXSurface && powerXShowsHeadroom(selectedYAxisMetric, powerCompare);
-  // PowerX plot heights (mockup v3): 520 desktop, 480 below lg, 456 on phones.
   const phoneViewport = useMediaQuery('(max-width: 767px)');
   const belowLgViewport = useMediaQuery('(max-width: 1023px)');
+  const narrowViewport = useMediaQuery(POWERX_LEGEND_NOTICE_QUERY);
   const powerXChartHeight = powerXSurface
     ? phoneViewport
       ? 456
       : belowLgViewport
         ? 480
-        : 520
+        : 600
     : undefined;
   // Power metrics live on the PowerX tab only; old Inference Performance links are
   // redirected there by the request proxy. Anything else falls back to the default metric.
@@ -548,13 +545,16 @@ export default function ChartDisplay({
     powerXLayout && powerXMounted
       ? powerXViewFor(powerXSelection.metric, powerXSelection.compare)
       : null;
-  // PowerX says GPU where the shared metric labels say Chip; /infx keeps the shared label.
-  const yMetricLabel = (chartDefinition: ChartDefinition) =>
-    surfaceMetricText(
-      metricLabel(chartDefinition, selectedYAxisMetric, locale),
-      powerXSurface,
-      locale,
-    );
+  const uncachedEnergy =
+    powerXSurface &&
+    selectedScenario === Scenario.AgenticTraces &&
+    tokenBasisForMetric(selectedYAxisMetric, tokenBasis) === 'uncached';
+  const yMetricLabel = (chartDefinition: ChartDefinition) => {
+    const label = metricLabel(chartDefinition, selectedYAxisMetric, locale);
+    return uncachedEnergy
+      ? powerXChartTitle(selectedYAxisMetric, label, locale, powerCompare === 'none', true)
+      : surfaceMetricText(label, powerXSurface, locale);
+  };
   // PowerX keeps the address bar current (tab, options, Compare at) so links share state.
   useEffect(() => {
     if (!powerXLayout) return;
@@ -648,6 +648,16 @@ export default function ChartDisplay({
   const replayHandlesRef = useRef<Record<number, ReplayLauncherHandle | null>>({});
   const getViewMode = (index: number): InferenceViewMode => viewModes[index] ?? 'chart';
   const handleViewModeChange = (index: number, value: InferenceViewMode) => {
+    // The phone toolbar moves between captions. Keep focus on the figure that survives the move.
+    if (powerXLayout) {
+      const figure = chartRootRef.current?.querySelector<HTMLElement>(
+        `[id="${powerXPanelId}-${index}"]`,
+      );
+      figure?.focus({ preventScroll: true });
+      if (figure && figure.getBoundingClientRect().top < 64) {
+        figure.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+    }
     setViewModes((prev) => ({ ...prev, [index]: value }));
     track('inference_view_changed', { view: value, chart_index: index });
   };
@@ -1280,7 +1290,11 @@ export default function ChartDisplay({
             : undefined
         }
         setIsLegendExpanded={setIsLegendExpanded}
-        hideLegendOnExport={showLineLabels}
+        // The legend carries preview and issue notices on narrow plots and the Energy view.
+        hideLegendOnExport={
+          showLineLabels &&
+          !(powerXSurface && (narrowViewport || powerXTab === 'energy') && !isTimelineMode)
+        }
         exportFileName={`InferenceX_${selectedModel}_${graph.chartDefinition.chartType}`}
         onExportMp4={
           replayAvailable ? () => replayHandlesRef.current[graphIndex]?.open() : undefined
@@ -1547,7 +1561,13 @@ export default function ChartDisplay({
             };
             return (
               <section key={graphIndex}>
-                <figure data-testid="chart-figure" className="relative min-w-0">
+                <figure
+                  data-testid="chart-figure"
+                  id={powerXLayout ? `${powerXPanelId}-${graphIndex}` : undefined}
+                  tabIndex={powerXLayout ? -1 : undefined}
+                  aria-label={powerXLayout ? getModelLabel(graph.model as Model) : undefined}
+                  className="relative min-w-0 focus:scroll-mt-16"
+                >
                   {/* Breakdown has no chart to export: Download PNG captures the card, at the
                       width its rows have on screen. */}
                   <Card
@@ -1574,18 +1594,29 @@ export default function ChartDisplay({
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
                               {getModelLabel(graph.model as Model)}
-                              {isRegisteredModel(graph.model) || isVideoModelId(graph.model) ? (
-                                ' '
-                              ) : (
+                              {!isRegisteredModel(graph.model) && !isVideoModelId(graph.model) && (
                                 <span data-testid="unregistered-model-label">
                                   {t.unregisteredModel}
                                 </span>
                               )}
-                              {getScenarioLabel(graph.sequence as Scenario, locale)}{' '}
+                              {powerXLayout &&
+                                selectedDrafter &&
+                                ` · ${locale === 'zh' ? selectedDrafter.labelZh : selectedDrafter.label}`}
+                              {powerXLayout ? ' · ' : ' '}
+                              {powerXLayout && isAgenticScenario
+                                ? 'AgentX'
+                                : getScenarioLabel(graph.sequence as Scenario, locale)}
+                              {powerXLayout ? ' · ' : ' '}
                               {powerXRoleTitle(
                                 surfaceMetricText(
                                   powerXSurface
-                                    ? powerXChartTitle(selectedYAxisMetric, metricTitle, locale)
+                                    ? powerXChartTitle(
+                                        selectedYAxisMetric,
+                                        metricTitle,
+                                        locale,
+                                        powerCompare === 'none' || Boolean(isGpuComparison),
+                                        uncachedEnergy,
+                                      )
                                     : metricTitle,
                                   powerXSurface,
                                   locale,
@@ -1637,9 +1668,18 @@ export default function ChartDisplay({
                                 })()}
                               </HeadingQualifier>
                             </Heading>
+                            {powerXLayout && selectedDrafter && (
+                              <InfoHelp
+                                label={selectedDrafter.label}
+                                value="powerx-drafter"
+                                triggerTestId="engine-split-disclaimer"
+                              >
+                                {t.engineSplitDisclaimer}
+                              </InfoHelp>
+                            )}
                             {embedded && !minimalChrome && (
                               <OptionInfo
-                                label={metricRowLabel(
+                                label={metricOptionTitle(
                                   selectedYAxisMetric.replace(/^y_/u, '') as MetricKey,
                                   locale,
                                 )}
@@ -1659,7 +1699,7 @@ export default function ChartDisplay({
                               {t.unregisteredHardware(unregisteredOverlayHardware)}
                             </p>
                           )}
-                          {selectedDrafter && (
+                          {!powerXLayout && selectedDrafter && (
                             <p
                               className="mt-1 text-xs text-muted-foreground"
                               data-testid="engine-split-disclaimer"
@@ -2068,41 +2108,22 @@ export default function ChartDisplay({
       )}
       {!minimalChrome && (
         <section className="relative z-20">
-          <Card>
+          <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
               {!embedded && (
                 <>
-                  <DashboardSectionHeader
-                    headingAs={powerXSurface ? 'h1' : 'h2'}
-                    title={powerXSurface ? POWERX_VOCAB[locale].title : t.inferencePerformance}
-                    level={headerLevel}
-                    description={
-                      powerXSurface
-                        ? POWERX_VOCAB[locale][video === null ? 'description' : 'videoDescription']
-                        : t.inferencePerformanceDesc
-                    }
-                    actions={
-                      powerXSurface ? (
-                        // Phones keep Share on the title row, as Inference Performance does;
-                        // the tutorial card moves under the description.
-                        <div className="flex min-w-0 items-center gap-2">
-                          <PowerXTutorialCta locale={locale} className="min-w-0 max-sm:hidden" />
-                          <ShareButton />
-                        </div>
-                      ) : (
-                        <ShareButton />
-                      )
-                    }
-                  />
-                  {powerXSurface && (
-                    <PowerXTutorialCta locale={locale} className="-mt-2 self-start sm:hidden" />
-                  )}
-                  {powerXLayout && powerXMounted && (
-                    <PowerXViewTabs
-                      panelId={powerXPanelId}
-                      selection={powerXSelection}
-                      onSelectionChange={setPowerXSelection}
-                      video={video !== null}
+                  {powerXLayout ? (
+                    <DashboardSectionHeader
+                      headingAs="h1"
+                      title={POWERX_VOCAB[locale].title}
+                      className="sr-only"
+                    />
+                  ) : (
+                    <DashboardSectionHeader
+                      title={t.inferencePerformance}
+                      level={headerLevel}
+                      description={t.inferencePerformanceDesc}
+                      actions={<ShareButton />}
                     />
                   )}
                   <ChartControls
@@ -2120,12 +2141,19 @@ export default function ChartDisplay({
                       powerXLayout && powerXMounted
                         ? (slots) => (
                             <PowerXChartConfig
+                              panelId={powerXPanelId}
+                              actions={
+                                <>
+                                  <PowerXTutorialCta locale={locale} />
+                                  <ShareButton />
+                                </>
+                              }
                               selection={powerXSelection}
                               onSelectionChange={setPowerXSelection}
                               role={storedPowerRole}
                               roleSplit={powerRoleSplit}
                               onRoleChange={handlePowerRoleChange}
-                              agentic={selectedScenario === Scenario.AgenticTraces}
+                              agenticTokenBasis={isAgenticScenario ? tokenBasis : undefined}
                               queryEnergyOmitted={queryEnergyOmitted}
                               utilization={{
                                 value: utilization,

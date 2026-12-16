@@ -188,7 +188,8 @@ const VLLM_OVERLAY = [{ framework: 'vllm', hwKey: 'b300_vllm', spec_decoding: 'm
 it.each([
   { active: 'b200_sglang', overlay: [], idleWindow: false },
   { active: 'b200_sglang', overlay: VLLM_OVERLAY, idleWindow: false },
-  { active: 'b200_sglang,h200_sglang', overlay: [], idleWindow: true },
+  // With no explicit hardware choice, H200's idle window should be visible on Energy.
+  { active: '', overlay: [], idleWindow: true },
 ])(
   'opens Utilization only when a drawn point has an idle window: $active, $overlay.length overlay rows',
   async ({ active, overlay, idleWindow }) => {
@@ -204,11 +205,13 @@ it.each([
     window.history.replaceState(
       null,
       '',
-      `/pwx?g_model=Kimi-K3.1-Pro&g_engine=sglang&i_seq=agentic-traces&i_active=${active}&i_best=0`,
+      `/pwx?g_model=Kimi-K3.1-Pro&g_engine=sglang&i_seq=agentic-traces&i_active=${active}`,
     );
     refreshUrlParams();
     render(Model.Kimi_K3_1_Pro, Scenario.AgenticTraces, ['fp4'], KIMI_ROWS);
-    await settle(() => [...activeHwTypes].join(',') === active && !data?.loading);
+    const expected = active || 'b200_sglang,h200_sglang';
+    await settle(() => [...activeHwTypes].toSorted().join(',') === expected && !data?.loading);
+    expect([...activeHwTypes].toSorted()).toEqual(expected.split(','));
     expect(display?.selectionHasIdleWindow).toBe(idleWindow);
   },
 );

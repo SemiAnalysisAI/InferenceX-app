@@ -1,4 +1,5 @@
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import {
   speculativeDecodingLabel,
   speculativeDecodingName,
@@ -8,10 +9,14 @@ import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
+import { isPreviewHardware } from '@/components/ui/official-preview-notice';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
+  ALL_IN_MEASURED_AGENTIC_NOTE,
   POWER_BASIS_FIELDS,
+  powerBasisLabel,
   POWER_QUANTITIES,
+  isPositive,
   type PowerBasis,
   type PowerBasisLabelStyle,
 } from '@/lib/power/power-basis';
@@ -36,10 +41,8 @@ import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
 import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
 import { powerBasisPillHtml } from '@/components/inference/powerx/PowerBasisPill';
-import {
-  X_AXIS_EXPLANATIONS,
-  type XAxisKind,
-} from '@/components/inference/axis-metric-explanations';
+import { X_AXIS_EXPLANATIONS, type XAxisKind } from '@/components/inference/x-axis-explanations';
+import { formatPowerXResult, POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import {
   ACTIVE_TOKEN_ENERGY_CONFIG_KEY,
   isAllInMeasuredConfigKey,
@@ -76,8 +79,9 @@ export interface TooltipConfig {
   hasLog?: boolean;
   showPowerTelemetry?: boolean;
   locale?: Locale;
-  /** PowerX names boundaries the way its Count control does (GPU only, Whole system). */
+  /** PowerX puts the selected boundary and its evidence first. */
   powerLabelStyle?: PowerBasisLabelStyle;
+  tokenBasis?: TokenBasis;
   overlayData?: OverlayData;
   comparisonDate?: boolean;
   color?: string;
@@ -157,6 +161,15 @@ const TOOLTIP_STRINGS = {
     inputTputPerChip: 'Input Token Throughput per Chip',
     outputTputPerChip: 'Output Token Throughput per Chip',
     power: 'Power',
+    readings: 'GPU readings',
+    coverage: (seen: number, expected: number) => `${seen}/${POWERX_VOCAB.en.gpus(expected)}`,
+    facilityRule: (pue: number) =>
+      `IT includes the server and network. Facility = IT × ${pue} (PUE).`,
+    runDetails: 'Run configuration',
+    benchmarkId: 'Benchmark ID',
+    sameRun: (reading: string) => `The same run gives ${reading}.`,
+    estimated: 'estimated',
+    concurrent: (n: number) => `${n} concurrent request${n === 1 ? '' : 's'}`,
     powerDetails: 'Power details',
     powerCertified: 'Validated',
     powerCertifiedTitle: 'Validated under the current PowerX method',
@@ -175,6 +188,14 @@ const TOOLTIP_STRINGS = {
     inputTputPerChip: '每芯片输入 token 吞吐量',
     outputTputPerChip: '每芯片输出 token 吞吐量',
     power: '功耗',
+    readings: 'GPU 采样',
+    coverage: (seen: number, expected: number) => `${seen}/${expected} 张 GPU`,
+    facilityRule: (pue: number) => `IT 包含服务器和网络。数据中心功耗 = IT 功耗 × ${pue}（PUE）。`,
+    runDetails: '运行配置',
+    benchmarkId: '测点 ID',
+    sameRun: (reading: string) => `同一测点换算为 ${reading}。`,
+    estimated: '估算',
+    concurrent: (n: number) => `${n} 个并发请求`,
     powerDetails: '功耗详情',
     powerCertified: '已验证',
     powerCertifiedTitle: '已按当前 PowerX 方法验证',
@@ -187,11 +208,20 @@ const TOOLTIP_STRINGS = {
   },
 } as const;
 
-const overlayNotice = (d: InferenceData, overlayData: OverlayData, locale: Locale): string => {
+const overlayNotice = (
+  d: InferenceData,
+  overlayData: OverlayData,
+  locale: Locale,
+  powerX = false,
+): string => {
   const run = overlayData.getRunForRow?.(d);
   const branch = run ? run.branch : overlayData.label;
   const runId = (run?.url ?? d.run_url ?? overlayData.runUrl)?.match(/\/runs\/(?<id>\d+)/u)?.groups
     ?.id;
+  if (powerX)
+    return [TOOLTIP_STRINGS[locale].unofficialRun, runId && `#${runId}`, branch]
+      .filter(Boolean)
+      .join(' · ');
   return `✕ ${branch || (runId ? `#${runId}` : TOOLTIP_STRINGS[locale].unofficialRun)}`;
 };
 
@@ -232,13 +262,33 @@ const powerVariantRows = (
   return rows;
 };
 
-const powerHeadingHTML = (d: InferenceData, locale: Locale): string => {
+const powerHeadingHTML = (d: InferenceData, locale: Locale, powerX: boolean): string => {
   const t = TOOLTIP_STRINGS[locale];
   const certified = d.power_tier === 'certified';
   const status = d.power_tier
     ? `<span data-testid="tooltip-power-tier" class="pinned-power-status${certified ? '' : ' pinned-power-status-legacy'}" title="${escapeHtml(certified ? t.powerCertifiedTitle : t.powerLegacyTitle)}">${escapeHtml(certified ? t.powerCertified : t.powerLegacy)}</span>`
     : '';
-  return `<div class="pinned-subheading pinned-power-heading"><span>${t.power}</span> ${status}</div>`;
+  const audit = powerX && d.power_audit;
+  const coverage: string[] = [];
+  if (audit) {
+    const { observed_gpu_count, expected_gpu_count, window_start_unix, window_end_unix } = audit;
+    if (isRate(observed_gpu_count) && isPositive(expected_gpu_count)) {
+      coverage.push(t.coverage(observed_gpu_count, expected_gpu_count));
+    }
+    if (
+      isRate(window_start_unix) &&
+      isRate(window_end_unix) &&
+      window_end_unix > window_start_unix
+    ) {
+      const seconds = Math.round(window_end_unix - window_start_unix);
+      coverage.push(
+        seconds >= 60 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${seconds} s`,
+      );
+    }
+  }
+  const heading = powerX ? coverage.join(' · ') || t.readings : t.power;
+  if (powerX && !status && coverage.length === 0) return '';
+  return `<div class="pinned-subheading pinned-power-heading"><span>${heading}</span> ${status}</div>`;
 };
 
 const escapeHtml = (s: string): string =>
@@ -414,43 +464,19 @@ export const formatMetricValue = fmtY;
 
 type PowerReadingBasis = 'gpu' | 'it' | 'facility';
 
-interface PowerParts {
-  summary: string;
-  details: string;
-}
-
-const NO_POWER: PowerParts = { summary: '', details: '' };
-
-const modeledSystemPowerHTML = (
-  d: InferenceData,
-  selectedYAxisMetric: string,
-  locale: Locale,
-): PowerParts => {
-  const estimate = d.modeledSystemPower;
-  if (
-    !estimate ||
-    (!isMeasuredEnergyConfigKey(selectedYAxisMetric) &&
-      !isAllInMeasuredConfigKey(selectedYAxisMetric))
-  ) {
-    return NO_POWER;
-  }
+const modeledSystemPowerHTML = (estimate: SystemPowerEstimate, locale: Locale): string => {
   const t = SYSTEM_POWER_STRINGS[locale];
   if (estimate.status === 'unsupported') {
-    if (estimate.reason === 'workload') return NO_POWER;
-    return { summary: '', details: tooltipLine(t.unavailable, t.reasons[estimate.reason]) };
+    return estimate.reason === 'workload'
+      ? ''
+      : tooltipLine(t.unavailable, t.reasons[estimate.reason]);
   }
   const u = t.units[estimate.unit];
   const cpuSocket =
     estimate.measuredCpuSocketWatts === null
       ? ''
       : tooltipLine(u.cpuSocket, `${fmtWatts(estimate.measuredCpuSocketWatts)} W/socket`);
-  return {
-    summary: perGpuPowerTableHTML(
-      perGpuPowerRows(d, estimate),
-      locale,
-      energyAtUtilization(d, selectedYAxisMetric),
-    ),
-    details: `<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
+  return `<div data-testid="tooltip-modeled-system-power" class="pinned-subsection">
     <div class="pinned-subheading">${t.heading}</div>
     ${cpuSocket}
     ${tooltipLine(t.state, `${t.workloads[estimate.operatingState.workload]} · ${t.scaleOut(estimate.operatingState.scaleOut)}${estimate.telemetryBasis === 'video-history' ? t.videoState : ''}`)}
@@ -462,8 +488,7 @@ const modeledSystemPowerHTML = (
     <div class="pinned-note">${u.assumptions[estimate.cpuBasis]}<br/>${u.network}<br/>${u.normalization}<br/>${u.boundary}</div>
     </details>
     ${tooltipLine(t.model, `<a href="${escapeHtml(SYSTEM_POWER_MODEL_SOURCE_URL)}" title="${escapeHtml(estimate.modelRevision)}" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">${escapeHtml(estimate.hardware)} · ${escapeHtml(estimate.modelRevision.slice(0, 7))}</a>`)}
-  </div>`,
-  };
+  </div>`;
 };
 
 const IDLE_POWER_STRINGS = {
@@ -528,28 +553,24 @@ const ROW_BASIS: Record<PowerReadingBasis, PowerBasis> = {
   facility: 'utility-modeled',
 };
 
-interface EnergyAtUtilization {
-  pct: number;
-  metric: string;
-  at: (basis: PowerReadingBasis) => number | undefined;
-}
-
-const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilization | undefined => {
+const energyColumn = (d: InferenceData, metric: string, locale: Locale, perToken: boolean) => {
   const config = getMeasuredMetricConfig(metric);
-  if (!d.utilization || !config) return undefined;
+  if (!config || (!perToken && !d.utilization)) return;
   const selected = metric.slice(2);
   const quantity = POWER_QUANTITIES.find((q) => POWER_BASIS_FIELDS[config.basis][q] === selected);
-  const fields = d as unknown as Record<string, { y: number } | undefined>;
   return {
-    pct: d.utilization.pct,
-    metric,
-    at: (basis) => {
-      const field = quantity
-        ? POWER_BASIS_FIELDS[ROW_BASIS[basis]][quantity]
+    headers: d.utilization
+      ? IDLE_POWER_STRINGS[locale].utilization(d.utilization.pct)
+      : ['J/token'],
+    cell: (basis: PowerReadingBasis) => {
+      const field = quantity && POWER_BASIS_FIELDS[ROW_BASIS[basis]][quantity];
+      const value = field
+        ? d[field]?.y
         : ROW_BASIS[basis] === config.basis
-          ? selected
+          ? (d[selected as keyof InferenceData] as { y: number } | undefined)?.y
           : undefined;
-      return field ? fields[field]?.y : undefined;
+      if (!isRate(value)) return '—';
+      return perToken ? formatPowerXResult(value) : formatHoverValue(value, metric);
     },
   };
 };
@@ -557,47 +578,32 @@ const energyAtUtilization = (d: InferenceData, metric: string): EnergyAtUtilizat
 const perGpuPowerTableHTML = (
   rows: PerGpuPowerRow[],
   locale: Locale,
-  energy: EnergyAtUtilization | undefined,
+  energy: ReturnType<typeof energyColumn>,
+  selectedBasis?: PowerBasis,
 ): string => {
   const t = IDLE_POWER_STRINGS[locale];
   const withIdle = rows[0]?.idle !== null;
   const testId = withIdle ? 'tooltip-idle-power' : 'tooltip-power-per-gpu';
   const caption = withIdle ? t.caption : t.servingCaption;
-  const energyCell = (basis: PowerReadingBasis) => {
-    const value = energy?.at(basis);
-    return `<td>${isRate(value) ? formatHoverValue(value, energy?.metric) : '—'}</td>`;
-  };
   const energyHeader = energy
-    ? `<th class="pinned-idle-energy">${t
-        .utilization(energy.pct)
+    ? `<th class="pinned-idle-energy">${energy.headers
         .map((part) => `<span>${part}</span>`)
         .join(' ')}</th>`
     : '';
+  const powerHeaders = withIdle
+    ? `<th>W/GPU</th><th>${t.serving}</th><th>${t.idle}</th>`
+    : selectedBasis
+      ? `<th>${POWERX_VOCAB[locale].boundary}</th><th>W/GPU</th>`
+      : '<th>W/GPU</th><th></th>';
   return `<table data-testid="${testId}" class="pinned-topology pinned-latency pinned-power-table pinned-idle" aria-label="${caption}">
-      <thead><tr><th>W/GPU</th>${withIdle ? `<th>${t.serving}</th><th>${t.idle}</th>` : '<th></th>'}${energyHeader}</tr></thead>
+      <thead><tr>${powerHeaders}${energyHeader}</tr></thead>
       <tbody>${rows
         .map(
           ({ basis, serving, idle }) =>
-            `<tr><td>${powerBasisPillHtml(basis, locale)} <span class="pinned-latency-unit">${t.basis[basis]}</span></td>${wattsCell(serving)}${withIdle ? wattsCell(idle) : ''}${energy ? energyCell(basis) : ''}</tr>`,
+            `<tr${ROW_BASIS[basis] === selectedBasis ? ' aria-current="true"' : ''}><td>${powerBasisPillHtml(basis, locale)} <span class="pinned-latency-unit">${selectedBasis && basis !== 'gpu' ? TOOLTIP_STRINGS[locale].estimated : t.basis[basis]}</span></td>${wattsCell(serving)}${withIdle ? wattsCell(idle) : ''}${energy ? `<td>${energy.cell(basis)}</td>` : ''}</tr>`,
         )
         .join('')}</tbody>
     </table>${withIdle ? `\n    <div class="pinned-note">${t.note}</div>` : ''}`;
-};
-
-const idlePowerHTML = (d: InferenceData, selectedYAxisMetric: string, locale: Locale): string => {
-  if (
-    d.modeledSystemPower?.status === 'supported' ||
-    (!isMeasuredEnergyConfigKey(selectedYAxisMetric) &&
-      !isAllInMeasuredConfigKey(selectedYAxisMetric))
-  ) {
-    return '';
-  }
-  if (!isRate(d.idle_avg_power_w)) return '';
-  return perGpuPowerTableHTML(
-    perGpuPowerRows(d, null),
-    locale,
-    energyAtUtilization(d, selectedYAxisMetric),
-  );
 };
 
 const WORKER_POWER_STRINGS = {
@@ -1499,11 +1505,14 @@ export interface PointDetails {
   links: PointDetailLink[];
 }
 
-const pinnedMetricHTML = (label: string, value: number, metricKey?: string) => `<div>
+const pinnedMetricHTML = (label: string, value: number, metricKey?: string, powerX = false) => {
+  const headline = powerX ? formatPowerXResult(value) : formatHoverValue(value, metricKey);
+  return `<div>
   <div class="pinned-metric-label">${escapeHtml(label)}</div>
-  <div class="pinned-metric-value">${formatHoverValue(value, metricKey)}</div>
-  <div class="pinned-exact">${metricKey ? fmtY(value, metricKey) : fmt(value)}</div>
+  <div class="pinned-metric-value">${headline}</div>
+  ${powerX ? '' : `<div class="pinned-exact">${metricKey ? fmtY(value, metricKey) : fmt(value)}</div>`}
 </div>`;
+};
 
 const pinnedSectionHTML = (html: string) =>
   html ? `<div class="pinned-section">${html}</div>` : '';
@@ -1557,24 +1566,79 @@ const latencyHTML = (d: InferenceData, locale: Locale): string => {
     </table>`;
 };
 
+/** A boundary line can carry a different reading from the chart's base series. */
+function tokenReading(config: TooltipConfig, locale: Locale) {
+  const { data: d, selectedYAxisMetric } = config;
+  const metric = getMeasuredMetricConfig(selectedYAxisMetric);
+  if (
+    metric?.family !== 'energy' ||
+    metric.scope !== 'all' ||
+    (metric.denominator !== 'total' && metric.denominator !== 'output') ||
+    d.powerVariant?.kind === 'role'
+  )
+    return;
+  const basis = d.powerVariant?.id ?? metric.basis;
+  const provisioned = basis === 'gpu-provisioned' || basis === 'utility-provisioned';
+  const boundary = basis === 'gpu-measured' ? 'gpu' : basis === 'it-modeled' ? 'it' : 'system';
+  const t = POWERX_VOCAB[locale];
+  const uncached = config.tokenBasis === 'uncached' && d.benchmark_type === 'agentic_traces';
+  const per = metric.denominator === 'total' && uncached ? 'uncached' : metric.denominator;
+  const other = per === 'output' ? 'total' : 'output';
+  const field =
+    POWER_BASIS_FIELDS[basis][other === 'total' ? 'joulesPerTotalToken' : 'joulesPerOutputToken'];
+  const alternate = field && d[field]?.y;
+  const sameRun = isPositive(alternate)
+    ? TOOLTIP_STRINGS[locale].sameRun(`${formatPowerXResult(alternate)} ${t.energyUnit[other]}`)
+    : '';
+  const source = provisioned ? powerBasisLabel(basis, locale, 'count') : t.source[boundary];
+  return {
+    basis,
+    provisioned,
+    label: `${source} (${t.energyUnit[per]})`,
+    note: `${t.tokenCount[per]} ${sameRun}`,
+  };
+}
+
 const powerSectionHTML = (
   d: InferenceData,
   selectedYAxisMetric: string,
   locale: Locale,
   labelStyle?: PowerBasisLabelStyle,
+  token?: ReturnType<typeof tokenReading>,
 ): string => {
   const t = TOOLTIP_STRINGS[locale];
-  const modeled = modeledSystemPowerHTML(d, selectedYAxisMetric, locale);
+  const powerX = labelStyle === 'count';
+  const showPower =
+    isMeasuredEnergyConfigKey(selectedYAxisMetric) || isAllInMeasuredConfigKey(selectedYAxisMetric);
+  const model = showPower ? d.modeledSystemPower : undefined;
+  const estimate = model?.status === 'supported' ? model : null;
   const chipPower = chipPowerTableHTML(d, locale);
-  const perGpu = modeled.summary || idlePowerHTML(d, selectedYAxisMetric, locale);
+  const perGpu =
+    estimate || (showPower && isRate(d.idle_avg_power_w))
+      ? perGpuPowerTableHTML(
+          perGpuPowerRows(d, estimate),
+          locale,
+          energyColumn(d, selectedYAxisMetric, locale, Boolean(token)),
+          token?.basis,
+        )
+      : '';
+  const assumptions =
+    powerX && estimate
+      ? `<p class="pinned-note">${escapeHtml(t.facilityRule(estimate.pue))}</p>`
+      : '';
   const summary =
     rowsHTML(powerVariantRows(d, selectedYAxisMetric, locale, labelStyle)) +
     (perGpu || chipPower) +
     rowsHTML(powerWithheldRows(d, locale));
   const details = [
+    token && `<p class="pinned-note">${escapeHtml(token.note)}</p>`,
+    assumptions,
     perGpu ? chipPower : '',
     measuredEnergyHTML(d, locale),
-    modeled.details,
+    model && modeledSystemPowerHTML(model, locale),
+    powerX && estimate && d.benchmark_type === 'agentic_traces'
+      ? `<p class="pinned-note">${ALL_IN_MEASURED_AGENTIC_NOTE[locale]}</p>`
+      : '',
     workerPowerHTML(d, locale),
   ].join('');
   if (!d.power_tier && !summary.trim() && !details.trim()) return '';
@@ -1584,7 +1648,8 @@ const powerSectionHTML = (
     ${details}
     </details>`
     : '';
-  return `${powerHeadingHTML(d, locale)}${summary}${disclosure}`;
+  const heading = powerHeadingHTML(d, locale, powerX);
+  return powerX ? `${summary}${heading}${disclosure}` : `${heading}${summary}${disclosure}`;
 };
 
 export const buildPointDetails = (config: TooltipConfig): PointDetails => {
@@ -1604,26 +1669,65 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
             : []),
         ]
       : [];
-  const power = powerSectionHTML(d, selectedYAxisMetric, locale, config.powerLabelStyle);
+  const powerX = config.powerLabelStyle === 'count';
+  const token = powerX ? tokenReading(config, locale) : undefined;
+  const power = pinnedSectionHTML(
+    powerSectionHTML(d, selectedYAxisMetric, locale, config.powerLabelStyle, token),
+  );
   const footer = d.image
     ? `<div class="pinned-image"><span>${t.image}</span><p>${escapeHtml(d.image.trim())}</p></div>`
     : '';
   const entryDate = comparisonEntryDate(d.date);
   const comparisonDate = config.comparisonLabel ?? formatTooltipDate(entryDate, locale);
+  const label =
+    token?.label ??
+    (powerX && d.powerVariant
+      ? `${powerVariantLabel(d.powerVariant, locale, 'count')} (${axisLabelUnit(yLabel)})`
+      : yLabel);
+  const y =
+    d.utilization && !token?.provisioned
+      ? label + UTILIZATION_QUALIFIER[locale](d.utilization.pct)
+      : label;
+  const metrics = `<div class="pinned-metrics">${pinnedMetricHTML(y, d.y, selectedYAxisMetric, powerX)}${pinnedMetricHTML(xLabel, d.x, undefined, powerX)}</div>`;
+  const setup = [
+    topologyHTML(d, locale),
+    rowsHTML(tputRows),
+    pinnedSectionHTML(latencyHTML(d, locale)),
+    pinnedSectionHTML(
+      cacheHTML(d, locale, config.color ?? 'var(--foreground)') + runtimeHTML(d, locale),
+    ),
+  ].join(' ');
+  const image = pinnedSectionHTML(footer);
+  const note =
+    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY
+      ? cachedShareLabel(d, locale)
+      : isQueryPercentileConfigKey(selectedYAxisMetric) && d.query_energy
+        ? querySplitNote(d.query_energy, locale)
+        : '';
   return {
     title: hw?.label ?? String(d.hwKey),
-    subtitle: [engines, d.precision.toUpperCase()].filter(Boolean).join(' · '),
-    unofficial: overlayData ? overlayNotice(d, overlayData, locale) : undefined,
+    subtitle: [
+      engines,
+      d.precision.toUpperCase(),
+      powerX && !overlayData && isPreviewHardware(d.hwKey) && POWERX_VOCAB[locale].preview,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    unofficial: overlayData ? overlayNotice(d, overlayData, locale, powerX) : undefined,
     date: config.comparisonDate
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
-    html: `<div class="pinned-metrics">${pinnedMetricHTML(d.utilization ? `${yLabel}${UTILIZATION_QUALIFIER[locale](d.utilization.pct)}` : yLabel, d.y, selectedYAxisMetric)}${pinnedMetricHTML(xLabel, d.x)}</div>
-    ${topologyHTML(d, locale)}
-    ${rowsHTML(tputRows)}
-    ${pinnedSectionHTML(latencyHTML(d, locale))}
-    ${pinnedSectionHTML(cacheHTML(d, locale, config.color ?? 'var(--foreground)') + runtimeHTML(d, locale))}
-    ${pinnedSectionHTML(power)}
-    ${pinnedSectionHTML(footer)}`,
+    html: powerX
+      ? `<div class="pinned-facts">${escapeHtml(POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
+        ${metrics}${note ? `<p class="pinned-note">${escapeHtml(note)}</p>` : ''}
+        ${power}
+        <details data-run-config class="pinned-power-details">
+          <summary>${t.runDetails}</summary>
+          ${isPersistedBenchmarkId(d.id) ? tooltipLine(t.benchmarkId, d.id) : ''}
+          ${rowsHTML([row(y, d.y), row(xLabel, d.x)])}
+          ${pinnedSectionHTML(setup)}${image}
+        </details>`
+      : `${metrics} ${setup} ${power} ${image}`,
     links: pointLinks({
       point: d,
       runUrl: config.runUrl,

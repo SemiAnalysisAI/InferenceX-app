@@ -182,8 +182,8 @@ const parameters: readonly ApiParameter[] = [
   listParam(
     'gpus',
     text(
-      'Comma-separated hardware keys or bare GPU names to include (e.g. h200 or a full hwKey). When omitted, Qwen3.5 excludes MI300X, MI325X, H100, and H200. An explicit list overrides this default; gpus= includes all hardware.',
-      '逗号分隔的硬件键或 GPU 名称（如 h200 或完整 hwKey）。省略时，Qwen3.5 排除 MI300X、MI325X、H100 和 H200。显式列表覆盖此默认值；gpus= 包含所有硬件。',
+      'Comma-separated hardware keys or GPU names, such as h200. PowerX energy and power metrics include all compatible hardware by default. For other metrics Qwen3.5 excludes MI300X, MI325X, H100 and H200 by default. Set gpus= to include all hardware.',
+      '逗号分隔的硬件键或 GPU 名称，例如 h200。PowerX 能耗和功耗指标默认包含所有兼容的硬件。其他指标下，Qwen3.5 默认排除 MI300X、MI325X、H100 和 H200。设 gpus= 可包含所有硬件。',
     ),
     'h200,mi355x',
   ),

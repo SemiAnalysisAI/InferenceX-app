@@ -81,6 +81,7 @@ export interface LegendActionConfig {
 
 export interface LegendResetConfig {
   id: string;
+  label?: string;
   onClick: () => void;
   disabled: boolean;
 }
@@ -277,7 +278,7 @@ export default function ChartLegend({
   );
 
   const headerButtons: (LegendActionConfig & { disabled?: boolean })[] = [
-    ...(reset ? [{ ...reset, label: t.resetFilter }] : []),
+    ...(reset ? [{ ...reset, label: reset.label ?? t.resetFilter }] : []),
     ...(actions ?? []),
   ];
   const scrollClasses = isSidebar

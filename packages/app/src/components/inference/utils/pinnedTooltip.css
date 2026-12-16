@@ -277,3 +277,64 @@
 .inferencex-pinned-tooltip .pinned-note-details[open] > summary {
   margin-bottom: 2px;
 }
+
+.powerx-run [data-slot='point-details-title'] span {
+  display: inline-block;
+}
+
+.powerx-run .pinned-metric-label {
+  text-wrap: balance;
+}
+
+.powerx-run .pinned-idle td {
+  padding-block: 0.25rem;
+}
+
+.powerx-run .pinned-idle :is(th, td):not(:first-child, :last-child) {
+  padding-inline: 3px;
+}
+
+.powerx-run .pinned-idle td:first-child {
+  white-space: normal;
+}
+
+.powerx-run tr[aria-current] {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.powerx-run :is(.pinned-note, .pinned-power-status) {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.powerx-run :is(summary, .tooltip-line > a) {
+  min-height: 1.5rem;
+  align-content: center;
+}
+
+.powerx-run .pinned-power-details > summary {
+  font-size: var(--text-sm);
+}
+
+.powerx-run [data-action] {
+  flex: auto;
+  padding-inline: 0.25rem;
+}
+
+.powerx-run [data-action='view-power-trace'] {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+@media (max-width: 1023px) {
+  [data-slot='chart-details-frame']:has(.powerx-run) {
+    max-height: min(38rem, 80dvh);
+  }
+}
+
+@media (max-width: 767px) {
+  .powerx-run :is([data-action], summary, .tooltip-line > a) {
+    min-height: 2.75rem;
+  }
+}

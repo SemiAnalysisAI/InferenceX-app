@@ -879,7 +879,9 @@ export function updateRenderedLineLabels(
     offsetY?: number;
     bounds?: RectBounds | null;
     occluders?: readonly PillOccluder[];
+    obstacles?: readonly RectBounds[];
     labelEverySeries?: boolean;
+    narrowPillLimit?: number;
   } = {},
 ): void {
   const byKey = new Map(labels.map((label) => [label.key, label]));
@@ -905,9 +907,10 @@ export function updateRenderedLineLabels(
     offsetX,
     offsetY,
     bounds,
-    bounds ? pillObstacles(group, '.parallelism-label') : [],
+    bounds ? [...pillObstacles(group, '.parallelism-label'), ...(options.obstacles ?? [])] : [],
     options.occluders ?? [],
     options.labelEverySeries ?? false,
+    options.narrowPillLimit,
   );
 }
 

@@ -1191,6 +1191,31 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
   }
 }
 
+.powerx-energy-chart .sidebar-legend {
+  --muted-foreground: color-mix(in srgb, var(--foreground) 68%, var(--card));
+  li label .truncate {
+    text-wrap: balance;
+  }
+}
+
+/* Keep the chip name and hide button separate touch targets. */
+@media (max-width: 1023px) and (pointer: coarse) {
+  .powerx-energy-chart .sidebar-legend {
+    max-height: 36rem;
+    li > div {
+      width: 100%;
+    }
+    li label {
+      flex: 1;
+      min-height: 44px;
+    }
+    [data-legend-remove] {
+      height: 44px;
+      width: 44px;
+    }
+  }
+}
+
 /*
  * PowerX on desktop: the Energy, Power and Over time legend column is AgentX's width, and
  * the point details that replace it keep that width (so the plot never reflows on click)

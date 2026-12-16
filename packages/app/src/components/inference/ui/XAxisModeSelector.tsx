@@ -7,7 +7,7 @@ import { track } from '@/lib/analytics/analytics';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import { X_AXIS_EXPLANATIONS, type XAxisKind } from '../axis-metric-explanations';
+import { X_AXIS_EXPLANATIONS, type XAxisKind } from '../x-axis-explanations';
 import { isAgenticOnlyXAxisMode, type XAxisMode } from '../hooks/useChartData';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';

@@ -107,12 +107,7 @@ import {
 } from '@/lib/routing/url-state';
 import { computeToggle } from '@/hooks/useTogglableSet';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
-import {
-  getHardwareConfig,
-  getModelSortIndex,
-  hardwareKeyMatchesBase,
-  isKnownGpu,
-} from '@/lib/catalog/constants';
+import { getHardwareConfig, getModelSortIndex, isKnownGpu } from '@/lib/catalog/constants';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import {
   getOpenRouterModelId,
@@ -154,11 +149,7 @@ import {
 } from './utils/comparison-exclusion';
 import { resolveLabelState, serializeLabelState } from './utils/label-defaults';
 import { defaultInferenceHardware, defaultInferenceXAxisMode } from './utils/model-defaults';
-import {
-  POWERX_DEFAULT_METRIC,
-  powerXViewFor,
-  resolvePowerXScenarioKind,
-} from './powerx/powerx-views';
+import { POWERX_DEFAULT_METRIC, resolvePowerXScenarioKind } from './powerx/powerx-views';
 import {
   isVideoPowerXXMetric,
   VIDEO_POWERX_DEFAULT_X,
@@ -1611,21 +1602,11 @@ export function InferenceProvider({
   }`;
   const lastHwResetKeyRef = useRef('');
   const lastHwResetModelRef = useRef(selectedModel);
-  // PowerX Energy per token opens without H200: its joules per token flatten every other chip.
-  // Per clip it sits beside the others, so the video scenario shows it.
-  const hideH200 =
-    powerXSurface &&
-    selectedScenarioKind !== 'video' &&
-    powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
-  const lastHideH200Ref = useRef(hideH200);
+  // PowerX compares every compatible accelerator, including older Qwen hardware.
   const automaticHardware = useCallback(
-    (hardware: Set<string>) => {
-      const defaults = defaultInferenceHardware(selectedModel, hardware);
-      if (!hideH200) return defaults;
-      const shown = new Set([...defaults].filter((key) => !hardwareKeyMatchesBase(key, 'h200')));
-      return shown.size > 0 ? shown : defaults;
-    },
-    [selectedModel, hideH200],
+    (hardware: Set<string>) =>
+      powerXSurface ? hardware : defaultInferenceHardware(selectedModel, hardware),
+    [selectedModel, powerXSurface],
   );
 
   // Other effects may rebuild the same selection as a new Set; the request holds while keys match.
@@ -1682,10 +1663,7 @@ export function InferenceProvider({
     const scopeChanged = lastHwResetKeyRef.current !== hwResetKey;
     const modelChanged = lastHwResetModelRef.current !== selectedModel;
     const presetFilter = presetHwFilterRef.current;
-    // Re-apply the default when the H200 rule flips, unless the reader picked hardware.
-    const hideH200Changed = !hardwareDefaultsOverridden && lastHideH200Ref.current !== hideH200;
-    if (!scopeChanged && !bestPerSku && !presetFilter && !hideH200Changed) return;
-    lastHideH200Ref.current = hideH200;
+    if (!scopeChanged && !bestPerSku && !presetFilter) return;
     lastHwResetKeyRef.current = hwResetKey;
     lastHwResetModelRef.current = selectedModel;
     const previousSelection = modelChanged ? new Set<string>() : undefined;

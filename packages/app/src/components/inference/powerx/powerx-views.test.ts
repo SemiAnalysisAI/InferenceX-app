@@ -4,7 +4,6 @@ import {
   energyPerFor,
   POWERX_DEFAULT_METRIC,
   powerXBoundaryFor,
-  powerXChangedCount,
   powerXCountFor,
   powerXRatedOn,
   powerXViewFor,
@@ -208,37 +207,6 @@ describe('Boundary, Energy per and Show as', () => {
     expect(
       selectPowerXPer('output', { metric: 'y_measuredJPerTotalToken', compare: 'provisioned' }),
     ).toEqual({ metric: 'y_measuredJPerOutputToken', compare: 'provisioned' });
-  });
-});
-
-describe('powerXChangedCount', () => {
-  it('counts nothing on the default Energy and Power draw selections', () => {
-    expect(powerXChangedCount({ metric: POWERX_DEFAULT_METRIC, compare: 'none' })).toBe(0);
-    expect(powerXChangedCount({ metric: 'y_measuredAvgPower', compare: 'none' })).toBe(0);
-    expect(powerXChangedCount({ metric: 'y_measuredKjPerClip', compare: 'none' })).toBe(0);
-  });
-
-  it('counts each Energy control off its default: Boundary, Energy per and Provisioned bound', () => {
-    expect(powerXChangedCount({ metric: 'y_itModeledJPerTotalToken', compare: 'none' })).toBe(1);
-    expect(powerXChangedCount({ metric: 'y_measuredJPerOutputToken', compare: 'none' })).toBe(1);
-    expect(powerXChangedCount({ metric: 'y_measuredJPerInputToken', compare: 'none' })).toBe(1);
-    expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'boundaries' })).toBe(
-      1,
-    );
-    // The rated pair is one change (Boundary stays GPU only); a share link's `all` is two.
-    expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'provisioned' })).toBe(
-      1,
-    );
-    expect(powerXChangedCount({ metric: 'y_measuredJPerTotalToken', compare: 'all' })).toBe(2);
-  });
-
-  it('counts a Median or P90 query statistic beside Energy per', () => {
-    expect(powerXChangedCount({ metric: 'y_measuredWhPerSuccessfulQuery', compare: 'none' })).toBe(
-      1,
-    );
-    expect(
-      powerXChangedCount({ metric: 'y_itModeledP90WhPerSuccessfulQuery', compare: 'none' }),
-    ).toBe(3);
   });
 });
 

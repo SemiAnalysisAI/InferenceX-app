@@ -45,20 +45,17 @@ describe('PowerXTutorialCta', () => {
     mocks.track.mockClear();
   });
 
-  it('links to the locale tutorial and labels it as new', () => {
-    for (const [locale, href] of [
-      ['en', '/pwx/tutorial'],
-      ['zh', '/zh/pwx/tutorial'],
+  it('links to the locale tutorial', () => {
+    for (const [locale, href, title] of [
+      ['en', '/pwx/tutorial', 'How we measure power'],
+      ['zh', '/zh/pwx/tutorial', '如何测量功耗'],
     ] as const) {
       const { host, root } = mount(locale);
       const link = host.querySelector<HTMLAnchorElement>('[data-testid="powerx-tutorial-link"]');
       expect(link?.getAttribute('href')).toBe(href);
-      expect(link?.getAttribute('aria-label')).toBeTruthy();
-      expect(link?.querySelector('[data-new-badge-label]')).not.toBeNull();
+      expect(link?.textContent).toBe(title);
       act(() => root.unmount());
     }
-    const { host } = mount('en');
-    expect(host.textContent).toContain('How We Measure Power');
   });
 
   it('tracks the header entry point on click', () => {
