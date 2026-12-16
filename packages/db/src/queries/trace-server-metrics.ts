@@ -40,6 +40,7 @@ import {
   invalidPopulation,
   responseUsage,
   type AgentxCounterStatus,
+  publicKvPool,
 } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
@@ -55,7 +56,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 19;
+const POINT_META_VERSION = 20;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -405,8 +406,10 @@ export async function getTraceServerMetrics(
     clientPromptTokens: row.client_prompt_tokens,
     clientGenerationTokens: row.client_generation_tokens,
   };
-  const kvCachePoolTokens =
-    row.kv_cache_pool_tokens === null ? null : Number(row.kv_cache_pool_tokens);
+  const kvCachePoolTokens = publicKvPool(meta.framework, meta.disagg, {
+    kv_cache_pool_tokens: Number(row.kv_cache_pool_tokens),
+    kv_cache_pool_decode_tokens: row.server_evidence?.kv_cache_pool_decode_tokens,
+  });
   const response = (
     stored: ChartSeriesSummary,
     workers: MetricSourceSeries[],

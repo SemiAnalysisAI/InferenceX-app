@@ -407,6 +407,30 @@ describe('logical chart scope and physical worker diagnostics', () => {
     expect(series.metricSources[0]?.promptTps).toEqual([{ t: 1, value: 52 }]);
   });
 
+  it('keeps ATOM warmup out of redacted worker coverage but rejects two profiling copies', () => {
+    const endpoint = '***REDACTED***:6100';
+    const context = { ...pd, framework: 'atom' };
+    const phase = (start: number, ...outputs: number[]) => ({
+      'atom:prompt_tokens': metric(counter(endpoint, 100, { engine_type: 'prefill' }, start)),
+      'atom:generation_tokens': metric(
+        counter(endpoint, 8, { engine_type: 'prefill' }, start),
+        ...outputs.map((n) => counter(endpoint, n, { engine_type: 'decode' }, start)),
+      ),
+    });
+    const profile = phase(1, 50);
+    const warmup = phase(0, 12);
+    const { series } = computeChartDataFromMetricPhases(profile, warmup, context);
+    expect(series.decodeTps).toEqual([
+      { t: 0, value: 12 },
+      { t: 1, value: 50 },
+    ]);
+    expect(series.metricSources).toHaveLength(2);
+    expect(series.metricSources[0]?.generationTps.map(({ value }) => value)).toEqual([8, 8]);
+    // Averaging two indistinguishable workers would spuriously match the client.
+    const collision = computeChartDataFromMetricPhases(phase(1, 45, 55), warmup, context);
+    expect(collision.series.decodeTps).toEqual([]);
+  });
+
   it('keeps both positive ATOM markers ambiguous without independent coverage (448025)', () => {
     const metrics = {
       'atom:prefill_batch_tokens': metric(

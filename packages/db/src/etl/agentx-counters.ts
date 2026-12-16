@@ -214,6 +214,7 @@ const sameKeys = (a: readonly string[] | null, b: readonly string[] | null) =>
 
 interface Resolved {
   scrape: Scrape;
+  histogramConflict?: boolean;
   /** The token scope is established, but the copies disagree on reuse. */
   cacheHeld: boolean;
 }
@@ -407,6 +408,18 @@ export function resolveMirrors(
   const seen = new Map<string, string>();
   const mirrors = new Set<string>();
   let cacheHeld = false;
+  let histogramConflict = false;
+  function histograms(endpoint: string) {
+    const entries: string[] = [];
+    for (const name of REQUEST_HISTOGRAMS) {
+      for (const row of scrape.get(name) ?? []) {
+        if (row.endpoint !== endpoint) continue;
+        const { count, sum } = row.stats;
+        entries.push(JSON.stringify([name, Object.entries(row.labels).toSorted(), count, sum]));
+      }
+    }
+    return JSON.stringify(entries.toSorted());
+  }
   for (const [endpoint, { counters, entries }] of vectors) {
     if (counters.size !== 2) continue;
     const signature = JSON.stringify(entries.toSorted());
@@ -416,6 +429,8 @@ export function resolveMirrors(
       continue;
     }
     mirrors.add(endpoint);
+    // Equal token counters alone do not establish an identical request window.
+    if (role) histogramConflict ||= histograms(first) !== histograms(endpoint);
     if (role === 'prefill') {
       const side = (key: string) => select(scrape, (row) => row.endpoint === key);
       cacheHeld ||= reuseDiffers(side(first), side(endpoint), promptName, engine);
@@ -512,7 +527,7 @@ export function resolveMirrors(
     (role === 'decode' && !output) ||
     (output && agrees(counter(unique, generationName), output))
   ) {
-    return { scrape: unique, cacheHeld };
+    return { scrape: unique, cacheHeld, histogramConflict };
   }
   return kept(scrape);
 }
@@ -681,6 +696,13 @@ function cacheRates(
   }
 }
 
+const REQUEST_HISTOGRAMS = [
+  'vllm:request_prompt_tokens',
+  'vllm:request_generation_tokens',
+  'sglang:prompt_tokens_histogram',
+  'sglang:generation_tokens_histogram',
+];
+
 const USAGE: Record<Engine, string[]> = {
   'atom:': ['atom:kv_cache_usage_ratio', 'atom_kv_cache_usage_ratio'],
   'vllm:': ['vllm:kv_cache_usage_perc', 'vllm:gpu_cache_usage_perc'],
@@ -690,10 +712,18 @@ const USAGE: Record<Engine, string[]> = {
 };
 
 export function deriveAgentxCounters(input: CounterInput): Counters {
-  if (!input.csv?.length) return {};
+  return deriveAgentxMeasurement(input).values;
+}
+
+export function deriveAgentxMeasurement(input: CounterInput): {
+  values: Counters;
+  scrape: Scrape;
+  histogramConflict?: boolean;
+} {
+  if (!input.csv?.length) return { values: {}, scrape: new Map() };
   const scrape = parseScrapeCsv(input.csv.toString('utf8'));
   const engine = engineOf(scrape, input.framework);
-  if (!engine || scrape.size === 0) return {};
+  if (!engine || scrape.size === 0) return { values: {}, scrape };
   const role = rolesFor(scrape, engine, input);
   const direct = select(scrape, (row) => role(row) !== 'router');
   const workers = hasEngine(direct, engine) ? direct : scrape;
@@ -708,15 +738,17 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
   const resolved = split
     ? resolveMirrors(prefill, input.clientPromptTokens, undefined, engine, 'prefill')
     : resolveMirrors(workers, input.clientPromptTokens, input.clientGenerationTokens, engine);
-  const decode = split
+  const resolvedDecode = split
     ? resolveMirrors(
         decodeWorkers,
         input.clientPromptTokens,
         input.clientGenerationTokens,
         engine,
         'decode',
-      ).scrape
-    : decodeWorkers;
+      )
+    : kept(decodeWorkers);
+  const decode = resolvedDecode.scrape;
+  const histogramConflict = resolved.histogramConflict || resolvedDecode.histogramConflict;
   // TokenSpeed marks only decode. Prefer a positive prefill identification when available.
   const scope =
     split && !hasEngine(prefill, engine) && hasEngine(decode, engine)
@@ -837,6 +869,7 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
     partial ||
     incompletePrompt ||
     resolved.cacheHeld ||
+    histogramConflict ||
     collisions.length > 0 ||
     rates.incomplete ||
     shortCache ||
@@ -853,5 +886,20 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
     if (cpu !== null) out.server_cpu_cache_hit_rate = cpu;
     if (external !== null) out.server_external_cache_hit_rate = external;
   }
-  return out;
+  // Keep independent frontend observations, but never sum a discarded
+  // worker mirror back into the request-window proof.
+  if (!split || all === workers) return { values: out, scrape };
+  const window = new Map(scrape);
+  for (const name of scrape.keys()) {
+    if (!name.startsWith(engine)) continue;
+    const rows = all.get(name);
+    if (rows) window.set(name, rows);
+    else window.delete(name);
+  }
+  if (histogramConflict) for (const name of REQUEST_HISTOGRAMS) window.delete(name);
+  return {
+    values: out,
+    scrape: window,
+    histogramConflict: !useFrontend && histogramConflict,
+  };
 }

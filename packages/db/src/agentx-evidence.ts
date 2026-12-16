@@ -90,13 +90,35 @@ export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
   return { status: 'verified', cacheAvailable };
 }
 
+// Older TRT split runs used the sum of prefill and decode as the headline.
+// Only the decode pool can retain the working set after handoff.
+export function publicKvPool(
+  framework: string | undefined,
+  disagg: boolean | undefined,
+  metrics: Record<string, unknown>,
+) {
+  const pool =
+    disagg && /^(?:dynamo-)?trt(?:llm)?$/iu.test(framework ?? '')
+      ? metrics.kv_cache_pool_decode_tokens
+      : metrics.kv_cache_pool_tokens;
+  return positive(pool) ? pool : null;
+}
+
 /** Shape only the public read. Keep the observations for reprocessing. */
 export function publicServerEvidence<
-  T extends { benchmark_type: string; metrics: Record<string, number> },
+  T extends {
+    benchmark_type: string;
+    metrics: Record<string, number>;
+    framework?: string;
+    disagg?: boolean;
+  },
 >(row: T): T {
   if (row.benchmark_type !== 'agentic_traces') return row;
   const { status, cacheAvailable } = agentxEvidence(row.metrics);
   const metrics = { ...row.metrics };
+  const pool = publicKvPool(row.framework, row.disagg, metrics);
+  if (pool === null) delete metrics.kv_cache_pool_tokens;
+  else metrics.kv_cache_pool_tokens = pool;
   if (invalidPopulation(metrics)) metrics.server_profile_invalid = 1;
   if (metrics.server_trace_identity_mismatch === 1 || metrics.server_profile_invalid === 1) {
     delete metrics.gpu_kv_cache_usage_pct;

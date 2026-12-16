@@ -778,6 +778,23 @@ describe('Agentic point request metric time series', () => {
     cy.then(() => expect(timelineAttempts).to.be.greaterThan(timelineAttemptsBeforeRetry));
   });
 
+  it('keeps independently verified client charts and the timeline when server metrics fail', () => {
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', { statusCode: 500, body: {} });
+    fastForwardQueryRetry('[data-testid="agentic-trace-query-error"]', () => {
+      cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    });
+    cy.get('[data-testid="agentic-trace-query-error"]').should(
+      'contain.text',
+      'Failed to load server metrics',
+    );
+    cy.get('[data-testid="isl-metric-chart"]').should('be.visible');
+    cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
+    cy.get('[data-testid="request-activity-queue"]').should('not.exist');
+    cy.get('[data-testid="detail-view-timeline"]').click();
+    cy.get('[data-testid="request-timeline-svg"]').should('be.visible');
+    cy.contains('profile_export.jsonl').should('not.exist');
+  });
+
   it('retries trace metadata and the missing SKU navigator with their own queries', () => {
     let traceAttempts = 0;
     let failTrace = true;
@@ -800,8 +817,13 @@ describe('Agentic point request metric time series', () => {
     });
 
     cy.get('[data-testid="agentic-trace-query-error"]')
-      .should('contain.text', '无法加载基准测试数据点 #206885 的 trace 数据')
+      .should('contain.text', '无法加载基准测试数据点 #206885 的服务端指标')
       .and('contain.text', '重试');
+    cy.get('[data-testid="isl-metric-chart"]').should('not.exist');
+    cy.get('[data-testid="detail-view-timeline"]').click();
+    cy.location('search').should('contain', 'view=timeline');
+    cy.get('[data-testid="request-timeline-svg"]').should('not.exist');
+    cy.contains('profile_export.jsonl').should('not.exist');
     cy.then(() => {
       traceAttemptsBeforeRetry = traceAttempts;
       failTrace = false;

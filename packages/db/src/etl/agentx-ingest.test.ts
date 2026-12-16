@@ -182,6 +182,68 @@ d,histogram,vllm:request_generation_tokens,11,101,decode`;
     expect(result.server_gpu_cache_hit_rate).toBeUndefined();
   });
 
+  for (const endpoint of ['p', 'd']) {
+    const mirrored = split.replaceAll(
+      new RegExp(`^${endpoint},.*$`, 'gmu'),
+      (line) => `${line}\nmirror${line.slice(1)}`,
+    );
+    it(`counts a mirrored ${endpoint} leg only once for warmup and cache`, async () => {
+      const held = await recover(mirrored, [], true);
+      expect(held.server_mixed_window).toBe(1);
+      expect(held.server_counter_pair_verified).toBeUndefined();
+      expect(held.server_gpu_cache_hit_rate).toBeUndefined();
+      const result = await recover(mirrored, trace, true);
+      expect(result).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_counter_pair_verified: 1,
+        server_request_histogram_verified: 1,
+        server_warmup_requests_excluded: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+    });
+
+    it(`withholds conflicting ${endpoint} histogram copies regardless of order`, async () => {
+      const axis = endpoint === 'p' ? 'prompt' : 'generation';
+      for (const source of [endpoint, 'mirror']) {
+        const prefix = `${source},histogram,vllm:request_${axis}_tokens,11,`;
+        for (const replacement of [prefix.replace(',11,', ',12,'), `${prefix}2`]) {
+          const result = await recover(mirrored.replace(prefix, replacement), trace, true);
+          expect(result.server_counter_pair_verified).toBeUndefined();
+          expect(result.server_request_histogram_verified).toBeUndefined();
+          expect(result.server_mixed_window).toBeUndefined();
+          expect(result.server_token_coverage_mismatch).toBe(1);
+          expect(result.server_cache_incomplete).toBe(1);
+          expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+        }
+      }
+    });
+
+    it(`keeps independent frontend totals but not cache from conflicting ${endpoint} copies`, async () => {
+      const csv = mirrored.replace(
+        /^mirror,histogram,(?<metric>[^,]+),11,/mu,
+        'mirror,histogram,$<metric>,12,',
+      );
+      const result = await recover(
+        `${csv}
+Endpoint,Type,Metric,total
+f,counter,dynamo_frontend_input_sequence_tokens,1000
+f,counter,dynamo_frontend_output_tokens,100`,
+        [],
+        true,
+        'dynamo-vllm',
+      );
+      expect(result).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_counter_pair_verified: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+    });
+  }
+
   it('does not infer a mixed window from ordinary drift, mismatched counts or unrelated worker histograms', async () => {
     for (const csv of [
       split.replace('11,101,decode', '12,101,decode'),

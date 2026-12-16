@@ -15,6 +15,23 @@ const pair = {
   server_cache_hit_rate_source: 'trace_counters',
 };
 describe('AgentX public counter evidence', () => {
+  it('requires an independent decode capacity for split TRT, even without a server trace', () => {
+    const raw = {
+      benchmark_type: 'agentic_traces',
+      framework: 'dynamo-trt',
+      disagg: true,
+      metrics: { kv_cache_pool_tokens: 1500 },
+    };
+    expect(publicServerEvidence(raw).metrics.kv_cache_pool_tokens).toBeUndefined();
+    expect(
+      publicServerEvidence({
+        ...raw,
+        metrics: { ...raw.metrics, kv_cache_pool_decode_tokens: 900 },
+      }).metrics.kv_cache_pool_tokens,
+    ).toBe(900);
+    expect(publicServerEvidence({ ...raw, disagg: false }).metrics.kv_cache_pool_tokens).toBe(1500);
+    expect(raw.metrics.kv_cache_pool_tokens).toBe(1500);
+  });
   it('rejects a mixed request window even with a stale verification marker', () => {
     expect(agentxEvidence({ ...pair, server_mixed_window: 1 })).toEqual({
       status: 'mismatch',

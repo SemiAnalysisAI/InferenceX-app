@@ -211,9 +211,14 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
       }
     }
   }
-  const atomOutput = sumStat(scrape, 'atom:generation_tokens', (row) => roleOf(row) === 'decode', [
-    'total',
-  ]);
+  // Warmup keeps the same endpoint and labels but has no profiling total.
+  // Exclude it before sumStat checks for indistinguishable redacted workers.
+  const atomOutput = sumStat(
+    scrape,
+    'atom:generation_tokens',
+    (row) => row.stats.total !== undefined && roleOf(row) === 'decode',
+    ['total'],
+  );
   const atomDecode =
     context.clientGenerationTokens !== undefined &&
     context.clientGenerationTokens > 0 &&

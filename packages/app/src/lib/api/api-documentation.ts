@@ -3742,7 +3742,11 @@ export const apiOperations: readonly ApiOperation[] = [
           prefixCacheHitsTps: arraySchema(anyObjectSchema),
           hostKvCacheUsage: arraySchema(anyObjectSchema),
           kvCacheUsageByEngine: arraySchema(anyObjectSchema),
-          kvCachePoolTokens: nullableNumberSchema,
+          kvCachePoolTokens: {
+            ...nullableNumberSchema,
+            description:
+              'For split TRT-LLM deployments, only the independently measured decode pool is shown. A combined prefill and decode capacity cannot support this reference line.',
+          },
           scope: {
             type: 'string',
             enum: ['aggregate', 'service', 'frontend', 'pooled'],

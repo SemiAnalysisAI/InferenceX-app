@@ -1,14 +1,9 @@
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
-import { agrees, deriveAgentxCounters, rolesFor } from './agentx-counters';
+import { agrees, deriveAgentxMeasurement, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
-import {
-  parseScrapeCsv,
-  sumStat,
-  type Scrape,
-  type ScrapeSeries,
-} from './agentx-server-metrics/scrape';
+import { sumStat, type Scrape, type ScrapeSeries } from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
 
 export const CACHE_RATE_KEYS = [
@@ -261,7 +256,7 @@ export function applyAgentxScrape(
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
-  const values = deriveAgentxCounters({
+  const { values, scrape, histogramConflict } = deriveAgentxMeasurement({
     csv,
     framework: config.framework,
     disagg: config.disagg,
@@ -302,6 +297,7 @@ export function applyAgentxScrape(
   // Unidentified P/D workers intentionally emit no totals. Their explicit
   // rejection still permits independent, exact frontend histogram recovery.
   const rejected =
+    histogramConflict ||
     values.server_token_coverage_mismatch === 1 ||
     mismatch(nextIn, input) ||
     mismatch(nextOut, output);
@@ -309,6 +305,7 @@ export function applyAgentxScrape(
   // A response-usage investigation must never validate a producer fallback.
   let candidate: ProfileCandidate | undefined =
     rejected &&
+    !histogramConflict &&
     !oldPair &&
     input &&
     output &&
@@ -411,7 +408,7 @@ export function applyAgentxScrape(
       completed: completedRequests,
     };
     const histogram = longerWindow(
-      parseScrapeCsv(csv.toString('utf8')),
+      scrape,
       config,
       coverage,
       completedRequests,
@@ -436,9 +433,8 @@ export function applyAgentxScrape(
   if ((rejected || withheld) && !oldPair && input && output && metrics.total_requests_completed) {
     // Only request-level histograms with complete event counts and both
     // exact token sums qualify. Never mix two families or infer a cache rate.
-    const scrape = parseScrapeCsv(csv.toString('utf8'));
     const completed = metrics.total_requests_completed;
-    if (config.disagg) {
+    if (config.disagg && !histogramConflict) {
       const histogram = splitWindow(scrape, config.framework, completed);
       if (histogram) {
         candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };

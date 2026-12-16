@@ -110,6 +110,23 @@ function mockSql(queue: unknown[][]): { sql: DbClient; calls: string[] } {
 const point = (value: number) => [{ t: 0, value }];
 
 describe('getTraceServerMetrics', () => {
+  it('uses only the decode pool for the split TRT reference line', async () => {
+    for (const decode of [undefined, 900]) {
+      const { sql } = mockSql([
+        [
+          metaRow({
+            framework: 'dynamo-trt',
+            disagg: true,
+            kv_cache_pool_tokens: '1500',
+            server_evidence: { ...verified, kv_cache_pool_decode_tokens: decode },
+          }),
+        ],
+        [],
+      ]);
+      const trace = await getTraceServerMetrics(sql, 1);
+      expect(trace?.kvCachePoolTokens).toBe(decode ?? null);
+    }
+  });
   it.each([
     [{ server_trace_identity_mismatch: 1 }, 'server_trace_identity_mismatch', 'mismatch'],
     [

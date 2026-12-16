@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   AGENTIC_POINT_DETAIL_STRINGS,
   agenticDetailViewOptions,
+  clientTraceAccess,
   showMetricSourceToolbar,
 } from './agentic-point-detail';
 import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
@@ -16,6 +17,25 @@ import { formatSubagentLabel } from './timeline-rows';
 const points = (values: number[]) => values.map((value, t) => ({ t, value }));
 
 describe('agentic point detail copy', () => {
+  it('requires independent confirmation for this point after a server metrics error', () => {
+    const siblings = [
+      { id: 7, has_trace: true },
+      { id: 8, has_trace: false },
+    ];
+    expect(clientTraceAccess(7, undefined, false, siblings)).toBe('pending');
+    expect(clientTraceAccess(7, undefined, true, siblings)).toBe('ready');
+    expect(clientTraceAccess(7, undefined, true)).toBe('blocked');
+    expect(clientTraceAccess(8, undefined, true, siblings)).toBe('blocked');
+    expect(clientTraceAccess(9, undefined, true, siblings)).toBe('blocked');
+    expect(clientTraceAccess(7, null, false)).toBe('ready');
+    for (const meta of [
+      { server_trace_identity_mismatch: 1 } as TraceServerMetrics['meta'],
+      { server_profile_invalid: 1 } as TraceServerMetrics['meta'],
+    ]) {
+      expect(clientTraceAccess(7, meta, true, siblings)).toBe('blocked');
+    }
+  });
+
   it('distinguishes a missing trace from a rejected capture and keeps pending requests pending', () => {
     expect(counterAvailability(undefined, 'en').throughput).toBeUndefined();
     expect(counterAvailability(null, 'en').throughput).toContain('No server trace');

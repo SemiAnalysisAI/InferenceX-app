@@ -139,6 +139,7 @@ const header = [
   'interior_unpaired',
   'partial_capture',
   'missing_end_seconds',
+  'pool_tokens',
   'violations',
 ];
 
@@ -274,6 +275,12 @@ export function checkParity(
   const sources = trace ? Object.keys(trace.promptTokensBySource).length : null;
   if (trace) {
     const { meta } = trace;
+    if (
+      disagg &&
+      /trt/iu.test(framework) &&
+      trace.kvCachePoolTokens !== (metrics.kv_cache_pool_decode_tokens ?? null)
+    )
+      issues.push('decode_pool');
     const omitted = meta.server_prefix_samples_omitted;
     if (
       omitted !== undefined &&
@@ -378,6 +385,7 @@ export function checkParity(
       : '',
     Number(trace?.meta.server_partial_capture === 1),
     agg?.serverChartWindow?.missingEndSeconds,
+    trace?.kvCachePoolTokens,
     issues.join('|'),
   ].join(',');
   return {

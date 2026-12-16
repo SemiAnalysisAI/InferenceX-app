@@ -15,7 +15,7 @@ import {
   useTraceServerMetrics,
   useTraceServerMetricSource,
 } from '@/hooks/api/use-trace-server-metrics';
-import { useBenchmarkSiblings } from '@/hooks/api/use-benchmark-siblings';
+import { type BenchmarkSibling, useBenchmarkSiblings } from '@/hooks/api/use-benchmark-siblings';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
@@ -81,7 +81,7 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     warmupNoServerData:
       ' Warmup server-side metrics aren’t available for this point, so the server charts below are empty — the request-level charts above still reflect warmup.',
     metricSourceError: 'The selected server-metrics source could not be loaded',
-    traceFailure: 'Failed to load trace data for benchmark point #{id}',
+    traceFailure: 'Failed to load server metrics for benchmark point #{id}',
     loadingAggregates: 'loading…',
     loadingTimeline: 'Loading request timeline…',
     missingTimeline:
@@ -116,7 +116,7 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     warmupNoServerData:
       ' 该数据点没有 warmup 阶段的服务器端指标，因此下方服务器图表为空——上方请求级图表仍反映 warmup 阶段数据。',
     metricSourceError: '无法加载所选服务器指标来源',
-    traceFailure: '无法加载基准测试数据点 #{id} 的 trace 数据',
+    traceFailure: '无法加载基准测试数据点 #{id} 的服务端指标',
     loadingAggregates: '加载中……',
     loadingTimeline: '正在加载请求时间线……',
     missingTimeline:
@@ -203,6 +203,20 @@ interface Props {
   id: number;
 }
 
+// The sibling query and both client reads independently reject wrong replay
+// links and invalid profiles. A failed metrics read alone proves neither.
+export function clientTraceAccess(
+  id: number,
+  meta: PointMeta | null | undefined,
+  failed: boolean,
+  siblings?: readonly Pick<BenchmarkSibling, 'id' | 'has_trace'>[],
+) {
+  if (traceBlockReason(meta)) return 'blocked';
+  if (meta !== undefined) return 'ready';
+  if (!failed) return 'pending';
+  return siblings?.some((s) => s.id === id && s.has_trace === true) ? 'ready' : 'blocked';
+}
+
 export function AgenticPointDetail({ id }: Props) {
   // The URL owns the view. Worker, phase and chart controls belong to a single point.
   return <PointDetail key={id} id={id} />;
@@ -229,10 +243,15 @@ function PointDetail({ id }: Props) {
   const siblingsQuery = useBenchmarkSiblings(id);
 
   const metrics = metricsQuery.data;
-  const traceBlocked = Boolean(traceBlockReason(metrics?.meta));
-  // A 404 still permits independent client records, unlike a rejected trace or profile.
-  const traceReady = !traceBlocked && metrics !== undefined;
   const siblingsData = siblingsQuery.data;
+  const access = clientTraceAccess(
+    id,
+    metrics === null ? null : metrics?.meta,
+    metricsQuery.isError,
+    siblingsData?.siblings,
+  );
+  const traceBlocked = access === 'blocked';
+  const traceReady = access === 'ready';
   // Back and the chart link open the chart of this point's own model, named in the path: the bare
   // Inference path redirects to the featured model whenever chart state leaves `g_model` out (it
   // does for the default model). The point's data names the model; until it loads (or if it
@@ -503,7 +522,7 @@ function PointDetail({ id }: Props) {
               datasetSlug={siblingsQuery.data?.sku.dataset_slug}
               pointId={id}
             />
-          ) : (
+          ) : metricsQuery.isError ? null : (
             <EmptyState>{withId(t.missingTimeline)}</EmptyState>
           )
         ) : (
@@ -560,7 +579,7 @@ function PointDetail({ id }: Props) {
               intervalsUnavailable={availability.intervals}
               prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
               pooledGauges={!selectedMetricSource && scope.pooledGauges}
-              responseOnly={scope.responseOnly}
+              responseOnly={scope.responseOnly || (metricsQuery.isError && !metrics)}
               promptDenominator={
                 selectedMetricSource
                   ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)

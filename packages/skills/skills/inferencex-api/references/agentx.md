@@ -343,6 +343,9 @@ excluded responses. `server_request_histogram_verified` indicates that
 the histogram counts and token sums reconciled with their corresponding windows.
 For TRT, `cache hit` without a tier suffix represents combined reuse. Do
 not label it GPU-only even if no CPU-offload flag is present.
+For split TRT, `kvCachePoolTokens` is the measured decode capacity.
+Do not add the prefill pool to it. No reference line means the decode
+capacity was unavailable, not that the worker had no KV cache.
 
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'
