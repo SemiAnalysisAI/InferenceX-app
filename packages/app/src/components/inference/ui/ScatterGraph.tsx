@@ -4817,7 +4817,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-parallelism-labels',
                     label: legendT.parallelismLabels,
-                    advanced: powerXEnergy,
                     checked: useAdvancedLabels,
                     onCheckedChange: (checked: boolean) => {
                       setUseAdvancedLabels(checked);
@@ -4843,7 +4842,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-gradient-labels',
                     label: legendT.gradientLabels,
-                    advanced: powerXEnergy,
                     checked: showGradientLabels,
                     onCheckedChange: (checked: boolean) => {
                       setShowGradientLabels(checked);

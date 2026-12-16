@@ -340,6 +340,8 @@ describe('PowerX tabs and share links', () => {
     cy.get('[data-run-config] summary').click();
     cy.get('[data-run-config] [data-pinned-parallelism]').should('be.visible');
     control('point-details-close').click();
+    cy.get('#scatter-parallelism-labels').should('be.visible');
+    cy.get('#scatter-gradient-labels').should('be.visible');
     const pointsButton = 'button[aria-label$=" data points"]';
     const overlay = `Unofficial run #${OVERLAY_RUN_ID}`;
     control('chart-legend')
