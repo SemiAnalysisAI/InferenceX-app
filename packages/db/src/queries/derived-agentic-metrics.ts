@@ -144,6 +144,11 @@ export async function getDerivedAgenticMetrics(
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+      and least(1,
+        (br.metrics->>'total_requests_completed')::numeric,
+        (br.metrics->>'mean_input_tokens')::numeric,
+        (br.metrics->>'mean_output_tokens_actual')::numeric
+      ) > 0
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as StoredDerivedRow[];
 
@@ -180,6 +185,11 @@ export async function getDerivedAgenticMetrics(
       from benchmark_results br
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
         and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and least(1,
+          (br.metrics->>'total_requests_completed')::numeric,
+          (br.metrics->>'mean_input_tokens')::numeric,
+          (br.metrics->>'mean_output_tokens_actual')::numeric
+        ) > 0
       where br.id = any(${chunk}::bigint[])
         and (atr.profile_export_jsonl_gz is not null or atr.profile_export_chunk_count > 0)
     `) as { benchmark_result_id: number; trace_replay_id: number; has_server_metrics: boolean }[];

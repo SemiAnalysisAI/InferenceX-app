@@ -23,7 +23,7 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamObject } from 'stream-json/streamers/stream-object.js';
 
 import { gunzipJsonWithinLimit } from '../etl/gzip-json-stream';
-import { agentxEvidence } from '../agentx-evidence';
+import { agentxEvidence, invalidPopulation } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
 import { computeStoredProfileDistributions } from './derived-agentic-metrics';
@@ -362,9 +362,9 @@ async function readAgenticAggregates(
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
     const agg = blankAggregate(id);
-    // A bad link invalidates the entire trace, including its raw profile.
-    // Never schedule a fallback against the same mismatched replay.
-    if (row.metrics?.server_trace_identity_mismatch === 1) {
+    // A bad link or empty run invalidates the entire trace. Never schedule
+    // a fallback against a replay that cannot represent the benchmark.
+    if (row.metrics?.server_trace_identity_mismatch === 1 || invalidPopulation(row.metrics ?? {})) {
       result[id] = agg;
       continue;
     }

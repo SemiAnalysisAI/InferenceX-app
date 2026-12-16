@@ -124,6 +124,26 @@ describe('completed response usage', () => {
     }
   });
 
+  it('distinguishes invalid profiling counts from a mismatched trace on #445010', () => {
+    const invalid = {
+      ...usage,
+      id: 445010,
+      server_profile_invalid: 1,
+      server_counter_status: 'missing',
+    } as const;
+    const html = render(invalid);
+    expect(html).toContain('zero or negative');
+    expect(html).not.toMatch(
+      /completed-response-usage|does not match|missing or invalid|\d+\.\d+%/,
+    );
+    localeState.pathname = '/zh/infx/inference/agentic/445010';
+    try {
+      expect(render(invalid)).toContain('为零或负数');
+    } finally {
+      localeState.pathname = '/infx/inference/agentic/448878';
+    }
+  });
+
   it('omits an incomplete or invalid triplet instead of inferring missing values', () => {
     for (const overrides of [
       { server_response_prompt_tokens: undefined },

@@ -584,27 +584,34 @@ describe('worker projections', () => {
 });
 
 describe('chart_series_summary_gz', () => {
-  it('does not join an unrelated replay even for explicit worker and diagnostic reads', async () => {
-    const id = 17;
-    await insertPoint(id, roleFixture());
-    await pg`update benchmark_results set metrics = '{"server_trace_identity_mismatch":1}'::jsonb where id = ${id}`;
-    let reads = 0;
-    const read: DbClient = async (strings, ...values) => {
-      expect(strings.join('?').trimStart()).toMatch(/^select/i);
-      const rows = await pg(strings, ...values);
-      reads++;
-      expect(rows[0]?.has_blob).toBe(false);
-      expect(rows[0]?.chart_series ?? null).toBeNull();
-      expect(rows[0]?.metric_source ?? null).toBeNull();
-      return rows;
-    };
-    const blocked = await getTraceServerMetrics(read, id);
-    expect(blocked?.meta.server_trace_identity_mismatch).toBe(1);
-    expect(blocked?.metricSources).toEqual([]);
-    expect(await getTraceServerMetricSource(read, id, 'dynamo|decode|d1')).toBeNull();
-    expect(await getTraceServerMetricSource(read, id, 'physical')).toBeNull();
-    expect(reads).toBe(3);
-  });
+  it.each([
+    [17, { server_trace_identity_mismatch: 1 }, 'server_trace_identity_mismatch'],
+    [18, { mean_input_tokens: 0 }, 'server_profile_invalid'],
+    [19, { mean_output_tokens_actual: -1 }, 'server_profile_invalid'],
+    [20, { total_requests_completed: 0 }, 'server_profile_invalid'],
+  ] as const)(
+    'blocks replay %i in SQL even for explicit worker and diagnostic reads',
+    async (id, metrics, flag) => {
+      await insertPoint(id, roleFixture());
+      await pg`update benchmark_results set metrics = ${metrics}::jsonb where id = ${id}`;
+      let reads = 0;
+      const read: DbClient = async (strings, ...values) => {
+        expect(strings.join('?').trimStart()).toMatch(/^select/i);
+        const rows = await pg(strings, ...values);
+        reads++;
+        expect(rows[0]?.has_blob).toBe(false);
+        expect(rows[0]?.chart_series ?? null).toBeNull();
+        expect(rows[0]?.metric_source ?? null).toBeNull();
+        return rows;
+      };
+      const blocked = await getTraceServerMetrics(read, id);
+      expect(blocked?.meta[flag]).toBe(1);
+      expect(blocked?.metricSources).toEqual([]);
+      expect(await getTraceServerMetricSource(read, id, 'dynamo|decode|d1')).toBeNull();
+      expect(await getTraceServerMetricSource(read, id, 'physical')).toBeNull();
+      expect(reads).toBe(3);
+    },
+  );
 
   it('returns stored cache provenance independently of chart scope without writing back', async () => {
     const id = 16;

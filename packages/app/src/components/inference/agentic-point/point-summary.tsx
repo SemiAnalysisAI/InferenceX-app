@@ -8,7 +8,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheReuseLink } from '@/components/inference/ui/CacheReuseLink';
-import { counterAvailability } from './counter-availability';
+import { counterAvailability, traceBlockReason } from './counter-availability';
 import {
   offloadTypeLabel,
   versionedComponentLabel,
@@ -101,7 +101,7 @@ function CompletedResponseUsage({ meta, locale }: { meta: PointMeta; locale: Loc
   const output = meta.server_response_generation_tokens;
   const requests = meta.server_response_requests;
   if (
-    meta.server_trace_identity_mismatch === 1 ||
+    traceBlockReason(meta) ||
     !tokenCount(input) ||
     !tokenCount(output) ||
     !tokenCount(requests) ||

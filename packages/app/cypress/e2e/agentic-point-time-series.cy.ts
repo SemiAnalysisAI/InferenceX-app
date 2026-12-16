@@ -909,43 +909,45 @@ const sourceSeries = (source: Record<string, unknown>, prompt: number, generatio
   kvCacheUsageByEngine: [],
 });
 
-describe('Mismatched trace identity', () => {
-  it('blocks chart and timeline fallback even if cached measurements remain', () => {
-    const measured = sourceSeries({ id: 'worker', role: 'prefill' }, 100, 200);
-    cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
-    cy.intercept('GET', '/api/v1/trace-server-metrics*', {
-      body: {
-        ...measured,
-        meta: { ...pointMeta, server_trace_identity_mismatch: 1 },
-        scope: 'service',
-        prefillTps: measured.promptTps,
-        decodeTps: measured.generationTps,
-        metricSources: [{ source: measured.source }],
-      },
+describe('Rejected trace data', () => {
+  for (const [flag, reason] of [
+    ['server_trace_identity_mismatch', 'The attached trace does not match'],
+    ['server_profile_invalid', 'zero or negative'],
+  ] as const) {
+    it(`blocks chart and timeline fallback for ${flag} even if cached measurements remain`, () => {
+      const measured = sourceSeries({ id: 'worker', role: 'prefill' }, 100, 200);
+      cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+      cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+        body: {
+          ...measured,
+          meta: { ...pointMeta, [flag]: 1 },
+          scope: 'service',
+          prefillTps: measured.promptTps,
+          decodeTps: measured.generationTps,
+          metricSources: [{ source: measured.source }],
+        },
+      });
+      cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
+      cy.intercept('GET', '/api/v1/request-timeline*', {
+        body: {
+          version: 6,
+          startNs: 0,
+          endNs: 1_000_000_000,
+          durationS: 1,
+          requests: [timelineRequest(0, 10, 5)],
+        },
+      });
+      cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+      cy.get('[data-testid="point-summary"]').should('contain.text', reason);
+      cy.get('[data-testid="metric-source-toolbar"], [data-testid="prompt-source-chart"]').should(
+        'not.exist',
+      );
+      cy.get('[data-testid="detail-view-timeline"]').click();
+      cy.location('search').should('contain', 'view=timeline');
+      cy.get('[data-testid="request-timeline-scroll"]').should('not.exist');
+      cy.get('[data-testid="point-summary"]').should('contain.text', 'Trace charts unavailable');
     });
-    cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
-    cy.intercept('GET', '/api/v1/request-timeline*', {
-      body: {
-        version: 6,
-        startNs: 0,
-        endNs: 1_000_000_000,
-        durationS: 1,
-        requests: [timelineRequest(0, 10, 5)],
-      },
-    });
-    cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
-    cy.get('[data-testid="point-summary"]').should(
-      'contain.text',
-      'The attached trace does not match',
-    );
-    cy.get('[data-testid="metric-source-toolbar"], [data-testid="prompt-source-chart"]').should(
-      'not.exist',
-    );
-    cy.get('[data-testid="detail-view-timeline"]').click();
-    cy.location('search').should('contain', 'view=timeline');
-    cy.get('[data-testid="request-timeline-scroll"]').should('not.exist');
-    cy.get('[data-testid="point-summary"]').should('contain.text', 'Trace charts unavailable');
-  });
+  }
 });
 
 function expectPooledRatesBlocked() {

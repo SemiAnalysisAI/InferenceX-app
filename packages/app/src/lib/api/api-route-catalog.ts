@@ -714,7 +714,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-agentic-aggregates',
-    sourceSha256: 'd3a6b2a203febf4048d81505d31c2e25f87a230e631c04d16418786db1b92c4c',
+    sourceSha256: 'ef9692c6609b8d815901b582e85d2308f8f1aecea1d69eefc3d1121f8eae28b0',
   },
   {
     source: 'src/app/api/v1/availability/route.ts',
@@ -752,7 +752,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-benchmark-siblings',
-    sourceSha256: 'c84ccb755b7bf9dabb539d3bdd46c6fca64cb8a8afb6bb30fedd17870f91bfcf',
+    sourceSha256: '9fd18531f88c8feadc1d8f2f2a909d6014164a5255d146f29b9b710ecd636eb2',
   },
   {
     source: 'src/app/api/v1/benchmarks/route.ts',
@@ -851,7 +851,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-derived-agentic-metrics',
-    sourceSha256: '9d10f674ed01d2c4667f7fc6a27b4581eadf540c0acac9ab44bdfae8db715f0a',
+    sourceSha256: 'c240a3b1aac4963ec6dfbc8e92ca6df5c702970a46e9cfac41bb8265725d95a1',
   },
   {
     source: 'src/app/api/v1/eval-samples-live/route.ts',
@@ -1050,7 +1050,7 @@ export const apiRouteCatalog = [
       en: 'Agentic point-detail BFF with a compact dictionary-encoded request projection coupled to the chart implementation.',
       zh: '智能体数据点详情页专用 BFF；其字典编码的精简请求投影与图表实现紧密耦合。',
     },
-    sourceSha256: '4b78de907c8c543df367e4f193f24ff68a3a5193d7071aed6764740316dbb48c',
+    sourceSha256: 'fd4685f8d9632db8b4ff2de235d2fd4a2ffb64c5a0a4f99e22db196558194653',
   },
   {
     source: 'src/app/api/v1/request-timeline/route.ts',
@@ -1058,7 +1058,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-request-timeline',
-    sourceSha256: '8cbdf6268713716e916d006f143ca363ee7a8814d375c8e19ecd7b1cd4d2e691',
+    sourceSha256: 'f1e708dca1585c4d84262a816fa49fca661a5146ac0064a01e86c8c1030b2cc7',
   },
   {
     source: 'src/app/api/v1/resident-sequence-lengths/route.ts',
@@ -1069,7 +1069,7 @@ export const apiRouteCatalog = [
       en: 'UI-only mergeable sequence-length sketches for the resident inference-chart point set.',
       zh: '仅供界面合并当前推理图表数据点的序列长度 sketch。',
     },
-    sourceSha256: 'ac66b3e81e89f19425cc51a39cac3783c4d2016eefa32d7c602be8053d1676b4',
+    sourceSha256: '0392e945354ce21493b7365587aaa6849dc84ab55022f3209b51e8179bb44bff',
   },
   {
     source: 'src/app/api/v1/server-log-files/route.ts',
@@ -1125,7 +1125,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-trace-histograms',
-    sourceSha256: '4413b5aa5cf6c722fe98d9e36d2111e465604a6ee8a23dfd16fd65d2c02d7650',
+    sourceSha256: '5a9dae5daa27a337c011d5c6dcfd01c83bc833170a7c51d3458dfb27fcca1cbd',
   },
   {
     source: 'src/app/api/v1/trace-server-metric-source/route.ts',
@@ -2458,7 +2458,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: 'a3318607f0cfafcda14d01b68d2ccc8667560884a017f5270d13e399e4454029',
+    sourceSha256: '58b2f064fff88734e9820b724875b6df4b8016df0bf306f7257878616f090b52',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2474,7 +2474,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmark-siblings.ts',
-    sourceSha256: '8a770fa171004a7f2e1f6bec13264f845cdc37672d16cd52a144ca43b7415a09',
+    sourceSha256: '82ade3fb0cf6b29a2709ba3acbf6423320fe29fbd5ff1d16352b1ba1b39c61e2',
     reviewArea: {
       en: 'Benchmark sibling SKU metadata and sibling navigation row shape.',
       zh: '基准同组 SKU 元数据和同组导航行结构。',
@@ -2535,7 +2535,7 @@ export const apiContractSourceDigests = [
     // stored timeline it cannot read. It returns the same RequestTimeline
     // document; current stored gzip can also stream directly with unchanged
     // CDN headers, bypassing the parsed-object Blob cache to bound memory.
-    sourceSha256: '2b8c73e38b626d0b55590b04f60eb73ea84ed446eee71122384f82d07f734888',
+    sourceSha256: 'c30d5f9b84071377782e929b38ba7b71cee109634129d33787e35ecafec636fb',
     reviewArea: {
       en: 'Request timeline metadata, request event records, units, and nullable timings.',
       zh: '请求时间线元数据、请求事件记录、单位和可空计时字段。',
@@ -2563,7 +2563,7 @@ export const apiContractSourceDigests = [
     // stream the same ISL/OSL arrays in Node. Unreadable points are now logged
     // and, as before, omitted. The ID-keyed response shape is unchanged, so
     // the docs stand.
-    sourceSha256: '73e2630b9e3846dfd1d878858130308856c2836221c68b65f53a69997180e69a',
+    sourceSha256: 'e2201d891e678af62a8712d9ee42e4e25df16021a64e1099a98a812b050732bc',
     reviewArea: {
       en: 'Trace histogram input/output token arrays and ID-keyed response shape.',
       zh: '跟踪直方图输入/输出 token 数组和按 ID 索引的响应结构。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '0ef92523f41ac10248b7fc88f8d762420d396a9c352f13d85634f5ba10ba9677',
+    sourceSha256: '55a846bb30cee5488b87b8b26f133088e5c792089172b1ae5701135ce4f88942',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

@@ -25,16 +25,16 @@ import { CACHE_KEY_PREFIX as residentSequenceLengthsKey } from './resident-seque
 
 describe('agentic blob-cache keys are version-derived', () => {
   it('agentic-aggregates key embeds STATS_VERSION', () => {
-    expect(agenticAggregatesKey).toBe(`agentic-aggregates-v${STATS_VERSION}-evidence-v4`);
+    expect(agenticAggregatesKey).toBe(`agentic-aggregates-v${STATS_VERSION}-evidence-v5`);
   });
 
   it('request-timeline key embeds REQUEST_TIMELINE_VERSION', () => {
-    expect(requestTimelineKey).toBe(`request-timeline-v${REQUEST_TIMELINE_VERSION}-identity-v1`);
+    expect(requestTimelineKey).toBe(`request-timeline-v${REQUEST_TIMELINE_VERSION}-identity-v2`);
   });
 
   it('request-chart-data key embeds REQUEST_CHART_DATA_VERSION', () => {
     expect(requestChartDataKey).toBe(
-      `request-chart-data-v${REQUEST_CHART_DATA_VERSION}-identity-v1`,
+      `request-chart-data-v${REQUEST_CHART_DATA_VERSION}-identity-v2`,
     );
   });
 
@@ -49,12 +49,12 @@ describe('agentic blob-cache keys are version-derived', () => {
   });
 
   it('trace-histograms key embeds REQUEST_TIMELINE_VERSION (its payload is read from request_timeline)', () => {
-    expect(traceHistogramsKey).toBe(`trace-histograms-v${REQUEST_TIMELINE_VERSION}-identity-v1`);
+    expect(traceHistogramsKey).toBe(`trace-histograms-v${REQUEST_TIMELINE_VERSION}-identity-v2`);
   });
 
   it('resident-sequence-lengths key embeds STATS_VERSION', () => {
     expect(residentSequenceLengthsKey).toBe(
-      `resident-sequence-lengths-v${STATS_VERSION}-identity-v1`,
+      `resident-sequence-lengths-v${STATS_VERSION}-identity-v2`,
     );
   });
 

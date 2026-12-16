@@ -18,13 +18,21 @@ occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
 Check `server_counter_status` in the benchmark metrics and point `meta`.
-`verified` means both stored axes passed the 5% client coverage screen after
-ingest. It does not prove exact token equality. `mismatch`, `missing` and
+`verified` requires two sourced server counters and a 5% client coverage
+check on each axis. It does not prove exact token equality. `mismatch`, `missing` and
 `unverified` withhold the service pair. Independent gauges and explicitly
 selected physical work may remain. A complete `server_response_requests`
 count with `server_response_prompt_tokens` and `server_response_generation_tokens`
 reports usage for successful profiling responses only. It cannot establish
 how much work the server did on other requests.
+
+When `server_trace_identity_mismatch=1` or `server_profile_invalid=1`,
+the point cannot supply a usable profile. The detail response has no
+samples and the corresponding aggregate distributions are null. A
+`pooled` default also withholds token and cache rates. Select physical
+work explicitly to inspect worker counters. When `serverChartWindow`
+flags an aggregate, its samples come from interior chart bins rather than
+the raw profiling summary. Do not pool the two distributions.
 
 In `meta`, when `server_cache_available` is true and
 `server_cache_hit_rate_source` is `trace_counters`, use the profiling

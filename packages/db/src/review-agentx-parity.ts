@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { TransactionSql } from 'postgres';
-import { agentxEvidence, responseKeys, responseUsage } from './agentx-evidence';
+import { agentxEvidence, invalidPopulation, responseKeys, responseUsage } from './agentx-evidence';
 import type { DbClient } from './connection';
 import { createAdminSql } from './etl/db-utils';
 import {
@@ -105,6 +105,7 @@ const header = [
   'stats_kv',
   'pair_verified',
   'identity_mismatch',
+  'profile_invalid',
   'response_usage',
   'prefix_scoped',
   'chart_prefix',
@@ -136,10 +137,12 @@ export function checkParity(
   const { status, cacheAvailable } = agentxEvidence(metrics);
   const issues: string[] = [];
   const identityMismatch = metrics.server_trace_identity_mismatch === 1;
+  const invalid = invalidPopulation(metrics);
+  const blocked = identityMismatch || invalid;
   const pairVerified = metrics.server_counter_pair_verified === 1;
   if (!pairVerified && status === 'verified') issues.push('unproven_pair');
   if (identityMismatch && (status !== 'mismatch' || cacheAvailable)) issues.push('identity_status');
-  const current = !identityMismatch && Number(stats?.version) === STATS_VERSION;
+  const current = !blocked && Number(stats?.version) === STATS_VERSION;
   const scoped = stats?.serverPrefixScope === 'frontend' || stats?.serverPrefixScope === 'service';
   const allowPrefix =
     cacheAvailable &&
@@ -191,15 +194,11 @@ export function checkParity(
     };
   }
   if (!isDeepStrictEqual(agg?.serverChartWindow, expectedWindow)) issues.push('chart_provenance');
-  const gap = identityMismatch
-    ? 'identity_mismatch'
-    : point.linked
-      ? point.blob
-        ? null
-        : 'no_blob'
-      : 'no_replay';
-  if (identityMismatch) {
-    if (!trace || trace.meta.server_trace_identity_mismatch !== 1) issues.push('missing_warning');
+  const reason = identityMismatch ? 'identity_mismatch' : invalid ? 'profile_invalid' : null;
+  const gap = point.linked ? (point.blob ? reason : 'no_blob') : 'no_replay';
+  if (blocked) {
+    const warning = identityMismatch ? 'server_trace_identity_mismatch' : 'server_profile_invalid';
+    if (trace?.meta[warning] !== 1) issues.push('missing_warning');
     if (
       trace &&
       (trace.startNs ||
@@ -213,16 +212,20 @@ export function checkParity(
         trace.queueDepth.length > 0 ||
         trace.metricSources.length > 0)
     )
-      issues.push('identity_leak');
+      issues.push(identityMismatch ? 'identity_leak' : 'profile_leak');
   } else {
     if (Boolean(trace) !== point.blob && path !== 'stale_or_missing_chart')
       issues.push('trace_presence');
-    if (trace?.meta.server_trace_identity_mismatch === 1) issues.push('false_warning');
+    if (
+      trace?.meta.server_trace_identity_mismatch === 1 ||
+      trace?.meta.server_profile_invalid === 1
+    )
+      issues.push('false_warning');
   }
   const sources = trace ? Object.keys(trace.promptTokensBySource).length : null;
   if (trace) {
     const { meta } = trace;
-    const usage = identityMismatch ? undefined : responseUsage(metrics);
+    const usage = blocked ? undefined : responseUsage(metrics);
     if (responseKeys.some((key) => meta[key] !== usage?.[key])) issues.push('response_usage');
     if (
       meta.id !== id ||
@@ -258,13 +261,7 @@ export function checkParity(
     )
       issues.push('cache_series');
   }
-  const statsPath = identityMismatch
-    ? 'identity_mismatch'
-    : current
-      ? 'current'
-      : stats
-        ? 'stale'
-        : 'missing';
+  const statsPath = stats ? (reason ?? (current ? 'current' : 'stale')) : 'missing';
   const csv = [
     id,
     status,
@@ -284,6 +281,7 @@ export function checkParity(
     Number(Boolean(agg?.kvCacheUtil)),
     Number(pairVerified),
     Number(identityMismatch),
+    Number(invalid),
     Number(Boolean(trace?.meta.server_response_requests)),
     Number(scoped),
     Number(Boolean(agg?.serverChartWindow?.prefixCacheHitRate)),
@@ -294,7 +292,7 @@ export function checkParity(
     id,
     csv,
     failed: issues.length > 0,
-    traceGap: !trace || identityMismatch,
+    traceGap: !trace || blocked,
     statsGap: !current,
   };
 }

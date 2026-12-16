@@ -56,6 +56,18 @@ it('uses measured admission components for TokenSpeed, never completed TPS or pa
   t.promptTokensBySource['compute (miss)'] = [{ t: 6, value: 1 }];
   expect(chartPatch(t, {}, bounds).prefixCacheHitRate).toBeUndefined();
 });
+it('never recovers gauges or paired rates from empty profiling populations (#445010)', () => {
+  for (const meta of [
+    { server_profile_invalid: 1 },
+    { total_requests_completed: 0 },
+    { mean_input_tokens: -1 },
+    { mean_output_tokens_actual: 0 },
+  ]) {
+    const t = trace();
+    Object.assign(t.meta, meta);
+    expect(chartPatch(t, {}, bounds)).toEqual({});
+  }
+});
 it('omits ambiguous bins and labels only new distributions', () => {
   const patch = chartPatch(trace(), {}, bounds);
   expect(patch.kvCacheUtil?.n).toBe(2);

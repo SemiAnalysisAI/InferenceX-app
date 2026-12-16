@@ -258,6 +258,51 @@ const verified = {
 };
 
 describe('getAgenticAggregates evidence and write-back', () => {
+  it('rejects explicitly empty profiles without fallback while retaining legacy measurements (#445010)', async () => {
+    const base = {
+      trace_replay_id: 1,
+      version: STATS_VERSION,
+      isl: { mean: 100 },
+      osl: { mean: 10 },
+      kv_cache_util: { mean: 0.7 },
+      prefix_cache_hit_rate: { mean: 0.5 },
+    };
+    const invalid = [
+      'total_requests_completed',
+      'mean_input_tokens',
+      'mean_output_tokens_actual',
+    ].flatMap((key, i) =>
+      [0, -1].map((value, j) => ({
+        ...base,
+        benchmark_result_id: 445010 + 2 * i + j,
+        version: STATS_VERSION - j,
+        metrics: { ...verified, [key]: value },
+      })),
+    );
+    const ids = invalid.map((row) => row.benchmark_result_id);
+    for (const read of [getAgenticAggregates, getCachedAgenticAggregates]) {
+      const { sql, calls } = mockSql([
+        [...invalid, { ...base, benchmark_result_id: 1, metrics: {} }],
+      ]);
+      const result = await read(sql, [...ids, 1]);
+      for (const id of ids)
+        expect(result[id]).toEqual({
+          id,
+          isl: null,
+          osl: null,
+          kvCacheUtil: null,
+          prefixCacheHitRate: null,
+        });
+      expect(result[1]).toEqual({
+        id: 1,
+        isl: base.isl,
+        osl: base.osl,
+        kvCacheUtil: base.kv_cache_util,
+        prefixCacheHitRate: null,
+      });
+      expect(calls).toHaveLength(1);
+    }
+  });
   it('rejects current and stale mismatched traces without reading raw blobs or affecting siblings', async () => {
     const base = {
       trace_replay_id: 1,

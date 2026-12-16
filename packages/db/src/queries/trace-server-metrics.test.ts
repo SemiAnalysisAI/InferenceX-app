@@ -110,60 +110,91 @@ function mockSql(queue: unknown[][]): { sql: DbClient; calls: string[] } {
 const point = (value: number) => [{ t: 0, value }];
 
 describe('getTraceServerMetrics', () => {
-  it('returns only the benchmark identity before decoding or recomputing a wrong replay', async () => {
-    const blocked = {
-      ...verified,
-      server_trace_identity_mismatch: 1,
-      server_response_requests: 10,
-      server_response_prompt_tokens: 1000,
-      server_response_generation_tokens: 100,
-    };
-    for (const fields of [
-      { summary_gz: 'must not be decoded' },
-      { chart_series: null },
-      { has_blob: false },
-    ]) {
-      const { sql, calls } = mockSql([
-        [
-          metaRow({
-            ...fields,
-            server_evidence: blocked,
-            kv_cache_pool_tokens: '500',
-            server_gpu_cache_hit_rate: 0.6,
-          }),
-        ],
-      ]);
-      const result = await getTraceServerMetrics(sql, 42);
-      expect(result).toMatchObject({
-        meta: {
-          id: 42,
-          server_trace_identity_mismatch: 1,
-          server_counter_status: 'mismatch',
-          server_cache_available: false,
-          server_gpu_cache_hit_rate: null,
-        },
-        scope: 'pooled',
-        startNs: 0,
-        endNs: 0,
-        durationS: 0,
-        timeslicesCount: 0,
-        kvCachePoolTokens: null,
-        kvCacheUsage: [],
-        hostKvCacheUsage: [],
-        kvCacheUsageByEngine: [],
-        queueDepth: [],
-        prefillTps: [],
-        decodeTps: [],
-        prefixCacheHitsTps: [],
-        prefixCacheHitRate: [],
-        promptTokensBySource: {},
-        metricSources: [],
-      });
-      expect(result?.meta).not.toHaveProperty('server_response_requests');
-      expect(calls).toHaveLength(1);
-      expect(calls[0]).toContain("br.metrics->'server_trace_identity_mismatch'");
-    }
-  });
+  it.each([
+    [{ server_trace_identity_mismatch: 1 }, 'server_trace_identity_mismatch', 'mismatch'],
+    [
+      { server_trace_identity_mismatch: 1, mean_input_tokens: 0 },
+      'server_trace_identity_mismatch',
+      'mismatch',
+    ],
+    [{ total_requests_completed: -1 }, 'server_profile_invalid', 'missing'],
+    [{ mean_input_tokens: 0 }, 'server_profile_invalid', 'missing'],
+    [{ mean_output_tokens_actual: -1 }, 'server_profile_invalid', 'missing'],
+  ] as const)(
+    'blocks trace and worker reads before decoding or recomputing %j',
+    async (invalid, flag, status) => {
+      const blocked = {
+        ...verified,
+        ...invalid,
+        server_response_requests: 10,
+        server_response_prompt_tokens: 1000,
+        server_response_generation_tokens: 100,
+      };
+      for (const fields of [
+        { summary_gz: 'must not be decoded' },
+        { chart_series: null },
+        { has_blob: false },
+      ]) {
+        const { sql, calls } = mockSql([
+          [
+            metaRow({
+              ...fields,
+              server_evidence: blocked,
+              kv_cache_pool_tokens: '500',
+              server_gpu_cache_hit_rate: 0.6,
+            }),
+          ],
+        ]);
+        const result = await getTraceServerMetrics(sql, 42);
+        expect(result).toMatchObject({
+          meta: {
+            id: 42,
+            [flag]: 1,
+            server_counter_status: status,
+            server_cache_available: false,
+            server_gpu_cache_hit_rate: null,
+          },
+          scope: 'pooled',
+          startNs: 0,
+          endNs: 0,
+          durationS: 0,
+          timeslicesCount: 0,
+          kvCachePoolTokens: null,
+          kvCacheUsage: [],
+          hostKvCacheUsage: [],
+          kvCacheUsageByEngine: [],
+          queueDepth: [],
+          prefillTps: [],
+          decodeTps: [],
+          prefixCacheHitsTps: [],
+          prefixCacheHitRate: [],
+          promptTokensBySource: {},
+          metricSources: [],
+        });
+        expect(result?.meta).not.toHaveProperty('server_response_requests');
+        expect(result?.meta).not.toHaveProperty(
+          flag === 'server_profile_invalid'
+            ? 'server_trace_identity_mismatch'
+            : 'server_profile_invalid',
+        );
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toContain("br.metrics->'server_trace_identity_mismatch'");
+      }
+      for (const id of ['physical', 'decode-0']) {
+        const { sql, calls } = mockSql([
+          [
+            metaRow({
+              server_evidence: blocked,
+              chart_series_version: CHART_SERIES_VERSION,
+              metric_source: workerSource('decode', 'decode-0', [0.4]),
+            }),
+          ],
+        ]);
+        expect(await getTraceServerMetricSource(sql, 42, id)).toBeNull();
+        expect(calls).toHaveLength(1);
+      }
+    },
+  );
 
   it('shows only complete response usage without repairing mismatched counters', async () => {
     const usage = {
@@ -225,6 +256,7 @@ describe('getTraceServerMetrics', () => {
         ],
       ]);
       const result = await getTraceServerMetrics(sql, 42);
+      expect(result?.meta).not.toHaveProperty('server_profile_invalid');
       expect(result).toMatchObject({
         scope: 'pooled',
         meta: {

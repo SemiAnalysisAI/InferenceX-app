@@ -85,7 +85,7 @@ jobs:
               echo 'count=16' >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            [[ "$RUN_ID" == all || ( ( "$RUN_ID" == 34834280359 || "$RUN_ID" == relink ) && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
+            [[ "$RUN_ID" == all || ( "$RUN_ID" =~ ^(34834280359|relink|producer-440926)$ && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
             echo 'count=1' >> "$GITHUB_OUTPUT"
           elif [[ "$RUN_ID" == all ]]; then
@@ -203,6 +203,11 @@ jobs:
         env:
           REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
         run: bun packages/db/src/relink-agentx-child.ts --relink-br-dry-hill-aib9iap4 --points=registered
+      - name: Align the retained generation observation with its source benchmark
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && inputs.run-id == 'producer-440926'
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/relink-agentx-child.ts --correct-producer-br-dry-hill-aib9iap4 --points=440926
       - name: Restore a missing trace from its registered original artifact
         if: inputs.restore-missing-trace == true
         env:

@@ -7,6 +7,7 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import AdmZip from 'adm-zip';
 import { createAdminSql } from './etl/db-utils';
+import { publicServerEvidence } from './agentx-evidence';
 import {
   checkReviewUrl,
   checkSession,
@@ -534,12 +535,19 @@ function releaseBuffers() {
   (globalThis as { Bun?: { gc: (force: boolean) => void } }).Bun?.gc(true);
 }
 export function checkScope(args: string[], url: string, identity: string) {
-  assert.deepEqual(args, ['--relink-br-dry-hill-aib9iap4', '--points=registered']);
+  const correct = args[0] === '--correct-producer-br-dry-hill-aib9iap4';
+  assert.deepEqual(
+    args,
+    correct
+      ? ['--correct-producer-br-dry-hill-aib9iap4', '--points=440926']
+      : ['--relink-br-dry-hill-aib9iap4', '--points=registered'],
+  );
   assert.equal(
     sha(Buffer.from(JSON.stringify(points))),
     'bd8b73f500e967fa30ea5d1e1c68a99037d1f41358cea0ebe19262e65f00dc54',
   );
   checkReviewUrl(url, identity);
+  return correct;
 }
 
 export function exactTotal(mean: number, n: number, total: number) {
@@ -583,7 +591,10 @@ const expected = {
     server_response_requests: 184,
   },
   440926: {
-    total_generation_tokens: 3186213,
+    total_prompt_tokens: 484606540,
+    total_generation_tokens: 3186209,
+    server_cache_incomplete: 1,
+    server_token_coverage_mismatch: 1,
     gpu_kv_cache_usage_pct: 0.7305,
     server_metrics_ingest_version: 1,
     server_response_prompt_tokens: 484606540,
@@ -611,7 +622,8 @@ const expected = {
   },
   444916: {
     server_token_coverage_mismatch: 1,
-    total_generation_tokens: 2249635,
+    total_prompt_tokens: 785865917,
+    total_generation_tokens: 4355565,
     gpu_kv_cache_usage_pct: 0.3567,
     server_metrics_ingest_version: 1,
     server_cache_incomplete: 1,
@@ -665,6 +677,21 @@ function serverFields(metrics: Record<string, number>) {
   );
 }
 
+// A generation-only scrape cannot replace one side of the source attempt's
+// pair. Retain producer observations without upgrading their public status.
+export function holdPartialPair(
+  metrics: Record<string, number>,
+  producer: { rawInput: number; rawOutput: number },
+) {
+  assert.ok(!metrics.server_counter_pair_verified);
+  Object.assign(metrics, {
+    total_prompt_tokens: producer.rawInput,
+    total_generation_tokens: producer.rawOutput,
+    server_cache_incomplete: 1,
+    server_token_coverage_mismatch: 1,
+  });
+}
+
 async function prepare(p: Point) {
   const bmk = await archive(p, true);
   const bytes = bmk.readFile(`${p.key}${p.id === 444916 ? '_conc32' : ''}.json`);
@@ -681,6 +708,8 @@ async function prepare(p: Point) {
   assert.equal(raw.num_requests_total, p.total);
   assert.equal(raw.server_metrics.tokens.prompt_total, p.rawInput);
   assert.equal(raw.server_metrics.tokens.generation_total, p.rawOutput);
+  assert.equal(mapped.metrics.total_prompt_tokens, p.rawInput);
+  assert.equal(mapped.metrics.total_generation_tokens, p.rawOutput);
   const input = raw.request_metrics.tokens.input.mean,
     output = raw.request_metrics.tokens.output_actual.mean;
   exactTotal(input, p.n, p.input);
@@ -699,6 +728,8 @@ async function prepare(p: Point) {
     server_response_requests: p.n,
   });
   const metrics: Record<string, number> = {
+    total_prompt_tokens: mapped.metrics.total_prompt_tokens,
+    total_generation_tokens: mapped.metrics.total_generation_tokens,
     total_requests_completed: p.n,
     mean_input_tokens: input,
     mean_output_tokens_actual: output,
@@ -719,17 +750,9 @@ async function prepare(p: Point) {
     t.serverMetricsCsv,
   );
   await processAgentxProfile(metrics, candidate, lines);
-  const parsed = serverFields(metrics);
-  assert.deepEqual(parsed, expected[p.id]);
-  const patch: Record<string, string | number> = { ...parsed };
-  // Generation alone cannot verify a pair. Preserve the old observation as
-  // rejected and attach only the independently proven response ledger.
-  if (p.id === 440926 || p.id === 444916) {
-    patch.total_prompt_tokens = p.before.total_prompt_tokens;
-    patch.total_generation_tokens = p.before.total_generation_tokens;
-    patch.server_cache_incomplete = 1;
-    patch.server_token_coverage_mismatch = 1;
-  }
+  if (p.id === 440926 || p.id === 444916) holdPartialPair(metrics, p);
+  const patch = serverFields(metrics);
+  assert.deepEqual(patch, expected[p.id]);
   assert.equal(sha(t.serverMetricsCsv), p.csvHash);
   return {
     p,
@@ -743,10 +766,71 @@ async function prepare(p: Point) {
   };
 }
 
+const view = (metrics: Record<string, number>) =>
+  publicServerEvidence({ benchmark_type: 'agentic_traces', metrics });
+
+async function correctProducer(url: string) {
+  const point = points.find((p) => p.id === 440926);
+  assert.ok(point);
+  // Revalidate both original GitHub artifact digests and the response ledger
+  // before opening a connection. Do not insert or relink any replay.
+  const { patch, t } = await prepare(point);
+  assert.equal(patch.total_generation_tokens, 3186209);
+  const sql = createAdminSql({ url, max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      const [session] =
+        await tx`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
+      checkSession(session);
+      const [row] = await tx`
+        select b.metrics,encode(sha256(convert_to(to_jsonb(b)::text,'UTF8')),'hex') prior_hash,
+          encode(sha256(a.server_metrics_csv),'hex') csv,encode(sha256(a.profile_export_jsonl_gz),'hex') profile,
+          encode(sha256(a.server_metrics_json_gz),'hex') server_json
+        from benchmark_results b join workflow_runs w on w.id=b.workflow_run_id
+        join agentic_trace_replay a on a.id=b.trace_replay_id join agentic_trace_replay o on o.id=1734
+        where b.id=440926 and a.id=8056 and b.config_id=2386 and b.conc=20
+          and w.github_run_id=33219853877 and w.run_attempt=2 and b.benchmark_type='agentic_traces'
+          and b.recipe_fingerprint='fec2b0b42d683fa672fa03ac7d52d592ebe7133033ec3dff05683030c0d579c0'
+          and encode(sha256(o.server_metrics_csv),'hex')='75f96ac3bae8150f3846114f246dc4f9befebfc28c14b367c0bbdc843b70ed94'
+          and encode(sha256(o.profile_export_jsonl_gz),'hex')='0e43afae6eb4397f96ecf1d57141b1ef970d414a7ee559fce1b2c0fbe2fd4374'
+          and encode(sha256(o.server_metrics_json_gz),'hex')='608497d4549225d232e1d37b3a1c2823c411ee2003572276f86a8c5c3522df0a'
+        for update of b for share of a,o,w`;
+      assert.ok(row);
+      assert.equal(
+        row.prior_hash,
+        'f827f147f352b5311dc89d525cc5208b1798095db3e4a9176801280b435fed12',
+      );
+      assert.equal(row.csv, point.csvHash);
+      assert.equal(row.profile, '537543e440c247d1d8f11592d3f2830491ce39f634dea164bea9b5ee01e7463f');
+      assert.equal(
+        row.server_json,
+        'f6b56fed5581f33ae7e6078519918f2c6a21c4962de6cfd5fed8c884d3ba0cd8',
+      );
+      assert.equal(row.profile, sha(t.profileGz));
+      assert.equal(row.server_json, sha(t.serverMetricsJsonGz));
+      assert.deepEqual(serverFields(row.metrics), { ...patch, total_generation_tokens: 3066781 });
+      const changed = await tx`
+        update benchmark_results b set metrics=jsonb_set(metrics,'{total_generation_tokens}','3186209'::jsonb,false)
+        where id=440926 and trace_replay_id=8056 and metrics->>'total_generation_tokens'='3066781'
+        returning metrics,encode(sha256(convert_to(to_jsonb(b)::text,'UTF8')),'hex') after_hash`;
+      assert.equal(changed.length, 1);
+      assert.equal(
+        changed[0]?.after_hash,
+        'e62f692fa2d9a1293c70b92999366873e6293adee91f7f8cd1755b1d8e0defe3',
+      );
+      assert.deepEqual(view(changed[0]!.metrics), view(row.metrics));
+    });
+    console.log('Corrected only the withheld producer generation on 440926, trace 8056');
+  } finally {
+    await sql.end();
+  }
+}
+
 async function main(args: string[]) {
   const checkOnly = args.length === 1 && args[0] === '--check-archives';
   const url = checkOnly ? '' : (process.env.REVIEW_CHILD_URL ?? '');
-  if (!checkOnly) checkScope(args, url, process.env.REVIEW_CHILD_IDENTITY ?? '');
+  if (!checkOnly && checkScope(args, url, process.env.REVIEW_CHILD_IDENTITY ?? ''))
+    return correctProducer(url);
   const dir = await mkdtemp(join(tmpdir(), 'review-relink-'));
   try {
     const prepared: Awaited<ReturnType<typeof stage>>[] = [];

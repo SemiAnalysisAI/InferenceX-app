@@ -20,7 +20,7 @@ import { parseIdsParam } from '../id-routes';
 
 export const dynamic = 'force-dynamic';
 
-export const CACHE_KEY_PREFIX = `trace-histograms-v${REQUEST_TIMELINE_VERSION}-identity-v1`;
+export const CACHE_KEY_PREFIX = `trace-histograms-v${REQUEST_TIMELINE_VERSION}-identity-v2`;
 
 const MAX_IDS = 200;
 

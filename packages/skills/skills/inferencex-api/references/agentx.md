@@ -320,6 +320,11 @@ passes both coverage checks (within 5% on each axis). Report `mismatch`,
 `server_response_*` values describe completed profiling responses only.
 Do not use them to replace physical work or derive cache rates. Require
 `server_cache_available` before reporting a cache measurement.
+When `server_profile_invalid` or `server_trace_identity_mismatch` is 1,
+do not use any metrics from the linked trace. Pooled rates are opt-in
+diagnostics, not service throughput. Label each distribution flagged by
+`serverChartWindow` as measured from chart samples inside the profiling
+window; it does not include the boundary bins.
 The header's profiling rates in `meta` and sampled time-series shares have
 different windows. If `server_cache_incomplete=1`, keep the header unavailable.
 Host hits are part of external reuse. Add local and external at most once.

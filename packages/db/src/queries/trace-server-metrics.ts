@@ -32,7 +32,12 @@ import {
   type TimeSeriesPoint,
 } from '../etl/compute-chart-series';
 
-import { agentxEvidence, responseUsage, type AgentxCounterStatus } from '../agentx-evidence';
+import {
+  agentxEvidence,
+  invalidPopulation,
+  responseUsage,
+  type AgentxCounterStatus,
+} from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
 import { writeBackChartSeries } from './agentic-shared';
@@ -47,7 +52,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 15;
+const POINT_META_VERSION = 16;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -100,6 +105,8 @@ export interface PointMeta {
   server_cache_available: boolean;
   /** The linked replay belongs to another run. No trace samples are returned. */
   server_trace_identity_mismatch?: 1;
+  /** An explicit nonpositive request count or client mean invalidates the profile. */
+  server_profile_invalid?: 1;
   /** Completed response usage is independent of the sampled server counters. */
   server_response_prompt_tokens?: number;
   server_response_generation_tokens?: number;
@@ -202,9 +209,10 @@ interface RawMetaRow extends Omit<PointMeta, 'server_counter_status' | 'server_c
 
 function buildMeta(row: RawMetaRow): PointMeta {
   const metrics = row.server_evidence ?? {};
-  const blocked = metrics.server_trace_identity_mismatch === 1;
+  const identityMismatch = metrics.server_trace_identity_mismatch === 1;
+  const profileInvalid = !identityMismatch && invalidPopulation(metrics);
   const { status, cacheAvailable } = agentxEvidence(metrics);
-  const cache = !blocked && status === 'verified' && cacheAvailable;
+  const cache = status === 'verified' && cacheAvailable;
   return {
     id: Number(row.id),
     hardware: row.hardware,
@@ -238,9 +246,11 @@ function buildMeta(row: RawMetaRow): PointMeta {
     benchmark_type: row.benchmark_type,
     date: row.date,
     run_url: row.run_url,
-    server_counter_status: blocked ? 'mismatch' : status,
+    server_counter_status: status,
     server_cache_available: cache,
-    ...(blocked ? { server_trace_identity_mismatch: 1 as const } : responseUsage(metrics)),
+    ...(identityMismatch ? { server_trace_identity_mismatch: 1 as const } : {}),
+    ...(profileInvalid ? { server_profile_invalid: 1 as const } : {}),
+    ...responseUsage(metrics),
     server_gpu_cache_hit_rate:
       cache && row.server_gpu_cache_hit_rate !== null
         ? Number(row.server_gpu_cache_hit_rate)
@@ -324,6 +334,9 @@ export async function getTraceServerMetrics(
     join workflow_runs wr on wr.id = br.workflow_run_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
+      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or br.metrics->'total_requests_completed' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'mean_input_tokens') is distinct from 'number' or br.metrics->'mean_input_tokens' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'mean_output_tokens_actual') is distinct from 'number' or br.metrics->'mean_output_tokens_actual' > '0'::jsonb)
     cross join lateral (
       select coalesce(
         atr.chart_series_summary_version in (${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION})
@@ -337,9 +350,9 @@ export async function getTraceServerMetrics(
   if (!row) return null;
   const meta = buildMeta(row);
   // Keep the benchmark identity so the UI can distinguish a wrong replay
-  // from a missing export. Never decode or recompute that replay, even
-  // for a diagnostic: it is not evidence for this benchmark.
-  if (meta.server_trace_identity_mismatch === 1) {
+  // or invalid profile from a missing export. Never decode or recompute a
+  // blocked replay, even for a diagnostic.
+  if (meta.server_trace_identity_mismatch === 1 || meta.server_profile_invalid === 1) {
     return {
       meta,
       scope: meta.disagg ? 'pooled' : 'aggregate',
@@ -458,12 +471,16 @@ export async function getTraceServerMetricSource(
     join configs c on c.id = br.config_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
+      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or br.metrics->'total_requests_completed' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'mean_input_tokens') is distinct from 'number' or br.metrics->'mean_input_tokens' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'mean_output_tokens_actual') is distinct from 'number' or br.metrics->'mean_output_tokens_actual' > '0'::jsonb)
     where br.id = ${benchmarkResultId}
   `) as unknown as RawMetricSourceRow[];
   const row = rows[0];
   if (
     !row ||
     row.server_evidence?.server_trace_identity_mismatch === 1 ||
+    invalidPopulation(row.server_evidence ?? {}) ||
     !row.has_blob ||
     row.trace_replay_id === null
   )

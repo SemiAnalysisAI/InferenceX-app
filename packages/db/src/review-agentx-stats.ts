@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { writeFile } from 'node:fs/promises';
 import { constants, gunzipSync } from 'node:zlib';
 import type { DbClient } from './connection';
+import { invalidPopulation } from './agentx-evidence';
 import { createAdminSql } from './etl/db-utils';
 import {
   percentilesOf,
@@ -117,6 +118,8 @@ function paired(trace: TraceServerMetrics, samples: Point[]) {
 export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Bounds): Stats {
   if (
     trace.meta.server_trace_identity_mismatch ||
+    ('server_profile_invalid' in trace.meta && trace.meta.server_profile_invalid === 1) ||
+    invalidPopulation({ ...trace.meta }) ||
     stats.serverChartWindow ||
     stats.chartPrefixCacheHitRate
   )
@@ -173,6 +176,7 @@ export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Boun
 
 interface Input {
   id: number;
+  metrics: Record<string, unknown>;
   trace_id: string;
   stats: Stats;
   header: Buffer;
@@ -209,7 +213,7 @@ async function main() {
               await tx`set local lock_timeout='5s'`;
               await tx`set local statement_timeout='90s'`;
               const candidates = await tx<Input[]>`
-            select b.id::int id, a.id::text trace_id, substring(a.server_metrics_json_gz from 1 for 8192) as header,
+            select b.id::int id,b.metrics, a.id::text trace_id, substring(a.server_metrics_json_gz from 1 for 8192) as header,
               jsonb_build_object('kvCacheUtil',a.aggregate_stats->'kvCacheUtil',
               'prefixCacheHitRate',a.aggregate_stats->'prefixCacheHitRate',
               'chartPrefixCacheHitRate',a.aggregate_stats->'chartPrefixCacheHitRate',
@@ -226,7 +230,9 @@ async function main() {
                 (c.framework ~* '(sglang|vllm|tokenspeed)' and (a.aggregate_stats->>'prefixCacheHitRate' is null or c.disagg)))
             order by b.id ${apply ? tx`for update of a,b for share of c` : tx``}`;
               for (const id of batch) {
-                const input = candidates.find((p) => p.id === id);
+                const input = candidates.find(
+                  (p) => p.id === id && !invalidPopulation(p.metrics ?? {}),
+                );
                 const bounds = input && readBounds(input.header);
                 const read = bounds && (await cachedTrace(tx as unknown as DbClient, id));
                 const trace = read?.trace;

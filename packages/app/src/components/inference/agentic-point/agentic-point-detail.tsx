@@ -29,7 +29,7 @@ import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin'
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
-import { chartAvailability } from './counter-availability';
+import { chartAvailability, traceBlockReason } from './counter-availability';
 import {
   phaseBoundarySec,
   sliceRequestChartDataByPhase,
@@ -228,9 +228,8 @@ function PointDetail({ id }: Props) {
   const siblingsQuery = useBenchmarkSiblings(id);
 
   const metrics = metricsQuery.data;
-  const traceBlocked = metrics?.meta.server_trace_identity_mismatch === 1;
-  // Request data can arrive before the trace identity check. A 404 still
-  // permits independent client records, unlike a known identity mismatch.
+  const traceBlocked = Boolean(traceBlockReason(metrics?.meta));
+  // A 404 still permits independent client records, unlike a rejected trace or profile.
   const traceReady = !traceBlocked && metrics !== undefined;
   const siblingsData = siblingsQuery.data;
   // Back and the chart link open the chart of this point's own model, named in the path: the bare

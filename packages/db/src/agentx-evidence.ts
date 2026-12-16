@@ -14,9 +14,16 @@ export const responseKeys = [
   'server_response_requests',
 ] as const;
 
+// A missing historical field is not evidence that the collector measured zero.
+export function invalidPopulation(m: Record<string, unknown>) {
+  return [m.total_requests_completed, m.mean_input_tokens, m.mean_output_tokens_actual].some(
+    (n) => typeof n === 'number' && !positive(n),
+  );
+}
+
 /** Distinct from the service counters. Never return a partial triplet. */
 export function responseUsage(m: Record<string, unknown>) {
-  if (m.server_trace_identity_mismatch === 1) return;
+  if (m.server_trace_identity_mismatch === 1 || invalidPopulation(m)) return;
   const [prompt, generation, count] = responseKeys.map((key) => m[key]);
   if (
     !positive(count) ||
@@ -82,7 +89,8 @@ export function publicServerEvidence<
   if (row.benchmark_type !== 'agentic_traces') return row;
   const { status, cacheAvailable } = agentxEvidence(row.metrics);
   const metrics = { ...row.metrics };
-  if (metrics.server_trace_identity_mismatch === 1) {
+  if (invalidPopulation(metrics)) metrics.server_profile_invalid = 1;
+  if (metrics.server_trace_identity_mismatch === 1 || metrics.server_profile_invalid === 1) {
     delete metrics.gpu_kv_cache_usage_pct;
     delete metrics.server_counter_pair_verified;
   }

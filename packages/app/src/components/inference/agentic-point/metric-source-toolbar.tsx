@@ -16,6 +16,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
 
 import type { StagePhase } from './phase-slice';
+import { traceBlockReason } from './counter-availability';
 
 const SOURCE_ROLE_LABEL: Record<Locale, Record<MetricSource['role'], string>> = {
   en: {
@@ -91,8 +92,7 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const withheld = Boolean(meta && countersUnavailable(meta));
   const counts = { prefill: 0, decode: 0, router: 0, combined: 0, unknown: 0 };
   // A legacy summary has no availability information. Do not offer unverified URL aliases.
-  const descriptors =
-    metrics?.scope && meta?.server_trace_identity_mismatch !== 1 ? metrics.metricSources : [];
+  const descriptors = metrics?.scope && !traceBlockReason(meta) ? metrics.metricSources : [];
   const sources: SourceOption[] = descriptors.map(({ source }) => {
     const { id, role } = source;
     if (id === 'physical') return { source, label: t.physical, key: id };

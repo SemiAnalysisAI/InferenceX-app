@@ -125,7 +125,12 @@ beforeAll(async () => {
            (103, 1, 1, 'agentic_traces', '2026-10-01', 64, '{}', 13),
            (104, 1, 1, 'agentic_traces', '2026-10-01', 128, '{}', 14),
            (105, 1, 1, 'agentic_traces', '2026-10-01', 256, '{"server_trace_identity_mismatch":1}', 12),
-           (106, 1, 1, 'agentic_traces', '2026-10-01', 512, '{"server_trace_identity_mismatch":"1"}', 14);
+           (106, 1, 1, 'agentic_traces', '2026-10-01', 512, '{"server_trace_identity_mismatch":"1"}', 14),
+           (107, 1, 1, 'agentic_traces', '2026-10-01', 1, '{"mean_input_tokens":0}', 12),
+           (108, 1, 1, 'agentic_traces', '2026-10-01', 2, '{"mean_output_tokens_actual":0.0}', 12),
+           (109, 1, 1, 'agentic_traces', '2026-10-01', 4, '{"total_requests_completed":0}', 12),
+           (445010, 1, 1, 'agentic_traces', '2026-10-01', 8,
+            '{"total_requests_completed":1,"mean_input_tokens":0,"mean_output_tokens_actual":0}', 14);
   `);
   const stats = {
     version: agenticShared.STATS_VERSION,
@@ -141,13 +146,14 @@ afterAll(async () => {
 });
 
 describe('request timeline storage on PostgreSQL', () => {
-  it('hides only mismatched links, including cache lookups and profile fallbacks', async () => {
-    await expect(getStoredRequestTimelineGz(sql, 105)).resolves.toBeNull();
-    for (const id of [105, 106]) {
+  it('hides mismatched and zero-population traces but keeps legacy rows with absent counts', async () => {
+    const hidden = [105, 106, 107, 108, 109, 445010];
+    for (const id of hidden) {
+      await expect(getStoredRequestTimelineGz(sql, id)).resolves.toBeNull();
       await expect(getRequestTimeline(sql, id)).resolves.toBeNull();
       await expect(getRequestChartData(sql, id)).resolves.toBeNull();
     }
-    const ids = [102, 105, 106];
+    const ids = [102, ...hidden];
     const digests = await getCurrentRequestTimelineSha256s(sql, ids);
     expect([...digests.keys()]).toEqual([102]);
     await expect(getTraceHistograms(sql, ids)).resolves.toEqual({
@@ -156,14 +162,13 @@ describe('request timeline storage on PostgreSQL', () => {
     expect(Object.keys(await getDerivedAgenticMetrics(sql, ids))).toEqual(['102']);
     await expect(getResidentSequenceLengthSketches(sql, ids)).resolves.toMatchObject({
       coveredPoints: 1,
-      requestedPoints: 3,
+      requestedPoints: ids.length,
     });
     const siblings = (await getBenchmarkSiblings(sql, 102))!.siblings;
-    expect(siblings.filter((row) => ids.includes(row.id)).map((row) => row.has_trace)).toEqual([
-      true,
-      false,
-      false,
-    ]);
+    expect(siblings.find((row) => row.id === 102)?.has_trace).toBe(true);
+    for (const id of hidden) {
+      expect(siblings.find((row) => row.id === id)?.has_trace).toBe(false);
+    }
     await expect(getAgenticCatalog([sql])).resolves.toMatchObject([{ id: 104, points: 1 }]);
   });
 

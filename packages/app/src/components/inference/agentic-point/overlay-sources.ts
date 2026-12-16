@@ -1,5 +1,5 @@
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
-import { chartAvailability } from './counter-availability';
+import { chartAvailability, traceBlockReason } from './counter-availability';
 
 export interface OverlaySource {
   key: string;
@@ -69,7 +69,7 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
 export function availableOverlaySources(
   metrics: TraceServerMetrics | null | undefined,
 ): OverlaySource[] {
-  if (!metrics || metrics.meta?.server_trace_identity_mismatch === 1) return [];
+  if (!metrics || traceBlockReason(metrics.meta)) return [];
   const unavailable = chartAvailability(metrics, 'en');
   return OVERLAY_SOURCES.filter((source) => {
     if (unavailable.throughput && (source.key === 'prefillTps' || source.key === 'decodeTps'))

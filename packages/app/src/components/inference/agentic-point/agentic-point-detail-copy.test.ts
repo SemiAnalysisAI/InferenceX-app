@@ -87,6 +87,13 @@ describe('agentic point detail copy', () => {
     };
     expect(metricScope(wrongTrace, 'en').sources).toEqual([]);
     expect(availableOverlaySources(wrongTrace)).toEqual([]);
+    const invalidProfile = {
+      ...metrics,
+      meta: { ...metrics.meta, id: 445010, server_profile_invalid: 1 as const },
+    };
+    expect(metricScope(invalidProfile, 'en').sources).toEqual([]);
+    expect(availableOverlaySources(invalidProfile)).toEqual([]);
+    expect(chartAvailability(invalidProfile, 'en', true).throughput).toContain('zero or negative');
     const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
     expect(legacy.label).toBe('Service');
     expect(legacy.sources).toEqual([]);
