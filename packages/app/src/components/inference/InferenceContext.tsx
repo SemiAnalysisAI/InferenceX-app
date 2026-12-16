@@ -371,7 +371,7 @@ export function InferenceProvider({
   // page on official-only rules and flip them (resetting the GPU selection) when it lands.
   const { isUnofficialRunRequested, getOverlayData } = useUnofficialRun();
   const featureGateUnlocked = useFeatureGate();
-  const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested);
+  const engineGuardLifted = isEngineGuardLifted(isUnofficialRunRequested, featureGateUnlocked);
   const engineConsent = useEngineComparisonConsent(
     `${selectedModel}|${effectiveScenario}|${effectivePrecisions.join(',')}`,
   );
