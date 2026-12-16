@@ -436,16 +436,15 @@ export function StackedAreaChart({
 }) {
   const PAD = CHART_PAD;
   const locale = useLocale();
-  const sourceLabel = (name: string) =>
-    atom && name === 'cache hit (CPU offload)'
-      ? locale === 'zh'
-        ? '外部 KV'
-        : 'External KV'
-      : combinedCache && (name === 'cache hit (HBM)' || name === 'local_cache_hit')
-        ? locale === 'zh'
-          ? '芯片 + CPU 综合命中'
-          : 'Chip + CPU hit'
-        : (SOURCE_LABELS[locale][name] ?? name);
+  const sourceLabel = (name: string) => {
+    if (combinedCache && name === 'cache hit')
+      return locale === 'zh' ? '综合 cache 命中' : 'Combined cache hit';
+    if (atom && name === 'cache hit (CPU offload)')
+      return locale === 'zh' ? '外部 KV' : 'External KV';
+    if (combinedCache && (name === 'cache hit (HBM)' || name === 'local_cache_hit'))
+      return locale === 'zh' ? '芯片 + CPU 综合命中' : 'Chip + CPU hit';
+    return SOURCE_LABELS[locale][name] ?? name;
+  };
   const W = width;
   const xMax = Math.max(durationS, 1);
 

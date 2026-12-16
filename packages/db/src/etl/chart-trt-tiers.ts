@@ -29,6 +29,10 @@ export function trtTokenTiers(
   const cached = profiling(reference);
   const windows = prompts[0]?.timeslices;
   if (!windows?.length || cached.length === 0) return null;
+  const providers = new Set(prompts.map((row) => row.endpoint_url));
+  const reported = new Set(cached.map((row) => row.endpoint_url));
+  if (providers.size !== reported.size || [...providers].some((url) => !reported.has(url)))
+    return null;
   const matched = (row: RawSeries) =>
     row.timeslices?.length === windows.length &&
     row.timeslices.every((slice, i) => {

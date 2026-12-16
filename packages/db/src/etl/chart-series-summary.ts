@@ -237,7 +237,7 @@ export function projectTraceServerMetrics(
   workers: readonly Worker[],
   meta: Context,
 ): ChartSeriesSummary & { scope: TraceScope } {
-  const { serviceSource, serviceRates, tokenSpeedCoverageVerified, ...raw } =
+  const { serviceSource, serviceRates, tokenSpeedCoverageVerified, frontendCacheVerified, ...raw } =
     meta.disagg && summary.serviceRates === undefined ? withWorkerRates(summary, workers) : summary;
   if (!meta.disagg) return { ...raw, scope: 'aggregate' };
   const base = labelWorkerOverlay(raw);
@@ -265,7 +265,18 @@ export function projectTraceServerMetrics(
     return { ...base, scope: verified ? 'service' : 'pooled' };
   }
   if (serviceSource === 'frontend') {
-    return complete
+    // Matched frontend request counters do not depend on worker coverage.
+    // This proof says nothing about the worker-reported residency tiers.
+    const sources = base.promptTokensBySource;
+    const verifiedCombined =
+      frontendCacheVerified === true &&
+      /trt/i.test(meta.framework) &&
+      Object.keys(sources).length === 2 &&
+      sources['cache hit']?.length &&
+      sources['compute (miss)']?.length &&
+      base.prefixCacheHitRate.length > 0 &&
+      base.prefixCacheHitRate.every(({ value }) => value >= 0 && value <= 1);
+    return complete || verifiedCombined
       ? { ...base, scope: 'frontend' }
       : {
           ...base,
@@ -405,6 +416,7 @@ export function summarizeChartSeries(
   return {
     ...(series.serviceSource ? { serviceSource: series.serviceSource } : {}),
     ...(series.tokenSpeedCoverageVerified ? { tokenSpeedCoverageVerified: true } : {}),
+    ...(series.frontendCacheVerified ? { frontendCacheVerified: true } : {}),
     startNs: series.startNs,
     endNs: series.endNs,
     durationS: series.durationS,

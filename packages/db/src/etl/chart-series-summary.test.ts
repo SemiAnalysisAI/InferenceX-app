@@ -273,6 +273,44 @@ describe('worker projections', () => {
     expect(rejected).toMatchObject({ scope: 'pooled', prefillTps: [], promptTokensBySource: {} });
   });
 
+  it('keeps only verified TRT frontend cache totals when role counts differ', () => {
+    const partial = { ...meta, framework: 'dynamo-trtllm', prefill_num_workers: 4 };
+    const combined = {
+      prefixCacheHitsTps: points(20),
+      prefixCacheHitRate: points(0.2),
+      promptTokensBySource: { 'cache hit': points(20), 'compute (miss)': points(80) },
+    };
+    const chart: ChartSeries = {
+      ...roleFixture(),
+      ...combined,
+      prefillTps: points(100),
+      serviceSource: 'frontend',
+      frontendCacheVerified: true,
+    };
+    const stored = decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(chart)));
+    for (const view of [project(chart, partial), projectTraceServerMetrics(stored, [], partial)]) {
+      expect(view).toMatchObject({ scope: 'frontend', ...combined });
+      expect(view.metricSources.filter((w) => w.source.workerId !== null)).toHaveLength(3);
+      expect(view).not.toHaveProperty('frontendCacheVerified');
+    }
+    for (const unverified of [
+      { ...chart, frontendCacheVerified: undefined },
+      { ...chart, prefixCacheHitRate: points(1.01) },
+      {
+        ...chart,
+        promptTokensBySource: { ...chart.promptTokensBySource, 'cache hit (gpu)': points(20) },
+      },
+    ]) {
+      expect(project(unverified, partial)).toMatchObject({
+        scope: 'frontend',
+        prefixCacheHitsTps: [],
+        prefixCacheHitRate: [],
+        promptTokensBySource: {},
+      });
+    }
+    expect(project(chart, { ...partial, framework: 'vllm' }).prefixCacheHitRate).toEqual([]);
+  });
+
   it('requires both independent TokenSpeed checks before accepting multiple endpoints per worker', () => {
     const context = {
       ...meta,

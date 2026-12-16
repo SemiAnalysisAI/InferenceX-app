@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
 import { scopeChartSources } from './chart-source-scope';
+import { cacheHitRatesFromPromptTokenTotals } from './trace-replay-ingest';
 
 import {
   computeChartData,
@@ -408,11 +409,60 @@ describe('TRT tier validation', () => {
       'cache hit': point(95),
       'compute (miss)': point(5),
     });
-    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(series.prefixCacheHitRate).toEqual(point(0.95));
+    expect(series.prefixCacheHitsTps).toEqual(point(95));
+    expect(series.frontendCacheVerified).toBe(true);
+    expect(promptTokenTotals.combinedCacheVerified).toBe(true);
     expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
     expect(
       series.metricSources.find((w) => w.source.role === 'prefill')?.promptTokensBySource,
     ).toEqual(series.promptTokensBySource);
+    delete metrics.dynamo_frontend_cached_tokens;
+    const prefill = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(prefill.series.frontendCacheVerified).toBeUndefined();
+    expect(prefill.series.prefixCacheHitRate).toEqual(point(0.95));
+    expect(prefill.series.prefixCacheHitsTps).toEqual(point(95));
+    expect(prefill.promptTokenTotals.combinedCacheVerified).toBe(true);
+    expect(cacheHitRatesFromPromptTokenTotals(prefill.promptTokenTotals)).toBeNull();
+  });
+
+  it('uses the matched frontend histogram pair when P tiers are asynchronous (#448587)', async () => {
+    const metrics = trt();
+    metrics.dynamo_frontend_input_sequence_tokens = metric(histogram(980506504));
+    metrics.dynamo_frontend_cached_tokens = metric(histogram(930926854));
+    metrics.dynamo_frontend_output_tokens = metric(counter('frontend', 9986239));
+    metrics.trtllm_prompt_cache_hit_tokens_total = metric(
+      counter('p', 930394932, { ...p, cache_tier: 'gpu' }, 0.03),
+      counter('p', 3997553, { ...p, cache_tier: 'host' }, 0.03),
+      counter('p', 159175, { ...p, cache_tier: 'remote' }, 0.03),
+    );
+    const result = await computeChartData(gzipSync(JSON.stringify({ metrics })), {
+      ...context,
+      clientPromptTokens: 980506503,
+      clientGenerationTokens: 9986239,
+    });
+    expect(result?.series.frontendCacheVerified).toBe(true);
+    expect(result?.series.prefixCacheHitRate).toEqual(point(930926854 / 980506504));
+    expect(result?.series.prefixCacheHitsTps).toEqual(point(930926854));
+    expect(result?.series.promptTokensBySource).toEqual({
+      'cache hit': point(930926854),
+      'compute (miss)': point(49579650),
+    });
+    expect(result?.promptTokenTotals.combinedCacheVerified).toBe(true);
+    expect(cacheHitRatesFromPromptTokenTotals(result!.promptTokenTotals)).toBeNull();
+  });
+
+  it('accepts combined reuse, not a GPU split, if a verified frontend contradicts the tiers', () => {
+    const metrics = trt();
+    metrics.dynamo_frontend_cached_tokens = metric(histogram(93));
+    const result = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(result.series.prefixCacheHitRate).toEqual(point(0.93));
+    expect(result.series.promptTokensBySource).toEqual({
+      'cache hit': point(93),
+      'compute (miss)': point(7),
+    });
+    expect(result.promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(result.series.frontendCacheVerified).toBe(true);
   });
 
   it('uses matched profiling tiers over a stale zero, excluding decode and remote from host (448587)', async () => {
@@ -451,23 +501,30 @@ describe('TRT tier validation', () => {
     });
   });
 
-  it.each(['short output', 'mismatched cache', 'offset windows', 'absent denominator'])(
-    'withholds tier claims with %s',
-    (scenario) => {
-      const metrics = trt();
-      if (scenario === 'short output')
-        metrics.dynamo_frontend_output_tokens = metric(counter('frontend', 15));
-      if (scenario === 'mismatched cache')
-        metrics.dynamo_frontend_cached_tokens = metric(histogram(93));
-      if (scenario === 'offset windows')
-        metrics.dynamo_frontend_cached_tokens = metric(counter('frontend', 95, {}, 0.03));
-      if (scenario === 'absent denominator') delete metrics.dynamo_frontend_input_sequence_tokens;
-      const result = computeChartDataFromMetricPhases(metrics, {}, context);
-      expect(result.series.prefixCacheHitRate).toEqual([]);
-      expect(result.series.promptTokensBySource).toEqual({});
-      expect(result.promptTokenTotals.cacheEvidenceMissing).toBe(true);
-    },
-  );
+  it.each([
+    'short output',
+    'overfull cache',
+    'different endpoint',
+    'offset windows',
+    'absent denominator',
+  ])('withholds tier claims with %s', (scenario) => {
+    const metrics = trt();
+    if (scenario === 'short output')
+      metrics.dynamo_frontend_output_tokens = metric(counter('frontend', 15));
+    if (scenario === 'overfull cache')
+      metrics.dynamo_frontend_cached_tokens = metric(histogram(101));
+    if (scenario === 'different endpoint')
+      metrics.dynamo_frontend_cached_tokens = metric({ ...histogram(95), endpoint_url: 'other' });
+    if (scenario === 'offset windows')
+      metrics.dynamo_frontend_cached_tokens = metric(counter('frontend', 95, {}, 0.03));
+    if (scenario === 'absent denominator') delete metrics.dynamo_frontend_input_sequence_tokens;
+    const result = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(result.series.prefixCacheHitRate).toEqual([]);
+    expect(result.series.frontendCacheVerified).toBeUndefined();
+    expect(result.promptTokenTotals.combinedCacheVerified).toBeUndefined();
+    expect(result.series.promptTokensBySource).toEqual({});
+    expect(result.promptTokenTotals.cacheEvidenceMissing).toBe(true);
+  });
 
   it('keeps raw ATOM mesh aliases and LMCache distinct from CPU', async () => {
     const metrics = {

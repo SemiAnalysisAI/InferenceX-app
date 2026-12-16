@@ -2448,7 +2448,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
-    sourceSha256: '8ba280b161923557753d946a4ec5b8b22b707cea1045946b1738c3aa80ec1c8c',
+    sourceSha256: 'f873e9d8309f93b0dd37bed982b84e6b921db24751f24baefd9985df5dbb1adf',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '3becb2707a447ab6b9d43638bdcfc0edc260b1de402012868a7faef7fa0e72c9',
+    sourceSha256: '8ab7f186aad70eab952c14b3ddda44e33ebd653d20242f6fdeadb1bbb9c5824e',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

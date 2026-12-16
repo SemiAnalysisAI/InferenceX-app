@@ -322,6 +322,8 @@ it unavailable. Do not silently substitute a theoretical GB300 rate.
 For a repaired mixed window, `server_warmup_requests_excluded` counts
 excluded responses. `server_request_histogram_verified` indicates that
 both histogram counts and both token sums matched the profiling population.
+For TRT, `cache hit` without a tier suffix represents combined reuse. Do
+not label it GPU-only even if no CPU-offload flag is present.
 
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'

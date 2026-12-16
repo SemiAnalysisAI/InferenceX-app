@@ -545,7 +545,10 @@ function PointDetail({ id }: Props) {
                     scope.family !== 'tokenspeed'
               }
               combinedCache={Boolean(
-                metrics && combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource),
+                metrics &&
+                (combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource) ||
+                  (scope.family === 'trt' &&
+                    baseServerSeries?.promptTokensBySource['cache hit']?.length)),
               )}
               atom={scope.family === 'atom'}
               throughputSeries={throughputSeries}

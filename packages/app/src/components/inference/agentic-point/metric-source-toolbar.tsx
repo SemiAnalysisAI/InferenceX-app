@@ -38,7 +38,7 @@ const TOOLBAR_STRINGS = {
     service: 'Service',
     frontend: 'Validated frontend',
     frontendNote:
-      'Input and output use frontend counts checked against the client. Cache data, when available, comes from prefill workers.',
+      'Input and output use frontend counts checked against the client. Combined hits do not identify a cache tier.',
     pooled: 'Raw counters',
     aggregate: 'Server aggregate',
     physical: 'Physical work',
@@ -63,7 +63,7 @@ const TOOLBAR_STRINGS = {
     sourceAria: '服务器指标来源',
     service: '服务指标',
     frontend: '已核实的前端计数',
-    frontendNote: '输入和输出取自与客户端核对过的前端计数器。若有 cache 数据，则来自预填充端。',
+    frontendNote: '输入和输出取自与客户端核对过的前端计数器。综合命中量无法区分 cache 层级。',
     pooled: '原始计数器',
     aggregate: '服务端汇总',
     physical: '实际处理量',

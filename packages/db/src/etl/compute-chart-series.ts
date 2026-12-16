@@ -29,6 +29,8 @@ export interface ChartSeries {
   serviceSource?: 'frontend' | 'workers';
   /** TokenSpeed DP endpoints can outnumber the configured P/D replicas. */
   tokenSpeedCoverageVerified?: true;
+  /** Both client axes and the frontend's own paired cache/input windows are validated. */
+  frontendCacheVerified?: true;
   startNs: number;
   endNs: number;
   durationS: number;
@@ -261,8 +263,10 @@ export interface PromptTokenTotals {
   bySource: Record<string, number>;
   /** Disaggregated TRT-LLM run whose endpoints carry no role. */
   rolesUnidentified?: true;
-  /** No usable profiling counter pair. Missing or partial evidence is not a zero hit rate. */
+  /** No usable tier-specific scalar. Missing or partial evidence is not a zero hit rate. */
   cacheEvidenceMissing?: true;
+  /** The chart and stats still have measured combined reuse, without a tier attribution. */
+  combinedCacheVerified?: true;
   /** TokenSpeed Host cache that is configured, so zero CPU offload hits is a measured zero. */
   hostCacheConfigured?: true;
 }
@@ -753,7 +757,13 @@ function pairedWindows(
       const [a, b] = window.values;
       const t = tOf(ns);
       const tick = tickS ? Math.ceil(t / tickS - GRID_EPSILON) * tickS : t;
-      if (a === undefined || b === undefined || !Number.isFinite(a + b) || (ratio && a > b))
+      if (
+        a === undefined ||
+        b === undefined ||
+        !Number.isFinite(a + b) ||
+        (ratio && a > b) ||
+        (field === 'rate' && !Number.isFinite(window.end))
+      )
         invalid.add(tick);
       else valid.add(tick);
     }
@@ -1269,9 +1279,11 @@ function buildChartData(
       series.promptTokensBySource = {};
     }
   }
-  if (trtTiers?.some((s) => !s.warmup)) {
-    const frontend =
-      series.serviceSource === 'frontend' && rawMetrics['dynamo_frontend_cached_tokens']?.series;
+  const frontend =
+    series.serviceSource === 'frontend' && selectServerMetricsAdapter(context).id === 'trtllm'
+      ? rawMetrics['dynamo_frontend_cached_tokens']?.series
+      : undefined;
+  if (trtTiers?.some((s) => !s.warmup) || frontend?.length) {
     const denominator = frontend ? frontIn : promptSeries;
     const covered =
       !pooled &&
@@ -1280,6 +1292,7 @@ function buildChartData(
         agrees(countTotal(denominator), context.clientPromptTokens));
     const split =
       covered &&
+      trtTiers?.some((s) => !s.warmup) &&
       (!frontend ||
         !prefixCacheHitsTotal ||
         Math.abs(prefixCacheHitsTotal - countTotal(trtTiers)) <= promptTokenTotals.prompt * 0.01) &&
@@ -1295,36 +1308,60 @@ function buildChartData(
     series.prefixCacheHitRate = [];
     series.prefixCacheHitsTps = [];
     series.promptTokensBySource = {};
-    // Incomplete per-tier exports do not invalidate a separate, positive
-    // aggregate cache observation. It establishes reuse, not GPU residency.
-    // Use the prompt/cached pair, not the sampled batch histogram (#449330).
-    if (
+    promptTokenTotals.cacheEvidenceMissing = true;
+    promptTokenTotals.bySource = {};
+    // A partial or asynchronous tier export does not discredit the frontend's
+    // own paired histograms. Only these can bypass incomplete worker coverage.
+    // A complete P prompt/cached pair is also useful, but never a GPU claim.
+    const combined = (prompts: readonly RawSeries[], cached: readonly RawSeries[]) => {
+      const total = countTotal(prompts);
+      const hits = countTotal(cached);
+      if (!(total > 0 && hits >= 0 && hits <= total) || !observed(cached)) return false;
+      if (hits === 0 && countTotal(trtTiers) > 0) return false;
+      const paired = pairedWindows(cached, prompts, tOf, tickS, 'rate', true);
+      const profile =
+        cached.some((s) => s.warmup) || prompts.some((s) => s.warmup)
+          ? pairedWindows(
+              cached.filter((s) => !s.warmup),
+              prompts.filter((s) => !s.warmup),
+              tOf,
+              tickS,
+              'rate',
+              true,
+            )
+          : paired;
+      const numerator = byT(summedSeries(cached, tOf, 'rate', tickS));
+      const misses: TimeSeriesPoint[] = [];
+      const pairedHits: TimeSeriesPoint[] = [];
+      const rates: TimeSeriesPoint[] = [];
+      for (const { t, value } of summedSeries(prompts, tOf, 'rate', tickS)) {
+        const hit = numerator.get(t);
+        if (!paired.has(t) || hit === undefined || value <= 0 || hit < 0 || hit > value) continue;
+        pairedHits.push({ t, value: hit });
+        rates.push({ t, value: hit / value });
+        misses.push({ t, value: value - hit });
+      }
+      if (!rates.some(({ t }) => profile.has(t))) return false;
+      series.prefixCacheHitsTps = pairedHits;
+      series.prefixCacheHitRate = rates;
+      series.promptTokensBySource = { 'cache hit': pairedHits, 'compute (miss)': misses };
+      promptTokenTotals.combinedCacheVerified = true;
+      return true;
+    };
+    if (frontend && frontIn && combined(frontIn, frontend)) {
+      series.frontendCacheVerified = true;
+    } else if (
       covered &&
       promptSeries &&
-      prefixCacheHitsTotal > 0 &&
-      prefixCacheHitsTotal <= promptTokenTotals.prompt &&
+      hitsSeries &&
       (!includeMetricSources ||
         !context.clientPromptTokens ||
         agrees(promptTokenTotals.prompt, context.clientPromptTokens)) &&
       (!frontend ||
         Math.abs(countTotal(frontend) - prefixCacheHitsTotal) <= promptTokenTotals.prompt * 0.01)
     ) {
-      const cached: TimeSeriesPoint[] = [];
-      const misses: TimeSeriesPoint[] = [];
-      for (const { t, value } of promptCounterTps) {
-        const hit = hitsByTime.get(t);
-        if (hit === undefined || value <= 0 || hit < 0 || hit > value) continue;
-        cached.push({ t, value: hit });
-        misses.push({ t, value: value - hit });
-      }
-      if (cached.length > 0)
-        series.promptTokensBySource = {
-          'cache hit': cached,
-          'compute (miss)': misses,
-        };
+      combined(promptSeries, hitsSeries);
     }
-    promptTokenTotals.cacheEvidenceMissing = true;
-    promptTokenTotals.bySource = {};
   }
   return { series, promptTokenTotals };
 }

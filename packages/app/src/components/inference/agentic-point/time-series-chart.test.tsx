@@ -269,6 +269,24 @@ describe('time series keyboard navigation', () => {
     expect(container.querySelector('path[fill="#22c55e"]')).toBeNull();
   });
 
+  it('does not assign unclassified TRT hits to GPU or CPU memory', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          combinedCache
+          sourceSeries={{
+            'cache hit': [{ t: 0, value: 3 }],
+            'compute (miss)': [{ t: 0, value: 1 }],
+          }}
+        />,
+      ),
+    );
+    const value = container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext');
+    expect(value).toContain('Combined cache hit: 75.00%');
+    expect(container.textContent).not.toMatch(/HBM|CPU|GPU/);
+  });
+
   it('does not call combined TRT reuse an HBM hit on the Chinese chart', () => {
     act(() =>
       root.render(

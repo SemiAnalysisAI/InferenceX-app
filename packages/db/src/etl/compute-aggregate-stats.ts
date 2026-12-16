@@ -200,7 +200,7 @@ function serverSamples(
     (context.clientPromptTokens ?? 0) > 0 ||
     Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown');
   const supported = Object.keys(metrics).some((name) =>
-    /^(?:vllm:|sglang:|tokenspeed:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent)/u.test(
+    /^(?:vllm:|sglang:|tokenspeed:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent|dynamo_frontend_cached_tokens)/u.test(
       name,
     ),
   );
@@ -218,7 +218,11 @@ function serverSamples(
   return {
     kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
     prefixCacheHitRate:
-      context.disagg && promptTokenTotals.cacheEvidenceMissing
+      // A validated combined pair can measure reuse even when no tier can
+      // claim the hits. Pooled diagnostics alone cannot establish that pair.
+      context.disagg &&
+      promptTokenTotals.cacheEvidenceMissing &&
+      !promptTokenTotals.combinedCacheVerified
         ? []
         : series.prefixCacheHitRate.map((p) => p.value),
   };

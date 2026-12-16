@@ -291,6 +291,86 @@ function gauge(endpoint_url: string, tp_rank: string, avg: number, start_ns = 1e
 }
 
 describe('withServerMetricAggregateStats', () => {
+  it('keeps verified frontend-only TRT reuse without worker counters', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const metrics = {
+      dynamo_frontend_input_sequence_tokens: {
+        series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, sum: 100 }] }],
+      },
+      dynamo_frontend_cached_tokens: {
+        series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, sum: 91 }] }],
+      },
+      dynamo_frontend_output_tokens: {
+        series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 50 }] }],
+      },
+    };
+    const context = {
+      framework: 'dynamo-trt',
+      disagg: true,
+      clientPromptTokens: 100,
+      clientGenerationTokens: 50,
+    };
+    const stats = withServerMetricAggregateStats(profile, metrics, [], context);
+    expect(stats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.91 });
+    const partial = withServerMetricAggregateStats(profile, metrics, [], {
+      ...context,
+      clientGenerationTokens: 100,
+    });
+    expect(partial.prefixCacheHitRate).toBeNull();
+  });
+
+  it('retains a verified combined TRT reuse rate without inferring a GPU share (#449330)', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const stats = withServerMetricAggregateStats(
+      profile,
+      {
+        trtllm_prompt_tokens: { series: [prefillCounter(100)] },
+        trtllm_prompt_cached_tokens: { series: [prefillCounter(95)] },
+        trtllm_prompt_cache_hit_tokens_total: {
+          series: [prefillCounter(5, 'gpu'), prefillCounter(40, 'connector')],
+        },
+      },
+      [],
+      { framework: 'dynamo-trt', disagg: true, clientPromptTokens: 100 },
+    );
+    expect(stats.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.95 });
+  });
+
+  it('withholds unscoped P/D reuse even with pooled hit and miss series', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const stats = withServerMetricAggregateStats(
+      profile,
+      {
+        'sglang:prompt_tokens': {
+          series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 100 }] }],
+        },
+        'sglang:realtime_tokens': {
+          series: [
+            {
+              labels: { mode: 'prefill_compute' },
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 10 }],
+            },
+          ],
+        },
+        'sglang:cached_tokens': {
+          series: [
+            {
+              labels: { cache_source: 'device' },
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 90 }],
+            },
+            {
+              labels: { cache_source: 'total' },
+              timeslices: [{ start_ns: 0, end_ns: 1e9, rate: 90 }],
+            },
+          ],
+        },
+      },
+      [],
+      { framework: 'sglang', disagg: true },
+    );
+    expect(stats.prefixCacheHitRate).toBeNull();
+  });
+
   it('keeps legacy untiered SGLang samples when coverage supplies an empty role map', async () => {
     const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
     const metrics = {
@@ -355,6 +435,17 @@ describe('withServerMetricAggregateStats', () => {
     expect(warnings).toEqual([expect.stringMatching(/^server metrics unreadable \(/u)]);
   });
 });
+
+function prefillCounter(rate: number, tier?: string) {
+  return {
+    endpoint_url: 'prefill',
+    labels: {
+      dynamo_component: 'prefill',
+      ...(tier ? { cache_tier: tier, cache_level: '0' } : {}),
+    },
+    timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+  };
+}
 
 describe('mergeProfileStatsUpgrade', () => {
   it('updates profile metrics while preserving existing server distributions', async () => {

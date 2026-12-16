@@ -28,6 +28,11 @@ Cache-dependent revenue and profit calculations cannot use a point marked
 This also applies to an interpolated curve or fleet schedule that includes
 such a point. Legacy rows without the flag retain their original fallback.
 
+TRT may report combined cache hits and misses without a usable storage
+breakdown. In that case the generic `cache hit` series is unclassified.
+It must not be interpreted as HBM. A verified frontend can supply that
+combined series only when its prompt and hit windows align.
+
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 
