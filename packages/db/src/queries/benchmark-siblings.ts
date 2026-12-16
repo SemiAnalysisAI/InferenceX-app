@@ -126,6 +126,11 @@ export async function getBenchmarkSiblings(
       ) as total_requests,
       (br.trace_replay_id is not null
         and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and not (
+          br.metrics->>'total_requests_completed' is not null
+          and br.metrics->>'mean_input_tokens' is null
+          and br.metrics->>'mean_output_tokens_actual' is null
+        )
         and least(1,
           (br.metrics->>'total_requests_completed')::numeric,
           (br.metrics->>'mean_input_tokens')::numeric,

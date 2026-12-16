@@ -14,8 +14,15 @@ export const responseKeys = [
   'server_response_requests',
 ] as const;
 
-// A missing historical field is not evidence that the collector measured zero.
+// Legacy gauge-only rows can lack all three fields. A stated request
+// population with neither measured token axis cannot support a profile.
 export function invalidPopulation(m: Record<string, unknown>) {
+  if (
+    positive(m.total_requests_completed) &&
+    (m.mean_input_tokens ?? null) === null &&
+    (m.mean_output_tokens_actual ?? null) === null
+  )
+    return true;
   return [m.total_requests_completed, m.mean_input_tokens, m.mean_output_tokens_actual].some(
     (n) => typeof n === 'number' && !positive(n),
   );

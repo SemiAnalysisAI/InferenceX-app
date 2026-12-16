@@ -912,7 +912,7 @@ const sourceSeries = (source: Record<string, unknown>, prompt: number, generatio
 describe('Rejected trace data', () => {
   for (const [flag, reason] of [
     ['server_trace_identity_mismatch', 'The attached trace does not match'],
-    ['server_profile_invalid', 'zero or negative'],
+    ['server_profile_invalid', 'Missing or invalid profiling counts'],
   ] as const) {
     it(`blocks chart and timeline fallback for ${flag} even if cached measurements remain`, () => {
       const measured = sourceSeries({ id: 'worker', role: 'prefill' }, 100, 200);

@@ -8,7 +8,7 @@ const COPY = {
     throughput: 'Throughput unavailable. No verified server token intervals for this point.',
     identity: 'Trace charts unavailable. The attached trace does not match this benchmark point.',
     population:
-      'Trace charts unavailable. A profiling count is zero or negative: completed requests, mean input tokens or mean output tokens.',
+      'Trace charts unavailable. Missing or invalid profiling counts: completed requests, mean input tokens or mean output tokens.',
     absent:
       'Server metrics unavailable. No server trace was returned. The metrics CSV may be missing.',
     missing:
@@ -26,7 +26,7 @@ const COPY = {
     throughput: '吞吐量不可用。该点没有经过核实的服务端 token 采样区间。',
     identity: 'trace 图表不可用。关联的 trace 与当前基准测试数据点不匹配。',
     population:
-      'trace 图表不可用。profiling 阶段的已完成请求数、平均输入或平均输出 token 数中至少有一项为零或负数。',
+      'trace 图表不可用。profiling 阶段的已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。',
     absent: '服务端指标不可用。未返回服务端 trace，可能缺少指标 CSV。',
     missing: '服务吞吐量和 cache 命中数据不可用。必要的 token 数或请求数缺失或无效。',
     mismatch:

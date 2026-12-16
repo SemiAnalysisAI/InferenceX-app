@@ -15,6 +15,25 @@ const pair = {
   server_cache_hit_rate_source: 'trace_counters',
 };
 describe('AgentX public counter evidence', () => {
+  it('blocks a nominal completion without either measured token axis', () => {
+    expect(
+      publicServerEvidence({
+        benchmark_type: 'agentic_traces',
+        metrics: {
+          total_requests_completed: 1,
+          mean_output_tokens_expected: 266,
+          gpu_kv_cache_usage_pct: 0.0141,
+        },
+      }).metrics,
+    ).toEqual({
+      total_requests_completed: 1,
+      mean_output_tokens_expected: 266,
+      server_counter_status: 'missing',
+      server_profile_invalid: 1,
+      server_cache_available: false,
+      server_cache_incomplete: 1,
+    });
+  });
   it('does not credit retained producer totals or a mismatched trace', () => {
     expect(agentxEvidence({ ...pair, server_counter_pair_verified: undefined }).status).toBe(
       'unverified',

@@ -66,6 +66,11 @@ async function readAgenticCatalogGroups(sql: DbClient): Promise<AgenticCatalogGr
       join configs c on c.id = br.config_id
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
         and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and not (
+          br.metrics->>'total_requests_completed' is not null
+          and br.metrics->>'mean_input_tokens' is null
+          and br.metrics->>'mean_output_tokens_actual' is null
+        )
         and least(1,
           (br.metrics->>'total_requests_completed')::numeric,
           (br.metrics->>'mean_input_tokens')::numeric,

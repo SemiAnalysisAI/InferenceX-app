@@ -2474,7 +2474,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmark-siblings.ts',
-    sourceSha256: '82ade3fb0cf6b29a2709ba3acbf6423320fe29fbd5ff1d16352b1ba1b39c61e2',
+    sourceSha256: '7470a7c18dbceccb9ddae242caccbea05d7efe3382de7a5c6841ad40428bb261',
     reviewArea: {
       en: 'Benchmark sibling SKU metadata and sibling navigation row shape.',
       zh: '基准同组 SKU 元数据和同组导航行结构。',
@@ -2535,7 +2535,7 @@ export const apiContractSourceDigests = [
     // stored timeline it cannot read. It returns the same RequestTimeline
     // document; current stored gzip can also stream directly with unchanged
     // CDN headers, bypassing the parsed-object Blob cache to bound memory.
-    sourceSha256: 'c30d5f9b84071377782e929b38ba7b71cee109634129d33787e35ecafec636fb',
+    sourceSha256: 'd05ee6cc7eb4f40fe0b91938c473d22ca6f9ff913065ef0991172d658f2ff084',
     reviewArea: {
       en: 'Request timeline metadata, request event records, units, and nullable timings.',
       zh: '请求时间线元数据、请求事件记录、单位和可空计时字段。',
@@ -2563,7 +2563,7 @@ export const apiContractSourceDigests = [
     // stream the same ISL/OSL arrays in Node. Unreadable points are now logged
     // and, as before, omitted. The ID-keyed response shape is unchanged, so
     // the docs stand.
-    sourceSha256: 'e2201d891e678af62a8712d9ee42e4e25df16021a64e1099a98a812b050732bc',
+    sourceSha256: '2c189f17f08f1839e3d642e4c847a356bedb97a7e675e4d51364bbb7c3255814',
     reviewArea: {
       en: 'Trace histogram input/output token arrays and ID-keyed response shape.',
       zh: '跟踪直方图输入/输出 token 数组和按 ID 索引的响应结构。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '55a846bb30cee5488b87b8b26f133088e5c792089172b1ae5701135ce4f88942',
+    sourceSha256: '1099f468f454312fa53bde65cf51c2003d8aed372a45776be9e03b8390983462',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

@@ -129,8 +129,12 @@ beforeAll(async () => {
            (107, 1, 1, 'agentic_traces', '2026-10-01', 1, '{"mean_input_tokens":0}', 12),
            (108, 1, 1, 'agentic_traces', '2026-10-01', 2, '{"mean_output_tokens_actual":0.0}', 12),
            (109, 1, 1, 'agentic_traces', '2026-10-01', 4, '{"total_requests_completed":0}', 12),
-           (445010, 1, 1, 'agentic_traces', '2026-10-01', 8,
-            '{"total_requests_completed":1,"mean_input_tokens":0,"mean_output_tokens_actual":0}', 14);
+           (110, 1, 1, 'agentic_traces', '2026-10-01', 6,
+            '{"total_requests_completed":1,"mean_input_tokens":0,"mean_output_tokens_actual":0}', 14),
+           (111, 1, 1, 'agentic_traces', '2026-10-01', 7, '{"total_requests_completed":1}', 12),
+           (112, 1, 1, 'agentic_traces', '2026-10-01', 9,
+            '{"total_requests_completed":1,"mean_input_tokens":32}', 12),
+           (445010, 1, 1, 'agentic_traces', '2026-10-01', 8, '{"total_requests_completed":1}', 14);
   `);
   const stats = {
     version: agenticShared.STATS_VERSION,
@@ -146,8 +150,9 @@ afterAll(async () => {
 });
 
 describe('request timeline storage on PostgreSQL', () => {
-  it('hides mismatched and zero-population traces but keeps legacy rows with absent counts', async () => {
-    const hidden = [105, 106, 107, 108, 109, 445010];
+  it('hides mismatched traces, explicit zeros and completed requests missing both means', async () => {
+    await expect(getRequestTimeline(sql, 112)).resolves.toEqual(gzipOnly);
+    const hidden = [105, 106, 107, 108, 109, 110, 111, 445010];
     for (const id of hidden) {
       await expect(getStoredRequestTimelineGz(sql, id)).resolves.toBeNull();
       await expect(getRequestTimeline(sql, id)).resolves.toBeNull();

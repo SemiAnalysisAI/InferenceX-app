@@ -124,21 +124,22 @@ describe('completed response usage', () => {
     }
   });
 
-  it('distinguishes invalid profiling counts from a mismatched trace on #445010', () => {
+  it('does not treat absent token means as measured zeros on #445010', () => {
     const invalid = {
       ...usage,
       id: 445010,
+      server_response_requests: 1,
       server_profile_invalid: 1,
       server_counter_status: 'missing',
     } as const;
     const html = render(invalid);
-    expect(html).toContain('zero or negative');
-    expect(html).not.toMatch(
-      /completed-response-usage|does not match|missing or invalid|\d+\.\d+%/,
-    );
+    expect(html).toContain('Missing or invalid profiling counts');
+    expect(html).not.toMatch(/completed-response-usage|does not match|zero|negative|\d+\.\d+%/);
     localeState.pathname = '/zh/infx/inference/agentic/445010';
     try {
-      expect(render(invalid)).toContain('为零或负数');
+      const zh = render(invalid);
+      expect(zh).toContain('至少有一项缺失或无效');
+      expect(zh).not.toMatch(/零|负数/);
     } finally {
       localeState.pathname = '/infx/inference/agentic/448878';
     }

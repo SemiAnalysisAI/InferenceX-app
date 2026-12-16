@@ -105,7 +105,7 @@ export interface PointMeta {
   server_cache_available: boolean;
   /** The linked replay belongs to another run. No trace samples are returned. */
   server_trace_identity_mismatch?: 1;
-  /** An explicit nonpositive request count or client mean invalidates the profile. */
+  /** Nonpositive client data or completed requests without either token mean. */
   server_profile_invalid?: 1;
   /** Completed response usage is independent of the sampled server counters. */
   server_response_prompt_tokens?: number;
@@ -334,7 +334,10 @@ export async function getTraceServerMetrics(
     join workflow_runs wr on wr.id = br.workflow_run_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
-      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or br.metrics->'total_requests_completed' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or (
+        br.metrics->'total_requests_completed' > '0'::jsonb and
+        (br.metrics->>'mean_input_tokens' is not null or br.metrics->>'mean_output_tokens_actual' is not null)
+      ))
       and (jsonb_typeof(br.metrics->'mean_input_tokens') is distinct from 'number' or br.metrics->'mean_input_tokens' > '0'::jsonb)
       and (jsonb_typeof(br.metrics->'mean_output_tokens_actual') is distinct from 'number' or br.metrics->'mean_output_tokens_actual' > '0'::jsonb)
     cross join lateral (
@@ -471,7 +474,10 @@ export async function getTraceServerMetricSource(
     join configs c on c.id = br.config_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
-      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or br.metrics->'total_requests_completed' > '0'::jsonb)
+      and (jsonb_typeof(br.metrics->'total_requests_completed') is distinct from 'number' or (
+        br.metrics->'total_requests_completed' > '0'::jsonb and
+        (br.metrics->>'mean_input_tokens' is not null or br.metrics->>'mean_output_tokens_actual' is not null)
+      ))
       and (jsonb_typeof(br.metrics->'mean_input_tokens') is distinct from 'number' or br.metrics->'mean_input_tokens' > '0'::jsonb)
       and (jsonb_typeof(br.metrics->'mean_output_tokens_actual') is distinct from 'number' or br.metrics->'mean_output_tokens_actual' > '0'::jsonb)
     where br.id = ${benchmarkResultId}

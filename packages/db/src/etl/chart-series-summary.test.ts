@@ -589,6 +589,12 @@ describe('chart_series_summary_gz', () => {
     [18, { mean_input_tokens: 0 }, 'server_profile_invalid'],
     [19, { mean_output_tokens_actual: -1 }, 'server_profile_invalid'],
     [20, { total_requests_completed: 0 }, 'server_profile_invalid'],
+    [445010, { total_requests_completed: 1 }, 'server_profile_invalid'],
+    [
+      21,
+      { total_requests_completed: 1, mean_input_tokens: null, mean_output_tokens_actual: null },
+      'server_profile_invalid',
+    ],
   ] as const)(
     'blocks replay %i in SQL even for explicit worker and diagnostic reads',
     async (id, metrics, flag) => {
@@ -606,10 +612,32 @@ describe('chart_series_summary_gz', () => {
       };
       const blocked = await getTraceServerMetrics(read, id);
       expect(blocked?.meta[flag]).toBe(1);
+      expect(blocked?.meta.server_counter_status).toBe(
+        flag === 'server_profile_invalid' ? 'missing' : 'mismatch',
+      );
+      expect(blocked?.kvCacheUsage).toEqual([]);
+      expect(blocked?.queueDepth).toEqual([]);
       expect(blocked?.metricSources).toEqual([]);
       expect(await getTraceServerMetricSource(read, id, 'dynamo|decode|d1')).toBeNull();
       expect(await getTraceServerMetricSource(read, id, 'physical')).toBeNull();
       expect(reads).toBe(3);
+    },
+  );
+
+  it.each([
+    [22, { total_requests_completed: 1, mean_input_tokens: 10 }],
+    [23, { total_requests_completed: 1, mean_output_tokens_actual: 10 }],
+  ] as const)(
+    'preserves independent gauges when only one mean is missing for %i',
+    async (id, metrics) => {
+      const chart = roleFixture();
+      await insertPoint(id, chart);
+      await pg`update benchmark_results set metrics = ${metrics}::jsonb where id = ${id}`;
+      const result = await getTraceServerMetrics(pg, id);
+      expect(result?.meta).not.toHaveProperty('server_profile_invalid');
+      expect(result?.meta.server_counter_status).toBe('missing');
+      expect(result?.kvCacheUsage).toEqual(chart.kvCacheUsage);
+      expect(result?.prefillTps).toEqual([]);
     },
   );
 

@@ -120,6 +120,11 @@ describe('getTraceServerMetrics', () => {
     [{ total_requests_completed: -1 }, 'server_profile_invalid', 'missing'],
     [{ mean_input_tokens: 0 }, 'server_profile_invalid', 'missing'],
     [{ mean_output_tokens_actual: -1 }, 'server_profile_invalid', 'missing'],
+    [
+      { total_requests_completed: 1, mean_input_tokens: null, mean_output_tokens_actual: null },
+      'server_profile_invalid',
+      'missing',
+    ],
   ] as const)(
     'blocks trace and worker reads before decoding or recomputing %j',
     async (invalid, flag, status) => {
@@ -134,6 +139,7 @@ describe('getTraceServerMetrics', () => {
         { summary_gz: 'must not be decoded' },
         { chart_series: null },
         { has_blob: false },
+        { has_blob: false, trace_replay_id: null },
       ]) {
         const { sql, calls } = mockSql([
           [
