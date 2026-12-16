@@ -189,7 +189,7 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
               fontWeight: 400,
               lineHeight: 1.22,
               textWrap: 'balance',
-              lineClamp: 2,
+              lineClamp: 3,
             }}
           >
             {caption}

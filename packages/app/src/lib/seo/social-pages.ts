@@ -113,9 +113,9 @@ const ubenchTopics: Record<UbenchPath, Localized> = {
   'blackwell/tpc-skyline': { en: 'SM-to-SM latency', zh: 'SM 间延迟' },
   'blackwell/async-copy-vs-tma': { en: 'Asynchronous copy vs TMA', zh: '异步拷贝与 TMA 对比' },
   'blackwell/async-copy': { en: 'Asynchronous copy', zh: '异步拷贝' },
-  'blackwell/tma': { en: 'Tensor Memory Accelerator', zh: 'Tensor Memory Accelerator' },
+  'blackwell/tma': { en: 'TMA load performance', zh: 'TMA 加载性能' },
   'blackwell/tma-multicast': { en: 'TMA multicast', zh: 'TMA 多播' },
-  'blackwell/mma': { en: 'Tensor Core MMA', zh: 'Tensor Core MMA' },
+  'blackwell/mma': { en: 'MMA throughput and latency', zh: 'MMA 吞吐量与延迟' },
   'blackwell/mma-in-flight': { en: 'MMA instructions in flight', zh: 'MMA 并发指令数' },
   'trainium3/matmul-performance': { en: 'Matrix multiplication performance', zh: '矩阵乘法性能' },
   'trainium3/systolic-array': { en: 'Systolic array model', zh: '脉动阵列模型' },
@@ -130,7 +130,7 @@ const ubenchTopics: Record<UbenchPath, Localized> = {
   'huawei/concurrent-pointer-chases': { en: 'Concurrent pointer chases', zh: '并发指针链访存' },
   'huawei/core-memory-profile': { en: 'Core memory access', zh: 'Cube 与 Vector 核访存特征' },
   'huawei/die-sharing-groups': { en: 'Die sharing groups', zh: 'Die 共享组' },
-  'huawei/gemm': { en: 'GEMM', zh: 'GEMM' },
+  'huawei/gemm': { en: 'GEMM throughput', zh: 'GEMM 吞吐量' },
   'huawei/aicpu-offload': { en: 'AICPU vs host CPU', zh: 'AICPU 与主机 CPU 对比' },
 };
 
@@ -204,7 +204,15 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
   }
   if (parts[0] === 'opx' && parts.length === 2) {
     const category = OPERATORX_CATEGORIES.find((item) => item.slug === parts[1]);
-    return category ? detail('operatorx', 'OperatorX', locale, category.label[locale]) : null;
+    if (!category) return null;
+    const caption =
+      category.slug === 'model'
+        ? { en: 'Operator timings by layer', zh: '模型各层的算子耗时' }
+        : {
+            en: `${category.label.en} throughput and latency`,
+            zh: `${category.label.zh} 吞吐量与延迟`,
+          };
+    return detail('operatorx', 'OperatorX', locale, caption[locale]);
   }
   if (parts[0] === 'news' && parts.length === 2) {
     const entry = getAllNews().find((item) => item.id === parts[1]);

@@ -18,7 +18,13 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   if (!card && segments.length === 3 && segments[0] === 'infx' && segments[1] === 'agentx') {
     const dataset = await lookupDatasetPage(segments[2]);
     if (dataset.kind === 'found') {
-      card = { art: 'agentx', title: 'AgentX', caption: dataset.record.label, locale };
+      const label = locale === 'zh' ? '数据集' : 'Dataset';
+      card = {
+        art: 'agentx',
+        title: 'AgentX',
+        caption: `${label} · ${dataset.record.label}`,
+        locale,
+      };
     } else if (dataset.kind === 'unchecked') {
       card = socialCardForPath('/infx/agentx', locale);
     }

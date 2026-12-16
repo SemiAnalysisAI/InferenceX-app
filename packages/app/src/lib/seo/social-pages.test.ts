@@ -38,6 +38,11 @@ describe('social card page descriptors', () => {
     expect(socialCardForPath('/infx/inference/made-up-product', 'en')).toBeNull();
   });
 
+  it('distinguishes a Chinese operator benchmark from the per-layer model view', () => {
+    expect(socialCardForPath('/opx/gemm', 'zh')?.caption).toBe('GEMM 吞吐量与延迟');
+    expect(socialCardForPath('/opx/model', 'zh')?.caption).toBe('模型各层的算子耗时');
+  });
+
   it('names uBenchX tests from known topics in both languages', () => {
     expect(socialCardForPath('/ubx/trainium3/hbm-bandwidth', 'en')).toMatchObject({
       title: 'uBenchX',
