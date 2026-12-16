@@ -268,6 +268,44 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
     }
     return { ...unchanged, metrics, mirrorCheck, cacheHeld };
   }
+  // A transfer legitimately reports the same prompts on both legs. Resolve
+  // forwarding ports within each leg, using the same profiling vectors and
+  // independent client coverage as the CSV. Prefill generation is bootstrap
+  // work: it must match its copy, not the client's decode count.
+  const copies = { prefill: new Set<string>(), decode: new Set<string>() };
+  let cacheHeld = false;
+  for (const leg of ['prefill', 'decode'] as const) {
+    if (!context.clientPromptTokens || (leg === 'decode' && !context.clientGenerationTokens))
+      continue;
+    const side = new Map<string, ScrapeSeries[]>();
+    for (const [name, rows] of scrape) {
+      const selected = rows
+        .filter((row, index) => !raw[name]?.series?.[index]?.warmup && roleOf(row) === leg)
+        .map((row) => {
+          // A neighbouring gauge may be the only series naming this worker.
+          const ids = workersByEndpoint.get(row.endpoint);
+          if (ids?.size !== 1 || row.labels.worker_id) return row;
+          return { ...row, labels: { ...row.labels, worker_id: [...ids][0]! } };
+        });
+      if (selected.length > 0) side.set(name, selected);
+    }
+    const resolved = resolveMirrors(
+      side,
+      context.clientPromptTokens,
+      leg === 'decode' ? context.clientGenerationTokens : undefined,
+      engine,
+      leg,
+    );
+    if (resolved.scrape === side) continue;
+    const kept = new Set([...resolved.scrape.values()].flat().map((row) => row.endpoint));
+    // Only drop warmup for ports proven to be copies during profiling.
+    for (const rows of side.values()) {
+      for (const row of rows) {
+        if (!kept.has(row.endpoint)) copies[leg].add(row.endpoint);
+      }
+    }
+    cacheHeld ||= resolved.cacheHeld;
+  }
   const grouped = new Map<string, ChartWorker>();
   const metrics: MetricsMap = {};
   const pooled: MetricsMap = {};
@@ -321,6 +359,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
         add(group.metrics, name, normalized);
       }
       if (role === 'router') continue;
+      if ((role === 'prefill' || role === 'decode') && copies[role].has(row.endpoint)) continue;
       add(pooled, name, normalized);
       if (PREFILL_METRICS.has(name) && role !== 'prefill') continue;
       if (DECODE_METRICS.has(name) && role !== 'decode') continue;
@@ -342,6 +381,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
     metrics: hasRole ? metrics : pooled,
     pooled: !hasRole,
     workers: [...grouped.values()],
+    cacheHeld,
     rolesUnidentified: adapter.id === 'trtllm' && !hasRole,
   };
 }

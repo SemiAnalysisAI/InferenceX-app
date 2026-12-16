@@ -331,6 +331,83 @@ function seriesIdentityKey(s: RawSeries): string {
   return names.map((name) => `${name}\u0001${labels[name]}`).join('\u0002');
 }
 
+function intervalCount(slice: RawSlice) {
+  if (slice.total !== undefined) return slice.total;
+  const seconds = ((slice.end_ns ?? 0) - (slice.start_ns ?? 0)) / 1e9;
+  return seconds > 0 && slice.rate !== undefined ? slice.rate * seconds : undefined;
+}
+
+// Intra-engine shards are copies, not independent workers. Collapse them
+// before both the per-window validity check and the counter calculation.
+// Never use the grid to align unrelated numerator and denominator windows.
+function logicalShardRows(rows: readonly RawSeries[]): readonly RawSeries[] {
+  const shard = (row: RawSeries) =>
+    Object.keys(row.labels ?? {}).some((key) => INTRA_ENGINE_SHARD_LABELS.has(key));
+  if (rows.length < 2 || !rows.some(shard)) return rows;
+  const groups = new Map<string, RawSeries[]>();
+  const output: RawSeries[] = [];
+  for (const row of rows) {
+    if (!shard(row)) {
+      output.push(row);
+      continue;
+    }
+    const key = JSON.stringify([row.warmup, row.endpoint_url, seriesIdentityKey(row)]);
+    const copies = groups.get(key) ?? [];
+    copies.push(row);
+    groups.set(key, copies);
+  }
+  for (const copies of groups.values()) {
+    const first = copies[0]!;
+    const shardIds = new Set(
+      copies.map((row) =>
+        JSON.stringify([...INTRA_ENGINE_SHARD_LABELS].map((key) => row.labels?.[key])),
+      ),
+    );
+    if (shardIds.size < 2) {
+      output.push(...copies);
+      continue;
+    }
+    const slices = copies
+      .flatMap((row) => row.timeslices ?? [])
+      .filter((ts) => Number.isFinite(ts.start_ns))
+      .sort((a, b) => a.start_ns! - b.start_ns!);
+    const timeslices: RawSlice[] = [];
+    for (let i = 0; i < slices.length;) {
+      const base = slices[i]!;
+      let end = i + 1;
+      while (end < slices.length && sameShardWindow(base, slices[end]!)) end++;
+      const sample = { ...base };
+      if (end > i + 1) {
+        for (const field of ['avg', 'rate', 'total', 'sum'] as const) {
+          let sum = 0;
+          let count = 0;
+          for (let k = i; k < end; k++) {
+            const slice = slices[k]!;
+            const value = field === 'total' ? intervalCount(slice) : slice[field];
+            if (value === undefined) continue;
+            sum += value;
+            count++;
+          }
+          if (count) sample[field] = sum / count;
+        }
+      }
+      timeslices.push(sample);
+      i = end;
+    }
+    output.push({ ...first, timeslices });
+  }
+  return output;
+}
+
+function sameShardWindow(a: RawSlice, b: RawSlice): boolean {
+  if (a.start_ns === b.start_ns) return a.end_ns === b.end_ns;
+  if (a.end_ns === undefined || b.end_ns === undefined) return false;
+  // Allow scrape jitter only between copies of this same counter. Require
+  // both edges within 1% of the shorter observation, including partial bins.
+  const tolerance = Math.min(a.end_ns - a.start_ns!, b.end_ns - b.start_ns!) * 0.01;
+  return b.start_ns! - a.start_ns! <= tolerance && Math.abs(b.end_ns - a.end_ns) <= tolerance;
+}
+
 const ENGINE_ROLE_BY_NATIVE_LABEL: Record<string, string> = {
   prefill: 'prefill',
   decode: 'decode',
@@ -470,7 +547,7 @@ function resolveComponents(
   tickS: number | null = null,
 ): ResolvedEngine[] {
   const groups = new Map<string, EngineGroup>();
-  for (const s of series ?? []) {
+  for (const s of logicalShardRows(series ?? [])) {
     const key = seriesIdentityKey(s);
     let group = groups.get(key);
     if (!group) {
@@ -493,8 +570,7 @@ function resolveComponents(
         field === 'sumRate' || field === 'rate'
           ? binnedCounter(ts, field, durationS, tickS)
           : field === 'total'
-            ? (ts.total ??
-              (typeof ts.rate === 'number' && durationS > 0 ? ts.rate * durationS : undefined))
+            ? intervalCount(ts)
             : ts[field];
       if (typeof value !== 'number' || !Number.isFinite(value)) continue;
       const at = scrapes.get(ts.start_ns);
@@ -668,6 +744,7 @@ interface StepCursor {
   points: readonly TimeSeriesPoint[];
   carryLimit: number;
   cursor: number;
+  requireInterior: boolean;
 }
 
 function stepValueAt(state: StepCursor, t: number, epsilon: number): number | null {
@@ -680,14 +757,15 @@ function stepValueAt(state: StepCursor, t: number, epsilon: number): number | nu
 }
 
 function sumOntoGrid(
-  components: readonly (readonly TimeSeriesPoint[])[],
+  components: readonly ResolvedEngine[],
   tickS: number | null,
-  origin = 0,
+  origin: number,
+  counter: boolean,
 ): TimeSeriesPoint[] {
-  const active = components.filter((points) => points.length > 0);
+  const active = components.filter(({ points }) => points.length > 0);
   if (active.length === 0) return [];
-  const first = Math.min(...active.map((points) => points[0]!.t));
-  const last = Math.max(...active.map((points) => points.at(-1)!.t));
+  const first = Math.min(...active.map(({ points }) => points[0]!.t));
+  const last = Math.max(...active.map(({ points }) => points.at(-1)!.t));
   if (!Number.isFinite(first) || !Number.isFinite(last)) return [];
 
   let timeline: number[];
@@ -698,13 +776,14 @@ function sumOntoGrid(
     if (ticks < 1 || ticks > MAX_GRID_TICKS) return [];
     timeline = Array.from({ length: ticks }, (_, i) => origin + (firstTick + i) * tickS);
   } else {
-    timeline = [...new Set(active.flatMap((points) => points.map((p) => p.t)))].toSorted(
+    timeline = [...new Set(active.flatMap(({ points }) => points.map((p) => p.t)))].toSorted(
       (a, b) => a - b,
     );
   }
 
-  const states: StepCursor[] = active.map((points) => ({
+  const states: StepCursor[] = active.map(({ points, rank }) => ({
     points,
+    requireInterior: counter && tickS !== null && rank !== null,
     // A sampled rate or queue observation is not evidence for the next
     // missing interval. Still allow sub-tick offsets between workers.
     carryLimit: tickS ? tickS * (1 - GRID_EPSILON) : 0,
@@ -712,15 +791,22 @@ function sumOntoGrid(
   }));
   const out: TimeSeriesPoint[] = [];
   for (const t of timeline) {
-    let sum = 0;
-    let n = 0;
+    let sum: number | null = null;
     for (const state of states) {
       const value = stepValueAt(state, t, (tickS ?? 0) * GRID_EPSILON);
-      if (value === null) continue;
-      sum += value;
-      n++;
+      if (value === null) {
+        // A named rank that resumes later was not measured at this tick.
+        // Do not turn the other ranks into a complete counter sum. Each
+        // component keeps its own edges, including staggered worker starts.
+        if (state.requireInterior && state.cursor >= 0 && t < state.points.at(-1)!.t) {
+          sum = null;
+          break;
+        }
+        continue;
+      }
+      sum = (sum ?? 0) + value;
     }
-    if (n > 0) out.push({ t, value: sum });
+    if (sum !== null) out.push({ t, value: sum });
   }
   return out;
 }
@@ -734,11 +820,7 @@ function summedSeries(
   tickS: number | null,
 ): TimeSeriesPoint[] {
   const sample = (rows: readonly RawSeries[] | undefined, origin: number) =>
-    sumOntoGrid(
-      resolveComponents(rows, tOf, field, tickS).map((c) => c.points),
-      tickS,
-      origin,
-    );
+    sumOntoGrid(resolveComponents(rows, tOf, field, tickS), tickS, origin, field !== 'avg');
   const boundary = tOf.profileStart;
   if (boundary === undefined || field === 'avg') return sample(series, 0);
   // Never average two phase observations with a common timestamp, nor
@@ -813,12 +895,20 @@ function pairedWindows(
   if (!first?.length || !second?.length) return valid;
   const groups = new Map<string, [RawSeries[], RawSeries[]]>();
   for (const side of [0, 1] as const) {
-    for (const row of side === 0 ? first : second) {
+    for (const row of logicalShardRows(side === 0 ? first : second)) {
       const labels = row.labels ?? {};
+      // The display rank is local to a worker. Keep independent DP ranks
+      // even when an exporter also stamps every row with the same engine.
+      const rank = engineRankLabel(labels);
+      const index = labelOrNull(labels, 'engine_idx');
+      const dp = labelOrNull(labels, 'dp_rank');
       const key = JSON.stringify([
         row.warmup,
         labels.metric_source ?? row.endpoint_url,
-        engineRankLabel(labels),
+        labelOrNull(labels, 'worker_id'),
+        rank,
+        index === rank ? null : index,
+        dp === rank ? null : dp,
       ]);
       const pair = groups.get(key) ?? [[], []];
       pair[side].push(row);
@@ -1348,22 +1438,20 @@ function buildChartData(
     kvCacheUsageByEngine,
     metricSources,
   };
-  if (mirrorsUnresolved || cacheHeld) {
-    if (mirrorsUnresolved) {
-      series.prefillTps = [];
-      series.decodeTps = [];
-    }
+  if (mirrorsUnresolved) {
+    series.prefillTps = [];
+    series.decodeTps = [];
     series.prefixCacheHitRate = [];
     series.prefixCacheHitsTps = [];
     series.promptTokensBySource = {};
     return {
       series,
       promptTokenTotals: {
-        prompt: mirrorsUnresolved ? 0 : promptTokenTotals.prompt,
+        prompt: 0,
         prefixCacheHits: 0,
         bySource: {},
         cacheEvidenceMissing: true,
-        ...(mirrorsUnresolved ? { mirrorsUnresolved: true } : { mirrorCacheHeld: true }),
+        mirrorsUnresolved: true,
       },
     };
   }
@@ -1431,6 +1519,18 @@ function buildChartData(
     series.serviceSource === 'frontend' && selectServerMetricsAdapter(context).id === 'trtllm'
       ? rawMetrics['dynamo_frontend_cached_tokens']?.series
       : undefined;
+  // Disagreeing prefill copies do not settle either throughput axis.
+  // Keep the coverage decision above and only consider independent FE reuse.
+  if (cacheHeld) {
+    series.prefixCacheHitRate = [];
+    series.prefixCacheHitsTps = [];
+    series.promptTokensBySource = {};
+    promptTokenTotals.prefixCacheHits = 0;
+    promptTokenTotals.bySource = {};
+    promptTokenTotals.cacheEvidenceMissing = true;
+    promptTokenTotals.mirrorCacheHeld = true;
+    if (!frontend?.length) return { series, promptTokenTotals };
+  }
   if (trtTiers?.some((s) => !s.warmup) || frontend?.length) {
     const denominator = frontend ? frontIn : promptSeries;
     const covered =
@@ -1439,6 +1539,7 @@ function buildChartData(
         !context.clientPromptTokens ||
         agrees(countTotal(denominator), context.clientPromptTokens));
     const split =
+      !cacheHeld &&
       covered &&
       trtTiers?.some((s) => !s.warmup) &&
       (!frontend ||
@@ -1540,6 +1641,7 @@ function buildChartData(
     if (combined(service)) {
       series.frontendCacheVerified = true;
     } else if (
+      !cacheHeld &&
       covered &&
       promptSeries &&
       hitsSeries &&

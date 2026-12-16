@@ -609,6 +609,60 @@ function incompleteVllmCounters(scrape: Scrape, external: boolean): boolean {
   return false;
 }
 
+// A small engine can lose a source bucket without moving the aggregate by 1%.
+// A missing zero bucket is harmless if that engine's own partition closes.
+function missingVllmSources(scrape: Scrape, name: string, sourceCount: number): boolean {
+  const groups = new Map<string, ScrapeSeries[]>();
+  for (const row of scrape.get(name) ?? []) {
+    if (!row.labels.source || row.stats.total === undefined) continue;
+    const key = engineKey(row, 'source');
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  for (const [key, tokens] of totalsByEngine(scrape, 'vllm:prompt_tokens')) {
+    if (tokens <= 0) continue;
+    const group = groups.get(key);
+    if (!group) return true;
+    if (
+      new Set(group.map((row) => row.labels.source)).size < sourceCount &&
+      sumStat(new Map([[name, group]]), name) !== tokens
+    )
+      return true;
+  }
+  return false;
+}
+
+function incompleteTokenSpeedRanks(scrape: Scrape, histogramHost: boolean): boolean {
+  const prefix = 'tokenspeed:prefix_prompt_tokens';
+  const rows = scrape.get(prefix) ?? scrape.get(`${prefix}_total`);
+  if (!rows?.some((row) => row.labels.dp_rank !== undefined)) return false;
+
+  // DP ranks restart on each prefill worker. Decode admissions have already
+  // been excluded; compare each reporting tier to the remaining admissions.
+  const admitted = totalsByEngine(scrape, prefix);
+  const device = totalsByEngine(scrape, 'tokenspeed:prefix_device_hit_tokens');
+  const host = totalsByEngine(scrape, 'tokenspeed:prefix_host_hit_tokens');
+  if (histogramHost) {
+    for (const row of scrape.get('tokenspeed:prefix_host_hit_ratio') ?? []) {
+      if (row.stats.sum !== undefined) host.set(engineKey(row), row.stats.sum);
+    }
+  }
+  for (const [key, tokens] of totalsByEngine(scrape, 'tokenspeed:prompt_tokens')) {
+    if (tokens > 0 && !admitted.get(key)) return true;
+  }
+  for (const tier of [device, host]) {
+    if (tier.size === 0) continue;
+    for (const [key, tokens] of admitted) {
+      if (tokens > 0 && !tier.has(key)) return true;
+    }
+    for (const [key, hits] of tier) {
+      if (hits < 0 || hits > (admitted.get(key) ?? 0)) return true;
+    }
+  }
+  return false;
+}
+
 function sglangPromptTotals(scrape: Scrape) {
   const byStream = totalsByEngine(scrape, 'sglang:prompt_tokens');
   const cached = scrape.get('sglang:cached_tokens') ?? scrape.get('sglang:cached_tokens_total');
@@ -709,7 +763,8 @@ function cacheRates(
     case 'tokenspeed:': {
       // Prefix hits are counted at admission, not at request completion.
       const admitted = read('prefix_prompt_tokens');
-      let host = read('prefix_host_hit_tokens');
+      const hostCounter = read('prefix_host_hit_tokens');
+      let host = hostCounter;
       if (
         host === null &&
         scrape
@@ -724,6 +779,7 @@ function cacheRates(
       }
       return {
         denominator: admitted,
+        incomplete: incompleteTokenSpeedRanks(scrape, hostCounter === null && host !== null),
         gpu: rate(read('prefix_device_hit_tokens'), admitted),
         external: rate(host, admitted),
       };
@@ -772,13 +828,10 @@ function cacheRates(
       return { gpu: rate(cached, prompt), external: null };
     }
     case 'vllm:': {
-      const bySource = sumByLabel(
-        scrape,
-        scrape.has('vllm:prompt_tokens_by_source')
-          ? 'vllm:prompt_tokens_by_source'
-          : 'vllm:prompt_tokens_by_source_total',
-        'source',
-      );
+      const sourceName = scrape.has('vllm:prompt_tokens_by_source')
+        ? 'vllm:prompt_tokens_by_source'
+        : 'vllm:prompt_tokens_by_source_total';
+      const bySource = sumByLabel(scrape, sourceName, 'source');
       const total = [...bySource.values()].reduce((sum, n) => sum + n, 0);
       const queries = read('prefix_cache_queries');
       const partial =
@@ -798,6 +851,8 @@ function cacheRates(
         // Discard the whole partition. Neither tier can borrow a partial bucket.
         bySource.clear();
       }
+      if (bySource.size > 0 && missingVllmSources(scrape, sourceName, bySource.size))
+        return { gpu: null, external: null, incomplete: true };
       // External queries can cover only GPU misses. Both tiers must use
       // the full source partition or the full local lookup population.
       const denominator = partial ? queries : total || (queries ?? prompt);

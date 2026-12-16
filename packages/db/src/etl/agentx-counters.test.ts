@@ -532,6 +532,29 @@ b:8889,counter,vllm:prefix_cache_queries,900,0`;
 });
 
 describe('AgentX counter families', () => {
+  it('checks each vLLM engine before accepting a nearly complete source partition', () => {
+    const csv = `Endpoint,Type,Metric,total,engine,source
+w,counter,vllm:prompt_tokens,995,0
+w,counter,vllm:prompt_tokens,5,1
+w,counter,vllm:prompt_tokens_by_source,495,0,local_cache_hit
+w,counter,vllm:prompt_tokens_by_source,500,0,local_compute
+w,counter,vllm:prompt_tokens_by_source,5,1,local_cache_hit
+w,counter,vllm:prompt_tokens_by_source,0,1,local_compute`;
+    const result = derive(csv);
+    expect(result.server_gpu_cache_hit_rate).toBe(0.5);
+    expect(result.server_external_cache_hit_rate).toBeUndefined();
+    expect(derive(csv.replace('by_source,0,1', 'other,0,1'))).toEqual(result);
+    const partial = csv.replace('by_source,5,1', 'other,5,1');
+    expect(derive(partial)).toMatchObject({
+      total_prompt_tokens: 1000,
+      server_gpu_cache_hit_rate: null,
+      server_external_cache_hit_rate: null,
+    });
+    expect(derive(partial.replaceAll('by_source,', 'by_source_total,'))).toMatchObject({
+      server_gpu_cache_hit_rate: null,
+    });
+  });
+
   it('replaces a partial vLLM source partition with both independent hit counters', () => {
     const csv = `Endpoint,Type,Metric,total,source
 w,counter,vllm:prompt_tokens,1000
@@ -917,6 +940,60 @@ Endpoint,Type,Metric,total
 p,counter,trtllm_kv_cache_reused_blocks_total,3
 p,counter,trtllm_kv_cache_missed_blocks,1`).server_gpu_cache_hit_rate,
     ).toBeUndefined();
+  });
+
+  it('requires each reporting TokenSpeed tier on every active prefill worker and DP rank', () => {
+    const csv = `Endpoint,Type,Metric,total,dp_rank
+p,counter,tokenspeed:prompt_tokens,900,0
+p,counter,tokenspeed:prompt_tokens,90,1
+q,counter,tokenspeed:prompt_tokens,10,0
+p,counter,tokenspeed:prefix_prompt_tokens_total,900,0
+p,counter,tokenspeed:prefix_prompt_tokens_total,90,1
+q,counter,tokenspeed:prefix_prompt_tokens_total,10,0
+q,counter,tokenspeed:prefix_prompt_tokens_total,0,1
+p,counter,tokenspeed:prefix_device_hit_tokens,600,0
+p,counter,tokenspeed:prefix_device_hit_tokens,40,1
+q,counter,tokenspeed:prefix_device_hit_tokens,10,0
+d,counter,tokenspeed:decode_prefix_prompt_tokens,1000,0
+d,counter,tokenspeed:prefix_prompt_tokens,1000,0
+d,counter,tokenspeed:generation_tokens,20,0`;
+    const options = { framework: 'tokenspeed', disagg: true };
+    const deviceOnly = derive(csv, options);
+    expect(deviceOnly.server_gpu_cache_hit_rate).toBe(0.65);
+    expect(deviceOnly.server_cpu_cache_hit_rate).toBeUndefined();
+    const both = `${csv}
+p,counter,tokenspeed:prefix_host_hit_tokens,90,0
+p,counter,tokenspeed:prefix_host_hit_tokens,10,1
+q,counter,tokenspeed:prefix_host_hit_tokens,0,0`;
+    const histogram = `${csv}
+Endpoint,Type,Metric,max,state
+p,gauge,tokenspeed:host_cache_blocks,120,total
+Endpoint,Type,Metric,sum,dp_rank
+p,histogram,tokenspeed:prefix_host_hit_ratio,90,0
+p,histogram,tokenspeed:prefix_host_hit_ratio,10,1
+q,histogram,tokenspeed:prefix_host_hit_ratio,0,0`;
+    for (const good of [both, histogram]) {
+      expect(derive(good, options)).toMatchObject({
+        server_gpu_cache_hit_rate: 0.65,
+        server_cpu_cache_hit_rate: 0.1,
+        server_external_cache_hit_rate: 0.1,
+      });
+    }
+    for (const bad of [
+      both.replace('device_hit_tokens,10,0', 'other,10,0'),
+      both.replace('host_hit_tokens,0,0', 'other,0,0'),
+      both.replace('device_hit_tokens,40,1', 'device_hit_tokens,40,2'),
+      both.replace('prefix_prompt_tokens_total,10,0', 'other,10,0'),
+      histogram.replace('host_hit_ratio,0,0', 'other,0,0'),
+    ]) {
+      expect(derive(bad, options)).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 20,
+        server_gpu_cache_hit_rate: null,
+        server_cpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+    }
   });
 
   it('excludes TokenSpeed decode admissions and uses the Host histogram only when configured', () => {

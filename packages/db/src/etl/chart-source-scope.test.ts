@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
+import { deriveAgentxCounters } from './agentx-counters';
 import { scopeChartSources } from './chart-source-scope';
 import {
   decodeChartSeriesSummary,
@@ -218,7 +219,117 @@ const workerData = (): MetricsMap => ({
   ),
 });
 
+const splitPorts = (bootstrap = 1, copyHits = 40): MetricsMap => {
+  const front = { engine_type: 'prefill', engine: '0' };
+  const back = { engine_type: 'decode', engine: '0' };
+  const pair = (first: number, copy = first) => [
+    counter('http://192.0.2.1:8001/metrics', first, front),
+    counter('http://192.0.2.1:8002/metrics', copy, front),
+  ];
+  return {
+    'vllm:prompt_tokens': metric(...pair(100), counter('d', 100, back)),
+    'vllm:generation_tokens': metric(...pair(1, bootstrap), counter('d', 50, back)),
+    'vllm:prefix_cache_hits': metric(...pair(40, copyHits)),
+    'vllm:prefix_cache_queries': metric(...pair(100)),
+  };
+};
+
 describe('logical chart scope and physical worker diagnostics', () => {
+  it('matches CSV on two mirrored prefill ports, keeping diagnostics and hiding addresses', () => {
+    const raw = splitPorts();
+    const csv = Buffer.from(
+      [
+        'Endpoint,Type,Metric,total,engine_type,engine',
+        ...Object.entries(raw).flatMap(([name, family]) =>
+          family.series!.map((row) =>
+            [
+              row.endpoint_url,
+              'counter',
+              name,
+              row.timeslices![0].rate,
+              row.labels!.engine_type,
+              '0',
+            ].join(','),
+          ),
+        ),
+      ].join('\n'),
+    );
+    const counters = deriveAgentxCounters({ ...pd, csv });
+    expect(counters.total_prompt_tokens).toBe(100);
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(raw, {}, pd);
+    expect(promptTokenTotals.prompt).toBe(counters.total_prompt_tokens);
+    expect(series.prefillTps).toEqual(point(100));
+    expect(series.decodeTps).toEqual(point(50));
+    expect(series.prefixCacheHitRate).toEqual(point(0.4));
+    expect(series.metricSources.filter((s) => s.source.role === 'prefill')).toHaveLength(2);
+    expect(JSON.stringify(series)).not.toContain('192.0.2.1');
+  });
+
+  it('retains both independent ports when their sum closes or the vectors disagree', () => {
+    for (const clientPromptTokens of [200, undefined]) {
+      const data = computeChartDataFromMetricPhases(
+        splitPorts(),
+        {},
+        { ...pd, clientPromptTokens },
+      );
+      expect(data.series.prefillTps).toEqual(point(200));
+    }
+    const distinctWorkers = splitPorts();
+    for (const family of Object.values(distinctWorkers)) {
+      const copy = family.series![1];
+      copy.labels = { ...copy.labels, worker_id: 'other' };
+    }
+    const siblingIds = splitPorts();
+    siblingIds['vllm:kv_cache_usage_perc'] = metric(
+      ...siblingIds['vllm:prompt_tokens']!.series!.slice(0, 2).map((row, i) => ({
+        endpoint_url: row.endpoint_url,
+        labels: { worker_id: String(i) },
+      })),
+    );
+    for (const raw of [splitPorts(2), distinctWorkers, siblingIds]) {
+      const data = computeChartDataFromMetricPhases(raw, {}, pd);
+      expect(data.promptTokenTotals.prompt).toBe(200);
+      expect(data.series.prefillTps).toEqual([]);
+    }
+  });
+
+  it('counts a mirrored decode once only when both client axes corroborate it', () => {
+    const raw = splitPorts();
+    for (const name of ['vllm:prompt_tokens', 'vllm:generation_tokens']) {
+      const rows = raw[name]!.series!;
+      rows.push({ ...rows[2], endpoint_url: 'd-copy' });
+    }
+    const data = computeChartDataFromMetricPhases(raw, {}, pd);
+    expect(data.series.prefillTps).toEqual(point(100));
+    expect(data.series.decodeTps).toEqual(point(50));
+    expect(data.series.metricSources.filter((s) => s.source.role === 'decode')).toHaveLength(2);
+    for (const clientGenerationTokens of [100, undefined]) {
+      const independent = computeChartDataFromMetricPhases(
+        raw,
+        {},
+        { ...pd, clientGenerationTokens },
+      );
+      expect(independent.series.decodeTps).toEqual(point(100));
+    }
+  });
+
+  it('withholds conflicting reuse without bypassing independent split coverage', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      splitPorts(1, 39),
+      {},
+      {
+        ...pd,
+        clientGenerationTokens: 500,
+      },
+    );
+    expect(series.prefillTps).toEqual(point(100));
+    expect(series.decodeTps).toEqual([]);
+    expect(series.serviceSource).toBe('workers');
+    expect(promptTokenTotals.mirrorCacheHeld).toBe(true);
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(series.prefixCacheHitsTps).toEqual([]);
+  });
+
   it('counts the first token once; decode transfer is not CPU reuse (#448907)', () => {
     const metrics = workerData();
     metrics['vllm:prompt_tokens_by_source'] = metric(

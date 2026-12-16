@@ -1013,7 +1013,169 @@ const at = (rate: number) => ({
   series: [{ timeslices: [{ start_ns: 0, end_ns: 1e9, rate }] }],
 });
 
+const sameEngineMetric = (dp_rank: string, value: number) => ({
+  series: [
+    {
+      endpoint_url: 'a:1',
+      labels: { engine: '0', dp_rank },
+      timeslices: [{ start_ns: 0, end_ns: 1e9, avg: value, rate: value }],
+    },
+  ],
+});
+
+const shardRate = (dp_rank: string, tp_rank: string, t: number, rate: number) =>
+  rateSeriesFor('a:1', { tp_rank, dp_rank }, t * 1e9, [rate]);
+
 describe('computeChartSeries summed series', () => {
+  it.each([
+    ['vllm', 'vllm:', 'prefix_cache_hits', 'prompt_tokens', 'engine'],
+    ['sglang', 'sglang:', 'cached_tokens', 'prompt_tokens', 'dp_rank'],
+    ['atom', 'atom:', 'prefix_cache_cached_tokens', 'prefix_cache_full_tokens', 'engine_idx'],
+    ['trt', 'trtllm_', 'prompt_cached_tokens', 'prompt_tokens', 'dp_rank'],
+    ['tokenspeed', 'tokenspeed:', 'prefix_device_hit_tokens', 'prefix_prompt_tokens', 'dp_rank'],
+  ] as const)(
+    'omits a %s interval missing both counters on an active rank, retaining measured totals',
+    (framework, stem, hits, denominator, rank) => {
+      const counter = (main: number, small: number, labels: Record<string, string> = {}) => {
+        const a = rateSeriesFor('a:1', { ...labels, [rank]: '0' }, 0, [main, main, main]);
+        const b = rateSeriesFor('a:1', { ...labels, [rank]: '1' }, 0, [small, small, small]);
+        b.timeslices.splice(1, 1);
+        return { series: [a, b] };
+      };
+      const prompt = counter(100, 10);
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          [`${stem}prompt_tokens`]: prompt,
+          [stem + denominator]: prompt,
+          [stem + hits]: counter(50, 2, framework === 'sglang' ? { cache_source: 'device' } : {}),
+          [`${stem}generation_tokens`]: counter(10, 1),
+        },
+        {},
+        { framework, disagg: false, clientPromptTokens: 330, clientGenerationTokens: 33 },
+      );
+      // A missing tick on the smaller rank still passes whole-run 5% coverage.
+      expect(promptTokenTotals).toMatchObject({ prompt: 320, prefixCacheHits: 154 });
+      expect(series.prefillTps).toEqual([0, 2].map((t) => ({ t, value: 110 })));
+      expect(series.decodeTps).toEqual([0, 2].map((t) => ({ t, value: 11 })));
+      expect(series.prefixCacheHitsTps).toEqual([0, 2].map((t) => ({ t, value: 52 })));
+      expect(series.prefixCacheHitRate).toEqual([0, 2].map((t) => ({ t, value: 52 / 110 })));
+    },
+  );
+
+  it('respects staggered rank edges, measured zeros and gauges on the worker clock', () => {
+    const a = { worker_id: 'p', dynamo_component: 'prefill', dp_rank: '0' };
+    const b = { ...a, dp_rank: '1' };
+    const first = rateSeriesFor('a:1', a, 0, [10, 10, 10, 10, 10, 10]);
+    const second = rateSeriesFor('a:1', b, 0.2e9, [20, 0, 20, 20, 20]);
+    second.timeslices.splice(2, 1);
+    const gauge = {
+      series: [first, second].map((s) => ({
+        ...s,
+        timeslices: s.timeslices.map((slice) => ({ ...slice, avg: 2 })),
+      })),
+    };
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'sglang:prompt_tokens': { series: [first, second] },
+        'sglang:num_running_reqs': gauge,
+        'sglang:num_queue_reqs': gauge,
+      },
+      {},
+      { framework: 'dynamo-sglang', disagg: true },
+    );
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 10 },
+      { t: 1, value: 30 },
+      { t: 2, value: 10 },
+      { t: 4, value: 30 },
+      { t: 5, value: 10 },
+    ]);
+    expect(series.metricSources[0]?.promptTps).toEqual(series.prefillTps);
+    expect(series.queueDepth.find(({ t }) => t === 3)).toEqual({
+      t: 3,
+      running: 2,
+      waiting: 2,
+      total: 4,
+    });
+  });
+
+  it.each(['worker_id', 'dp_rank', 'engine_idx'])(
+    'does not borrow another %s denominator behind the same engine label',
+    (key) => {
+      const counters = (a: number, b: number) => ({
+        series: [a, b].map((value, i) =>
+          rateSeriesFor('a:1', { engine: '0', [key]: String(i) }, 0, [value]),
+        ),
+      });
+      const { series } = computeChartDataFromMetricPhases(
+        { 'vllm:prompt_tokens': counters(100, 10), 'vllm:prefix_cache_hits': counters(0, 20) },
+        {},
+      );
+      expect(series.prefillTps).toEqual([{ t: 0, value: 110 }]);
+      expect(series.prefixCacheHitRate).toEqual([]);
+      expect(series.prefixCacheHitsTps).toEqual([]);
+    },
+  );
+
+  it('does not pair running or hits on DP 0 with waiting or queries on DP 1 behind engine 0', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prefix_cache_hits': sameEngineMetric('0', 20),
+        'vllm:prefix_cache_queries': sameEngineMetric('1', 100),
+        'vllm:num_requests_running': sameEngineMetric('0', 2),
+        'vllm:num_requests_waiting': sameEngineMetric('1', 1),
+      },
+      {},
+    );
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(series.prefixCacheHitsTps).toEqual([]);
+    expect(series.queueDepth).toEqual([]);
+  });
+
+  it.each(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank'])(
+    'averages %s copies before checking cache support and counting profiling deltas',
+    (shard) => {
+      const copy = (rank: string, start: number, rate: number) =>
+        rateSeriesFor('a:1', { dp_rank: '0', [shard]: rank }, start, [rate, rate]);
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        {
+          'vllm:prompt_tokens': { series: [copy('1', 1e6, 110), copy('0', 0, 90)] },
+          'vllm:prefix_cache_hits': { series: [copy('0', 0, 60), copy('1', 0, 60)] },
+          'vllm:prefix_cache_queries': { series: [copy('0', 0, 100)] },
+        },
+        {},
+      );
+      expect(series.prefillTps).toEqual([
+        { t: 0, value: 100 },
+        { t: 1, value: 100 },
+      ]);
+      expect(series.prefixCacheHitRate.map((p) => p.value)).toEqual([0.6, 0.6]);
+      expect(promptTokenTotals).toMatchObject({ prompt: 200, prefixCacheHits: 120 });
+    },
+  );
+
+  it('keeps non-overlapping shard intervals, independent DP ranks and phase boundaries separate', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': {
+          series: [
+            shardRate('0', '0', 1, 10),
+            shardRate('0', '1', 2, 20),
+            shardRate('1', '0', 1, 100),
+            shardRate('1', '1', 1, 100),
+          ],
+        },
+      },
+      { 'vllm:prompt_tokens': { series: [shardRate('0', '1', 0, 5), shardRate('0', '0', 0, 5)] } },
+    );
+    expect(series.prefillTps).toEqual([
+      { t: 0, value: 5 },
+      { t: 1, value: 110 },
+      { t: 2, value: 20 },
+    ]);
+    expect(promptTokenTotals.prompt).toBe(130);
+  });
+
   it.each([
     [442431, 411290, 236614],
     [443347, 664968, 5394000],
