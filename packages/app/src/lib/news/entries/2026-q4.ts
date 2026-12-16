@@ -1333,4 +1333,28 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 Qwen3.8-Flash-Next 的 AgentX FP8 测试中，vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，单芯片峰值吞吐量从 12 月 12 日的 41,948 tok/s 提升至 137,338 tok/s。',
     },
   },
+  {
+    id: '2026-12-16-amazon-ergo-mi355x-gb300-vllm',
+    date: '2026-12-16',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Ergo',
+      precision: 'fp4',
+      system: 'mi355x_vllm',
+      pinned: ['gb300_vllm'],
+      date: '2026-12-16',
+      metric: 'y_tokensPerDollarH',
+    },
+    en: {
+      title: 'Amazon Ergo 1.1T on vLLM: MI355X is competitive perf per TCO against GB300 NVL72',
+      summary:
+        'After AMD team fixed their broken vLLM Ergo image (https://github.com/vllm-project/vllm/issues/73556) and added decode specialized kernels, it is now competitive against GB300 NVL72.',
+    },
+    zh: {
+      title: 'Amazon Ergo 1.1T（vLLM）：MI355X 的单位总拥有成本（TCO）性能可与 GB300 NVL72 媲美',
+      summary:
+        'AMD 团队修复了 vLLM Ergo 镜像的问题（https://github.com/vllm-project/vllm/issues/73556），并加入了解码专用内核。现在 MI355X 的表现可与 GB300 NVL72 媲美。',
+    },
+  },
 ];
