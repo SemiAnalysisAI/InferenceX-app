@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'bun:test';
+import { agentxEvidence, publicServerEvidence } from './agentx-evidence';
+
+const pair = {
+  total_requests_completed: 10,
+  mean_input_tokens: 100,
+  mean_output_tokens_actual: 10,
+  total_prompt_tokens: 1000,
+  total_generation_tokens: 100,
+  server_metrics_ingest_version: 1,
+  server_gpu_cache_hit_rate: 0.6,
+  server_cpu_cache_hit_rate: 0.1,
+  server_external_cache_hit_rate: 0.3,
+  server_cache_hit_rate_source: 'trace_counters',
+};
+describe('AgentX public counter evidence', () => {
+  it('checks each axis independently and retains previously corroborated pairs', () => {
+    expect(
+      agentxEvidence({ ...pair, server_token_coverage_mismatch: 1, total_generation_tokens: 105 }),
+    ).toEqual({ status: 'verified', cacheAvailable: true });
+    for (const patch of [{ total_prompt_tokens: 949 }, { total_generation_tokens: 106 }])
+      expect(agentxEvidence({ ...pair, ...patch })).toEqual({
+        status: 'mismatch',
+        cacheAvailable: false,
+      });
+    expect(agentxEvidence({ ...pair, server_metrics_ingest_version: undefined }).status).toBe(
+      'unverified',
+    );
+    expect(agentxEvidence({ ...pair, mean_input_tokens: 0 }).status).toBe('missing');
+  });
+  it('does not add CPU twice or turn absent hits into zero', () => {
+    for (const patch of [
+      { server_cpu_cache_hit_rate: 0.4 },
+      { server_gpu_cache_hit_rate: 0.71 },
+      { server_gpu_cache_hit_rate: undefined },
+      { server_cache_incomplete: 1 },
+      { server_cache_hit_rate_source: null },
+    ])
+      expect(agentxEvidence({ ...pair, ...patch })).toEqual({
+        status: 'verified',
+        cacheAvailable: false,
+      });
+    expect(agentxEvidence({ ...pair, server_gpu_cache_hit_rate: 0 }).cacheAvailable).toBe(true);
+  });
+  it('masks unsupported public scalars without touching raw rows or throughput', () => {
+    const row = {
+      benchmark_type: 'agentic_traces',
+      metrics: { total_prompt_tokens: 100, server_gpu_cache_hit_rate: 0.8, tput_per_gpu: 900 },
+    };
+    expect(publicServerEvidence(row).metrics).toEqual({
+      server_counter_status: 'missing',
+      server_cache_available: false,
+      server_cache_incomplete: 1,
+      tput_per_gpu: 900,
+    });
+    expect(row.metrics.total_prompt_tokens).toBe(100);
+    const fixed = { ...row, benchmark_type: 'fixed' };
+    expect(publicServerEvidence(fixed)).toBe(fixed);
+  });
+});

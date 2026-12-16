@@ -23,7 +23,7 @@ on:
         required: false
         type: string
       review-stored-counters:
-        description: Review child only. Use all to replay stored CSVs or 34834280359 to restore its two missing ATOM traces.
+        description: Review child only. Use usage or parity for read-only ledgers, all to replay stored CSVs, or 34834280359 for two ATOM traces.
         type: boolean
         default: false
       child-identity:
@@ -79,6 +79,12 @@ jobs:
           fi
           if [[ "$REVIEW" == true ]]; then
             [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            if [[ "$RUN_ID" == usage || "$RUN_ID" == parity ]]; then
+              [[ "$CHILD" == pr-2184-agentx-server-metrics ]] || exit 1
+              echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' >> "$GITHUB_OUTPUT"
+              echo 'count=16' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             [[ "$RUN_ID" == all || ( "$RUN_ID" == 34834280359 && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
             echo 'count=1' >> "$GITHUB_OUTPUT"
@@ -167,6 +173,29 @@ jobs:
           fi
           echo "::add-mask::$database_url"
           echo "DATABASE_WRITE_URL=$database_url" >> "$GITHUB_ENV"
+      - name: Read child evidence without changing stored data
+        if: inputs.review-stored-counters == true && (inputs.run-id == 'usage' || inputs.run-id == 'parity')
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+          PARITY_SHARD: ${{ matrix.shard }}
+          PARITY_SHARDS: ${{ needs.scope.outputs.count }}
+          REPORT: ${{ inputs.run-id }}
+        run: |
+          export PARITY_CSV="$RUNNER_TEMP/$REPORT-$PARITY_SHARD.csv"
+          if [[ "$REPORT" == usage ]]; then
+            bun packages/db/src/review-agentx-usage.ts "$PARITY_SHARD" "$PARITY_SHARDS" > "$PARITY_CSV"
+          else
+            bun packages/db/src/review-agentx-parity.ts
+          fi
+          test -s "$PARITY_CSV"
+      - name: Retain only the aggregate review ledger
+        if: inputs.review-stored-counters == true && (inputs.run-id == 'usage' || inputs.run-id == 'parity')
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: agentx-${{ inputs.run-id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/${{ inputs.run-id }}-${{ matrix.shard }}.csv
+          if-no-files-found: error
+          retention-days: 7
       - name: Restore a missing trace from its registered original artifact
         if: inputs.restore-missing-trace == true
         env:
