@@ -58,6 +58,7 @@ interface SearchableSelectProps {
   onValueChange: (value: string) => void | boolean;
   placeholder?: string;
   initialLabel?: string;
+  fallbackLabel?: string;
   className?: string;
   contentClassName?: string;
   triggerId?: string;
@@ -84,6 +85,7 @@ export function SearchableSelect({
   onValueChange,
   placeholder: placeholderProp,
   initialLabel,
+  fallbackLabel,
   className,
   contentClassName,
   triggerId,
@@ -167,8 +169,8 @@ export function SearchableSelect({
       const match = group.options.find((opt) => opt.value === shownValue);
       if (match) return match.label;
     }
-    return undefined;
-  }, [groups, shownValue]);
+    return fallbackLabel;
+  }, [groups, shownValue, fallbackLabel]);
   const triggerLabel = mounted ? (selectedLabel ?? placeholder) : (initialLabel ?? placeholder);
 
   const handleSelect = (optionValue: string) => {

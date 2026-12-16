@@ -87,11 +87,33 @@ it('shows just the two axis pickers on fixed-sequence news charts', () => {
   expect(isVisible(testId('yaxis-metric-selector'))).toBe(true);
 });
 
-it('uses the dashboard cost tier when switching news chart metrics', async () => {
-  mount(<NewsAxes />, { inference: {}, unofficial: {} });
+const primaryMetrics = [
+  'y_tokensPerDollarH',
+  'y_tpPerGpu',
+  'y_tpPerMw',
+  'y_outputTokensPerDollarH',
+  'y_outputTputPerGpu',
+];
+
+it('labels a saved news metric without adding it to the five choices', async () => {
+  mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_inputTputPerGpu' }, unofficial: {} });
+  expect(get('[data-testid="yaxis-metric-selector"]').textContent).toContain(
+    'Input Token Throughput per Chip',
+  );
   await openMenu('yaxis-metric-selector');
-  click(contains('[data-slot="select-item"]', /^Cost per Million Total Tokens$/u));
-  expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_costh');
+  expect(selectItems().map((item) => item.dataset.value)).toEqual(primaryMetrics);
+});
+
+it('limits news charts to five metrics and keeps the active cost tier', async () => {
+  mount(<NewsAxes />, { inference: { selectedYAxisMetric: 'y_tokensPerDollarR' }, unofficial: {} });
+  await openMenu('yaxis-metric-selector');
+  expect(selectItems().map((item) => item.dataset.value)).toEqual(
+    primaryMetrics.map((key) => key.replace(/DollarH$/u, 'DollarR')),
+  );
+  expect($('[data-slot="select-label"]')).toBeNull();
+  expect($('input[aria-label="Search options"]')).toBeNull();
+  click(contains('[data-slot="select-item"]', /^Output Tokens per \$1 TCO$/u));
+  expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_outputTokensPerDollarR');
 });
 
 it('associates each Chip Config label with its own chart trigger', () => {
@@ -116,6 +138,24 @@ it('associates each Chip Config label with its own chart trigger', () => {
 describe('Inference ChartControls', () => {
   beforeEach(() => {
     mountControls();
+  });
+
+  it('lists five metrics in order, followed by searchable Advanced options', async () => {
+    await openMenu('yaxis-metric-selector');
+    const groups = $$('[role="rowgroup"]');
+    expect(groups).toHaveLength(2);
+    expect(
+      [...groups[0].querySelectorAll<HTMLElement>('[data-select-option]')].map(
+        (item) => item.dataset.value,
+      ),
+    ).toEqual(primaryMetrics);
+    expect(groups[1].querySelector('[data-slot="select-label"]')?.textContent).toBe('Advanced');
+    const keys = selectItems().map((item) => item.dataset.value);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.slice(5)).toContain('y_inputTputPerGpu');
+    type(searchInput(), 'Input Token Throughput per Chip');
+    click(await eventually(() => get('[data-value="y_inputTputPerGpu"]')));
+    expect(stubs.setSelectedYAxisMetric).toHaveBeenCalledWith('y_inputTputPerGpu');
   });
 
   it('offers no measured power or energy metrics; they live on the PowerX tab', async () => {
