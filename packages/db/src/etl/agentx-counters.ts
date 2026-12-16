@@ -1,15 +1,16 @@
 /** AgentX headline metrics from AIPerf's profiling window, never the warmup or per-tick rates. */
 import {
-  engineKey,
   fraction,
   gaugeStat,
   hasRedactedCollision,
+  hostPort,
   parseScrapeCsv,
   rate,
   type Scrape,
   type ScrapeSeries,
   sumByLabel,
   sumStat,
+  totalsByEngine,
   trtEndpointRoles,
 } from './agentx-server-metrics/scrape';
 
@@ -73,11 +74,12 @@ function counter(scrape: Scrape, name: string): number | null {
 }
 
 function roleOf(label?: string): Role | undefined {
-  const value = label?.toLowerCase() ?? '';
+  const value = label?.trim().toLowerCase() ?? '';
   if (['prefill', 'context', 'ctx'].includes(value)) return 'prefill';
   if (['decode', 'backend', 'generation', 'gen'].includes(value)) return 'decode';
   if (['frontend', 'router'].includes(value)) return 'router';
-  if (['agg', 'aggregated', 'combined', 'prefill_and_decode'].includes(value)) return 'combined';
+  if (['agg', 'aggregate', 'aggregated', 'combined', 'prefill_and_decode'].includes(value))
+    return 'combined';
   return undefined;
 }
 
@@ -92,8 +94,24 @@ function labelled({ labels }: ScrapeSeries): Role | undefined {
   );
 }
 
-function hostPort(endpoint: string): string {
-  return endpoint.replace(/^https?:\/\//iu, '').split('/')[0]!;
+export function normalizeEndpointRoles(entries: Iterable<[string, unknown]>) {
+  const hints = new Map<string, Role | 'unknown'>();
+  for (const [key, value] of entries) {
+    const endpoint = hostPort(key);
+    const role = typeof value === 'string' ? roleOf(value) : undefined;
+    if (!endpoint || endpoint.includes('***') || !role) continue;
+    const previous = hints.get(endpoint);
+    // The frontend can itself be a declared aggregate worker. Conflicting
+    // prefill/decode declarations cannot establish either role.
+    if (!previous || previous === role) hints.set(endpoint, role);
+    else if (
+      (previous === 'combined' && role === 'router') ||
+      (previous === 'router' && role === 'combined')
+    )
+      hints.set(endpoint, 'combined');
+    else hints.set(endpoint, 'unknown');
+  }
+  return hints;
 }
 
 export function rolesFor(
@@ -106,19 +124,15 @@ export function rolesFor(
 ) {
   const roles = new Map<string, Role>();
   const markers = new Map<string, Role>();
-  const hints = new Map<string, Role>();
-  for (const [key, value] of Object.entries(input.endpointRoles ?? {})) {
-    // Two redacted hosts can share the same port and thus the same placeholder.
-    const hint = roleOf(value);
-    if (hint && !key.includes('***REDACTED***')) hints.set(hostPort(key), hint);
-  }
+  const hints = normalizeEndpointRoles(Object.entries(input.endpointRoles ?? {}));
   if (engine === 'trtllm_') {
-    for (const [endpoint, role] of trtEndpointRoles(scrape)) roles.set(endpoint, role);
+    for (const [endpoint, role] of trtEndpointRoles(scrape)) roles.set(hostPort(endpoint), role);
   }
   for (const [name, rows] of scrape) {
     for (const row of rows) {
-      const { endpoint, stats } = row;
-      if (!endpoint || endpoint.includes('***REDACTED***')) continue;
+      const { stats } = row;
+      const endpoint = hostPort(row.endpoint);
+      if (!endpoint || endpoint.includes('***')) continue;
       const role = labelled(row);
       if (role) roles.set(endpoint, role);
       if (
@@ -164,8 +178,8 @@ export function rolesFor(
     if (endpoints.length === 2 && input.clientPromptTokens && input.clientGenerationTokens) {
       for (const endpoint of endpoints) {
         const other = endpoints.find((key) => key !== endpoint)!;
-        const p = select(scrape, (s) => s.endpoint === endpoint);
-        const d = select(scrape, (s) => s.endpoint === other);
+        const p = select(scrape, (s) => hostPort(s.endpoint) === endpoint);
+        const d = select(scrape, (s) => hostPort(s.endpoint) === other);
         const pGeneration = counter(p, 'atom:generation_tokens');
         if (
           batches(p) > 10 * batches(d) &&
@@ -181,13 +195,44 @@ export function rolesFor(
     }
   }
   return (row: ScrapeSeries) => {
-    if (row.endpoint.includes('***REDACTED***')) return labelled(row);
-    const hint = hints.get(hostPort(row.endpoint));
+    const endpoint = hostPort(row.endpoint);
+    if (endpoint.includes('***')) return labelled(row);
+    const hint = hints.get(endpoint);
     // A proxy can expose the upstream worker's labels verbatim.
     return hint === 'router'
       ? hint
-      : (labelled(row) ?? hint ?? roles.get(row.endpoint) ?? markers.get(row.endpoint));
+      : (labelled(row) ??
+          (hint === 'unknown' ? undefined : hint) ??
+          roles.get(endpoint) ??
+          markers.get(endpoint));
   };
+}
+
+/** Some producer exports alias a worker and frontend before uploading just
+ * the router hint. If excluding it breaks an exact pair on both axes, neither
+ * interpretation is safe to verify from the 5% coverage screen alone. */
+export function ambiguousRouter(
+  scrape: Scrape,
+  direct: Scrape,
+  engine: Engine,
+  input: Pick<CounterInput, 'clientPromptTokens' | 'clientGenerationTokens' | 'endpointRoles'>,
+): boolean {
+  const { clientPromptTokens: prompt, clientGenerationTokens: generation } = input;
+  if (
+    !prompt ||
+    !generation ||
+    !Object.values(input.endpointRoles ?? {}).some((r) => roleOf(r) === 'router')
+  )
+    return false;
+  const short = (metric: string, client: number) => {
+    const n = counter(direct, engine + metric);
+    return (
+      n !== null &&
+      n < Math.round(client) &&
+      counter(scrape, engine + metric) === Math.round(client)
+    );
+  };
+  return short('prompt_tokens', prompt) && short('generation_tokens', generation);
 }
 
 // Client and worker windows can differ slightly at the profiling boundary.
@@ -274,19 +319,27 @@ function strictCopy(
 const REUSE_PRECISION = 5e-5;
 
 /** Two observations of the same engines must publish the same reuse. */
-function reuseDiffers(a: Scrape, b: Scrape, promptName: string, prefillEngine?: Engine): boolean {
+function reuseDiffers(
+  a: Scrape,
+  b: Scrape,
+  promptName: string,
+  engine: Engine = 'vllm:',
+  split = false,
+): boolean {
   const reuse = (side: Scrape) => {
-    const { gpu, external, cpu } = cacheRates(
-      prefillEngine ?? 'vllm:',
+    const { gpu, external, cpu, incomplete } = cacheRates(
+      engine,
       side,
       counter(side, promptName),
-      Boolean(prefillEngine),
+      split,
       null,
     );
-    return [gpu, external, cpu ?? null];
+    return incomplete ? null : [gpu, external, cpu ?? null];
   };
+  const first = reuse(a);
   const other = reuse(b);
-  return reuse(a).some((value, i) => {
+  if (!first || !other) return true;
+  return first.some((value, i) => {
     const copy = other[i]!;
     return !(
       Object.is(value, copy) ||
@@ -408,7 +461,9 @@ export function resolveMirrors(
   const seen = new Map<string, string>();
   const mirrors = new Map<string, string>();
   let cacheHeld = false;
-  for (const [endpoint, { counters, entries }] of vectors) {
+  // Keep the same representative even when rates differ below reporting precision.
+  for (const endpoint of [...vectors.keys()].sort()) {
+    const { counters, entries } = vectors.get(endpoint)!;
     if (counters.size !== 2) continue;
     const signature = JSON.stringify(entries.toSorted());
     const first = seen.get(signature);
@@ -417,9 +472,15 @@ export function resolveMirrors(
       continue;
     }
     mirrors.set(endpoint, first);
-    if (role === 'prefill') {
+    if (role !== 'decode') {
       const side = (key: string) => select(scrape, (row) => row.endpoint === key);
-      cacheHeld ||= reuseDiffers(side(first), side(endpoint), promptName, engine);
+      cacheHeld ||= reuseDiffers(
+        side(first),
+        side(endpoint),
+        promptName,
+        engine,
+        role === 'prefill',
+      );
     }
   }
   if (mirrors.size === 0) {
@@ -470,7 +531,8 @@ export function resolveMirrors(
         ) {
           const [k, n] = differing[0]!;
           const other = bIn.get(k)!;
-          if (Math.abs(n - other) <= 0.01 * Math.min(n, other)) return kept(n > other ? a : b);
+          if (Math.abs(n - other) <= 0.01 * Math.min(n, other))
+            return { scrape: n > other ? a : b, cacheHeld: reuseDiffers(a, b, promptName) };
         }
       }
       const copy = a && b && strictCopy(a, b, promptName, generationName, client, output);
@@ -498,7 +560,11 @@ export function resolveMirrors(
         );
       });
     });
-    if (matches.length === 1) return kept(select(scrape, (row) => row.endpoint !== matches[0]));
+    if (matches.length === 1) {
+      const direct = select(scrape, (row) => row.endpoint !== matches[0]);
+      const proxy = select(scrape, (row) => row.endpoint === matches[0]);
+      return { scrape: direct, cacheHeld: reuseDiffers(direct, proxy, promptName) };
+    }
     return (
       aggregatePort(scrape, [...vectors.keys()], promptName, generationName, client, output) ??
       kept(scrape)
@@ -519,16 +585,51 @@ export function resolveMirrors(
   return kept(scrape);
 }
 
-// A full query total can still be missing one engine's hit counter.
-function missingVllmHits(scrape: Scrape, prefix: string): boolean {
-  const rows = (name: string) => scrape.get(name) ?? scrape.get(`${name}_total`) ?? [];
-  const hits = rows(`vllm:${prefix}hits`);
-  if (hits.length === 0) return false;
-  const reported = new Set(hits.filter((row) => row.stats.total !== undefined).map(engineKey));
-  const queries = rows(`vllm:${prefix}queries`);
-  const expected =
-    queries.length === 0 && prefix === 'prefix_cache_' ? rows('vllm:prompt_tokens') : queries;
-  return expected.some((row) => (row.stats.total ?? 0) > 0 && !reported.has(engineKey(row)));
+// The 5% aggregate screen cannot detect a small worker missing from either side.
+function incompleteVllmCounters(scrape: Scrape, external: boolean): boolean {
+  const prefix = external ? 'vllm:external_prefix_cache_' : 'vllm:prefix_cache_';
+  const hits = totalsByEngine(scrape, `${prefix}hits`);
+  const queries = totalsByEngine(scrape, `${prefix}queries`);
+  if (hits.size === 0 && queries.size === 0) return false;
+  const prompts = totalsByEngine(scrape, 'vllm:prompt_tokens');
+  // Older exports can omit the entire local query family. Connector queries
+  // cover only a subset of prompts, so they cannot use this substitution.
+  const expected = !external && queries.size === 0 ? prompts : queries;
+  if (!external) {
+    for (const [key, n] of prompts) if (n > 0 && !expected.get(key)) return true;
+  }
+  for (const [key, n] of expected) {
+    if (n < 0 || (n > 0 && (!hits.has(key) || (prompts.size > 0 && !prompts.get(key)))))
+      return true;
+  }
+  for (const [key, n] of hits) {
+    if (n < 0 || n > (expected.get(key) ?? 0)) return true;
+  }
+  return false;
+}
+
+function incompleteSglangTiers(scrape: Scrape, sources: string[]): boolean {
+  const prompts = totalsByEngine(scrape, 'sglang:prompt_tokens');
+  const cached = (source: string) => totalsByEngine(scrape, 'sglang:cached_tokens', source);
+  const totals = cached('total');
+  const tiers = sources.map(cached);
+  if (totals.size > 0 && tiers.length === 0) return true;
+  for (const tier of [...tiers, totals]) {
+    for (const [key, hits] of tier) {
+      if (hits < 0 || hits > (prompts.get(key) ?? 0)) return true;
+    }
+  }
+  for (const [key, tokens] of prompts) {
+    if (tokens <= 0) continue;
+    let sum = 0;
+    for (const tier of tiers) {
+      const hits = tier.get(key);
+      if (hits === undefined) return true;
+      sum += hits;
+    }
+    if (sum > tokens || (totals.has(key) && totals.get(key) !== sum)) return true;
+  }
+  return false;
 }
 
 interface CacheRates {
@@ -575,6 +676,10 @@ function cacheRates(
         storageTiers.length > 0 ? storageTiers.reduce((sum, [, n]) => sum + n, 0) : null;
       const offGpu = storage === null ? host : (host ?? 0) + storage;
       return {
+        incomplete: incompleteSglangTiers(scrape, [
+          ...['device', 'host'].filter((source) => cached.has(source)),
+          ...storageTiers.map(([source]) => source),
+        ]),
         gpu: rate(cached.get('device') ?? null, prompt),
         cpu: rate(host, prompt),
         external: rate(offGpu, prompt),
@@ -614,6 +719,11 @@ function cacheRates(
         'cache_tier',
       );
       const cached = read('prompt_cached_tokens');
+      const positiveTier = (read('prompt_cache_hit_tokens') ?? 0) > 0;
+      // A process zero cannot corroborate even a very small positive tier.
+      // Only an independently measured frontend can resolve that conflict.
+      if (cached === 0 && positiveTier && (frontendHits ?? 0) <= 0)
+        return { gpu: null, external: null, incomplete: true };
       if (tiers.size > 0 && prompt && prompt > 0) {
         const sum = [...tiers.values()].reduce((a, b) => a + b, 0);
         const check = frontendHits ?? cached;
@@ -636,8 +746,8 @@ function cacheRates(
           };
         }
       }
-      if (cached === 0 && frontendHits && frontendHits > 0)
-        return { gpu: Number.NaN, external: null };
+      if (cached === 0 && (frontendHits ?? 0) > 0)
+        return { gpu: null, external: null, incomplete: true };
       return { gpu: rate(cached, prompt), external: null };
     }
     case 'vllm:': {
@@ -650,20 +760,26 @@ function cacheRates(
       );
       const total = [...bySource.values()].reduce((sum, n) => sum + n, 0);
       const queries = read('prefix_cache_queries');
-      if (prompt && total && Math.abs(total - prompt) > prompt * 0.01) {
-        const hits = read('prefix_cache_hits');
-        return {
-          incomplete: missingVllmHits(scrape, 'prefix_cache_'),
-          gpu:
-            queries && hits !== null && Math.abs(queries - prompt) <= prompt * 0.01
-              ? hits / queries
-              : Number.NaN,
-          external: null,
-        };
+      const partial =
+        prompt !== null &&
+        prompt > 0 &&
+        bySource.size > 0 &&
+        Math.abs(total - prompt) > prompt * 0.01;
+      if (partial) {
+        if (
+          !queries ||
+          Math.abs(queries - prompt) > prompt * 0.01 ||
+          read('prefix_cache_hits') === null ||
+          ((bySource.get('external_kv_transfer') ?? 0) > 0 &&
+            read('external_prefix_cache_hits') === null)
+        )
+          return { gpu: null, external: null, incomplete: true };
+        // Discard the whole partition. Neither tier can borrow a partial bucket.
+        bySource.clear();
       }
       // External queries can cover only GPU misses. Both tiers must use
       // the full source partition or the full local lookup population.
-      const denominator = total || (queries ?? prompt);
+      const denominator = partial ? queries : total || (queries ?? prompt);
       const local = bySource.get('local_cache_hit') ?? read('prefix_cache_hits');
       const external = bySource.get('external_kv_transfer') ?? read('external_prefix_cache_hits');
       return {
@@ -671,11 +787,10 @@ function cacheRates(
         incomplete:
           (external !== null && !denominator) ||
           (!bySource.has('local_cache_hit') &&
-            local !== null &&
-            (missingVllmHits(scrape, 'prefix_cache_') ||
-              (total > 0 && queries !== null && !agrees(queries, total)))) ||
-          (!bySource.has('external_kv_transfer') &&
-            missingVllmHits(scrape, 'external_prefix_cache_')),
+            Boolean(denominator) &&
+            (incompleteVllmCounters(scrape, false) ||
+              (!partial && total > 0 && queries !== null && !agrees(queries, total)))) ||
+          (!bySource.has('external_kv_transfer') && incompleteVllmCounters(scrape, true)),
         gpu: rate(local, denominator),
         external: rate(external, denominator),
       };
@@ -761,6 +876,17 @@ export function deriveAgentxMeasurement(input: CounterInput): {
     input.disagg ||
     (prefill.size > 0 && decodeWorkers.size > 0) ||
     (engine === 'tokenspeed:' && decodeWorkers.size > 0);
+  if (!split && ambiguousRouter(scrape, direct, engine, input)) {
+    return {
+      values: {
+        server_token_coverage_mismatch: 1,
+        server_gpu_cache_hit_rate: null,
+        server_cpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      },
+      scrape,
+    };
+  }
   // Compare copies only within an identified role. The same prompt is
   // legitimately reported once on each side of a transfer.
   const resolved = split

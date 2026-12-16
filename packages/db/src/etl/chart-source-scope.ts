@@ -1,5 +1,5 @@
-import { agrees, resolveMirrors, rolesFor } from './agentx-counters';
-import { sumStat, type ScrapeSeries } from './agentx-server-metrics/scrape';
+import { agrees, ambiguousRouter, resolveMirrors, rolesFor } from './agentx-counters';
+import { hostPort, sumStat, type ScrapeSeries } from './agentx-server-metrics/scrape';
 import type { MetricsMap, RawSeries } from './compute-chart-series';
 import {
   selectServerMetricsAdapter,
@@ -17,7 +17,7 @@ interface ChartScope {
   workers: ChartWorker[];
   rolesUnidentified: boolean;
   pooled: boolean;
-  mirrorCheck?: 'pair' | 'generation';
+  mirrorCheck?: 'pair' | 'generation' | 'unresolved';
   cacheHeld?: boolean;
 }
 
@@ -125,7 +125,9 @@ function summary(name: string, series: RawSeries, native: boolean): ScrapeSeries
   if (
     !series.warmup &&
     stats.total === undefined &&
-    /(?:prompt|generation)_tokens(?:_total)?$/u.test(name)
+    /(?:prompt_tokens(?:_by_source)?|generation_tokens|prefix_cache_(?:hits|queries)|cached_tokens|prompt_cache_hit_tokens)(?:_total)?$/u.test(
+      name,
+    )
   ) {
     for (const slice of series.timeslices ?? []) {
       const seconds = ((slice.end_ns ?? 0) - (slice.start_ns ?? 0)) / 1e9;
@@ -166,6 +168,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
   if (
     !engine ||
     (!context.disagg &&
+      !context.requireAggregateRoles &&
       !mirrorCheck &&
       !context.clientPromptTokens &&
       !context.clientGenerationTokens &&
@@ -225,10 +228,23 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
     agrees(atomOutput, context.clientGenerationTokens);
   if (!context.disagg) {
     const direct = new Map<string, ScrapeSeries[]>();
+    const endpoints = new Set<string>();
+    let identifiedRouter = false;
     for (const [name, rows] of scrape) {
       const selected = rows.filter((row) => roleOf(row) !== 'router');
+      if (name.startsWith(engine)) {
+        if (selected.length !== rows.length) identifiedRouter = true;
+        for (const row of rows) endpoints.add(hostPort(row.endpoint));
+      }
       if (selected.length > 0) direct.set(name, selected);
     }
+    // A proxy may copy worker labels and profiling totals while reporting
+    // different per-tick rates. Rebuilding needs the original exclusion.
+    if (
+      (context.requireAggregateRoles && endpoints.size > 1 && !identifiedRouter) ||
+      ambiguousRouter(scrape, direct, engine, context)
+    )
+      return { ...unchanged, mirrorCheck: 'unresolved' };
     if (![...direct.keys()].some((key) => key.startsWith(engine))) return unchanged;
     const { scrape: unique, cacheHeld } = resolveMirrors(
       direct,

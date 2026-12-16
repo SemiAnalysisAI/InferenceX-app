@@ -35,7 +35,6 @@ beforeAll(async () => {
       chart_series_summary_version integer
     );
     create table configs (id integer primary key, framework text, disagg boolean);
-    insert into configs values (1, 'dynamo-vllm', true);
     create table benchmark_results (
       id bigint primary key,
       config_id integer default 1,
@@ -46,7 +45,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.exec('truncate benchmark_results, agentic_trace_replay');
+  await db.exec(`truncate benchmark_results, agentic_trace_replay, configs;
+    insert into configs values (1, 'dynamo-vllm', true)`);
   await sql`
     insert into agentic_trace_replay (id, chart_series)
     values (1, ${{ version: CHART_SERIES_VERSION - 1 }}::jsonb)
@@ -114,7 +114,91 @@ const copies = (rate: number) => ({
     timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
   })),
 });
+const tickSeries = (host: string, values: number[], labels = {}) => ({
+  endpoint_url: `http://${host}:6100/metrics`,
+  labels,
+  stats: { total: values[0]! + values[1]! },
+  timeslices: values.map((rate, t) => ({ start_ns: t * 1e9, end_ns: (t + 1) * 1e9, rate })),
+});
+const routerAndWorkers = (main: number, small: number, labels = {}) => ({
+  series: [
+    tickSeries('router', [small, small], labels),
+    tickSeries('w1', [main, main], labels),
+    tickSeries('w2', [small, small], labels),
+  ],
+});
+const mirrored = (rate: number) => ({
+  series: ['router', 'w1'].map((host) => tickSeries(host, [rate, rate])),
+});
+
 describe('backfillChartSeriesRow', () => {
+  it.each(['sglang', 'vllm'])(
+    'keeps the %s aggregate chart and summary when router metadata was lost',
+    async (framework) => {
+      const raw = {
+        infmax_model_prefix: 'dsr1',
+        hw: 'h200-nv',
+        framework,
+        precision: 'fp8',
+        scenario_type: 'agentic-coding',
+        users: 16,
+        disagg: false,
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 10,
+        total_requests_completed: 10,
+        server_metrics_metadata: { version: 1, endpoint_roles: { 'router:6100': 'router' } },
+      };
+      const point = mapBenchmarkRow(raw, createSkipTracker())!;
+      const exported: MetricsMap =
+        framework === 'sglang'
+          ? {
+              'sglang:prompt_tokens': routerAndWorkers(480, 20),
+              'sglang:generation_tokens': routerAndWorkers(48, 2),
+              'sglang:cached_tokens': routerAndWorkers(240, 0, { cache_source: 'device' }),
+            }
+          : {
+              'vllm:prompt_tokens': mirrored(500),
+              'vllm:generation_tokens': mirrored(50),
+              'vllm:prefix_cache_hits': {
+                series: [tickSeries('router', [200, 400]), tickSeries('w1', [300, 300])],
+              },
+            };
+      const { series: ingested } = computeChartDataFromMetricPhases(
+        exported,
+        {},
+        {
+          ...point.config,
+          ...clientCoverage(raw, point.metrics),
+        },
+      );
+      expect(ingested.prefillTps.map((p) => p.value)).toEqual([500, 500]);
+      expect(ingested.decodeTps.map((p) => p.value)).toEqual([50, 50]);
+      expect(ingested.prefixCacheHitRate.map((p) => p.value)).toEqual(
+        framework === 'sglang' ? [0.48, 0.48] : [0.6, 0.6],
+      );
+      await sql`update configs set disagg=false, framework=${framework} where id=1`;
+      await prepare(point.metrics, exported);
+      await writeChartSeriesBackfill(sql, 1, ingested, null);
+      const before = await chart();
+      const rows = await benchmarks();
+      for (const force of [true, false]) {
+        expect(await backfillChartSeriesRow(sql, 1, force)).toBe('skipped');
+        expect(await chart()).toEqual(before);
+        expect(await benchmarks()).toEqual(rows);
+      }
+      // Explicit router labels in the trace restore the original scope.
+      for (const metric of Object.values(exported)) {
+        const proxy = metric.series![0]!;
+        proxy.labels = { ...proxy.labels, role: 'router' };
+      }
+      await prepare(point.metrics, exported);
+      expect(await backfillChartSeriesRow(sql, 1, true)).toBe('ok');
+      const rebuilt = await chart();
+      expect(rebuilt.chart_series).toEqual(before.chart_series);
+      expect(await benchmarks()).toEqual(rows);
+    },
+  );
+
   it('does not pool unlabelled workers when only the original result supplied their roles', async () => {
     const raw = {
       infmax_model_prefix: 'dsr1',

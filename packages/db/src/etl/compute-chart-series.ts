@@ -1266,9 +1266,10 @@ function buildChartData(
     client > 0 &&
     agrees(countTotal(rows), client);
   const mirrorsUnresolved =
-    mirrorCheck &&
-    ((mirrorCheck === 'pair' && !coveredByClient(promptSeries, context.clientPromptTokens)) ||
-      !coveredByClient(pickSeries(...generationCounters), context.clientGenerationTokens));
+    mirrorCheck === 'unresolved' ||
+    (mirrorCheck &&
+      ((mirrorCheck === 'pair' && !coveredByClient(promptSeries, context.clientPromptTokens)) ||
+        !coveredByClient(pickSeries(...generationCounters), context.clientGenerationTokens)));
   const diagnostics = mirrorsUnresolved ? endpointDiagnostics(rawMetrics, context) : workers;
   const metricSources: MetricSourceSeries[] = [];
   if (diagnostics.length > 0) {

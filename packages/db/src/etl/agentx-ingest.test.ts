@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'bun:test';
-import { applyAgentxScrape, processAgentxProfile, recoverAgentxProfile } from './agentx-ingest';
+import {
+  applyAgentxScrape,
+  endpointRoles,
+  processAgentxProfile,
+  recoverAgentxProfile,
+} from './agentx-ingest';
 import { mapBenchmarkRow } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
 
@@ -20,6 +25,67 @@ function makePoint() {
     createSkipTracker(),
   )!;
 }
+
+describe('AgentX endpoint identities', () => {
+  const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
+w1:6100,counter,sglang:prompt_tokens,960
+w1:6100,counter,sglang:generation_tokens,96
+w1:6100,counter,sglang:cached_tokens,480,device
+http://w2:6100/metrics,counter,sglang:prompt_tokens,40
+http://w2:6100/metrics,counter,sglang:generation_tokens,4
+http://w2:6100/metrics,counter,sglang:cached_tokens,0,device`);
+  function ingest(roles: Record<string, unknown>) {
+    const point = makePoint();
+    point.config.framework = 'sglang';
+    applyAgentxScrape(
+      point,
+      {
+        server_metrics_metadata: { version: 1, endpoint_roles: roles },
+        request_metrics: { tokens: { input: { total: 1000 }, output_actual: { total: 100 } } },
+      },
+      csv,
+    );
+    return point.metrics;
+  }
+  it('keeps an aggregate worker also named as the frontend under a different spelling', () => {
+    for (const roles of [
+      { ' W2.:6100 ': 'router', 'w2:6100': 'agg' },
+      { 'w2:6100': 'combined', ' HTTPS://W2.:6100/metrics ': 'frontend' },
+    ]) {
+      expect(
+        endpointRoles({ server_metrics_metadata: { version: 1, endpoint_roles: roles } }),
+      ).toEqual({
+        'w2:6100': 'combined',
+      });
+      expect(ingest(roles)).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_counter_pair_verified: 1,
+        server_gpu_cache_hit_rate: 0.48,
+      });
+    }
+  });
+  it('does not verify a short pair when only a conflicting router hint survived aliasing', () => {
+    const held = ingest({ 'w2:6100': 'router' });
+    expect(held.server_counter_pair_verified).toBeUndefined();
+    expect(held.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(held.server_cache_incomplete).toBe(1);
+  });
+  it('normalizes legacy hosts before resolving conflicts, without merging ports or redacted hosts', () => {
+    expect(
+      endpointRoles({
+        server_metrics: {
+          sources: [
+            { id: 'engine| HTTP://W2.:6100/metrics', role: 'prefill' },
+            { id: 'engine|w2:6100 ', role: 'decode' },
+            { id: 'engine|W2.:6200', role: 'decode' },
+            { id: 'engine|***REDACTED***:6200', role: 'prefill' },
+          ],
+        },
+      }),
+    ).toEqual({ 'w2:6100': 'unknown', 'w2:6200': 'decode' });
+  });
+});
 
 function run(legacy: Record<string, number>, generation: number, extra = '', disagg = false) {
   const point = makePoint();
@@ -235,6 +301,83 @@ p,histogram,vllm:request_prompt_tokens,11,1017,prefill
 d,histogram,vllm:request_prompt_tokens,11,1017,decode
 p,histogram,vllm:request_generation_tokens,11,11,prefill
 d,histogram,vllm:request_generation_tokens,11,101,decode`;
+
+  it.each([
+    [10, 11],
+    [20, 17],
+  ])(
+    'checks the longer window when bootstrap debits hide the prompt excess (%i requests, %i warmup tokens)',
+    async (completed, warmup) => {
+      const input = completed * 100;
+      const output = completed * 10;
+      const count = completed + 1;
+      const measured = input + warmup - count;
+      const csv = split
+        .replaceAll('1006,prefill', `${measured},prefill`)
+        .replaceAll('11,prefill', `${count},prefill`)
+        .replaceAll(',11,', `,${count},`)
+        .replaceAll('1017', String(input + warmup))
+        .replaceAll('101,decode', `${output + 1},decode`);
+      const point = makePoint();
+      point.config.disagg = true;
+      Object.assign(point.metrics, {
+        total_requests_completed: completed,
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 10,
+      });
+      const candidate = applyAgentxScrape(point, {}, Buffer.from(csv));
+      expect(point.metrics).toMatchObject({
+        total_prompt_tokens: measured,
+        total_generation_tokens: output + 1,
+        server_mixed_window: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(point.metrics.server_counter_pair_verified).toBeUndefined();
+      expect(point.metrics.server_gpu_cache_hit_rate).toBeUndefined();
+      await processAgentxProfile(point.metrics, candidate, [
+        trace[0]!.replace('17', String(warmup)),
+        ...Array.from({ length: completed }, () => trace[1]!),
+      ]);
+      expect(point.metrics).toMatchObject({
+        total_prompt_tokens: input,
+        total_generation_tokens: output,
+        server_request_histogram_verified: 1,
+        server_warmup_requests_excluded: 1,
+        server_counter_pair_verified: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(point.metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    },
+  );
+
+  it.each([
+    [1017, 100, 1000, 99],
+    [1000, 101, 983, 100],
+    [1100, 100, 1000, 99],
+  ])(
+    'checks exact response usage when only one axis runs high (%i/%i)',
+    async (prompt, output, expectedIn, expectedOut) => {
+      const csv = `Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,${prompt}
+w,counter,vllm:generation_tokens,${output}`;
+      const lines = [...trace];
+      lines[0] = trace[0]!.replace('17', String(prompt - expectedIn));
+      lines[1] = JSON.stringify({
+        metadata: { benchmark_phase: 'profiling' },
+        metrics: {
+          usage_prompt_tokens: expectedIn - 900,
+          usage_completion_tokens: expectedOut - 90,
+        },
+      });
+      expect(await recover(csv, lines)).toMatchObject({
+        total_prompt_tokens: expectedIn,
+        total_generation_tokens: expectedOut,
+        server_counter_pair_verified: 1,
+        server_warmup_requests_excluded: 1,
+        server_cache_incomplete: 1,
+      });
+    },
+  );
 
   it('keeps measured counters but withholds verification and cache until both phases close', async () => {
     for (const lines of [
@@ -606,17 +749,14 @@ b,counter,${engine}generation_tokens,100`;
   );
   it('keeps legacy totals for unidentified P/D workers but clears a known short prefill', () => {
     const old = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
-    const replay = (
-      endpointRoles: Record<string, string>,
-      legacy: Record<string, number> = old,
-    ) => {
+    const replay = (roles: Record<string, string>, legacy: Record<string, number> = old) => {
       const point = makePoint();
       point.config.disagg = true;
       Object.assign(point.metrics, legacy, { server_gpu_cache_hit_rate: 0.8 });
       applyAgentxScrape(
         point,
         {
-          server_metrics_metadata: { version: 1, endpoint_roles: endpointRoles },
+          server_metrics_metadata: { version: 1, endpoint_roles: roles },
           request_metrics: { tokens: { input: { total: 1200 } } },
         },
         Buffer.from(`Endpoint,Type,Metric,total

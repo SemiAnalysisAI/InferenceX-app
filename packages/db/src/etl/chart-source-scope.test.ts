@@ -49,6 +49,52 @@ it('preserves historical aggregate grouping without usable endpoint roles', () =
 });
 const point = (value: number) => [{ t: 0, value }];
 
+it('compares aggregate mirror cache deltas even without exported summary totals', () => {
+  const context = { clientPromptTokens: 1000, clientGenerationTokens: 100 };
+  for (const [a, b] of [
+    [200, 800],
+    [800, 200],
+  ] as const) {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      {
+        'vllm:prompt_tokens': metric(counter('a', 1000), counter('b', 1000)),
+        'vllm:generation_tokens': metric(counter('a', 100), counter('b', 100)),
+        'vllm:prefix_cache_hits': metric(counter('a', a), counter('b', b)),
+      },
+      {},
+      context,
+    );
+    expect(series.prefillTps).toEqual(point(1000));
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(promptTokenTotals.mirrorCacheHeld).toBe(true);
+  }
+});
+
+it('withholds the aggregate when the router hint would remove a possible worker', () => {
+  const data = computeChartDataFromMetricPhases(
+    {
+      'sglang:prompt_tokens': metric(
+        counter('w1:6100', 960),
+        counter('http://w2:6100/metrics', 40),
+      ),
+      'sglang:generation_tokens': metric(
+        counter('w1:6100', 96),
+        counter('http://w2:6100/metrics', 4),
+      ),
+    },
+    {},
+    {
+      framework: 'sglang',
+      clientPromptTokens: 1000,
+      clientGenerationTokens: 100,
+      endpointRoles: { ' W2.:6100 ': 'router' },
+    },
+  );
+  expect(data.promptTokenTotals.mirrorsUnresolved).toBe(true);
+  expect(data.series.prefillTps).toEqual([]);
+  expect(data.series.decodeTps).toEqual([]);
+});
+
 describe('aggregate port re-exporting two direct engines (#449475)', () => {
   const endpoints = ['d0:6100', 'd1:6100', 'p:8000', 'p:8000'];
   const copied = (rates: number[], start = 0) =>

@@ -309,7 +309,11 @@ a,counter,sglang:prompt_tokens,100,1,0,x
 a,counter,sglang:prompt_tokens,100,0,0,y
 a,counter,sglang:cached_tokens,44,0,0,x,device
 a,counter,sglang:cached_tokens,46,0,1,x,device
+a,counter,sglang:cached_tokens,0,0,0,x,host
+a,counter,sglang:cached_tokens,0,1,0,x,device
 a,counter,sglang:cached_tokens,30,1,0,x,host
+a,counter,sglang:cached_tokens,0,0,0,y,device
+a,counter,sglang:cached_tokens,0,0,0,y,host
 a,counter,sglang:generation_tokens,17,0,0,x
 f,counter,dynamo_frontend_input_sequence_tokens,400
 Endpoint,Type,Metric,max
@@ -365,6 +369,44 @@ p:8000,counter,vllm:prefix_cache_queries,360,1`;
 
 describe('AgentX copied engine scrapes', () => {
   const context = { clientPromptTokens: 1000, clientGenerationTokens: 130 };
+  it('keeps the aggregate token pair but withholds conflicting mirror rates in either order', () => {
+    const a = `a,counter,vllm:prompt_tokens,1000
+a,counter,vllm:generation_tokens,130
+a,counter,vllm:prefix_cache_hits,200`;
+    const b = a.replaceAll('a,counter', 'b,counter').replace('200', '800');
+    for (const rows of [
+      [a, b],
+      [b, a],
+      [a, b.replaceAll('b,counter', 'http://A./metrics,counter')],
+    ]) {
+      expect(derive(['Endpoint,Type,Metric,total', ...rows].join('\n'), context)).toEqual({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 130,
+        server_gpu_cache_hit_rate: null,
+        server_cpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+    }
+  });
+
+  it('checks source partitions on both aggregate copies of #5603 row 449610', () => {
+    const csv = readFileSync(new URL('fixtures/agentx-5603/449610.csv', import.meta.url), 'utf8');
+    const input = { clientPromptTokens: 6022772661, clientGenerationTokens: 41572898 };
+    for (const port of [6100, 8000]) {
+      const missing = csv.replace(
+        new RegExp(
+          `^node1\\.example:${port},counter,vllm:prompt_tokens_by_source,.*local_compute.*$`,
+          'mu',
+        ),
+        '',
+      );
+      expect(derive(missing, input)).toMatchObject({
+        total_prompt_tokens: 6023029878,
+        total_generation_tokens: 41585571,
+        server_gpu_cache_hit_rate: null,
+      });
+    }
+  });
   const tokens = (text: string, input = context) => {
     const { total_prompt_tokens, total_generation_tokens } = derive(text, input);
     return [total_prompt_tokens, total_generation_tokens];
@@ -382,6 +424,21 @@ describe('AgentX copied engine scrapes', () => {
       'a:8888,counter,vllm:generation_tokens,71,0',
     );
     expect(tokens(later)).toEqual([1000, 131]);
+  });
+
+  it('also compares reuse when a single rank drifts or a proxy covers several direct endpoints', () => {
+    const drift = copies.replaceAll('630,0', '601,0');
+    const proxy = ported
+      .replaceAll('520,0', '600,0')
+      .replaceAll('360,1', '400,1')
+      .replace('65,0', '70,0')
+      .replace('50,1', '60,1');
+    for (const csv of [drift, proxy]) {
+      expect(derive(csv, context)).toMatchObject({
+        total_generation_tokens: 130,
+        server_gpu_cache_hit_rate: null,
+      });
+    }
   });
 
   it('publishes reuse only when both copies report the same rate', () => {
@@ -475,6 +532,127 @@ b:8889,counter,vllm:prefix_cache_queries,900,0`;
 });
 
 describe('AgentX counter families', () => {
+  it('replaces a partial vLLM source partition with both independent hit counters', () => {
+    const csv = `Endpoint,Type,Metric,total,source
+w,counter,vllm:prompt_tokens,1000
+w,counter,vllm:prompt_tokens_by_source,900,local_cache_hit
+w,counter,vllm:prefix_cache_queries,1000
+w,counter,vllm:prefix_cache_hits,900
+w,counter,vllm:external_prefix_cache_queries,100
+w,counter,vllm:external_prefix_cache_hits,50`;
+    expect(derive(csv)).toEqual({
+      total_prompt_tokens: 1000,
+      server_gpu_cache_hit_rate: 0.9,
+      server_external_cache_hit_rate: 0.05,
+    });
+    for (const bad of [
+      csv.replace('queries,1000', 'queries,960'),
+      csv.replace('queries,100\n', 'queries,40\n'),
+      csv.replace('external_prefix_cache_queries', 'other'),
+      csv.replace('external_prefix_cache_hits', 'other'),
+      `${csv.replaceAll(/^w,counter,vllm:external_.*$/gmu, '')}\nw,counter,vllm:prompt_tokens_by_source,20,external_kv_transfer`,
+    ]) {
+      expect(derive(bad)).toMatchObject({
+        server_gpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+    }
+  });
+
+  it('requires vLLM hits and queries on the same engines, even inside the 5% tolerance', () => {
+    const csv = `Endpoint,Type,Metric,total,engine,source
+p,counter,vllm:prompt_tokens,960,0
+p,counter,vllm:prompt_tokens,40,1
+p,counter,vllm:prefix_cache_queries,960,0
+p,counter,vllm:prefix_cache_queries,40,1
+p,counter,vllm:prefix_cache_hits,480,0
+p,counter,vllm:prefix_cache_hits,40,1
+p,counter,vllm:external_prefix_cache_queries,100,0
+p,counter,vllm:external_prefix_cache_hits,50,0`;
+    const context = { disagg: true, endpointRoles: { p: 'prefill' }, clientPromptTokens: 1000 };
+    for (const rows of [
+      csv,
+      `${csv}\np,counter,vllm:prompt_tokens_by_source,520,0,local_cache_hit`,
+    ]) {
+      expect(derive(rows, context)).toMatchObject({
+        server_gpu_cache_hit_rate: 0.52,
+        server_external_cache_hit_rate: 0.05,
+      });
+      for (const bad of [
+        rows.replace('queries,40,1', 'other,40,1'),
+        rows.replace('hits,40,1', 'other,40,1'),
+        rows.replaceAll(/\np,counter,vllm:prefix_cache_.*?,40,1/gu, ''),
+        rows.replace('queries,100,0', 'queries,100,1'),
+        `${rows}\np,counter,vllm:external_prefix_cache_hits,1,1`,
+      ]) {
+        expect(derive(bad, context)).toMatchObject({
+          total_prompt_tokens: 1000,
+          server_gpu_cache_hit_rate: null,
+          server_external_cache_hit_rate: null,
+        });
+      }
+    }
+  });
+
+  it('requires each SGLang prefill rank to report every measured tier and match its own total', () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type,dp_rank,cache_source
+p,counter,sglang:prompt_tokens,500,prefill,0
+p,counter,sglang:prompt_tokens,500,prefill,1
+p,counter,sglang:cached_tokens,250,prefill,0,device
+p,counter,sglang:cached_tokens,250,prefill,1,device
+p,counter,sglang:cached_tokens,100,prefill,0,host
+p,counter,sglang:cached_tokens,100,prefill,1,host
+p,counter,sglang:cached_tokens,100,prefill,0,storage
+p,counter,sglang:cached_tokens,100,prefill,1,storage
+p,counter,sglang:cached_tokens,450,prefill,0,total
+p,counter,sglang:cached_tokens,450,prefill,1,total`;
+    const options = { framework: 'sglang', disagg: true };
+    expect(derive(csv, options)).toMatchObject({
+      server_gpu_cache_hit_rate: 0.5,
+      server_cpu_cache_hit_rate: 0.2,
+      server_external_cache_hit_rate: 0.4,
+    });
+    for (const bad of [
+      ...['device', 'host', 'storage'].flatMap((tier) => {
+        const partial = csv.replace(new RegExp(`^.*prefill,1,${tier}$`, 'mu'), '');
+        return [partial, partial.replaceAll(/^.*?,total$/gmu, '')];
+      }),
+      csv.replace('450,prefill,0', '400,prefill,0').replace('450,prefill,1', '500,prefill,1'),
+      csv.replace('1,storage', '2,storage'),
+    ]) {
+      expect(derive(bad, options)).toMatchObject({
+        total_prompt_tokens: 1000,
+        server_gpu_cache_hit_rate: null,
+        server_cpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+    }
+  });
+
+  it('rejects a stale TRT process zero even for positive tier hits within the 1% tolerance', () => {
+    const csv = `Endpoint,Type,Metric,total,cache_tier
+w,counter,trtllm_prompt_tokens,1000
+w,counter,trtllm_generation_tokens,100
+w,counter,trtllm_prompt_cached_tokens,0
+w,counter,trtllm_prompt_cache_hit_tokens,0,gpu`;
+    expect(derive(csv).server_gpu_cache_hit_rate).toBe(0);
+    for (const bad of [
+      csv.replace('0,gpu', '1,gpu'),
+      csv.replace('0,gpu', '650,'),
+      `${csv.replace('0,gpu', '650,gpu')}\nw,counter,trtllm_prompt_cache_hit_tokens,200,host`,
+    ]) {
+      const result = derive(bad);
+      expect(result).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_gpu_cache_hit_rate: null,
+        server_cpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+      expect(result.server_cache_tiers_verified).toBeUndefined();
+    }
+  });
+
   it('divides vLLM external hits by all prompts even when only GPU misses query the connector', () => {
     const csv = `Endpoint,Type,Metric,total
 w,counter,vllm:prefix_cache_queries,1000

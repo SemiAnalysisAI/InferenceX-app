@@ -14,6 +14,20 @@ export interface ScrapeSeries {
 /** Metric name → series. */
 export type Scrape = ReadonlyMap<string, readonly ScrapeSeries[]>;
 
+/** AIPerf URLs and producer role hints name the same host and port. */
+export function hostPort(endpoint: string): string {
+  const host = endpoint
+    .trim()
+    .replace(/^https?:\/\//iu, '')
+    .split('/')[0]!
+    .trim();
+  if (host.includes('***')) return host;
+  return host
+    .toLowerCase()
+    .replace(/\s*:\s*(?<port>\d+)$/u, ':$<port>')
+    .replace(/\.+(?=:\d+$|$)/u, '');
+}
+
 const STAT_COLUMN =
   /^(?:avg|min|max|std|total|sum|count|rate|p\d+(?:\.\d+)?(?:_estimate)?|(?:rate|count|sum)_\w+)$/u;
 const NON_LABEL_COLUMNS = new Set(['Endpoint', 'Type', 'Metric', 'Unit', 'Description', 'buckets']);
@@ -52,6 +66,8 @@ export function parseScrapeCsv(text: string): Scrape {
       continue;
     }
     if (!header) continue;
+    // Normalize only for role lookup. Two URLs for the same host can carry
+    // conflicting measurements that must reach the mirror check separately.
     const series: ScrapeSeries = { endpoint: cells[0] ?? '', labels: {}, stats: {} };
     for (const [i, column] of header.entries()) {
       const value = cells[i] ?? '';
@@ -92,9 +108,9 @@ function seriesOf(scrape: Scrape, names: string | readonly string[]): readonly S
 // copies before summing, keeping separate endpoints, engines, workers and DP ranks.
 const SHARD_RANKS = new Set(['tp_rank', 'pp_rank', 'ep_rank', 'moe_ep_rank']);
 
-export function engineKey({ endpoint, labels }: ScrapeSeries): string {
+export function engineKey({ endpoint, labels }: ScrapeSeries, omit?: string): string {
   const identity = Object.keys(labels)
-    .filter((key) => !SHARD_RANKS.has(key))
+    .filter((key) => key !== omit && !SHARD_RANKS.has(key))
     .sort()
     .map((key) => [key, labels[key]]);
   return JSON.stringify([endpoint, identity]);
@@ -118,7 +134,7 @@ function engineStats(
   filter: SeriesFilter,
   keys: readonly string[],
 ) {
-  const engines = new Map<string, { labels: Record<string, string>; sum: number; count: number }>();
+  const engines = new Map<string, { series: ScrapeSeries; sum: number; count: number }>();
   for (const name of typeof names === 'string' ? [names] : names) {
     const rows = (scrape.get(name) ?? []).filter(filter);
     if (hasRedactedCollision(rows)) return [];
@@ -130,10 +146,25 @@ function engineStats(
       if (engine) {
         engine.sum += value;
         engine.count++;
-      } else engines.set(id, { labels: s.labels, sum: value, count: 1 });
+      } else engines.set(id, { series: s, sum: value, count: 1 });
     }
   }
   return engines.values();
+}
+
+/** Compare counters on the same logical worker after averaging its shard copies. */
+export function totalsByEngine(scrape: Scrape, metric: string, cacheSource?: string) {
+  const name = scrape.has(metric) ? metric : `${metric}_total`;
+  const keep = (row: ScrapeSeries) =>
+    cacheSource === undefined || row.labels.cache_source === cacheSource;
+  const totals = new Map<string, number>();
+  for (const { series, sum, count } of engineStats(scrape, name, keep, ['total'])) {
+    totals.set(
+      engineKey(series, cacheSource === undefined ? undefined : 'cache_source'),
+      sum / count,
+    );
+  }
+  return totals;
 }
 
 /** Sum one stat across engines, as in infx.results.agentic.common.sum_stat. */
@@ -172,8 +203,8 @@ export function sumByLabel(
   filter: SeriesFilter = () => true,
 ): Map<string, number> {
   const out = new Map<string, number>();
-  for (const { labels, sum, count } of engineStats(scrape, name, filter, COUNTER_KEYS)) {
-    const key = labels[label];
+  for (const { series, sum, count } of engineStats(scrape, name, filter, COUNTER_KEYS)) {
+    const key = series.labels[label];
     if (key !== undefined) out.set(key, (out.get(key) ?? 0) + sum / count);
   }
   return out;

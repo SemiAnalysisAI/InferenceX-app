@@ -2449,7 +2449,7 @@ export const apiContractSourceDigests = [
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: '997ed80f8c5d0a0ebd28ed7725f3c18e4f0892f3a482bf602f0990cc4b4d1b62',
+    sourceSha256: 'f2ed0f9a4ecc87ae90246d593a87f8f546eb806399bb129ef689fade51d9c510',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',

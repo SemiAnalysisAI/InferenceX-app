@@ -75,12 +75,21 @@ export async function backfillChartSeriesRow(
 
   const context = await readBackfillMetricsContext(sql, id);
   const data = requireBackfillPayload(
-    await computeChartData(await readServerMetricsGz(sql, id), context),
+    await computeChartData(await readServerMetricsGz(sql, id), {
+      ...context,
+      requireAggregateRoles: true,
+    }),
     'chart_series',
   );
   const { series, promptTokenTotals } = data;
   const previous = row.chart_series;
   retainPopulatedFields(previous, series, ['kvCacheUsage', 'queueDepth', 'hostKvCacheUsage']);
+  if (promptTokenTotals.mirrorsUnresolved) {
+    console.warn(
+      `  id=${id}: cannot verify aggregate endpoint roles or coverage, existing chart unchanged`,
+    );
+    return 'skipped';
+  }
 
   // A scoped chart can deliberately withhold service values while retaining
   // raw diagnostics. Never splice old values back in or overwrite the previous
@@ -90,20 +99,16 @@ export async function backfillChartSeriesRow(
   const withheld = {
     prefixCacheHitsTps: withheldCache,
     prefixCacheHitRate: withheldCache,
-    prefillTps:
-      promptTokenTotals.mirrorsUnresolved ||
-      workers.some(
-        (w) =>
-          w.promptTps.length > 0 &&
-          (context.clientPromptTokens !== undefined || w.source.role === 'decode'),
-      ),
-    decodeTps:
-      promptTokenTotals.mirrorsUnresolved ||
-      workers.some(
-        (w) =>
-          w.generationTps.length > 0 &&
-          (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
-      ),
+    prefillTps: workers.some(
+      (w) =>
+        w.promptTps.length > 0 &&
+        (context.clientPromptTokens !== undefined || w.source.role === 'decode'),
+    ),
+    decodeTps: workers.some(
+      (w) =>
+        w.generationTps.length > 0 &&
+        (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
+    ),
   };
   // Roles supplied only in server_metrics_metadata are lost after mapping.
   // Pooled workers can count prompts twice. Keep their diagnostics and any

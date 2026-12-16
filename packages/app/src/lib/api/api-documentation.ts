@@ -338,7 +338,7 @@ const agentxEvidenceProperties = {
     type: 'string',
     enum: ['verified', 'mismatch', 'missing', 'unverified'],
     description:
-      'Agentic profiling totals: missing means required counts are absent or invalid; mismatch means the trace identity failed validation or input or output differs from client totals by more than 5%; unverified means the aligned pair lacks verified ingest. Only verified totals are published.',
+      'Only verified AgentX profiling totals are published. Missing means required counts are absent or invalid. Mismatch indicates a trace identity failure, a mixed warmup and profiling window, or a difference above 5% on either token count. Unverified means the aligned pair lacks verified ingest.',
   },
   server_cache_available: {
     type: 'boolean',
@@ -375,7 +375,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       enum: [1],
       description:
-        'Cache evidence is incomplete, inconsistent or cannot be assigned to prefill. Missing rates are not zero.',
+        'Cache evidence is incomplete, inconsistent or cannot be assigned to prefill. This includes conflicting mirror rates, missing worker counters and contradictory tier totals. Missing rates do not imply zero hits.',
     },
     server_cache_tiers_verified: {
       type: 'integer',
@@ -387,7 +387,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       enum: [1],
       description:
-        'An observed token counter differs from the client profiling window by more than 5%. This flag alone cannot identify the cause.',
+        'Server counters failed a coverage, endpoint identity or profiling window check. This can occur even if both counts are within 5% of client totals.',
     },
     server_metrics_ingest_version: {
       type: 'integer',
@@ -403,7 +403,7 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       enum: [1],
       description:
-        'Server request histograms covered all successful requests and both sums matched the client token counts.',
+        'Request histogram counts and token sums matched the profiling window or reconciled with phase-tagged response usage after warmup exclusion.',
     },
     server_kv_ingest_version: {
       type: 'integer',

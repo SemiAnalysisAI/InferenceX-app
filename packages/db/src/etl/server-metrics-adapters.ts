@@ -9,6 +9,8 @@ export interface ServerMetricsContext {
   framework?: string | null;
   disagg?: boolean;
   endpointRoles?: Record<string, string>;
+  /** A stored trace may have lost a router hint present at ingest. */
+  requireAggregateRoles?: boolean;
   clientPromptTokens?: number;
   clientGenerationTokens?: number;
 }

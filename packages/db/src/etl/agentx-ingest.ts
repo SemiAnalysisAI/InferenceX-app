@@ -1,6 +1,11 @@
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
-import { agrees, deriveAgentxMeasurement, rolesFor } from './agentx-counters';
+import {
+  agrees,
+  deriveAgentxMeasurement,
+  normalizeEndpointRoles,
+  rolesFor,
+} from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
 import { engineKey, sumStat, type Scrape, type ScrapeSeries } from './agentx-server-metrics/scrape';
@@ -24,30 +29,24 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export function endpointRoles(row: Record<string, unknown>): Record<string, string> {
-  const endpoints = new Map<string, string>();
   const metadata = object(row.server_metrics_metadata);
-  if (metadata.version === 1) {
-    for (const [key, role] of Object.entries(object(metadata.endpoint_roles))) {
-      if (typeof role === 'string') endpoints.set(key, role);
-    }
-  } else {
-    // Older vLLM exports encode the role and URL in each engine's source id.
-    const sources = object(row.server_metrics).sources;
-    if (Array.isArray(sources)) {
-      for (const source of sources) {
-        const { id, role } = object(source);
-        if (typeof id !== 'string' || (role !== 'prefill' && role !== 'decode')) continue;
-        const host = id
-          .split('|')[1]
-          ?.replace(/^https?:\/\//iu, '')
-          .split('/')[0];
-        if (!host) continue;
-        const previous = endpoints.get(host);
-        endpoints.set(host, previous && previous !== role ? 'unknown' : role);
-      }
+  if (metadata.version === 1)
+    return Object.fromEntries(
+      normalizeEndpointRoles(Object.entries(object(metadata.endpoint_roles))),
+    );
+
+  // Older vLLM exports encode the role and URL in each engine's source id.
+  const endpoints: [string, string][] = [];
+  const sources = object(row.server_metrics).sources;
+  if (Array.isArray(sources)) {
+    for (const source of sources) {
+      const { id, role } = object(source);
+      if (typeof id !== 'string' || (role !== 'prefill' && role !== 'decode')) continue;
+      const url = id.split('|')[1];
+      if (url) endpoints.push([url, role]);
     }
   }
-  return Object.fromEntries([...endpoints].filter(([key]) => !key.includes('***')));
+  return Object.fromEntries(normalizeEndpointRoles(endpoints));
 }
 
 /** Independent coverage checks, never replacements for missing server counters. */
@@ -205,6 +204,7 @@ function longerWindow(
   completed: number,
   measuredPrompt: number,
   measuredGeneration: number,
+  workerAborts: boolean,
 ): HistogramEvidence | undefined {
   if (config.disagg) {
     const split = splitWindow(scrape, config.framework, completed);
@@ -214,6 +214,9 @@ function longerWindow(
     )
       return split;
   }
+  // An aborted worker can report the same token sums as an independent
+  // frontend. Only the frontend's own histogram can challenge that pair.
+  if (workerAborts) return;
   const role = rolesFor(scrape, 'vllm:', { ...coverage, disagg: config.disagg });
   function scope(leg: 'prefill' | 'decode'): Scrape {
     if (!config.disagg) return scrape;
@@ -380,24 +383,51 @@ export function applyAgentxScrape(
     mismatch(nextOut, output);
   // Keep the measured pair before applying the legacy preservation guard.
   // A response-usage investigation must never validate a producer fallback.
-  let candidate: ProfileCandidate | undefined =
-    rejected &&
+  const measuredPrompt = values.total_prompt_tokens;
+  const measuredGeneration = values.total_generation_tokens;
+  const completed = metrics.total_requests_completed;
+  // The frontend can count only completed responses. Bind aborts to the
+  // worker's own generation sum before considering warmup on either axis.
+  const workerGeneration =
+    useFrontend && vllmDecode
+      ? (wholeCounter(vllmDecode, 'vllm:generation_tokens') ??
+        wholeCounter(vllmDecode, 'vllm:generation_tokens_total'))
+      : measuredGeneration;
+  const workerAborts =
+    vllmDecode !== undefined &&
+    typeof workerGeneration === 'number' &&
+    decodeAborts(vllmDecode, completed, workerGeneration);
+  let candidate: ProfileCandidate | undefined;
+  if (
     !histogramConflict &&
-    !oldPair &&
+    !(rejected && oldPair) &&
     input &&
     output &&
-    typeof values.total_prompt_tokens === 'number' &&
-    values.total_prompt_tokens > input &&
-    typeof values.total_generation_tokens === 'number' &&
-    values.total_generation_tokens > output
-      ? {
-          csvPromptTokens: values.total_prompt_tokens,
-          csvGenerationTokens: values.total_generation_tokens,
-          clientPromptTokens: input,
-          clientGenerationTokens: output,
-          completed: metrics.total_requests_completed,
-        }
-      : undefined;
+    completed &&
+    typeof measuredPrompt === 'number' &&
+    typeof measuredGeneration === 'number'
+  ) {
+    // A bootstrap debit can hide every extra prompt token. Check both
+    // histograms before screening for excess on either measured axis.
+    const histogram = longerWindow(
+      scrape,
+      config,
+      coverage,
+      completed,
+      measuredPrompt,
+      measuredGeneration,
+      workerAborts,
+    );
+    const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
+    if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
+    else if (histogram) candidate = { ...check, histogram };
+    else if (measuredPrompt > Math.round(input) || measuredGeneration > Math.round(output))
+      candidate = {
+        ...check,
+        csvPromptTokens: measuredPrompt,
+        csvGenerationTokens: measuredGeneration,
+      };
+  }
   if (rejected) {
     // Never stamp cache data from a rejected window as a fresh measurement.
     metrics.server_token_coverage_mismatch = 1;
@@ -466,84 +496,28 @@ export function applyAgentxScrape(
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }
-  // The coverage tolerance can hide warmup. Excess on both axes warrants
-  // checking the trace, but is not on its own evidence of contamination.
-  const completedRequests = metrics.total_requests_completed;
-  // The frontend can count only completed responses while the workers
-  // also handled aborted requests. Check the worker's own generation
-  // sum, not the independent frontend counter, before using worker reuse.
-  if (useFrontend && vllmDecode) {
-    const generated =
-      wholeCounter(vllmDecode, 'vllm:generation_tokens') ??
-      wholeCounter(vllmDecode, 'vllm:generation_tokens_total');
-    if (generated !== null && decodeAborts(vllmDecode, completedRequests, generated)) {
-      holdCache(metrics);
-      if (review) review.workerCacheAborts = true;
-    }
+  if (useFrontend && workerAborts) {
+    holdCache(metrics);
+    if (review) review.workerCacheAborts = true;
   }
+  // Ordinary drift merits a trace check. Only a corroborated longer window
+  // or a measured abort invalidates a verified pair before that check.
   if (
-    vllmDecode &&
-    !useFrontend &&
-    input &&
-    output &&
     metrics.server_counter_pair_verified === 1 &&
-    typeof values.total_generation_tokens === 'number' &&
-    decodeAborts(vllmDecode, completedRequests, values.total_generation_tokens)
+    (candidate?.abortWitness || candidate?.histogram)
   ) {
     delete metrics.server_counter_pair_verified;
     metrics.server_mixed_window = 1;
     metrics.server_token_coverage_mismatch = 1;
     holdCache(metrics);
-    return {
-      clientPromptTokens: input,
-      clientGenerationTokens: output,
-      completed: completedRequests,
-      abortWitness: true,
-    };
-  }
-  if (
-    metrics.server_counter_pair_verified === 1 &&
-    input &&
-    output &&
-    completedRequests &&
-    typeof values.total_prompt_tokens === 'number' &&
-    values.total_prompt_tokens > Math.round(input) &&
-    typeof values.total_generation_tokens === 'number' &&
-    values.total_generation_tokens > Math.round(output)
-  ) {
-    const check: ProfileCandidate = {
-      clientPromptTokens: input,
-      clientGenerationTokens: output,
-      completed: completedRequests,
-    };
-    const histogram = longerWindow(
-      scrape,
-      config,
-      coverage,
-      completedRequests,
-      values.total_prompt_tokens,
-      values.total_generation_tokens,
-    );
-    if (histogram) {
-      delete metrics.server_counter_pair_verified;
-      metrics.server_mixed_window = 1;
-      metrics.server_token_coverage_mismatch = 1;
-      holdCache(metrics);
-      check.histogram = histogram;
-    } else {
-      check.csvPromptTokens = values.total_prompt_tokens;
-      check.csvGenerationTokens = values.total_generation_tokens;
-    }
-    return check;
   }
   // A withheld P/D prompt is null, not a numeric mismatch. Check the exact
   // frontend pair even when decode agrees and no warmup trace is available.
   const withheld = config.disagg && values.total_prompt_tokens === null;
-  if ((rejected || withheld) && !oldPair && input && output && metrics.total_requests_completed) {
+  if ((rejected || withheld) && !oldPair && input && output && completed) {
     // Only request-level histograms with complete event counts and both
     // exact token sums qualify. Never mix two families or infer a cache rate.
-    const completed = metrics.total_requests_completed;
-    if (config.disagg && !histogramConflict) {
+    if (config.disagg && !histogramConflict && !candidate?.histogram) {
       const histogram = splitWindow(scrape, config.framework, completed);
       if (histogram) {
         candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };
@@ -553,7 +527,7 @@ export function applyAgentxScrape(
     const pairs: [string, string][] = [
       ['dynamo_frontend_input_sequence_tokens', 'dynamo_frontend_output_sequence_tokens'],
     ];
-    if (!config.disagg)
+    if (!config.disagg && !workerAborts)
       pairs.push(['vllm:request_prompt_tokens', 'vllm:request_generation_tokens']);
     for (const [promptName, generationName] of pairs) {
       const prompt = requestHistogram(scrape, promptName);

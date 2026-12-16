@@ -489,7 +489,12 @@ Engines are ordered by role, then numeric rank, then worker — never by the com
 Deploy the app reader before removing the InferenceX producer roll-up. The
 per-point benchmark JSON supplies client statistics, the successful request
 count and optional `server_metrics_metadata` (version 1, endpoint roles by
-host:port). In the matching artifact, ingest looks for `profile_export.jsonl`
+host:port). Ingest normalizes host case, trailing dots and surrounding whitespace
+before comparing role hints. An aggregate worker can also serve as the frontend.
+If only a router hint survived and excluding it breaks an exact match on both
+client counts, ingest withholds verification.
+
+In the matching artifact, ingest looks for `profile_export.jsonl`
 directly under `aiperf_artifacts/`, then in the first child directory by name
 that contains it (for example, `run_0/`). It reads the server exports from the
 same directory for both single-node and multinode bundles.
@@ -519,8 +524,12 @@ decode prompt counter can supply the total if independently corroborated.
 
 Ingest checks cache denominators separately from prompt totals. For vLLM,
 both GPU and external hits use the full prompt population even when only GPU
-misses query the connector. A missing hit counter on a querying engine can
-invalidate the rate even when the query total looks complete. Decode transfers
+misses query the connector. When the source partition is incomplete, both
+independent hit counters use the full local query denominator. Query and hit
+counters must cover the same engines. Conflicting prefill or aggregate
+mirrors withhold cache rates even when the token totals agree. Each measured
+SGLang tier must cover every contributing prompt worker. Its worker-level
+tier sum must match `cache_source=total` wherever supplied. Decode transfers
 cannot establish reuse. Incomplete coverage sets `server_cache_incomplete=1`
 and withholds affected rates through subsequent trace backfills.
 Only collecting all prefill ranks on a new run can restore those measurements.
@@ -544,10 +553,13 @@ review of each candidate, including downstream cache-based prices.
 
 For a rejected CSV pair, compare the two request-level histogram counts
 to successful completions and require both token sums to match the rounded
-client totals exactly. Otherwise, when both CSV counters run high, stream
-the original phase-tagged responses. Exclude warmup only if all server
-usage records are valid, warmup plus profiling reproduces both CSV totals
-exactly and profiling covers the completed requests. Neither recovery
+client totals exactly. Check for a longer histogram window even when prefill
+bootstrap debits hide an excess. When both measurements span a longer window,
+ingest withholds verification and cache rates. When either
+CSV counter runs high, also check the original phase-tagged responses.
+Exclude warmup only if all server usage records are valid, warmup plus
+profiling reproduces both whole-window token sums exactly and profiling
+covers the completed requests. Neither recovery
 supplies cache rates. The metadata records the histogram check or the
 number of warmup responses excluded.
 
@@ -562,7 +574,8 @@ If a separate frontend pair passes coverage, keep those totals but
 withhold cache measurements from the affected worker window.
 
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
-`prompt_cache_hit_tokens` per level. Only split a headline into tiers when
+`prompt_cache_hit_tokens` per level. Withhold the rate unless independent
+frontend evidence verifies the tier breakdown. Only split a headline into tiers when
 the sum is at most the prompt and agrees within one percentage point with
 an independent cached-token observation. The flag
 `server_cache_tiers_verified=1` records that check, not proof that every
@@ -626,7 +639,10 @@ atomically on stale rows, preserving `producer` rates. A failed write leaves
 the previous version retryable. Forced rebuilds leave benchmark rows unchanged.
 
 Endpoint roles supplied only in `server_metrics_metadata` are absent from
-stored benchmark metrics. If the trace cannot distinguish prefill from decode,
+stored benchmark metrics. For a multi-endpoint aggregate without a recoverable
+router identity, both forced and stale chart rebuilds skip the row. A router
+can copy a worker's profiling totals while reporting different intervals.
+If the trace cannot distinguish prefill from decode,
 backfill keeps per-worker diagnostics and withholds pooled throughput and
 cache series. Independently verified frontend counters remain usable. If
 withholding would erase a populated series, backfill skips the row and keeps

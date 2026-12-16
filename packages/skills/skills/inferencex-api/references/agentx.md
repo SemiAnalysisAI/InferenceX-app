@@ -335,6 +335,9 @@ An empty server series can accompany valid response usage even if the
 profile has no server export. Never turn that empty series into zeros.
 The header's profiling rates in `meta` and sampled time-series shares have
 different windows. If `server_cache_incomplete=1`, keep the header unavailable.
+Conflicting mirrors, missing worker counters or inconsistent cache tiers can
+invalidate reuse even when both token totals are verified. For vLLM, local
+and external shares use the full lookup population, including local hits.
 Host hits are part of external reuse. Add local and external at most once.
 If a cache-dependent price cannot be measured on an incomplete point, keep
 it unavailable. Do not silently substitute a theoretical GB300 rate.

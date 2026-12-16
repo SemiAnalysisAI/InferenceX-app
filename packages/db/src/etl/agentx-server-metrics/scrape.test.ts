@@ -3,9 +3,11 @@ import { describe, expect, it } from 'bun:test';
 import {
   fraction,
   gaugeStat,
+  hostPort,
   parseScrapeCsv,
   sumByLabel,
   sumStat,
+  totalsByEngine,
   trtEndpointRoles,
 } from './scrape';
 
@@ -26,6 +28,30 @@ localhost:8000,vllm:cache_config_info,block_size,64,Info.
 
 describe('parseScrapeCsv', () => {
   const scrape = parseScrapeCsv(CSV);
+
+  it('matches role hints by host and port without changing raw scrape identities', () => {
+    for (const name of [' W2:6100 ', 'w2. : 6100', ' HTTPS://W2.:6100/metrics '])
+      expect(hostPort(name)).toBe('w2:6100');
+    expect(hostPort('https://[2001:DB8::1]:6101/metrics')).toBe('[2001:db8::1]:6101');
+    expect(hostPort('W2.:6200')).toBe('w2:6200');
+  });
+
+  it('matches tier totals to DP workers after averaging shards and preserves measured zeros', () => {
+    const rows = parseScrapeCsv(`Endpoint,Type,Metric,total,dp_rank,tp_rank,cache_source
+p,counter,sglang:prompt_tokens,100,0,0
+p,counter,sglang:prompt_tokens,200,1,0
+p,counter,sglang:cached_tokens_total,40,0,0,device
+p,counter,sglang:cached_tokens_total,60,0,1,device
+p,counter,sglang:cached_tokens_total,0,1,0,device
+p,counter,sglang:cached_tokens_total,20,1,0,host`);
+    const prompts = totalsByEngine(rows, 'sglang:prompt_tokens');
+    const device = totalsByEngine(rows, 'sglang:cached_tokens', 'device');
+    const host = totalsByEngine(rows, 'sglang:cached_tokens', 'host');
+    expect([...prompts].map(([key, n]) => [n, device.get(key), host.get(key)])).toEqual([
+      [100, 50, undefined],
+      [200, 0, 20],
+    ]);
+  });
 
   it('reads each section with its own stat and label columns', () => {
     expect(scrape.get('vllm:kv_cache_usage_perc')).toEqual([
