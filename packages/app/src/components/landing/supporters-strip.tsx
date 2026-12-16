@@ -46,7 +46,7 @@ export function SupporterLink({ label, href, copy, children }: SupporterLinkProp
 
 export function SupportersStrip({ children, locale }: SupportersStripProps) {
   return (
-    <div className="flex min-w-0 items-center gap-2 sm:gap-4" data-testid="supporters-more-row">
+    <div className="flex min-w-0 items-start gap-2 sm:gap-4" data-testid="supporters-more-row">
       <SupportersLink
         locale={locale}
         onClick={(event) =>
