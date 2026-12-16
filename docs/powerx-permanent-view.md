@@ -202,7 +202,9 @@ scenario and precision selectors. Each tab writes a metric and comparison pair
 - Over Time keeps Concurrency, Highlight and Time Axis in the chart card.
 
 A role can lock a control. Its explanation stays visible when Advanced is closed.
-Runs opens date, run and history filters. The tutorial and Share sit alongside Runs.
+Runs opens date, run and history filters.
+For the first three visits in a browser, How we measure power appears above the tabs.
+Opening or dismissing it moves the link next to Share. It stays there on later visits.
 
 Energy Per:
 
@@ -216,8 +218,10 @@ Energy Per:
 - Query also carries the IT and Facility boundaries, and a link with its Median or P90 opens
   Advanced; see [Median and P90 per query](#median-and-p90-per-query).
 
-On phones, four short tab names fit on one row. Model, precision and the active
-view's main controls stay visible. More opens the advanced settings.
+On phones, the model, its drafter and precision stay visible below the tabs.
+Filters opens the workload and advanced settings. On Energy and Power, it also opens
+Boundary and either Energy Per or Show As. The chart heading gives the metric,
+unit and workload. Exported images keep the full model and drafter names.
 
 ### Chart card
 

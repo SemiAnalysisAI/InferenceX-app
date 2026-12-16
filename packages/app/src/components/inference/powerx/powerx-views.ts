@@ -108,29 +108,35 @@ const MEAN_QUERY_TITLE = {
 } as const satisfies Record<Locale, string>;
 
 /** Name the boundary and token denominator as in the results and run inspector. */
-export function powerXChartTitle(
+export function powerXChartHeading(
   metric: string,
   title: string,
   locale: Locale,
   singleBoundary: boolean,
   uncached: boolean,
-): string {
+): { name: string; suffix?: string; unit?: string } {
   const per = energyPerFor(metric);
   const boundary = powerXBoundaryFor(metric);
+  const withUnit = (name: string, unit: string) => ({
+    name,
+    unit,
+    suffix: locale === 'zh' ? `（${unit}）` : ` (${unit})`,
+  });
   if (per === 'input' && uncached) {
     return locale === 'zh'
-      ? 'GPU 实测能耗（J/未缓存输入 token）'
-      : 'Measured GPU energy (J/uncached input token)';
+      ? withUnit('GPU 实测能耗', 'J/未缓存输入 token')
+      : withUnit('Measured GPU energy', 'J/uncached input token');
   }
   if ((per === 'total' || per === 'output') && ENERGY_METRICS[per][boundary] === metric) {
     const t = POWERX_VOCAB[locale];
     const unit = t.energyUnit[per === 'total' && uncached ? 'uncached' : per];
-    if (!singleBoundary) return `${t.tabs.energy} (${unit})`;
-    return locale === 'zh'
-      ? `${t.source[boundary]}能耗（${unit}）`
-      : `${t.source[boundary]} energy (${unit})`;
+    if (!singleBoundary) return withUnit(t.tabs.energy, unit);
+    return withUnit(
+      locale === 'zh' ? `${t.source[boundary]}能耗` : `${t.source[boundary]} energy`,
+      unit,
+    );
   }
-  return metric === ENERGY_METRICS.query.gpu ? MEAN_QUERY_TITLE[locale] : title;
+  return { name: metric === ENERGY_METRICS.query.gpu ? MEAN_QUERY_TITLE[locale] : title };
 }
 
 /** The Energy view's per-query statistic toggle: the mean, or the request median or P90. */

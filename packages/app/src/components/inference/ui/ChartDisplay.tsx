@@ -78,7 +78,7 @@ import { POWERX_VOCAB } from '@/components/inference/powerx/powerx-strings';
 import type { PowerBreakdownView } from './PowerBreakdownPanel';
 import {
   POWERX_DEFAULT_METRIC,
-  powerXChartTitle,
+  powerXChartHeading,
   powerXShowsHeadroom,
   powerXViewFor,
   type PowerXSelection,
@@ -151,7 +151,6 @@ import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
@@ -551,9 +550,15 @@ export default function ChartDisplay({
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis) === 'uncached';
   const yMetricLabel = (chartDefinition: ChartDefinition) => {
     const label = metricLabel(chartDefinition, selectedYAxisMetric, locale);
-    return uncachedEnergy
-      ? powerXChartTitle(selectedYAxisMetric, label, locale, powerCompare === 'none', true)
-      : surfaceMetricText(label, powerXSurface, locale);
+    if (!uncachedEnergy) return surfaceMetricText(label, powerXSurface, locale);
+    const { name, suffix } = powerXChartHeading(
+      selectedYAxisMetric,
+      label,
+      locale,
+      powerCompare === 'none',
+      true,
+    );
+    return name + (suffix ?? '');
   };
   // PowerX keeps the address bar current (tab, options, Compare at) so links share state.
   useEffect(() => {
@@ -695,6 +700,15 @@ export default function ChartDisplay({
     localOfficialOverride,
   } = useUnofficialRun();
   const { tcoBasis, chipBasis, selectedDrafter, scenarioResolved } = useGlobalFilterSelection();
+  const drafterHelp = powerXLayout && selectedDrafter && (
+    <InfoHelp
+      label={selectedDrafter.label}
+      value="powerx-drafter"
+      triggerTestId="engine-split-disclaimer"
+    >
+      {t.engineSplitDisclaimer}
+    </InfoHelp>
+  );
   const { setChipBasis } = useGlobalFilterActions();
   // Active tokens exist on AgentX only, so a fixed-sequence view falls back to all tokens.
   useEffect(() => {
@@ -1266,7 +1280,7 @@ export default function ChartDisplay({
           gpuCount: selectedOfficialHwTypes.size,
         })}
         mobileVisible
-        className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+        className={`md:absolute md:right-6 md:top-6 md:z-10 md:mb-0 ${powerXLayout ? 'max-md:justify-between' : ''}`}
         analyticsPrefix={
           isTimelineMode
             ? 'gpu_timeseries'
@@ -1583,6 +1597,19 @@ export default function ChartDisplay({
                         selectedYAxisMetric,
                         locale,
                       );
+                      const workload =
+                        powerXLayout && isAgenticScenario
+                          ? 'AgentX'
+                          : getScenarioLabel(graph.sequence as Scenario, locale);
+                      const powerHeading = powerXSurface
+                        ? powerXChartHeading(
+                            selectedYAxisMetric,
+                            metricTitle,
+                            locale,
+                            powerCompare === 'none' || Boolean(isGpuComparison),
+                            uncachedEnergy,
+                          )
+                        : null;
                       const chartHeading = (
                         <>
                           <div
@@ -1591,38 +1618,35 @@ export default function ChartDisplay({
                             <Heading
                               as="h2"
                               level="card"
+                              className={powerXLayout ? 'powerx-heading' : undefined}
                               logo={<ModelLogo model={graph.model as Model} className="size-6" />}
                             >
-                              {getModelLabel(graph.model as Model)}
-                              {!isRegisteredModel(graph.model) && !isVideoModelId(graph.model) && (
-                                <span data-testid="unregistered-model-label">
-                                  {t.unregisteredModel}
-                                </span>
-                              )}
-                              {powerXLayout &&
-                                selectedDrafter &&
-                                ` · ${locale === 'zh' ? selectedDrafter.labelZh : selectedDrafter.label}`}
-                              {powerXLayout ? ' · ' : ' '}
-                              {powerXLayout && isAgenticScenario
-                                ? 'AgentX'
-                                : getScenarioLabel(graph.sequence as Scenario, locale)}
-                              {powerXLayout ? ' · ' : ' '}
+                              <span className="chart-heading-context">
+                                {getModelLabel(graph.model as Model)}
+                                {!isRegisteredModel(graph.model) &&
+                                  !isVideoModelId(graph.model) && (
+                                    <span data-testid="unregistered-model-label">
+                                      {t.unregisteredModel}
+                                    </span>
+                                  )}
+                                {powerXLayout &&
+                                  selectedDrafter &&
+                                  ` · ${locale === 'zh' ? selectedDrafter.labelZh : selectedDrafter.label}`}
+                                {powerXLayout ? ' · ' : ' '}
+                                {workload}
+                                {powerXLayout ? ' · ' : ' '}
+                              </span>
                               {powerXRoleTitle(
                                 surfaceMetricText(
-                                  powerXSurface
-                                    ? powerXChartTitle(
-                                        selectedYAxisMetric,
-                                        metricTitle,
-                                        locale,
-                                        powerCompare === 'none' || Boolean(isGpuComparison),
-                                        uncachedEnergy,
-                                      )
-                                    : metricTitle,
+                                  powerHeading?.name ?? metricTitle,
                                   powerXSurface,
                                   locale,
                                 ),
                                 powerRole,
                                 locale,
+                              )}
+                              {powerHeading?.suffix && (
+                                <span className="chart-heading-context">{powerHeading.suffix}</span>
                               )}
                               {utilization < UTILIZATION_DEFAULT &&
                                 utilizationAppliesTo(selectedYAxisMetric) && (
@@ -1630,6 +1654,12 @@ export default function ChartDisplay({
                                     {UTILIZATION_QUALIFIER[locale](utilization)}
                                   </span>
                                 )}
+                              {powerXLayout && phoneViewport && (
+                                <span className="powerx-axis-summary hidden text-sm font-normal text-muted-foreground">
+                                  {powerHeading?.unit && `${powerHeading.unit} · `}
+                                  {workload}
+                                </span>
+                              )}
                               <HeadingQualifier>
                                 {(() => {
                                   // Neither the trace nor the Breakdown bars plot against x.
@@ -1668,15 +1698,7 @@ export default function ChartDisplay({
                                 })()}
                               </HeadingQualifier>
                             </Heading>
-                            {powerXLayout && selectedDrafter && (
-                              <InfoHelp
-                                label={selectedDrafter.label}
-                                value="powerx-drafter"
-                                triggerTestId="engine-split-disclaimer"
-                              >
-                                {t.engineSplitDisclaimer}
-                              </InfoHelp>
-                            )}
+                            {!phoneViewport && drafterHelp}
                             {embedded && !minimalChrome && (
                               <OptionInfo
                                 label={metricOptionTitle(
@@ -2128,6 +2150,7 @@ export default function ChartDisplay({
                   )}
                   <ChartControls
                     scenarioInFooter={!powerXSurface}
+                    drafterHelp={drafterHelp}
                     showXAxisMode
                     // Run date and Compare history pick benchmark runs; the video scenario reads
                     // VideoGenX History, so neither applies to it.
@@ -2143,10 +2166,7 @@ export default function ChartDisplay({
                             <PowerXChartConfig
                               panelId={powerXPanelId}
                               actions={
-                                <>
-                                  <PowerXTutorialCta locale={locale} />
-                                  <ShareButton />
-                                </>
+                                <ShareButton className="max-md:border-transparent max-md:shadow-none dark:max-md:border-transparent dark:max-md:bg-transparent" />
                               }
                               selection={powerXSelection}
                               onSelectionChange={setPowerXSelection}

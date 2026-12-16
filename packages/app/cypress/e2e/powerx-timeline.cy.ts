@@ -282,6 +282,12 @@ describe('PowerX tabs and share links', () => {
     });
     cy.get(preview).find('button').click();
     cy.get(preview).should('not.exist');
+    control('chart-figure')
+      .find('h2')
+      .invoke('prop', 'innerText')
+      .should('include', 'J/output token')
+      .and('not.include', 'DeepSeek');
+    control('powerx-advanced-toggle').should('have.attr', 'aria-expanded', 'false').click();
     control('powerx-energy-per')
       .should('have.value', 'output')
       .then(($per) => {
@@ -294,7 +300,6 @@ describe('PowerX tabs and share links', () => {
             expect(boundary.right).to.be.lte(per.left);
           });
       });
-    control('powerx-advanced-toggle').should('have.attr', 'aria-expanded', 'false').click();
     control('x-axis-mode-selector').should('be.visible');
     control('powerx-advanced-toggle').click();
     control('powerx-runs-toggle').should('have.attr', 'aria-expanded', 'false').click();
@@ -326,7 +331,7 @@ describe('PowerX tabs and share links', () => {
         this: HTMLAnchorElement,
       ) {
         if (this.download.endsWith('.png')) {
-          caption = win.document.querySelector('#chart-0-export')?.textContent ?? '';
+          caption = Cypress.$('#chart-0-export', win.document).prop('innerText') ?? '';
         }
       });
     });
@@ -335,16 +340,17 @@ describe('PowerX tabs and share links', () => {
     control('export-png-button').click();
     cy.wrap(null).should(() => {
       expect(caption).to.include('J/output token').and.include('Vera Rubin');
+      expect(caption).to.include('DeepSeek');
       expect(caption).to.include(overlay);
     });
     cy.reload();
-    control('powerx-energy-per').should('have.value', 'output');
     control('chart-legend').should('contain.text', overlay);
     control('inference-table-view-btn').click();
     control('chart-figure').should('have.focus').find('tbody').should('be.visible');
     control('inference-chart-view-btn').click();
     control('chart-figure').should('have.focus');
-    control('powerx-energy-per').select('total');
+    control('powerx-advanced-toggle').click();
+    control('powerx-energy-per').should('have.value', 'output').select('total');
     cy.location('search').should('not.include', 'i_tokens=uncached');
     tab('power').click();
     control('chart-legend').find(pointsButton).should('be.visible');

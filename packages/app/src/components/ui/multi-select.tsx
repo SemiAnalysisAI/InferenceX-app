@@ -45,6 +45,8 @@ const STRINGS = {
 interface MultiSelectOption {
   value: string;
   label: string;
+  /** Structured display text. Search still uses the full label. */
+  displayLabel?: React.ReactNode;
   disabled?: boolean;
   title?: string;
   testId?: string;
@@ -390,7 +392,7 @@ function MultiSelect({
         </span>
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {option.icon}
-          {option.label}
+          {option.displayLabel ?? option.label}
           {option.badge}
         </span>
       </button>
@@ -441,7 +443,8 @@ function MultiSelect({
               <span className="text-foreground flex min-w-0 items-center gap-1.5">
                 {selectedOptions.length === 1 && selectedOptions[0].icon}
                 <span className="block min-w-0 truncate" title={selectedLabels.join(', ')}>
-                  {selectedLabels.join(', ')}
+                  {(selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
+                    selectedLabels.join(', ')}
                 </span>
               </span>
             ) : (

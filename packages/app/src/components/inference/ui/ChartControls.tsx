@@ -225,6 +225,7 @@ interface ChartControlsProps {
   trailingPanel?: ReactNode;
   /** PowerX arranges the shared selectors beside the active view's own controls. */
   powerXControls?: (slots: PowerXChartConfigSlots) => ReactNode;
+  drafterHelp?: ReactNode;
   /** Extra details on each model's row in the model dropdown, e.g. its benchmark history. */
   modelDetails?: ReadonlyMap<string, ReactNode>;
 }
@@ -237,6 +238,7 @@ export default function ChartControls({
   runContext,
   trailingPanel,
   powerXControls,
+  drafterHelp,
   modelDetails,
 }: ChartControlsProps) {
   const chipConfigId = useId();
@@ -466,6 +468,10 @@ export default function ChartControls({
     </div>
   );
 
+  const phoneModel = powerXSurface && isMobile;
+  const workload = video
+    ? video.workloads.length > 1 && <VideoWorkloadSelector />
+    : availableScenarios.length > 1 && scenarioSelector;
   const modelSelector = (
     <ModelSelector
       value={selectedModel}
@@ -477,7 +483,13 @@ export default function ChartControls({
       onOptionIntent={handleModelIntent}
       availableModels={selectableModels}
       data-testid="model-selector"
-      trailing={<ModelArchitectureInfoLink model={selectedModel} locale={locale} />}
+      heading={phoneModel}
+      trailing={
+        <>
+          {phoneModel && drafterHelp}
+          <ModelArchitectureInfoLink model={selectedModel} locale={locale} />
+        </>
+      }
       newModels={AGENTX_NEW_MODEL_DISPLAY_NAMES}
       modelDetails={modelDetails}
       modelBadges={powerXModelBadges}
@@ -485,6 +497,7 @@ export default function ChartControls({
   );
   const precisionSelector = (
     <PrecisionSelector
+      inline={phoneModel}
       value={selectedPrecisions}
       onChange={handlePrecisionChange}
       open={openDropdown === 'precision'}
@@ -587,36 +600,34 @@ export default function ChartControls({
   );
 
   if (powerXSurface) {
-    const workload = video
-      ? video.workloads.length > 1 && <VideoWorkloadSelector />
-      : availableScenarios.length > 1 && scenarioSelector;
     return (
       <TooltipProvider>
         {powerXControls?.({
           benchmark: (
             <fieldset
               className={cn(
-                'grid min-w-0 items-start gap-2 md:gap-3',
+                'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:items-start md:gap-3',
                 workload
-                  ? 'grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)] md:flex-[1_1_38rem] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(7rem,0.75fr)]'
-                  : 'grid-cols-[minmax(0,1fr)_6rem] md:flex-[1_1_29rem] md:grid-cols-[minmax(0,3fr)_minmax(7rem,1fr)]',
+                  ? 'md:flex-[1_1_38rem] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(7rem,0.75fr)]'
+                  : 'md:flex-[1_1_29rem] md:grid-cols-[minmax(0,3fr)_minmax(7rem,1fr)]',
               )}
             >
               <legend className="sr-only">{t.benchmarkControls}</legend>
               <div
                 className={cn(
-                  'min-w-0 max-md:[&_[data-slot=select-trigger]]:py-px max-md:[&_[data-slot=select-values]_.truncate]:whitespace-normal max-md:[&_[data-slot=select-values]_.truncate]:text-left max-md:[&_a]:size-11',
-                  'max-sm:[&_[data-slot=select-trigger]]:px-1.5 max-sm:[&_[data-slot=select-trigger]]:gap-1 max-sm:[&_[data-slot=select-values]_img]:hidden max-sm:[&_[data-slot=select-content]]:min-w-[calc(100vw-4rem)]',
-                  'max-sm:[&_[data-slot=select-values]_.truncate]:text-balance max-sm:[&_[data-slot=select-values]_.truncate]:line-clamp-2',
-                  (workload || availablePrecisions.length === 0) && 'max-md:col-span-full',
+                  'min-w-0 max-md:[&_a]:size-11 max-md:[&_a]:border-transparent max-md:[&_a]:shadow-none max-md:[&_[data-slot=select-content]]:min-w-[calc(100vw-4rem)]',
+                  availablePrecisions.length === 0 && 'max-md:col-span-full',
                 )}
               >
                 {modelSelector}
               </div>
-              {workload && <div className="min-w-0">{workload}</div>}
-              {availablePrecisions.length > 0 && <div className="min-w-0">{precisionSelector}</div>}
+              {!isMobile && workload && <div className="min-w-0">{workload}</div>}
+              {availablePrecisions.length > 0 && (
+                <div className="min-w-0 max-md:max-w-24">{precisionSelector}</div>
+              )}
             </fieldset>
           ),
+          phoneWorkload: isMobile && workload,
           xAxisSelector: showXAxisMode ? <XAxisModeSelector /> : null,
           xAxisScale,
           runs: !hideGpuComparison && (

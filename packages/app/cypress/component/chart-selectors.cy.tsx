@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
-import { ScenarioSelector, PrecisionSelector } from '@/components/ui/chart-selectors';
+import {
+  ModelSelector,
+  ScenarioSelector,
+  PrecisionSelector,
+} from '@/components/ui/chart-selectors';
 import {
   TooltipContent,
   TooltipProvider,
@@ -11,6 +15,28 @@ import {
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import { OptionInfo } from '@/components/ui/option-info';
 import { Model, Scenario } from '@/lib/catalog/data-mappings';
+
+describe('PowerX phone model selector', () => {
+  it('fits the Kimi model and drafter on separate lines', () => {
+    cy.viewport(320, 844);
+    cy.mount(
+      <div className="w-48">
+        <ModelSelector
+          heading
+          value={Model.Kimi_K3_1_Pro}
+          drafter="sglang"
+          availableModels={[Model.Kimi_K3_1_Pro]}
+          onChange={cy.stub()}
+          onDrafterChange={cy.stub()}
+        />
+      </div>,
+    );
+    cy.get('[role="combobox"] [data-slot="select-values"]').should(($label) => {
+      expect($label.prop('innerText')).to.equal('Kimi K3.1 Pro 2.8T\nRadixArk DFlash');
+      expect($label[0].scrollWidth).to.equal($label[0].clientWidth);
+    });
+  });
+});
 
 describe('Consistent informational help', () => {
   for (const [locale, width] of [

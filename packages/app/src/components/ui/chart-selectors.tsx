@@ -147,14 +147,6 @@ export function parseDrafterOptionValue(value: string): { model: string; drafter
     : { model: value.slice(0, at), drafter: value.slice(at + DRAFTER_SEPARATOR.length) };
 }
 
-function optionLabel(value: string, locale: 'en' | 'zh'): string {
-  const { model, drafter } = parseDrafterOptionValue(value);
-  const label = getModelLabel(model as Model);
-  const variant = drafter ? modelDrafterVariants(model).find((v) => v.id === drafter) : undefined;
-  if (!variant) return label;
-  return `${label} · ${locale === 'zh' ? variant.labelZh : variant.label}`;
-}
-
 interface ModelSelectorProps {
   id?: string;
   value: string;
@@ -164,6 +156,8 @@ interface ModelSelectorProps {
   availableModels: string[];
   'data-testid'?: string;
   trailing?: ReactNode;
+  /** Use the selected model as the heading above the chart controls. */
+  heading?: boolean;
   newModels?: ReadonlySet<string>;
   /**
    * Extra details right-aligned on each model's row, e.g. its history and vendors. When set,
@@ -191,6 +185,7 @@ export function ModelSelector({
   availableModels,
   'data-testid': testId,
   trailing,
+  heading = false,
   newModels,
   modelDetails,
   modelBadges,
@@ -201,12 +196,32 @@ export function ModelSelector({
   const locale = useLocale();
   const t = STRINGS[locale];
   const splitDrafters = onDrafterChange !== undefined;
-  const toOption = (optionValue: string, badge?: ReactNode) => ({
-    value: optionValue,
-    label: optionLabel(optionValue, locale),
-    icon: <ModelLogo model={parseDrafterOptionValue(optionValue).model as Model} />,
-    badge,
-  });
+  const toOption = (optionValue: string, badge?: ReactNode) => {
+    const { model, drafter: drafterId } = parseDrafterOptionValue(optionValue);
+    const name = getModelLabel(model as Model);
+    const variant = drafterId && modelDrafterVariants(model).find((v) => v.id === drafterId);
+    const method = variant && (locale === 'zh' ? variant.labelZh : variant.label);
+    return {
+      value: optionValue,
+      label: method ? `${name} · ${method}` : name,
+      displayLabel:
+        heading && method ? (
+          <span className="block text-left">
+            {name}
+            <span className="block text-xs font-normal leading-4 text-muted-foreground">
+              {method}
+            </span>
+          </span>
+        ) : undefined,
+      icon: (
+        <ModelLogo
+          model={model as Model}
+          className={heading ? '@max-[10rem]/model:hidden' : undefined}
+        />
+      ),
+      badge,
+    };
+  };
   const groups = groupByCategory(availableModels.filter(isRegisteredModel), (m) =>
     getModelCategory(m),
   );
@@ -214,17 +229,11 @@ export function ModelSelector({
   const unregistered = availableModels.filter((m) => !isRegisteredModel(m) && !isVideoModelId(m));
   const optionsFor = (model: string) => {
     const variants = splitDrafters ? modelDrafterVariants(model) : [];
-    return variants.length === 0
-      ? [optionFor(model)]
-      : variants.map((v) => ({ ...optionFor(model), ...toOptionValue(model, v.id) }));
+    return variants.length === 0 ? [optionFor(model)] : variants.map((v) => optionFor(model, v.id));
   };
-  const toOptionValue = (model: string, drafterId: string) => {
-    const optionValue = drafterOptionValue(model, drafterId);
-    return { value: optionValue, label: optionLabel(optionValue, locale) };
-  };
-  const optionFor = (model: string) =>
+  const optionFor = (model: string, drafterId?: string) =>
     toOption(
-      model,
+      drafterOptionValue(model, drafterId),
       newModels?.has(model) || modelDetails?.has(model) || modelBadges?.has(model) ? (
         <>
           {newModels?.has(model) && <NewBadge data-new-badge="model-option">{t.newModel}</NewBadge>}
@@ -288,7 +297,7 @@ export function ModelSelector({
                 reason={t.videoModelReason}
               />
             ),
-            options: video.map(optionFor),
+            options: video.map((model) => optionFor(model)),
           },
         ]
       : []),
@@ -303,7 +312,7 @@ export function ModelSelector({
                 reason={t.unregisteredModelReason}
               />
             ),
-            options: unregistered.map(optionFor),
+            options: unregistered.map((model) => optionFor(model)),
           },
         ]
       : []),
@@ -311,7 +320,7 @@ export function ModelSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-2">
-      <LabelWithTooltip htmlFor={id} label={t.model} tooltip={t.modelTooltip} />
+      {!heading && <LabelWithTooltip htmlFor={id} label={t.model} tooltip={t.modelTooltip} />}
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <MultiSelect
@@ -344,6 +353,12 @@ export function ModelSelector({
             }
             triggerId={id}
             triggerTestId={testId}
+            ariaLabel={heading ? t.model : undefined}
+            className={
+              heading
+                ? '@container/model gap-1 border-transparent px-0 text-left text-base font-semibold shadow-none dark:bg-transparent [&_.truncate]:whitespace-normal [&_.truncate]:text-balance [&_.truncate]:break-words [&_img]:size-6'
+                : undefined
+            }
             placeholder={t.model}
             minSelections={1}
             maxSelections={1}
@@ -617,6 +632,7 @@ export function PercentileSelector({
 }
 
 interface PrecisionSelectorProps {
+  inline?: boolean;
   id?: string;
   value: string[];
   onChange: (value: string[]) => void;
@@ -631,6 +647,7 @@ interface PrecisionSelectorProps {
 }
 
 export function PrecisionSelector({
+  inline = false,
   id = 'precision-select',
   value,
   onChange,
@@ -649,13 +666,27 @@ export function PrecisionSelector({
 
   return (
     <div className="flex flex-col space-y-1.5 lg:col-span-1">
-      <LabelWithTooltip htmlFor={id} label={t.precision} tooltip={tooltip ?? t.precisionTooltip} />
+      {!inline && (
+        <LabelWithTooltip
+          htmlFor={id}
+          label={t.precision}
+          tooltip={tooltip ?? t.precisionTooltip}
+        />
+      )}
       <div>
         <MultiSelect
           key={isOnlySelectedPrecision ? 'fixed' : 'selectable'}
           disabled={isOnlySelectedPrecision}
-          plainSelectedText={isOnlySelectedPrecision}
-          className={isOnlySelectedPrecision ? 'disabled:opacity-100' : undefined}
+          plainSelectedText={inline || isOnlySelectedPrecision}
+          className={
+            inline
+              ? 'gap-1 px-2 text-xs font-medium disabled:min-h-6 disabled:cursor-default disabled:border-transparent disabled:bg-foreground/5 disabled:py-0 disabled:opacity-100 disabled:shadow-none disabled:[&>svg]:hidden [&_.truncate]:whitespace-normal'
+              : isOnlySelectedPrecision
+                ? 'disabled:opacity-100'
+                : undefined
+          }
+          contentClassName={inline ? 'right-0 min-w-36' : undefined}
+          ariaLabel={inline ? t.precision : undefined}
           options={availablePrecisions.map((p) => ({
             value: p,
             label: getPrecisionLabel(p as Precision),

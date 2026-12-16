@@ -1057,6 +1057,24 @@ html[data-inferencex-skin='vllm'] [data-slot='card'] {
  * ChartLegend owns row and toolbar hit areas across all charts.
  */
 @media (max-width: 767px) {
+  /* The model is already the selector heading. Export clones still need it. */
+  [data-powerx-surface] .powerx-heading:not([id$='-export'] *) {
+    text-wrap: balance;
+
+    > span:first-child,
+    .chart-heading-context:not(:has([data-testid='unregistered-model-label'])),
+    .powerx-axis-summary + span {
+      display: none;
+    }
+    .powerx-axis-summary {
+      display: block;
+      margin-top: 0.125rem;
+    }
+  }
+  [data-powerx-surface] [data-slot='chart-actions'] > div:last-child > button {
+    border-color: transparent;
+    box-shadow: none;
+  }
   [data-powerx-surface] [data-slot='info-help'][data-variant='inline'] {
     width: 2.75rem;
     height: 2.75rem;
