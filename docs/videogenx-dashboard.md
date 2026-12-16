@@ -575,7 +575,9 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
   - 视频和成本说明仍按所选运行显示。
 - 运行信息（`r_date`、`r_run`）：每个正式部署显示其在所选运行或之前的最新运行。
 - CSV 导出就是页面 `r_*` 状态对应的 overview API `format=csv`，因此 CSV 与 API 共用同一套选择。
-- “按时限选”和概览 JSON 共用 `deadlineChoices`。只纳入已批准、通过校验且未使用有损优化的部署，包括图表未绘制的引擎。并发数为 1 时，20 条视频均须有效，从请求提交到下载完成的耗时均不超过 `r_deadline`（默认 120 秒）。结果分别按客户端耗时中位数和两种 GPU 成本排序。API 还返回 `deadlineAttainment` 和 `deadlineGoodput`。
+- “按时限选”和概览 JSON 共用 `deadlineChoices`。只纳入已批准、通过校验且未使用有损优化的部署，包括图表未绘制的引擎。
+  - 并发数须为 1，20 条视频均有效且从请求提交到下载完成的耗时均不超过 `r_deadline`（默认 120 秒）。
+  - 结果分别按客户端耗时中位数、参与计算的 GPU 成本和全部分配 GPU 的成本排序。API 还返回 `deadlineAttainment` 和 `deadlineGoodput`。
 
 #### X 轴指标
 

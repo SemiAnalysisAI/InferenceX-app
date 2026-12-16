@@ -846,13 +846,19 @@ const NEW_VIEWS = {
       deadlineChoices: {
         type: 'object',
         description:
-          'Overview JSON only. measured counts approved, verified deployments in the filtered cells, including engines omitted from the chart. Each uses concurrency 1 with 20 valid client delivery times and no known lossy optimization. quickestMax is the lowest observed maximum in seconds, or null if none qualify. Both precede the deadline check. byTime lists point.runId:point.id keys with all 20 times ≤ r_deadline, sorted by client median then key. participating and allocated order those keys by positive cost per video on each GPU basis, keeping byTime order for ties. Missing prices are omitted. Electricity only has no allocated ranking. These observations give no guarantee of future latency or video quality.',
+          'Overview JSON only. measured counts approved, verified deployments in filtered cells, including off-chart engines, with 20 valid client delivery times at concurrency 1 and no known lossy optimization. quickestMax is the lowest of their maximum times in seconds, or null. Both precede the deadline check. Future latency and quality may vary.',
         'x-description-zh':
-          '仅在概览 JSON 中返回。measured 是筛选后的 cells 中已获批准、通过校验的部署数，包括未绘制在图表上的引擎。纳入统计的部署并发数为 1，20 条视频均有有效的客户端交付耗时，且未采用已知的有损优化。quickestMax 是各部署最慢交付耗时中的最小值，单位秒。无符合条件的部署时为 null。这两项统计均不受交付时限影响。byTime 列出 20 条视频的耗时均不超过 r_deadline 的部署键 point.runId:point.id，按客户端交付耗时中位数升序排列，同值时按键排序。participating 和 allocated 分别按参与计算和已分配的 GPU 核算单条视频成本，只列出成本已知且为正的部署，按成本升序排列，同价时沿用 byTime 的顺序。仅计电费时 allocated 为空。实测结果不保证未来的延迟或视频质量。',
+          '仅概览 JSON。measured 统计筛选后已批准、通过校验、无已知有损优化且并发 1 时有 20 条有效交付记录的部署，含未绘制的引擎。quickestMax 是各部署最慢耗时的最小值（秒），无部署时为 null。两者均不受时限影响。未来耗时和质量可能变化。',
         properties: {
           measured: { type: 'integer', minimum: 0 },
           quickestMax: { type: ['number', 'null'] },
-          byTime: strings,
+          byTime: {
+            ...strings,
+            description:
+              'point.runId:point.id keys with all 20 times ≤ r_deadline, ordered by client median then key. participating and allocated rank these keys by positive cost per clip on GPUs used and all allocated GPUs respectively. Ties keep byTime order. Unpriced entries are omitted. For electricity, allocated is empty.',
+            'x-description-zh':
+              '列出 20 条耗时均 ≤ r_deadline 的部署键 point.runId:point.id，按客户端耗时中位数、键升序排列。participating 和 allocated 分别按参与和分配的 GPU 核算单条成本，仅列正值，按成本升序排列，同价沿用 byTime 顺序。仅计电费时 allocated 为空。',
+          },
           participating: strings,
           allocated: strings,
         },
