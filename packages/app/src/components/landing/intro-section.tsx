@@ -1,23 +1,12 @@
 import { Card } from '@/components/ui/card';
 import { SupportersStrip } from '@/components/landing/supporters-strip';
-import {
-  QUOTES,
-  CAROUSEL_ORGS,
-  CAROUSEL_LABELS,
-  orgAnchorId,
-} from '@/components/quotes/quotes-data';
+import { CAROUSEL_SUPPORTERS, orgAnchorId } from '@/components/quotes/quotes-data';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
 
-const stripOrgs = [
-  ...new Set(
-    QUOTES.filter((q) => (CAROUSEL_ORGS as readonly string[]).includes(q.org)).map((q) => q.org),
-  ),
-];
-
 const supporterOrgs = (quotesPath: string) =>
-  stripOrgs.map((org) => ({
-    label: CAROUSEL_LABELS[org] ?? org,
+  CAROUSEL_SUPPORTERS.map(({ org, label }) => ({
+    label,
     href: `${quotesPath}#${orgAnchorId(org)}`,
   }));
 

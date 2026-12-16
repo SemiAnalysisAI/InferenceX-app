@@ -7,6 +7,21 @@ describe('News layout', () => {
       cy.viewport(width, height);
       cy.visit(`${prefix}/news/2026-12-14-agentx-jalapeno-muse-spark`);
       cy.get('[data-testid="news-topic"] blockquote').should('not.exist');
+      cy.request<string>(prefix || '/').then(({ body }) => {
+        const landing = new DOMParser().parseFromString(body, 'text/html');
+        const labels = Array.from(
+          landing.querySelectorAll('[data-testid="intro-section"] a[href*="#quote-"]'),
+          (link) => link.textContent?.trim(),
+        );
+        expect(labels.length).to.be.greaterThan(0);
+        cy.get('[data-testid="news-supporters"] ul').should(($rows) => {
+          expect($rows).to.have.length(2);
+          const [primary, copy] = [...$rows].map((row) => [...row.querySelectorAll('img')]);
+          expect(primary.map((image) => image.alt)).to.deep.equal(labels);
+          expect(copy.map((image) => image.src)).to.deep.equal(primary.map((image) => image.src));
+          expect($rows[1].getAttribute('aria-hidden')).to.equal('true');
+        });
+      });
       cy.get('[data-testid="news-supporters"]').within(() => {
         cy.get('a').should('have.attr', 'href', `${prefix}/quotes`);
         cy.get('button, input[type="checkbox"]').should('not.exist');

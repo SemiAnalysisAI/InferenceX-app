@@ -1,48 +1,29 @@
 import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 
-import { VENDOR_MARKS, VendorMark } from '@/components/compare/agentx-compare-hero';
 import { logoSize } from '@/components/quotes/logo-metrics';
+import { CAROUSEL_SUPPORTERS } from '@/components/quotes/quotes-data';
 import { SUPPORTER_GROUPS } from '@/components/quotes/supporter-groups';
 import { SupporterLogoImage } from '@/components/quotes/supporter-logo-image';
 import type { Locale } from '@/lib/i18n/i18n';
 
 import styles from './news-supporters.module.css';
 
-// A supporter may appear in several groups. Use the landing artwork when available.
-const landing = new Set(VENDOR_MARKS.map(({ name }) => name));
-const supporters = [
-  ...new Map(
-    SUPPORTER_GROUPS.flatMap((group) => group.logos).map((item) => [item.logo, item]),
-  ).values(),
-].filter(
-  ({ quoteOrg, label }) =>
-    !landing.has(quoteOrg ?? label) &&
-    quoteOrg !== 'Meta Superintelligence Labs' &&
-    label !== 'Google Cloud',
-);
+const logos = SUPPORTER_GROUPS.flatMap((group) => group.logos);
+const supporters = CAROUSEL_SUPPORTERS.map(({ org, label }) => ({
+  org,
+  label,
+  logo: logos.find(({ quoteOrg }) => quoteOrg === org)?.logo,
+}));
 
 function LogoRow({ copy = false }: { copy?: boolean }) {
   return (
     <ul className={styles.row} aria-hidden={copy || undefined}>
-      {VENDOR_MARKS.map((mark) => (
-        <li key={mark.name}>
-          {copy ? (
-            <svg width={mark.width} height={mark.height} viewBox={mark.viewBox}>
-              <use href={`#news-mark-${mark.name}`} />
-            </svg>
-          ) : (
-            <>
-              <span className="sr-only">{mark.name}</span>
-              <VendorMark id={`news-mark-${mark.name}`} mark={mark} />
-            </>
-          )}
-        </li>
-      ))}
-      {supporters.map(({ logo, label }) => {
+      {supporters.map(({ org, logo, label }) => {
+        if (!logo) return <li key={org}>{label}</li>;
         const { width, height, invertInDark } = logoSize(logo, 20);
         return (
-          <li key={logo}>
+          <li key={org}>
             <SupporterLogoImage
               logo={logo}
               alt={copy ? '' : label}
