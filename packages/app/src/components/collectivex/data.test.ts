@@ -468,9 +468,10 @@ describe('fitAlphaBeta', () => {
     };
   };
 
-  it('marks a noisy ladder unreliable instead of publishing its slope', () => {
-    const fit = fitAlphaBeta(withLatencies([100, 90, 101]), 'dispatch');
-    expect(fit?.r2).toBeLessThan(0.9);
+  it('marks a noisy ladder unreliable even when most of its latency is transfer', () => {
+    const fit = fitAlphaBeta(withLatencies([10, 11, 20]), 'dispatch');
+    expect(fit?.r2).toBeCloseTo(0.8242, 3);
+    expect(fit?.bandwidthShare).toBeCloseTo(0.75, 6);
     expect(fit?.betaReliable).toBe(false);
   });
 

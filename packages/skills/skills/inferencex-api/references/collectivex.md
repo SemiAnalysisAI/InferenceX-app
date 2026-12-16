@@ -100,7 +100,8 @@ IDs differ. Within one run, both pools contribute to the same SKU range.
 
 Report a fit's `betaGbps` as a bandwidth only when its `betaReliable` is true.
 When it is false (`r2` under 0.9 or `bandwidthShare` under 0.25), say the series
-has no bandwidth fit; `alphaUs` and the measured points remain valid.
+has no reliable bandwidth estimate and do not report its `alphaUs` as a fixed
+cost. The measured points remain valid.
 
 请以各行记录的字段为准。未记录模型的用例归入 `unknown`，仪表板不会将该值写入分享链接。
 支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi 的性能。
@@ -139,6 +140,10 @@ API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。E
 确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按所有匹配序列计算。
 要复现旧图例链接，请选中或隐藏原 ID 对应的全部 GPU 池或张量形状。若两个 GPU 池的序列标签
 和颜色相同，即使用例 ID 不同，也可通过 `display_pool` 区分。同一次运行中，这两个池仍计入同一 SKU 的范围。
+
+仅当拟合结果的 `betaReliable` 为 true 时，才可将 `betaGbps` 作为带宽报告。为 false 时
+（`r2` 低于 0.9 或 `bandwidthShare` 低于 0.25），应说明该序列没有可靠的带宽估算，也不要把
+`alphaUs` 当作固定开销。实测数据点仍然有效。
 
 ## 1. Discover and export
 

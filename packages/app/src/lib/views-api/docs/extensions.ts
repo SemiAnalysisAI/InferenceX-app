@@ -788,7 +788,35 @@ const NEW_VIEWS = {
             },
           },
           ranges: objects,
-          fits: objects,
+          fits: {
+            type: 'array',
+            description:
+              'One entry per series: a least-squares line of p-selected latency against payload bytes per GPU. fit is null with fewer than three usable points, no spread in payload size, or a non-positive slope. Report betaGbps as a bandwidth only when betaReliable is true: r2 is at least 0.9 and bandwidthShare is at least 0.25. Otherwise the series has no reliable bandwidth estimate and alphaUs is not a measured floor.',
+            'x-description-zh':
+              '每个序列一项：以每 GPU 载荷字节数为自变量、所选百分位延迟为因变量的最小二乘直线。可用数据点少于三个、载荷大小没有变化或斜率不为正时，fit 为 null。仅当 betaReliable 为 true（r2 不低于 0.9 且 bandwidthShare 不低于 0.25）时，才可将 betaGbps 作为带宽报告。否则该序列没有可靠的带宽估算，alphaUs 也不代表实测的固定开销。',
+            items: {
+              ...object,
+              properties: {
+                seriesId: { type: 'string' },
+                fit: {
+                  type: ['object', 'null'],
+                  properties: {
+                    alphaUs: { type: 'number' },
+                    betaGbps: { type: 'number' },
+                    pointCount: { type: 'integer' },
+                    r2: { type: 'number' },
+                    bandwidthShare: {
+                      type: 'number',
+                      description:
+                        'Fitted transfer term at the largest payload over the largest measured latency.',
+                      'x-description-zh': '最大载荷处拟合的传输项与最大实测延迟之比。',
+                    },
+                    betaReliable: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       swap: object,
