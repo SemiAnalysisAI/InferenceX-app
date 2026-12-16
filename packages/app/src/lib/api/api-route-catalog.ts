@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: '1359d99e0678af6e80bf4263aa9708e375328cd7c90b5ab2c4a5a4295b56a4e7',
+    sourceSha256: '7180d5ba56fccfec6a9aab5fff308a235d87e9e9efa13948fd8d54a6c3558162',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -2449,7 +2449,7 @@ export const apiContractSourceDigests = [
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: 'bb23543923833acc33d93b5a0153f3e1235c2af9829870017d9c95085a55d49a',
+    sourceSha256: 'ae23dda5477d374250b85df6d980ed5d584a57b39f1bbd9fc05661bccffb3a0d',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2459,7 +2459,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: '7adfcac5acd34431ca2f7cce961655308d08a0e9e385dc065ee05ee4ccc11096',
+    sourceSha256: '450073ea84838df77a25b8dbd2acc04c7f0775111db1bbd9473b5259ebefb061',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2572,7 +2572,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: 'c4f419d67bf1d98f5bb80360a7b8007f6aa6c911fc3a78ff135e618a1d930c3d',
+    sourceSha256: '74a59e8bb55795fcb3c74c01f0423a9707cf70e5a416434d001972469bf4a2b6',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

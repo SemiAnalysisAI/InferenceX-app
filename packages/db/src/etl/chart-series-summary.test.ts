@@ -879,6 +879,59 @@ describe('chart_series_summary_gz', () => {
     expect(result?.meta).not.toHaveProperty('server_prefix_samples_omitted');
   });
 
+  it('reads v20/23/24 summaries and physical workers without promoting unmarked counters', async () => {
+    const id = 29;
+    const chart = { ...roleFixture(), version: 24 };
+    await insertPoint(id, chart);
+    await pg`
+      update benchmark_results set metrics = '{"total_prompt_tokens":110,"total_generation_tokens":15,
+        "mean_input_tokens":55,"mean_output_tokens_actual":15,"total_requests_completed":1,
+        "server_gpu_cache_hit_rate":0.6,"server_cache_hit_rate_source":"producer"}'::jsonb
+      where id = ${id}
+    `;
+    const read: DbClient = (strings, ...values) => {
+      expect(strings.join('?').trimStart()).toMatch(/^select/i);
+      return pg(strings, ...values);
+    };
+    for (const version of [2001, 2301, 2401, 2402]) {
+      chart.version = Math.floor(version / 100);
+      const summary =
+        version === 2402
+          ? encodeChartSeriesSummary(JSON.stringify(chart))
+          : gzipSync(JSON.stringify(summarizeChartSeries(chart, chart.metricSources)));
+      await pg`
+        update agentic_trace_replay set chart_series_summary_gz = ${summary},
+          chart_series = ${chart}::jsonb, chart_series_summary_version = ${version} where id = ${id}
+      `;
+      const { fromSummary } = await routeJson(id);
+      expect(fromSummary).toBe(true);
+      const view = await getTraceServerMetrics(read, id);
+      if (version === 2001) {
+        expect(view?.metricSources.map(({ source }) => source.id)).toContain('worker:2');
+        expect(JSON.stringify(view)).not.toContain('p1');
+        const worker = await getTraceServerMetricSource(read, id, 'worker:2');
+        expect(worker?.promptTps).toEqual(points(30, 5));
+        expect(JSON.stringify(worker)).not.toContain('p1');
+        expect(
+          await getTraceServerMetricSource(read, id, chart.metricSources[1]!.source.id),
+        ).toBeNull();
+      }
+      expect(view?.meta).not.toHaveProperty('server_counter_status');
+      expect(view?.meta).not.toHaveProperty('server_cache_available');
+      expect(view?.meta.server_gpu_cache_hit_rate).toBe(0.6);
+      expect(view?.scope).toBe('service');
+      expect(view?.prefillTps).toEqual(points(100, 10));
+      expect(view?.prefixCacheHitRate.length).toBeGreaterThan(0);
+      const decode = await getTraceServerMetricSource(read, id, 'role:decode');
+      expect(decode?.promptTokensBySource).toEqual({ transfer: points(90, 9) });
+    }
+    await pg`update benchmark_results set metrics = metrics || '{"server_mixed_window":1}'::jsonb where id = ${id}`;
+    const blocked = await getTraceServerMetrics(read, id);
+    expect(blocked?.meta.server_counter_status).toBe('mismatch');
+    expect(blocked?.prefillTps).toEqual([]);
+    expect(blocked?.prefixCacheHitRate).toEqual([]);
+  });
+
   it('projects existing summaries without writing, and serves the same bytes after ingest', async () => {
     const id = 15;
     const chart = roleFixture();

@@ -93,6 +93,23 @@ const curve = (date: string, run: number, itl: (conc: number) => Record<string, 
   }));
 
 describe('compactTrendHistory', () => {
+  it('keeps the legacy token mix and client reference without promoting it to verified', async () => {
+    const metrics = {
+      total_prompt_tokens: 900,
+      total_generation_tokens: 100,
+      server_gpu_cache_hit_rate: 0.7,
+      total_requests_completed: 10,
+      mean_input_tokens: 90,
+    };
+    for (const axis of ['p90_full_response_itl', 'p90_itl']) {
+      const row = curve('2026-03-01', 1, () => ({ ...metrics, [axis]: 0.01 }))[0];
+      const [expanded] = await overWire([row]);
+      expect(expanded.metrics).toMatchObject(metrics);
+      expect(expanded.metrics).not.toHaveProperty('server_counter_status');
+      expect(expanded.metrics).not.toHaveProperty('server_cache_available');
+    }
+  });
+
   it('preserves nonnumeric evidence fields and suppresses unsupported historical prices', async () => {
     const row = curve('2026-03-01', 1, () => ({
       p90_full_response_itl: 0.01,

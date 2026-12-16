@@ -52,7 +52,12 @@ export function toCalculatorBenchmarkRows<T extends BenchmarkViewRow>(
       return {
         ...rest,
         metrics: Object.fromEntries(
-          Object.entries(row.metrics).filter(([key]) => CALCULATOR_METRIC_KEYS.has(key)),
+          Object.entries(row.metrics).filter(
+            ([key]) =>
+              CALCULATOR_METRIC_KEYS.has(key) ||
+              (row.benchmark_type === 'agentic_traces' &&
+                (key === 'total_prompt_tokens' || key === 'total_generation_tokens')),
+          ),
         ),
       } as T;
     });

@@ -5,7 +5,12 @@ import {
 
 import type { DbClient } from '../connection.js';
 import { mergeSequenceLengthSketchPayloads } from '../etl/sequence-length-sketch-codec';
-import { SEQUENCE_LENGTH_SKETCHES_VERSION, STATS_VERSION } from './agentic-shared';
+import {
+  SEQUENCE_LENGTH_SKETCHES_VERSION,
+  LEGACY_SKETCHES_VERSION,
+  LEGACY_STATS_VERSION,
+  readableStatsVersion,
+} from './agentic-shared';
 
 interface StoredSequenceLengthsJson {
   version: unknown;
@@ -50,12 +55,10 @@ export async function getResidentSequenceLengthSketches(
   const rows = (await sql`
     select
       br.id as benchmark_result_id,
-      case when atr.sequence_length_sketches_version = ${SEQUENCE_LENGTH_SKETCHES_VERSION}
+      case when compact.usable
         then encode(atr.sequence_length_sketches, 'base64') end as sketches,
-      case when atr.sequence_length_sketches_version is distinct from ${SEQUENCE_LENGTH_SKETCHES_VERSION}
-        then atr.aggregate_stats->'version' end as version,
-      case when atr.sequence_length_sketches_version is distinct from ${SEQUENCE_LENGTH_SKETCHES_VERSION}
-        then atr.aggregate_stats->'sequenceLengths' end as sequence_lengths
+      case when compact.usable then null else atr.aggregate_stats->'version' end as version,
+      case when compact.usable then null else atr.aggregate_stats->'sequenceLengths' end as sequence_lengths
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
       and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
@@ -69,6 +72,13 @@ export async function getResidentSequenceLengthSketches(
         (br.metrics->>'mean_input_tokens')::numeric,
         (br.metrics->>'mean_output_tokens_actual')::numeric
       ) > 0
+    cross join lateral (
+      select atr.sequence_length_sketches is not null and (
+        atr.sequence_length_sketches_version = ${SEQUENCE_LENGTH_SKETCHES_VERSION}
+        or (atr.sequence_length_sketches_version = ${LEGACY_SKETCHES_VERSION}
+            and atr.aggregate_stats->'version' = to_jsonb(${LEGACY_STATS_VERSION}::int))
+      ) as usable
+    ) compact
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as StoredSequenceLengthsRow[];
 
@@ -109,7 +119,7 @@ export async function getResidentSequenceLengthSketches(
 
   const current = jsonRows.filter(
     (row) =>
-      row.version === STATS_VERSION &&
+      readableStatsVersion(row.version) &&
       Boolean(row.sequence_lengths?.isl || row.sequence_lengths?.osl),
   );
   if (current.length === 0) {

@@ -393,6 +393,64 @@ describe('getAgenticAggregates evidence and write-back', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('keeps v10 samples without promoting them and honors evidence once marked', async () => {
+    const metrics = {
+      total_requests_completed: 10,
+      mean_input_tokens: 100,
+      mean_output_tokens_actual: 10,
+    };
+    const base = {
+      version: 10,
+      trace_replay_id: 1,
+      metrics,
+      isl: { mean: 100 },
+      kv_cache_util: { mean: 0.5 },
+      prefix_cache_hit_rate: { mean: 0.7 },
+    };
+    for (const read of [getAgenticAggregates, getCachedAgenticAggregates]) {
+      const { sql, calls } = mockSql([
+        [
+          { ...base, benchmark_result_id: 1 },
+          {
+            ...base,
+            benchmark_result_id: 2,
+            metrics: { ...metrics, server_metrics_ingest_version: 1 },
+          },
+          { ...base, benchmark_result_id: 3, version: 11 },
+          { ...base, benchmark_result_id: 4, metrics: verified },
+          { ...base, benchmark_result_id: 5, version: 11, disagg: true },
+          {
+            ...base,
+            benchmark_result_id: 6,
+            version: 11,
+            disagg: true,
+            server_prefix_scope: 'service',
+            framework: 'dynamo-trt',
+          },
+          {
+            ...base,
+            benchmark_result_id: 7,
+            version: 11,
+            disagg: true,
+            server_prefix_scope: 'frontend',
+            framework: 'dynamo-vllm',
+          },
+        ],
+      ]);
+      const out = await read(sql, [1, 2, 3, 4, 5, 6, 7]);
+      expect(out[1]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+      expect(out[2]?.prefixCacheHitRate).toBeNull();
+      expect(out[3]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+      expect(out[4]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+      expect(out[5]?.prefixCacheHitRate).toBeNull();
+      expect(out[6]?.prefixCacheHitRate).toBeNull();
+      expect(out[7]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+      expect(out[2]?.kvCacheUtil).toEqual(base.kv_cache_util);
+      expect(out[1]?.isl).toEqual(base.isl);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
   it('checks stored evidence without fallback reads or writes in parity mode', async () => {
     const current = {
       version: STATS_VERSION,
@@ -403,7 +461,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
       [
         { ...current, benchmark_result_id: 1 },
         { ...current, benchmark_result_id: 2, metrics: {} },
-        { ...current, benchmark_result_id: 3, version: STATS_VERSION - 1 },
+        { ...current, benchmark_result_id: 3, version: 9 },
       ],
     ]);
     const result = await getCachedAgenticAggregates(sql, [1, 2, 3, 4]);
@@ -520,7 +578,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
           {
             benchmark_result_id: 7,
             trace_replay_id: 1,
-            version: STATS_VERSION - 1,
+            version: 9,
             framework: 'trt',
             disagg: true,
             metrics: verified,
@@ -570,7 +628,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
             trace_replay_id: 7,
             framework: 'vllm',
             metrics: copied ? verified : {},
-            version: STATS_VERSION - 1,
+            version: 9,
           },
         ],
         [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
@@ -630,7 +688,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
             framework,
             disagg: false,
             metrics: verified,
-            version: STATS_VERSION - 1,
+            version: 9,
           },
         ],
         [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
@@ -676,7 +734,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
       const staleRow = {
         benchmark_result_id: 7,
         trace_replay_id: 870,
-        version: STATS_VERSION - 1,
+        version: 9,
         isl: null,
         osl: null,
         kv_cache_util: { mean: 0.9, p50: 0.9, p75: 0.9, p90: 0.9, p99: 0.9, n: 1 },
@@ -723,7 +781,7 @@ describe('getAgenticAggregates evidence and write-back', () => {
     const staleRow = {
       benchmark_result_id: 7,
       trace_replay_id: 870,
-      version: STATS_VERSION - 1,
+      version: 9,
       isl: null,
       osl: null,
       kv_cache_util: null,

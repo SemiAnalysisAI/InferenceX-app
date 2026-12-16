@@ -37,6 +37,19 @@ const rows = [
 ];
 
 describe('toCalculatorBenchmarkRows', () => {
+  it('retains the legacy token mix for agentic pricing without creating evidence flags', () => {
+    const metrics = {
+      total_prompt_tokens: 900,
+      total_generation_tokens: 100,
+      server_gpu_cache_hit_rate: 0.7,
+    };
+    const [row] = toCalculatorBenchmarkRows(
+      [{ benchmark_type: 'agentic_traces', isl: null, osl: null, metrics }],
+      'agentic-traces',
+    );
+    expect(row.metrics).toEqual(metrics);
+  });
+
   it('returns only the selected fixed sequence and calculator metrics', () => {
     expect(toCalculatorBenchmarkRows(rows, '1k/1k')).toEqual([
       {

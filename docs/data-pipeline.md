@@ -544,7 +544,8 @@ External includes host hits when present. Only explicit host measurements
 populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
 do not establish CPU residency.
 
-Chart series version 24 can contain older pooled measurements. The response
+Chart series version 25 and aggregate stats version 11 use the new scope rules.
+Version 24 can contain older pooled measurements. The response
 projection advertises the scope it can recover. Unresolved P/D stays pooled;
 the physical view may count the same prompt on both sides. Do not infer
 profiling-window token shares from averages of sampled full-trace rates.
@@ -567,7 +568,12 @@ Passing the 5% check does not rule out aborts. For vLLM worker counters,
 match each engine's generation histogram sum to its token counter and
 the histogram count to its finish reasons. If normal finishes already
 cover completed requests and that same measurement includes aborts,
-retain the observed work but withhold service totals and cache rates.
+retain the observed work. Withhold service totals and cache rates unless
+the entire trace accounts for the extra requests. For aborts, split stages
+and longer histograms, the excess on each measured leg must fit the number
+of distinct cancelled profiling requests. Exclude warmup, failures and
+overflow skips. Duplicate request IDs, an incomplete successful population
+or a malformed stream give no allowance. The token checks still apply.
 Show completed response usage separately when available. Never subtract
 an estimated token count per abort or classify the excess as warmup.
 If a separate frontend pair passes coverage, keep those totals but
@@ -648,8 +654,36 @@ cache series. Independently verified frontend counters remain usable. If
 withholding would erase a populated series, backfill skips the row and keeps
 the previous chart and summary together.
 
-Merging changes to this parser triggers the existing `recompute-agentic-metrics.yml`
-stale-only repair and cache invalidation workflow.
+### Rolling out AgentX evidence
+
+Deploy the reader first. An unmarked row keeps its prior measurements with
+no verified status. Once assessed, a row with missing, rejected or mixed
+evidence cannot fall back to those measurements. Deploying the parser does
+not start a write. The separate derived-data workflow is manual.
+
+From the repository root, use the target's approved `DATABASE_WRITE_URL`
+and independently set `AGENTX_EXPECTED_DATABASE`, `AGENTX_EXPECTED_BRANCH`
+and `AGENTX_EXPECTED_ENDPOINT` to the database name, Neon branch ID and
+compute ID. Do not derive the expected identity from the connection string.
+The same CLI works on a review child or the intended production target.
+
+```sh
+bun packages/db/src/backfill-agentx-evidence.ts --audit plan.csv
+```
+
+The default opens read-only snapshots. Inspect the row-level plan, including
+missing exports, profile mismatches, held counters and lost measurements.
+Check the exit status and every shard. A dry run on a child is not permission
+to apply to production. After separate approval for that target and scope,
+repeat the same command with a new audit path and `--apply`. The CLI checks
+the database identity again and locks the unchanged benchmark, configuration
+and trace before committing each point. No export is rewritten.
+
+Use `--shard I --shards N` for disjoint benchmark ID partitions, starting at
+zero. For a small pilot, add `--limit N`. Resume with `--after-id ID` only
+after checking earlier failures. Retry failed rows from before the first
+failure. Run the same scope read-only again with a new audit path; check
+remaining planned changes and skip reasons before invalidating caches.
 
 ### TokenSpeed Server Metrics
 

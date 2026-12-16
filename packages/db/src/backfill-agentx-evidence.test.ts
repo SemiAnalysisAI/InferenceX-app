@@ -1,0 +1,375 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { backfillEvidence, evidenceOptions, planEvidence } from './backfill-agentx-evidence';
+import type { Sql } from './etl/db-utils';
+
+type Row = Parameters<typeof planEvidence>[0];
+type Rebuild = Parameters<typeof backfillEvidence>[2];
+const env = {
+  AGENTX_EXPECTED_DATABASE: 'test',
+  AGENTX_EXPECTED_BRANCH: 'br-test',
+  AGENTX_EXPECTED_ENDPOINT: 'ep-test',
+};
+const metrics = {
+  total_requests_completed: 1,
+  mean_input_tokens: 100,
+  mean_output_tokens_actual: 10,
+  power_watts: 700,
+};
+const csv = Buffer.from(`Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,100
+w,counter,vllm:generation_tokens,10`);
+function point(id = 1, overrides: Partial<Row> = {}): Row {
+  return {
+    id,
+    trace: id + 10,
+    revision: '3',
+    trace_revision: '4',
+    config_revision: '2',
+    config: { framework: 'vllm', disagg: false } as Row['config'],
+    csv,
+    metrics,
+    shared: false,
+    failed: false,
+    has_profile: true,
+    profile_in: 1,
+    profile_out: 1,
+    ...overrides,
+  };
+}
+function event(phase: string, prompt: number, output: number) {
+  return JSON.stringify({
+    metadata: { benchmark_phase: phase },
+    metrics: { usage_prompt_tokens: prompt, usage_completion_tokens: output },
+  });
+}
+const completed = event('profiling', 100, 10);
+function unexpected(): never {
+  throw new Error('Unexpected profile or chart read');
+}
+const dirs: string[] = [];
+async function options(...args: string[]) {
+  const dir = await mkdtemp(join(tmpdir(), 'agentx-audit-'));
+  dirs.push(dir);
+  return evidenceOptions(['--audit', join(dir, 'audit.csv'), ...args], env);
+}
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+describe('AgentX production evidence planner', () => {
+  it('requires independent identity and rejects ambiguous or unbounded arguments', () => {
+    const args = ['--audit', 'audit.csv'];
+    expect(evidenceOptions(args, env)).toMatchObject({
+      apply: false,
+      shard: 0,
+      shards: 1,
+      batchSize: 16,
+    });
+    for (const flags of [
+      ['--apply', '--apply'],
+      ['--apply=false'],
+      ['--shard', '1'],
+      ['--batch-size', '129'],
+      ['--limit', '0'],
+      ['--limit', '2e3'],
+      ['--after-id', '-1'],
+      ['--force'],
+    ])
+      expect(() => evidenceOptions([...args, ...flags], env)).toThrow();
+    expect(() => evidenceOptions([], env)).toThrow();
+    for (const key of Object.keys(env))
+      expect(() => evidenceOptions(args, { ...env, [key]: '' })).toThrow();
+  });
+
+  it('skips invalid, unlinked, shared and future rows before opening an export', async () => {
+    for (const overrides of [
+      { trace: null },
+      { shared: true },
+      { failed: true },
+      { profile_in: -1 },
+      { metrics: { ...metrics, total_requests_completed: 0 } },
+      { metrics: { ...metrics, server_trace_identity_mismatch: 1 } },
+      { metrics: { ...metrics, server_metrics_ingest_version: 2 } },
+    ])
+      expect(await planEvidence(point(1, overrides), unexpected)).toHaveProperty('skip');
+    for (const overrides of [{ profile_in: 2 }, { profile_out: 2 }])
+      expect(await planEvidence(point(1, overrides), unexpected)).toEqual({
+        metrics: { ...metrics, server_trace_identity_mismatch: 1 },
+        quarantine: true,
+      });
+  });
+
+  it('replays exact warmup once, preserving power and client fields on every pass', async () => {
+    const row = point(1, {
+      csv: Buffer.from(`Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,120
+w,counter,vllm:generation_tokens,12`),
+    });
+    const first = await planEvidence(row, () => [event('warmup', 20, 2), completed]);
+    expect(first.metrics).toMatchObject({
+      ...metrics,
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+      server_warmup_requests_excluded: 1,
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(await planEvidence({ ...row, metrics: first.metrics! }, unexpected)).toEqual(first);
+    expect(row.metrics).toEqual(metrics);
+  });
+
+  it('keeps a corroborated window intact when a partial CSV cannot verify it', async () => {
+    const prior = {
+      ...metrics,
+      server_counter_pair_verified: 1,
+      server_metrics_ingest_version: 1,
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+    };
+    const row = point(1, {
+      metrics: prior,
+      csv: Buffer.from(`Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,10`),
+    });
+    const replay = await planEvidence(row, () => []);
+    expect(replay.metrics).toEqual(prior);
+  });
+
+  it('sets TRT decode capacity from measured blocks only', async () => {
+    const row = point(1, {
+      metrics: { ...metrics, kv_cache_pool_tokens: 1920 },
+      config: {
+        framework: 'dynamo-trt',
+        disagg: true,
+        prefillNumWorkers: 1,
+        decodeNumWorkers: 1,
+        prefillDpAttn: false,
+        decodeDpAttn: false,
+      } as Row['config'],
+      csv: Buffer.from(`Endpoint,Type,Metric,max,dynamo_component
+d,gauge,dynamo_component_requests,5,backend
+d,gauge,trtllm_kv_cache_max_blocks,20,
+d,gauge,trtllm_kv_cache_tokens_per_block,32,`),
+    });
+    const replay = await planEvidence(row, () => []);
+    expect(replay.metrics).toMatchObject({
+      kv_cache_pool_tokens: 640,
+      kv_cache_pool_decode_tokens: 640,
+      server_kv_ingest_version: 1,
+    });
+    const held = await planEvidence({ ...row, csv: Buffer.from('unusable') }, () => []);
+    expect(held.metrics?.kv_cache_pool_tokens).toBe(1920);
+    expect(held.metrics?.server_kv_ingest_version).toBeUndefined();
+  });
+});
+
+// Exercise the real transaction boundaries, cursor and streamed gzip reader
+// without creating a client or opening a database connection.
+function database(rows: Row[], failure = '') {
+  const statements: string[] = [];
+  const committed: unknown[][] = [];
+  const blob = gzipSync(
+    failure === 'legacy'
+      ? event('warmup', 10, 1)
+      : failure === 'stale_stats'
+        ? JSON.stringify({
+            metadata: { benchmark_phase: 'profiling' },
+            metrics: { input_sequence_length: 100, output_sequence_length: 10 },
+          })
+        : completed,
+  );
+  let writes = 0;
+  const sql = {
+    async begin(...args: unknown[]) {
+      const run = args.at(-1) as (q: unknown) => Promise<unknown>;
+      const ro = args[0] === 'isolation level repeatable read read only';
+      const pending: unknown[][] = [];
+      if (!ro) writes++;
+      const result = await run((strings: TemplateStringsArray, ...values: unknown[]) => {
+        const q = strings.join('?').trim();
+        statements.push(q);
+        if (q.includes('current_database()'))
+          return [
+            {
+              db: 'test',
+              branch:
+                failure === 'identity' || (!ro && failure === 'switched') ? 'wrong' : 'br-test',
+              endpoint: 'ep-test',
+              ro: ro ? 'on' : 'off',
+            },
+          ];
+        if (q.includes('max(id)')) return [{ ceiling: String(rows.at(-1)?.id ?? 0) }];
+        if (q.includes('mod(id,')) {
+          const [cursor, ceiling, shards, shard, limit] = values as number[];
+          return rows
+            .filter(({ id }) => id > cursor && id <= ceiling && id % shards === shard)
+            .slice(0, limit);
+        }
+        if (q.includes('as shared')) return rows.filter(({ id }) => id === values[0]);
+        if (q.includes('as inline_size'))
+          return [
+            {
+              inline_size: null,
+              parts: 1,
+              compressed_size: blob.length,
+              sha256:
+                failure === 'bad_checksum'
+                  ? 'bad'
+                  : createHash('sha256').update(blob).digest('hex'),
+            },
+          ];
+        if (q.includes('from agentic_trace_profile_chunks')) return [{ data: blob }];
+        if (ro) throw new Error('Unexpected read-only query');
+        if (q.startsWith('set local')) return [];
+        if (q.includes('for update of b,a')) return failure === 'stale' ? [] : [{ id: 1 }];
+        if (q.includes('where trace_replay_id=')) return failure === 'shared' ? [{ id: 2 }] : [];
+        if (q.startsWith('update ')) {
+          pending.push(values);
+          return failure === 'trace' && q.startsWith('update agentic_trace_replay')
+            ? []
+            : [{ id: 1 }];
+        }
+        throw new Error('Unexpected query');
+      });
+      committed.push(...pending);
+      return result;
+    },
+  } as unknown as Sql;
+  return { sql, statements, committed, writes: () => writes };
+}
+
+const rebuild: Rebuild = (_tx, _id, context) => {
+  if (!context.evidenceChanged) return Promise.resolve({ skip: 'unchanged' });
+  return Promise.resolve({
+    json: '{}',
+    patch: { version: 1 },
+    clear: [],
+    summary: Buffer.from('s'),
+    sketches: Buffer.from('sketch'),
+    sketchVersion: 1,
+  });
+};
+
+describe('AgentX guarded CLI', () => {
+  it('scans a bounded shard read-only, streams a chunked profile and refuses to clobber an audit', async () => {
+    const settings = await options(
+      '--batch-size',
+      '1',
+      '--shards',
+      '2',
+      '--shard',
+      '1',
+      '--limit',
+      '2',
+      '--after-id',
+      '1',
+    );
+    const db = database([point(), point(2), point(3, { csv: null }), point(4), point(5), point(7)]);
+    expect(await backfillEvidence(db.sql, settings, rebuild)).toEqual({ scanned: 2, errors: 0 });
+    expect(db.writes()).toBe(0);
+    expect(db.statements.every((q) => q.startsWith('select'))).toBe(true);
+    const audit = await readFile(settings.audit, 'utf8');
+    expect(audit.trim().split('\n')).toHaveLength(3);
+    expect(audit).toContain('3,planned,evidence,rebuild,1,missing,missing,0,0,1');
+    expect(audit).toContain('5,planned,evidence,rebuild,0,missing,verified');
+    expect(audit).not.toContain('usage_prompt_tokens');
+    await expect(backfillEvidence(db.sql, settings, rebuild)).rejects.toThrow();
+    expect(await readFile(settings.audit, 'utf8')).toEqual(audit);
+  });
+
+  it('checks target again before writing and rolls back both projections on concurrent change', async () => {
+    for (const failure of ['identity', 'switched', 'stale', 'shared', 'trace']) {
+      const db = database([point()], failure);
+      const run = backfillEvidence(db.sql, await options('--apply'), rebuild);
+      if (failure === 'identity' || failure === 'switched')
+        await expect(run).rejects.toThrow('identity');
+      else expect(await run).toEqual({ scanned: 1, errors: 1 });
+      expect(db.committed).toEqual([]);
+    }
+  });
+
+  it('updates only evidence keys and sidecars, with no writes when already current', async () => {
+    const db = database([point()]);
+    expect(await backfillEvidence(db.sql, await options('--apply'), rebuild)).toEqual({
+      scanned: 1,
+      errors: 0,
+    });
+    expect(db.committed).toHaveLength(2);
+    const [keys, patch] = db.committed[0]!;
+    expect(keys).not.toContain('power_watts');
+    expect(keys).not.toContain('total_requests_completed');
+    const next = database([point(1, { metrics: { ...metrics, ...JSON.parse(String(patch)) } })]);
+    await backfillEvidence(next.sql, await options('--apply'), rebuild);
+    expect(next.writes()).toBe(0);
+    expect(next.committed).toEqual([]);
+  });
+
+  it('quarantines contradictory stored and rebuilt counts without replacing raw evidence', async () => {
+    for (const profile_in of [1, 2, 3]) {
+      const db = database([point(1, { profile_in, has_profile: profile_in !== 3 })]);
+      await backfillEvidence(
+        db.sql,
+        await options('--apply'),
+        profile_in === 1 ? () => Promise.resolve({ skip: 'identity_mismatch' }) : unexpected,
+      );
+      expect(db.committed).toHaveLength(1);
+      expect(db.committed[0]?.[0]).toEqual(['server_trace_identity_mismatch']);
+    }
+  });
+
+  it('checks stale stored counts against fresh profiling lengths before quarantining', async () => {
+    const db = database([point(1, { profile_in: 2, profile_out: 2 })], 'stale_stats');
+    const settings = await options('--apply');
+    expect(await backfillEvidence(db.sql, settings, rebuild)).toEqual({ scanned: 1, errors: 0 });
+    expect(db.committed[0]?.[0]).not.toContain('server_trace_identity_mismatch');
+    expect(await readFile(settings.audit, 'utf8')).toContain('1,applied,evidence,rebuild,1');
+  });
+
+  it('does not commit a truncated or mismatched chunked profile', async () => {
+    const db = database([point(1, { csv: null })], 'bad_checksum');
+    const settings = await options('--apply');
+    expect(await backfillEvidence(db.sql, settings, rebuild)).toEqual({ scanned: 1, errors: 1 });
+    expect(db.writes()).toBe(0);
+    expect(await readFile(settings.audit, 'utf8')).toContain('profile,failed');
+  });
+
+  it('keeps noneligible rows untouched and reports a malformed export without leaking details', async () => {
+    const db = database([
+      point(1, { csv: null, has_profile: false }),
+      point(2),
+      point(3, { trace: null }),
+      point(4),
+    ]);
+    const settings = await options('--apply');
+    const result = await backfillEvidence(db.sql, settings, (...args) => {
+      if (args[2].id === 2) throw new Error('private payload');
+      return rebuild(...args);
+    });
+    expect(result).toEqual({ scanned: 4, errors: 1 });
+    expect(db.writes()).toBe(1);
+    const audit = await readFile(settings.audit, 'utf8');
+    expect(audit).toContain('1,skipped,legacy');
+    expect(audit).toContain('2,error,,,,,,,,,chart_stats,failed');
+    expect(audit).not.toContain('private payload');
+    expect(audit).toContain('3,skipped,unlinked');
+    expect(audit).toContain('4,applied,evidence,rebuild');
+  });
+
+  it('can rebuild a raw chart independently without marking a legacy counter pair', async () => {
+    const db = database([point(1, { csv: null })], 'legacy');
+    const result = await backfillEvidence(db.sql, await options('--apply'), (tx, id, context) => {
+      expect(context.metrics).toEqual(metrics);
+      expect(context.evidenceChanged).toBe(false);
+      return rebuild(tx, id, { ...context, evidenceChanged: true });
+    });
+    expect(result.errors).toBe(0);
+    expect(db.committed).toHaveLength(1);
+    expect(db.statements.some((q) => q.startsWith('update benchmark_results'))).toBe(false);
+    expect(db.statements.some((q) => q.startsWith('update agentic_trace_replay'))).toBe(true);
+  });
+});

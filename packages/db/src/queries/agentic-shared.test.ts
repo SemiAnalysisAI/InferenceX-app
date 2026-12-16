@@ -209,6 +209,14 @@ describe('writeBackTraceReplayJsonb sequence length sketches (PostgreSQL)', () =
     await db?.close();
   });
 
+  it('reads the v10 compact sidecar when the JSON only contains a version', async () => {
+    const { sketches } = sequenceLengthSketchColumns({ version: STATS_VERSION, sequenceLengths });
+    await pg`update agentic_trace_replay set aggregate_stats='{"version":10}',sequence_length_sketches=${sketches},sequence_length_sketches_version=1001 where id=880`;
+    const result = await getResidentSequenceLengthSketches(pg, [88]);
+    expect(result.coveredPoints).toBe(1);
+    expect(result.isl).toEqual(mergeTokenLengthSketches([sequenceLengths.isl]));
+  });
+
   it('rewrites the compact sketches with current stats and clears them with stale ones', async () => {
     writeBackTraceReplayJsonb(pg, 'aggregate_stats', 880, {
       version: STATS_VERSION,
@@ -225,7 +233,7 @@ describe('writeBackTraceReplayJsonb sequence length sketches (PostgreSQL)', () =
     });
 
     writeBackTraceReplayJsonb(pg, 'aggregate_stats', 880, {
-      version: STATS_VERSION - 1,
+      version: 9,
       sequenceLengths,
     });
     await waitFor(async () => {

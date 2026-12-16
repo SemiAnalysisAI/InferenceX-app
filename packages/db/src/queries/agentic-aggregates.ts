@@ -27,11 +27,13 @@ import { clientCoverage } from '../etl/agentx-coverage';
 import { aggregateMirrorCheck, scopeChartSources } from '../etl/chart-source-scope';
 import { CHART_METRIC_KEYS } from '../etl/compute-chart-series';
 import type { ServerMetricsContext } from '../etl/server-metrics-adapters';
-import { agentxEvidence, invalidPopulation } from '../agentx-evidence';
+import { agentxEvidence, invalidPopulation, isLegacyAgentxRead } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
 import { computeStoredProfileDistributions } from './derived-agentic-metrics';
 import {
+  LEGACY_STATS_VERSION,
+  readableStatsVersion,
   percentilesOf,
   sequenceLengthSketches,
   STATS_VERSION,
@@ -376,7 +378,8 @@ async function readAgenticAggregates(
     const evidence = agentxEvidence(row.metrics ?? {});
     const cacheAvailable = evidence.status === 'verified' && evidence.cacheAvailable;
     const trtPd = row.disagg && /trt/i.test(row.framework ?? '');
-    if (Number(row.version) === STATS_VERSION) {
+    if (readableStatsVersion(Number(row.version))) {
+      const legacy = isLegacyAgentxRead(row.metrics ?? {});
       agg.isl = row.isl ?? null;
       agg.osl = row.osl ?? null;
       agg.kvCacheUtil = row.kv_cache_util ?? null;
@@ -393,7 +396,13 @@ async function readAgenticAggregates(
         Number.isFinite(window.endNs) &&
         window.startNs > 0 &&
         window.endNs > window.startNs;
-      if (cacheAvailable && scoped && (!trtPd || row.trt_cache_pair_verified === true)) {
+      // Unmarked v10 rows retain their historical read until replay. A
+      // rebuild alone does not add evidence markers, but v11 split rates
+      // must identify the contributing service even on unmarked points.
+      if (
+        (legacy && Number(row.version) === LEGACY_STATS_VERSION) ||
+        ((legacy || cacheAvailable) && scoped && (!trtPd || row.trt_cache_pair_verified === true))
+      ) {
         agg.prefixCacheHitRate =
           row.disagg && row.chart_prefix_cache_hit_rate
             ? validWindow && window.prefixCacheHitRate === true

@@ -5,6 +5,7 @@ import type { DbClient } from '../connection.js';
 import {
   percentilesOf,
   pushRecordIslOsl,
+  readableStatsVersion,
   readNum,
   sequenceLengthSketches,
   STATS_VERSION,
@@ -161,7 +162,7 @@ export async function getDerivedAgenticMetrics(
   const staleRowsById = new Map<number, StoredDerivedRow>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
-    if (Number(row.version) === STATS_VERSION) {
+    if (readableStatsVersion(Number(row.version))) {
       result[id] = {
         id,
         p75_e2e_norm_intvty: invertRatio(row.e2el_per_osl_p75),

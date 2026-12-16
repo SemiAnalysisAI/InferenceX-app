@@ -83,7 +83,7 @@ describe('aggregate stats backfill', () => {
     );
     expect(update).toBeDefined();
     expect(update![1]).toMatchObject({
-      version: 10,
+      version: 11,
       isl: { mean: 100 },
       osl: { mean: 50 },
       kvCacheUtil: { mean: 0.5, n: 2 },

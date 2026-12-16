@@ -49,6 +49,37 @@ export function responseUsage(m: Record<string, unknown>) {
   };
 }
 
+// Old producers also wrote server_cache_hit_rate_source (including
+// "trace_counters"). It is not proof that the evidence rollout reached a row.
+const evidenceMarkers = [
+  'server_metrics_ingest_version',
+  'server_counter_pair_verified',
+  'server_counter_status',
+  'server_cache_available',
+  'server_cache_tiers_verified',
+  'server_cache_incomplete',
+  'server_token_coverage_mismatch',
+  'server_mixed_window',
+  'server_trace_identity_mismatch',
+  'server_profile_invalid',
+  'server_request_histogram_verified',
+  'server_warmup_requests_excluded',
+  ...responseKeys,
+];
+
+/** Read compatibility only. Never use an unmarked observation to verify a scrape.
+ * A partial rollout or an explicit rejection must stay on the evidence path. */
+export function isLegacyAgentxRead(m: Record<string, unknown>): boolean {
+  return (
+    !invalidPopulation(m) &&
+    ((positive(m.total_requests_completed) &&
+      positive(m.mean_input_tokens) &&
+      positive(m.mean_output_tokens_actual)) ||
+      (positive(m.total_prompt_tokens) && positive(m.total_generation_tokens))) &&
+    !evidenceMarkers.some((key) => key in m)
+  );
+}
+
 /** A rejected scrape may have left an earlier corroborated pair intact.
  * Compare the stored pair itself. Client counts are never substitute counters. */
 export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
@@ -114,11 +145,14 @@ export function publicServerEvidence<
   },
 >(row: T): T {
   if (row.benchmark_type !== 'agentic_traces') return row;
-  const { status, cacheAvailable } = agentxEvidence(row.metrics);
   const metrics = { ...row.metrics };
   const pool = publicKvPool(row.framework, row.disagg, metrics);
   if (pool === null) delete metrics.kv_cache_pool_tokens;
   else metrics.kv_cache_pool_tokens = pool;
+  // An absent status selects the pre-rollout reader in the app. Do not stamp
+  // retained producer totals or cache rates as a verified counter pair.
+  if (isLegacyAgentxRead(metrics)) return { ...row, metrics };
+  const { status, cacheAvailable } = agentxEvidence(metrics);
   if (invalidPopulation(metrics)) metrics.server_profile_invalid = 1;
   if (metrics.server_trace_identity_mismatch === 1 || metrics.server_profile_invalid === 1) {
     delete metrics.gpu_kv_cache_usage_pct;

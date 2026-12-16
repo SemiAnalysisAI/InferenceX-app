@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { agentxEvidence, publicServerEvidence } from './agentx-evidence';
+import { agentxEvidence, isLegacyAgentxRead, publicServerEvidence } from './agentx-evidence';
 
 const pair = {
   total_requests_completed: 10,
@@ -15,6 +15,52 @@ const pair = {
   server_cache_hit_rate_source: 'trace_counters',
 };
 describe('AgentX public counter evidence', () => {
+  const legacy = {
+    total_requests_completed: 10,
+    mean_input_tokens: 100,
+    mean_output_tokens_actual: 10,
+    total_prompt_tokens: 1000,
+    total_generation_tokens: 100,
+    server_gpu_cache_hit_rate: 0,
+    server_cpu_cache_hit_rate: 0.1,
+  };
+  it('retains pre-rollout observations without creating a verification claim', () => {
+    for (const source of ['producer', 'trace_counters']) {
+      // BenchmarkRow's numeric map also carries string provenance on the wire.
+      const metrics = { ...legacy, server_cache_hit_rate_source: source } as unknown as Record<
+        string,
+        number
+      >;
+      expect(agentxEvidence(metrics).status).toBe('unverified');
+      expect(isLegacyAgentxRead(metrics)).toBe(true);
+      const result = publicServerEvidence({
+        benchmark_type: 'agentic_traces',
+        metrics,
+      });
+      expect(result.metrics).toEqual(metrics);
+      expect(result.metrics).not.toHaveProperty('server_counter_status');
+      expect(result.metrics).not.toHaveProperty('server_cache_available');
+    }
+  });
+  it('does not let partially reviewed or rejected rows revert to legacy reads', () => {
+    for (const flag of [
+      'server_metrics_ingest_version',
+      'server_counter_pair_verified',
+      'server_mixed_window',
+      'server_trace_identity_mismatch',
+      'server_token_coverage_mismatch',
+      'server_cache_incomplete',
+      'server_cache_tiers_verified',
+      'server_response_requests',
+    ]) {
+      const metrics = { ...legacy, [flag]: 1 };
+      expect(isLegacyAgentxRead(metrics)).toBe(false);
+      const view = publicServerEvidence({ benchmark_type: 'agentic_traces', metrics });
+      expect(view.metrics).not.toHaveProperty('total_prompt_tokens');
+      expect(view.metrics).not.toHaveProperty('server_gpu_cache_hit_rate');
+    }
+    expect(isLegacyAgentxRead({ ...legacy, mean_input_tokens: 0 })).toBe(false);
+  });
   it('requires an independent decode capacity for split TRT, even without a server trace', () => {
     const raw = {
       benchmark_type: 'agentic_traces',

@@ -76,7 +76,7 @@ beforeAll(async () => {
       e2elPerOsl: null,
       sequenceLengths: { isl: ISL_B, osl: null },
     },
-    3: { version: STATS_VERSION - 1, kvCacheUtil: KV, prefixCacheHitRate: null },
+    3: { version: 9, kvCacheUtil: KV, prefixCacheHitRate: null },
     5: {
       version: String(STATS_VERSION),
       isl: ISL,

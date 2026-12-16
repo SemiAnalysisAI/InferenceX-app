@@ -27,8 +27,10 @@ type Source = Worker['source'];
 interface Context {
   framework: string;
   disagg: boolean;
-  server_counter_status: AgentxCounterStatus;
-  server_cache_available: boolean;
+  server_counter_status?: AgentxCounterStatus;
+  server_cache_available?: boolean;
+  /** Reader-only compatibility; absent evidence alone never enables this. */
+  legacy?: boolean;
   prefill_num_workers?: number;
   decode_num_workers?: number;
   clientPromptTokens?: number | null;
@@ -482,7 +484,7 @@ export function projectTraceServerMetrics(
   // rejected or absent profiling capture. Leave independent gauges and
   // source descriptors in place for explicitly selected physical work.
   if (
-    meta.server_counter_status !== 'verified' ||
+    (!meta.legacy && meta.server_counter_status !== 'verified') ||
     view.scope === 'pooled' ||
     !supportedAxis(
       view.prefillTps,
@@ -509,7 +511,7 @@ export function projectTraceServerMetrics(
       promptTokensBySource: {},
     };
   }
-  if (!meta.server_cache_available)
+  if (!meta.legacy && !meta.server_cache_available)
     return { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
   const { series, omissions } = filterPrefixSamples(view);
   if (!supportedCache(series, meta, promptTick))

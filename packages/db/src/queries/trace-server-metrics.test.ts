@@ -694,7 +694,7 @@ describe('getTraceServerMetrics', () => {
         }),
       ),
     );
-    const stale = { ...currentSeries(), version: CHART_SERIES_VERSION - 1 };
+    const stale = { ...currentSeries(), version: 19 };
     const { sql, calls } = mockSql([
       [metaRow({ chart_series: stale, disagg: false })],
       [{ size: raw.length }],
@@ -713,7 +713,7 @@ describe('getTraceServerMetrics', () => {
   });
 
   it.each([
-    ['stale', CHART_SERIES_VERSION - 1],
+    ['stale', 19],
     ['missing', null],
   ] as const)(
     'keeps endpoint diagnostics without serving or writing an ambiguous aggregate (%s chart)',

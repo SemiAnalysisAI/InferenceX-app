@@ -25,10 +25,10 @@ describe('benchmark-query-cache.server', () => {
     await import('./benchmark-query-cache.server');
     expect(keys.toSorted()).toEqual([
       'benchmark-history',
-      'benchmark-history-agentic-curve-scope-v6',
-      'benchmarks-agentic-curve-scope-v6',
-      'benchmarks-calculator-agentic-curve-scope-v6',
-      'benchmarks-run-agentic-curve-scope-v6',
+      'benchmark-history-agentic-curve-scope-v7',
+      'benchmarks-agentic-curve-scope-v7',
+      'benchmarks-calculator-agentic-curve-scope-v7',
+      'benchmarks-run-agentic-curve-scope-v7',
     ]);
     expect(new Set(keys).size).toBe(keys.length);
   });

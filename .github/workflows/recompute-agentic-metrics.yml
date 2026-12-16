@@ -2,16 +2,7 @@ name: Recompute Agentic Metrics
 run-name: Recompute metrics for ${{ inputs.run-id || 'all' }} (${{ inputs.neon-branch || 'DATABASE_WRITE_URL' }})
 
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - '.github/workflows/recompute-agentic-metrics.yml'
-      - 'packages/db/src/backfill-chart-series.ts'
-      - 'packages/db/src/backfill-aggregate-stats.ts'
-      - 'packages/db/src/backfill-request-timeline.ts'
-      - 'packages/db/src/etl/compute-chart-series.ts'
-      - 'packages/db/src/etl/compute-request-timeline.ts'
-      - 'packages/db/src/queries/agentic-shared.ts'
+  # A deploy must not start a production write before the evidence dry run.
   workflow_dispatch:
     inputs:
       run-id:
@@ -79,6 +70,12 @@ jobs:
           fi
           if [[ "$REVIEW" == true ]]; then
             [[ "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            if [[ "$CHILD" == pr-2184-head-agentx-server-metrics ]]; then
+              [[ "$RUN_ID" =~ ^rollout-(dry|apply|check|pilot)$ && "$GITHUB_REF" == refs/heads/fix/agentx-server-metrics-ingest ]] || exit 1
+              echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]' >> "$GITHUB_OUTPUT"
+              echo 'count=32' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if [[ "$RUN_ID" =~ ^(usage|parity|charts|chart-retry|stats|stats-refresh|phase-check|abort-check|window-scan)$ ]]; then
               [[ "$CHILD" == pr-2184-agentx-server-metrics ]] || exit 1
               echo 'shards=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' >> "$GITHUB_OUTPUT"
@@ -88,6 +85,8 @@ jobs:
             [[ "$RUN_ID" == all || ( "$RUN_ID" =~ ^(34834280359|relink|producer-440926|pools)$ && "$CHILD" == pr-2184-agentx-server-metrics ) ]] || exit 1
             echo 'shards=[0]' >> "$GITHUB_OUTPUT"
             echo 'count=1' >> "$GITHUB_OUTPUT"
+          elif [[ "$CHILD" == pr-2184-head-agentx-server-metrics ]]; then
+            exit 1
           elif [[ "$RUN_ID" == all ]]; then
             if [[ "$ATOM_ONLY" == true || "$RESTORE_TRACE" == true ]]; then
               echo '::error::Artifact recovery and ATOM capacity require a specific run'
@@ -173,6 +172,40 @@ jobs:
           fi
           echo "::add-mask::$database_url"
           echo "DATABASE_WRITE_URL=$database_url" >> "$GITHUB_ENV"
+      - name: Check the rollout on a fresh production snapshot
+        if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-head-agentx-server-metrics'
+        env:
+          MODE: ${{ inputs.run-id }}
+          EXPECTED: ${{ inputs.child-identity }}
+          AGENTX_EXPECTED_DATABASE: neondb
+          AGENTX_EXPECTED_BRANCH: br-cool-bonus-ai6noxth
+          AGENTX_EXPECTED_ENDPOINT: ep-round-wave-ai5n6pnm
+          PARITY_SHARD: ${{ matrix.shard }}
+          PARITY_SHARDS: ${{ needs.scope.outputs.count }}
+          PARITY_CSV: ${{ runner.temp }}/rollout-${{ matrix.shard }}.csv
+        run: |
+          set -euo pipefail
+          host=$(bun -e 'console.log(new URL(process.env.DATABASE_WRITE_URL).hostname)')
+          [[ "$host" == ep-round-wave-ai5n6pnm.c-4.us-east-1.aws.neon.tech && "$REVIEW_BRANCH_ID" == "$AGENTX_EXPECTED_BRANCH" ]] || exit 1
+          digest=$(printf '%s' "$AGENTX_EXPECTED_DATABASE|$AGENTX_EXPECTED_BRANCH|$AGENTX_EXPECTED_ENDPOINT|$host" | sha256sum | cut -d' ' -f1)
+          [[ "$digest" == "$EXPECTED" ]] || exit 1
+          args=(--audit "$PARITY_CSV" --shard "$PARITY_SHARD" --shards "$PARITY_SHARDS")
+          case "$MODE" in
+            rollout-pilot) args+=(--limit 2) ;;
+            rollout-dry) ;;
+            rollout-apply) args+=(--apply) ;;
+            rollout-check) bun packages/db/src/audit-agentx-rollout.ts; exit ;;
+            *) exit 1 ;;
+          esac
+          bun packages/db/src/backfill-agentx-evidence.ts "${args[@]}"
+      - name: Retain rollout audit
+        if: always() && inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-head-agentx-server-metrics'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: agentx-${{ inputs.run-id }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/rollout-${{ matrix.shard }}.csv
+          retention-days: 14
+          if-no-files-found: error
       - name: Run the selected review on the pinned child
         if: inputs.review-stored-counters == true && inputs.neon-branch == 'pr-2184-agentx-server-metrics' && contains(fromJSON('["usage","parity","charts","chart-retry","stats","stats-refresh","phase-check","pools","abort-check","window-scan"]'), inputs.run-id)
         env:

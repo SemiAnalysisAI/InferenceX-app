@@ -18,8 +18,13 @@ occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
 Check `server_counter_status` in the benchmark metrics and point `meta`.
+During rollout, older records without evidence markers keep their original
+measurements. An absent status means the row has not been assessed. Do not
+interpret an absent status as `verified` or a missing cache rate as zero.
 `verified` requires two sourced server counters and a 5% client coverage
-check on each axis. It does not prove exact token equality. `mismatch`, `missing` and
+check on each axis. This does not establish identical requests. A completed
+trace can account for extra work up to its unique profiling cancellations.
+`mismatch`, `missing` and
 `unverified` withhold the service pair. Independent gauges and explicitly
 selected physical work may remain. A complete `server_response_requests`
 count with `server_response_prompt_tokens` and `server_response_generation_tokens`

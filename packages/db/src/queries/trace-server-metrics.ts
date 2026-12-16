@@ -38,6 +38,7 @@ import {
 import {
   agentxEvidence,
   invalidPopulation,
+  isLegacyAgentxRead,
   responseUsage,
   type AgentxCounterStatus,
   publicKvPool,
@@ -56,10 +57,31 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 20;
+const POINT_META_VERSION = 21;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
+// Known production shapes only. Reading a snapshot does not upgrade evidence.
+const readableChart = (version: number | null) =>
+  version === CHART_SERIES_VERSION || version === 24 || version === 23 || version === 20;
+
+// v20 predates log redaction. Resolve aliases using the stored labels internally,
+// then expose only an ordinal selector into the original chart, never a raw ID.
+function anonymousWorker(role: MetricSourceSeries['source']['role'], id: string) {
+  return {
+    role,
+    id,
+    adapter: 'workers',
+    endpointUrl: null,
+    workerId: null,
+    engine: null,
+    nativeRole: null,
+    dpRank: null,
+  };
+}
+function anonymousEngines(lines: ChartSeries['kvCacheUsageByEngine']) {
+  return (lines ?? []).map(({ points }, i) => ({ engineLabel: `Engine ${i + 1}`, points }));
+}
 
 export interface PointMeta extends Partial<PrefixOmissions> {
   id: number;
@@ -105,8 +127,9 @@ export interface PointMeta extends Partial<PrefixOmissions> {
   server_cache_incomplete: number | null;
   server_cache_hit_rate_source: string | null;
   server_cache_tiers_verified: number | null;
-  server_counter_status: AgentxCounterStatus;
-  server_cache_available: boolean;
+  /** Absent together for legacy points that have not been reviewed. */
+  server_counter_status?: AgentxCounterStatus;
+  server_cache_available?: boolean;
   /** The linked replay belongs to another run. No trace samples are returned. */
   server_trace_identity_mismatch?: 1;
   /** Nonpositive client data or completed requests without either token mean. */
@@ -200,7 +223,8 @@ async function readWorkerSeries(
           ) end as worker
       from agentic_trace_replay atr,
         lateral jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
-      where atr.id = ${replayId} and (atr.chart_series->>'version')::int = ${CHART_SERIES_VERSION}
+      where atr.id = ${replayId}
+        and (atr.chart_series->>'version')::int in (${CHART_SERIES_VERSION}, 24, 23, 20)
     ) workers
   `) as unknown as { worker: MetricSourceSeries | null }[];
   return rows.flatMap(({ worker }) => (worker ? [worker] : []));
@@ -214,6 +238,7 @@ interface RawMetaRow extends Omit<PointMeta, 'server_counter_status' | 'server_c
   trace_replay_id: number | null;
   has_blob: boolean;
   summary_gz: string | null;
+  summary_version: number | null;
   chart_series: Omit<ChartSeries, 'metricSources'> | null;
   metric_sources: KvMetricSource[];
   /** Derived from startup logs, plus allocated block counts for ATOM. */
@@ -225,7 +250,8 @@ function buildMeta(row: RawMetaRow): PointMeta {
   const identityMismatch = metrics.server_trace_identity_mismatch === 1;
   const profileInvalid = !identityMismatch && invalidPopulation(metrics);
   const { status, cacheAvailable } = agentxEvidence(metrics);
-  const cache = status === 'verified' && cacheAvailable;
+  const legacy = isLegacyAgentxRead(metrics);
+  const cache = legacy || cacheAvailable;
   return {
     id: Number(row.id),
     hardware: row.hardware,
@@ -259,8 +285,7 @@ function buildMeta(row: RawMetaRow): PointMeta {
     benchmark_type: row.benchmark_type,
     date: row.date,
     run_url: row.run_url,
-    server_counter_status: status,
-    server_cache_available: cache,
+    ...(!legacy && { server_counter_status: status, server_cache_available: cacheAvailable }),
     ...(identityMismatch ? { server_trace_identity_mismatch: 1 as const } : {}),
     ...(profileInvalid ? { server_profile_invalid: 1 as const } : {}),
     ...responseUsage(metrics),
@@ -318,6 +343,7 @@ export async function getTraceServerMetrics(
       br.metrics as server_evidence,
       (atr.server_metrics_json_gz is not null) as has_blob,
       case when summary.is_current then encode(atr.chart_series_summary_gz, 'base64') end as summary_gz,
+      atr.chart_series_summary_version as summary_version,
       case
         -- Rows written before the write-back cast fix can hold the series as a jsonb string, which
         -- the key-delete operator rejects. Treat them as stale so the blob recompute rewrites them.
@@ -378,7 +404,10 @@ export async function getTraceServerMetrics(
       and (jsonb_typeof(br.metrics->'mean_output_tokens_actual') is distinct from 'number' or br.metrics->'mean_output_tokens_actual' > '0'::jsonb)
     cross join lateral (
       select coalesce(
-        atr.chart_series_summary_version in (${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION})
+        atr.chart_series_summary_version in (
+          ${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION},
+          2001, 2301, 2401, 2402
+        )
           and octet_length(atr.chart_series_summary_gz) <= ${INLINE_SUMMARY_BYTES},
         false
       ) as is_current
@@ -420,11 +449,21 @@ export async function getTraceServerMetrics(
   }
   if (!row.has_blob || row.trace_replay_id === null) return null;
   const { total_generation_tokens, duration_seconds } = row.server_evidence ?? {};
+  const legacy = meta.server_counter_status === undefined;
   const coverage = {
     ...meta,
-    total_prompt_tokens: row.total_prompt_tokens,
+    legacy,
+    // An old headline may include both legs. Check the scoped chart against
+    // independent client counts when available, never against that doubled sum.
+    total_prompt_tokens: legacy
+      ? (row.client_prompt_tokens ?? row.total_prompt_tokens)
+      : row.total_prompt_tokens,
     total_generation_tokens:
-      typeof total_generation_tokens === 'number' ? total_generation_tokens : null,
+      legacy && typeof row.client_generation_tokens === 'number'
+        ? row.client_generation_tokens
+        : typeof total_generation_tokens === 'number'
+          ? total_generation_tokens
+          : null,
     duration_seconds: typeof duration_seconds === 'number' ? duration_seconds : null,
     clientPromptTokens: row.client_prompt_tokens,
     clientGenerationTokens: row.client_generation_tokens,
@@ -453,14 +492,28 @@ export async function getTraceServerMetrics(
 
   const summary = row.summary_gz
     ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
-    : row.chart_series && Number(row.chart_series.version) === CHART_SERIES_VERSION
+    : row.chart_series && readableChart(Number(row.chart_series.version))
       ? summarizeChartSeries(row.chart_series, row.metric_sources)
       : null;
   if (summary) {
     const needsWorkers =
       meta.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
     const workers = needsWorkers ? await readWorkerSeries(sql, row.trace_replay_id) : [];
-    return response(summary, workers);
+    const view = response(summary, workers);
+    if (row.summary_gz ? row.summary_version === 2001 : row.chart_series?.version === 20) {
+      view.kvCacheUsageByEngine = anonymousEngines(view.kvCacheUsageByEngine);
+      const positions = new Map(summary.metricSources.map(({ source }, i) => [source.id, i + 1]));
+      view.metricSources = view.metricSources.flatMap(({ source }) => {
+        const position = positions.get(source.id);
+        const id = isDiagnosticTotal(source.id)
+          ? source.id
+          : position
+            ? `worker:${position}`
+            : null;
+        return id ? [{ source: anonymousWorker(source.role, id) }] : [];
+      });
+    }
+    return view;
   }
 
   // Slow path only: fetch the large raw blob after establishing that the
@@ -507,8 +560,9 @@ export async function getTraceServerMetricSource(
         (br.metrics ->> 'total_requests_completed')::float8 as client_generation_tokens,
       case when not ${diagnostic} then (
         select metric_source
-        from jsonb_array_elements(atr.chart_series->'metricSources') as metric_source
-        where metric_source->'source'->>'id' = ${sourceId}
+        from jsonb_array_elements(atr.chart_series->'metricSources') with ordinality as entries(metric_source, position)
+        where case when atr.chart_series->>'version' = '20' then 'worker:' || position
+          else metric_source->'source'->>'id' end = ${sourceId}
         limit 1
       ) end as metric_source
     from benchmark_results br
@@ -533,17 +587,25 @@ export async function getTraceServerMetricSource(
   )
     return null;
 
-  const { status, cacheAvailable } = agentxEvidence(row.server_evidence ?? {});
+  const metrics = row.server_evidence ?? {};
+  const cacheAvailable = isLegacyAgentxRead(metrics) || agentxEvidence(metrics).cacheAvailable;
   // A source selector requests physical work, including transfers. It
   // cannot independently validate a rejected cache measurement.
   const physical = (source: MetricSourceSeries | null) => {
     if (!source) return null;
-    if (status === 'verified' && cacheAvailable) return filterPrefixSamples(source).series;
+    if (cacheAvailable) return filterPrefixSamples(source).series;
     if (!source.prefixCacheHitRate && !source.prefixCacheHitsTps && !source.promptTokensBySource)
       return source;
     return { ...source, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
   };
-  if (row.chart_series_version === CHART_SERIES_VERSION) {
+  if (readableChart(row.chart_series_version)) {
+    if (row.chart_series_version === 20 && row.metric_source && !diagnostic) {
+      return physical({
+        ...row.metric_source,
+        source: anonymousWorker(row.metric_source.source.role, sourceId),
+        kvCacheUsageByEngine: anonymousEngines(row.metric_source.kvCacheUsageByEngine),
+      });
+    }
     if (!diagnostic) return physical(row.metric_source);
     return physical(
       projectMetricSource(await readWorkerSeries(sql, row.trace_replay_id, true), sourceId),
