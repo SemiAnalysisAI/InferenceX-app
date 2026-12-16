@@ -79,6 +79,23 @@ describe('staged Pareto line links', () => {
     expect(p.get('i_gpus')).toBe('mi355x_mooncake-atom');
   });
 
+  it('opens the engine graph that plots the staged rows of a model split by engine', () => {
+    const kimi = (framework: string, spec_method: string) =>
+      new URL(
+        buildStagedChartLinks(ORIGIN, '123', [
+          scope({ model: 'kimik3.1', hardware: 'gb300', framework, spec_method }),
+        ])[0]!.url,
+      ).searchParams.get('g_engine');
+    expect(kimi('llmd-vllm', 'mtp')).toBe('vllm');
+    expect(kimi('tokenspeed', 'mtp')).toBe('vllm');
+    // The default graph needs no parameter, matching the URL the dashboard writes.
+    expect(kimi('dynamo-sglang', 'draft_model')).toBeNull();
+    expect(kimi('tokenspeed', 'draft_model')).toBeNull();
+    expect(
+      new URL(buildStagedChartLinks(ORIGIN, '123', [scope()])[0]!.url).searchParams.has('g_engine'),
+    ).toBe(false);
+  });
+
   it('rejects unchartable scopes rather than linking to unrelated defaults', () => {
     expect(() => buildStagedChartLinks(ORIGIN, '123', [scope({ model: 'unknown' })])).toThrow(
       'Unsupported',

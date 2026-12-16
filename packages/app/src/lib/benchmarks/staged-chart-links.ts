@@ -1,4 +1,9 @@
-import { DB_MODEL_TO_DISPLAY, rowToScenario } from '@semianalysisai/inferencex-constants';
+import {
+  DB_MODEL_TO_DISPLAY,
+  drafterVariantClaims,
+  modelDrafterVariants,
+  rowToScenario,
+} from '@semianalysisai/inferencex-constants';
 import type { StagedChartScope } from '@semianalysisai/inferencex-db/queries/staged-chart-links';
 
 import { makeRunComparisonEntry } from '@/components/inference/utils/comparisonEntry';
@@ -42,6 +47,12 @@ export function buildStagedChartLinks(
       i_xmode: 'interactivity',
       i_metric: 'y_tpPerGpu',
     });
+    // A model split by engine opens on its first variant's graph, which hides the other's rows.
+    const variants = modelDrafterVariants(model);
+    const variant = variants.find((v) =>
+      drafterVariantClaims(v, scope.spec_method, scope.framework),
+    );
+    if (variant && variant !== variants[0]) params.set('g_engine', variant.id);
     const url = `${origin.replace(/\/+$/u, '')}${getDashboardRoute('inference').path}?${params}`;
     links.set(url, {
       label: `${model} · ${sequence} · ${scope.precision.toUpperCase()} · ${hardware} · ${scope.date}`,
