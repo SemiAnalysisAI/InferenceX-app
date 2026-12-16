@@ -294,6 +294,10 @@
   padding-inline: 2px;
 }
 
+.powerx-run .pinned-idle td:first-child {
+  white-space: normal;
+}
+
 .powerx-run .pinned-idle [data-basis] {
   margin-left: 0;
 }
@@ -334,10 +338,6 @@
 }
 
 @media (max-width: 767px) {
-  .powerx-run .pinned-idle td:first-child {
-    white-space: normal;
-  }
-
   .powerx-run :is([data-action], summary, .tooltip-line > a) {
     min-height: 2.75rem;
   }
