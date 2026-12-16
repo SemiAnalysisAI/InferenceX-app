@@ -108,6 +108,28 @@ describe('shared benchmark and eval topology', () => {
       },
     },
     {
+      name: 'Infera SGLang shares EP devices like Dynamo SGLang',
+      input: {
+        framework: 'infera-sglang',
+        is_multinode: true,
+        prefill_tp: 1,
+        prefill_ep: 1,
+        prefill_pp: 4,
+        prefill_num_workers: 1,
+        decode_tp: 4,
+        decode_ep: 4,
+        decode_dp_attention: 'true',
+        decode_num_workers: 1,
+      },
+      expected: {
+        disagg: true,
+        prefillNumWorkers: 1,
+        decodeNumWorkers: 1,
+        numPrefillGpu: 4,
+        numDecodeGpu: 4,
+      },
+    },
+    {
       name: 'PP and PCP add devices while DCP does not',
       input: { is_multinode: false, tp: 4, ep: 4, pp: 2, pcp_size: 3, dcp_size: 2 },
       expected: { disagg: false, numPrefillGpu: 24, numDecodeGpu: 24 },

@@ -329,6 +329,17 @@ describe('normalizeFramework', () => {
     });
   });
 
+  it('treats infera-sglang like dynamo-sglang when disagg is absent', () => {
+    expect(normalizeFramework('infera-sglang', undefined)).toEqual({
+      framework: 'infera-sglang',
+      disagg: true,
+    });
+    expect(normalizeFramework('infera-sglang', false)).toEqual({
+      framework: 'infera-sglang',
+      disagg: false,
+    });
+  });
+
   it('renames dynamo-trtllm while preserving an explicit non-disagg value', () => {
     expect(normalizeFramework('dynamo-trtllm', false)).toEqual({
       framework: 'dynamo-trt',

@@ -100,6 +100,47 @@ describe('SMG router labels', () => {
   );
 });
 
+describe('Infera router labels', () => {
+  it.each([
+    ['sglang', 'SGLang', 'infera-router'],
+    ['vllm', 'vLLM', 'infera'],
+  ])('labels %s from router metadata', (framework, label, router_name) => {
+    const key = `mi355x_${framework}_mtp`;
+    const generic = getHardwareConfig(key);
+    const point = { hwKey: key, framework, router_name };
+    const config = getInferenceHardwareConfig(key, undefined, [point]);
+    expect(config.suffix).toBe(`(Infera ${label}, MTP)`);
+    expect(config.gpu).toBe(generic.gpu.replace(label, `Infera ${label}`));
+    expect(getInferenceRunLabel('✕ router-test', [point])).toBe(`✕ router-test (Infera ${label})`);
+    expect(getPointHardwareConfig(point, generic)).toEqual(config);
+    expect(inferenceFrameworkLabelOverride(framework, undefined, ' Infera-Router ')).toBe(
+      `Infera ${label}`,
+    );
+  });
+
+  it('names a curve of aggregate SGLang and Infera P/D points Infera SGLang', () => {
+    const key = 'mi355x_sglang';
+    const pd = { hwKey: key, framework: 'sglang', router_name: 'infera-router', disagg: true };
+    const aggregate = { hwKey: key, framework: 'sglang', router_name: undefined, disagg: false };
+    const curve = getInferenceHardwareConfig(key, undefined, [aggregate, pd]);
+    expect(curve.suffix).toBe('(Infera SGLang)');
+    expect(getInferenceHardwareConfig(key, undefined, [pd, aggregate])).toEqual(curve);
+    expect(getInferenceRunLabel('✕ mixed', [aggregate, pd])).toBe('✕ mixed (Infera SGLang)');
+    expect(getPointHardwareConfig(pd, curve).suffix).toBe('(Infera SGLang)');
+    expect(getPointHardwareConfig(aggregate, curve)).toBe(getHardwareConfig(key));
+  });
+
+  it('leaves the framework-keyed infera-sglang curve and other engines unchanged', () => {
+    const generic = getHardwareConfig('mi355x_infera-sglang');
+    expect(generic.suffix).toBe('(Infera SGLang)');
+    expect(inferenceFrameworkLabelOverride('infera-sglang', undefined, 'infera-router')).toBe(
+      undefined,
+    );
+    expect(inferenceFrameworkLabelOverride('atom', undefined, 'infera-router')).toBe(undefined);
+    expect(inferenceFrameworkLabelOverride('sglang', undefined, 'dynamo')).toBe(undefined);
+  });
+});
+
 describe('temporary UMBP MoRI SGLang label for run 35879254139', () => {
   const targetUrl = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/35879254139';
   const expiresAt = Date.parse('2026-10-10T00:00:00-04:00');

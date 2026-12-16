@@ -18,7 +18,8 @@ export function resolveConfigTopology(
     String(src.scenario_type ?? '').startsWith('agentic') ||
     (parseInt2(src.isl) === 0 && parseInt2(src.osl) === 0);
   const sharedEpDevices =
-    agentxTopology && (framework === 'sglang' || framework === 'dynamo-sglang');
+    agentxTopology &&
+    (framework === 'sglang' || framework === 'dynamo-sglang' || framework === 'infera-sglang');
   const v3Aggregate =
     src.num_gpus === undefined &&
     !disaggFromFw &&

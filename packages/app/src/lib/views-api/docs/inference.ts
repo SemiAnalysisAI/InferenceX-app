@@ -437,7 +437,7 @@ const seriesSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Chart display label. A plain SGLang/vLLM series is labeled SMG SGLang/SMG vLLM when any point uses SMG. A TokenSpeed series is labeled SMG TokenSpeed when any point uses SMG with P/D disaggregation. An aggregate-only TokenSpeed series keeps its original label. Canonical framework and hwKey are unchanged.',
+        'Chart display label. A plain SGLang/vLLM series is labeled SMG SGLang/SMG vLLM when any point uses SMG. A TokenSpeed series is labeled SMG TokenSpeed when any point uses SMG with P/D disaggregation. An aggregate-only TokenSpeed series keeps its original label. A plain SGLang/vLLM series without SMG is labeled Infera SGLang/Infera vLLM when any point has router_name=infera-router (or infera). Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,
@@ -475,7 +475,7 @@ const tableRowSchema = objectSchema(
     label: {
       ...stringSchema,
       description:
-        'Point-specific chart display label, including SMG SGLang/SMG vLLM when the point uses SMG and SMG TokenSpeed when the TokenSpeed point uses SMG with P/D disaggregation. Canonical framework and hwKey are unchanged.',
+        'Point-specific chart display label, including SMG SGLang/SMG vLLM when the point uses SMG and SMG TokenSpeed when the TokenSpeed point uses SMG with P/D disaggregation, and Infera SGLang/Infera vLLM when the point uses the Infera router. Canonical framework and hwKey are unchanged.',
     },
     vendor: stringSchema,
     deployment: stringSchema,

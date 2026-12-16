@@ -12,6 +12,9 @@ export interface RunProvenance {
   disagg?: boolean;
 }
 
+// AMD Infera (https://github.com/AMD-AGI/Infera) declares its router as `infera-router`.
+const INFERA_ROUTERS = new Set(['infera', 'infera-router']);
+
 const UMBP_LABEL_RUNS = new Set(['34926284365']);
 
 const TEMPORARY_UMBP_LABEL_RUNS: Record<string, { label: string; expiresAt: number }> = {
@@ -36,10 +39,15 @@ export function inferenceFrameworkLabelOverride(
   disagg?: boolean,
 ): string | undefined {
   const canonical = resolveFrameworkAlias(framework);
-  if (routerName?.trim().toLowerCase() === 'smg') {
+  const router = routerName?.trim().toLowerCase();
+  if (router === 'smg') {
     if (canonical === 'sglang') return 'SMG SGLang';
     if (canonical === 'vllm') return 'SMG vLLM';
     if (canonical === 'tokenspeed' && disagg === true) return 'SMG TokenSpeed';
+  }
+  if (router && INFERA_ROUTERS.has(router)) {
+    if (canonical === 'sglang') return 'Infera SGLang';
+    if (canonical === 'vllm') return 'Infera vLLM';
   }
   if (canonical !== 'mori-sglang') return undefined;
   const runId = runIdFromRunUrl(runUrl);
@@ -112,9 +120,10 @@ export function getInferenceHardwareConfig(
   );
   if (!overrides.some(Boolean)) return config;
   const frameworkLabel = resolveFrameworkPartLabel(model, framework);
-  // One SMG point names the whole curve; individual tooltips retain point metadata.
+  // One SMG or Infera point names the whole curve; individual tooltips retain point metadata.
   const label =
     overrides.find((override) => override?.startsWith('SMG ')) ??
+    overrides.find((override) => override?.startsWith('Infera ')) ??
     [...new Set(overrides.map((override) => override ?? frameworkLabel))].sort().join(' / ');
   return {
     ...config,

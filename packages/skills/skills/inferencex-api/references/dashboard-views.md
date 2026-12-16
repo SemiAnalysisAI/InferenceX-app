@@ -68,7 +68,10 @@ when runtime `router_name` is `smg`. If any point in a series uses SMG, the
 entire series label uses that SMG framework name, with no mixed-name suffix.
 A TokenSpeed series uses `SMG TokenSpeed` only if it includes a P/D point with
 `router_name=smg`. Aggregate-only TokenSpeed series keep `TokenSpeed`, even if
-the aggregate points use SMG. Table labels use each point's own metadata.
+the aggregate points use SMG. Likewise, `router_name` of `infera-router` (or
+`infera`, AMD Infera) labels a plain SGLang or vLLM series `Infera SGLang` or
+`Infera vLLM` when any point uses it, unless another point uses SMG. Table
+labels use each point's own metadata.
 These labels match the chart legends and line labels, including unofficial overlays. Continue
 using canonical `framework` and `hwKey` values for filtering and identity;
 router labels do not change measurements or add filter parameters.

@@ -24,6 +24,7 @@ const FRAMEWORK_DASH: Record<string, string> = {
   'dynamo-sglang': LONG_DASH,
   'mori-sglang': LONG_DASH,
   'dynamo-trt': LONG_DOT,
+  'infera-sglang': LONG_DOT,
   'llmd-vllm': LONG_DOT_DOT,
 };
 

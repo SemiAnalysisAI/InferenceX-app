@@ -53,7 +53,9 @@ export function normalizeFramework(
   const disagg =
     alias?.disagg ??
     explicitDisagg ??
-    (canonical.startsWith('mori-') || canonical.startsWith('dynamo-'));
+    (canonical.startsWith('mori-') ||
+      canonical.startsWith('dynamo-') ||
+      canonical.startsWith('infera-'));
   return { framework: canonical, disagg };
 }
 
