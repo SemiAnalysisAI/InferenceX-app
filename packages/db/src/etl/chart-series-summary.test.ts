@@ -464,6 +464,28 @@ describe('worker projections', () => {
 });
 
 describe('chart_series_summary_gz', () => {
+  it('does not join an unrelated replay even for explicit worker and diagnostic reads', async () => {
+    const id = 17;
+    await insertPoint(id, roleFixture());
+    await pg`update benchmark_results set metrics = '{"server_trace_identity_mismatch":1}'::jsonb where id = ${id}`;
+    let reads = 0;
+    const read: DbClient = async (strings, ...values) => {
+      expect(strings.join('?').trimStart()).toMatch(/^select/i);
+      const rows = await pg(strings, ...values);
+      reads++;
+      expect(rows[0]?.has_blob).toBe(false);
+      expect(rows[0]?.chart_series ?? null).toBeNull();
+      expect(rows[0]?.metric_source ?? null).toBeNull();
+      return rows;
+    };
+    const blocked = await getTraceServerMetrics(read, id);
+    expect(blocked?.meta.server_trace_identity_mismatch).toBe(1);
+    expect(blocked?.metricSources).toEqual([]);
+    expect(await getTraceServerMetricSource(read, id, 'dynamo|decode|d1')).toBeNull();
+    expect(await getTraceServerMetricSource(read, id, 'physical')).toBeNull();
+    expect(reads).toBe(3);
+  });
+
   it('returns stored cache provenance independently of chart scope without writing back', async () => {
     const id = 16;
     await insertPoint(id, trickySeries([]));
@@ -482,7 +504,7 @@ describe('chart_series_summary_gz', () => {
     await pg`
       update benchmark_results set metrics = '{"server_external_cache_hit_rate":0, "server_gpu_cache_hit_rate":0.6,
         "total_prompt_tokens":1000,"total_generation_tokens":100,"mean_input_tokens":100,"mean_output_tokens_actual":10,"total_requests_completed":10,
-        "server_metrics_ingest_version":1,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
+        "server_counter_pair_verified":1,"server_metrics_ingest_version":1,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
       where id = ${id}
     `;
     const measured = await getTraceServerMetrics(read, id);
@@ -555,7 +577,7 @@ describe('chart_series_summary_gz', () => {
     await pg`
       update benchmark_results set metrics = '{"total_prompt_tokens":55,"total_generation_tokens":15,
         "mean_input_tokens":55,"mean_output_tokens_actual":15,"total_requests_completed":1,
-        "server_metrics_ingest_version":1,"server_gpu_cache_hit_rate":0.6,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
+        "server_counter_pair_verified":1,"server_metrics_ingest_version":1,"server_gpu_cache_hit_rate":0.6,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
       where id = ${id}
     `;
     const derived = await routeJson(id);

@@ -178,6 +178,7 @@ export function applyAgentxScrape(
 ) {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
+  delete metrics.server_counter_pair_verified;
   const coverage = clientCoverage(raw, metrics);
   const values = deriveAgentxCounters({
     csv,
@@ -259,6 +260,16 @@ export function applyAgentxScrape(
     else if (value !== undefined) metrics[key] = value;
   }
   metrics.server_metrics_ingest_version = 1;
+  // Check only the counters actually applied above, not nextIn/nextOut:
+  // those may include one or both axes from the producer.
+  if (
+    !rejected &&
+    matches(values.total_prompt_tokens, input) &&
+    matches(values.total_generation_tokens, output)
+  ) {
+    metrics.server_counter_pair_verified = 1;
+    delete metrics.server_token_coverage_mismatch;
+  }
   if (
     'server_gpu_cache_hit_rate' in values ||
     'server_external_cache_hit_rate' in values ||
@@ -276,8 +287,8 @@ export function applyAgentxScrape(
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }
-  // A withheld P/D prompt is null, not a numeric mismatch. Still investigate
-  // a whole-window profile without restoring the withheld total on failure.
+  // A withheld P/D prompt is null, not a numeric mismatch. Check the exact
+  // frontend pair even when decode agrees and no warmup trace is available.
   const withheld = config.disagg && values.total_prompt_tokens === null;
   if ((rejected || withheld) && !oldPair && input && output && metrics.total_requests_completed) {
     // Only request-level histograms with complete event counts and both
@@ -291,7 +302,6 @@ export function applyAgentxScrape(
         candidate.histogram = histogram;
       }
     }
-    if (!rejected) return candidate;
     const pairs: [string, string][] = [
       ['dynamo_frontend_input_sequence_tokens', 'dynamo_frontend_output_sequence_tokens'],
     ];
@@ -303,12 +313,15 @@ export function applyAgentxScrape(
       if (!prompt || !generation || prompt.count !== generation.count) continue;
       if (
         prompt.count === completed &&
+        prompt.sum > 0 &&
+        generation.sum > 0 &&
         prompt.sum === Math.round(input) &&
         generation.sum === Math.round(output)
       ) {
         Object.assign(metrics, {
           total_prompt_tokens: prompt.sum,
           total_generation_tokens: generation.sum,
+          server_counter_pair_verified: 1,
           server_request_histogram_verified: 1,
         });
         delete metrics.server_token_coverage_mismatch;
@@ -349,7 +362,10 @@ export async function recoverAgentxProfile(
     if (pair) metrics.server_request_histogram_verified = 1;
   }
   if (!pair) return;
-  Object.assign(metrics, pair, { server_warmup_requests_excluded: usage.warmup.count });
+  Object.assign(metrics, pair, {
+    server_counter_pair_verified: 1,
+    server_warmup_requests_excluded: usage.warmup.count,
+  });
   delete metrics.server_token_coverage_mismatch;
 }
 

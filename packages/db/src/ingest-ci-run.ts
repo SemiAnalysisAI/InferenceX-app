@@ -14,6 +14,8 @@ import path from 'path';
 import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
 
 import { hasNoSslFlag, requireIngestRepo } from './cli-utils';
+import { selectAgentxAttempt } from './lib/agentx-attempts';
+import { buildArtifactPlan } from './lib/ci-artifact-preparation';
 import {
   assertRequestedRunAttempt,
   dedupeArtifactsByLogicalName,
@@ -149,6 +151,34 @@ function fileSize(pathname: string | null | undefined): number | null {
   }
 }
 
+function downloadPlan(artifacts: ReturnType<typeof listRunArtifacts>, runId: string) {
+  // Keep exact AgentX runner slots until dropSupersededJobCopies can compare
+  // actual benchmark points. Independent logical-name dedupe loses siblings.
+  if (artifacts.some((a) => a.name.startsWith('bmk_agentic_'))) {
+    return buildArtifactPlan(runId, runId, artifacts).artifacts;
+  }
+  const byLogical = dedupeArtifactsByLogicalName(artifacts);
+  for (const [key, artifact] of byLogical) {
+    if (
+      artifact.name.startsWith('server_logs_') ||
+      artifact.name.startsWith('multinode_server_logs_')
+    ) {
+      byLogical.delete(key);
+    }
+  }
+  const selectedBenchmarkNames = new Set(
+    [...byLogical.values()]
+      .filter((artifact) => artifact.name.startsWith('bmk_'))
+      .map((artifact) => artifact.name),
+  );
+  for (const pair of pairServerLogArtifacts(artifacts)) {
+    if (selectedBenchmarkNames.has(pair.benchmarks.name)) {
+      byLogical.set(`server-log:${pair.serverLogs.name}`, pair.serverLogs);
+    }
+  }
+  return [...byLogical.values()];
+}
+
 if (isDownloadMode) {
   const args = process.argv.slice(3).filter((a) => a !== '--');
   const input = args[0];
@@ -170,7 +200,15 @@ if (isDownloadMode) {
     input.match(/^https:\/\/github\.com\/(?<repo>[^/]+\/[^/]+)\/actions\/runs\/\d+/u)?.[1] ??
     requireIngestRepo();
 
-  runAttemptNum = fetchRunAttempt(REPO, runIdStr);
+  const uploads = listRunArtifacts(REPO, runIdStr);
+  const { artifacts, attempt } = selectAgentxAttempt(
+    REPO,
+    runIdStr,
+    uploads,
+    fetchRunAttempt(REPO, runIdStr),
+    input.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt,
+  );
+  runAttemptNum = attempt;
   assertRequestedRunAttempt(input, runAttemptNum);
 
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-'));
@@ -181,35 +219,15 @@ if (isDownloadMode) {
   console.log(`  Repo:   ${REPO}`);
   console.log(`\n--- Downloading artifacts to ${artifactsDir} ---`);
 
-  const artifacts = listRunArtifacts(REPO, runIdStr);
-  const byLogical = dedupeArtifactsByLogicalName(artifacts);
-  for (const [key, artifact] of byLogical) {
-    if (
-      artifact.name.startsWith('server_logs_') ||
-      artifact.name.startsWith('multinode_server_logs_')
-    ) {
-      byLogical.delete(key);
-    }
-  }
-  const selectedBenchmarkNames = new Set(
-    [...byLogical.values()]
-      .filter((artifact) => artifact.name.startsWith('bmk_'))
-      .map((artifact) => artifact.name),
-  );
-  for (const pair of pairServerLogArtifacts(artifacts)) {
-    if (selectedBenchmarkNames.has(pair.benchmarks.name)) {
-      byLogical.set(`server-log:${pair.serverLogs.name}`, pair.serverLogs);
-    }
-  }
-
-  for (const artifact of byLogical.values()) {
+  const selected = downloadPlan(artifacts, runIdStr);
+  for (const artifact of selected) {
     console.log(`  ${artifact.name}`);
     await downloadArtifact(artifact, artifactsDir);
   }
 
-  console.log(`\n  Downloaded ${byLogical.size} artifact(s)`);
+  console.log(`\n  Downloaded ${selected.length} artifact(s)`);
   for (const line of describeRetryCopySelection(
-    dropSupersededJobCopies(artifactsDir, byLogical.values(), runIdStr),
+    dropSupersededJobCopies(artifactsDir, selected, runIdStr),
   )) {
     console.log(line);
   }

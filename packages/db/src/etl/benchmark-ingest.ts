@@ -24,6 +24,8 @@ type Sql = ReturnType<typeof postgres>;
 // reintroduce producer totals or mix cache tiers from different windows.
 const SCRAPE_KEYS = [
   'server_metrics_ingest_version',
+  'server_counter_pair_verified',
+  'server_trace_identity_mismatch',
   'server_cache_incomplete',
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
@@ -140,6 +142,24 @@ export async function bulkIngestBenchmarkRows(
       -- A labelled cache-hit pair is carried over too: trace ingest chose it,
       -- and a re-ingest does not relink the trace to choose again.
       metrics = case
+        -- Trace linking never replaces an existing id. A retry with a
+        -- different population still owns its new benchmark measurements,
+        -- but cannot publish evidence against the old trace. Allow one
+        -- token of aggregate rounding and five decimal places on means.
+        when excluded.benchmark_type = 'agentic_traces'
+          and benchmark_results.trace_replay_id is not null
+          and (
+            benchmark_results.metrics @> '{"server_trace_identity_mismatch":1}'::jsonb
+            or benchmark_results.metrics->'total_requests_completed' <> excluded.metrics->'total_requests_completed'
+            or exists (
+              select 1 from unnest(array['mean_input_tokens', 'mean_output_tokens_actual']) as axis(key)
+              where abs((benchmark_results.metrics->>axis.key)::numeric - (excluded.metrics->>axis.key)::numeric)
+                > greatest(0.00001, 1.0 / nullif((excluded.metrics->>'total_requests_completed')::numeric, 0))
+            )
+          )
+        then (excluded.metrics - ${[...SCRAPE_KEYS, ...responseKeys]}::text[])
+          || '{"server_trace_identity_mismatch":1}'::jsonb
+        else case
         -- A version marks an attempted scrape, even on a rejected window.
         -- A stored mismatch can retain a corroborated producer pair. Only
         -- replace a complete pair with another complete, unflagged window.
@@ -150,6 +170,10 @@ export async function bulkIngestBenchmarkRows(
             and benchmark_results.metrics->>'total_generation_tokens' is not null
             and (
               excluded.metrics ? 'server_token_coverage_mismatch'
+              or (
+                benchmark_results.metrics @> '{"server_counter_pair_verified":1}'::jsonb
+                and not (excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
+              )
               or excluded.metrics->>'total_prompt_tokens' is null
               or excluded.metrics->>'total_generation_tokens' is null
             )
@@ -191,7 +215,7 @@ export async function bulkIngestBenchmarkRows(
           'kv_cache_pool_prefill_tokens', benchmark_results.metrics->'kv_cache_pool_prefill_tokens',
           'kv_cache_pool_decode_tokens', benchmark_results.metrics->'kv_cache_pool_decode_tokens'
         )
-      ) end,
+      ) end end,
       image = excluded.image,
       workers = excluded.workers,
       -- Like workers, the fresh artifact is authoritative for provenance: a

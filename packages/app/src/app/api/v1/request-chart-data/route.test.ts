@@ -39,7 +39,7 @@ describe('request chart data route', () => {
     mocked(contentBlobRedirect).mockResolvedValue(redirect);
     expect(await GET(request('?id=7'))).toBe(redirect);
     expect(mocked(contentBlobRedirect).mock.calls[0]?.[1]).toBe(
-      'request-chart-data-v602/ab12.json.gz',
+      'request-chart-data-v602-identity-v1/ab12.json.gz',
     );
     expect(getRequestChartData).not.toHaveBeenCalled();
   });
@@ -49,7 +49,7 @@ describe('request chart data route', () => {
     const response = await GET(request('?id=7'));
     expect(await response.json()).toEqual(chart);
     expect(mocked(cachedJsonStoringContentBlob).mock.calls[0]?.[2]).toBe(
-      'request-chart-data-v602/ab12.json.gz',
+      'request-chart-data-v602-identity-v1/ab12.json.gz',
     );
   });
 

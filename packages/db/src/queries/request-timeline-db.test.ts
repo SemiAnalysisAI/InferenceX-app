@@ -4,17 +4,23 @@ import { gzipSync } from 'node:zlib';
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 
+import { buildTokenLengthSketch } from '@semianalysisai/inferencex-constants';
+
 import { REQUEST_TIMELINE_VERSION, type RequestTimeline } from '../etl/compute-request-timeline';
 import { gunzipRequestTimeline, gzipRequestTimeline } from '../etl/request-timeline-codec';
 import { migratedPglite, pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 
+import { getAgenticCatalog } from './agentic-catalog';
 import * as agenticShared from './agentic-shared';
+import { getBenchmarkSiblings } from './benchmark-siblings';
+import { getDerivedAgenticMetrics } from './derived-agentic-metrics';
 import { encodeRequestChartData, getRequestChartData } from './request-chart-data';
 import {
   getCurrentRequestTimelineSha256s,
   getRequestTimeline,
   getStoredRequestTimelineGz,
 } from './request-timeline';
+import { getResidentSequenceLengthSketches } from './resident-sequence-lengths';
 import { getTraceHistograms } from './trace-histograms';
 
 const writeBackRequestTimeline = mock(agenticShared.writeBackRequestTimeline);
@@ -117,8 +123,16 @@ beforeAll(async () => {
     VALUES (101, 1, 1, 'agentic_traces', '2026-10-01', 16, '{}', 11),
            (102, 1, 1, 'agentic_traces', '2026-10-01', 32, '{}', 12),
            (103, 1, 1, 'agentic_traces', '2026-10-01', 64, '{}', 13),
-           (104, 1, 1, 'agentic_traces', '2026-10-01', 128, '{}', 14);
+           (104, 1, 1, 'agentic_traces', '2026-10-01', 128, '{}', 14),
+           (105, 1, 1, 'agentic_traces', '2026-10-01', 256, '{"server_trace_identity_mismatch":1}', 12),
+           (106, 1, 1, 'agentic_traces', '2026-10-01', 512, '{"server_trace_identity_mismatch":"1"}', 14);
   `);
+  const stats = {
+    version: agenticShared.STATS_VERSION,
+    sequenceLengths: { isl: buildTokenLengthSketch([10, 20]) },
+    e2elPerOsl: { p75: 1, p90: 2 },
+  };
+  await sql`update agentic_trace_replay set aggregate_stats = ${stats}::jsonb where id = 12`;
 }, 30_000);
 
 afterAll(async () => {
@@ -127,6 +141,32 @@ afterAll(async () => {
 });
 
 describe('request timeline storage on PostgreSQL', () => {
+  it('hides only mismatched links, including cache lookups and profile fallbacks', async () => {
+    await expect(getStoredRequestTimelineGz(sql, 105)).resolves.toBeNull();
+    for (const id of [105, 106]) {
+      await expect(getRequestTimeline(sql, id)).resolves.toBeNull();
+      await expect(getRequestChartData(sql, id)).resolves.toBeNull();
+    }
+    const ids = [102, 105, 106];
+    const digests = await getCurrentRequestTimelineSha256s(sql, ids);
+    expect([...digests.keys()]).toEqual([102]);
+    await expect(getTraceHistograms(sql, ids)).resolves.toEqual({
+      102: { id: 102, ...sequenceLengths(gzipOnly) },
+    });
+    expect(Object.keys(await getDerivedAgenticMetrics(sql, ids))).toEqual(['102']);
+    await expect(getResidentSequenceLengthSketches(sql, ids)).resolves.toMatchObject({
+      coveredPoints: 1,
+      requestedPoints: 3,
+    });
+    const siblings = (await getBenchmarkSiblings(sql, 102))!.siblings;
+    expect(siblings.filter((row) => ids.includes(row.id)).map((row) => row.has_trace)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    await expect(getAgenticCatalog([sql])).resolves.toMatchObject([{ id: 104, points: 1 }]);
+  });
+
   it('reads legacy JSONB, gzip-only, and gzip-over-legacy rows from the right column', async () => {
     await expect(getRequestTimeline(sql, 101)).resolves.toEqual(legacyOnly);
     await expect(getRequestTimeline(sql, 102)).resolves.toEqual(gzipOnly);

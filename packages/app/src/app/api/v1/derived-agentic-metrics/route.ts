@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 // data forever after a bump — deriving the key from the constant means a
 // STATS_VERSION bump automatically rolls the cache namespace.
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
-export const CACHE_KEY_PREFIX = `derived-agentic-metrics-v${STATS_VERSION}`;
+export const CACHE_KEY_PREFIX = `derived-agentic-metrics-v${STATS_VERSION}-identity-v1`;
 
 const getCachedDerivedAgenticMetrics = cachedQuery(
   (ids: number[]): Promise<DerivedAgenticMetricMap> =>

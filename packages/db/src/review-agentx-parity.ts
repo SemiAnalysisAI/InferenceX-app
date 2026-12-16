@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { TransactionSql } from 'postgres';
-import { agentxEvidence } from './agentx-evidence';
+import { agentxEvidence, responseKeys, responseUsage } from './agentx-evidence';
 import type { DbClient } from './connection';
 import { createAdminSql } from './etl/db-utils';
 import {
@@ -95,6 +95,9 @@ const header = [
   'stats',
   'stats_prefix',
   'stats_kv',
+  'pair_verified',
+  'identity_mismatch',
+  'response_usage',
   'violations',
 ];
 
@@ -106,7 +109,11 @@ export function checkParity(
   const { id, stats, metrics, disagg, framework } = point;
   const { status, cacheAvailable } = agentxEvidence(metrics);
   const issues: string[] = [];
-  const current = Number(stats?.version) === STATS_VERSION;
+  const identityMismatch = metrics.server_trace_identity_mismatch === 1;
+  const pairVerified = metrics.server_counter_pair_verified === 1;
+  if (!pairVerified && status === 'verified') issues.push('unproven_pair');
+  if (identityMismatch && (status !== 'mismatch' || cacheAvailable)) issues.push('identity_status');
+  const current = !identityMismatch && Number(stats?.version) === STATS_VERSION;
   const allowPrefix =
     cacheAvailable && (!disagg || !/trt/i.test(framework) || stats?.trtCachePairVerified === true);
   if (agg?.id !== id) issues.push('aggregate_id');
@@ -115,12 +122,39 @@ export function checkParity(
       current && (key !== 'prefixCacheHitRate' || allowPrefix) ? (stats?.[key] ?? null) : null;
     if (!isDeepStrictEqual(agg?.[key], expected)) issues.push(key);
   }
-  const gap = point.linked ? (point.blob ? null : 'no_blob') : 'no_replay';
-  if (Boolean(trace) !== point.blob && path !== 'stale_or_missing_chart')
-    issues.push('trace_presence');
+  const gap = identityMismatch
+    ? 'identity_mismatch'
+    : point.linked
+      ? point.blob
+        ? null
+        : 'no_blob'
+      : 'no_replay';
+  if (identityMismatch) {
+    if (!trace || trace.meta.server_trace_identity_mismatch !== 1) issues.push('missing_warning');
+    if (
+      trace &&
+      (trace.startNs ||
+        trace.endNs ||
+        trace.durationS ||
+        trace.timeslicesCount ||
+        trace.kvCachePoolTokens !== null ||
+        trace.kvCacheUsage.length > 0 ||
+        trace.hostKvCacheUsage.length > 0 ||
+        trace.kvCacheUsageByEngine.length > 0 ||
+        trace.queueDepth.length > 0 ||
+        trace.metricSources.length > 0)
+    )
+      issues.push('identity_leak');
+  } else {
+    if (Boolean(trace) !== point.blob && path !== 'stale_or_missing_chart')
+      issues.push('trace_presence');
+    if (trace?.meta.server_trace_identity_mismatch === 1) issues.push('false_warning');
+  }
   const sources = trace ? Object.keys(trace.promptTokensBySource).length : null;
   if (trace) {
     const { meta } = trace;
+    const usage = identityMismatch ? undefined : responseUsage(metrics);
+    if (responseKeys.some((key) => meta[key] !== usage?.[key])) issues.push('response_usage');
     if (
       meta.id !== id ||
       meta.server_counter_status !== status ||
@@ -153,7 +187,13 @@ export function checkParity(
     )
       issues.push('cache_series');
   }
-  const statsPath = current ? 'current' : stats ? 'stale' : 'missing';
+  const statsPath = identityMismatch
+    ? 'identity_mismatch'
+    : current
+      ? 'current'
+      : stats
+        ? 'stale'
+        : 'missing';
   const csv = [
     id,
     status,
@@ -171,9 +211,18 @@ export function checkParity(
     statsPath,
     Number(Boolean(agg?.prefixCacheHitRate)),
     Number(Boolean(agg?.kvCacheUtil)),
+    Number(pairVerified),
+    Number(identityMismatch),
+    Number(Boolean(trace?.meta.server_response_requests)),
     issues.join('|'),
   ].join(',');
-  return { id, csv, failed: issues.length > 0, traceGap: !trace, statsGap: !current };
+  return {
+    id,
+    csv,
+    failed: issues.length > 0,
+    traceGap: !trace || identityMismatch,
+    statsGap: !current,
+  };
 }
 
 async function main() {

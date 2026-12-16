@@ -159,6 +159,7 @@ export async function getStoredRequestTimelineGz(
       encode(atr.request_timeline_sha256, 'hex') as sha256
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
     where br.id = ${benchmarkResultId}
       and atr.request_timeline_version = ${REQUEST_TIMELINE_VERSION}
       and atr.request_timeline_gz is not null
@@ -188,6 +189,7 @@ export async function getCurrentRequestTimelineSha256s(
       end as sha256
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
     where br.id = any(${benchmarkResultIds}::bigint[])
   `;
   return new Map(
@@ -266,6 +268,7 @@ export async function getRequestTimeline(
       end as timeline_version
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
     where br.id = ${benchmarkResultId}
   `) as unknown as RawMetaRow[];
   const row = rows[0];

@@ -16,7 +16,7 @@ const getCachedSiblings = cachedQuery(
     getBenchmarkSiblings(await getPayloadDb(id), id),
   // v3 adds DCP/PCP. Roll the blob namespace so cached sibling payloads gain
   // the complete parallelism mapping used by chart point labels.
-  'benchmark-siblings-v3',
+  'benchmark-siblings-v4',
 );
 
 /**

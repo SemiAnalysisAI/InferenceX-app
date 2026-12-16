@@ -47,7 +47,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 13;
+const POINT_META_VERSION = 14;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -98,6 +98,8 @@ export interface PointMeta {
   server_cache_tiers_verified: number | null;
   server_counter_status: AgentxCounterStatus;
   server_cache_available: boolean;
+  /** The linked replay belongs to another run. No trace samples are returned. */
+  server_trace_identity_mismatch?: 1;
   /** Completed response usage is independent of the sampled server counters. */
   server_response_prompt_tokens?: number;
   server_response_generation_tokens?: number;
@@ -199,8 +201,10 @@ interface RawMetaRow extends Omit<PointMeta, 'server_counter_status' | 'server_c
 }
 
 function buildMeta(row: RawMetaRow): PointMeta {
-  const { status, cacheAvailable } = agentxEvidence(row.server_evidence ?? {});
-  const cache = status === 'verified' && cacheAvailable;
+  const metrics = row.server_evidence ?? {};
+  const blocked = metrics.server_trace_identity_mismatch === 1;
+  const { status, cacheAvailable } = agentxEvidence(metrics);
+  const cache = !blocked && status === 'verified' && cacheAvailable;
   return {
     id: Number(row.id),
     hardware: row.hardware,
@@ -234,9 +238,9 @@ function buildMeta(row: RawMetaRow): PointMeta {
     benchmark_type: row.benchmark_type,
     date: row.date,
     run_url: row.run_url,
-    server_counter_status: status,
+    server_counter_status: blocked ? 'mismatch' : status,
     server_cache_available: cache,
-    ...responseUsage(row.server_evidence ?? {}),
+    ...(blocked ? { server_trace_identity_mismatch: 1 as const } : responseUsage(metrics)),
     server_gpu_cache_hit_rate:
       cache && row.server_gpu_cache_hit_rate !== null
         ? Number(row.server_gpu_cache_hit_rate)
@@ -319,6 +323,7 @@ export async function getTraceServerMetrics(
     join configs c on c.id = br.config_id
     join workflow_runs wr on wr.id = br.workflow_run_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
     cross join lateral (
       select coalesce(
         atr.chart_series_summary_version in (${CHART_SERIES_SUMMARY_VERSION}, ${LEGACY_CHART_SERIES_SUMMARY_VERSION})
@@ -330,8 +335,32 @@ export async function getTraceServerMetrics(
   `) as unknown as RawMetaRow[];
   const row = rows[0];
   if (!row) return null;
-  if (!row.has_blob || row.trace_replay_id === null) return null;
   const meta = buildMeta(row);
+  // Keep the benchmark identity so the UI can distinguish a wrong replay
+  // from a missing export. Never decode or recompute that replay, even
+  // for a diagnostic: it is not evidence for this benchmark.
+  if (meta.server_trace_identity_mismatch === 1) {
+    return {
+      meta,
+      scope: meta.disagg ? 'pooled' : 'aggregate',
+      startNs: 0,
+      endNs: 0,
+      durationS: 0,
+      timeslicesCount: 0,
+      kvCachePoolTokens: null,
+      kvCacheUsage: [],
+      hostKvCacheUsage: [],
+      kvCacheUsageByEngine: [],
+      queueDepth: [],
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitsTps: [],
+      prefixCacheHitRate: [],
+      promptTokensBySource: {},
+      metricSources: [],
+    };
+  }
+  if (!row.has_blob || row.trace_replay_id === null) return null;
   const coverage = {
     ...meta,
     total_prompt_tokens: row.total_prompt_tokens,
@@ -424,10 +453,17 @@ export async function getTraceServerMetricSource(
     from benchmark_results br
     join configs c on c.id = br.config_id
     left join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->'server_trace_identity_mismatch' is distinct from '1'::jsonb
     where br.id = ${benchmarkResultId}
   `) as unknown as RawMetricSourceRow[];
   const row = rows[0];
-  if (!row || !row.has_blob || row.trace_replay_id === null) return null;
+  if (
+    !row ||
+    row.server_evidence?.server_trace_identity_mismatch === 1 ||
+    !row.has_blob ||
+    row.trace_replay_id === null
+  )
+    return null;
 
   const { status, cacheAvailable } = agentxEvidence(row.server_evidence ?? {});
   // A source selector requests physical work, including transfers. It

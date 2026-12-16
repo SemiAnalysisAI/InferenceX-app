@@ -93,14 +93,21 @@ function MetaLine({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-const positiveCount = (value: number | undefined): value is number =>
-  value !== undefined && Number.isSafeInteger(value) && value > 0;
+const tokenCount = (value: number | undefined): value is number =>
+  value !== undefined && Number.isSafeInteger(value) && value >= 0;
 
 function CompletedResponseUsage({ meta, locale }: { meta: PointMeta; locale: Locale }) {
   const input = meta.server_response_prompt_tokens;
   const output = meta.server_response_generation_tokens;
   const requests = meta.server_response_requests;
-  if (!positiveCount(input) || !positiveCount(output) || !positiveCount(requests)) return null;
+  if (
+    meta.server_trace_identity_mismatch === 1 ||
+    !tokenCount(input) ||
+    !tokenCount(output) ||
+    !tokenCount(requests) ||
+    requests === 0
+  )
+    return null;
   const t = POINT_SUMMARY_STRINGS[locale];
   const { format } = new Intl.NumberFormat(locale);
   return (

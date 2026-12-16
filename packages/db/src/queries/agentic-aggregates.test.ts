@@ -252,11 +252,47 @@ const verified = {
   mean_input_tokens: 120,
   mean_output_tokens_actual: 30,
   server_metrics_ingest_version: 1,
+  server_counter_pair_verified: 1,
   server_gpu_cache_hit_rate: 0.8,
   server_cache_hit_rate_source: 'trace_counters',
 };
 
 describe('getAgenticAggregates evidence and write-back', () => {
+  it('rejects current and stale mismatched traces without reading raw blobs or affecting siblings', async () => {
+    const base = {
+      trace_replay_id: 1,
+      version: STATS_VERSION,
+      framework: 'vllm',
+      isl: { mean: 120 },
+      osl: { mean: 30 },
+      kv_cache_util: { mean: 0.6 },
+      prefix_cache_hit_rate: { mean: 0.8 },
+      metrics: { ...verified, server_trace_identity_mismatch: 1 },
+    };
+    for (const read of [getAgenticAggregates, getCachedAgenticAggregates]) {
+      const { sql, calls } = mockSql([
+        [
+          { ...base, benchmark_result_id: 1 },
+          { ...base, benchmark_result_id: 2, version: STATS_VERSION - 1 },
+          { ...base, benchmark_result_id: 3, metrics: verified },
+        ],
+      ]);
+      const result = await read(sql, [1, 2, 3]);
+      for (const id of [1, 2]) {
+        expect(result[id]).toEqual({
+          id,
+          isl: null,
+          osl: null,
+          kvCacheUtil: null,
+          prefixCacheHitRate: null,
+        });
+      }
+      expect(result[3]?.kvCacheUtil).toEqual(base.kv_cache_util);
+      expect(result[3]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
   it('gates reuse per benchmark even when siblings share the same trace', async () => {
     const base = {
       trace_replay_id: 1,
@@ -290,11 +326,17 @@ describe('getAgenticAggregates evidence and write-back', () => {
           trt_cache_pair_verified: true,
           metrics: { ...verified, total_generation_tokens: 600 },
         },
+        {
+          ...base,
+          benchmark_result_id: 6,
+          framework: 'vllm',
+          metrics: { ...verified, server_counter_pair_verified: undefined },
+        },
       ],
     ]);
-    const result = await getAgenticAggregates(sql, [1, 2, 3, 4, 5]);
+    const result = await getAgenticAggregates(sql, [1, 2, 3, 4, 5, 6]);
     expect(result[1]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
-    for (const id of [2, 3, 4, 5]) {
+    for (const id of [2, 3, 4, 5, 6]) {
       expect(result[id]).toEqual({
         id,
         isl: base.isl,

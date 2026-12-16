@@ -4,6 +4,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 
 const COPY = {
   en: {
+    identity: 'Trace charts unavailable. The attached trace does not match this benchmark point.',
     absent:
       'Server metrics unavailable. No server trace was returned. The metrics CSV may be missing.',
     missing:
@@ -17,6 +18,7 @@ const COPY = {
       'Cache intervals unavailable. A profiling total cannot establish per-interval values.',
   },
   zh: {
+    identity: 'trace 图表不可用。关联的 trace 与当前基准测试数据点不匹配。',
     absent: '服务端指标不可用。未返回服务端 trace，可能缺少指标 CSV。',
     missing: '服务吞吐量和 cache 命中数据不可用。必要的 token 数或请求数缺失或无效。',
     mismatch:
@@ -31,6 +33,8 @@ const COPY = {
 // nothing about the presence of the CSV or the independent KV and queue gauges.
 export function counterAvailability(meta: PointMeta | null | undefined, locale: Locale) {
   const t = COPY[locale];
+  if (meta?.server_trace_identity_mismatch === 1)
+    return { throughput: t.identity, cache: t.identity, intervals: undefined };
   const status = meta ? counterStatus(meta) : undefined;
   const throughput =
     meta === null ? t.absent : status && status !== 'verified' ? t[status] : undefined;

@@ -8,12 +8,22 @@ const pair = {
   total_prompt_tokens: 1000,
   total_generation_tokens: 100,
   server_metrics_ingest_version: 1,
+  server_counter_pair_verified: 1,
   server_gpu_cache_hit_rate: 0.6,
   server_cpu_cache_hit_rate: 0.1,
   server_external_cache_hit_rate: 0.3,
   server_cache_hit_rate_source: 'trace_counters',
 };
 describe('AgentX public counter evidence', () => {
+  it('does not credit retained producer totals or a mismatched trace', () => {
+    expect(agentxEvidence({ ...pair, server_counter_pair_verified: undefined }).status).toBe(
+      'unverified',
+    );
+    expect(agentxEvidence({ ...pair, server_trace_identity_mismatch: 1 })).toEqual({
+      status: 'mismatch',
+      cacheAvailable: false,
+    });
+  });
   it('checks each axis independently and retains previously corroborated pairs', () => {
     expect(
       agentxEvidence({ ...pair, server_token_coverage_mismatch: 1, total_generation_tokens: 105 }),

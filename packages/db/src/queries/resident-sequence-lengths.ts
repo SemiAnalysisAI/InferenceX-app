@@ -58,6 +58,7 @@ export async function getResidentSequenceLengthSketches(
         then atr.aggregate_stats->'sequenceLengths' end as sequence_lengths
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as StoredSequenceLengthsRow[];
 
@@ -80,6 +81,7 @@ export async function getResidentSequenceLengthSketches(
         atr.aggregate_stats->'sequenceLengths' as sequence_lengths
       from benchmark_results br
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
       where br.id = any(${unreadableIds}::bigint[])
     `) as unknown as StoredSequenceLengthsJson[];
     jsonRows.push(...fallback);

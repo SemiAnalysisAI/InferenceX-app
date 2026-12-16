@@ -353,6 +353,12 @@ async function readAgenticAggregates(
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
     const agg = blankAggregate(id);
+    // A bad link invalidates the entire trace, including its raw profile.
+    // Never schedule a fallback against the same mismatched replay.
+    if (row.metrics?.server_trace_identity_mismatch === 1) {
+      result[id] = agg;
+      continue;
+    }
     const evidence = agentxEvidence(row.metrics ?? {});
     const cacheAvailable = evidence.status === 'verified' && evidence.cacheAvailable;
     const trtPd = row.disagg && /trt/i.test(row.framework ?? '');

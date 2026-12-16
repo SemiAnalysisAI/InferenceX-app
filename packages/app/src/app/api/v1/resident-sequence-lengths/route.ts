@@ -12,7 +12,7 @@ import { idsQueryRoute } from '../id-routes';
 
 export const dynamic = 'force-dynamic';
 
-export const CACHE_KEY_PREFIX = `resident-sequence-lengths-v${STATS_VERSION}`;
+export const CACHE_KEY_PREFIX = `resident-sequence-lengths-v${STATS_VERSION}-identity-v1`;
 
 const getCachedResidentSequenceLengths = cachedQuery(
   async (ids: number[]): Promise<ResidentSequenceLengthSketches> =>

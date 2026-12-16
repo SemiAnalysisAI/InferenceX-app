@@ -143,6 +143,7 @@ export async function getDerivedAgenticMetrics(
         else atr.aggregate_stats->'prefixCacheHitRate' end as prefix_cache_hit_rate
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as StoredDerivedRow[];
 
@@ -178,6 +179,7 @@ export async function getDerivedAgenticMetrics(
         atr.server_metrics_json_gz is not null as has_server_metrics
       from benchmark_results br
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
       where br.id = any(${chunk}::bigint[])
         and (atr.profile_export_jsonl_gz is not null or atr.profile_export_chunk_count > 0)
     `) as { benchmark_result_id: number; trace_replay_id: number; has_server_metrics: boolean }[];

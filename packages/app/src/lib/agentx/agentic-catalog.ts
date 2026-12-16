@@ -16,7 +16,7 @@ export const getCachedAgenticCatalog = cachedQuery(async () => {
   if (FIXTURES_MODE) return loadFixture<AgenticCatalogEntry[]>('agentic-catalog');
 
   return getAgenticCatalog(await getReadDbs());
-}, 'agentic-catalog');
+}, 'agentic-catalog-identity-v1');
 
 export interface AgenticCatalogCard {
   id: number;

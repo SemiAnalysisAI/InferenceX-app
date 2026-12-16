@@ -194,6 +194,151 @@ export function agrees(value: number | null, reference: number): boolean {
   return value !== null && Math.abs(value - reference) <= reference * COVERAGE_TOLERANCE;
 }
 
+/** Prompt and generation rows of one scope. Null unless every row names its engine. */
+function engineSeries(side: Scrape, names: readonly string[]): string[] | null {
+  const keys: string[] = [];
+  for (const name of names) {
+    for (const row of side.get(name) ?? side.get(`${name}_total`) ?? []) {
+      if (row.stats.total === undefined) continue;
+      if (!row.labels.engine) return null;
+      keys.push(JSON.stringify([name, Object.entries(row.labels).toSorted()]));
+    }
+  }
+  return keys.length > 0 && new Set(keys).size === keys.length ? keys.toSorted() : null;
+}
+
+const sameKeys = (a: readonly string[] | null, b: readonly string[] | null) =>
+  a !== null && b !== null && a.length === b.length && a.every((key, i) => key === b[i]);
+
+interface Resolved {
+  scrape: Scrape;
+  /** The token scope is established, but the copies disagree on reuse. */
+  cacheHeld: boolean;
+}
+
+const kept = (scrape: Scrape): Resolved => ({ scrape, cacheHeld: false });
+
+/**
+ * Two API-server ports of one vLLM process, scraped at different instants.
+ * A ratio between the totals proves nothing. Require the same engine-labelled
+ * series on both ports, a bit-identical counter for every engine, and each
+ * port alone to cover the client on both axes. Then keep one whole port.
+ */
+function strictCopy(
+  a: Scrape,
+  b: Scrape,
+  promptName: string,
+  generationName: string,
+  client: number,
+  output: number,
+): Resolved | null {
+  const names = [promptName, generationName];
+  if (!sameKeys(engineSeries(a, names), engineSeries(b, names))) return null;
+  const closes = (side: Scrape) =>
+    agrees(counter(side, promptName), client) && agrees(counter(side, generationName), output);
+  if (!closes(a) || !closes(b)) return null;
+  const reuseNames = ['vllm:prefix_cache_hits', 'vllm:prefix_cache_queries'];
+  const [aIn, bIn] = [byEngine(a, promptName), byEngine(b, promptName)];
+  const [aOut, bOut] = [byEngine(a, generationName), byEngine(b, generationName)];
+  const aCache = reuseNames.map((metric) => byEngine(a, metric));
+  const bCache = reuseNames.map((metric) => byEngine(b, metric));
+  if (aIn.size === 0 || aIn.size !== aOut.size || [...aIn.keys()].some((k) => !aOut.has(k)))
+    return null;
+  const identical = new Set<number>();
+  const same = (left: Map<string, number>, right: Map<string, number>, key: string) => {
+    const n = left.get(key);
+    if (n === undefined || n <= 0 || n !== right.get(key)) return false;
+    identical.add(n);
+    return true;
+  };
+  for (const key of aIn.keys()) {
+    const tokens = [same(aIn, bIn, key), same(aOut, bOut, key)];
+    // A token counter may straddle a request between the two scrapes. A
+    // third, independent counter must then tie the pair to one engine.
+    const reuse = aCache.map((left, i) => same(left, bCache[i]!, key));
+    if (!tokens.every(Boolean) && !reuse.some(Boolean)) return null;
+  }
+  // Equal small numbers on one engine are not an identity.
+  if (identical.size < 2) return null;
+  const total = (side: Scrape) => [counter(side, generationName)!, counter(side, promptName)!];
+  const [aTotal, bTotal] = [total(a), total(b)];
+  // Counters only grow, so the larger copy is the later observation.
+  const keepB = bTotal[0]! > aTotal[0]! || (bTotal[0] === aTotal[0] && bTotal[1]! > aTotal[1]!);
+  return { scrape: keepB ? b : a, cacheHeld: reuseDiffers(a, b, promptName) };
+}
+
+// The point summary reports reuse to 0.01 of a percentage point.
+const REUSE_PRECISION = 5e-5;
+
+/** Two observations of the same engines must publish the same reuse. */
+function reuseDiffers(a: Scrape, b: Scrape, promptName: string): boolean {
+  const reuse = (side: Scrape) => {
+    const { gpu, external } = cacheRates('vllm:', side, counter(side, promptName), false, null);
+    return [gpu, external];
+  };
+  const other = reuse(b);
+  return reuse(a).some((value, i) => {
+    const copy = other[i]!;
+    return !(
+      Object.is(value, copy) ||
+      (value !== null && copy !== null && Math.abs(value - copy) < REUSE_PRECISION)
+    );
+  });
+}
+
+/**
+ * An aggregate port re-exports every engine that the per-engine endpoints
+ * already report. Engine labels, not ports or totals, establish the relation:
+ * its series must be exactly the disjoint union of theirs. The engines'
+ * own endpoints must cover the client on both axes. The port's values come
+ * from another scrape, so withhold any reuse it does not reproduce.
+ */
+function aggregatePort(
+  scrape: Scrape,
+  endpoints: readonly string[],
+  promptName: string,
+  generationName: string,
+  client: number,
+  output: number,
+): Resolved | null {
+  const names = [promptName, generationName];
+  const series = new Map(
+    endpoints.map((endpoint) => [
+      endpoint,
+      engineSeries(
+        select(scrape, (row) => row.endpoint === endpoint),
+        names,
+      ),
+    ]),
+  );
+  if ([...series.values()].includes(null)) return null;
+  // Every endpoint must report both counters for each of its engines.
+  const engines = new Map<string, Map<string, number>>();
+  for (const endpoint of endpoints) {
+    const side = select(scrape, (row) => row.endpoint === endpoint);
+    const prompts = byEngine(side, promptName);
+    const generations = byEngine(side, generationName);
+    if (prompts.size !== generations.size || [...prompts.keys()].some((k) => !generations.has(k)))
+      return null;
+    engines.set(endpoint, prompts);
+  }
+  const ports = endpoints.filter((endpoint) => {
+    const direct = endpoints.filter((key) => key !== endpoint).flatMap((key) => series.get(key)!);
+    return (
+      engines.get(endpoint)!.size > 1 &&
+      new Set(direct).size === direct.length &&
+      sameKeys(direct.toSorted(), series.get(endpoint)!)
+    );
+  });
+  if (ports.length !== 1) return null;
+  const direct = select(scrape, (row) => row.endpoint !== ports[0]);
+  const port = select(scrape, (row) => row.endpoint === ports[0]);
+  return agrees(counter(direct, promptName), client) &&
+    agrees(counter(direct, generationName), output)
+    ? { scrape: direct, cacheHeld: reuseDiffers(direct, port, promptName) }
+    : null;
+}
+
 /**
  * AIPerf can scrape both a vLLM worker and its unlabelled forwarding port.
  * Require the entire per-engine prompt AND generation vectors to match, and
@@ -206,6 +351,15 @@ export function withoutMirrors(
   output?: number,
   engine: Engine = 'vllm:',
 ): Scrape {
+  return resolveMirrors(scrape, client, output, engine).scrape;
+}
+
+export function resolveMirrors(
+  scrape: Scrape,
+  client?: number,
+  output?: number,
+  engine: Engine = 'vllm:',
+): Resolved {
   const promptName = `${engine}prompt_tokens`;
   const generationName = `${engine}generation_tokens`;
   const raw = counter(scrape, promptName);
@@ -219,11 +373,11 @@ export function withoutMirrors(
     if (hosts.size === 2 && local.length === 1) {
       const direct = select(scrape, (row) => row.endpoint !== local[0]);
       const total = counter(direct, generationName);
-      if (total !== null && agrees(total, output) && total * 2 === generated) return direct;
+      if (total !== null && agrees(total, output) && total * 2 === generated) return kept(direct);
     }
   }
   if (!client || client <= 0 || raw === null || raw <= client * (1 + COVERAGE_TOLERANCE))
-    return scrape;
+    return kept(scrape);
   const vectors = new Map<string, { counters: Set<string>; entries: string[] }>();
   for (const name of [promptName, generationName]) {
     for (const row of scrape.get(name) ?? scrape.get(`${name}_total`) ?? []) {
@@ -295,23 +449,19 @@ export function withoutMirrors(
         ) {
           const [k, n] = differing[0]!;
           const other = bIn.get(k)!;
-          if (Math.abs(n - other) <= 0.01 * Math.min(n, other)) return n > other ? a : b;
+          if (Math.abs(n - other) <= 0.01 * Math.min(n, other)) return kept(n > other ? a : b);
         }
       }
+      const copy = a && b && strictCopy(a, b, promptName, generationName, client, output);
+      if (copy) return copy;
     }
     // Some forwarding ports expose the union of several disjoint rank
     // endpoints. Their scrape windows drift. Require a unique partition
     // matching *both* counters rank by rank before dropping a whole endpoint.
-    if (
-      !output ||
-      !generated ||
-      !agrees(raw / 2, client) ||
-      !agrees(generated / 2, output) ||
-      vectors.size < 3 ||
-      engine !== 'vllm:'
-    )
-      return scrape;
+    if (!output || !generated || vectors.size < 3 || engine !== 'vllm:') return kept(scrape);
+    const halves = agrees(raw / 2, client) && agrees(generated / 2, output);
     const matches = [...vectors.keys()].filter((endpoint) => {
+      if (!halves) return false;
       const proxy = select(scrape, (row) => row.endpoint === endpoint);
       const direct = select(scrape, (row) => row.endpoint !== endpoint);
       return [promptName, generationName].every((metric) => {
@@ -327,14 +477,20 @@ export function withoutMirrors(
         );
       });
     });
-    return matches.length === 1 ? select(scrape, (row) => row.endpoint !== matches[0]) : scrape;
+    if (matches.length === 1) return kept(select(scrape, (row) => row.endpoint !== matches[0]));
+    return (
+      aggregatePort(scrape, [...vectors.keys()], promptName, generationName, client, output) ??
+      kept(scrape)
+    );
   }
   const unique = select(scrape, (row) => !mirrors.has(row.endpoint));
-  return agrees(counter(unique, promptName), client) &&
-    output &&
-    agrees(counter(unique, generationName), output)
-    ? unique
-    : scrape;
+  return kept(
+    agrees(counter(unique, promptName), client) &&
+      output &&
+      agrees(counter(unique, generationName), output)
+      ? unique
+      : scrape,
+  );
 }
 
 function cacheRates(
@@ -489,9 +645,10 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
     input.disagg ||
     (prefill.size > 0 && decode.size > 0) ||
     (engine === 'tokenspeed:' && decode.size > 0);
-  const all = split
-    ? workers
-    : withoutMirrors(workers, input.clientPromptTokens, input.clientGenerationTokens, engine);
+  const resolved = split
+    ? { scrape: workers, cacheHeld: false }
+    : resolveMirrors(workers, input.clientPromptTokens, input.clientGenerationTokens, engine);
+  const all = resolved.scrape;
   let scope = all;
   if (split) {
     // TokenSpeed marks only decode. Prefer a positive prefill identification when available.
@@ -567,7 +724,7 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
       out.total_generation_tokens = Math.round(totalGeneration);
   }
   if (usage !== null && usage >= 0 && usage <= 1) out.gpu_kv_cache_usage_pct = usage;
-  if (partial || incompletePrompt) {
+  if (partial || incompletePrompt || resolved.cacheHeld) {
     out.server_gpu_cache_hit_rate = null;
     out.server_cpu_cache_hit_rate = null;
     out.server_external_cache_hit_rate = null;

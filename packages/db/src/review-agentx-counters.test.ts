@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'bun:test';
-import { checkChild, inspectRow } from './review-agentx-counters';
+import { checkChild, inspectRow, reviewChange } from './review-agentx-counters';
 
 const event = (phase: string, prompt: number, output: number) =>
   JSON.stringify({
@@ -94,9 +94,20 @@ describe('child-only server replay', () => {
       patch: {
         total_prompt_tokens: 1000,
         total_generation_tokens: 100,
+        server_counter_pair_verified: 1,
         server_metrics_ingest_version: 1,
       },
     });
     expect(row.metrics.total_prompt_tokens).toBe(2000);
+    const blocked = await reviewChange({ ...row, profileIn: 9, profileOut: 9 }, () => {
+      throw new Error('wrong trace');
+    });
+    expect(blocked?.patch).toMatchObject({
+      server_trace_identity_mismatch: 1,
+      total_prompt_tokens: 2000,
+    });
+    expect(blocked?.patch.server_counter_pair_verified).toBeUndefined();
+    const repaired = await reviewChange({ ...row, profileIn: 10, profileOut: 10 }, () => []);
+    expect(repaired?.patch.server_counter_pair_verified).toBe(1);
   });
 });

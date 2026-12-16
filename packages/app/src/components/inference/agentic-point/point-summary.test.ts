@@ -106,13 +106,30 @@ describe('completed response usage', () => {
     }
   });
 
+  it('preserves measured zero tokens on completed responses', () => {
+    expect(render({ ...usage, server_response_generation_tokens: 0 })).toContain('0 output tokens');
+    expect(render({ ...usage, server_response_prompt_tokens: 0 })).toContain('0 input tokens');
+  });
+
+  it('rejects even complete response usage and valid-looking rates from the wrong trace', () => {
+    const rejected = { ...usage, server_trace_identity_mismatch: 1 } as const;
+    const html = render(rejected);
+    expect(html).toContain('The attached trace does not match this benchmark point');
+    expect(html).not.toMatch(/completed-response-usage|disagree with the client|\d+\.\d+%/);
+    localeState.pathname = '/zh/infx/inference/agentic/448878';
+    try {
+      expect(render(rejected)).toContain('关联的 trace 与当前基准测试数据点不匹配');
+    } finally {
+      localeState.pathname = '/infx/inference/agentic/448878';
+    }
+  });
+
   it('omits an incomplete or invalid triplet instead of inferring missing values', () => {
     for (const overrides of [
       { server_response_prompt_tokens: undefined },
       { server_response_generation_tokens: undefined },
       { server_response_requests: undefined },
       { server_response_requests: 0 },
-      { server_response_generation_tokens: 0 },
       { server_response_prompt_tokens: -1 },
       { server_response_generation_tokens: NaN },
     ]) {

@@ -5,6 +5,15 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import { stubEnv, unstubAllEnvs } from './lib/test-helpers';
+import { selectAgentxAttempt } from './lib/agentx-attempts';
+import { buildArtifactPlan } from './lib/ci-artifact-preparation';
+
+const upload = (id: number, name: string, day: number) => ({
+  id,
+  name,
+  created_at: `2026-08-0${day}T00:00:00Z`,
+  archive_download_url: 'unused',
+});
 
 const mocks = {
   metadata: mock(),
@@ -144,6 +153,99 @@ describe('artifact downloads', () => {
   beforeEach(() => {
     mock.clearAllMocks();
   });
+
+  it.each([
+    { requested: '1', expected: [8983562945, 8983565236], attempt: 1 },
+    { requested: '', expected: [8983562945, 8983565236, 9012455535, 9012457399], attempt: 3 },
+  ])(
+    'scopes AgentX downloads and outputs to attempt $attempt',
+    async ({ requested, expected, attempt }) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prepare-agentx-'));
+      const originalExitCode = process.exitCode;
+      try {
+        stubEnv('SOURCE_RUN_ID', '31141585420');
+        stubEnv('MERGE_RUN_ID', '31141585420');
+        stubEnv('MERGE_RUN_ATTEMPT', requested);
+        stubEnv('SOURCE_RUN_ATTEMPT', '');
+        stubEnv('ARTIFACTS_PATH', path.join(dir, 'uploads'));
+        stubEnv('INGEST_REPO', 'example/bench');
+        stubEnv('GITHUB_OUTPUT', path.join(dir, 'outputs'));
+        mocks.metadata.mockImplementation((_, args) => {
+          const n = Number(args[1].split('/attempts/')[1] ?? 3);
+          return JSON.stringify({ run_attempt: n, run_started_at: `2026-08-0${n}T00:00:00Z` });
+        });
+        mocks.artifacts.mockReturnValue([
+          upload(9012457399, 'agentic_hicache_b200-dgxc_05', 3),
+          upload(9012455535, 'bmk_agentic_hicache_b200-dgxc_05', 3),
+          upload(8983562945, 'bmk_agentic_hicache_b200-dgxc_04', 1),
+          upload(8983565236, 'agentic_hicache_b200-dgxc_04', 1),
+          upload(9000000000, 'agentic_hicache_b200-dgxc_04', 2),
+        ]);
+        mocks.download.mockImplementation(() => {});
+        spyOn(console, 'log').mockImplementation(() => {});
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        process.exitCode = 0;
+        await runScript();
+        expect(error).not.toHaveBeenCalled();
+        expect(mocks.download.mock.calls.map(([a]) => a.id).toSorted()).toEqual(expected);
+        const outputs = fs.readFileSync(path.join(dir, 'outputs'), 'utf8');
+        expect(outputs).toContain(`source-run-attempt=${attempt}`);
+        expect(outputs).toContain(`merge-run-attempt=${attempt}`);
+      } finally {
+        process.exitCode = originalExitCode ?? 0;
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('does not borrow an older trace or multinode archive for a newer same-name benchmark', () => {
+    mocks.metadata.mockReturnValue(
+      JSON.stringify({ run_attempt: 2, run_started_at: '2026-08-02T00:00:00Z' }),
+    );
+    const uploads = [
+      upload(1, 'bmk_agentic_job', 1),
+      upload(2, 'agentic_job', 1),
+      upload(3, 'multinode_server_logs_job', 1),
+      upload(4, 'bmk_agentic_job', 2),
+    ];
+    const { artifacts } = selectAgentxAttempt('owner/repo', '11', uploads, 2);
+    expect(buildArtifactPlan('11', '11', artifacts).artifacts.map((a) => a.id)).toEqual([4]);
+    expect(() => selectAgentxAttempt('owner/repo', '11', uploads, 2, '3')).toThrow(
+      'Invalid AgentX attempt',
+    );
+    mocks.metadata.mockReturnValue('{}');
+    expect(() => selectAgentxAttempt('owner/repo', '11', uploads, 2)).toThrow(
+      'Invalid attempt boundary',
+    );
+  });
+
+  it.each([
+    [
+      '31192602558',
+      'vllm-simple_02',
+      'mooncake_00',
+      9007809680,
+      9007816169,
+      9011448038,
+      9011452742,
+    ],
+    ['31765309673', 'lmcache_08', 'lmcache_00', 9210205002, 9210205845, 9211895828, 9211896755],
+  ] as const)(
+    'limits run %s to its historical benchmark and trace',
+    (run, oldKey, newKey, bmk, trace, newBmk, newTrace) => {
+      mocks.metadata.mockReturnValue(
+        JSON.stringify({ run_attempt: 2, run_started_at: '2026-08-02T00:00:00Z' }),
+      );
+      const uploads = [
+        upload(newTrace, `agentic_${newKey}`, 2),
+        upload(newBmk, `bmk_agentic_${newKey}`, 2),
+        upload(bmk, `bmk_agentic_${oldKey}`, 1),
+        upload(trace, `agentic_${oldKey}`, 1),
+      ];
+      const { artifacts } = selectAgentxAttempt('owner/repo', run, uploads, 2, '1');
+      expect(artifacts.map((a) => a.id)).toEqual([bmk, trace]);
+    },
+  );
 
   it('downloads eight at a time in plan order', async () => {
     const originalExitCode = process.exitCode;

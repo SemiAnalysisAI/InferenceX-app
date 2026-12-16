@@ -228,6 +228,10 @@ function PointDetail({ id }: Props) {
   const siblingsQuery = useBenchmarkSiblings(id);
 
   const metrics = metricsQuery.data;
+  const traceBlocked = metrics?.meta.server_trace_identity_mismatch === 1;
+  // Request data can arrive before the trace identity check. A 404 still
+  // permits independent client records, unlike a known identity mismatch.
+  const traceReady = !traceBlocked && metrics !== undefined;
   const siblingsData = siblingsQuery.data;
   // Back and the chart link open the chart of this point's own model, named in the path: the bare
   // Inference path redirects to the featured model whenever chart state leaves `g_model` out (it
@@ -264,11 +268,14 @@ function PointDetail({ id }: Props) {
   const [throughputSeries, setThroughputSeries] = useState<ReadonlySet<ThroughputSeriesKey>>(
     () => new Set(['input', 'decode']),
   );
-  const siblingIds = siblingsData?.siblings.map((s) => s.id) ?? [];
+  const aggregateSiblings = traceBlocked
+    ? siblingsData?.siblings.filter((s) => s.id !== id)
+    : siblingsData?.siblings;
+  const siblingIds = aggregateSiblings?.map((s) => s.id) ?? [];
   const aggregatesQuery = useAgenticAggregates(siblingIds, view === 'aggregates');
-  const requestChartQuery = useRequestChartData(id, view === 'point');
-  const requestChartData = requestChartQuery.data;
-  const timelineQuery = useRequestTimeline(id, view === 'timeline');
+  const requestChartQuery = useRequestChartData(id, view === 'point' && !traceBlocked);
+  const requestChartData = traceReady ? requestChartQuery.data : undefined;
+  const timelineQuery = useRequestTimeline(id, view === 'timeline' && !traceBlocked);
 
   const [phase, setPhase] = useState<StagePhase>('profiling');
   const hasWarmup = useMemo(() => timelineHasWarmup(requestChartData), [requestChartData]);
@@ -298,6 +305,7 @@ function PointDetail({ id }: Props) {
     view === 'point' && metricSourceId !== 'all',
   );
   const baseServerSeries: ServerSeriesLike | undefined = useMemo(() => {
+    if (traceBlocked) return undefined;
     if (metricSourceId === 'all') return metrics ?? undefined;
     const src = metricSourceQuery.data;
     if (src) {
@@ -314,7 +322,7 @@ function PointDetail({ id }: Props) {
       };
     }
     return undefined;
-  }, [metrics, metricSourceId, metricSourceQuery.data]);
+  }, [metrics, metricSourceId, metricSourceQuery.data, traceBlocked]);
   const serverLoading =
     metricSourceId === 'all' ? metricsQuery.isLoading : metricSourceQuery.isLoading;
   const sliced = useMemo(
@@ -424,7 +432,7 @@ function PointDetail({ id }: Props) {
             {aggregatesQuery.isLoading ? ` · ${t.loadingAggregates}` : ''}
           </span>
         )}
-        {renderedView === 'timeline' && timelineQuery.data && (
+        {renderedView === 'timeline' && traceReady && timelineQuery.data && (
           <span className="text-xs text-muted-foreground">
             {timelineQuery.data.requests.length} {t.requests}
           </span>
@@ -432,6 +440,7 @@ function PointDetail({ id }: Props) {
       </div>
 
       {renderedView === 'point' &&
+        !traceBlocked &&
         (showMetricSourceToolbar({ sourceCount: scope.sources.length, hasWarmup }) ? (
           <MetricSourceToolbar
             hasWarmup={hasWarmup}
@@ -451,7 +460,12 @@ function PointDetail({ id }: Props) {
         {renderedView === 'logs' ? (
           <ServerLogViewer id={id} enabled />
         ) : renderedView === 'power' ? (
-          <PowerTelemetryView id={id} enabled hardware={siblingsData?.sku.hardware} />
+          <PowerTelemetryView
+            id={id}
+            enabled
+            hardware={siblingsData?.sku.hardware}
+            serverMetricsEnabled={!traceBlocked}
+          />
         ) : renderedView === 'aggregates' ? (
           aggregatesQuery.isError ? (
             <RetryableQueryError
@@ -462,13 +476,13 @@ function PointDetail({ id }: Props) {
             />
           ) : (
             <AggregatesGrid
-              siblings={siblingsData?.siblings ?? []}
+              siblings={aggregateSiblings ?? []}
               aggregates={aggregatesQuery.data}
               isLoading={aggregatesQuery.isLoading}
             />
           )
-        ) : renderedView === 'timeline' ? (
-          timelineQuery.isLoading ? (
+        ) : traceBlocked ? null : renderedView === 'timeline' ? (
+          timelineQuery.isLoading || metricsQuery.isLoading ? (
             <EmptyState>{t.loadingTimeline}</EmptyState>
           ) : timelineQuery.isError ? (
             <RetryableQueryError
@@ -477,7 +491,7 @@ function PointDetail({ id }: Props) {
               onRetry={timelineQuery.refetch}
               testId="agentic-timeline-query-error"
             />
-          ) : timelineQuery.data ? (
+          ) : traceReady && timelineQuery.data ? (
             <RequestTimelineView
               data={timelineQuery.data}
               datasetSlug={siblingsQuery.data?.sku.dataset_slug}
@@ -529,7 +543,7 @@ function PointDetail({ id }: Props) {
             <PointCharts
               strings={t}
               timeline={phaseRequestData}
-              timelineLoading={requestChartQuery.isLoading}
+              timelineLoading={requestChartQuery.isLoading || metricsQuery.isLoading}
               timelineFailed={requestChartQuery.isError}
               sliced={sliced}
               requestActivityView={requestActivityView}

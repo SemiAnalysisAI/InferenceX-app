@@ -7,6 +7,7 @@ import {
 } from './agentic-point-detail';
 import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
 import { counterAvailability } from './counter-availability';
+import { availableOverlaySources } from './overlay-sources';
 import { engineSeriesName, intervalHitRates } from './server-metric-cards';
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { timelinePhaseLabels } from './request-timeline';
@@ -80,6 +81,12 @@ describe('agentic point detail copy', () => {
     expect(rejected.withheld).toBe(true);
     expect(rejected.label).toBe('Service');
     expect(rejected.sources).toEqual(scope.sources);
+    const wrongTrace = {
+      ...metrics,
+      meta: { ...metrics.meta, server_trace_identity_mismatch: 1 as const },
+    };
+    expect(metricScope(wrongTrace, 'en').sources).toEqual([]);
+    expect(availableOverlaySources(wrongTrace)).toEqual([]);
     const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
     expect(legacy.label).toBe('Raw counters');
     expect(legacy.sources).toEqual([]);

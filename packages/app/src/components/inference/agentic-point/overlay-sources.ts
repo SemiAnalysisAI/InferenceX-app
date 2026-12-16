@@ -68,6 +68,6 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
 export function availableOverlaySources(
   metrics: TraceServerMetrics | null | undefined,
 ): OverlaySource[] {
-  if (!metrics) return [];
+  if (!metrics || metrics.meta?.server_trace_identity_mismatch === 1) return [];
   return OVERLAY_SOURCES.filter((source) => source.points(metrics).length > 0);
 }

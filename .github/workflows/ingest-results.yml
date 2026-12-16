@@ -12,7 +12,7 @@ on:
       run-attempt:
         description: InferenceX Actions run attempt to ingest
         required: false
-        default: '1'
+        default: ''
         type: string
       database-target:
         description: Database/cache target for the ingest
@@ -74,7 +74,7 @@ on:
       run-attempt:
         description: InferenceX Actions run attempt to ingest
         required: false
-        default: '1'
+        default: ''
         type: string
       database-target:
         description: Database/cache target for the ingest
@@ -287,6 +287,8 @@ jobs:
           GH_TOKEN: ${{ secrets.INFX_MAIN_PAT }}
           SOURCE_RUN_ID: ${{ github.event.client_payload.source-run-id ||
             inputs.source-run-id || github.event.client_payload.run-id || inputs.run-id }}
+          SOURCE_RUN_ATTEMPT: ${{ github.event.client_payload.source-run-attempt }}
+          MERGE_RUN_ATTEMPT: ${{ github.event.client_payload.run-attempt || inputs.run-attempt }}
           MERGE_RUN_ID: ${{ github.event.client_payload.merge-run-id ||
             github.event.client_payload.run-id || inputs.run-id }}
           ARTIFACTS_PATH: ${{ github.workspace }}/artifacts

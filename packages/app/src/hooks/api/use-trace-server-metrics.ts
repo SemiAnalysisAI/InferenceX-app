@@ -57,6 +57,7 @@ export interface PointMeta {
   server_cache_tiers_verified?: number | null;
   /** Older cached responses lack the profiling evidence fields. */
   server_counter_status?: ServerCounterStatus;
+  server_trace_identity_mismatch?: 1;
   server_cache_available?: boolean;
   server_response_prompt_tokens?: number;
   server_response_generation_tokens?: number;

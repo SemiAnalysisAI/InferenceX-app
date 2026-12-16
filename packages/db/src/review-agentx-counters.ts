@@ -12,6 +12,8 @@ import { createAdminSql } from './etl/db-utils.js';
 
 const fields = [
   ...responseKeys,
+  'server_counter_pair_verified',
+  'server_trace_identity_mismatch',
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',
@@ -45,6 +47,54 @@ interface Row {
   metrics: Record<string, number>;
   config: ConfigParams;
   csv: Buffer | null;
+  profileIn?: number | null;
+  profileOut?: number | null;
+}
+
+function observedFields(metrics: Record<string, number>) {
+  return Object.fromEntries(
+    fields.filter((k) => Object.hasOwn(metrics, k)).map((k) => [k, metrics[k]]),
+  );
+}
+
+export async function reviewChange(
+  row: Row,
+  profile: () => AsyncIterable<string> | Iterable<string>,
+) {
+  const { id, revision, metrics: m } = row;
+  const original = observedFields(m);
+  // Both distributions count successful profiling requests, unlike the
+  // timeline which includes warmup. A contradiction blocks the entire link.
+  if (
+    m.server_trace_identity_mismatch ||
+    [row.profileIn, row.profileOut].some(
+      (n) => typeof n === 'number' && n !== m.total_requests_completed,
+    )
+  ) {
+    if (m.server_trace_identity_mismatch) return;
+    return { id, revision, patch: { ...original, server_trace_identity_mismatch: 1 } };
+  }
+  if (agentxEvidence(m).status === 'verified') return;
+  // The preceding review pass already required exact whole-window sums for
+  // these two markers. Do not reapply warmup or clear its held cache fields.
+  if (
+    row.csv &&
+    (m.server_warmup_requests_excluded || m.server_request_histogram_verified) &&
+    !m.server_token_coverage_mismatch &&
+    agentxEvidence({ ...m, server_counter_pair_verified: 1 }).status === 'verified'
+  )
+    return { id, revision, patch: { ...original, server_counter_pair_verified: 1 } };
+  const priorUsage = responseUsage(m);
+  const change = await inspectRow(row, priorUsage ? undefined : profile);
+  if (
+    change.patch.server_counter_pair_verified === 1 &&
+    agentxEvidence({ ...m, ...change.patch }).status === 'verified'
+  )
+    return change;
+  if (!m.server_metrics_ingest_version && change.patch.server_metrics_ingest_version === 1)
+    return change;
+  const usage = responseUsage({ ...m, ...change.patch });
+  if (usage && !priorUsage) return { id, revision, patch: { ...original, ...usage } };
 }
 
 export async function inspectRow(
@@ -79,9 +129,7 @@ export async function inspectRow(
   const external = metrics.server_external_cache_hit_rate ?? metrics.server_cpu_cache_hit_rate ?? 0;
   if (metrics.server_cache_hit_rate_source)
     assert.ok(gpu >= 0 && external >= 0 && gpu + external <= 1 + 1e-9, 'Invalid cache partition');
-  const patch = Object.fromEntries(
-    fields.filter((k) => Object.hasOwn(metrics, k)).map((k) => [k, metrics[k]]),
-  );
+  const patch = observedFields(metrics);
   return { id: row.id, revision: row.revision, patch };
 }
 
@@ -101,11 +149,13 @@ async function main() {
       'Child session mismatch',
     );
     console.log('Verified neondb branch and endpoint against review digest');
-    const changes: Awaited<ReturnType<typeof inspectRow>>[] = [];
+    const changes: NonNullable<Awaited<ReturnType<typeof reviewChange>>>[] = [];
     let last = '0';
     for (;;) {
-      const rows = await sql<(Row & { trace: string; requests: number })[]>`
-        select b.id,b.xmin::text revision,b.metrics,a.id as trace,a.request_count as requests,a.server_metrics_csv csv,
+      const rows = await sql<(Row & { trace: string })[]>`
+        select b.id,b.xmin::text revision,b.metrics,a.id as trace,a.server_metrics_csv csv,
+          (a.aggregate_stats->'isl'->>'n')::int as "profileIn",
+          (a.aggregate_stats->'osl'->>'n')::int as "profileOut",
           jsonb_build_object('framework',c.framework,'disagg',c.disagg,
             'prefillTp',c.prefill_tp,'decodeTp',c.decode_tp,
             'prefillNumWorkers',c.prefill_num_workers,'decodeNumWorkers',c.decode_num_workers,
@@ -113,46 +163,17 @@ async function main() {
         from benchmark_results b join configs c on b.config_id=c.id
         join agentic_trace_replay a on a.id=b.trace_replay_id
         where b.benchmark_type='agentic_traces'
-          and c.hardware not like 'tpu%'
-          and (not (b.metrics ? 'server_metrics_ingest_version') or b.metrics ? 'server_token_coverage_mismatch'
-            or b.metrics->>'total_prompt_tokens' is null or b.metrics->>'total_generation_tokens' is null)
+          and b.id not between 445233 and 445241 and b.id not between 447345 and 447349
           and b.id>${last}
         order by b.id limit 32`;
       if (rows.length === 0) break;
       for (let offset = 0; offset < rows.length; offset += 4) {
         await Promise.all(
           rows.slice(offset, offset + 4).map(async (row) => {
-            const change = await inspectRow(row, () =>
+            const change = await reviewChange(row, () =>
               readTraceProfileLines(sql, Number(row.trace)),
             );
-            if (
-              change.patch.server_metrics_ingest_version === 1 &&
-              (!row.metrics.server_metrics_ingest_version ||
-                (agentxEvidence({ ...row.metrics, ...change.patch }).status === 'verified' &&
-                  !change.patch.server_token_coverage_mismatch &&
-                  change.patch.total_prompt_tokens &&
-                  change.patch.total_generation_tokens &&
-                  (change.patch.total_prompt_tokens !== row.metrics.total_prompt_tokens ||
-                    change.patch.total_generation_tokens !== row.metrics.total_generation_tokens)))
-            )
-              changes.push(change);
-            else {
-              // An independently complete response ledger does not repair a
-              // worker counter. Preserve every original observation in this case.
-              const usage = responseUsage({ ...row.metrics, ...change.patch });
-              if (usage && !responseUsage(row.metrics))
-                changes.push({
-                  ...change,
-                  patch: {
-                    ...Object.fromEntries(
-                      fields
-                        .filter((k) => Object.hasOwn(row.metrics, k))
-                        .map((k) => [k, row.metrics[k]]),
-                    ),
-                    ...usage,
-                  },
-                });
-            }
+            if (change) changes.push(change);
           }),
         );
       }

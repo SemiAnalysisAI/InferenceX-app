@@ -18,7 +18,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 /** Version-derived blob-cache key namespace (exported for the key-derivation test). */
-export const CACHE_KEY_PREFIX = `request-chart-data-v${REQUEST_CHART_DATA_VERSION}`;
+export const CACHE_KEY_PREFIX = `request-chart-data-v${REQUEST_CHART_DATA_VERSION}-identity-v1`;
 
 /**
  * GET /api/v1/request-chart-data?id=N

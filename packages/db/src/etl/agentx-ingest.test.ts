@@ -130,12 +130,39 @@ describe('completed usage shares the strict profile stream', () => {
       ...physical,
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
       server_warmup_requests_excluded: 1,
     });
   });
 });
 
 describe('split warmup evidence', () => {
+  it('checks complete frontend histograms when prompt is withheld but decode agrees', async () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type
+p,counter,vllm:prompt_tokens,500,prefill
+d,counter,vllm:generation_tokens,101,decode
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,10,1000
+f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
+    const recovered = await recover(csv, [], true, 'dynamo-vllm');
+    expect(recovered).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
+      server_request_histogram_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(recovered.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(recovered.server_cache_tiers_verified).toBeUndefined();
+    expect(recovered.server_token_coverage_mismatch).toBeUndefined();
+    for (const invalid of [csv.replace('10,1000', '9,1000'), csv.replace(/10,100$/u, '10,101')]) {
+      const held = await recover(invalid, [], true, 'dynamo-vllm');
+      expect(held.total_prompt_tokens).toBeUndefined();
+      expect(held.total_generation_tokens).toBe(101);
+      expect(held.server_counter_pair_verified).toBeUndefined();
+      expect(held.server_request_histogram_verified).toBeUndefined();
+    }
+  });
   it('requires the labelled Mori prefill and decode legs to agree with their own histograms', async () => {
     const csv = `Endpoint,Type,Metric,total,engine_type
 p,counter,sglang:prompt_tokens,1117,prefill
@@ -248,6 +275,28 @@ describe('aggregate vLLM warmup histograms', () => {
 });
 
 describe('profiling window guard', () => {
+  it('marks only a complete applied scrape, never a retained or single-axis producer pair', () => {
+    const producer = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
+    expect(run(producer, 100).server_counter_pair_verified).toBe(1);
+    expect(run(producer, 75).server_counter_pair_verified).toBeUndefined();
+    expect(run({}, 75).server_counter_pair_verified).toBeUndefined();
+    for (const rows of [
+      'vllm:prompt_tokens,1001',
+      'vllm:generation_tokens,101',
+      'vllm:prefix_cache_hits,30',
+    ]) {
+      const point = makePoint();
+      Object.assign(point.metrics, producer, { server_counter_pair_verified: 1 });
+      applyAgentxScrape(
+        point,
+        {
+          request_metrics: { tokens: { input: { total: 1000 }, output_actual: { total: 100 } } },
+        },
+        Buffer.from(`Endpoint,Type,Metric,total\nw,counter,${rows}`),
+      );
+      expect(point.metrics.server_counter_pair_verified).toBeUndefined();
+    }
+  });
   it('checks the Dynamo sequence histogram, not the output token counter', () => {
     const csv = `Endpoint,Type,Metric,total
 f,counter,dynamo_frontend_output_tokens,170
@@ -258,6 +307,7 @@ f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
     expect(run(old, 170, csv)).toMatchObject({
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
       server_request_histogram_verified: 1,
     });
     expect(run(old, 170, csv.replace(/10,100$/u, '9,100'))).toMatchObject(old);
@@ -445,6 +495,7 @@ for (const [id, conc, completed, input, output, oldIn, oldOut, expectedIn, expec
         applyAgentxScrape(point, raw, csv);
         expect(m.total_prompt_tokens).toBe(expectedIn);
         expect(m.total_generation_tokens).toBe(expectedOut);
+        expect(m.server_counter_pair_verified).toBe(1);
         expect(Math.abs(expectedIn / input - 1)).toBeLessThan(0.002);
         expect(Math.abs(expectedOut / output - 1)).toBeLessThan(0.007);
         expect(m.input_tput_tps).toBe(input / 100);

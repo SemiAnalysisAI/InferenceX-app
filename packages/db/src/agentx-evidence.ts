@@ -16,6 +16,7 @@ export const responseKeys = [
 
 /** Distinct from the service counters. Never return a partial triplet. */
 export function responseUsage(m: Record<string, unknown>) {
+  if (m.server_trace_identity_mismatch === 1) return;
   const [prompt, generation, count] = responseKeys.map((key) => m[key]);
   if (
     !positive(count) ||
@@ -37,6 +38,7 @@ export function responseUsage(m: Record<string, unknown>) {
 /** A rejected scrape may have left an earlier corroborated pair intact.
  * Compare the stored pair itself. Client counts are never substitute counters. */
 export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
+  if (m.server_trace_identity_mismatch === 1) return { status: 'mismatch', cacheAvailable: false };
   const n = m.total_requests_completed;
   const input = m.mean_input_tokens;
   const output = m.mean_output_tokens_actual;
@@ -57,7 +59,8 @@ export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
     Math.abs(generation - n * output) > n * output * 0.05
   )
     return { status: 'mismatch', cacheAvailable: false };
-  if (m.server_metrics_ingest_version !== 1) return { status: 'unverified', cacheAvailable: false };
+  if (m.server_metrics_ingest_version !== 1 || m.server_counter_pair_verified !== 1)
+    return { status: 'unverified', cacheAvailable: false };
 
   const local = m.server_gpu_cache_hit_rate;
   const host = m.server_cpu_cache_hit_rate;
@@ -79,6 +82,10 @@ export function publicServerEvidence<
   if (row.benchmark_type !== 'agentic_traces') return row;
   const { status, cacheAvailable } = agentxEvidence(row.metrics);
   const metrics = { ...row.metrics };
+  if (metrics.server_trace_identity_mismatch === 1) {
+    delete metrics.gpu_kv_cache_usage_pct;
+    delete metrics.server_counter_pair_verified;
+  }
   if (!responseUsage(metrics)) for (const key of responseKeys) delete metrics[key];
   if (status !== 'verified') {
     delete metrics.total_prompt_tokens;

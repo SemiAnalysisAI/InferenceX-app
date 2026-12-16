@@ -195,6 +195,7 @@ export async function getTraceHistograms(
         (atr.profile_export_jsonl_gz is not null or atr.profile_export_chunk_count > 0) as has_blob
       from benchmark_results br
       join agentic_trace_replay atr on atr.id = br.trace_replay_id
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
       where br.id = any(${chunk}::bigint[])
     `) as unknown as TimelineRow[];
     rows.push(...chunkRows);

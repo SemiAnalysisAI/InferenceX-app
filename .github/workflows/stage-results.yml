@@ -14,7 +14,7 @@ on:
       run-attempt:
         description: InferenceX Actions run attempt to stage
         required: false
-        default: '1'
+        default: ''
         type: string
       run-date:
         description: UTC date of the InferenceX run (YYYY-MM-DD)
@@ -61,7 +61,7 @@ jobs:
         id: request
         env:
           RUN_ID: ${{ github.event.client_payload.run-id || inputs.run-id }}
-          RUN_ATTEMPT: ${{ github.event.client_payload.run-attempt || inputs.run-attempt || '1' }}
+          RUN_ATTEMPT: ${{ github.event.client_payload.run-attempt || inputs.run-attempt }}
           RUN_DATE: ${{ github.event.client_payload.run-date || inputs.run-date }}
           PR_NUMBER: ${{ github.event.client_payload.pr-number || inputs.pr-number }}
           REQUESTED_BY: ${{ github.event.client_payload.requested-by || inputs.requested-by }}
@@ -82,7 +82,7 @@ jobs:
             echo "::error::run-id must be numeric"
             exit 1
           fi
-          if [[ ! "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
+          if [[ -n "$RUN_ATTEMPT" && ! "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]; then
             echo "::error::run-attempt must be numeric"
             exit 1
           fi
