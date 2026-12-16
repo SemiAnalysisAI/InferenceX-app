@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, History, Lock, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Lock } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
 import {
@@ -26,7 +26,7 @@ import {
   utilizationAppliesTo,
 } from '@/components/inference/utils/utilization';
 import { UTILIZATION_STRINGS, UtilizationRange } from '@/components/inference/ui/UtilizationRange';
-import { usePowerXGuide } from '@/components/powerx/powerx-tutorial-cta';
+import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 import { Button } from '@/components/ui/button';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -682,7 +682,6 @@ export function PowerXChartConfig({
 }: PowerXChartConfigProps) {
   const locale = useLocale();
   const { setTokenBasis } = useInferenceActions();
-  const guide = usePowerXGuide(locale, Boolean(panelId));
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
@@ -1052,120 +1051,115 @@ export function PowerXChartConfig({
     </div>
   );
   const disclosureStyle =
-    'text-sm max-md:min-h-11 max-md:gap-1.5 max-md:font-medium max-md:after:hidden max-md:[&>svg:first-child]:hidden max-md:aria-expanded:text-brand';
+    'text-sm max-[360px]:text-xs max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:font-medium max-md:after:hidden max-md:[&>svg:first-child]:hidden max-md:aria-expanded:text-brand-fill';
 
   return (
-    <div>
-      {guide.intro}
-      <div
-        className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]"
-        data-testid="powerx-chart-config"
-      >
-        {panelId && (
-          <PowerXViewTabs
-            panelId={panelId}
-            selection={selection}
-            onSelectionChange={onSelectionChange}
-            video={video}
-          />
-        )}
-        <div className="col-span-full grid min-w-0 grid-cols-1 gap-2 md:flex md:flex-wrap md:gap-3">
-          {slots?.benchmark}
-          {!phoneFilters && fields}
-        </div>
-        <div className="flex min-w-0 items-center gap-3 min-[360px]:gap-4 md:gap-3 lg:col-start-2 lg:row-start-1">
-          {showAdvanced && (
-            <DisclosureToggle
-              open={advancedOpen}
-              aria-controls={advancedId}
-              data-testid="powerx-advanced-toggle"
-              className={disclosureStyle}
-              onClick={() => {
-                track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
-                setAdvancedOpen(!advancedOpen);
-              }}
-            >
-              <SlidersHorizontal aria-hidden className="size-4 md:hidden" />
-              {variant === 'select' ? t.filters : t.advanced}
-            </DisclosureToggle>
-          )}
-          {slots?.runs && (
-            <DisclosureToggle
-              open={runsOpen}
-              aria-controls={runsId}
-              data-testid="powerx-runs-toggle"
-              className={disclosureStyle}
-              onClick={() => {
-                track('powerx_runs_toggled', { ...analyticsContext, enabled: !runsOpen });
-                setRunsOpen(!runsOpen);
-              }}
-            >
-              <History aria-hidden className="size-4 md:hidden" />
-              {t.runs}
-            </DisclosureToggle>
-          )}
-          {actions && (
-            <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
-              {guide.link}
-              {actions}
-            </div>
-          )}
-        </div>
-        <div className="col-span-full flex flex-wrap items-center gap-3 empty:hidden">
-          {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
-            <span
-              className="text-xs text-muted-foreground tabular-nums"
-              data-testid="powerx-advanced-utilization"
-            >
-              {UTILIZATION_STRINGS[locale].current(utilization.value)}
-            </span>
-          )}
-          {!advancedOpen &&
-            role !== 'all' &&
-            (pin ? (
-              <PowerXPinLine pin={pin} />
-            ) : (
-              <span
-                className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-                data-testid="powerx-advanced-role"
-              >
-                <RoleSwatch role={role} />
-                {t.roleBy[role]}
-              </span>
-            ))}
-          {!advancedOpen && ratedShown && (
-            <span
-              className="min-w-0 text-xs text-muted-foreground"
-              data-testid="powerx-advanced-provisioned"
-            >
-              {t.provisioned}
-              {locale === 'zh' ? '：' : ': '}
-              {t.provisionedOn}
-            </span>
-          )}
-        </div>
+    <div
+      className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]"
+      data-testid="powerx-chart-config"
+    >
+      {panelId && (
+        <PowerXViewTabs
+          panelId={panelId}
+          selection={selection}
+          onSelectionChange={onSelectionChange}
+          video={video}
+        />
+      )}
+      <div className="col-span-full grid min-w-0 grid-cols-1 gap-2 md:flex md:flex-wrap md:gap-3">
+        {slots?.benchmark}
+        {!phoneFilters && fields}
+      </div>
+      <div className="flex min-w-0 items-center max-md:-mr-2 min-[360px]:gap-2 md:gap-3 lg:col-start-2 lg:row-start-1">
         {showAdvanced && (
-          <div
-            hidden={!advancedOpen}
-            id={advancedId}
-            data-testid="powerx-advanced"
-            className="col-span-full min-w-0 border-t border-border/50 pt-3"
+          <DisclosureToggle
+            open={advancedOpen}
+            aria-controls={advancedId}
+            data-testid="powerx-advanced-toggle"
+            className={disclosureStyle}
+            onClick={() => {
+              track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
+              setAdvancedOpen(!advancedOpen);
+            }}
           >
-            {advancedOpen && (
-              <div className="grid grid-cols-1 items-start gap-3 md:flex md:flex-wrap">
-                {slots?.phoneWorkload}
-                {phoneFilters && fields}
-                {advancedCells}
-              </div>
-            )}
-          </div>
+            {variant === 'select' ? t.filters : t.advanced}
+          </DisclosureToggle>
         )}
         {slots?.runs && (
-          <div hidden={!runsOpen} id={runsId} className="col-span-full min-w-0">
-            {runsOpen && slots.runs}
+          <DisclosureToggle
+            open={runsOpen}
+            aria-controls={runsId}
+            data-testid="powerx-runs-toggle"
+            className={disclosureStyle}
+            onClick={() => {
+              track('powerx_runs_toggled', { ...analyticsContext, enabled: !runsOpen });
+              setRunsOpen(!runsOpen);
+            }}
+          >
+            {t.runs}
+          </DisclosureToggle>
+        )}
+        {actions && (
+          <div className="ml-auto flex min-w-0 items-center md:gap-2">
+            {panelId && <PowerXTutorialCta locale={locale} />}
+            {actions}
           </div>
         )}
       </div>
+      <div className="col-span-full flex flex-wrap items-center gap-3 empty:hidden">
+        {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
+          <span
+            className="text-xs text-muted-foreground tabular-nums"
+            data-testid="powerx-advanced-utilization"
+          >
+            {UTILIZATION_STRINGS[locale].current(utilization.value)}
+          </span>
+        )}
+        {!advancedOpen &&
+          role !== 'all' &&
+          (pin ? (
+            <PowerXPinLine pin={pin} />
+          ) : (
+            <span
+              className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              data-testid="powerx-advanced-role"
+            >
+              <RoleSwatch role={role} />
+              {t.roleBy[role]}
+            </span>
+          ))}
+        {!advancedOpen && ratedShown && (
+          <span
+            className="min-w-0 text-xs text-muted-foreground"
+            data-testid="powerx-advanced-provisioned"
+          >
+            {t.provisioned}
+            {locale === 'zh' ? '：' : ': '}
+            {t.provisionedOn}
+          </span>
+        )}
+      </div>
+      {showAdvanced && (
+        <div
+          hidden={!advancedOpen}
+          id={advancedId}
+          data-testid="powerx-advanced"
+          className="col-span-full min-w-0 border-t border-border/50 pt-3"
+        >
+          {advancedOpen && (
+            <div className="grid grid-cols-1 items-start gap-3 md:flex md:flex-wrap">
+              {slots?.phoneWorkload}
+              {phoneFilters && fields}
+              {advancedCells}
+            </div>
+          )}
+        </div>
+      )}
+      {slots?.runs && (
+        <div hidden={!runsOpen} id={runsId} className="col-span-full min-w-0">
+          {runsOpen && slots.runs}
+        </div>
+      )}
     </div>
   );
 }

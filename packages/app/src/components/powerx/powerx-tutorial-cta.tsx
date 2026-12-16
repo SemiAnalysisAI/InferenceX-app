@@ -1,135 +1,155 @@
 'use client';
 
-import { ArrowRight, BookOpen, X } from 'lucide-react';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { TutorialLink } from '@/components/tutorial/tutorial-link';
 import { buttonVariants } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
 import { powerxTutorialPath } from '@/lib/powerx/tutorial-path';
 
 const VISITS_KEY = 'inferencex-powerx-guide-visits';
-const FEATURED_VISITS = 3;
-
 const STRINGS = {
   en: {
     title: 'How we measure power',
-    measured: 'Measured GPU',
-    estimated: 'Estimated IT & facility',
-    short: 'Guide',
-    dismiss: 'Dismiss guide',
+    description: 'See how we calculate energy\u00A0per\u00A0token and estimate data center power.',
+    action: 'Read the tutorial',
+    power: 'GPU power (W)',
+    energy: 'Energy (J)',
+    time: 'Time (s)',
+    area: 'The dots show GPU power in watts, sampled once a second. The shaded area gives energy in joules.',
   },
   zh: {
     title: '如何测量功耗',
-    measured: 'GPU 实测',
-    estimated: 'IT 与数据中心估算',
-    short: '指南',
-    dismiss: '关闭指南',
+    description: '每个 token 的能耗如何计算？\n数据中心的功耗如何估算？',
+    action: '阅读教程',
+    power: 'GPU 功耗（W）',
+    energy: '能耗（J）',
+    time: '时间（s）',
+    area: '每秒记录一次 GPU 功耗，单位是瓦。曲线下方的阴影面积表示能耗，单位是焦耳。',
   },
-} as const;
+};
 
-export function usePowerXGuide(locale: Locale, enabled: boolean) {
+// A schematic of the integral, with one sample per second.
+const samples = [51, 45, 56, 38, 21, 31, 14, 27, 19].map((y, i) => [8 + 38 * i, y]);
+const trace = samples.join(' ');
+
+export function PowerXTutorialCta({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
-  const [featured, setFeatured] = useState(false);
-  const counted = useRef(false);
-  const compactLink = useRef<HTMLAnchorElement>(null);
-
-  // Decide before paint. Effect replay and filter changes are still the same visit.
-  useLayoutEffect(() => {
-    if (!enabled || counted.current) return;
-    counted.current = true;
-    let visit;
-    try {
-      visit = Number(localStorage.getItem(VISITS_KEY)) + 1;
-      if (!Number.isInteger(visit) || visit < 1 || visit > FEATURED_VISITS) return;
-      localStorage.setItem(VISITS_KEY, String(visit));
-    } catch {
-      // Without persistent storage, keep the link instead of repeating the introduction.
-      return;
-    }
-    setFeatured(true);
-    track('powerx_tutorial_intro_shown', { visit });
-  }, [enabled]);
-
-  if (!enabled) return { intro: null, link: null };
-
+  const [open, setOpen] = useState(false);
+  const link = useRef<HTMLAnchorElement>(null);
   const tutorial = {
     href: powerxTutorialPath(locale),
     analyticsEvent: 'powerx_tutorial_section_opened',
-    'data-testid': 'powerx-tutorial-link',
   };
-  if (!featured) {
-    return {
-      intro: null,
-      link: (
-        <TutorialLink
-          {...tutorial}
-          ref={compactLink}
-          analyticsTarget="powerx-header"
-          aria-label={`${t.short} · ${t.title}`}
-          className={buttonVariants({
-            variant: 'ghost',
-            size: 'sm',
-            className: 'focus-visible:underline max-md:min-h-11 max-md:px-1.5',
-          })}
-        >
-          <BookOpen aria-hidden />
-          <span className="md:hidden">{t.short}</span>
-          <span className="hidden md:inline">{t.title}</span>
-        </TutorialLink>
-      ),
-    };
-  }
 
-  function hide() {
-    setFeatured(false);
+  useLayoutEffect(() => {
     try {
-      localStorage.setItem(VISITS_KEY, String(FEATURED_VISITS));
+      if (localStorage.getItem(VISITS_KEY) !== null) return;
+      localStorage.setItem(VISITS_KEY, '1');
     } catch {
-      // Dismiss for this visit if storage has become unavailable.
+      // Keep the link if the browser cannot remember a visit.
+      return;
     }
-  }
+    setOpen(true);
+    track('powerx_tutorial_intro_shown', { visit: 1 });
+  }, []);
 
-  return {
-    intro: (
-      <div className="relative -mx-3 -mt-3 mb-1 rounded-t-xl bg-slate-900 text-white md:-mx-4 md:-mt-4 md:mb-3 dark:bg-slate-800">
-        <TutorialLink
-          {...tutorial}
-          analyticsTarget="powerx-intro"
-          onClick={hide}
-          className="group flex flex-wrap items-center gap-x-2 gap-y-2 rounded-t-xl px-4 py-3 focus-visible:-outline-offset-4 focus-visible:outline-white md:justify-center md:gap-x-5 md:px-12"
-        >
-          <span className="inline-flex items-center gap-2 pr-7 text-base font-semibold md:pr-0">
-            <span className="group-hover:underline underline-offset-4">{t.title}</span>
-            <ArrowRight aria-hidden className="size-4 shrink-0 text-sky-300" />
-          </span>
-          <span className="flex basis-full flex-wrap gap-x-4 gap-y-1 text-xs text-slate-200 min-[360px]:text-sm md:basis-auto md:border-l md:border-white/25 md:pl-5">
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="size-2 rounded-full bg-sky-300" />
-              {t.measured}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden className="size-2 rounded-full border border-sky-300" />
-              {t.estimated}
-            </span>
-          </span>
-        </TutorialLink>
-        <button
-          type="button"
-          aria-label={t.dismiss}
-          data-testid="powerx-tutorial-dismiss"
-          className="absolute right-1 top-0 grid size-11 cursor-pointer place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-white md:top-0.5"
-          onClick={(event) => {
-            hide();
-            track('powerx_tutorial_intro_dismissed');
-            if (!event.detail) requestAnimationFrame(() => compactLink.current?.focus());
+  return (
+    <>
+      <TutorialLink
+        {...tutorial}
+        ref={link}
+        prefetch={false}
+        analyticsTarget="powerx-header"
+        data-testid="powerx-tutorial-link"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm max-[360px]:text-xs font-medium text-brand-fill underline-offset-4 hover:underline focus-visible:underline focus-visible:decoration-2 focus-visible:outline-hidden md:min-h-9"
+      >
+        <BookOpen aria-hidden className="hidden size-4 shrink-0 md:block" />
+        {t.title}
+      </TutorialLink>
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value);
+          if (!value) track('powerx_tutorial_intro_dismissed');
+        }}
+      >
+        <DialogContent
+          data-testid="powerx-tutorial-intro"
+          overlayClassName="backdrop-blur-[2px]"
+          className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm gap-5 overflow-y-auto rounded-2xl bg-card p-5 outline-none sm:p-6 [&>button]:size-11 [&>button:focus-visible]:bg-accent"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.target as HTMLElement).focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            link.current?.focus();
           }}
         >
-          <X aria-hidden className="size-4" />
-        </button>
-      </div>
-    ),
-    link: null,
-  };
+          <DialogTitle className="pr-8 text-xl max-[352px]:text-lg leading-tight tracking-tight">
+            {t.title}
+          </DialogTitle>
+          <svg
+            role="img"
+            aria-label={t.area}
+            viewBox="0 0 320 126"
+            className="w-full fill-muted-foreground text-sm text-brand-fill max-[360px]:text-base [@media(max-height:24rem)]:hidden"
+          >
+            <polygon points={`8,102 ${trace} 312,102`} fill="currentColor" opacity=".12" />
+            <path
+              d="M8 25V102H312 M8 109V122 M46 109V122"
+              fill="none"
+              className="stroke-muted-foreground/50"
+            />
+            <polygon
+              points={`8,102 ${samples[0]} ${samples[1]} 46,102`}
+              fill="currentColor"
+              opacity=".18"
+            />
+            <text x="27" y="122" textAnchor="middle">
+              1 s
+            </text>
+            <polyline points={trace} fill="none" stroke="currentColor" strokeWidth="2.5" />
+            {samples.map(([x, y]) => (
+              <circle key={x} cx={x} cy={y} r="3.7" fill="currentColor" />
+            ))}
+            <text x="4" y="15">
+              {t.power}
+            </text>
+            <text
+              x="160"
+              y="78"
+              textAnchor="middle"
+              className="fill-foreground text-base font-medium"
+            >
+              {t.energy}
+            </text>
+            <text x="312" y="122" textAnchor="end">
+              {t.time}
+            </text>
+          </svg>
+          <DialogDescription className="text-balance whitespace-pre-line leading-relaxed">
+            {t.description}
+          </DialogDescription>
+          <TutorialLink
+            {...tutorial}
+            analyticsTarget="powerx-intro"
+            data-testid="powerx-tutorial-open"
+            className={buttonVariants({
+              variant: 'brand',
+              className: 'min-h-11 rounded-lg focus-visible:underline underline-offset-4',
+            })}
+            onClick={() => setOpen(false)}
+          >
+            {t.action}
+            <ArrowRight aria-hidden />
+          </TutorialLink>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }

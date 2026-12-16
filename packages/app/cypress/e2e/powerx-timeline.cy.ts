@@ -239,6 +239,30 @@ describe('PowerX tabs and share links', () => {
     cy.viewport(1360, 900);
   });
 
+  it('introduces the tutorial once and keeps the named link on a narrow phone', () => {
+    cy.viewport(320, 600);
+    cy.visit('/pwx', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
+        win.localStorage.removeItem('inferencex-powerx-guide-visits');
+      },
+    });
+    control('powerx-tutorial-open').should('be.visible').and('have.attr', 'href', '/pwx/tutorial');
+    control('powerx-tutorial-intro').find('button').click();
+    control('powerx-tutorial-link').should('be.focused');
+    cy.window()
+      .its('localStorage')
+      .invoke('getItem', 'inferencex-powerx-guide-visits')
+      .should('eq', '1');
+    cy.reload();
+    control('powerx-tutorial-link')
+      .should('be.visible')
+      .and('contain.text', 'How we measure power');
+    control('powerx-tutorial-intro').should('not.exist');
+    control('powerx-tutorial-link').click();
+    cy.location('pathname').should('eq', '/pwx/tutorial');
+  });
+
   it('keeps the active tab in the address bar, so a reload or copied address reopens it', () => {
     visitChart('');
     expectTab('energy');

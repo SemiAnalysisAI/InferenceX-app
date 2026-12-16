@@ -203,8 +203,9 @@ scenario and precision selectors. Each tab writes a metric and comparison pair
 
 A role can lock a control. Its explanation stays visible when Advanced is closed.
 Runs opens date, run and history filters.
-For the first three visits in a browser, How we measure power appears above the tabs.
-Opening or dismissing it moves the link next to Share. It stays there on later visits.
+
+The unlocked chart introduces the tutorial once per browser if it can save the visit.
+“How we measure power” beside Share always opens the tutorial directly.
 
 Energy Per:
 

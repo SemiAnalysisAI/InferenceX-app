@@ -47,6 +47,7 @@ Cypress.on('window:before:load', (win) => {
   win.addEventListener('pageswap', skipCrossDocumentTransition);
   win.addEventListener('pagereveal', skipCrossDocumentTransition);
   try {
+    win.localStorage.setItem('inferencex-powerx-guide-visits', '1');
     if (suppressLaunchModal) {
       win.localStorage.setItem('inferencex-landing-news-modal-dismissed', String(win.Date.now()));
     }
