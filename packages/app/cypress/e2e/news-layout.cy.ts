@@ -10,14 +10,20 @@ describe('News layout', () => {
       cy.request<string>(prefix || '/').then(({ body }) => {
         const landing = new DOMParser().parseFromString(body, 'text/html');
         const labels = Array.from(
-          landing.querySelectorAll('[data-testid="intro-section"] a[href*="#quote-"]'),
-          (link) => link.textContent?.trim(),
+          landing.querySelectorAll<HTMLImageElement>(
+            '[data-testid="intro-section"] [data-testid="supporter-marquee"] > div > ul:first-child img',
+          ),
+          (image) => image.alt,
         );
         expect(labels.length).to.be.greaterThan(0);
-        cy.get('[data-testid="news-supporters"] ul').should(($rows) => {
+        cy.get(
+          '[data-testid="news-supporters"] [data-testid="supporter-marquee"] > div > ul',
+        ).should(($rows) => {
           expect($rows).to.have.length(2);
           const [primary, copy] = [...$rows].map((row) => [...row.querySelectorAll('img')]);
           expect(primary.map((image) => image.alt)).to.deep.equal(labels);
+          expect(copy.every((image) => image.getAttribute('alt') === '')).to.equal(true);
+          expect($rows.find('a')).to.have.length(0);
           expect(copy.map((image) => image.src)).to.deep.equal(primary.map((image) => image.src));
           expect($rows[1].getAttribute('aria-hidden')).to.equal('true');
         });

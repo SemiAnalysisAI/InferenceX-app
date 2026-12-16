@@ -1,14 +1,9 @@
 import { Card } from '@/components/ui/card';
-import { SupportersStrip } from '@/components/landing/supporters-strip';
-import { CAROUSEL_SUPPORTERS, orgAnchorId } from '@/components/quotes/quotes-data';
+import { SupporterLink, SupportersStrip } from '@/components/landing/supporters-strip';
+import { orgAnchorId } from '@/components/quotes/quotes-data';
+import { SupporterMarquee } from '@/components/quotes/supporter-marquee';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
-
-const supporterOrgs = (quotesPath: string) =>
-  CAROUSEL_SUPPORTERS.map(({ org, label }) => ({
-    label,
-    href: `${quotesPath}#${orgAnchorId(org)}`,
-  }));
 
 const HEADING = {
   en: 'Open-Source Continuous AI Accelerator System Benchmark Trusted by GigaWatt Token Factories',
@@ -17,15 +12,23 @@ const HEADING = {
 
 export function IntroSection({ locale = 'en' }: { locale?: Locale } = {}) {
   const isZh = locale === 'zh';
+  const quotesPath = isZh ? '/zh/quotes' : '/quotes';
   return (
     <section {...analyticsPlacement('landing_section')}>
       <Card data-testid="intro-section">
         <h2 className="mb-4 text-center text-lg font-semibold text-balance">{HEADING[locale]}</h2>
         <SupportersStrip
-          orgs={supporterOrgs(isZh ? '/zh/quotes' : '/quotes')}
-          moreHref={isZh ? '/zh/quotes' : '/quotes'}
+          moreHref={quotesPath}
           moreLabel={isZh ? '查看全部评价与支持者' : undefined}
-        />
+        >
+          <SupporterMarquee
+            renderLink={(org, label, logo, copy) => (
+              <SupporterLink href={`${quotesPath}#${orgAnchorId(org)}`} label={label} copy={copy}>
+                {logo}
+              </SupporterLink>
+            )}
+          />
+        </SupportersStrip>
       </Card>
     </section>
   );
