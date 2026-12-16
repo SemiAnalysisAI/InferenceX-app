@@ -178,7 +178,9 @@ p:2,counter,vllm:prompt_tokens_by_source,100,local_compute`;
   it('does not pick roles from port numbers or publish unknown P/D cache rates', () => {
     const csv = pd.split('Endpoint,Type,Metric,count')[0]!;
     const result = derive(csv, { disagg: true, clientPromptTokens: 998 });
-    expect(result.total_prompt_tokens).toBeNull();
+    expect(result.total_prompt_tokens).toBeUndefined();
+    expect(result.total_generation_tokens).toBeUndefined();
+    expect(result.server_token_coverage_mismatch).toBe(1);
     expect(result.server_gpu_cache_hit_rate).toBeNull();
   });
 
@@ -405,9 +407,10 @@ p,counter,trtllm_prompt_cache_hit_tokens,50,prefill,gpu,1
 p,counter,trtllm_prompt_cache_hit_tokens,200,prefill,host,2
 p,counter,trtllm_prompt_cache_hit_tokens,100,prefill,remote,3
 d,counter,trtllm_prompt_cache_hit_tokens,1000,backend,gpu,0
+f,counter,dynamo_frontend_output_tokens,100,frontend
 Endpoint,Type,Metric,sum
 f,histogram,dynamo_frontend_input_sequence_tokens,1000
-f,histogram,dynamo_frontend_output_tokens,100
+f,histogram,dynamo_frontend_output_sequence_tokens,100
 f,histogram,dynamo_frontend_cached_tokens,948`;
     const context = {
       framework: 'dynamo-trt',

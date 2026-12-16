@@ -73,6 +73,22 @@ describe('agentic point detail copy', () => {
     expect(engineSeriesName('D1:8000', 2, 'zh')).toBe('引擎 3');
   });
 
+  it('preserves legacy KV ranks after reordering without revealing worker or endpoint suffixes', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const ranks = ['DP 0', 'decode 0', 'prefill 0', 'decode 10', 'prefill 2 #2'];
+      for (const rank of ranks) {
+        expect(engineSeriesName(rank, 0, locale)).toBe(rank);
+        expect(engineSeriesName(rank, 9, locale)).toBe(rank);
+      }
+    }
+    expect(engineSeriesName('decode 0 (internal.example:8000)', 1, 'en')).toBe(
+      'decode 0 (Engine 2)',
+    );
+    expect(engineSeriesName('decode 0 (abcd)', 2, 'en')).toBe('decode 0 (Engine 3)');
+    expect(engineSeriesName('0 (10.0.0.1:8000)', 3, 'zh')).toBe('DP 0 (引擎 4)');
+    expect(engineSeriesName('decode 0.internal.example:8000', 1, 'en')).toBe('Engine 2');
+  });
+
   it('weights matched prompts only, retaining measured zero but not invalid or missing legs', () => {
     const series = {
       prefixCacheHitRate: points([0, 0.5, 1.1, -0.1, 0.5, 0.7]),

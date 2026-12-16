@@ -4,8 +4,8 @@ import { applyAgentxScrape } from './agentx-ingest';
 import { mapBenchmarkRow } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
 
-function run(legacy: Record<string, number>, generation: number, extra = '') {
-  const point = mapBenchmarkRow(
+function makePoint() {
+  return mapBenchmarkRow(
     {
       infmax_model_prefix: 'dsv41flash',
       hw: 'cluster:mi355x-amds',
@@ -19,6 +19,10 @@ function run(legacy: Record<string, number>, generation: number, extra = '') {
     },
     createSkipTracker(),
   )!;
+}
+
+function run(legacy: Record<string, number>, generation: number, extra = '') {
+  const point = makePoint();
   Object.assign(point.metrics, legacy);
   applyAgentxScrape(
     point,
@@ -31,6 +35,53 @@ ${extra}`),
   return point.metrics;
 }
 describe('profiling window guard', () => {
+  it('checks the Dynamo sequence histogram, not the output token counter', () => {
+    const csv = `Endpoint,Type,Metric,total
+f,counter,dynamo_frontend_output_tokens,170
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,10,1000
+f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
+    const old = { total_prompt_tokens: 2000, total_generation_tokens: 170 };
+    expect(run(old, 170, csv)).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_request_histogram_verified: 1,
+    });
+    expect(run(old, 170, csv.replace(/10,100$/u, '9,100'))).toMatchObject(old);
+  });
+  it('keeps legacy totals for unidentified P/D workers but clears a known short prefill', () => {
+    const old = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
+    const replay = (
+      endpointRoles: Record<string, string>,
+      legacy: Record<string, number> = old,
+    ) => {
+      const point = makePoint();
+      point.config.disagg = true;
+      Object.assign(point.metrics, legacy, { server_gpu_cache_hit_rate: 0.8 });
+      applyAgentxScrape(
+        point,
+        {
+          server_metrics_metadata: { version: 1, endpoint_roles: endpointRoles },
+          request_metrics: { tokens: { input: { total: 1200 } } },
+        },
+        Buffer.from(`Endpoint,Type,Metric,total
+p:1,counter,vllm:prompt_tokens,500
+d:1,counter,vllm:generation_tokens,100`),
+      );
+      return point.metrics;
+    };
+    const unknown = replay({});
+    expect(unknown).toMatchObject({
+      ...old,
+      server_cache_incomplete: 1,
+      server_token_coverage_mismatch: 1,
+    });
+    expect(unknown.server_gpu_cache_hit_rate).toBeUndefined();
+    const raw = replay({}, {});
+    expect(raw.total_prompt_tokens).toBeUndefined();
+    expect(raw.total_generation_tokens).toBeUndefined();
+    expect(replay({ 'p:1': 'prefill', 'd:1': 'decode' }).total_prompt_tokens).toBeUndefined();
+  });
   it('recovers only complete request histograms and keeps rejected cache evidence unavailable', () => {
     const header = 'Endpoint,Type,Metric,count,sum\n';
     const hist =

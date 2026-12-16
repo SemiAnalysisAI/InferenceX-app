@@ -146,9 +146,15 @@ const DP_RANK_PALETTE = [
 ];
 
 export function engineSeriesName(engineLabel: string, index: number, locale: Locale): string {
-  if (/^\d+$/u.test(engineLabel)) return `DP ${engineLabel}`;
   if (/^(?:[PD][1-9]\d*|prefill|decode|router|combined)$/u.test(engineLabel)) return engineLabel;
-  return locale === 'zh' ? `引擎 ${index + 1}` : `Engine ${index + 1}`;
+  const fallback = locale === 'zh' ? `引擎 ${index + 1}` : `Engine ${index + 1}`;
+  // Legacy duplicate ranks can include a worker ID or host:port in parentheses.
+  const [rank] = engineLabel.split(' (', 1);
+  if (!rank || !/^(?:(?:DP|prefill|decode|router|combined) )?\d+(?: #\d+)?$/u.test(rank)) {
+    return fallback;
+  }
+  const label = /^\d/u.test(rank) ? `DP ${rank}` : rank;
+  return rank === engineLabel ? label : `${label} (${fallback})`;
 }
 
 interface GaugeProps {

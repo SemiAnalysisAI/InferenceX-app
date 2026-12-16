@@ -557,8 +557,11 @@ export function deriveAgentxCounters(input: CounterInput): Counters {
     out.server_token_coverage_mismatch = 1;
   if (totalPrompt !== null && totalPrompt >= 0) out.total_prompt_tokens = Math.round(totalPrompt);
   else if (partial && counter(workers, `${engine}prompt_tokens`) !== null) {
-    // An absent key preserves a legacy-only metric; null rejects a known bad roll-up.
-    out.total_prompt_tokens = null;
+    // Unassigned workers cannot disprove the producer pair. Keep both keys
+    // absent and flag the window so a replay cannot replace a verified pair.
+    if (totalGeneration === null && !hasEngine(prefill, engine) && !hasEngine(decode, engine))
+      out.server_token_coverage_mismatch = 1;
+    else out.total_prompt_tokens = null;
   }
   if (totalGeneration !== null && totalGeneration >= 0)
     out.total_generation_tokens = Math.round(totalGeneration);
