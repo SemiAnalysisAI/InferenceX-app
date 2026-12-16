@@ -24,24 +24,34 @@ function trace() {
   } as unknown as TraceServerMetrics;
 }
 
-const header = (phase: string, warmup: number) =>
+const header = (phase: string, warmup: number, warmStart = 1e9) =>
   gzipSync(
     JSON.stringify({
       summary: {
         phase_time_ranges: {
           profiling: { start_ns: 5e9, end_ns: 15e9 },
-          warmup: { end_ns: warmup },
+          warmup: { start_ns: warmStart, end_ns: warmup },
         },
       },
       metrics_phase: phase,
       metrics: Array.from({ length: 4000 }, (_, i) => i),
     }),
   ).subarray(0, 512);
-it('reads only a compressed header and rejects truncated, overlapping or incorrect phases', () => {
+it('rejects truncated headers, inverted ranges, full overlaps and incorrect phases', () => {
   expect(readBounds(header('profiling', 4e9))).toEqual(bounds);
   expect(readBounds(header('warmup', 4e9))).toBeNull();
-  expect(readBounds(header('profiling', 6e9))).toBeNull();
+  expect(readBounds(header('profiling', 15e9))).toBeNull();
+  expect(readBounds(header('profiling', 6e9, 5.5e9))).toBeNull();
+  expect(readBounds(header('profiling', 3e9, 4e9))).toBeNull();
   expect(readBounds(header('profiling', 4e9).subarray(0, 20))).toBeNull();
+});
+it('uses the uncontested profiling suffix and excludes the overlap and boundary bins', () => {
+  const suffix = readBounds(header('profiling', 5.32e9));
+  expect(suffix).toEqual({ startNs: 5.32e9, endNs: 15e9 });
+  const patch = chartPatch(trace(), {}, suffix!);
+  expect(patch.kvCacheUtil).toMatchObject({ n: 1, mean: 0.5 });
+  expect(patch.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.5 });
+  expect(patch.serverChartWindow?.startNs).toBe(5.32e9);
 });
 it('uses measured admission components for TokenSpeed, never completed TPS or padded misses', () => {
   const t = trace();
@@ -78,6 +88,15 @@ it('omits ambiguous bins and labels only new distributions', () => {
     prefixCacheHitRate: true,
   });
   expect(chartPatch(trace(), patch, bounds)).toEqual({});
+  const kvOnly = {
+    kvCacheUtil: patch.kvCacheUtil,
+    serverChartWindow: { ...bounds, kvCacheUtil: true as const },
+  };
+  const supplement = chartPatch(trace(), kvOnly, bounds);
+  expect(supplement.kvCacheUtil).toBeUndefined();
+  expect(supplement.prefixCacheHitRate).toEqual(patch.prefixCacheHitRate);
+  expect(supplement.serverChartWindow).toEqual(patch.serverChartWindow);
+  expect(chartPatch(trace(), kvOnly, { ...bounds, startNs: bounds.startNs + 1e8 })).toEqual({});
   expect(chartPatch(trace(), { kvCacheUtil: patch.kvCacheUtil }, bounds).serverChartWindow).toEqual(
     { ...bounds, prefixCacheHitRate: true },
   );

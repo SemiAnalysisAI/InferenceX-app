@@ -52,7 +52,8 @@ export function responseUsage(m: Record<string, unknown>) {
 /** A rejected scrape may have left an earlier corroborated pair intact.
  * Compare the stored pair itself. Client counts are never substitute counters. */
 export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
-  if (m.server_trace_identity_mismatch === 1) return { status: 'mismatch', cacheAvailable: false };
+  if (m.server_trace_identity_mismatch === 1 || m.server_mixed_window === 1)
+    return { status: 'mismatch', cacheAvailable: false };
   const n = m.total_requests_completed;
   const input = m.mean_input_tokens;
   const output = m.mean_output_tokens_actual;
@@ -103,6 +104,7 @@ export function publicServerEvidence<
   }
   if (!responseUsage(metrics)) for (const key of responseKeys) delete metrics[key];
   if (status !== 'verified') {
+    delete metrics.server_counter_pair_verified;
     delete metrics.total_prompt_tokens;
     delete metrics.total_generation_tokens;
   }

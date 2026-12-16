@@ -15,12 +15,14 @@ import {
   CHART_SERIES_SUMMARY_VERSION,
   LEGACY_CHART_SERIES_SUMMARY_VERSION,
   decodeChartSeriesSummary,
+  filterPrefixSamples,
   isDiagnosticTotal,
   projectMetricSource,
   projectTraceServerMetrics,
   summarizeChartSeries,
   type KvMetricSource,
   type MetricSourceDescriptor,
+  type PrefixOmissions,
   type TraceScope,
 } from '../etl/chart-series-summary';
 import {
@@ -52,12 +54,12 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 16;
+const POINT_META_VERSION = 17;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
 
-export interface PointMeta {
+export interface PointMeta extends Partial<PrefixOmissions> {
   id: number;
   hardware: string;
   framework: string;
@@ -389,6 +391,14 @@ export async function getTraceServerMetrics(
   };
   const kvCachePoolTokens =
     row.kv_cache_pool_tokens === null ? null : Number(row.kv_cache_pool_tokens);
+  const response = ({
+    prefixOmissions,
+    ...chart
+  }: ReturnType<typeof projectTraceServerMetrics>) => ({
+    meta: prefixOmissions ? { ...meta, ...prefixOmissions } : meta,
+    kvCachePoolTokens,
+    ...chart,
+  });
 
   const summary = row.summary_gz
     ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
@@ -399,11 +409,7 @@ export async function getTraceServerMetrics(
     const needsWorkers =
       meta.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
     const workers = needsWorkers ? await readWorkerSeries(sql, row.trace_replay_id) : [];
-    return {
-      meta,
-      kvCachePoolTokens,
-      ...projectTraceServerMetrics(summary, workers, coverage),
-    };
+    return response(projectTraceServerMetrics(summary, workers, coverage));
   }
 
   // Slow path only: fetch the large raw blob after establishing that the
@@ -426,11 +432,7 @@ export async function getTraceServerMetrics(
   writeBackChartSeries(sql, row.trace_replay_id, series);
 
   const derived = summarizeChartSeries(series, series.metricSources);
-  return {
-    meta,
-    kvCachePoolTokens,
-    ...projectTraceServerMetrics(derived, series.metricSources, coverage),
-  };
+  return response(projectTraceServerMetrics(derived, series.metricSources, coverage));
 }
 
 interface RawMetricSourceRow {
@@ -496,7 +498,8 @@ export async function getTraceServerMetricSource(
   // A source selector requests physical work, including transfers. It
   // cannot independently validate a rejected cache measurement.
   const physical = (source: MetricSourceSeries | null) => {
-    if (!source || (status === 'verified' && cacheAvailable)) return source;
+    if (!source) return null;
+    if (status === 'verified' && cacheAvailable) return filterPrefixSamples(source).series;
     if (!source.prefixCacheHitRate && !source.prefixCacheHitsTps && !source.promptTokensBySource)
       return source;
     return { ...source, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };

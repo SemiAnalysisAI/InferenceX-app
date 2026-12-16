@@ -345,6 +345,52 @@ function renderCacheCards(path: string, combinedCache: boolean, hitKey: string |
 }
 
 describe('combined cache chart coverage', () => {
+  it.each([
+    ['/infx/inference', 'Full trace: omitted 6 of 1,893', 'No valid prefix cache samples remain'],
+    [
+      '/zh/infx/inference',
+      '完整 trace 共 1,893 个样本，已排除其中 6 个',
+      '没有有效的 prefix cache 命中率样本',
+    ],
+  ])(
+    'reports invalid default ratios without affecting worker charts in %s',
+    (path, partial, empty) => {
+      const renderRate = (prefixMeta?: PointMeta) =>
+        act(() =>
+          root.render(
+            <PathnameContext.Provider value={path}>
+              <PrefixCacheHitRateCard
+                sliced={cacheFixture('cache hit')}
+                scopeLabel={prefixMeta ? 'Service' : 'Worker'}
+                prefixMeta={prefixMeta}
+                combinedCache
+                promptDenominator={false}
+              />
+            </PathnameContext.Provider>,
+          ),
+        );
+      const meta = {
+        id: 439596,
+        server_prefix_samples_total: 1893,
+        server_prefix_samples_omitted: 6,
+      } as PointMeta;
+      renderRate(meta);
+      expect(container.textContent).toContain(partial);
+      expect(container.querySelector('[role="slider"]')).not.toBeNull();
+      renderRate({
+        ...meta,
+        server_prefix_samples_total: 6,
+        server_prefix_samples_reason: 'no_valid_samples',
+      });
+      expect(container.textContent).toContain(empty);
+      expect(container.querySelector('[role="slider"]')).toBeNull();
+      renderRate();
+      expect(container.textContent).not.toContain(partial);
+      expect(container.textContent).not.toContain(empty);
+      expect(container.querySelector('[role="slider"]')).not.toBeNull();
+    },
+  );
+
   it('withholds rejected service counters and stale cache data while retaining KV gauges', () => {
     const availability = counterAvailability(
       { server_counter_status: 'mismatch' } as PointMeta,

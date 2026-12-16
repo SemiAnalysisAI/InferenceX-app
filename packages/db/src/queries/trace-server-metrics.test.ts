@@ -332,6 +332,87 @@ describe('getTraceServerMetrics', () => {
     },
   );
 
+  it('omits only impossible SGLang cache intervals on the original time grid', async () => {
+    const bad = [91, 95, 97, 98, 107, 110];
+    const rates = Array.from({ length: 1893 }, (_, t) => ({
+      t,
+      value: bad.includes(t) ? 1.02 : t % 2,
+    }));
+    const hits = [
+      { t: 0, value: 0 },
+      { t: 91, value: 102 },
+      { t: 97 + 1e-12, value: 190 },
+      { t: 115, value: 100 },
+    ];
+    const chart = {
+      ...currentSeries(),
+      prefixCacheHitRate: rates,
+      prefixCacheHitsTps: hits,
+      promptTokensBySource: { local: hits.slice(1), miss: point(100), impossible: [hits[1]!] },
+    };
+    const { sql, calls } = mockSql([
+      [
+        metaRow({
+          disagg: false,
+          framework: 'dynamo-sglang',
+          summary_gz: gzipSync(JSON.stringify(chart)).toString('base64'),
+          server_gpu_cache_hit_rate: 0.6,
+          server_cache_hit_rate_source: 'trace_counters',
+        }),
+      ],
+    ]);
+    const result = await getTraceServerMetrics(sql, 439596);
+    expect(result?.meta).toMatchObject({
+      server_prefix_samples_total: 1893,
+      server_prefix_samples_omitted: 6,
+      server_gpu_cache_hit_rate: 0.6,
+    });
+    expect(result?.meta).not.toHaveProperty('server_prefix_samples_reason');
+    expect(result).not.toHaveProperty('prefixOmissions');
+    expect(result?.prefixCacheHitRate).toEqual(rates.filter(({ t }) => !bad.includes(t)));
+    expect(result?.prefixCacheHitsTps).toEqual([hits[0]!, hits[3]!]);
+    expect(result?.promptTokensBySource).toEqual({ local: [hits[3]!], miss: point(100) });
+    expect(result?.prefillTps).toEqual(chart.prefillTps);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports why no valid cache samples remain, without replacing them by zero', async () => {
+    const chart = {
+      ...currentSeries(),
+      prefixCacheHitRate: [...point(-0.1), { t: 1, value: 1.2 }],
+      prefixCacheHitsTps: point(50),
+      promptTokensBySource: { local: point(50) },
+    };
+    const { sql } = mockSql([[metaRow({ disagg: false, chart_series: chart })]]);
+    expect(await getTraceServerMetrics(sql, 42)).toMatchObject({
+      meta: {
+        server_prefix_samples_total: 2,
+        server_prefix_samples_omitted: 2,
+        server_prefix_samples_reason: 'no_valid_samples',
+      },
+      prefillTps: chart.prefillTps,
+      decodeTps: chart.decodeTps,
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+    });
+  });
+
+  it('does not advertise retained samples when a separate cache budget rejects the series', async () => {
+    const chart = {
+      ...currentSeries(),
+      prefixCacheHitRate: [...point(0.6), { t: 1, value: 1.2 }],
+      prefixCacheHitsTps: point(1001),
+    };
+    const { sql } = mockSql([[metaRow({ disagg: false, chart_series: chart })]]);
+    const result = await getTraceServerMetrics(sql, 42);
+    expect(result?.prefixCacheHitRate).toEqual([]);
+    expect(result?.prefixCacheHitsTps).toEqual([]);
+    expect(result?.meta).not.toHaveProperty('server_prefix_samples_total');
+    expect(result?.meta).not.toHaveProperty('server_prefix_samples_omitted');
+    expect(result?.meta).not.toHaveProperty('server_prefix_samples_reason');
+  });
+
   it('keeps corroborated throughput without resurrecting a rejected cache observation', async () => {
     const chart = { ...currentSeries(), prefixCacheHitRate: point(0) };
     const { sql } = mockSql([
@@ -506,6 +587,30 @@ describe('getTraceServerMetrics', () => {
 });
 
 describe('getTraceServerMetricSource', () => {
+  it.each(['prefill-0', 'role:prefill', 'physical'])(
+    'removes impossible ratios and related bins without changing physical work on %s',
+    async (id) => {
+      const worker = {
+        ...workerSource('prefill', 'a', [0.3]),
+        promptTps: [...point(100), { t: 1, value: 100 }],
+        prefixCacheHitRate: [...point(0.6), { t: 1, value: 1.1 }],
+        prefixCacheHitsTps: [...point(60), { t: 1, value: 110 }],
+        promptTokensBySource: { local: [...point(60), { t: 1, value: 110 }] },
+      };
+      const { sql } = mockSql([
+        [metaRow({ chart_series_version: CHART_SERIES_VERSION, metric_source: worker })],
+        [{ worker }],
+      ]);
+      expect(await getTraceServerMetricSource(sql, 42, id)).toMatchObject({
+        promptTps: worker.promptTps,
+        prefixCacheHitRate: point(0.6),
+        prefixCacheHitsTps: point(60),
+        promptTokensBySource: { local: point(60) },
+      });
+      expect(worker.prefixCacheHitRate).toHaveLength(2);
+    },
+  );
+
   it.each(['prefill-0', 'role:decode', 'physical'])(
     'blocks %s before reading a wrongly attached trace',
     async (id) => {

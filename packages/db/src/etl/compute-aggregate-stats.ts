@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 
 import { gunzipJsonWithinLimit, streamCollectKeys } from './gzip-json-stream';
+import { aggregateMirrorCheck } from './chart-source-scope';
 import {
   CHART_METRIC_KEYS,
   computeChartDataFromMetricPhases,
@@ -200,6 +201,9 @@ function serverSamples(
   // Preserve the historical interpretation of legacy exports without a
   // service context or a tier label, including the old GPU counter aliases.
   const tiered = metrics['sglang:cached_tokens']?.series?.some((s) => s.labels?.cache_source);
+  // A missing client axis is a negative control for copied ports, not a
+  // reason to fall back to summing the unscoped endpoint samples.
+  const copiedPortsPossible = !context.disagg && aggregateMirrorCheck(metrics);
   // clientCoverage returns {} when no endpoint metadata survived the export.
   const scoped =
     context.disagg ||
@@ -213,7 +217,10 @@ function serverSamples(
   const legacyGpu =
     !metrics['vllm:prefix_cache_hits']?.series?.length &&
     metrics['vllm:gpu_prefix_cache_hits']?.series?.length;
-  if (!supported || (!tiered && !scoped) || (legacyGpu && !context.disagg)) {
+  if (
+    !supported ||
+    (!copiedPortsPossible && ((!tiered && !scoped) || (legacyGpu && !context.disagg)))
+  ) {
     return extractServerMetricSamples(JSON.stringify({ metrics }));
   }
   // Percentiles describe intervals, not workers. Use the chart's sum of
@@ -235,9 +242,10 @@ function serverSamples(
     prefixCacheHitRate:
       // A validated combined pair can measure reuse even when no tier can
       // claim the hits. Pooled diagnostics alone cannot establish that pair.
-      context.disagg &&
-      promptTokenTotals.cacheEvidenceMissing &&
-      !promptTokenTotals.combinedCacheVerified
+      promptTokenTotals.mirrorsUnresolved ||
+      ((context.disagg || copiedPortsPossible) &&
+        promptTokenTotals.cacheEvidenceMissing &&
+        !promptTokenTotals.combinedCacheVerified)
         ? []
         : series.prefixCacheHitRate.map((p) => p.value),
   };

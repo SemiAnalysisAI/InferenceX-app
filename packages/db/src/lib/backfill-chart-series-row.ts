@@ -51,6 +51,7 @@ export function withheldCacheEvidence(
   { series, promptTokenTotals }: ChartData,
   context: ServerMetricsContext,
 ): boolean {
+  if (promptTokenTotals.mirrorsUnresolved || promptTokenTotals.mirrorCacheHeld) return true;
   return (
     context.disagg === true &&
     promptTokenTotals.cacheEvidenceMissing === true &&
@@ -89,16 +90,20 @@ export async function backfillChartSeriesRow(
   const withheld = {
     prefixCacheHitsTps: withheldCache,
     prefixCacheHitRate: withheldCache,
-    prefillTps: workers.some(
-      (w) =>
-        w.promptTps.length > 0 &&
-        (context.clientPromptTokens !== undefined || w.source.role === 'decode'),
-    ),
-    decodeTps: workers.some(
-      (w) =>
-        w.generationTps.length > 0 &&
-        (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
-    ),
+    prefillTps:
+      promptTokenTotals.mirrorsUnresolved ||
+      workers.some(
+        (w) =>
+          w.promptTps.length > 0 &&
+          (context.clientPromptTokens !== undefined || w.source.role === 'decode'),
+      ),
+    decodeTps:
+      promptTokenTotals.mirrorsUnresolved ||
+      workers.some(
+        (w) =>
+          w.generationTps.length > 0 &&
+          (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
+      ),
   };
   const review: string[] = [];
   for (const field of Object.keys(withheld) as (keyof typeof withheld)[]) {

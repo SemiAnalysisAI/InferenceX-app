@@ -2448,7 +2448,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
-    sourceSha256: '8be4aae1922d478ece89eeff5b3991bd6bcefc50c173563694ef1f5d8833b5ad',
+    sourceSha256: '68ae352262b584d146bcd3e0b41b80e0f61b9fb5a64e41f90355870ec55a4ffa',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2458,7 +2458,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: '58b2f064fff88734e9820b724875b6df4b8016df0bf306f7257878616f090b52',
+    sourceSha256: '23542413cdbdfd24aba08e84c5cea32cea892e2fdc27920a4107e13ae97783e4',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '1099f468f454312fa53bde65cf51c2003d8aed372a45776be9e03b8390983462',
+    sourceSha256: 'c9badc245be5662487fbf124e3571cd951ba9754389b81deeb073109367d802a',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

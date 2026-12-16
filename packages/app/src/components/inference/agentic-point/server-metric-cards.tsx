@@ -3,7 +3,11 @@
 import { useMemo } from 'react';
 
 import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
-import type { QueueDepthPoint, TimeSeriesPoint } from '@/hooks/api/use-trace-server-metrics';
+import type {
+  PointMeta,
+  QueueDepthPoint,
+  TimeSeriesPoint,
+} from '@/hooks/api/use-trace-server-metrics';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
@@ -54,6 +58,9 @@ const SERVER_STRINGS = {
     waiting: 'Waiting (avg n=50)',
     total: 'Total (avg n=50)',
     prefixTitle: 'Prefix Cache Hit Rate per Interval',
+    noValidRates: 'Hit rate unavailable. No valid prefix cache samples remain.',
+    omittedRates: (omitted: string, total: string) =>
+      `Full trace: omitted ${omitted} of ${total} samples because their hit rates were invalid.`,
     reportedHit: 'Reported hit rate (avg n=50)',
     promptHit: 'Hits / prompt tokens (n=50)',
     combinedPromptHit: 'Combined hits / prompt tokens (n=50)',
@@ -95,6 +102,9 @@ const SERVER_STRINGS = {
     waiting: '等待中（50 点均值）',
     total: '总数（50 点均值）',
     prefixTitle: '每个采样区间的 prefix cache 命中率',
+    noValidRates: '命中率不可用。没有有效的 prefix cache 命中率样本。',
+    omittedRates: (omitted: string, total: string) =>
+      `完整 trace 共 ${total} 个样本，已排除其中 ${omitted} 个命中率无效的样本。`,
     reportedHit: '上报的命中率（50 点均值）',
     promptHit: '命中量 / prompt token 数（50 点）',
     combinedPromptHit: '综合命中量 / prompt token 数（50 点）',
@@ -371,12 +381,21 @@ export function intervalHitRates(
 export function PrefixCacheHitRateCard({
   sliced,
   scopeLabel,
-  unavailable,
+  unavailable: fallback,
+  prefixMeta,
   combinedCache,
   promptDenominator,
-}: CacheProps & { promptDenominator: boolean }) {
+}: CacheProps & { promptDenominator: boolean; prefixMeta?: PointMeta }) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
+  const unavailable =
+    prefixMeta?.server_prefix_samples_reason === 'no_valid_samples' ? t.noValidRates : fallback;
+  const omitted = prefixMeta?.server_prefix_samples_omitted;
+  const total = prefixMeta?.server_prefix_samples_total;
+  const coverage =
+    omitted && total && omitted > 0 && omitted <= total
+      ? t.omittedRates(omitted.toLocaleString(locale), total.toLocaleString(locale))
+      : undefined;
   const hitRateData = useMemo(
     () => (sliced && !unavailable ? intervalHitRates(sliced.series, promptDenominator) : []),
     [sliced, promptDenominator, unavailable],
@@ -385,7 +404,9 @@ export function PrefixCacheHitRateCard({
   return (
     <ExpandableChart
       title={`${t.prefixTitle} · ${scopeLabel}`}
-      note={unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)}
+      note={[coverage, unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)]
+        .filter(Boolean)
+        .join(' ')}
       render={(size) => {
         if (unavailable) return <ChartEmpty {...size} message={unavailable} />;
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;

@@ -533,41 +533,52 @@ describe('getAgenticAggregates evidence and write-back', () => {
     },
   );
 
-  it('does not leak unverified prefix samples on a stale non-TRT trace', async () => {
-    const profile = gzipSync(
-      profileRec({ cid: 's1', isl: 120, osl: 30, ttft_ms: 100, latency_ms: 1000 }),
-    );
-    const data = gzipSync(
-      JSON.stringify({
-        metrics: {
-          'vllm:kv_cache_usage_perc': { series: [{ timeslices: [{ start_ns: 0, avg: 0.62 }] }] },
-          'vllm:prefix_cache_hits': { series: [{ timeslices: [{ start_ns: 0, rate: 80 }] }] },
-          'vllm:prefix_cache_queries': { series: [{ timeslices: [{ start_ns: 0, rate: 100 }] }] },
-        },
-      }),
-    );
-    const { sql, calls } = mockSql([
-      [
-        {
-          benchmark_result_id: 9,
-          trace_replay_id: 7,
-          framework: 'vllm',
-          metrics: {},
-          version: STATS_VERSION - 1,
-        },
-      ],
-      [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
-      [{ parts: 0, inline_size: profile.length }],
-      [{ data: profile }],
-      [{ size: data.length }],
-      [{ data }],
-    ]);
-    const result = await getAgenticAggregates(sql, [9]);
-    expect(result[9]?.isl?.mean).toBe(120);
-    expect(result[9]?.kvCacheUtil?.mean).toBe(0.62);
-    expect(result[9]?.prefixCacheHitRate).toBeNull();
-    expect(calls.some((call) => call.text.includes('update agentic_trace_replay'))).toBe(false);
-  });
+  it.each([true, false])(
+    'does not stamp stale unverified or copied prefix samples (copied: %s)',
+    async (copied) => {
+      const profile = gzipSync(
+        profileRec({ cid: 's1', isl: 120, osl: 30, ttft_ms: 100, latency_ms: 1000 }),
+      );
+      const ports = {
+        series: ['direct', 'proxy'].map((endpoint_url) => ({
+          endpoint_url,
+          labels: { engine: '0' },
+          timeslices: [{ start_ns: 0, rate: 100 }],
+        })),
+      };
+      const data = gzipSync(
+        JSON.stringify({
+          metrics: {
+            ...(copied && { 'vllm:prompt_tokens': ports, 'vllm:generation_tokens': ports }),
+            'vllm:kv_cache_usage_perc': { series: [{ timeslices: [{ start_ns: 0, avg: 0.62 }] }] },
+            'vllm:prefix_cache_hits': { series: [{ timeslices: [{ start_ns: 0, rate: 80 }] }] },
+            'vllm:prefix_cache_queries': { series: [{ timeslices: [{ start_ns: 0, rate: 100 }] }] },
+          },
+        }),
+      );
+      const { sql, calls } = mockSql([
+        [
+          {
+            benchmark_result_id: 9,
+            trace_replay_id: 7,
+            framework: 'vllm',
+            metrics: copied ? verified : {},
+            version: STATS_VERSION - 1,
+          },
+        ],
+        [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
+        [{ parts: 0, inline_size: profile.length }],
+        [{ data: profile }],
+        [{ size: data.length }],
+        [{ data }],
+      ]);
+      const result = await getAgenticAggregates(sql, [9]);
+      expect(result[9]?.isl?.mean).toBe(120);
+      expect(result[9]?.kvCacheUtil?.mean).toBe(0.62);
+      expect(result[9]?.prefixCacheHitRate).toBeNull();
+      expect(calls.some((call) => call.text.includes('update agentic_trace_replay'))).toBe(false);
+    },
+  );
 
   it.each(['vllm:kv_cache_usage_perc', 'tokenspeed:kv_cache_usage_perc'])(
     'recomputes all profile and %s fields and writes a complete bundle back on the stale path',

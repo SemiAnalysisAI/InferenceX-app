@@ -23,6 +23,7 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamObject } from 'stream-json/streamers/stream-object.js';
 
 import { gunzipJsonWithinLimit } from '../etl/gzip-json-stream';
+import { aggregateMirrorCheck } from '../etl/chart-source-scope';
 import { agentxEvidence, invalidPopulation } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
@@ -171,6 +172,7 @@ function pickFirstNonEmpty(
 export function extractServerMetricSamples(json: string): {
   kvCacheUtil: number[];
   prefixCacheHitRate: number[];
+  needsScope?: true;
 } {
   const parsed = JSON.parse(json) as MetricsJson;
   const metrics = parsed.metrics ?? {};
@@ -187,6 +189,10 @@ export function extractServerMetricSamples(json: string): {
     'tokenspeed:kv_cache_usage_perc',
   );
   const kvCacheUtil = [...aggregateSeriesByStart(kvSeriesAll, 'avg', 'avg').values()];
+  // A legacy read cannot resolve copied ports. Keep the gauges but let
+  // the profiling-aware backfill repair the missing prefix measurement.
+  if (aggregateMirrorCheck(metrics))
+    return { kvCacheUtil, prefixCacheHitRate: [], needsScope: true };
 
   // Prefix cache hit rate per interval = Σhits.rate / Σqueries.rate across
   // all engines. Sum first, then divide. SGLang names: cached_tokens / prompt_tokens.
@@ -246,6 +252,7 @@ const TARGET_METRIC_KEYS = new Set([
   'vllm:gpu_prefix_cache_hits',
   'vllm:gpu_prefix_cache_queries',
   'vllm:prompt_tokens',
+  'vllm:generation_tokens',
   // SGLang
   'sglang:token_usage',
   'sglang:cached_tokens',
@@ -258,6 +265,8 @@ const TARGET_METRIC_KEYS = new Set([
   // TokenSpeed
   ...TOKENSPEED_AGGREGATE_METRIC_KEYS,
   // TensorRT-LLM
+  'trtllm_generation_tokens',
+  'trtllm_generation_tokens_total',
   'trtllm_kv_cache_utilization',
   'trtllm_kv_cache_hit_rate',
   'trtllm_prompt_cached_tokens',
@@ -280,7 +289,7 @@ const TARGET_METRIC_KEYS = new Set([
  */
 async function streamExtractServerMetricSamples(
   buffer: Buffer,
-): Promise<{ kvCacheUtil: number[]; prefixCacheHitRate: number[] }> {
+): Promise<ReturnType<typeof extractServerMetricSamples>> {
   const collected: Record<string, MetricMeta> = {};
   // stream-json's TypeScript types don't compose cleanly with node:stream's
   // pipeline() generic, and several `.pipe()`/event APIs are typed loosely —
@@ -497,7 +506,7 @@ async function readAgenticAggregates(
     result[id] ??= blankAggregate(id);
     const blob = await readServerMetricsGz(sql, traceReplayId);
     if (!blob) continue;
-    let parsed: { kvCacheUtil: number[]; prefixCacheHitRate: number[] } | null = null;
+    let parsed: ReturnType<typeof extractServerMetricSamples> | null = null;
     try {
       const json = gunzipJsonWithinLimit(blob);
       parsed =
@@ -515,7 +524,8 @@ async function readAgenticAggregates(
       result[id].prefixCacheHitRate = prefixPct;
       // Evidence is per benchmark. A policy-masked null must not erase
       // observations for another benchmark linked to the same trace.
-      if (!allowPrefix && parsed.prefixCacheHitRate.length > 0) leaveStale.add(traceReplayId);
+      if (parsed.needsScope || (!allowPrefix && parsed.prefixCacheHitRate.length > 0))
+        leaveStale.add(traceReplayId);
       const pending = pendingById.get(id);
       if (pending) {
         pending.stats.kvCacheUtil = kvPct;

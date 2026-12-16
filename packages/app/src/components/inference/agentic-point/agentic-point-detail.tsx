@@ -11,6 +11,7 @@ import { useAgenticAggregates } from '@/hooks/api/use-agentic-aggregates';
 import { type RequestChartData, useRequestChartData } from '@/hooks/api/use-request-chart-data';
 import { useRequestTimeline } from '@/hooks/api/use-request-timeline';
 import {
+  type PointMeta,
   useTraceServerMetrics,
   useTraceServerMetricSource,
 } from '@/hooks/api/use-trace-server-metrics';
@@ -552,6 +553,7 @@ function PointDetail({ id }: Props) {
               throughputUnavailable={availability.throughput}
               cacheUnavailable={availability.cache}
               intervalsUnavailable={availability.intervals}
+              prefixMeta={selectedMetricSource || availability.cache ? undefined : metrics?.meta}
               pooledGauges={
                 !selectedMetricSource &&
                 (scope.scope !== 'aggregate' || Boolean(metrics && availability.throughput))
@@ -596,6 +598,7 @@ const PointCharts = memo(
     throughputUnavailable,
     cacheUnavailable,
     intervalsUnavailable,
+    prefixMeta,
     pooledGauges,
     promptDenominator,
     combinedCache,
@@ -615,6 +618,7 @@ const PointCharts = memo(
     throughputUnavailable?: string;
     cacheUnavailable?: string;
     intervalsUnavailable?: string;
+    prefixMeta?: PointMeta;
     pooledGauges: boolean;
     promptDenominator: boolean;
     combinedCache: boolean;
@@ -660,6 +664,7 @@ const PointCharts = memo(
 
       <PrefixCacheHitRateCard
         sliced={sliced}
+        prefixMeta={prefixMeta}
         unavailable={
           cacheUnavailable ??
           (sliced?.series.prefixCacheHitRate.length === 0 ? intervalsUnavailable : undefined)

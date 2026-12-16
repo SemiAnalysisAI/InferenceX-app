@@ -2,6 +2,11 @@ import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
 import { scopeChartSources } from './chart-source-scope';
+import {
+  decodeChartSeriesSummary,
+  encodeChartSeriesSummary,
+  projectTraceServerMetrics,
+} from './chart-series-summary';
 import { cacheHitRatesFromPromptTokenTotals } from './trace-replay-ingest';
 
 import {
@@ -43,6 +48,109 @@ it('preserves historical aggregate grouping without usable endpoint roles', () =
   ).toBe(raw);
 });
 const point = (value: number) => [{ t: 0, value }];
+
+describe('aggregate port re-exporting two direct engines (#449475)', () => {
+  const endpoints = ['d0:6100', 'd1:6100', 'p:8000', 'p:8000'];
+  const copied = (rates: number[], start = 0) =>
+    metric(
+      ...rates.map((rate, i) => ({
+        ...counter(endpoints[i]!, rate, { engine: String(i % 2) }, start),
+        stats: { total: rate },
+      })),
+    );
+  const exportRows = (start = 0) => ({
+    'vllm:prompt_tokens': copied([600, 400, 520, 360], start),
+    'vllm:generation_tokens': copied([70, 60, 65, 50], start),
+    'vllm:prefix_cache_hits': copied([300, 100, 208, 144], start),
+    'vllm:prefix_cache_queries': copied([600, 400, 520, 360], start),
+  });
+  const context = {
+    framework: 'vllm',
+    disagg: false,
+    clientPromptTokens: 1000,
+    clientGenerationTokens: 130,
+  };
+  it('keeps only direct observations for both phases and counts profiling deltas only', () => {
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+      exportRows(1),
+      exportRows(),
+      context,
+    );
+    expect(series.prefillTps.map((p) => p.value)).toEqual([1000, 1000]);
+    expect(series.decodeTps.map((p) => p.value)).toEqual([130, 130]);
+    expect(series.prefixCacheHitRate.map((p) => p.value)).toEqual([0.4, 0.4]);
+    expect(promptTokenTotals.prompt).toBe(1000);
+    expect(promptTokenTotals.mirrorsUnresolved).toBeUndefined();
+  });
+  it('withholds the pair when independent coverage is missing or off by 6%, keeping physical diagnostics', () => {
+    for (const input of [
+      {},
+      { framework: 'vllm' },
+      { clientPromptTokens: 1000 },
+      { clientGenerationTokens: 130 },
+      { ...context, clientPromptTokens: 1060 },
+      { ...context, clientGenerationTokens: 138 },
+    ]) {
+      const { series, promptTokenTotals } = computeChartDataFromMetricPhases(
+        exportRows(1),
+        exportRows(),
+        input,
+      );
+      expect(promptTokenTotals).toEqual({
+        prompt: 0,
+        prefixCacheHits: 0,
+        bySource: {},
+        cacheEvidenceMissing: true,
+        mirrorsUnresolved: true,
+      });
+      expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toBeNull();
+      const empty = {
+        prefillTps: [],
+        decodeTps: [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+      };
+      expect(series).toMatchObject(empty);
+      expect(series.metricSources.map((w) => w.promptTps.at(-1)?.value)).toEqual([600, 400, 880]);
+      expect(series.metricSources.map((w) => w.generationTps.at(-1)?.value)).toEqual([70, 60, 115]);
+      const summary = decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(series)));
+      const view = projectTraceServerMetrics(summary, series.metricSources, {
+        ...context,
+        server_counter_status: 'verified',
+        server_cache_available: true,
+      });
+      expect(view).toMatchObject({ ...empty, scope: 'aggregate' });
+      expect(view.metricSources).toHaveLength(3);
+    }
+  });
+  it('requires measured deltas, not just a matching exported total', () => {
+    const raw = exportRows();
+    raw['vllm:prompt_tokens'].series[0]!.timeslices![0]!.rate = 500;
+    const data = computeChartDataFromMetricPhases(raw, {}, context);
+    expect(data.promptTokenTotals.mirrorsUnresolved).toBe(true);
+    expect(data.series.prefillTps).toEqual([]);
+  });
+  it('keeps a verified pair but not an inconsistent copy of the cache measurement', () => {
+    const raw = { ...exportRows(), 'vllm:prefix_cache_hits': copied([300, 100, 250, 90]) };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(raw, {}, context);
+    expect(series.prefillTps).toEqual(point(1000));
+    expect(series.decodeTps).toEqual(point(130));
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(promptTokenTotals.prompt).toBe(1000);
+    expect(promptTokenTotals.mirrorCacheHeld).toBe(true);
+    expect(cacheHitRatesFromPromptTokenTotals(promptTokenTotals)).toBeNull();
+  });
+  it('does not merge equal local ranks when both axes establish independent workers', () => {
+    const { series } = computeChartDataFromMetricPhases(
+      exportRows(),
+      {},
+      { clientPromptTokens: 1880, clientGenerationTokens: 245 },
+    );
+    expect(series.prefillTps).toEqual(point(1880));
+    expect(series.decodeTps).toEqual(point(245));
+  });
+});
 const pd = {
   framework: 'dynamo-vllm',
   disagg: true,
@@ -338,6 +446,7 @@ describe('logical chart scope and physical worker diagnostics', () => {
       ).series.decodeTps;
     expect(read(571112)).toEqual(point(571112));
     expect(read(1142224)).toEqual(point(1142224));
+    expect(read(610000)).toEqual([]);
   });
 
   it('does not equate TRT misses with all prompts, or missing hits with zero', () => {

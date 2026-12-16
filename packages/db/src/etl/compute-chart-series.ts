@@ -1,5 +1,5 @@
 import { agrees } from './agentx-counters';
-import { scopeChartSources } from './chart-source-scope';
+import { endpointDiagnostics, scopeChartSources } from './chart-source-scope';
 import { trtTokenTiers } from './chart-trt-tiers';
 import { collectMetricPhases } from './gzip-json-stream';
 import { redactText } from './log-redaction';
@@ -266,6 +266,10 @@ export interface PromptTokenTotals {
   rolesUnidentified?: true;
   /** No usable tier-specific scalar. Missing or partial evidence is not a zero hit rate. */
   cacheEvidenceMissing?: true;
+  /** Endpoint copies could not be reconciled with independent profiling totals. */
+  mirrorsUnresolved?: true;
+  /** Copies agree on service volume but disagree on reuse. */
+  mirrorCacheHeld?: true;
   /** The chart and stats still have measured combined reuse, without a tier attribution. */
   combinedCacheVerified?: true;
   /** Per-tier TRT counters passed the paired reference and window checks. */
@@ -912,9 +916,10 @@ function buildChartData(
   originStartNs?: number,
   profileStartNs?: number,
 ): ChartData {
-  const { metrics, workers, rolesUnidentified, pooled } = includeMetricSources
-    ? scopeChartSources(scopeTokenspeedCounters(rawMetrics, context.disagg === true), context)
-    : { metrics: rawMetrics, workers: [], rolesUnidentified: false, pooled: false };
+  const { metrics, workers, rolesUnidentified, pooled, mirrorCheck, cacheHeld } =
+    includeMetricSources
+      ? scopeChartSources(scopeTokenspeedCounters(rawMetrics, context.disagg === true), context)
+      : { metrics: rawMetrics, workers: [], rolesUnidentified: false, pooled: false };
   const atomPd = context.disagg && Boolean(rawMetrics['atom:prefix_cache_offload_tokens']);
   let startNs = Number.POSITIVE_INFINITY;
   let firstProfile = Number.POSITIVE_INFINITY;
@@ -1251,12 +1256,24 @@ function buildChartData(
   if (pooled || (!observed(hitsSeries) && !observed(localVllm)))
     promptTokenTotals.cacheEvidenceMissing = true;
 
+  // Mirror resolution uses exported totals. Verify the actual selected
+  // profiling deltas too, before exposing a service sum or cache denominator.
+  const coveredByClient = (rows: readonly RawSeries[] | undefined, client?: number) =>
+    client !== undefined &&
+    Number.isFinite(client) &&
+    client > 0 &&
+    agrees(countTotal(rows), client);
+  const mirrorsUnresolved =
+    mirrorCheck &&
+    ((mirrorCheck === 'pair' && !coveredByClient(promptSeries, context.clientPromptTokens)) ||
+      !coveredByClient(pickSeries(...generationCounters), context.clientGenerationTokens));
+  const diagnostics = mirrorsUnresolved ? endpointDiagnostics(rawMetrics, context) : workers;
   const metricSources: MetricSourceSeries[] = [];
-  if (workers.length > 0) {
+  if (diagnostics.length > 0) {
     // Sources are grouped by their raw identity; only the served copy is sanitized like stored logs,
     // and two sources whose ids sanitize alike stay apart as `id#2`, `id#3`…
     const servedIds = new Set<string>();
-    for (const { source, metrics: workerMetrics } of workers) {
+    for (const { source, metrics: workerMetrics } of diagnostics) {
       const { series: sourceSeries, promptTokenTotals: workerTotals } = buildChartData(
         workerMetrics,
         context,
@@ -1328,6 +1345,25 @@ function buildChartData(
     kvCacheUsageByEngine,
     metricSources,
   };
+  if (mirrorsUnresolved || cacheHeld) {
+    if (mirrorsUnresolved) {
+      series.prefillTps = [];
+      series.decodeTps = [];
+    }
+    series.prefixCacheHitRate = [];
+    series.prefixCacheHitsTps = [];
+    series.promptTokensBySource = {};
+    return {
+      series,
+      promptTokenTotals: {
+        prompt: mirrorsUnresolved ? 0 : promptTokenTotals.prompt,
+        prefixCacheHits: 0,
+        bySource: {},
+        cacheEvidenceMissing: true,
+        ...(mirrorsUnresolved ? { mirrorsUnresolved: true } : { mirrorCacheHeld: true }),
+      },
+    };
+  }
   const frontIn =
     rawMetrics['dynamo_frontend_input_sequence_tokens']?.series ??
     rawMetrics['dynamo_frontend_input_tokens']?.series;

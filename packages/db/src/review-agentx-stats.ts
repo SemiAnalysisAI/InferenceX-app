@@ -45,11 +45,28 @@ export function readBounds(header: Buffer): Bounds | null {
       metrics_phase !== 'profiling' ||
       !Number.isInteger(startNs) ||
       !Number.isInteger(endNs) ||
-      !(startNs > 0 && endNs > startNs) ||
-      (warmup && !(Number.isInteger(warmup.end_ns) && warmup.end_ns <= startNs))
+      !(startNs > 0 && endNs > startNs)
     )
       return null;
-    return { startNs, endNs };
+    if (warmup === undefined) return { startNs, endNs };
+    // Some scrapers finish warmup after profiling begins (#439192, #449595).
+    // Record only their uncontested profiling suffix. chartPatch also drops
+    // the first and last seconds of that suffix to exclude partial bins.
+    const { start_ns: warmStart, end_ns: warmEnd } = warmup;
+    if (
+      !Number.isInteger(warmEnd) ||
+      warmEnd <= 0 ||
+      warmEnd >= endNs ||
+      ((warmStart !== undefined || warmEnd > startNs) &&
+        !(
+          Number.isInteger(warmStart) &&
+          warmStart >= 0 &&
+          warmStart < warmEnd &&
+          warmStart <= startNs
+        ))
+    )
+      return null;
+    return { startNs: Math.max(startNs, warmEnd), endNs };
   } catch {
     return null;
   }
@@ -116,11 +133,22 @@ function paired(trace: TraceServerMetrics, samples: Point[]) {
 }
 
 export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Bounds): Stats {
+  const prior = stats.serverChartWindow;
+  // A newly supported cache distribution may share a previous KV window.
+  // Never re-label an existing distribution with different phase bounds.
+  if (
+    prior &&
+    (!prior.kvCacheUtil ||
+      !stats.kvCacheUtil ||
+      prior.prefixCacheHitRate ||
+      prior.startNs !== bounds.startNs ||
+      prior.endNs !== bounds.endNs)
+  )
+    return {};
   if (
     trace.meta.server_trace_identity_mismatch ||
     ('server_profile_invalid' in trace.meta && trace.meta.server_profile_invalid === 1) ||
     invalidPopulation({ ...trace.meta }) ||
-    stats.serverChartWindow ||
     stats.chartPrefixCacheHitRate
   )
     return {};
@@ -170,7 +198,8 @@ export function chartPatch(trace: TraceServerMetrics, stats: Stats, bounds: Boun
       }
     }
   }
-  if (window.kvCacheUtil || window.prefixCacheHitRate) patch.serverChartWindow = window;
+  if (window.kvCacheUtil || window.prefixCacheHitRate)
+    patch.serverChartWindow = { ...prior, ...window };
   return patch;
 }
 

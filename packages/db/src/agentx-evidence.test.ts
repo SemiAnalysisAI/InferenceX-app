@@ -15,6 +15,12 @@ const pair = {
   server_cache_hit_rate_source: 'trace_counters',
 };
 describe('AgentX public counter evidence', () => {
+  it('rejects a mixed request window even with a stale verification marker', () => {
+    expect(agentxEvidence({ ...pair, server_mixed_window: 1 })).toEqual({
+      status: 'mismatch',
+      cacheAvailable: false,
+    });
+  });
   it('blocks a nominal completion without either measured token axis', () => {
     expect(
       publicServerEvidence({

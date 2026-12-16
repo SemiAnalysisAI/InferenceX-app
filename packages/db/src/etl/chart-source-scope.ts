@@ -1,4 +1,4 @@
-import { agrees, rolesFor, withoutMirrors } from './agentx-counters';
+import { agrees, resolveMirrors, rolesFor } from './agentx-counters';
 import { sumStat, type ScrapeSeries } from './agentx-server-metrics/scrape';
 import type { MetricsMap, RawSeries } from './compute-chart-series';
 import {
@@ -17,6 +17,8 @@ interface ChartScope {
   workers: ChartWorker[];
   rolesUnidentified: boolean;
   pooled: boolean;
+  mirrorCheck?: 'pair' | 'generation';
+  cacheHeld?: boolean;
 }
 
 const PREFILL_METRICS = new Set([
@@ -52,6 +54,67 @@ const DECODE_METRICS = new Set([
 function add(metrics: MetricsMap, name: string, series: RawSeries) {
   metrics[name] ??= { series: [] };
   metrics[name].series!.push(series);
+}
+
+// Repeated ranks are a reason to check coverage, never a reason to discard a
+// port. Independent workers can have the same local ranks and similar rates.
+function overlappingEndpoints(rows: RawSeries[]) {
+  const first = new Map<string, string>();
+  for (const { endpoint_url, labels, warmup } of rows) {
+    const endpoint = endpoint_url ?? labels?.dynamo_endpoint;
+    if (warmup || !endpoint) continue;
+    const key = JSON.stringify([
+      labels?.worker_id,
+      labels?.engine ?? labels?.engine_idx ?? labels?.dp_rank,
+    ]);
+    if (first.has(key) && first.get(key) !== endpoint) return true;
+    first.set(key, endpoint);
+  }
+  return false;
+}
+
+export function aggregateMirrorCheck(raw: MetricsMap): ChartScope['mirrorCheck'] {
+  const prompt = raw['vllm:prompt_tokens']?.series ?? [];
+  const output = raw['vllm:generation_tokens']?.series ?? [];
+  if (
+    prompt.length > 0 &&
+    output.length > 0 &&
+    (overlappingEndpoints(prompt) || overlappingEndpoints(output))
+  )
+    return 'pair';
+  const generated =
+    raw.trtllm_generation_tokens?.series ?? raw.trtllm_generation_tokens_total?.series ?? [];
+  if (
+    generated.some((s) =>
+      /^(?:https?:\/\/)?(?:127\.0\.0\.1|localhost):/u.test(s.endpoint_url ?? ''),
+    ) &&
+    overlappingEndpoints(generated)
+  ) {
+    return raw.trtllm_prompt_tokens?.series?.length ||
+      raw.trtllm_prompt_tokens_total?.series?.length
+      ? 'pair'
+      : 'generation';
+  }
+}
+
+// A rejected sum is not evidence against the measurements at each endpoint.
+// Group by port, not worker ID: the forwarding port can copy that ID too.
+export function endpointDiagnostics(raw: MetricsMap, context: ServerMetricsContext): ChartWorker[] {
+  const adapter = selectServerMetricsAdapter(context);
+  const groups = new Map<string, ChartWorker>();
+  for (const [name, metric] of Object.entries(raw)) {
+    for (const row of metric.series ?? []) {
+      const endpoint = row.endpoint_url ?? row.labels?.dynamo_endpoint;
+      if (!endpoint) continue;
+      let group = groups.get(endpoint);
+      if (!group) {
+        group = { source: adapter.identifySource({ endpoint_url: endpoint }), metrics: {} };
+        groups.set(endpoint, group);
+      }
+      add(group.metrics, name, row);
+    }
+  }
+  return [...groups.values()];
 }
 
 /** Feed the CSV resolver profiling evidence without copying the timeslices. */
@@ -99,9 +162,11 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
               ? 'vllm:'
               : null;
   const unchanged = { metrics: raw, workers: [], rolesUnidentified: false, pooled: false };
+  const mirrorCheck = context.disagg ? undefined : aggregateMirrorCheck(raw);
   if (
     !engine ||
     (!context.disagg &&
+      !mirrorCheck &&
       !context.clientPromptTokens &&
       !context.clientGenerationTokens &&
       !Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown'))
@@ -160,7 +225,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
       if (selected.length > 0) direct.set(name, selected);
     }
     if (![...direct.keys()].some((key) => key.startsWith(engine))) return unchanged;
-    const unique = withoutMirrors(
+    const { scrape: unique, cacheHeld } = resolveMirrors(
       direct,
       context.clientPromptTokens,
       context.clientGenerationTokens,
@@ -180,7 +245,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
         });
       }
     }
-    return { ...unchanged, metrics };
+    return { ...unchanged, metrics, mirrorCheck, cacheHeld };
   }
   const grouped = new Map<string, ChartWorker>();
   const metrics: MetricsMap = {};

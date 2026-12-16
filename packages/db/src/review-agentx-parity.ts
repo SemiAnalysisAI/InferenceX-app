@@ -7,6 +7,7 @@ import type { TransactionSql } from 'postgres';
 import { agentxEvidence, invalidPopulation, responseKeys, responseUsage } from './agentx-evidence';
 import type { DbClient } from './connection';
 import { createAdminSql } from './etl/db-utils';
+import { decodeChartSeriesSummary } from './etl/chart-series-summary';
 import {
   getCachedAgenticAggregates,
   percentilesOf,
@@ -63,13 +64,24 @@ interface Point {
 // Permit only the live route's metadata and legacy worker reads. Stop before
 // even the size probe that would initiate a raw-blob recompute and writeback.
 const noCachedChart = new Error('No current chart');
-export async function cachedTrace(sql: DbClient, id: number) {
+export async function cachedTrace(
+  sql: DbClient,
+  id: number,
+): Promise<{
+  trace: TraceServerMetrics | null;
+  path: string;
+  rawPrefix?: () => TraceServerMetrics['prefixCacheHitRate'] | undefined;
+}> {
   let path = 'missing';
+  let stored:
+    | { summary_gz?: string; chart_series?: ReturnType<typeof decodeChartSeriesSummary> }
+    | undefined;
   const read: DbClient = async (strings, ...values) => {
     const query = strings.join('?');
     if (!/^\s*select\b/i.test(query)) throw new Error('Unexpected query');
     if (query.includes('as summary_gz')) {
       const rows = await sql(strings, ...values);
+      stored = rows[0];
       if (rows[0]?.has_blob) path = rows[0].summary_gz ? 'summary' : 'chart';
       return rows;
     }
@@ -79,7 +91,13 @@ export async function cachedTrace(sql: DbClient, id: number) {
   };
   try {
     const trace = await getTraceServerMetrics(read, id);
-    return { trace, path };
+    const rawPrefix = () => {
+      const chart = stored?.summary_gz
+        ? decodeChartSeriesSummary(Buffer.from(stored.summary_gz, 'base64'))
+        : stored?.chart_series;
+      return (trace?.scope === 'service' ? chart?.serviceRates : chart)?.prefixCacheHitRate;
+    };
+    return { trace, path, rawPrefix };
   } catch (error) {
     if (error !== noCachedChart) throw error;
     return { trace: null, path: 'stale_or_missing_chart' };
@@ -110,6 +128,14 @@ const header = [
   'prefix_scoped',
   'chart_prefix',
   'chart_kv',
+  'prefix_total',
+  'prefix_omitted',
+  'prefix_reason',
+  'prefix_visible_mean',
+  'prefix_stats_n',
+  'prefix_stats_mean',
+  'interior_prefix_total',
+  'interior_prefix_omitted',
   'violations',
 ];
 
@@ -131,7 +157,15 @@ function observedPrefix(trace: TraceServerMetrics) {
 export function checkParity(
   point: Point,
   agg: AgenticAggregate | undefined,
-  { trace, path }: { trace: TraceServerMetrics | null; path: string },
+  {
+    trace,
+    path,
+    rawPrefix,
+  }: {
+    trace: TraceServerMetrics | null;
+    path: string;
+    rawPrefix?: () => TraceServerMetrics['prefixCacheHitRate'] | undefined;
+  },
 ) {
   const { id, stats, metrics, disagg, framework } = point;
   const { status, cacheAvailable } = agentxEvidence(metrics);
@@ -225,6 +259,17 @@ export function checkParity(
   const sources = trace ? Object.keys(trace.promptTokensBySource).length : null;
   if (trace) {
     const { meta } = trace;
+    const omitted = meta.server_prefix_samples_omitted;
+    if (
+      omitted !== undefined &&
+      (omitted <= 0 ||
+        omitted + trace.prefixCacheHitRate.length !== meta.server_prefix_samples_total ||
+        (trace.prefixCacheHitRate.length === 0) !==
+          (meta.server_prefix_samples_reason === 'no_valid_samples'))
+    )
+      issues.push('prefix_omissions');
+    if (trace.prefixCacheHitRate.some(({ value }) => !(value >= 0 && value <= 1)))
+      issues.push('prefix_range');
     const usage = blocked ? undefined : responseUsage(metrics);
     if (responseKeys.some((key) => meta[key] !== usage?.[key])) issues.push('response_usage');
     if (
@@ -262,6 +307,19 @@ export function checkParity(
       issues.push('cache_series');
   }
   const statsPath = stats ? (reason ?? (current ? 'current' : 'stale')) : 'missing';
+  let interiorTotal, interiorOmitted;
+  if (trace && valid && trace.meta.server_prefix_samples_omitted) {
+    const raw = rawPrefix?.();
+    if (raw && raw.length === trace.meta.server_prefix_samples_total) {
+      const start = (window.startNs - trace.startNs) / 1e9 + 1;
+      const end = (window.endNs - trace.startNs) / 1e9 - 1;
+      const inside = ({ t }: { t: number }) => t >= start && t < end;
+      interiorTotal = raw.filter(inside).length;
+      interiorOmitted = interiorTotal - trace.prefixCacheHitRate.filter(inside).length;
+      if (interiorOmitted < 0 || interiorOmitted > trace.meta.server_prefix_samples_omitted)
+        issues.push('prefix_window');
+    }
+  }
   const csv = [
     id,
     status,
@@ -286,6 +344,16 @@ export function checkParity(
     Number(scoped),
     Number(Boolean(agg?.serverChartWindow?.prefixCacheHitRate)),
     Number(Boolean(agg?.serverChartWindow?.kvCacheUtil)),
+    trace?.meta.server_prefix_samples_total ?? trace?.prefixCacheHitRate.length,
+    trace?.meta.server_prefix_samples_omitted ?? 0,
+    trace?.meta.server_prefix_samples_reason,
+    trace?.prefixCacheHitRate.length
+      ? trace.prefixCacheHitRate.reduce((n, p) => n + p.value, 0) / trace.prefixCacheHitRate.length
+      : '',
+    agg?.prefixCacheHitRate?.n,
+    agg?.prefixCacheHitRate?.mean,
+    interiorTotal,
+    interiorOmitted,
     issues.join('|'),
   ].join(',');
   return {

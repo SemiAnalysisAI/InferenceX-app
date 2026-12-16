@@ -60,6 +60,9 @@ export interface PointMeta {
   server_trace_identity_mismatch?: 1;
   server_profile_invalid?: 1;
   server_cache_available?: boolean;
+  server_prefix_samples_total?: number;
+  server_prefix_samples_omitted?: number;
+  server_prefix_samples_reason?: 'no_valid_samples';
   server_response_prompt_tokens?: number;
   server_response_generation_tokens?: number;
   server_response_requests?: number;

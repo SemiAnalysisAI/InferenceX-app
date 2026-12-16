@@ -92,7 +92,36 @@ async function chart() {
   return row;
 }
 
+const copies = (rate: number) => ({
+  series: ['a', 'b'].map((endpoint_url) => ({
+    endpoint_url,
+    labels: { engine: '0' },
+    timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+  })),
+});
 describe('backfillChartSeriesRow', () => {
+  it('skips a populated aggregate when overlapping ports cannot be reconciled', async () => {
+    const blob = gzipSync(
+      JSON.stringify({
+        metrics: {
+          'vllm:prompt_tokens': copies(100),
+          'vllm:generation_tokens': copies(50),
+          'vllm:prefix_cache_hits': copies(25),
+        },
+      }),
+    );
+    await db.exec(
+      "insert into configs values (2, 'vllm', false); update benchmark_results set config_id=2 where id=10",
+    );
+    const point = [{ t: 0, value: 1 }];
+    const previous = { ...series, prefillTps: point, decodeTps: point, prefixCacheHitRate: point };
+    await sql`update agentic_trace_replay set server_metrics_json_gz=${blob},chart_series=${previous}::jsonb where id=1`;
+    const before = await chart();
+    const old = await benchmarks();
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('skipped');
+    expect(await chart()).toEqual(before);
+    expect(await benchmarks()).toEqual(old);
+  });
   it('uses the first linked point and does not invent missing coverage', async () => {
     await prepare();
     expect(await readBackfillMetricsContext(sql, 1)).toEqual({

@@ -105,6 +105,50 @@ function measuredWorkers(entries: readonly Worker[]): Worker[] {
 // Round sub-nanosecond floating-point noise back to the scrape clock.
 const instant = (t: number) => Math.round(t * 1e9) / 1e9;
 
+export interface PrefixOmissions {
+  server_prefix_samples_total: number;
+  server_prefix_samples_omitted: number;
+  server_prefix_samples_reason?: 'no_valid_samples';
+}
+
+type CacheSeries = Pick<
+  ServiceRates,
+  'prefixCacheHitRate' | 'prefixCacheHitsTps' | 'promptTokensBySource'
+>;
+
+// These series can be sparse and need not have matching indices. If a
+// ratio is impossible, do not display its numerator or a tier breakdown
+// at that instant. Leave raw data, throughput and independent gauges alone.
+export function filterPrefixSamples<T extends CacheSeries>(
+  series: T,
+): { series: T; omissions?: PrefixOmissions } {
+  const rates = series.prefixCacheHitRate;
+  if (!rates?.length) return { series };
+  const invalid = new Set<number>();
+  for (const { t, value } of rates) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) invalid.add(instant(t));
+  }
+  if (invalid.size === 0) return { series };
+  const keep = ({ t }: TimeSeriesPoint) => !invalid.has(instant(t));
+  const valid = rates.filter(keep);
+  const tiers = Object.entries(series.promptTokensBySource).map(
+    ([name, points]) => [name, points.filter(keep)] as const,
+  );
+  return {
+    series: {
+      ...series,
+      prefixCacheHitRate: valid,
+      prefixCacheHitsTps: series.prefixCacheHitsTps.filter(keep),
+      promptTokensBySource: Object.fromEntries(tiers.filter(([, points]) => points.length > 0)),
+    },
+    omissions: {
+      server_prefix_samples_total: rates.length,
+      server_prefix_samples_omitted: rates.length - valid.length,
+      ...(valid.length === 0 ? { server_prefix_samples_reason: 'no_valid_samples' as const } : {}),
+    },
+  };
+}
+
 // Published rates are already on the replay's shared time grid. In particular
 // promptTokensBySource omits zero samples: carrying a hit forward through a
 // gap fabricates hits. Never sum by array position or pad unobserved ticks.
@@ -119,13 +163,21 @@ function sumRates(components: readonly TimeSeriesPoint[][]): TimeSeriesPoint[] {
   return [...sums.entries()].toSorted(([a], [b]) => a - b).map(([t, value]) => ({ t, value }));
 }
 
-function cacheRates(promptTps: TimeSeriesPoint[], hits: TimeSeriesPoint[]) {
+function cacheRates(
+  promptTps: TimeSeriesPoint[],
+  hits: TimeSeriesPoint[],
+  excluded = new Set<number>(),
+) {
   const prompts = new Map(promptTps.map((p) => [p.t, p.value]));
   const prefixCacheHitsTps: TimeSeriesPoint[] = [];
   const prefixCacheHitRate: TimeSeriesPoint[] = [];
   for (const { t, value } of hits) {
     const count = prompts.get(t);
-    if (!count || count <= 0 || value < 0 || value > count) continue;
+    if (!count || count <= 0 || excluded.has(instant(t))) continue;
+    if (!Number.isFinite(value) || value < 0 || value > count) {
+      excluded.add(instant(t));
+      continue;
+    }
     prefixCacheHitsTps.push({ t, value });
     prefixCacheHitRate.push({ t, value: value / count });
   }
@@ -144,7 +196,11 @@ function promptRates(workers: readonly Worker[]) {
   // Worker charts do not store query counts. Use a token-weighted hits /
   // prompt share, not the mean of ratios, and only where coverage matches.
   const unmatched = new Set<number>();
+  const invalid = new Set<number>();
   for (const worker of workers) {
+    for (const { t, value } of worker.prefixCacheHitRate) {
+      if (!Number.isFinite(value) || value < 0 || value > 1) invalid.add(instant(t));
+    }
     const hits = new Set(worker.prefixCacheHitsTps.map((p) => instant(p.t)));
     const prompts = new Set(worker.promptTps.map((p) => instant(p.t)));
     for (const { t, value } of worker.promptTps) {
@@ -158,9 +214,13 @@ function promptRates(workers: readonly Worker[]) {
     ...cacheRates(
       promptTps,
       hits.filter((p) => !unmatched.has(p.t)),
+      invalid,
     ),
     promptTokensBySource: Object.fromEntries(
-      [...bySource].map(([key, rates]) => [key, sumRates(rates)]),
+      [...bySource].map(([key, rates]) => [
+        key,
+        sumRates(rates).filter(({ t }) => !invalid.has(t)),
+      ]),
     ),
   };
 }
@@ -312,7 +372,6 @@ function labelWorkerOverlay(summary: ChartSeriesSummary): ChartSeriesSummary {
 // in the same window. Discarding only windows with hits > prompts biases
 // the remaining pairs toward misses. Check both sides against the full run.
 function supportedCache(series: ChartSeriesSummary, meta: Context): boolean {
-  if (series.prefixCacheHitRate.some(({ value }) => !(value >= 0 && value <= 1))) return false;
   const total = meta.total_prompt_tokens ?? meta.clientPromptTokens;
   if (!total || !Number.isFinite(total) || total <= 0) return false;
   // Use the validated prompt clock, never the spacing between sparse hits.
@@ -377,7 +436,7 @@ export function projectTraceServerMetrics(
   summary: StoredSummary,
   workers: readonly Worker[],
   meta: Context,
-): ChartSeriesSummary & { scope: TraceScope } {
+): ChartSeriesSummary & { scope: TraceScope; prefixOmissions?: PrefixOmissions } {
   const view = projectScope(summary, workers, meta);
   // Role evidence can disambiguate a chart, but cannot rehabilitate a
   // rejected or absent profiling capture. Leave independent gauges and
@@ -408,9 +467,12 @@ export function projectTraceServerMetrics(
       promptTokensBySource: {},
     };
   }
-  return meta.server_cache_available && supportedCache(view, meta)
-    ? view
-    : { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
+  if (!meta.server_cache_available)
+    return { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
+  const { series, omissions } = filterPrefixSamples(view);
+  if (!supportedCache(series, meta))
+    return { ...series, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
+  return omissions ? { ...series, prefixOmissions: omissions } : series;
 }
 
 /** Compact read projection. Unknown roles never justify dividing pooled TPS by two. */

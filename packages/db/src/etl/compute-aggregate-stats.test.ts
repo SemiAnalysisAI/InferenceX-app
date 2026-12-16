@@ -290,7 +290,77 @@ function gauge(endpoint_url: string, tp_rank: string, avg: number, start_ns = 1e
   };
 }
 
+// #449475: two direct engines plus a forwarding port with a different
+// scrape window. Neither rank equality nor the sum establishes scope.
+function portCopies(portHits = [208, 144]) {
+  const endpoints = ['d0:6100', 'd1:6100', 'p:8000', 'p:8000'];
+  const rows = (values: number[]) => ({
+    series: values.map((total, i) => ({
+      endpoint_url: endpoints[i]!,
+      labels: { engine: String(i % 2) },
+      stats: { total },
+      timeslices: [{ start_ns: 0, end_ns: 1e9, rate: total, total }],
+    })),
+  });
+  return {
+    'vllm:prompt_tokens': rows([600, 400, 520, 360]),
+    'vllm:generation_tokens': rows([70, 60, 65, 50]),
+    'vllm:prefix_cache_queries': rows([600, 400, 520, 360]),
+    'vllm:prefix_cache_hits': rows([300, 100, ...portHits]),
+    'vllm:kv_cache_usage_perc': { series: [gauge('d0:6100', '0', 0.5, 0)] },
+  };
+}
+
 describe('withServerMetricAggregateStats', () => {
+  it('withholds #449475 mirror sums when either client axis fails, without losing gauges or diagnostics', async () => {
+    const profile = await computeAggregateStats({
+      profileBlob: makeProfileBlob([{ isl: 100, osl: 10 }]),
+      serverBlob: null,
+    });
+    for (const context of [
+      {},
+      { clientPromptTokens: 1000 },
+      { clientGenerationTokens: 130 },
+      { clientPromptTokens: 1060, clientGenerationTokens: 130 },
+      { clientPromptTokens: 1000, clientGenerationTokens: 138 },
+    ]) {
+      const warnings: string[] = [];
+      let diagnostics = 0;
+      const stats = withServerMetricAggregateStats(
+        profile,
+        portCopies(),
+        warnings,
+        { framework: 'vllm', ...context },
+        undefined,
+        (chart) => {
+          diagnostics = chart.series.metricSources.filter((s) => s.promptTps.length > 0).length;
+        },
+      );
+      expect(warnings).toEqual([]);
+      expect(stats.prefixCacheHitRate).toBeNull();
+      expect(stats.isl?.mean).toBe(100);
+      expect(stats.kvCacheUtil?.mean).toBe(0.5);
+      expect(diagnostics).toBe(3);
+    }
+  });
+  it('publishes a resolved port pair only when its independent reuse agrees', async () => {
+    const metricsContext = {
+      framework: 'vllm',
+      clientPromptTokens: 1000,
+      clientGenerationTokens: 130,
+    };
+    const compute = (portHits: number[]) =>
+      computeAggregateStats({
+        profileBlob: null,
+        serverBlob: gzipSync(JSON.stringify({ metrics: portCopies(portHits) })),
+        metricsContext,
+      });
+    const agreed = await compute([208, 144]);
+    expect(agreed.prefixCacheHitRate).toMatchObject({ mean: 0.4, n: 1 });
+    const divergent = await compute([250, 90]);
+    expect(divergent.prefixCacheHitRate).toBeNull();
+    expect(divergent.kvCacheUtil?.mean).toBe(0.5);
+  });
   it('keeps verified frontend-only TRT reuse without worker counters', async () => {
     const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
     const metrics = {
