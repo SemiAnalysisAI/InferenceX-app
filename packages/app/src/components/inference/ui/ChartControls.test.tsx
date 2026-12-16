@@ -189,10 +189,10 @@ const mountCost = (
   });
 
 const expectBasisSwitch = () => {
-  expect(testId('tco-basis-internal').getAttribute('aria-pressed')).toBe('true');
-  click(testId('tco-basis-external'));
+  expect(testId('tco-basis-external').getAttribute('aria-pressed')).toBe('true');
+  click(testId('tco-basis-internal'));
   expect(stubs.setTcoBasis_global).toHaveBeenCalledTimes(1);
-  expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['external']);
+  expect(stubs.setTcoBasis_global.mock.calls[0]).toEqual(['internal']);
 };
 
 describe('Inference ChartControls with a feature-gated model', () => {

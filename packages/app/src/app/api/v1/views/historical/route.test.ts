@@ -418,6 +418,25 @@ describe('GET /api/v1/views/historical', () => {
     }
   });
 
+  it('uses both Qwen3.8 Flash Next precisions even with four curves per precision', async () => {
+    const rows = ['b200', 'b300', 'gb200', 'gb300'].flatMap((hardware) =>
+      ['fp4', 'fp8'].flatMap((precision) =>
+        agenticCurve('2026-12-15', 1).map((row) => ({
+          ...row,
+          model: 'qwen3.8next',
+          hardware,
+          precision,
+        })),
+      ),
+    );
+    mockGetAllBenchmarksForHistory.mockResolvedValue(rows);
+    const path =
+      '/api/v1/views/historical?model=Qwen3.8-Flash-Next&scenario=agentic-traces&metric=tpPerGpu&target=35';
+    const response = await GET(request(path));
+    const body = await response.json();
+    expect(body.params.precisions).toEqual(['fp4', 'fp8']);
+  });
+
   it('queries the agentic history for agentic-traces', async () => {
     mockGetAllBenchmarksForHistory.mockResolvedValue([]);
     const res = await GET(

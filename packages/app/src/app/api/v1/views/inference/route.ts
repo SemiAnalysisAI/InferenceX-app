@@ -38,6 +38,7 @@ import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.serv
 import type { TcoBasis } from '@/lib/catalog/constants';
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
 import {
+  getModelDefaultPrecisions,
   getOpenRouterModelId,
   isBestPerSkuDefaultOff,
   Model,
@@ -127,7 +128,7 @@ export const dynamic = 'force-dynamic';
  * executed server-side via `buildInferenceSeries` (lib/views-api/series.ts).
  *
  * Query params: model (required), sequence (default 8k/1k), precisions
- * (default: densest-precision auto-resolution), metric (default
+ * (default: model and scenario defaults, then curve counts), metric (default
  * tokensPerDollarN), xmode (default interactivity; the trace-derived
  * e2e-normalized-interactivity mode falls back to interactivity, as the
  * dashboard does for fixed-seq), xmetric (default p90_ttft), percentile
@@ -201,8 +202,6 @@ function buildView(
   params: InferenceViewParams,
   derivedMetrics?: DerivedAgenticMetricMap,
 ): InferenceViewData {
-  // Precision auto-resolution runs against the sequence-scoped rows, exactly
-  // like the dashboard's densest-precision default.
   const seqRows = rows.filter((row) => rowToScenario(row) === params.sequence);
   const availablePrecisions = [...new Set(seqRows.map((row) => row.precision))].toSorted();
   const resolvedPrecisions = resolveEffectivePrecisions({
@@ -210,6 +209,7 @@ function buildView(
     availablePrecisions,
     curveCounts: countCurvesByPrecision(seqRows),
     explicit: params.precisionsExplicit,
+    modelDefaultPrecisions: getModelDefaultPrecisions(params.model as Model, params.sequence),
   });
 
   const result = buildInferenceSeries(rows, {

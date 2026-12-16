@@ -1030,6 +1030,32 @@ function expectGpuSelection(gpus: string[], checked: boolean) {
   }
 }
 
+it('shows Qwen3.8 Flash Next FP4 and FP8 by default and preserves FP4-only links', () => {
+  const rows = ['fp4', 'fp8'].flatMap((precision) =>
+    ['b200', 'b300', 'gb200', precision === 'fp4' ? 'gb300' : 'tpuv7'].flatMap((hardware) =>
+      b300Rows(null, hardware).map((row) => ({
+        ...row,
+        model: 'qwen3.8next',
+        framework: 'vllm',
+        precision,
+      })),
+    ),
+  );
+  cy.intercept('GET', '/api/v1/availability/compact', {
+    body: availabilityBody(rows.map(({ metrics: _metrics, ...row }) => row)),
+  });
+  cy.intercept('GET', '/api/v1/benchmarks*', { body: rows });
+  interceptBenchmarkPresence();
+  const path = '/infx/inference/qwen-3-8-flash-next';
+  const picker = '[data-testid="precision-multiselect"]';
+  cy.visit(path, { onBeforeLoad: unlockAgenticGate });
+  cy.get(picker).should('contain.text', 'FP4').and('contain.text', 'FP8');
+  expectGpuSelection(['tpuv7'], true);
+  cy.visit(`${path}?i_prec=fp4`, { onBeforeLoad: unlockAgenticGate });
+  cy.get(picker).should('contain.text', 'FP4').and('not.contain.text', 'FP8');
+  cy.get('[data-testid="chart-legend"]').should('not.contain.text', 'TPU7x');
+});
+
 describe('Qwen3.5 chart defaults', () => {
   const olderGpus = ['mi300x', 'mi325x', 'h100', 'h200'];
   const newerGpus = ['mi355x', 'b200'];

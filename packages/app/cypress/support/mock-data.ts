@@ -21,6 +21,7 @@ import type {
 } from '@/providers/GlobalFilterContext';
 import type { UnofficialRunContextType } from '@/providers/unofficial-run-provider';
 import { computeToggle } from '@/hooks/useTogglableSet';
+import { DEFAULT_TCO_BASIS } from '@/lib/catalog/constants';
 import { Model, Scenario, Precision } from '@/lib/catalog/data-mappings';
 import React from 'react';
 
@@ -438,7 +439,7 @@ export function createMockGlobalFilterContexts(
     setSelectedScenario: namedStub('setSelectedScenario_global'),
     selectedPrecisions: [Precision.FP4],
     setSelectedPrecisions: namedStub('setSelectedPrecisions_global'),
-    tcoBasis: 'internal' as const,
+    tcoBasis: DEFAULT_TCO_BASIS,
     setTcoBasis: namedStub('setTcoBasis_global'),
     chipBasis: 'pool' as 'pool' | 'total',
     setChipBasis: namedStub('setChipBasis_global'),

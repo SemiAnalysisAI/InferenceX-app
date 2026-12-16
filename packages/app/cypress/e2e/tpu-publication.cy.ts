@@ -142,7 +142,7 @@ describe('TPU publication preview', () => {
           });
         });
         cy.get('[data-testid="result-context-tco-basis"] .export-only')
-          .should('have.text', 'Internal')
+          .should('have.text', 'External')
           .and('not.be.visible');
       });
       cy.get('[data-testid="chart-figure"] svg')
