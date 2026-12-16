@@ -335,7 +335,7 @@ describe('history projection version', () => {
       // Re-pinned after the hardware lists gained Ascend 950PR, a preview-only chip no entry names.
       // Trainium's vendor display name changed, but recorded entries do not store the vendor.
       // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
-      sources: 'e6be9dbd202861fb232075b03c3854920c0e4bbf3246490d658b5ba9d37212bf',
+      sources: '226f6a4a5bc3be5a1cefb3b7d15d484fa4736447adf65174cff7ba17468d3299',
     });
   });
 });
