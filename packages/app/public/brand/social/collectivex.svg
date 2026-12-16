@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="84" viewBox="0 0 80 84">
+  <defs>
+    <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="9" y1="0" x2="33" y2="84"><stop offset="0" stop-color="#c4edff"/><stop offset="0.48" stop-color="#74bfff"/><stop offset="0.78" stop-color="#74bfff"/><stop offset="1" stop-color="#c4edff"/></linearGradient>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="62" y2="80"><stop offset="0" stop-color="#74bfff"/><stop offset="0.48" stop-color="#2d6ed4"/><stop offset="0.78" stop-color="#74bfff"/><stop offset="1" stop-color="#74bfff"/></linearGradient>
+  </defs>
+  <path d="M11 11L69 73" fill="none" stroke="url(#b)" stroke-width="14"/>
+  <path d="M11 73L69 11" fill="none" stroke="url(#a)" stroke-width="14"/>
+  <path d="M11 11L69 73M11 73L69 11" fill="none" stroke="#c4edff" stroke-width="2" opacity="0.47"/>
+  <circle cx="11" cy="11" r="10.25" fill="url(#b)"/>
+  <circle cx="11" cy="11" r="4.3" fill="#c4edff"/>
+  <circle cx="69" cy="11" r="10.25" fill="url(#a)"/>
+  <circle cx="69" cy="11" r="4.3" fill="#c4edff"/>
+  <circle cx="11" cy="73" r="10.25" fill="url(#a)"/>
+  <circle cx="11" cy="73" r="4.3" fill="#c4edff"/>
+  <circle cx="69" cy="73" r="10.25" fill="url(#b)"/>
+  <circle cx="69" cy="73" r="4.3" fill="#c4edff"/>
+  <path fill="#c4edff" d="M40 35L47 42L40 49L33 42Z"/>
+</svg>

@@ -1,27 +1,12 @@
-import type { Metadata } from 'next';
-
 import { AicpuOffloadContent } from '@/components/ubenchx/huawei/aicpu-offload/AicpuOffloadContent';
-import { zhAlternates, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
-import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { ubenchxMetadata } from '@/lib/routing/ubenchx-meta';
 
 // zh pending: the Chinese copy is written in one pass once the English is settled.
 const TITLE = 'uBenchX: Ascend 950PR AICPU vs Host CPU';
 const DESCRIPTION =
   'Huawei Ascend 950PR sparse index selection and gather: pipeline time with metadata steps on the AICPUs or the host CPU.';
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: zhAlternates('/ubx/huawei/aicpu-offload'),
-  robots: { index: false, follow: false },
-  openGraph: {
-    title: `${TITLE} | InferenceX`,
-    description: DESCRIPTION,
-    url: `${SITE_URL}/zh/ubx/huawei/aicpu-offload`,
-    locale: ZH_OG_LOCALE,
-  },
-  twitter: { title: `${TITLE} | InferenceX`, description: DESCRIPTION },
-};
+export const metadata = ubenchxMetadata(TITLE, DESCRIPTION, '/ubx/huawei/aicpu-offload', 'zh');
 
 export default function UbenchxHuaweiAicpuOffloadPageZh() {
   return (

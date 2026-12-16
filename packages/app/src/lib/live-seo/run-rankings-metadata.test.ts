@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { describe, expect, it, mock } from 'bun:test';
 
 import {
-  OG_IMAGE,
+  SITE_URL,
   SITE_NAME,
   SUPPORTERS_LINE,
   SUPPORTERS_LINE_ZH,
@@ -68,10 +68,12 @@ function expectSocial(meta: Metadata, locale: 'en' | 'zh') {
   expect(description.length).toBeGreaterThan(0);
   expect(description.length).toBeLessThanOrEqual(META_DESCRIPTION_MAX[locale]);
   expect(description).not.toContain(locale === 'zh' ? SUPPORTERS_LINE_ZH : SUPPORTERS_LINE);
-  expect(meta.openGraph).toMatchObject({ images: [expect.objectContaining({ url: OG_IMAGE })] });
+  const path = new URL(String(meta.openGraph?.url)).pathname.replace(/^\/zh/u, '');
+  const image = expect.objectContaining({ url: `${SITE_URL}/social-card/${locale}${path}` });
+  expect(meta.openGraph).toMatchObject({ images: [image] });
   expect(meta.twitter).toMatchObject({
     card: 'summary_large_image',
-    images: [expect.objectContaining({ url: OG_IMAGE })],
+    images: [image],
   });
 }
 

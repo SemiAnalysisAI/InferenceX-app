@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 
 import {
   AUTHOR_HANDLE,
-  OG_IMAGE,
   SITE_NAME,
   SITE_URL,
   TCO_SOURCE_URL,
 } from '@semianalysisai/inferencex-constants';
 
+import { pageSocialImage } from '../seo/social-metadata';
 import { profitChartQualifier, profitChartTitle } from '../calculator/profit-chart-heading';
 import { enAlternates, type Locale, ZH_LANG_TAG, ZH_OG_LOCALE, zhAlternates } from '../i18n/i18n';
 
@@ -516,6 +516,7 @@ export function whitepaperIndexMetadata(locale: Locale): Metadata {
   const isZh = locale === 'zh';
   const enPath = '/whitepaper';
   const url = `${SITE_URL}${whitepaperIndexPath(locale)}`;
+  const image = pageSocialImage(enPath, locale, t.indexTitle);
   return {
     title: t.indexTitle,
     description: t.indexDescription,
@@ -526,7 +527,7 @@ export function whitepaperIndexMetadata(locale: Locale): Metadata {
       url,
       type: 'website',
       locale: isZh ? ZH_OG_LOCALE : 'en_US',
-      images: [{ url: OG_IMAGE, width: 1200, height: 630, alt: t.indexTitle }],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
@@ -534,7 +535,7 @@ export function whitepaperIndexMetadata(locale: Locale): Metadata {
       description: t.indexDescription,
       site: AUTHOR_HANDLE,
       creator: AUTHOR_HANDLE,
-      images: [OG_IMAGE],
+      images: [image],
     },
   };
 }
@@ -546,6 +547,7 @@ export function whitepaperDetailMetadata(slug: string, locale: Locale): Metadata
   const isZh = locale === 'zh';
   const enPath = `/whitepaper/${paper.slug}`;
   const url = `${SITE_URL}${whitepaperDetailPath(paper.slug, locale)}`;
+  const image = pageSocialImage(enPath, locale, copy.title);
   return {
     title: { absolute: `${copy.title} | ${SITE_NAME}` },
     description: copy.description,
@@ -561,7 +563,7 @@ export function whitepaperDetailMetadata(slug: string, locale: Locale): Metadata
       publishedTime: `${paper.publishedDate}T00:00:00Z`,
       authors: [copy.authors],
       tags: [...paper.tags],
-      images: [{ url: OG_IMAGE, width: 1200, height: 630, alt: copy.title }],
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
@@ -569,7 +571,7 @@ export function whitepaperDetailMetadata(slug: string, locale: Locale): Metadata
       description: copy.description,
       site: AUTHOR_HANDLE,
       creator: AUTHOR_HANDLE,
-      images: [OG_IMAGE],
+      images: [image],
     },
   };
 }

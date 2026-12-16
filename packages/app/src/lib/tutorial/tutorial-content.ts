@@ -5,15 +5,9 @@ import matter from 'gray-matter';
 import type { Metadata } from 'next';
 
 import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
-import {
-  enAlternates,
-  type Locale,
-  localePath,
-  ZH_LANG_TAG,
-  ZH_OG_LOCALE,
-  zhAlternates,
-} from '@/lib/i18n/i18n';
+import { enAlternates, type Locale, localePath, ZH_LANG_TAG, zhAlternates } from '@/lib/i18n/i18n';
 import type { DashboardRouteKey } from '@/lib/routing/dashboard-routes';
+import { socialMetadata } from '@/lib/seo/social-metadata';
 
 /**
  * One long-form guide page rendered from `content/<contentDir>/<slug>.mdx` and its
@@ -112,6 +106,13 @@ export function tutorialMetadata(
 ): Metadata {
   const url = `${SITE_URL}${localePath(guide.path, locale)}`;
   const title = tutorialSeoTitle(guide, meta, locale);
+  const social = socialMetadata({
+    title: `${title} | ${SITE_NAME}`,
+    description: meta.description,
+    url,
+    locale,
+    type: 'article',
+  });
   return {
     title,
     description: meta.description,
@@ -119,14 +120,11 @@ export function tutorialMetadata(
     // Every guide's dashboard tab is noindex; flip both sides together when the tab is indexable.
     robots: { index: false, follow: true },
     openGraph: {
-      title: `${title} | ${SITE_NAME}`,
-      description: meta.description,
-      url,
+      ...social.openGraph,
       type: 'article',
       modifiedTime: `${meta.updated}T00:00:00Z`,
-      ...(locale === 'zh' && { locale: ZH_OG_LOCALE }),
     },
-    twitter: { title: `${title} | ${SITE_NAME}`, description: meta.description },
+    twitter: social.twitter,
   };
 }
 

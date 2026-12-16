@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { renderCompareOg } from '@/lib/compare/compare-og';
+import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import {
   canonicalPrecisionCompareSlug,
   parsePrecisionCompareSlug,
@@ -10,8 +10,7 @@ import {
 } from '@/lib/compare/compare-variant-slug';
 
 export const alt = '芯片推理精度基准测试对比';
-export const size = { width: 1200, height: 630 };
-export const contentType = 'image/png';
+export { contentType, size };
 
 export function generateStaticParams(): { slug: string }[] {
   return [];
@@ -32,14 +31,11 @@ export default async function OgImage({ params }: { params: Promise<{ slug: stri
   const aLabel = precisionDisplayLabel(parsed.precA);
   const bLabel = precisionDisplayLabel(parsed.precB);
   const title = `${gpuLabel}：${aLabel} 对比 ${bLabel}`;
-  const titleSize = title.length > 26 ? 80 : title.length > 18 ? 96 : 112;
 
-  return renderCompareOg({
-    eyebrow: `${parsed.model.label} · 精度对比`,
+  return renderSocialCard({
+    art: 'compare',
+    caption: `${parsed.model.label} · 精度对比`,
     title,
-    titleSize,
-    footer: 'AI 推理基准测试 · 精度对比',
-    language: 'zh',
-    size,
+    locale: 'zh',
   });
 }

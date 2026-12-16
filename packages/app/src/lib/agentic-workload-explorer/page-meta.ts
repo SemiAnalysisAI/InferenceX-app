@@ -4,7 +4,7 @@ import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
 import { EXPLORER_BASE_PATH } from '@/lib/agentic-workload-explorer/paths';
 import { enAlternates, type Locale, zhAlternates } from '@/lib/i18n/i18n';
-import { socialMetadata } from '@/lib/seo/social-metadata';
+import { pageSocialImage, socialMetadata } from '@/lib/seo/social-metadata';
 
 interface SectionCopy {
   title: string;
@@ -175,11 +175,22 @@ function localizedMetadata(
 ): Metadata {
   const fullTitle = `${title} | ${SUFFIX[locale]}`;
   const url = `${SITE_URL}${locale === 'zh' ? '/zh' : ''}${enPath}`;
+  const sessions = EXPLORER_SECTION_META['/sessions'][locale];
   return {
     title: fullTitle,
     description,
     alternates: locale === 'zh' ? zhAlternates(enPath) : enAlternates(enPath),
-    ...socialMetadata({ title: `${fullTitle} | InferenceX`, description, url, locale }),
+    ...socialMetadata({
+      title: indexable
+        ? `${fullTitle} | InferenceX`
+        : `${sessions.title} | ${SUFFIX[locale]} | InferenceX`,
+      description: indexable ? description : sessions.description,
+      url,
+      locale,
+      images: indexable
+        ? undefined
+        : [pageSocialImage(`${EXPLORER_BASE_PATH}/sessions`, locale, sessions.title)],
+    }),
     ...(!indexable && { robots: { index: false, follow: true } }),
   };
 }

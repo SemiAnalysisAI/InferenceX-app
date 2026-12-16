@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   HW_REGISTRY,
-  OG_IMAGE,
   SITE_URL,
   SUPPORTERS_LINE,
   SUPPORTERS_LINE_ZH,
@@ -142,18 +141,18 @@ describe('compare-per-dollar page metadata', () => {
 
 describe('compare index page metadata', () => {
   it('fits the length targets and keeps og:image with the large card (EN + ZH)', () => {
-    for (const [meta, locale] of [
-      [compareIndex, 'en'],
-      [perDollarIndex, 'en'],
-      [precisionIndex, 'en'],
-      [specDecodeIndex, 'en'],
-      [compareIndexZh, 'zh'],
-      [perDollarIndexZh, 'zh'],
-      [precisionIndexZh, 'zh'],
-      [specDecodeIndexZh, 'zh'],
+    for (const [meta, locale, path] of [
+      [compareIndex, 'en', '/compare'],
+      [perDollarIndex, 'en', '/compare-per-dollar'],
+      [precisionIndex, 'en', '/compare-precision'],
+      [specDecodeIndex, 'en', '/compare-spec-decode'],
+      [compareIndexZh, 'zh', '/compare'],
+      [perDollarIndexZh, 'zh', '/compare-per-dollar'],
+      [precisionIndexZh, 'zh', '/compare-precision'],
+      [specDecodeIndexZh, 'zh', '/compare-spec-decode'],
     ] as const) {
       expectBounds(String(meta.title), meta.description ?? '', locale);
-      const image = expect.objectContaining({ url: OG_IMAGE });
+      const image = expect.objectContaining({ url: `${SITE_URL}/social-card/${locale}${path}` });
       expect(meta.openGraph).toMatchObject({ images: [image] });
       expect(meta.twitter).toMatchObject({ card: 'summary_large_image', images: [image] });
     }
