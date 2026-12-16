@@ -356,6 +356,13 @@ include every compatible accelerator when `gpus` is omitted. For other metrics
 Qwen3.5 excludes MI300X, MI325X, H100 and H200 by default. Set `gpus=` to
 include all hardware or pass a list to narrow the selection.
 
+To reproduce the Y-axis menu, read `primaryYAxisMetrics` from
+`GET /api/v1/views/options`. Keep that order for the first five dashboard
+choices and show only those five on news detail charts. Look up each key in
+`metrics[].configKey` for labels and units. The list uses ownership (`H`) for
+cost metrics. Preserve the active cost tier when matching a dashboard selection.
+Use the full `metrics` catalog for other choices and `defaults.metric` for the default.
+
 Example URLs (check deployed availability before use):
 
 ```text

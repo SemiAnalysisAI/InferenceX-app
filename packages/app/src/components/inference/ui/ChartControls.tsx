@@ -39,6 +39,7 @@ import { MobileControlSection } from '@/components/ui/mobile-control-section';
 import {
   isPerPointOnlyMetric,
   METRIC_CONTROL_GROUPS,
+  PRIMARY_Y_AXIS_METRICS,
   METRIC_REGISTRY,
   costMetricFamily,
   isMetricKey,
@@ -94,6 +95,9 @@ const STRINGS = {
     measuredPower: 'Measured Power',
     measuredEnergy: 'Measured Energy',
     measuredGroup: 'Measured',
+    advanced: 'Advanced',
+    newsMetricTooltip:
+      'Compare total or output tokens per dollar, throughput per chip, or total throughput per megawatt.',
     benchmarkControls: 'Benchmark Config',
     chartControls: 'Chart Config',
     compareHistory: 'Compare history',
@@ -136,6 +140,8 @@ const STRINGS = {
     measuredPower: '实测功率',
     measuredEnergy: '实测能耗',
     measuredGroup: '实测',
+    advanced: '高级',
+    newsMetricTooltip: '可比较每美元的总 token 数或输出 token 数、单芯片吞吐量，或每兆瓦总吞吐量。',
     benchmarkControls: '基准测试配置',
     chartControls: '图表配置',
     compareHistory: '对比历史趋势',
@@ -798,11 +804,13 @@ export default function ChartControls({
 
 export function YAxisMetricSelector({
   onValueChange,
+  primaryOnly = false,
   showsMeasuredMetrics = false,
   tokenBasisVisible = false,
   className,
 }: {
   onValueChange: (value: string) => void;
+  primaryOnly?: boolean;
   showsMeasuredMetrics?: boolean;
   tokenBasisVisible?: boolean;
   className?: string;
@@ -912,13 +920,27 @@ export function YAxisMetricSelector({
     }));
   }, [pickerYAxisOptions, selectedYAxisMetric, t]);
 
+  const options = groupedYAxisOptions.flatMap((group) => group.options);
+  const primary = PRIMARY_Y_AXIS_METRICS.flatMap((metric) => {
+    const family = costMetricFamily(metric.slice(2) as MetricKey);
+    const tiered = family && metricForCostTier(family, carriedTier);
+    return options.filter((option) => option.value === (tiered ? `y_${tiered}` : metric));
+  });
+  const groups = [{ label: '', options: primary }];
+  if (!primaryOnly) {
+    groups.push({
+      label: t.advanced,
+      options: options.filter((option) => !primary.includes(option)),
+    });
+  }
+
   return (
     <div className={cn('flex min-w-0 flex-col space-y-1.5', className)}>
       <div className="flex items-center justify-between gap-2">
         <LabelWithTooltip
           htmlFor="y-axis-select"
           label={t.yAxisMetric}
-          tooltip={t.yAxisMetricTooltip}
+          tooltip={primaryOnly ? t.newsMetricTooltip : t.yAxisMetricTooltip}
         />
         {tokenBasisVisible && <TokenBasisToggle />}
       </div>
@@ -929,17 +951,19 @@ export function YAxisMetricSelector({
         onValueChange={onValueChange}
         placeholder={t.yAxisMetric}
         trackPrefix="yaxis_metric"
-        groups={groupedYAxisOptions.map((g) => ({
-          label: g.groupLabel,
-          options: g.options,
-        }))}
-        searchGroups={groupedYAxisOptions.map((g, index) => ({
-          label: g.groupLabel,
-          options: [
-            ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
-            ...pickerYAxisOptions[index].options,
-          ],
-        }))}
+        groups={groups}
+        searchable={!primaryOnly}
+        searchGroups={
+          primaryOnly
+            ? undefined
+            : groupedYAxisOptions.map((g, index) => ({
+                label: g.groupLabel,
+                options: [
+                  ...g.options.filter((option) => getMeasuredMetricConfig(option.value)),
+                  ...pickerYAxisOptions[index].options,
+                ],
+              }))
+        }
         searchPlaceholder={locale === 'zh' ? '搜索…' : undefined}
         searchAriaLabel={locale === 'zh' ? '搜索指标选项' : undefined}
         noResultsLabel={locale === 'zh' ? '无结果' : undefined}
