@@ -63,6 +63,8 @@ function render(overrides: Partial<PointMeta> = {}) {
           id: 448878,
           kv_offloading: 'dram',
           server_metrics_ingest_version: 1,
+          server_counter_status: 'verified',
+          server_cache_available: true,
           server_cache_hit_rate_source: 'trace_counters',
           server_gpu_cache_hit_rate: 0.27567466561984677,
           server_external_cache_hit_rate: 0.6803635824575348,
@@ -78,7 +80,71 @@ function render(overrides: Partial<PointMeta> = {}) {
   );
 }
 
+describe('completed response usage', () => {
+  const usage = {
+    server_response_prompt_tokens: 12345,
+    server_response_generation_tokens: 6789,
+    server_response_requests: 12,
+    server_counter_status: 'mismatch',
+    server_cache_available: false,
+  } as const;
+
+  it('shows successful profiling responses without reviving rejected service counters', () => {
+    const html = render(usage);
+    expect(html).toContain('Completed response usage (profiling)');
+    expect(html).toContain('12,345 input tokens · 6,789 output tokens · 12 requests');
+    expect(html).toContain('Service throughput and cache hits unavailable');
+    expect(html).not.toMatch(/\d+\.\d+%/);
+    localeState.pathname = '/zh/infx/inference/agentic/448878';
+    try {
+      const zh = render(usage);
+      expect(zh).toContain('已完成响应的用量（profiling 阶段）');
+      expect(zh).toContain('输入 12,345 个 token · 输出 6,789 个 token · 12 个请求');
+      expect(zh).toContain('服务吞吐量和 cache 命中数据不可用');
+    } finally {
+      localeState.pathname = '/infx/inference/agentic/448878';
+    }
+  });
+
+  it('omits an incomplete or invalid triplet instead of inferring missing values', () => {
+    for (const overrides of [
+      { server_response_prompt_tokens: undefined },
+      { server_response_generation_tokens: undefined },
+      { server_response_requests: undefined },
+      { server_response_requests: 0 },
+      { server_response_generation_tokens: 0 },
+      { server_response_prompt_tokens: -1 },
+      { server_response_generation_tokens: NaN },
+    ]) {
+      expect(render({ ...usage, ...overrides })).not.toContain('completed-response-usage');
+    }
+  });
+});
+
 describe('profiling cache counters', () => {
+  it.each([
+    ['mismatch', 'disagree with the client', '统计不符'],
+    ['missing', 'counts are missing or invalid', '缺失或无效'],
+    ['unverified', 'has not been verified', '尚未核实'],
+  ] as const)('explains %s without using stale rates or sample shares', (status, en, zh) => {
+    const overrides = { server_counter_status: status, server_cache_available: false };
+    const html = render(overrides);
+    expect(html).toContain(en);
+    expect(html).not.toMatch(/\d+\.\d+%|CSV/);
+    localeState.pathname = '/zh/infx/inference/agentic/448878';
+    try {
+      expect(render(overrides)).toContain(zh);
+    } finally {
+      localeState.pathname = '/infx/inference/agentic/448878';
+    }
+  });
+
+  it('distinguishes unavailable cache evidence from rejected service totals', () => {
+    const html = render({ server_cache_available: false });
+    expect(html).toContain('Cache hits unavailable');
+    expect(html).not.toMatch(/Service throughput|\d+\.\d+%/);
+  });
+
   it('uses profiling counters instead of full-trace shares or stale vLLM CPU data', () => {
     const html = render();
     expect(html).toContain('Profiling · local cache hit');
@@ -146,7 +212,11 @@ describe('profiling cache counters', () => {
   it('keeps zero distinct from absent and only samples untouched points', () => {
     expect(render({ server_external_cache_hit_rate: 0 })).toContain('0.00%');
     expect(render({ server_external_cache_hit_rate: null })).not.toContain('external KV');
-    const legacy = render({ server_metrics_ingest_version: null });
+    const legacy = render({
+      server_metrics_ingest_version: null,
+      server_counter_status: undefined,
+      server_cache_available: undefined,
+    });
     expect(legacy).toContain('25.00%');
     expect(legacy).toContain('70.00%');
     expect(legacy).toContain('full trace');

@@ -1,6 +1,8 @@
+import { cacheUnavailable, type ServerEvidence } from '@/lib/benchmarks/server-evidence';
+
 export const DEFAULT_CACHED_INPUT_PRICE_RATIO = 0.1;
 
-export interface CacheHitMetrics {
+export interface CacheHitMetrics extends ServerEvidence {
   server_cache_incomplete?: number;
   server_gpu_cache_hit_rate?: number;
   server_external_cache_hit_rate?: number;
@@ -8,7 +10,7 @@ export interface CacheHitMetrics {
 }
 
 export function measuredCacheHitRate(metrics: CacheHitMetrics): number | null {
-  if (metrics.server_cache_incomplete === 1) return null;
+  if (cacheUnavailable(metrics)) return null;
   const gpu = metrics.server_gpu_cache_hit_rate;
   const external = metrics.server_external_cache_hit_rate;
   const cpu = metrics.server_cpu_cache_hit_rate;
@@ -29,7 +31,7 @@ export interface PricingCacheHitPoint extends CacheHitMetrics {
 
 export function pricingCacheHitRate(point: PricingCacheHitPoint): number | null {
   // A failed measurement is not a legacy row without instrumentation.
-  if (point.server_cache_incomplete === 1) return null;
+  if (cacheUnavailable(point)) return null;
   const measured = measuredCacheHitRate(point);
   if (measured !== null) return measured;
   if (point.hw === undefined || !CACHE_HIT_RATE_FALLBACK_HARDWARE.has(point.hw)) return null;

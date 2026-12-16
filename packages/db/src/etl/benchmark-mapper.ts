@@ -1,3 +1,4 @@
+import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
 import { resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
@@ -81,6 +82,7 @@ const NON_METRIC_KEYS = new Set([
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
   'server_request_histogram_verified',
+  ...responseKeys,
   'dataset',
   'workers',
   'power_invalid_reasons',

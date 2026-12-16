@@ -149,6 +149,52 @@ describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
   });
 });
 
+describe('AgentX response usage on conflict', () => {
+  const usage = {
+    server_response_requests: 10,
+    server_response_prompt_tokens: 1000,
+    server_response_generation_tokens: 100,
+  };
+  const base = { total_requests_completed: 10 };
+  const initial = { ...base, ...usage };
+
+  it('keeps a linked observation on an aggregate replay and replaces it as a unit', async () => {
+    await ingest(row({ metrics: initial }));
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (701, 'trace');
+      update benchmark_results set trace_replay_id = 701;`);
+    await ingest(row({ metrics: base }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: initial }]);
+    const fresh = { ...initial, server_response_generation_tokens: 120 };
+    await ingest(row({ metrics: fresh }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: fresh }]);
+    const physical = {
+      ...base,
+      server_metrics_ingest_version: 1,
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+    };
+    await ingest(row({ metrics: physical }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: physical }]);
+  });
+
+  it('does not inherit usage without a link, across different counts or after failed profile validation', async () => {
+    await ingest(row({ metrics: initial }));
+    await ingest(row({ metrics: base }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: base }]);
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (702, 'trace');
+      update benchmark_results set trace_replay_id = 702;`);
+    await ingest(row({ metrics: initial }));
+    const changed = { total_requests_completed: 11 };
+    await ingest(row({ metrics: changed }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: changed }]);
+    await ingest(row({ metrics: initial }));
+    await bulkIngestBenchmarkRows(sql, [row({ metrics: base })], 1, '2026-09-11', {
+      hasAgentxProfile: true,
+    });
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: base }]);
+  });
+});
+
 describe('bulkIngestBenchmarkRows — per-query weight source', () => {
   it('replaces the stored source on re-ingest and latest_benchmarks carries it', async () => {
     const metrics = {

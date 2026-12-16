@@ -714,7 +714,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-agentic-aggregates',
-    sourceSha256: '74a22861da7cac4defa5cbfaabe2356bed7a85f763c048334ec2454976561726',
+    sourceSha256: '657e4d5b803d447fa3330970a70f59e0fd2652f0e8420dc3c5136ebdf848818d',
   },
   {
     source: 'src/app/api/v1/availability/route.ts',
@@ -1780,7 +1780,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '07f53d9dcf4f85612985dd5e6bed4c6d68710e51ef5856d6a90b912ef4490dcd',
+    sourceSha256: 'dcff053bde61ed8af8f1a04be0b47234e9d0881ec5864412091a1bfef663a275',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -2081,7 +2081,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: 'd52eb92d9103f895b82c8338ff236fd7564da8f1392b824aa93e830dc8e64094',
+    sourceSha256: '224153bad36c1142f57727d1304eb55bb423d8740132b210ed740552dfb8b0e8',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2108,7 +2108,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: '4cb32201b9d7e2e826bf641a9bfbe8ccb5ad14df2559b66540094c08c5bff639',
+    sourceSha256: 'ff63357de474aa133f01ce773e44db834b51988421dbd1b109a81b2aa5bb5298',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2458,7 +2458,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/queries/agentic-aggregates.ts',
     // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
     // nullability and response shape are unchanged.
-    sourceSha256: '9f592a76ba18473d110713c4662dd08a1438fb5082b65f3c03cc12957919a34f',
+    sourceSha256: 'ffbcef77e68d80d96937d75af54f91b725dbce1dd3d0b1276dad604746f2c1fe',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2482,7 +2482,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmarks.ts',
-    sourceSha256: '2e05369311d87a457c48bb5573efefa936d71b7b8b28a0836dfc3fa4f30f9ae7',
+    sourceSha256: 'e938ce9758f45d7bd3494d6fc17d797beb766d8b17a586c9dc5e5c23e74b8f77',
     reviewArea: {
       en: 'Benchmark row fields and latest, exact-run, history, and TCO query semantics.',
       zh: '基准行字段以及最新、精确运行、历史和 TCO 查询语义。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '7f406489ac7905e2ded2eae11649d0f7e24e0fe2fa1259649a11022e5dd5b387',
+    sourceSha256: 'b6fc2daf8d855828394596757d77fb14a4661da4852513ca4779adef94c8ef0d',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

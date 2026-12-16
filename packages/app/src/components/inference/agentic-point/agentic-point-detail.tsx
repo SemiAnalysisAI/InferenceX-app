@@ -29,6 +29,7 @@ import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin'
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
+import { counterAvailability } from './counter-availability';
 import {
   phaseBoundarySec,
   sliceRequestChartDataByPhase,
@@ -80,8 +81,6 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
       ' Warmup server-side metrics aren’t available for this point, so the server charts below are empty — the request-level charts above still reflect warmup.',
     metricSourceError: 'The selected server-metrics source could not be loaded',
     traceFailure: 'Failed to load trace data for benchmark point #{id}',
-    missingTrace:
-      'No stored trace_replay blob for benchmark point #{id}. This point predates the aiperf time-series capture, or its source artifacts have expired on GitHub.',
     loadingAggregates: 'loading…',
     loadingTimeline: 'Loading request timeline…',
     missingTimeline:
@@ -117,8 +116,6 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
       ' 该数据点没有 warmup 阶段的服务器端指标，因此下方服务器图表为空——上方请求级图表仍反映 warmup 阶段数据。',
     metricSourceError: '无法加载所选服务器指标来源',
     traceFailure: '无法加载基准测试数据点 #{id} 的 trace 数据',
-    missingTrace:
-      '基准测试数据点 #{id} 未存储 trace_replay 数据。该数据点生成于 aiperf 时间序列采集功能上线前，或 GitHub 上的源产物已过期。',
     loadingAggregates: '加载中……',
     loadingTimeline: '正在加载请求时间线……',
     missingTimeline:
@@ -290,7 +287,11 @@ function PointDetail({ id }: Props) {
   const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
   const selectedMetricSource = scope.sources.find(({ source }) => source.id === selection);
   const metricSourceId = selectedMetricSource?.source.id ?? 'all';
-  const scopeLabel = selectedMetricSource?.label ?? scope.label;
+  const scopeLabel =
+    selectedMetricSource && metricSourceId !== 'physical'
+      ? `${selectedMetricSource.label} · ${scope.physical}`
+      : (selectedMetricSource?.label ?? scope.label);
+  const availability = counterAvailability(metrics === null ? null : metrics?.meta, locale);
   const metricSourceQuery = useTraceServerMetricSource(
     id,
     metricSourceId,
@@ -405,7 +406,7 @@ function PointDetail({ id }: Props) {
       {renderedView !== 'logs' &&
         metricsQuery.data === null &&
         !metricsQuery.isLoading &&
-        !metricsQuery.isError && <EmptyState>{withId(t.missingTrace)}</EmptyState>}
+        !metricsQuery.isError && <EmptyState>{availability.throughput}</EmptyState>}
 
       <div className="flex min-w-0 items-center justify-between gap-3">
         <SegmentedToggle
@@ -534,8 +535,12 @@ function PointDetail({ id }: Props) {
               requestActivityView={requestActivityView}
               onRequestActivityViewChange={setRequestActivityView}
               scopeLabel={scopeLabel}
+              throughputUnavailable={selectedMetricSource ? undefined : availability.throughput}
+              cacheUnavailable={availability.cache}
+              intervalsUnavailable={selectedMetricSource ? undefined : availability.intervals}
               pooledGauges={
-                !selectedMetricSource && (scope.scope === 'service' || scope.scope === 'frontend')
+                !selectedMetricSource &&
+                (scope.withheld || scope.scope === 'service' || scope.scope === 'frontend')
               }
               promptDenominator={
                 selectedMetricSource
@@ -574,6 +579,9 @@ const PointCharts = memo(
     requestActivityView,
     onRequestActivityViewChange,
     scopeLabel,
+    throughputUnavailable,
+    cacheUnavailable,
+    intervalsUnavailable,
     pooledGauges,
     promptDenominator,
     combinedCache,
@@ -590,6 +598,9 @@ const PointCharts = memo(
     requestActivityView: RequestActivityView;
     onRequestActivityViewChange: (view: RequestActivityView) => void;
     scopeLabel: string;
+    throughputUnavailable?: string;
+    cacheUnavailable?: string;
+    intervalsUnavailable?: string;
     pooledGauges: boolean;
     promptDenominator: boolean;
     combinedCache: boolean;
@@ -635,6 +646,10 @@ const PointCharts = memo(
 
       <PrefixCacheHitRateCard
         sliced={sliced}
+        unavailable={
+          cacheUnavailable ??
+          (sliced?.series.prefixCacheHitRate.length === 0 ? intervalsUnavailable : undefined)
+        }
         scopeLabel={scopeLabel}
         combinedCache={combinedCache}
         promptDenominator={promptDenominator}
@@ -642,6 +657,7 @@ const PointCharts = memo(
 
       <ThroughputCard
         sliced={sliced}
+        unavailable={throughputUnavailable}
         scopeLabel={scopeLabel}
         selected={throughputSeries}
         onSelectedChange={onThroughputSeriesChange}
@@ -649,6 +665,13 @@ const PointCharts = memo(
 
       <PromptTokenSourceCard
         sliced={sliced}
+        unavailable={
+          cacheUnavailable ??
+          (sliced &&
+          !Object.values(sliced.series.promptTokensBySource).some((points) => points.length)
+            ? intervalsUnavailable
+            : undefined)
+        }
         atom={atom}
         scopeLabel={scopeLabel}
         combinedCache={combinedCache}

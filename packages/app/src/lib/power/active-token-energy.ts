@@ -1,4 +1,5 @@
 import { engineCacheHit, type EngineCacheHitState } from '@/lib/benchmarks/kv-offload';
+import { cacheUnavailable, type ServerEvidence } from '@/lib/benchmarks/server-evidence';
 
 /** Where a point's cached prompt share comes from: the engine's counters, or the trace's theoretical rate. */
 export type CachedShareSource = 'measured' | 'assumed';
@@ -13,7 +14,7 @@ export interface ActiveTokenEnergy {
   cachedShareSource: CachedShareSource;
 }
 
-export interface ActiveTokenEnergyInput extends EngineCacheHitState {
+export interface ActiveTokenEnergyInput extends EngineCacheHitState, ServerEvidence {
   benchmark_type?: string;
   /** A disaggregated deployment, whose decode workers count KV received from prefill as hits. */
   disagg?: boolean;
@@ -68,7 +69,17 @@ export function activeTokenEnergy(input: ActiveTokenEnergyInput): ActiveTokenEne
   const theoretical = input.theoretical_cache_hit_rate;
   if (input.benchmark_type !== 'agentic_traces' || !isShare(theoretical)) return undefined;
   if (!isPositive(jTotal) || !isPositive(jOutput)) return undefined;
-  const measured = measuredCachedShare(input, theoretical);
+  if (cacheUnavailable(input)) return undefined;
+  // Verified profiling counters already exclude decode KV transfers. An external
+  // total includes any host hits and a measured zero is a real observation.
+  const measured =
+    input.server_counter_status === 'verified'
+      ? Math.min(
+          1,
+          input.server_gpu_cache_hit_rate! +
+            (input.server_external_cache_hit_rate ?? input.server_cpu_cache_hit_rate ?? 0),
+        )
+      : measuredCachedShare(input, theoretical);
   const cachedShare = measured ?? theoretical;
   return {
     joulesPerToken: 1 / ((1 - cachedShare) / jTotal + cachedShare / jOutput),

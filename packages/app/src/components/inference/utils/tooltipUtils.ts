@@ -8,7 +8,6 @@ import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntr
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
-import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { isPreviewHardware } from '@/components/ui/official-preview-notice';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
@@ -21,7 +20,8 @@ import {
   type PowerBasisLabelStyle,
 } from '@/lib/power/power-basis';
 import { UTILIZATION_QUALIFIER } from '@/components/inference/utils/utilization';
-import { engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import { QUERY_WEIGHT_SOURCE_LABELS, type QueryEnergy } from '@/lib/power/query-energy';
 import { chartStateHref } from '@/lib/routing/url-state';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
@@ -815,7 +815,7 @@ const cachedShareLabel = (
   locale: Locale,
   nameBound = true,
 ): string | undefined => {
-  const energy = d.active_token_energy;
+  const energy = cacheUnavailable(d) ? undefined : d.active_token_energy;
   const t = ACTIVE_TOKEN_STRINGS[locale];
   if (!energy) return undefined;
   const label = t.cached(formatPct(energy.cachedShare)!, t.source[energy.cachedShareSource]);
@@ -920,7 +920,7 @@ const energyTableHTML = (d: InferenceData, locale: Locale): string => {
   const t = MEASURED_POWER_STRINGS[locale];
   const m = MEASURED_TABLE_STRINGS[locale];
   const gpuFactor = d.utilization?.multipliers.gpu ?? 1;
-  const active = d.active_token_energy;
+  const active = cacheUnavailable(d) ? undefined : d.active_token_energy;
   const rows: [string, number | undefined, string?][] = [
     [m.perOutput, d.joules_per_output_token],
     [m.perTotal, active ? active.joulesPerTotalToken / gpuFactor : d.joules_per_total_token],
@@ -979,6 +979,8 @@ const CACHE_STRINGS = {
     legacyEnabled: 'Enabled (legacy data)',
     legacyDisabled: 'Disabled (legacy data)',
     hit: 'KV cache hit',
+    unavailable: 'Unavailable',
+    external: (v: string) => `External ${v}`,
     chip: (v: string) => `Chip ${v}`,
     chipCpu: (v: string) => `Chip + CPU ${v}`,
     cpu: (v: string) => `CPU ${v}`,
@@ -997,6 +999,8 @@ const CACHE_STRINGS = {
     legacyEnabled: '已启用（旧版数据）',
     legacyDisabled: '已禁用（旧版数据）',
     hit: 'KV cache 命中率',
+    unavailable: '不可用',
+    external: (v: string) => `外部 ${v}`,
     chip: (v: string) => `芯片 ${v}`,
     chipCpu: (v: string) => `芯片 + CPU ${v}`,
     cpu: (v: string) => `CPU ${v}`,
@@ -1028,6 +1032,7 @@ const cacheHTML = (d: InferenceData, locale: Locale, color: string): string => {
   if (d.router_name) {
     rows.push(row(t.router, versionedComponentLabel(d.router_name, d.router_version)!));
   }
+  if (cacheUnavailable(d)) return rowsHTML([...rows, row(t.hit, t.unavailable)]);
   const externalHit = formatPct(d.server_external_cache_hit_rate);
   if (externalHit) rows.push(row(t.externalHitRate, externalHit));
 
@@ -1040,7 +1045,7 @@ const cacheHTML = (d: InferenceData, locale: Locale, color: string): string => {
   const cpuHit = formatPct(d.server_cpu_cache_hit_rate);
   const theoreticalHit = formatPct(d.theoretical_cache_hit_rate);
   const offloadEnabled = isKvOffloadEnabled(d);
-  const combinedHit = offloadEnabled && frameworkFamily(d.framework) === 'trt';
+  const combinedHit = combinedCacheHit(d);
   if (gpuHit) rows.push(row(combinedHit ? t.combinedHitRate : t.gpuHitRate, gpuHit));
   if (cpuHit && offloadEnabled && !combinedHit) rows.push(row(t.cpuHitRate, cpuHit));
   if (theoreticalHit) rows.push(row(t.theoreticalHitRate, theoreticalHit));
@@ -1053,9 +1058,13 @@ const isRate = (v: number | null | undefined): v is number =>
 const sharePct = (v: number) => Math.max(0, Math.min(100, v * 100));
 
 const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefined => {
+  if (cacheUnavailable(d)) return undefined;
   const hit = engineCacheHit(d);
   if (!hit) return undefined;
   const { chip, cpu, combined } = hit;
+  const external =
+    d.server_counter_status === 'verified' ? d.server_external_cache_hit_rate : undefined;
+  const secondary = external ?? cpu;
   const t = CACHE_STRINGS[locale];
   const offloadEnabled = isKvOffloadEnabled(d);
   const offloadType = d.kv_offloading?.trim();
@@ -1070,19 +1079,19 @@ const pointCacheHit = (d: InferenceData, locale: Locale): PointCacheHit | undefi
   const theoretical = d.theoretical_cache_hit_rate;
   return {
     label: offload ? `${t.hit} · ${offload}` : t.hit,
-    total: formatPct(chip + (cpu ?? 0))!,
+    total: formatPct(chip + (secondary ?? 0))!,
     segments: [
       {
         label: (combined ? t.chipCpu : t.chip)(formatPct(chip)!),
         share: sharePct(chip),
         opacity: 1,
       },
-      ...(cpu === null
+      ...(secondary === null
         ? []
         : [
             {
-              label: t.cpu(formatPct(cpu)!),
-              share: Math.min(sharePct(cpu), 100 - sharePct(chip)),
+              label: (secondary === cpu ? t.cpu : t.external)(formatPct(secondary)!),
+              share: Math.min(sharePct(secondary), 100 - sharePct(chip)),
               opacity: 0.45,
             },
           ]),
@@ -1164,6 +1173,8 @@ const runtimeHTML = (d: InferenceData, locale: Locale): string => {
     rows.push(row(t.requests, `${successful ?? '?'} / ${total ?? '?'}${successPct}`));
   }
 
+  if (countersUnavailable(d))
+    return rowsHTML([...rows, row(t.tokens, CACHE_STRINGS[locale].unavailable)]);
   const tokens = tokenBreakdownHTML(d, locale);
   if (!tokens && d.total_prompt_tokens !== undefined) {
     rows.push(row(t.promptTokens, formatNumber(d.total_prompt_tokens)));
@@ -1815,7 +1826,9 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   ].filter(Boolean);
   const cache = pointCacheHit(d, locale);
   const activeEnergy =
-    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY ? d.active_token_energy : undefined;
+    selectedYAxisMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY && !cacheUnavailable(d)
+      ? d.active_token_energy
+      : undefined;
   // J per active token sits beside the J per total token it came from, then the cached share.
   const cachedNote = activeEnergy && cachedShareLabel(d, locale);
   // A median or P90 per query names how the window energy was split, Measured or Assumed.
@@ -1858,7 +1871,11 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
       (queryNote
         ? `<div data-hover-query-split style="margin-top: 2px; color: var(--muted-foreground); font-size: 11px;">${escapeHtml(queryNote)}</div>`
         : '') +
-      (cache ? hoverCacheHTML(cache, color) : ''),
+      (cache
+        ? hoverCacheHTML(cache, color)
+        : cacheUnavailable(d)
+          ? `<div>${CACHE_STRINGS[locale].hit}: ${CACHE_STRINGS[locale].unavailable}</div>`
+          : ''),
     hint: SCATTER_HOVER_HINT[locale],
   });
 };

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
 
 import type { RequestChartData } from '@/hooks/api/use-request-chart-data';
@@ -8,7 +9,6 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { ChartEmpty, ChartSkeleton } from './chart-shared';
-import { Distribution } from './distribution';
 import { ExpandableChart } from './expandable-chart';
 import { TimeSeriesChart } from './time-series-chart';
 import {
@@ -18,6 +18,10 @@ import {
   type RequestMetric,
   type RequestPercentile,
 } from './time-series-math';
+
+const Distribution = dynamic(() => import('./distribution').then((m) => m.Distribution), {
+  loading: () => <ChartSkeleton />,
+});
 
 const REQUEST_PERCENTILE_OPTIONS: SegmentedToggleOption<RequestPercentile>[] = [
   { value: 'p75', label: 'P75' },

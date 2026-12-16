@@ -40,6 +40,7 @@ import {
 } from './etl/ingest-receipts';
 import { printIngestSummaryFooter } from './etl/ingest-summary';
 import { createIngestRunReport, renderIngestRunReportMarkdown } from './etl/ingest-run-report';
+import { agentxEvidence } from './agentx-evidence';
 import { createConfigCache } from './etl/config-cache';
 import { createWorkflowRunServices } from './etl/workflow-run';
 import {
@@ -52,7 +53,7 @@ import {
   applyAgentxScrape,
   clientCoverage,
   endpointRoles,
-  recoverAgentxProfile,
+  processAgentxProfile,
 } from './etl/agentx-ingest';
 import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
 import {
@@ -581,15 +582,19 @@ async function main(): Promise<void> {
       // The CSV contains profiling summaries. Do not decompress the JSON time
       // series on the main thread, including when replaying an already-linked run.
       const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
-      if (csv) {
+      if (csv || trace?.profileJsonl) {
         for (const { mapped, raw } of file.rows) {
-          if (!mapped || !rows.includes(mapped)) continue;
-          const candidate = applyAgentxScrape(mapped, raw, csv);
-          if (candidate && trace?.profileJsonl) {
+          if (!mapped || !rows.includes(mapped) || mapped.benchmarkType !== 'agentic_traces')
+            continue;
+          const candidate = csv ? applyAgentxScrape(mapped, raw, csv) : undefined;
+          if (
+            trace?.profileJsonl &&
+            (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
+          ) {
             const input = fs.createReadStream(trace.profileJsonl);
             const lines = createInterface({ input, crlfDelay: Infinity });
             try {
-              await recoverAgentxProfile(mapped.metrics, candidate, lines);
+              await processAgentxProfile(mapped.metrics, candidate, lines);
             } catch {
               tracker.recordDbWarning(
                 'trace_replay',
@@ -717,6 +722,7 @@ async function main(): Promise<void> {
             toInsert,
             workflowRunId,
             date,
+            { hasAgentxProfile: Boolean(trace?.profileJsonl) },
           );
           console.log(
             `    benchmark rows: +${newCount} new, ${dupCount} dup, ` +

@@ -17,7 +17,16 @@ coverage and cache measurements can still be incomplete. Queue and KV
 occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
-In `meta`, when `server_metrics_ingest_version` is 1 and
+Check `server_counter_status` in the benchmark metrics and point `meta`.
+`verified` means both stored axes passed the 5% client coverage screen after
+ingest. It does not prove exact token equality. `mismatch`, `missing` and
+`unverified` withhold the service pair. Independent gauges and explicitly
+selected physical work may remain. A complete `server_response_requests`
+count with `server_response_prompt_tokens` and `server_response_generation_tokens`
+reports usage for successful profiling responses only. It cannot establish
+how much work the server did on other requests.
+
+In `meta`, when `server_cache_available` is true and
 `server_cache_hit_rate_source` is `trace_counters`, use the profiling
 measurements for the header. `server_cache_incomplete=1` means no reliable
 header rate. Do not substitute a full-trace average. Host is a subset of
@@ -26,7 +35,7 @@ header rate. Do not substitute a full-trace average. Host is a subset of
 Cache-dependent revenue and profit calculations cannot use a point marked
 `server_cache_incomplete=1`. A theoretical rate does not clear this flag.
 This also applies to an interpolated curve or fleet schedule that includes
-such a point. Legacy rows without the flag retain their original fallback.
+such a point. Missing provenance is not evidence of a cache hit or a zero.
 
 TRT may report combined cache hits and misses without a usable storage
 breakdown. In that case the generic `cache hit` series is unclassified.

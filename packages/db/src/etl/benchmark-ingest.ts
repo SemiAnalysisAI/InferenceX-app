@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type postgres from 'postgres';
+import { responseKeys } from '../agentx-evidence';
 import {
   isLogFileName,
   readCappedServerLogFile,
@@ -75,6 +76,7 @@ export async function bulkIngestBenchmarkRows(
   rows: BenchmarkPersistenceInput[],
   workflowRunId: number,
   date: string,
+  { hasAgentxProfile = false }: { hasAgentxProfile?: boolean } = {},
 ): Promise<{ newCount: number; dupCount: number; insertedIds: number[] }> {
   if (rows.length === 0) return { newCount: 0, dupCount: 0, insertedIds: [] };
 
@@ -167,6 +169,22 @@ export async function bulkIngestBenchmarkRows(
             'server_cache_hit_rate_source', benchmark_results.metrics->'server_cache_hit_rate_source'
           ))
         else excluded.metrics
+      end || case
+        -- An aggregate replay does not change trace_replay_id. Only retain
+        -- a complete response observation from that still-linked profile.
+        when excluded.benchmark_type = 'agentic_traces'
+          and benchmark_results.trace_replay_id is not null
+          and not ${hasAgentxProfile}::boolean
+          and not (excluded.metrics ? 'server_metrics_ingest_version')
+          and not (excluded.metrics ?| ${[...responseKeys]}::text[])
+          and benchmark_results.metrics ?& ${[...responseKeys]}::text[]
+          and benchmark_results.metrics->'server_response_requests' = excluded.metrics->'total_requests_completed'
+        then (
+          select jsonb_object_agg(key, value)
+          from jsonb_each(benchmark_results.metrics)
+          where key = any(${[...responseKeys]}::text[])
+        )
+        else '{}'::jsonb
       end || case when excluded.metrics ? 'server_kv_ingest_version' then '{}'::jsonb else jsonb_strip_nulls(
         jsonb_build_object(
           'kv_cache_pool_tokens', benchmark_results.metrics->'kv_cache_pool_tokens',

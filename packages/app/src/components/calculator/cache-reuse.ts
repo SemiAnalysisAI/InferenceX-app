@@ -2,6 +2,7 @@ import { parallelismLabel } from '@/components/inference/utils/parallelism-label
 import type { BenchmarkRow } from '@/lib/api/api';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { combinedCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { cacheUnavailable } from '@/lib/benchmarks/server-evidence';
 
 import type { GPUDataPoint } from './types';
 import type { GroupMeta, OverlayGroupMeta } from './useThroughputData';
@@ -32,7 +33,7 @@ export function cacheShareOf(point: GPUDataPoint): CacheShare | null {
   const row = point.sourceRow;
   if (!row) return null;
   const m = row.metrics;
-  if (m.server_cache_incomplete === 1) return null;
+  if (cacheUnavailable(m)) return null;
   const gpu = m.server_gpu_cache_hit_rate;
   const external = m.server_external_cache_hit_rate;
   const cpu = m.server_cpu_cache_hit_rate;

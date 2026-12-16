@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
+import { countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -52,7 +53,7 @@ const TOOLBAR_STRINGS = {
     queue: 'Queue counts are physical tasks. One request can appear on multiple workers.',
     pooledNote:
       'Cannot separate prefill and decode reliably. Raw counters can count the same prompt twice.',
-    diagnosticNote: 'Server diagnostics only. Transfers can include KV handoffs between workers.',
+    diagnosticNote: 'Physical work only. Worker counts can overlap and include KV handoffs.',
   },
   zh: {
     stage: '阶段',
@@ -66,7 +67,7 @@ const TOOLBAR_STRINGS = {
     frontendNote: '输入和输出取自与客户端核对过的前端计数器。综合命中量无法区分 cache 层级。',
     pooled: '原始计数器',
     aggregate: '服务端汇总',
-    physical: '实际处理量',
+    physical: '物理工作量',
     prefill: '预填充合计',
     decode: '解码合计',
     coverage: '实测数据源数 / 配置的 worker 数',
@@ -76,7 +77,7 @@ const TOOLBAR_STRINGS = {
     tokenSpeedNote: '吞吐量按已完成的 token 统计，cache 命中率按已接纳的 prompt 统计。',
     queue: '队列统计物理任务，同一请求可能出现在多个 worker 上。',
     pooledNote: '无法可靠区分预填充和解码。原始计数器可能重复统计同一条 prompt。',
-    diagnosticNote: '仅用于服务端诊断。传输量可能包含 worker 之间的 KV 交接。',
+    diagnosticNote: '仅显示物理工作量。各 worker 的计数可能重叠，也可能包含 KV 交接。',
   },
 } as const;
 
@@ -90,6 +91,7 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const t = TOOLBAR_STRINGS[locale];
   const meta = metrics?.meta;
   const scope = metrics?.scope ?? (meta?.disagg ? 'pooled' : 'aggregate');
+  const withheld = Boolean(meta && countersUnavailable(meta));
   const counts = { prefill: 0, decode: 0, router: 0, combined: 0, unknown: 0 };
   // A legacy summary has no availability information. Do not offer unverified URL aliases.
   const descriptors = metrics?.scope ? metrics.metricSources : [];
@@ -109,7 +111,18 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
   const incomplete = !prefillComplete || counts.decode === 0 || counts.decode !== d;
   const coverage = `${t.coverage}: P ${counts.prefill}/${p ?? '?'} · D ${counts.decode}/${d ?? '?'}`;
   const family = frameworkFamily(meta?.framework);
-  return { scope, label: t[scope], sources, coverage, incomplete, prefillComplete, family };
+  const label = withheld ? t.service : t[scope];
+  return {
+    scope,
+    label,
+    sources,
+    coverage,
+    incomplete,
+    prefillComplete,
+    family,
+    withheld,
+    physical: t.physical,
+  };
 }
 
 export function MetricScopeNote({
@@ -120,20 +133,25 @@ export function MetricScopeNote({
   diagnostic: boolean;
 }) {
   const t = TOOLBAR_STRINGS[useLocale()];
-  if (scope.scope === 'aggregate') return null;
+  const aggregate = scope.scope === 'aggregate';
+  if (aggregate && !diagnostic) return null;
+  const note = diagnostic
+    ? t.diagnosticNote
+    : scope.withheld || scope.scope === 'aggregate'
+      ? null
+      : scope.scope === 'service' && scope.family === 'atom'
+        ? t.atomNote
+        : scope.scope === 'service' && scope.family === 'tokenspeed'
+          ? t.tokenSpeedNote
+          : t[`${scope.scope}Note`];
   return (
     <p className="text-xs text-muted-foreground" data-testid="metric-scope-note">
-      <span className="font-medium text-foreground">{scope.coverage}</span>
-      {' · '}
-      {scope.incomplete && <span className="font-medium text-foreground">{t.partial} </span>}
-      {diagnostic
-        ? t.diagnosticNote
-        : scope.scope === 'service' && scope.family === 'atom'
-          ? t.atomNote
-          : scope.scope === 'service' && scope.family === 'tokenspeed'
-            ? t.tokenSpeedNote
-            : t[`${scope.scope}Note`]}{' '}
-      {t.queue}
+      {!aggregate && (
+        <span className="font-medium text-foreground">
+          {scope.coverage} · {scope.incomplete && t.partial}{' '}
+        </span>
+      )}
+      {note} {t.queue}
     </p>
   );
 }

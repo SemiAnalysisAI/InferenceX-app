@@ -23,6 +23,7 @@ import { pick } from 'stream-json/filters/pick.js';
 import { streamObject } from 'stream-json/streamers/stream-object.js';
 
 import { gunzipJsonWithinLimit } from '../etl/gzip-json-stream';
+import { agentxEvidence } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
 import { computeStoredProfileDistributions } from './derived-agentic-metrics';
@@ -300,9 +301,25 @@ async function streamExtractServerMetricSamples(
   return extractServerMetricSamples(JSON.stringify({ metrics: collected }));
 }
 
-export async function getAgenticAggregates(
+export function getAgenticAggregates(
   sql: DbClient,
   benchmarkResultIds: number[],
+): Promise<AgenticAggregateMap> {
+  return readAgenticAggregates(sql, benchmarkResultIds, true);
+}
+
+/** Metadata-only parity check. Never parse blobs or self-heal stale rows. */
+export function getCachedAgenticAggregates(
+  sql: DbClient,
+  benchmarkResultIds: number[],
+): Promise<AgenticAggregateMap> {
+  return readAgenticAggregates(sql, benchmarkResultIds, false);
+}
+
+async function readAgenticAggregates(
+  sql: DbClient,
+  benchmarkResultIds: number[],
+  allowFallback: boolean,
 ): Promise<AgenticAggregateMap> {
   if (benchmarkResultIds.length === 0) return {};
 
@@ -317,7 +334,7 @@ export async function getAgenticAggregates(
     select
       br.id as benchmark_result_id,
       atr.id as trace_replay_id,
-      c.framework, c.disagg,
+      c.framework, c.disagg, br.metrics,
       atr.aggregate_stats->'trtCachePairVerified' as trt_cache_pair_verified,
       atr.aggregate_stats->'version' as version,
       atr.aggregate_stats->'isl' as isl,
@@ -331,26 +348,35 @@ export async function getAgenticAggregates(
   `) as unknown as AggregateStatsRow[];
 
   const idsNeedingProfile: number[] = [];
-  const idsNeedingServer: { id: number; traceReplayId: number }[] = [];
-  const trtPd = new Set<number>();
+  const idsNeedingServer: { id: number; traceReplayId: number; allowPrefix: boolean }[] = [];
+  const leaveStale = new Set<number>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
     const agg = blankAggregate(id);
-    if (row.disagg && /trt/i.test(row.framework ?? '')) trtPd.add(id);
+    const evidence = agentxEvidence(row.metrics ?? {});
+    const cacheAvailable = evidence.status === 'verified' && evidence.cacheAvailable;
+    const trtPd = row.disagg && /trt/i.test(row.framework ?? '');
     if (Number(row.version) === STATS_VERSION) {
       agg.isl = row.isl ?? null;
       agg.osl = row.osl ?? null;
       agg.kvCacheUtil = row.kv_cache_util ?? null;
       // Earlier TRT P/D bundles dropped impossible hit windows, biasing
       // the surviving rates. A fresh chart or CSV cannot verify this bundle.
-      if (!trtPd.has(id) || row.trt_cache_pair_verified === true) {
+      if (cacheAvailable && (!trtPd || row.trt_cache_pair_verified === true)) {
         agg.prefixCacheHitRate = row.prefix_cache_hit_rate ?? null;
       }
-    } else {
+    } else if (allowFallback) {
       // No stats (or stale version) — schedule the blob-parse fallback below
       // so the response still surfaces data. Backfill should drain these.
       idsNeedingProfile.push(id);
-      idsNeedingServer.push({ id, traceReplayId: Number(row.trace_replay_id) });
+      // Only full ingest/backfill can verify TRT P/D paired windows.
+      // Version-stamping a fallback null would block that repair.
+      if (trtPd) leaveStale.add(Number(row.trace_replay_id));
+      idsNeedingServer.push({
+        id,
+        traceReplayId: Number(row.trace_replay_id),
+        allowPrefix: cacheAvailable && !trtPd,
+      });
     }
     result[id] = agg;
   }
@@ -425,7 +451,7 @@ export async function getAgenticAggregates(
   // Serial to avoid OOM on the decompressed JSON of a high-conc TP+EP row
   // (>500 MB raw). The aggregator is fronted by a blob cache, so the slow
   // path runs at most once per sibling set.
-  for (const { id, traceReplayId } of idsNeedingServer) {
+  for (const { id, traceReplayId, allowPrefix } of idsNeedingServer) {
     result[id] ??= blankAggregate(id);
     const blob = await readServerMetricsGz(sql, traceReplayId);
     if (!blob) continue;
@@ -442,9 +468,12 @@ export async function getAgenticAggregates(
     if (parsed) {
       const kvPct = percentilesOf(parsed.kvCacheUtil);
       // The legacy fallback has neither role scope nor paired-window proof.
-      const prefixPct = trtPd.has(id) ? null : percentilesOf(parsed.prefixCacheHitRate);
+      const prefixPct = allowPrefix ? percentilesOf(parsed.prefixCacheHitRate) : null;
       result[id].kvCacheUtil = kvPct;
       result[id].prefixCacheHitRate = prefixPct;
+      // Evidence is per benchmark. A policy-masked null must not erase
+      // observations for another benchmark linked to the same trace.
+      if (!allowPrefix && parsed.prefixCacheHitRate.length > 0) leaveStale.add(traceReplayId);
       const pending = pendingById.get(id);
       if (pending) {
         pending.stats.kvCacheUtil = kvPct;
@@ -461,6 +490,7 @@ export async function getAgenticAggregates(
   // clobbers good data. Fire-and-forget, best-effort (no-ops on a read-only
   // replica) — never delays or fails the response.
   for (const { traceReplayId, stats } of pendingById.values()) {
+    if (leaveStale.has(traceReplayId)) continue;
     writeBackTraceReplayJsonb(sql, 'aggregate_stats', traceReplayId, stats);
   }
 
@@ -472,6 +502,7 @@ interface AggregateStatsRow {
   trace_replay_id: number;
   framework: string | null;
   disagg: boolean | null;
+  metrics: Record<string, unknown> | null;
   trt_cache_pair_verified: unknown;
   version: unknown;
   isl: MetricPercentiles | null;

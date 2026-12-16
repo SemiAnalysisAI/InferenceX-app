@@ -32,6 +32,7 @@ import {
   type TimeSeriesPoint,
 } from '../etl/compute-chart-series';
 
+import { agentxEvidence, responseUsage, type AgentxCounterStatus } from '../agentx-evidence';
 import type { DbClient } from '../connection.js';
 import { readServerMetricsGz } from '../lib/server-metrics-storage';
 import { writeBackChartSeries } from './agentic-shared';
@@ -46,7 +47,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 11;
+const POINT_META_VERSION = 13;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -95,6 +96,12 @@ export interface PointMeta {
   server_cache_incomplete: number | null;
   server_cache_hit_rate_source: string | null;
   server_cache_tiers_verified: number | null;
+  server_counter_status: AgentxCounterStatus;
+  server_cache_available: boolean;
+  /** Completed response usage is independent of the sampled server counters. */
+  server_response_prompt_tokens?: number;
+  server_response_generation_tokens?: number;
+  server_response_requests?: number;
 }
 
 export interface TraceServerMetrics {
@@ -177,7 +184,8 @@ async function readWorkerSeries(
   return rows.flatMap(({ worker }) => (worker ? [worker] : []));
 }
 
-interface RawMetaRow extends PointMeta {
+interface RawMetaRow extends Omit<PointMeta, 'server_counter_status' | 'server_cache_available'> {
+  server_evidence: Record<string, unknown>;
   total_prompt_tokens: number | null;
   client_prompt_tokens: number | null;
   client_generation_tokens: number | null;
@@ -191,6 +199,8 @@ interface RawMetaRow extends PointMeta {
 }
 
 function buildMeta(row: RawMetaRow): PointMeta {
+  const { status, cacheAvailable } = agentxEvidence(row.server_evidence ?? {});
+  const cache = status === 'verified' && cacheAvailable;
   return {
     id: Number(row.id),
     hardware: row.hardware,
@@ -224,19 +234,27 @@ function buildMeta(row: RawMetaRow): PointMeta {
     benchmark_type: row.benchmark_type,
     date: row.date,
     run_url: row.run_url,
+    server_counter_status: status,
+    server_cache_available: cache,
+    ...responseUsage(row.server_evidence ?? {}),
     server_gpu_cache_hit_rate:
-      row.server_gpu_cache_hit_rate === null ? null : Number(row.server_gpu_cache_hit_rate),
+      cache && row.server_gpu_cache_hit_rate !== null
+        ? Number(row.server_gpu_cache_hit_rate)
+        : null,
     server_cpu_cache_hit_rate:
-      row.server_cpu_cache_hit_rate === null ? null : Number(row.server_cpu_cache_hit_rate),
+      cache && row.server_cpu_cache_hit_rate !== null
+        ? Number(row.server_cpu_cache_hit_rate)
+        : null,
     server_external_cache_hit_rate:
+      !cache ||
       row.server_external_cache_hit_rate === null ||
       row.server_external_cache_hit_rate === undefined
         ? null
         : Number(row.server_external_cache_hit_rate),
     server_metrics_ingest_version: row.server_metrics_ingest_version ?? null,
     server_cache_incomplete: row.server_cache_incomplete ?? null,
-    server_cache_hit_rate_source: row.server_cache_hit_rate_source ?? null,
-    server_cache_tiers_verified: row.server_cache_tiers_verified === 1 ? 1 : null,
+    server_cache_hit_rate_source: cache ? (row.server_cache_hit_rate_source ?? null) : null,
+    server_cache_tiers_verified: cache && row.server_cache_tiers_verified === 1 ? 1 : null,
   };
 }
 
@@ -247,6 +265,7 @@ export async function getTraceServerMetrics(
   const rows = (await sql`
     select
       br.trace_replay_id,
+      br.metrics as server_evidence,
       (atr.server_metrics_json_gz is not null) as has_blob,
       case when summary.is_current then encode(atr.chart_series_summary_gz, 'base64') end as summary_gz,
       case
@@ -366,6 +385,7 @@ export async function getTraceServerMetrics(
 }
 
 interface RawMetricSourceRow {
+  server_evidence: Record<string, unknown>;
   client_prompt_tokens: number | null;
   client_generation_tokens: number | null;
   trace_replay_id: number | null;
@@ -386,6 +406,7 @@ export async function getTraceServerMetricSource(
   const rows = (await sql`
     select
       br.trace_replay_id,
+      br.metrics as server_evidence,
       (atr.server_metrics_json_gz is not null) as has_blob,
       (atr.chart_series->>'version')::int as chart_series_version,
       c.framework,
@@ -408,9 +429,20 @@ export async function getTraceServerMetricSource(
   const row = rows[0];
   if (!row || !row.has_blob || row.trace_replay_id === null) return null;
 
+  const { status, cacheAvailable } = agentxEvidence(row.server_evidence ?? {});
+  // A source selector requests physical work, including transfers. It
+  // cannot independently validate a rejected cache measurement.
+  const physical = (source: MetricSourceSeries | null) => {
+    if (!source || (status === 'verified' && cacheAvailable)) return source;
+    if (!source.prefixCacheHitRate && !source.prefixCacheHitsTps && !source.promptTokensBySource)
+      return source;
+    return { ...source, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
+  };
   if (row.chart_series_version === CHART_SERIES_VERSION) {
-    if (!diagnostic) return row.metric_source;
-    return projectMetricSource(await readWorkerSeries(sql, row.trace_replay_id, true), sourceId);
+    if (!diagnostic) return physical(row.metric_source);
+    return physical(
+      projectMetricSource(await readWorkerSeries(sql, row.trace_replay_id, true), sourceId),
+    );
   }
 
   const blob = await readServerMetricsGz(sql, row.trace_replay_id);
@@ -423,5 +455,5 @@ export async function getTraceServerMetricSource(
   });
   if (!series) return null;
   writeBackChartSeries(sql, row.trace_replay_id, series);
-  return projectMetricSource(series.metricSources, sourceId);
+  return physical(projectMetricSource(series.metricSources, sourceId));
 }

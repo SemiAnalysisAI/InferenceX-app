@@ -1,7 +1,14 @@
+import { agentxEvidence, responseKeys } from '../agentx-evidence';
+import { completedUsageAccumulator } from './agentx-completed-usage';
 import { agrees, deriveAgentxCounters } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { deriveAgentxKvCapacity } from './agentx-server-metrics';
-import { parseScrapeCsv, sumStat } from './agentx-server-metrics/scrape';
+import {
+  parseScrapeCsv,
+  sumStat,
+  type Scrape,
+  type ScrapeSeries,
+} from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
 
 const matches = (n: number | null | undefined, expected: number | undefined) =>
@@ -60,6 +67,106 @@ export function clientCoverage(raw: Record<string, unknown>, metrics: Record<str
   };
 }
 
+interface HistogramEvidence {
+  csvPromptTokens: number;
+  csvGenerationTokens: number;
+  histogramCount: number;
+  profilingGenerationTokens?: number;
+}
+
+interface ProfileCandidate {
+  clientPromptTokens: number;
+  clientGenerationTokens: number;
+  completed: number;
+  csvPromptTokens?: number;
+  csvGenerationTokens?: number;
+  histogram?: HistogramEvidence;
+}
+
+function requestHistogram(scrape: Scrape, name: string) {
+  const rows = scrape.get(name);
+  if (
+    !rows?.length ||
+    !rows.every(({ stats }) =>
+      [stats.count, stats.sum].every((n) => n !== undefined && Number.isSafeInteger(n) && n >= 0),
+    )
+  )
+    return null;
+  const count = sumStat(scrape, name, undefined, ['count']);
+  const sum = sumStat(scrape, name, undefined, ['sum']);
+  if (count === null || sum === null || !Number.isSafeInteger(count) || !Number.isSafeInteger(sum))
+    return null;
+  return { count, sum };
+}
+
+function wholeCounter(scrape: Scrape, name: string) {
+  const rows = scrape.get(name);
+  if (
+    !rows?.length ||
+    !rows.every(
+      ({ stats }) =>
+        stats.total !== undefined && Number.isSafeInteger(stats.total) && stats.total >= 0,
+    )
+  )
+    return null;
+  return sumStat(scrape, name, undefined, ['total']);
+}
+
+function splitWindow(
+  scrape: Scrape,
+  framework: string,
+  completed: number,
+): HistogramEvidence | undefined {
+  if (framework === 'mori-sglang') {
+    // Decode also reports transferred prompt tokens, and prefill reports
+    // bootstrap generation. Require a labelled counter and histogram per leg.
+    const leg = (role: string, name: string) => {
+      const rows = new Map<string, ScrapeSeries[]>();
+      const histogramName = `${name}_histogram`;
+      for (const key of [name, histogramName]) {
+        const series = scrape.get(key);
+        if (!series?.every((r) => ['prefill', 'decode'].includes(r.labels.engine_type ?? '')))
+          return null;
+        rows.set(
+          key,
+          series.filter((r) => r.labels.engine_type === role),
+        );
+      }
+      const hist = requestHistogram(rows, histogramName);
+      return hist && hist.sum === wholeCounter(rows, name) ? hist : null;
+    };
+    const prompt = leg('prefill', 'sglang:prompt_tokens');
+    const generation = leg('decode', 'sglang:generation_tokens');
+    if (prompt && generation && prompt.count > completed && prompt.count === generation.count)
+      return {
+        csvPromptTokens: prompt.sum,
+        csvGenerationTokens: generation.sum,
+        histogramCount: prompt.count,
+      };
+  }
+  if (framework === 'dynamo-vllm') {
+    // Only the global output counter spans both phases. The output histogram
+    // instead cross-checks the profiling phase on its own.
+    const prompt = requestHistogram(scrape, 'dynamo_frontend_input_sequence_tokens');
+    const generation = requestHistogram(scrape, 'dynamo_frontend_output_sequence_tokens');
+    const global = wholeCounter(scrape, 'dynamo_frontend_output_tokens');
+    if (
+      prompt &&
+      generation &&
+      global !== null &&
+      prompt.count > completed &&
+      generation.count === completed
+    )
+      return {
+        csvPromptTokens: prompt.sum,
+        csvGenerationTokens: global,
+        histogramCount: prompt.count,
+        profilingGenerationTokens: generation.sum,
+      };
+  }
+  return undefined;
+}
+
 /**
  * Derive before the benchmark upsert, not only while linking a new trace. Replaying
  * an old run must repair the headline even when its multi-GB trace is already linked.
@@ -107,7 +214,7 @@ export function applyAgentxScrape(
     mismatch(nextOut, output);
   // Keep the measured pair before applying the legacy preservation guard.
   // A response-usage investigation must never validate a producer fallback.
-  const candidate =
+  let candidate: ProfileCandidate | undefined =
     rejected &&
     !oldPair &&
     input &&
@@ -162,41 +269,65 @@ export function applyAgentxScrape(
     if (!('server_external_cache_hit_rate' in values))
       delete metrics.server_external_cache_hit_rate;
     if (values.server_gpu_cache_hit_rate === null) {
+      delete metrics.server_cache_tiers_verified;
       delete metrics.server_cache_hit_rate_source;
       metrics.server_cache_incomplete = 1;
     } else {
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }
-  if (rejected && !oldPair && input && output && metrics.total_requests_completed) {
+  // A withheld P/D prompt is null, not a numeric mismatch. Still investigate
+  // a whole-window profile without restoring the withheld total on failure.
+  const withheld = config.disagg && values.total_prompt_tokens === null;
+  if ((rejected || withheld) && !oldPair && input && output && metrics.total_requests_completed) {
     // Only request-level histograms with complete event counts and both
     // exact token sums qualify. Never mix two families or infer a cache rate.
     const scrape = parseScrapeCsv(csv.toString('utf8'));
     const completed = metrics.total_requests_completed;
-    const pairs = [
+    if (config.disagg) {
+      const histogram = splitWindow(scrape, config.framework, completed);
+      if (histogram) {
+        candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };
+        candidate.histogram = histogram;
+      }
+    }
+    if (!rejected) return candidate;
+    const pairs: [string, string][] = [
       ['dynamo_frontend_input_sequence_tokens', 'dynamo_frontend_output_sequence_tokens'],
     ];
     if (!config.disagg)
       pairs.push(['vllm:request_prompt_tokens', 'vllm:request_generation_tokens']);
-    for (const pair of pairs) {
-      const [prompt, generation] = pair.map((name) => {
-        const rows = scrape.get(name);
-        if (
-          !rows?.length ||
-          !rows.every((r) => r.stats.count !== undefined && r.stats.sum !== undefined) ||
-          sumStat(scrape, name, undefined, ['count']) !== completed
-        )
-          return null;
-        return sumStat(scrape, name, undefined, ['sum']);
-      });
-      if (prompt === Math.round(input) && generation === Math.round(output)) {
+    for (const [promptName, generationName] of pairs) {
+      const prompt = requestHistogram(scrape, promptName);
+      const generation = requestHistogram(scrape, generationName);
+      if (!prompt || !generation || prompt.count !== generation.count) continue;
+      if (
+        prompt.count === completed &&
+        prompt.sum === Math.round(input) &&
+        generation.sum === Math.round(output)
+      ) {
         Object.assign(metrics, {
-          total_prompt_tokens: prompt,
-          total_generation_tokens: generation,
+          total_prompt_tokens: prompt.sum,
+          total_generation_tokens: generation.sum,
           server_request_histogram_verified: 1,
         });
         delete metrics.server_token_coverage_mismatch;
         return;
+      }
+      // Longer aggregate vLLM windows are candidates only. The trace must
+      // account for every extra request and both token sums before use.
+      if (
+        promptName === 'vllm:request_prompt_tokens' &&
+        prompt.count > completed &&
+        prompt.sum > 0 &&
+        generation.sum > 0
+      ) {
+        candidate ??= { clientPromptTokens: input, clientGenerationTokens: output, completed };
+        candidate.histogram = {
+          csvPromptTokens: prompt.sum,
+          csvGenerationTokens: generation.sum,
+          histogramCount: prompt.count,
+        };
       }
     }
   }
@@ -211,8 +342,47 @@ export async function recoverAgentxProfile(
   lines: AsyncIterable<string> | Iterable<string>,
 ) {
   const usage = await readAgentxResponseUsage(lines);
-  const pair = correctAgentxResponseUsage(usage, candidate);
-  if (!pair || !usage) return;
+  if (!usage) return;
+  let pair = correctAgentxResponseUsage(usage, candidate);
+  if (!pair && candidate.histogram) {
+    pair = correctAgentxResponseUsage(usage, { ...candidate, ...candidate.histogram });
+    if (pair) metrics.server_request_histogram_verified = 1;
+  }
+  if (!pair) return;
   Object.assign(metrics, pair, { server_warmup_requests_excluded: usage.warmup.count });
   delete metrics.server_token_coverage_mismatch;
+}
+
+/** Strict physical recovery and completed response usage share a single trace read. */
+export async function processAgentxProfile(
+  metrics: Record<string, number>,
+  candidate: ReturnType<typeof applyAgentxScrape>,
+  lines: AsyncIterable<string> | Iterable<string>,
+) {
+  for (const key of responseKeys) delete metrics[key];
+  if (agentxEvidence(metrics).status === 'verified') {
+    if (candidate) await recoverAgentxProfile(metrics, candidate, lines);
+    return;
+  }
+  const usage = completedUsageAccumulator(metrics.total_requests_completed);
+  async function* observed() {
+    for await (const line of lines) {
+      usage.add(line);
+      yield line;
+    }
+  }
+  const stream = observed();
+  if (candidate) {
+    // Expose next() only: strict validation can reject a cancelled request
+    // early, but must not close the underlying iterator on its way out.
+    await recoverAgentxProfile(metrics, candidate, {
+      [Symbol.asyncIterator]: () => ({ next: () => stream.next() }),
+    });
+  }
+  // Drain through observed(), including trailing records and stream errors.
+  for (;;) {
+    const { done } = await stream.next();
+    if (done) break;
+  }
+  if (agentxEvidence(metrics).status !== 'verified') Object.assign(metrics, usage.result());
 }

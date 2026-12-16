@@ -6,7 +6,14 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
-import { PrefixCacheHitRateCard, PromptTokenSourceCard } from './server-metric-cards';
+import {
+  KvCacheUtilizationCard,
+  PrefixCacheHitRateCard,
+  PromptTokenSourceCard,
+  ThroughputCard,
+} from './server-metric-cards';
+import { counterAvailability } from './counter-availability';
+import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 
 declare global {
@@ -308,8 +315,8 @@ describe('time series keyboard navigation', () => {
 
 const points = (value: number) => [{ t: 0, value }];
 
-function renderCacheCards(path: string, combinedCache: boolean, hitKey: string | null) {
-  const sliced: PhaseSlicedSeries<ServerSeriesLike> = {
+function cacheFixture(hitKey: string | null): PhaseSlicedSeries<ServerSeriesLike> {
+  return {
     durationS: 1,
     series: {
       prefixCacheHitRate: hitKey ? points(0.75) : [],
@@ -318,12 +325,15 @@ function renderCacheCards(path: string, combinedCache: boolean, hitKey: string |
       promptTokensBySource: hitKey ? { [hitKey]: points(3), 'compute (miss)': points(1) } : {},
       decodeTps: [],
       queueDepth: [],
-      kvCacheUsage: [],
+      kvCacheUsage: points(0.6),
       kvCacheUsageByEngine: [],
       hostKvCacheUsage: [],
     },
   };
-  const props = { sliced, combinedCache, scopeLabel: 'Frontend' };
+}
+
+function renderCacheCards(path: string, combinedCache: boolean, hitKey: string | null) {
+  const props = { sliced: cacheFixture(hitKey), combinedCache, scopeLabel: 'Frontend' };
   act(() =>
     root.render(
       <PathnameContext.Provider value={path}>
@@ -335,6 +345,48 @@ function renderCacheCards(path: string, combinedCache: boolean, hitKey: string |
 }
 
 describe('combined cache chart coverage', () => {
+  it('withholds rejected service counters and stale cache data while retaining KV gauges', () => {
+    const availability = counterAvailability(
+      { server_counter_status: 'mismatch' } as PointMeta,
+      'en',
+    );
+    const props = { sliced: cacheFixture('cache hit'), scopeLabel: 'Service' };
+    act(() =>
+      root.render(
+        <>
+          <ThroughputCard
+            {...props}
+            unavailable={availability.throughput}
+            selected={new Set(['input'])}
+            onSelectedChange={() => {}}
+          />
+          <PrefixCacheHitRateCard
+            {...props}
+            combinedCache
+            unavailable={availability.cache}
+            promptDenominator
+          />
+          <PromptTokenSourceCard
+            {...props}
+            combinedCache
+            unavailable={availability.cache}
+            atom={false}
+          />
+          <KvCacheUtilizationCard sliced={props.sliced} scopeLabel={null} />
+        </>,
+      ),
+    );
+    const empty = container.querySelectorAll('[data-testid="agentic-chart-empty"]');
+    expect(empty).toHaveLength(3);
+    for (const state of empty) expect(state.textContent).toContain('disagree with the client');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
+    expect(container.querySelector('[data-testid="throughput-series-select"]')).toBeNull();
+    expect(container.querySelectorAll('[role="slider"]')).toHaveLength(1);
+    expect(container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain(
+      '60%',
+    );
+  });
+
   it.each([
     ['/infx/inference', 'paired hit and prompt counters', 'Full profiling totals may differ'],
     ['/zh/infx/inference', '能配对的区间', '整个 profiling 阶段的汇总值'],

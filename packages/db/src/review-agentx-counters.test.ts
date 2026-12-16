@@ -38,6 +38,16 @@ describe('child-only server replay', () => {
     expect(result.patch.server_token_coverage_mismatch).toBeUndefined();
     const rejected = await inspectRow(row, () => [event('warmup', 20, 2), profile]);
     expect(rejected.patch.server_token_coverage_mismatch).toBe(1);
+    expect(rejected.patch.server_response_prompt_tokens).toBe(100);
+    const only = await inspectRow(
+      { ...row, csv: null, metrics: { total_requests_completed: 1 } },
+      () => [profile],
+    );
+    expect(only.patch).toEqual({
+      server_response_requests: 1,
+      server_response_prompt_tokens: 100,
+      server_response_generation_tokens: 10,
+    });
   });
   it('rejects missing, different, pooled and non-Neon targets before connecting', () => {
     const target = 'postgresql://ep-sandbox.example.neon.tech/neondb';

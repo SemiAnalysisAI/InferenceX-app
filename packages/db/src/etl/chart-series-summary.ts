@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 
+import type { AgentxCounterStatus } from '../agentx-evidence';
 import {
   CHART_SERIES_VERSION,
   averageAcrossEngines,
@@ -26,6 +27,8 @@ type Source = Worker['source'];
 interface Context {
   framework: string;
   disagg: boolean;
+  server_counter_status: AgentxCounterStatus;
+  server_cache_available: boolean;
   prefill_num_workers?: number;
   decode_num_workers?: number;
   clientPromptTokens?: number | null;
@@ -250,7 +253,7 @@ function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
 
   // Only the prompt grid gives the sample period. A gap between surviving
   // cache observations must not multiply either count.
-  let tick = series.timeslicesCount === 1 ? series.durationS : Infinity;
+  let tick = Infinity;
   let input = 0;
   let matched = 0;
   let complete = true;
@@ -276,6 +279,7 @@ function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
   const rate = meta.server_gpu_cache_hit_rate;
   if (
     !total ||
+    !Number.isFinite(total) ||
     total <= 0 ||
     rate === null ||
     rate === undefined ||
@@ -284,7 +288,7 @@ function supportedTrtPairs(series: ChartSeriesSummary, meta: Context): boolean {
     !Number.isFinite(tick) ||
     tick <= 0
   )
-    return complete;
+    return false;
 
   // TRT's unclassified counter already includes reuse. Only verified
   // disjoint tiers add external hits (including CPU) to the local count.
@@ -308,7 +312,21 @@ export function projectTraceServerMetrics(
   meta: Context,
 ): ChartSeriesSummary & { scope: TraceScope } {
   const view = projectScope(summary, workers, meta);
-  return supportedTrtPairs(view, meta)
+  // Role evidence can disambiguate a chart, but cannot rehabilitate a
+  // rejected or absent profiling capture. Leave independent gauges and
+  // source descriptors in place for explicitly selected physical work.
+  if (meta.server_counter_status !== 'verified') {
+    return {
+      ...view,
+      scope: meta.disagg ? 'pooled' : 'aggregate',
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitRate: [],
+      prefixCacheHitsTps: [],
+      promptTokensBySource: {},
+    };
+  }
+  return meta.server_cache_available && supportedTrtPairs(view, meta)
     ? view
     : { ...view, prefixCacheHitRate: [], prefixCacheHitsTps: [], promptTokensBySource: {} };
 }

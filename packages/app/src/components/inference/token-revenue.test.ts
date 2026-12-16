@@ -43,6 +43,29 @@ const openRouterPricing: TokenRevenuePricing = {
 };
 
 describe('token revenue', () => {
+  it('never prices stale tiers or falls back to disputed token counts', () => {
+    for (const status of ['missing', 'mismatch', 'unverified'] as const) {
+      const p = point({
+        hw: 'gb300',
+        server_counter_status: status,
+        server_cache_available: true,
+        server_gpu_cache_hit_rate: 0.5,
+        theoretical_cache_hit_rate: 0.95,
+        total_prompt_tokens: 9,
+        total_generation_tokens: 1,
+      });
+      expect(tokenRevenuePerGpuHour(p, openRouterPricing)).toBeNull();
+      expect(inputTokenShareForRevenue(p)).toBeCloseTo(0.8);
+      expect(
+        inputTokenShareForRevenue({
+          ...p,
+          input_tput_per_gpu: undefined,
+          output_tput_per_gpu: undefined,
+        }),
+      ).toBeNull();
+    }
+  });
+
   it('drops stale revenue only when pricing depends on incomplete counters', () => {
     const p = point({
       hw: 'gb300',

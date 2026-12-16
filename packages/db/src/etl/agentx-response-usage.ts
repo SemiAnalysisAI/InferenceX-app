@@ -12,6 +12,8 @@ export interface AgentxResponseUsage {
 }
 
 interface UsageCheck {
+  histogramCount?: number;
+  profilingGenerationTokens?: number;
   csvPromptTokens?: number | null;
   csvGenerationTokens?: number | null;
   clientPromptTokens?: number;
@@ -104,6 +106,11 @@ export function correctAgentxResponseUsage(
       csvGenerationTokens,
     ].every((n) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0) ||
     profiling.count !== input.completed ||
+    (input.profilingGenerationTokens !== undefined &&
+      input.profilingGenerationTokens !== profiling.generation) ||
+    (input.histogramCount !== undefined &&
+      (!Number.isSafeInteger(input.histogramCount) ||
+        input.histogramCount !== profiling.count + warmup.count)) ||
     profiling.prompt + warmup.prompt !== csvPromptTokens ||
     profiling.generation + warmup.generation !== csvGenerationTokens ||
     !clientPromptTokens ||

@@ -3,13 +3,15 @@
 // bundles or replacing client, power, capacity or request-profile data.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { applyAgentxScrape, clientCoverage, recoverAgentxProfile } from './etl/agentx-ingest.js';
+import { applyAgentxScrape, clientCoverage, processAgentxProfile } from './etl/agentx-ingest.js';
+import { agentxEvidence, responseKeys, responseUsage } from './agentx-evidence.js';
 import { readTraceProfileLines } from './lib/trace-profile-storage.js';
 import { agrees } from './etl/agentx-counters.js';
 import type { ConfigParams } from './etl/config-cache.js';
 import { createAdminSql } from './etl/db-utils.js';
 
 const fields = [
+  ...responseKeys,
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',
@@ -42,7 +44,7 @@ interface Row {
   revision: string;
   metrics: Record<string, number>;
   config: ConfigParams;
-  csv: Buffer;
+  csv: Buffer | null;
 }
 
 export async function inspectRow(
@@ -50,14 +52,18 @@ export async function inspectRow(
   profile?: () => AsyncIterable<string> | Iterable<string>,
 ) {
   const metrics = structuredClone(row.metrics);
+  for (const key of responseKeys) delete metrics[key];
   delete metrics.server_token_coverage_mismatch;
   delete metrics.server_cache_incomplete;
-  const candidate = applyAgentxScrape(
-    { config: row.config, benchmarkType: 'agentic_traces', metrics },
-    {},
-    row.csv,
-  );
-  if (candidate && profile) await recoverAgentxProfile(metrics, candidate, profile());
+  const candidate = row.csv
+    ? applyAgentxScrape(
+        { config: row.config, benchmarkType: 'agentic_traces', metrics },
+        {},
+        row.csv,
+      )
+    : undefined;
+  if (profile && agentxEvidence(metrics).status !== 'verified')
+    await processAgentxProfile(metrics, candidate, profile());
   const { clientPromptTokens: input, clientGenerationTokens: output } = clientCoverage(
     {},
     row.metrics,
@@ -71,7 +77,8 @@ export async function inspectRow(
   }
   const gpu = metrics.server_gpu_cache_hit_rate ?? 0;
   const external = metrics.server_external_cache_hit_rate ?? metrics.server_cpu_cache_hit_rate ?? 0;
-  assert.ok(gpu >= 0 && external >= 0 && gpu + external <= 1 + 1e-9, 'Invalid cache partition');
+  if (metrics.server_cache_hit_rate_source)
+    assert.ok(gpu >= 0 && external >= 0 && gpu + external <= 1 + 1e-9, 'Invalid cache partition');
   const patch = Object.fromEntries(
     fields.filter((k) => Object.hasOwn(metrics, k)).map((k) => [k, metrics[k]]),
   );
@@ -85,7 +92,7 @@ async function main() {
     process.env.REVIEW_BRANCH_ID ?? '',
     process.env.REVIEW_CHILD_IDENTITY ?? '',
   );
-  const sql = createAdminSql({ url, max: 1, onnotice: () => {} });
+  const sql = createAdminSql({ url, max: 4, onnotice: () => {} });
   try {
     const [proof] =
       await sql`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
@@ -105,29 +112,51 @@ async function main() {
             'prefillDpAttn',c.prefill_dp_attention,'decodeDpAttn',c.decode_dp_attention) config
         from benchmark_results b join configs c on b.config_id=c.id
         join agentic_trace_replay a on a.id=b.trace_replay_id
-        where b.benchmark_type='agentic_traces' and a.server_metrics_csv is not null
-          and (not (b.metrics ? 'server_metrics_ingest_version') or b.metrics ? 'server_token_coverage_mismatch') and b.id>${last}
+        where b.benchmark_type='agentic_traces'
+          and c.hardware not like 'tpu%'
+          and (not (b.metrics ? 'server_metrics_ingest_version') or b.metrics ? 'server_token_coverage_mismatch'
+            or b.metrics->>'total_prompt_tokens' is null or b.metrics->>'total_generation_tokens' is null)
+          and b.id>${last}
         order by b.id limit 32`;
       if (rows.length === 0) break;
-      for (const row of rows) {
-        const change = await inspectRow(
-          row,
-          row.requests > row.metrics.total_requests_completed!
-            ? () => readTraceProfileLines(sql, Number(row.trace))
-            : undefined,
+      for (let offset = 0; offset < rows.length; offset += 4) {
+        await Promise.all(
+          rows.slice(offset, offset + 4).map(async (row) => {
+            const change = await inspectRow(row, () =>
+              readTraceProfileLines(sql, Number(row.trace)),
+            );
+            if (
+              change.patch.server_metrics_ingest_version === 1 &&
+              (!row.metrics.server_metrics_ingest_version ||
+                (agentxEvidence({ ...row.metrics, ...change.patch }).status === 'verified' &&
+                  !change.patch.server_token_coverage_mismatch &&
+                  change.patch.total_prompt_tokens &&
+                  change.patch.total_generation_tokens &&
+                  (change.patch.total_prompt_tokens !== row.metrics.total_prompt_tokens ||
+                    change.patch.total_generation_tokens !== row.metrics.total_generation_tokens)))
+            )
+              changes.push(change);
+            else {
+              // An independently complete response ledger does not repair a
+              // worker counter. Preserve every original observation in this case.
+              const usage = responseUsage({ ...row.metrics, ...change.patch });
+              if (usage && !responseUsage(row.metrics))
+                changes.push({
+                  ...change,
+                  patch: {
+                    ...Object.fromEntries(
+                      fields
+                        .filter((k) => Object.hasOwn(row.metrics, k))
+                        .map((k) => [k, row.metrics[k]]),
+                    ),
+                    ...usage,
+                  },
+                });
+            }
+          }),
         );
-        if (
-          change.patch.server_metrics_ingest_version === 1 &&
-          (!row.metrics.server_metrics_ingest_version ||
-            (!change.patch.server_token_coverage_mismatch &&
-              change.patch.total_prompt_tokens &&
-              change.patch.total_generation_tokens &&
-              (change.patch.total_prompt_tokens !== row.metrics.total_prompt_tokens ||
-                change.patch.total_generation_tokens !== row.metrics.total_generation_tokens)))
-        )
-          changes.push(change);
-        last = row.id;
       }
+      last = rows.at(-1)!.id;
     }
     console.log('Validated server-only candidates:', changes.length);
     if (changes.length === 0) return;

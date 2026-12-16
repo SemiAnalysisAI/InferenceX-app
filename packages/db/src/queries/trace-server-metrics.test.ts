@@ -31,9 +31,21 @@ function currentSeries(): ChartSeries {
   };
 }
 
+const verified = {
+  total_prompt_tokens: 1000,
+  total_generation_tokens: 100,
+  mean_input_tokens: 100,
+  mean_output_tokens_actual: 10,
+  total_requests_completed: 10,
+  server_metrics_ingest_version: 1,
+  server_gpu_cache_hit_rate: 0.6,
+  server_cache_hit_rate_source: 'trace_counters',
+};
+
 function metaRow(overrides: Record<string, unknown> = {}) {
   return {
     id: 42,
+    server_evidence: verified,
     trace_replay_id: 7,
     has_blob: true,
     summary_gz: null,
@@ -90,6 +102,109 @@ function mockSql(queue: unknown[][]): { sql: DbClient; calls: string[] } {
 const point = (value: number) => [{ t: 0, value }];
 
 describe('getTraceServerMetrics', () => {
+  it('shows only complete response usage without repairing mismatched counters', async () => {
+    const usage = {
+      server_response_prompt_tokens: 1000,
+      server_response_generation_tokens: 100,
+      server_response_requests: 10,
+    };
+    const evidence = { ...verified, total_generation_tokens: 120, ...usage };
+    const { sql, calls } = mockSql([
+      [metaRow({ server_evidence: evidence })],
+      [metaRow({ server_evidence: { ...evidence, server_response_generation_tokens: undefined } })],
+    ]);
+    expect(await getTraceServerMetrics(sql, 42)).toMatchObject({
+      meta: {
+        ...usage,
+        server_counter_status: 'mismatch',
+        server_cache_available: false,
+        server_gpu_cache_hit_rate: null,
+      },
+      prefillTps: [],
+      decodeTps: [],
+      prefixCacheHitRate: [],
+    });
+    const partial = await getTraceServerMetrics(sql, 42);
+    for (const key of Object.keys(usage)) expect(partial?.meta).not.toHaveProperty(key);
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['mismatch', { ...verified, total_generation_tokens: 120 }],
+    ['unverified', { ...verified, server_metrics_ingest_version: undefined }],
+    ['missing', {}],
+  ] as const)(
+    'does not claim service throughput or cache for %s counters',
+    async (status, evidence) => {
+      const chart = {
+        ...currentSeries(),
+        serviceSource: 'frontend',
+        decodeTps: point(10),
+        kvCacheUsage: point(0.4),
+        hostKvCacheUsage: point(0.2),
+        queueDepth: [{ t: 0, running: 1, waiting: 2, total: 3 }],
+        prefixCacheHitRate: point(0.6),
+        prefixCacheHitsTps: point(60),
+        promptTokensBySource: { local: point(60) },
+      };
+      const { sql } = mockSql([
+        [
+          metaRow({
+            server_evidence: evidence,
+            chart_series: chart,
+            server_gpu_cache_hit_rate: 0.6,
+            server_cpu_cache_hit_rate: 0,
+            server_external_cache_hit_rate: 0,
+            server_cache_tiers_verified: 1,
+            server_cache_hit_rate_source: 'trace_counters',
+          }),
+        ],
+      ]);
+      const result = await getTraceServerMetrics(sql, 42);
+      expect(result).toMatchObject({
+        scope: 'pooled',
+        meta: {
+          server_counter_status: status,
+          server_cache_available: false,
+          server_gpu_cache_hit_rate: null,
+          server_cpu_cache_hit_rate: null,
+          server_external_cache_hit_rate: null,
+          server_cache_hit_rate_source: null,
+          server_cache_tiers_verified: null,
+        },
+        prefillTps: [],
+        decodeTps: [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+        kvCacheUsage: chart.kvCacheUsage,
+        hostKvCacheUsage: chart.hostKvCacheUsage,
+        queueDepth: chart.queueDepth,
+      });
+      expect(result?.meta).not.toHaveProperty('server_evidence');
+    },
+  );
+
+  it('keeps corroborated throughput without resurrecting a rejected cache observation', async () => {
+    const chart = { ...currentSeries(), decodeTps: point(10), prefixCacheHitRate: point(0) };
+    const { sql } = mockSql([
+      [
+        metaRow({
+          disagg: false,
+          chart_series: chart,
+          server_evidence: { ...verified, server_cache_incomplete: 1 },
+        }),
+      ],
+    ]);
+    expect(await getTraceServerMetrics(sql, 42)).toMatchObject({
+      scope: 'aggregate',
+      prefillTps: chart.prefillTps,
+      decodeTps: chart.decodeTps,
+      prefixCacheHitRate: [],
+      meta: { server_counter_status: 'verified', server_cache_available: false },
+    });
+  });
+
   it.each([
     // Rounded millions of tokens on the warmup-inclusive child summary grids.
     [448587, true, 981, 1042, 444, 299, 0.94889, 0.00424],
@@ -218,6 +333,43 @@ describe('getTraceServerMetrics', () => {
 });
 
 describe('getTraceServerMetricSource', () => {
+  it.each(['prefill-0', 'role:prefill', 'physical'])(
+    'preserves physical throughput and gauges only on %s without evidence',
+    async (id) => {
+      const worker = {
+        ...workerSource('prefill', 'a', [0.3]),
+        kvCacheUsage: point(0.3),
+        hostKvCacheUsage: point(0.25),
+        queueDepth: [{ t: 0, running: 3, waiting: 1, total: 4 }],
+        promptTps: point(100),
+        generationTps: point(10),
+        prefixCacheHitRate: point(0.6),
+        prefixCacheHitsTps: point(60),
+        promptTokensBySource: { local: point(60) },
+      };
+      const { sql } = mockSql([
+        [
+          metaRow({
+            chart_series_version: CHART_SERIES_VERSION,
+            metric_source: worker,
+            server_evidence: {},
+          }),
+        ],
+        [{ worker }],
+      ]);
+      expect(await getTraceServerMetricSource(sql, 42, id)).toMatchObject({
+        promptTps: worker.promptTps,
+        generationTps: worker.generationTps,
+        kvCacheUsage: worker.kvCacheUsage,
+        hostKvCacheUsage: worker.hostKvCacheUsage,
+        queueDepth: worker.queueDepth,
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+      });
+    },
+  );
+
   it('returns only the selected source from a current precomputed series', async () => {
     const metricSource = {
       source: {

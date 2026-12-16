@@ -1017,6 +1017,45 @@ describe('rowToAggDataEntry — J per active token', () => {
   const fromCounts = (s: number) =>
     1 / ((1 - s) / measured.joules_per_input_token + 1 / measured.joules_per_output_token);
 
+  it('withholds rejected fields and active energy without suppressing measured joules', () => {
+    for (const status of ['mismatch', 'missing', 'unverified', 'verified']) {
+      const row = activeRow({ total_generation_tokens: 500 });
+      Object.assign(row.metrics, { server_counter_status: status, server_cache_available: false });
+      const point = transformBenchmarkRows([row]).chartData[0][0];
+      expect(point.server_counter_status).toBe(status);
+      expect(point.server_cache_available).toBe(false);
+      expect(point.total_prompt_tokens).toBe(
+        status === 'verified' ? measured.total_prompt_tokens : undefined,
+      );
+      expect(point.total_generation_tokens).toBe(status === 'verified' ? 500 : undefined);
+      expect(point.server_gpu_cache_hit_rate).toBeUndefined();
+      expect(point.active_token_energy).toBeUndefined();
+      expect(point.measuredJPerActiveToken).toBeUndefined();
+      expect(point.measuredJPerTotalToken?.y).toBe(measured.joules_per_total_token);
+    }
+  });
+
+  it('uses verified prefill cache measurements, including zero and host within external', () => {
+    for (const hit of [0, 0.3]) {
+      const row = activeRow(
+        {
+          server_gpu_cache_hit_rate: hit,
+          server_external_cache_hit_rate: hit,
+          server_cpu_cache_hit_rate: hit / 2,
+        },
+        { disagg: true },
+      );
+      Object.assign(row.metrics, {
+        server_counter_status: 'verified',
+        server_cache_available: true,
+      });
+      expect(rowToAggDataEntry(row).active_token_energy).toMatchObject({
+        cachedShare: 2 * hit,
+        cachedShareSource: 'measured',
+      });
+    }
+  });
+
   it('divides window energy by uncached prompt plus output, with the engine share Measured', () => {
     const entry = rowToAggDataEntry(activeRow());
     const energy = entry.active_token_energy!;

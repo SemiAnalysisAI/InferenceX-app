@@ -12,6 +12,7 @@ import {
   evaluateTrendCurves,
   groupTrendRows,
   prepareTrendRows,
+  rowToLightweightPoint,
   trendMetricDependencies,
   type TrendLinesResult,
   type TrendRow,
@@ -92,6 +93,24 @@ const curve = (date: string, run: number, itl: (conc: number) => Record<string, 
   }));
 
 describe('compactTrendHistory', () => {
+  it('preserves nonnumeric evidence fields and suppresses unsupported historical prices', async () => {
+    const row = curve('2026-03-01', 1, () => ({
+      p90_full_response_itl: 0.01,
+      input_tput_per_gpu: 200,
+      server_gpu_cache_hit_rate: 0.8,
+      theoretical_cache_hit_rate: 0.95,
+      total_prompt_tokens: 500,
+    }))[0];
+    Object.assign(row.metrics, { server_counter_status: 'missing', server_cache_available: false });
+    const [expanded] = await overWire([row]);
+    const point = rowToLightweightPoint(expanded, ['tokenRevenuePerGpuHour']);
+    expect(point?.server_counter_status).toBe('missing');
+    expect(point?.server_cache_available).toBe(false);
+    expect(point?.total_prompt_tokens).toBeUndefined();
+    expect(point?.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(point?.tokenRevenuePerGpuHour).toBeUndefined();
+  });
+
   it('restores every row column and the run provenance exactly as present', async () => {
     const audit = {
       sensor_kind: 'grace_socket' as const,

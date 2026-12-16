@@ -152,7 +152,7 @@ describe('aggregate_stats projections', () => {
     expect(written.kvCacheUtil).toEqual(KV);
   });
 
-  it('returns the stored percentile objects for current rows', async () => {
+  it('returns current percentile objects except reuse without benchmark evidence', async () => {
     const result = await getAgenticAggregates(sql, BENCHMARK_IDS);
 
     expect(result[1]).toEqual({
@@ -160,7 +160,7 @@ describe('aggregate_stats projections', () => {
       isl: ISL,
       osl: OSL,
       kvCacheUtil: KV,
-      prefixCacheHitRate: PREFIX,
+      prefixCacheHitRate: null,
     });
     expect(result[2]).toEqual({
       id: 2,

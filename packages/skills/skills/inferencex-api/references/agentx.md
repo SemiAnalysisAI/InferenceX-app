@@ -314,6 +314,12 @@ does not establish worker roles and can count a request more than once.
 Do not sum role totals with worker series, or equate physical work with
 request throughput. Do not classify decode KV transfer as a CPU cache hit.
 For an older response without scope, treat disaggregated totals as unverified.
+Check `server_counter_status` before comparing service totals. Only `verified`
+passes both coverage checks (within 5% on each axis). Report `mismatch`,
+`missing` or `unverified` as unavailable. When present, the three
+`server_response_*` values describe completed profiling responses only.
+Do not use them to replace physical work or derive cache rates. Require
+`server_cache_available` before reporting a cache measurement.
 The header's profiling rates in `meta` and sampled time-series shares have
 different windows. If `server_cache_incomplete=1`, keep the header unavailable.
 Host hits are part of external reuse. Add local and external at most once.
@@ -321,7 +327,7 @@ If a cache-dependent price cannot be measured on an incomplete point, keep
 it unavailable. Do not silently substitute a theoretical GB300 rate.
 For a repaired mixed window, `server_warmup_requests_excluded` counts
 excluded responses. `server_request_histogram_verified` indicates that
-both histogram counts and both token sums matched the profiling population.
+the histogram counts and token sums reconciled with their corresponding windows.
 For TRT, `cache hit` without a tier suffix represents combined reuse. Do
 not label it GPU-only even if no CPU-offload flag is present.
 

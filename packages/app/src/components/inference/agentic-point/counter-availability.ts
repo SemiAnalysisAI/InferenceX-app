@@ -1,0 +1,43 @@
+import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
+import { counterStatus } from '@/lib/benchmarks/server-evidence';
+import type { Locale } from '@/lib/i18n/i18n';
+
+const COPY = {
+  en: {
+    absent:
+      'Server metrics unavailable. No server trace was returned. The metrics CSV may be missing.',
+    missing:
+      'Service throughput and cache hits unavailable. Required token or request counts are missing or invalid.',
+    mismatch:
+      'Service throughput and cache hits unavailable. Server token counts disagree with the client profiling window.',
+    unverified:
+      'Service throughput and cache hits unavailable. The server capture has not been verified.',
+    cache: 'Cache hits unavailable. The profiling counters are incomplete or inconsistent.',
+    intervals:
+      'Cache intervals unavailable. A profiling total cannot establish per-interval values.',
+  },
+  zh: {
+    absent: '服务端指标不可用。未返回服务端 trace，可能缺少指标 CSV。',
+    missing: '服务吞吐量和 cache 命中数据不可用。必要的 token 数或请求数缺失或无效。',
+    mismatch:
+      '服务吞吐量和 cache 命中数据不可用。服务端 token 计数与客户端 profiling 阶段的统计不符。',
+    unverified: '服务吞吐量和 cache 命中数据不可用。服务端采集数据尚未核实。',
+    cache: 'cache 命中数据不可用。profiling 计数器不完整或不一致。',
+    intervals: '分时段 cache 数据不可用。无法从 profiling 汇总值推算各区间的数据。',
+  },
+} as const;
+
+// A null response has no trace. A missing counter on a returned trace says
+// nothing about the presence of the CSV or the independent KV and queue gauges.
+export function counterAvailability(meta: PointMeta | null | undefined, locale: Locale) {
+  const t = COPY[locale];
+  const status = meta ? counterStatus(meta) : undefined;
+  const throughput =
+    meta === null ? t.absent : status && status !== 'verified' ? t[status] : undefined;
+  const cache =
+    throughput ??
+    (meta?.server_cache_incomplete === 1 || (status === 'verified' && !meta?.server_cache_available)
+      ? t.cache
+      : undefined);
+  return { throughput, cache, intervals: status === 'verified' ? t.intervals : undefined };
+}

@@ -8,6 +8,7 @@ import {
   extractIslOsl,
   extractServerMetricSamples,
   getAgenticAggregates,
+  getCachedAgenticAggregates,
   percentilesOf,
   STATS_VERSION,
 } from './agentic-aggregates';
@@ -244,12 +245,95 @@ function profileRec(fields: {
   });
 }
 
-describe('getAgenticAggregates write-back', () => {
+const verified = {
+  total_prompt_tokens: 1200,
+  total_generation_tokens: 300,
+  total_requests_completed: 10,
+  mean_input_tokens: 120,
+  mean_output_tokens_actual: 30,
+  server_metrics_ingest_version: 1,
+  server_gpu_cache_hit_rate: 0.8,
+  server_cache_hit_rate_source: 'trace_counters',
+};
+
+describe('getAgenticAggregates evidence and write-back', () => {
+  it('gates reuse per benchmark even when siblings share the same trace', async () => {
+    const base = {
+      trace_replay_id: 1,
+      version: STATS_VERSION,
+      isl: { mean: 120 },
+      osl: { mean: 30 },
+      kv_cache_util: { mean: 0.6 },
+      prefix_cache_hit_rate: { mean: 0.8 },
+    };
+    const { sql, calls } = mockSql([
+      [
+        { ...base, benchmark_result_id: 1, framework: 'vllm', metrics: verified },
+        { ...base, benchmark_result_id: 2, framework: 'sglang', metrics: {} },
+        {
+          ...base,
+          benchmark_result_id: 3,
+          framework: 'tokenspeed',
+          metrics: { ...verified, server_metrics_ingest_version: undefined },
+        },
+        {
+          ...base,
+          benchmark_result_id: 4,
+          framework: 'atom',
+          metrics: { ...verified, server_cache_incomplete: 1 },
+        },
+        {
+          ...base,
+          benchmark_result_id: 5,
+          framework: 'dynamo-trt',
+          disagg: true,
+          trt_cache_pair_verified: true,
+          metrics: { ...verified, total_generation_tokens: 600 },
+        },
+      ],
+    ]);
+    const result = await getAgenticAggregates(sql, [1, 2, 3, 4, 5]);
+    expect(result[1]?.prefixCacheHitRate).toEqual(base.prefix_cache_hit_rate);
+    for (const id of [2, 3, 4, 5]) {
+      expect(result[id]).toEqual({
+        id,
+        isl: base.isl,
+        osl: base.osl,
+        kvCacheUtil: base.kv_cache_util,
+        prefixCacheHitRate: null,
+      });
+    }
+    expect(calls).toHaveLength(1);
+  });
+
+  it('checks stored evidence without fallback reads or writes in parity mode', async () => {
+    const current = {
+      version: STATS_VERSION,
+      prefix_cache_hit_rate: { mean: 0.8 },
+      metrics: verified,
+    };
+    const { sql, calls } = mockSql([
+      [
+        { ...current, benchmark_result_id: 1 },
+        { ...current, benchmark_result_id: 2, metrics: {} },
+        { ...current, benchmark_result_id: 3, version: STATS_VERSION - 1 },
+      ],
+    ]);
+    const result = await getCachedAgenticAggregates(sql, [1, 2, 3, 4]);
+    expect(result[1]?.prefixCacheHitRate).toEqual(current.prefix_cache_hit_rate);
+    for (const id of [2, 3, 4]) expect(result[id]?.prefixCacheHitRate).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.text).not.toMatch(
+      /update |server_metrics_json_gz|chart_series|profile_export/iu,
+    );
+  });
+
   it('masks only unverified TRT P/D reuse without reading raw payloads (#449330, #448587)', async () => {
     const base = {
       trace_replay_id: 1,
       version: STATS_VERSION,
       framework: 'dynamo-trt',
+      metrics: verified,
       disagg: true,
       isl: { mean: 120 },
       osl: { mean: 30 },
@@ -286,32 +370,81 @@ describe('getAgenticAggregates write-back', () => {
     expect(calls[0]?.text).not.toMatch(/server_metrics_json_gz|chart_series|profile_export/u);
   });
 
-  it('does not reintroduce pooled TRT cache through the stale fallback', async () => {
+  it.each([true, false])(
+    'keeps TRT P/D eligible for backfill with a readable profile (legacy cache: %s)',
+    async (legacyCache) => {
+      const profile = gzipSync(
+        profileRec({ cid: 's1', isl: 120, osl: 30, ttft_ms: 100, latency_ms: 1000 }),
+      );
+      const data = gzipSync(
+        JSON.stringify({
+          metrics: {
+            trtllm_kv_cache_utilization: { series: [{ timeslices: [{ start_ns: 0, avg: 0.75 }] }] },
+            trtllm_kv_cache_hit_rate: legacyCache
+              ? { series: [{ timeslices: [{ start_ns: 0, avg: 0.8 }] }] }
+              : undefined,
+          },
+        }),
+      );
+      const { sql, calls } = mockSql([
+        [
+          {
+            benchmark_result_id: 7,
+            trace_replay_id: 1,
+            version: STATS_VERSION - 1,
+            framework: 'trt',
+            disagg: true,
+            metrics: verified,
+          },
+        ],
+        [{ benchmark_result_id: 7, trace_replay_id: 1, has_profile: true }],
+        [{ parts: 0, inline_size: profile.length }],
+        [{ data: profile }],
+        [{ size: data.length }],
+        [{ data }],
+      ]);
+      const result = await getAgenticAggregates(sql, [7]);
+      expect(result[7]?.isl?.mean).toBe(120);
+      expect(result[7]?.kvCacheUtil?.mean).toBe(0.75);
+      expect(result[7]?.prefixCacheHitRate).toBeNull();
+      expect(calls.some((call) => call.text.includes('update agentic_trace_replay'))).toBe(false);
+    },
+  );
+
+  it('does not leak unverified prefix samples on a stale non-TRT trace', async () => {
+    const profile = gzipSync(
+      profileRec({ cid: 's1', isl: 120, osl: 30, ttft_ms: 100, latency_ms: 1000 }),
+    );
     const data = gzipSync(
       JSON.stringify({
         metrics: {
-          trtllm_kv_cache_utilization: { series: [{ timeslices: [{ start_ns: 0, avg: 0.75 }] }] },
-          trtllm_kv_cache_hit_rate: { series: [{ timeslices: [{ start_ns: 0, avg: 0.8 }] }] },
+          'vllm:kv_cache_usage_perc': { series: [{ timeslices: [{ start_ns: 0, avg: 0.62 }] }] },
+          'vllm:prefix_cache_hits': { series: [{ timeslices: [{ start_ns: 0, rate: 80 }] }] },
+          'vllm:prefix_cache_queries': { series: [{ timeslices: [{ start_ns: 0, rate: 100 }] }] },
         },
       }),
     );
-    const { sql } = mockSql([
+    const { sql, calls } = mockSql([
       [
         {
-          benchmark_result_id: 7,
-          trace_replay_id: 1,
+          benchmark_result_id: 9,
+          trace_replay_id: 7,
+          framework: 'vllm',
+          metrics: {},
           version: STATS_VERSION - 1,
-          framework: 'trt',
-          disagg: true,
         },
       ],
-      [],
+      [{ benchmark_result_id: 9, trace_replay_id: 7, has_profile: true }],
+      [{ parts: 0, inline_size: profile.length }],
+      [{ data: profile }],
       [{ size: data.length }],
       [{ data }],
     ]);
-    const result = await getAgenticAggregates(sql, [7]);
-    expect(result[7]?.kvCacheUtil?.mean).toBe(0.75);
-    expect(result[7]?.prefixCacheHitRate).toBeNull();
+    const result = await getAgenticAggregates(sql, [9]);
+    expect(result[9]?.isl?.mean).toBe(120);
+    expect(result[9]?.kvCacheUtil?.mean).toBe(0.62);
+    expect(result[9]?.prefixCacheHitRate).toBeNull();
+    expect(calls.some((call) => call.text.includes('update agentic_trace_replay'))).toBe(false);
   });
 
   it.each(['vllm:kv_cache_usage_perc', 'tokenspeed:kv_cache_usage_perc'])(

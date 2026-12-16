@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheReuseLink } from '@/components/inference/ui/CacheReuseLink';
+import { counterAvailability } from './counter-availability';
 import {
   offloadTypeLabel,
   versionedComponentLabel,
@@ -24,6 +25,9 @@ export const POINT_SUMMARY_STRINGS = {
     transferEngine: 'KV Transfer Engine',
     router: 'Router',
     concurrency: 'Concurrency',
+    responseUsage: 'Completed response usage (profiling)',
+    responseCounts: (input: string, output: string, requests: string) =>
+      `${input} input tokens · ${output} output tokens · ${requests} ${requests === '1' ? 'request' : 'requests'}`,
     gpuCacheHit: 'Chip cache hit',
     cpuCacheHit: 'CPU cache hit',
     combinedCacheHit: 'Combined chip + CPU cache hit',
@@ -52,6 +56,9 @@ export const POINT_SUMMARY_STRINGS = {
     transferEngine: 'KV 传输引擎',
     router: '路由器',
     concurrency: '并发数',
+    responseUsage: '已完成响应的用量（profiling 阶段）',
+    responseCounts: (input: string, output: string, requests: string) =>
+      `输入 ${input} 个 token · 输出 ${output} 个 token · ${requests} 个请求`,
     gpuCacheHit: '芯片 cache 命中率',
     cpuCacheHit: 'CPU cache 命中率',
     combinedCacheHit: '芯片 + CPU 综合 cache 命中率',
@@ -83,6 +90,24 @@ function MetaLine({ label, value }: { label: string; value: ReactNode }) {
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className="text-sm font-medium text-foreground">{value}</span>
     </div>
+  );
+}
+
+const positiveCount = (value: number | undefined): value is number =>
+  value !== undefined && Number.isSafeInteger(value) && value > 0;
+
+function CompletedResponseUsage({ meta, locale }: { meta: PointMeta; locale: Locale }) {
+  const input = meta.server_response_prompt_tokens;
+  const output = meta.server_response_generation_tokens;
+  const requests = meta.server_response_requests;
+  if (!positiveCount(input) || !positiveCount(output) || !positiveCount(requests)) return null;
+  const t = POINT_SUMMARY_STRINGS[locale];
+  const { format } = new Intl.NumberFormat(locale);
+  return (
+    <p className="mt-2 text-xs text-muted-foreground" data-testid="completed-response-usage">
+      <span className="font-medium text-foreground">{t.responseUsage}: </span>
+      {t.responseCounts(format(input), format(output), format(requests))}
+    </p>
   );
 }
 
@@ -170,7 +195,9 @@ export function PointSummary({
     meta.server_cache_hit_rate_source === 'trace_counters'
       ? profilingRates(meta)
       : null;
-  const incomplete = meta.server_cache_incomplete === 1 || (versioned && !profile);
+  const unavailable = counterAvailability(meta, locale).cache;
+  const incomplete =
+    Boolean(unavailable) || meta.server_cache_incomplete === 1 || (versioned && !profile);
   const sampled = !incomplete && !versioned && meta.disagg;
   const showCombinedCacheHit = sampled
     ? combinedChartCache(meta, prefillSources)
@@ -259,8 +286,9 @@ export function PointSummary({
         {meta.isl !== null && <MetaLine label="ISL" value={meta.isl} />}
         {meta.osl !== null && <MetaLine label="OSL" value={meta.osl} />}
       </div>
+      <CompletedResponseUsage meta={meta} locale={locale} />
       {incomplete ? (
-        <p className="mt-2 text-xs text-muted-foreground">{t.incomplete}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{unavailable ?? t.incomplete}</p>
       ) : profile && profile.cpu !== null && profile.external !== null ? (
         <p className="mt-2 text-xs text-muted-foreground">{t.hostIncluded}</p>
       ) : (

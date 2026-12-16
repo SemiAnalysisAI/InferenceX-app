@@ -159,7 +159,12 @@ function roleFixture(): ChartSeries {
 }
 
 describe('worker projections', () => {
-  const meta = { disagg: true, framework: 'dynamo-vllm' };
+  const meta = {
+    disagg: true,
+    framework: 'dynamo-vllm',
+    server_counter_status: 'verified' as const,
+    server_cache_available: true,
+  };
   const project = (
     series: ChartSeries,
     context: Parameters<typeof projectTraceServerMetrics>[2] = meta,
@@ -274,7 +279,14 @@ describe('worker projections', () => {
   });
 
   it('keeps only verified TRT frontend cache totals when role counts differ', () => {
-    const partial = { ...meta, framework: 'dynamo-trtllm', prefill_num_workers: 4 };
+    const partial = {
+      ...meta,
+      framework: 'dynamo-trtllm',
+      prefill_num_workers: 4,
+      server_gpu_cache_hit_rate: 0.2,
+      server_cache_hit_rate_source: 'trace_counters',
+      total_prompt_tokens: 50,
+    };
     const combined = {
       prefixCacheHitsTps: points(20),
       prefixCacheHitRate: points(0.2),
@@ -283,7 +295,7 @@ describe('worker projections', () => {
     const chart: ChartSeries = {
       ...roleFixture(),
       ...combined,
-      prefillTps: points(100),
+      prefillTps: points(100, 0),
       serviceSource: 'frontend',
       frontendCacheVerified: true,
     };
@@ -313,6 +325,7 @@ describe('worker projections', () => {
 
   it('allows fully paired TRT warmup and counts verified external hits once on a half-second grid', () => {
     const context = {
+      ...meta,
       framework: 'trtllm',
       disagg: false,
       clientPromptTokens: 100,
@@ -329,6 +342,23 @@ describe('worker projections', () => {
       promptTokensBySource: { 'cache hit': points(0, 150), 'compute (miss)': points(40, 50) },
     };
     expect(project(chart, context).prefixCacheHitRate).toEqual(chart.prefixCacheHitRate);
+    for (const missing of [
+      { server_gpu_cache_hit_rate: null },
+      { server_cache_hit_rate_source: 'producer' },
+      { clientPromptTokens: null },
+    ]) {
+      expect(project(chart, { ...context, ...missing }).prefixCacheHitRate).toEqual([]);
+    }
+    const single = {
+      ...chart,
+      timeslicesCount: 1,
+      durationS: 0.5,
+      prefillTps: points(200),
+      prefixCacheHitRate: points(0.75),
+      prefixCacheHitsTps: points(150),
+      promptTokensBySource: { 'cache hit': points(150), 'compute (miss)': points(50) },
+    };
+    expect(project(single, context).prefixCacheHitRate).toEqual([]);
     expect(
       project(chart, { ...context, server_external_cache_hit_rate: 0 }).prefixCacheHitRate,
     ).toEqual([]);
@@ -450,7 +480,8 @@ describe('chart_series_summary_gz', () => {
       server_cache_hit_rate_source: null,
     });
     await pg`
-      update benchmark_results set metrics = '{"server_external_cache_hit_rate":0,
+      update benchmark_results set metrics = '{"server_external_cache_hit_rate":0, "server_gpu_cache_hit_rate":0.6,
+        "total_prompt_tokens":1000,"total_generation_tokens":100,"mean_input_tokens":100,"mean_output_tokens_actual":10,"total_requests_completed":10,
         "server_metrics_ingest_version":1,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
       where id = ${id}
     `;
@@ -521,6 +552,12 @@ describe('chart_series_summary_gz', () => {
     const id = 15;
     const chart = roleFixture();
     await insertPoint(id, chart);
+    await pg`
+      update benchmark_results set metrics = '{"total_prompt_tokens":55,"total_generation_tokens":15,
+        "mean_input_tokens":55,"mean_output_tokens_actual":15,"total_requests_completed":1,
+        "server_metrics_ingest_version":1,"server_gpu_cache_hit_rate":0.6,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
+      where id = ${id}
+    `;
     const derived = await routeJson(id);
     const [row] = await pg`select chart_series from agentic_trace_replay where id = ${id}`;
     const stored = row!.chart_series as ChartSeries;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'bun:test';
-import { applyAgentxScrape } from './agentx-ingest';
+import { applyAgentxScrape, processAgentxProfile, recoverAgentxProfile } from './agentx-ingest';
 import { mapBenchmarkRow } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
 
@@ -35,6 +35,218 @@ ${extra}`),
   );
   return point.metrics;
 }
+const warmHistogram = `Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,2000
+w,counter,vllm:generation_tokens,100
+Endpoint,Type,Metric,count,sum
+w,histogram,vllm:request_prompt_tokens,11,1017
+w,histogram,vllm:request_generation_tokens,11,101`;
+
+const trace = [
+  JSON.stringify({
+    metadata: { benchmark_phase: 'warmup' },
+    metrics: { usage_prompt_tokens: 17, usage_completion_tokens: 1 },
+  }),
+  ...Array.from({ length: 10 }, () =>
+    JSON.stringify({
+      metadata: { benchmark_phase: 'profiling' },
+      metrics: { usage_prompt_tokens: 100, usage_completion_tokens: 10 },
+    }),
+  ),
+];
+
+async function recover(csv: string, lines = trace, disagg = false, framework = 'vllm') {
+  const point = makePoint();
+  point.config.disagg = disagg;
+  point.config.framework = framework;
+  Object.assign(point.metrics, { server_gpu_cache_hit_rate: 0.75, server_cache_tiers_verified: 1 });
+  const candidate = applyAgentxScrape(
+    point,
+    {
+      request_metrics: { tokens: { input: { total: 1000 }, output_actual: { total: 100 } } },
+    },
+    Buffer.from(csv),
+  );
+  if (candidate) await recoverAgentxProfile(point.metrics, candidate, lines);
+  return point.metrics;
+}
+
+describe('completed usage shares the strict profile stream', () => {
+  const base = {
+    total_requests_completed: 10,
+    mean_input_tokens: 100,
+    mean_output_tokens_actual: 10,
+  };
+  const physical = {
+    ...base,
+    total_prompt_tokens: 2000,
+    total_generation_tokens: 170,
+    server_metrics_ingest_version: 1,
+  };
+  const response = {
+    server_response_prompt_tokens: 1000,
+    server_response_generation_tokens: 100,
+    server_response_requests: 10,
+  };
+  const candidate = {
+    completed: 10,
+    csvPromptTokens: 1017,
+    csvGenerationTokens: 101,
+    clientPromptTokens: 1000,
+    clientGenerationTokens: 100,
+  };
+  const cancelled = JSON.stringify({
+    metadata: { benchmark_phase: 'profiling', was_cancelled: true },
+  });
+
+  it('drains a one-shot iterator after strict rejection without replacing the physical pair', async () => {
+    const metrics = { ...physical };
+    await processAgentxProfile(metrics, candidate, [cancelled, ...trace].values());
+    expect(metrics).toEqual({ ...physical, ...response });
+    const raw = { ...base };
+    await processAgentxProfile(raw, undefined, trace);
+    expect(raw).toEqual({ ...base, ...response });
+  });
+
+  it('does not accept a valid prefix before trailing invalid data or a stream failure', async () => {
+    const metrics = { ...physical };
+    await processAgentxProfile(metrics, candidate, [cancelled, ...trace, '{']);
+    expect(metrics).toEqual(physical);
+    async function* broken() {
+      yield cancelled;
+      yield* trace;
+      throw new Error('truncated trace');
+    }
+    await expect(processAgentxProfile(metrics, candidate, broken())).rejects.toThrow(
+      'truncated trace',
+    );
+    expect(metrics).toEqual(physical);
+  });
+
+  it('omits response usage when strict validation verifies the physical pair', async () => {
+    const metrics = { ...physical };
+    await processAgentxProfile(metrics, candidate, trace);
+    expect(metrics).toEqual({
+      ...physical,
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_warmup_requests_excluded: 1,
+    });
+  });
+});
+
+describe('split warmup evidence', () => {
+  it('requires the labelled Mori prefill and decode legs to agree with their own histograms', async () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type
+p,counter,sglang:prompt_tokens,1117,prefill
+d,counter,sglang:prompt_tokens,1117,decode
+p,counter,sglang:generation_tokens,11,prefill
+d,counter,sglang:generation_tokens,101,decode
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,sglang:prompt_tokens_histogram,11,1117,prefill
+d,histogram,sglang:generation_tokens_histogram,11,101,decode`;
+    const lines = [trace[0]!.replace('17', '117'), ...trace.slice(1)];
+    const result = await recover(csv, lines, true, 'mori-sglang');
+    expect(result).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_warmup_requests_excluded: 1,
+      server_request_histogram_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(result.server_cache_tiers_verified).toBeUndefined();
+    for (const bad of [
+      csv.replace('11,101,decode', '12,101,decode'),
+      csv.replace('11,1117,prefill', '11,1117,decode'),
+      csv.replace('tokens,1117,prefill', 'tokens,1118,prefill'),
+    ]) {
+      const held = await recover(bad, lines, true, 'mori-sglang');
+      expect(held.total_prompt_tokens).toBeUndefined();
+      expect(held.server_warmup_requests_excluded).toBeUndefined();
+    }
+  });
+
+  it('checks the Dynamo global output against all usage and the output histogram against profiling only', async () => {
+    const csv = `Endpoint,Type,Metric,total
+f,counter,dynamo_frontend_output_tokens,103
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,11,1117
+f,histogram,dynamo_frontend_output_sequence_tokens,10,100`;
+    const lines = [
+      JSON.stringify({
+        metadata: { benchmark_phase: 'warmup' },
+        metrics: { usage_prompt_tokens: 117, usage_completion_tokens: 3 },
+      }),
+      ...trace.slice(1),
+    ];
+    expect(await recover(csv, lines, true, 'dynamo-vllm')).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_warmup_requests_excluded: 1,
+      server_request_histogram_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    for (const bad of [
+      csv.replace('103', '101'),
+      csv.replace('10,100', '10,101'),
+      csv.replace('10,100', '11,100'),
+      csv.replace('11,1117', '12,1117'),
+    ]) {
+      const held = await recover(bad, lines, true, 'dynamo-vllm');
+      expect(held.server_warmup_requests_excluded).toBeUndefined();
+      expect(held.server_token_coverage_mismatch).toBe(1);
+    }
+  });
+});
+
+describe('aggregate vLLM warmup histograms', () => {
+  it('requires full server usage and withholds all mixed-window cache evidence', async () => {
+    for (const csv of [
+      warmHistogram,
+      warmHistogram.replace('generation_tokens,100', 'generation_tokens,170'),
+    ]) {
+      const result = await recover(csv);
+      expect(result).toMatchObject({
+        total_prompt_tokens: 1000,
+        total_generation_tokens: 100,
+        server_warmup_requests_excluded: 1,
+        server_request_histogram_verified: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+      expect(result.server_cache_tiers_verified).toBeUndefined();
+      expect(result.server_token_coverage_mismatch).toBeUndefined();
+    }
+  });
+
+  it('rejects different counts, wrong sums, mixed families, P/D and incomplete or extra trace records', async () => {
+    const extra = JSON.stringify({
+      metadata: { benchmark_phase: 'warmup' },
+      metrics: { usage_prompt_tokens: 0, usage_completion_tokens: 0 },
+    });
+    for (const result of await Promise.all([
+      recover(warmHistogram.replace('11,1017', '12,1017')),
+      recover(warmHistogram.replaceAll(',11,', ',12,')),
+      recover(warmHistogram.replace('11,1017', '11,1018')),
+      recover(warmHistogram.replace(/11,101$/u, '11,102')),
+      recover(
+        warmHistogram.replace(
+          'vllm:request_generation_tokens',
+          'dynamo_frontend_output_sequence_tokens',
+        ),
+      ),
+      recover(warmHistogram, trace, true),
+      recover(warmHistogram, trace.slice(1)),
+      recover(warmHistogram, [...trace, extra]),
+      recover(warmHistogram, [...trace, '{']),
+    ])) {
+      expect(result.server_token_coverage_mismatch).toBe(1);
+      expect(result.server_warmup_requests_excluded).toBeUndefined();
+      expect(result.server_request_histogram_verified).toBeUndefined();
+    }
+  });
+});
+
 describe('profiling window guard', () => {
   it('checks the Dynamo sequence histogram, not the output token counter', () => {
     const csv = `Endpoint,Type,Metric,total

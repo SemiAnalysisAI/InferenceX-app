@@ -1,5 +1,6 @@
 import type { InferenceData, TokenRevenuePricing } from './types';
 import { measuredInputShare } from '@/lib/benchmarks/chip-basis';
+import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import {
   DEFAULT_CACHED_INPUT_PRICE_RATIO,
   pricingCacheHitRate,
@@ -49,6 +50,7 @@ export function inputTokenShareForRevenue(point: InferenceData): number | null {
     return isl / (isl + osl);
   }
 
+  if (countersUnavailable(point)) return null;
   const prompt = point.total_prompt_tokens;
   const generation = point.total_generation_tokens;
   if (typeof prompt === 'number' && typeof generation === 'number' && prompt + generation > 0) {
@@ -97,7 +99,7 @@ export function tokenRevenuePerGpuHour(
 ): number | null {
   const total = point.tput_per_gpu ?? 0;
   const cacheHitRate = pricingCacheHitRate(point);
-  const incomplete = point.server_cache_incomplete === 1;
+  const incomplete = cacheUnavailable(point);
   const inputShare = tokenMixSetsPrice(pricing, incomplete || (cacheHitRate ?? 0) > 0)
     ? inputTokenShareForRevenue(point)
     : null;

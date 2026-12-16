@@ -87,6 +87,16 @@ const evidence = {
 };
 
 describe('whole-window correction', () => {
+  it('requires the histogram count to cover exactly the profiling and warmup records', () => {
+    const histogramCount = mixed.warmup.count + mixed.profiling.count;
+    expect(correctAgentxResponseUsage(mixed, { ...evidence, histogramCount })).toEqual({
+      total_prompt_tokens: mixed.profiling.prompt,
+      total_generation_tokens: mixed.profiling.generation,
+    });
+    for (const count of [histogramCount - 1, histogramCount + 1, NaN])
+      expect(correctAgentxResponseUsage(mixed, { ...evidence, histogramCount: count })).toBeNull();
+  });
+
   it('438186: both CSV axes close exactly; keep the response count, not the rounded client input', () => {
     expect(correctAgentxResponseUsage(mixed, evidence)).toEqual({
       total_prompt_tokens: 762_777_436,

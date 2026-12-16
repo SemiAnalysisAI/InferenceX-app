@@ -168,6 +168,7 @@ interface GaugeProps {
 interface CacheProps {
   sliced: SlicedServerSeries;
   scopeLabel: string;
+  unavailable?: string;
   combinedCache: boolean;
 }
 
@@ -370,21 +371,23 @@ export function intervalHitRates(
 export function PrefixCacheHitRateCard({
   sliced,
   scopeLabel,
+  unavailable,
   combinedCache,
   promptDenominator,
 }: CacheProps & { promptDenominator: boolean }) {
   const locale = useLocale();
   const t = SERVER_STRINGS[locale];
   const hitRateData = useMemo(
-    () => (sliced ? intervalHitRates(sliced.series, promptDenominator) : []),
-    [sliced, promptDenominator],
+    () => (sliced && !unavailable ? intervalHitRates(sliced.series, promptDenominator) : []),
+    [sliced, promptDenominator, unavailable],
   );
 
   return (
     <ExpandableChart
       title={`${t.prefixTitle} · ${scopeLabel}`}
-      note={cacheIntervalNote(sliced, combinedCache, locale)}
+      note={unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)}
       render={(size) => {
+        if (unavailable) return <ChartEmpty {...size} message={unavailable} />;
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         return (
           <TimeSeriesChart
@@ -417,11 +420,13 @@ export function PrefixCacheHitRateCard({
 export function ThroughputCard({
   sliced,
   scopeLabel,
+  unavailable,
   selected,
   onSelectedChange,
 }: {
   sliced: SlicedServerSeries;
   scopeLabel: string;
+  unavailable?: string;
   selected: ReadonlySet<ThroughputSeriesKey>;
   onSelectedChange: (next: ReadonlySet<ThroughputSeriesKey>) => void;
 }) {
@@ -431,46 +436,49 @@ export function ThroughputCard({
     <ExpandableChart
       title={t.throughputSource(scopeLabel)}
       controls={
-        <MultiSelect
-          triggerTestId="throughput-series-select"
-          size="sm"
-          ariaLabel={t.throughputSeriesAria}
-          options={[
-            {
-              value: 'input',
-              label: t.input,
-              testId: 'throughput-series-input',
-              disabled: selected.has('input') && selected.size === 1,
-              icon: <span className="size-2 rounded-full bg-blue-500" aria-hidden="true" />,
-            },
-            {
-              value: 'decode',
-              label: t.decode,
-              testId: 'throughput-series-decode',
-              disabled: selected.has('decode') && selected.size === 1,
-              icon: <span className="size-2 rounded-full bg-orange-500" aria-hidden="true" />,
-            },
-          ]}
-          value={[...selected]}
-          onChange={(values) => {
-            const next = new Set<ThroughputSeriesKey>(values as ThroughputSeriesKey[]);
-            for (const key of ['input', 'decode'] as const) {
-              if (selected.has(key) !== next.has(key)) {
-                track('inference_agentic_throughput_series_toggled', {
-                  series: key,
-                  enabled: next.has(key),
-                });
+        !unavailable && (
+          <MultiSelect
+            triggerTestId="throughput-series-select"
+            size="sm"
+            ariaLabel={t.throughputSeriesAria}
+            options={[
+              {
+                value: 'input',
+                label: t.input,
+                testId: 'throughput-series-input',
+                disabled: selected.has('input') && selected.size === 1,
+                icon: <span className="size-2 rounded-full bg-blue-500" aria-hidden="true" />,
+              },
+              {
+                value: 'decode',
+                label: t.decode,
+                testId: 'throughput-series-decode',
+                disabled: selected.has('decode') && selected.size === 1,
+                icon: <span className="size-2 rounded-full bg-orange-500" aria-hidden="true" />,
+              },
+            ]}
+            value={[...selected]}
+            onChange={(values) => {
+              const next = new Set<ThroughputSeriesKey>(values as ThroughputSeriesKey[]);
+              for (const key of ['input', 'decode'] as const) {
+                if (selected.has(key) !== next.has(key)) {
+                  track('inference_agentic_throughput_series_toggled', {
+                    series: key,
+                    enabled: next.has(key),
+                  });
+                }
               }
-            }
-            onSelectedChange(next);
-          }}
-          minSelections={1}
-          plainSelectedText
-          showClearAll={false}
-          searchable={false}
-        />
+              onSelectedChange(next);
+            }}
+            minSelections={1}
+            plainSelectedText
+            showClearAll={false}
+            searchable={false}
+          />
+        )
       }
       render={(size) => {
+        if (unavailable) return <ChartEmpty {...size} message={unavailable} />;
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         const serverSeries = sliced.series;
         return (
@@ -496,6 +504,7 @@ export function ThroughputCard({
 export function PromptTokenSourceCard({
   sliced,
   scopeLabel,
+  unavailable,
   combinedCache,
   atom,
 }: CacheProps & { atom: boolean }) {
@@ -504,9 +513,10 @@ export function PromptTokenSourceCard({
   return (
     <ExpandableChart
       title={`${t.promptTitle} · ${scopeLabel}`}
-      note={cacheIntervalNote(sliced, combinedCache, locale)}
+      note={unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)}
       testId="prompt-source-chart"
       render={(size) => {
+        if (unavailable) return <ChartEmpty {...size} message={unavailable} />;
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         return (
           <StackedAreaChart

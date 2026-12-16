@@ -29,6 +29,7 @@ import {
 import { Percentile } from '@/lib/catalog/data-mappings';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { cacheUnavailable, counterStatus } from '@/lib/benchmarks/server-evidence';
 import { activeTokenEnergy } from '@/lib/power/active-token-energy';
 import { idleGpuWatts } from '@/lib/power/measured-gpu-watts';
 import { queryEnergy } from '@/lib/power/query-energy';
@@ -214,6 +215,9 @@ export function rowToAggDataEntry(
 ): AggDataEntry {
   const isAgentic = row.benchmark_type === 'agentic_traces';
   const m = isAgentic ? applyAgenticMetricAliases(row.metrics) : row.metrics;
+  const status = isAgentic ? counterStatus(m) : undefined;
+  const totalsBlocked = status !== undefined && status !== 'verified';
+  const cacheBlocked = isAgentic && cacheUnavailable(m);
   const usesPrefill = aggregateUsesPrefill(row);
   const aggregateTp = usesPrefill ? row.prefill_tp : row.decode_tp;
   const aggregateEp = usesPrefill ? row.prefill_ep : row.decode_ep;
@@ -446,18 +450,22 @@ export function rowToAggDataEntry(
     router_version: stringMetric('router_version'),
     spec_algorithm: stringMetric('spec_algorithm'),
     spec_draft_model: stringMetric('spec_draft_model'),
-    server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
-    server_external_cache_hit_rate: m.server_external_cache_hit_rate,
-    server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
+    server_gpu_cache_hit_rate: cacheBlocked ? undefined : m.server_gpu_cache_hit_rate,
+    server_external_cache_hit_rate: cacheBlocked ? undefined : m.server_external_cache_hit_rate,
+    server_cpu_cache_hit_rate: cacheBlocked ? undefined : m.server_cpu_cache_hit_rate,
     theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
     num_requests_total: m.num_requests_total,
     num_requests_successful: m.num_requests_successful,
-    total_prompt_tokens: m.total_prompt_tokens,
+    total_prompt_tokens: totalsBlocked ? undefined : m.total_prompt_tokens,
   };
   // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
-  entry.total_generation_tokens = m.total_generation_tokens;
-  if (m.server_cache_incomplete === 1) entry.server_cache_incomplete = 1;
-  if (m.server_cache_tiers_verified === 1) entry.server_cache_tiers_verified = 1;
+  entry.total_generation_tokens = totalsBlocked ? undefined : m.total_generation_tokens;
+  if (status !== undefined) {
+    entry.server_counter_status = status;
+    entry.server_cache_available = !cacheBlocked;
+  }
+  if (cacheBlocked) entry.server_cache_incomplete = 1;
+  if (!cacheBlocked && m.server_cache_tiers_verified === 1) entry.server_cache_tiers_verified = 1;
   // Computed from the stored total-token joules, before the uncached token basis rescales them.
   const activeEnergy = activeTokenEnergy({
     benchmark_type: row.benchmark_type,
@@ -465,12 +473,17 @@ export function rowToAggDataEntry(
     framework: row.framework,
     kv_offloading: entry.kv_offloading,
     offload_mode: offloadMode,
-    server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
-    server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
+    server_counter_status: status,
+    server_cache_available: entry.server_cache_available,
+    server_cache_incomplete: entry.server_cache_incomplete,
+    server_gpu_cache_hit_rate: entry.server_gpu_cache_hit_rate,
+    server_cpu_cache_hit_rate: entry.server_cpu_cache_hit_rate,
+    server_external_cache_hit_rate: entry.server_external_cache_hit_rate,
+    server_cache_tiers_verified: entry.server_cache_tiers_verified,
     theoretical_cache_hit_rate: m.theoretical_cache_hit_rate,
     joules_per_total_token: joulesPerTotalToken,
     joules_per_output_token: joulesPerOutputToken,
-    total_prompt_tokens: m.total_prompt_tokens,
+    total_prompt_tokens: entry.total_prompt_tokens,
     total_requests_completed: m.total_requests_completed,
     mean_input_tokens: m.mean_input_tokens,
   });

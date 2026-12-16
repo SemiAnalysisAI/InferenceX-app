@@ -8,6 +8,32 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
 const fraction = (n: unknown): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
 
+export const responseKeys = [
+  'server_response_prompt_tokens',
+  'server_response_generation_tokens',
+  'server_response_requests',
+] as const;
+
+/** Distinct from the service counters. Never return a partial triplet. */
+export function responseUsage(m: Record<string, unknown>) {
+  const [prompt, generation, count] = responseKeys.map((key) => m[key]);
+  if (
+    !positive(count) ||
+    count !== m.total_requests_completed ||
+    typeof prompt !== 'number' ||
+    prompt < 0 ||
+    typeof generation !== 'number' ||
+    generation < 0 ||
+    ![count, prompt, generation].every(Number.isSafeInteger)
+  )
+    return;
+  return {
+    server_response_prompt_tokens: prompt,
+    server_response_generation_tokens: generation,
+    server_response_requests: count,
+  };
+}
+
 /** A rejected scrape may have left an earlier corroborated pair intact.
  * Compare the stored pair itself. Client counts are never substitute counters. */
 export function agentxEvidence(m: Record<string, unknown>): AgentxEvidence {
@@ -53,6 +79,7 @@ export function publicServerEvidence<
   if (row.benchmark_type !== 'agentic_traces') return row;
   const { status, cacheAvailable } = agentxEvidence(row.metrics);
   const metrics = { ...row.metrics };
+  if (!responseUsage(metrics)) for (const key of responseKeys) delete metrics[key];
   if (status !== 'verified') {
     delete metrics.total_prompt_tokens;
     delete metrics.total_generation_tokens;

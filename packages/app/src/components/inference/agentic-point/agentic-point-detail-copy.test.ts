@@ -6,6 +6,7 @@ import {
   showMetricSourceToolbar,
 } from './agentic-point-detail';
 import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
+import { counterAvailability } from './counter-availability';
 import { engineSeriesName, intervalHitRates } from './server-metric-cards';
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { timelinePhaseLabels } from './request-timeline';
@@ -14,6 +15,21 @@ import { formatSubagentLabel } from './timeline-rows';
 const points = (values: number[]) => values.map((value, t) => ({ t, value }));
 
 describe('agentic point detail copy', () => {
+  it('distinguishes a missing trace from a rejected capture and keeps pending requests pending', () => {
+    expect(counterAvailability(undefined, 'en').throughput).toBeUndefined();
+    expect(counterAvailability(null, 'en').throughput).toContain('No server trace');
+    expect(counterAvailability(null, 'zh').cache).toContain('未返回服务端 trace');
+    const meta = {
+      server_counter_status: 'verified',
+      server_cache_available: false,
+    } as TraceServerMetrics['meta'];
+    expect(counterAvailability(meta, 'en').throughput).toBeUndefined();
+    expect(counterAvailability(meta, 'zh').cache).toContain('命中数据不可用');
+    const available = counterAvailability({ ...meta, server_cache_available: true }, 'en');
+    expect(available.cache).toBeUndefined();
+    expect(available.intervals).toContain('Cache intervals unavailable');
+  });
+
   it('composes the Chinese warmup note without repeating warmup', () => {
     const copy = AGENTIC_POINT_DETAIL_STRINGS.zh;
     const note = `${copy.warmupNotePrefix}${copy.warmupWord}${copy.warmupNoteBody}`;
@@ -57,6 +73,13 @@ describe('agentic point detail copy', () => {
       'Physical work',
     ]);
     expect(metricScope(metrics, 'zh').sources[0]?.label).toBe('解码 · worker 1');
+    const rejected = metricScope(
+      { ...metrics, scope: 'pooled', meta: { ...metrics.meta, server_counter_status: 'mismatch' } },
+      'en',
+    );
+    expect(rejected.withheld).toBe(true);
+    expect(rejected.label).toBe('Service');
+    expect(rejected.sources).toEqual(scope.sources);
     const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
     expect(legacy.label).toBe('Raw counters');
     expect(legacy.sources).toEqual([]);

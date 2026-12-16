@@ -44,6 +44,26 @@ describe('measuredCacheHitRate', () => {
 });
 
 describe('pricingCacheHitRate', () => {
+  it('requires affirmative cache evidence on profiled rows, even on fallback hardware', () => {
+    const row = {
+      hw: 'gb300',
+      server_metrics_ingest_version: 1,
+      theoretical_cache_hit_rate: 0.95,
+      server_gpu_cache_hit_rate: 0.5,
+    };
+    expect(pricingCacheHitRate(row)).toBeNull();
+    const verified = { ...row, server_counter_status: 'verified', server_cache_available: true };
+    expect(pricingCacheHitRate(verified)).toBe(0.5);
+    for (const override of [
+      { server_cache_available: false },
+      { server_cache_available: 'true' },
+      { server_gpu_cache_hit_rate: undefined },
+      { server_external_cache_hit_rate: 0.75 },
+      { server_cpu_cache_hit_rate: 0.2, server_external_cache_hit_rate: 0.1 },
+    ])
+      expect(pricingCacheHitRate({ ...verified, ...override })).toBeNull();
+  });
+
   it('does not price incomplete cache counters from stale tiers or a GB300 ceiling', () => {
     for (const hw of ['gb300', 'b200']) {
       const point = { hw, server_cache_incomplete: 1, theoretical_cache_hit_rate: 0.95 };
