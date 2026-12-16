@@ -73,8 +73,9 @@ export function RampLegend({
         }}
         aria-hidden="true"
       />
+      {/* `!` holds the size in the PNG export, which sets every span to 14 px. */}
       <div
-        className={`mt-0.5 flex justify-between gap-2 text-xs tabular-nums ${dark ? '' : 'text-muted-foreground'}`}
+        className={`mt-0.5 flex justify-between gap-2 text-xs tabular-nums [&_span]:text-xs! ${dark ? '' : 'text-muted-foreground'}`}
         style={muted}
       >
         <span>{formatCount(domain[0])}</span>
@@ -115,7 +116,7 @@ export function TopologyLegend({
     colorMode === 'class' ? [] : [scaleOf('seng', colorMode), scaleOf('tray', colorMode)];
   return (
     <div
-      className="space-y-2 px-3 py-2.5"
+      className="space-y-2 px-3 py-2.5 [&_span]:text-xs!"
       style={{
         background: SCENE_COLORS.background,
         color: SCENE_COLORS.label,
@@ -215,7 +216,7 @@ export function TopologyLegend({
         {hidden.size > 0 && (
           <button
             type="button"
-            className="rounded-sm text-xs underline underline-offset-2 outline-offset-2 outline-white/80 focus-visible:outline-2"
+            className="no-export rounded-sm text-xs underline underline-offset-2 outline-offset-2 outline-white/80 focus-visible:outline-2"
             onClick={onReset}
             data-testid={`${LEGEND}-reset`}
           >

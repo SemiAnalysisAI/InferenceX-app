@@ -102,7 +102,7 @@ export function TopologyMenu({
   return (
     <div
       id={`${ID}-menu`}
-      className="flex flex-col gap-3 overflow-y-auto border-t border-border/60 bg-card p-3 text-card-foreground lg:absolute lg:bottom-3 lg:left-3 lg:top-14 lg:w-[21rem] lg:rounded-lg lg:border lg:shadow-lg"
+      className="no-export flex flex-col gap-3 overflow-y-auto border-t border-border/60 bg-card p-3 text-card-foreground lg:absolute lg:bottom-3 lg:left-3 lg:top-14 lg:w-[21rem] lg:rounded-lg lg:border lg:shadow-lg"
       data-testid={`${ID}-menu`}
     >
       {/* The camera buttons stay at the top of the menu however far its contents are scrolled. */}

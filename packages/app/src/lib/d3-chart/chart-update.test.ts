@@ -212,6 +212,25 @@ describe('renderAxes', () => {
       });
       expect(labels).toEqual(measuredValues.map(String));
     });
+
+    it('keeps the tick at the domain end after a zoom returns to the identity', () => {
+      const layout = makeLayout();
+      const base = d3
+        .scaleLog()
+        .domain([8, 2 ** 34])
+        .range([0, layout.width]);
+      const xScale = d3.zoomIdentity.rescaleX(base);
+      const yScale = d3.scaleLinear().domain([0, 50]).range([layout.height, 0]);
+      const values = [8, 2 ** 13, 2 ** 23, 2 ** 34];
+
+      renderAxes(layout, xScale, yScale, { xTickValues: values, xTickFormat: String });
+
+      const labels = layout.xAxisGroup
+        .selectAll<SVGTextElement, unknown>('.tick text')
+        .nodes()
+        .map((node) => node.textContent);
+      expect(labels).toEqual(values.map(String));
+    });
   });
 
   describe('with band scales', () => {

@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type Ref,
+  type RefObject,
 } from 'react';
 
 import { useReducedMotion } from '@/components/inference/replay/useReducedMotion';
@@ -137,7 +138,7 @@ function SceneTooltip({ t, ref }: { t: TopologyStrings; ref: Ref<TooltipHandle> 
     <>
       {hover && (
         <div
-          className="pointer-events-none absolute z-20 w-max max-w-64 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
+          className="no-export pointer-events-none absolute z-20 w-max max-w-64 rounded-md border border-border bg-popover p-2.5 text-xs leading-4 text-popover-foreground shadow-md"
           style={{
             left: hover.x,
             top: hover.y,
@@ -181,6 +182,7 @@ function Model({
   reducedMotion: boolean;
   onUnavailable: () => void;
   onReadyChange: (ready: boolean) => void;
+  captureRef: RefObject<(() => void) | null>;
 }) {
   useEffect(() => () => onReadyChange(false), [onReadyChange]);
   const onReady = useCallback(() => onReadyChange(true), [onReadyChange]);
@@ -207,6 +209,7 @@ export function TopologyContent() {
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<TooltipHandle>(null);
+  const captureRef = useRef<(() => void) | null>(null);
 
   // The schematic is the first render and the fallback: with `?view=2d`, under reduced motion,
   // and wherever WebGL 2 is missing. A choice in the View control overrides the first two.
@@ -333,129 +336,138 @@ export function TopologyContent() {
               chartId={ID}
               analyticsPrefix="ubenchx"
               hideZoomReset
-              hideImageExport
+              hidePngAspectRatio
+              onExportPng={() => captureRef.current?.()}
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}`}
               className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
             />
-            <figcaption className="md:pr-24">
-              <Heading as="h2" level="card">
-                {t.title}
-                <HeadingQualifier>{t.qualifier}</HeadingQualifier>
-              </Heading>
-            </figcaption>
+            <div id={ID} data-export-width="live" className="min-w-0">
+              <figcaption className="md:pr-24">
+                <Heading as="h2" level="card">
+                  {t.title}
+                  <HeadingQualifier>{t.qualifier}</HeadingQualifier>
+                </Heading>
+              </figcaption>
 
-            <div className="mt-4 min-w-0">
-              <div
-                className="overflow-hidden rounded-lg"
-                style={{ background: SCENE_COLORS.background }}
-                id={ID}
-                data-testid={`${ID}-scene`}
-                data-view={modelShown ? '3d' : '2d'}
-                data-color-mode={colorMode}
-              >
-                <div className="relative">
-                  <div ref={viewportRef} className="relative h-80 sm:h-[34rem] lg:h-[38rem]">
-                    {modelMounted && (
-                      <div className="absolute inset-0">
-                        <Model
-                          {...scene}
-                          autoRotate={autoRotate && !reducedMotion}
-                          zoomToSelection={zoomToSelection}
-                          inset={inset}
-                          resetSignal={resetSignal}
-                          returnSignal={returnSignal}
-                          onViews={setViews}
-                          reducedMotion={reducedMotion}
-                          onUnavailable={() => setModelFailed(true)}
-                          onReadyChange={setModelReady}
-                        />
-                      </div>
+              <div className="mt-4 min-w-0">
+                <div
+                  className="overflow-hidden rounded-lg"
+                  style={{ background: SCENE_COLORS.background }}
+                  data-testid={`${ID}-scene`}
+                  data-view={modelShown ? '3d' : '2d'}
+                  data-color-mode={colorMode}
+                >
+                  <div className="relative">
+                    <div ref={viewportRef} className="relative h-80 sm:h-[34rem] lg:h-[38rem]">
+                      {modelMounted && (
+                        <div className="absolute inset-0">
+                          <Model
+                            {...scene}
+                            autoRotate={autoRotate && !reducedMotion}
+                            zoomToSelection={zoomToSelection}
+                            inset={inset}
+                            resetSignal={resetSignal}
+                            returnSignal={returnSignal}
+                            onViews={setViews}
+                            reducedMotion={reducedMotion}
+                            onUnavailable={() => setModelFailed(true)}
+                            onReadyChange={setModelReady}
+                            captureRef={captureRef}
+                          />
+                        </div>
+                      )}
+                      {!modelShown && (
+                        <div className="absolute inset-y-0 right-0" style={{ left: inset }}>
+                          <Topology2D {...scene} />
+                        </div>
+                      )}
+                      <SceneTooltip t={t} ref={tooltipRef} />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="no-export absolute left-3 top-3 z-10"
+                        aria-expanded={menuOpen}
+                        aria-controls={`${ID}-menu`}
+                        data-testid={`${ID}-menu-toggle`}
+                        onClick={() => {
+                          setMenu({ state: menuOpen ? 'closed' : 'open', settings: true });
+                          track('ubenchx_topology_menu_toggled', {
+                            test: TEST,
+                            enabled: !menuOpen,
+                          });
+                        }}
+                      >
+                        {menuOpen ? <X /> : <Menu />}
+                        {t.menu}
+                      </Button>
+                    </div>
+                    {menuOpen && (
+                      <TopologyMenu
+                        t={t}
+                        colorMode={colorMode}
+                        onColorMode={setColorMode}
+                        showMode={showModeOf(hidden)}
+                        onShowMode={(mode) => setHidden(hiddenFor(mode))}
+                        view={view}
+                        onView={(value) => {
+                          setViewChoice(value);
+                          setModelFailed(false);
+                        }}
+                        modelMounted={modelMounted}
+                        reducedMotion={reducedMotion}
+                        autoRotate={autoRotate}
+                        onAutoRotate={setAutoRotate}
+                        zoomToSelection={zoomToSelection}
+                        onZoomToSelection={setZoomToSelection}
+                        views={views}
+                        onReturn={() => setReturnSignal((value) => value + 1)}
+                        onReset={() => setResetSignal((value) => value + 1)}
+                        settingsOpen={menu.settings}
+                        onSettingsOpen={(settings) => setMenu({ ...menu, settings })}
+                        selection={selection}
+                        onSelect={onPanelSelect}
+                      />
                     )}
-                    {!modelShown && (
-                      <div className="absolute inset-y-0 right-0" style={{ left: inset }}>
-                        <Topology2D {...scene} />
-                      </div>
-                    )}
-                    <SceneTooltip t={t} ref={tooltipRef} />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      className="absolute left-3 top-3 z-10"
-                      aria-expanded={menuOpen}
-                      aria-controls={`${ID}-menu`}
-                      data-testid={`${ID}-menu-toggle`}
-                      onClick={() => {
-                        setMenu({ state: menuOpen ? 'closed' : 'open', settings: true });
-                        track('ubenchx_topology_menu_toggled', { test: TEST, enabled: !menuOpen });
-                      }}
-                    >
-                      {menuOpen ? <X /> : <Menu />}
-                      {t.menu}
-                    </Button>
                   </div>
-                  {menuOpen && (
-                    <TopologyMenu
-                      t={t}
-                      colorMode={colorMode}
-                      onColorMode={setColorMode}
-                      showMode={showModeOf(hidden)}
-                      onShowMode={(mode) => setHidden(hiddenFor(mode))}
-                      view={view}
-                      onView={(value) => {
-                        setViewChoice(value);
-                        setModelFailed(false);
+                  {notice && (
+                    <p
+                      className="no-export px-3 py-2 text-xs leading-4"
+                      style={{
+                        color: SCENE_COLORS.label,
+                        borderTop: `1px solid ${SCENE_COLORS.chip}`,
                       }}
-                      modelMounted={modelMounted}
-                      reducedMotion={reducedMotion}
-                      autoRotate={autoRotate}
-                      onAutoRotate={setAutoRotate}
-                      zoomToSelection={zoomToSelection}
-                      onZoomToSelection={setZoomToSelection}
-                      views={views}
-                      onReturn={() => setReturnSignal((value) => value + 1)}
-                      onReset={() => setResetSignal((value) => value + 1)}
-                      settingsOpen={menu.settings}
-                      onSettingsOpen={(settings) => setMenu({ ...menu, settings })}
-                      selection={selection}
-                      onSelect={onPanelSelect}
-                    />
+                      role="status"
+                      data-testid={`${ID}-notice`}
+                    >
+                      {notice}
+                    </p>
                   )}
-                </div>
-                {notice && (
-                  <p
-                    className="px-3 py-2 text-xs leading-4"
-                    style={{
-                      color: SCENE_COLORS.label,
-                      borderTop: `1px solid ${SCENE_COLORS.chip}`,
+                  <TopologyLegend
+                    t={t}
+                    colorMode={colorMode}
+                    hidden={hidden}
+                    onToggle={toggleClass}
+                    onReset={() => {
+                      setHidden(new Set());
+                      track('ubenchx_legend_filter_reset', { test: TEST });
                     }}
-                    role="status"
-                    data-testid={`${ID}-notice`}
-                  >
-                    {notice}
-                  </p>
-                )}
-                <TopologyLegend
-                  t={t}
-                  colorMode={colorMode}
-                  hidden={hidden}
-                  onToggle={toggleClass}
-                  onReset={() => {
-                    setHidden(new Set());
-                    track('ubenchx_legend_filter_reset', { test: TEST });
-                  }}
-                />
+                  />
+                </div>
+                <p
+                  className="no-export mt-2 text-xs leading-4 text-muted-foreground"
+                  data-testid={`${ID}-instructions`}
+                >
+                  {modelLoading ? t.loading3d : modelShown ? t.instructions3d : t.instructions2d}
+                </p>
               </div>
-              <p
-                className="mt-2 text-xs leading-4 text-muted-foreground"
-                data-testid={`${ID}-instructions`}
-              >
-                {modelLoading ? t.loading3d : modelShown ? t.instructions3d : t.instructions2d}
-              </p>
-            </div>
 
-            <Trn3Footer result={TOPOLOGY_RESULT} />
+              <Trn3Footer result={TOPOLOGY_RESULT} />
+              <div className="max-h-0 overflow-hidden" aria-hidden="true">
+                <div id={`${ID}-export`} className="p-4" />
+              </div>
+            </div>
           </Card>
         </figure>
       </section>

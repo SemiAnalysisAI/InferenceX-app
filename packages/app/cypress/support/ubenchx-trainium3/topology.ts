@@ -13,6 +13,7 @@ import {
 import { LINK_CLASSES } from '@/components/ubenchx/trainium3/topology/structure';
 import type { Selection } from '@/components/ubenchx/trainium3/topology/view-model';
 
+import { capturePngDownloads, downloadPng, inExport, type PngExport } from '../png-download';
 import { chooseOption, dismissStarModal, emulateReducedMotion, trainium3Path } from './common';
 
 const ID = 'trainium3-topology';
@@ -126,6 +127,78 @@ const visitSchematic = (locale: 'en' | 'zh' = 'en') => {
   cy.visit(`${trainium3Path('topology', locale)}?view=2d`, dismissStarModal);
   cy.get(SCHEMATIC).should('be.visible');
 };
+
+const TITLE = 'Trainium3 UltraServer topology: latency and bandwidth between any two NeuronCores';
+const LEGEND_LINES = [
+  'Same SEngine',
+  'R link',
+  'D2D link',
+  'Tray link',
+  'Switch plane, same node',
+  'Switch plane, other node',
+  'Rack-to-rack cable',
+];
+
+/** Visit options that dismiss the star modal and keep a PNG export in the page for reading. */
+const capturingPng = {
+  onBeforeLoad(win: Cypress.AUTWindow) {
+    dismissStarModal.onBeforeLoad(win);
+    capturePngDownloads(win);
+  },
+};
+
+/**
+ * What the copy of the topology figure holds in either view. It has the title, the legend with
+ * every class and the source lines, and leaves out the Menu button and the instruction line.
+ */
+function expectSceneExport({ root, clone, fileName }: PngExport) {
+  expect(fileName).to.match(new RegExp(`^InferenceX_${ID}-\\d{13}\\.png$`, 'u'));
+  expect(clone.querySelector('figcaption h2')?.textContent).to.contain(TITLE);
+  const legend = clone.querySelector(LEGEND)!;
+  expect(inExport(legend, root), 'legend').to.eq(true);
+  for (const line of LEGEND_LINES) expect(legend.textContent).to.contain(line);
+  expect(inExport(clone.querySelector(MENU_TOGGLE), root), 'Menu button').to.eq(false);
+  expect(
+    inExport(clone.querySelector(`[data-testid="${ID}-instructions"]`), root),
+    'instructions',
+  ).to.eq(false);
+  expect(clone.textContent).to.contain('SemiAnalysis InferenceX™');
+  expect(clone.querySelector(`[data-testid="${ID}-sources"]`)?.textContent).to.contain(
+    'core-sendrecv-xseng.json',
+  );
+  expect(clone.querySelector('[data-testid="export-button"]')).to.eq(null);
+}
+
+/** The labels over the 3D model, each with its text and where its inline style places it. */
+const labelsOf = (model: Element) =>
+  [...model.querySelectorAll<HTMLElement>('[aria-hidden="true"] > span')].map((label) => [
+    label.textContent,
+    label.style.display,
+    label.style.transform,
+  ]);
+
+/** Decodes a PNG data URL into its size and the number of distinct colours in a grid of samples. */
+const readPng = (src: string) =>
+  new Cypress.Promise<{ width: number; height: number; colours: number }>((resolve, reject) => {
+    const image = new Image();
+    image.addEventListener('error', () => reject(new Error('The frame image does not decode')));
+    image.addEventListener('load', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const colours = new Set<number>();
+      const step = Math.max(1, Math.floor(data.length / 4 / 20_000));
+      for (let pixel = 0; pixel < data.length / 4; pixel += step) {
+        const at = pixel * 4;
+        colours.add((data[at] << 16) | (data[at + 1] << 8) | data[at + 2]);
+      }
+      resolve({ width: canvas.width, height: canvas.height, colours: colours.size });
+    });
+    image.src = src;
+  });
 
 export function topologyTests() {
   describe('Trainium3 UltraServer topology', () => {
@@ -812,6 +885,75 @@ export function topologyTests() {
             .its('frames')
             .should('be.greaterThan', rest.frames + 5);
         });
+      });
+    });
+
+    it('downloads the schematic as a PNG with its selection, without the menu', () => {
+      cy.visit(`${trainium3Path('topology')}?view=2d&select=pair:0-6`, capturingPng);
+      cy.get(SCHEMATIC).should('be.visible');
+      cy.get(MENU).should('be.visible');
+      cy.get(PANEL).should('have.attr', 'data-selection', 'pair:0-6');
+      cy.get(`${SCHEMATIC} [data-testid="${ID}-chord"]`).should('exist');
+      downloadPng(ID, (exported) => {
+        expectSceneExport(exported);
+        const { root, clone } = exported;
+        const schematic = clone.querySelector(SCHEMATIC)!;
+        expect(inExport(schematic, root), 'schematic').to.eq(true);
+        expect(schematic.querySelectorAll('rect.trn3-core')).to.have.length(512);
+        expect(schematic.querySelectorAll('path.trn3-link')).to.have.length(1088);
+        // The selected pair stays marked, with its chord between the two NeuronCores.
+        expect(schematic.querySelector(`[data-testid="${ID}-chord"]`)).not.to.eq(null);
+        expect(inExport(clone.querySelector(MENU), root), 'menu').to.eq(false);
+        expect(clone.querySelector(CANVAS)).to.eq(null);
+      });
+    });
+
+    it('downloads the 3D model as a PNG of the frame on screen', () => {
+      // Only Chromium lets the DevTools protocol lift the reduced-motion setting of the browser.
+      if (Cypress.browser.family !== 'chromium') return;
+      emulateReducedMotion('no-preference');
+      cy.visit(trainium3Path('topology'), capturingPng);
+      cy.get(`[data-testid="${ID}-scene"]`).should('exist');
+      cy.window().then((win) => {
+        // Without WebGL 2 there is no model to export.
+        if (win.document.createElement('canvas').getContext('webgl2') === null) return;
+        cy.get(MODEL).should('exist');
+        cy.get(MODEL).should('have.attr', 'data-ready', 'true');
+        cy.get(`[data-testid="${ID}-scene"]`).should('have.attr', 'data-view', '3d');
+        // Turned away from the opening view, so the frame is the reader's and not a default one.
+        cy.get(CANVAS).focus();
+        cy.get(CANVAS).trigger('keydown', { key: 'ArrowLeft' });
+        cy.get(CANVAS).trigger('keydown', { key: '+' });
+        modelAtRest();
+        let frame = '';
+        let size = { width: 0, height: 0 };
+        downloadPng(ID, (exported) => {
+          expectSceneExport(exported);
+          const { root, clone } = exported;
+          // A cloned canvas is blank, so the copy shows an image of the frame in its place.
+          expect(inExport(clone.querySelector(CANVAS), root), 'canvas').to.eq(false);
+          const image = clone.querySelector<HTMLImageElement>(`${MODEL} img`)!;
+          expect(inExport(image, root), 'frame image').to.eq(true);
+          expect(image.src).to.match(/^data:image\/png;base64,/u);
+          frame = image.src;
+          const canvas = win.document.querySelector<HTMLCanvasElement>(CANVAS)!;
+          size = { width: canvas.width, height: canvas.height };
+          // The labels of racks and nodes stand over the frame where they stand on screen.
+          const shown = labelsOf(win.document.querySelector(MODEL)!);
+          expect(shown.filter(([, display]) => display !== 'none')).to.have.length.greaterThan(0);
+          expect(labelsOf(clone.querySelector(MODEL)!)).to.deep.eq(shown);
+          expect(
+            inExport(clone.querySelector(`[data-testid="${ID}-zoom-in"]`), root),
+            'zoom buttons',
+          ).to.eq(false);
+        });
+        cy.wrap(null)
+          .then(() => readPng(frame))
+          .then((decoded) => {
+            // The whole canvas is drawn, where a blank or cleared frame has one colour.
+            expect([decoded.width, decoded.height]).to.deep.eq([size.width, size.height]);
+            expect(decoded.colours).to.be.greaterThan(50);
+          });
       });
     });
 

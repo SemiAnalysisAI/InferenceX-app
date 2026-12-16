@@ -71,7 +71,7 @@ One graph of horizontal bars, a row per accelerator. The fill of a bar runs to t
 
 The rows follow the order of the article's figure of the selected metric (`utilization_rank`, `throughput_rank`): by median, highest first. The axis is fixed for a metric (0 to 100%, 0 to 2,000 TFLOPS), so hiding an accelerator does not move the others.
 
-Colour follows the dashboard's vendor colours (`generateVendorColors`): Ascend 950PR in Huawei's amber at full strength with its values in bold, the NVIDIA parts in greens and the AMD parts in reds at reduced strength. The legend lists the accelerators under the headings Huawei, NVIDIA and AMD; an entry hides its row, and at least one stays. The key under the legend reads "Fill: median" and "Outline: best".
+Colour follows the dashboard's vendor colours (`generateVendorColors`): Ascend 950PR in Huawei's amber at full strength with its values in bold, the NVIDIA parts in greens and the AMD parts in reds at reduced strength. The legend lists the accelerators under the headings Huawei, NVIDIA and AMD; an entry hides its row, and at least one stays. The key under the legend reads "Fill: median" and "Outline: best". The legend's High Contrast switch gives every accelerator the dashboard's high-contrast colour (`generateHighContrastColors`) on its bar, swatch and hover card; the choice is the `u_hc=1` URL parameter.
 
 A tooltip gives all four printed values of the accelerator and says that they are as printed in the figures.
 

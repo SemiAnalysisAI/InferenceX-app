@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -11,12 +12,12 @@ import { trainium3Number } from '../../trainium3/dataset';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import {
   CONCURRENT_POINTER_CHASES_PROVENANCE,
@@ -86,7 +87,6 @@ const EN = {
     digitized: (precision: string) =>
       `Time is read from the marks of the published figure, not a raw measurement: good to about ${precision} ns per step. Throughput is computed from it.`,
   },
-  instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
   csvNote: (title: string) => `Ascend 950PR ${title}`,
 } as const;
 
@@ -97,7 +97,7 @@ export function ConcurrentPointerChasesContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<PointerChaseMetric>(TIME);
+  const [metric, setMetric] = useChartChoice('u_metric', POINTER_CHASE_METRICS);
 
   const model = useMemo(
     () => pointerChaseSeries(CONCURRENT_POINTER_CHASES_RESULT, metric),
@@ -186,7 +186,6 @@ export function ConcurrentPointerChasesContent() {
         }}
         references={references}
         tooltip={tooltip}
-        instructions={t.instructions}
         csv={() => ({
           ...pointerChaseCsvTable(CONCURRENT_POINTER_CHASES_RESULT),
           notes: [
@@ -196,7 +195,7 @@ export function ConcurrentPointerChasesContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{subtitle}</HeadingQualifier>

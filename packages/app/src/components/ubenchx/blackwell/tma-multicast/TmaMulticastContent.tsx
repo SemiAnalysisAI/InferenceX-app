@@ -1,18 +1,19 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice } from '@/hooks/useChartChoice';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { formatBytes } from '../../ubenchx-transform';
 import { trainium3Number } from '../../trainium3/dataset';
 import { trainium3SeriesColor } from '../../trainium3/palette';
 import {
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { BytesInFlightView } from '../BytesInFlightView';
 import { blackwellCount, blackwellTbps } from '../units';
 import { TMA_MULTICAST_RESULT } from './result';
@@ -81,7 +82,7 @@ export function TmaMulticastContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<MulticastMetric>('smem_fill_tbps');
+  const [metric, setMetric] = useChartChoice('u_metric', MULTICAST_METRICS);
 
   const series = useMemo<Trn3Series[]>(
     () =>

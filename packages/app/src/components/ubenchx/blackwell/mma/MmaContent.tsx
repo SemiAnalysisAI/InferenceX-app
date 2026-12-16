@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
+import { useChartChoice, useChartChoices } from '@/hooks/useChartChoice';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -11,12 +12,12 @@ import { trainium3SeriesColor } from '../../trainium3/palette';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
 import {
   Trn3LineChart,
-  useTrainium3Theme,
   type Trn3Point,
   type Trn3ReferenceLine,
   type Trn3Series,
   type Trn3TooltipContent,
 } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
 import { Trn3MultiSelect } from '../../trainium3/Trn3MultiSelect';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import { blackwellCount, blackwellPercent } from '../units';
@@ -26,6 +27,7 @@ import {
   MMA_LAYOUTS,
   MMA_METRICS,
   MMA_MODES,
+  MMA_SIZES,
   MMA_PRECISIONS,
   mmaCombinations,
   mmaCsvTable,
@@ -37,11 +39,8 @@ import {
   mmaSizes,
   mmaStyleRanks,
   type MmaCombination,
-  type MmaLayout,
   type MmaMetric,
-  type MmaMode,
   type MmaPrecision,
-  type MmaSize,
 } from './view-model';
 
 const TEST = 'mma';
@@ -133,7 +132,6 @@ const EN = {
   depthValue: (value: string) => `${value} MMAs`,
   cyclesPerMma: 'Cycles per MMA in the burst',
   keyRing: 'Ring: MX block-scaled format',
-  instructions: 'Scroll to zoom, drag to pan, click a point to pin its values',
   csvNote: (title: string) => `Blackwell tensor core MMA: ${title}`,
 } as const;
 
@@ -159,10 +157,16 @@ export function MmaContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<MmaMetric>('throughput_flops_per_cycle');
-  const [modes, setModes] = useState<readonly MmaMode[]>(MMA_DEFAULT_SELECTION.modes);
-  const [layouts, setLayouts] = useState<readonly MmaLayout[]>(MMA_DEFAULT_SELECTION.layouts);
-  const [preferredSizes, setPreferredSizes] = useState<readonly MmaSize[]>(
+  const [metric, setMetric] = useChartChoice('u_metric', MMA_METRICS);
+  const [modes, setModes] = useChartChoices('u_modes', MMA_MODES, MMA_DEFAULT_SELECTION.modes);
+  const [layouts, setLayouts] = useChartChoices(
+    'u_layouts',
+    MMA_LAYOUTS,
+    MMA_DEFAULT_SELECTION.layouts,
+  );
+  const [preferredSizes, setPreferredSizes] = useChartChoices(
+    'u_sizes',
+    MMA_SIZES,
     MMA_DEFAULT_SELECTION.sizes,
   );
   const selection = useMemo(
@@ -333,7 +337,6 @@ export function MmaContent() {
         // Each point is its own configuration: straight segments, as in the repository's figures.
         curve="linear"
         tooltip={tooltip}
-        instructions={t.instructions}
         // The key explains the rings, so it goes when no MX format is drawn (M = 64 alone).
         legendKey={
           series.some((entry) => entry.marker === 'open') ? (
@@ -345,7 +348,7 @@ export function MmaContent() {
           notes: [t.csvNote(title), ...MMA_RESULT.metadata.sources.map((source) => source.url)],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{subtitle}</HeadingQualifier>

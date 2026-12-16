@@ -3,10 +3,11 @@
 import type * as d3 from 'd3';
 import { type ReactNode, useMemo, useState } from 'react';
 
+import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import ChartLegend from '@/components/ui/chart-legend';
+import ChartLegend, { type LegendSwitchConfig } from '@/components/ui/chart-legend';
 import { track } from '@/lib/analytics/analytics';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { CustomLayerConfig, RenderContext } from '@/lib/d3-chart/D3Chart/types';
@@ -18,11 +19,8 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { trainium3LegendName } from '../trainium3/legend-name';
 import { spacedTrainium3Ticks } from '../trainium3/tick-spacing';
-import {
-  useTrainium3Theme,
-  type Trn3Csv,
-  type Trn3TooltipContent,
-} from '../trainium3/Trn3LineChart';
+import { type Trn3Csv, type Trn3TooltipContent } from '../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../trainium3/use-trainium3-theme';
 
 export type HuaweiBandScale = d3.ScaleBand<string>;
 export type HuaweiValueScale = d3.ScaleLinear<number, number>;
@@ -107,6 +105,7 @@ export function HuaweiBandChart<T>({
   footer,
   csv,
   legendKey,
+  legendSwitches,
   instructions,
   hint = 'above',
   shortBandLabel,
@@ -157,6 +156,7 @@ export function HuaweiBandChart<T>({
   csv?: () => Trn3Csv;
   /** What the marks mean, under the legend's entries. */
   legendKey?: ReactNode;
+  legendSwitches?: LegendSwitchConfig[];
   instructions?: string;
   /**
    * Where the instructions stand. `above` (default): small and muted at the top right above the
@@ -174,6 +174,7 @@ export function HuaweiBandChart<T>({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const { view: chartView, toggle } = useUbenchxChartView(chartId, test);
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
   const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
     keys,
@@ -298,6 +299,8 @@ export function HuaweiBandChart<T>({
             chartId={chartId}
             analyticsPrefix="ubenchx"
             hideZoomReset
+            hideImageExport={chartView === 'table'}
+            leadingControls={csv ? toggle : undefined}
             setIsLegendExpanded={setLegendExpanded}
             exportFileName={`InferenceX_${chartId}`}
             onExportCsv={
@@ -311,74 +314,86 @@ export function HuaweiBandChart<T>({
             }
             className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
           />
-          {/* The row names share a row with 12px value labels, and use the page font. */}
-          <div className="[&_.tick_text]:font-sans [&_.y-axis_.tick_text]:text-xs!">
-            <D3Chart<T>
-              chartId={chartId}
-              caption={caption}
-              footer={footer}
-              displayIdentity={theme}
-              data={data}
-              height={height}
-              margin={{ top, right, bottom: MARGIN.bottom, left }}
-              watermark="logo"
-              grabCursor={false}
-              clipContent={false}
-              // Under the plot only when the hint is not drawn above it.
-              instructions={hintAbove ? '' : instructions}
-              xScale={{ type: 'linear', domain: [x.domain[0], x.domain[1]], nice: false }}
-              // The y range runs from the bottom up, so the first row is last in the domain.
-              yScale={{ type: 'band', domain: bands.toReversed(), padding: bandPadding }}
-              xAxis={{
-                label: x.label,
-                tickCount: 6,
-                tickValues: xTickValues,
-                tickFormat: (value) => x.tickFormat(Number(value)),
-              }}
-              yAxis={{
-                tickFormat: (value) => label(String(value)),
-                grid: false,
-                // A row keeps its full name for a screen reader when its label is the short one.
-                customize: (axis) =>
-                  axis
-                    .selectAll<SVGTextElement, string>('.tick text')
-                    .attr('aria-label', (band) => fullLabel(band)),
-              }}
-              layers={layers}
-              tooltip={{
-                rulerType: 'none',
-                attachToLayer: 0,
-                content: (datum, isPinned) => chartHoverCard(tooltip(datum), { pinned: isPinned }),
-              }}
-              legendElement={
-                <ChartLegend
-                  variant="sidebar"
-                  disableActiveSort
-                  isLegendExpanded={legendExpanded}
-                  onExpandedChange={setLegendExpanded}
-                  legendItems={entries.map((entry) => ({
-                    name: entry.key,
-                    label: entry.label,
-                    accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
-                    section: entry.section,
-                    color: entry.color,
-                    swatch: entry.swatch,
-                    isActive: !hidden.has(entry.key),
-                    onClick: select,
-                  }))}
-                  onItemRemove={remove}
-                  onItemHover={onItemHover}
-                  onItemHoverEnd={onItemHoverEnd}
-                  keyIndicators={legendKey}
-                  reset={{
-                    id: `${chartId}-reset-filter`,
-                    disabled: hidden.size === 0,
-                    onClick: reset,
-                  }}
-                />
-              }
-            />
-          </div>
+          {chartView === 'table' && csv ? (
+            <>
+              <figcaption>{caption}</figcaption>
+              <div className="mt-3">
+                <UbenchxDataTable table={csv()} testId={`${chartId}-table`} />
+              </div>
+              {footer && <div data-slot="chart-footer">{footer}</div>}
+            </>
+          ) : (
+            // The row names share a row with 12px value labels, and use the page font.
+            <div className="[&_.tick_text]:font-sans [&_.y-axis_.tick_text]:text-xs!">
+              <D3Chart<T>
+                chartId={chartId}
+                caption={caption}
+                footer={footer}
+                displayIdentity={theme}
+                data={data}
+                height={height}
+                margin={{ top, right, bottom: MARGIN.bottom, left }}
+                watermark="logo"
+                grabCursor={false}
+                clipContent={false}
+                // Under the plot only when the hint is not drawn above it.
+                instructions={hintAbove ? '' : instructions}
+                xScale={{ type: 'linear', domain: [x.domain[0], x.domain[1]], nice: false }}
+                // The y range runs from the bottom up, so the first row is last in the domain.
+                yScale={{ type: 'band', domain: bands.toReversed(), padding: bandPadding }}
+                xAxis={{
+                  label: x.label,
+                  tickCount: 6,
+                  tickValues: xTickValues,
+                  tickFormat: (value) => x.tickFormat(Number(value)),
+                }}
+                yAxis={{
+                  tickFormat: (value) => label(String(value)),
+                  grid: false,
+                  // A row keeps its full name for a screen reader when its label is the short one.
+                  customize: (axis) =>
+                    axis
+                      .selectAll<SVGTextElement, string>('.tick text')
+                      .attr('aria-label', (band) => fullLabel(band)),
+                }}
+                layers={layers}
+                tooltip={{
+                  rulerType: 'none',
+                  attachToLayer: 0,
+                  content: (datum, isPinned) =>
+                    chartHoverCard(tooltip(datum), { pinned: isPinned }),
+                }}
+                legendElement={
+                  <ChartLegend
+                    variant="sidebar"
+                    disableActiveSort
+                    isLegendExpanded={legendExpanded}
+                    onExpandedChange={setLegendExpanded}
+                    legendItems={entries.map((entry) => ({
+                      name: entry.key,
+                      label: entry.label,
+                      accessibleLabel: trainium3LegendName(locale, entry.label, entry.section),
+                      section: entry.section,
+                      color: entry.color,
+                      swatch: entry.swatch,
+                      isActive: !hidden.has(entry.key),
+                      onClick: select,
+                    }))}
+                    onItemRemove={remove}
+                    onItemHover={onItemHover}
+                    onItemHoverEnd={onItemHoverEnd}
+                    keyIndicators={legendKey}
+                    switches={legendSwitches}
+                    reset={{
+                      id: `${chartId}-reset-filter`,
+                      disabled: hidden.size === 0,
+                      onClick: reset,
+                    }}
+                  />
+                }
+              />
+            </div>
+          )}
         </Card>
       </figure>
     </section>

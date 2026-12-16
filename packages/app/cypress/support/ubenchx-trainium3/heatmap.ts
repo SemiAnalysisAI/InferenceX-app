@@ -1,5 +1,6 @@
 import { rampColor } from '@/components/ubenchx/trainium3/topology/colors';
 
+import { capturePngDownloads, downloadPng, inExport, type PngExport } from '../png-download';
 import { chooseOption, dismissStarModal, trainium3Path } from './common';
 
 const SLUG = 'heatmap';
@@ -115,6 +116,49 @@ function expectMatrix(kind: Kind, body: ApiBody) {
   cy.get(`${KEY} li`).should(($lines) => {
     expect([...$lines].map((line) => line.textContent?.trim())).to.deep.eq(KEYS[kind]);
   });
+}
+
+/**
+ * The copy of the figure that the PNG is taken of. It holds the title, the chip matrix with the
+ * pinned pair NC0 ↔ NC6 and its values, the colour scale, the key and the source lines, and leaves
+ * out the instruction line and the hint to unpin.
+ */
+function expectPinnedChipExport({ root, clone, fileName }: PngExport) {
+  expect(fileName).to.match(new RegExp(`^InferenceX_${ID}_chip-\\d{13}\\.png$`, 'u'));
+  expect(clone.querySelector('figcaption h2')?.textContent).to.contain(TITLES.chip);
+  expect(clone.querySelectorAll('rect.trn3-heat-cell')).to.have.length(56);
+  expect(clone.querySelector<HTMLElement>(MATRIX)?.dataset.pinned).to.eq('0-6');
+  const outlines = [...clone.querySelectorAll(`${MARKS} rect`)];
+  expect(outlines).to.have.length(2);
+  // Theme colours are written out, since a `var(--…)` on an SVG attribute would draw nothing.
+  for (const outline of outlines) expect(outline.getAttribute('stroke')).not.to.contain('var(');
+  const tooltip = clone.querySelector(TOOLTIP)!;
+  expect(tooltip.textContent)
+    .to.contain('NC0 ↔ NC6')
+    .and.contain('512 B exchange: 3,142 cycles')
+    .and.contain('2 MiB exchange: 8,956 cycles, 281 GB/s per direction');
+  expect(inExport(tooltip, root), 'values of the pinned pair').to.eq(true);
+  const hint = [...tooltip.querySelectorAll('p')].find(
+    (line) => line.textContent === 'Click to unpin',
+  );
+  expect(inExport(hint ?? null, root), 'hint to unpin').to.eq(false);
+  expect(clone.querySelector<HTMLElement>(`${SCALES} [data-scale]`)?.dataset.scale).to.eq(
+    'core_latency_cycles',
+  );
+  expect(
+    [...clone.querySelectorAll(`${KEY} li`)].map((line) => line.textContent?.trim()),
+  ).to.deep.eq(KEYS.chip);
+  expect(
+    inExport(clone.querySelector(`[data-testid="${ID}-instructions"]`), root),
+    'instructions',
+  ).to.eq(false);
+  expect(clone.textContent).to.contain('SemiAnalysis InferenceX™');
+  expect(
+    [...clone.querySelectorAll(`[data-testid="trainium3-${SLUG}-sources"] a`)].map(
+      (link) => link.textContent,
+    ),
+  ).to.deep.eq(['core-sendrecv-xseng.json', 'core-nccom.json', 'chain-steady.json']);
+  expect(clone.querySelector('[data-testid="export-button"]')).to.eq(null);
 }
 
 export function heatmapTests() {
@@ -311,6 +355,21 @@ export function heatmapTests() {
           });
         cy.wrap($matrix).blur();
       });
+    });
+
+    it('downloads the matrix as a PNG with its title, key, sources and pinned pair', () => {
+      cy.visit(trainium3Path(SLUG), {
+        onBeforeLoad(win) {
+          dismissStarModal.onBeforeLoad(win);
+          capturePngDownloads(win);
+        },
+      });
+      cy.get(`${MATRIX} rect.trn3-heat-cell`).should('have.length', 56);
+      cy.get(cell(0, 6)).click({ force: true });
+      cy.get(MATRIX).should('have.attr', 'data-pinned', '0-6');
+      leave();
+      cy.get(TOOLTIP).should('contain', 'NC0 ↔ NC6').and('contain', 'Click to unpin');
+      downloadPng(ID, expectPinnedChipExport);
     });
 
     it('fits a phone screen and draws on /zh', () => {

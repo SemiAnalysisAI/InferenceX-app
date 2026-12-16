@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
+import { useChartChoice } from '@/hooks/useChartChoice';
+import { track } from '@/lib/analytics/analytics';
 import { generateVendorColors } from '@/lib/charts/dynamic-colors';
 import { contrastColors } from '@/lib/d3-chart/contrast-colors';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -10,7 +12,8 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { UbenchxHub } from '../../UbenchxHub';
 import { trainium3Number } from '../../trainium3/dataset';
 import { Trn3Footer } from '../../trainium3/Trn3Footer';
-import { useTrainium3Theme } from '../../trainium3/Trn3LineChart';
+import { useTrainium3Theme } from '../../trainium3/use-trainium3-theme';
+import { useHighContrastColors } from '../../use-high-contrast-colors';
 import { Trn3Select } from '../../trainium3/Trn3Select';
 import {
   HuaweiBandChart,
@@ -91,6 +94,8 @@ const INSTRUCTIONS = {
   en: 'Hover or tap a bar for its values. Select a legend name to isolate an accelerator, or × to hide it.',
   zh: '悬停或轻点条形查看数值。选择图例名称可单独显示该加速器，选择 × 可隐藏该加速器。',
 } as const;
+const HIGH_CONTRAST = { en: 'High Contrast', zh: '高对比度' } as const;
+const ACCELERATORS = gemmBars(GEMM_RESULT, 'flop_utilization_pct').map((bar) => bar.accelerator);
 
 const percent = (value: number) => `${value.toFixed(1)}%`;
 const whole = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -246,17 +251,12 @@ export function GemmContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const theme = useTrainium3Theme();
-  const [metric, setMetric] = useState<GemmMetric>('flop_utilization_pct');
+  const [metric, setMetric] = useChartChoice('u_metric', GEMM_METRICS);
+  const [highContrast, setHighContrast] = useChartChoice('u_hc', ['0', '1']);
 
   const bars = useMemo(() => gemmBars(GEMM_RESULT, metric), [metric]);
-  const colors = useMemo(
-    () =>
-      generateVendorColors(
-        gemmBars(GEMM_RESULT, 'flop_utilization_pct').map((bar) => bar.accelerator),
-        theme,
-      ),
-    [theme],
-  );
+  const vendorColors = useMemo(() => generateVendorColors(ACCELERATORS, theme), [theme]);
+  const colors = useHighContrastColors(highContrast === '1', ACCELERATORS, theme) ?? vendorColors;
 
   // The legend keeps one order whatever the metric: by vendor, then as the data file lists them.
   const entries = useMemo<HuaweiBandEntry[]>(() => {
@@ -348,7 +348,20 @@ export function GemmContent() {
         draw={draw}
         tooltip={tooltip}
         legendKey={<BarKey median={t.keyMedian} best={t.keyBest} />}
+        legendSwitches={[
+          {
+            id: `${ID}-high-contrast`,
+            label: HIGH_CONTRAST[locale],
+            checked: highContrast === '1',
+            onCheckedChange: (checked) => {
+              setHighContrast(checked ? '1' : '0');
+              track('ubenchx_high_contrast_toggled', { test: TEST, enabled: checked });
+            },
+          },
+        ]}
         instructions={INSTRUCTIONS[locale]}
+        // Tall enough for the legend's eight names, its switch and its key beside the plot.
+        bandHeight={48}
         csv={() => ({
           ...gemmCsvTable(GEMM_RESULT),
           notes: [
@@ -358,7 +371,7 @@ export function GemmContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[metric]}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>

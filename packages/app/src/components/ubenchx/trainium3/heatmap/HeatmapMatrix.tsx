@@ -446,7 +446,9 @@ export function HeatmapMatrix({
               {line}
             </p>
           ))}
-          <p className="mt-1 text-muted-foreground">{shownIsPinned ? t.cellUnpin : t.cellPin}</p>
+          <p className="no-export mt-1 text-muted-foreground">
+            {shownIsPinned ? t.cellUnpin : t.cellPin}
+          </p>
         </div>
       )}
       <output className="sr-only" aria-live="polite" data-testid={`${HEATMAP}-readout`}>

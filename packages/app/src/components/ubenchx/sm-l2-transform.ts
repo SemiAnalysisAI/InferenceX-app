@@ -72,6 +72,36 @@ export function computeSmL2Stats(run: SmL2Run): SmL2Stats {
   };
 }
 
+/** The matrix as the CSV export writes it, one row per ordered pair of SMs in the drawn order. */
+export function smL2CsvTable(view: SmL2ViewResult): {
+  headers: string[];
+  rows: (string | number)[][];
+} {
+  const { smInfo, matrix } = view;
+  return {
+    headers: [
+      'row_sm',
+      'row_gpc',
+      'row_die',
+      'column_sm',
+      'column_gpc',
+      'column_die',
+      'mean_abs_diff_clock64_cycles',
+    ],
+    rows: matrix.flatMap((values, i) =>
+      values.map((value, j) => [
+        smInfo[i].sm,
+        smInfo[i].gpc,
+        smInfo[i].die,
+        smInfo[j].sm,
+        smInfo[j].gpc,
+        smInfo[j].die,
+        value,
+      ]),
+    ),
+  };
+}
+
 export function transformSmL2Run(gpuKey: string, run: SmL2Run): SmL2ViewResult {
   return {
     gpu: gpuKey,
