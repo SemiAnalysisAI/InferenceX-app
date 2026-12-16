@@ -438,7 +438,7 @@ function PowerChart({
         notes: [t.csvNote, ...POWER_THROTTLING_RESULT.metadata.sources.map((source) => source.url)],
       })}
       caption={
-        <div className="md:pr-24">
+        <div className="md:pr-64">
           <Heading as="h2" level="card">
             {t.titles[metric]}
             <HeadingQualifier>{t.subtitle(t.scopeTitles[scope], t.panels[clock])}</HeadingQualifier>

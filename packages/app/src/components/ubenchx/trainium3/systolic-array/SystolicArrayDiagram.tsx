@@ -626,8 +626,10 @@ export function SystolicArrayDiagram({
                 data-fresh={fresh}
               >
                 <title>{labels.isolateHint}</title>
+                {/* The attribute keeps the ring hidden in a PNG export, which drops the stylesheet. */}
                 <rect
                   className={styles.focusRing}
+                  visibility="hidden"
                   x={box.x - 4}
                   y={box.y - 4}
                   width={box.width + 8}
@@ -680,7 +682,7 @@ export function SystolicArrayDiagram({
 
       {/* Cells that left in this step fade out where they were. */}
       {previous !== null && direction !== 0 && (
-        <g key={tick} aria-hidden="true">
+        <g key={tick} aria-hidden="true" className="no-export">
           {previous.products.map(({ i, k, j }) => {
             const o = { '--o': fade(feeds(i, j)) } as CSSProperties;
             const leavesArray = (backward && k === 0) || (forward && k === rows - 1);

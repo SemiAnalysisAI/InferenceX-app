@@ -489,7 +489,7 @@ export function MatmulPerformanceContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{t.subtitle}</HeadingQualifier>

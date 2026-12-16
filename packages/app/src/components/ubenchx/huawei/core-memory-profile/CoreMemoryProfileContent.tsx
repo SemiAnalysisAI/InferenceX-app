@@ -3,15 +3,20 @@
 import * as d3 from 'd3';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics/analytics';
+import { exportToCsv } from '@/lib/export/csv-export';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { Card } from '@/components/ui/card';
+import { ChartButtons } from '@/components/ui/chart-buttons';
 import { TABLE_HEAD_CELL_STYLE, TABLE_HEAD_ROW_STYLE } from '@/components/ui/control-styles';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { ResultContext, sourceLinkClassName } from '@/components/ui/result-context';
 import { heatmapDataUrl } from '../../heatmap-image';
 import { MethodologyFold } from '../../MethodologyFold';
 import { UbenchxHub } from '../../UbenchxHub';
-import { ASCEND_CORE_MEMORY_PROFILE, type CoreProfilePanel } from './result';
+import { ASCEND_CORE_MEMORY_PROFILE, coreProfileCsvTable, type CoreProfilePanel } from './result';
+
+const TEST = 'core-memory-profile';
+const ID = 'huawei-core-memory-profile';
 
 const STRINGS = {
   en: {
@@ -38,6 +43,8 @@ const STRINGS = {
     selected: 'Core pair',
     pinned: 'Pinned core pair',
     sharedScale: 'All four panels use the same color scale',
+    csvNote:
+      'Ascend 950PR core memory-access profiles, one row per ordered pair of cores in each of the four panels',
   },
   zh: {
     noPairs: '无核心对',
@@ -63,10 +70,13 @@ const STRINGS = {
     selected: '核心对',
     pinned: '已固定的核心对',
     sharedScale: '四幅图使用相同的色标范围',
+    csvNote: 'Ascend 950PR 核心访存特征，四幅图中每个有序核心对一行',
   },
 } as const;
 
 type Copy = (typeof STRINGS)[keyof typeof STRINGS];
+/** Tailwind's `text-xs tabular-nums`, inline because a PNG export copies no stylesheet into an SVG. */
+const AXIS_TEXT = { fontSize: '0.75rem', fontVariantNumeric: 'tabular-nums' } as const;
 function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; text: Copy }) {
   const panelRef = useRef<HTMLElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -225,7 +235,7 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
           stroke="var(--muted-foreground)"
         />
         {ticks.map((i) => (
-          <g key={i} className="text-xs tabular-nums" fill="var(--muted-foreground)">
+          <g key={i} style={AXIS_TEXT} fill="var(--muted-foreground)">
             <text x={start + (i + 0.5) * step} y={top + extent + 20} textAnchor="middle">
               {panel.coreIds[i]}
             </text>
@@ -243,7 +253,7 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
           x={start + extent / 2}
           y={top + extent + 48}
           textAnchor="middle"
-          className="text-xs"
+          style={AXIS_TEXT}
           fill="var(--muted-foreground)"
         >
           {text.core}
@@ -251,7 +261,7 @@ function Panel({ panel, max, text }: { panel: CoreProfilePanel; max: number; tex
         <text
           transform={`translate(14 ${top + extent / 2}) rotate(-90)`}
           textAnchor="middle"
-          className="text-xs"
+          style={AXIS_TEXT}
           fill="var(--muted-foreground)"
         >
           {text.core}
@@ -285,86 +295,108 @@ function AscendCoreProfiles() {
   const locale = useLocale(),
     t = STRINGS[locale];
   const result = ASCEND_CORE_MEMORY_PROFILE;
+  const csv = () => {
+    const table = coreProfileCsvTable(result.panels);
+    exportToCsv(`InferenceX_${ID}`, table.headers, table.rows, [t.csvNote, result.sourceUrl]);
+    track('ubenchx_csv_exported', { test: TEST });
+  };
   return (
     <div className="space-y-4">
       <figure className="relative min-w-0">
-        <Card>
-          <figcaption>
-            <Heading as="h2" level="card">
-              Huawei 950PR
-              <HeadingQualifier>{t.subtitle}</HeadingQualifier>
-            </Heading>
-          </figcaption>
-          <div className="mt-3 space-y-6">
-            <p className="text-sm text-muted-foreground">{t.limits}</p>
-            <div className="space-y-1 max-w-lg">
-              <p className="text-sm">{t.units}</p>
-              <div
-                className="h-4 rounded-sm"
-                style={{
-                  background: `linear-gradient(to right, ${Array.from({ length: 11 }, (_, i) => `${d3.interpolateReds(i / 10)} ${i * 10}%`).join(', ')})`,
-                }}
-              />
-              <div className="flex justify-between text-xs tabular-nums">
-                <span>0</span>
-                <span>{result.colorLimits[1].toFixed(2)}</span>
+        <Card className="relative">
+          <ChartButtons
+            chartId={ID}
+            analyticsPrefix="ubenchx"
+            hideZoomReset
+            hidePngAspectRatio
+            onExportCsv={csv}
+            exportFileName={`InferenceX_${ID}`}
+            className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+          />
+          <div id={ID} data-export-width="live" className="min-w-0">
+            <figcaption className="md:pr-24">
+              <Heading as="h2" level="card">
+                Huawei 950PR
+                <HeadingQualifier>{t.subtitle}</HeadingQualifier>
+              </Heading>
+            </figcaption>
+            <div className="mt-3 space-y-6">
+              <p className="text-sm text-muted-foreground">{t.limits}</p>
+              <div className="space-y-1 max-w-lg">
+                <p className="text-sm">{t.units}</p>
+                <div
+                  className="h-4 rounded-sm"
+                  style={{
+                    background: `linear-gradient(to right, ${Array.from({ length: 11 }, (_, i) => `${d3.interpolateReds(i / 10)} ${i * 10}%`).join(', ')})`,
+                  }}
+                />
+                <div className="flex justify-between text-xs tabular-nums">
+                  <span>0</span>
+                  <span>{result.colorLimits[1].toFixed(2)}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">{t.sharedScale}</p>
               </div>
-              <p className="text-xs text-muted-foreground">{t.sharedScale}</p>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                {result.panels.map((panel) => (
+                  <Panel key={panel.condition} panel={panel} max={result.colorLimits[1]} text={t} />
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {result.panels.map((panel) => (
-                <Panel key={panel.condition} panel={panel} max={result.colorLimits[1]} text={t} />
-              ))}
-            </div>
-          </div>
-          <div className="mt-3">
-            <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
-            <div className="mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
-              <MethodologyFold title={t.methodology} testId="core-profile">
-                <p>{t.method}</p>
-                <p>{t.concurrentLimit}</p>
-              </MethodologyFold>
-            </div>
-            <div className="mt-3 overflow-x-auto" data-testid="core-profile-device-specs">
-              <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
-                <thead>
-                  <tr className={TABLE_HEAD_ROW_STYLE}>
-                    {[t.device, t.hardware, t.driver, t.runtime].map((header) => (
-                      <th
-                        key={header}
-                        scope="col"
-                        className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th
-                      scope="row"
-                      className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
-                    >
-                      Huawei 950PR
-                    </th>
-                    <td className="py-1.5 pr-4 whitespace-nowrap">{result.metadata.device}</td>
-                    <td className="py-1.5 pr-4 whitespace-nowrap">{result.metadata.driver}</td>
-                    <td className="py-1.5 pr-4 whitespace-nowrap">CANN {result.metadata.cann}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              <a
-                className={sourceLinkClassName}
-                href={result.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+            <div className="mt-3">
+              <ResultContext locale={locale} layout="footer" source="SemiAnalysis InferenceX™" />
+              <div className="no-export mt-3 max-w-[80ch] space-y-1.5 text-xs leading-5 text-muted-foreground">
+                <MethodologyFold title={t.methodology} testId="core-profile">
+                  <p>{t.method}</p>
+                  <p>{t.concurrentLimit}</p>
+                </MethodologyFold>
+              </div>
+              <div
+                className="no-export mt-3 overflow-x-auto"
+                data-testid="core-profile-device-specs"
               >
-                {t.source}
-              </a>
-            </p>
+                <table className="w-full text-left text-xs text-muted-foreground tabular-nums">
+                  <thead>
+                    <tr className={TABLE_HEAD_ROW_STYLE}>
+                      {[t.device, t.hardware, t.driver, t.runtime].map((header) => (
+                        <th
+                          key={header}
+                          scope="col"
+                          className={`${TABLE_HEAD_CELL_STYLE} py-1.5 pr-4`}
+                        >
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th
+                        scope="row"
+                        className="py-1.5 pr-4 font-medium whitespace-nowrap text-foreground"
+                      >
+                        Huawei 950PR
+                      </th>
+                      <td className="py-1.5 pr-4 whitespace-nowrap">{result.metadata.device}</td>
+                      <td className="py-1.5 pr-4 whitespace-nowrap">{result.metadata.driver}</td>
+                      <td className="py-1.5 pr-4 whitespace-nowrap">CANN {result.metadata.cann}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                <a
+                  className={sourceLinkClassName}
+                  href={result.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t.source}
+                </a>
+              </p>
+            </div>
+            <div className="max-h-0 overflow-hidden" aria-hidden="true">
+              <div id={`${ID}-export`} className="p-4" />
+            </div>
           </div>
         </Card>
       </figure>
@@ -375,7 +407,7 @@ function AscendCoreProfiles() {
 export function CoreMemoryProfileContent() {
   return (
     <div className="flex flex-col gap-4">
-      <UbenchxHub hardware="huawei" current="core-memory-profile" />
+      <UbenchxHub hardware="huawei" current={TEST} />
       <section data-testid="ascend-core-profiles">
         <AscendCoreProfiles />
       </section>

@@ -1,7 +1,7 @@
 'use client';
 
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
@@ -46,6 +46,8 @@ export interface Topology3DProps extends SceneProps {
   onReady: () => void;
   /** The browser gave no WebGL context. */
   onUnavailable: () => void;
+  /** Set to a function that puts the current frame where the PNG export picks it up. */
+  captureRef: RefObject<(() => void) | null>;
 }
 
 /**
@@ -68,8 +70,10 @@ export function Topology3D({
   reducedMotion,
   onReady,
   onUnavailable,
+  captureRef,
 }: Topology3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLImageElement>(null);
   const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const sceneRef = useRef<Scene3D | null>(null);
   const [hovered, setHovered] = useState<SceneTarget | null>(null);
@@ -146,6 +150,8 @@ export function Topology3D({
     scene.canvas.setAttribute('role', 'img');
     scene.canvas.setAttribute('aria-label', latest.current.label);
     scene.canvas.dataset.testid = 'trainium3-topology-canvas';
+    // A cloned canvas is blank, so the PNG export shows the frame image in its place.
+    scene.canvas.classList.add('no-export');
     scene.setLinks(latest.current.colorMode, latest.current.hidden);
     scene.setAutoRotate(latest.current.autoRotate);
     scene.setInset(latest.current.inset);
@@ -160,6 +166,15 @@ export function Topology3D({
       scene.dispose();
     };
   }, [reducedMotion]);
+
+  useEffect(() => {
+    captureRef.current = () => {
+      if (sceneRef.current && frameRef.current) frameRef.current.src = sceneRef.current.snapshot();
+    };
+    return () => {
+      captureRef.current = null;
+    };
+  }, [captureRef]);
 
   useEffect(() => {
     sceneRef.current?.canvas.setAttribute('aria-label', t.scene3d);
@@ -245,6 +260,12 @@ export function Topology3D({
       data-ready={ready}
       onKeyDown={onKeyDown}
     >
+      <img
+        ref={frameRef}
+        alt=""
+        className="export-only absolute inset-0 hidden h-full w-full"
+        aria-hidden="true"
+      />
       <div className="pointer-events-none absolute inset-0 select-none" aria-hidden="true">
         {LABELS.map((label, index) => (
           <span
@@ -252,7 +273,8 @@ export function Topology3D({
             ref={(element) => {
               labelRefs.current[index] = element;
             }}
-            className={`absolute left-0 top-0 whitespace-nowrap rounded-sm bg-black/55 px-1.5 py-0.5 ${label.kind === 'rack' ? 'text-sm font-semibold' : 'text-xs'}`}
+            // `!` holds the size in the PNG export, which sets every span to 14 px.
+            className={`absolute left-0 top-0 whitespace-nowrap rounded-sm bg-black/55 px-1.5 py-0.5 ${label.kind === 'rack' ? 'text-sm font-semibold' : 'text-xs!'}`}
             style={{
               color: label.kind === 'rack' ? SCENE_COLORS.label : SCENE_COLORS.labelMuted,
               display: 'none',
@@ -264,7 +286,7 @@ export function Topology3D({
       </div>
       {wheelHint && (
         <p
-          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-14"
+          className="no-export pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-14"
           data-testid="trainium3-topology-wheel-hint"
         >
           <span className="rounded-md bg-black/75 px-3 py-1.5 text-center text-xs font-medium text-white">
@@ -272,7 +294,7 @@ export function Topology3D({
           </span>
         </p>
       )}
-      <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
+      <div className="no-export absolute bottom-3 right-3 flex flex-col gap-1.5">
         <Button
           type="button"
           variant="outline"

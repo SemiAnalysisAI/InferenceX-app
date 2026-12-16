@@ -348,7 +348,7 @@ export function MmaContent() {
           notes: [t.csvNote(title), ...MMA_RESULT.metadata.sources.map((source) => source.url)],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{subtitle}</HeadingQualifier>

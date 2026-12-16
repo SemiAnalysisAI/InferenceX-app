@@ -13,13 +13,22 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ChartButtons } from '@/components/ui/chart-buttons';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 import { UbenchxHub } from '../../UbenchxHub';
+import { useTrainium3Theme } from '../Trn3LineChart';
 import { Trn3Select } from '../Trn3Select';
-import { SYSTOLIC_ROLE_CLASSES, SYSTOLIC_ROLE_COLORS, SYSTOLIC_ROLE_STYLE } from './colors';
+import {
+  SYSTOLIC_ROLE_CLASSES,
+  SYSTOLIC_ROLE_COLORS,
+  SYSTOLIC_ROLE_STYLE,
+  SYSTOLIC_ROLES,
+  SYSTOLIC_TOKENS,
+  systolicRoleColors,
+} from './colors';
 import {
   INITIAL_PLAYER,
   playerReducer,
@@ -30,6 +39,7 @@ import { SYSTOLIC_ARRAY_COLUMNS, SYSTOLIC_ARRAY_MODELS, type SystolicColumns } f
 import { SystolicArrayDiagram } from './SystolicArrayDiagram';
 
 const TEST = 'systolic-array';
+const ID = 'trainium3-systolic-array';
 
 /** The shared Button draws no focus indicator of its own. */
 const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-ring';
@@ -138,6 +148,13 @@ export function SystolicArrayContent() {
   const locale = useLocale();
   const t = STRINGS[locale];
   const colors = SYSTOLIC_ROLE_COLORS;
+  const roleColors = systolicRoleColors(useTrainium3Theme());
+  // A PNG export keeps no stylesheet, so the theme's role colours go inline on its container.
+  const exportStyle = Object.fromEntries(
+    SYSTOLIC_ROLES.flatMap((role) =>
+      SYSTOLIC_TOKENS.map((token) => [`--systolic-${role}-${token}`, roleColors[role][token]]),
+    ),
+  ) as CSSProperties;
   const [player, dispatch] = useReducer(playerReducer, INITIAL_PLAYER);
   const { n, step, direction, tick, playing, selection } = player;
 
@@ -225,109 +242,137 @@ export function SystolicArrayContent() {
 
       <section>
         <figure className="relative min-w-0">
-          <Card className={SYSTOLIC_ROLE_CLASSES} style={SYSTOLIC_ROLE_STYLE as CSSProperties}>
-            <figcaption>
-              <Heading as="h2" level="card">
-                {fill(t.title)}
-                <HeadingQualifier>{t.subtitle(model.n, model.steps)}</HeadingQualifier>
-              </Heading>
-            </figcaption>
+          <Card
+            className={`relative ${SYSTOLIC_ROLE_CLASSES}`}
+            style={SYSTOLIC_ROLE_STYLE as CSSProperties}
+          >
+            <ChartButtons
+              chartId={ID}
+              analyticsPrefix="ubenchx"
+              hideZoomReset
+              hidePngAspectRatio
+              exportFileName={`InferenceX_${ID}_n${model.n}`}
+              className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
+            />
+            <div id={ID} data-export-width="live" className="min-w-0">
+              <figcaption className="md:pr-24">
+                <Heading as="h2" level="card">
+                  {fill(t.title)}
+                  <HeadingQualifier>{t.subtitle(model.n, model.steps)}</HeadingQualifier>
+                </Heading>
+              </figcaption>
 
-            <div ref={stageRef} className="mt-4 overflow-x-auto" data-testid="systolic-stage">
-              <SystolicArrayDiagram
-                model={model}
-                frame={frame}
-                previous={previous}
-                direction={direction}
-                tick={tick}
-                selection={selection}
-                onPick={pick}
-                colors={colors}
-                labels={t.diagram}
-              />
-            </div>
-            {stageScrolls && (
-              <p className="mt-1 text-xs text-muted-foreground" data-testid="systolic-scroll-hint">
-                {t.scrollHint}
-              </p>
-            )}
+              <div
+                ref={stageRef}
+                className="mt-4 overflow-x-auto"
+                data-testid="systolic-stage"
+                // A PNG export unrolls a drawing that scrolls. One that fits keeps the card's width.
+                data-chart-scroll={stageScrolls || undefined}
+              >
+                <SystolicArrayDiagram
+                  model={model}
+                  frame={frame}
+                  previous={previous}
+                  direction={direction}
+                  tick={tick}
+                  selection={selection}
+                  onPick={pick}
+                  colors={colors}
+                  labels={t.diagram}
+                />
+              </div>
+              {stageScrolls && (
+                <p
+                  className="no-export mt-1 text-xs text-muted-foreground"
+                  data-testid="systolic-scroll-hint"
+                >
+                  {t.scrollHint}
+                </p>
+              )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className={FOCUS_RING}
-                data-testid="systolic-reset"
-                onClick={() => go(0, 'reset')}
-              >
-                <RotateCcw aria-hidden="true" />
-                {t.reset}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className={FOCUS_RING}
-                data-testid="systolic-back"
-                onClick={() => go(step - 1, 'back')}
-              >
-                <ChevronLeft aria-hidden="true" />
-                {t.back}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className={FOCUS_RING}
-                data-testid="systolic-next"
-                onClick={() => go(step + 1, 'next')}
-              >
-                {t.next}
-                <ChevronRight aria-hidden="true" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className={FOCUS_RING}
-                data-testid="systolic-play"
-                aria-pressed={playing}
-                onClick={() => {
-                  dispatch({ type: 'toggle-play' });
-                  track('ubenchx_systolic_play_toggled', { test: TEST, enabled: !playing });
-                }}
-              >
-                {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-                {playing ? t.pause : t.play}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className={FOCUS_RING}
-                data-testid="systolic-show-all"
-                disabled={selection === null}
-                onClick={() => {
-                  dispatch({ type: 'pick', cell: null });
-                  track('ubenchx_systolic_output_cleared', { test: TEST, action: 'show_all' });
-                }}
-              >
-                {t.showAll}
-              </Button>
-              {/*
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {/* A PNG export leaves out the playback buttons and keeps the cycle counter. */}
+                <div className="no-export contents">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FOCUS_RING}
+                    data-testid="systolic-reset"
+                    onClick={() => go(0, 'reset')}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    {t.reset}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FOCUS_RING}
+                    data-testid="systolic-back"
+                    onClick={() => go(step - 1, 'back')}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                    {t.back}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FOCUS_RING}
+                    data-testid="systolic-next"
+                    onClick={() => go(step + 1, 'next')}
+                  >
+                    {t.next}
+                    <ChevronRight aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FOCUS_RING}
+                    data-testid="systolic-play"
+                    aria-pressed={playing}
+                    onClick={() => {
+                      dispatch({ type: 'toggle-play' });
+                      track('ubenchx_systolic_play_toggled', { test: TEST, enabled: !playing });
+                    }}
+                  >
+                    {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                    {playing ? t.pause : t.play}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={FOCUS_RING}
+                    data-testid="systolic-show-all"
+                    disabled={selection === null}
+                    onClick={() => {
+                      dispatch({ type: 'pick', cell: null });
+                      track('ubenchx_systolic_output_cleared', { test: TEST, action: 'show_all' });
+                    }}
+                  >
+                    {t.showAll}
+                  </Button>
+                </div>
+                {/*
                 The live region that announces a step. The card has no text under its controls, so
                 the instruction of the step is read out only: the empty array and LoadStationary
                 show the same cycle counter, and the name is what tells them apart.
               */}
-              <span
-                role="status"
-                aria-live="polite"
-                className="ml-1 text-sm text-muted-foreground tabular-nums"
-                data-testid="systolic-status"
-              >
-                {frame.phase !== 'empty' && (
-                  <span className="sr-only" data-testid="systolic-step">
-                    {t.step(frame.phase)}
-                  </span>
-                )}
-                <span data-testid="systolic-cycle">{cycleText}</span>
-              </span>
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="ml-1 text-sm text-muted-foreground tabular-nums"
+                  data-testid="systolic-status"
+                >
+                  {frame.phase !== 'empty' && (
+                    <span className="sr-only" data-testid="systolic-step">
+                      {t.step(frame.phase)}
+                    </span>
+                  )}
+                  <span data-testid="systolic-cycle">{cycleText}</span>
+                </span>
+              </div>
+              <div className="max-h-0 overflow-hidden" aria-hidden="true">
+                <div id={`${ID}-export`} className="p-4" style={exportStyle} />
+              </div>
             </div>
           </Card>
         </figure>

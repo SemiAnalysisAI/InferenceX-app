@@ -55,7 +55,8 @@ function KeySwatch({ mark }: { mark: KeyMark }) {
 function HeatmapKey({ t, kind }: { t: TopologyStrings; kind: HeatmapKind }) {
   const texts: Partial<Record<KeyMark, string>> = t.heatmapKeyTexts[kind];
   return (
-    <ul className="space-y-1.5 text-xs leading-4" data-testid={`${ID}-key`}>
+    // `!` holds the size in the PNG export, which sets every span to 14 px.
+    <ul className="space-y-1.5 text-xs leading-4 [&_span]:text-xs!" data-testid={`${ID}-key`}>
       {KEY_MARKS.filter((mark) => texts[mark] !== undefined).map((mark) => (
         <li key={mark} className="flex items-start gap-2" data-mark={mark}>
           <KeySwatch mark={mark} />
@@ -118,81 +119,83 @@ export function HeatmapContent() {
               chartId={ID}
               analyticsPrefix="ubenchx"
               hideZoomReset
-              hideImageExport
+              hidePngAspectRatio
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}_${kind}`}
               className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
             />
-            <figcaption className="md:pr-24">
-              <Heading as="h2" level="card">
-                {t.heatmapTitles[kind]}
-                <HeadingQualifier>{t.qualifier}</HeadingQualifier>
-              </Heading>
-            </figcaption>
+            <div id={ID} data-export-width="live" className="min-w-0">
+              <figcaption className="md:pr-24">
+                <Heading as="h2" level="card">
+                  {t.heatmapTitles[kind]}
+                  <HeadingQualifier>{t.qualifier}</HeadingQualifier>
+                </Heading>
+              </figcaption>
 
-            <div
-              id={ID}
-              className="mt-4 grid min-w-0 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]"
-            >
-              <div className="min-w-0">
-                <HeatmapMatrix
-                  key={kind}
-                  t={t}
-                  kind={kind}
-                  pinned={pinned}
-                  onPin={(cell) => {
-                    setPinned(cell);
-                    if (cell)
-                      track('ubenchx_heatmap_cell_pinned', {
-                        test: TEST,
-                        scope: kind,
-                        cell: `${cell.row}-${cell.column}`,
-                      });
-                  }}
-                />
-                <p
-                  className="mt-2 text-xs leading-4 text-muted-foreground"
-                  data-testid={`${ID}-instructions`}
-                >
-                  {t.heatmapInstructions}
-                </p>
-              </div>
-              <div className="min-w-0 space-y-4" data-testid={`${ID}-legend`}>
-                <div className="grid gap-3" data-testid={`${ID}-scales`}>
-                  {kind === 'chip' ? (
-                    <RampLegend
-                      t={t}
-                      scale="core_latency_cycles"
-                      domain={scales.core_latency_cycles}
-                      title={t.heatmapScales.core_latency_cycles}
-                    />
-                  ) : (
-                    <>
-                      <RampLegend
-                        t={t}
-                        scale="chip_latency_cycles"
-                        domain={scales.chip_latency_cycles}
-                        title={t.heatmapScales.chip_latency_cycles}
-                        note={
-                          kind === 'ultraserver'
-                            ? t.offScale(formatCycles(offScale.min), formatCycles(offScale.max))
-                            : undefined
-                        }
-                      />
-                      <RampLegend
-                        t={t}
-                        scale="chip_bandwidth_gbps"
-                        domain={scales.chip_bandwidth_gbps}
-                        title={t.heatmapScales.chip_bandwidth_gbps}
-                      />
-                    </>
-                  )}
+              <div className="mt-4 grid min-w-0 items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,40rem)_minmax(0,1fr)]">
+                <div className="min-w-0">
+                  <HeatmapMatrix
+                    key={kind}
+                    t={t}
+                    kind={kind}
+                    pinned={pinned}
+                    onPin={(cell) => {
+                      setPinned(cell);
+                      if (cell)
+                        track('ubenchx_heatmap_cell_pinned', {
+                          test: TEST,
+                          scope: kind,
+                          cell: `${cell.row}-${cell.column}`,
+                        });
+                    }}
+                  />
+                  <p
+                    className="no-export mt-2 text-xs leading-4 text-muted-foreground"
+                    data-testid={`${ID}-instructions`}
+                  >
+                    {t.heatmapInstructions}
+                  </p>
                 </div>
-                <HeatmapKey t={t} kind={kind} />
+                <div className="min-w-0 space-y-4" data-testid={`${ID}-legend`}>
+                  <div className="grid gap-3" data-testid={`${ID}-scales`}>
+                    {kind === 'chip' ? (
+                      <RampLegend
+                        t={t}
+                        scale="core_latency_cycles"
+                        domain={scales.core_latency_cycles}
+                        title={t.heatmapScales.core_latency_cycles}
+                      />
+                    ) : (
+                      <>
+                        <RampLegend
+                          t={t}
+                          scale="chip_latency_cycles"
+                          domain={scales.chip_latency_cycles}
+                          title={t.heatmapScales.chip_latency_cycles}
+                          note={
+                            kind === 'ultraserver'
+                              ? t.offScale(formatCycles(offScale.min), formatCycles(offScale.max))
+                              : undefined
+                          }
+                        />
+                        <RampLegend
+                          t={t}
+                          scale="chip_bandwidth_gbps"
+                          domain={scales.chip_bandwidth_gbps}
+                          title={t.heatmapScales.chip_bandwidth_gbps}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <HeatmapKey t={t} kind={kind} />
+                </div>
+              </div>
+
+              <Trn3Footer result={HEATMAP_RESULT} />
+              <div className="max-h-0 overflow-hidden" aria-hidden="true">
+                <div id={`${ID}-export`} className="p-4" />
               </div>
             </div>
-
-            <Trn3Footer result={HEATMAP_RESULT} />
           </Card>
         </figure>
       </section>

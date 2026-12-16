@@ -12,6 +12,13 @@ import {
   readCapturedCsv,
   tooltipOf,
 } from './common';
+import {
+  expectFirstRow,
+  expectPngExport,
+  expectTable,
+  showChart,
+  showTable,
+} from '../ubenchx-chart-view';
 
 const SLUG = 'aicpu-offload';
 const CHART = 'huawei-aicpu-offload';
@@ -233,6 +240,48 @@ export function aicpuOffloadTests() {
           expect(lines[header]).to.contain(column);
         expect(lines.length - header - 1, 'data rows').to.eq(12);
       });
+    });
+
+    it('shows both series as the CSV table, without PNG export, and the chart again', () => {
+      cy.visit(huaweiPath(SLUG), dismissStarModal);
+      cy.get(POINTS).should('have.length', 12);
+      withSeries((series) => {
+        showTable(CHART);
+        expectTable(
+          CHART,
+          [
+            'series',
+            'lengths_origin',
+            'configuration_index',
+            'configuration',
+            'batch',
+            'capacity',
+            'host_minus_aicpu_us',
+            'whisker_low_us',
+            'whisker_high_us',
+          ],
+          series.reduce((total, entry) => total + entry.rows.length, 0),
+        );
+      });
+      expectFirstRow(CHART, [
+        'npu',
+        'npu',
+        '0',
+        'B1 | 4K capacity',
+        '1',
+        '4K',
+        '7.94',
+        '6.61',
+        '8.68',
+      ]);
+      cy.contains('h2', 'Sparse index selection and gather: AICPU vs host CPU').should(
+        'be.visible',
+      );
+      cy.get('[data-testid="huawei-aicpu-offload-sources"]').should('be.visible');
+      expectPngExport(false);
+      showChart(CHART);
+      cy.get(POINTS).should('have.length', 12);
+      expectPngExport(true);
     });
 
     it('labels the rows "B1 | 4K" on a phone, keeps their full names and fits the page', () => {

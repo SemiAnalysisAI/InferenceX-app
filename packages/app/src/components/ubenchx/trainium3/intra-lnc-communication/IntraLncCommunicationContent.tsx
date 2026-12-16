@@ -504,7 +504,7 @@ export function IntraLncCommunicationContent() {
           ],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {t.titles[comparison]}
               <HeadingQualifier>{t.subtitles[comparison]}</HeadingQualifier>

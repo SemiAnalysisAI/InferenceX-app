@@ -256,25 +256,28 @@ function Die({
               onBlur={() => onActive(null)}
               onClick={() => onPin(ref)}
             >
+              {/* Sizes marked `!` hold in the PNG export, which sets every span to 14 px. */}
               <span
-                className="block px-0.5 py-0.5 text-2xs leading-4 font-semibold sm:text-xs"
+                className="block px-0.5 py-0.5 text-2xs! leading-4 font-semibold sm:text-xs!"
                 style={{ background: color, color: labelColor(color) }}
               >
                 {t.cell(cell.subsystem, cell.group)}
               </span>
               {cell.cube !== null && cell.vectors !== null ? (
                 <span className="flex flex-1 flex-col items-stretch justify-center gap-0.5 px-0.5 py-1 tabular-nums">
-                  <span className="text-xs leading-4 font-semibold sm:text-sm">
+                  <span className="text-xs! leading-4 font-semibold sm:text-sm!">
                     {t.cube(cell.cube)}
                   </span>
-                  <span className="flex justify-around text-2xs leading-4 text-muted-foreground sm:text-xs">
+                  <span className="flex justify-around leading-4 text-muted-foreground">
                     {cell.vectors.map((id) => (
-                      <span key={id}>{t.vector(id)}</span>
+                      <span key={id} className="text-2xs! sm:text-xs!">
+                        {t.vector(id)}
+                      </span>
                     ))}
                   </span>
                 </span>
               ) : (
-                <span className="flex flex-1 items-center justify-center bg-muted/50 px-1.5 text-3xs leading-tight text-muted-foreground sm:text-xs">
+                <span className="flex flex-1 items-center justify-center bg-muted/50 px-1.5 text-3xs! leading-tight text-muted-foreground sm:text-xs!">
                   {t.unobserved}
                 </span>
               )}
@@ -366,94 +369,102 @@ export function DieSharingGroupsContent() {
               chartId={ID}
               analyticsPrefix="ubenchx"
               hideZoomReset
-              hideImageExport
+              hidePngAspectRatio
               onExportCsv={csv}
               exportFileName={`InferenceX_${ID}`}
               className="md:absolute md:right-6 md:top-6 md:z-10 md:mb-0"
             />
-            <figcaption className="md:pr-24">
-              <Heading as="h2" level="card">
-                {t.title}
-                <HeadingQualifier>{t.subtitle}</HeadingQualifier>
-              </Heading>
-            </figcaption>
+            <div id={ID} data-export-width="live" className="min-w-0">
+              <figcaption className="md:pr-24">
+                <Heading as="h2" level="card">
+                  {t.title}
+                  <HeadingQualifier>{t.subtitle}</HeadingQualifier>
+                </Heading>
+              </figcaption>
 
-            <div id={ID} className="mt-4 min-w-0 space-y-4">
-              <div
-                className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
-                role="group"
-                aria-label={t.legend}
-                data-testid={`${ID}-legend`}
-              >
-                <span className="mr-1 text-xs font-semibold" aria-hidden="true">
-                  {t.legend}
-                </span>
-                {groups.map(({ group, subsystems }) => (
-                  <button
-                    key={group}
-                    type="button"
-                    className={cn(
-                      'flex cursor-pointer items-center gap-1.5 rounded-sm border border-border px-2 py-1 text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
-                      pinnedGroup === group && 'border-foreground bg-muted',
-                    )}
-                    aria-label={t.groupAria(group, subsystems.join(', '))}
-                    aria-pressed={pinnedGroup === group}
-                    data-testid={`${ID}-group-${group}`}
-                    onPointerEnter={() => setHoveredGroup(group)}
-                    onPointerLeave={() => setHoveredGroup(null)}
-                    onFocus={() => setHoveredGroup(group)}
-                    onBlur={() => setHoveredGroup(null)}
-                    onClick={() => {
-                      const next = pinnedGroup === group ? null : group;
-                      setPinnedGroup(next);
-                      track('ubenchx_die_group_highlighted', { test: TEST, group: next ?? 'none' });
-                    }}
-                  >
-                    <span
-                      className="size-3 shrink-0 rounded-[2px]"
-                      style={{ background: colors[group] }}
-                      aria-hidden="true"
-                    />
-                    {group}
-                  </button>
-                ))}
-              </div>
-
-              <div
-                className="grid min-w-0 gap-4 lg:grid-cols-2"
-                data-testid={`${ID}-dies`}
-                data-highlight={highlight ?? 'none'}
-              >
-                {grids.map((grid) => (
-                  <Die
-                    key={grid.die}
-                    t={t}
-                    grid={grid}
-                    colors={colors}
-                    highlight={highlight}
-                    active={activeCell}
-                    pinned={pinnedCell}
-                    onActive={setActiveCell}
-                    onPin={(cell) => {
-                      const next = sameCell(pinnedCell, cell) ? null : cell;
-                      setPinnedCell(next);
-                      if (next)
-                        track('ubenchx_die_cell_pinned', {
+              <div className="mt-4 min-w-0 space-y-4">
+                <div
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1.5"
+                  role="group"
+                  aria-label={t.legend}
+                  data-testid={`${ID}-legend`}
+                >
+                  <span className="mr-1 text-xs! font-semibold" aria-hidden="true">
+                    {t.legend}
+                  </span>
+                  {groups.map(({ group, subsystems }) => (
+                    <button
+                      key={group}
+                      type="button"
+                      className={cn(
+                        'flex cursor-pointer items-center gap-1.5 rounded-sm border border-border px-2 py-1 text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+                        pinnedGroup === group && 'border-foreground bg-muted',
+                      )}
+                      aria-label={t.groupAria(group, subsystems.join(', '))}
+                      aria-pressed={pinnedGroup === group}
+                      data-testid={`${ID}-group-${group}`}
+                      onPointerEnter={() => setHoveredGroup(group)}
+                      onPointerLeave={() => setHoveredGroup(null)}
+                      onFocus={() => setHoveredGroup(group)}
+                      onBlur={() => setHoveredGroup(null)}
+                      onClick={() => {
+                        const next = pinnedGroup === group ? null : group;
+                        setPinnedGroup(next);
+                        track('ubenchx_die_group_highlighted', {
                           test: TEST,
-                          die: cell.die,
-                          subsystem: cell.subsystem,
+                          group: next ?? 'none',
                         });
-                    }}
-                  />
-                ))}
+                      }}
+                    >
+                      <span
+                        className="size-3 shrink-0 rounded-[2px]"
+                        style={{ background: colors[group] }}
+                        aria-hidden="true"
+                      />
+                      {group}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  className="grid min-w-0 gap-4 lg:grid-cols-2"
+                  data-testid={`${ID}-dies`}
+                  data-highlight={highlight ?? 'none'}
+                >
+                  {grids.map((grid) => (
+                    <Die
+                      key={grid.die}
+                      t={t}
+                      grid={grid}
+                      colors={colors}
+                      highlight={highlight}
+                      active={activeCell}
+                      pinned={pinnedCell}
+                      onActive={setActiveCell}
+                      onPin={(cell) => {
+                        const next = sameCell(pinnedCell, cell) ? null : cell;
+                        setPinnedCell(next);
+                        if (next)
+                          track('ubenchx_die_cell_pinned', {
+                            test: TEST,
+                            die: cell.die,
+                            subsystem: cell.subsystem,
+                          });
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <p className="text-xs leading-4 text-muted-foreground" data-testid={`${ID}-key`}>
+                  {t.key}
+                </p>
               </div>
 
-              <p className="text-xs leading-4 text-muted-foreground" data-testid={`${ID}-key`}>
-                {t.key}
-              </p>
+              <Trn3Footer result={DIE_SHARING_GROUPS_RESULT} set="huawei" />
+              <div className="max-h-0 overflow-hidden" aria-hidden="true">
+                <div id={`${ID}-export`} className="p-4" />
+              </div>
             </div>
-
-            <Trn3Footer result={DIE_SHARING_GROUPS_RESULT} set="huawei" />
           </Card>
         </figure>
       </section>

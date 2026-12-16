@@ -4,6 +4,7 @@ import * as d3 from 'd3';
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 
+import { UbenchxDataTable, useUbenchxChartView } from '@/components/ubenchx/chart-view';
 import { useSeriesLegend } from '@/components/ubenchx/use-series-legend';
 import ChartLegend from '@/components/ui/chart-legend';
 import { ChartSection } from '@/components/ui/chart-section';
@@ -260,6 +261,7 @@ export function Trn3LineChart({
   const locale = useLocale();
   const theme = useTrainium3Theme();
   const [legendExpanded, setLegendExpanded] = useState(true);
+  const { view, toggle } = useUbenchxChartView(chartId, test);
   const keys = useMemo(() => series.map((entry) => entry.key), [series]);
   const { hidden, select, remove, reset, onItemHover, onItemHoverEnd } = useSeriesLegend(
     keys,
@@ -942,6 +944,8 @@ export function Trn3LineChart({
       zoomResetEvent={`ubenchx_zoom_reset_${chartId}`}
       setIsLegendExpanded={setLegendExpanded}
       exportFileName={`InferenceX_${chartId}`}
+      hideImageExport={view === 'table'}
+      leadingControls={csv ? toggle : undefined}
       onExportCsv={
         csv
           ? () => {
@@ -952,7 +956,17 @@ export function Trn3LineChart({
           : undefined
       }
     >
-      {chart}
+      {view === 'table' && csv ? (
+        <>
+          <figcaption>{caption}</figcaption>
+          <div className="mt-3">
+            <UbenchxDataTable table={csv()} testId={`${chartId}-table`} />
+          </div>
+          {footer && <div data-slot="chart-footer">{footer}</div>}
+        </>
+      ) : (
+        chart
+      )}
     </ChartSection>
   );
 }

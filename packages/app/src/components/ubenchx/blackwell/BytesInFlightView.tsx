@@ -167,7 +167,7 @@ export function BytesInFlightView<TMetric extends string>({
           notes: [csvNote, ...result.metadata.sources.map((source) => source.url)],
         })}
         caption={
-          <div className="md:pr-24">
+          <div className="md:pr-64">
             <Heading as="h2" level="card">
               {title}
               <HeadingQualifier>{subtitle}</HeadingQualifier>
