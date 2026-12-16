@@ -253,6 +253,7 @@ export function buildGpuGroups<M extends GroupMeta>(
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
     const cacheHitRate = pricingCacheHitRate({
+      server_cache_incomplete: m.server_cache_incomplete,
       server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
       server_external_cache_hit_rate: m.server_external_cache_hit_rate,
       server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
@@ -291,6 +292,7 @@ export function buildGpuGroups<M extends GroupMeta>(
       outputThroughput: outputTput,
       inputThroughput: inputTput,
       ...(cacheHitRate === null ? {} : { cacheHitRate }),
+      ...(m.server_cache_incomplete === 1 ? { cacheIncomplete: true } : {}),
       ...(theoreticalRate === null ? {} : { theoreticalCacheHitRate: theoreticalRate }),
       ...(tokenShare === null ? {} : { inputTokenShare: tokenShare }),
       concurrency: row.conc,

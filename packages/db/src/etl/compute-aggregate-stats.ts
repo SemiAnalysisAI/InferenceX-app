@@ -200,7 +200,9 @@ function serverSamples(
     (context.clientPromptTokens ?? 0) > 0 ||
     Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown');
   const supported = Object.keys(metrics).some((name) =>
-    /^(?:vllm:|sglang:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent)/u.test(name),
+    /^(?:vllm:|sglang:|tokenspeed:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent)/u.test(
+      name,
+    ),
   );
   const legacyGpu =
     !metrics['vllm:prefix_cache_hits']?.series?.length &&

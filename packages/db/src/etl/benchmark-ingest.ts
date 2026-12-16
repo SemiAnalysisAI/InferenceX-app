@@ -26,6 +26,8 @@ const SCRAPE_KEYS = [
   'server_cache_incomplete',
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
+  'server_warmup_requests_excluded',
+  'server_request_histogram_verified',
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',

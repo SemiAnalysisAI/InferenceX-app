@@ -10,6 +10,7 @@ import { getTraceServerMetrics, getTraceServerMetricSource } from '../queries/tr
 import {
   CHART_SERIES_SUMMARY_VERSION,
   LEGACY_CHART_SERIES_SUMMARY_VERSION,
+  decodeChartSeriesSummary,
   encodeChartSeriesSummary,
   projectMetricSource,
   projectTraceServerMetrics,
@@ -169,6 +170,62 @@ describe('worker projections', () => {
       context,
     );
 
+  it.each(['dynamo', 'native'])(
+    'matches %s KV lines to selector workers in both summary formats',
+    (kind) => {
+      const workers = ['b20b', 'b20d', 'b213', 'b211', 'b20f'].map((suffix, index) => {
+        const w = workerSource(index < 2 ? 'prefill' : 'decode', `worker-${suffix}`, []);
+        w.source.endpointUrl = `http://host-${index}:6100/metrics`;
+        if (kind === 'native') w.source.workerId = null;
+        if (index >= 2) w.generationTps = points(10);
+        return w;
+      });
+      const series = trickySeries(workers);
+      series.kvCacheUsageByEngine = workers
+        .map(({ source }, i) => ({
+          engineLabel: `${source.role} 0 (${source.workerId?.slice(-4) ?? `host-${i}:6100`})`,
+          points: points(i / 10),
+        }))
+        .toReversed();
+      const legacy = project(series);
+      const current = projectTraceServerMetrics(
+        decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(series))),
+        [],
+        meta,
+      );
+      for (const summary of [legacy, current]) {
+        expect(summary.kvCacheUsageByEngine.map((e) => e.engineLabel)).toEqual([
+          'P1',
+          'P2',
+          'D1',
+          'D2',
+          'D3',
+        ]);
+        expect(summary.kvCacheUsageByEngine.map((e) => e.points[0]!.value)).toEqual([
+          0, 0.1, 0.2, 0.3, 0.4,
+        ]);
+      }
+      expect(series.kvCacheUsageByEngine[0]!.engineLabel).toStartWith('decode 0');
+    },
+  );
+
+  it('does not guess worker identities from rank order or conflicting suffixes', () => {
+    const chart = trickySeries([
+      workerSource('prefill', 'w-aaaa', []),
+      workerSource('prefill', 'x-aaaa', []),
+    ]);
+    for (const labels of [
+      ['prefill 0', 'prefill 1'],
+      ['prefill 0 (aaaa)', 'prefill 1 (aaaa)'],
+    ]) {
+      chart.kvCacheUsageByEngine = labels.map((engineLabel) => ({
+        engineLabel,
+        points: points(0.5),
+      }));
+      expect(project(chart).kvCacheUsageByEngine).toEqual(chart.kvCacheUsageByEngine);
+    }
+  });
+
   it('uses P input and token-weighted hits, D generation, and measured workers only', () => {
     const chart = roleFixture();
     const view = project(chart);
@@ -214,6 +271,34 @@ describe('worker projections', () => {
       promptTokensBySource: {},
     });
     expect(rejected).toMatchObject({ scope: 'pooled', prefillTps: [], promptTokensBySource: {} });
+  });
+
+  it('requires both independent TokenSpeed checks before accepting multiple endpoints per worker', () => {
+    const context = {
+      ...meta,
+      framework: 'tokenspeed',
+      prefill_num_workers: 1,
+      decode_num_workers: 1,
+    };
+    const chart: ChartSeries = {
+      ...roleFixture(),
+      serviceSource: 'workers',
+      prefillTps: points(100, 10),
+      decodeTps: points(10, 20),
+      prefixCacheHitsTps: points(20),
+      prefixCacheHitRate: points(0.4),
+    };
+    expect(project(chart, context).scope).toBe('pooled');
+    chart.tokenSpeedCoverageVerified = true;
+    const stored = decodeChartSeriesSummary(encodeChartSeriesSummary(JSON.stringify(chart)));
+    const view = projectTraceServerMetrics(stored, [], context);
+    expect(view.scope).toBe('service');
+    expect(view.prefixCacheHitRate).toEqual(points(0.4));
+    expect(view.metricSources.filter((w) => w.source.workerId !== null)).toHaveLength(3);
+    expect(view).not.toHaveProperty('tokenSpeedCoverageVerified');
+    expect(project({ ...chart, decodeTps: [] }, context).scope).toBe('pooled');
+    expect(project({ ...chart, metricSources: [] }, context).scope).toBe('pooled');
+    expect(project(chart, { ...context, framework: 'vllm' }).scope).toBe('pooled');
   });
 
   it('requires an explicitly scoped ATOM pair and preserves admission-based reuse', () => {

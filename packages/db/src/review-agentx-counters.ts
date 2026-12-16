@@ -3,7 +3,8 @@
 // bundles or replacing client, power, capacity or request-profile data.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
-import { applyAgentxScrape, clientCoverage } from './etl/agentx-ingest.js';
+import { applyAgentxScrape, clientCoverage, recoverAgentxProfile } from './etl/agentx-ingest.js';
+import { readTraceProfileLines } from './lib/trace-profile-storage.js';
 import { agrees } from './etl/agentx-counters.js';
 import type { ConfigParams } from './etl/config-cache.js';
 import { createAdminSql } from './etl/db-utils.js';
@@ -19,6 +20,8 @@ const fields = [
   'server_cache_incomplete',
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
+  'server_warmup_requests_excluded',
+  'server_request_histogram_verified',
   'server_metrics_ingest_version',
 ];
 
@@ -42,9 +45,19 @@ interface Row {
   csv: Buffer;
 }
 
-export function inspectRow(row: Row) {
+export async function inspectRow(
+  row: Row,
+  profile?: () => AsyncIterable<string> | Iterable<string>,
+) {
   const metrics = structuredClone(row.metrics);
-  applyAgentxScrape({ config: row.config, benchmarkType: 'agentic_traces', metrics }, {}, row.csv);
+  delete metrics.server_token_coverage_mismatch;
+  delete metrics.server_cache_incomplete;
+  const candidate = applyAgentxScrape(
+    { config: row.config, benchmarkType: 'agentic_traces', metrics },
+    {},
+    row.csv,
+  );
+  if (candidate && profile) await recoverAgentxProfile(metrics, candidate, profile());
   const { clientPromptTokens: input, clientGenerationTokens: output } = clientCoverage(
     {},
     row.metrics,
@@ -81,11 +94,11 @@ async function main() {
       'Child session mismatch',
     );
     console.log('Verified neondb branch and endpoint against review digest');
-    const changes: ReturnType<typeof inspectRow>[] = [];
+    const changes: Awaited<ReturnType<typeof inspectRow>>[] = [];
     let last = '0';
     for (;;) {
-      const rows = await sql<Row[]>`
-        select b.id,b.xmin::text revision,b.metrics,a.server_metrics_csv csv,
+      const rows = await sql<(Row & { trace: string; requests: number })[]>`
+        select b.id,b.xmin::text revision,b.metrics,a.id as trace,a.request_count as requests,a.server_metrics_csv csv,
           jsonb_build_object('framework',c.framework,'disagg',c.disagg,
             'prefillTp',c.prefill_tp,'decodeTp',c.decode_tp,
             'prefillNumWorkers',c.prefill_num_workers,'decodeNumWorkers',c.decode_num_workers,
@@ -93,12 +106,26 @@ async function main() {
         from benchmark_results b join configs c on b.config_id=c.id
         join agentic_trace_replay a on a.id=b.trace_replay_id
         where b.benchmark_type='agentic_traces' and a.server_metrics_csv is not null
-          and not (b.metrics ? 'server_metrics_ingest_version') and b.id>${last}
+          and (not (b.metrics ? 'server_metrics_ingest_version') or b.metrics ? 'server_token_coverage_mismatch') and b.id>${last}
         order by b.id limit 32`;
       if (rows.length === 0) break;
       for (const row of rows) {
-        const change = inspectRow(row);
-        if (change.patch.server_metrics_ingest_version === 1) changes.push(change);
+        const change = await inspectRow(
+          row,
+          row.requests > row.metrics.total_requests_completed!
+            ? () => readTraceProfileLines(sql, Number(row.trace))
+            : undefined,
+        );
+        if (
+          change.patch.server_metrics_ingest_version === 1 &&
+          (!row.metrics.server_metrics_ingest_version ||
+            (!change.patch.server_token_coverage_mismatch &&
+              change.patch.total_prompt_tokens &&
+              change.patch.total_generation_tokens &&
+              (change.patch.total_prompt_tokens !== row.metrics.total_prompt_tokens ||
+                change.patch.total_generation_tokens !== row.metrics.total_generation_tokens)))
+        )
+          changes.push(change);
         last = row.id;
       }
     }

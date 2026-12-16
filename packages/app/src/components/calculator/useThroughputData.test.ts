@@ -370,6 +370,16 @@ describe('interpolateForGPU', () => {
   });
 
   describe('cached-input fraction', () => {
+    it('propagates incomplete measurements through single and mixed frontiers', () => {
+      const [a, b] = withCache([0.5, undefined]);
+      const incomplete = { ...b, cacheIncomplete: true };
+      for (const points of [[incomplete], [a, incomplete]]) {
+        const result = interpolateForGPU(points, 30, 'interactivity_to_throughput', 'costh');
+        expect(result?.cacheIncomplete).toBe(true);
+        expect(result?.cacheHitRate).toBeUndefined();
+      }
+    });
+
     it('interpolates the rate between measured points', () => {
       const result = interpolateForGPU(
         withCache([0.4, 0.8]),
@@ -1231,6 +1241,15 @@ describe('buildGpuGroups', () => {
     it('clamps into [0,1] — real rows report a GPU rate as high as 1.185', () => {
       expect(onlyRow(withMetrics({ server_gpu_cache_hit_rate: 1.185 })).cacheHitRate).toBe(1);
       expect(onlyRow(withMetrics({ server_gpu_cache_hit_rate: -0.2 })).cacheHitRate).toBe(0);
+    });
+
+    it('does not fall back to theory on incomplete GB300 rows', () => {
+      const row = onlyRow({
+        ...withMetrics({ server_cache_incomplete: 1, theoretical_cache_hit_rate: 0.9 }),
+        hardware: 'gb300',
+      });
+      expect(row.cacheHitRate).toBeUndefined();
+      expect(row.cacheIncomplete).toBe(true);
     });
 
     it('falls back to the theoretical rate only on fallback hardware', () => {

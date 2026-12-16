@@ -23,6 +23,11 @@ measurements for the header. `server_cache_incomplete=1` means no reliable
 header rate. Do not substitute a full-trace average. Host is a subset of
 `server_external_cache_hit_rate`, not another rate to add to it.
 
+Cache-dependent revenue and profit calculations cannot use a point marked
+`server_cache_incomplete=1`. A theoretical rate does not clear this flag.
+This also applies to an interpolated curve or fleet schedule that includes
+such a point. Legacy rows without the flag retain their original fallback.
+
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 

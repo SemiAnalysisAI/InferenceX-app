@@ -317,6 +317,11 @@ For an older response without scope, treat disaggregated totals as unverified.
 The header's profiling rates in `meta` and sampled time-series shares have
 different windows. If `server_cache_incomplete=1`, keep the header unavailable.
 Host hits are part of external reuse. Add local and external at most once.
+If a cache-dependent price cannot be measured on an incomplete point, keep
+it unavailable. Do not silently substitute a theoretical GB300 rate.
+For a repaired mixed window, `server_warmup_requests_excluded` counts
+excluded responses. `server_request_histogram_verified` indicates that
+both histogram counts and both token sums matched the profiling population.
 
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'

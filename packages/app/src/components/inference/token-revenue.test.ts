@@ -43,6 +43,21 @@ const openRouterPricing: TokenRevenuePricing = {
 };
 
 describe('token revenue', () => {
+  it('drops stale revenue only when pricing depends on incomplete counters', () => {
+    const p = point({
+      hw: 'gb300',
+      server_cache_incomplete: 1,
+      theoretical_cache_hit_rate: 0.95,
+      tokenRevenuePerGpuHour: { y: 123, roof: false },
+    });
+    expect(tokenRevenuePerGpuHour(p, NORMALIZED_TOKEN_REVENUE_PRICING)).toBeNull();
+    expect(
+      applyTokenRevenuePricing([p], openRouterPricing)[0].tokenRevenuePerGpuHour,
+    ).toBeUndefined();
+    const flat = { ...NORMALIZED_TOKEN_REVENUE_PRICING, cachedInputPerMillion: 1 };
+    expect(tokenRevenuePerGpuHour(p, flat)).toBeCloseTo(7.2);
+  });
+
   it('scopes the token price source to revenue', () => {
     expect(usesTokenSalePricing('y_tokenRevenuePerGpuHour')).toBe(true);
     expect(usesTokenSalePricing('y_tokensPerDollarH')).toBe(false);

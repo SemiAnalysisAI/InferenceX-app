@@ -60,7 +60,10 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     siblingError: 'Failed to load the SKU navigator',
     loadingPoint: 'Loading point metadata…',
     configsInSku: 'configs in SKU',
-    requests: 'requests',
+    requests: 'client requests · all phases',
+    windows: (server: number, client: number) =>
+      `Server ${server}s · Client ${client}s. Capture windows differ. Each chart uses its own measured time.`,
+    fullTrace: 'No client phase boundary available. Server charts use the full capture.',
     interactivityOverTime: 'Interactivity over Time',
     ttftOverTime: 'TTFT over Time',
     perPoint: 'Per-point',
@@ -94,7 +97,10 @@ export const AGENTIC_POINT_DETAIL_STRINGS = {
     siblingError: 'SKU 导航数据加载失败',
     loadingPoint: '加载数据点元信息……',
     configsInSku: '个配置',
-    requests: '个请求',
+    requests: '个客户端请求 · 全部阶段',
+    windows: (server: number, client: number) =>
+      `服务端 ${server} 秒 · 客户端 ${client} 秒。采集窗口不同，各图均按实测时间显示。`,
+    fullTrace: '缺少客户端阶段边界，服务端图表显示完整采集时段。',
     interactivityOverTime: '交互性随时间变化',
     ttftOverTime: 'TTFT 随时间变化',
     perPoint: '单点',
@@ -200,6 +206,11 @@ interface Props {
 }
 
 export function AgenticPointDetail({ id }: Props) {
+  // The URL owns the view. Worker, phase and chart controls belong to a single point.
+  return <PointDetail key={id} id={id} />;
+}
+
+function PointDetail({ id }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const locale = useLocale();
@@ -251,7 +262,7 @@ export function AgenticPointDetail({ id }: Props) {
   useEffect(() => {
     setOpenedFromChart(resolveAgenticDetailOrigin(id));
   }, [id]);
-  const [selection, setSelection] = useState<{ point: number; source: string } | null>(null);
+  const [selection, setSelection] = useState('all');
   const [requestActivityView, setRequestActivityView] = useState<RequestActivityView>('queue');
   const [throughputSeries, setThroughputSeries] = useState<ReadonlySet<ThroughputSeriesKey>>(
     () => new Set(['input', 'decode']),
@@ -277,10 +288,7 @@ export function AgenticPointDetail({ id }: Props) {
   );
 
   const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
-  const selectedMetricSource =
-    selection?.point === id
-      ? scope.sources.find(({ source }) => source.id === selection.source)
-      : undefined;
+  const selectedMetricSource = scope.sources.find(({ source }) => source.id === selection);
   const metricSourceId = selectedMetricSource?.source.id ?? 'all';
   const scopeLabel = selectedMetricSource?.label ?? scope.label;
   const metricSourceQuery = useTraceServerMetricSource(
@@ -306,6 +314,8 @@ export function AgenticPointDetail({ id }: Props) {
     }
     return undefined;
   }, [metrics, metricSourceId, metricSourceQuery.data]);
+  const serverLoading =
+    metricSourceId === 'all' ? metricsQuery.isLoading : metricSourceQuery.isLoading;
   const sliced = useMemo(
     () =>
       baseServerSeries
@@ -315,8 +325,10 @@ export function AgenticPointDetail({ id }: Props) {
             boundarySec,
             metrics?.durationS ?? 0,
           )
-        : null,
-    [baseServerSeries, effectivePhase, boundarySec, metrics?.durationS],
+        : serverLoading
+          ? null
+          : undefined,
+    [baseServerSeries, effectivePhase, boundarySec, metrics?.durationS, serverLoading],
   );
   const slicedHasServerData =
     (sliced?.series.kvCacheUsage.length ?? 0) > 1 ||
@@ -324,6 +336,8 @@ export function AgenticPointDetail({ id }: Props) {
     (sliced?.series.prefillTps.length ?? 0) > 1 ||
     (sliced?.series.decodeTps.length ?? 0) > 1 ||
     (sliced?.series.prefixCacheHitRate.length ?? 0) > 1;
+  const serverSeconds = sliced && Math.round(sliced.durationS);
+  const clientSeconds = phaseRequestData && Math.round(phaseRequestData.durationS);
 
   return (
     <div className="flex flex-col gap-4 py-6">
@@ -425,7 +439,7 @@ export function AgenticPointDetail({ id }: Props) {
             metricSources={scope.sources}
             defaultLabel={scope.label}
             selectedSource={selectedMetricSource}
-            onSourceChange={(source) => setSelection({ point: id, source })}
+            onSourceChange={setSelection}
             fallbackAdapter={metrics?.meta.framework}
           />
         ) : (
@@ -474,6 +488,15 @@ export function AgenticPointDetail({ id }: Props) {
         ) : (
           <>
             <MetricScopeNote scope={scope} diagnostic={Boolean(selectedMetricSource)} />
+            {sliced &&
+              !requestChartQuery.isLoading &&
+              (!phaseRequestData || (hasWarmup && boundarySec === null) ? (
+                <p className="text-xs text-muted-foreground">{t.fullTrace}</p>
+              ) : serverSeconds && clientSeconds && serverSeconds !== clientSeconds ? (
+                <p className="text-xs text-muted-foreground">
+                  {t.windows(serverSeconds, clientSeconds)}
+                </p>
+              ) : null)}
             {requestChartQuery.isError && (
               <RetryableQueryError
                 message={t.requestChartsError}
@@ -517,12 +540,14 @@ export function AgenticPointDetail({ id }: Props) {
               promptDenominator={
                 selectedMetricSource
                   ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)
-                  : scope.scope === 'service' && !scope.atom
+                  : scope.scope === 'service' &&
+                    scope.family !== 'atom' &&
+                    scope.family !== 'tokenspeed'
               }
               combinedCache={Boolean(
                 metrics && combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource),
               )}
-              atom={scope.atom}
+              atom={scope.family === 'atom'}
               throughputSeries={throughputSeries}
               onThroughputSeriesChange={setThroughputSeries}
               kvCachePoolTokens={metrics?.kvCachePoolTokens ?? null}
@@ -558,7 +583,7 @@ const PointCharts = memo(
     timeline: RequestChartData | null;
     timelineLoading: boolean;
     timelineFailed: boolean;
-    sliced: PhaseSlicedSeries<ServerSeriesLike> | null;
+    sliced: PhaseSlicedSeries<ServerSeriesLike> | null | undefined;
     requestActivityView: RequestActivityView;
     onRequestActivityViewChange: (view: RequestActivityView) => void;
     scopeLabel: string;

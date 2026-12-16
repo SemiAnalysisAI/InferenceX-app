@@ -1780,7 +1780,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: 'aebd682fce209543dc3f8eddfe68d6da5df7b89114f7d8d563686759f0776509',
+    sourceSha256: '07f53d9dcf4f85612985dd5e6bed4c6d68710e51ef5856d6a90b912ef4490dcd',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -1820,7 +1820,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/calculator/profit-estimator.ts',
-    sourceSha256: '3b9acb8eb98c5158a30fae38a546361644dbbc30469fa45d74f246a128ae109d',
+    sourceSha256: '4f9cedc3f97f88a802ae09d73119af82d9286164667e7d41327c9e37713220e9',
     reviewArea: {
       en: 'Shared profit-estimator defaults and calculation parity, including model-specific target assumptions.',
       zh: '利润估算器的共享默认值与计算一致性，包括各模型的目标假设。',
@@ -2081,7 +2081,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/inference/hooks/interpolated-trend-core.ts',
-    sourceSha256: 'd9835333057fa42c3b89ce3b789d98ea9eeb3dd5ec2c439e8dcab3db12961d66',
+    sourceSha256: 'd52eb92d9103f895b82c8338ff236fd7564da8f1392b824aa93e830dc8e64094',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2108,7 +2108,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: '9f5a3d050d0fd99713988309923edaf57e87739926b0a2b00204c6969a9adb38',
+    sourceSha256: '4cb32201b9d7e2e826bf641a9bfbe8ccb5ad14df2559b66540094c08c5bff639',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2448,7 +2448,7 @@ export const apiContractSourceDigests = [
     source: '../db/src/etl/compute-chart-series.ts',
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
-    sourceSha256: 'd9df46fd634549d3d86ab2bcd765c4560950ab6fd2f9b150a8f592b9b0654e59',
+    sourceSha256: '8ba280b161923557753d946a4ec5b8b22b707cea1045946b1738c3aa80ec1c8c',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2571,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '72a504f87712f2fcd5a96009c3d61074cee4d112ee9c188bc5ff2a5fb39753b8',
+    sourceSha256: '3becb2707a447ab6b9d43638bdcfc0edc260b1de402012868a7faef7fa0e72c9',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

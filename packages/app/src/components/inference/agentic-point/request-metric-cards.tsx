@@ -33,6 +33,7 @@ type SequenceMetricView = 'distribution' | 'inflight';
 
 const REQUEST_CARD_STRINGS = {
   en: {
+    client: 'Client',
     distribution: 'Distribution',
     inflight: 'In-flight avg',
     e2eLatency: 'E2E latency',
@@ -58,6 +59,7 @@ const REQUEST_CARD_STRINGS = {
     tokensPerRequest: 'Tokens / request',
   },
   zh: {
+    client: '客户端',
     distribution: '分布',
     inflight: '在途请求平均值',
     e2eLatency: 'E2E 延迟',
@@ -111,7 +113,7 @@ export function RequestMetricOverTime({
     selectedMetric === 'ttft' ? 'TTFT' : selectedMetric === 'e2e' ? t.e2eLatency : t.interactivity;
   const color =
     selectedMetric === 'ttft' ? '#f59e0b' : selectedMetric === 'e2e' ? '#a855f7' : '#06b6d4';
-  const pointCount = result?.raw.length;
+  const pointCount = result?.raw.length || undefined;
   const isLatency = selectedMetric !== 'interactivity';
 
   const controls = (
@@ -152,11 +154,11 @@ export function RequestMetricOverTime({
 
   return (
     <ExpandableChart
-      title={
+      title={`${
         latencySelector
           ? t.overTime(selectedMetric === 'e2e' ? t.e2eLatencyTitle : metricLabel)
           : title
-      }
+      } · ${t.client}`}
       controls={controls}
       testId={`${metric}-over-time-chart`}
       render={(size) => {
@@ -229,7 +231,7 @@ export function SequenceMetricCard({
   );
   return (
     <ExpandableChart
-      title={view === 'distribution' ? t.distributionTitle(fullName) : t.avgInflight(acronym)}
+      title={`${view === 'distribution' ? t.distributionTitle(fullName) : t.avgInflight(acronym)} · ${t.client}`}
       testId={`${testPrefix}-chart`}
       controls={
         <SegmentedToggle

@@ -92,6 +92,9 @@ describe('toCalculatorBenchmarkRows', () => {
           metrics: {
             tput_per_gpu: 100,
             server_gpu_cache_hit_rate: 0.77,
+            server_cache_tiers_verified: 1,
+            server_metrics_ingest_version: 1,
+            server_cache_incomplete: 1,
             server_external_cache_hit_rate: 0.06,
             server_cpu_cache_hit_rate: 0.055,
             theoretical_cache_hit_rate: 0.95,
@@ -103,6 +106,9 @@ describe('toCalculatorBenchmarkRows', () => {
     expect(cached[0].metrics).toEqual({
       tput_per_gpu: 100,
       server_gpu_cache_hit_rate: 0.77,
+      server_cache_tiers_verified: 1,
+      server_metrics_ingest_version: 1,
+      server_cache_incomplete: 1,
       server_external_cache_hit_rate: 0.06,
       server_cpu_cache_hit_rate: 0.055,
       theoretical_cache_hit_rate: 0.95,

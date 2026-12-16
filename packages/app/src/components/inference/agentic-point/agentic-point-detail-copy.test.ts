@@ -6,9 +6,12 @@ import {
   showMetricSourceToolbar,
 } from './agentic-point-detail';
 import { metricScope, stagePhaseLabels } from './metric-source-toolbar';
+import { engineSeriesName, intervalHitRates } from './server-metric-cards';
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
 import { timelinePhaseLabels } from './request-timeline';
 import { formatSubagentLabel } from './timeline-rows';
+
+const points = (values: number[]) => values.map((value, t) => ({ t, value }));
 
 describe('agentic point detail copy', () => {
   it('composes the Chinese warmup note without repeating warmup', () => {
@@ -57,6 +60,49 @@ describe('agentic point detail copy', () => {
     const legacy = metricScope({ ...metrics, scope: undefined }, 'en');
     expect(legacy.label).toBe('Raw counters');
     expect(legacy.sources).toEqual([]);
+  });
+
+  it('keeps KV worker labels independent of line order and hides endpoint identities', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      expect(
+        ['P1', 'P2', 'D1', 'D2', 'D3', 'P12'].map((name, i) => engineSeriesName(name, i, locale)),
+      ).toEqual(['P1', 'P2', 'D1', 'D2', 'D3', 'P12']);
+      expect(engineSeriesName('3', 0, locale)).toBe('DP 3');
+    }
+    expect(engineSeriesName('P1.internal.example:8000', 2, 'en')).toBe('Engine 3');
+    expect(engineSeriesName('D1:8000', 2, 'zh')).toBe('引擎 3');
+  });
+
+  it('weights matched prompts only, retaining measured zero but not invalid or missing legs', () => {
+    const series = {
+      prefixCacheHitRate: points([0, 0.5, 1.1, -0.1, 0.5, 0.7]),
+      prefixCacheHitsTps: points([0, 450, 110, -10, 110]),
+      prefillTps: points([100, 900, 100, 100, 100, 100]),
+    };
+    expect(intervalHitRates(series, true)).toEqual(points([0.45, 0.45]));
+    expect(intervalHitRates({ ...series, prefixCacheHitsTps: [] }, true)).toEqual([]);
+    expect(intervalHitRates({ ...series, prefixCacheHitRate: [] }, true)).toEqual([]);
+  });
+
+  it('does not divide admission hits by completed throughput or show impossible gauges', () => {
+    const series = {
+      prefixCacheHitRate: [
+        { t: 1, value: 0.5 },
+        { t: 2, value: 1.5 },
+      ],
+      prefixCacheHitsTps: [
+        { t: 1, value: 50 },
+        { t: 2, value: 150 },
+      ],
+      prefillTps: [
+        { t: 1, value: 10 },
+        { t: 2, value: 100 },
+      ],
+    };
+    expect(intervalHitRates(series, false)).toEqual([{ t: 1, value: 0.5 }]);
+    expect(intervalHitRates({ ...series, prefixCacheHitsTps: [] }, false)).toEqual([
+      { t: 1, value: 0.5 },
+    ]);
   });
 
   it('keeps warmup and profiling as established English terms in Chinese controls', () => {

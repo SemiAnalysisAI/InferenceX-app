@@ -522,6 +522,15 @@ profiling-window token shares from averages of sampled full-trace rates.
 Rebuilding historical charts or changing published rows requires separate
 review of each candidate, including downstream cache-based prices.
 
+For a rejected CSV pair, compare the two request-level histogram counts
+to successful completions and require both token sums to match the rounded
+client totals exactly. Otherwise, when both CSV counters run high, stream
+the original phase-tagged responses. Exclude warmup only if all server
+usage records are valid, warmup plus profiling reproduces both CSV totals
+exactly and profiling covers the completed requests. Neither recovery
+supplies cache rates. The metadata records the histogram check or the
+number of warmup responses excluded.
+
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
 `prompt_cache_hit_tokens` per level. Only split a headline into tiers when
 the sum is at most the prompt and agrees within one percentage point with

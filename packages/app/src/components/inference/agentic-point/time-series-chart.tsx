@@ -451,7 +451,7 @@ export function StackedAreaChart({
 
   const computed = useMemo(() => {
     const entries = Object.entries(sourceSeries)
-      .map(([name, data]) => [name, data.filter(validSample)] as const)
+      .map(([name, data]) => [name, data.filter((p) => validSample(p) && p.value >= 0)] as const)
       .filter(([, v]) => v.length > 0);
     if (entries.length === 0) return null;
 
@@ -459,25 +459,26 @@ export function StackedAreaChart({
       (a, b) => a - b,
     );
 
-    const cum: Record<string, number[]> = {};
+    // ETL projects rates onto equal-duration ticks, so the common tick width
+    // cancels in the share. A gap does not extend the preceding rate.
+    const shares: Record<string, (number | null)[]> = {};
+    const totals = tValues.map(() => 0);
     for (const [name, arr] of entries) {
-      const valByT = new Map(arr.map((p) => [p.t, p.value]));
-      const out: number[] = Array.from({ length: tValues.length });
-      let acc = 0;
-      for (let i = 0; i < tValues.length; i++) {
-        const v = valByT.get(tValues[i]!);
-        if (v !== undefined) acc += v;
-        out[i] = acc;
+      const valByT = new Map<number, number>();
+      for (const { t, value } of arr) {
+        valByT.set(t, (valByT.get(t) ?? 0) + value);
       }
-      cum[name] = out;
+      let acc: number | null = null;
+      shares[name] = tValues.map((t, i) => {
+        const value = valByT.get(t);
+        if (value !== undefined) acc = (acc ?? 0) + value;
+        totals[i]! += acc ?? 0;
+        return acc;
+      });
     }
-
-    const shares: Record<string, number[]> = {};
-    for (const name of Object.keys(cum)) shares[name] = [];
-    for (let i = 0; i < tValues.length; i++) {
-      const total = entries.reduce((s, [name]) => s + (cum[name]?.[i] ?? 0), 0);
-      for (const [name] of entries) {
-        shares[name]!.push(total > 0 ? (cum[name]?.[i] ?? 0) / total : 0);
+    for (const values of Object.values(shares)) {
+      for (const [i, count] of values.entries()) {
+        values[i] = count !== null && totals[i]! > 0 ? count / totals[i]! : null;
       }
     }
     return { tValues, shares, ...samplePositions(tValues, xMax) };
@@ -522,7 +523,7 @@ export function StackedAreaChart({
 
   const lower: number[] = Array.from({ length: tValues.length }, () => 0);
   const layers = stackOrder.map((name) => {
-    const upper = shares[name]!.map((v, i) => lower[i]! + v);
+    const upper = shares[name]!.map((v, i) => lower[i]! + (v ?? 0));
     const top = upper.map((v, i) => [xScale(tValues[i]!), yScale(v)] as [number, number]);
     const bottom = lower.map((v, i) => [xScale(tValues[i]!), yScale(v)] as [number, number]);
     const d = `${top
@@ -547,12 +548,20 @@ export function StackedAreaChart({
         idx = i;
       }
     }
-    const items: HoverItem[] = stackOrder.map((name) => ({
-      color: colorFor(name),
-      label: sourceLabel(name),
-      value: `${((shares[name]?.[idx] ?? 0) * 100).toFixed(1)}%`,
-    }));
-    return { items, title: fmtSeconds(t) };
+    const items: HoverItem[] = stackOrder.map((name) => {
+      const share = shares[name]![idx];
+      return {
+        color: colorFor(name),
+        label: sourceLabel(name),
+        value:
+          typeof share === 'number'
+            ? `${(share * 100).toFixed(2)}%`
+            : locale === 'zh'
+              ? '暂无数据'
+              : 'N/A',
+      };
+    });
+    return { items, title: fmtSeconds(tValues[idx]!) };
   };
 
   const xTickCount = innerW < 480 ? 3 : 5;

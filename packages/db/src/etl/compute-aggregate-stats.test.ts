@@ -57,7 +57,77 @@ function makeServerBlob() {
   return gzipSync(Buffer.from(json));
 }
 
+function counter(rate: number, decodeOnly = false, decodeRate = rate) {
+  return {
+    series: Array.from({ length: decodeOnly ? 16 : 32 }, (_, index) => {
+      const worker = Math.floor(index / 4) + (decodeOnly ? 4 : 0);
+      return {
+        endpoint_url: `worker-${worker}`,
+        labels: { dp_rank: String(index % 4) },
+        timeslices: [0, 1].map((tick) => ({
+          start_ns: tick * 1e9 + worker * 1e7,
+          end_ns: (tick + 1) * 1e9 + worker * 1e7,
+          rate: worker >= 4 ? decodeRate : rate,
+        })),
+      };
+    }),
+  };
+}
+
 describe('computeAggregateStats', () => {
+  it.each(['', '_total'])(
+    'aligns 4P/4D TokenSpeed rank scrapes for 449595/449596 (%s)',
+    async (suffix) => {
+      const metrics = {
+        'tokenspeed:kv_cache_usage_perc': {
+          series: counter(0).series.map(({ endpoint_url, labels }, i) => ({
+            endpoint_url,
+            labels,
+            timeslices: [{ start_ns: 0, end_ns: 1e9, avg: i < 16 ? 0.25 : 0.75 }],
+          })),
+        },
+        [`tokenspeed:prefix_prompt_tokens${suffix}`]: counter(100),
+        [`tokenspeed:prefix_device_hit_tokens${suffix}`]: counter(10, false, 90),
+        [`tokenspeed:decode_prefix_prompt_tokens${suffix}`]: counter(100, true),
+        [`tokenspeed:prompt_tokens${suffix}`]: counter(100),
+        [`tokenspeed:generation_tokens${suffix}`]: counter(5, true),
+      };
+      const stats = await computeAggregateStats({
+        profileBlob: null,
+        serverBlob: gzipSync(JSON.stringify({ metrics })),
+        metricsContext: {
+          framework: 'tokenspeed',
+          disagg: true,
+          clientPromptTokens: 3200,
+          clientGenerationTokens: 160,
+        },
+      });
+      expect(stats.prefixCacheHitRate).toMatchObject({ n: 2, mean: 0.1 });
+      expect(stats.kvCacheUtil).toMatchObject({ n: 1, mean: 0.5 });
+    },
+  );
+
+  it.each(['dynamo-sglang', 'mori-sglang', 'sglang'])(
+    'excludes warmup and collapses TP copies before averaging %s P/D KV',
+    async (framework) => {
+      const metrics = {
+        'sglang:token_usage': {
+          series: [gauge('p', '0', 0.2), gauge('p', '1', 0.2), gauge('d', '0', 0.8)],
+        },
+      };
+      const warmup_metrics = {
+        'sglang:token_usage': { series: [gauge('p', '0', 0.01, 0)] },
+      };
+      const stats = await computeAggregateStats({
+        profileBlob: null,
+        serverBlob: gzipSync(JSON.stringify({ metrics, warmup_metrics })),
+        metricsContext: { framework, disagg: true, endpointRoles: { p: 'prefill', d: 'decode' } },
+      });
+      expect(stats.kvCacheUtil).toMatchObject({ n: 1, mean: 0.5 });
+      expect(stats.prefixCacheHitRate).toBeNull();
+    },
+  );
+
   it('returns the current STATS_VERSION in the bundle', async () => {
     const stats = await computeAggregateStats({ profileBlob: null, serverBlob: null });
     expect(stats.version).toBe(STATS_VERSION);
@@ -211,6 +281,14 @@ describe('computeAggregateStats', () => {
     expect(warnings).toEqual([]);
   });
 });
+
+function gauge(endpoint_url: string, tp_rank: string, avg: number, start_ns = 1e9) {
+  return {
+    endpoint_url,
+    labels: { tp_rank },
+    timeslices: [{ start_ns, end_ns: start_ns + 1e9, avg }],
+  };
+}
 
 describe('withServerMetricAggregateStats', () => {
   it('keeps legacy untiered SGLang samples when coverage supplies an empty role map', async () => {

@@ -348,6 +348,18 @@ const benchmarkMetricsSchema: ApiSchema = {
       type: 'integer',
       description: 'Version of the AgentX profiling CSV derivation used at ingest.',
     },
+    server_warmup_requests_excluded: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Number of warmup responses excluded after both phase-tagged usage sums matched the two whole-window server counters exactly.',
+    },
+    server_request_histogram_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Server request histograms covered all successful requests and both sums matched the client token counts.',
+    },
     server_kv_ingest_version: {
       type: 'integer',
       description: 'Version of the AgentX KV capacity derivation from profiling gauges.',

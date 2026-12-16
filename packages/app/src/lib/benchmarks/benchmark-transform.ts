@@ -456,6 +456,8 @@ export function rowToAggDataEntry(
   };
   // oxlint-disable-next-line unicorn/no-immediate-mutation -- V8 gives a 128-property literal a map per object
   entry.total_generation_tokens = m.total_generation_tokens;
+  if (m.server_cache_incomplete === 1) entry.server_cache_incomplete = 1;
+  if (m.server_cache_tiers_verified === 1) entry.server_cache_tiers_verified = 1;
   // Computed from the stored total-token joules, before the uncached token basis rescales them.
   const activeEnergy = activeTokenEnergy({
     benchmark_type: row.benchmark_type,

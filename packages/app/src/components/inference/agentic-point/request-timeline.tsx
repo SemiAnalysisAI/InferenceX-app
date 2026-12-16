@@ -93,11 +93,11 @@ export function timelineWheelZoomDirection({
 const ROW_MODE_OPTIONS: Record<'en' | 'zh', SegmentedToggleOption<RowMode>[]> = {
   en: [
     { value: 'conversation', label: 'By conversation', testId: 'timeline-mode-conversation' },
-    { value: 'worker', label: 'By worker', testId: 'timeline-mode-worker' },
+    { value: 'worker', label: 'By client worker', testId: 'timeline-mode-worker' },
   ],
   zh: [
     { value: 'conversation', label: '按对话', testId: 'timeline-mode-conversation' },
-    { value: 'worker', label: '按 worker', testId: 'timeline-mode-worker' },
+    { value: 'worker', label: '按客户端 worker', testId: 'timeline-mode-worker' },
   ],
 };
 
@@ -120,7 +120,7 @@ const TIMELINE_STRINGS = {
     empty: 'No requests in the current filter',
     rowMode: 'Row mode',
     phaseFilter: 'Phase filter',
-    requests: (n: number) => `${n} request${n === 1 ? '' : 's'}`,
+    requests: (n: number) => `${n} client request${n === 1 ? '' : 's'}`,
     conversations: (n: number) => `${n} conversations`,
     workers: (n: number) => `${n} workers`,
     span: 'span',
@@ -133,14 +133,14 @@ const TIMELINE_STRINGS = {
     collapse: 'Collapse streams',
     expand: 'Expand streams',
     aux: 'aux',
-    chartAria: 'Request execution timeline',
+    chartAria: 'Client request execution timeline',
     hint: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
   },
   zh: {
     empty: '当前筛选条件下没有请求',
     rowMode: '时间线行模式',
     phaseFilter: '阶段筛选',
-    requests: (n: number) => `${n} 个请求`,
+    requests: (n: number) => `${n} 个客户端请求`,
     conversations: (n: number) => `${n} 个对话`,
     workers: (n: number) => `${n} 个 worker`,
     span: '跨度',
@@ -152,7 +152,7 @@ const TIMELINE_STRINGS = {
     collapse: '折叠请求流',
     expand: '展开请求流',
     aux: '辅助流',
-    chartAria: '请求执行时间线',
+    chartAria: '客户端请求执行时间线',
     hint: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
   },
 } as const;
@@ -469,7 +469,7 @@ export function RequestTimelineView({
           {rowMode === 'conversation' ? t.conversations(rows.length) : t.workers(rows.length)} ·{' '}
           {t.span} {formatDuration((dataEnd - dataStart) / 1e6)} ·{' '}
           <span data-testid="timeline-total-idle-time" title={t.idleTitle}>
-            {t.idle} {formatDuration(idleStats.idleNs / 1e6)}
+            {t.idle} {idleStats.spanNs > 0 ? formatDuration(idleStats.idleNs / 1e6) : '—'}
             {idleStats.spanNs > 0
               ? ` (${((idleStats.idleNs / idleStats.spanNs) * 100).toFixed(1)}%)`
               : ''}

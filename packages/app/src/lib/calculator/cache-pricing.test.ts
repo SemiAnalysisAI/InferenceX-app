@@ -44,6 +44,16 @@ describe('measuredCacheHitRate', () => {
 });
 
 describe('pricingCacheHitRate', () => {
+  it('does not price incomplete cache counters from stale tiers or a GB300 ceiling', () => {
+    for (const hw of ['gb300', 'b200']) {
+      const point = { hw, server_cache_incomplete: 1, theoretical_cache_hit_rate: 0.95 };
+      expect(pricingCacheHitRate(point)).toBeNull();
+      const stale = { ...point, server_gpu_cache_hit_rate: 0.8 };
+      expect(measuredCacheHitRate(stale)).toBeNull();
+      expect(pricingCacheHitRate(stale)).toBeNull();
+    }
+  });
+
   it('prefers the measured server rate on every hardware', () => {
     expect(
       pricingCacheHitRate({

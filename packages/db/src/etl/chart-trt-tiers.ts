@@ -72,11 +72,21 @@ export function trtTokenTiers(
   }
   const gpu = sources[gpuLabel]!;
   const allHits = new Map(rates(profiling(tiers)).map(({ t, value }) => [t, value]));
+  const referenceHits = new Map(rates(cached).map(({ t, value }) => [t, value]));
   const misses: TimeSeriesPoint[] = [];
   const valid = new Map<number, number>();
   for (const { t, value } of rates(prompts)) {
     const hits = allHits.get(t);
-    if (hits === undefined || value <= 0 || hits > value) continue;
+    const observed = referenceHits.get(t);
+    if (
+      hits === undefined ||
+      observed === undefined ||
+      value <= 0 ||
+      hits > value ||
+      observed > value ||
+      Math.abs(observed - hits) > value * 0.01
+    )
+      continue;
     valid.set(t, value);
     misses.push({ t, value: value - hits });
   }

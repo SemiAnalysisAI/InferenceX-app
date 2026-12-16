@@ -371,7 +371,13 @@ function CacheReuseInner() {
     track('cache_reuse_config_selected', { config: key });
   }, []);
 
+  const hasExternal = result.bars.some((bar) => bar.share.hostSource === 'external');
+  const secondaryLabel = hasExternal ? tc.hostOrExternal : t.colHost;
   const legendItems = useMemo(() => {
+    const label = (tier: 'hbm' | 'host' | 'unreused') =>
+      tier === 'host' && hasExternal
+        ? tc.hostOrExternal
+        : tierLabel(tier, tier === 'hbm' && result.anyCombined, locale);
     const tiers = (['hbm', 'host', 'unreused'] as const)
       .filter(
         (tier) =>
@@ -379,9 +385,9 @@ function CacheReuseInner() {
       )
       .map((tier) => ({
         name: `tier-${tier}`,
-        label: tierLabel(tier, tier === 'hbm' && result.anyCombined, locale),
+        label: label(tier),
         color: CACHE_TIER_COLORS[tier],
-        title: tierLabel(tier, tier === 'hbm' && result.anyCombined, locale),
+        title: label(tier),
         hw: `cache-tier-${tier}`,
         isActive: true,
         isRemovable: false,
@@ -405,7 +411,16 @@ function CacheReuseInner() {
         };
       });
     return [...runs, ...tiers];
-  }, [result.anyCombined, result.bars, result.series, unofficialRunInfos, locale, t]);
+  }, [
+    result.anyCombined,
+    result.bars,
+    result.series,
+    unofficialRunInfos,
+    locale,
+    t,
+    hasExternal,
+    tc,
+  ]);
 
   const tableRows = useMemo<CacheReuseRow[]>(
     () =>
@@ -445,7 +460,7 @@ function CacheReuseInner() {
         align: 'right',
       },
       {
-        header: t.colHost,
+        header: secondaryLabel,
         cell: (r) => (r.host === null ? '—' : formatShare(r.host)),
         sortValue: (r) => r.host ?? -1,
         align: 'right',
@@ -487,7 +502,7 @@ function CacheReuseInner() {
           ),
       },
     ],
-    [t, tc, result.anyCombined],
+    [t, tc, result.anyCombined, secondaryLabel],
   );
 
   const handleExportCsv = useCallback(() => {
@@ -495,7 +510,7 @@ function CacheReuseInner() {
       t.colSeries,
       t.colConcurrency,
       t.colHbm,
-      t.colHost,
+      secondaryLabel,
       t.colUnreused,
       t.colCeiling,
       t.colRecipe,
@@ -517,7 +532,16 @@ function CacheReuseInner() {
       plottedRecipeLabel,
     ]);
     track('cache_reuse_csv_exported', { model: selectedModel });
-  }, [t, tableRows, selectedModel, selectedScenario, locale, selectedConfig, plottedRecipeLabel]);
+  }, [
+    t,
+    tableRows,
+    selectedModel,
+    selectedScenario,
+    locale,
+    selectedConfig,
+    plottedRecipeLabel,
+    secondaryLabel,
+  ]);
 
   const legendHwKeys = useMemo(
     () => [...new Set([...availableHwKeys, ...(isUnofficialRun ? overlayAvailableHwKeys : [])])],

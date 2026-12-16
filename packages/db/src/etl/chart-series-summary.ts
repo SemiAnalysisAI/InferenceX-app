@@ -191,24 +191,79 @@ function shortCapture(points: TimeSeriesPoint[], expected?: number | null): bool
   return points.reduce((total, p) => total + p.value, 0) * tick < expected * 0.95;
 }
 
+/**
+ * The selector uses descriptor order within each role, but chart engines
+ * are sorted by rank and discriminator (sometimes the opposite order).
+ * Match the exact worker suffix or endpoint authority written by
+ * resolveLogicalEngines. Never infer a worker from the line's position.
+ */
+function labelWorkerOverlay(summary: ChartSeriesSummary): ChartSeriesSummary {
+  const lines = summary.kvCacheUsageByEngine;
+  const workers = summary.metricSources
+    .map(({ source }) => source)
+    .filter(({ role, id }) => (role === 'prefill' || role === 'decode') && !isDiagnosticTotal(id));
+  if (lines.length === 0 || lines.length !== workers.length) return summary;
+
+  const byWorker = new Map<string, (typeof lines)[number]>();
+  for (const line of lines) {
+    // Rank lines use "prefill 0 (abcd)" or "0 (host:port)". Per-worker
+    // summaries of multiple ranks can instead have "prefill abcd".
+    const label =
+      /^(?:(?<role>prefill|decode) )?\d+ \((?<key>[^()]+)\)$/u.exec(line.engineLabel) ??
+      /^(?<role>prefill|decode) (?!\d+$)(?<key>[^\s()]+)$/u.exec(line.engineLabel);
+    const { role, key } = label?.groups ?? {};
+    if (!key || key.includes('***')) return summary;
+    const matches = workers.filter((worker) => {
+      if (role && worker.role !== role) return false;
+      const authority = worker.endpointUrl?.replace(/^\w+:\/\//u, '').split('/')[0];
+      return worker.workerId?.slice(-4) === key || authority === key;
+    });
+    if (matches.length !== 1 || byWorker.has(matches[0]!.id)) return summary;
+    byWorker.set(matches[0]!.id, line);
+  }
+
+  let prefill = 0;
+  let decode = 0;
+  const kvCacheUsageByEngine = workers.map(({ id, role }) => ({
+    engineLabel: role === 'prefill' ? `P${++prefill}` : `D${++decode}`,
+    points: byWorker.get(id)!.points,
+  }));
+  return { ...summary, kvCacheUsageByEngine };
+}
+
 /** Compact read projection. Unknown roles never justify dividing pooled TPS by two. */
 export function projectTraceServerMetrics(
   summary: StoredSummary,
   workers: readonly Worker[],
   meta: Context,
 ): ChartSeriesSummary & { scope: TraceScope } {
-  const { serviceSource, serviceRates, ...base } =
+  const { serviceSource, serviceRates, tokenSpeedCoverageVerified, ...raw } =
     meta.disagg && summary.serviceRates === undefined ? withWorkerRates(summary, workers) : summary;
-  if (!meta.disagg) return { ...base, scope: 'aggregate' };
+  if (!meta.disagg) return { ...raw, scope: 'aggregate' };
+  const base = labelWorkerOverlay(raw);
   // New charts can contain a validated frontend pair, or deliberately
   // withhold a worker axis that failed its client check. Never reconstruct
   // those missing values from the diagnostics they rejected.
-  const covered = (role: Source['role'], expected?: number) =>
-    !expected ||
+  const sourceCount = (role: Source['role']) =>
     base.metricSources.filter(({ source }) => source.role === role && !isDiagnosticTotal(source.id))
-      .length === expected;
+      .length;
+  const prefill = sourceCount('prefill');
+  const decode = sourceCount('decode');
   const complete =
-    covered('prefill', meta.prefill_num_workers) && covered('decode', meta.decode_num_workers);
+    (!meta.prefill_num_workers || prefill === meta.prefill_num_workers) &&
+    (!meta.decode_num_workers || decode === meta.decode_num_workers);
+  const scopedPair =
+    serviceSource === 'workers' &&
+    base.prefillTps.some((p) => p.value > 0) &&
+    base.decodeTps.some((p) => p.value > 0);
+  // A TokenSpeed worker can expose multiple endpoints. Only ingest can
+  // validate both role-specific counters against profiling client totals.
+  // Keep the observed descriptors and configured counts separate, and
+  // retain the admission-based cache denominator.
+  if (meta.framework.toLowerCase() === 'tokenspeed') {
+    const verified = tokenSpeedCoverageVerified && scopedPair && prefill > 0 && decode > 0;
+    return { ...base, scope: verified ? 'service' : 'pooled' };
+  }
   if (serviceSource === 'frontend') {
     return complete
       ? { ...base, scope: 'frontend' }
@@ -224,11 +279,7 @@ export function projectTraceServerMetrics(
   if (!complete || (!scopedAtom && !/vllm|sglang|trt/i.test(meta.framework))) {
     return { ...base, scope: 'pooled' };
   }
-  if (
-    serviceSource === 'workers' &&
-    base.prefillTps.some((p) => p.value > 0) &&
-    base.decodeTps.some((p) => p.value > 0)
-  ) {
+  if (scopedPair) {
     // Only the scoped chart knows which generation legs include the first
     // token. ATOM also divides hits by admitted, not completed, prompts.
     if (scopedAtom) return { ...base, scope: 'service' };
@@ -353,6 +404,7 @@ export function summarizeChartSeries(
 ): ChartSeriesSummary {
   return {
     ...(series.serviceSource ? { serviceSource: series.serviceSource } : {}),
+    ...(series.tokenSpeedCoverageVerified ? { tokenSpeedCoverageVerified: true } : {}),
     startNs: series.startNs,
     endNs: series.endNs,
     durationS: series.durationS,

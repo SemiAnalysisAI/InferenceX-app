@@ -371,7 +371,7 @@ describe('computeChartSeries', () => {
     const prefillA = result?.metricSources.find(({ source: s }) => s.workerId === 'prefill-a');
     const decode = result?.metricSources.find(({ source: s }) => s.role === 'decode');
     expect(prefillA?.promptTps).toEqual([{ t: 0, value: 100 }]);
-    expect(prefillA?.queueDepth).toEqual([{ t: 0, running: 3, waiting: 0, total: 3 }]);
+    expect(prefillA?.queueDepth).toEqual([]); // Waiting was never observed.
     expect(decode?.generationTps).toEqual([{ t: 0, value: 400 }]);
 
     const nonDisagg = await computeChartSeries(blob, {
@@ -713,8 +713,8 @@ describe('computeChartSeries', () => {
         },
         trtllm_prefill_batch_tokens: {
           series: [
-            buildTrtllmSeries(prefillUrl, 'prefill', 30, 'sum', 0.5e9),
-            buildTrtllmSeries(decodeUrl, 'backend', 60, 'sum', 0.5e9),
+            buildTrtllmSeries(prefillUrl, 'prefill', 60, 'sum'),
+            buildTrtllmSeries(decodeUrl, 'backend', 120, 'sum'),
           ],
         },
         trtllm_prompt_cached_tokens: {
@@ -746,7 +746,10 @@ describe('computeChartSeries', () => {
     expect(result?.kvCacheUsage).toEqual([{ t: 0, value: 0.5 }]);
     expect(result?.hostKvCacheUsage).toEqual([{ t: 0, value: 0.25 }]);
     expect(result?.prefixCacheHitRate).toEqual([{ t: 0, value: 0.4 }]);
-    expect(result?.queueDepth).toEqual([{ t: 0, running: 5, waiting: 4, total: 9 }]);
+    expect(result?.queueDepth).toEqual([]); // P waiting is missing.
+    expect(result?.metricSources[1]?.queueDepth).toEqual([
+      { t: 0, running: 3, waiting: 4, total: 7 },
+    ]);
     // Decode re-reports prompts it received by transfer, so prompt counters come from prefill.
     expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
     expect(result?.decodeTps).toEqual([{ t: 0, value: 50 }]);
@@ -858,7 +861,7 @@ describe('computeChartSeries', () => {
         { engineLabel: '0', points: [{ t: 0, value: 0.2 }] },
         { engineLabel: '1', points: [{ t: 0, value: 0.6 }] },
       ]);
-      expect(source?.queueDepth).toEqual([{ t: 0, running: 2, waiting: 0, total: 2 }]);
+      expect(source?.queueDepth).toEqual([]);
     }
     expect(result?.metricSources.find((s) => s.source.role === 'decode')?.kvCacheUsage).toEqual([
       { t: 0, value: 0.8 },
@@ -1072,7 +1075,7 @@ describe('computeChartSeries summed series', () => {
     expect(cs?.prefillTps.map((p) => p.value)).toEqual([1000, 1000, 1000]);
   });
 
-  it('puts divided metrics on one lattice so the hit rate survives', async () => {
+  it('does not divide unrelated windows just because both land on the same lattice', async () => {
     const cs = await computeChartSeries(
       gzipSync(
         Buffer.from(
@@ -1095,11 +1098,7 @@ describe('computeChartSeries summed series', () => {
         ),
       ),
     );
-    expect(cs?.prefixCacheHitRate.length).toBeGreaterThan(0);
-    for (const point of cs!.prefixCacheHitRate) {
-      expect(Number.isInteger(point.t)).toBe(true);
-      expect(point.value).toBeCloseTo(0.75, 5);
-    }
+    expect(cs?.prefixCacheHitRate).toEqual([]);
   });
 
   it('sums queue depth across workers on their own scrape offsets', async () => {

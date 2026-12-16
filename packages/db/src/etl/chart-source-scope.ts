@@ -89,13 +89,15 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
   const engine =
     adapter.id === 'trtllm'
       ? 'trtllm_'
-      : names.some((name) => name.startsWith('atom:'))
-        ? 'atom:'
-        : names.some((name) => name.startsWith('sglang:'))
-          ? 'sglang:'
-          : names.some((name) => name.startsWith('vllm:'))
-            ? 'vllm:'
-            : null;
+      : names.some((name) => name.startsWith('tokenspeed:'))
+        ? 'tokenspeed:'
+        : names.some((name) => name.startsWith('atom:'))
+          ? 'atom:'
+          : names.some((name) => name.startsWith('sglang:'))
+            ? 'sglang:'
+            : names.some((name) => name.startsWith('vllm:'))
+              ? 'vllm:'
+              : null;
   const unchanged = { metrics: raw, workers: [], rolesUnidentified: false, pooled: false };
   if (
     !engine ||
@@ -123,6 +125,27 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
   }
 
   const roleOf = rolesFor(scrape, engine, { ...context, disagg: Boolean(context.disagg) });
+  // TokenSpeed marks decode explicitly. The other admission endpoints are
+  // prefill only in a split deployment with an observed decode leg. Ranks
+  // are local to an endpoint, not independent deployment workers.
+  const tokenSpeedPrefill = new Set<string>();
+  if (engine === 'tokenspeed:' && context.disagg) {
+    const markers = [
+      ...(scrape.get('tokenspeed:decode_prefix_prompt_tokens') ?? []),
+      ...(scrape.get('tokenspeed:decode_prefix_prompt_tokens_total') ?? []),
+    ];
+    if (markers.some((row) => roleOf(row) === 'decode')) {
+      for (const name of [
+        'tokenspeed:prefix_prompt_tokens',
+        'tokenspeed:prefix_prompt_tokens_total',
+      ]) {
+        for (const row of scrape.get(name) ?? []) {
+          if (row.endpoint && !row.endpoint.includes('***') && !roleOf(row))
+            tokenSpeedPrefill.add(row.endpoint);
+        }
+      }
+    }
+  }
   const atomOutput = sumStat(scrape, 'atom:generation_tokens', (row) => roleOf(row) === 'decode', [
     'total',
   ]);
@@ -166,7 +189,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
   for (const [name, metric] of Object.entries(raw)) {
     for (const [index, series] of (metric.series ?? []).entries()) {
       const row = scrape.get(name)![index]!;
-      const role = roleOf(row) ?? 'unknown';
+      const role = roleOf(row) ?? (tokenSpeedPrefill.has(row.endpoint) ? 'prefill' : 'unknown');
       if (role === 'prefill' || role === 'decode') hasRole = true;
       const ids = workersByEndpoint.get(row.endpoint);
       // A sibling series with a worker ID disambiguates a URL-only alias
@@ -215,6 +238,14 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
       add(pooled, name, normalized);
       if (PREFILL_METRICS.has(name) && role !== 'prefill') continue;
       if (DECODE_METRICS.has(name) && role !== 'decode') continue;
+      if (engine === 'tokenspeed:') {
+        if (
+          /^tokenspeed:(?:prefix_|prompt_tokens|host_cache_blocks)/u.test(name) &&
+          role !== 'prefill'
+        )
+          continue;
+        if (name.startsWith('tokenspeed:generation_tokens') && role !== 'decode') continue;
+      }
       if (name === 'atom:generation_tokens' && atomDecode && role !== 'decode') continue;
       add(metrics, name, normalized);
     }

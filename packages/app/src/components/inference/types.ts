@@ -160,6 +160,8 @@ export interface AggDataEntry {
   spec_algorithm?: string;
   spec_draft_model?: string;
   server_gpu_cache_hit_rate?: number;
+  server_cache_incomplete?: number;
+  server_cache_tiers_verified?: number;
   server_external_cache_hit_rate?: number;
   server_cpu_cache_hit_rate?: number;
   theoretical_cache_hit_rate?: number;

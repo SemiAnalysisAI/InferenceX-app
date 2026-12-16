@@ -9,7 +9,9 @@ export interface OverlaySource {
 }
 
 const percent = (points: readonly { t: number; value: number }[]) =>
-  points.map((p) => ({ t: p.t, value: p.value * 100 }));
+  points
+    .filter(({ value }) => Number.isFinite(value) && value >= 0 && value <= 1)
+    .map((p) => ({ t: p.t, value: p.value * 100 }));
 
 export const OVERLAY_SOURCES: readonly OverlaySource[] = [
   {
@@ -45,7 +47,7 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
     label: { en: 'Prefix cache hit rate', zh: 'Prefix cache 命中率' },
     unit: '%',
     color: '#10b981',
-    points: (m) => percent(m.prefixCacheHitRate.filter(({ value }) => value >= 0 && value <= 1)),
+    points: (m) => percent(m.prefixCacheHitRate),
   },
   {
     key: 'prefixCacheHitsTps',
@@ -56,7 +58,7 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
   },
   {
     key: 'queueDepth',
-    label: { en: 'Queue depth (running + waiting)', zh: '队列深度（运行中 + 等待中）' },
+    label: { en: 'Physical queue (running + waiting)', zh: '物理队列（运行中 + 等待中）' },
     unit: 'req',
     color: '#ec4899',
     points: (m) => m.queueDepth.map((p) => ({ t: p.t, value: p.total })),

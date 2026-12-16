@@ -124,6 +124,18 @@ d,histogram,atom:prefill_batch_tokens,1`;
       derive(mirrored.replace('70,0', '71,0'), { clientPromptTokens: 1000 }).total_prompt_tokens,
     ).toBe(2000);
   });
+  it('requires an identical diverse generation vector for single-rank prompt drift', () => {
+    const skew = mirrored.replace('600,0', '601,0');
+    const context = { clientPromptTokens: 1000, clientGenerationTokens: 130 };
+    expect(derive(skew, context).total_prompt_tokens).toBe(1001);
+    expect(derive(skew.replace('70,0', '71,0'), context).total_prompt_tokens).toBe(2001);
+    expect(derive(skew.replace('400,1', '401,1'), context).total_prompt_tokens).toBe(2002);
+    expect(derive(skew.replace('601,0', '620,0'), context).total_prompt_tokens).toBe(2020);
+    expect(
+      derive(skew.replaceAll('70,0', '60,0'), { ...context, clientGenerationTokens: 120 })
+        .total_prompt_tokens,
+    ).toBe(2001);
+  });
 
   it('prefers workers to router copies even with skew but allows a router-only scrape', () => {
     const endpointRoles = { 'b:8000': 'router' };

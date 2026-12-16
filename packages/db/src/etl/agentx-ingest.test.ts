@@ -31,6 +31,20 @@ ${extra}`),
   return point.metrics;
 }
 describe('profiling window guard', () => {
+  it('recovers only complete request histograms and keeps rejected cache evidence unavailable', () => {
+    const header = 'Endpoint,Type,Metric,count,sum\n';
+    const hist =
+      'w,histogram,vllm:request_prompt_tokens,10,1000\nw,histogram,vllm:request_generation_tokens,10,100';
+    const old = { total_prompt_tokens: 2000, total_generation_tokens: 170 };
+    expect(run(old, 170, header + hist)).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_request_histogram_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(run(old, 170, header + hist.replace('10,1000', '9,1000'))).toMatchObject(old);
+    expect(run(old, 170, header + hist.replace('10,1000', '10,1001'))).toMatchObject(old);
+  });
   it('preserves both axes when a shorter scrape would regress a corroborated pair', () => {
     const old = { total_prompt_tokens: 1001, total_generation_tokens: 99 };
     const result = run(old, 75);

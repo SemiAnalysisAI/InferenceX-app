@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { createInterface } from 'node:readline';
 import {
   powerPublicationPoint,
   unmappedPowerResultIssue,
@@ -47,7 +48,12 @@ import {
 } from './etl/reused-ingest-metadata';
 import type { BenchmarkParams } from './etl/benchmark-mapper';
 import { readBenchmarkArtifacts } from './etl/benchmark-artifacts';
-import { applyAgentxScrape, clientCoverage, endpointRoles } from './etl/agentx-ingest';
+import {
+  applyAgentxScrape,
+  clientCoverage,
+  endpointRoles,
+  recoverAgentxProfile,
+} from './etl/agentx-ingest';
 import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
 import {
   benchmarkPointKey,
@@ -578,7 +584,23 @@ async function main(): Promise<void> {
       if (csv) {
         for (const { mapped, raw } of file.rows) {
           if (!mapped || !rows.includes(mapped)) continue;
-          applyAgentxScrape(mapped, raw, csv);
+          const candidate = applyAgentxScrape(mapped, raw, csv);
+          if (candidate && trace?.profileJsonl) {
+            const input = fs.createReadStream(trace.profileJsonl);
+            const lines = createInterface({ input, crlfDelay: Infinity });
+            try {
+              await recoverAgentxProfile(mapped.metrics, candidate, lines);
+            } catch {
+              tracker.recordDbWarning(
+                'trace_replay',
+                relativeFile,
+                'Could not verify profiling response usage; retaining token coverage warning.',
+              );
+            } finally {
+              lines.close();
+              input.destroy();
+            }
+          }
           if (mapped.metrics.server_cache_incomplete) {
             tracker.recordDbWarning(
               'trace_replay',

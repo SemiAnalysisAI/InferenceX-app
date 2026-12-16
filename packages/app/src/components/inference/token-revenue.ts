@@ -63,8 +63,15 @@ export function tokenRevenueFromRatesPerGpuHour(
   inputTokenShare: number | null,
   cacheHitRate: number | null,
   pricing: TokenRevenuePricing,
+  cacheIncomplete = false,
 ): number | null {
   if (!(totalTokPerSecond > 0)) return 0;
+  if (
+    cacheIncomplete &&
+    inputTokenShare !== 0 &&
+    cachedInputPricePerMillion(pricing) !== pricing.inputPerMillion
+  )
+    return null;
 
   const hit =
     typeof cacheHitRate === 'number' && Number.isFinite(cacheHitRate)
@@ -90,10 +97,11 @@ export function tokenRevenuePerGpuHour(
 ): number | null {
   const total = point.tput_per_gpu ?? 0;
   const cacheHitRate = pricingCacheHitRate(point);
-  const inputShare = tokenMixSetsPrice(pricing, (cacheHitRate ?? 0) > 0)
+  const incomplete = point.server_cache_incomplete === 1;
+  const inputShare = tokenMixSetsPrice(pricing, incomplete || (cacheHitRate ?? 0) > 0)
     ? inputTokenShareForRevenue(point)
     : null;
-  return tokenRevenueFromRatesPerGpuHour(total, inputShare, cacheHitRate, pricing);
+  return tokenRevenueFromRatesPerGpuHour(total, inputShare, cacheHitRate, pricing, incomplete);
 }
 
 export function usesTokenSalePricing(metricConfigKey: string): boolean {

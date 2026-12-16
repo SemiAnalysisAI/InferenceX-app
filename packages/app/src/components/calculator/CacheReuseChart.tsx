@@ -50,7 +50,9 @@ export const CACHE_REUSE_STRINGS = {
     instructions: 'Hover a bar for the breakdown',
     unofficialRun: 'Unofficial run',
     concurrency: 'Concurrency',
-    hostSource: 'Host tier from',
+    hostSource: 'Cache source',
+    hostOrExternal: 'Host / external cache',
+    includedHost: 'Of which host',
     external: 'router / external cache',
     cpu: 'CPU offload',
     reportedTotal: 'Reported total',
@@ -72,7 +74,9 @@ export const CACHE_REUSE_STRINGS = {
     instructions: '悬停柱形查看拆分',
     unofficialRun: '非官方运行',
     concurrency: '并发数',
-    hostSource: '主机层来源',
+    hostSource: '缓存来源',
+    hostOrExternal: '主机 / 外部缓存',
+    includedHost: '其中主机缓存',
     external: 'router / 外部缓存',
     cpu: 'CPU offload',
     reportedTotal: '上报合计',
@@ -125,6 +129,8 @@ export function cacheReusePointDetails(
   const { hardwareConfig, runInfoByIndex, locale } = options;
   const t = CACHE_REUSE_STRINGS[locale];
   const { share, point } = bar;
+  const external = share.hostSource === 'external';
+  const host = point.sourceRow?.metrics.server_cpu_cache_hit_rate;
   const isOverlay = bar.runIndex !== undefined;
   const runInfo = isOverlay ? runInfoByIndex[bar.runIndex!] : undefined;
   const runUrl = isOverlay ? runInfo?.url : point.sourceRow?.run_url;
@@ -142,13 +148,18 @@ export function cacheReusePointDetails(
     date: point.date,
     metrics: [
       { value: formatShare(share.hbm), label: tierLabel('hbm', share.combined, locale) },
-      ...(share.combined ? [] : [{ value: formatShare(share.host), label: t.host }]),
+      ...(share.combined
+        ? []
+        : [{ value: formatShare(share.host), label: external ? t.external : t.host }]),
       { value: formatShare(share.unreused), label: t.unreused },
     ],
     summary: [`${t.concurrency} ${point.concurrency}`, recipe].join(' · '),
     rows: [
       { label: t.concurrency, value: String(point.concurrency) },
       ...(share.hostSource === null ? [] : [{ label: t.hostSource, value: t[share.hostSource] }]),
+      ...(external && typeof host === 'number' && host >= 0 && host <= share.host
+        ? [{ label: t.includedHost, value: formatShare(host) }]
+        : []),
       ...(share.theoretical === null
         ? []
         : [{ label: t.ceiling, value: formatShare(share.theoretical) }]),

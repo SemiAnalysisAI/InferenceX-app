@@ -24,6 +24,16 @@ function counter(
 }
 
 const metric = (...series: RawSeries[]) => ({ series });
+const engine = (endpoint: string, value: number) => ({
+  endpoint_url: endpoint,
+  labels: { dp_rank: '0' },
+  timeslices: [value, 0].map((rate, i) => ({
+    start_ns: i * 1e9,
+    end_ns: (i + 1) * 1e9,
+    rate,
+    avg: rate,
+  })),
+});
 it('preserves historical aggregate grouping without usable endpoint roles', () => {
   const raw = { 'vllm:prompt_tokens': metric(counter('a', 100)) };
   expect(scopeChartSources(raw, { framework: 'vllm', endpointRoles: {} }).metrics).toBe(raw);
@@ -54,6 +64,117 @@ const workerData = (): MetricsMap => ({
 });
 
 describe('logical chart scope and physical worker diagnostics', () => {
+  it('counts the first token once; decode transfer is not CPU reuse (#448907)', () => {
+    const metrics = workerData();
+    metrics['vllm:prompt_tokens_by_source'] = metric(
+      counter('p:1', 96, { ...p, source: 'local_cache_hit' }),
+      counter('p:1', 0, { ...p, source: 'external_kv_transfer' }),
+      counter('p:1', 4, { ...p, source: 'local_compute' }),
+      counter('d:1', 8, { ...d, source: 'external_kv_transfer' }),
+    );
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {}, pd);
+    expect(series.decodeTps).toEqual(point(50));
+    expect(series.metricSources[0]?.generationTps).toEqual(point(1));
+    expect(series.metricSources[1]?.promptTokensBySource.external_kv_transfer).toEqual(point(8));
+    expect(promptTokenTotals.bySource).toEqual({
+      local_cache_hit: 96,
+      external_kv_transfer: 0,
+      local_compute: 4,
+    });
+  });
+
+  it('uses both validated frontend axes over a short D capture, otherwise omits D (#449621)', () => {
+    const context = { ...pd, framework: 'dynamo-sglang', clientGenerationTokens: 1000 };
+    const metrics = {
+      'sglang:prompt_tokens': metric(counter('p', 100, p), counter('d', 12, d)),
+      'sglang:generation_tokens': metric(counter('p', 1, p), counter('d', 124, d)),
+      dynamo_frontend_input_sequence_tokens: metric(histogram(100)),
+      dynamo_frontend_output_tokens: metric(counter('frontend', 1001)),
+    };
+    const { series } = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(series.serviceSource).toBe('frontend');
+    expect(series.decodeTps).toEqual(point(1001));
+    expect(series.metricSources.find((w) => w.source.role === 'decode')?.generationTps).toEqual(
+      point(124),
+    );
+    metrics.dynamo_frontend_input_sequence_tokens = metric(histogram(12));
+    expect(computeChartDataFromMetricPhases(metrics, {}, context).series.decodeTps).toEqual([]);
+  });
+
+  it('rejects impossible intervals per worker even when the aggregate would be in range', () => {
+    const second = { ...p, worker_id: 'other' };
+    const gauge = (avg: number) => ({
+      endpoint_url: 'p',
+      labels: p,
+      timeslices: [{ start_ns: 0, end_ns: 1e9, avg }],
+    });
+    const metrics = {
+      'vllm:prompt_tokens': metric(counter('p', 10, p), counter('other', 90, second)),
+      'vllm:prefix_cache_hits': metric(counter('p', 11, p), counter('other', 45, second)),
+      'sglang:hicache_host_used_tokens': metric(gauge(101)),
+      'sglang:hicache_host_total_tokens': metric(gauge(100)),
+      'vllm:kv_cache_usage_perc': metric(gauge(1.01)),
+    };
+    const { series } = computeChartDataFromMetricPhases(metrics, {}, pd);
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(series.metricSources.find((w) => w.source.workerId === 'p')?.prefixCacheHitRate).toEqual(
+      [],
+    );
+    expect(
+      series.metricSources.find((w) => w.source.workerId === 'other')?.prefixCacheHitRate,
+    ).toEqual(point(0.5));
+    expect(series.hostKvCacheUsage).toEqual([]);
+    expect(series.kvCacheUsage).toEqual([]);
+  });
+
+  it('keeps TokenSpeed endpoint ranks distinct and validates both axes without trimming idle time (#449595)', () => {
+    const context = { ...pd, framework: 'tokenspeed' };
+    const metrics = {
+      'tokenspeed:decode_prefix_prompt_tokens_total': metric(engine('d', 100)),
+      'tokenspeed:prefix_prompt_tokens': metric(
+        engine('p1', 50),
+        engine('p2', 50),
+        engine('d', 100),
+      ),
+      'tokenspeed:prefix_device_hit_tokens': metric(
+        engine('p1', 10),
+        engine('p2', 20),
+        engine('d', 95),
+      ),
+      'tokenspeed:prompt_tokens': metric(engine('p1', 50), engine('p2', 50), engine('d', 100)),
+      'tokenspeed:generation_tokens': metric(engine('d', 50)),
+      'tokenspeed:kv_cache_usage_perc': metric(
+        engine('p1', 0.41),
+        engine('p2', 0.42),
+        engine('d', 0.8),
+      ),
+      'tokenspeed:num_requests_running': metric(engine('p1', 3), engine('p2', 3)),
+      'tokenspeed:num_requests_waiting': metric(engine('p1', 1), engine('p2', 1)),
+    };
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(series.tokenSpeedCoverageVerified).toBe(true);
+    expect(series.serviceSource).toBe('workers');
+    expect(series.metricSources.map((w) => w.source.role)).toEqual([
+      'prefill',
+      'prefill',
+      'decode',
+    ]);
+    expect(series.metricSources[2]?.promptTps[0]?.value).toBe(100);
+    expect(series.prefillTps).toEqual([...point(100), { t: 1, value: 0 }]);
+    expect(series.prefixCacheHitRate).toEqual(point(0.3));
+    expect(series.kvCacheUsageByEngine).toHaveLength(3);
+    expect(series.queueDepth[0]).toEqual({ t: 0, running: 6, waiting: 2, total: 8 });
+    expect(promptTokenTotals.prompt).toBe(100);
+    for (const clientGenerationTokens of [undefined, 900]) {
+      const partial = computeChartDataFromMetricPhases(
+        metrics,
+        {},
+        { ...context, clientGenerationTokens },
+      );
+      expect(partial.series.tokenSpeedCoverageVerified).toBeUndefined();
+    }
+  });
+
   it('excludes decode local work and transferred KV from P, including URL aliases (#5617, 448878)', () => {
     const metrics = workerData();
     metrics['vllm:kv_cache_usage_perc'] = metric(
@@ -276,6 +397,24 @@ const trt = (): MetricsMap => ({
 });
 describe('TRT tier validation', () => {
   const context = { ...pd, framework: 'dynamo-trt' };
+  it('reports corroborated combined cache and misses when tier totals fall short (#449330)', () => {
+    const metrics = trt();
+    metrics.trtllm_prompt_tokens = metric(counter('p', 100, p));
+    metrics.trtllm_prompt_cached_tokens = metric(counter('p', 95, p));
+    metrics.trtllm_prompt_cache_hit_tokens_total = metric(tier('gpu', 5), tier('connector', 40));
+    metrics.trtllm_prefill_batch_tokens = metric({ ...histogram(1), endpoint_url: 'p', labels: p });
+    const { series, promptTokenTotals } = computeChartDataFromMetricPhases(metrics, {}, context);
+    expect(series.promptTokensBySource).toEqual({
+      'cache hit': point(95),
+      'compute (miss)': point(5),
+    });
+    expect(series.prefixCacheHitRate).toEqual([]);
+    expect(promptTokenTotals.cacheEvidenceMissing).toBe(true);
+    expect(
+      series.metricSources.find((w) => w.source.role === 'prefill')?.promptTokensBySource,
+    ).toEqual(series.promptTokensBySource);
+  });
+
   it('uses matched profiling tiers over a stale zero, excluding decode and remote from host (448587)', async () => {
     const result = await computeChartData(gzipSync(JSON.stringify({ metrics: trt() })), context);
     expect(result?.series.serviceSource).toBe('frontend');

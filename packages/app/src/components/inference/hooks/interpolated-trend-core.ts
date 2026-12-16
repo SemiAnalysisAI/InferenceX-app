@@ -115,6 +115,7 @@ type TrendPointBase = Pick<
   | 'total_prompt_tokens'
   | 'total_generation_tokens'
   | 'server_gpu_cache_hit_rate'
+  | 'server_cache_incomplete'
   | 'server_external_cache_hit_rate'
   | 'server_cpu_cache_hit_rate'
   | 'theoretical_cache_hit_rate'
@@ -256,6 +257,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         total_prompt_tokens: metrics.total_prompt_tokens,
         total_generation_tokens: metrics.total_generation_tokens,
         server_gpu_cache_hit_rate: metrics.server_gpu_cache_hit_rate,
+        server_cache_incomplete: metrics.server_cache_incomplete,
         server_external_cache_hit_rate: metrics.server_external_cache_hit_rate,
         server_cpu_cache_hit_rate: metrics.server_cpu_cache_hit_rate,
         theoretical_cache_hit_rate: metrics.theoretical_cache_hit_rate,

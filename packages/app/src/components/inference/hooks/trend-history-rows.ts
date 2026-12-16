@@ -18,6 +18,7 @@ const TREND_METRIC_KEYS = [
   'prefill_joules_per_input_token',
   'decode_joules_per_output_token',
   'server_gpu_cache_hit_rate',
+  'server_cache_incomplete',
   'server_external_cache_hit_rate',
   'server_cpu_cache_hit_rate',
   'theoretical_cache_hit_rate',

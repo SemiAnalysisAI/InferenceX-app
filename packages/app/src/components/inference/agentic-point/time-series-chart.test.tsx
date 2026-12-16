@@ -170,10 +170,10 @@ describe('time series keyboard navigation', () => {
     press(slider, 'ArrowRight');
     const value = slider.getAttribute('aria-valuetext');
     expect(value).toContain('4s');
-    expect(value).toContain('Prefill: 75.0%');
-    expect(value).toContain('HBM Cache Hit: 25.0%');
+    expect(value).toContain('Prefill: 75.00%');
+    expect(value).toContain('HBM Cache Hit: 25.00%');
     press(slider, 'End');
-    expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.0%');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.00%');
   });
 
   it('keeps external KV transfers distinct from CPU offload in legends and tooltips', () => {
@@ -189,10 +189,70 @@ describe('time series keyboard navigation', () => {
       ),
     );
     const text = container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext');
-    expect(text).toContain('External KV transfer: 75.0%');
-    expect(text).toContain('CPU offload hit: 25.0%');
+    expect(text).toContain('External KV transfer: 75.00%');
+    expect(text).toContain('CPU offload hit: 25.00%');
     expect(container.querySelectorAll('path[fill="#22c55e"]')).toHaveLength(1);
   });
+
+  it('distinguishes no denominator, staggered reporting and measured zero on the shared grid', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={30}
+          sourceSeries={{
+            local_compute: [
+              { t: 0, value: 0 },
+              { t: 2, value: 1 },
+              { t: 2, value: 2 },
+            ],
+            local_cache_hit: [{ t: 2, value: 0 }],
+            external_kv_transfer: [{ t: 28, value: 1 }],
+            'cache hit (CPU offload)': [],
+          }}
+        />,
+      ),
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    const readout = () => slider.getAttribute('aria-valuetext');
+    expect(readout()).toContain('Prefill: N/A');
+    expect(readout()).not.toContain('%');
+    press(slider, 'ArrowRight');
+    expect(readout()).toContain('HBM Cache Hit: 0.00%');
+    expect(readout()).toContain('External KV transfer: N/A');
+    press(slider, 'End');
+    expect(readout()).toContain('Prefill: 75.00%');
+    expect(readout()).toContain('External KV transfer: 25.00%');
+    expect(readout()).not.toContain('CPU');
+  });
+
+  // Profiling totals compressed to two ticks. The denominator includes
+  // external reuse at prefill, but not a second copy at decode handoff.
+  it.each([
+    [449650, 3_778_365_760, 1_532_814_080, 216_614_001, 5_527_793_841, '68.35%', '27.73%'],
+    [448878, 1_208_959_488, 2_983_705_472, 192_792_388, 4_385_457_348, '27.57%', '68.04%'],
+    [448910, 1_271_610_880, 2_359_381_760, 164_402_725, 3_795_395_365, '33.50%', '62.16%'],
+  ] as const)(
+    'matches the prefill profiling shares for #%i',
+    (_, local, external, compute, total, chip, transfer) => {
+      expect(local + external + compute).toBe(total);
+      act(() =>
+        root.render(
+          <StackedAreaChart
+            durationS={2}
+            sourceSeries={{
+              local_compute: [{ t: 0, value: compute }],
+              local_cache_hit: [{ t: 1, value: local }],
+              external_kv_transfer: [{ t: 1, value: external }],
+            }}
+          />,
+        ),
+      );
+      const slider = container.querySelector('[role="slider"]')!;
+      press(slider, 'End');
+      expect(slider.getAttribute('aria-valuetext')).toContain(`HBM Cache Hit: ${chip}`);
+      expect(slider.getAttribute('aria-valuetext')).toContain(`External KV transfer: ${transfer}`);
+    },
+  );
 
   it('treats the legacy ATOM offload bucket as external, not proven CPU residence', () => {
     act(() =>

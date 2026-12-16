@@ -27,6 +27,8 @@ export interface ChartSeries {
   version: number;
   /** Internal only: a new scoped result must not be replaced by legacy worker sums. */
   serviceSource?: 'frontend' | 'workers';
+  /** TokenSpeed DP endpoints can outnumber the configured P/D replicas. */
+  tokenSpeedCoverageVerified?: true;
   startNs: number;
   endNs: number;
   durationS: number;
@@ -631,10 +633,11 @@ interface StepCursor {
   cursor: number;
 }
 
-function stepValueAt(state: StepCursor, t: number): number | null {
+function stepValueAt(state: StepCursor, t: number, epsilon: number): number | null {
   const { points } = state;
-  while (state.cursor + 1 < points.length && points[state.cursor + 1]!.t <= t) state.cursor++;
-  if (state.cursor < 0 || t > points.at(-1)!.t) return null;
+  while (state.cursor + 1 < points.length && points[state.cursor + 1]!.t <= t + epsilon)
+    state.cursor++;
+  if (state.cursor < 0 || t > points.at(-1)!.t + epsilon) return null;
   if (t - points[state.cursor]!.t > state.carryLimit) return null;
   return points[state.cursor]!.value;
 }
@@ -664,7 +667,9 @@ function sumOntoGrid(
 
   const states: StepCursor[] = active.map((points) => ({
     points,
-    carryLimit: carryLimitSeconds(points),
+    // A sampled rate or queue observation is not evidence for the next
+    // missing interval. Still allow sub-tick offsets between workers.
+    carryLimit: tickS ? tickS * (1 - GRID_EPSILON) : 0,
     cursor: -1,
   }));
   const out: TimeSeriesPoint[] = [];
@@ -672,7 +677,7 @@ function sumOntoGrid(
     let sum = 0;
     let n = 0;
     for (const state of states) {
-      const value = stepValueAt(state, t);
+      const value = stepValueAt(state, t, (tickS ?? 0) * GRID_EPSILON);
       if (value === null) continue;
       sum += value;
       n++;
@@ -696,13 +701,74 @@ function byT(points: readonly TimeSeriesPoint[]): Map<number, number> {
   return new Map(points.map((p) => [p.t, p.value]));
 }
 
+/** Check support before grid sampling. Two different worker windows can
+ * otherwise land on the same tick, even with an impossible ratio on one rank. */
+function pairedWindows(
+  first: readonly RawSeries[] | undefined,
+  second: readonly RawSeries[] | undefined,
+  tOf: (ns: number) => number,
+  tickS: number | null,
+  field: 'avg' | 'rate' | 'sum',
+  ratio: boolean,
+): Set<number> {
+  const valid = new Set<number>();
+  if (!first?.length || !second?.length) return valid;
+  const groups = new Map<string, [RawSeries[], RawSeries[]]>();
+  for (const side of [0, 1] as const) {
+    for (const row of side === 0 ? first : second) {
+      const labels = row.labels ?? {};
+      const key = JSON.stringify([
+        row.warmup,
+        labels.metric_source ?? row.endpoint_url,
+        engineRankLabel(labels),
+      ]);
+      const pair = groups.get(key) ?? [[], []];
+      pair[side].push(row);
+      groups.set(key, pair);
+    }
+  }
+  const invalid = new Set<number>();
+  for (const pair of groups.values()) {
+    const windows = new Map<number, { end?: number; values: [number?, number?] }>();
+    for (const side of [0, 1] as const) {
+      for (const row of pair[side]) {
+        for (const slice of row.timeslices ?? []) {
+          const ns = slice.start_ns;
+          if (ns === undefined || !Number.isFinite(ns)) continue;
+          const window = windows.get(ns) ?? { end: slice.end_ns, values: [] };
+          const value = slice[field === 'sum' && side === 1 ? 'rate' : field];
+          window.values[side] =
+            value === undefined ||
+            value < 0 ||
+            !Number.isFinite(value) ||
+            slice.end_ns !== window.end ||
+            (slice.end_ns !== undefined && slice.end_ns <= ns)
+              ? Number.NaN
+              : (window.values[side] ?? 0) + value;
+          windows.set(ns, window);
+        }
+      }
+    }
+    for (const [ns, window] of windows) {
+      const [a, b] = window.values;
+      const t = tOf(ns);
+      const tick = tickS ? Math.ceil(t / tickS - GRID_EPSILON) * tickS : t;
+      if (a === undefined || b === undefined || !Number.isFinite(a + b) || (ratio && a > b))
+        invalid.add(tick);
+      else valid.add(tick);
+    }
+  }
+  for (const t of invalid) valid.delete(t);
+  return valid;
+}
+
 /**
  * Every TokenSpeed endpoint is its own engine, so its counters are summed across endpoints
  * that share labels instead of being fused as mirrors. A disaggregated decode engine reports
  * the transferred prompt again, so prompt and prefix-hit counters skip the endpoints that
  * export the decode admission counter.
  */
-function scopeTokenspeedCounters(metrics: MetricsMap): MetricsMap {
+function scopeTokenspeedCounters(metrics: MetricsMap, separateWorkers: boolean): MetricsMap {
   const decode = new Set<string>();
   for (const name of TOKENSPEED_DECODE_ADMISSION_COUNTERS) {
     for (const s of metrics[name]?.series ?? []) {
@@ -710,11 +776,13 @@ function scopeTokenspeedCounters(metrics: MetricsMap): MetricsMap {
     }
   }
   const scoped = { ...metrics };
-  for (const name of [...TOKENSPEED_PREFILL_COUNTERS, ...TOKENSPEED_GENERATION_COUNTERS]) {
+  for (const name of Object.keys(metrics)) {
+    if (!name.startsWith('tokenspeed:')) continue;
     const series = metrics[name]?.series;
     if (!series) continue;
     const servesPrefill = (s: RawSeries): boolean =>
-      TOKENSPEED_GENERATION_COUNTERS.includes(name) ||
+      separateWorkers ||
+      !TOKENSPEED_PREFILL_COUNTERS.includes(name) ||
       !s.endpoint_url ||
       !decode.has(s.endpoint_url);
     scoped[name] = {
@@ -734,7 +802,7 @@ function buildChartData(
   originStartNs?: number,
 ): ChartData {
   const { metrics, workers, rolesUnidentified, pooled } = includeMetricSources
-    ? scopeChartSources(scopeTokenspeedCounters(rawMetrics), context)
+    ? scopeChartSources(scopeTokenspeedCounters(rawMetrics, context.disagg === true), context)
     : { metrics: rawMetrics, workers: [], rolesUnidentified: false, pooled: false };
   const atomPd = context.disagg && Boolean(rawMetrics['atom:prefix_cache_offload_tokens']);
   let startNs = Number.POSITIVE_INFINITY;
@@ -787,7 +855,12 @@ function buildChartData(
       'atom:kv_cache_usage_ratio',
       'tokenspeed:kv_cache_usage_perc',
     ) ?? trtKv;
-  const engines = resolveLogicalEngines(kvSeries, tOf);
+  const engines = resolveLogicalEngines(kvSeries, tOf)
+    .map((engine) => ({
+      ...engine,
+      points: engine.points.filter(({ value }) => value >= 0 && value <= 1),
+    }))
+    .filter(({ points }) => points.length > 0);
   const kvCacheUsage: TimeSeriesPoint[] = averageAcrossEngines(engines);
   const kvCacheUsageByEngine = engines.length > 1 ? engines : [];
 
@@ -821,10 +894,12 @@ function buildChartData(
   const hitsOnGrid = summedSeries(hitsSeries, tOf, 'rate', tickS);
   const qsOnGrid = summedSeries(qsSeries, tOf, 'rate', tickS);
   const qsByT = byT(qsOnGrid);
+  const pairedCache = pairedWindows(hitsSeries, qsSeries, tOf, tickS, 'rate', true);
   const prefixCacheHitRate: TimeSeriesPoint[] = [];
   for (const { t, value: h } of hitsOnGrid) {
     const q = qsByT.get(t);
-    if (q !== undefined && q > 0 && h >= 0 && h <= q) prefixCacheHitRate.push({ t, value: h / q });
+    if (pairedCache.has(t) && q !== undefined && q > 0 && h >= 0 && h <= q)
+      prefixCacheHitRate.push({ t, value: h / q });
   }
   if (hitsOnGrid.length === 0) {
     const gauges = resolveLogicalEngines(
@@ -853,12 +928,11 @@ function buildChartData(
   );
   const runOnGrid = summedSeries(runSeries, tOf, 'avg', tickS);
   const waitByT = byT(summedSeries(waitSeries, tOf, 'avg', tickS));
-  const runByT = byT(runOnGrid);
   const queueDepth: QueueDepthPoint[] = [];
-  const allTimes = new Set<number>([...runByT.keys(), ...waitByT.keys()]);
-  for (const t of [...allTimes].toSorted((a, b) => a - b)) {
-    const running = runByT.get(t) ?? 0;
-    const waiting = waitByT.get(t) ?? 0;
+  const pairedQueue = pairedWindows(runSeries, waitSeries, tOf, tickS, 'avg', false);
+  for (const { t, value: running } of runOnGrid) {
+    const waiting = waitByT.get(t);
+    if (waiting === undefined || !pairedQueue.has(t)) continue;
     queueDepth.push({ t, running, waiting, total: running + waiting });
   }
 
@@ -904,13 +978,12 @@ function buildChartData(
     ...TOKENSPEED_GENERATION_COUNTERS,
   ];
   const decodeTps = counterRate(...generationCounters);
-  const prefixCacheHitsTps = hitsOnGrid;
-  const trtllmComputedPromptTps = summedSeries(
-    metrics['trtllm_prefill_batch_tokens']?.series,
-    tOf,
-    'sumRate',
-    tickS,
-  );
+  const prefixCacheHitsTps = qsSeries?.length
+    ? hitsOnGrid.filter(({ t }) => pairedCache.has(t))
+    : hitsOnGrid;
+  const trtMisses = metrics['trtllm_prefill_batch_tokens']?.series;
+  const trtllmComputedPromptTps = summedSeries(trtMisses, tOf, 'sumRate', tickS);
+  const trtMatched = pairedWindows(trtMisses, hitsSeries, tOf, tickS, 'sum', false);
   // A TRT batch histogram counts misses. Neither it nor a cache-hit
   // counter alone is an input-token denominator.
   const hitsByTime = byT(prefixCacheHitsTps);
@@ -919,7 +992,7 @@ function buildChartData(
       ? promptCounterTps
       : trtllmComputedPromptTps.flatMap(({ t, value }) => {
           const hits = hitsByTime.get(t);
-          return hits === undefined ? [] : [{ t, value: value + hits }];
+          return hits === undefined || !trtMatched.has(t) ? [] : [{ t, value: value + hits }];
         });
   if (prefixCacheHitRate.length === 0 && (!qsSeries || qsSeries.length === 0)) {
     const prefillByT = byT(prefillTps);
@@ -931,25 +1004,23 @@ function buildChartData(
     }
   }
 
-  const hostTotalByT = byT(
-    summedSeries(metrics['sglang:hicache_host_total_tokens']?.series, tOf, 'avg', tickS),
-  );
+  const hostUsed = metrics['sglang:hicache_host_used_tokens']?.series;
+  const hostTotal = metrics['sglang:hicache_host_total_tokens']?.series;
+  const pairedHost = pairedWindows(hostUsed, hostTotal, tOf, tickS, 'avg', true);
+  const hostTotalByT = byT(summedSeries(hostTotal, tOf, 'avg', tickS));
   const hostKvCacheUsage: TimeSeriesPoint[] = [];
-  for (const { t, value: used } of summedSeries(
-    metrics['sglang:hicache_host_used_tokens']?.series,
-    tOf,
-    'avg',
-    tickS,
-  )) {
+  for (const { t, value: used } of summedSeries(hostUsed, tOf, 'avg', tickS)) {
     const total = hostTotalByT.get(t);
-    if (total !== undefined && total > 0) {
+    if (pairedHost.has(t) && total !== undefined && total > 0 && used >= 0 && used <= total) {
       hostKvCacheUsage.push({ t, value: used / total });
     }
   }
   if (hostKvCacheUsage.length === 0) {
     hostKvCacheUsage.push(
       ...averageAcrossEngines(
-        resolveLogicalEngines(metrics['trtllm_kv_cache_host_utilization']?.series, tOf),
+        resolveLogicalEngines(metrics['trtllm_kv_cache_host_utilization']?.series, tOf).map(
+          ({ points }) => ({ points: points.filter(({ value }) => value >= 0 && value <= 1) }),
+        ),
       ),
     );
   }
@@ -999,7 +1070,6 @@ function buildChartData(
   );
   const admittedTps = summedSeries(admittedSeries, tOf, 'rate', tickS);
   const promptSeries = pickSeries(...promptCounters);
-  const trtMisses = metrics['trtllm_prefill_batch_tokens']?.series;
   const trtTiers = metrics['trtllm_prompt_cache_hit_tokens']?.series;
   const hasTrtPair =
     observed(trtMisses, 'sum') &&
@@ -1048,7 +1118,7 @@ function buildChartData(
       : summedSeries(offloadSeries, tOf, 'rate', tickS);
     const offloadByT = byT(offloadTps);
     const computed =
-      trtllmComputedPromptTps.length > 0
+      !promptSeries && trtllmComputedPromptTps.length > 0
         ? trtllmComputedPromptTps
         : (admittedSeries ? admittedTps : promptCounterTps).flatMap(({ t, value: prompt }) => {
             const hits = hitsByTime.get(t);
@@ -1145,12 +1215,27 @@ function buildChartData(
   if (includeMetricSources && context.disagg) {
     const { clientPromptTokens: input, clientGenerationTokens: output } = context;
     const inputCount = promptSeries ? countTotal(promptSeries) : promptTokenTotals.prompt;
+    const outputCount = countTotal(pickSeries(...generationCounters));
+    const tokenSpeed = Object.keys(rawMetrics).some((key) => key.startsWith('tokenspeed:'));
     if (
       !pooled &&
       metricSources.some(({ source }) => source.role === 'prefill') &&
       metricSources.some(({ source }) => source.role === 'decode')
     ) {
-      series.serviceSource = 'workers';
+      if (!tokenSpeed) series.serviceSource = 'workers';
+      else if (
+        input &&
+        output &&
+        promptSeries &&
+        admittedSeries &&
+        series.prefillTps.length > 0 &&
+        series.decodeTps.length > 0 &&
+        agrees(inputCount, input) &&
+        agrees(outputCount, output)
+      ) {
+        series.serviceSource = 'workers';
+        series.tokenSpeedCoverageVerified = true;
+      }
     }
     if (!pooled && input && !agrees(inputCount, input)) {
       // Keep the raw counters on the worker, but do not report partial
@@ -1158,7 +1243,7 @@ function buildChartData(
       promptTokenTotals.cacheEvidenceMissing = true;
       series.prefillTps = [];
     }
-    if (!pooled && output && !agrees(countTotal(pickSeries(...generationCounters)), output)) {
+    if (!pooled && output && !agrees(outputCount, output)) {
       series.decodeTps = [];
     }
     if (input && output) {
@@ -1169,6 +1254,7 @@ function buildChartData(
         const generation = summedSeries(frontOut, tOf, 'rate', tickS);
         if (prompt.length > 0 && generation.length > 0) {
           series.serviceSource = 'frontend';
+          delete series.tokenSpeedCoverageVerified;
           series.prefillTps = prompt;
           series.decodeTps = generation;
         }
@@ -1194,6 +1280,9 @@ function buildChartData(
         agrees(countTotal(denominator), context.clientPromptTokens));
     const split =
       covered &&
+      (!frontend ||
+        !prefixCacheHitsTotal ||
+        Math.abs(prefixCacheHitsTotal - countTotal(trtTiers)) <= promptTokenTotals.prompt * 0.01) &&
       trtTokenTiers(trtTiers, denominator, frontend || hitsSeries, countTotal, (rows) =>
         summedSeries(rows, tOf, 'rate', tickS),
       );
@@ -1206,6 +1295,34 @@ function buildChartData(
     series.prefixCacheHitRate = [];
     series.prefixCacheHitsTps = [];
     series.promptTokensBySource = {};
+    // Incomplete per-tier exports do not invalidate a separate, positive
+    // aggregate cache observation. It establishes reuse, not GPU residency.
+    // Use the prompt/cached pair, not the sampled batch histogram (#449330).
+    if (
+      covered &&
+      promptSeries &&
+      prefixCacheHitsTotal > 0 &&
+      prefixCacheHitsTotal <= promptTokenTotals.prompt &&
+      (!includeMetricSources ||
+        !context.clientPromptTokens ||
+        agrees(promptTokenTotals.prompt, context.clientPromptTokens)) &&
+      (!frontend ||
+        Math.abs(countTotal(frontend) - prefixCacheHitsTotal) <= promptTokenTotals.prompt * 0.01)
+    ) {
+      const cached: TimeSeriesPoint[] = [];
+      const misses: TimeSeriesPoint[] = [];
+      for (const { t, value } of promptCounterTps) {
+        const hit = hitsByTime.get(t);
+        if (hit === undefined || value <= 0 || hit < 0 || hit > value) continue;
+        cached.push({ t, value: hit });
+        misses.push({ t, value: value - hit });
+      }
+      if (cached.length > 0)
+        series.promptTokensBySource = {
+          'cache hit': cached,
+          'compute (miss)': misses,
+        };
+    }
     promptTokenTotals.cacheEvidenceMissing = true;
     promptTokenTotals.bySource = {};
   }

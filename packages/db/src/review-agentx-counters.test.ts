@@ -2,7 +2,43 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'bun:test';
 import { checkChild, inspectRow } from './review-agentx-counters';
 
+const event = (phase: string, prompt: number, output: number) =>
+  JSON.stringify({
+    metadata: { benchmark_phase: phase },
+    metrics: { usage_prompt_tokens: prompt, usage_completion_tokens: output },
+  });
+
 describe('child-only server replay', () => {
+  it('repairs a rejected pair only when phase-tagged usage closes both counters', async () => {
+    const row = {
+      id: '42',
+      revision: '1',
+      config: { framework: 'sglang', disagg: false } as Parameters<typeof inspectRow>[0]['config'],
+      metrics: {
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 10,
+        total_requests_completed: 1,
+        total_prompt_tokens: 120,
+        total_generation_tokens: 11,
+        server_token_coverage_mismatch: 1,
+        server_metrics_ingest_version: 1,
+      },
+      csv: Buffer.from(
+        'Endpoint,Type,Metric,total\nw,counter,sglang:prompt_tokens,120\nw,counter,sglang:generation_tokens,11',
+      ),
+    };
+    const profile = event('profiling', 100, 10);
+    const result = await inspectRow(row, () => [event('warmup', 20, 1), profile]);
+    expect(result.patch).toMatchObject({
+      total_prompt_tokens: 100,
+      total_generation_tokens: 10,
+      server_warmup_requests_excluded: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(result.patch.server_token_coverage_mismatch).toBeUndefined();
+    const rejected = await inspectRow(row, () => [event('warmup', 20, 2), profile]);
+    expect(rejected.patch.server_token_coverage_mismatch).toBe(1);
+  });
   it('rejects missing, different, pooled and non-Neon targets before connecting', () => {
     const target = 'postgresql://ep-sandbox.example.neon.tech/neondb';
     const digest = createHash('sha256')
@@ -24,7 +60,7 @@ describe('child-only server replay', () => {
     expect(() => checkChild(target, 'br-other', digest)).toThrow();
     expect(() => checkChild(target, 'br-test', '')).toThrow();
   });
-  it('limits the persisted patch to server metrics', () => {
+  it('limits the persisted patch to server metrics', async () => {
     const row = {
       id: '1',
       revision: '19',
@@ -42,7 +78,7 @@ describe('child-only server replay', () => {
         'Endpoint,Type,Metric,total\nw,counter,vllm:prompt_tokens,1000\nw,counter,vllm:generation_tokens,100',
       ),
     };
-    expect(inspectRow(row)).toEqual({
+    expect(await inspectRow(row)).toEqual({
       id: '1',
       revision: '19',
       patch: {

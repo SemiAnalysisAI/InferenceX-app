@@ -1,5 +1,7 @@
 import { agrees, deriveAgentxCounters } from './agentx-counters';
+import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { deriveAgentxKvCapacity } from './agentx-server-metrics';
+import { parseScrapeCsv, sumStat } from './agentx-server-metrics/scrape';
 import type { BenchmarkParams } from './benchmark-mapper';
 
 const matches = (n: number | null | undefined, expected: number | undefined) =>
@@ -66,7 +68,7 @@ export function applyAgentxScrape(
   point: Pick<BenchmarkParams, 'config' | 'benchmarkType' | 'metrics'>,
   raw: Record<string, unknown>,
   csv: Buffer,
-): void {
+) {
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
   const coverage = clientCoverage(raw, metrics);
@@ -98,6 +100,25 @@ export function applyAgentxScrape(
       ? metrics.total_generation_tokens
       : values.total_generation_tokens;
   const rejected = mismatch(nextIn, input) || mismatch(nextOut, output);
+  // Keep the measured pair before applying the legacy preservation guard.
+  // A response-usage investigation must never validate a producer fallback.
+  const candidate =
+    rejected &&
+    !oldPair &&
+    input &&
+    output &&
+    typeof values.total_prompt_tokens === 'number' &&
+    values.total_prompt_tokens > input &&
+    typeof values.total_generation_tokens === 'number' &&
+    values.total_generation_tokens > output
+      ? {
+          csvPromptTokens: values.total_prompt_tokens,
+          csvGenerationTokens: values.total_generation_tokens,
+          clientPromptTokens: input,
+          clientGenerationTokens: output,
+          completed: metrics.total_requests_completed,
+        }
+      : undefined;
   if (rejected) {
     // Never stamp cache data from a rejected window as a fresh measurement.
     metrics.server_token_coverage_mismatch = 1;
@@ -142,4 +163,51 @@ export function applyAgentxScrape(
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
   }
+  if (rejected && !oldPair && input && output && metrics.total_requests_completed) {
+    // Only request-level histograms with complete event counts and both
+    // exact token sums qualify. Never mix two families or infer a cache rate.
+    const scrape = parseScrapeCsv(csv.toString('utf8'));
+    const completed = metrics.total_requests_completed;
+    const pairs = [
+      ['dynamo_frontend_input_sequence_tokens', 'dynamo_frontend_output_sequence_tokens'],
+    ];
+    if (!config.disagg)
+      pairs.push(['vllm:request_prompt_tokens', 'vllm:request_generation_tokens']);
+    for (const pair of pairs) {
+      const [prompt, generation] = pair.map((name) => {
+        const rows = scrape.get(name);
+        if (
+          !rows?.length ||
+          !rows.every((r) => r.stats.count !== undefined && r.stats.sum !== undefined) ||
+          sumStat(scrape, name, undefined, ['count']) !== completed
+        )
+          return null;
+        return sumStat(scrape, name, undefined, ['sum']);
+      });
+      if (prompt === Math.round(input) && generation === Math.round(output)) {
+        Object.assign(metrics, {
+          total_prompt_tokens: prompt,
+          total_generation_tokens: generation,
+          server_request_histogram_verified: 1,
+        });
+        delete metrics.server_token_coverage_mismatch;
+        return;
+      }
+    }
+  }
+  return candidate;
+}
+
+/** The response usage is server-reported, not the client tokenizer estimate.
+ * Never subtract a guessed warmup amount or reuse mixed-window cache rates. */
+export async function recoverAgentxProfile(
+  metrics: Record<string, number>,
+  candidate: NonNullable<ReturnType<typeof applyAgentxScrape>>,
+  lines: AsyncIterable<string> | Iterable<string>,
+) {
+  const usage = await readAgentxResponseUsage(lines);
+  const pair = correctAgentxResponseUsage(usage, candidate);
+  if (!pair || !usage) return;
+  Object.assign(metrics, pair, { server_warmup_requests_excluded: usage.warmup.count });
+  delete metrics.server_token_coverage_mismatch;
 }

@@ -395,6 +395,7 @@ describe('Agentic point request metric time series', () => {
 
     cy.get('[data-testid="detail-view-point"]').click();
     cy.get('[data-testid="unique-input-inflight-chart"]').within(() => {
+      cy.contains('h2', 'Unique Input Tokens in Flight · Client').should('be.visible');
       cy.contains(legendLabel, 'Cumulative average').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
@@ -483,9 +484,9 @@ describe('Agentic point request metric time series', () => {
 
   it('switches the request activity card from queue depth to cumulative completions', () => {
     cy.get('[data-testid="request-activity-chart"]').within(() => {
-      cy.contains('h2', 'Request Queue Depth').should('be.visible');
+      cy.contains('h2', 'Request Queue Depth (physical)').should('be.visible');
       cy.get('[data-testid="request-activity-completed"]').click();
-      cy.contains('h2', 'Cumulative Completed Requests').should('be.visible');
+      cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
       cy.get('svg').should('contain.text', 'Completed requests');
       cy.get('svg').should('contain.text', 'Requests');
       cy.get('[data-testid="request-activity-queue"]').click();
@@ -497,6 +498,7 @@ describe('Agentic point request metric time series', () => {
     cy.get('[data-testid="detail-view-timeline"]').click();
     cy.location('search').should('contain', 'view=timeline');
     cy.get('[data-testid="timeline-total-idle-time"]').should('have.text', 'idle 0ms (0.0%)');
+    cy.get('[data-testid="timeline-mode-worker"]').should('contain.text', 'By client worker');
     cy.get('[data-timeline-row-kind="parent"]')
       .should('have.length', 2)
       .then(($rows) => {

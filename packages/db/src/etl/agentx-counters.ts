@@ -248,6 +248,57 @@ export function withoutMirrors(
     seen.add(signature);
   }
   if (mirrors.size === 0) {
+    // Staggered scrapes can straddle one rank's last prefill. Require the
+    // exact generation vector, including every rank and non-rank label,
+    // and all but one identical prompt observations. Independent workers
+    // with merely similar throughput must remain separate.
+    if (vectors.size === 2 && output && engine === 'vllm:') {
+      const [left, right] = [...vectors.keys()];
+      const sides = [left, right].map((endpoint) =>
+        select(scrape, (row) => row.endpoint === endpoint),
+      );
+      const [a, b] = sides;
+      if (
+        a &&
+        b &&
+        sides.every(
+          (side) =>
+            agrees(counter(side, promptName), client) &&
+            agrees(counter(side, generationName), output),
+        )
+      ) {
+        const aOut = byEngine(a, generationName),
+          bOut = byEngine(b, generationName);
+        const aIn = byEngine(a, promptName),
+          bIn = byEngine(b, promptName);
+        const exactGenerations =
+          new Set(aOut.values()).size >= 2 &&
+          [...aOut.values()].every((v) => v > 0) &&
+          aOut.size === bOut.size &&
+          [...aOut].every(([k, n]) => bOut.get(k) === n);
+        const differing = [...aIn].filter(([k, n]) => bIn.get(k) !== n);
+        const labels = (side: Scrape) =>
+          [promptName, generationName]
+            .flatMap((metric) =>
+              (side.get(metric) ?? side.get(`${metric}_total`) ?? [])
+                .filter((row) => row.stats.total !== undefined)
+                .map((row) => JSON.stringify([metric, Object.entries(row.labels).toSorted()])),
+            )
+            .toSorted();
+        if (
+          exactGenerations &&
+          aIn.size === aOut.size &&
+          aIn.size === bIn.size &&
+          [...aIn.keys()].every((k) => aOut.has(k) && bIn.has(k)) &&
+          differing.length === 1 &&
+          JSON.stringify(labels(a)) === JSON.stringify(labels(b))
+        ) {
+          const [k, n] = differing[0]!;
+          const other = bIn.get(k)!;
+          if (Math.abs(n - other) <= 0.01 * Math.min(n, other)) return n > other ? a : b;
+        }
+      }
+    }
     // Some forwarding ports expose the union of several disjoint rank
     // endpoints. Their scrape windows drift. Require a unique partition
     // matching *both* counters rank by rank before dropping a whole endpoint.
