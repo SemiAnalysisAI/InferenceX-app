@@ -336,7 +336,7 @@ describe('history projection version', () => {
       // Trainium's vendor display name changed, but recorded entries do not store the vendor.
       // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
       // Web previews are attached at read time and do not enter History snapshots.
-      sources: 'e072c0403dd67333551c22ca9e3bd65ae16ce5dfb939eb8cbd8b51bd328d6ab9',
+      sources: '2f83bb5b32e1f9801ac175c7c5ae12fe59da6b68c38d5150b45324ef0fdc47ed',
     });
   });
 });

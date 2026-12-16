@@ -1,6 +1,11 @@
 import { NORMALIZED_TOKEN_REVENUE_PRICING } from '@/components/inference/token-revenue';
 import { fetchOpenRouterPricing } from '@/lib/calculator/openrouter-pricing.server';
-import { getOpenRouterModelId, type Model, Scenario } from '@/lib/catalog/data-mappings';
+import {
+  getModelDefaultPrecisions,
+  getOpenRouterModelId,
+  type Model,
+  Scenario,
+} from '@/lib/catalog/data-mappings';
 import {
   validateParams as validateViewParams,
   matchesHardware,
@@ -106,7 +111,7 @@ export const dynamic = 'force-dynamic';
  *
  * Query params: model (required), sequence (default 8k/1k), metric (default
  * tokensPerDollarN), target (tok/s/user interactivity, default 35), precisions
- * (default: densest-precision auto-resolution), gpus, vendors, frameworks,
+ * (default: model and scenario defaults, then curve counts), gpus, vendors, frameworks,
  * deployment, start, end (YYYY-MM-DD snapshot-date bounds), format (json|csv).
  *
  * Like the dashboard, lines extend to the current UTC date unless extendToDate
@@ -207,13 +212,13 @@ export function GET(request: NextRequest) {
       rowInDrafterVariant(variant, row.spec_method, row.framework),
     );
 
-    // Precision auto-resolution mirrors the dashboard's densest-precision default.
     const availablePrecisions = [...new Set(allRows.map((row) => row.precision))].toSorted();
     const resolvedPrecisions = resolveEffectivePrecisions({
       selectedPrecisions: [...precisions],
       availablePrecisions,
       curveCounts: countCurvesByPrecision(allRows),
       explicit: precisions.length > 0,
+      modelDefaultPrecisions: getModelDefaultPrecisions(displayName as Model, scenario),
     });
 
     const trendMetricKey = resolveMetricConfigKey(metricConfigKey).slice(2) as YAxisMetricKey;

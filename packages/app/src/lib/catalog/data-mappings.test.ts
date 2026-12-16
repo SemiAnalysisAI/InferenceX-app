@@ -3,6 +3,7 @@ import { describe, it, expect } from 'bun:test';
 import {
   getModelAndScenario,
   getModelAndScenarioFromArtifact,
+  getModelDefaultPrecisions,
   getModelLabel,
   getOpenRouterModelId,
   MODEL_OPTIONS,
@@ -29,6 +30,13 @@ import {
   Precision,
   EvalBenchmark,
 } from '@/lib/catalog/data-mappings';
+
+it('defaults Qwen3.8 Flash Next to FP4 and FP8 on AgentX', () => {
+  expect(getModelDefaultPrecisions(Model.Qwen3_8_Flash_Next, Scenario.AgenticTraces)).toEqual([
+    Precision.FP4,
+    Precision.FP8,
+  ]);
+});
 
 describe('model selector ordering', () => {
   it('puts Amazon Ergo first, followed by DeepSeek V4.1 Flash and Kimi K3.1 Pro', () => {

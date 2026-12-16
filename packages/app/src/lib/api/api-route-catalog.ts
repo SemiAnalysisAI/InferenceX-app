@@ -187,7 +187,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-historical-view',
-    sourceSha256: '6e518f01d699079ec3d23d98558fb8c860fe579790d4fac1a668fd049ec8dc45',
+    sourceSha256: 'aef08f8428359298e5b7f66e52212ee03e9d6d5552d98d9610ef92369886898f',
   },
   {
     source: 'src/app/api/v1/views/inference/route.ts',
@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '7c688bb951647c6822fb7b484c3b76240935562909c86c7db249796542f3e4e5',
+    sourceSha256: 'e3084b6711deb750e7abd52cf198c98d1280c5a24dc30736e5da62b988cd1f60',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',

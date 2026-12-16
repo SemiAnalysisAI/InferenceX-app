@@ -152,6 +152,32 @@ const seriesHardware = (series: { hwKey: string }[]) =>
   series.map((s) => s.hwKey.split('_')[0]).toSorted();
 
 describe('GET /api/v1/views/inference', () => {
+  it('includes TPU7x on Qwen3.8 Flash Next unless the link selects FP4 alone', async () => {
+    const rows = ['fp4', 'fp8'].flatMap((precision) =>
+      ['b200', 'b300', 'gb200', precision === 'fp4' ? 'gb300' : 'tpuv7'].map((hardware) =>
+        makeRow({
+          model: 'qwen3.8next',
+          hardware,
+          precision,
+          framework: 'vllm',
+          benchmark_type: 'agentic_traces',
+          isl: null,
+          osl: null,
+          metrics: { tput_per_gpu: 1000, p90_intvty: 100, p90_itl: 0.01 },
+        }),
+      ),
+    );
+    mockGetLatestBenchmarks.mockResolvedValue(rows);
+    const path =
+      '/api/v1/views/inference?model=Qwen3.8-Flash-Next&scenario=agentic-traces&metric=tpPerGpu';
+    const defaults = await getResponse(path);
+    expect(defaults.params.precisions).toEqual(['fp4', 'fp8']);
+    expect(seriesHardware(defaults.series)).toContain('tpuv7');
+    const explicit = await getResponse(`${path}&precisions=fp4`);
+    expect(explicit.params.precisions).toEqual(['fp4']);
+    expect(seriesHardware(explicit.series)).not.toContain('tpuv7');
+  });
+
   it('filters A100 overlays and uses the dashboard ownership rate', async () => {
     const a100 = makeRow({
       hardware: 'a100',

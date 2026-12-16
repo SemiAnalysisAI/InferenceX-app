@@ -269,30 +269,31 @@ describe('TPUv7 results', { testIsolation: true }, () => {
         url.searchParams.set('i_metric', 'y_costh');
         cy.visit(url.toString());
       });
-      cy.get('[data-testid="tco-basis-internal"]').should('have.attr', 'aria-pressed', 'true');
+      cy.get('[data-testid="tco-basis-external"]').should('have.attr', 'aria-pressed', 'true');
       expectHwKeyPoints('tpuv7', true);
       cy.scatterPoints().then((initial) => {
-        const internal = { ...tpuDatum(initial) };
-        cy.get('[data-testid="tco-basis-external"]').click();
+        const external = { ...tpuDatum(initial) };
+        const internalCost = (external.y * 1.03) / 1.21;
+        cy.get('[data-testid="tco-basis-internal"]').click();
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo((internal.y * 1.21) / 1.03, 1e-8);
-          expect(tpuDatum(points).x).to.equal(internal.x);
+          expect(tpuDatum(points).y).to.be.closeTo(internalCost, 1e-8);
+          expect(tpuDatum(points).x).to.equal(external.x);
         });
         cy.get('[data-testid="share-button"]').first().click();
         cy.get('[data-testid="share-url-input"]')
           .invoke('val')
-          .should('include', 'g_tco=external')
+          .should('include', 'g_tco=internal')
           .then((url) => cy.visit(String(url)));
-        cy.get('[data-testid="tco-basis-external"]').should('have.attr', 'aria-pressed', 'true');
+        cy.get('[data-testid="tco-basis-internal"]').should('have.attr', 'aria-pressed', 'true');
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo((internal.y * 1.21) / 1.03, 1e-8);
+          expect(tpuDatum(points).y).to.be.closeTo(internalCost, 1e-8);
         });
         cy.viewport(390, 844);
         cy.get('[data-testid="inference-secondary-controls"] > button').click();
         cy.get('[data-testid="tco-basis-toggle"]').scrollIntoView().should('be.visible');
-        cy.get('[data-testid="tco-basis-internal"]').click();
+        cy.get('[data-testid="tco-basis-external"]').click();
         cy.scatterPoints().should((points) => {
-          expect(tpuDatum(points).y).to.be.closeTo(internal.y, 1e-8);
+          expect(tpuDatum(points).y).to.be.closeTo(external.y, 1e-8);
         });
       });
     });

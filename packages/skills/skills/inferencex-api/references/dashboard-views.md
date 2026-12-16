@@ -336,6 +336,11 @@ are stateless: omit `best` for the default ranking, or send `best=false` explici
 for each model to retain all selected series. Do not infer a destination model's
 default from a manual engine selection made on another model.
 
+On `/api/v1/views/inference` and `/api/v1/views/historical`, omit `precisions`
+to match the dashboard. For AgentX (`scenario=agentic-traces`) on Qwen3.8-Flash-Next,
+Qwen3.5, GLM-5.2 and GLM-5.3-Flash, this selects both FP4 and FP8 when available.
+Pass `precisions=fp8` to restrict the comparison to available FP8 results.
+
 Best per SKU ranks only points in the selected precisions. For example,
 `precisions=fp8&best=true` selects the best FP8 configuration per SKU; a faster
 FP4 configuration cannot displace it. The dashboard applies the same scope to
