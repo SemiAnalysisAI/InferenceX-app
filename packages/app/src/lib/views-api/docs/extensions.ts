@@ -793,7 +793,13 @@ const NEW_VIEWS = {
       },
       swap: object,
       options: { ...object, properties: { workloads: strings } },
-      knownSupport: object,
+      knownSupport: {
+        ...object,
+        description:
+          'Kernel support by mode, SKU, backend and EP size for the selected workload. On MI300X and MI325X, low-latency uccl-ep is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
+        'x-description-zh':
+          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。在 MI300X 和 MI325X 上，uccl-ep 低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
+      },
       knownSupportFootnotes: object,
     },
   ],

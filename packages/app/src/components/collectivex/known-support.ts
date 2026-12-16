@@ -49,8 +49,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'CollectiveX 仅为 Kimi K3.1 Pro 提供 DeepEP V2.6。',
   },
   'deepep-v26-pools': {
-    en: 'DeepEP V2.6 is a candidate on h200-dgxc, b200-nscale, gb200 and gb300 only.',
-    zh: 'DeepEP V2.6 仅在 h200-dgxc、b200-nscale、gb200 和 gb300 这四个资源池中作为候选后端。',
+    en: "DeepEP V2.6 is a candidate on h200-dgxc, b200-nscale, gb200 and gb300 only. V2.6 is built against NCCL 2.32.3, while DeepEP V2 uses the image's NCCL 2.30.7. The dispatch handle-copy setting also differs, so comparing the two library stacks cannot isolate DeepEP kernel performance.",
+    zh: 'DeepEP V2.6 仅在 h200-dgxc、b200-nscale、gb200 和 gb300 这四个资源池中作为候选后端。V2.6 基于 NCCL 2.32.3 构建，DeepEP V2 则使用镜像自带的 NCCL 2.30.7。两者的 dispatch 句柄复制设置也不同，因此对比结果反映的是两套通信库栈的整体性能差异，无法单独衡量 DeepEP Kernel 的性能。',
   },
   'deepep-v26-dispatch': {
     en: 'DeepEP V2.6 uses a single dispatch path and has no separate low-latency mode.',
@@ -101,8 +101,12 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'vLLM 仅在跨节点时运行 MoRI 低延迟模式（InterNodeV1LL），没有单节点低延迟 Kernel，因此不测量此配置。',
   },
   'uccl-amd-ll-fp8': {
-    en: 'On DeepSeek V4 Pro, low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs in its first two-node dispatch on these GPUs (every MI325X attempt so far, one of three on MI300X), so MI325X FP8 has no result yet.',
-    zh: '在 DeepSeek V4 Pro 测试中，低延迟 EP16 在 BF16 与 FP8 下均可用。FP8 在这些 GPU 上偶尔会在首次双节点 dispatch 时卡住（目前 MI325X 每次尝试均卡住，MI300X 三次中一次），因此 MI325X 的 FP8 尚无结果。',
+    en: 'On DeepSeek V4 Pro, low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs during the first two-node dispatch, but the stored run includes 9 successful FP8 measurements on MI325X.',
+    zh: '在 DeepSeek V4 Pro 测试中，低延迟 EP16 在 BF16 和 FP8 下均可用。FP8 偶尔会在首次双节点 dispatch 时卡住，但本次入库的结果显示，MI325X 上有 9 次 FP8 测量成功完成。',
+  },
+  'uccl-amd-ll-kimi': {
+    en: 'CollectiveX does not offer low-latency UCCL-EP for Kimi K3.1 Pro on MI300X or MI325X. The model uses top-16 routing, which requires 17 warp groups, but the HIP kernel supports at most 16.',
+    zh: '在 MI300X 和 MI325X 上，Kimi K3.1 Pro 无法使用 UCCL-EP 低延迟模式。该模型的 top-16 路由需要 17 个 warp 组，而 HIP Kernel 最多支持 16 个。',
   },
   'uccl-not-brought-up': {
     en: 'Not brought up on this pool (untested compute capability or no scale-out NIC path for the CPU proxy).',
@@ -311,7 +315,11 @@ const LOW_LATENCY: KnownMatrix = {
 
 export const COLLECTIVEX_KNOWN_SUPPORT: Record<'normal' | 'low-latency', KnownMatrix> = {
   normal: NORMAL,
-  'low-latency': LOW_LATENCY,
+  'low-latency': {
+    ...LOW_LATENCY,
+    mi300x: { ...LOW_LATENCY.mi300x, 'uccl-ep': off('uccl-amd-ll-kimi') },
+    mi325x: { ...LOW_LATENCY.mi325x, 'uccl-ep': off('uccl-amd-ll-kimi') },
+  },
 };
 
 export function collectiveXKnownSupport(workload: string | null): typeof COLLECTIVEX_KNOWN_SUPPORT {

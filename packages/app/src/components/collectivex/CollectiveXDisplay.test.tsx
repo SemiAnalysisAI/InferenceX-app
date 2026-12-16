@@ -29,6 +29,7 @@ mock.module('@/hooks/api/use-collectivex', () => ({
   useCollectiveXRuns: () => ({ data: { runs: [dataset.run] } }),
   useCollectiveXRunDatasets: () => [{ data: dataset }],
   useCollectiveXChangelog: () => ({ data: { entries } }),
+  useInvalidateCollectiveXChangelog: () => () => {},
 }));
 
 const { default: CollectiveXDisplay } = await import('./CollectiveXDisplay');
@@ -445,6 +446,27 @@ it('restores EP16 from an old link and drops incompatible parameters on a model 
   });
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP8');
 });
+
+it.each(['/colx', '/zh/colx'])(
+  'switches the MI325X UCCL-EP note with the model on %s',
+  async (path) => {
+    window.history.replaceState(null, '', path);
+    fakeLayout(path === '/colx' ? 1280 : 390);
+    render(<CollectiveXDisplay />);
+    const cell = '[data-mode="low-latency"][data-sku="mi325x"][data-library="uccl-ep"]';
+    const kimi = get(`${cell} [data-testid="collectivex-known-na"]`);
+    expect(kimi.title).toContain('top-16');
+    expect(kimi.title).toContain('HIP');
+    expect(kimi.title).toContain(path === '/colx' ? '17 warp groups' : '17 个 warp 组');
+    click(model());
+    click(await eventually(() => contains('[role="option"]', 'DeepSeek V4 Pro')));
+    const deepseek = get(`${cell} [data-degree="16"]`);
+    expect(deepseek.title).toContain(path === '/colx' ? '9 successful FP8' : '9 次 FP8');
+    expect(deepseek.title).toContain(
+      path === '/colx' ? 'first two-node dispatch' : '首次双节点 dispatch',
+    );
+  },
+);
 
 it.each(['/colx', '/zh/colx'])('attributes timings in Kimi support tooltips on %s', (path) => {
   window.history.replaceState(null, '', path);

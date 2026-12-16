@@ -19,6 +19,10 @@ import {
   makeRawShard,
   makeSwapWithPendingEp,
 } from '@/components/collectivex/test-fixture';
+import {
+  COLLECTIVEX_KNOWN_FOOTNOTES,
+  collectiveXKnownSupport,
+} from '@/components/collectivex/known-support';
 import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
 import {
   dashboardEpControls,
@@ -118,6 +122,8 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       const view = await readView(`?runs=&workload=${workload}`);
       expect(view.params).toMatchObject({ runs: [], workload, activeSeries: [], swapSeries: [] });
       expect(view.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
+      expect(view.knownSupport).toEqual(collectiveXKnownSupport(workload));
+      expect(view.knownSupportFootnotes).toEqual(COLLECTIVEX_KNOWN_FOOTNOTES);
       expect(view.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe(status);
       expect(view.knownSupport['low-latency'].b200['deepep-v26'].ep8.status).toBe('na');
       expect(view.coverage).toEqual([]);
