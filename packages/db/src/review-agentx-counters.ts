@@ -83,8 +83,15 @@ export async function reviewAborts(
     csv,
     review,
   );
+  // Revalidate worker coverage on the very same aggregate pair. A new
+  // parser rejecting the pair itself is not proof against its old cache.
+  const conflictingCache =
+    !row.config.disagg &&
+    row.config.framework === 'vllm' &&
+    metrics.server_cache_incomplete === 1 &&
+    agentxEvidence(metrics).status === 'verified';
   if (
-    review.workerCacheAborts &&
+    (review.workerCacheAborts || conflictingCache) &&
     m.total_prompt_tokens === metrics.total_prompt_tokens &&
     m.total_generation_tokens === metrics.total_generation_tokens
   ) {

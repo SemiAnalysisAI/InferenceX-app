@@ -2572,7 +2572,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: 'f2640029414e2ca52a063f3e579d4f7f53b96d3c7379f51821a6650602e68b0a',
+    sourceSha256: 'c4f419d67bf1d98f5bb80360a7b8007f6aa6c911fc3a78ff135e618a1d930c3d',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',

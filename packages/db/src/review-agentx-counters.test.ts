@@ -56,6 +56,27 @@ describe('child-only server replay', () => {
       metrics: { ...row.metrics, total_generation_tokens: 100 },
     };
     Object.assign(frontend.metrics, { server_cache_hit_rate_source: 'trace_counters' });
+    const mirror = `a,counter,vllm:prompt_tokens,100
+a,counter,vllm:generation_tokens,100
+a,counter,vllm:prefix_cache_hits,20`;
+    const conflict = await reviewAborts(
+      {
+        ...frontend,
+        csv: Buffer.from(
+          [
+            'Endpoint,Type,Metric,total',
+            mirror,
+            mirror.replaceAll('a,counter', 'b,counter').replace('20', '80'),
+          ].join('\n'),
+        ),
+      },
+      () => [],
+    );
+    expect(conflict?.patch).toMatchObject({
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(conflict?.patch.server_gpu_cache_hit_rate).toBeUndefined();
     const held = await reviewAborts(frontend, () => {
       throw new Error('frontend profile should not be read');
     });
@@ -80,7 +101,8 @@ describe('child-only server replay', () => {
       metrics: { ...frontend.metrics, total_prompt_tokens: 102, total_generation_tokens: 102 },
     };
     // Identical token sums do not turn worker histograms into frontend evidence.
-    expect((await reviewAborts(mixed, () => []))?.patch).toMatchObject({
+    const independent = await reviewAborts(mixed, () => []);
+    expect(independent?.patch).toMatchObject({
       server_counter_pair_verified: 1,
       server_cache_incomplete: 1,
     });

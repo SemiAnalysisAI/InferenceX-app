@@ -109,6 +109,14 @@ function mockSql(queue: unknown[][]): { sql: DbClient; calls: string[] } {
 
 const point = (value: number) => [{ t: 0, value }];
 
+const mirroredCounters = (large: number, small: number) => ({
+  series: [large, small, small].map((rate, index) => ({
+    endpoint_url: `http://endpoint-${index}:6100/metrics`,
+    stats: { total: rate * 2 },
+    timeslices: [0, 1].map((t) => ({ start_ns: t * 1e9, end_ns: (t + 1) * 1e9, rate })),
+  })),
+});
+
 describe('getTraceServerMetrics', () => {
   it('uses only the decode pool for the split TRT reference line', async () => {
     for (const decode of [undefined, 900]) {
@@ -703,6 +711,54 @@ describe('getTraceServerMetrics', () => {
     expect(calls[3]).toContain('set chart_series = ');
     expect(calls[3]).toContain('chart_series_summary_gz = ');
   });
+
+  it.each([
+    ['stale', CHART_SERIES_VERSION - 1],
+    ['missing', null],
+  ] as const)(
+    'keeps endpoint diagnostics without serving or writing an ambiguous aggregate (%s chart)',
+    async (_, version) => {
+      // A proxy duplicates the small worker. Both inflated totals are still
+      // within client tolerance, so coverage alone cannot identify the copy.
+      const raw = gzipSync(
+        JSON.stringify({
+          metrics: {
+            'sglang:prompt_tokens': mirroredCounters(480, 20),
+            'sglang:generation_tokens': mirroredCounters(48, 2),
+          },
+        }),
+      );
+      const row = metaRow({
+        framework: 'sglang',
+        disagg: false,
+        client_prompt_tokens: 1000,
+        client_generation_tokens: 100,
+        chart_series: version === null ? null : { ...currentSeries(), version },
+        chart_series_version: version,
+      });
+      const read = () => mockSql([[row], [{ size: raw.length }], [{ data: raw }]]);
+      const trace = read();
+      const result = await getTraceServerMetrics(trace.sql, 42);
+      expect(result).toMatchObject({
+        meta: { server_counter_status: 'verified' },
+        prefillTps: [],
+        decodeTps: [],
+        prefixCacheHitRate: [],
+      });
+      expect(result?.metricSources).toHaveLength(3);
+      expect(trace.calls).toHaveLength(3);
+
+      const worker = read();
+      const source = await getTraceServerMetricSource(
+        worker.sql,
+        42,
+        result!.metricSources[0]!.source.id,
+      );
+      expect(source?.promptTps.map(({ value }) => value)).toEqual([480, 480]);
+      expect(source?.generationTps.map(({ value }) => value)).toEqual([48, 48]);
+      expect(worker.calls).toHaveLength(3);
+    },
+  );
 
   it('returns null without a blob and does not issue a second query', async () => {
     const { sql, calls } = mockSql([[metaRow({ has_blob: false, chart_series: null })]]);

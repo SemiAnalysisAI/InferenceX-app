@@ -3,13 +3,15 @@ import { readTraceProfileChunks } from './lib/trace-profile-storage';
 
 import { hasNoSslFlag } from './cli-utils.js';
 import {
-  computeAggregateStats,
+  AGGREGATE_SERVER_METRIC_KEYS,
   computeProfileAggregateStatsFromCompressedChunks,
-  mergeProfileStatsUpgrade,
   STATS_VERSION,
+  withServerMetricAggregateStats,
   type AggregateStats,
 } from './etl/compute-aggregate-stats.js';
+import { computeChartDataFromMetricPhases, type RawMetric } from './etl/compute-chart-series.js';
 import { createAdminSql } from './etl/db-utils.js';
+import { collectMetricPhases } from './etl/gzip-json-stream.js';
 import { mergeSequenceLengthSketchPayloads } from './etl/sequence-length-sketch-codec.js';
 import {
   readBackfillMetricsContext,
@@ -99,25 +101,38 @@ async function main(): Promise<void> {
       // A stats-version upgrade may change server metric interpretation as well as
       // profile calculations. Re-read both before marking the bundle current.
       const serverBlob = await readServerMetricsGz(sql, id);
-      const metricsContext = serverBlob ? await readBackfillMetricsContext(sql, id) : {};
+      let stats = profileStats;
       let withheldCache = false;
-      const serverStats = await computeAggregateStats(
-        {
-          profileBlob: null,
+      if (serverBlob && warnings.length === 0) {
+        const context = {
+          ...(await readBackfillMetricsContext(sql, id)),
+          requireAggregateRoles: true,
+        };
+        const { metrics } = await collectMetricPhases<RawMetric>(
           serverBlob,
-          metricsContext,
-          onProfilingChart(chart) {
-            withheldCache = withheldCacheEvidence(chart, metricsContext);
-          },
-        },
-        warnings,
-      );
+          AGGREGATE_SERVER_METRIC_KEYS,
+        ).catch((error: unknown) => {
+          throw new Error('server metrics unreadable; existing data was not changed', {
+            cause: error,
+          });
+        });
+        // Check roles before the legacy stats extractor can bypass chart
+        // selection (e.g. no client means). Reuse the profiling-only chart.
+        const chart = computeChartDataFromMetricPhases(metrics, {}, context);
+        if (chart.promptTokenTotals.mirrorsUnresolved) {
+          console.warn(
+            `  id=${id}: cannot verify aggregate endpoint roles or coverage, existing stats unchanged`,
+          );
+          return 'skipped';
+        }
+        withheldCache = withheldCacheEvidence(chart, context);
+        stats = withServerMetricAggregateStats(profileStats, metrics, warnings, context, chart);
+      }
       // Empty inputs are valid. A failed read must remain retryable, even
       // when the old bundle had no populated fields to protect.
       if (warnings.length > 0) {
         throw new Error(`${warnings.join('; ')}; existing data was not changed`);
       }
-      const stats = mergeProfileStatsUpgrade(serverStats, profileStats);
 
       retainPopulatedFields(row.aggregate_stats, stats, [
         'isl',

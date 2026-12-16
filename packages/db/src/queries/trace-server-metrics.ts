@@ -28,7 +28,7 @@ import {
 } from '../etl/chart-series-summary';
 import {
   CHART_SERIES_VERSION,
-  computeChartSeries,
+  computeChartData,
   type ChartSeries,
   type MetricSourceSeries,
   type QueueDepthPoint,
@@ -285,6 +285,29 @@ function buildMeta(row: RawMetaRow): PointMeta {
   };
 }
 
+/** Both read paths lack the original ingest-only endpoint role hints. */
+async function rebuildStaleSeries(
+  sql: DbClient,
+  replayId: number,
+  row: Pick<
+    RawMetaRow,
+    'framework' | 'disagg' | 'client_prompt_tokens' | 'client_generation_tokens'
+  >,
+): Promise<ChartSeries | null> {
+  const data = await computeChartData(await readServerMetricsGz(sql, replayId), {
+    framework: row.framework,
+    disagg: row.disagg,
+    clientPromptTokens: row.client_prompt_tokens ?? undefined,
+    clientGenerationTokens: row.client_generation_tokens ?? undefined,
+    requireAggregateRoles: true,
+  });
+  if (!data) return null;
+  // Unresolved copies still have physical diagnostics, but replacing the
+  // stored chart would defeat the backfill's decision to leave it intact.
+  if (!data.promptTokenTotals.mirrorsUnresolved) writeBackChartSeries(sql, replayId, data.series);
+  return data.series;
+}
+
 export async function getTraceServerMetrics(
   sql: DbClient,
   benchmarkResultId: number,
@@ -444,20 +467,8 @@ export async function getTraceServerMetrics(
   // pre-computed series is missing or stale. Disaggregated blobs can be tens
   // of MB compressed, so selecting this in the metadata query defeats the
   // fast path even when chart_series is current.
-  const blob = await readServerMetricsGz(sql, row.trace_replay_id);
-  if (!blob) return null;
-
-  // `computeChartSeries` streams blobs that exceed its in-memory fast-path
-  // ceiling so high-conc TP+EP rows succeed before the backfill drains them.
-  const series = await computeChartSeries(blob, {
-    framework: row.framework,
-    disagg: row.disagg,
-    clientPromptTokens: row.client_prompt_tokens ?? undefined,
-    clientGenerationTokens: row.client_generation_tokens ?? undefined,
-  });
+  const series = await rebuildStaleSeries(sql, row.trace_replay_id, row);
   if (!series) return null;
-
-  writeBackChartSeries(sql, row.trace_replay_id, series);
 
   const derived = summarizeChartSeries(series, series.metricSources);
   return response(derived, series.metricSources);
@@ -539,15 +550,7 @@ export async function getTraceServerMetricSource(
     );
   }
 
-  const blob = await readServerMetricsGz(sql, row.trace_replay_id);
-  if (!blob) return null;
-  const series = await computeChartSeries(blob, {
-    framework: row.framework,
-    disagg: row.disagg,
-    clientPromptTokens: row.client_prompt_tokens ?? undefined,
-    clientGenerationTokens: row.client_generation_tokens ?? undefined,
-  });
+  const series = await rebuildStaleSeries(sql, row.trace_replay_id, row);
   if (!series) return null;
-  writeBackChartSeries(sql, row.trace_replay_id, series);
   return physical(projectMetricSource(series.metricSources, sourceId));
 }

@@ -594,6 +594,38 @@ p,counter,vllm:external_prefix_cache_hits,50,0`;
     }
   });
 
+  it('sums SGLang prompt streaming buckets per worker after averaging shard copies', () => {
+    const csv = `Endpoint,Type,Metric,total,engine_type,dp_rank,tp_rank,is_streaming,cache_source
+p,counter,sglang:prompt_tokens,300,prefill,0,0,true,
+p,counter,sglang:prompt_tokens,300,prefill,0,1,true,
+p,counter,sglang:prompt_tokens,200,prefill,0,0,false,
+p,counter,sglang:prompt_tokens,500,prefill,1,0,true,
+p,counter,sglang:prompt_tokens,0,prefill,1,0,false,
+p,counter,sglang:cached_tokens,400,prefill,0,0,,device
+p,counter,sglang:cached_tokens,300,prefill,1,0,,device
+p,counter,sglang:cached_tokens,50,prefill,0,0,,host
+p,counter,sglang:cached_tokens,100,prefill,1,0,,host`;
+    const options = { framework: 'dynamo-sglang', disagg: true };
+    for (const input of [csv, csv.replaceAll('_tokens,', '_tokens_total,')]) {
+      expect(derive(input, options)).toMatchObject({
+        total_prompt_tokens: 1000,
+        server_gpu_cache_hit_rate: 0.7,
+        server_cpu_cache_hit_rate: 0.15,
+        server_external_cache_hit_rate: 0.15,
+      });
+    }
+    for (const bad of [
+      csv.replace('100,prefill,1,0,,host', '100,prefill,2,0,,host'),
+      csv.replace('400,prefill,0,0,,device', '480,prefill,0,0,,device'),
+    ]) {
+      expect(derive(bad, options)).toMatchObject({
+        total_prompt_tokens: 1000,
+        server_gpu_cache_hit_rate: null,
+        server_external_cache_hit_rate: null,
+      });
+    }
+  });
+
   it('requires each SGLang prefill rank to report every measured tier and match its own total', () => {
     const csv = `Endpoint,Type,Metric,total,engine_type,dp_rank,cache_source
 p,counter,sglang:prompt_tokens,500,prefill,0

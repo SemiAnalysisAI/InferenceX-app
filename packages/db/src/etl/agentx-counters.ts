@@ -1,5 +1,6 @@
 /** AgentX headline metrics from AIPerf's profiling window, never the warmup or per-tick rates. */
 import {
+  engineKey,
   fraction,
   gaugeStat,
   hasRedactedCollision,
@@ -608,8 +609,28 @@ function incompleteVllmCounters(scrape: Scrape, external: boolean): boolean {
   return false;
 }
 
+function sglangPromptTotals(scrape: Scrape) {
+  const byStream = totalsByEngine(scrape, 'sglang:prompt_tokens');
+  const cached = scrape.get('sglang:cached_tokens') ?? scrape.get('sglang:cached_tokens_total');
+  if (cached?.some((row) => row.labels.is_streaming !== undefined)) return byStream;
+
+  // SGLang splits prompts by streaming mode but normally reports hits per
+  // worker. Sum those buckets only after averaging each bucket's TP copies.
+  const rows = scrape.get('sglang:prompt_tokens') ?? scrape.get('sglang:prompt_tokens_total');
+  const prompts = new Map<string, number>();
+  for (const row of rows ?? []) {
+    const stream = engineKey(row);
+    const tokens = byStream.get(stream);
+    if (tokens === undefined) continue;
+    byStream.delete(stream);
+    const worker = engineKey(row, 'is_streaming');
+    prompts.set(worker, (prompts.get(worker) ?? 0) + tokens);
+  }
+  return prompts;
+}
+
 function incompleteSglangTiers(scrape: Scrape, sources: string[]): boolean {
-  const prompts = totalsByEngine(scrape, 'sglang:prompt_tokens');
+  const prompts = sglangPromptTotals(scrape);
   const cached = (source: string) => totalsByEngine(scrape, 'sglang:cached_tokens', source);
   const totals = cached('total');
   const tiers = sources.map(cached);

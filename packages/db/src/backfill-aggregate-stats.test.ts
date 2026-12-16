@@ -148,6 +148,50 @@ describe('aggregate stats backfill', () => {
     }
   });
 
+  it.each([
+    [
+      'missing stats',
+      null,
+      { mean_input_tokens: 100, mean_output_tokens_actual: 10, total_requests_completed: 10 },
+    ],
+    ['legacy stats without client means', { version: 9 }, {}],
+    [
+      'populated stats',
+      { version: 9, prefixCacheHitRate: { mean: 0.48 } },
+      { mean_input_tokens: 100, mean_output_tokens_actual: 10, total_requests_completed: 10 },
+    ],
+  ] as const)(
+    'leaves %s retryable when the aggregate lost its router hint',
+    async (_, aggregate_stats, metrics) => {
+      // The third endpoint repeats the small worker. Totals are still
+      // inside the client tolerance, but the source of each tick is unknown.
+      const blob = gzipSync(
+        JSON.stringify({
+          metrics: {
+            'sglang:prompt_tokens': {
+              series: [worker('a', 960), worker('b', 40), worker('c', 40)],
+            },
+            'sglang:generation_tokens': {
+              series: [worker('a', 96), worker('b', 4), worker('c', 4)],
+            },
+          },
+        }),
+      );
+      state.sql
+        .mockResolvedValueOnce([{ aggregate_stats, revision: '17' }])
+        .mockResolvedValueOnce([{ size: blob.length }])
+        .mockResolvedValueOnce([{ data: blob }])
+        .mockResolvedValueOnce([{ framework: 'sglang', disagg: false, metrics }]);
+      await state.main!();
+      expect(state.sql).toHaveBeenCalledTimes(4);
+      expect(
+        state.sql.mock.calls.some(([strings]) =>
+          strings.join('').includes('update agentic_trace_replay'),
+        ),
+      ).toBe(false);
+    },
+  );
+
   it('does not stamp a new version after an interrupted profile read', async () => {
     state.profile = gzipSync('{"metrics":{"input_sequence_length":100}}').subarray(0, -4);
     state.sql
