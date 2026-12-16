@@ -58,7 +58,7 @@ Endpoint,Type,Metric,count,sum
 f,histogram,dynamo_frontend_input_sequence_tokens,10920,928608950
 f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     const candidate = applyAgentxScrape(point, {}, csv);
-    return { metrics: point.metrics, candidate };
+    return { metrics: point.metrics, candidate, csv };
   }
   const { metrics, candidate } = ingest(10920, 10106748);
   expect(candidate?.histogram?.histogramCount).toBe(10920);
@@ -75,6 +75,35 @@ f,histogram,dynamo_frontend_output_sequence_tokens,${count},${sum}`);
     expect(sample.metrics.server_mixed_window).toBe(n === 13 ? undefined : 1);
     expect(sample.metrics.total_prompt_tokens).toBe(928608950);
     if (n === 13) expect(sample.metrics.server_gpu_cache_hit_rate).toBeGreaterThan(0);
+  }
+  const profile = profileWindow(completed, 0);
+  const fresh = ingest(10920, 10106748);
+  await processAgentxProfile(fresh.metrics, fresh.candidate, profile, {
+    csv: fresh.csv,
+    logged: 13,
+  });
+  expect(fresh.metrics.server_counter_pair_verified).toBe(1);
+  expect(fresh.metrics.server_phase_cancellations).toBe(13);
+  const proof = {
+    server_phase_cancellations: 13,
+    server_phase_fingerprint: fresh.metrics.server_phase_fingerprint,
+  };
+  for (const change of ['none', 'profile', 'csv', 'count']) {
+    const replay = ingest(10920, 10106748);
+    Object.assign(replay.metrics, proof);
+    if (change === 'count') replay.metrics.server_phase_cancellations = 14;
+    const csv = change === 'csv' ? Buffer.concat([fresh.csv, Buffer.from('\n')]) : fresh.csv;
+    const lines = change === 'profile' ? profile.toReversed() : profile;
+    await processAgentxProfile(replay.metrics, replay.candidate, lines, { csv, replay: true });
+    expect(replay.metrics.server_counter_pair_verified).toBe(change === 'none' ? 1 : undefined);
+  }
+  for (const logged of [null, 0, 12, 14]) {
+    const conflict = ingest(10920, 10106748);
+    await processAgentxProfile(conflict.metrics, conflict.candidate, profileWindow(completed, 13), {
+      csv: conflict.csv,
+      logged,
+    });
+    expect(conflict.metrics.server_mixed_window).toBe(1);
   }
 });
 

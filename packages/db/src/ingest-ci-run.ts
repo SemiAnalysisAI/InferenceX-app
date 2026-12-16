@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { readAgentxPhaseLog } from './etl/agentx-phase-log';
 import { createInterface } from 'node:readline';
 import {
   powerPublicationPoint,
@@ -617,10 +618,24 @@ async function main(): Promise<void> {
             trace?.profileJsonl &&
             (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
           ) {
+            const directory = path.dirname(trace.profileJsonl);
+            const sameExport =
+              csv &&
+              trace.serverMetricsCsv &&
+              path.dirname(trace.serverMetricsCsv) === directory &&
+              (!trace.serverMetricsJson || path.dirname(trace.serverMetricsJson) === directory);
+            const phase =
+              candidate?.pendingWindow && sameExport && csv
+                ? {
+                    csv,
+                    logged: await readAgentxPhaseLog(trace.profileJsonl, candidate.completed),
+                  }
+                : undefined;
+            // readline starts consuming immediately. Resolve the log before opening it.
             const input = fs.createReadStream(trace.profileJsonl);
             const lines = createInterface({ input, crlfDelay: Infinity });
             try {
-              await processAgentxProfile(mapped.metrics, candidate, lines);
+              await processAgentxProfile(mapped.metrics, candidate, lines, phase);
             } catch {
               tracker.recordDbWarning(
                 'trace_replay',

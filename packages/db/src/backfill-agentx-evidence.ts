@@ -32,6 +32,8 @@ import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild'
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 
 const evidenceKeys = [
+  'server_phase_cancellations',
+  'server_phase_fingerprint',
   ...responseKeys,
   ...CACHE_RATE_KEYS,
   ...AGENTX_KV_METRIC_KEYS,
@@ -197,7 +199,12 @@ export async function planEvidence(
     row.has_profile &&
     (candidate || (!responseUsage(prior) && agentxEvidence(metrics).status !== 'verified'))
   ) {
-    await processAgentxProfile(metrics, candidate, profile());
+    await processAgentxProfile(
+      metrics,
+      candidate,
+      profile(),
+      csv ? { csv, replay: true } : undefined,
+    );
     if (!responseUsage(metrics) && agentxEvidence(metrics).status !== 'verified')
       Object.assign(metrics, responseUsage(prior));
   }

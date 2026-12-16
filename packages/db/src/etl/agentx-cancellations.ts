@@ -9,6 +9,7 @@ export function cancellationAccumulator(completed: number) {
   let valid = Number.isSafeInteger(completed) && completed > 0;
   let successful = 0;
   let cancelled = 0;
+  let skipped = false;
 
   function accept(row: unknown): boolean {
     if (!record(row) || !record(row.metadata)) return false;
@@ -29,7 +30,10 @@ export function cancellationAccumulator(completed: number) {
         failed = true;
       else return false;
     }
-    if (failed) return true;
+    if (failed) {
+      skipped = true;
+      return true;
+    }
 
     // AIPerf emits x_request_id per request; conversation and correlation
     // IDs repeat across turns. Older exports can use request_id instead.
@@ -52,8 +56,19 @@ export function cancellationAccumulator(completed: number) {
         valid = false;
       }
     },
-    result(): number {
-      return valid && successful === completed ? cancelled : 0;
+    result(logged?: number | null): number {
+      if (!valid || successful !== completed) return 0;
+      if (logged === undefined) return cancelled;
+      if (
+        logged === null ||
+        skipped ||
+        !Number.isSafeInteger(logged) ||
+        logged < 0 ||
+        !Number.isSafeInteger(completed + logged) ||
+        (cancelled > 0 && cancelled !== logged)
+      )
+        return 0;
+      return logged;
     },
   };
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
 import { cancellationAccumulator } from './agentx-cancellations';
@@ -812,7 +813,12 @@ export async function processAgentxProfile(
   metrics: Record<string, number>,
   candidate: ReturnType<typeof applyAgentxScrape>,
   lines: AsyncIterable<string> | Iterable<string>,
+  phase?: { csv: Buffer; logged?: number | null; replay?: boolean },
 ) {
+  const previous = phase?.replay ? metrics.server_phase_cancellations : undefined;
+  const priorHash: unknown = phase?.replay ? metrics.server_phase_fingerprint : undefined;
+  delete metrics.server_phase_cancellations;
+  delete metrics.server_phase_fingerprint;
   for (const key of responseKeys) delete metrics[key];
   if (agentxEvidence(metrics).status === 'verified') {
     if (candidate) await recoverAgentxProfile(metrics, candidate, lines);
@@ -821,10 +827,20 @@ export async function processAgentxProfile(
   const usage = completedUsageAccumulator(metrics.total_requests_completed);
   const pending = candidate?.pendingWindow;
   const cancellations = pending && cancellationAccumulator(candidate.completed);
+  const count = phase?.replay ? previous : phase?.logged;
+  // Archive replays have no log file. Bind its original observation to both
+  // inputs, the completed population and the logged count, not just a run ID.
+  const fingerprint =
+    pending && phase && typeof count === 'number' && count > 0
+      ? createHash('sha256')
+          .update(JSON.stringify([candidate.completed, count, phase.csv.length]))
+          .update(phase.csv)
+      : undefined;
   async function* observed() {
     for await (const line of lines) {
       usage.add(line);
       cancellations?.add(line);
+      fingerprint?.update(line.replace(/\r$/u, '')).update('\n');
       yield line;
     }
   }
@@ -841,13 +857,15 @@ export async function processAgentxProfile(
     const { done } = await stream.next();
     if (done) break;
   }
+  const digest = fingerprint?.digest('hex');
+  const logged = phase?.replay && (!digest || digest !== priorHash) ? undefined : count;
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (
     pending &&
     cancellations &&
     metrics.server_mixed_window === 1 &&
-    pending.excess <= cancellations.result() &&
+    pending.excess <= cancellations.result(logged) &&
     metrics.total_requests_completed === candidate?.completed &&
     metrics.total_prompt_tokens === pending.prompt &&
     metrics.total_generation_tokens === pending.generation
@@ -860,6 +878,11 @@ export async function processAgentxProfile(
       delete metrics.server_token_coverage_mismatch;
       delete metrics.server_cache_incomplete;
       Object.assign(metrics, pending.cache, { server_counter_pair_verified: 1 });
+      if (logged && digest)
+        Object.assign(metrics, {
+          server_phase_cancellations: logged,
+          server_phase_fingerprint: digest,
+        });
     }
   }
   if (agentxEvidence(metrics).status !== 'verified') Object.assign(metrics, usage.result());

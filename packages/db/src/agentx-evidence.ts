@@ -146,6 +146,8 @@ export function publicServerEvidence<
 >(row: T): T {
   if (row.benchmark_type !== 'agentic_traces') return row;
   const metrics = { ...row.metrics };
+  delete metrics.server_phase_fingerprint;
+  delete metrics.server_phase_cancellations;
   const pool = publicKvPool(row.framework, row.disagg, metrics);
   if (pool === null) delete metrics.kv_cache_pool_tokens;
   else metrics.kv_cache_pool_tokens = pool;
