@@ -146,12 +146,13 @@ function loopbackCopies(raw: MetricsMap) {
     for (const port of [...ports.keys()].sort()) {
       const vector = ports.get(port)!;
       if (ambiguous.has(port) || vector.tokens.size === 0) continue;
-      // Profiling can establish a copy for a short warmup, never vice versa.
+      // A one-tick warmup needs a shared profiling identity. Its original
+      // representative may not have reported any warmup samples.
       const first = kept.find((other) =>
         sameVector(
           vector.tokens,
           ports.get(other)!.tokens,
-          warmup && profile.get(port) === other ? 1 : 2,
+          warmup && (profile.get(port) ?? port) === (profile.get(other) ?? other) ? 1 : 2,
         ),
       );
       if (!first) {

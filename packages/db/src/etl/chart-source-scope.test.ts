@@ -129,6 +129,11 @@ describe('clientless vLLM loopback copies', () => {
     expect(loopbackDecode([1])).toHaveLength(2);
     expect(loopbackDecode([1, 2])).toEqual(loopbackDecode([1]));
   });
+  it('counts one short warmup when the first profiling port was absent', () => {
+    const profile = loopbackPhase([1, 2, 3]);
+    const result = computeChartDataFromMetricPhases(profile, loopbackPhase([2, 3], true), {});
+    expect(result).toEqual(loopbackChart([1]));
+  });
   it('holds conflicting cache evidence without dropping prompt throughput', () => {
     const raw = loopbackPhase([1, 2]);
     raw['vllm:prefix_cache_hits']!.series![2]!.timeslices![0]!.rate = 99;
