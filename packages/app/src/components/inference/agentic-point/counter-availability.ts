@@ -5,7 +5,8 @@ import type { Locale } from '@/lib/i18n/i18n';
 const COPY = {
   en: {
     pooled: 'Service intervals unavailable. Pooled counters can count the same prompt twice.',
-    throughput: 'Throughput unavailable. No verified server token intervals for this point.',
+    throughput:
+      'Throughput unavailable. Server samples are incomplete or inconsistent with profiling totals.',
     identity: 'Trace charts unavailable. The attached trace does not match this benchmark point.',
     population:
       'Trace charts unavailable. Missing or invalid profiling counts: completed requests, mean input tokens or mean output tokens.',
@@ -23,7 +24,7 @@ const COPY = {
   },
   zh: {
     pooled: '服务端分时段指标不可用。合并各端点计数可能重复统计同一条 prompt。',
-    throughput: '吞吐量不可用。该点没有经过核实的服务端 token 采样区间。',
+    throughput: '吞吐量不可用。服务端采样不完整或与 profiling 汇总值不一致。',
     identity: 'trace 图表不可用。关联的 trace 与当前基准测试数据点不匹配。',
     population:
       'trace 图表不可用。profiling 阶段的已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。',

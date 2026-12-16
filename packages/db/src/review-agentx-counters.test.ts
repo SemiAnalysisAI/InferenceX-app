@@ -9,6 +9,39 @@ const event = (phase: string, prompt: number, output: number) =>
   });
 
 describe('child-only server replay', () => {
+  it('rechecks within-tolerance excess once and preserves ambiguous pairs', async () => {
+    const row = {
+      id: '42',
+      revision: '1',
+      config: { framework: 'sglang', disagg: false } as Parameters<typeof inspectRow>[0]['config'],
+      metrics: {
+        mean_input_tokens: 100,
+        mean_output_tokens_actual: 100,
+        total_requests_completed: 1,
+        total_prompt_tokens: 104,
+        total_generation_tokens: 101,
+        server_counter_pair_verified: 1,
+        server_metrics_ingest_version: 1,
+      },
+      csv: Buffer.from(
+        'Endpoint,Type,Metric,total\nw,counter,sglang:prompt_tokens,104\nw,counter,sglang:generation_tokens,101',
+      ),
+    };
+    const profile = event('profiling', 100, 100);
+    expect(await reviewChange(row, () => [event('warmup', 3, 1), profile])).toBeUndefined();
+    const change = await reviewChange(row, () => [event('warmup', 4, 1), profile]);
+    expect(change?.patch).toMatchObject({
+      total_prompt_tokens: 100,
+      total_generation_tokens: 100,
+      server_warmup_requests_excluded: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(
+      await reviewChange({ ...row, metrics: { ...row.metrics, ...change?.patch } }, () => {
+        throw new Error('second read');
+      }),
+    ).toBeUndefined();
+  });
   it('repairs a rejected pair only when phase-tagged usage closes both counters', async () => {
     const row = {
       id: '42',

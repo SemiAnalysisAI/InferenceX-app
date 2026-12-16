@@ -3,6 +3,7 @@
 // bundles or replacing client, power, capacity or request-profile data.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { applyAgentxScrape, clientCoverage, processAgentxProfile } from './etl/agentx-ingest.js';
 import { agentxEvidence, responseKeys, responseUsage } from './agentx-evidence.js';
 import { readTraceProfileLines } from './lib/trace-profile-storage.js';
@@ -14,6 +15,7 @@ const fields = [
   ...responseKeys,
   'server_counter_pair_verified',
   'server_trace_identity_mismatch',
+  'server_mixed_window',
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',
@@ -74,7 +76,7 @@ export async function reviewChange(
     if (m.server_trace_identity_mismatch) return;
     return { id, revision, patch: { ...original, server_trace_identity_mismatch: 1 } };
   }
-  if (agentxEvidence(m).status === 'verified') return;
+  const verified = agentxEvidence(m).status === 'verified';
   // The preceding review pass already required exact whole-window sums for
   // these two markers. Do not reapply warmup or clear its held cache fields.
   if (
@@ -83,9 +85,27 @@ export async function reviewChange(
     !m.server_token_coverage_mismatch &&
     agentxEvidence({ ...m, server_counter_pair_verified: 1 }).status === 'verified'
   )
-    return { id, revision, patch: { ...original, server_counter_pair_verified: 1 } };
+    return verified
+      ? undefined
+      : { id, revision, patch: { ...original, server_counter_pair_verified: 1 } };
   const priorUsage = responseUsage(m);
-  const change = await inspectRow(row, priorUsage ? undefined : profile);
+  const change = await inspectRow(row, priorUsage && !verified ? undefined : profile);
+  if (verified) {
+    // A new parser alone is not permission to replace a corroborated pair.
+    // Only a same-population count witness or exact response closure qualifies.
+    if (!change.patch.server_mixed_window && !change.patch.server_warmup_requests_excluded) return;
+    assert.equal(change.patch.server_cache_incomplete, 1);
+    assert.ok(!change.patch.server_cache_hit_rate_source);
+    if (change.patch.server_mixed_window) {
+      assert.ok(!change.patch.server_counter_pair_verified);
+      if (
+        change.patch.total_prompt_tokens !== m.total_prompt_tokens ||
+        change.patch.total_generation_tokens !== m.total_generation_tokens
+      )
+        return;
+    }
+    return change;
+  }
   if (
     change.patch.server_counter_pair_verified === 1 &&
     agentxEvidence({ ...m, ...change.patch }).status === 'verified'
@@ -112,7 +132,7 @@ export async function inspectRow(
         row.csv,
       )
     : undefined;
-  if (profile && agentxEvidence(metrics).status !== 'verified')
+  if (profile && (candidate || agentxEvidence(metrics).status !== 'verified'))
     await processAgentxProfile(metrics, candidate, profile());
   const { clientPromptTokens: input, clientGenerationTokens: output } = clientCoverage(
     {},
@@ -140,7 +160,22 @@ async function main() {
     process.env.REVIEW_BRANCH_ID ?? '',
     process.env.REVIEW_CHILD_IDENTITY ?? '',
   );
-  const sql = createAdminSql({ url, max: 4, onnotice: () => {} });
+  const audit = process.env.REVIEW_PHASE_CHECK === '1';
+  const shard = audit ? Number(process.env.PARITY_SHARD) : 0;
+  const shards = audit ? Number(process.env.PARITY_SHARDS) : 1;
+  if (audit) {
+    assert.equal(branch, 'br-dry-hill-aib9iap4');
+    assert.equal(endpoint, 'ep-flat-bar-aib3do83');
+    assert.ok(
+      shards === 16 &&
+        Number.isInteger(shard) &&
+        shard >= 0 &&
+        shard < shards &&
+        process.env.PARITY_CSV,
+    );
+  }
+  const ledger = ['id,completed,read_profile,prior_pair,action,excluded,usage'];
+  const sql = createAdminSql({ url, max: audit ? 1 : 4, onnotice: () => {} });
   try {
     const [proof] =
       await sql`select current_database() db,current_setting('neon.branch_id') br,current_setting('neon.endpoint_id') ep`;
@@ -164,15 +199,41 @@ async function main() {
         join agentic_trace_replay a on a.id=b.trace_replay_id
         where b.benchmark_type='agentic_traces'
           and b.id not between 445233 and 445241 and b.id not between 447345 and 447349
+          and mod(b.id,${shards}::bigint)=${shard}
           and b.id>${last}
         order by b.id limit 32`;
       if (rows.length === 0) break;
-      for (let offset = 0; offset < rows.length; offset += 4) {
+      const lanes = audit ? 1 : 4;
+      for (let offset = 0; offset < rows.length; offset += lanes) {
         await Promise.all(
-          rows.slice(offset, offset + 4).map(async (row) => {
-            const change = await reviewChange(row, () =>
-              readTraceProfileLines(sql, Number(row.trace)),
-            );
+          rows.slice(offset, offset + lanes).map(async (row) => {
+            let read = false;
+            const change =
+              audit && agentxEvidence(row.metrics).status !== 'verified'
+                ? undefined
+                : await reviewChange(row, () => {
+                    read = true;
+                    return readTraceProfileLines(sql, Number(row.trace));
+                  });
+            if (audit) {
+              const patch = change?.patch;
+              if (patch)
+                assert.ok(
+                  patch.server_mixed_window || patch.server_warmup_requests_excluded,
+                  'Unexpected adjustment during phase-only review',
+                );
+              ledger.push(
+                [
+                  row.id,
+                  row.metrics.total_requests_completed,
+                  Number(read),
+                  Number(row.metrics.server_counter_pair_verified === 1),
+                  patch ? (patch.server_mixed_window ? 'withheld' : 'phase_verified') : 'unchanged',
+                  patch?.server_warmup_requests_excluded,
+                  patch?.server_response_requests,
+                ].join(','),
+              );
+            }
             if (change) changes.push(change);
           }),
         );
@@ -180,6 +241,7 @@ async function main() {
       last = rows.at(-1)!.id;
     }
     console.log('Validated server-only candidates:', changes.length);
+    if (audit) await writeFile(process.env.PARITY_CSV!, `${ledger.join('\n')}\n`);
     if (changes.length === 0) return;
     // One transaction after the full dry run. A concurrent ingest changes
     // xmin, causing a count mismatch and rolling the whole update back.

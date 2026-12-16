@@ -1,6 +1,6 @@
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
-import { agrees, deriveAgentxCounters } from './agentx-counters';
+import { agrees, deriveAgentxCounters, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { deriveAgentxKvCapacity } from './agentx-server-metrics';
 import {
@@ -112,6 +112,77 @@ function wholeCounter(scrape: Scrape, name: string) {
   return sumStat(scrape, name, undefined, ['total']);
 }
 
+function holdCache(metrics: Record<string, number>) {
+  delete metrics.server_gpu_cache_hit_rate;
+  delete metrics.server_cpu_cache_hit_rate;
+  delete metrics.server_external_cache_hit_rate;
+  delete metrics.server_cache_tiers_verified;
+  delete metrics.server_cache_hit_rate_source;
+  metrics.server_cache_incomplete = 1;
+}
+
+/** A longer histogram alone is insufficient: counters can already exclude
+ * warmup. Bind both sums to this same measurement before withholding it. */
+function longerWindow(
+  scrape: Scrape,
+  config: Pick<BenchmarkParams['config'], 'framework' | 'disagg'>,
+  coverage: ReturnType<typeof clientCoverage>,
+  completed: number,
+  measuredPrompt: number,
+  measuredGeneration: number,
+): HistogramEvidence | undefined {
+  if (config.disagg) {
+    const split = splitWindow(scrape, config.framework, completed);
+    if (
+      split?.csvPromptTokens === measuredPrompt &&
+      split.csvGenerationTokens === measuredGeneration
+    )
+      return split;
+  }
+  const role = rolesFor(scrape, 'vllm:', { ...coverage, disagg: config.disagg });
+  function scope(leg: 'prefill' | 'decode'): Scrape {
+    if (!config.disagg) return scrape;
+    const selected = new Map<string, ScrapeSeries[]>();
+    for (const [key, rows] of scrape) {
+      if (!key.startsWith('vllm:')) continue;
+      const matching = rows.filter((row) => role(row) === leg);
+      if (matching.length > 0) selected.set(key, matching);
+    }
+    return selected;
+  }
+  const prefill = scope('prefill');
+  const decode = scope('decode');
+  const prompt = requestHistogram(prefill, 'vllm:request_prompt_tokens');
+  const generation = requestHistogram(decode, 'vllm:request_generation_tokens');
+  if (
+    !prompt ||
+    !generation ||
+    prompt.count <= completed ||
+    prompt.count !== generation.count ||
+    generation.sum !== measuredGeneration
+  )
+    return;
+  // Some P/D exports debit one bootstrap token per request from prefill
+  // prompt. Require independent measurements on both legs, never add it.
+  if (
+    prompt.sum !== measuredPrompt &&
+    !(
+      config.disagg &&
+      prompt.sum - measuredPrompt === prompt.count &&
+      (wholeCounter(prefill, 'vllm:generation_tokens') ??
+        wholeCounter(prefill, 'vllm:generation_tokens_total')) === prompt.count &&
+      (wholeCounter(decode, 'vllm:prompt_tokens') ??
+        wholeCounter(decode, 'vllm:prompt_tokens_total')) === prompt.sum
+    )
+  )
+    return;
+  return {
+    csvPromptTokens: prompt.sum,
+    csvGenerationTokens: generation.sum,
+    histogramCount: prompt.count,
+  };
+}
+
 function splitWindow(
   scrape: Scrape,
   framework: string,
@@ -179,6 +250,7 @@ export function applyAgentxScrape(
   if (point.benchmarkType !== 'agentic_traces') return;
   const { metrics, config } = point;
   delete metrics.server_counter_pair_verified;
+  delete metrics.server_mixed_window;
   const coverage = clientCoverage(raw, metrics);
   const values = deriveAgentxCounters({
     csv,
@@ -280,12 +352,48 @@ export function applyAgentxScrape(
     if (!('server_external_cache_hit_rate' in values))
       delete metrics.server_external_cache_hit_rate;
     if (values.server_gpu_cache_hit_rate === null) {
-      delete metrics.server_cache_tiers_verified;
-      delete metrics.server_cache_hit_rate_source;
-      metrics.server_cache_incomplete = 1;
+      holdCache(metrics);
     } else {
       Object.assign(metrics, { server_cache_hit_rate_source: 'trace_counters' });
     }
+  }
+  // The coverage tolerance can hide warmup. Excess on both axes warrants
+  // checking the trace, but is not on its own evidence of contamination.
+  const completedRequests = metrics.total_requests_completed;
+  if (
+    metrics.server_counter_pair_verified === 1 &&
+    input &&
+    output &&
+    completedRequests &&
+    typeof values.total_prompt_tokens === 'number' &&
+    values.total_prompt_tokens > Math.round(input) &&
+    typeof values.total_generation_tokens === 'number' &&
+    values.total_generation_tokens > Math.round(output)
+  ) {
+    const check: ProfileCandidate = {
+      clientPromptTokens: input,
+      clientGenerationTokens: output,
+      completed: completedRequests,
+    };
+    const histogram = longerWindow(
+      parseScrapeCsv(csv.toString('utf8')),
+      config,
+      coverage,
+      completedRequests,
+      values.total_prompt_tokens,
+      values.total_generation_tokens,
+    );
+    if (histogram) {
+      delete metrics.server_counter_pair_verified;
+      metrics.server_mixed_window = 1;
+      metrics.server_token_coverage_mismatch = 1;
+      holdCache(metrics);
+      check.histogram = histogram;
+    } else {
+      check.csvPromptTokens = values.total_prompt_tokens;
+      check.csvGenerationTokens = values.total_generation_tokens;
+    }
+    return check;
   }
   // A withheld P/D prompt is null, not a numeric mismatch. Check the exact
   // frontend pair even when decode agrees and no warmup trace is available.
@@ -362,6 +470,8 @@ export async function recoverAgentxProfile(
     if (pair) metrics.server_request_histogram_verified = 1;
   }
   if (!pair) return;
+  delete metrics.server_mixed_window;
+  holdCache(metrics);
   Object.assign(metrics, pair, {
     server_counter_pair_verified: 1,
     server_warmup_requests_excluded: usage.warmup.count,

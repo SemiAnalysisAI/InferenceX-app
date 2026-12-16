@@ -25,6 +25,7 @@ type Sql = ReturnType<typeof postgres>;
 const SCRAPE_KEYS = [
   'server_metrics_ingest_version',
   'server_counter_pair_verified',
+  'server_mixed_window',
   'server_trace_identity_mismatch',
   'server_cache_incomplete',
   'server_cache_tiers_verified',
@@ -160,6 +161,12 @@ export async function bulkIngestBenchmarkRows(
         then (excluded.metrics - ${[...SCRAPE_KEYS, ...responseKeys]}::text[])
           || '{"server_trace_identity_mismatch":1}'::jsonb
         else case
+        -- A count witness can disprove a previously accepted measurement.
+        -- It cannot invalidate a different pair from a better window.
+        when excluded.metrics @> '{"server_mixed_window":1}'::jsonb
+          and excluded.metrics->'total_prompt_tokens' = benchmark_results.metrics->'total_prompt_tokens'
+          and excluded.metrics->'total_generation_tokens' = benchmark_results.metrics->'total_generation_tokens'
+        then excluded.metrics
         -- A version marks an attempted scrape, even on a rejected window.
         -- A stored mismatch can retain a corroborated producer pair. Only
         -- replace a complete pair with another complete, unflagged window.
@@ -170,6 +177,12 @@ export async function bulkIngestBenchmarkRows(
             and benchmark_results.metrics->>'total_generation_tokens' is not null
             and (
               excluded.metrics ? 'server_token_coverage_mismatch'
+              or (
+                benchmark_results.metrics @> '{"server_mixed_window":1}'::jsonb
+                and excluded.metrics->'total_prompt_tokens' = benchmark_results.metrics->'total_prompt_tokens'
+                and excluded.metrics->'total_generation_tokens' = benchmark_results.metrics->'total_generation_tokens'
+                and not (excluded.metrics ? 'server_warmup_requests_excluded' or excluded.metrics ? 'server_request_histogram_verified')
+              )
               or (
                 benchmark_results.metrics @> '{"server_counter_pair_verified":1}'::jsonb
                 and not (excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)

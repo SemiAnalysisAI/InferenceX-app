@@ -140,9 +140,11 @@ describe('agentic point detail copy', () => {
     ]);
     const service = { ...metrics, scope: 'service' as const, decodeTps: [] };
     expect(chartAvailability(service, 'en').throughput).toBeUndefined();
-    expect(chartAvailability({ ...service, prefillTps: [] }, 'en').throughput).toContain(
-      'No verified server token intervals',
-    );
+    const incomplete = { ...service, scope: 'aggregate' as const, prefillTps: [] };
+    expect(chartAvailability(incomplete, 'en').throughput).toContain('incomplete or inconsistent');
+    expect(chartAvailability(incomplete, 'zh').throughput).toContain('服务端采样不完整');
+    expect(chartAvailability(incomplete, 'en', true).throughput).toBeUndefined();
+    expect(counterAvailability(incomplete.meta, 'en').cache).toBeUndefined();
   });
 
   it('keeps KV worker labels independent of line order and hides endpoint identities', () => {

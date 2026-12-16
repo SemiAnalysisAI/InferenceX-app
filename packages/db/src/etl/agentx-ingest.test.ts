@@ -132,7 +132,92 @@ describe('completed usage shares the strict profile stream', () => {
       total_generation_tokens: 100,
       server_counter_pair_verified: 1,
       server_warmup_requests_excluded: 1,
+      server_cache_incomplete: 1,
     });
+  });
+});
+
+describe('warmup inside the coverage tolerance', () => {
+  const split = `Endpoint,Type,Metric,total,engine_type
+p,counter,vllm:prompt_tokens,1006,prefill
+p,counter,vllm:generation_tokens,11,prefill
+p,counter,vllm:prefix_cache_queries,1006,prefill
+p,counter,vllm:prefix_cache_hits,900,prefill
+d,counter,vllm:prompt_tokens,1017,decode
+d,counter,vllm:generation_tokens,101,decode
+Endpoint,Type,Metric,count,sum,engine_type
+p,histogram,vllm:request_prompt_tokens,11,1017,prefill
+d,histogram,vllm:request_prompt_tokens,11,1017,decode
+p,histogram,vllm:request_generation_tokens,11,11,prefill
+d,histogram,vllm:request_generation_tokens,11,101,decode`;
+
+  it('keeps measured counters but withholds verification and cache until both phases close', async () => {
+    for (const lines of [
+      [],
+      [...trace, '{'],
+      trace.slice(1),
+      [trace[0]!.replace('17', '16'), ...trace.slice(1)],
+    ]) {
+      const held = await recover(split, lines, true);
+      expect(held).toMatchObject({
+        total_prompt_tokens: 1006,
+        total_generation_tokens: 101,
+        server_mixed_window: 1,
+        server_cache_incomplete: 1,
+      });
+      expect(held.server_counter_pair_verified).toBeUndefined();
+      expect(held.server_gpu_cache_hit_rate).toBeUndefined();
+      expect(held.server_cache_hit_rate_source).toBeUndefined();
+    }
+    const result = await recover(split, trace, true);
+    expect(result).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
+      server_warmup_requests_excluded: 1,
+      server_request_histogram_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(result.server_mixed_window).toBeUndefined();
+    expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+  });
+
+  it('does not infer a mixed window from ordinary drift, mismatched counts or unrelated worker histograms', async () => {
+    for (const csv of [
+      split.replace('11,101,decode', '12,101,decode'),
+      split.replace('11,101,decode', '11,101,prefill'),
+      split.replace('1017,decode', '1030,decode'),
+      split.replace('1006,prefill', '1000,prefill'),
+    ]) {
+      const result = await recover(csv, [], true);
+      expect(result.server_mixed_window).toBeUndefined();
+      expect(result.server_counter_pair_verified).toBe(1);
+    }
+  });
+
+  it('checks a direct overrun by exact trace usage even when both counters appear close', async () => {
+    const csv = `Endpoint,Type,Metric,total
+w,counter,vllm:prompt_tokens,1017
+w,counter,vllm:generation_tokens,101`;
+    const result = await recover(csv);
+    expect(result).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
+      server_warmup_requests_excluded: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(result.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(result.server_request_histogram_verified).toBeUndefined();
+    const counted = await recover(
+      `${csv}
+Endpoint,Type,Metric,count,sum
+w,histogram,vllm:request_prompt_tokens,12,1017
+w,histogram,vllm:request_generation_tokens,12,101`,
+      trace,
+    );
+    expect(counted.server_mixed_window).toBe(1);
+    expect(counted.server_counter_pair_verified).toBeUndefined();
   });
 });
 

@@ -553,7 +553,8 @@ function PointDetail({ id }: Props) {
               cacheUnavailable={availability.cache}
               intervalsUnavailable={availability.intervals}
               pooledGauges={
-                !selectedMetricSource && (scope.withheld || scope.scope !== 'aggregate')
+                !selectedMetricSource &&
+                (scope.scope !== 'aggregate' || Boolean(metrics && availability.throughput))
               }
               promptDenominator={
                 selectedMetricSource

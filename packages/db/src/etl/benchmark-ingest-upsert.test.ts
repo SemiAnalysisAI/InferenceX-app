@@ -149,6 +149,38 @@ describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
       expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics }]);
     }
   });
+
+  it('revokes verification only for the measured mixed pair until a corrected window arrives', async () => {
+    const mixed = {
+      server_metrics_ingest_version: 1,
+      server_mixed_window: 1,
+      server_token_coverage_mismatch: 1,
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_cache_incomplete: 1,
+    };
+    await ingest(row({ metrics: corrected }));
+    await ingest(row({ metrics: { ...mixed, total_generation_tokens: 101 } }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+    await ingest(row({ metrics: mixed }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    await ingest(row({ metrics: corrected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    const clean = {
+      ...mixed,
+      total_prompt_tokens: 980,
+      total_generation_tokens: 99,
+      server_counter_pair_verified: 1,
+      server_warmup_requests_excluded: 1,
+    };
+    const {
+      server_mixed_window: _mixed,
+      server_token_coverage_mismatch: _held,
+      ...verified
+    } = clean;
+    await ingest(row({ metrics: verified }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: verified }]);
+  });
 });
 
 describe('AgentX response usage on conflict', () => {
