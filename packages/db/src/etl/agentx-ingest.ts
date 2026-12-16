@@ -424,7 +424,9 @@ export function applyAgentxScrape(
     (p.count > completed || d.count > completed) &&
     p.sum === counterTotal(sglangLegs.prefill, 'sglang:prompt_tokens') &&
     d.sum === counterTotal(sglangLegs.decode, 'sglang:generation_tokens');
-  const mori = config.framework === 'mori-sglang' && !useFrontend && sglangLegs;
+  const mori = config.framework === 'mori-sglang' && sglangLegs;
+  const workerPrompt = mori ? counterTotal(mori.prefill, 'sglang:prompt_tokens') : null;
+  const workerOutput = mori ? counterTotal(mori.decode, 'sglang:generation_tokens') : null;
   const np = mori ? measuredMoriRequests(mori.prefill, 'prefill') : null;
   const nd = mori ? measuredMoriRequests(mori.decode, 'decode') : null;
   const extraMori =
@@ -432,14 +434,8 @@ export function applyAgentxScrape(
     nd !== null &&
     np >= completed &&
     nd >= completed &&
-    ((np > completed &&
-      input &&
-      typeof measuredPrompt === 'number' &&
-      measuredPrompt > Math.round(input)) ||
-      (nd > completed &&
-        output &&
-        typeof measuredGeneration === 'number' &&
-        measuredGeneration > Math.round(output)));
+    ((np > completed && input && workerPrompt !== null && workerPrompt > Math.round(input)) ||
+      (nd > completed && output && workerOutput !== null && workerOutput > Math.round(output)));
   const splitPopulation =
     extraMori ||
     longerSglang ||
@@ -469,6 +465,7 @@ export function applyAgentxScrape(
     const check = { clientPromptTokens: input, clientGenerationTokens: output, completed };
     if (workerAborts && !useFrontend) candidate = { ...check, abortWitness: true };
     else if (
+      !useFrontend &&
       extraMori &&
       np !== null &&
       np === nd &&

@@ -258,6 +258,19 @@ d,histogram,sglang:e2e_request_latency_seconds,11,1,decode`;
     expect(await recover(csv.replace('1017', '1018'), trace, true, 'mori-sglang')).toMatchObject({
       server_mixed_window: 1,
     });
+    const frontend = csv.replace(
+      'Endpoint,Type,Metric,count,sum,engine_type',
+      'f,counter,dynamo_frontend_input_sequence_tokens,1000,\nf,counter,dynamo_frontend_output_tokens,100,\nEndpoint,Type,Metric,count,sum,engine_type',
+    );
+    const retained = await recover(frontend, trace, true, 'mori-sglang');
+    expect(retained).toMatchObject({
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_counter_pair_verified: 1,
+      server_cache_incomplete: 1,
+    });
+    expect(retained.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(retained.server_warmup_requests_excluded).toBeUndefined();
   });
   it('binds mismatched SGLang legs to their own sums or matching MORI event counts', () => {
     const base = `Endpoint,Type,Metric,total,engine_type
