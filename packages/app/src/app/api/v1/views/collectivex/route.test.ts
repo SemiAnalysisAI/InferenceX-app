@@ -669,6 +669,9 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         expect(view.ep.fits[0].fit.alphaUs).toBeCloseTo(alpha, 8);
         expect(view.ep.fits[0].fit.betaGbps).toBeCloseTo(beta, 8);
         expect(view.ep.fits[0].fit.pointCount).toBe(10);
+        expect(view.ep.fits[0].fit.r2).toBeCloseTo(1, 8);
+        expect(view.ep.fits[0].fit.bandwidthShare).toBeGreaterThan(0);
+        expect(view.ep.fits[0].fit.betaReliable).toBe(view.ep.fits[0].fit.bandwidthShare >= 0.25);
       }
     } finally {
       dataset = h200;

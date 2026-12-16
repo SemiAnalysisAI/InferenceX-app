@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '382e579d4cd9e3de0c8db888b8204e2af05b887ceae5db361a935a6fc618691b',
+    sourceSha256: '915f2eb7d1002028e9860aace53431dde89747007f146d777eb9ca1a3ead1f89',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
