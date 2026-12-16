@@ -278,6 +278,13 @@ Changelog backfills select `(githubRunId, runAttempt, baseRef, headRef)` and can
 both `changelog_entries.append_only` and `workflow_runs.append_only` atomically because
 the materialized benchmark view reads the run-level value.
 
+Before a benchmark PR merges, staging and Merge Ingest use different Git refs for
+the same sweep. An `APPEND_ONLY_INGEST_OVERRIDES` entry targets the source run and
+attempt, a single changelog entry with the exact PR link, and its sole config key.
+It preserves the incoming refs and takes effect on ingest or re-ingest. It does
+not target existing database rows. Use `CHANGELOG_BACKFILLS` with the published
+refs for a correction to an already ingested run.
+
 Benchmark point backfills use the same complete point selector as audited point purges:
 `githubRunId`, `runAttempt`, `configId`, `benchmarkType`, `isl`, `osl`, `conc`,
 `offloadMode`, and nullable `recipeFingerprint`. Their `set` block supports a shallow

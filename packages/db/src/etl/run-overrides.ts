@@ -401,6 +401,20 @@ interface AuditedBackfill {
   reason: string;
 }
 
+// Staging uses the sweep refs. Merge Ingest supplies new refs for the same source
+// attempt, so match its sole PR and config at ingest only, never in DB recovery.
+const APPEND_ONLY_INGEST_OVERRIDES = [
+  {
+    id: 'run-49383464951-append-only',
+    reason:
+      'InferenceX PR #5468 adds five Kimi-K3.1-Pro MI355X TokenSpeed disaggregated points under a new config key. Keep the seven DSpark and seven DFlash single-node points from run 47467230529 (PR #5388) on the same curve.',
+    githubRunId: 49383464951,
+    runAttempt: 1,
+    prLink: 'https://github.com/SemiAnalysisAI/InferenceX/pull/5468',
+    configKey: 'kimik3.1-fp4-mi355x-tokenspeed-agentic-dspark-disagg',
+  },
+] as const;
+
 export interface ChangelogBackfill extends AuditedBackfill {
   githubRunId: number;
   runAttempt: number;
@@ -1152,7 +1166,7 @@ export function validateRunBackfills(
   const pointSourceIdentities = new Map<string, string>();
   const pointDesiredIdentities = new Map<string, string>();
 
-  for (const backfill of [...changelogs, ...points]) {
+  for (const backfill of [...changelogs, ...points, ...APPEND_ONLY_INGEST_OVERRIDES]) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(backfill.id)) {
       throw new Error(`${backfill.id || '<empty>'}: id must be lowercase kebab-case`);
     }
@@ -1371,6 +1385,24 @@ export function applyChangelogBackfills<T extends BackfillableChangelogEntry>(
       backfill.githubRunId === githubRunId &&
       (runAttempt === null || runAttempt === undefined || backfill.runAttempt === runAttempt),
   );
+  if (changelogs.length === 1 && changelogs[0].entries.length === 1) {
+    const {
+      baseRef,
+      headRef,
+      entries: [entry],
+    } = changelogs[0];
+    for (const override of APPEND_ONLY_INGEST_OVERRIDES) {
+      if (
+        override.githubRunId === githubRunId &&
+        override.runAttempt === runAttempt &&
+        entry.prLink === override.prLink &&
+        entry.configKeys.length === 1 &&
+        entry.configKeys[0] === override.configKey
+      ) {
+        relevant.push({ ...override, baseRef, headRef, set: { appendOnly: true } });
+      }
+    }
+  }
   const corrected = changelogs.map((changelog) => ({
     ...changelog,
     entries: [...changelog.entries],

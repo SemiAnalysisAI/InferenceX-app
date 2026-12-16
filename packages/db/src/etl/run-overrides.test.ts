@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { hasAppendOnlyFlag, parseChangelogEntries } from './changelog-ingest';
 import {
   type BenchmarkPointBackfill,
   type ChangelogBackfill,
@@ -125,6 +126,47 @@ describe('audited run backfills', () => {
 
   it('validates the checked-in registries', () => {
     expect(() => validateRunBackfills()).not.toThrow();
+  });
+
+  it('carries the MI355X TokenSpeed single-node points forward at staging and merge ingest', () => {
+    const entries = parseChangelogEntries([
+      {
+        'config-keys': ['kimik3.1-fp4-mi355x-tokenspeed-agentic-dspark-disagg'],
+        'pr-link': 'https://github.com/SemiAnalysisAI/InferenceX/pull/5468',
+        'append-only': false,
+      },
+    ]);
+    const sweep = {
+      baseRef: 'origin/main',
+      headRef: '08129f0cbd3ee626327bb5b4e1d7743441ddc702',
+      entries,
+    };
+    const merge = { baseRef: 'parent', headRef: 'merge', entries };
+    for (const changelog of [sweep, merge]) {
+      const applied = applyChangelogBackfills(49383464951, 1, [changelog]);
+      expect(applied.backfillIds).toEqual(['run-49383464951-append-only']);
+      expect(hasAppendOnlyFlag(applied.changelogs)).toBe(true);
+      expect(applied.changelogs).toEqual([
+        { ...changelog, entries: [{ ...entries[0], appendOnly: true }] },
+      ]);
+    }
+    expect(entries[0].appendOnly).toBe(false);
+
+    for (const attempt of [2, null, undefined]) {
+      expect(applyChangelogBackfills(49383464951, attempt, [sweep]).backfillIds).toEqual([]);
+    }
+    expect(applyChangelogBackfills(47467230529, 1, [sweep]).backfillIds).toEqual([]);
+    for (const other of [
+      [sweep, merge],
+      [{ ...sweep, entries: [...entries, ...entries] }],
+      [{ ...sweep, entries: [{ ...entries[0], prLink: null }] }],
+      [{ ...sweep, entries: [{ ...entries[0], configKeys: ['other'] }] }],
+      [{ ...sweep, entries: [{ ...entries[0], configKeys: [...entries[0].configKeys, 'other'] }] }],
+    ]) {
+      const applied = applyChangelogBackfills(49383464951, 1, other);
+      expect(applied.backfillIds).toEqual([]);
+      expect(hasAppendOnlyFlag(applied.changelogs)).toBe(false);
+    }
   });
 
   it('restores Kimi GB300 append-only metadata only for the published merge identity', () => {
