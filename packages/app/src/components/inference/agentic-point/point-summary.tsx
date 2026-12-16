@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { combinedCacheHit, engineCacheHit, isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { CacheReuseLink } from '@/components/inference/ui/CacheReuseLink';
+import { InfoHelp } from '@/components/ui/option-info';
 import { counterAvailability, traceBlockReason } from './counter-availability';
 import {
   offloadTypeLabel,
@@ -37,6 +38,7 @@ export const POINT_SUMMARY_STRINGS = {
     profileCombined: 'Profiling · combined cache hit',
     hostIncluded: 'External KV hits include CPU hits.',
     incomplete: 'Profiling cache counters are incomplete.',
+    cacheHelp: 'Why is the cache hit rate unavailable?',
     prefillChip: 'Prefill · HBM share',
     prefillCombined: 'Prefill · chip + CPU share',
     prefillExternal: 'Prefill · external KV share',
@@ -68,6 +70,7 @@ export const POINT_SUMMARY_STRINGS = {
     profileCombined: 'profiling · 综合 cache 命中率',
     hostIncluded: '外部 KV 命中已包含 CPU 命中。',
     incomplete: 'profiling 阶段的 cache 计数器不完整。',
+    cacheHelp: '为什么没有 cache 命中率？',
     prefillChip: '预填充 · HBM 占比',
     prefillCombined: '预填充 · 芯片 + CPU 占比',
     prefillExternal: '预填充 · 外部 KV 占比',
@@ -79,15 +82,74 @@ export const POINT_SUMMARY_STRINGS = {
   },
 } as const;
 
+export const POINT_SUMMARY_HELP = {
+  en: {
+    local: 'Share of prompt tokens that reused KV data already on the chip.',
+    external:
+      'Share of prompt tokens that reused KV data from outside the chip. This can include CPU memory or a remote cache.',
+    host: 'Share of prompt tokens served from CPU memory. If an external KV rate is shown, it already includes these hits.',
+    combined:
+      'The server reports one hit rate for chip and CPU memory together. It does not say how much each tier contributed.',
+    prefillChip:
+      'Share of reported prefill tokens that reused KV data in chip memory across the full trace.',
+    prefillExternal:
+      'Share of reported prefill tokens that reused KV data from outside the chip across the full trace. A transfer alone does not identify the memory tier.',
+    prefillHost:
+      'Share of reported prefill tokens that reused KV data from CPU memory across the full trace.',
+    prefillCombined:
+      'Share of reported prefill tokens that reused KV data on the chip or CPU across the full trace. The samples do not separate the two tiers.',
+    pooled:
+      'A missing rate does not mean zero hits. Adding prefill and decode counts can count the same prompt twice during a KV transfer.',
+    missing:
+      'The server did not report enough consistent counts to calculate this rate. A missing value does not mean zero hits.',
+    responseUsage:
+      'These token counts come from successful profiling responses. They exclude warmup, failed and cancelled requests, so the client timeline can show more requests.',
+  },
+  zh: {
+    local: '在所有 prompt token 中，复用了芯片内已有 KV 数据的 token 占比。',
+    external:
+      '在所有 prompt token 中，复用了芯片外 KV 数据的 token 占比。数据可能来自 CPU 内存或远端 cache。',
+    host: '在所有 prompt token 中，命中 CPU 内存的 token 占比。如果同时显示外部 KV 命中率，其中已包含这些命中。',
+    combined: '服务端只上报芯片和 CPU 内存的综合命中率，无法区分各自的贡献。',
+    prefillChip: '在整段 trace 上报的预填充 token 中，复用了芯片内 KV 数据的 token 占比。',
+    prefillExternal:
+      '在整段 trace 上报的预填充 token 中，复用了芯片外 KV 数据的 token 占比。仅凭传输记录无法判断数据来自哪一层存储。',
+    prefillHost: '在整段 trace 上报的预填充 token 中，复用了 CPU 内存中 KV 数据的 token 占比。',
+    prefillCombined:
+      '在整段 trace 上报的预填充 token 中，复用了芯片或 CPU 内存中 KV 数据的 token 占比。采样数据未区分这两层。',
+    pooled:
+      '缺失不代表命中次数为零。交接 KV 数据时，如果把预填充端和解码端的计数相加，可能会重复统计同一条 prompt。',
+    missing: '服务端上报的计数不完整或不一致，无法计算此命中率。缺失不代表命中次数为零。',
+    responseUsage:
+      '这些 token 数来自 profiling 阶段成功返回的响应，不含 warmup、失败或已取消的请求。因此客户端时间线上的请求数可能更多。',
+  },
+} as const;
+
 const fmtPct = (v: number | null | undefined): string =>
   v === null || v === undefined || !Number.isFinite(v) || v < 0 || v > 1
     ? '—'
     : `${(v * 100).toFixed(2)}%`;
 
-function MetaLine({ label, value }: { label: string; value: ReactNode }) {
+function MetaLine({
+  label,
+  value,
+  help,
+}: {
+  label: string;
+  value: ReactNode;
+  help?: keyof typeof POINT_SUMMARY_HELP.en;
+}) {
+  const locale = useLocale();
   return (
     <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="flex items-center text-xs font-medium text-muted-foreground">
+        {label}
+        {help && (
+          <InfoHelp label={label} value={`point-${help}`} analyticsEvent="selector_help_opened">
+            {POINT_SUMMARY_HELP[locale][help]}
+          </InfoHelp>
+        )}
+      </span>
       <span className="text-sm font-medium text-foreground">{value}</span>
     </div>
   );
@@ -112,7 +174,16 @@ function CompletedResponseUsage({ meta, locale }: { meta: PointMeta; locale: Loc
   const { format } = new Intl.NumberFormat(locale);
   return (
     <p className="mt-2 text-xs text-muted-foreground" data-testid="completed-response-usage">
-      <span className="font-medium text-foreground">{t.responseUsage}: </span>
+      <span className="inline-flex items-center font-medium text-foreground">
+        {t.responseUsage}:
+        <InfoHelp
+          label={t.responseUsage}
+          value="point-responseUsage"
+          analyticsEvent="selector_help_opened"
+        >
+          {POINT_SUMMARY_HELP[locale].responseUsage}
+        </InfoHelp>
+      </span>{' '}
       {t.responseCounts(format(input), format(output), format(requests))}
     </p>
   );
@@ -220,6 +291,7 @@ export function PointSummary({
   );
   const transferEngine = versionedComponentLabel(meta.kv_p2p_transfer, null);
   const router = versionedComponentLabel(meta.router_name, meta.router_version);
+  const missingHelp = meta.disagg ? 'pooled' : 'missing';
 
   return (
     <div className="mb-4" data-testid="point-summary">
@@ -259,34 +331,57 @@ export function PointSummary({
           <>
             <MetaLine
               label={showCombinedCacheHit ? t.profileCombined : t.profileLocal}
+              help={showCombinedCacheHit ? 'combined' : 'local'}
               value={fmtPct(profile.local)}
             />
             {profile.external !== null && (
-              <MetaLine label={t.profileExternal} value={fmtPct(profile.external)} />
+              <MetaLine
+                label={t.profileExternal}
+                help="external"
+                value={fmtPct(profile.external)}
+              />
             )}
-            {profile.cpu !== null && <MetaLine label={t.profileHost} value={fmtPct(profile.cpu)} />}
+            {profile.cpu !== null && (
+              <MetaLine label={t.profileHost} help="host" value={fmtPct(profile.cpu)} />
+            )}
           </>
         ) : sampled ? (
           <>
             <MetaLine
               label={showCombinedCacheHit ? t.prefillCombined : t.prefillChip}
+              help={
+                shares.chip === undefined
+                  ? missingHelp
+                  : showCombinedCacheHit
+                    ? 'prefillCombined'
+                    : 'prefillChip'
+              }
               value={fmtPct(shares.chip)}
             />
             {shares.external !== undefined && (
-              <MetaLine label={t.prefillExternal} value={fmtPct(shares.external)} />
+              <MetaLine
+                label={t.prefillExternal}
+                help="prefillExternal"
+                value={fmtPct(shares.external)}
+              />
             )}
             {showCpuCacheHit && !showCombinedCacheHit && shares.cpu !== undefined && (
-              <MetaLine label={t.prefillHost} value={fmtPct(shares.cpu)} />
+              <MetaLine label={t.prefillHost} help="prefillHost" value={fmtPct(shares.cpu)} />
             )}
           </>
         ) : (
           <>
             <MetaLine
               label={showCombinedCacheHit ? t.combinedCacheHit : t.gpuCacheHit}
+              help={recorded ? (showCombinedCacheHit ? 'combined' : 'local') : 'missing'}
               value={fmtPct(recorded?.chip)}
             />
             {showCpuCacheHit && !showCombinedCacheHit && (
-              <MetaLine label={t.cpuCacheHit} value={fmtPct(recorded?.cpu)} />
+              <MetaLine
+                label={t.cpuCacheHit}
+                help={typeof recorded?.cpu === 'number' ? 'host' : 'missing'}
+                value={fmtPct(recorded?.cpu)}
+              />
             )}
           </>
         )}
@@ -295,7 +390,18 @@ export function PointSummary({
       </div>
       <CompletedResponseUsage meta={meta} locale={locale} />
       {incomplete ? (
-        <p className="mt-2 text-xs text-muted-foreground">{unavailable ?? t.incomplete}</p>
+        <p className="mt-2 flex items-center text-xs text-muted-foreground">
+          {unavailable ?? t.incomplete}
+          {!traceBlockReason(meta) && (
+            <InfoHelp
+              label={t.cacheHelp}
+              value={`point-${missingHelp}`}
+              analyticsEvent="selector_help_opened"
+            >
+              {POINT_SUMMARY_HELP[locale][missingHelp]}
+            </InfoHelp>
+          )}
+        </p>
       ) : profile && profile.cpu !== null && profile.external !== null ? (
         <p className="mt-2 text-xs text-muted-foreground">{t.hostIncluded}</p>
       ) : (

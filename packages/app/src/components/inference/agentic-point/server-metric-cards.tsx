@@ -16,6 +16,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 
 import { ChartEmpty, ChartSkeleton } from './chart-shared';
 import { ExpandableChart } from './expandable-chart';
+import { METRIC_HELP } from './metric-help';
 import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
 import {
@@ -199,6 +200,7 @@ export function KvCacheUtilizationCard({ sliced, scopeLabel }: GaugeProps) {
   return (
     <ExpandableChart
       title={`${t.kvTitle} · ${scopeLabel ?? t.pooled}`}
+      help={METRIC_HELP[locale].kv}
       render={(size) => {
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         const serverSeries = sliced.series;
@@ -280,6 +282,7 @@ export function RequestActivityCard({
   return (
     <ExpandableChart
       title={view === 'queue' ? `${t.queueTitle} · ${scopeLabel ?? t.pooled}` : t.completedTitle}
+      help={view === 'queue' ? METRIC_HELP[locale].queue : METRIC_HELP[locale].completed}
       testId="request-activity-chart"
       controls={
         view && (
@@ -406,6 +409,8 @@ export function PrefixCacheHitRateCard({
   return (
     <ExpandableChart
       title={`${t.prefixTitle} · ${scopeLabel}`}
+      help={METRIC_HELP[locale].prefix}
+      noteHelp={coverage ? METRIC_HELP[locale].omitted : undefined}
       note={[coverage, unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)]
         .filter(Boolean)
         .join(' ')}
@@ -458,6 +463,7 @@ export function ThroughputCard({
   return (
     <ExpandableChart
       title={t.throughputSource(scopeLabel)}
+      help={METRIC_HELP[locale].throughput}
       controls={
         !unavailable && (
           <MultiSelect
@@ -536,6 +542,7 @@ export function PromptTokenSourceCard({
   return (
     <ExpandableChart
       title={`${t.promptTitle} · ${scopeLabel}`}
+      help={METRIC_HELP[locale].shares}
       note={unavailable ? undefined : cacheIntervalNote(sliced, combinedCache, locale)}
       testId="prompt-source-chart"
       render={(size) => {
@@ -556,10 +563,12 @@ export function PromptTokenSourceCard({
 }
 
 export function CumulativeUniqueInputTokensCard({ sliced }: { sliced: SlicedServerSeries }) {
-  const t = SERVER_STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = SERVER_STRINGS[locale];
   return (
     <ExpandableChart
       title={t.uniqueTitle}
+      help={METRIC_HELP[locale].unique}
       render={(size) => {
         if (!sliced) return sliced === null ? <ChartSkeleton /> : <ChartEmpty />;
         const serverSeries = sliced.series;
@@ -600,7 +609,8 @@ export function InflightUniqueTokensCard({
   timelineLoading: boolean;
   kvCachePoolTokens: number | null;
 }) {
-  const t = SERVER_STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = SERVER_STRINGS[locale];
   const inflightSeries = useMemo(() => {
     if (!phaseTimeline) return null;
     const raw = inflightUniqueTokens(phaseTimeline.requests);
@@ -613,6 +623,7 @@ export function InflightUniqueTokensCard({
   return (
     <ExpandableChart
       title={t.inflightTitle}
+      help={METRIC_HELP[locale].inflight}
       testId="unique-input-inflight-chart"
       render={(size) => {
         if (!phaseTimeline) {

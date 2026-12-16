@@ -1027,8 +1027,8 @@ function expectPooledRatesBlocked() {
 }
 
 describe('Pooled metric sources', () => {
-  it('shows physical work only after selection and clears it on return', () => {
-    const measured = sourceSeries({ id: 'physical', role: 'combined' }, 400, 401);
+  it('shows role totals without offering a cross-stage sum', () => {
+    const measured = sourceSeries({ id: 'role:prefill', role: 'prefill' }, 400, 401);
     cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/trace-server-metric-source*', { body: measured });
@@ -1047,14 +1047,21 @@ describe('Pooled metric sources', () => {
         endNs: 61_000_000_000,
         prefillTps: measured.promptTps,
         decodeTps: measured.generationTps,
-        metricSources: [{ source: measured.source }],
+        metricSources: [
+          { source: measured.source },
+          { source: { id: 'physical', role: 'combined' } },
+        ],
       },
     });
     cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
     expectPooledRatesBlocked();
     cy.get('[data-testid="metric-source-select"]').click();
-    cy.contains('[role="option"]', 'Physical work').click();
-    cy.contains('h2', 'Throughput · Physical work')
+    cy.get('[role="option"]').should('have.length', 2).and('not.contain.text', 'Physical work');
+    cy.contains('[role="option"]', 'Prefill total').click();
+    cy.get('[data-testid="metric-scope-note"]')
+      .should('contain.text', 'running and waiting tasks per worker')
+      .and('contain.text', 'KV cache');
+    cy.contains('h2', 'Throughput · Prefill total')
       .closest('section')
       .find('[role="slider"]')
       .should('have.attr', 'aria-valuetext')
@@ -1101,10 +1108,6 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.intercept('GET', '/api/v1/request-timeline*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/trace-server-metric-source*', (request) => {
       const source = new URL(request.url).searchParams.get('source');
-      if (source === 'physical') {
-        request.reply({ body: sourceSeries({ id: 'physical', role: 'combined' }, 400, 401) });
-        return;
-      }
       request.reply({
         body: source === decode.source.id || source === 'role:decode' ? decode : prefill,
       });
@@ -1142,9 +1145,12 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.get('[data-testid="metric-source-toolbar"]')
       .should('have.css', 'position', 'sticky')
       .and('have.css', 'top', '64px');
-    cy.get('[data-testid="metric-scope-note"]').should('contain.text', 'P 1/1 · D 1/1');
+    cy.get('[data-testid="metric-scope-note"]').should('contain.text', 'Prefill 1/1 · Decode 1/1');
+    cy.get('[data-testid="option-help-metric-source"]').focus().type('{enter}');
+    cy.contains('Service counts each prompt once.').should('be.visible');
+    cy.get('body').type('{esc}');
     cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Service').click();
-    cy.get('[role="option"]').should('have.length', 6).and('not.contain.text', 'internal.test');
+    cy.get('[role="option"]').should('have.length', 5).and('not.contain.text', 'internal.test');
     cy.contains('[role="option"]', 'Decode · worker 1').click();
 
     cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · worker 1');
@@ -1156,18 +1162,15 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.contains('h2', 'Throughput · Prefill · worker 1').should('be.visible');
   });
 
-  it('restores service counters after inspecting role totals and physical work', () => {
-    for (const label of ['Prefill total', 'Decode total', 'Physical work', 'Service']) {
+  it('restores service counters after inspecting role totals', () => {
+    for (const label of ['Prefill total', 'Decode total', 'Service']) {
       cy.get('[data-testid="metric-source-select"]').click();
       cy.contains('[role="option"]', label).click();
       cy.contains('h2', `Throughput · ${label}`)
         .closest('section')
         .find('[role="slider"]')
         .should('have.attr', 'aria-valuetext')
-        .and(
-          'contain',
-          `Input (avg n=50): ${label === 'Physical work' ? 400 : label === 'Decode total' ? 300 : 100}`,
-        );
+        .and('contain', `Input (avg n=50): ${label === 'Decode total' ? 300 : 100}`);
     }
   });
 

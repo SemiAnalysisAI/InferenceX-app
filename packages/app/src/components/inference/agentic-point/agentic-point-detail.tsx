@@ -30,6 +30,8 @@ import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin'
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
+import { InfoHelp } from '@/components/ui/option-info';
+import { METRIC_HELP } from './metric-help';
 import { chartAvailability, traceBlockReason } from './counter-availability';
 import {
   phaseBoundarySec,
@@ -313,10 +315,7 @@ function PointDetail({ id }: Props) {
   const scope = useMemo(() => metricScope(metrics, locale), [metrics, locale]);
   const selectedMetricSource = scope.sources.find(({ source }) => source.id === selection);
   const metricSourceId = selectedMetricSource?.source.id ?? 'all';
-  const scopeLabel =
-    selectedMetricSource && metricSourceId !== 'physical'
-      ? `${selectedMetricSource.label} · ${scope.physical}`
-      : (selectedMetricSource?.label ?? scope.label);
+  const scopeLabel = selectedMetricSource?.label ?? scope.label;
   const availability = chartAvailability(
     scope.responseOnly ? null : metrics,
     locale,
@@ -471,7 +470,7 @@ function PointDetail({ id }: Props) {
             phase={phase}
             onPhaseChange={setPhase}
             metricSources={scope.sources}
-            defaultLabel={scope.label}
+            defaultLabel={scope.choice}
             selectedSource={selectedMetricSource}
             onSourceChange={setSelection}
             fallbackAdapter={metrics?.meta.framework}
@@ -533,9 +532,17 @@ function PointDetail({ id }: Props) {
               (!phaseRequestData || (hasWarmup && boundarySec === null) ? (
                 <p className="text-xs text-muted-foreground">{t.fullTrace}</p>
               ) : serverSeconds && clientSeconds && serverSeconds !== clientSeconds ? (
-                <p className="text-xs text-muted-foreground">
-                  {t.windows(serverSeconds, clientSeconds)}
-                </p>
+                <div className="flex items-start gap-1 text-xs text-muted-foreground">
+                  <p>{t.windows(serverSeconds, clientSeconds)}</p>
+                  <InfoHelp
+                    label={t.windows(serverSeconds, clientSeconds)}
+                    value="trace-window"
+                    align="start"
+                    analyticsEvent="selector_help_opened"
+                  >
+                    {METRIC_HELP[locale].window}
+                  </InfoHelp>
+                </div>
               ) : null)}
             {requestChartQuery.isError && (
               <RetryableQueryError
@@ -582,7 +589,7 @@ function PointDetail({ id }: Props) {
               responseOnly={scope.responseOnly || (metricsQuery.isError && !metrics)}
               promptDenominator={
                 selectedMetricSource
-                  ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)
+                  ? ['role:prefill', 'role:decode'].includes(metricSourceId)
                   : scope.scope === 'service' &&
                     scope.family !== 'atom' &&
                     scope.family !== 'tokenspeed'

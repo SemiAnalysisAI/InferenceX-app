@@ -4,6 +4,7 @@ import * as d3 from 'd3';
 import React, { useMemo, useRef } from 'react';
 
 import type { HardwareConfig } from '@/components/inference/types';
+import { InfoHelp } from '@/components/ui/option-info';
 import {
   ChartPointDetails,
   type ChartPointDetailsProps,
@@ -37,6 +38,54 @@ import {
   type CacheReuseOrientation,
 } from './cache-reuse-layout';
 
+export const CACHE_REUSE_HELP = {
+  en: {
+    overview:
+      'Each bar shows what share of prompt tokens came from GPU memory (HBM), host RAM or another external cache, and what share needed computation. A missing bar means cache data was unavailable or could not be verified.',
+    hbm: 'The share of prompt tokens the engine reused from GPU memory (HBM). We divide GPU cache hits by the number of prompt tokens in the same measurement window.',
+    combined:
+      'The engine reports one hit count for GPU memory and host RAM together. We divide it by the prompt token count and leave the separate host value blank.',
+    host: 'The share of prompt tokens served from host RAM. We divide host cache hits by the prompt token count and count them only once.',
+    hostOrExternal:
+      'This share counts prompt tokens served from host RAM or an external cache. When the external count includes host hits, we divide that count by the prompt token total without adding host hits again.',
+    external:
+      'The share of prompt tokens served by a cache outside GPU memory. We divide external hits, including host hits, by the total number of prompt tokens.',
+    hostSource:
+      'The source tells you which counter supplies the second cache tier. CPU offload identifies host RAM, while an external counter can also include remote or storage hits.',
+    includedHost:
+      'This is the share of all prompt tokens served from host RAM. It is already part of the external share, so do not add it again.',
+    unreused:
+      'The share of prompt tokens that missed the cache. We subtract the nonoverlapping cache shares from 100% and stop at zero.',
+    ceiling:
+      'The share of prompt tokens that could be reused if every earlier prefix stayed in cache. We calculate it from repeated prefixes in the trace, independently of measured hits.',
+    reportedTotal:
+      'The sum of the reported cache shares before the chart caps the bar at 100%. A larger sum means the counters do not agree.',
+  },
+  zh: {
+    overview:
+      '每根柱子按提示词 token 数显示从 GPU 显存（HBM）、主机内存或其他外部缓存复用的占比，以及需要计算的占比。缺少柱子表示缓存数据缺失或无法核实。',
+    hbm: '表示从 GPU 显存（HBM）复用的提示词 token 占比。用 GPU 缓存命中的 token 数除以同一测量时段内的提示词 token 总数。',
+    combined:
+      '引擎只上报 GPU 显存和主机内存的合计命中数。用合计命中数除以提示词 token 总数，主机一栏留空。',
+    host: '表示从主机内存复用的提示词 token 占比。用主机缓存命中的 token 数除以提示词 token 总数，每次命中只计一次。',
+    hostOrExternal:
+      '表示从主机内存或外部缓存复用的提示词 token 占比。如果外部命中数已包含主机命中数，就只用外部命中数除以提示词 token 总数，不再加上主机命中数。',
+    external:
+      '表示从 GPU 显存以外的缓存复用的提示词 token 占比。外部命中数已包含主机命中数，直接除以提示词 token 总数即可。',
+    hostSource:
+      '说明第二层缓存使用哪项计数。CPU 卸载指主机内存，外部缓存还可能包括远程缓存或存储设备。',
+    includedHost:
+      '表示从主机内存复用的 token 占全部提示词 token 的比例。这部分已计入外部缓存占比，无需再相加。',
+    unreused: '表示未命中缓存的提示词 token 占比。用 100% 减去各层去重后的缓存命中占比，最低为零。',
+    ceiling:
+      '表示假设缓存始终保留所有历史前缀时，可复用的提示词 token 占比。根据请求轨迹中的重复前缀计算，与实测命中数无关。',
+    reportedTotal:
+      '表示图表将柱高限制在 100% 之前各层上报的命中占比之和。超过 100% 说明计数不一致。',
+  },
+} as const;
+
+export type CacheHelpKey = keyof typeof CACHE_REUSE_HELP.en;
+
 export const CACHE_REUSE_STRINGS = {
   en: {
     xTitle: 'Concurrency',
@@ -46,7 +95,7 @@ export const CACHE_REUSE_STRINGS = {
     combined: 'HBM + host cache (reported together)',
     unreused: 'Not reused',
     ceiling: 'Theoretical ceiling',
-    noTiers: 'No cache tiers reported',
+    noTiers: 'Cache tiers unavailable',
     instructions: 'Hover a bar for the breakdown',
     unofficialRun: 'Unofficial run',
     concurrency: 'Concurrency',
@@ -70,7 +119,7 @@ export const CACHE_REUSE_STRINGS = {
     combined: 'HBM + 主机缓存（合并上报）',
     unreused: '未复用',
     ceiling: '理论上限',
-    noTiers: '未上报缓存层级',
+    noTiers: '缓存层级数据不可用',
     instructions: '悬停柱形查看拆分',
     unofficialRun: '非官方运行',
     concurrency: '并发数',
@@ -118,6 +167,13 @@ function segmentsOf(bars: readonly CacheReuseBar[]): Segment[] {
   return out;
 }
 
+interface DetailField {
+  label: string;
+  value: string;
+  help?: CacheHelpKey;
+  wide?: boolean;
+}
+
 export function cacheReusePointDetails(
   bar: CacheReuseBar,
   options: {
@@ -125,7 +181,11 @@ export function cacheReusePointDetails(
     runInfoByIndex: Record<number, { branch: string; url: string }>;
     locale: Locale;
   },
-): Omit<ChartPointDetailsProps<'run'>, 'onClose'> & { summary: string } {
+): Omit<ChartPointDetailsProps<'run'>, 'onClose' | 'metrics' | 'rows'> & {
+  summary: string;
+  metrics: DetailField[];
+  rows: DetailField[];
+} {
   const { hardwareConfig, runInfoByIndex, locale } = options;
   const t = CACHE_REUSE_STRINGS[locale];
   const { share, point } = bar;
@@ -147,26 +207,39 @@ export function cacheReusePointDetails(
     warning: isOverlay ? `✕ ${runInfo?.branch || t.unofficialRun}` : undefined,
     date: point.date,
     metrics: [
-      { value: formatShare(share.hbm), label: tierLabel('hbm', share.combined, locale) },
+      {
+        value: formatShare(share.hbm),
+        label: tierLabel('hbm', share.combined, locale),
+        help: share.combined ? 'combined' : 'hbm',
+      },
       ...(share.combined
         ? []
-        : [{ value: formatShare(share.host), label: external ? t.external : t.host }]),
-      { value: formatShare(share.unreused), label: t.unreused },
+        : [
+            {
+              value: formatShare(share.host),
+              label: external ? t.external : t.host,
+              help: external ? ('external' as const) : ('host' as const),
+            },
+          ]),
+      { value: formatShare(share.unreused), label: t.unreused, help: 'unreused' },
     ],
     summary: [`${t.concurrency} ${point.concurrency}`, recipe].join(' · '),
     rows: [
       { label: t.concurrency, value: String(point.concurrency) },
-      ...(share.hostSource === null ? [] : [{ label: t.hostSource, value: t[share.hostSource] }]),
+      ...(share.hostSource === null
+        ? []
+        : [{ label: t.hostSource, value: t[share.hostSource], help: 'hostSource' as const }]),
       ...(external && typeof host === 'number' && host >= 0 && host <= share.host
-        ? [{ label: t.includedHost, value: formatShare(host) }]
+        ? [{ label: t.includedHost, value: formatShare(host), help: 'includedHost' as const }]
         : []),
       ...(share.theoretical === null
         ? []
-        : [{ label: t.ceiling, value: formatShare(share.theoretical) }]),
+        : [{ label: t.ceiling, value: formatShare(share.theoretical), help: 'ceiling' as const }]),
       ...(share.reportedTotal > 1.005
         ? [
             {
               label: t.reportedTotal,
+              help: 'reportedTotal' as const,
               value: `${formatShare(share.reportedTotal)} (${t.overReported})`,
               wide: true,
             },
@@ -445,13 +518,58 @@ const CacheReuseChart = React.memo(
           return chartHoverCard({ title, subtitle, warning, metrics: [...metrics], summary });
         },
         details: (bar: CacheReuseBar, _isOverlay: boolean, close: () => void) => {
-          const { summary: _summary, ...details } = cacheReusePointDetails(
-            bar,
-            tooltipStateRef.current,
+          const {
+            summary: _summary,
+            metrics,
+            rows,
+            ...details
+          } = cacheReusePointDetails(bar, tooltipStateRef.current);
+          const helpText = CACHE_REUSE_HELP[tooltipStateRef.current.locale];
+          const labelFor = ({ label, help }: DetailField) => (
+            <>
+              {label}
+              {help && (
+                <InfoHelp
+                  label={label}
+                  value={`cache-point-${help}`}
+                  triggerClassName="align-middle"
+                >
+                  {helpText[help]}
+                </InfoHelp>
+              )}
+            </>
           );
           return (
             <ChartPointDetails
               {...details}
+              pointKey={`${bar.seriesKey}:${bar.concurrency}`}
+              metrics={[]}
+              rows={rows.filter((row) => !row.help)}
+              media={
+                <div className="inferencex-pinned-tooltip">
+                  <dl className="pinned-metrics">
+                    {metrics.map((metric) => (
+                      <div key={metric.label}>
+                        <dt className="pinned-metric-label">{labelFor(metric)}</dt>
+                        <dd className="pinned-metric-value">{metric.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <dl className="pinned-lines">
+                    {rows
+                      .filter((row) => row.help)
+                      .map((row) => (
+                        <div
+                          key={row.label}
+                          className={row.wide ? 'tooltip-line pinned-line-wide' : 'tooltip-line'}
+                        >
+                          <dt>{labelFor(row)}</dt>
+                          <dd>{row.value}</dd>
+                        </div>
+                      ))}
+                  </dl>
+                </div>
+              }
               onClose={close}
               onAction={(_action, event) => event.stopPropagation()}
             />

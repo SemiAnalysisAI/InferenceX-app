@@ -127,7 +127,9 @@ describe('agentic point detail copy', () => {
       ],
     } as TraceServerMetrics;
     const scope = metricScope(metrics, 'en');
-    expect(scope.coverage).toContain('P 1/2 · D 1/1');
+    expect(scope.coverage).toContain('Prefill 1/2 · Decode 1/1');
+    expect(scope.countNote).toContain('differ');
+    expect(scope.choice).toBe('Service · count prompts once');
     expect(scope.prefillComplete).toBe(false);
     expect(scope.incomplete).toBe(true);
     expect(scope.sources.map(({ label }) => label)).toEqual([
@@ -135,7 +137,6 @@ describe('agentic point detail copy', () => {
       'Prefill · worker 1',
       'Prefill total',
       'Decode total',
-      'Physical work',
     ]);
     expect(metricScope(metrics, 'zh').sources[0]?.label).toBe('解码 · worker 1');
     const rejected = metricScope(
@@ -145,6 +146,33 @@ describe('agentic point detail copy', () => {
     expect(rejected.withheld).toBe(true);
     expect(rejected.label).toBe('Service');
     expect(rejected.sources).toEqual(scope.sources);
+    const full = {
+      ...metrics,
+      scope: 'pooled' as const,
+      meta: { ...metrics.meta, prefill_num_workers: 3, server_counter_status: 'mismatch' as const },
+      metricSources: [
+        ...metrics.metricSources,
+        ...['b', 'c'].map((id) => ({
+          ...metrics.metricSources[1]!,
+          source: { ...source, id, role: 'prefill' as const },
+        })),
+      ],
+    };
+    const mixed = metricScope(full, 'en');
+    expect(mixed.coverage).toContain('Prefill 3/3 · Decode 1/1');
+    expect(mixed.incomplete).toBe(false);
+    expect(mixed.countNote).toBeNull();
+    expect(mixed.prefillComplete).toBe(false);
+    expect(mixed.reason).toContain('completed profiling requests');
+    expect(mixed.choice).toBe('Service · rates unavailable');
+    expect(metricScope(full, 'zh').reason).toContain('已完成请求');
+    expect(
+      metricScope({ ...full, meta: { ...full.meta, server_counter_status: 'verified' } }, 'en')
+        .reason,
+    ).toContain('double counting');
+    expect(
+      metricScope({ ...full, meta: { ...full.meta, decode_num_workers: 0 } }, 'en').countNote,
+    ).toContain('omits');
     const wrongTrace = {
       ...metrics,
       meta: { ...metrics.meta, server_trace_identity_mismatch: 1 as const },

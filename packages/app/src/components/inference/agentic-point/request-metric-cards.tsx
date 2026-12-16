@@ -38,6 +38,20 @@ type SequenceMetricView = 'distribution' | 'inflight';
 const REQUEST_CARD_STRINGS = {
   en: {
     client: 'Client',
+    latencyHelp: {
+      ttft: 'TTFT measures how long the client waits for the first token. The lines show the selected percentile for the last 50 completed requests and for all completed requests so far.',
+      e2e: 'E2E latency measures the time from the start of a client request to its completion. The lines show the selected percentile for the last 50 completed requests and for all completed requests so far.',
+      interactivity:
+        'Interactivity is the number of output tokens per second a user receives. Each line takes the reciprocal of the selected percentile of seconds per output token, using the last 50 completed requests or all completed requests so far.',
+    },
+    distributionHelp: {
+      isl: 'Each bar counts client requests whose input token count falls within that range. The log scale excludes requests with zero input tokens.',
+      osl: 'Each bar counts client requests whose output token count falls within that range. The log scale excludes requests with zero output tokens.',
+    },
+    inflightHelp: {
+      isl: 'The chart averages input token counts across client requests still in progress. The line smooths that average over the previous 30 seconds.',
+      osl: 'Each active request uses its final output token count for its entire duration. The line shows a 30-second rolling average of the mean across active requests.',
+    },
     distribution: 'Distribution',
     inflight: 'In-flight avg',
     e2eLatency: 'E2E latency',
@@ -64,6 +78,20 @@ const REQUEST_CARD_STRINGS = {
   },
   zh: {
     client: '客户端',
+    latencyHelp: {
+      ttft: 'TTFT 是客户端从发出请求到收到首个 token 的等待时间。两条曲线分别按最近完成的 50 个请求和截至当前已完成的全部请求计算所选分位数。',
+      e2e: 'E2E 延迟是客户端从发出请求到请求完成的耗时。两条曲线分别按最近完成的 50 个请求和截至当前已完成的全部请求计算所选分位数。',
+      interactivity:
+        '交互性表示每个用户每秒收到的输出 token 数。两条曲线分别按最近完成的 50 个请求和截至当前已完成的全部请求，计算每个输出 token 耗时（秒）的所选分位数，再取倒数。',
+    },
+    distributionHelp: {
+      isl: '每根柱子表示输入 token 数落在该区间内的客户端请求数。对数坐标轴不显示输入 token 数为零的请求。',
+      osl: '每根柱子表示输出 token 数落在该区间内的客户端请求数。对数坐标轴不显示输出 token 数为零的请求。',
+    },
+    inflightHelp: {
+      isl: '图表按当前在途的客户端请求计算平均输入 token 数。曲线显示该均值在过去 30 秒内的滑动平均值。',
+      osl: '每个在途请求在整个请求期间都按最终输出 token 数计算。曲线显示所有在途请求平均输出 token 数的 30 秒滑动平均值。',
+    },
     distribution: '分布',
     inflight: '在途请求平均值',
     e2eLatency: 'E2E 延迟',
@@ -163,6 +191,7 @@ export function RequestMetricOverTime({
           ? t.overTime(selectedMetric === 'e2e' ? t.e2eLatencyTitle : metricLabel)
           : title
       } · ${t.client}`}
+      help={t.latencyHelp[selectedMetric]}
       controls={controls}
       testId={`${metric}-over-time-chart`}
       render={(size) => {
@@ -236,6 +265,7 @@ export function SequenceMetricCard({
   return (
     <ExpandableChart
       title={`${view === 'distribution' ? t.distributionTitle(fullName) : t.avgInflight(acronym)} · ${t.client}`}
+      help={view === 'distribution' ? t.distributionHelp[metric] : t.inflightHelp[metric]}
       testId={`${testPrefix}-chart`}
       controls={
         <SegmentedToggle

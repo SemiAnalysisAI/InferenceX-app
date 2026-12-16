@@ -1,7 +1,7 @@
 // @test-environment jsdom
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 
-import { focus, get, press, render } from '@/test/dom';
+import { dispatch, eventually, focus, get, hover, press, render } from '@/test/dom';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
 import { AggregateChart } from './aggregate-chart';
@@ -20,6 +20,47 @@ beforeAll(() => {
   );
 });
 afterAll(() => unstubAllGlobals());
+
+it.each([
+  ['/infx/inference', 'phase boundaries', 'missing seconds', 'measured zero'],
+  ['/zh/infx/inference', '阶段边界', '末尾缺失的数据', '实测值为零'],
+])(
+  'explains chart windows, clipped tails and gaps on hover and tap in %s',
+  async (path, sample, partial, gap) => {
+    render(
+      <PathnameContext.Provider value={path}>
+        <AggregateChart
+          unit="%"
+          unavailable="Unavailable"
+          points={[
+            { label: 'A', values: { mean: 0 }, chartSample: true, missingEndSeconds: 2 },
+            { label: 'B', values: {} },
+          ]}
+        />
+      </PathnameContext.Provider>,
+    );
+    for (const [key, copy] of [
+      ['sample', sample],
+      ['partial', partial],
+      ['gap', gap],
+    ] as const) {
+      const trigger = get(`[data-testid="option-help-aggregate-${key}"]`);
+      if (key === 'sample') hover(trigger);
+      else {
+        dispatch(trigger, new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        dispatch(trigger, new MouseEvent('click', { bubbles: true }));
+      }
+      await eventually(() =>
+        expect(get(`[data-testid="option-help-content-aggregate-${key}"]`).textContent).toContain(
+          copy,
+        ),
+      );
+      press('Escape');
+      await eventually(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+    }
+  },
+);
 
 it('announces each configuration, including gaps in the percentile data', () => {
   render(
@@ -95,7 +136,7 @@ it.each([
   ],
 ])(
   'explains unsupported aggregates but plots a measured zero in %s',
-  (path, request, kv, prefix) => {
+  async (path, request, kv, prefix) => {
     const values = { n: 1, mean: 0, p50: 0, p75: 0, p90: 0, p95: 0, p99: 0 };
     render(
       <PathnameContext.Provider value={path}>
@@ -118,5 +159,17 @@ it.each([
     for (const reason of [request, kv, prefix]) expect(document.body.textContent).toContain(reason);
     expect(document.querySelectorAll('[role="slider"]')).toHaveLength(1);
     expect(get('[role="slider"]').getAttribute('aria-valuetext')).toContain('P50: 0');
+    const titles = document.querySelectorAll('section h2');
+    const snippets = path.startsWith('/zh/')
+      ? ['输入 token 数', '实际生成的 token 数', '容量占比', '权重相同']
+      : ['input length', 'tokens it generated', 'capacity in use', 'Each interval counts equally'];
+    expect(titles).toHaveLength(snippets.length);
+    for (const [i, title] of titles.entries()) {
+      const trigger = title.closest('section')!.querySelector('[data-slot="info-help"]')!;
+      hover(trigger);
+      await eventually(() => expect(get('[role="dialog"]').textContent).toContain(snippets[i]!));
+      press('Escape');
+      await eventually(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'));
+    }
   },
 );
