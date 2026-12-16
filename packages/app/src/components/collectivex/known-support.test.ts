@@ -51,6 +51,9 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
     const pools = ['h200-dgxc', 'b200-nscale', 'gb200', 'gb300'];
     for (const note of Object.values(COLLECTIVEX_KNOWN_FOOTNOTES['deepep-v26-pools'])) {
       expect(note.match(/\b[a-z]+\d+[a-z0-9-]*\b/gu)?.toSorted()).toEqual(pools.toSorted());
+      expect(note).toContain('NCCL 2.32.3');
+      expect(note).toContain('NCCL 2.30.7');
+      expect(note).toContain('dispatch');
     }
     const supportedSkus = pools.map(collectiveXKnownSkuOf);
     for (const sku of COLLECTIVEX_KNOWN_SKUS) {
@@ -69,6 +72,28 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
     }
     expect(collectiveXKnownFootnoteOrder('normal', deepseek)).toContain('deepep-v26-kimi');
     expect(collectiveXKnownFootnoteOrder('normal', kimi)).not.toContain('deepep-v26-kimi');
+  });
+
+  it('excludes low-latency UCCL-EP on MI300X and MI325X only for Kimi', () => {
+    const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
+    const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
+    for (const sku of ['mi300x', 'mi325x'] as const) {
+      for (const degree of ['ep8', 'ep16'] as const) {
+        expect(kimi['low-latency'][sku]['uccl-ep'][degree]).toEqual({
+          status: 'na',
+          note: 'uccl-amd-ll-kimi',
+        });
+        expect(kimi.normal[sku]['uccl-ep'][degree].status).toBe('works');
+      }
+      expect(deepseek['low-latency'][sku]['uccl-ep']).toEqual({
+        ep8: { status: 'na', note: 'll-ep16-not-enabled' },
+        ep16: { status: 'works', note: 'uccl-amd-ll-fp8' },
+      });
+    }
+    expect(collectiveXKnownFootnoteOrder('low-latency', kimi)).not.toContain('uccl-amd-ll-fp8');
+    expect(collectiveXKnownFootnoteOrder('low-latency', deepseek)).not.toContain(
+      'uccl-amd-ll-kimi',
+    );
   });
 
   it('never leaves a broken or not-applicable degree without a why', () => {

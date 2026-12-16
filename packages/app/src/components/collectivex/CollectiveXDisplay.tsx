@@ -22,7 +22,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Stat } from '@/components/ui/stat';
-import { useCollectiveXRunDatasets, useCollectiveXRuns } from '@/hooks/api/use-collectivex';
+import {
+  useCollectiveXRunDatasets,
+  useCollectiveXRuns,
+  useInvalidateCollectiveXChangelog,
+} from '@/hooks/api/use-collectivex';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { useChartChoice } from '@/hooks/useChartChoice';
@@ -309,6 +313,7 @@ export default function CollectiveXDisplay() {
   const version = parseCollectiveXVersion(versionKey) ?? COLLECTIVEX_DEFAULT_VERSION;
   const [suite, setSuite] = useCollectiveXChoice('cx_suite');
   const runsQuery = useCollectiveXRuns(version);
+  const invalidateChangelog = useInvalidateCollectiveXChangelog(version);
   // The page shows the latest run: the newest with a measured case, else the newest. It is
   // derived from the current list, so a refresh or a removed run moves it without extra state.
   const orderedVisibleRunIds = useMemo(() => {
@@ -544,7 +549,8 @@ export default function CollectiveXDisplay() {
     track('collectivex_data_refreshed');
     void runsQuery.refetch();
     for (const query of runQueries) void query.refetch();
-  }, [runQueries, runsQuery]);
+    void invalidateChangelog();
+  }, [invalidateChangelog, runQueries, runsQuery]);
 
   if (runsQuery.isLoading) {
     return (

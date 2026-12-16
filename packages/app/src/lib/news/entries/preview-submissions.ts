@@ -321,4 +321,14 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
     precision: 'fp4',
     frameworks: ['dynamo-trt'],
   },
+  {
+    date: '2026-12-11',
+    previous: '2026-11-20',
+    hardware: 'vr200',
+    model: 'Kimi-K3.1-Pro',
+    name: 'Kimi K3.1 Pro',
+    precision: 'fp4',
+    frameworks: ['dynamo-sglang'],
+    engine: 'sglang',
+  },
 ];
