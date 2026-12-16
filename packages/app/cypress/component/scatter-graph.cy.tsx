@@ -2290,6 +2290,7 @@ describe('ChartDisplay responsive status notes', () => {
 
   for (const history of [false, true]) {
     it(`shows one ATOM disclaimer in PowerX Where ${history ? 'history' : 'chip'} comparison`, () => {
+      localStorage.setItem('inferencex-powerx-guide-visits', '1');
       mountWithProviders(
         <PowerXSurfaceProvider>
           <ChartDisplay />

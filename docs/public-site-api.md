@@ -46,6 +46,10 @@ X and Y axes. Model links without saved filters show live data, not a historical
 snapshot. Use the inference view with the model and scenario shown on the chart.
 Pausing the supporter logos only changes the animation.
 
+For PowerX energy and power metrics, omit `gpus` on `/api/v1/views/inference`
+to include all compatible accelerators. Match the chart's `best` and `optimal`
+settings to reproduce the plotted series.
+
 News returns the displayed `logo` and optional corner `badge` as absolute URLs.
 For `new-model` entries, `logo` is the announcement's own logo and `badge` is always null.
 The nullable `accelerator` key identifies a new model's first chip when recorded.

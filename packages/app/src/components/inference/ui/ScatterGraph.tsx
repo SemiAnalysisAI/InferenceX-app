@@ -9,6 +9,7 @@ import { track } from '@/lib/analytics/analytics';
 import { useDialogCloseTracking } from '@/lib/analytics/use-dialog-close-tracking';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useEphemeralUrlState } from '@/hooks/useUrlState';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { rememberChartStateInUrl } from '@/lib/routing/url-state';
 import * as d3 from 'd3';
 import { chartFont, measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
@@ -63,7 +64,7 @@ import {
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
-import { formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
+import { cn, formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
 import {
   getInferenceHardwareConfig,
   getInferenceRunLabel,
@@ -226,6 +227,10 @@ import {
   chartNoticeKey,
   useDismissedChartNotices,
 } from '@/components/inference/hooks/use-dismissed-chart-notices';
+import {
+  POWERX_LEGEND_NOTICE_QUERY,
+  PowerXChartNotices,
+} from '@/components/inference/powerx/PowerXChartNotices';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { bestSeriesPerSku, skuColumns } from '@/components/inference/utils/best-series-per-sku';
 import { legendChangelogsByHardware } from '@/components/inference/utils/legend-changelog';
@@ -234,7 +239,7 @@ import {
   usePowerXSurface,
   useSetPowerXActivePoint,
 } from '@/components/inference/ui/powerx-surface';
-import { powerXShowsHeadroom } from '@/components/inference/powerx/powerx-views';
+import { powerXShowsHeadroom, powerXViewFor } from '@/components/inference/powerx/powerx-views';
 import {
   buildFrontierContinuations,
   fitContinuationLabelBaseline,
@@ -303,8 +308,8 @@ const formatChangelogDescription = (desc: string | string[]): React.JSX.Element 
   );
 };
 
-/** Half the box a video point's mark keeps line pills off, the /vgx results chart's reach. */
-const VIDEO_MARK_REACH = 7;
+/** The space around a video or compact PowerX point that its own line label must leave clear. */
+const MARK_REACH = 7;
 
 const CHART_MARGIN = { top: 24, right: 10, bottom: 60, left: 72 };
 const Y_AXIS_LABEL_GUTTER = 32;
@@ -554,6 +559,8 @@ const SCATTER_STRINGS = {
       'Select a curve or its legend name to make it glow. Select it again to remove the glow. With Perf Ruler on, use the legend.',
     lineLabels: 'Line Labels',
     frameworkLabel: 'Framework Line Label',
+    compactFrameworkInfo:
+      'On small screens, the plot shows framework names only when they distinguish curves for the same GPU. The legend lists the full names.',
     offloadingLabel: 'Offloading Label',
     perfRuler: 'Perf Ruler',
     perfRulerInfo:
@@ -580,6 +587,7 @@ const SCATTER_STRINGS = {
       `No point in this selection has a valid idle window, so none is drawn at ${pct}% utilization. Set Utilization to 100% for measured energy.`,
     unofficialTitle: (branch: string) => `Unofficial: ${branch}`,
     unofficialRun: 'Unofficial run',
+    showAll: 'Show all',
     branch: 'Branch',
     viewWorkflow: 'View workflow run',
   },
@@ -602,6 +610,7 @@ const SCATTER_STRINGS = {
       '点击曲线或图例名称即可点亮曲线，再次点击可取消高亮。使用性能标尺时，请点击图例名称。',
     lineLabels: '曲线标签',
     frameworkLabel: '曲线框架标签',
+    compactFrameworkInfo: '小屏幕上仅在同一 GPU 有多条曲线时标出框架名。图例显示完整名称。',
     offloadingLabel: 'offload 标签',
     perfRuler: '性能标尺',
     perfRulerInfo:
@@ -628,6 +637,7 @@ const SCATTER_STRINGS = {
       `当前选择的数据点都缺少有效的空闲窗口，因此服务时长占比为 ${pct}% 时无法绘制。将服务时长占比设为 100% 即可查看实测能耗。`,
     unofficialTitle: (branch: string) => `非官方：${branch}`,
     unofficialRun: '非官方运行',
+    showAll: '显示全部',
     branch: '分支',
     viewWorkflow: '查看工作流运行记录',
   },
@@ -712,6 +722,7 @@ const ScatterGraph = React.memo(
       powerCompare,
       powerRole,
       utilization,
+      tokenBasis,
     } = useInferenceDisplay();
     const {
       setBestPerSku,
@@ -768,6 +779,13 @@ const ScatterGraph = React.memo(
     const locale = useLocale();
     // PowerX names the boundaries the way its Count control does.
     const powerXSurface = usePowerXSurface();
+    const narrowViewport = useMediaQuery(POWERX_LEGEND_NOTICE_QUERY);
+    const compactPowerX = powerXSurface && narrowViewport;
+    const powerXEnergy =
+      powerXSurface &&
+      !videoChart &&
+      !minimalChrome &&
+      powerXViewFor(selectedYAxisMetric, powerCompare) === 'energy';
     const powerLabelStyle: PowerBasisLabelStyle = powerXSurface ? 'count' : 'basis';
     // PowerX, Power draw as % of TDP: shade each chip's headroom from its P90 draw to 100 %.
     const headroomShading = powerXSurface && powerXShowsHeadroom(selectedYAxisMetric, powerCompare);
@@ -1222,6 +1240,18 @@ const ScatterGraph = React.memo(
     ]);
 
     const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
+    const noticeActions = {
+      onLinkClick: ({ issue }: KnownIssueAnnotation) => {
+        if (issue) {
+          track('inference_known_issue_clicked', { gpu: issue.hwKey, issue: issue.issueRef });
+        }
+      },
+      onDismiss: (annotation: KnownIssueAnnotation) => {
+        track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
+        dismissNotice(annotation);
+      },
+      dismissLabel: locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+    };
     const knownIssueAnnotations = useMemo((): KnownIssueAnnotation[] => {
       const visibleOverlayPoints = processedOverlayData.filter((p) =>
         activeOverlayHwTypes.has(p.hwKey as string),
@@ -2053,8 +2083,7 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      dismissNotice,
-      locale,
+      noticeActions,
       presence,
       isPresencePending,
       showPowerTelemetry,
@@ -2070,8 +2099,7 @@ const ScatterGraph = React.memo(
       getCssColor,
       resolveColor,
       knownIssueAnnotations,
-      dismissNotice,
-      locale,
+      noticeActions,
       presence,
       isPresencePending,
       showPowerTelemetry,
@@ -2586,6 +2614,7 @@ const ScatterGraph = React.memo(
             : false,
           locale,
           powerLabelStyle,
+          tokenBasis,
           color: pointColor(d, isOverlay),
         }),
       [
@@ -2596,6 +2625,7 @@ const ScatterGraph = React.memo(
         overlayData,
         locale,
         powerLabelStyle,
+        tokenBasis,
         pointColor,
       ],
     );
@@ -2754,10 +2784,43 @@ const ScatterGraph = React.memo(
         return occluders;
       };
 
+      const pillLayout = (ctx: RenderContext, occluders: PillOccluder[], avoidPoints: boolean) => {
+        const obstacles =
+          compactPowerX || avoidPoints
+            ? occluders.flatMap(({ points }) =>
+                points.map(({ x, y }) => ({
+                  left: x - MARK_REACH,
+                  right: x + MARK_REACH,
+                  top: y - MARK_REACH,
+                  bottom: y + MARK_REACH,
+                })),
+              )
+            : [];
+        if (compactPowerX) {
+          const corner = svgBBox(
+            ctx.layout.zoomGroup.node()?.querySelector('.better-corner') ?? null,
+          );
+          if (corner) {
+            obstacles.push({
+              left: corner.x,
+              right: corner.x + corner.width,
+              top: corner.y,
+              bottom: corner.y + corner.height,
+            });
+          }
+        }
+        return {
+          occluders,
+          obstacles,
+          narrowPillLimit: compactPowerX ? Infinity : undefined,
+          labelEverySeries: !compactPowerX,
+        };
+      };
+
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
-        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}`,
+        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}:${compactPowerX}`,
         render: (zoomGroup, ctx) => {
           const ir = interactionRef.current;
           const xScale = ctx.xScale as ContinuousScale;
@@ -2993,6 +3056,7 @@ const ScatterGraph = React.memo(
           }
 
           let lineLabels: LineLabelPlacement[] = [];
+          const sharedGpuNames = new Set<string>();
           const lineLabelMeta = new Map<
             string,
             { variantId: string; suffix: string; runTag: string }
@@ -3069,6 +3133,18 @@ const ScatterGraph = React.memo(
               ];
             });
             const labelSeries = [...officialSeries, ...overlaySeries];
+            if (compactPowerX) {
+              // Keep framework names on the plot when the GPU name alone is ambiguous.
+              const names = new Set<string>();
+              const hardware = new Set(
+                labelSeries.map(({ seriesId }) => lineLabelHardwareKey(seriesId)),
+              );
+              for (const hw of hardware) {
+                const { label } = getHardwareConfig(hw, modelLabel);
+                if (names.has(label)) sharedGpuNames.add(label);
+                names.add(label);
+              }
+            }
 
             lineLabels = placeLineLabels(labelSeries, xScale, yScale, {
               collisionWidth: 120,
@@ -3109,22 +3185,16 @@ const ScatterGraph = React.memo(
           }
 
           const occluders = showLineLabels ? pillOccluders(xScale, yScale) : [];
+          const widthBudget = pillWidthBudget(ctx.width);
+          // The direction chip normally renders last. Measure it before placing compact labels.
+          if (compactPowerX && showLineLabels) betterCorner.render?.(zoomGroup, ctx);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            occluders,
-            // Video deployments keep pills off every drawn point, as /vgx does.
-            obstacles: videoChart
-              ? occluders.flatMap(({ points }) =>
-                  points.map((at) => ({
-                    left: at.x - VIDEO_MARK_REACH,
-                    right: at.x + VIDEO_MARK_REACH,
-                    top: at.y - VIDEO_MARK_REACH,
-                    bottom: at.y + VIDEO_MARK_REACH,
-                  })),
-                )
-              : undefined,
-            labelEverySeries: true,
-            iconFor: (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
+            ...pillLayout(ctx, occluders, videoChart || powerXEnergy),
+            iconFor:
+              compactPowerX && Number.isFinite(widthBudget)
+                ? undefined
+                : (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
               labelGroup
                 .attr('data-visible', label.visible ? '1' : '0')
@@ -3157,9 +3227,15 @@ const ScatterGraph = React.memo(
               const variantSegments = suffix
                 ? [{ className: 'll-variant', text: suffix, fill: 'white', weight: '500' }]
                 : [];
+              const marker = compactPowerX && label.key.startsWith('overlay-') ? '✕ ' : '';
               const segments = isHardwareLabel
                 ? [
-                    { className: 'll-gpu', text: config.label, fill: 'white', weight: '700' },
+                    {
+                      className: 'll-gpu',
+                      text: marker + config.label,
+                      fill: 'white',
+                      weight: '700',
+                    },
                     ...(precisionLabel
                       ? [
                           {
@@ -3170,7 +3246,9 @@ const ScatterGraph = React.memo(
                           },
                         ]
                       : []),
-                    ...(engineLabel && showFrameworkLabel
+                    ...(engineLabel &&
+                    showFrameworkLabel &&
+                    (!compactPowerX || sharedGpuNames.has(config.label))
                       ? [
                           {
                             className: 'll-engine',
@@ -3186,7 +3264,7 @@ const ScatterGraph = React.memo(
                 : [
                     {
                       className: 'll-plain',
-                      text: coreLabel,
+                      text: marker + coreLabel,
                       fill: 'white',
                       weight: '600',
                     },
@@ -3194,11 +3272,7 @@ const ScatterGraph = React.memo(
                     ...variantSegments,
                   ];
               const textX = Number(text.attr('x') ?? 0);
-              const fitted = fitPillSegments(
-                segments,
-                pillWidthBudget(ctx.width) - textX - 10,
-                measurePillText,
-              );
+              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
               // Translators can insert tspans without bound data; those match no key and exit.
               text
                 .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
@@ -3372,10 +3446,11 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(zoomGroup, zoomLabels, {
-              occluders: pillOccluders(newXScale, newYScale),
-              labelEverySeries: true,
-            });
+            updateRenderedLineLabels(
+              zoomGroup,
+              zoomLabels,
+              pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy),
+            );
           }
         },
       };
@@ -3824,22 +3899,12 @@ const ScatterGraph = React.memo(
         const current = interactionRef.current;
         return {
           chartId,
-          annotations: current.knownIssueAnnotations,
+          annotations: compactPowerX ? [] : current.knownIssueAnnotations,
           background: current.getCssColor('--background'),
           foreground: current.getCssColor('--foreground'),
           mutedForeground: current.getCssColor('--muted-foreground'),
           topInset: betterCornerTopInset(betterDirection),
-          onLinkClick: (annotation) =>
-            annotation.issue &&
-            track('inference_known_issue_clicked', {
-              gpu: annotation.issue.hwKey,
-              issue: annotation.issue.issueRef,
-            }),
-          onDismiss: (annotation) => {
-            track('inference_chart_notice_dismissed', { notice: chartNoticeKey(annotation) });
-            current.dismissNotice(annotation);
-          },
-          dismissLabel: current.locale === 'zh' ? '关闭提示' : 'Dismiss notice',
+          ...current.noticeActions,
         };
       });
 
@@ -4035,6 +4100,8 @@ const ScatterGraph = React.memo(
       powerCompareBaseId,
       powerRole,
       powerXSurface,
+      compactPowerX,
+      powerXEnergy,
       headroomShading,
       groupedData,
       overlayGroups,
@@ -4335,7 +4402,7 @@ const ScatterGraph = React.memo(
           currentZoomRenderContext(display.svg, display.ctx),
         );
       }
-    }, [getDisplaySelection, knownIssueAnnotations, getCssColor, resolveColor]);
+    }, [getDisplaySelection, knownIssueAnnotations, compactPowerX, getCssColor, resolveColor]);
 
     useLayoutEffect(() => {
       if (overlayData) return;
@@ -4475,7 +4542,12 @@ const ScatterGraph = React.memo(
 
     return (
       <div
-        className="contents"
+        className={cn(
+          'contents',
+          powerXEnergy && 'powerx-energy-chart',
+          (compactPowerX || powerXEnergy) &&
+            '[&_.sidebar-legend_label>.truncate]:whitespace-normal [&_.sidebar-legend_label>.truncate]:wrap-anywhere',
+        )}
         data-orange-chicken-eligible={
           selectedScenario === Scenario.AgenticTraces ? 'true' : undefined
         }
@@ -4518,6 +4590,9 @@ const ScatterGraph = React.memo(
           }
           legendElement={
             <>
+              {compactPowerX && (
+                <PowerXChartNotices annotations={knownIssueAnnotations} {...noticeActions} />
+              )}
               {!minimalChrome && (
                 <InlineNudgeSlot slot={NUDGE_SLOTS.inferenceLegend} className="mb-2" />
               )}
@@ -4543,7 +4618,7 @@ const ScatterGraph = React.memo(
                           return {
                             name: `✕ unofficial-run-${info.id}`,
                             label: getInferenceRunLabel(
-                              `✕ ${branch}`,
+                              powerXEnergy ? `${legendT.unofficialRun} #${info.id}` : `✕ ${branch}`,
                               overlayData.data.filter(
                                 (point) =>
                                   overlayRunIndex(point.run_url ?? null, runIndexByUrl) === idx &&
@@ -4556,6 +4631,7 @@ const ScatterGraph = React.memo(
                                 ? overlayRooflineDasharray(idx)
                                 : undefined,
                             title: legendT.unofficialTitle(branch),
+                            isRemovable: !powerXEnergy,
                             isHighlighted: true,
                             hw: `overlay-run-${info.id}`,
                             isActive: true,
@@ -4565,18 +4641,20 @@ const ScatterGraph = React.memo(
                             onClick: () => {
                               if (neon) toggleNeon(`overlay-run-${info.id}`);
                             },
-                            onShowPoints: () => {
-                              setPointsTableTarget({
-                                kind: 'overlay',
-                                runIndex: idx,
-                                runId: info.id,
-                                branch,
-                              });
-                              track('inference_legend_points_table_opened', {
-                                gpu: `overlay-run-${info.id}`,
-                                framework: 'overlay',
-                              });
-                            },
+                            onShowPoints: powerXEnergy
+                              ? undefined
+                              : () => {
+                                  setPointsTableTarget({
+                                    kind: 'overlay',
+                                    runIndex: idx,
+                                    runId: info.id,
+                                    branch,
+                                  });
+                                  track('inference_legend_points_table_opened', {
+                                    gpu: `overlay-run-${info.id}`,
+                                    framework: 'overlay',
+                                  });
+                                },
                             tooltip: (
                               <div className="font-normal text-xs">
                                 <div className="font-medium text-destructive">
@@ -4647,13 +4725,15 @@ const ScatterGraph = React.memo(
                                   handleToggleHwType(key);
                                   track('latency_hw_type_toggled', { gpu: key });
                                 },
-                        onShowPoints: () => {
-                          setPointsTableTarget({ kind: 'official', hwKey: key });
-                          track('inference_legend_points_table_opened', {
-                            gpu: key,
-                            framework: hwConfig.framework ?? '',
-                          });
-                        },
+                        onShowPoints: powerXEnergy
+                          ? undefined
+                          : () => {
+                              setPointsTableTarget({ kind: 'official', hwKey: key });
+                              track('inference_legend_points_table_opened', {
+                                gpu: key,
+                                framework: hwConfig.framework ?? '',
+                              });
+                            },
                         tooltip: legendChangelogs.has(key)
                           ? formatChangelogDescription(
                               legendChangelogs.get(key)!.entries.map((entry) => entry.description),
@@ -4737,6 +4817,7 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-parallelism-labels',
                     label: legendT.parallelismLabels,
+                    advanced: powerXEnergy,
                     checked: useAdvancedLabels,
                     onCheckedChange: (checked: boolean) => {
                       setUseAdvancedLabels(checked);
@@ -4762,6 +4843,7 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-gradient-labels',
                     label: legendT.gradientLabels,
+                    advanced: powerXEnergy,
                     checked: showGradientLabels,
                     onCheckedChange: (checked: boolean) => {
                       setShowGradientLabels(checked);
@@ -4796,6 +4878,7 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-framework-label',
                     label: legendT.frameworkLabel,
+                    infoTooltip: compactPowerX ? legendT.compactFrameworkInfo : undefined,
                     advanced: true,
                     checked: showFrameworkLabel,
                     onCheckedChange: (checked: boolean) => {
@@ -4844,6 +4927,7 @@ const ScatterGraph = React.memo(
                 }}
                 reset={{
                   id: 'scatter-reset-filter',
+                  label: powerXEnergy ? legendT.showAll : undefined,
                   disabled:
                     effectiveOfficialHwTypes.size >= hwTypesWithData.size &&
                     activeOverlayHwTypes.size >= scopedOverlayHwTypes.size &&

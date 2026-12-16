@@ -273,6 +273,7 @@ const GPUGraph = React.memo(
     } = useInferenceFilters();
     const {
       selectedYAxisMetric,
+      tokenBasis,
       hideNonOptimal: savedHideNonOptimal,
       showPointLabels,
       logScale,
@@ -1171,6 +1172,8 @@ const GPUGraph = React.memo(
             ? presenceRef.current?.log.has(d.id) === true
             : false,
           locale,
+          powerLabelStyle: powerXSurface ? 'count' : 'basis',
+          tokenBasis,
           color: getColor(d),
         }),
       [
@@ -1182,6 +1185,8 @@ const GPUGraph = React.memo(
         getColor,
         runNumbering,
         locale,
+        powerXSurface,
+        tokenBasis,
       ],
     );
     const hoverCard = useCallback(

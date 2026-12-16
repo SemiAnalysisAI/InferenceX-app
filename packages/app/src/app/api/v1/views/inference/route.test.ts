@@ -729,10 +729,12 @@ describe('GET /api/v1/views/inference', () => {
     expect(invalidBody.param).toBe('xstat');
   });
 
-  it('defaults Qwen to E2EL and newer GPUs, with explicit axis and hardware overrides', async () => {
+  it('defaults Qwen to E2EL and newer GPUs for throughput, but includes every GPU for PowerX', async () => {
     const hardware = ['mi300x', 'mi325x', 'h100', 'h200', 'mi355x', 'b200'];
     mockGetLatestBenchmarks.mockResolvedValue(
-      hardware.map((gpu) => makeRow({ model: 'qwen3.5', hardware: gpu, framework: 'sglang' })),
+      hardware.map((gpu) =>
+        makeRow({ model: 'qwen3.5', hardware: gpu, framework: 'sglang', metrics: power }),
+      ),
     );
     const url = '/api/v1/views/inference?model=Qwen-3.5-397B-A17B&metric=tpPerGpu';
     const defaultResponse = await GET(request(url));
@@ -757,6 +759,10 @@ describe('GET /api/v1/views/inference', () => {
     expect(all.series.map((series: { gpu: string }) => series.gpu).sort()).toEqual(
       hardware.toSorted(),
     );
+    const energy = await getResponse(
+      '/api/v1/views/inference?model=Qwen-3.5-397B-A17B&metric=measuredJPerTotalToken',
+    );
+    expect(seriesHardware(energy.series)).toEqual(hardware.toSorted());
   });
 
   it('defaults Qwen to the cross-framework winner while best=false keeps both engines', async () => {

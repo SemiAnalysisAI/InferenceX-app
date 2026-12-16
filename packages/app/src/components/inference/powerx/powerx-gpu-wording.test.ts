@@ -22,6 +22,14 @@ describe('PowerX GPU wording', () => {
     expect(surfaceMetricText(zhLabel, false, 'zh')).toBe('每芯片实测平均功耗（W）');
   });
 
+  it('identifies modeled energy per token as an estimate on the PowerX chart', () => {
+    const title = metricChartTitle(chart, 'y_utilityModeledJPerTotalToken', 'en');
+    expect(surfaceMetricText(title, true, 'en')).toBe('Estimated Facility Joules per Total Token');
+    const label = metricLabel(chart, 'y_itModeledJPerOutputToken', 'zh');
+    expect(surfaceMetricText(label, true, 'zh')).toContain('估算 IT 能耗');
+    expect(surfaceMetricText(title, false, 'en')).toBe(title);
+  });
+
   it('renames units with the words and leaves other words alone', () => {
     expect(powerXGpuWording('Token Throughput per Chip (tok/s/chip)', 'en')).toBe(
       'Token Throughput per GPU (tok/s/GPU)',

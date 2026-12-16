@@ -626,6 +626,7 @@ it('opens an old Inference power link on PowerX with the same metric', () => {
   );
   cy.get('[data-testid="powerx-more-views-toggle"]').should('not.exist');
   cy.get('[data-testid="measured-power-display"]').should('not.exist');
+  cy.get('[data-testid="powerx-advanced-toggle"]').click();
   cy.get('[data-testid="measured-power-statistic-average"]').should(
     'have.attr',
     'aria-pressed',
@@ -645,12 +646,13 @@ it('replots measured settings for official and unofficial data and preserves ove
   cy.get('#scatter-hide-non-optimal').then(($toggle) => {
     if ($toggle.attr('data-state') === 'checked') cy.wrap($toggle).click();
   });
+  cy.get('[data-testid="powerx-advanced-toggle"]').click();
   cy.get('[data-testid="measured-power-statistic-p75"]').click();
   cy.get('[data-testid="chart-figure"] h2').should('contain', 'Measured P75 Fleet Power per GPU');
   assertMeasuredValues('scatter', [500, 510, 520, 530]);
   assertMeasuredValues('.unofficial-overlay-pt', [550, 560, 570, 580]);
   cy.get('[data-testid="powerx-tab-energy"]').click();
-  cy.get('[data-testid="chart-figure"] h2').should('contain', 'Measured Joules per Token');
+  cy.get('[data-testid="chart-figure"] h2').should('contain', 'Measured GPU energy');
   assertMeasuredValues('scatter', [2, 3, 4, 5]);
   assertMeasuredValues('.unofficial-overlay-pt', [3, 4, 5, 6]);
   cy.get('[aria-label="Dismiss measured-comparison"]').click();
@@ -665,6 +667,7 @@ it('says when chosen GPU configs report no measured power, and plots them on oth
     '/pwx?g_model=DeepSeek-V4-Pro&i_seq=1k%2F1k&i_prec=fp4&i_metric=y_measuredAvgPower&i_gpus=b300_sglang',
     { onBeforeLoad: unlockAgenticGate },
   );
+  cy.get('[data-testid="powerx-runs-toggle"]').click();
   cy.get('[data-testid="gpu-multiselect"]').should('contain', 'B300 (SGLang)');
   cy.get('[data-testid="scatter-empty-state"]')
     .should('have.attr', 'data-reason', 'selection')
@@ -683,8 +686,6 @@ const showAllPoints = () =>
   });
 const typeUtilization = (value: string) =>
   cy.get('[data-testid="utilization-value"]').clear().type(`${value}{enter}`);
-const SECONDARY_CONTROLS_TOGGLE = '[data-testid="inference-secondary-controls"] > button';
-const changedCount = (label: string) => Number(/\d+/u.exec(label)?.[0] ?? 0);
 
 describe('PowerX utilization', () => {
   const idleRows = measuredRows(null).map((row, index) => ({
@@ -718,11 +719,9 @@ describe('PowerX utilization', () => {
         },
       });
       if (width < 768) {
-        cy.get(SECONDARY_CONTROLS_TOGGLE)
-          .click()
-          .invoke('text')
-          .then(changedCount)
-          .as('changedAt50');
+        cy.get('[data-testid="powerx-advanced-toggle"]').click();
+        cy.get('[data-testid="powerx-advanced-utilization"]').should('contain.text', '50%');
+        cy.get('[data-testid="powerx-advanced-toggle"]').click();
       }
       showAllPoints();
       cy.get('[data-testid="utilization-value"]').should('have.value', '50');
@@ -789,11 +788,8 @@ describe('PowerX utilization', () => {
       cy.get('[data-testid="utilization-hidden-note"]').should('not.exist');
       cy.get('[data-testid="chart-utilization-qualifier"]').should('not.exist');
       if (width < 768) {
-        cy.get('@changedAt50').then((changedAt50) => {
-          cy.get(SECONDARY_CONTROLS_TOGGLE).should(($toggle) => {
-            expect(changedCount($toggle.text())).to.equal(Number(changedAt50) - 1);
-          });
-        });
+        cy.get('[data-testid="powerx-advanced-toggle"]').click();
+        cy.get('[data-testid="powerx-advanced-utilization"]').should('not.exist');
       }
     });
   }

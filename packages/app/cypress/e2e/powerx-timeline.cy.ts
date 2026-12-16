@@ -19,9 +19,9 @@ const resultName = (hardware: string, conc: number) =>
   `dsv4_8k1k_fp4_sglang_tp8-pp1-dcp1-pcp1-ep1-dpafalse_disagg-false_spec-none_conc${conc}_${hardware}-host-0123456789abcdef0123`;
 
 let rowId = 980000;
-const rows = (runUrl: string, hardware: 'b200' | 'h200') =>
+const rows = (runUrl: string, hardware: 'b200' | 'h200' | 'vr200') =>
   CONFIGS.map(([conc, intvty, outputTput, watts]) => ({
-    id: hardware === 'b200' ? rowId++ : 0,
+    id: hardware === 'h200' ? 0 : rowId++,
     hardware,
     framework: 'sglang',
     model: MODEL,
@@ -106,17 +106,17 @@ const availability = [
   },
 ];
 
-function interceptRows() {
-  cy.intercept('GET', '/api/v1/availability/compact', { body: availabilityBody(availability) }).as(
-    'availability',
-  );
-  cy.intercept('GET', '/api/v1/benchmarks*', { body: rows(RUN_URL, 'b200') }).as('benchmarks');
+function interceptRows(hardware: 'b200' | 'vr200' = 'b200') {
+  cy.intercept('GET', '/api/v1/availability/compact', {
+    body: availabilityBody([{ ...availability[0], hardware }]),
+  }).as('availability');
+  cy.intercept('GET', '/api/v1/benchmarks*', { body: rows(RUN_URL, hardware) }).as('benchmarks');
   cy.intercept('GET', '/api/v1/workflow-info*', {
     body: { runs: [], changelogs: [], configs: [] },
   });
   cy.intercept('GET', '/api/v1/workflow-changelogs*', { body: { dates: [] } });
   cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, {
-    body: seriesFor('b200', RUN_URL, RUN_ID),
+    body: seriesFor(hardware, RUN_URL, RUN_ID),
   }).as('series');
 }
 
@@ -145,8 +145,8 @@ function interceptOverlay() {
   }).as('overlaySeries');
 }
 
-function visitChart(extraParams: string) {
-  interceptRows();
+function visitChart(extraParams: string, hardware?: 'b200' | 'vr200') {
+  interceptRows(hardware);
   cy.visit(`/pwx?g_model=DeepSeek-V4-Pro&i_seq=8k/1k&i_prec=fp4${extraParams}`, {
     onBeforeLoad(win) {
       win.localStorage.setItem('inferencex-star-modal-dismissed', String(Date.now()));
@@ -217,7 +217,8 @@ describe('PowerX measured power timeline', () => {
   });
 });
 
-const tab = (value: string) => cy.get(`[data-testid="powerx-tab-${value}"]`);
+const control = (id: string) => cy.get(`[data-testid="${id}"]`);
+const tab = (value: string) => control(`powerx-tab-${value}`);
 const expectTab = (value: string) => {
   tab(value).should('have.attr', 'aria-selected', 'true');
   cy.get('[data-testid="powerx-tabs"] [role="tab"]').should(($tabs) => {
@@ -238,6 +239,30 @@ describe('PowerX tabs and share links', () => {
     cy.viewport(1360, 900);
   });
 
+  it('introduces the tutorial once and keeps the named link on a narrow phone', () => {
+    cy.viewport(320, 600);
+    cy.visit('/pwx', {
+      onBeforeLoad(win) {
+        win.localStorage.setItem('inferencex-feature-gate-konami-v1', '1');
+        win.localStorage.removeItem('inferencex-powerx-guide-visits');
+      },
+    });
+    control('powerx-tutorial-open').should('be.visible').and('have.attr', 'href', '/pwx/tutorial');
+    control('powerx-tutorial-intro').find('button').click();
+    control('powerx-tutorial-link').should('be.focused');
+    cy.window()
+      .its('localStorage')
+      .invoke('getItem', 'inferencex-powerx-guide-visits')
+      .should('eq', '1');
+    cy.reload();
+    control('powerx-tutorial-link')
+      .should('be.visible')
+      .and('contain.text', 'How we measure power');
+    control('powerx-tutorial-intro').should('not.exist');
+    control('powerx-tutorial-link').click();
+    cy.location('pathname').should('eq', '/pwx/tutorial');
+  });
+
   it('keeps the active tab in the address bar, so a reload or copied address reopens it', () => {
     visitChart('');
     expectTab('energy');
@@ -256,6 +281,103 @@ describe('PowerX tabs and share links', () => {
       cy.reload();
       expectTab(value);
     }
+  });
+
+  it('keeps the official and unofficial Energy curves visible and inspectable on a phone', () => {
+    interceptOverlay();
+    visitChart(
+      `&i_metric=y_measuredJPerOutputToken&i_tokens=uncached&i_xmode=interactivity&unofficialrun=${OVERLAY_RUN_ID}`,
+      'vr200',
+    );
+    control('powerx-energy-per-output')
+      .should('be.visible')
+      .and('have.attr', 'aria-pressed', 'true');
+    const preview = '[data-testid="vera-rubin-official-preview-notice"]';
+    cy.get(preview).should('be.visible');
+    cy.viewport(390, 844);
+    control('powerx-tabs').should(([$tabs]) => {
+      expect($tabs.scrollHeight).to.equal($tabs.clientHeight);
+    });
+    cy.get(preview).should(($notice) => {
+      const plot = $notice[0].ownerDocument.querySelector('.better-corner')!.closest('svg')!;
+      const box = $notice[0].getBoundingClientRect();
+      expect(box.top).to.be.gte(plot.getBoundingClientRect().bottom);
+      expect(box.right).to.be.lte(390);
+    });
+    cy.get(preview).find('button').click();
+    cy.get(preview).should('not.exist');
+    control('chart-figure')
+      .find('h2')
+      .invoke('prop', 'innerText')
+      .should('include', 'J/output token')
+      .and('not.include', 'DeepSeek');
+    control('powerx-advanced-toggle').should('have.attr', 'aria-expanded', 'false').click();
+    control('powerx-energy-per')
+      .should('have.value', 'output')
+      .then(($per) => {
+        const per = $per[0].getBoundingClientRect();
+        control('powerx-boundary')
+          .should('be.visible')
+          .then(($boundary) => {
+            const boundary = $boundary[0].getBoundingClientRect();
+            expect(boundary.top).to.be.closeTo(per.top, 1);
+            expect(boundary.right).to.be.lte(per.left);
+          });
+      });
+    control('x-axis-mode-selector').should('be.visible');
+    control('powerx-advanced-toggle').click();
+    control('powerx-runs-toggle').should('have.attr', 'aria-expanded', 'false').click();
+    control('gpu-multiselect').should('be.visible');
+    control('powerx-runs-toggle').click();
+
+    cy.get('.unofficial-overlay-pt').should('have.length', 3).eq(1).click();
+    control('point-details-panel')
+      .should('contain.text', 'Unofficial')
+      .and('contain.text', 'J/output token')
+      .and('contain.text', '1.5')
+      .find(`a[href$="/runs/${OVERLAY_RUN_ID}"]`)
+      .should('be.visible');
+    cy.get('[data-run-config] summary').click();
+    cy.get('[data-run-config] [data-pinned-parallelism]').should('be.visible');
+    control('point-details-close').click();
+    const pointsButton = 'button[aria-label$=" data points"]';
+    const overlay = `Unofficial run #${OVERLAY_RUN_ID}`;
+    control('chart-legend')
+      .should('not.contain.text', 'tok/s')
+      .and('contain.text', 'Vera Rubin')
+      .and('contain.text', overlay)
+      .find(`input[type="number"], ${pointsButton}`)
+      .should('not.exist');
+    assertShareLinkParams({ unofficialruns: OVERLAY_RUN_ID });
+    let caption = '';
+    cy.window().then((win) => {
+      cy.stub(win.HTMLAnchorElement.prototype, 'click').callsFake(function (
+        this: HTMLAnchorElement,
+      ) {
+        if (this.download.endsWith('.png')) {
+          caption = Cypress.$('#chart-0-export', win.document).prop('innerText') ?? '';
+        }
+      });
+    });
+    control('export-button').first().click();
+    control('png-aspect-ratio').select('16:9');
+    control('export-png-button').click();
+    cy.wrap(null).should(() => {
+      expect(caption).to.include('J/output token').and.include('Vera Rubin');
+      expect(caption).to.include('DeepSeek');
+      expect(caption).to.include(overlay);
+    });
+    cy.reload();
+    control('chart-legend').should('contain.text', overlay);
+    control('inference-table-view-btn').click();
+    control('chart-figure').should('have.focus').find('tbody').should('be.visible');
+    control('inference-chart-view-btn').click();
+    control('chart-figure').should('have.focus');
+    control('powerx-advanced-toggle').click();
+    control('powerx-energy-per').should('have.value', 'output').select('total');
+    cy.location('search').should('not.include', 'i_tokens=uncached');
+    tab('power').click();
+    control('chart-legend').find(pointsButton).should('be.visible');
   });
 
   it('opens old GPU role links on the matching tab and role, and rewrites the address', () => {
@@ -642,6 +764,9 @@ describe('PowerX pinned share links', () => {
       cy.wait(['@availability', '@benchmarks']);
       cy.location('pathname').should('eq', '/pwx');
       expectTab(link.tab);
+      cy.get('[data-testid="powerx-advanced-toggle"]').then(($button) => {
+        if ($button.attr('aria-expanded') === 'false') cy.wrap($button).click();
+      });
       for (const testId of link.pressed) {
         cy.get(`[data-testid="${testId}"]`).should('have.attr', 'aria-pressed', 'true');
       }

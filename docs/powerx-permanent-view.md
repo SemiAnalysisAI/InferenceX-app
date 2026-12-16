@@ -191,29 +191,21 @@ On the chart:
 
 ### Header card
 
-The header card (`DashboardSectionHeader` + `ChartControls`, as on `/infx/inference`) holds, top
-to bottom:
+Choose Energy per Token, Power Draw, Breakdown or Over Time above the shared model,
+scenario and precision selectors. Each tab writes a metric and comparison pair
+(`selectPowerXView`).
 
-1. Title and description.
-2. The four views as a tab strip (`PowerXViewTabs`: Energy per Token, Power Draw, Breakdown, Over
-   Time). `powerx-views.ts` maps each tab onto a metric + compare pair (see `selectPowerXView`).
-3. The **Benchmark Config** fieldset: Model, Scenario, Precision through the shared selectors.
-4. The **Chart Config** fieldset (`PowerXChartConfig`, in place of the Y-axis metric pick): the
-   X-Axis Metric on Energy per Token and Power Draw, then the view's own controls (below).
-5. The GPU Role on every view, under an **Advanced** disclosure (the legend's `DisclosureToggle`;
-   closed on All GPUs, open when a link carries a role).
-   - A control a role pins shows its lock, "Set by …" and "Why?".
-   - They move to the Advanced header while it is closed.
-6. The **Run context** (`WorkflowInfoDisplay`) and **Compare history** fieldsets. On Run context,
-   Changelog sits at the far right as on `/infx/inference`.
+- Energy shows Boundary and Energy Per. Advanced holds the X axis, GPU role, utilization,
+  query statistic and provisioned bound when applicable.
+- Power shows Boundary and Show As. Advanced holds the X axis, GPU role and Statistic.
+- Breakdown shows Compare At and Facility. Advanced holds Chart Style and GPU role.
+- Over Time keeps Concurrency, Highlight and Time Axis in the chart card.
 
-Chart Config per view:
+A role can lock a control. Its explanation stays visible when Advanced is closed.
+Runs opens date, run and history filters.
 
-- Energy per Token: Boundary, Energy Per, and the Provisioned Bound toggle where rated lines exist.
-- Power Draw: Boundary, Show As and Statistic.
-- Breakdown: Compare At, Facility and Chart Style.
-- Over Time: nothing more; its Concurrency, Highlight and Time Axis controls stay in the chart
-  card.
+The unlocked chart introduces the tutorial once per browser if it can save the visit.
+“How we measure power” beside Share always opens the tutorial directly.
 
 Energy Per:
 
@@ -222,30 +214,30 @@ Energy Per:
 - Only All tokens and Output carry the IT, Facility and rated boundaries (`ENERGY_METRICS` in
   `powerx-views.ts`).
 - Active tokens: GPU measured on AgentX only; see [J per active token](#j-per-active-token).
+- On AgentX links with `i_tokens=uncached`, Uncached excludes estimated cache hits.
+  Choose All tokens to count them again.
 - Query also carries the IT and Facility boundaries, and a link with its Median or P90 opens
   Advanced; see [Median and P90 per query](#median-and-p90-per-query).
 
-On phones:
-
-- The title row holds "PowerX" and an icon-only Share at its right edge, with the "How we measure
-  power" card under the description.
-- Benchmark Config keeps Model, Scenario and Precision in view.
-- Chart Config, Run context and Compare history fold into "More chart controls" exactly as on
-  `/infx/inference`.
-- Under `md` the view tabs stay one underline row with short names (Energy, Power, Breakdown, Over
-  Time) that fits 390 px without scrolling.
-- Under `md` each Chart Config cell is the shared full-width native select
-  (`SegmentedToggle variant="select"`), whose options read "label — hint"
-  (`segmentedSelectOptionLabel`).
+On phones, the model, its drafter and precision stay visible below the tabs.
+Filters opens the workload and advanced settings. On Energy and Power, it also opens
+Boundary and either Energy Per or Show As. The chart heading gives the metric,
+unit and workload. Exported images keep the full model and drafter names.
 
 ### Chart card
 
-The chart card is AgentX's:
+PowerX uses the AgentX chart and includes every compatible accelerator by default,
+including H200. Best per SKU chooses which serving lines to plot for each accelerator.
+The legend preserves explicit selections.
 
 - Top: the h2 caption (model logo + title) and the Updated / Source line, with Chart/Table, Export
   and Reset at its top right.
-- Beside the plot, in one 276 px column: the shared legend (no PowerX controls in the rail) or a
-  clicked point's details.
+- Select accelerators in the legend. Show all restores the Energy curves. Table in the
+  toolbar lists the runs.
+- Tap a point to see its energy, speed, GPU count and concurrency. Power details show the
+  measured and estimated values. Run configuration includes the benchmark ID when available.
+- On narrow plots, preview and issue notices move to the legend. Framework names stay on
+  the plot when more than one framework serves the same GPU.
 - Footer: only the shared /infx/inference footer notes, with no PowerX-specific note.
 - The meaning of the GPU / IT / Facility tags (the basis pills) lives in each pill's `title`
   (`POWER_BASIS_TAG_TITLES`), not in prose.
@@ -428,7 +420,7 @@ Query) sets `i_pcompare=boundaries`:
   dashed, Facility dash-dot) with the Boundary legend section.
 - The X-Axis Metric and Show As controls apply as on any Power Draw chart.
 
-The **Provisioned Bound** toggle in Chart Config (Off | All-in provisioned):
+The **Provisioned Bound** toggle under Advanced (Off | All-in provisioned):
 
 - On the GPU-only metric it sets `i_pcompare=provisioned`, which draws exactly two lines per chip
   (`PROVISIONED_COMPARE_BASES`: GPU Level Measured solid, All in Provisioned dashed; no IT,
@@ -591,8 +583,7 @@ Every route still carries the video entries in shared registries, counted in the
   per GPU-hour, or GPUs.
 - `i_vwork` picks the `/vgx` workload; its menu names workloads as `/vgx` does
   (`workloadMenuLabels`: by resolution unless two share one).
-- The video scenario opens with every GPU. Energy per token opens without H200 because its joules
-  per token flatten the other chips; per clip it sits beside them.
+- The video scenario opens with every compatible GPU.
 - Chart Config has no Energy Per toggle (a clip is the only unit), no Statistic (no P75/P90) and
   no GPU role; Provisioned sits under Advanced.
 - Video Compare At (`i_vat`) reads on the X-Axis Metric's axis and step, has no presets, defaults

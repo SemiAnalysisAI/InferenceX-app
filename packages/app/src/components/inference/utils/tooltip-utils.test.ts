@@ -363,6 +363,42 @@ describe('modeled system-power tooltip', () => {
     }
   });
 
+  it('keeps the selected token denominator and the GPU measurement window visible on PowerX', () => {
+    const config = makeTooltipConfig({
+      powerLabelStyle: 'count',
+      selectedYAxisMetric: 'y_utilityModeledJPerTotalToken',
+      data: pt({
+        y: 0.09,
+        modeledSystemPower: systemPower,
+        measuredJPerTotalToken: { y: 0.05, roof: false },
+        measuredJPerOutputToken: { y: 15, roof: false },
+        utilityModeledJPerTotalToken: { y: 0.09, roof: false },
+        utilityModeledJPerOutputToken: { y: 27, roof: false },
+        power_audit: {
+          observed_gpu_count: 16,
+          expected_gpu_count: 16,
+          window_start_unix: 100,
+          window_end_unix: 225,
+        },
+      }),
+    });
+    const doc = new DOMParser().parseFromString(detailsHtml(config), 'text/html');
+    expect(
+      perGpuCells(config)
+        .slice(1)
+        .map((cells) => cells.at(-1)),
+    ).toEqual(['0.05', '—', '0.09']);
+    expect(doc.querySelector('[data-pinned-parallelism]')?.closest('details')?.open).toBe(false);
+    expect(doc.body.textContent).toContain('cached input');
+    expect(doc.querySelector('[data-testid="tooltip-power-details"]')?.textContent).toContain(
+      '27 J/output token',
+    );
+    doc.querySelectorAll('details').forEach((section) => section.remove());
+    expect(doc.body.textContent).toContain('16/16 GPUs · 2 min 5 s');
+    expect(detailsText({ ...config, locale: 'zh' })).toContain('16/16 张 GPU · 2 分 5 秒');
+    expect(doc.querySelector('tr[aria-current]')?.lastElementChild?.textContent).toBe('0.09');
+  });
+
   it('dashes idle the model cannot reach and keeps GPU alone without a supported model', () => {
     const noModeledIdle = pt({
       idle_avg_power_w: 224,

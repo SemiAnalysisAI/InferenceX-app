@@ -39,7 +39,7 @@ const config = (
   role: 'all' | 'decode' = 'all',
   roleSplit = true,
   video = false,
-  agentic = false,
+  agenticTokenBasis?: 'total' | 'uncached',
   utilization?: { value: number; onChange: (next: number) => void; idleWindow: boolean },
 ) => (
   <TooltipProvider>
@@ -50,7 +50,7 @@ const config = (
       roleSplit={roleSplit}
       onRoleChange={noop}
       video={video}
-      agentic={agentic}
+      agenticTokenBasis={agenticTokenBasis}
       utilization={utilization}
     />
   </TooltipProvider>
@@ -76,7 +76,7 @@ const facilityTotal: PowerXSelection = {
   compare: 'none',
 };
 const atUtilization = (value: number, idleWindow: boolean) =>
-  config(facilityTotal, 'all', true, false, false, { value, onChange: noop, idleWindow });
+  config(facilityTotal, 'all', true, false, undefined, { value, onChange: noop, idleWindow });
 
 describe('PowerXChartConfig', () => {
   it('offers video every boundary, with no percentile and the rated bound under Advanced', () => {
@@ -124,19 +124,22 @@ describe('PowerXChartConfig', () => {
       ['Input', false],
       ['Query', false],
     ]);
-    expect(perOff(markup(total, 'all', true, false, true))).toEqual([
+    expect(perOff(markup(total, 'all', true, false, 'total'))).toEqual([
       ['All tokens', false],
       ['Active tokens', false],
       ['Output', false],
       ['Input', false],
       ['Query', false],
     ]);
+    const shared = markup(total, 'all', true, false, 'uncached');
+    expect(pressed(shared, 'powerx-energy-per')).toEqual(['Uncached']);
+    expect(perOff(shared)).toContainEqual(['All tokens', false]);
     const active = markup(
       { metric: 'y_measuredJPerActiveToken', compare: 'none' },
       'all',
       true,
       false,
-      true,
+      'total',
     );
     expect(pressed(active, 'powerx-energy-per')).toEqual(['Active tokens']);
     expect(buttons(active, 'powerx-boundary').map((button) => button.disabled)).toEqual([
@@ -181,7 +184,7 @@ describe('PowerXChartConfig', () => {
   });
 
   it('keeps Utilization under Advanced on whole-deployment energy under All GPUs only', () => {
-    const atDefault = markup(facilityTotal, 'all', true, false, false, {
+    const atDefault = markup(facilityTotal, 'all', true, false, undefined, {
       value: 100,
       onChange: noop,
       idleWindow: true,
@@ -191,12 +194,12 @@ describe('PowerXChartConfig', () => {
     ).not.toBeNull();
     expect(utilizationCell(atDefault)).toBeNull();
     const utilization = { value: 50, onChange: noop, idleWindow: true };
-    const scaled = markup(facilityTotal, 'all', true, false, false, utilization);
+    const scaled = markup(facilityTotal, 'all', true, false, undefined, utilization);
     expect(
       scaled.querySelector('[data-testid="powerx-advanced"] [data-testid="powerx-utilization"]'),
     ).not.toBeNull();
     expect(
-      utilizationCell(markup(facilityTotal, 'decode', true, false, false, utilization)),
+      utilizationCell(markup(facilityTotal, 'decode', true, false, undefined, utilization)),
     ).toBeNull();
   });
 
@@ -257,7 +260,7 @@ describe('PowerXChartConfig', () => {
           role="all"
           roleSplit
           onRoleChange={noop}
-          agentic
+          agenticTokenBasis="total"
           queryEnergyOmitted={3}
         />
       </TooltipProvider>,

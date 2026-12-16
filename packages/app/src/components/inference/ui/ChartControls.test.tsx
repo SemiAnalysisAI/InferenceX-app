@@ -426,7 +426,7 @@ describe('Axis option help', () => {
     pointer(help, 'pointerover');
     const content = await eventually(() => testId('option-help-content-y_tpPerGpu'));
     expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('Rate of total tokens');
+    await eventually(() => expect(content.textContent).toContain('Rate of total tokens'));
     expect(get('#y-axis-select').getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -434,17 +434,17 @@ describe('Axis option help', () => {
     await openMenu('yaxis-metric-selector');
     type(searchInput(), 'Total Tokens per $1 TCO');
     await eventually(() => testId('option-help-y_tokensPerDollarH'));
-    useFakeTimers();
     pointer(testId('option-help-y_tokensPerDollarH'), 'pointerover');
-    expect(isVisible(testId('option-help-content-y_tokensPerDollarH'))).toBe(true);
+    const content = await eventually(() => testId('option-help-content-y_tokensPerDollarH'));
+    await eventually(() => expect(content.textContent).toContain('infrastructure spend'));
+    expect(isVisible(content)).toBe(true);
     expect(document.activeElement).toBe(searchInput());
+    useFakeTimers();
     pointer(testId('option-help-y_tokensPerDollarH'), 'pointerout');
     tick(100);
-    pointer(testId('option-help-content-y_tokensPerDollarH'), 'pointerover');
+    pointer(content, 'pointerover');
     tick(300);
-    const content = testId('option-help-content-y_tokensPerDollarH');
-    expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('infrastructure spend');
+    expect(isVisible(testId('option-help-content-y_tokensPerDollarH'))).toBe(true);
     pointer(content, 'pointerout');
     tick(300);
     expect($('[data-testid="option-help-content-y_tokensPerDollarH"]')).toBeNull();
@@ -482,7 +482,7 @@ describe('Axis option help', () => {
     click(await eventually(() => testId('option-help-y_tokensPerDollarH')));
     const content = await eventually(() => testId('option-help-content-y_tokensPerDollarH'));
     expect(isVisible(content)).toBe(true);
-    expect(content.textContent).toContain('infrastructure spend');
+    await eventually(() => expect(content.textContent).toContain('infrastructure spend'));
     expect(get('code', content).textContent).toBe(
       'tok/$ = (total tok/s/chip × 3,600) ÷ all-in cost per chip-hour ($)',
     );

@@ -1,4 +1,5 @@
 import { GET as derived } from '@/app/api/v1/derived-agentic-metrics/route';
+import { getMeasuredMetricConfig } from '@/components/inference/measured-metric-config';
 import {
   defaultInferenceHardware,
   defaultInferenceXAxisMode,
@@ -399,7 +400,7 @@ export function GET(request: NextRequest) {
     const date = parseDateParam(search.get('date'), 'date');
     const runId = parseRunIdParam(search.get('runId'));
     const gpus =
-      !search.has('gpus') && displayName === Model.Qwen3_5
+      !search.has('gpus') && displayName === Model.Qwen3_5 && !getMeasuredMetricConfig(metric)
         ? [...defaultInferenceHardware(displayName, new Set(Object.keys(HW_REGISTRY)))]
         : parseFreeListParam(search.get('gpus'));
     const vendors = parseVendorsParam(search.get('vendors'));

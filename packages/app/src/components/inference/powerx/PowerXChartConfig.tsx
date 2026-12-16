@@ -3,7 +3,10 @@
 import { ChevronDown, Lock } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 
-import { useInferenceAnalyticsContext } from '@/components/inference/InferenceContext';
+import {
+  useInferenceActions,
+  useInferenceAnalyticsContext,
+} from '@/components/inference/InferenceContext';
 import {
   changeMeasuredMetricConfig,
   getMeasuredMetricConfig,
@@ -23,6 +26,7 @@ import {
   utilizationAppliesTo,
 } from '@/components/inference/utils/utilization';
 import { UTILIZATION_STRINGS, UtilizationRange } from '@/components/inference/ui/UtilizationRange';
+import { PowerXTutorialCta } from '@/components/powerx/powerx-tutorial-cta';
 import { Button } from '@/components/ui/button';
 import { DisclosureToggle } from '@/components/ui/disclosure-toggle';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
@@ -33,6 +37,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { HELP_CONTENT_CLASS_NAME } from '@/components/ui/tooltip';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { track } from '@/lib/analytics/analytics';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { FACILITY_PUE_NOTE } from '@/lib/power/facility-pue';
 import { QUERY_STATISTICS, type QueryStatistic } from '@/lib/power/query-energy';
@@ -105,6 +110,10 @@ const STRINGS = {
       time: 'One deployment’s power trace, GPU by GPU',
     } satisfies Record<PowerXView, string>,
     advanced: 'Advanced',
+    filters: 'Filters',
+    runs: 'Runs',
+    uncached: 'Uncached',
+    uncachedInput: 'Uncached input',
     role: POWERX_VOCAB.en.role,
     roleHelp:
       'Which GPUs of a disaggregated deployment the charts read: all of them, only the prefill pool, only the decode pool, or both pools side by side. Aggregated runs cannot split: every GPU does both.',
@@ -117,12 +126,12 @@ const STRINGS = {
     } satisfies Record<PowerXRole, string>,
     boundary: POWERX_VOCAB.en.boundary,
     boundaryHelp:
-      'GPU is measured board power. IT adds the modeled CPU, server parts, fans/PSU and network share, with no PUE. Facility is IT × PUE. All draws the three boundaries per GPU on one chart.',
+      'GPU counts measured board power. IT adds CPU, server and network power, using CPU measurements where available and estimates for unmeasured components. Facility multiplies IT by PUE to include data center overhead. All shows the three boundaries together.',
     boundaries: POWERX_VOCAB.en.boundaries,
     boundaryHints: {
       gpu: 'Measured GPU board power',
-      it: 'GPU measured; CPU, server parts, fans/PSU and network share modeled. No PUE.',
-      system: 'IT × PUE: GPU measured, rest of server and the facility overhead modeled',
+      it: 'Modeled IT power includes GPU, CPU, server and network power',
+      system: 'Modeled facility power (IT × PUE)',
       both: 'GPU (solid), IT (dashed) and Facility (dash-dot) per GPU on one chart',
     } satisfies Record<PowerXCount, string>,
     systemTokensOnly: 'IT and Facility are available for All tokens, Output and Query only',
@@ -212,6 +221,10 @@ const STRINGS = {
       time: '单个部署逐块 GPU 的功耗曲线',
     } satisfies Record<PowerXView, string>,
     advanced: '高级',
+    filters: '筛选',
+    runs: '运行记录',
+    uncached: '未缓存（估算）',
+    uncachedInput: '未缓存输入',
     role: POWERX_VOCAB.zh.role,
     roleHelp:
       '图表读取分离式部署中的哪些 GPU：全部 GPU、仅预填充池、仅解码池，或并排对比两个池。聚合式部署无法拆分：每块 GPU 同时承担两者。',
@@ -224,12 +237,12 @@ const STRINGS = {
     } satisfies Record<PowerXRole, string>,
     boundary: POWERX_VOCAB.zh.boundary,
     boundaryHelp:
-      'GPU 为实测板卡功耗；IT 在此基础上加入模型估算的 CPU、服务器部件、风扇/电源与网络分摊，不含 PUE；数据中心为 IT × PUE；全部则在同一图中按 GPU 绘制三个边界。',
+      'GPU 按板卡实测功耗计算。IT 在此基础上计入 CPU、服务器其他部件和网络的功耗。CPU 有实测数据时采用实测值，未测量的部分由模型估算。数据中心功耗按 IT 功耗乘以 PUE 计算。选择“全部”可在同一张图中对比三种口径。',
     boundaries: POWERX_VOCAB.zh.boundaries,
     boundaryHints: {
       gpu: '实测 GPU 板卡功耗',
-      it: 'GPU 为实测；CPU、服务器部件、风扇/电源与网络分摊为模型估算。不含 PUE。',
-      system: 'IT × PUE：GPU 为实测，服务器其他组件与数据中心开销为模型估算',
+      it: 'IT 功耗估算值，含 GPU、CPU、服务器其他部件和网络',
+      system: '数据中心功耗估算值（IT × PUE）',
       both: '在同一图中按 GPU 对比 GPU（实线）、IT（虚线）与数据中心（点划线）',
     } satisfies Record<PowerXCount, string>,
     systemTokensOnly: 'IT 与数据中心能耗仅支持“全部 Token”“输出”和“每次查询”',
@@ -347,7 +360,7 @@ export function powerXPinFor(
  * takes a quarter of the row and shows its short name, so all four fit 390 px without a
  * sideways scroll.
  */
-export function PowerXViewTabs({
+function PowerXViewTabs({
   panelId,
   selection,
   onSelectionChange,
@@ -376,12 +389,12 @@ export function PowerXViewTabs({
         });
         onSelectionChange(selectPowerXView(value, selection));
       }}
-      className="-mt-1 min-w-0 max-w-full gap-0"
+      className="min-w-0 max-w-full gap-0"
     >
       <TabsList
         aria-label={t.views}
         data-testid="powerx-tabs"
-        className="flex min-w-0 max-w-full flex-nowrap items-stretch overflow-x-auto border-b border-border/60 max-md:gap-0"
+        className="flex min-w-0 max-w-full flex-nowrap items-stretch overflow-x-auto border-b border-border/25 max-md:gap-0"
       >
         {POWERX_VIEWS.map((value) => (
           <TabsTrigger
@@ -391,7 +404,7 @@ export function PowerXViewTabs({
             aria-controls={panelId}
             title={(video ? t.videoTabHints : t.tabHints)[value]}
             data-testid={`powerx-tab-${value}`}
-            className="-mb-px min-h-11 shrink-0 cursor-pointer px-3 py-0 md:min-h-9 max-md:flex-1 max-md:px-1.5"
+            className="min-h-11 shrink-0 cursor-pointer px-3 py-0 focus-visible:outline-2 focus-visible:-outline-offset-2 md:min-h-9 max-md:flex-1 max-md:px-1 data-[state=active]:font-semibold"
           >
             <span className="md:hidden">{t.tabsShort[value]}</span>
             <span className="max-md:hidden">
@@ -439,7 +452,7 @@ function Field({
 }
 
 /** A segmented toggle at its natural width inside a Chart Config cell. */
-const CELL_TOGGLE_CLASS = 'self-start max-sm:w-full';
+const CELL_TOGGLE_CLASS = 'self-start max-md:w-full';
 const CELL_SEGMENT_CLASS = 'whitespace-nowrap';
 
 /** A line-style swatch for each GPU role, matching the chart: solid, dashed, dotted, both. */
@@ -490,7 +503,7 @@ function PowerXPinLine({ pin }: { pin: PowerXPin }) {
             type="button"
             variant="link"
             size="2xs"
-            className="h-auto px-0 underline decoration-border underline-offset-2 hover:decoration-current"
+            className="h-auto px-0 text-foreground underline decoration-border underline-offset-2 hover:decoration-current"
             data-testid="powerx-pin-why"
             onClick={() => track('powerx_pin_why_opened', { by: pin.by })}
           >
@@ -618,12 +631,17 @@ function usePowerXCompareAt() {
   return { value, bounds, axis, video };
 }
 
-/** The X-Axis Metric cell ChartControls hands PowerX. */
 export interface PowerXChartConfigSlots {
+  benchmark: ReactNode;
+  phoneWorkload?: ReactNode;
   xAxisSelector: ReactNode;
+  xAxisScale: ReactNode;
+  runs: ReactNode;
 }
 
 interface PowerXChartConfigProps {
+  panelId?: string;
+  actions?: ReactNode;
   selection: PowerXSelection;
   onSelectionChange: (next: PowerXSelection) => void;
   /** The picked role; the panel shows All GPUs while `roleSplit` is false. */
@@ -631,8 +649,8 @@ interface PowerXChartConfigProps {
   /** Whether the selection has prefill/decode data; without it the role options are off. */
   roleSplit: boolean;
   onRoleChange: (role: PowerXRole) => void;
-  /** True on the AgentX scenario, the only one whose points have active tokens. */
-  agentic?: boolean;
+  /** Only AgentX has an input cache basis and an active-token metric. */
+  agenticTokenBasis?: TokenBasis;
   /** Points a median or P90 per-query chart leaves out for lack of a request split. */
   queryEnergyOmitted?: number;
   utilization?: { value: number; onChange: (next: number) => void; idleWindow: boolean };
@@ -647,20 +665,15 @@ interface PowerXChartConfigProps {
   video?: boolean;
 }
 
-/**
- * The PowerX cells of the shared Chart Config fieldset: X-Axis Metric (Energy and Power),
- * the tab's options, then GPU role under Advanced on every tab. Under a GPU role the pinned
- * values show, the options the role rules out are disabled (so no cell changes width) and
- * the role cell, or the Advanced header while it is closed, says who set them. Picking an
- * option a role allows still writes the stored choice.
- */
 export function PowerXChartConfig({
+  panelId,
+  actions,
   selection,
   onSelectionChange,
   role: pickedRole,
   roleSplit,
   onRoleChange,
-  agentic = false,
+  agenticTokenBasis,
   queryEnergyOmitted = 0,
   utilization,
   slots,
@@ -668,21 +681,23 @@ export function PowerXChartConfig({
   video = false,
 }: PowerXChartConfigProps) {
   const locale = useLocale();
+  const { setTokenBasis } = useInferenceActions();
   const t = STRINGS[locale];
   const analyticsContext = useInferenceAnalyticsContext();
   const role: PowerXRole = roleSplit ? pickedRole : 'all';
-  // Video's Advanced holds the rated bound: on, it opens Advanced or names itself there.
-  const videoRatedOn =
-    video && powerXRatedAvailable(selection.metric) && powerXRatedOn(selection.compare);
+  const ratedShown =
+    role === 'all' && powerXRatedOn(selection.compare) && powerXRatedAvailable(selection.metric);
   // A link that arrives with a role, a per-query median or P90, or a utilization below 100%
   // opens Advanced on it.
   const [advancedOpen, setAdvancedOpen] = useState(
     pickedRole !== 'all' ||
       queryStatisticOf(selection.metric) !== 'average' ||
-      videoRatedOn ||
+      (video && ratedShown) ||
       (utilization !== undefined && utilization.value < UTILIZATION_DEFAULT),
   );
   const advancedId = useId();
+  const runsId = useId();
+  const [runsOpen, setRunsOpen] = useState(false);
   // Phones get one full-width native select per group, as on other pages; each option
   // carries the segment's hint, which touch never shows.
   const variant: 'select' | 'segments' = useIsMobileViewport() ? 'select' : 'segments';
@@ -754,10 +769,23 @@ export function PowerXChartConfig({
   );
 
   const cells: ReactNode[] = [];
-  // Video has no GPU roles; its Advanced holds the rated bound most visitors leave off.
   const advancedCells: ReactNode[] = video ? [] : [roleCell];
   if (utilizationCell) advancedCells.push(utilizationCell);
   if (view === 'energy' || view === 'power') {
+    if (slots?.xAxisScale) {
+      advancedCells.unshift(
+        <div key="x-scale" className="min-w-0 md:w-40">
+          {slots.xAxisScale}
+        </div>,
+      );
+    }
+    if (slots?.xAxisSelector) {
+      advancedCells.unshift(
+        <div key="x" className={cn('min-w-0', video || agenticTokenBasis ? 'md:w-56' : 'md:w-80')}>
+          {slots.xAxisSelector}
+        </div>,
+      );
+    }
     const pinned = powerXPinnedControls(view, role);
     const effective = resolvePowerXRole(selection, role);
     const countLocked = pinned.includes('count');
@@ -788,7 +816,9 @@ export function PowerXChartConfig({
                 ? countLocked
                   ? t.reasons.count
                   : t.systemTokensOnly
-                : t.boundaryHints[value],
+                : variant === 'select'
+                  ? undefined
+                  : t.boundaryHints[value],
               disabled: off,
               testId: `powerx-boundary-${value}`,
             };
@@ -801,24 +831,32 @@ export function PowerXChartConfig({
       if (!video) {
         const rolePers = powerXRoleEnergyPers(role);
         const perLocked = pinned.includes('per');
+        const units: (EnergyPer | 'uncached')[] = agenticTokenBasis
+          ? ['total', 'active', 'output', 'input', 'query']
+          : ['total', 'output', 'input', 'query'];
+        // Keep a restored cache assumption distinct from All tokens and from measured cache hits.
+        const uncached =
+          agenticTokenBasis === 'uncached' && (energyPer === 'total' || energyPer === 'input');
+        if (uncached) units.unshift('uncached');
         cells.push(
           <Field key="per" label={t.energyPer} tooltip={t.energyPerHelp}>
-            <SegmentedToggle<EnergyPer>
+            <SegmentedToggle<EnergyPer | 'uncached'>
               {...toggle}
-              value={energyPer}
+              value={uncached ? 'uncached' : energyPer}
               ariaLabel={t.energyPer}
               testId="powerx-energy-per"
               onValueChange={(next) => {
+                if (next === 'uncached') return;
                 // Under a role the drawn unit may differ from the stored one; re-picking it
                 // must not overwrite the choice All GPUs brings back.
-                if (role !== 'all' && next === energyPer) return;
+                if (role !== 'all' && next === energyPer && !uncached) return;
+                if (next === 'total' || next === 'input') setTokenBasis('total');
                 track('inference_powerx_energy_per_selected', { ...analyticsContext, per: next });
                 onSelectionChange(selectPowerXPer(next, selection));
               }}
-              options={(agentic
-                ? (['total', 'active', 'output', 'input', 'query'] as const)
-                : (['total', 'output', 'input', 'query'] as const)
-              ).map((value) => {
+              options={units.map((value) => {
+                if (value === 'uncached')
+                  return { value, label: energyPer === 'input' ? t.uncachedInput : t.uncached };
                 const off = role !== 'all' && !rolePers.includes(value as 'output' | 'input');
                 return {
                   value,
@@ -868,7 +906,7 @@ export function PowerXChartConfig({
       const ratedPinned = pinned.includes('rated');
       if (ratedPinned || powerXRatedAvailable(selection.metric)) {
         const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
-        (video ? advancedCells : cells).push(
+        advancedCells.push(
           <Field key="provisioned" label={t.provisioned} tooltip={t.provisionedHelp}>
             <SegmentedToggle<'none' | 'provisioned'>
               {...toggle}
@@ -935,7 +973,7 @@ export function PowerXChartConfig({
           (selection.compare === 'none' &&
             getMeasuredMetricConfig(selection.metric)?.basis === 'gpu-measured'))
       ) {
-        cells.push(
+        advancedCells.push(
           <Field key="statistic" label={t.statistic} tooltip={t.statisticHelp}>
             <SegmentedToggle<Statistic>
               {...toggle}
@@ -973,9 +1011,12 @@ export function PowerXChartConfig({
         label={t.facility}
         tooltip={FACILITY_PUE_NOTE[locale]}
         testId="powerx-where-controls"
+        className="max-md:[&_label]:whitespace-normal"
       >
         <PowerXFacilitySwitch pues={breakdown.pues} />
       </Field>,
+    );
+    advancedCells.push(
       <Field key="chart-style" label={t.chartStyle} tooltip={t.chartStyleHelp}>
         <SegmentedToggle<PowerBreakdownView>
           {...toggle}
@@ -997,67 +1038,126 @@ export function PowerXChartConfig({
     );
   }
 
-  return (
-    <div className="contents" data-testid="powerx-chart-config">
-      {(view === 'energy' || view === 'power') && slots?.xAxisSelector && (
-        <div className="min-w-0 sm:w-56">{slots.xAxisSelector}</div>
+  const phoneFilters = variant === 'select' && (view === 'energy' || view === 'power');
+  const showAdvanced = advancedCells.length > 0 || phoneFilters || Boolean(slots?.phoneWorkload);
+  const fields = cells.length > 0 && (
+    <div
+      className={cn(
+        'grid min-w-0 items-start gap-2 md:flex md:flex-wrap md:gap-3',
+        cells.length === 2 && 'grid-cols-2',
       )}
+    >
       {cells}
-      {advancedCells.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-2 sm:basis-full" data-testid="powerx-advanced">
-          <div className="flex min-w-0 items-center gap-3">
-            <DisclosureToggle
-              open={advancedOpen}
-              aria-controls={advancedId}
-              data-testid="powerx-advanced-toggle"
-              className="text-sm"
-              onClick={() => {
-                track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
-                setAdvancedOpen(!advancedOpen);
-              }}
-            >
-              {t.advanced}
-            </DisclosureToggle>
-            {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
-              <span
-                className="text-xs text-muted-foreground tabular-nums"
-                data-testid="powerx-advanced-utilization"
-              >
-                {UTILIZATION_STRINGS[locale].current(utilization.value)}
-              </span>
-            )}
-            {!advancedOpen &&
-              role !== 'all' &&
-              (pin ? (
-                <PowerXPinLine pin={pin} />
-              ) : (
-                <span
-                  className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-                  data-testid="powerx-advanced-role"
-                >
-                  <RoleSwatch role={role} />
-                  {t.roleBy[role]}
-                </span>
-              ))}
-            {!advancedOpen && videoRatedOn && (
-              <span
-                className="min-w-0 text-xs text-muted-foreground"
-                data-testid="powerx-advanced-provisioned"
-              >
-                {t.provisioned}
-                {locale === 'zh' ? '：' : ': '}
-                {t.provisionedOn}
-              </span>
-            )}
+    </div>
+  );
+  const disclosureStyle =
+    'text-sm max-[360px]:text-xs max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:font-medium max-md:after:hidden max-md:[&>svg:first-child]:hidden max-md:aria-expanded:text-brand-fill';
+
+  return (
+    <div
+      className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-2 lg:grid-cols-[minmax(0,1fr)_auto]"
+      data-testid="powerx-chart-config"
+    >
+      {panelId && (
+        <PowerXViewTabs
+          panelId={panelId}
+          selection={selection}
+          onSelectionChange={onSelectionChange}
+          video={video}
+        />
+      )}
+      <div className="col-span-full grid min-w-0 grid-cols-1 gap-2 md:flex md:flex-wrap md:gap-3">
+        {slots?.benchmark}
+        {!phoneFilters && fields}
+      </div>
+      <div className="flex min-w-0 items-center max-md:-mr-2 min-[360px]:gap-2 md:gap-3 lg:col-start-2 lg:row-start-1">
+        {showAdvanced && (
+          <DisclosureToggle
+            open={advancedOpen}
+            aria-controls={advancedId}
+            data-testid="powerx-advanced-toggle"
+            className={disclosureStyle}
+            onClick={() => {
+              track('powerx_advanced_toggled', { ...analyticsContext, enabled: !advancedOpen });
+              setAdvancedOpen(!advancedOpen);
+            }}
+          >
+            {variant === 'select' ? t.filters : t.advanced}
+          </DisclosureToggle>
+        )}
+        {slots?.runs && (
+          <DisclosureToggle
+            open={runsOpen}
+            aria-controls={runsId}
+            data-testid="powerx-runs-toggle"
+            className={disclosureStyle}
+            onClick={() => {
+              track('powerx_runs_toggled', { ...analyticsContext, enabled: !runsOpen });
+              setRunsOpen(!runsOpen);
+            }}
+          >
+            {t.runs}
+          </DisclosureToggle>
+        )}
+        {actions && (
+          <div className="ml-auto flex min-w-0 items-center md:gap-2">
+            {panelId && <PowerXTutorialCta locale={locale} />}
+            {actions}
           </div>
-          {advancedOpen && (
-            <div
-              id={advancedId}
-              className="ml-1 flex min-w-0 flex-wrap gap-x-4 gap-y-2 border-l border-border/50 pl-3"
+        )}
+      </div>
+      <div className="col-span-full flex flex-wrap items-center gap-3 empty:hidden">
+        {!advancedOpen && utilizationShown && utilization.value < UTILIZATION_DEFAULT && (
+          <span
+            className="text-xs text-muted-foreground tabular-nums"
+            data-testid="powerx-advanced-utilization"
+          >
+            {UTILIZATION_STRINGS[locale].current(utilization.value)}
+          </span>
+        )}
+        {!advancedOpen &&
+          role !== 'all' &&
+          (pin ? (
+            <PowerXPinLine pin={pin} />
+          ) : (
+            <span
+              className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              data-testid="powerx-advanced-role"
             >
+              <RoleSwatch role={role} />
+              {t.roleBy[role]}
+            </span>
+          ))}
+        {!advancedOpen && ratedShown && (
+          <span
+            className="min-w-0 text-xs text-muted-foreground"
+            data-testid="powerx-advanced-provisioned"
+          >
+            {t.provisioned}
+            {locale === 'zh' ? '：' : ': '}
+            {t.provisionedOn}
+          </span>
+        )}
+      </div>
+      {showAdvanced && (
+        <div
+          hidden={!advancedOpen}
+          id={advancedId}
+          data-testid="powerx-advanced"
+          className="col-span-full min-w-0 border-t border-border/50 pt-3"
+        >
+          {advancedOpen && (
+            <div className="grid grid-cols-1 items-start gap-3 md:flex md:flex-wrap">
+              {slots?.phoneWorkload}
+              {phoneFilters && fields}
               {advancedCells}
             </div>
           )}
+        </div>
+      )}
+      {slots?.runs && (
+        <div hidden={!runsOpen} id={runsId} className="col-span-full min-w-0">
+          {runsOpen && slots.runs}
         </div>
       )}
     </div>
@@ -1080,8 +1180,10 @@ function PowerXCompareAtCell() {
           >
             <span className="flex min-w-0 items-center gap-2">
               <span aria-hidden className="h-3.5 w-0.5 shrink-0 rounded-full bg-powerx-at" />
-              {video ? axis.format(value) : value}
-              {axis.unit}
+              <span className="truncate">
+                {video ? axis.format(value) : value}
+                {axis.unit}
+              </span>
             </span>
             <ChevronDown aria-hidden className="size-4 opacity-50" />
           </Button>

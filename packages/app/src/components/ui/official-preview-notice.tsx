@@ -103,6 +103,12 @@ export const OFFICIAL_PREVIEW_SERIES = [
   },
 ] as const;
 
+export function isPreviewHardware(hwKey: string): boolean {
+  return OFFICIAL_PREVIEW_SERIES.some(({ baseGpuKeys }) =>
+    hardwareKeyMatchesAnyBase(hwKey, baseGpuKeys),
+  );
+}
+
 function includesHardwareResult(
   hardwareKeys: Iterable<string>,
   baseGpuKeys: readonly string[],
