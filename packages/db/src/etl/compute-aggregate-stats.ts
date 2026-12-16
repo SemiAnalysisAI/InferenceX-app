@@ -189,6 +189,7 @@ function serverSamples(
   metrics: MetricsMap,
   context: ServerMetricsContext,
   profilingChart?: ChartData,
+  onProfilingChart?: (chart: ChartData) => void,
 ) {
   // Preserve the historical interpretation of legacy exports without a
   // service context or a tier label, including the old GPU counter aliases.
@@ -205,8 +206,9 @@ function serverSamples(
   }
   // Percentiles describe intervals, not workers. Use the chart's sum of
   // aligned hits / sum of eligible tokens at each tick, before warmup is added.
-  const { series, promptTokenTotals } =
-    profilingChart ?? computeChartDataFromMetricPhases(metrics, {}, context);
+  const chart = profilingChart ?? computeChartDataFromMetricPhases(metrics, {}, context);
+  onProfilingChart?.(chart);
+  const { series, promptTokenTotals } = chart;
   return {
     kvCacheUtil: series.kvCacheUsage.map((p) => p.value),
     prefixCacheHitRate:
@@ -222,9 +224,10 @@ export function withServerMetricAggregateStats(
   warnings: string[] = [],
   context: ServerMetricsContext = {},
   profilingChart?: ChartData,
+  onProfilingChart?: (chart: ChartData) => void,
 ): AggregateStats {
   try {
-    const server = serverSamples(metrics, context, profilingChart);
+    const server = serverSamples(metrics, context, profilingChart, onProfilingChart);
     return {
       ...profileStats,
       kvCacheUtil: percentilesOf(server.kvCacheUtil),
@@ -249,6 +252,8 @@ export async function computeAggregateStats(
     profileBlob: Buffer | null;
     serverBlob: Buffer | null;
     metricsContext?: ServerMetricsContext;
+    /** Inspect withheld worker evidence without persisting it in the stats bundle. */
+    onProfilingChart?: (chart: ChartData) => void;
   },
   warnings: string[] = [],
 ): Promise<AggregateStats> {
@@ -268,7 +273,14 @@ export async function computeAggregateStats(
               AGGREGATE_SERVER_METRIC_KEYS,
             )
           : ((JSON.parse(json) as { metrics?: MetricsMap }).metrics ?? {});
-      return withServerMetricAggregateStats(profile, metrics, warnings, args.metricsContext);
+      return withServerMetricAggregateStats(
+        profile,
+        metrics,
+        warnings,
+        args.metricsContext,
+        undefined,
+        args.onProfilingChart,
+      );
     } catch (error) {
       warnings.push(serverStatsWarning(error));
     }

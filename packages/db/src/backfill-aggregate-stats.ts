@@ -10,6 +10,11 @@ import {
   type AggregateStats,
 } from './etl/compute-aggregate-stats.js';
 import { createAdminSql } from './etl/db-utils.js';
+import { mergeSequenceLengthSketchPayloads } from './etl/sequence-length-sketch-codec.js';
+import {
+  readBackfillMetricsContext,
+  withheldCacheEvidence,
+} from './lib/backfill-chart-series-row.js';
 import {
   jsonbParam,
   parseLimitForceFlags,
@@ -70,8 +75,15 @@ async function main(): Promise<void> {
       return candidates.map((candidate) => candidate.id);
     },
     async (id) => {
-      const [row] = await sql<{ aggregate_stats: AggregateStats | null }[]>`
-        select aggregate_stats from agentic_trace_replay where id = ${id}
+      const [row] = await sql<
+        {
+          aggregate_stats: AggregateStats | null;
+          revision: string;
+          sequence_length_sketches: Buffer | null;
+        }[]
+      >`
+        select aggregate_stats, xmin::text as revision, sequence_length_sketches
+        from agentic_trace_replay where id = ${id}
       `;
       if (!row) {
         console.warn(`  id=${id}: row vanished, skipping`);
@@ -86,32 +98,67 @@ async function main(): Promise<void> {
 
       // A stats-version upgrade may change server metric interpretation as well as
       // profile calculations. Re-read both before marking the bundle current.
+      const serverBlob = await readServerMetricsGz(sql, id);
+      const metricsContext = serverBlob ? await readBackfillMetricsContext(sql, id) : {};
+      let withheldCache = false;
       const serverStats = await computeAggregateStats(
         {
           profileBlob: null,
-          serverBlob: await readServerMetricsGz(sql, id),
+          serverBlob,
+          metricsContext,
+          onProfilingChart(chart) {
+            withheldCache = withheldCacheEvidence(chart, metricsContext);
+          },
         },
         warnings,
       );
-      for (const warning of warnings) console.warn(`  id=${id}: ${warning}`);
+      // Empty inputs are valid. A failed read must remain retryable, even
+      // when the old bundle had no populated fields to protect.
+      if (warnings.length > 0) {
+        throw new Error(`${warnings.join('; ')}; existing data was not changed`);
+      }
       const stats = mergeProfileStatsUpgrade(serverStats, profileStats);
 
       retainPopulatedFields(row.aggregate_stats, stats, [
         'isl',
         'osl',
         'kvCacheUtil',
-        'prefixCacheHitRate',
         'e2elPerOsl',
       ]);
       const { sketches, version } = sequenceLengthSketchColumns(stats);
-      await sql`
+      if (
+        row.sequence_length_sketches &&
+        (!stats.sequenceLengths.isl || !stats.sequenceLengths.osl)
+      ) {
+        const old = mergeSequenceLengthSketchPayloads([row.sequence_length_sketches]);
+        retainPopulatedFields({ isl: old.isl, osl: old.osl }, stats.sequenceLengths, [
+          'isl',
+          'osl',
+        ]);
+      }
+      if (withheldCache && row.aggregate_stats?.prefixCacheHitRate && !stats.prefixCacheHitRate) {
+        console.warn(
+          `  id=${id}: withheld prefixCacheHitRate; needs review, existing stats unchanged`,
+        );
+        return 'skipped';
+      }
+      retainPopulatedFields(row.aggregate_stats, stats, ['prefixCacheHitRate']);
+      // The profile and server blobs are sliced across multiple reads. Do
+      // not publish a mix of revisions if a concurrent ingest changed them.
+      const updated = await sql<{ id: number }[]>`
         update agentic_trace_replay
         set aggregate_stats = ${jsonbParam(sql, stats)},
           sequence_length_sketches = ${sketches},
           sequence_length_sketches_version = ${version}
         where id = ${id}
+          and xmin::text = ${row.revision}
           and coalesce((aggregate_stats->>'version')::int, -1) <= ${STATS_VERSION}
+        returning id
       `;
+      if (updated.length === 0) {
+        console.warn(`  id=${id}: row changed or newer stats exist, skipping`);
+        return 'skipped';
+      }
       return 'ok';
     },
   );

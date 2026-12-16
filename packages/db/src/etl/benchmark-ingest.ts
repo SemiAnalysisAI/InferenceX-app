@@ -19,8 +19,8 @@ import {
 
 type Sql = ReturnType<typeof postgres>;
 
-// A later results_bmk-only replay lacks raw traces. Keep the corrected fields,
-// including intentional absences, rather than reintroducing producer totals.
+// Keep a scrape together, including intentional absences, so replay cannot
+// reintroduce producer totals or mix cache tiers from different windows.
 const SCRAPE_KEYS = [
   'server_metrics_ingest_version',
   'server_cache_incomplete',
@@ -136,13 +136,27 @@ export async function bulkIngestBenchmarkRows(
       -- A labelled cache-hit pair is carried over too: trace ingest chose it,
       -- and a re-ingest does not relink the trace to choose again.
       metrics = case
-        when excluded.metrics ? 'server_metrics_ingest_version' then excluded.metrics
-        when benchmark_results.metrics ? 'server_metrics_ingest_version' then
+        -- A version marks an attempted scrape, even on a rejected window.
+        -- Protect a complete correction from a mismatch or a missing axis.
+        when benchmark_results.metrics ? 'server_metrics_ingest_version' and (
+          not (excluded.metrics ? 'server_metrics_ingest_version')
+          or (
+            not (benchmark_results.metrics ? 'server_token_coverage_mismatch')
+            and benchmark_results.metrics->>'total_prompt_tokens' is not null
+            and benchmark_results.metrics->>'total_generation_tokens' is not null
+            and (
+              excluded.metrics ? 'server_token_coverage_mismatch'
+              or excluded.metrics->>'total_prompt_tokens' is null
+              or excluded.metrics->>'total_generation_tokens' is null
+            )
+          )
+        ) then
           (excluded.metrics - ${SCRAPE_KEYS}::text[]) || (
             select jsonb_object_agg(key, value)
             from jsonb_each(benchmark_results.metrics)
             where key = any(${SCRAPE_KEYS}::text[])
           )
+        when excluded.metrics ? 'server_metrics_ingest_version' then excluded.metrics
         when benchmark_results.metrics ? 'server_cache_hit_rate_source'
         then (excluded.metrics - 'server_gpu_cache_hit_rate' - 'server_cpu_cache_hit_rate')
           || jsonb_strip_nulls(jsonb_build_object(

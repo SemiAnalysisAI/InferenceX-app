@@ -1,7 +1,9 @@
 import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it, mock } from 'bun:test';
+import { beforeEach, describe, expect, it, mock } from 'bun:test';
 
+import { encodeSequenceLengthSketches } from './etl/sequence-length-sketch-codec';
+import { sequenceLengthSketches } from './queries/agentic-shared';
 import * as BackfillRunner from './lib/backfill-runner.js';
 import * as TraceProfileStorage from './lib/trace-profile-storage';
 
@@ -30,6 +32,12 @@ mock.module('./lib/backfill-runner.js', () => ({
 }));
 
 describe('aggregate stats backfill', () => {
+  beforeEach(async () => {
+    state.sql.mockReset();
+    state.profile = Buffer.alloc(0);
+    await import('./backfill-aggregate-stats');
+  });
+
   it('recomputes captured TokenSpeed KV when upgrading a version 9 row', async () => {
     const legacy = {
       version: 9,
@@ -62,12 +70,12 @@ describe('aggregate stats backfill', () => {
       }),
     );
     state.sql
-      .mockResolvedValueOnce([{ aggregate_stats: legacy }])
+      .mockResolvedValueOnce([{ aggregate_stats: legacy, revision: '10' }])
       .mockResolvedValueOnce([{ size: serverBlob.length }])
       .mockResolvedValueOnce([{ data: serverBlob }])
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 1 }]);
 
-    await import('./backfill-aggregate-stats');
     await state.main!();
 
     const update = state.sql.mock.calls.find(([strings]) =>
@@ -82,4 +90,117 @@ describe('aggregate stats backfill', () => {
       prefixCacheHitRate: null,
     });
   });
+
+  it('uses client means and P-only local hits for a server-only P/D trace', async () => {
+    const blob = gzipSync(
+      JSON.stringify({
+        metrics: {
+          'vllm:prompt_tokens': { series: [worker('prefill', 100), worker('backend', 100)] },
+          'vllm:generation_tokens': { series: [worker('backend', 50)] },
+          'vllm:prompt_tokens_by_source': {
+            series: [
+              worker('prefill', 28, 'local_cache_hit'),
+              worker('backend', 90, 'local_cache_hit'),
+            ],
+          },
+        },
+      }),
+    );
+    for (const [mean, existing] of [
+      [10, false],
+      [20, false],
+      [20, true],
+    ] as const) {
+      state.sql.mockReset();
+      state.sql
+        .mockResolvedValueOnce([
+          {
+            aggregate_stats: existing ? { prefixCacheHitRate: { mean: 0.8 } } : null,
+            revision: '17',
+          },
+        ])
+        .mockResolvedValueOnce([{ size: blob.length }])
+        .mockResolvedValueOnce([{ data: blob }])
+        .mockResolvedValueOnce([
+          {
+            framework: 'dynamo-vllm',
+            disagg: true,
+            metrics: {
+              mean_input_tokens: mean,
+              mean_output_tokens_actual: 5,
+              total_requests_completed: 10,
+            },
+          },
+        ])
+        .mockResolvedValueOnce([{ id: 1 }]);
+      await state.main!();
+      if (existing) {
+        expect(state.sql).toHaveBeenCalledTimes(4);
+        continue;
+      }
+      const update = state.sql.mock.calls.at(-1)!;
+      expect(update[0].join('')).toContain('and xmin::text =');
+      expect(update).toContain('17');
+      expect(update[1]).toMatchObject({
+        isl: null,
+        prefixCacheHitRate: mean === 10 ? { mean: 0.28 } : null,
+      });
+    }
+  });
+
+  it('does not stamp a new version after an interrupted profile read', async () => {
+    state.profile = gzipSync('{"metrics":{"input_sequence_length":100}}').subarray(0, -4);
+    state.sql
+      .mockResolvedValueOnce([{ aggregate_stats: null, revision: '17' }])
+      .mockResolvedValueOnce([{ size: null }]);
+    await expect(state.main!()).rejects.toThrow('profile export unreadable');
+    expect(state.sql).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not replace stats after a corrupt server read', async () => {
+    const data = gzipSync('{');
+    state.sql
+      .mockResolvedValueOnce([{ aggregate_stats: null, revision: '17' }])
+      .mockResolvedValueOnce([{ size: data.length }])
+      .mockResolvedValueOnce([{ data }])
+      .mockResolvedValueOnce([]);
+    await expect(state.main!()).rejects.toThrow('server metrics unreadable');
+    expect(state.sql).toHaveBeenCalledTimes(4);
+  });
+
+  it('preserves existing sketches even when the stored JSON is absent', async () => {
+    state.sql
+      .mockResolvedValueOnce([
+        {
+          aggregate_stats: null,
+          revision: '17',
+          sequence_length_sketches: encodeSequenceLengthSketches(sequenceLengthSketches([100], [])),
+        },
+      ])
+      .mockResolvedValueOnce([{ size: null }]);
+    await expect(state.main!()).rejects.toThrow('isl became empty');
+    expect(state.sql).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails unexplained cache loss even when the previous sketches are legitimately empty', async () => {
+    state.sql
+      .mockResolvedValueOnce([
+        {
+          aggregate_stats: { prefixCacheHitRate: { mean: 0.8 } },
+          revision: '17',
+          sequence_length_sketches: encodeSequenceLengthSketches(sequenceLengthSketches([], [])),
+        },
+      ])
+      .mockResolvedValueOnce([{ size: null }]);
+    await expect(state.main!()).rejects.toThrow('prefixCacheHitRate became empty');
+    expect(state.sql).toHaveBeenCalledTimes(2);
+  });
 });
+
+function worker(dynamo_component: string, rate: number, source?: string) {
+  return {
+    endpoint_url: dynamo_component,
+    labels: { dynamo_component, source },
+    timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+  };
+}

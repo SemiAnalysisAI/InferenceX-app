@@ -84,6 +84,58 @@ describe('bulkIngestBenchmarkRows — power_audit on conflict', () => {
   });
 });
 
+describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
+  const corrected = {
+    server_metrics_ingest_version: 1,
+    total_prompt_tokens: 1000,
+    total_generation_tokens: 100,
+    server_gpu_cache_hit_rate: 0.6,
+    server_external_cache_hit_rate: 0.1,
+    server_cache_tiers_verified: 1,
+  };
+  const rejected = {
+    server_metrics_ingest_version: 1,
+    total_prompt_tokens: 2000,
+    total_generation_tokens: 75,
+    server_token_coverage_mismatch: 1,
+    server_cache_incomplete: 1,
+  };
+
+  it('keeps a complete scrape together across rejected and partial replays', async () => {
+    await ingest(row({ metrics: corrected }));
+    await sql`update benchmark_results set metrics = metrics ||
+      '{"server_cache_hit_rate_source":"trace_counters"}'::jsonb`;
+    const replays: BenchmarkPersistenceInput['metrics'][] = [
+      rejected,
+      {
+        server_metrics_ingest_version: 1,
+        total_prompt_tokens: 800,
+        server_cpu_cache_hit_rate: 0.2,
+      },
+      { server_metrics_ingest_version: 1, total_generation_tokens: 80, server_cache_incomplete: 1 },
+    ];
+    for (const metrics of replays) {
+      await ingest(row({ metrics: { ...metrics, tput_per_gpu: 123 } }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([
+        {
+          metrics: {
+            ...corrected,
+            server_cache_hit_rate_source: 'trace_counters',
+            tput_per_gpu: 123,
+          },
+        },
+      ]);
+    }
+  });
+
+  it('lets a complete scrape replace a held window and a previous correction', async () => {
+    for (const metrics of [rejected, corrected, { ...corrected, total_prompt_tokens: 1001 }]) {
+      await ingest(row({ metrics }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics }]);
+    }
+  });
+});
+
 describe('bulkIngestBenchmarkRows — per-query weight source', () => {
   it('replaces the stored source on re-ingest and latest_benchmarks carries it', async () => {
     const metrics = {

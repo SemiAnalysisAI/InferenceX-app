@@ -29,7 +29,6 @@ import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
 import { useFeatureGate } from '@/lib/runtime/use-feature-gate';
 
-import { AggregatesGrid } from './aggregates-grid';
 import { MetricScopeNote, metricScope, MetricSourceToolbar } from './metric-source-toolbar';
 import {
   phaseBoundarySec,
@@ -168,6 +167,10 @@ export function showMetricSourceToolbar({
 }): boolean {
   return sourceCount > 0 || hasWarmup;
 }
+
+const AggregatesGrid = dynamic(() =>
+  import('./aggregates-grid').then((module_) => module_.AggregatesGrid),
+);
 
 const RequestTimelineView = dynamic(() =>
   import('./request-timeline').then((module_) => module_.RequestTimelineView),

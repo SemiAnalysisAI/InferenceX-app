@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
@@ -8,7 +8,11 @@ import {
   CHART_SERIES_VERSION,
   computeChartDataFromMetricPhases,
 } from '../etl/compute-chart-series';
-import { writeChartSeriesBackfill } from './backfill-chart-series-row';
+import {
+  backfillChartSeriesRow,
+  readBackfillMetricsContext,
+  writeChartSeriesBackfill,
+} from './backfill-chart-series-row';
 import { pgliteDriverSql, type PgliteSql } from './test-pglite';
 
 let db: PGlite;
@@ -21,12 +25,16 @@ beforeAll(async () => {
   await db.exec(`
     create table agentic_trace_replay (
       id integer primary key,
+      server_metrics_json_gz bytea,
       chart_series jsonb,
       chart_series_summary_gz bytea,
       chart_series_summary_version integer
     );
+    create table configs (id integer primary key, framework text, disagg boolean);
+    insert into configs values (1, 'dynamo-vllm', true);
     create table benchmark_results (
       id bigint primary key,
+      config_id integer default 1,
       trace_replay_id integer,
       metrics jsonb not null
     );
@@ -51,6 +59,103 @@ beforeEach(async () => {
 afterAll(async () => {
   await sql?.end();
   await db?.close();
+});
+
+const counter = (component: string, rate: number) => ({
+  series: [
+    {
+      endpoint_url: component,
+      labels: { dynamo_component: component, worker_id: component },
+      timeslices: [{ start_ns: 0, end_ns: 1e9, rate }],
+    },
+  ],
+});
+const metrics = {
+  'vllm:prompt_tokens': counter('prefill', 100),
+  'vllm:prefix_cache_hits': counter('prefill', 25),
+  'vllm:generation_tokens': counter('backend', 50),
+};
+const coverage = {
+  mean_input_tokens: 20,
+  mean_output_tokens_actual: 10,
+  total_requests_completed: 5,
+};
+async function prepare(counts = coverage) {
+  await sql`update benchmark_results set metrics = metrics || ${counts}::jsonb where id = 10`;
+  await sql`update agentic_trace_replay set server_metrics_json_gz =
+      ${gzipSync(JSON.stringify({ metrics }))} where id = 1`;
+}
+const benchmarks = () => sql`select * from benchmark_results order by id`;
+async function chart() {
+  const [row] =
+    await sql`select chart_series, chart_series_summary_gz from agentic_trace_replay where id = 1`;
+  return row;
+}
+
+describe('backfillChartSeriesRow', () => {
+  it('uses the first linked point and does not invent missing coverage', async () => {
+    await prepare();
+    expect(await readBackfillMetricsContext(sql, 1)).toEqual({
+      framework: 'dynamo-vllm',
+      disagg: true,
+      endpointRoles: {},
+      clientPromptTokens: 100,
+      clientGenerationTokens: 50,
+    });
+    const missing = await readBackfillMetricsContext(sql, 2);
+    expect(missing.clientPromptTokens).toBeUndefined();
+    expect(await readBackfillMetricsContext(sql, 999)).toEqual({});
+  });
+
+  it('force changes only the derived chart even with a measured replacement rate', async () => {
+    await prepare();
+    const before = await benchmarks();
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('ok');
+    const row = await chart();
+    expect(row.chart_series.prefixCacheHitRate).toEqual([{ t: 0, value: 0.25 }]);
+    expect(await benchmarks()).toEqual(before);
+  });
+
+  it('stale-only repairs still update legacy rates', async () => {
+    await prepare();
+    expect(await backfillChartSeriesRow(sql, 1, false)).toBe('ok');
+    const [first] = await benchmarks();
+    expect(first.metrics.server_gpu_cache_hit_rate).toBe(0.25);
+  });
+
+  it('withholds partial coverage on a new chart while keeping raw workers', async () => {
+    await prepare({ ...coverage, total_requests_completed: 10 });
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('ok');
+    const { chart_series: next } = await chart();
+    expect(next).toMatchObject({ prefillTps: [], decodeTps: [], prefixCacheHitRate: [] });
+    expect(next.metricSources[0].promptTps).toEqual([{ t: 0, value: 100 }]);
+    expect(next.metricSources[1].generationTps).toEqual([{ t: 0, value: 50 }]);
+  });
+
+  it('skips the entire previous chart and summary when service coverage is rejected', async () => {
+    await prepare();
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('ok');
+    const before = await chart();
+    await prepare({ ...coverage, total_requests_completed: 10 });
+    expect(await backfillChartSeriesRow(sql, 1, true)).toBe('skipped');
+    expect(await chart()).toEqual(before);
+  });
+
+  it('still rejects a lost gauge alongside withheld throughput, empty data and corrupt gzip', async () => {
+    await prepare({ ...coverage, total_requests_completed: 10 });
+    const points = [{ t: 0, value: 1 }];
+    await sql`update agentic_trace_replay set chart_series = ${{ kvCacheUsage: points, prefillTps: points }}::jsonb`;
+    await expect(backfillChartSeriesRow(sql, 1, true)).rejects.toThrow('kvCacheUsage became empty');
+    await sql`update agentic_trace_replay set chart_series = ${{ prefillTps: points }}::jsonb,
+      server_metrics_json_gz = ${gzipSync('{"metrics":{}}')}`;
+    await expect(backfillChartSeriesRow(sql, 1, true)).rejects.toThrow('prefillTps became empty');
+    await sql`update agentic_trace_replay set server_metrics_json_gz = ${Buffer.from('invalid')}`;
+    await expect(backfillChartSeriesRow(sql, 1, true)).rejects.toThrow(
+      'Could not compute chart_series',
+    );
+    const row = await chart();
+    expect(row.chart_series).toEqual({ prefillTps: points });
+  });
 });
 
 describe('writeChartSeriesBackfill', () => {

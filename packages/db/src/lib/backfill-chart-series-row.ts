@@ -1,11 +1,125 @@
+import { clientCoverage } from '../etl/agentx-ingest.js';
 import {
   CHART_SERIES_SUMMARY_VERSION,
   encodeChartSeriesSummary,
 } from '../etl/chart-series-summary.js';
-import { CHART_SERIES_VERSION, type ChartSeries } from '../etl/compute-chart-series.js';
+import {
+  CHART_SERIES_VERSION,
+  computeChartData,
+  type ChartData,
+  type ChartSeries,
+} from '../etl/compute-chart-series.js';
 import type { Sql } from '../etl/db-utils.js';
-import { writeCacheHitMetrics, type PreparedTraceReplay } from '../etl/trace-replay-ingest.js';
-import { jsonbParam } from './backfill-runner.js';
+import type { ServerMetricsContext } from '../etl/server-metrics-adapters.js';
+import {
+  cacheHitRatesFromPromptTokenTotals,
+  writeCacheHitMetrics,
+  type PreparedTraceReplay,
+} from '../etl/trace-replay-ingest.js';
+import { jsonbParam, requireBackfillPayload, retainPopulatedFields } from './backfill-runner.js';
+import { readServerMetricsGz } from './server-metrics-storage.js';
+
+/** Use the same linked point for chart and aggregate coverage checks. */
+export async function readBackfillMetricsContext(
+  sql: Sql,
+  id: number,
+): Promise<ServerMetricsContext> {
+  const [row] = await sql<
+    {
+      framework: string | null;
+      disagg: boolean | null;
+      metrics: Record<string, number>;
+    }[]
+  >`
+    select c.framework, c.disagg, br.metrics
+    from benchmark_results br
+    join configs c on c.id = br.config_id
+    where br.trace_replay_id = ${id}
+    order by br.id
+    limit 1
+  `;
+  if (!row) return {};
+  // Historical points usually retain only flattened token means and completed count.
+  return {
+    framework: row.framework,
+    disagg: row.disagg ?? false,
+    ...clientCoverage(row.metrics, row.metrics),
+  };
+}
+
+export function withheldCacheEvidence(
+  { series, promptTokenTotals }: ChartData,
+  context: ServerMetricsContext,
+): boolean {
+  return (
+    context.disagg === true &&
+    promptTokenTotals.cacheEvidenceMissing === true &&
+    (series.metricSources.some((w) => w.promptTps.length > 0 || w.prefixCacheHitsTps.length > 0) ||
+      series.serviceSource === 'frontend')
+  );
+}
+
+export async function backfillChartSeriesRow(
+  sql: Sql,
+  id: number,
+  force: boolean,
+): Promise<'ok' | 'skipped'> {
+  const [row] = await sql<{ chart_series: ChartSeries | null }[]>`
+    select chart_series from agentic_trace_replay where id = ${id}
+  `;
+  if (!row) {
+    console.warn(`  id=${id}: row vanished, skipping`);
+    return 'skipped';
+  }
+
+  const context = await readBackfillMetricsContext(sql, id);
+  const data = requireBackfillPayload(
+    await computeChartData(await readServerMetricsGz(sql, id), context),
+    'chart_series',
+  );
+  const { series, promptTokenTotals } = data;
+  const previous = row.chart_series;
+  retainPopulatedFields(previous, series, ['kvCacheUsage', 'queueDepth', 'hostKvCacheUsage']);
+
+  // A scoped chart can deliberately withhold service values while retaining
+  // raw diagnostics. Never splice old values back in or overwrite the previous
+  // chart in that case. Unexplained losses must still fail the whole row.
+  const workers = series.metricSources;
+  const withheldCache = withheldCacheEvidence(data, context);
+  const withheld = {
+    prefixCacheHitsTps: withheldCache,
+    prefixCacheHitRate: withheldCache,
+    prefillTps: workers.some(
+      (w) =>
+        w.promptTps.length > 0 &&
+        (context.clientPromptTokens !== undefined || w.source.role === 'decode'),
+    ),
+    decodeTps: workers.some(
+      (w) =>
+        w.generationTps.length > 0 &&
+        (context.clientGenerationTokens !== undefined || w.source.role === 'prefill'),
+    ),
+  };
+  const review: string[] = [];
+  for (const field of Object.keys(withheld) as (keyof typeof withheld)[]) {
+    if (withheld[field] && (previous?.[field]?.length ?? 0) > 0 && series[field].length === 0) {
+      review.push(field);
+    } else {
+      retainPopulatedFields(previous, series, [field]);
+    }
+  }
+  if (review.length > 0) {
+    console.warn(
+      `  id=${id}: withheld ${review.join(', ')}; needs review, existing chart unchanged`,
+    );
+    return 'skipped';
+  }
+
+  // A forced derived-data rebuild must preserve the benchmark row fingerprint.
+  // Stale-only repairs continue to refresh linked cache rates atomically.
+  const rates = force ? null : cacheHitRatesFromPromptTokenTotals(promptTokenTotals);
+  return (await writeChartSeriesBackfill(sql, id, series, rates)) ? 'ok' : 'skipped';
+}
 
 export function writeChartSeriesBackfill(
   sql: Sql,
