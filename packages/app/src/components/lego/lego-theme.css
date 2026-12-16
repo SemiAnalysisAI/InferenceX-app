@@ -398,7 +398,6 @@ html[data-inferencex-embed] .lego-foot-brick {
   }
 
   .lego main > .gap-12 > section:first-child > h1[data-slot='heading'],
-  .lego main [data-testid='intro-section'] > p,
   .lego main [data-testid='chart-figure'] figcaption h2 {
     font-weight: 700;
     letter-spacing: 0;
