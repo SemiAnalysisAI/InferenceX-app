@@ -9,6 +9,7 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import { type Locale, ZH_OG_LOCALE } from '@/lib/i18n/i18n';
+import { socialPagePath, socialVideoPath } from './social-video';
 
 export interface SocialImage {
   url: string;
@@ -45,14 +46,15 @@ export function socialMetadata(opts: {
   type?: 'website' | 'article';
 }): Pick<Metadata, 'openGraph' | 'twitter'> {
   const pageUrl = new URL(opts.url, SITE_URL);
-  const enPath =
-    opts.locale === 'zh' ? pageUrl.pathname.replace(/^\/zh(?=\/|$)/u, '') || '/' : pageUrl.pathname;
+  const local = pageUrl.origin === new URL(SITE_URL).origin;
+  const enPath = socialPagePath(pageUrl.pathname, opts.locale);
   const images =
     opts.images && opts.images.length > 0
       ? opts.images
-      : pageUrl.origin === new URL(SITE_URL).origin
+      : local
         ? [pageSocialImage(enPath, opts.locale, opts.title)]
         : [DEFAULT_SOCIAL_IMAGE];
+  const video = local ? socialVideoPath(pageUrl.pathname, opts.locale) : undefined;
   return {
     openGraph: {
       title: opts.title,
@@ -62,6 +64,9 @@ export function socialMetadata(opts: {
       locale: opts.locale === 'zh' ? ZH_OG_LOCALE : 'en_US',
       type: opts.type ?? 'website',
       images,
+      videos: video
+        ? [{ url: SITE_URL + video, type: 'video/mp4', width: 1200, height: 630 }]
+        : undefined,
     },
     twitter: {
       card: 'summary_large_image',

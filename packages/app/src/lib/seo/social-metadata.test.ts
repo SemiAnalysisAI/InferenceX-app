@@ -67,4 +67,17 @@ describe('socialMetadata', () => {
       images: [{ url: `${SITE_URL}/social-card/en/about` }],
     });
   });
+
+  it('pairs a localized cover video with the still and keeps it off other tests', () => {
+    const page = { ...base, locale: 'zh' as const };
+    const dashboard = socialMetadata({ ...page, url: '/zh/ubx/mem-bw?gpu=B200' });
+    expect(dashboard.openGraph).toMatchObject({
+      videos: [{ url: `${SITE_URL}/brand/clips/hbm-bandwidth-zh.mp4`, type: 'video/mp4' }],
+    });
+    expect(dashboard.twitter).toMatchObject({
+      images: [{ url: `${SITE_URL}/social-card/zh/ubx/mem-bw` }],
+    });
+    const other = socialMetadata({ ...page, url: '/zh/ubx/blackwell/mma' });
+    expect(other.openGraph?.videos).toBeUndefined();
+  });
 });
