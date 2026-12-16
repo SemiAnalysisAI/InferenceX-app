@@ -49,13 +49,13 @@ export function buildStagedChartLinks(
     });
     // A model split by engine opens on its first variant's graph, which hides the other's rows.
     const variants = modelDrafterVariants(model);
-    const variant = variants.find((v) =>
-      drafterVariantClaims(v, scope.spec_method, scope.framework),
-    );
-    if (variant && variant !== variants[0]) params.set('g_engine', variant.id);
+    const graph =
+      variants.find((v) => drafterVariantClaims(v, scope.spec_method, scope.framework)) ??
+      variants[0];
+    if (graph && graph !== variants[0]) params.set('g_engine', graph.id);
     const url = `${origin.replace(/\/+$/u, '')}${getDashboardRoute('inference').path}?${params}`;
     links.set(url, {
-      label: [model, variant?.label, sequence, scope.precision.toUpperCase(), hardware, scope.date]
+      label: [model, graph?.label, sequence, scope.precision.toUpperCase(), hardware, scope.date]
         .filter(Boolean)
         .join(' · '),
       url,

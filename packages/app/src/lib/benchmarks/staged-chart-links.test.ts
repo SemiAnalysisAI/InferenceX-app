@@ -98,6 +98,8 @@ describe('staged Pareto line links', () => {
     const labels = buildStagedChartLinks(ORIGIN, '123', [
       scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'mtp' }),
       scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'draft_model' }),
+      // A row no graph claims opens the default graph, so it shares that link and label.
+      scope({ model: 'kimik3.1', framework: 'tokenspeed', spec_method: 'none' }),
     ]).map((link) => link.label);
     expect(labels).toEqual([
       'Kimi-K3.1-Pro · Inferact DSpark · agentic-traces · FP8 · mi355x_tokenspeed · 2026-10-10',
