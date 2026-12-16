@@ -10,7 +10,6 @@ describe('frameworkDasharray', () => {
     expect(frameworkDasharray('gb200_dynamo-vllm', true)).toBe('10 3');
     expect(frameworkDasharray('gb200_dynamo-sglang', true)).toBe('10 3 4 3');
     expect(frameworkDasharray('gb200_dynamo-trt', true)).toBe('10 3 2 3');
-    expect(frameworkDasharray('mi355x_infera-sglang', true)).toBe('10 3 2 3');
   });
 
   it('resolves aliases and skips non-framework parts', () => {
@@ -33,15 +32,9 @@ describe('frameworkDasharray', () => {
       'llmd-vllm',
       'tokenspeed',
     ].map((framework) => frameworkDasharray(`gb200_${framework}`, true));
-    const amd = [
-      'vllm',
-      'sglang',
-      'atom',
-      'mooncake-atom',
-      'mori-sglang',
-      'vllm-disagg',
-      'infera-sglang',
-    ].map((framework) => frameworkDasharray(`mi355x_${framework}`, true));
+    const amd = ['vllm', 'sglang', 'atom', 'mooncake-atom', 'mori-sglang', 'vllm-disagg'].map(
+      (framework) => frameworkDasharray(`mi355x_${framework}`, true),
+    );
     expect(new Set(nvidia).size).toBe(nvidia.length);
     expect(new Set(amd).size).toBe(amd.length);
   });

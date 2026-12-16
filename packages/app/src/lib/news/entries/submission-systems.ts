@@ -20,7 +20,6 @@ export const SUBMISSION_ENGINES: Record<string, { en: string; zh: string }> = {
   'dynamo-trt': { en: 'Dynamo and TensorRT-LLM', zh: 'Dynamo 和 TensorRT-LLM' },
   'dynamo-vllm': { en: 'Dynamo and vLLM', zh: 'Dynamo 和 vLLM' },
   'dynamo-sglang': { en: 'Dynamo and SGLang', zh: 'Dynamo 和 SGLang' },
-  'infera-sglang': { en: 'Infera and SGLang', zh: 'Infera 和 SGLang' },
   'llmd-vllm': { en: 'llm-d and vLLM', zh: 'llm-d 和 vLLM' },
 };
 
