@@ -22,6 +22,14 @@ on:
         description: Optional existing Neon child branch; omit to use DATABASE_WRITE_URL from the default branch
         required: false
         type: string
+      review-stored-counters:
+        description: Replay stored profiling CSVs only on the verified review child. Requires run-id all and a pinned identity.
+        type: boolean
+        default: false
+      child-identity:
+        description: SHA256 of database|branch ID|endpoint ID|direct host, independently checked before dispatch
+        type: string
+        default: ''
       atom-kv-capacity-only:
         description: Backfill only ATOM KV capacity from stored logs and metrics
         required: false
@@ -57,8 +65,15 @@ jobs:
           RUN_ID: ${{ inputs.run-id || 'all' }}
           ATOM_ONLY: ${{ inputs.atom-kv-capacity-only }}
           RESTORE_TRACE: ${{ inputs.restore-missing-trace }}
+          REVIEW: ${{ inputs.review-stored-counters }}
+          CHILD: ${{ inputs.neon-branch }}
+          CHILD_IDENTITY: ${{ inputs.child-identity }}
         run: |
-          if [[ "$RUN_ID" == all ]]; then
+          if [[ "$REVIEW" == true ]]; then
+            [[ "$RUN_ID" == all && "$CHILD" == pr-*-agentx-server-metrics && "$CHILD_IDENTITY" =~ ^[a-f0-9]{64}$ && "$ATOM_ONLY" != true && "$RESTORE_TRACE" != true ]] || exit 1
+            echo 'shards=[0]' >> "$GITHUB_OUTPUT"
+            echo 'count=1' >> "$GITHUB_OUTPUT"
+          elif [[ "$RUN_ID" == all ]]; then
             if [[ "$ATOM_ONLY" == true || "$RESTORE_TRACE" == true ]]; then
               echo '::error::Artifact recovery and ATOM capacity require a specific run'
               exit 1
@@ -99,7 +114,7 @@ jobs:
       - name: Select database
         timeout-minutes: 8
         env:
-          WRITE_DATABASE_URL: ${{ secrets.DATABASE_WRITE_URL }}
+          WRITE_DATABASE_URL: ${{ inputs.neon-branch == '' && secrets.DATABASE_WRITE_URL || '' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
@@ -129,6 +144,8 @@ jobs:
             database_host=$(CHECK_DATABASE_URL="$database_url" node -e 'console.log(new URL(process.env.CHECK_DATABASE_URL).hostname.replace("-pooler.", "."))')
             jq -e --arg branch "$branch_id" --arg host "$database_host" \
               '.endpoints[] | select(.branch_id == $branch and .host == $host)' <<<"$endpoints" >/dev/null
+            echo "REVIEW_BRANCH_ID=$branch_id" >> "$GITHUB_ENV"
+            echo "REVIEW_CHILD_URL=$database_url" >> "$GITHUB_ENV"
             {
               echo "Child database: $NEON_BRANCH_NAME ($branch_id)"
               echo "Expires: $(jq -r '.expires_at' <<<"$branch")"
@@ -147,8 +164,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.INFX_MAIN_PAT }}
           RUN_ID: ${{ inputs.run-id }}
         run: bun packages/db/src/backfill-missing-agentic-trace.ts --run-id "$RUN_ID" --yes
+      - name: Replay stored server counters on a pinned review child
+        if: inputs.review-stored-counters == true && inputs.neon-branch != ''
+        env:
+          REVIEW_CHILD_IDENTITY: ${{ inputs.child-identity }}
+        run: bun packages/db/src/review-agentx-counters.ts
       - name: Snapshot, recompute, and verify derived data
-        if: inputs.atom-kv-capacity-only != true
+        if: inputs.atom-kv-capacity-only != true && inputs.review-stored-counters != true
         env:
           RUN_ID: ${{ inputs.run-id || 'all' }}
           STALE_ONLY: ${{ inputs.stale-only }}
@@ -169,7 +191,7 @@ jobs:
           bun packages/db/src/verify-agentic-backfill.ts "${args[@]}" --verify "$manifest" || status=1
           exit "$status"
       - name: Retain integrity evidence
-        if: ${{ always() && inputs.atom-kv-capacity-only != true }}
+        if: ${{ always() && inputs.atom-kv-capacity-only != true && inputs.review-stored-counters != true }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: agentx-integrity-${{ matrix.shard }}
