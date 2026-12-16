@@ -27,6 +27,12 @@ export const POINT_SUMMARY_STRINGS = {
     gpuCacheHit: 'Chip cache hit',
     cpuCacheHit: 'CPU cache hit',
     combinedCacheHit: 'Combined chip + CPU cache hit',
+    profileLocal: 'Profiling · local cache hit',
+    profileExternal: 'Profiling · external KV hit',
+    profileHost: 'Profiling · CPU hit',
+    profileCombined: 'Profiling · combined cache hit',
+    hostIncluded: 'External KV hits include CPU hits.',
+    incomplete: 'Profiling cache counters are incomplete.',
     prefillChip: 'Prefill · HBM share',
     prefillCombined: 'Prefill · chip + CPU share',
     prefillExternal: 'Prefill · external KV share',
@@ -49,6 +55,12 @@ export const POINT_SUMMARY_STRINGS = {
     gpuCacheHit: '芯片 cache 命中率',
     cpuCacheHit: 'CPU cache 命中率',
     combinedCacheHit: '芯片 + CPU 综合 cache 命中率',
+    profileLocal: 'profiling · 本地 cache 命中率',
+    profileExternal: 'profiling · 外部 KV 命中率',
+    profileHost: 'profiling · CPU 命中率',
+    profileCombined: 'profiling · 综合 cache 命中率',
+    hostIncluded: '外部 KV 命中已包含 CPU 命中。',
+    incomplete: 'profiling 阶段的 cache 计数器不完整。',
     prefillChip: '预填充 · HBM 占比',
     prefillCombined: '预填充 · 芯片 + CPU 占比',
     prefillExternal: '预填充 · 外部 KV 占比',
@@ -120,6 +132,27 @@ function sourceShares(sources: PromptSources | undefined, atom: boolean) {
   };
 }
 
+// Versioned counters and sampled source shares have different denominators.
+// Never fill a missing profiling rate with a full-trace share.
+function profilingRates(meta: PointMeta) {
+  const family = frameworkFamily(meta.framework);
+  const host =
+    family === 'sglang' ||
+    family === 'tokenspeed' ||
+    (family === 'trt' && meta.server_cache_tiers_verified === 1);
+  const local = meta.server_gpu_cache_hit_rate ?? null;
+  const cpu = host ? (meta.server_cpu_cache_hit_rate ?? null) : null;
+  const external = meta.server_external_cache_hit_rate ?? null;
+  if (
+    local === null ||
+    [local, external, cpu].some((n) => n !== null && (!Number.isFinite(n) || n < 0 || n > 1)) ||
+    local + (external ?? cpu ?? 0) > 1 + 1e-9 ||
+    (external !== null && cpu !== null && cpu > external + 1e-9)
+  )
+    return null;
+  return { local, cpu, external };
+}
+
 export function PointSummary({
   meta,
   prefillSources,
@@ -131,11 +164,22 @@ export function PointSummary({
   const t = POINT_SUMMARY_STRINGS[locale];
   const atom = frameworkFamily(meta.framework) === 'atom';
   const showCpuCacheHit = isKvOffloadEnabled(meta) && !atom;
-  const showCombinedCacheHit = meta.disagg
+  const versioned = typeof meta.server_metrics_ingest_version === 'number';
+  const profile =
+    meta.server_metrics_ingest_version === 1 &&
+    meta.server_cache_hit_rate_source === 'trace_counters'
+      ? profilingRates(meta)
+      : null;
+  const incomplete = meta.server_cache_incomplete === 1 || (versioned && !profile);
+  const sampled = !incomplete && !versioned && meta.disagg;
+  const showCombinedCacheHit = sampled
     ? combinedChartCache(meta, prefillSources)
     : combinedCacheHit(meta);
   const recorded = engineCacheHit(meta);
-  const shares = useMemo(() => sourceShares(prefillSources, atom), [prefillSources, atom]);
+  const shares = useMemo(
+    () => sourceShares(sampled ? prefillSources : undefined, atom),
+    [sampled, prefillSources, atom],
+  );
   const offloadBackend = versionedComponentLabel(
     meta.kv_offload_backend,
     meta.kv_offload_backend_version,
@@ -177,7 +221,18 @@ export function PointSummary({
         {transferEngine && <MetaLine label={t.transferEngine} value={transferEngine} />}
         {router && <MetaLine label={t.router} value={router} />}
         <MetaLine label={t.concurrency} value={meta.conc} />
-        {meta.disagg ? (
+        {incomplete ? null : profile ? (
+          <>
+            <MetaLine
+              label={showCombinedCacheHit ? t.profileCombined : t.profileLocal}
+              value={fmtPct(profile.local)}
+            />
+            {profile.external !== null && (
+              <MetaLine label={t.profileExternal} value={fmtPct(profile.external)} />
+            )}
+            {profile.cpu !== null && <MetaLine label={t.profileHost} value={fmtPct(profile.cpu)} />}
+          </>
+        ) : sampled ? (
           <>
             <MetaLine
               label={showCombinedCacheHit ? t.prefillCombined : t.prefillChip}
@@ -204,8 +259,15 @@ export function PointSummary({
         {meta.isl !== null && <MetaLine label="ISL" value={meta.isl} />}
         {meta.osl !== null && <MetaLine label="OSL" value={meta.osl} />}
       </div>
-      {meta.disagg && Object.values(shares).some((value) => value !== undefined) && (
-        <p className="mt-2 text-xs text-muted-foreground">{t.sourceTotal}</p>
+      {incomplete ? (
+        <p className="mt-2 text-xs text-muted-foreground">{t.incomplete}</p>
+      ) : profile && profile.cpu !== null && profile.external !== null ? (
+        <p className="mt-2 text-xs text-muted-foreground">{t.hostIncluded}</p>
+      ) : (
+        sampled &&
+        Object.values(shares).some((value) => value !== undefined) && (
+          <p className="mt-2 text-xs text-muted-foreground">{t.sourceTotal}</p>
+        )
       )}
     </div>
   );

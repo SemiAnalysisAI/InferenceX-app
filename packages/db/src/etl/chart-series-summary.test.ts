@@ -216,6 +216,25 @@ describe('worker projections', () => {
     expect(rejected).toMatchObject({ scope: 'pooled', prefillTps: [], promptTokensBySource: {} });
   });
 
+  it('requires an explicitly scoped ATOM pair and preserves admission-based reuse', () => {
+    const chart = {
+      ...roleFixture(),
+      prefillTps: points(100, 10),
+      prefixCacheHitsTps: points(20),
+      prefixCacheHitRate: points(0.4),
+    };
+    const atom = { ...meta, framework: 'atom', prefill_num_workers: 2, decode_num_workers: 1 };
+    expect(project(chart, atom).scope).toBe('pooled');
+    const scoped = { ...chart, serviceSource: 'workers' as const };
+    expect(project(scoped, atom)).toMatchObject({
+      scope: 'service',
+      decodeTps: points(11, 20),
+      prefixCacheHitRate: points(0.4),
+    });
+    expect(project({ ...scoped, decodeTps: [] }, atom).scope).toBe('pooled');
+    expect(project(scoped, { ...atom, decode_num_workers: 2 }).scope).toBe('pooled');
+  });
+
   it('does not promote a miscounted or short worker capture, or suppress a validated frontend', () => {
     const chart = roleFixture();
     const counts = { ...meta, prefill_num_workers: 2, decode_num_workers: 1 };
@@ -264,6 +283,46 @@ describe('worker projections', () => {
 });
 
 describe('chart_series_summary_gz', () => {
+  it('returns stored cache provenance independently of chart scope without writing back', async () => {
+    const id = 16;
+    await insertPoint(id, trickySeries([]));
+    const commands: string[] = [];
+    const read: DbClient = (strings, ...values) => {
+      commands.push(strings.join('?'));
+      return pg(strings, ...values);
+    };
+    const legacy = await getTraceServerMetrics(read, id);
+    expect(legacy?.meta).toMatchObject({
+      server_external_cache_hit_rate: null,
+      server_metrics_ingest_version: null,
+      server_cache_incomplete: null,
+      server_cache_hit_rate_source: null,
+    });
+    await pg`
+      update benchmark_results set metrics = '{"server_external_cache_hit_rate":0,
+        "server_metrics_ingest_version":1,"server_cache_hit_rate_source":"trace_counters"}'::jsonb
+      where id = ${id}
+    `;
+    const measured = await getTraceServerMetrics(read, id);
+    expect(measured?.meta).toMatchObject({
+      server_external_cache_hit_rate: 0,
+      server_cpu_cache_hit_rate: null,
+      server_metrics_ingest_version: 1,
+      server_cache_incomplete: null,
+      server_cache_hit_rate_source: 'trace_counters',
+    });
+    await pg`
+      update benchmark_results set metrics = '{"server_cache_incomplete":1}'::jsonb where id = ${id}
+    `;
+    const incomplete = await getTraceServerMetrics(read, id);
+    expect(incomplete?.meta).toMatchObject({
+      server_external_cache_hit_rate: null,
+      server_cache_incomplete: 1,
+      server_cache_hit_rate_source: null,
+    });
+    expect(commands).toHaveLength(3);
+    for (const command of commands) expect(command.trimStart()).toMatch(/^select/i);
+  });
   const cases: [string, number, ChartSeries][] = [
     [
       'collapsed per-worker overlay',

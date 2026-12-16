@@ -46,7 +46,7 @@ export type {
 // The endpoint payload combines chart_series with separately queried point
 // metadata. Keep a composite response version so metadata-shape changes roll
 // the blob-cache namespace without forcing an expensive chart_series backfill.
-const POINT_META_VERSION = 7;
+const POINT_META_VERSION = 8;
 export const TRACE_SERVER_METRICS_VERSION = CHART_SERIES_VERSION * 100 + POINT_META_VERSION;
 
 const INLINE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -89,6 +89,11 @@ export interface PointMeta {
   server_gpu_cache_hit_rate: number | null;
   /** Cumulative end-of-run CPU offload cache-hit. */
   server_cpu_cache_hit_rate: number | null;
+  /** All external reuse, not necessarily served from CPU memory. */
+  server_external_cache_hit_rate: number | null;
+  server_metrics_ingest_version: number | null;
+  server_cache_incomplete: number | null;
+  server_cache_hit_rate_source: string | null;
   server_cache_tiers_verified: number | null;
 }
 
@@ -107,7 +112,7 @@ export interface TraceServerMetrics {
   timeslicesCount: number;
   /** vllm:kv_cache_usage_perc avg per scrape, values in 0..1. */
   kvCacheUsage: TimeSeriesPoint[];
-  /** Per-window hits / prompt for service totals; native ratio otherwise. */
+  /** Hits / prompt for worker service totals, except ATOM's admission ratio. */
   prefixCacheHitRate: TimeSeriesPoint[];
   /** Request queue depth: running, waiting, total per scrape. */
   queueDepth: QueueDepthPoint[];
@@ -222,6 +227,14 @@ function buildMeta(row: RawMetaRow): PointMeta {
       row.server_gpu_cache_hit_rate === null ? null : Number(row.server_gpu_cache_hit_rate),
     server_cpu_cache_hit_rate:
       row.server_cpu_cache_hit_rate === null ? null : Number(row.server_cpu_cache_hit_rate),
+    server_external_cache_hit_rate:
+      row.server_external_cache_hit_rate === null ||
+      row.server_external_cache_hit_rate === undefined
+        ? null
+        : Number(row.server_external_cache_hit_rate),
+    server_metrics_ingest_version: row.server_metrics_ingest_version ?? null,
+    server_cache_incomplete: row.server_cache_incomplete ?? null,
+    server_cache_hit_rate_source: row.server_cache_hit_rate_source ?? null,
     server_cache_tiers_verified: row.server_cache_tiers_verified === 1 ? 1 : null,
   };
 }
@@ -271,6 +284,10 @@ export async function getTraceServerMetrics(
       nullif(br.metrics ->> 'router_version', '') as router_version,
       (br.metrics ->> 'server_gpu_cache_hit_rate')::numeric as server_gpu_cache_hit_rate,
       (br.metrics ->> 'server_cpu_cache_hit_rate')::numeric as server_cpu_cache_hit_rate,
+      (br.metrics ->> 'server_external_cache_hit_rate')::numeric as server_external_cache_hit_rate,
+      (br.metrics ->> 'server_metrics_ingest_version')::int as server_metrics_ingest_version,
+      (br.metrics ->> 'server_cache_incomplete')::int as server_cache_incomplete,
+      nullif(br.metrics ->> 'server_cache_hit_rate_source', '') as server_cache_hit_rate_source,
       (br.metrics ->> 'server_cache_tiers_verified')::int as server_cache_tiers_verified,
       (br.metrics ->> 'mean_input_tokens')::float8 *
         (br.metrics ->> 'total_requests_completed')::float8 as client_prompt_tokens,

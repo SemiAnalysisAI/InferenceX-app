@@ -213,6 +213,18 @@ describe('computeAggregateStats', () => {
 });
 
 describe('withServerMetricAggregateStats', () => {
+  it('keeps legacy untiered SGLang samples when coverage supplies an empty role map', async () => {
+    const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
+    const metrics = {
+      'sglang:cached_tokens': { series: [{ timeslices: [{ start_ns: 0, rate: 7 }] }] },
+      'sglang:prompt_tokens': { series: [{ timeslices: [{ start_ns: 0, rate: 10 }] }] },
+    };
+    const legacy = withServerMetricAggregateStats(profile, metrics);
+    expect(legacy.prefixCacheHitRate).toMatchObject({ n: 1, mean: 0.7 });
+    const context = { framework: 'sglang', disagg: false, endpointRoles: {} };
+    expect(withServerMetricAggregateStats(profile, metrics, [], context)).toEqual(legacy);
+  });
+
   it('pairs hits and prompts by timestamp, not array position', async () => {
     const profile = await computeAggregateStats({ profileBlob: null, serverBlob: null });
     const stats = withServerMetricAggregateStats(profile, {

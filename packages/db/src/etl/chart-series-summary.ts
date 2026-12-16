@@ -220,12 +220,18 @@ export function projectTraceServerMetrics(
           promptTokensBySource: {},
         };
   }
-  if (!complete || !/vllm|sglang|trt/i.test(meta.framework)) return { ...base, scope: 'pooled' };
+  const scopedAtom = serviceSource === 'workers' && /atom/i.test(meta.framework);
+  if (!complete || (!scopedAtom && !/vllm|sglang|trt/i.test(meta.framework))) {
+    return { ...base, scope: 'pooled' };
+  }
   if (
     serviceSource === 'workers' &&
     base.prefillTps.some((p) => p.value > 0) &&
     base.decodeTps.some((p) => p.value > 0)
   ) {
+    // Only the scoped chart knows which generation legs include the first
+    // token. ATOM also divides hits by admitted, not completed, prompts.
+    if (scopedAtom) return { ...base, scope: 'service' };
     return { ...base, ...cacheRates(base.prefillTps, base.prefixCacheHitsTps), scope: 'service' };
   }
   if (

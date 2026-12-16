@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { track } from '@/lib/analytics/analytics';
+import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { useLocale } from '@/lib/i18n/use-locale';
 import type { Locale } from '@/lib/i18n/i18n';
 
@@ -47,6 +48,8 @@ const TOOLBAR_STRINGS = {
     partial: 'Incomplete or unverified coverage.',
     serviceNote:
       'Input and cache use prefill counters. Output uses reported decode generation. Queue and KV usage cover all endpoints.',
+    atomNote:
+      'Input and cache use prefill counters. Output includes generation on both roles. Queue and KV usage cover all endpoints.',
     pooledNote:
       'Cannot separate prefill and decode reliably. Raw counters can count the same prompt twice.',
     diagnosticNote: 'Server diagnostics only. Transfers can include KV handoffs between workers.',
@@ -70,6 +73,8 @@ const TOOLBAR_STRINGS = {
     partial: '数据不完整或覆盖范围未核实。',
     serviceNote:
       '输入和 cache 指标取自预填充端，输出取自解码端上报的生成量。队列和 KV 利用率涵盖所有端点。',
+    atomNote:
+      '输入和 cache 指标取自预填充端，输出包含预填充和解码两端的生成量。队列和 KV 利用率涵盖所有端点。',
     pooledNote: '无法可靠区分预填充和解码。原始计数器可能重复统计同一条 prompt。',
     diagnosticNote: '仅用于服务端诊断。传输量可能包含 worker 之间的 KV 交接。',
   },
@@ -103,7 +108,8 @@ export function metricScope(metrics: TraceServerMetrics | null | undefined, loca
     (scope === 'service' || scope === 'frontend') && counts.prefill > 0 && counts.prefill === p;
   const incomplete = !prefillComplete || counts.decode === 0 || counts.decode !== d;
   const coverage = `${t.coverage}: P ${counts.prefill}/${p ?? '?'} · D ${counts.decode}/${d ?? '?'}`;
-  return { scope, label: t[scope], sources, coverage, incomplete, prefillComplete };
+  const atom = frameworkFamily(meta?.framework) === 'atom';
+  return { scope, label: t[scope], sources, coverage, incomplete, prefillComplete, atom };
 }
 
 export function MetricScopeNote({
@@ -120,7 +126,11 @@ export function MetricScopeNote({
       <span className="font-medium text-foreground">{scope.coverage}</span>
       {' · '}
       {scope.incomplete && <span className="font-medium text-foreground">{t.partial} </span>}
-      {diagnostic ? t.diagnosticNote : t[`${scope.scope}Note`]}
+      {diagnostic
+        ? t.diagnosticNote
+        : scope.scope === 'service' && scope.atom
+          ? t.atomNote
+          : t[`${scope.scope}Note`]}
     </p>
   );
 }

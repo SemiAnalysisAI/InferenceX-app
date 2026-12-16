@@ -17,6 +17,12 @@ coverage and cache measurements can still be incomplete. Queue and KV
 occupancy describe the deployment. Diagnostic role totals and physical work
 are alternative views, not extra work to add to the workers.
 
+In `meta`, when `server_metrics_ingest_version` is 1 and
+`server_cache_hit_rate_source` is `trace_counters`, use the profiling
+measurements for the header. `server_cache_incomplete=1` means no reliable
+header rate. Do not substitute a full-trace average. Host is a subset of
+`server_external_cache_hit_rate`, not another rate to add to it.
+
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 

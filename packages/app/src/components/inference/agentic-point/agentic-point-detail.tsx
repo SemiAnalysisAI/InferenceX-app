@@ -23,7 +23,6 @@ import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { isZhPathname, ZH_PREFIX } from '@/lib/i18n/i18n';
 import type { Model } from '@/lib/catalog/data-mappings';
-import { frameworkFamily } from '@/lib/catalog/framework-family';
 import { inferenceModelPath, inferenceModelSlugForModel } from '@/lib/routing/inference-model-slug';
 import { currentChartSearch } from '@/lib/routing/url-state';
 import { resolveAgenticDetailOrigin } from '@/lib/routing/agentic-detail-origin';
@@ -50,7 +49,6 @@ import {
   ThroughputCard,
   type RequestActivityView,
 } from './server-metric-cards';
-import { SiblingNav } from './sibling-nav';
 import type { ThroughputSeriesKey } from './time-series-math';
 import { useDetailView, type DetailView } from './use-detail-view';
 
@@ -167,6 +165,19 @@ export function showMetricSourceToolbar({
 }): boolean {
   return sourceCount > 0 || hasWarmup;
 }
+
+function SiblingNavLoading() {
+  const t = AGENTIC_POINT_DETAIL_STRINGS[useLocale()];
+  return (
+    <div className="mb-4 min-h-58 border-b border-border/40 pb-4 text-sm text-muted-foreground sm:min-h-33">
+      {t.loadingSku}
+    </div>
+  );
+}
+
+const SiblingNav = dynamic(() => import('./sibling-nav').then((module_) => module_.SiblingNav), {
+  loading: SiblingNavLoading,
+});
 
 const AggregatesGrid = dynamic(() =>
   import('./aggregates-grid').then((module_) => module_.AggregatesGrid),
@@ -355,9 +366,7 @@ export function AgenticPointDetail({ id }: Props) {
       ) : siblingsData ? (
         <SiblingNav sku={siblingsData.sku} siblings={siblingsData.siblings} />
       ) : siblingsQuery.isLoading ? (
-        <div className="mb-4 min-h-58 border-b border-border/40 pb-4 text-sm text-muted-foreground sm:min-h-33">
-          {t.loadingSku}
-        </div>
+        <SiblingNavLoading />
       ) : null}
 
       {metrics ? (
@@ -508,12 +517,12 @@ export function AgenticPointDetail({ id }: Props) {
               promptDenominator={
                 selectedMetricSource
                   ? ['physical', 'role:prefill', 'role:decode'].includes(metricSourceId)
-                  : scope.scope === 'service'
+                  : scope.scope === 'service' && !scope.atom
               }
               combinedCache={Boolean(
                 metrics && combinedChartCache(metrics.meta, baseServerSeries?.promptTokensBySource),
               )}
-              atom={frameworkFamily(metrics?.meta.framework) === 'atom'}
+              atom={scope.atom}
               throughputSeries={throughputSeries}
               onThroughputSeriesChange={setThroughputSeries}
               kvCachePoolTokens={metrics?.kvCachePoolTokens ?? null}

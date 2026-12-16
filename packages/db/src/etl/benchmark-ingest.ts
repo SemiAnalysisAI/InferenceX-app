@@ -137,12 +137,12 @@ export async function bulkIngestBenchmarkRows(
       -- and a re-ingest does not relink the trace to choose again.
       metrics = case
         -- A version marks an attempted scrape, even on a rejected window.
-        -- Protect a complete correction from a mismatch or a missing axis.
+        -- A stored mismatch can retain a corroborated producer pair. Only
+        -- replace a complete pair with another complete, unflagged window.
         when benchmark_results.metrics ? 'server_metrics_ingest_version' and (
           not (excluded.metrics ? 'server_metrics_ingest_version')
           or (
-            not (benchmark_results.metrics ? 'server_token_coverage_mismatch')
-            and benchmark_results.metrics->>'total_prompt_tokens' is not null
+            benchmark_results.metrics->>'total_prompt_tokens' is not null
             and benchmark_results.metrics->>'total_generation_tokens' is not null
             and (
               excluded.metrics ? 'server_token_coverage_mismatch'

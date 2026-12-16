@@ -128,6 +128,19 @@ describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
     }
   });
 
+  it('keeps the producer pair retained after a mismatch until a complete scrape succeeds', async () => {
+    const retained = { ...rejected, total_prompt_tokens: 1001, total_generation_tokens: 99 };
+    await ingest(row({ metrics: retained }));
+    await ingest(row({ metrics: rejected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: retained }]);
+    await ingest(
+      row({ metrics: { server_metrics_ingest_version: 1, total_generation_tokens: 70 } }),
+    );
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: retained }]);
+    await ingest(row({ metrics: corrected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+  });
+
   it('lets a complete scrape replace a held window and a previous correction', async () => {
     for (const metrics of [rejected, corrected, { ...corrected, total_prompt_tokens: 1001 }]) {
       await ingest(row({ metrics }));

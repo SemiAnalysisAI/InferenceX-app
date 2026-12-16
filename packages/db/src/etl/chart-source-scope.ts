@@ -102,7 +102,7 @@ export function scopeChartSources(raw: MetricsMap, context: ServerMetricsContext
     (!context.disagg &&
       !context.clientPromptTokens &&
       !context.clientGenerationTokens &&
-      !context.endpointRoles)
+      !Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown'))
   )
     return unchanged;
 

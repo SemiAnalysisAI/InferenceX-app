@@ -314,6 +314,9 @@ does not establish worker roles and can count a request more than once.
 Do not sum role totals with worker series, or equate physical work with
 request throughput. Do not classify decode KV transfer as a CPU cache hit.
 For an older response without scope, treat disaggregated totals as unverified.
+The header's profiling rates in `meta` and sampled time-series shares have
+different windows. If `server_cache_incomplete=1`, keep the header unavailable.
+Host hits are part of external reuse. Add local and external at most once.
 
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'

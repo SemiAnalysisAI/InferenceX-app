@@ -1,6 +1,7 @@
 import { gzipSync } from 'node:zlib';
 
 import { describe, expect, it } from 'bun:test';
+import { scopeChartSources } from './chart-source-scope';
 
 import {
   computeChartData,
@@ -23,6 +24,13 @@ function counter(
 }
 
 const metric = (...series: RawSeries[]) => ({ series });
+it('preserves historical aggregate grouping without usable endpoint roles', () => {
+  const raw = { 'vllm:prompt_tokens': metric(counter('a', 100)) };
+  expect(scopeChartSources(raw, { framework: 'vllm', endpointRoles: {} }).metrics).toBe(raw);
+  expect(
+    scopeChartSources(raw, { framework: 'vllm', endpointRoles: { a: 'unknown' } }).metrics,
+  ).toBe(raw);
+});
 const point = (value: number) => [{ t: 0, value }];
 const pd = {
   framework: 'dynamo-vllm',

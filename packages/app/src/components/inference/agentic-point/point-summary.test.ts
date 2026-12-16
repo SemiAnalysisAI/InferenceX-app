@@ -55,6 +55,104 @@ function meta(overrides: Partial<PointMeta> = {}): PointMeta {
   };
 }
 
+function render(overrides: Partial<PointMeta> = {}) {
+  return renderToStaticMarkup(
+    withQueryClient(
+      createElement(PointSummary, {
+        meta: meta({
+          id: 448878,
+          kv_offloading: 'dram',
+          server_metrics_ingest_version: 1,
+          server_cache_hit_rate_source: 'trace_counters',
+          server_gpu_cache_hit_rate: 0.27567466561984677,
+          server_external_cache_hit_rate: 0.6803635824575348,
+          ...overrides,
+        }),
+        prefillSources: {
+          local_cache_hit: [{ t: 1, value: 25 }],
+          external_kv_transfer: [{ t: 1, value: 70 }],
+          local_compute: [{ t: 1, value: 5 }],
+        },
+      }),
+    ),
+  );
+}
+
+describe('profiling cache counters', () => {
+  it('uses profiling counters instead of full-trace shares or stale vLLM CPU data', () => {
+    const html = render();
+    expect(html).toContain('Profiling · local cache hit');
+    expect(html).toContain('27.57%');
+    expect(html).toContain('Profiling · external KV hit');
+    expect(html).toContain('68.04%');
+    expect(html).not.toContain('CPU');
+    expect(html).not.toContain('full trace');
+    expect(html).not.toContain('25.00%');
+    expect(html).not.toContain('70.00%');
+  });
+
+  it('labels profiling counters in Chinese', () => {
+    localeState.pathname = '/zh/infx/inference/agentic/448910';
+    try {
+      const html = render({
+        id: 448910,
+        framework: 'vllm',
+        server_gpu_cache_hit_rate: 0.33504042601896367,
+        server_external_cache_hit_rate: 0.6216432105486328,
+      });
+      expect(html).toContain('profiling · 本地 cache 命中率');
+      expect(html).toContain('33.50%');
+      expect(html).toContain('profiling · 外部 KV 命中率');
+      expect(html).toContain('62.16%');
+      expect(html).not.toContain('CPU');
+    } finally {
+      localeState.pathname = '/infx/inference/agentic/206885';
+    }
+  });
+
+  it('suppresses incomplete or invalid headers without silently switching denominators', () => {
+    for (const overrides of [
+      { server_cache_incomplete: 1 },
+      { server_cache_incomplete: 1, disagg: false },
+      { server_cache_incomplete: 1, server_metrics_ingest_version: null },
+      { server_cache_hit_rate_source: null },
+      { server_gpu_cache_hit_rate: null },
+      { server_external_cache_hit_rate: 0.9 },
+    ]) {
+      const html = render(overrides);
+      expect(html).toContain('incomplete');
+      expect(html).not.toMatch(/\d+\.\d+%/);
+      expect(html).not.toContain('full trace');
+    }
+  });
+
+  it('uses only measured host tiers and does not add them to external hits', () => {
+    for (const framework of ['sglang', 'tokenspeed', 'dynamo-trt']) {
+      const html = render({
+        framework,
+        server_cache_tiers_verified: framework === 'dynamo-trt' ? 1 : null,
+      });
+      expect(html).toContain('Profiling · CPU hit');
+      expect(html).toContain('42.00%');
+      expect(html).toContain('68.04%');
+      expect(html).toContain('External KV hits include CPU hits.');
+    }
+    expect(render({ framework: 'atom' })).not.toContain('CPU');
+    const unsplit = render({ framework: 'dynamo-trt', server_external_cache_hit_rate: null });
+    expect(unsplit).toContain('Profiling · combined cache hit');
+    expect(unsplit).not.toContain('CPU');
+  });
+
+  it('keeps zero distinct from absent and only samples untouched points', () => {
+    expect(render({ server_external_cache_hit_rate: 0 })).toContain('0.00%');
+    expect(render({ server_external_cache_hit_rate: null })).not.toContain('external KV');
+    const legacy = render({ server_metrics_ingest_version: null });
+    expect(legacy).toContain('25.00%');
+    expect(legacy).toContain('70.00%');
+    expect(legacy).toContain('full trace');
+  });
+});
+
 describe('PointSummary', () => {
   it('identifies multinode aggregate without calling it disaggregated', () => {
     const html = renderToStaticMarkup(

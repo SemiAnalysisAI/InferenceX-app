@@ -194,7 +194,11 @@ function serverSamples(
   // Preserve the historical interpretation of legacy exports without a
   // service context or a tier label, including the old GPU counter aliases.
   const tiered = metrics['sglang:cached_tokens']?.series?.some((s) => s.labels?.cache_source);
-  const scoped = context.disagg || context.clientPromptTokens || context.endpointRoles;
+  // clientCoverage returns {} when no endpoint metadata survived the export.
+  const scoped =
+    context.disagg ||
+    (context.clientPromptTokens ?? 0) > 0 ||
+    Object.values(context.endpointRoles ?? {}).some((role) => role && role !== 'unknown');
   const supported = Object.keys(metrics).some((name) =>
     /^(?:vllm:|sglang:|atom:|trtllm_|dynamo_component_gpu_cache_usage_percent)/u.test(name),
   );
