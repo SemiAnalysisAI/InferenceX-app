@@ -14,7 +14,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { datesOfLines, linesForModels } from '@/lib/benchmarks/availability-index';
 import { type TokenBasis, transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
 import { type ChipBasis, DEFAULT_CHIP_BASIS } from '@/lib/benchmarks/chip-basis';
-import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
+import { tcoBasisFromParam, type TcoBasis } from '@/lib/catalog/constants';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { readFeatureGateUnlocked } from '@/lib/runtime/use-feature-gate';
 import { useSystemPowerModeler } from '@/lib/power/system-power-modeler';
@@ -44,7 +44,7 @@ function readTransformSettings(yMetricKey: string): TransformSettings {
   const requestedTokens: TokenBasis =
     readFeatureGateUnlocked() && params.get('i_tokens') === 'uncached' ? 'uncached' : 'total';
   return {
-    tcoBasis: params.get('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
+    tcoBasis: tcoBasisFromParam(params.get('g_tco')),
     chipBasis: params.get('g_chips') === 'total' ? 'total' : DEFAULT_CHIP_BASIS,
     tokenBasis: tokenBasisForMetric(`y_${yMetricKey}`, requestedTokens),
   };

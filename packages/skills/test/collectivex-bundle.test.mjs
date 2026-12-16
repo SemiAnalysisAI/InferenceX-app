@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import * as collectivex from '../skills/inferencex-api/scripts/compare-collectivex.mjs';
 import { bundleSuite } from './bundle-harness.mjs';
@@ -69,24 +70,98 @@ function savedResponse(body, index = 0) {
   };
 }
 
-async function collectDatasets(left, right) {
+async function collectDatasets(
+  left,
+  right,
+  options = collectivex.normalizeArgs([
+    '--left',
+    COLLECTIVEX_IDS[0],
+    '--right',
+    COLLECTIVEX_IDS[1],
+  ]),
+) {
   const responses = [COLLECTIVEX_BUNDLE_VARIANTS.positive.responses[0].body, left, right];
   let cursor = 0;
-  const collected = await collectivex.collect(
-    collectivex.normalizeArgs(['--left', COLLECTIVEX_IDS[0], '--right', COLLECTIVEX_IDS[1]]),
-    {
-      producerVersion: '1.0.0',
-      get: () => Promise.resolve(savedResponse(responses[cursor], cursor++)),
-    },
-  );
+  const collected = await collectivex.collect(options, {
+    producerVersion: '1.0.0',
+    get: () => Promise.resolve(savedResponse(responses[cursor], cursor++)),
+  });
   assert.equal(cursor, 3);
   return JSON.parse(collected.bytes);
 }
 
+function cookbookCounts(dataset, selection) {
+  const cookbook = readFileSync(
+    new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
+    'utf8',
+  );
+  const example = cookbook.match(/```js\n(?<code>[^]+?)\n```/u);
+  assert.ok(example, 'missing executable EP count recipe');
+  const counts = runInNewContext(
+    `${example.groups.code}\n[series.length, byEpSize[8]?.length ?? 0, byEpSize[16]?.length ?? 0, coverage.length]`,
+    { dataset, selection },
+  );
+  return [...counts];
+}
+
+test('the cookbook counts both EP models in legacy evidence without a workload', async () => {
+  const [, left, right] = COLLECTIVEX_BUNDLE_VARIANTS.mixed.responses;
+  const report = await collectDatasets(left.body, right.body, {
+    left: COLLECTIVEX_IDS[0],
+    right: COLLECTIVEX_IDS[1],
+  });
+  assert.equal(Object.hasOwn(report.selection, 'workload'), false);
+  assert.equal(report.summary.matched, 2);
+  for (const { body } of [left, right]) {
+    assert.deepEqual(cookbookCounts(body, report.selection), [2, 2, 0, 2]);
+  }
+});
+
+test('the cookbook counts EP series, topology and coverage within each selected workload', () => {
+  // Mirror the committed mixed run's EP sizes and pending Kimi case. The
+  // packed-skills CI checkout contains only packages/skills.
+  const dataset = structuredClone(COLLECTIVEX_BUNDLE_VARIANTS.mixed.responses[1].body);
+  const [deepseek, kimi] = dataset.series;
+  dataset.series.push(
+    { ...kimi, backend: 'deepep-v26' },
+    { ...deepseek, system: { ...deepseek.system, ep_size: 16, nodes: 2 } },
+  );
+  dataset.coverage.push(
+    { ...dataset.coverage[1], case_id: 'candidate' },
+    { ...dataset.coverage[0], case_id: 'ep16' },
+    { ...dataset.coverage[1], case_id: 'pending', outcome: 'pending' },
+  );
+  for (const [workload, ep8, ep16, requested] of [
+    ['kimi-k3.1-pro', 2, 0, 3],
+    ['deepseek-v4-pro', 1, 1, 2],
+  ]) {
+    assert.deepEqual(cookbookCounts(dataset, { workload }), [2, ep8, ep16, requested]);
+  }
+});
+
+test('uses distinct reader URLs for new comparisons and replays the original URLs for legacy evidence', async () => {
+  const { responses } = COLLECTIVEX_BUNDLE_VARIANTS.mixed;
+  for (const legacy of [false, true]) {
+    const options = { left: COLLECTIVEX_IDS[0], right: COLLECTIVEX_IDS[1] };
+    if (!legacy) options.workload = null;
+    let cursor = 0;
+    await collectivex.collect(options, {
+      producerVersion: '1.0.0',
+      get: ({ operation, url }) => {
+        if (operation === 'collectivex-run') {
+          assert.equal(new URL(url).search, legacy ? '?version=1' : '?version=1&v=2');
+        }
+        return Promise.resolve(savedResponse(responses[cursor].body, cursor++));
+      },
+    });
+    assert.equal(cursor, 3);
+  }
+});
+
 test('CollectiveX exposes the formal collector', () => {
   assert.equal(typeof collectivex.normalizeArgs, 'function');
   assert.equal(typeof collectivex.collect, 'function');
-  assert.deepEqual(collectivex.normalizeArgs([]), { left: null, right: null });
+  assert.deepEqual(collectivex.normalizeArgs([]), { left: null, right: null, workload: null });
   assert.deepEqual(
     collectivex.normalizeArgs([
       '--left',
@@ -94,11 +169,133 @@ test('CollectiveX exposes the formal collector', () => {
       '--right',
       '90071992547409930002',
     ]),
-    { left: '90071992547409930001', right: '90071992547409930002' },
+    { left: '90071992547409930001', right: '90071992547409930002', workload: null },
   );
+  for (const args of [
+    ['--workload', ' '],
+    ['--workload', 'x', '--workload', 'y'],
+  ]) {
+    assert.throws(() => collectivex.normalizeArgs(args), { code: 'INVALID_ARGUMENT' });
+  }
   assert.throws(() => collectivex.normalizeArgs(['--left', '1']), {
     code: 'INVALID_ARGUMENT',
   });
+});
+
+test('selects one EP workload across both runs and preserves original pointers on replay', () => {
+  for (const [variant, workload, index] of [
+    ['mixed', 'kimi-k3.1-pro', 1],
+    ['mixed-deepseek', 'deepseek-v4-pro', 0],
+  ]) {
+    const saved = bundles.create('collectivex', variant);
+    assert.equal(saved.result.status, 0, saved.result.stderr);
+    const report = bundles.readResult(saved.directory);
+    assert.equal(report.selection.workload, workload);
+    assert.equal(report.summary.matched, 1);
+    assert.equal(report.comparisons.length, 4);
+    const { metrics, identity } = report.comparisons.find((row) => row.status === 'matched');
+    assert.equal(metrics.find((m) => m.name === 'latency_us.p50').left.value, index ? 10 : 20);
+    assert.equal(identity.payload_bytes, index ? 4096 : 8192);
+    for (const row of report.comparisons) {
+      assert.equal(row.identity.configuration.workload, workload);
+      assert.ok(row.left[0].json_pointer.startsWith(`/series/${index}/`));
+      assert.ok(row.right[0].json_pointer.startsWith(`/series/${index}/`));
+    }
+    assert.equal(bundles.verify(saved.directory).status, 0);
+  }
+  const added = bundles.create('collectivex', 'new-model', {
+    policy: ['--min-comparable-pairs', '1'],
+  });
+  assert.equal(added.result.status, 3);
+  const report = bundles.readResult(added.directory);
+  assert.equal(report.summary.matched, 0);
+  assert.equal(report.summary.only_right, 1);
+  assert.ok(
+    report.comparisons.every((row) => row.identity.configuration.workload === 'kimi-k3.1-pro'),
+  );
+});
+
+test('replays pre-selector arguments byte for byte against new EP and KV responses', async () => {
+  const { responses } = COLLECTIVEX_BUNDLE_VARIANTS['mixed-kv'];
+  let cursor = 0;
+  const saved = await collectivex.collect(
+    { left: COLLECTIVEX_IDS[0], right: COLLECTIVEX_IDS[1] },
+    {
+      producerVersion: '1.0.0',
+      get: () => Promise.resolve(savedResponse(responses[cursor].body, cursor++)),
+    },
+  );
+  // Recorded with the collector from 30bbf0a4f, including both EP models and the KV row.
+  assert.equal(
+    sha256(saved.bytes),
+    'b900e3390d9634ff1770726a33b4d3a6a0ad0a537694f287f981e32fd605c40d',
+  );
+  assert.equal(JSON.parse(saved.bytes).summary.matched, 3);
+});
+
+test('includes archived KV independently of the default EP model', () => {
+  const saved = bundles.create('collectivex', 'mixed-kv');
+  assert.equal(saved.result.status, 0, saved.result.stderr);
+  const report = bundles.readResult(saved.directory);
+  assert.equal(report.selection.workload, 'kimi-k3.1-pro');
+  assert.equal(report.summary.matched, 2);
+  const matched = report.comparisons.filter((row) => row.status === 'matched');
+  assert.deepEqual(matched.map((row) => row.left[0].json_pointer).sort(), [
+    '/kv/0/rows/0',
+    '/series/1/points/0/components/dispatch',
+  ]);
+  assert.equal(bundles.verify(saved.directory).status, 0);
+});
+
+test('keeps old evidence replayable without treating fresh unidentified series as DeepSeek', async () => {
+  const fixture = structuredClone(COLLECTIVEX_BUNDLE_VARIANTS.positive);
+  const [schema, left, right] = fixture.responses.map((response) => response.body);
+  for (const body of [left, right]) {
+    for (const item of [...body.series, ...body.coverage]) {
+      for (const key of ['workload', 'routing', 'hidden', 'topk', 'experts']) delete item[key];
+    }
+  }
+  let index = 0;
+  const saved = await collectivex.collect(
+    { left: COLLECTIVEX_IDS[0], right: COLLECTIVEX_IDS[1] },
+    {
+      producerVersion: '1.0.0',
+      get: () => Promise.resolve(savedResponse([schema, left, right][index], index++)),
+    },
+  );
+  const oldReport = JSON.parse(saved.bytes);
+  assert.equal(Object.hasOwn(oldReport.selection, 'workload'), false);
+  assert.equal(oldReport.summary.matched, 1);
+  await assert.rejects(collectDatasets(left, right), /stale collectiveX/i);
+  // The current reader distinguishes genuine gaps with explicit nulls.
+  for (const body of [left, right]) {
+    for (const item of [...body.series, ...body.coverage]) {
+      Object.assign(item, {
+        workload: null,
+        routing: null,
+        hidden: null,
+        topk: null,
+        experts: null,
+      });
+    }
+  }
+  const current = await collectDatasets(left, right);
+  assert.equal(current.selection.workload, 'unknown');
+  assert.equal(current.summary.matched, 0);
+  assert.equal(current.summary.incomparable, 4);
+});
+
+test('never compares two incomplete EP identities as known matches', async () => {
+  for (const key of ['workload', 'routing', 'topk', 'hidden', 'experts']) {
+    const pair = COLLECTIVEX_IDS.map((id) => collectivexDataset(id));
+    for (const body of pair) {
+      delete body.series[0][key];
+      delete body.coverage[0][key];
+    }
+    const report = await collectDatasets(...pair);
+    assert.equal(report.summary.matched, 0);
+    assert.ok(report.comparisons.every((row) => row.issues.includes(`missing_or_invalid_${key}`)));
+  }
 });
 
 test('topology mismatches remain valid evidence with no comparable pair', () => {
@@ -302,6 +499,10 @@ test('malformed CollectiveX lists and details fail after valid OpenAPI validatio
 
 test('CollectiveX EP and KV identity dimensions never acquire cross-configuration metrics', async () => {
   const epChanges = [
+    ['routing', (data) => (data.series[0].routing = 'different')],
+    ['hidden', (data) => (data.series[0].hidden = 3584)],
+    ['topk', (data) => (data.series[0].topk = 16)],
+    ['experts', (data) => (data.series[0].experts = 896)],
     ['backend', (data) => (data.series[0].backend = 'uccl')],
     ['precision', (data) => (data.series[0].precision = 'fp8')],
     ['phase', (data) => (data.series[0].phase = 'prefill')],

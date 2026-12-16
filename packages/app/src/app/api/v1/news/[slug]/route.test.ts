@@ -43,7 +43,7 @@ describe('public news detail', () => {
       expect(query.get('engine')).toBe(saved.engine ?? null);
       expect(query.get('metric')).toBe(saved.metric ?? null);
       expect(query.get('spec')).toBe(saved.spec ?? null);
-      expect(query.get('xmode')).toBe('interactivity');
+      expect(query.get('xmode')).toBe(saved.xmode ?? 'interactivity');
       if (item.compare) {
         const { before, after, gpus, runs } = item.compare;
         expect(query.get('date')).toBe(after);

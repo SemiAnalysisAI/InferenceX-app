@@ -539,10 +539,12 @@ const LANDING_HARDWARE_RESULTS = [
     vendor: 'OpenAI',
     title: 'OpenAI Jalapeño',
     titleZh: 'OpenAI Jalapeño',
-    subtitle: 'DeepSeek R1 · 8K/1K · FP4',
-    href: `${getDashboardRoute('inference').path}/deepseek-r1?i_seq=8k%2F1k&i_prec=fp4&i_xmode=e2e`,
-    model: 'deepseek-r1',
+    subtitle: 'Muse Spark Open · 816B Parameters · AgentX',
+    subtitleZh: 'Muse Spark Open · 8160 亿参数 · AgentX',
+    href: `${getDashboardRoute('inference').path}/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
+    model: 'muse-spark-open',
     analyticsEvent: 'landing_jalapeno_results_clicked',
+    isNew: true,
   },
 ] as const;
 

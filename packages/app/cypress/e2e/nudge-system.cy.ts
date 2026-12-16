@@ -52,13 +52,13 @@ function waitForRender() {
 }
 
 describe('Landing nudges — modals', { testIsolation: true }, () => {
-  it('keeps the remaining new badges aligned without a launch banner', () => {
+  it('keeps the new hardware badges aligned without a launch banner', () => {
     cy.visit('/', {
       onBeforeLoad: clearAllNudgeStorage,
     });
     cy.get('[data-testid="launch-banner"]').should('not.exist');
     cy.get('[data-new-badge]:visible')
-      .should('have.length', 3)
+      .should('have.length', 4)
       .then(($badges) => {
         const sizes = [...$badges].map((badge) => {
           const rect = badge.getBoundingClientRect();

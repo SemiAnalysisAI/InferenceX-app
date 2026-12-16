@@ -54,7 +54,7 @@ describe('PARAM_DEFAULTS', () => {
 
   it('defaults TCO to External so only Internal is share-link state', async () => {
     const { PARAM_DEFAULTS } = await importUrlState();
-    expect(PARAM_DEFAULTS.g_tco).toBe('internal');
+    expect(PARAM_DEFAULTS.g_tco).toBe('external');
   });
 
   it('defaults the chip basis to per pool so only the total basis is share-link state', async () => {
@@ -386,6 +386,12 @@ describe('writeUrlParams + buildShareUrl', () => {
     expect(readUrlParams().g_model).toBeUndefined();
   });
 
+  it('omits stale CollectiveX unknown pins even before the dataset loads', async () => {
+    setupWindow('?cx_workload=unknown&cx_backend=deepep-v26', '/colx');
+    const { buildShareUrl } = await importUrlState();
+    expect(new URL(buildShareUrl()).search).toBe('?cx_backend=deepep-v26');
+  });
+
   it.each([
     ['/ubx/mem-bw', 'u_metric=latency&u_hidden=series'],
     [
@@ -398,9 +404,10 @@ describe('writeUrlParams + buildShareUrl', () => {
     ['/zh/infx/submissions', 's_hidden=series'],
     ['/infx/gpu-specs', 'gs_view=chart&gs_metric=fp8&gs_hidden=a'],
     ['/colx', 'cx_hidden=a&cx_range_hidden=b&cx_swap_hidden=c'],
+    ['/colx', 'cx_workload=deepseek-v4-pro&cx_phase=decode&cx_phase=prefill&cx_sku='],
     [
       '/zh/colx',
-      'cx_version=1&cx_suite=swap&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
+      'cx_version=1&cx_suite=swap&cx_workload=deepseek-v4-pro&cx_ep=16&cx_phase=prefill&cx_mode=normal&cx_precision=bf16&cx_operation=dispatch&cx_percentile=p90&cx_axis=payload-rate&cx_sku=b300&cx_backend=deepep&cx_view=series&cx_hidden=a&cx_swap_view=series&cx_swap_metric=latency&cx_swap_direction=d2h&cx_swap_layout=random&cx_swap_percentile=p95&cx_swap_hidden=b',
     ],
     ['/infx/inference/agentic/440106', 'view=timeline'],
     ['/infx/agentic-workload-explorer/sessions', 'version=2&harness=all&minReqs=10'],
@@ -839,7 +846,7 @@ describe('buildShareUrl tab filtering', () => {
       location.search = url.search;
       if (firstWrite) {
         firstWrite = false;
-        state.writeUrlParams({ g_tco: 'external', g_runid: '123', i_prec: 'fp8' });
+        state.writeUrlParams({ g_tco: 'internal', g_runid: '123', i_prec: 'fp8' });
       }
     });
     stubGlobal('History', { prototype: { replaceState: nativeReplace } });
@@ -852,13 +859,13 @@ describe('buildShareUrl tab filtering', () => {
     await advanceTimersByTimeAsync(150);
     expect(state.readUrlParams()).toMatchObject({
       c_ivtarget: '24',
-      g_tco: 'external',
+      g_tco: 'internal',
       g_runid: '123',
       i_prec: 'fp8',
     });
     await advanceTimersByTimeAsync(150);
     expect(location.pathname).toBe(
-      '/infx/profit-estimator/deepseek-v4/target/24/tco-basis/external/run/123/precision/fp8',
+      '/infx/profit-estimator/deepseek-v4/target/24/tco-basis/internal/run/123/precision/fp8',
     );
     expect(history.replaceState).not.toHaveBeenCalled();
     expect(nativeReplace).toHaveBeenCalledTimes(2);

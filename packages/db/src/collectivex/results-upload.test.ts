@@ -14,6 +14,7 @@ import {
   uploadSourceSha,
   validateResults,
 } from './results-upload';
+import { buildDatasetFromNeutral } from './reader';
 import { makeRawMatrix, makeRawShard } from './test-fixture';
 import { makeSwapDoc, makeSwapRequestedCase, swapCaseId } from './swap-test-fixture';
 
@@ -167,6 +168,13 @@ describe('validateResults', () => {
 
   it('accepts a cases.json with no results yet', () => {
     expect(validateResults(filesOf(casesFor([epResult()]), {})).results).toEqual([]);
+  });
+
+  it('rejects duplicate matrix keys even before any files have arrived', () => {
+    const ep = epResult({ caseId: 'shared' });
+    expect(() => validateResults(filesOf(casesFor([ep, ep]), {}))).toThrow(
+      /duplicate.*h200-dgxc\/shared/iu,
+    );
   });
 
   it('rejects a file whose name does not match its case_id', () => {
@@ -341,6 +349,83 @@ describe('buildUploadedRun', () => {
   const mi325x = epResult({ sku: 'mi325x', vendor: 'amd' }, OTHER_SHA);
   const h200 = epResult({ sku: 'h200-dgxc' });
   const all = casesFor([mi300x, mi325x, h200]);
+
+  it('refuses to replace a stored DeepSeek case with a Kimi upload under the same key', () => {
+    const stored = storedRow('159', casesFor([h200]), [h200]);
+    const kimi = epResult({ workload: 'kimi-k3.1-pro', caseId: h200.identity.case_id });
+    for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts']) {
+      const replacement = field === 'workload' ? kimi : structuredClone(h200);
+      requestedOf(replacement).case[field] = requestedOf(kimi).case[field];
+      const upload = validateResults(
+        filesOf(casesFor([replacement]), { [pathOf(h200)]: replacement }),
+      );
+      expect(() => buildUploadedRun(upload, stored, { maxStoredRunId: '159', now: NOW })).toThrow(
+        new RegExp(`stored run 159: h200-dgxc/.*workload mismatch.*${field}`, 'u'),
+      );
+    }
+  });
+
+  it('rejects mismatched or missing EP identity fields on uploaded and retained results', () => {
+    const kimi = epResult({ workload: 'kimi-k3.1-pro' });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    for (const field of ['workload', 'routing', 'hidden', 'topk', 'experts']) {
+      for (const value of [requestedOf(kimi).case[field], undefined]) {
+        const conflicting = structuredClone(h200);
+        requestedOf(conflicting).case[field] = value;
+        expect(() => validateResults(filesOf(matrix, { [pathOf(h200)]: conflicting }))).toThrow(
+          `${pathOf(h200)}: CollectiveX workload mismatch`,
+        );
+        const stored = storedRow('159', casesFor([conflicting]), [conflicting]);
+        expect(() => buildUploadedRun(upload, stored, { maxStoredRunId: '159', now: NOW })).toThrow(
+          /stored run 159: h200-dgxc\/.*workload mismatch/u,
+        );
+      }
+    }
+  });
+
+  it('keeps both pools visible when an incoming case reuses another pool’s ID', () => {
+    const stored = storedRow('159', casesFor([h200]), [h200]);
+    const kimi = epResult({
+      sku: 'b200-nscale',
+      workload: 'kimi-k3.1-pro',
+      caseId: h200.identity.case_id,
+    });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    const { run, docs, plan } = buildUploadedRun(upload, stored, {
+      maxStoredRunId: '159',
+      now: NOW,
+    });
+    expect(plan).toMatchObject({ kept: 1, replaced: 0, uploaded: 1 });
+    const dataset = buildDatasetFromNeutral(matrix, docs, run);
+    expect(dataset.series.map((item) => [item.system.sku, item.workload])).toEqual([
+      ['b200-nscale', 'kimi-k3.1-pro'],
+      ['h200-dgxc', 'deepseek-v4-pro'],
+    ]);
+    expect(dataset.run).toMatchObject({ requested_cases: 2, measured_cases: 2 });
+  });
+
+  it('keeps the stored DeepSeek measurement when a new upload adds Kimi to the same pool', () => {
+    const stored = storedRow('1800000000', casesFor([h200]), [h200]);
+    const kimi = epResult({ workload: 'kimi-k3.1-pro' });
+    const matrix = casesFor([h200, kimi]);
+    const upload = validateResults(filesOf(matrix, { [pathOf(kimi)]: kimi }));
+    const { run, docs, plan } = buildUploadedRun(upload, stored, {
+      maxStoredRunId: stored.run_id,
+      now: NOW,
+    });
+    expect(plan).toMatchObject({ kept: 1, replaced: 0, uploaded: 1, dropped: [] });
+    const dataset = buildDatasetFromNeutral(matrix, docs, run);
+    expect(dataset.series.map((item) => item.workload).toSorted()).toEqual([
+      'deepseek-v4-pro',
+      'kimi-k3.1-pro',
+    ]);
+    expect(dataset.coverage.map((item) => [item.workload, item.outcome])).toEqual([
+      ['deepseek-v4-pro', 'success'],
+      ['kimi-k3.1-pro', 'success'],
+    ]);
+  });
 
   it('is just the upload when nothing is stored yet', () => {
     const upload = validateResults(filesOf(all, { [pathOf(h200)]: h200 }));

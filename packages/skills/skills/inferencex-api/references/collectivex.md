@@ -19,6 +19,123 @@ No comparable rows is valid scoped output without the predicate. With it, the
 bundle is retained and the command exits 3. Keep run attempts, revisions, source
 pointers, and units with the comparison. See the [CLI contract](cli.md).
 
+### Select the EP model
+
+The Model control on `/colx` uses `cx_workload` for named models. Unidentified
+cases can be selected locally. The page never pins `unknown` in a share link. The dashboard read
+`GET /api/v1/views/collectivex?v=2&workload=kimi-k3.1-pro` returns
+`options.workloads` and the resolved `params.workload`. Use the same key with
+`inferencex collectivex compare --workload deepseek-v4-pro --output-dir evidence/deepseek`.
+The CLI records the resolved model in `selection.workload`.
+
+The default is `kimi-k3.1-pro` when present in either run, then the first
+available named workload. Requested cases count even when pending. Select the
+same model for both runs. If only one run has Kimi, its rows have no DeepSeek
+counterpart. Select DeepSeek explicitly to compare the shared older cases.
+Omit `--workload` to include archived KV rows alongside the default EP model.
+An explicit `--workload` restricts the comparison to that EP model. Replay uses
+the saved arguments. Bundles from the CLI before the selector compare all EP
+and KV rows even if the responses already contain model fields. The CLI saves
+the full run responses and retains original array indices in the source pointers.
+
+省略 `--workload` 时，CLI 会同时比较默认 EP 模型和已归档的 KV 数据。显式指定
+`--workload` 时只比较该 EP 模型。回放以保存的参数为准。旧版 CLI 尚未支持模型选择，
+即使响应中已有模型字段，回放时也会比较全部 EP 和 KV 数据。CLI 保存完整响应，
+来源指针保留数组中的原始下标。
+
+| Model key         | Experts | Top-k | Token width | Routing                                                                                                   |
+| ----------------- | ------- | ----- | ----------- | --------------------------------------------------------------------------------------------------------- |
+| `kimi-k3.1-pro`   | 896     | 16    | 3584        | `speedbench-coding` replays Kimi K3.1 Pro's recorded expert choices on the 80 SPEED-Bench coding prompts. |
+| `deepseek-v4-pro` | 384     | 6     | 7168        | `uniform` uses uniform random routing.                                                                    |
+
+Use the recorded fields on each row. Unrecorded models use `unknown`. Missing
+workload, routing or dimensions make EP rows incomparable. When a model has
+multiple shapes or routings, series and range labels include the recorded fields.
+With `backend=all`, `ep.ranges` groups by run, model, routing, shape, SKU and EP
+degree. The range line uses `mid` and the best line uses `members[0]`. A specific
+backend suppresses ranges.
+
+With runs selected, omitting `workload` uses the bare dashboard default, Kimi when
+present. A pending case counts. A blank or unavailable model key returns 400.
+The API applies all EP filters strictly. If only MI355X has EP16, the query
+`?epSize=16&sku=h200` returns no series. On decode-only data `?phase=prefill`
+also returns no series. Within that model, omitted EP controls use defaults
+compatible with all explicit filters. For example, `?backend=deepep-v26`
+selects BF16 if that backend has only BF16 measurements.
+
+Only the dashboard migrates old `cx_*` links without `cx_workload` to DeepSeek
+V4 Pro when present and drops incompatible downstream filters. For those
+links, send the resolved model and filters. A value found only in other models'
+measured or requested cases rules out legacy recovery. A value exclusive to a
+single non-DeepSeek model in the support tables and loaded cases identifies that
+model. For example, `?cx_backend=deepep-v26` keeps the original URL and reports
+Kimi as unavailable on a DeepSeek-only run. To reproduce the selection, send
+`workload=kimi-k3.1-pro&backend=deepep-v26` to the view API.
+The API and dashboard default to
+`pair_period` if any series matching the EP controls has it, otherwise
+`roundtrip`. An explicit API operation stays strict. The view accepts `stage`
+and `p90`. EP enums ignore case. Use `modes=all` or a comma-separated list.
+Removing the only selected mode when it is unavailable restores `modes=all`.
+Default modes follow source order in the API. The dashboard lists normal first.
+The API run list defaults to `suite=all` while the page shows one suite.
+
+Omit `runs` for the latest measured run. Use `?runs=` for kernel support without
+selecting runs (HTTP 200). Add `workload=kimi-k3.1-pro` or `workload=deepseek-v4-pro`
+to get that model's curated tables. Without a key, `params.workload` stays null.
+Coverage and measurements stay empty. Historical timings and bandwidth in
+`knownSupportFootnotes` refer to DeepSeek V4 Pro. They do not establish Kimi
+performance. Empty numeric and enum parameters use their defaults.
+Empty `sku` and `backend` match nothing. Empty `modes`, `activeSeries` and
+`swapSeries` lists select nothing. Omit unused filters.
+
+Use IDs from `params.activeSeries`. Repeated IDs use `runId@sku:caseId` with the
+URL-encoded pool name. Old `runId:caseId` IDs must match exactly one series
+after explicit filters alone. If the ID spans models, specify `workload` or
+another distinguishing filter. An ambiguous ID selects nothing. `activeSeries`
+only limits series, points and fits after defaults resolve. Ranges and winners
+use all matching series. To reproduce a legacy legend link, include or exclude
+every pool or shape the old ID now represents. When two pools would share a
+series label and color, use `display_pool` to distinguish them even if their case
+IDs differ. Within one run, both pools contribute to the same SKU range.
+
+请以各行记录的字段为准。未记录模型的用例归入 `unknown`，仪表板不会将该值写入分享链接。
+支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi 的性能。
+若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。缺少模型、路由或维度信息的 EP 行
+无法比较。同一模型有多种张量形状或路由时，序列和范围标签会显示相应字段。`backend=all`
+时按运行、模型、路由、张量形状、SKU 和 EP 并行度计算范围，范围线取 `mid`，最优线取
+`members[0]`。指定单个后端时不返回范围。
+
+选定运行后，若省略 `workload`，视图与仪表板一样优先选用 Kimi，只有待测用例也算可选。
+模型键为空或不可用时返回 400。API 严格应用全部 EP 筛选条件。若只有 MI355X 有 EP16 结果，
+`?epSize=16&sku=h200` 返回空序列列表。若只有解码数据，`?phase=prefill` 也返回空序列列表。
+选定模型后，API 根据全部显式条件补全省略的 EP 选项。例如，若 DeepEP V2.6 只有 BF16
+的实测结果，`?backend=deepep-v26` 会选用 BF16。
+
+只有仪表板会为缺少 `cx_workload` 的旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，并忽略不兼容的
+后续条件。要复现这类链接的图表，请传入页面解析后的模型和筛选条件。若某个筛选值仅出现在
+其他模型的实测结果或请求用例中，页面会保留所有显式条件。若结合支持矩阵和已加载的用例
+能确定该值仅适用于某个非 DeepSeek 模型，页面就选用该模型。例如，若本次运行只有 DeepSeek
+的数据，页面会保留原链接 `?cx_backend=deepep-v26` 并提示 Kimi 暂无数据。
+要通过视图 API 复现该选择，传入 `workload=kimi-k3.1-pro&backend=deepep-v26`。
+只要符合 EP 筛选条件的
+任一序列有成对周期数据，API 和仪表板就默认使用 `pair_period`，否则使用 `roundtrip`。
+API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。EP 枚举值不区分大小写。
+`modes` 可设为 `all`，也可用逗号分隔多个模式。API 默认按原始数据顺序返回模式，仪表板
+将 normal 排在前面。API 的运行列表默认使用 `suite=all`，页面每次只展示一个套件。
+
+省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
+（HTTP 200）。同时指定 `workload=kimi-k3.1-pro` 或 `workload=deepseek-v4-pro` 可读取相应模型
+的支持矩阵。省略模型键时，`params.workload` 为 null。两种情况下覆盖记录和实测结果均为空。
+数值和枚举参数留空时使用默认值。`sku` 或 `backend` 留空时没有匹配结果。
+`modes`、`activeSeries` 和 `swapSeries` 传入空列表表示不选任何项。请省略不用的筛选条件。
+
+请使用 `params.activeSeries` 中的 ID。重复的用例 ID 使用 `runId@sku:caseId`，其中 `sku`
+为经过 URL 编码的 GPU 池名。旧格式 `runId:caseId` 在仅应用显式筛选条件后须能唯一确定一个序列。
+若多个模型共用同一 ID，请指定 `workload` 或其他能区分序列的条件。仍有歧义的 ID 不会选中任何序列。
+确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按所有匹配序列计算。
+要复现旧图例链接，请选中或隐藏原 ID 对应的全部 GPU 池或张量形状。若两个 GPU 池的序列标签
+和颜色相同，即使用例 ID 不同，也可通过 `display_pool` 区分。同一次运行中，这两个池仍计入同一 SKU 的范围。
+
 ## 1. Discover and export
 
 Example request: "Find two recent measured communication runs and compare their
@@ -67,16 +184,35 @@ An explicit pair uses three logical reads; discovery uses at most four. Retry
 attempts and output handling follow the [CLI contract](cli.md). A failed read
 never substitutes a different run.
 
-The public operations require `version=1`:
+Use `version=1` for the stored contract. Add `v=2` to dataset, changelog and
+view URLs to bypass cached responses from before model selection. The run list
+is unchanged. Current EP rows use explicit nulls for unrecorded fields. If all
+five identity keys are absent, refetch before interpreting the response.
 
-| Operation                                                                                              | Meaning                                                                                              |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [`/collectivex/latest`](https://inferencex.semianalysis.com/api/v1/collectivex/latest?version=1)       | Newest stored run by run ID; only runs with a measured result are stored.                            |
-| [`/collectivex/runs`](https://inferencex.semianalysis.com/api/v1/collectivex/runs?version=1)           | Retained summaries and `discovery_complete`; the helper uses this for selection.                     |
-| `/collectivex/runs/{runId}`                                                                            | One run dataset; a re-ingest of the same commit can replace its contents.                            |
-| [`/collectivex/changelog`](https://inferencex.semianalysis.com/api/v1/collectivex/changelog?version=1) | The perf-changelog.yaml PR entries linked to stored runs, with each changed case's before/after p50. |
+| Operation                                                                                                  | Meaning                                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [`/collectivex/latest`](https://inferencex.semianalysis.com/api/v1/collectivex/latest?version=1&v=2)       | Newest stored run by run ID; only runs with a measured result are stored.                            |
+| [`/collectivex/runs`](https://inferencex.semianalysis.com/api/v1/collectivex/runs?version=1)               | Retained summaries and `discovery_complete`; the helper uses this for selection.                     |
+| `/collectivex/runs/{runId}?version=1&v=2`                                                                  | One run dataset; a re-ingest of the same commit can replace its contents.                            |
+| [`/collectivex/changelog`](https://inferencex.semianalysis.com/api/v1/collectivex/changelog?version=1&v=2) | The perf-changelog.yaml PR entries linked to stored runs, with each changed case's before/after p50. |
 
 The changelog lists an entry only for a run that changed at least one of the cases it selects.
+Pass `workload` to `/collectivex/changelog?version=1&v=2` to reproduce the dashboard
+filter. The API recovers missing model keys by matching `(sku, case_id)` in the
+linked run's matrix or result documents. Only changes that still lack an EP
+model appear under every model. The page shows the first six matches per entry.
+When `params.workload` is null on a swap-only run, omit `workload` to read the
+whole version's history. A blank key returns 400. A reused case with a different
+`workload`, `routing`, `hidden`, `topk` or `experts` has `before: null`. Treat
+it as new and skip the percentage change.
+
+读取数据集、变更记录和视图时，传入 `v=2` 可避开支持模型选择之前缓存的响应。数据契约版本仍为 `version=1`。
+查询变更记录时传入 `workload`，即可按仪表板所选的模型筛选。若旧记录缺少模型键，API 会先按
+`(sku, case_id)` 在关联运行的用例矩阵或结果文件中查找。只有仍无法确定 EP 模型的变更才会
+在所有模型下显示。页面只展示每条记录中符合条件的前六项变更。
+若运行仅含 swap_blocks，`params.workload` 为 null。此时应省略 `workload`，读取整个版本的变更记录。
+传入空值会返回 400。复用用例时，若 `workload`、`routing`、`hidden`、`topk`、`experts` 中任一字段发生变化，
+`before` 为 null。请按新增用例处理，不计算变化百分比。
 
 All paths above are under `/api/v1`. Consult the [public API reference](https://inferencex.semianalysis.com/api)
 and [OpenAPI document](https://inferencex.semianalysis.com/api/openapi.json) for the
@@ -105,7 +241,7 @@ aggregation, best-of selection, or hardware ranking:
 
 | Suite       | Required matching identity                                                                                                                                                                                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| EP          | Full series configuration, including `series_id`, backend, phase, kernel mode, precision (dtype), hardware/vendor, and every `system` topology field; operation; `tokens_per_rank`; `global_tokens`; component `payload_bytes`.                                                      |
+| EP          | Full series configuration, including `series_id`, `workload`, `routing`, `hidden`, `topk`, `experts`, backend, phase, kernel mode, precision (dtype), hardware/vendor, and every `system` topology field; operation; `tokens_per_rank`; `global_tokens`; component `payload_bytes`.  |
 | KV-transfer | Case configuration including `case_id`, backend, hardware/vendor, fabric, workload, precision, and topology; row `kind`, `isl`, `page_tokens`, `batch`, `op`, `descs`, and `req_bytes`. Cosmetic labels and outcome/reason text are retained as evidence but excluded from matching. |
 
 The kv-transfer suite was archived on 2026-11-10. Runs uploaded since then request no KV
@@ -133,9 +269,32 @@ Read every comparison status:
 
 Determine a group's side from its non-empty `left[]` and `right[]` source-pointer
 arrays, not its status. `incomparable` and `ambiguous` groups can contain pointers
-from either or both sides. For per-run series or topology counts, count that
-selected source dataset's `series[]`; unavailable component groups do not add
-measured series.
+from either or both sides.
+
+When the saved `selection` includes `workload`, filter **both** raw `series[]`
+and `coverage[]` by that key before counting series, grouping by topology or
+counting outcomes. Use the same key on both sides, even if one run has no
+matching rows. Legacy evidence omits `selection.workload`, so count all EP
+models in each run. With one saved run response as `dataset`, group by EP size.
+
+```js
+const selected = (row) =>
+  !Object.hasOwn(selection, 'workload') || (row.workload ?? 'unknown') === selection.workload;
+const series = dataset.series.filter(selected);
+const coverage = dataset.coverage.filter(selected);
+const byEpSize = Object.groupBy(series, (row) => row.system.ep_size);
+```
+
+Use `series.length` for the measured series count, `byEpSize[8]?.length ?? 0`
+for EP8 and `coverage.length` for requested EP cases. For finer topology
+breakdowns, group those same filtered series by the relevant `system` fields.
+Keep original indices for evidence pointers. Unavailable component groups do
+not add measured series.
+
+若保存的 `selection` 含有 `workload` 字段，先用该模型键筛选原始 `series[]` 和
+`coverage[]`，再统计序列数、按拓扑分组或汇总用例结果。两次运行须使用同一模型键。
+若其中一次没有匹配项，该模型的计数为零。旧版证据包没有 `selection.workload` 字段，
+应分别统计两次运行中所有 EP 模型的数据。引用原始数据时保留筛选前的数组下标。
 
 Report returned points and source-reported `skipped_points` as separate counts.
 Their sum describes those two categories only; an execution count needs explicit
@@ -151,25 +310,16 @@ coverage; an empty or absent `kv` array does not imply a failed KV suite.
 Pending data and a cancelled run do not establish whether a case started or why
 measurements are missing. Keep those returned states separate from explanations.
 
-For case accounting, group every returned `coverage[]` (EP) and `kv[]` (KV) entry
-by outcome. Reconcile their combined totals with the run's `requested_cases`,
-`terminal_cases`, `measured_cases`, `unsupported_cases`, and `failed_cases` before
-reporting them. An EP case is terminal only when all its points have a non-pending
-`terminal_status`; a KV case is terminal when its outcome is not `pending`.
-`failed_cases` includes `failed`, `invalid`, and `diagnostic` outcomes.
-These case counters combine EP and KV; `kv_requested_cases` and
-`kv_measured_cases` identify the KV subset, while the run's point counters are
-EP-only. Run-list summaries expose this subset at `kv_cases.requested` and
-`kv_cases.measured`; the flat names above belong to run details. Inspect the
-returned object at the appropriate path when reporting availability.
-A listed subset of SKUs or reasons is not the total. If the returned
-arrays and counters do not reconcile, report that inconsistency.
+Within the filtered coverage, an EP case is terminal when all its points have non-pending
+`terminal_status`. Count pending points separately from terminal points without
+measurements. A partial upload can leave some requested cases pending.
 
-For EP point accounting, compute a histogram of `coverage[].points[].terminal_status`
-and reconcile it with the point counters. Compute pending points as
-`requested_points - terminal_points` and terminal-but-unmeasured points as
-`terminal_points - measured_points`. Carry those computed values and labels into
-the report; pending and terminal-but-unmeasured are separate populations.
+Run totals cover every EP model, archived KV cases and swap results. Reconcile
+them separately using all of `coverage[]`, `kv[]`, `swap_requested_cases` and
+`swap_measured_cases`. Run point counts include EP and measured swap points.
+`failed_cases` includes failed, invalid and diagnostic outcomes. Run-list
+summaries report KV and swap counts under `kv_cases` and `swap_cases`.
+Report any discrepancy and keep partial counts scoped to their model.
 
 Matching is deliberately conservative: a changed case ID remains unmatched even
 if visible labels look alike. `comparison_scope.basis=exact_public_identity`
@@ -259,14 +409,19 @@ returned snapshots and state that no new benchmarks were run.
 
 ## Kernel qualification
 
-`GET /api/v1/views/collectivex?runs=` returns `knownSupport` (mode → SKU → library →
+`GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications, independent of selected runs, not new measurements.
+curated fleet qualifications for the selected model. DeepEP V2.6 (`deepep-v26`)
+is a Kimi-only candidate in normal mode on h200-dgxc, b200-nscale, gb200 and
+gb300 at EP8 and EP16. Its single dispatch path has no low-latency mode.
+DeepSeek and low-latency cells show `na`.
 Read the notes: NCCL EP v0.2 fixes the old GIN and low-latency fence blockers.
 B300 throughput EP16 is verified too. NCCL EP qualification is BF16 only.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是人工维护的集群验证结论，不受所选运行影响，也不代表新增测量结果。
+这些是所选模型在集群上的验证结论，由人工维护。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+在 h200-dgxc、b200-nscale、gb200 和 gb300 上作为常规模式的候选后端，支持 EP8 和 EP16。
+它只有一条 dispatch 路径，不单独提供低延迟模式。DeepSeek 和低延迟模式对应的单元格均标为 `na`。
 NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 吞吐量 EP16 也已验证通过；
 NCCL EP 当前仅验证 BF16。

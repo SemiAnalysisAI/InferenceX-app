@@ -131,7 +131,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   g_model: 'DeepSeek-V4-Pro',
   g_rundate: '',
   g_runid: '',
-  g_tco: 'internal',
+  g_tco: 'external',
   g_chips: 'pool',
   g_engine: '',
   i_seq: '',
@@ -495,8 +495,19 @@ function collectTabParams(): URLSearchParams {
 
 function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: readonly string[]) {
   for (const key of keys) {
-    const value = live.get(key);
-    if (value) target.set(key, value);
+    // Preserve malformed CollectiveX links so reopening a share shows the
+    // same validation error instead of silently running a broader query.
+    if (key.startsWith('cx_') && live.has(key)) {
+      target.delete(key);
+      for (const value of live.getAll(key)) {
+        // A pre-selector cache hit could leave this placeholder in a live link.
+        if (key === 'cx_workload' && value === 'unknown') continue;
+        target.append(key, value);
+      }
+    } else {
+      const value = live.get(key);
+      if (value) target.set(key, value);
+    }
   }
 }
 

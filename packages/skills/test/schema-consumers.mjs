@@ -293,12 +293,13 @@ try {
       status: 200,
     },
   ]);
-  const collectivexFixture = COLLECTIVEX_BUNDLE_VARIANTS.positive;
+  const collectivexFixture = COLLECTIVEX_BUNDLE_VARIANTS.mixed;
   const collectivex = await collect(
     join(scripts, 'compare-collectivex.mjs'),
     collectivexFixture.args.slice(2),
     collectivexFixture.responses,
   );
+  assert.equal(collectivex.value.selection.workload, 'kimi-k3.1-pro');
   const outputs = { powerx, agentx, result, tco, releases, collectivex };
   for (const [kind, output] of Object.entries(outputs)) assertSchema(schemas[kind], output.value);
   const validVariants = [

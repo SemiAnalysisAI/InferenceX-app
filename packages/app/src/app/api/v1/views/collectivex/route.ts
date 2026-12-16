@@ -1,16 +1,17 @@
 import {
-  COLLECTIVEX_KNOWN_SUPPORT,
+  collectiveXKnownSupport,
   COLLECTIVEX_KNOWN_FOOTNOTES,
+  COLLECTIVEX_KNOWN_WORKLOADS,
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
 import {
   chartPoints,
-  collectiveXSeriesForRun,
+  collectiveXRangeBands,
   fitAlphaBeta,
-  normalizeCollectiveXSku,
-  seriesMatchesSelection,
+  workloadsWithVariants,
 } from '@/components/collectivex/data';
+import { CX_CHOICES, epOperation, resolveEpControls } from '@/components/collectivex/selection';
 import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
@@ -35,8 +36,13 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 export function GET(request: NextRequest) {
   return runViewsRoute('collectivex', async () => {
-    validateViewParams(request.nextUrl.searchParams, VIEW_QUERY_PARAMS['collectivex']);
     const s = request.nextUrl.searchParams;
+    validateViewParams(s, VIEW_QUERY_PARAMS.collectivex);
+    // The reader revision partitions HTTP caches only. Keep it out of the filters.
+    parseNumberParam(s.get('v'), 'v', 1, { integer: true, min: 1 });
+    const requestedWorkload = s.get('workload');
+    if (requestedWorkload !== null && !requestedWorkload.trim())
+      throw new ViewsApiParamError('workload', 'Expected a nonempty workload / 模型键不能为空');
     const version = parseNumberParam(s.get('version'), 'version', COLLECTIVEX_DEFAULT_VERSION, {
       integer: true,
     });
@@ -46,7 +52,7 @@ export function GET(request: NextRequest) {
     const list = await readResponse<{ runs: CollectiveXRunSummary[]; discovery_complete: boolean }>(
       await runs(source),
     );
-    const suite = parseEnumParam(s.get('suite'), 'suite', ['all', 'ep', 'swap'], 'all');
+    const suite = parseEnumParam(s.get('suite'), 'suite', ['all', ...CX_CHOICES.cx_suite], 'all');
     const runIds = s.has('runs')
       ? parseRunIdListParam(s.get('runs'), 'runs')
       : [list.runs.find((r) => r.measured_cases > 0)?.run_id ?? list.runs[0]?.run_id].filter(
@@ -60,134 +66,94 @@ export function GET(request: NextRequest) {
         readResponse<CollectiveXDataset>(await run(source, { params: Promise.resolve({ runId }) })),
       ),
     );
-    const combined = datasets.flatMap((d, i) => collectiveXSeriesForRun(d.series, d.run.run_id, i));
-    const epSizes = [...new Set(combined.map((item) => item.system.ep_size))].toSorted(
-      (a, b) => a - b,
-    );
-    const epSize = parseNumberParam(
-      s.get('epSize'),
-      'epSize',
-      epSizes.includes(8) ? 8 : (epSizes[0] ?? 8),
-      { integer: true, min: 1 },
-    );
-    const phases = [
-      ...new Set(
-        combined.filter((item) => item.system.ep_size === epSize).map((item) => item.phase),
-      ),
-    ];
-    const phase = parseEnumParam(
-      s.get('phase'),
-      'phase',
-      ['decode', 'prefill'],
-      phases.includes('decode') ? 'decode' : (phases[0] ?? 'decode'),
-    );
-    const availableModes = [
-      ...new Set(
-        combined
-          .filter((item) => item.system.ep_size === epSize && item.phase === phase)
-          .map((item) => item.mode),
-      ),
-    ];
-    const modes = s.has('modes')
-      ? parseListParam(s.get('modes'), 'modes', ['normal', 'low-latency'])
-      : availableModes;
-    const availablePrecisions = [
-      ...new Set(
-        combined
-          .filter(
-            (item) =>
-              item.system.ep_size === epSize && item.phase === phase && modes.includes(item.mode),
-          )
-          .map((item) => item.precision),
-      ),
-    ].toSorted();
-    const precision = parseEnumParam(
-      s.get('precision'),
-      'precision',
-      ['fp8', 'bf16'],
-      availablePrecisions.includes('fp8') ? 'fp8' : (availablePrecisions[0] ?? 'fp8'),
-    );
-    const operation = parseEnumParam(
-      s.get('operation'),
+    // Empty enum/number values use the data-dependent defaults. Empty lists
+    // select nothing, and SKU/backend are literal strings (including '').
+    const choice = <T extends string>(
+      key: string,
+      options: readonly [T, ...T[]],
+      fallback = options[0],
+    ) => parseEnumParam(s.get(key), key, options, fallback);
+    const rawModes = s.get('modes');
+    const {
+      workloads: runWorkloads,
+      workload: runWorkload,
+      combined,
+      epDatasets,
+      epSizes,
+      epSize,
+      phases,
+      phase,
+      availableModes,
+      modes,
+      precisions: availablePrecisions,
+      precision,
+      sku,
+      backend,
+      selected,
+      hasPairPeriod,
+      visibleSeries: series,
+    } = resolveEpControls(datasets, {
+      activeSeries: s.get('activeSeries')?.split(','),
+      workload: requestedWorkload,
+      epSize: s.get('epSize')
+        ? parseNumberParam(s.get('epSize'), 'epSize', 8, { integer: true, min: 1 })
+        : undefined,
+      phase: s.get('phase') ? choice('phase', CX_CHOICES.cx_phase) : undefined,
+      modes:
+        rawModes === null || rawModes.trim().toLowerCase() === 'all'
+          ? undefined
+          : parseListParam(rawModes, 'modes', CX_CHOICES.cx_mode),
+      precision: s.get('precision') ? choice('precision', CX_CHOICES.cx_precision) : undefined,
+      sku: s.get('sku') ?? undefined,
+      backend: s.get('backend') ?? undefined,
+    });
+    // Only the explicit runs= sentinel selects from the curated tables. A
+    // selected swap-only run (or an empty run list) still has no EP models.
+    const supportOnly = s.has('runs') && runIds.length === 0;
+    const workloads = supportOnly ? COLLECTIVEX_KNOWN_WORKLOADS : runWorkloads;
+    const workload = supportOnly ? requestedWorkload : runWorkload;
+    if (requestedWorkload !== null && !workloads.includes(requestedWorkload)) {
+      throw new ViewsApiParamError(
+        'workload',
+        'Unknown EP workload / 当前运行中没有该 EP 模型',
+        workloads,
+      );
+    }
+    const variants = workloadsWithVariants(combined);
+    const operation = choice(
       'operation',
-      ['pair_period', 'roundtrip', 'dispatch', 'combine'],
-      // Runs older than the chained family carry no pair period: default to the round trip there.
-      combined.some((item) => item.points.some((point) => point.components.pair_period !== null))
-        ? 'pair_period'
-        : 'roundtrip',
+      CX_CHOICES.cx_operation,
+      epOperation(CX_CHOICES.cx_operation[0], hasPairPeriod),
     );
-    const percentile = parseEnumParam(
-      s.get('percentile'),
-      'percentile',
-      ['p50', 'p95', 'p99'],
-      'p50',
-    );
-    const requestedYAxis = parseEnumParam(
-      s.get('yAxis'),
-      'yAxis',
-      ['latency', 'tokens-per-second', 'activation-rate', 'payload-rate'],
-      'latency',
-    );
+    const percentile = choice('percentile', CX_CHOICES.cx_percentile);
+    const requestedYAxis = choice('yAxis', CX_CHOICES.cx_axis);
     // Token rate exists for the round trip only; fold to latency as the EP chart does.
     const yAxis =
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
         ? 'latency'
         : requestedYAxis;
-    const sku = s.get('sku') ?? 'all',
-      backend = s.get('backend') ?? 'all';
-    const active = (key: string, id: string) => !s.has(key) || s.get(key)!.split(',').includes(id);
-    const series = combined.filter(
-      (item) =>
-        seriesMatchesSelection(item, { epSize, phase, modes, precision }) &&
-        (sku === 'all' || normalizeCollectiveXSku(item.system.sku) === sku) &&
-        (backend === 'all' || item.backend === backend) &&
-        active('activeSeries', item.series_id),
-    );
-    const swapDirection = parseEnumParam(
-      s.get('swapDirection'),
-      'swapDirection',
-      ['h2d', 'd2h', 'd2d'],
-      'h2d',
-    );
-    const swapLayout = parseEnumParam(
-      s.get('swapLayout'),
-      'swapLayout',
-      ['contiguous', 'random'],
-      'contiguous',
-    );
-    const swapMetric = parseEnumParam(
-      s.get('swapMetric'),
-      'swapMetric',
-      ['bandwidth', 'latency'],
-      'bandwidth',
-    );
-    const swapPercentile = parseEnumParam(
-      s.get('swapPercentile'),
-      'swapPercentile',
-      ['p50', 'p90', 'p95', 'p99'],
-      'p50',
-    );
-    const swapView = parseEnumParam(
-      s.get('swapView'),
-      'swapView',
-      ['best', 'range', 'series'],
-      'best',
-    );
+    const swapSeries = s.get('swapSeries')?.split(',');
+    const swapDirection = choice('swapDirection', CX_CHOICES.cx_swap_direction);
+    const swapLayout = choice('swapLayout', CX_CHOICES.cx_swap_layout);
+    const swapMetric = choice('swapMetric', CX_CHOICES.cx_swap_metric);
+    const swapPercentile = choice('swapPercentile', CX_CHOICES.cx_swap_percentile);
+    const swapView = choice('swapView', CX_CHOICES.cx_swap_view);
     const swapPoints = swapChartPoints(datasets, {
       direction: swapDirection,
       layout: swapLayout,
       metric: swapMetric,
       percentile: swapPercentile,
-    }).filter((p) => active('swapSeries', p.seriesId));
+    }).filter((p) => !swapSeries || swapSeries.includes(p.seriesId));
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
-      knownSupport: COLLECTIVEX_KNOWN_SUPPORT,
+      knownSupport: collectiveXKnownSupport(workload),
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
         version,
         runs: runIds,
         suite,
+        workload,
         epSize,
         phase,
         modes,
@@ -214,10 +180,14 @@ export function GET(request: NextRequest) {
               0),
       ),
       discoveryComplete: list.discovery_complete,
-      coverage: datasets.map((d) => ({ runId: d.run.run_id, coverage: d.coverage })),
+      coverage: epDatasets.map(({ runId, coverage }) => ({ runId, coverage })),
       ep: {
         series,
-        points: chartPoints(series, operation, percentile, yAxis),
+        points: chartPoints(series, operation, percentile, yAxis, 'en', variants),
+        ranges:
+          backend === 'all'
+            ? collectiveXRangeBands(selected, operation, percentile, yAxis, 'en', variants)
+            : [],
         fits: series.map((item) => ({
           seriesId: item.series_id,
           fit: fitAlphaBeta(item, operation, percentile),
@@ -230,6 +200,7 @@ export function GET(request: NextRequest) {
         rooflines: swapRooflines(swapPoints, swapDirection),
       },
       options: {
+        workloads,
         epSizes,
         phases,
         modes: availableModes,

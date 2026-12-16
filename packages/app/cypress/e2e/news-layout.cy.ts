@@ -1,4 +1,46 @@
 describe('News layout', () => {
+  for (const [prefix, width, height] of [
+    ['', 1440, 900],
+    ['/zh', 390, 844],
+  ] as const) {
+    it(`shows the chart below the title and the dashboard beside the subtitle at ${width}px`, () => {
+      cy.viewport(width, height);
+      cy.visit(`${prefix}/news/2026-12-14-agentx-jalapeno-muse-spark`);
+      cy.get('[data-testid="news-topic"] blockquote').should('not.exist');
+      cy.get('[data-testid="news-supporters"]').within(() => {
+        cy.get('a').should('have.attr', 'href', `${prefix}/quotes`);
+        cy.get('button, input[type="checkbox"]').should('not.exist');
+      });
+      cy.get('article :is(h1, h2, h3, h4, h5, h6)').first().should('match', 'h1');
+      if (width < 640) {
+        cy.get('[data-testid="news-dashboard-link"]').should('have.css', 'padding-left', '8px');
+      }
+      cy.get('[data-testid="news-chart"] [role="combobox"]').should('have.length', 2);
+      cy.get('[data-testid="news-detail"]').should(($main) => {
+        const bounds = (selector: string) => $main.find(selector)[0].getBoundingClientRect();
+        const topic = bounds('[data-testid="news-topic"]');
+        const supporters = bounds('[data-testid="news-supporters"]');
+        const chart = bounds('[data-testid="news-chart"]');
+        const controls = bounds('[data-testid="news-chart"] [role="combobox"]');
+        const subtitle = bounds('[data-testid="news-subtitle"]');
+        const dashboard = bounds('[data-testid="news-dashboard-link"]');
+        expect(topic.bottom).to.be.at.most(supporters.top);
+        expect(supporters.height).to.be.lessThan(60);
+        expect(supporters.bottom).to.be.at.most(bounds('h1').top);
+        expect(bounds('h1').bottom).to.be.at.most(chart.top);
+        expect(chart.top).to.be.lessThan(height - 200);
+        expect(bounds('[data-testid="inference-chart-display"]').bottom).to.be.at.most(
+          controls.top,
+        );
+        expect(controls.bottom).to.be.at.most(subtitle.top);
+        expect(dashboard.top).to.be.closeTo(subtitle.top, 1);
+        expect(dashboard.left).to.be.greaterThan(subtitle.left);
+        expect(chart.bottom).to.be.at.most(bounds('article > section h2').top);
+        expect($main[0].scrollWidth).to.be.at.most($main[0].clientWidth);
+      });
+    });
+  }
+
   it('keeps pinned dates, engine and focus when the reader changes axes', () => {
     const slug = '2026-12-14-kimi-k31-pro-mi355x-sglang';
     const path = `/news/${slug}`;
@@ -22,7 +64,10 @@ describe('News layout', () => {
         i_focus: 'mi355x_sglang',
         i_focus_date: '2026-12-14~r49077843847',
       });
-      cy.get('[data-testid="x-axis-mode-selector"]').click();
+      // The server-rendered trigger has no data-value until the select mounts.
+      cy.get('[data-testid="x-axis-mode-selector"][data-value="interactivity"]').click('right', {
+        scrollBehavior: 'center',
+      });
       cy.get('[data-testid="x-axis-mode-e2e"]').click();
       original.searchParams.set('i_xmode', 'e2e');
       cy.get(link).should('have.attr', 'href', original.pathname + original.search);

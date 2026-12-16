@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { type ChangelogEntry, linkRows } from '../collectivex/changelog';
+import { historical } from '../collectivex/legacy-changelog-fixture';
 import { buildUploadedRun, validateResults } from '../collectivex/results-upload';
 import { makeRawMatrix, makeRawShard } from '../collectivex/test-fixture';
 import { planUpload } from '../ingest-collectivex';
@@ -303,6 +304,57 @@ describe('CollectiveX changelog links in PostgreSQL', () => {
     expect(link.changes[0].before).toMatchObject({ run_id: first.run.run_id });
     expect(link.changes[0].before?.pair_period_p50_us[0]).toEqual([1, 871]);
     expect(link.changes[0].after.pair_period_p50_us[0]).toEqual([1, 640.5]);
+  });
+
+  it('recovers the previous writer’s comparison from the linked run before model filtering', async () => {
+    await upload([mi325x], FIRST_AT);
+    const rerun = structuredClone(mi325x);
+    rerun.measurement.rows[0].components.pair_period.percentiles_us.p50 = 640.5;
+    const { run } = await upload([rerun], SECOND_AT);
+    expect(historical.run_id).toBe(run.run_id);
+    const [change] = historical.changes;
+    expect(change).not.toHaveProperty('workload');
+    await upsertCollectiveXChangelogLinks(sql, [historical]);
+    const expected = { ...historical, changes: [{ ...change, workload: 'deepseek-v4-pro' }] };
+    expect(await listCollectiveXChangelog(sql, 1)).toEqual([expected]);
+
+    // Older matrices may lack the model even when the measured document records it.
+    await sql`UPDATE cx_runs SET matrix = matrix #- '{requested_cases,1,case,workload}'
+      WHERE run_id = ${historical.run_id}`;
+    expect(await listCollectiveXChangelog(sql, 1)).toEqual([expected]);
+  });
+
+  it('resolves opaque case IDs by run and pool, leaving only unidentified and non-EP changes unscoped', async () => {
+    const [change] = historical.changes;
+    const shared = { ...change, case_id: 'same' };
+    const changes = [
+      { ...shared, sku: 'mi300x', workload: null },
+      { ...shared, sku: 'mi325x' },
+      { ...shared, sku: 'missing' },
+      { ...shared, sku: 'kv' },
+      { ...shared, sku: 'explicit', workload: 'recorded' },
+    ];
+    for (const [now, workload] of [
+      [FIRST_AT, 'kimi-k3.1-pro'],
+      [SECOND_AT, 'deepseek-v4-pro'],
+    ] as const) {
+      const { run } = runOf([mi325x], now);
+      const matrix = {
+        requested_cases: [
+          { sku: 'mi300x', case: { case_id: 'same', workload: 'other' } },
+          { sku: 'mi325x', case: { case_id: 'same', workload } },
+          { sku: 'kv', case: { case_id: 'same', workload: 'kv-dsv4', suite: 'kv-transfer' } },
+          { sku: 'explicit', case: { case_id: 'same', workload: 'matrix' } },
+        ],
+      };
+      await upsertCollectiveXRun(sql, { ...run, matrix }, []);
+      await upsertCollectiveXChangelogLinks(sql, [{ ...historical, run_id: run.run_id, changes }]);
+    }
+    const rows = await listCollectiveXChangelog(sql, 1);
+    expect(rows.map((row) => row.changes.map((c) => c.workload ?? null))).toEqual([
+      ['other', 'deepseek-v4-pro', null, null, 'recorded'],
+      ['other', 'kimi-k3.1-pro', null, null, 'recorded'],
+    ]);
   });
 
   it('serves only the entries whose run changed a case', async () => {

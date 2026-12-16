@@ -12,7 +12,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { CollectiveXRunInsert, CollectiveXRunRow } from '../queries/collectivex';
-import { buildDatasetFromNeutral, buildRunSummary, type CollectiveXNeutralRunMeta } from './reader';
+import {
+  buildDatasetFromNeutral,
+  buildRunSummary,
+  caseKey,
+  epWorkloadMismatch,
+  indexRequestedCases,
+  type CollectiveXNeutralRunMeta,
+} from './reader';
+import type { CollectiveXEpWorkload } from './types';
 
 export const CASES_FILE = 'cases.json';
 const SWAP_SCHEMA = 'collectivex-swap-blocks-v1';
@@ -117,7 +125,10 @@ export interface ResultDoc {
   schema?: unknown;
   case_id?: unknown;
   version?: unknown;
-  identity?: { case_id?: unknown; case_factors?: { sku?: unknown } };
+  identity?: {
+    case_id?: unknown;
+    case_factors?: { sku?: unknown; case?: Partial<CollectiveXEpWorkload> };
+  };
   provenance?: { source_sha?: unknown; source_dirty?: unknown };
   runtime?: { sku?: unknown; source_sha?: unknown; source_dirty?: unknown };
 }
@@ -178,10 +189,6 @@ interface CasesContract {
   runnable: Set<string>;
 }
 
-function caseKey(sku: unknown, caseId: unknown): string {
-  return JSON.stringify([sku, caseId]);
-}
-
 function casesContract(matrixRaw: unknown): CasesContract {
   const matrix = matrixRaw as {
     version?: unknown;
@@ -195,15 +202,17 @@ function casesContract(matrixRaw: unknown): CasesContract {
   ) {
     throw new ResultsError(`${CASES_FILE} has no version and requested_cases`);
   }
-  return {
-    version: matrix.version,
-    matrix,
-    runnable: new Set(
-      matrix.requested_cases
-        .filter((entry) => entry?.disposition === 'runnable')
-        .map((entry) => caseKey(entry.sku, entry.case?.case_id)),
-    ),
-  };
+  const runnable = new Set<string>();
+  try {
+    for (const [key, entry] of indexRequestedCases(matrix.requested_cases)) {
+      if (entry.disposition === 'runnable') runnable.add(key);
+    }
+  } catch (error) {
+    throw new ResultsError(error instanceof Error ? error.message : String(error), {
+      cause: error,
+    });
+  }
+  return { version: matrix.version, matrix, runnable };
 }
 
 /** One result document with where it came from (named in every error) and its identity. */
@@ -380,11 +389,13 @@ export function buildUploadedRun(
   { maxStoredRunId, now = new Date() }: { maxStoredRunId: string | null; now?: Date },
 ): UploadedRun {
   const sourceSha = uploadSourceSha(upload);
-  const uploadedKeys = new Set(upload.results.map((entry) => caseKey(entry.sku, entry.caseId)));
+  const uploaded = new Map(
+    upload.results.map((entry) => [caseKey(entry.sku, entry.caseId), entry]),
+  );
 
   const kept: ResultEntry[] = [];
   const dropped: DroppedResult[] = [];
-  const storedKeys = new Set<string>();
+  let replaced = 0;
   // Stored docs come back in insertion order; a duplicate key keeps the later document.
   const stored = new Map<string, { sku: string; caseId: string; doc: unknown }>();
   for (const doc of latest?.docs ?? []) {
@@ -394,9 +405,23 @@ export function buildUploadedRun(
     stored.set(caseKey(sku, caseId), { sku, caseId, doc });
   }
   for (const [key, { sku, caseId, doc }] of stored) {
-    storedKeys.add(key);
-    if (uploadedKeys.has(key)) continue;
     const result = doc as ResultDoc | null;
+    const replacement = uploaded.get(key);
+    if (replacement) {
+      // Both the upload and its matrix may have changed together under a reused key.
+      const mismatch = epWorkloadMismatch(
+        result?.identity?.case_factors?.case ?? {},
+        (replacement.doc as ResultDoc).identity?.case_factors?.case ?? {},
+      );
+      if (mismatch) {
+        const { field, actual, expected } = mismatch;
+        throw new ResultsError(
+          `stored run ${latest!.run_id}: ${sku}/${caseId} workload mismatch on replacement / 无法替换，工作负载不一致 (${field}: ${actual} → ${expected})`,
+        );
+      }
+      replaced++;
+      continue;
+    }
     if (!resultIdentity(result)) {
       dropped.push({ sku, caseId, reason: 'not a CollectiveX result document' });
     } else if (!upload.runnable.has(key)) {
@@ -451,7 +476,7 @@ export function buildUploadedRun(
     plan: {
       baseRunId: latest?.run_id ?? null,
       uploaded: upload.results.length,
-      replaced: [...uploadedKeys].filter((key) => storedKeys.has(key)).length,
+      replaced,
       kept: kept.length,
       dropped,
     },

@@ -6,12 +6,12 @@ import { useMemo } from 'react';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { collectiveXBackendLabel } from './data';
+import { collectiveXBackendLabel, collectiveXWorkloadLabel } from './data';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
   COLLECTIVEX_KNOWN_LIBRARIES,
   COLLECTIVEX_KNOWN_SKUS,
-  COLLECTIVEX_KNOWN_SUPPORT,
+  collectiveXKnownSupport,
   collectiveXKnownFootnoteOrder,
   collectiveXKnownVersions,
   collectiveXShortLibraryVersion,
@@ -25,7 +25,7 @@ const STRINGS = {
   en: {
     title: 'Known Kernel Support',
     description:
-      'The full SKU × library picture, independent of the runs above: ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Under each cell is the backend version the selected runs measured.',
+      'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model. Performance figures in the notes come from DeepSeek V4 Pro tests.',
     modes: {
       normal: 'Throughput kernels',
       'low-latency': 'Low-latency kernels',
@@ -41,7 +41,7 @@ const STRINGS = {
   zh: {
     title: '已知 Kernel 支持情况',
     description:
-      '下表展示完整的 SKU × 集合通信库支持情况，不受上方已选运行影响：✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。每个单元格下方是所选运行实测的后端版本。',
+      '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。注释中的性能数据均来自 DeepSeek V4 Pro 测试。',
     modes: {
       normal: '吞吐量 Kernel',
       'low-latency': '低延迟 Kernel',
@@ -101,12 +101,15 @@ function EpChip({
 
 export function CollectiveXSupportMatrices({
   series = [],
+  workload,
 }: {
+  workload: string | null;
   /** The selected runs' series; each cell lists the backend versions they recorded. */
   series?: readonly CollectiveXVersionedSeries[];
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const support = useMemo(() => collectiveXKnownSupport(workload), [workload]);
   const versions = useMemo(() => collectiveXKnownVersions(series), [series]);
 
   const noteTextOf = (note: string | undefined): string | null =>
@@ -116,7 +119,10 @@ export function CollectiveXSupportMatrices({
     <Card data-testid="collectivex-support-matrices" className="min-w-0">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <Heading level="card">{t.title}</Heading>
+          <Heading level="card">
+            {t.title}
+            {workload && ` · ${collectiveXWorkloadLabel(workload, locale)}`}
+          </Heading>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -128,7 +134,7 @@ export function CollectiveXSupportMatrices({
 
       <div className="mt-6 grid min-w-0 gap-8">
         {MODES.map((mode) => {
-          const noteOrder = collectiveXKnownFootnoteOrder(mode);
+          const noteOrder = collectiveXKnownFootnoteOrder(mode, support);
           const noteNumberOf = (note: string | undefined): number | null =>
             note ? noteOrder.indexOf(note) + 1 : null;
           return (
@@ -172,7 +178,7 @@ export function CollectiveXSupportMatrices({
                           {sku.toUpperCase()}
                         </th>
                         {COLLECTIVEX_KNOWN_LIBRARIES.map((library) => {
-                          const kase = COLLECTIVEX_KNOWN_SUPPORT[mode][sku][library];
+                          const kase = support[mode][sku][library];
                           const pairNa = kase.ep8.status === 'na' && kase.ep16.status === 'na';
                           const cellVersions = versions.get(`${mode}/${sku}/${library}`) ?? [];
                           return (

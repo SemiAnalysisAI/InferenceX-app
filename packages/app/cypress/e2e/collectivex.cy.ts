@@ -10,6 +10,7 @@ import {
 import {
   buildDataset,
   makeCollectiveXDataset,
+  makeMixedWithFailedEp,
   makeRawShard,
 } from '@/components/collectivex/test-fixture';
 import type { CollectiveXDataset } from '@/components/collectivex/types';
@@ -81,12 +82,138 @@ function showSuite(label: 'EP' | 'swap_blocks') {
   );
 }
 
+function checkCoverage(measured: string, terminal: string, series: number) {
+  cy.contains('dl dt', 'Measured cases').next('dd').should('have.text', measured);
+  cy.contains('dl dt', 'Terminal cases').next('dd').should('have.text', terminal);
+  cy.contains('dl dt', 'Series').next('dd').should('have.text', String(series));
+}
+
 function openCollectiveX() {
   cy.visit('/colx');
   cy.wait('@runs');
   cy.wait('@run');
   cy.get('[data-testid="collectivex-display"]').should('be.visible');
 }
+
+describe('CollectiveX EP workload selection', () => {
+  const selector = '[data-testid="collectivex-model-select"]';
+  const description = '[data-testid="collectivex-workload-description"]';
+  const chart = '[data-testid="collectivex-main-chart"]';
+  const cell = '[data-mode="normal"][data-sku="b200"][data-library="deepep-v26"]';
+
+  // Exercise the committed snapshots and fixture handlers without intercepting CollectiveX.
+  it('defaults to Kimi, restores DeepSeek from the URL and scopes coverage, versions and series', () => {
+    cy.visit('/colx');
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    cy.get(description).should(
+      'contain.text',
+      '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
+    );
+    cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
+    checkCoverage('2/3', '2/3', 2);
+    cy.get(cell).should('contain.text', '2.6');
+    cy.get('[data-testid="collectivex-known-version"]')
+      .should('contain.text', 'kimi-build')
+      .and('not.contain.text', 'deepseek-build');
+    showView('Series');
+    cy.get(chart).should('contain.text', 'DeepEP V2.6').and('not.contain.text', 'DeepSeek V4 Pro');
+    cy.get(chart).find('.line-path').should('have.length', 2);
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    cy.location('search').should('include', 'cx_workload=deepseek-v4-pro');
+    cy.get(description).should(
+      'contain.text',
+      '384 experts, top-6, 7168-wide tokens, uniform routing',
+    );
+    checkCoverage('2/2', '2/2', 2);
+    cy.get(cell).find('[data-testid="collectivex-known-na"]').should('exist');
+    cy.get(chart).find('.line-path').should('have.length', 1);
+    cy.reload();
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.get(chart)
+      .should('contain.text', 'DeepSeek V4 Pro')
+      .and('not.contain.text', 'Kimi K3.1 Pro');
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+    cy.location('search').should('include', 'cx_workload=kimi-k3.1-pro');
+    cy.reload();
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    cy.get(chart).find('.line-path').should('have.length', 2);
+  });
+
+  it('lets a reader remove an unavailable mode restored from a share', () => {
+    cy.visit('/colx?cx_workload=kimi-k3.1-pro&cx_mode=normal,low-latency');
+    cy.get('[data-testid="collectivex-mode-select"]').click();
+    cy.contains('[role="option"]', 'Low-latency').should('have.attr', 'aria-selected', 'true');
+    cy.contains('[role="option"]', 'Low-latency').should('be.enabled').click();
+    cy.location('search').should('include', 'cx_mode=normal').and('not.include', 'low-latency');
+    cy.get(chart).find('[data-testid="collectivex-range-band"]').should('have.length', 1);
+  });
+
+  it('counts the failed Kimi case only in the terminal total', () => {
+    const failed = makeMixedWithFailedEp();
+    installRuns([failed]);
+    installRun(failed);
+    openCollectiveX();
+    cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
+    checkCoverage('1/2', '2/2', 1);
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    checkCoverage('1/1', '1/1', 1);
+  });
+
+  it('migrates a shared backend to DeepSeek and warns about a missing model in both locales', () => {
+    cy.visit('/colx?cx_backend=deepep-v2');
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.location('search').should('include', 'cx_workload=deepseek-v4-pro');
+    for (const [path, message] of [
+      ['/colx', 'unavailable'],
+      ['/zh/colx', '没有'],
+    ]) {
+      cy.visit(`${path}?cx_workload=missing`);
+      cy.get('[data-testid="collectivex-display"] [role="alert"]')
+        .should('contain.text', message)
+        .and('contain.text', 'missing');
+      cy.get(chart).should('not.exist');
+      cy.get(selector).click();
+      cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+      cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+    }
+  });
+
+  it('reopens migrated EP16 links and keeps explicit pending EP16 empty', () => {
+    cy.visit('/colx?cx_ep=16&cx_sku=h200&cx_view=series');
+    cy.location('search')
+      .should('include', 'cx_workload=deepseek-v4-pro')
+      .and('include', 'cx_ep=16')
+      .and('not.include', 'cx_sku=');
+    cy.reload();
+    cy.get(selector).should('have.text', 'DeepSeek V4 Pro');
+    cy.get(chart).should('contain.text', 'EP16').find('.line-path').should('have.length', 1);
+
+    cy.visit('/colx?cx_workload=kimi-k3.1-pro&cx_ep=16');
+    cy.get('[data-testid="collectivex-ep-select"]').should('have.text', 'EP16');
+    cy.get('[data-testid="collectivex-empty-state"]').should('be.visible');
+    cy.get(chart)
+      .find('.line-path, .point, [data-testid="collectivex-range-band"]')
+      .should('not.exist');
+    cy.get('[data-testid="collectivex-ep-select"]').click();
+    cy.contains('[role="option"]', 'EP8').click();
+    cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
+    cy.get(chart).find('[data-testid="collectivex-range-band"]').should('have.length', 1);
+  });
+
+  it('shows the model and recorded routing on the Chinese page', () => {
+    cy.visit('/zh/colx');
+    cy.get('label[for="collectivex-model-select"]').should('have.text', '模型');
+    cy.get(description)
+      .should('contain.text', '896 个专家')
+      .and('contain.text', 'SPEED-Bench 80 道编程题');
+    cy.get(selector).click();
+    cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
+    cy.get(description).should('contain.text', '均匀随机路由');
+  });
+});
 
 describe('CollectiveX neutral run view', () => {
   beforeEach(() => {
@@ -98,9 +225,7 @@ describe('CollectiveX neutral run view', () => {
   it('shows the run header, coverage stats, and revision-pinned source links', () => {
     cy.get('[data-testid="collectivex-run-conclusion"]').should('not.exist');
     cy.get('[data-testid^="collectivex-delete"]').should('not.exist');
-    cy.get('[data-testid="collectivex-display"]')
-      .should('contain.text', `${dataset.run.measured_cases}/${dataset.run.requested_cases}`)
-      .and('contain.text', String(dataset.series.length));
+    checkCoverage('3/5', '4/5', 3);
     cy.get('[data-testid="collectivex-source-link"]').should(
       'have.attr',
       'href',
@@ -139,6 +264,9 @@ describe('CollectiveX neutral run view', () => {
       .should('contain.text', 'MoRI')
       .and('contain.text', 'EP16');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
+    cy.location('search')
+      .should('include', 'cx_workload=deepseek-v4-pro')
+      .and('include', 'cx_ep=16');
 
     const ncclEp = buildDataset({
       shards: [makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
@@ -148,7 +276,15 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    showView('Series');
+    // The replacement run only has EP8. Reloading must keep the pinned EP16 constraint.
+    cy.get('[data-testid="collectivex-view-select"]').should('have.text', 'Series');
+    cy.get('[data-testid="collectivex-ep-select"]').should('have.text', 'EP16');
+    cy.get('[data-testid="collectivex-empty-state"]').should('be.visible');
+    cy.get('[data-testid="collectivex-main-chart"] .line-path').should('not.exist');
+    cy.get('[data-testid="collectivex-ep-select"]').click();
+    cy.contains('[role="option"]', 'EP8').click();
+    cy.location('search').should('include', 'cx_ep=8');
+    cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
     cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'nccl-ep');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });

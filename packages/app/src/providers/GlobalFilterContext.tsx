@@ -80,7 +80,7 @@ import {
   datesOfLines,
   linesForModels,
 } from '@/lib/benchmarks/availability-index';
-import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
+import { DEFAULT_TCO_BASIS, tcoBasisFromParam, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
 
 const RUNDATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -315,7 +315,7 @@ export function resolveFilterNavigationOverrides({
   initialChipBasis: ChipBasis | undefined;
 }): FilterNavigationOverrides {
   const overrides: FilterNavigationOverrides = {
-    tcoBasis: getUrlParam('g_tco') === 'external' ? 'external' : DEFAULT_TCO_BASIS,
+    tcoBasis: tcoBasisFromParam(getUrlParam('g_tco')),
   };
 
   const tabModel = tabDefaultModelForPathname(pathname);

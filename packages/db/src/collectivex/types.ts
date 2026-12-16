@@ -75,7 +75,16 @@ export interface CollectiveXTopology {
   topology_class: string;
 }
 
-export interface CollectiveXSeries {
+/** EP identity as recorded. An absent field is not evidence of a specific model or routing. */
+export interface CollectiveXEpWorkload {
+  workload: string | null;
+  routing: string | null;
+  hidden: number | null;
+  topk: number | null;
+  experts: number | null;
+}
+
+export interface CollectiveXSeries extends CollectiveXEpWorkload {
   series_id: string;
   phase: CollectiveXPhase;
   mode: CollectiveXMode;
@@ -99,7 +108,7 @@ export interface CollectiveXCoveragePoint {
   reason: string | null;
 }
 
-export interface CollectiveXCoverage {
+export interface CollectiveXCoverage extends CollectiveXEpWorkload {
   case_id: string;
   label: string;
   disposition: 'runnable' | 'unsupported';

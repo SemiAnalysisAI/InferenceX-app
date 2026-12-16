@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '20eb387588dd0abb151c534dbafdf7b532cd93e1771b2cfb2a93ccec680bd1fe',
+    sourceSha256: '5586a1010dcc5c90fa4557fd5d72ab806f66a0a3d3eac62b8a38a612d7c23564',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -787,7 +787,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-collectivex-changelog',
-    sourceSha256: 'abad71b135910ba5f9d471a70e1064f362fd5453a30ddd2163d5533587d907c0',
+    sourceSha256: 'd41f8aaeb1d99a29d88f6fc25884bd2e4accf5decc68e640dfbbd7d0fbe5ce12',
   },
   {
     source: 'src/app/api/v1/collectivex/latest/route.ts',
@@ -1471,6 +1471,38 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: 'src/components/collectivex/selection.ts',
+    sourceSha256: '1647cc7a4a2e59a420ebd43c24a002da711892dbcfa4d4f8030083b3a86caac5',
+    reviewArea: {
+      en: 'CollectiveX EP model selection, filter defaults and available options.',
+      zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/data.ts',
+    sourceSha256: '382e579d4cd9e3de0c8db888b8204e2af05b887ceae5db361a935a6fc618691b',
+    reviewArea: {
+      en: 'CollectiveX EP series, range bands, labels and fits.',
+      zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/known-support.ts',
+    sourceSha256: '55b151800a6d4404807ae6d3f8799ead789e6849a4e78eea3040668e9157d7f3',
+    reviewArea: {
+      en: 'CollectiveX curated EP models and kernel support tables.',
+      zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/types.ts',
+    sourceSha256: '096a5fe6e68ab0685f057810c56da8c87e7c7da78ad3305ec19360f464b99e85',
+    reviewArea: {
+      en: 'CollectiveX projected series identities and pool labels.',
+      zh: 'CollectiveX 视图中的序列标识与 GPU 池标签。',
+    },
+  },
+  {
     source: 'src/components/inference/utils/quickFilters.ts',
     sourceSha256: 'fa7c224411baa9ddcf7a784050860da48e8ae6ea38fe2644043c382795e749f2',
     reviewArea: {
@@ -2130,7 +2162,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'fce50baa854f3b713d33ca02e57404b24f76fc3bfc7e47d06e39a551eea5e9c5',
+    sourceSha256: '1151a850ba5e9ce143ca06e2543a97dc83963a6658d6911506a2bbf0abc75767',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2276,10 +2308,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/api.ts',
-    // Reviewed for the document early fetch: `benchmarksUrl` and `DASHBOARD_AVAILABILITY_URL`
-    // build the same URLs as before, and `fetchJson` can read an early response for one. No
-    // parameter, response, or caching contract changed, so the docs stand.
-    sourceSha256: '3bb5932adcfa8dc5f6f466ba64320a5aa6196ff45bb9e5bc77fcf42faee79626',
+    // CollectiveX dataset and changelog reads use the documented v=2 cache
+    // revision. A stale response triggers a reload that bypasses the early fetch.
+    sourceSha256: '8427cfa5cb55f330d6ba7b7c8c7633886d2ebb752220ac5a515095a86c5b4d07',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',
@@ -2379,8 +2410,24 @@ export const apiContractSourceDigests = [
     },
   },
   {
+    source: '../db/src/collectivex/changelog.ts',
+    sourceSha256: 'aa1a10e1b35133df8020cbd9ca2a8f08cb41a7a18e0c99c91787121fb5f86f37',
+    reviewArea: {
+      en: 'CollectiveX changelog case identity and before/after comparisons.',
+      zh: 'CollectiveX 变更记录中的用例标识和变更前后对比。',
+    },
+  },
+  {
+    source: '../db/src/collectivex/reader.ts',
+    sourceSha256: '774bba4980b5cb05fa0e75d9222493d3e5bc3a12bd8bcf6ebe0711a8ff2c2015',
+    reviewArea: {
+      en: 'CollectiveX workload identity and coverage by GPU pool and case ID.',
+      zh: 'CollectiveX 按 GPU 池和用例 ID 核对的工作负载信息及覆盖情况。',
+    },
+  },
+  {
     source: '../db/src/collectivex/types.ts',
-    sourceSha256: '9ca3df6d847e180bff96199fcc0bf6fa42b89898257d97570de0a1add2c872ea',
+    sourceSha256: '1f9fad57c9c1060a678cdd906bcf06de7584c8a198949aefe9b3e977c646af6c',
     reviewArea: {
       en: 'CollectiveX version negotiation and versioned dataset/run response types.',
       zh: 'CollectiveX 版本协商以及带版本的数据集与运行响应类型。',
@@ -2446,7 +2493,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/collectivex.ts',
-    sourceSha256: '4274534dcd9da63f88f8b41e49206c759161b7f92f691f2018b090c7d3bfafe6',
+    sourceSha256: '60504c134d6ba8297e2bec188b116ddbdfad18a16052006ae56dc12f7f8b0ee2',
     reviewArea: {
       en: 'CollectiveX dataset projection, run summaries, coverage, series, and latest-run ordering.',
       zh: 'CollectiveX 数据集投影、运行汇总、覆盖范围、序列和最新运行排序。',

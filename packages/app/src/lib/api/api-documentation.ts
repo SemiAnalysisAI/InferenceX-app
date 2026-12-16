@@ -4,7 +4,7 @@ import {
   POWER_METRIC_KEYS,
   TOKEN_SCENARIO_KEYS,
 } from '@semianalysisai/inferencex-constants';
-import { COLLECTIVEX_VERSIONS } from '@semianalysisai/inferencex-db/collectivex/types';
+import { COLLECTIVEX_READER_VERSION, COLLECTIVEX_VERSIONS } from '@/components/collectivex/types';
 
 import {
   text,
@@ -28,7 +28,11 @@ import { PARETO_DIRECTIONS } from './pareto-api';
 import { operations as calculatorViews } from '../views-api/docs/calculator';
 import { operations as compareViews } from '../views-api/docs/compare';
 import { operations as evaluationViews } from '../views-api/docs/evaluation';
-import { extendViewOperations, operations as extensionViews } from '../views-api/docs/extensions';
+import {
+  collectiveXEpCaseSchema,
+  extendViewOperations,
+  operations as extensionViews,
+} from '../views-api/docs/extensions';
 import { operations as fleetViews } from '../views-api/docs/fleet';
 import { operations as gpuSpecsViews } from '../views-api/docs/gpu-specs';
 import { operations as historicalViews } from '../views-api/docs/historical';
@@ -79,6 +83,7 @@ export interface ApiSchema {
 export interface ApiParameter {
   readonly name: string;
   readonly location: ApiParameterLocation;
+  readonly allowEmptyValue?: boolean;
   readonly required: boolean;
   readonly type: string;
   readonly description: BilingualText;
@@ -736,6 +741,16 @@ const conversationItemSchema = objectSchema({
   total_out: integerSchema,
   total_cached: integerSchema,
 });
+const collectiveXReaderParam = parameter(
+  'v',
+  'query',
+  false,
+  'integer',
+  'Use v=2 to bypass responses cached before EP model selection. The stored contract stays at version=1.',
+  '传入 v=2 可避开支持 EP 模型选择之前缓存的响应。已存储数据的契约版本仍为 version=1。',
+  integerSchema,
+  COLLECTIVEX_READER_VERSION,
+);
 const collectiveXDatasetSchema = objectSchema(
   {
     version: integerSchema,
@@ -769,8 +784,8 @@ const collectiveXDatasetSchema = objectSchema(
         'swap_measured_cases',
       ],
     ),
-    coverage: arraySchema(anyObjectSchema),
-    series: arraySchema(anyObjectSchema),
+    coverage: arraySchema(collectiveXEpCaseSchema),
+    series: arraySchema(collectiveXEpCaseSchema),
     kv: arraySchema(anyObjectSchema),
     swap_blocks: arraySchema(
       objectSchema({
@@ -2107,8 +2122,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/latest',
     summary: text('Read the latest CollectiveX dataset', '读取最新 CollectiveX 数据集'),
     description: text(
-      'Returns the versioned neutral dataset of the newest stored run. Each run is one uploaded CollectiveX results directory laid over the previous latest run (each uploaded case replaces the stored result of the same case) and holds at least one measured result: run_id is the upload time in epoch seconds (raised past the newest stored run when needed), run_attempt is 1, and run.source_sha is the collectivex/ commit the uploaded results were measured from. run.covered_skus lists only pools with a measured result. Runs are ingested when an operator uploads them, never on read. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. series[].library_version is the backend build the case ran (null where the result recorded none). Optional swap_blocks results contain verified copy latency in microseconds and payload GB/s (bytes counted once), with block_bytes, num_blocks, runtime provenance and skipped-point counts. Multi-pool sweeps preserve each GPU pool as an independent result. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
-      '返回最新已存储运行的带版本中立数据集。每次运行对应一次上传的 CollectiveX 结果目录，叠加在上一次最新运行之上（上传的 case 会替换该 case 已存储的结果），且至少包含一个已测量结果：run_id 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），run_attempt 为 1，run.source_sha 为测量这些上传结果所用的 collectivex/ 提交。run.covered_skus 只列出有已测量结果的资源池。运行在运维人员上传时导入，读取时不会导入。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。series[].library_version 为该 case 运行的后端构建版本（结果未记录时为 null）。可选的 swap_blocks 结果包含校验通过的复制延迟（微秒）和有效载荷 GB/s（字节数仅计算一次），并保留 block_bytes、num_blocks、运行环境来源及未测量组合数。多池扫描分别保留各 GPU 池的独立结果。 每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
+      'Returns the versioned neutral dataset of the newest stored run. Each run is one uploaded CollectiveX results directory laid over the previous latest run (each uploaded case replaces the stored result of the same case) and holds at least one measured result: run_id is the upload time in epoch seconds (raised past the newest stored run when needed), run_attempt is 1, and run.source_sha is the collectivex/ commit the uploaded results were measured from. run.covered_skus lists only pools with a measured result. Runs are ingested when an operator uploads them, never on read. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. series[].library_version is the backend build the case ran (null where the result recorded none). Optional swap_blocks results contain verified copy latency in microseconds and payload GB/s (bytes counted once), with block_bytes, num_blocks, runtime provenance and skipped-point counts. Multi-pool sweeps preserve each GPU pool as an independent result. Each (sku, case_id) must be unique in the matrix. EP replacements must match the stored workload, routing, hidden, topk and experts. Series and coverage rows agree on workload, routing, hidden (token width), topk and experts. Unrecorded fields are null. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
+      '返回最新已存储运行的带版本中立数据集。每次运行对应一次上传的 CollectiveX 结果目录，叠加在上一次最新运行之上（上传的 case 会替换该 case 已存储的结果），且至少包含一个已测量结果：run_id 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），run_attempt 为 1，run.source_sha 为测量这些上传结果所用的 collectivex/ 提交。run.covered_skus 只列出有已测量结果的资源池。运行在运维人员上传时导入，读取时不会导入。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。series[].library_version 为该 case 运行的后端构建版本（结果未记录时为 null）。可选的 swap_blocks 结果包含校验通过的复制延迟（微秒）和有效载荷 GB/s（字节数仅计算一次），并保留 block_bytes、num_blocks、运行环境来源及未测量组合数。多池扫描分别保留各 GPU 池的独立结果。矩阵中的 (sku, case_id) 必须唯一。替换 EP 结果时，workload、routing、hidden、topk 和 experts 须与已存储的结果一致。序列与覆盖记录中的 workload、routing、hidden（token 维度）、topk 和 experts 须一致。未记录的字段为 null。每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2123,6 +2138,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2175,7 +2191,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/latest?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'list-collectivex-runs',
@@ -2253,8 +2269,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/changelog',
     summary: text('List CollectiveX changelog entries', '列出 CollectiveX 变更记录'),
     description: text(
-      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first: one row per run and entry, with the pair-period p50 before and after for every selected case that run changed. An entry is omitted for a run that changed none of its selected cases.',
-      '按从新到旧返回已关联到已存储运行的 InferenceX collectivex/perf-changelog.yaml 记录：每个运行与记录一行，并附上该运行改变的每个被选中用例在之前和之后的 pair-period p50。若某次运行未改变某条记录选中的任何用例，则不返回该行。',
+      'Returns the InferenceX collectivex/perf-changelog.yaml entries linked to stored runs, newest first. Each row covers one entry in one run and gives the pair-period p50 before and after each selected case changed. When linking runs, a new case or a change in workload, routing, hidden, topk or experts yields before=null. For older changes without an EP workload, the API matches (sku, case_id) in the linked run’s request matrix or result documents before filtering. Entries with no matching changes are omitted. With v=2, each change includes workload, which is null if no model could be recovered.',
+      '按时间从新到旧返回已关联到运行的 InferenceX collectivex/perf-changelog.yaml 变更记录。每次运行的每条记录占一行，列出相关用例变更前后的成对周期 p50。关联运行时，若用例为新增用例，或 workload、routing、hidden、topk、experts 中任一字段发生变化，before 为 null。若旧记录缺少 EP 模型键，API 会先按 (sku, case_id) 在关联运行的用例矩阵或结果文件中查找 workload，再筛选变更。没有匹配用例变更的记录不会返回。传入 v=2 时，每项变更都包含 workload 字段。若仍无法确定模型，该字段为 null。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2269,11 +2285,22 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      parameter(
+        'workload',
+        'query',
+        false,
+        'string',
+        'Filter changes by a nonempty EP model key. Only changes that still lack an EP model appear under every model. Omit to read all models in this version, as the dashboard does for swap-only runs. The dashboard shows the first six changes per entry after filtering.',
+        '按非空的 EP 模型键筛选用例变更。只有仍无法确定 EP 模型的变更才会在所有模型下显示。省略此参数时返回该版本中所有模型的变更，与仅含 swap_blocks 的运行在仪表板上的展示范围一致。仪表板在筛选后只展示每条记录的前六项变更。',
+        { type: 'string', minLength: 1, pattern: String.raw`\S` },
+        'deepseek-v4-pro',
+      ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
-        'Version and linked changelog entries.',
-        '版本与已关联的变更记录。',
+        'Version and linked changelog entries. The example uses synthetic case data.',
+        '版本和已关联的变更记录。示例中的用例数据为模拟数据。',
         objectSchema({
           version: integerSchema,
           entries: arraySchema(
@@ -2286,7 +2313,18 @@ export const apiOperations: readonly ApiOperation[] = [
               pools: arraySchema(stringSchema),
               selectors: anyObjectSchema,
               description: stringSchema,
-              changes: arraySchema(anyObjectSchema),
+              changes: arraySchema(
+                objectSchema(
+                  {
+                    sku: stringSchema,
+                    case_id: stringSchema,
+                    workload: nullableStringSchema,
+                    before: { type: ['object', 'null'], additionalProperties: true },
+                    after: anyObjectSchema,
+                  },
+                  ['sku', 'case_id', 'before', 'after'],
+                ),
+              ),
             }),
           ),
         }),
@@ -2302,15 +2340,29 @@ export const apiOperations: readonly ApiOperation[] = [
               pools: ['mi300x'],
               selectors: { backends: ['uccl-ep'], modes: ['low-latency'], precisions: ['fp8'] },
               description: "Model uccl-ep's in-kernel FP8 cast exactly in low-latency mode.",
-              changes: [],
+              changes: [
+                {
+                  sku: 'mi300x',
+                  case_id: 'mi300x-uccl-ep-deepseek-v4-pro-low-latency-decode-ep8-uniform-fp8',
+                  workload: 'deepseek-v4-pro',
+                  before: null,
+                  after: {
+                    run_id: '1793344844',
+                    status: 'success',
+                    kernel_generation: null,
+                    library_version: null,
+                    pair_period_p50_us: [[1, 871]],
+                  },
+                },
+              ],
             },
           ],
         },
       ),
       errorResponse(
         '400',
-        'version is missing or unsupported.',
-        'version 缺失或不受支持。',
+        'version is missing or unsupported, or workload is blank.',
+        'version 缺失或不受支持，或 workload 为空。',
         'Unknown version',
       ),
       errorResponse(
@@ -2321,7 +2373,7 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
     ],
     responseShapeName: 'CollectiveXChangelog',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/changelog?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-collectivex-run',
@@ -2330,8 +2382,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/collectivex/runs/{runId}',
     summary: text('Read a CollectiveX run', '读取 CollectiveX 运行'),
     description: text(
-      'Returns one stored run as a versioned CollectiveX dataset. The run ID is the upload time in epoch seconds (raised past the newest stored run when needed), as listed by /api/v1/collectivex/runs. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
-      '以带版本的 CollectiveX 数据集返回一次已存储的运行。运行 ID 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），与 /api/v1/collectivex/runs 列出的一致。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。 每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
+      'Returns one stored run as a versioned CollectiveX dataset. The run ID is the upload time in epoch seconds (raised past the newest stored run when needed), as listed by /api/v1/collectivex/runs. In series[].points[], components.*.latency_us, components.*.activation_data_rate_gbps_at_latency_percentile, components.*.payload_data_rate_gbps_at_latency_percentile and roundtrip_token_rate_at_latency_percentile carry p50, p90, p95 and p99; p90, p95 and p99 are null where the harness withheld a tail because too many samples were misaligned or host-stalled, while p50 is always a number. Each (sku, case_id) must be unique in the matrix. EP replacements must match the stored workload, routing, hidden, topk and experts. Series and coverage rows agree on workload, routing, hidden (token width), topk and experts. Unrecorded fields are null. Each series carries maturity (candidate when no serving engine can select the configuration), and components.pair_period is the chained steady-state period, the headline latency.',
+      '以带版本的 CollectiveX 数据集返回一次已存储的运行。运行 ID 为上传时间的 Unix 秒级时间戳（必要时递增至最新已存储运行之后），与 /api/v1/collectivex/runs 列出的一致。 在 series[].points[] 中，components.*.latency_us、components.*.activation_data_rate_gbps_at_latency_percentile、components.*.payload_data_rate_gbps_at_latency_percentile 与 roundtrip_token_rate_at_latency_percentile 包含 p50、p90、p95 和 p99；若测试工具因过多样本未对齐或被主机阻塞而未发布尾部延迟，p90、p95 和 p99 为 null，p50 始终为数值。矩阵中的 (sku, case_id) 必须唯一。替换 EP 结果时，workload、routing、hidden、topk 和 experts 须与已存储的结果一致。序列与覆盖记录中的 workload、routing、hidden（token 维度）、topk 和 experts 须一致。未记录的字段为 null。每个序列带有 maturity（candidate 表示目前没有推理引擎可以选用该配置），components.pair_period 为连续成对的稳态周期，即主延迟指标。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2356,6 +2408,7 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'integer', enum: [...COLLECTIVEX_VERSIONS] },
         COLLECTIVEX_VERSIONS.at(-1) ?? 1,
       ),
+      collectiveXReaderParam,
     ],
     responses: [
       success(
@@ -2398,7 +2451,7 @@ export const apiOperations: readonly ApiOperation[] = [
       errorResponse('500', 'The run query failed.', '运行查询失败。', 'Internal server error'),
     ],
     responseShapeName: 'CollectiveXDataset',
-    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1`,
+    curlUrl: `${API_BASE_URL}/api/v1/collectivex/runs/1792089351?version=1&v=${COLLECTIVEX_READER_VERSION}`,
   },
   {
     id: 'get-agentic-aggregates',
@@ -3888,6 +3941,7 @@ export function buildOpenApiDocument(serverUrl: string = API_BASE_URL): OpenApiD
         parameters: operation.parameters.map((item) => ({
           name: item.name,
           in: item.location,
+          ...(item.allowEmptyValue ? { allowEmptyValue: true } : {}),
           required: item.required,
           description: item.description.en,
           'x-description-zh': item.description.zh,

@@ -28,6 +28,7 @@ import type {
 interface CollectiveXChartProps {
   chartId: string;
   series: CollectiveXRunSeries[];
+  variants?: ReadonlySet<string>;
   /** When set, draw these SKU ranges (band plus median line) instead of one line per series. */
   ranges?: CollectiveXRangeBand[];
   /** `range` draws each band and its median; `best` draws only the best value at each point. */
@@ -211,6 +212,7 @@ export function restoreCollectiveXSeries(root: Element | null, pinnedBandId: str
 export function CollectiveXChart({
   chartId,
   series,
+  variants,
   ranges,
   rangeMode = 'range',
   colors,
@@ -242,8 +244,8 @@ export function CollectiveXChart({
               },
             })),
           )
-        : chartPoints(series, operation, percentile, yAxis, locale),
-    [ranges, rangeMode, series, operation, percentile, yAxis, locale],
+        : chartPoints(series, operation, percentile, yAxis, locale, variants),
+    [ranges, rangeMode, series, operation, percentile, yAxis, locale, variants],
   );
   const seriesById = useMemo(() => new Map(series.map((item) => [item.series_id, item])), [series]);
   const fitsBySeries = useMemo(

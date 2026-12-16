@@ -243,6 +243,11 @@ export const FORMAL_OPERATIONS = Object.freeze([
       [
         option('--left', 'string', 'First measured run ID; supply together with --right.'),
         option('--right', 'string', 'Second measured run ID; supply together with --left.'),
+        option(
+          '--workload',
+          'string',
+          'One EP workload across both runs. Defaults to kimi-k3.1-pro when available.',
+        ),
       ],
       { timeoutMs: 120_000, policy: 'pairs' },
     ),

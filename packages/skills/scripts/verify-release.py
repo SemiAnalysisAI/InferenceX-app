@@ -563,7 +563,12 @@ def _collective_topology_issues(topology):
 MISSING = object()
 
 
-def _collective_source(bodies, requests, references, run_id):
+def _collective_workload(item):
+    key = item.get('workload')
+    return key if type(key) is str and key.strip() else 'unknown'
+
+
+def _collective_source(bodies, requests, references, run_id, legacy=False):
     require(type(references) is list and len(references) == 1,
             'CollectiveX matched source reference differs')
     reference = references[0]
@@ -598,6 +603,14 @@ def _collective_source(bodies, requests, references, run_id):
         for key in ('series_id', 'phase', 'mode', 'precision', 'backend'):
             if type(series.get(key)) is not str or not series[key].strip():
                 issues.append(f'missing_or_invalid_{key}')
+        if not legacy:
+            if _collective_workload(series) == 'unknown':
+                issues.append('missing_or_invalid_workload')
+            if type(series.get('routing')) is not str or not series['routing'].strip():
+                issues.append('missing_or_invalid_routing')
+            for key in ('hidden', 'topk', 'experts'):
+                if not integer(series.get(key)) or not 0 < series[key] <= MAX_SAFE_INTEGER:
+                    issues.append(f'missing_or_invalid_{key}')
         hardware = series.get('system') or {}
         if type(hardware.get('sku')) is not str or not hardware['sku'].strip() or \
                 hardware.get('vendor') not in ('nvidia', 'amd'):
@@ -670,7 +683,8 @@ def _nested_metric(value, name):
 
 def _collective_expected(manifest, requests, bodies, result):
     options = manifest.get('normalized_arguments', {})
-    require(set(options) == {'left', 'right'}, 'CollectiveX saved scope differs')
+    require(set(options) in ({'left', 'right'}, {'left', 'right', 'workload'}),
+            'CollectiveX saved scope differs')
     explicit = options['left'] is not None or options['right'] is not None
     expected_requests = [('openapi', '/api/openapi.json', {})]
     if explicit:
@@ -684,13 +698,27 @@ def _collective_expected(manifest, requests, bodies, result):
                          key=int)[-2:]
         expected_requests.append(('collectivex-runs', '/api/v1/collectivex/runs', {'version': ['1']}))
     dataset_start = len(expected_requests)
+    legacy = 'workload' not in options
+    query = {'version': ['1']} if legacy else {'version': ['1'], 'v': ['2']}
     if len(run_ids) == 2:
-        expected_requests.extend(('collectivex-run', f'/api/v1/collectivex/runs/{run_id}', {'version': ['1']})
+        expected_requests.extend(('collectivex-run', f'/api/v1/collectivex/runs/{run_id}', query)
                                  for run_id in run_ids)
     require([(request['operation'], urlsplit(request['url']).path,
               parse_qs(urlsplit(request['url']).query, keep_blank_values=True))
              for request in requests] == expected_requests, 'CollectiveX request scope differs')
+    cases = [item for body in bodies[dataset_start:] for item in body['series'] + body['coverage']]
+    identity_fields = {'workload', 'routing', 'hidden', 'topk', 'experts'}
+    require(legacy or all(identity_fields.intersection(item) for item in cases),
+            'Stale CollectiveX response without EP identity fields')
+    available = {_collective_workload(item) for item in cases}
+    workload = options.get('workload')
+    if workload is not None:
+        require(type(workload) is str and workload and workload.strip() == workload and
+                (len(run_ids) < 2 or workload in available), 'CollectiveX workload scope differs')
+    elif not legacy and available:
+        workload = min(available, key=lambda key: (key != 'kimi-k3.1-pro', key == 'unknown', key))
     require(same_json(result.get('selection'), {
+        **({} if legacy else {'workload': workload}),
         'mode': 'explicit_run_ids' if explicit else 'newest_two_measured_from_one_list',
         'run_ids': run_ids}), 'CollectiveX selected run scope differs')
     groups = {}
@@ -698,14 +726,16 @@ def _collective_expected(manifest, requests, bodies, result):
         dataset = bodies[dataset_index]
         pointers = [f'/series/{series_index}/points/{point_index}/components/{operation}'
                     for series_index, series in enumerate(dataset['series'])
+                    if legacy or _collective_workload(series) == workload
                     for point_index in range(len(series['points']))
                     for operation in ('dispatch', 'stage', 'combine', 'roundtrip')]
         pointers += [f'/kv/{case_index}/rows/{row_index}'
                      for case_index, case in enumerate(dataset.get('kv', []))
+                     if options.get('workload') is None
                      for row_index in range(len(case['rows']))]
         for pointer in pointers:
             reference = {'response_index': dataset_index, 'json_pointer': pointer}
-            identity, issues, metrics = _collective_source(bodies, requests, [reference], run_ids[side])
+            identity, issues, metrics = _collective_source(bodies, requests, [reference], run_ids[side], legacy)
             group = groups.setdefault(_json_identity(identity), [[], []])
             group[side].append((reference, issues, metrics))
     comparisons = result['comparisons']

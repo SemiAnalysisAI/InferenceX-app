@@ -183,7 +183,7 @@ when a duration is requested, compute and label elapsed or inclusive days.
   Select exact observation dates and producer identities. Report descriptive
   differences and confounders without a causal or statistical verdict.
 - **Two CollectiveX runs:** read [CollectiveX](references/collectivex.md), then use
-  `inferencex collectivex compare`. Match exact EP/KV identities and preserve
+  `inferencex collectivex compare`. Select one EP model with `--workload` (Kimi K3.1 Pro by default when present). Match exact EP/KV identities and preserve
   attempts, revisions, units, source pointers, and unmatched coverage.
 - **Which models, hardware, frameworks, precisions, or dates have observations:**
   use `inferencex discover models` and

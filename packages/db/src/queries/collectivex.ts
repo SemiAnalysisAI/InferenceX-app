@@ -255,6 +255,8 @@ export async function upsertCollectiveXChangelogLinks(
  * The linked changelog entries of a version's runs that changed at least one case, newest entry
  * first. An entry linked to a run in which none of its selected cases changed is stored (a later
  * `--link-run` can rewrite it) but has nothing to show, so it is not served.
+ * Recover historical EP models here so the dashboard's version-wide read and filtered API reads
+ * use the same identities. Only consult a result document if its request lacks a model.
  */
 export async function listCollectiveXChangelog(
   sql: DbClient,
@@ -262,7 +264,30 @@ export async function listCollectiveXChangelog(
 ): Promise<ChangelogLinkRow[]> {
   const rows = await sql`
     SELECT e.run_id::text, e.entry_index, e.pr_number, e.pr_link,
-      to_char(e.date, 'YYYY-MM-DD') AS date, e.pools, e.selectors, e.description, e.changes
+      to_char(e.date, 'YYYY-MM-DD') AS date, e.pools, e.selectors, e.description,
+      (
+        SELECT jsonb_agg(
+          CASE
+            WHEN change->>'workload' IS NOT NULL
+              OR request #>> '{case,suite}' IN ('kv-transfer', 'swap-blocks') THEN change
+            ELSE change || jsonb_strip_nulls(jsonb_build_object('workload', COALESCE(
+              NULLIF(trim(request #>> '{case,workload}'), ''),
+              (SELECT NULLIF(trim(d.doc #>> '{identity,case_factors,case,workload}'), '')
+               FROM cx_run_docs d
+               WHERE d.run_id = r.run_id AND d.run_attempt = r.run_attempt
+                 AND d.doc #>> '{identity,case_factors,sku}' = change->>'sku'
+                 AND d.doc #>> '{identity,case_id}' = change->>'case_id'
+                 AND COALESCE(d.doc #>> '{identity,case_factors,case,suite}', 'ep-core')
+                     NOT IN ('kv-transfer', 'swap-blocks')
+               LIMIT 1)
+            )))
+          END ORDER BY position
+        )
+        FROM jsonb_array_elements(e.changes) WITH ORDINALITY AS c(change, position)
+        LEFT JOIN jsonb_array_elements(r.matrix->'requested_cases') AS request
+          ON change->>'workload' IS NULL AND request->>'sku' = change->>'sku'
+          AND request #>> '{case,case_id}' = change->>'case_id'
+      ) AS changes
     FROM cx_changelog_entries e JOIN cx_runs r ON r.run_id = e.run_id
     WHERE r.version = ${version} AND e.changes <> '[]'::jsonb
     ORDER BY e.date DESC, e.entry_index DESC, e.run_id DESC

@@ -7,20 +7,28 @@ import { Heading } from '@/components/ui/heading';
 import { useCollectiveXChangelog } from '@/hooks/api/use-collectivex';
 import { useLocale } from '@/lib/i18n/use-locale';
 
+import { collectiveXChangelogForWorkload } from './data';
 import type { CollectiveXVersion } from './types';
 
 const STRINGS = {
   en: {
     title: 'Changelog',
     description:
-      'Each PR that changed what CollectiveX measures, from collectivex/perf-changelog.yaml, with the cases its upload changed: pair period p50 before → after, at the smallest and largest token count.',
+      'Changes from collectivex/perf-changelog.yaml for this model, including cases with no recorded model.',
+    unscoped:
+      'Changes from collectivex/perf-changelog.yaml for all models in this version, including cases with no recorded model.',
+    comparison:
+      ' Each comparison shows pair period p50 before and after the upload at the smallest and largest token counts.',
     new: 'new',
     more: (count: number) => `and ${count} more`,
   },
   zh: {
     title: '变更记录',
     description:
-      '来自 collectivex/perf-changelog.yaml 的每个改变 CollectiveX 测量内容的 PR，以及其上传所改变的用例：最小与最大 token 数下的 pair period p50（之前 → 之后）。',
+      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。',
+    unscoped:
+      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖本版本中所有模型的用例和未记录模型的用例。',
+    comparison: '每项对比都列出上传前后在最小和最大 token 数下的成对周期 p50。',
     new: '新增',
     more: (count: number) => `另有 ${count} 个`,
   },
@@ -37,14 +45,26 @@ function point(change: CaseChange, pick: 0 | -1, newLabel: string): string {
   return `T=${after[0]}: ${before[1]} → ${after[1]} µs (${delta > 0 ? '+' : ''}${delta}%)`;
 }
 
-export function CollectiveXChangelog({ version }: { version: CollectiveXVersion }) {
+export function CollectiveXChangelog({
+  version,
+  workload,
+}: {
+  version: CollectiveXVersion;
+  workload: string | null;
+}) {
   const t = STRINGS[useLocale()];
-  const entries = useCollectiveXChangelog(version).data?.entries ?? [];
+  const entries = collectiveXChangelogForWorkload(
+    useCollectiveXChangelog(version).data?.entries ?? [],
+    workload,
+  );
   if (entries.length === 0) return null;
   return (
     <Card data-testid="collectivex-changelog" className="min-w-0">
       <Heading level="card">{t.title}</Heading>
-      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
+      <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+        {workload === null ? t.unscoped : t.description}
+        {t.comparison}
+      </p>
       <ol className="mt-4 grid gap-4">
         {entries.map((entry) => (
           <li key={`${entry.run_id}-${entry.entry_index}`} className="text-sm">

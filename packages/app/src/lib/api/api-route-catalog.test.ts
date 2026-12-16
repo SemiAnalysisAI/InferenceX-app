@@ -353,6 +353,82 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('publishes a separate reader cache revision on all model-aware CollectiveX examples', () => {
+    for (const id of [
+      'get-collectivex-latest',
+      'get-collectivex-run',
+      'list-collectivex-changelog',
+      'get-collectivex-view',
+    ]) {
+      const operation = apiOperations.find((entry) => entry.id === id)!;
+      const query = new URL(operation.curlUrl).searchParams;
+      expect(query.get('v'), id).toBe('2');
+      if (id !== 'get-collectivex-view') expect(query.get('version')).toBe('1');
+      expect(operation.parameters.find((param) => param.name === 'v')).toMatchObject({
+        required: false,
+      });
+    }
+  });
+
+  it('publishes EP identity on both dataset reads and the resolved model on the view', () => {
+    for (const id of ['get-collectivex-latest', 'get-collectivex-run', 'get-collectivex-view']) {
+      const operation = apiOperations.find((entry) => entry.id === id)!;
+      const fields = operation.responses.find((response) => response.status === '200')!.schema
+        .properties!;
+      const view = id === 'get-collectivex-view';
+      const series = view ? fields.ep.properties!.series : fields.series;
+      const coverage = view ? fields.coverage.items!.properties!.coverage : fields.coverage;
+      for (const rows of [series, coverage]) {
+        expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
+      }
+      if (view) {
+        for (const { name, schema, example, allowEmptyValue } of operation.parameters) {
+          expect(schema.minLength).toBe(name === 'workload' ? 1 : undefined);
+          expect(allowEmptyValue).toBe(name !== 'workload');
+          expect(example).toMatch(/\S/u);
+        }
+        expect(operation.parameters.find((param) => param.name === 'workload')?.required).toBe(
+          false,
+        );
+        expect(fields.params.properties?.workload.type).toEqual(['string', 'null']);
+        expect(fields.params.properties?.activeSeries.items?.type).toBe('string');
+        expect(fields.params.properties?.epSize.type).toBe('integer');
+        expect(fields.params.properties?.phase.enum).toEqual(['decode', 'prefill']);
+        expect(fields.params.properties?.modes.items?.enum).toEqual(['normal', 'low-latency']);
+        expect(fields.params.properties?.precision.enum).toEqual(['fp8', 'bf16']);
+        expect(fields.params.required).toEqual(['workload']);
+        expect(fields.params.properties?.runs.items?.type).toBe('string');
+        expect(fields.params.properties).not.toHaveProperty('discardedFilters');
+        expect(fields.params.properties?.operation.enum).toContain('stage');
+        expect(fields.params.properties?.percentile.enum).toContain('p90');
+        expect(fields).not.toHaveProperty('legacyWorkloadNotice');
+        const document = buildOpenApiDocument('https://api-docs.test');
+        const pathItem = document.paths[operation.path] as {
+          get: { parameters: { name: string; allowEmptyValue?: boolean }[] };
+        };
+        expect(
+          pathItem.get.parameters.find((param) => param.name === 'runs')?.allowEmptyValue,
+        ).toBe(true);
+        expect(series.items?.properties?.series_id.type).toBe('string');
+        expect(series.items?.properties?.display_pool.type).toBe('string');
+        expect(fields.params.properties?.operation.enum).toContain('roundtrip');
+        expect(fields.options.properties?.workloads.items?.type).toBe('string');
+      }
+    }
+  });
+
+  it('documents model-filtered changelog reads and pre-workload changes', () => {
+    const operation = apiOperations.find((entry) => entry.id === 'list-collectivex-changelog')!;
+    expect(operation.parameters.find((param) => param.name === 'workload')).toMatchObject({
+      required: false,
+      schema: { minLength: 1 },
+    });
+    const entries = operation.responses.find((r) => r.status === '200')!.schema.properties!.entries;
+    const change = entries.items!.properties!.changes.items!;
+    expect(change.properties?.workload.type).toEqual(['string', 'null']);
+    expect(change.required).not.toContain('workload');
+  });
+
   it('documents optional submission topology and CollectiveX KV fields', () => {
     const submissions = apiOperations.find((operation) => operation.id === 'get-submissions');
     const submissionSummary = submissions?.responses.find((response) => response.status === '200')

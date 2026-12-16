@@ -1,4 +1,4 @@
-import { ArrowUpRight, Pause, Play } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
 
 import { VENDOR_MARKS, VendorMark } from '@/components/compare/agentx-compare-hero';
@@ -40,7 +40,7 @@ function LogoRow({ copy = false }: { copy?: boolean }) {
         </li>
       ))}
       {supporters.map(({ logo, label }) => {
-        const { width, height, invertInDark } = logoSize(logo, 29);
+        const { width, height, invertInDark } = logoSize(logo, 20);
         return (
           <li key={logo}>
             <SupporterLogoImage
@@ -65,29 +65,17 @@ export function NewsSupporters({ locale }: { locale: Locale }) {
     <section
       aria-label={title}
       data-testid="news-supporters"
-      className="mx-auto w-full max-w-[1120px] min-w-0 border-y border-border py-4"
+      className="flex min-w-0 items-center gap-2 border-y border-border sm:gap-4"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">
-          <Link
-            href={zh ? '/zh/quotes' : '/quotes'}
-            prefetch={false}
-            className="inline-flex items-center gap-1 hover:underline"
-          >
-            {title}
-            <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
-          </Link>
-        </h2>
-        <label className={styles.toggle}>
-          <input
-            type="checkbox"
-            className="peer sr-only"
-            aria-label={zh ? '暂停支持者标志滚动' : 'Pause supporter logos'}
-          />
-          <Pause className="size-4 peer-checked:hidden" aria-hidden="true" />
-          <Play className="hidden size-4 peer-checked:block" aria-hidden="true" />
-        </label>
-      </div>
+      <Link
+        href={zh ? '/zh/quotes' : '/quotes'}
+        prefetch={false}
+        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold hover:underline"
+      >
+        <span className="hidden sm:inline">{title}</span>
+        <span className="sm:hidden">{zh ? '支持者' : 'Supporters'}</span>
+        <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+      </Link>
       <div className={styles.viewport}>
         <div className={styles.track}>
           <LogoRow />

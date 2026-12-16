@@ -20,6 +20,8 @@ export function readChartSeries(
   keys: readonly string[],
   page: string,
   scope: string,
+  legacyScope?: string,
+  aliases?: ReadonlyMap<string, readonly string[]>,
 ): ReadonlySet<string> {
   if (!raw || keys.length === 0) return new Set();
   try {
@@ -27,10 +29,12 @@ export function readChartSeries(
     if (
       Array.isArray(value) &&
       value[0] === page &&
-      value[1] === scope &&
+      (value[1] === scope || (legacyScope !== undefined && value[1] === legacyScope)) &&
       Array.isArray(value[2])
     ) {
-      const ids = new Set(value[2]);
+      // Expand before taking the complement so "only" and exclusion links
+      // both preserve a group that has since split into several series.
+      const ids = new Set(value[2].flatMap((id) => aliases?.get(id) ?? [id]));
       const hidden = value[3] === 'only' ? new Set(keys.filter((key) => !ids.has(key))) : ids;
       return validHidden(keys, hidden);
     }
@@ -38,10 +42,19 @@ export function readChartSeries(
   return new Set();
 }
 
-export function useChartSeriesParam(param: string, keys: readonly string[], scope = '') {
+export function useChartSeriesParam(
+  param: string,
+  keys: readonly string[],
+  scope = '',
+  legacyScope?: string,
+  aliases?: ReadonlyMap<string, readonly string[]>,
+) {
   const raw = useClientSearchParams().get(param);
   const page = typeof window === 'undefined' ? '' : currentPage();
-  const hidden = useMemo(() => readChartSeries(raw, keys, page, scope), [raw, keys, page, scope]);
+  const hidden = useMemo(
+    () => readChartSeries(raw, keys, page, scope, legacyScope, aliases),
+    [raw, keys, page, scope, legacyScope, aliases],
+  );
   const setHidden = useCallback(
     (next: ReadonlySet<string>) => {
       if (keys.length === 0 || currentPage() !== page) return;

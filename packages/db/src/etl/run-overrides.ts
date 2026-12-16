@@ -129,6 +129,7 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   31235207041, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 2P2D (InferenceX PR #2529) | Reason: the decode workers' KV pool capped inputs at 218,554 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 372 of 2,998 profiling requests (12.4%; 10.9-14.4% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
   34643185284, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 1P1D HiCache (InferenceX PR #3021) | Reason: the decode worker's KV pool capped inputs at 218,362 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 383 of 2,865 profiling requests (13.4%; 10.5-16.7% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
   35177419428, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX agg TP8 (InferenceX PR #3112) | Reason: at mem-fraction-static 0.75 the KV pool capped inputs at 219,514 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.5.0.dev20260913 predates ai-dynamo/dynamo#15065 and returned each rejection as HTTP 200 with a 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 566 of 3,738 profiling requests (15.1%; 9.2-29.7% per point) were rejected this way and no input above the limit was served. The recipe left 34.5 GB per GPU unused, but the AgentX trace set has turns up to 950,586 input tokens, which need about 60 GB of KV per GPU at TP8 against 49 GB free after the FP8 weights load, so a larger pool on one 8xH200 node still cannot serve the full trace set; configs retired in InferenceX PR #5379
+  49345139786, // 2026-12-15 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5613) | Reason: both DEP24 points (c752, c1024) used MXFP8 shared experts and KDA projections instead of native BF16.
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
@@ -368,6 +369,30 @@ export const PURGED_BENCHMARK_POINTS: readonly PurgedBenchmarkPoint[] = [
     conc: 16,
     offloadMode: 'off',
     recipeFingerprint: '0136f76d0e39b3cc0b16fa68f478701bb79122eed26cb0a9047f989d87c1635d',
+  },
+  // 2026-12-15 | Points 449506 and 449507 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5559).
+  // Only the hybrid points used MXFP8 shared experts and KDA projections instead of native BF16. Keep c1 and c46.
+  {
+    githubRunId: 49086659457,
+    runAttempt: 2,
+    configId: 3650,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 352,
+    offloadMode: 'on',
+    recipeFingerprint: 'dced663ddabfe976c2d7fa5dbcc885e3c21a2e3452bc73092e8c43f9b538facc',
+  },
+  {
+    githubRunId: 49086659457,
+    runAttempt: 2,
+    configId: 3650,
+    benchmarkType: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 448,
+    offloadMode: 'on',
+    recipeFingerprint: '64b75d2fdb5b9f38fa6f78d9ef594e4c5f13afbff3a4dc42d2acf289528df07d',
   },
 ];
 
