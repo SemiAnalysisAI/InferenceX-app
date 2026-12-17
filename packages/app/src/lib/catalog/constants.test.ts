@@ -158,7 +158,7 @@ describe('getHardwareConfig', () => {
       costr: 1.27,
     });
     expect(getGpuSpecs('vr200_coreweave-vera-rubin')).toEqual({
-      tdp: 1800,
+      tdp: 2300,
       power: 3.3,
       costh: 3.61,
       costr: 8.5,
