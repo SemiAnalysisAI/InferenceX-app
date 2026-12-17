@@ -16,6 +16,23 @@ export interface TimelineMonth {
   count: number;
 }
 
+/** Several month starts can share the same clamped scroll position at the end of the page. */
+export function timelineIndex(
+  starts: readonly number[],
+  top: number,
+  max: number,
+  selected: number,
+) {
+  const aligned = Math.max(
+    0,
+    starts.findLastIndex((start) => start <= top + 1),
+  );
+  if (top < max - 1) return aligned;
+  if (selected >= 0 && starts[selected] >= max - 1) return selected;
+  if (max <= 1 || Math.abs(starts[aligned] - top) <= 1) return aligned;
+  return starts.length - 1;
+}
+
 /** The first matching entry in feed order is the target, even for a backdated update. */
 export function newsTimelineMonths(
   byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>,

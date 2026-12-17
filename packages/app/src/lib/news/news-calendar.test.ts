@@ -7,6 +7,7 @@ import {
   groupNewsByDate,
   newsMonthRange,
   newsTimelineMonths,
+  timelineIndex,
 } from './news-calendar';
 
 function entry(id: string, date: string): NewsEntry {
@@ -21,6 +22,14 @@ function entry(id: string, date: string): NewsEntry {
 }
 
 describe('news calendar', () => {
+  it('keeps a selected month when the viewport cannot scroll any further', () => {
+    expect(timelineIndex([100, 300, 500], 0, 0, 1)).toBe(1);
+    expect(timelineIndex([100, 300, 500], 250, 250, 1)).toBe(1);
+    expect(timelineIndex([100, 300, 500], 300, 300, -1)).toBe(1);
+    expect(timelineIndex([100, 300, 500], 420, 420, 0)).toBe(2);
+    expect(timelineIndex([100, 300, 500], 210, 420, 2)).toBe(0);
+  });
+
   it('counts matching rows by publication month and skips empty months across years', () => {
     const days = groupNewsByDate(
       [

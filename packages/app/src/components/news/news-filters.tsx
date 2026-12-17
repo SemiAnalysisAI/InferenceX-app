@@ -209,7 +209,13 @@ export function NewsFilters({
         {visible?.size === 0 && <p className="text-base text-muted-foreground">{t.none}</p>}
       </div>
       {children && (
-        <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-5">
+        <div
+          className={
+            months.length === 0
+              ? 'invisible h-0'
+              : 'grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-5'
+          }
+        >
           {months.length > 0 && <NewsTimeline months={months} locale={locale} />}
           {children}
         </div>

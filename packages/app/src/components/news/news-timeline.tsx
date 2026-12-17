@@ -2,8 +2,11 @@ import { type CSSProperties, useLayoutEffect, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { localeTag, type Locale } from '@/lib/i18n/i18n';
-import type { TimelineMonth } from '@/lib/news/news-calendar';
-import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
+import { timelineIndex, type TimelineMonth } from '@/lib/news/news-calendar';
+import {
+  CLIENT_SEARCH_CHANGE_EVENT,
+  notifyClientSearchChange,
+} from '@/lib/routing/client-navigation';
 import { cn } from '@/lib/shared/utils';
 
 const targetRow = (id: string) => document.querySelector<HTMLElement>(`li[id="${id}"]`);
@@ -24,14 +27,10 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     const sync = () => {
       frame = 0;
       const top = window.scrollY;
-      const atEnd =
-        top > 0 && top + window.innerHeight >= document.documentElement.scrollHeight - 1;
-      const index = atEnd
-        ? starts.length - 1
-        : Math.max(
-            0,
-            starts.findLastIndex((y) => y <= top + 1),
-          );
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const selected =
+        top >= max - 1 ? months.findIndex(({ id }) => id === window.location.hash.slice(1)) : -1;
+      const index = timelineIndex(starts, top, max, selected);
       if (previous !== index) {
         previous = index;
         setCurrent(index);
@@ -51,11 +50,16 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     observer.observe(document.body);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', onScroll, { passive: true });
+    // A short filtered list can already be at the requested scroll position.
+    window.addEventListener(CLIENT_SEARCH_CHANGE_EVENT, onScroll);
+    window.addEventListener('hashchange', onScroll);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener(CLIENT_SEARCH_CHANGE_EVENT, onScroll);
+      window.removeEventListener('hashchange', onScroll);
     };
   }, [months]);
 
