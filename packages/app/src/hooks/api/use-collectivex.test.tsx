@@ -172,3 +172,70 @@ it('keeps the last complete run during a replacement, skips the old request and 
   mounted.unmount();
   client.clear();
 });
+
+it('removes retracted results on 404 and rediscovers the latest available run once', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const dataset = buildDataset();
+  let removed = false;
+  let lists = 0;
+  stubGlobal('fetch', (url: string) => {
+    if (url.includes('/runs?')) {
+      lists++;
+      return Promise.resolve(Response.json({ runs: lists > 2 ? [] : [dataset.run] }));
+    }
+    if (url.includes('/changelog')) return Promise.resolve(Response.json(history));
+    return Promise.resolve(removed ? new Response(null, { status: 404 }) : Response.json(dataset));
+  });
+  fakeLayout(1280);
+  const mounted = render(
+    <QueryClientProvider client={client}>
+      <CollectiveXDisplay />
+    </QueryClientProvider>,
+  );
+  await eventually(() => expect(source()).toContain(dataset.run.source_sha));
+  removed = true;
+  refresh();
+  await eventually(() => expect($('[data-testid=collectivex-source-link]')).toBeNull());
+  await eventually(() => get('[data-testid=collectivex-no-runs-selected]'));
+  expect(lists).toBe(3);
+  mounted.unmount();
+  client.clear();
+});
+
+it('keeps Refresh busy until history resolves and warns when cached history is stale', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const dataset = buildDataset();
+  const pending = Promise.withResolvers<Response>();
+  let histories = 0;
+  stubGlobal('fetch', (url: string) => {
+    if (url.includes('/runs?')) return Promise.resolve(Response.json({ runs: [dataset.run] }));
+    if (url.includes('/changelog'))
+      return ++histories === 1 ? Promise.resolve(Response.json(history)) : pending.promise;
+    return Promise.resolve(Response.json(dataset));
+  });
+  fakeLayout(1280);
+  const mounted = render(
+    <QueryClientProvider client={client}>
+      <CollectiveXDisplay />
+    </QueryClientProvider>,
+  );
+  const card = '[data-testid=collectivex-changelog]';
+  await eventually(() => contains(card, historical.description));
+  refresh();
+  await eventually(() => expect(histories).toBe(2));
+  await eventually(() => expect(client.isFetching()).toBe(1));
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+  expect(contains('button', 'Refresh').hasAttribute('disabled')).toBe(true);
+  pending.resolve(new Response(null, { status: 503 }));
+  await eventually(() => contains(card, 'last loaded changes'));
+  expect(contains(card, historical.description)).toBeDefined();
+  expect(contains('button', 'Refresh').hasAttribute('disabled')).toBe(false);
+  mounted.unmount();
+  client.clear();
+});

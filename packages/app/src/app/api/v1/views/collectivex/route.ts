@@ -12,7 +12,12 @@ import {
   workloadsWithVariants,
 } from '@/components/collectivex/data';
 import { CX_CHOICES, epOperation, resolveEpControls } from '@/components/collectivex/selection';
-import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
+import {
+  legacySwapId,
+  swapChartPoints,
+  swapRangeBands,
+  swapRooflines,
+} from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
@@ -135,7 +140,7 @@ export function GET(request: NextRequest) {
       requestedYAxis === 'tokens-per-second' && operation !== 'roundtrip'
         ? 'latency'
         : requestedYAxis;
-    const swapSeries = s.get('swapSeries')?.split(',');
+    const swapSeries = s.has('swapSeries') ? new Set(s.get('swapSeries')!.split(',')) : null;
     const swapDirection = choice('swapDirection', CX_CHOICES.cx_swap_direction);
     const swapLayout = choice('swapLayout', CX_CHOICES.cx_swap_layout);
     const swapMetric = choice('swapMetric', CX_CHOICES.cx_swap_metric);
@@ -146,7 +151,9 @@ export function GET(request: NextRequest) {
       layout: swapLayout,
       metric: swapMetric,
       percentile: swapPercentile,
-    }).filter((p) => !swapSeries || swapSeries.includes(p.seriesId));
+    }).filter(
+      (p) => !swapSeries || swapSeries.has(p.seriesId) || swapSeries.has(legacySwapId(p.seriesId)),
+    );
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',

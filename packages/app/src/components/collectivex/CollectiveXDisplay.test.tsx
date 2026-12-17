@@ -44,6 +44,7 @@ mock.module('@/hooks/api/use-collectivex', () => ({
   useCollectiveXRuns: () => ({ data: { runs: [dataset.run] }, ...listState }),
   useCollectiveXRunDatasets: () => [{ data: dataset, ...runState }],
   useCollectiveXChangelog: () => ({ data: { entries }, ...historyState }),
+  useCollectiveXChangelogFetching: () => false,
   useInvalidateCollectiveXChangelog: () => () => {},
 }));
 
@@ -82,8 +83,8 @@ const change = (case_id: string, workload?: string | null) => ({
   case_id,
   workload,
   sku: 'b200',
-  before: { pair_period_p50_us: [[1, 600]] },
-  after: { pair_period_p50_us: [[1, 300]] },
+  before: { status: 'success', pair_period_p50_us: [[1, 600]] },
+  after: { status: 'success', pair_period_p50_us: [[1, 300]] },
 });
 const changelog = () => get('[data-testid="collectivex-changelog"]').textContent;
 
@@ -95,6 +96,7 @@ it.each([
   entries = [
     {
       run_id: '160',
+      date: '2026-10-29',
       pools: ['b200'],
       pr_number: 1,
       entry_index: 0,
@@ -141,7 +143,7 @@ it('reopens the mixed-case FP8 share with the same EP16 chart and controls', () 
 
 it('filters changes before the six-case limit and keeps unscoped history for either model', async () => {
   const deepseek = Array.from({ length: 7 }, (_, i) => change(`deep-${i}`, 'deepseek-v4-pro'));
-  const entry = { run_id: '160', pools: ['b200'], pr_number: 1 };
+  const entry = { run_id: '160', date: '2026-10-29', pools: ['b200'], pr_number: 1 };
   entries = [
     { ...entry, entry_index: 0, changes: [...deepseek, change('kimi-only', 'kimi-k3.1-pro')] },
     { ...entry, entry_index: 1, description: 'DeepSeek only', changes: deepseek.slice(0, 1) },
@@ -666,7 +668,12 @@ it('removes the Kimi-only backend and hidden legend state from a DeepSeek share'
   window.history.replaceState(
     null,
     '',
-    '/colx?cx_workload=kimi-k3.1-pro&cx_backend=deepep-v26&cx_hidden=stale&cx_range_hidden=stale',
+    `/colx?${new URLSearchParams({
+      cx_workload: 'kimi-k3.1-pro',
+      cx_backend: 'deepep-v26',
+      cx_hidden: JSON.stringify(['/colx', 'decode:all:all', ['160:stale']]),
+      cx_range_hidden: JSON.stringify(['/colx', 'decode:all:all', ['160:stale']]),
+    })}`,
   );
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
@@ -880,7 +887,7 @@ it.each(['/colx', '/zh/colx'])(
     render(<CollectiveXDisplay />);
     expect(caption()).toContain(zh ? 'SPEED-Bench 编程题路由' : 'SPEED-Bench coding');
     expect(chart().textContent).toContain(
-      zh ? '激活数据速率按所选延迟分位点计算' : 'Activation-data rate is derived',
+      zh ? '激活数据总速率按所选延迟分位点计算' : 'Aggregate activation-data rate is derived',
     );
     expect(chart().textContent).not.toContain(
       zh ? '每芯片有效载荷带宽按' : 'Payload bandwidth per chip equals',
@@ -945,11 +952,13 @@ it.each(['/colx', '/zh/colx'])(
         run_id: '160',
         entry_index: 0,
         pr_number: 1,
+        date: '2026-10-29',
         pools,
         changes: pools.map((sku) => ({
           ...change('raw-nccl-ep'),
           sku,
           after: {
+            status: 'success',
             pair_period_p50_us: [
               [2, 401],
               [8, 802],
@@ -1389,5 +1398,298 @@ it.each(['/colx', '/zh/colx'])(
     click(get('[data-testid="collectivex-reset-filter"]'));
     await eventually(() => expect(visibleLineIds()).toHaveLength(1));
     expect(legendRows()[0].title).toContain('DeepEP V2');
+  },
+);
+
+it('rejects deselection of the last usable mode when a stale one is checked', () => {
+  const search =
+    '?cx_workload=kimi-k3.1-pro&cx_mode=normal,low-latency&cx_backend=deepep-v2&cx_precision=bf16';
+  window.history.replaceState(null, '', `/colx${search}`);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(get('[data-testid=collectivex-mode-select]'));
+  click(contains('[role=option]', 'Normal'));
+  expect(window.location.search).toBe(search);
+  expect($('[data-testid=collectivex-empty-state]')).toBeNull();
+});
+
+it.each(['deepseek-v4-pro', 'unknown', 'kimi-k3.1-pro'])(
+  'rejects duplicate pins starting with %s before resolving the cleaned link',
+  (first) => {
+    window.history.replaceState(null, '', `/colx?cx_workload=${first}&cx_workload=deepseek-v4-pro`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    click(get('[role=alert] button'));
+    expect(model().textContent).toBe('Kimi K3.1 Pro');
+  },
+);
+
+it('explains the legacy switch to an unspecified model without pinning it', () => {
+  dataset = buildDataset();
+  for (const row of [...dataset.series, ...dataset.coverage]) row.workload = null;
+  window.history.replaceState(null, '', '/colx?cx_view=series');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(get('[data-testid=collectivex-legacy-notice]').textContent).toContain('Unspecified model');
+  expect(window.location.search).toBe('?cx_view=series');
+});
+
+it.each(['', 'cx_workload=kimi-k3.1-pro&'])(
+  'clears incompatible token rate on %s links',
+  (prefix) => {
+    window.history.replaceState(null, '', `/colx?${prefix}cx_axis=tokens-per-second`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(new URL(buildShareUrl()).searchParams.has('cx_axis')).toBe(false);
+  },
+);
+
+it('pins roundtrip with token rate even when roundtrip was inferred', async () => {
+  for (const s of dataset.series.filter((item) => item.workload === 'kimi-k3.1-pro')) {
+    for (const p of s.points) p.components.pair_period = null;
+  }
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(get('[data-testid=collectivex-y-axis-select]'));
+  click(await eventually(() => contains('[role=option]', 'Token rate')));
+  expect(new URL(buildShareUrl()).searchParams.get('cx_operation')).toBe('roundtrip');
+  click(model());
+  click(await eventually(() => contains('[role=option]', 'DeepSeek V4 Pro')));
+  expect(get('[data-testid=collectivex-y-axis-select]').textContent).toBe('Token rate');
+});
+
+it('keeps explicit defaults when the current suite or percentile is reselected', () => {
+  const search = '?cx_workload=kimi-k3.1-pro&cx_suite=ep&cx_percentile=p50';
+  window.history.replaceState(null, '', `/colx${search}`);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(contains('[data-testid=collectivex-suite-filter] button', 'EP'));
+  click(contains('[data-testid=collectivex-percentile-toggle] button', 'p50'));
+  expect(window.location.search).toBe(search);
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'shares the effective swap suite and recovers a stale EP pin on %s',
+  (path) => {
+    dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+    window.history.replaceState(null, '', `${path}?cx_workload=kimi-k3.1-pro`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(changelog()).toContain(path.startsWith('/zh') ? '所有模型' : 'all models');
+    click(get('[role=alert] button'));
+    click(
+      contains('[data-testid=swap-metric] button', path.startsWith('/zh') ? '延迟' : 'Latency'),
+    );
+    const params = new URL(buildShareUrl()).searchParams;
+    expect(params.has('cx_workload')).toBe(false);
+    expect(params.get('cx_suite')).toBe('swap');
+    expect(params.get('cx_swap_metric')).toBe('latency');
+  },
+);
+
+it('does not infer a cleared EP model again from a backend on a swap-only run', () => {
+  dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+  window.history.replaceState(null, '', '/colx?cx_workload=kimi-k3.1-pro&cx_backend=deepep-v26');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(get('[role=alert] button'));
+  expect($('[role=alert]')).toBeNull();
+  expect(new URL(buildShareUrl()).searchParams.get('cx_backend')).toBe('deepep-v26');
+});
+
+it('identifies an unavailable swap suite and shares the effective suite', () => {
+  window.history.replaceState(null, '', '/colx?cx_suite=swap');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(get('[role=alert]').textContent).toContain('swap_blocks');
+  expect(new URL(buildShareUrl()).searchParams.get('cx_suite')).toBe('ep');
+});
+
+const historyResult = (status: string, us?: number) => ({
+  status,
+  pair_period_p50_us: us === undefined ? [] : [[2048, us]],
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'scopes the history heading, pools and numbers and excludes invalid comparisons on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    entries = [
+      {
+        run_id: '160',
+        entry_index: 0,
+        pr_number: 1,
+        date: '2026-10-29',
+        pools: ['h200', 'b200'],
+        changes: [
+          { ...change('hidden', 'deepseek-v4-pro'), sku: 'h200' },
+          {
+            ...change('bad'),
+            before: historyResult('success', 871),
+            after: historyResult('invalid', 435.5),
+          },
+          { ...change('fail'), before: null, after: historyResult('failed') },
+          {
+            ...change('recovered'),
+            before: historyResult('invalid', 300),
+            after: historyResult('success', 1234.5),
+          },
+          {
+            ...change('zero'),
+            before: historyResult('success', 0),
+            after: historyResult('success', 10),
+          },
+          { ...change('empty'), before: null, after: historyResult('success') },
+        ],
+      },
+    ];
+    window.history.replaceState(null, '', `${path}?cx_workload=kimi-k3.1-pro`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const card = get('[data-testid=collectivex-changelog]');
+    expect(get('h2', card).textContent).toContain('Kimi K3.1 Pro');
+    expect(changelog()).not.toMatch(/435\.5|871|300 →|Infinity|NaN|H200/);
+    for (const text of [
+      zh ? '成功 → 无效' : 'Success → Invalid',
+      zh ? '失败' : 'Failed',
+      zh ? '无效 → 成功' : 'Invalid → Success',
+      'T=2,048',
+      '1,234.5',
+      '0 → 10 µs',
+      zh ? '暂无成对周期' : 'No pair period',
+      zh ? '2026年10月29日' : 'Oct 29, 2026',
+    ])
+      expect(changelog()).toContain(text);
+    expect(get('time', card).getAttribute('datetime')).toBe('2026-10-29');
+  },
+);
+
+it.each(['series', 'range', 'best'])(
+  'breaks %s paths at a withheld interior percentile and reconnects at p50',
+  async (view) => {
+    dataset = buildDataset({ shards: [makeRawShard({ ladder: '16 32 64 128 256' })] });
+    dataset.series[0].points[2].components.pair_period!.latency_us.p99 = null;
+    window.history.replaceState(null, '', `/colx?cx_view=${view}&cx_percentile=p99`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const plot = chart();
+    const paths = () =>
+      $$('.line-path, .collectivex-range-band', plot).map(
+        (path) => path.getAttribute('d')!.split('M').length - 1,
+      );
+    await eventually(() => expect($$('.point', chart())).toHaveLength(4));
+    expect(paths()).toEqual(view === 'range' ? [2, 2] : [2]);
+    click(contains('[data-testid=collectivex-percentile-toggle] button', 'p50'));
+    await eventually(() => expect($$('.point', chart())).toHaveLength(5));
+    expect(paths()).toEqual(view === 'range' ? [1, 1] : [1]);
+  },
+);
+
+it('keeps a range connected if another member supplies the missing percentile', () => {
+  const ladder = '16 32 64 128 256';
+  dataset = buildDataset({
+    shards: [makeRawShard({ ladder }), makeRawShard({ backend: 'nccl-ep', ladder })],
+  });
+  dataset.series[0].points[2].components.pair_period!.latency_us.p99 = null;
+  window.history.replaceState(null, '', '/colx?cx_view=range&cx_percentile=p99');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect($$('.point', chart())).toHaveLength(5);
+  for (const path of $$('.line-path, .collectivex-range-band', chart()))
+    expect(path.getAttribute('d')!.match(/M/g)).toHaveLength(1);
+});
+
+it('uses the same precision in the headline and percentile row', async () => {
+  dataset = buildDataset();
+  dataset.series[0].points[0].components.pair_period!.latency_us.p50 = 300.11;
+  window.history.replaceState(null, '', '/colx?cx_view=series');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(await eventually(() => get('.point', chart())));
+  expect(details()).toContain('300.11 µs');
+  expect(details()).toContain('300.11 /');
+});
+
+const visibilityRun = (run_id: string) =>
+  buildDataset({
+    meta: { run_id },
+    shards: [makeRawShard({ caseId: 'a' }), makeRawShard({ sku: 'b200-nscale', caseId: 'b' })],
+  });
+
+it.each(['series', 'range', 'swap'])(
+  'retains %s visibility on a new upload with equivalent measurements',
+  async (view) => {
+    const swap = view === 'swap';
+    const doc = makeSwapDoc();
+    doc.cases.push({ ...doc.cases[0], num_blocks: 4, payload_bytes: 4096 });
+    const makeRun = (run_id: string) =>
+      swap
+        ? buildDatasetFromNeutral(swapMatrix, [doc], { ...swapMeta, run_id })
+        : visibilityRun(run_id);
+    dataset = makeRun('160');
+    window.history.replaceState(
+      null,
+      '',
+      swap ? '/colx?cx_suite=swap&cx_swap_view=series' : `/colx?cx_view=${view}`,
+    );
+    fakeLayout(1280);
+    const mounted = render(<CollectiveXDisplay />);
+    const chartId = swap ? 'collectivex-swap-chart' : 'collectivex-main-chart';
+    const lines = () =>
+      $$('.line-path', get(`[data-testid=${chartId}]`)).map((p) => p.dataset.lineKey);
+    await eventually(() => expect(lines()).toHaveLength(2));
+    click(get('[data-legend-remove]'));
+    await eventually(() => expect(lines()).toHaveLength(1));
+    const kept = lines()[0]!.slice(3);
+    const share = buildShareUrl();
+    dataset = makeRun('161');
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(lines()).toEqual([`161${kept}`]);
+    mounted.unmount();
+    window.history.replaceState(null, '', share);
+    render(<CollectiveXDisplay />);
+    expect(lines()).toEqual([`161${kept}`]);
+    click(
+      get(
+        swap
+          ? '[data-testid=collectivex-swap-reset-filter]'
+          : '[data-testid=collectivex-reset-filter]',
+      ),
+    );
+    expect(lines()).toHaveLength(2);
+  },
+);
+
+it('reads a run-qualified legend link after replacement without hiding a new shape from a current link', () => {
+  dataset = visibilityRun('161');
+  const params = new URLSearchParams({
+    cx_view: 'series',
+    cx_hidden: JSON.stringify(['/colx', 'decode:all:all', ['160:b']]),
+  });
+  window.history.replaceState(null, '', `/colx?${params}`);
+  fakeLayout(1280);
+  const mounted = render(<CollectiveXDisplay />);
+  expect(visibleLineIds()).toEqual(['161:a']);
+  click(get('[data-testid=collectivex-reset-filter]'));
+  click(get('[data-legend-remove]'));
+  const hidden = visibleLineIds()[0] === '161:a' ? 'b' : 'a';
+  dataset = visibilityRun('162');
+  dataset.series.find((s) => s.series_id === hidden)!.hidden = 8192;
+  mounted.rerender(<CollectiveXDisplay />);
+  expect(visibleLineIds()).toEqual(['162:a', '162:b']);
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'names the reference model for a swap-only support matrix on %s',
+  (path) => {
+    dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+    window.history.replaceState(null, '', path);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const region = get('[data-testid=collectivex-support-matrices]');
+    expect(get('h2', region).textContent).toContain('DeepSeek V4 Pro');
+    expect(get('p', region).textContent).toContain(path.startsWith('/zh') ? '参考' : 'reference');
+    expect(get('p', region).textContent).not.toMatch(/selected EP model|所选 EP 模型/);
   },
 );

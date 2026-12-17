@@ -277,7 +277,7 @@ describe('CollectiveX EP workload selection', () => {
           cy.get('[data-testid="collectivex-y-axis-select"]').click();
           cy.contains('[role="option"]', '激活数据速率').click();
           cy.get(chart)
-            .should('contain.text', '激活数据速率按所选延迟分位点计算')
+            .should('contain.text', '激活数据总速率按所选延迟分位点计算')
             .and('not.contain.text', '每芯片有效载荷带宽按');
         }
       });
@@ -381,7 +381,10 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-y-axis-select"]').click();
     cy.contains('[role="option"]', 'Activation-data rate').click();
     cy.get('[data-testid="collectivex-main-chart"]')
-      .should('contain.text', 'Activation-data rate is derived at the selected latency percentile')
+      .should(
+        'contain.text',
+        'Aggregate activation-data rate is derived at the selected latency percentile',
+      )
       .and('not.contain.text', 'Payload bandwidth per chip equals');
   });
 
@@ -502,7 +505,7 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-explorer-chart"] .point').first().click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
       .should('contain.text', 'Best · NCCL EP · Normal')
-      .and('contain.text', '400 µs')
+      .and('contain.text', '400.0 µs')
       .and('contain.text', '2 libraries at this point');
     cy.get('[data-testid="collectivex-explorer-chart"] svg').first().click(5, 5, { force: true });
     showView('Range by SKU');
@@ -902,6 +905,7 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
     cy.get('body')
       .should('contain.text', 'Median · at p50 latency (GB/s)')
+      .and('contain.text', '32.768 GB/s – 32.768 GB/s')
       .and('contain.text', '1 block');
     cy.get('[data-testid="swap-view"]').contains('Series').click();
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');

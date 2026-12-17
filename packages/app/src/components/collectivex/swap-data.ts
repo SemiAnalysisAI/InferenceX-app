@@ -7,7 +7,7 @@ import type {
 
 import type { Locale } from '@/lib/i18n/i18n';
 
-import { collectiveXPoolLabels } from './data';
+import { collectiveXPoolLabels, keysWithVariants } from './data';
 
 export function formatSwapBytes(bytes: number): string {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -15,7 +15,10 @@ export function formatSwapBytes(bytes: number): string {
     0,
     Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, bytes)) / 10)),
   );
-  return `${Number((bytes / 1024 ** index).toPrecision(3))} ${units[index]}`;
+  if (index === 0) return `${bytes} B`;
+  const amount = Number((bytes / 1024 ** index).toPrecision(3));
+  const compact = `${amount} ${units[index]}`;
+  return amount * 1024 ** index === bytes ? compact : `${compact} (${bytes} B)`;
 }
 
 export const SWAP_BLOCK_LABELS = {
@@ -23,7 +26,37 @@ export const SWAP_BLOCK_LABELS = {
   zh: (count: number) => `${count} 个块`,
 };
 
+// Allocate seed qualifiers before filtering so the palette and API agree.
+// The reader's result_id contains only the first row's seed.
+export function swapSeedKeys(datasets: readonly CollectiveXDataset[]) {
+  return keysWithVariants(
+    datasets.flatMap((dataset) =>
+      (dataset.swap_blocks ?? []).flatMap((result) =>
+        result.points.map((row) => ({ sku: result.sku, row })),
+      ),
+    ),
+    ({ sku, row }) => swapSeedGroup(sku, row),
+    ({ row }) => String(row.seed),
+  );
+}
+
+function swapSeedGroup(sku: string, row: CollectiveXSwapPoint) {
+  return `${sku}:${row.num_blocks}:${row.direction}:${row.layout}`;
+}
+
+export function swapColorKey(sku: string, row: CollectiveXSwapPoint, split: ReadonlySet<string>) {
+  const key = `${sku}:${row.num_blocks}`;
+  return split.has(swapSeedGroup(sku, row)) ? `${key}:${row.seed}` : key;
+}
+
+export function swapBlockLabel(count: number, seed: number | undefined, locale: Locale) {
+  const blocks = SWAP_BLOCK_LABELS[locale](count);
+  return seed === undefined ? blocks : `${blocks} · seed ${seed}`;
+}
+
 export interface SwapChartPoint {
+  /** Present only for counts with more than one seed. */
+  seed?: number;
   systemLabel: string;
   seriesLabel: string;
   x: number;
@@ -45,6 +78,7 @@ export function swapChartPoints(
   },
   locale: Locale = 'en',
 ): SwapChartPoint[] {
+  const split = swapSeedKeys(datasets);
   const points = datasets.flatMap((dataset) =>
     (dataset.swap_blocks ?? []).flatMap((result) =>
       result.points.flatMap((row) => {
@@ -54,12 +88,14 @@ export function swapChartPoints(
             ? row.latency_us[selection.percentile]
             : row.payload_gbps_at_latency_percentile[selection.percentile];
         if (y === null || !Number.isFinite(y)) return [];
+        const qualified = split.has(swapSeedGroup(result.sku, row));
         return [
           {
+            ...(qualified ? { seed: row.seed } : {}),
             x: row.block_bytes,
             y,
             seriesId: `${dataset.run.run_id}__${result.result_id}__${row.num_blocks}`,
-            colorKey: `${result.sku}:${row.num_blocks}`,
+            colorKey: swapColorKey(result.sku, row, split),
             runId: dataset.run.run_id,
             device: result.runtime.device.trim() || SWAP_GPU_NAMES[result.sku] || result.sku,
             sku: result.sku,
@@ -69,15 +105,40 @@ export function swapChartPoints(
       }),
     ),
   );
+  const collisions = keysWithVariants(
+    points,
+    (p) => p.seriesId,
+    (p) => String(p.row.seed),
+  );
   const label = collectiveXPoolLabels(
     points.map((p) => p.sku),
     locale,
   );
   return points.map((point) => {
     const systemLabel = label(point.sku);
-    const blocks = SWAP_BLOCK_LABELS[locale](point.row.num_blocks);
-    return { ...point, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
+    const blocks = swapBlockLabel(point.row.num_blocks, point.seed, locale);
+    const seriesId = collisions.has(point.seriesId)
+      ? `${point.seriesId}__seed_${point.row.seed}`
+      : point.seriesId;
+    return { ...point, seriesId, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
   });
+}
+
+/** An old link selected the whole count, including every seed it contained. */
+export function legacySwapId(id: string) {
+  return id.replace(/__seed_-?\d+$/u, '');
+}
+
+export function legacySwapAliases(ids: Iterable<string>) {
+  const aliases = new Map<string, string[]>();
+  for (const id of ids) {
+    const original = legacySwapId(id);
+    if (original === id) continue;
+    const successors = aliases.get(original) ?? [];
+    successors.push(id);
+    aliases.set(original, successors);
+  }
+  return aliases;
 }
 
 const SWAP_GPU_NAMES: Record<string, string> = {
@@ -184,6 +245,7 @@ export function swapYAxis(dataMax: number, rooflineGbps: number[]): SwapYAxis {
 
 /** One block count's value inside a SKU range at one block size. */
 export interface SwapRangeMember {
+  seed?: number;
   seriesId: string;
   numBlocks: number;
   y: number;
@@ -233,7 +295,12 @@ export function swapRangeBands(
       bands.set(id, entry);
     }
     const members = entry.byX.get(p.x) ?? [];
-    members.push({ seriesId: p.seriesId, numBlocks: p.row.num_blocks, y: p.y });
+    members.push({
+      seriesId: p.seriesId,
+      numBlocks: p.row.num_blocks,
+      y: p.y,
+      ...(p.seed === undefined ? {} : { seed: p.seed }),
+    });
     entry.byX.set(p.x, members);
   }
   return [...bands.values()]

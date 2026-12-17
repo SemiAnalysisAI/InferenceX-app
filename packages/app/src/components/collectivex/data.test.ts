@@ -495,7 +495,7 @@ describe('formatCollectiveXLatencyPercentiles', () => {
     const latency = { p50: 12.34, p90: 15, p95: 18.06, p99: 120.4 };
     expect(
       formatCollectiveXLatencyPercentiles({ ...component, latency_us: latency }, 'unavailable'),
-    ).toBe('12.3 / 15.0 / 18.1 / 120.4 µs');
+    ).toBe('12.34 / 15.0 / 18.06 / 120.4 µs');
   });
 
   it('renders a placeholder for percentiles the artifact left null', () => {

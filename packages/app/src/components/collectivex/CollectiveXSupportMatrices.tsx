@@ -8,7 +8,7 @@ import { track } from '@/lib/analytics/analytics';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { collectiveXBackendLabel, collectiveXWorkloadLabel } from './data';
+import { DEEPSEEK_WORKLOAD, collectiveXBackendLabel, collectiveXWorkloadLabel } from './data';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
   COLLECTIVEX_KNOWN_LIBRARIES,
@@ -26,6 +26,8 @@ const MODES = ['normal', 'low-latency'] as const;
 const STRINGS = {
   en: {
     title: 'Known Kernel Support',
+    reference:
+      'With no EP model selected, these tables show DeepSeek V4 Pro support for reference. The notes explain limitations and historical measurements.',
     description:
       'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model. Performance figures in the notes come from DeepSeek V4 Pro tests.',
     modes: {
@@ -45,6 +47,8 @@ const STRINGS = {
   },
   zh: {
     title: '已知 Kernel 支持情况',
+    reference:
+      '当前未选择 EP 模型，以下列出 DeepSeek V4 Pro 的支持情况，供参考。限制条件和历史测试结果见注释。',
     description:
       '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。注释中的性能数据均来自 DeepSeek V4 Pro 测试。',
     modes: {
@@ -148,9 +152,11 @@ export function CollectiveXSupportMatrices({
         <div className="min-w-0">
           <Heading level="card" className="h-12 overflow-y-auto xl:h-6">
             {t.title}
-            {workload && ` · ${collectiveXWorkloadLabel(workload, locale)}`}
+            {` · ${collectiveXWorkloadLabel(workload ?? DEEPSEEK_WORKLOAD, locale)}`}
           </Heading>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+            {workload ? t.description : t.reference}
+          </p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted-foreground lg:max-w-sm">
           <LegendKey status="works" label={t.works} />

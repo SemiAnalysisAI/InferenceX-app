@@ -296,3 +296,77 @@ it('never serializes an unrecorded model on a bare visit or filter edit', () => 
   const stale = new URLSearchParams('cx_workload=unknown&cx_ep=8');
   expect(changeEpControl([run], stale, 'cx_ep', '8').toString()).toBe('cx_ep=8');
 });
+
+it('keeps compatible explicit choices through pending-only models and pending prefixes', () => {
+  const run = buildDataset({ shards: [makeRawShard(), makeRawShard({ precision: 'fp8' })] });
+  const pending = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] })
+    .coverage[0];
+  run.coverage.push({ ...pending, outcome: 'pending', points: [] });
+  const start = new URLSearchParams(
+    'cx_workload=deepseek-v4-pro&cx_precision=bf16&cx_backend=deepep-v2',
+  );
+  const next = changeEpControl([run], start, 'cx_workload', 'kimi-k3.1-pro');
+  expect(next.get('cx_precision')).toBe('bf16');
+  expect(next.get('cx_backend')).toBe('deepep-v2');
+  expect(dashboardEpControls([run], next).selected).toHaveLength(0);
+  const back = changeEpControl([run], next, 'cx_workload', 'deepseek-v4-pro');
+  expect(dashboardEpControls([run], back).precision).toBe('bf16');
+  const url = new URLSearchParams(
+    'cx_workload=kimi-k3.1-pro&cx_ep=16&cx_sku=b200&cx_backend=deepep-v2&cx_precision=bf16',
+  );
+  expect(
+    changeEpControl([makeMixedWorkloadDataset()], url, 'cx_sku', 'all').get('cx_backend'),
+  ).toBe('deepep-v2');
+});
+
+it('preserves inferred EP degree when editing an unrecorded model locally', () => {
+  const run = buildDataset({
+    shards: [
+      makeRawShard({ precision: 'fp8' }),
+      makeRawShard({ ep: 16 }),
+      makeRawShard({ ep: 16, precision: 'fp8' }),
+    ],
+  });
+  for (const row of [...run.series, ...run.coverage]) row.workload = null;
+  const url = new URLSearchParams('cx_workload=unknown&cx_precision=bf16');
+  const next = changeEpControl([run], url, 'cx_precision', 'fp8');
+  expect(next.has('cx_workload')).toBe(false);
+  expect(next.get('cx_ep')).toBe('16');
+  expect(dashboardEpControls([run], next).epSize).toBe(16);
+});
+
+it.each(['cx_phsae=', 'cx_phsae=decode'])('ignores unrecognized dashboard keys (%s)', (query) => {
+  const result = dashboardEpControls([makeMixedWorkloadDataset()], new URLSearchParams(query));
+  expect(result.invalidFilters).toEqual([]);
+  expect(result.workload).toBe('kimi-k3.1-pro');
+});
+
+it.each(['cx_hidden', 'cx_range_hidden', 'cx_swap_hidden'])(
+  'validates the %s envelope locally',
+  (key) => {
+    for (const raw of [
+      'garbage',
+      '{}',
+      '["/colx","", [42]]',
+      '["/colx","",["id"],"no"]',
+      '["/other","",[]]',
+    ]) {
+      expect(
+        dashboardEpControls([buildDataset()], new URLSearchParams({ [key]: raw })).invalidFilters,
+      ).toEqual([key]);
+    }
+  },
+);
+
+it('explains fallback for shared filters even when resolved strictly, excluding Kimi-only links', () => {
+  const datasets = [buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] })];
+  for (const key of ['cx_phase=decode', 'cx_backend=deepep-v2']) {
+    expect(
+      dashboardEpControls(datasets, new URLSearchParams(key)).legacyWorkloadNotice?.zh,
+    ).toContain('DeepSeek');
+  }
+  expect(
+    dashboardEpControls(datasets, new URLSearchParams('cx_backend=deepep-v26'))
+      .legacyWorkloadNotice,
+  ).toBeNull();
+});

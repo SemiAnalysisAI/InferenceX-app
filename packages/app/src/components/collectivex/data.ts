@@ -6,6 +6,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import type {
   CollectiveXChartPoint,
   CollectiveXComponent,
+  CollectiveXCoverage,
   CollectiveXDataset,
   CollectiveXEpWorkload,
   CollectiveXMode,
@@ -121,7 +122,7 @@ export function collectiveXSelectionDescription(
   return collectiveXWorkloadDescription(first, locale);
 }
 
-function keysWithVariants<T>(
+export function keysWithVariants<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
   identityOf: (item: T) => string,
@@ -398,12 +399,13 @@ export function visibleEpSeries(
 }
 
 export function seriesMatchesSelection(
-  series: CollectiveXSeries,
+  series: CollectiveXSeries | CollectiveXCoverage,
   selection: Partial<CollectiveXSeriesSelection>,
 ): boolean {
   return (
     (selection.workload === undefined || collectiveXWorkloadKey(series) === selection.workload) &&
-    (selection.epSize === undefined || series.system.ep_size === selection.epSize) &&
+    (selection.epSize === undefined ||
+      ('system' in series ? series.system : series.topology).ep_size === selection.epSize) &&
     (!selection.phase || series.phase === selection.phase) &&
     (!selection.modes || selection.modes.includes(series.mode)) &&
     (!selection.precision || series.precision === selection.precision)
@@ -505,6 +507,11 @@ export function fitAlphaBeta(
   };
 }
 
+export function formatLatency(value: number) {
+  const rounded = Number(value.toPrecision(5));
+  return Number.isInteger(rounded) ? rounded.toFixed(1) : String(rounded);
+}
+
 const COLLECTIVEX_LATENCY_PERCENTILES = ['p50', 'p90', 'p95', 'p99'] as const;
 
 /**
@@ -519,7 +526,7 @@ export function formatCollectiveXLatencyPercentiles(
   const latency: Partial<Record<CollectiveXPercentile, number | null>> = component.latency_us;
   const values = COLLECTIVEX_LATENCY_PERCENTILES.map((percentile) => {
     const value = latency[percentile];
-    return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : '—';
+    return typeof value === 'number' && Number.isFinite(value) ? formatLatency(value) : '—';
   });
   return `${values.join(' / ')} µs`;
 }

@@ -1104,11 +1104,14 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
 
         def collective_scope(fixture):
             fixture['args'] = commands['collectivex']
-            for response, run_id in zip(fixture['responses'][1:], ('33378604574', '33412478973')):
+            runs = fixture['responses'][1]['body']['runs']
+            for response, run_id in zip(fixture['responses'][2:], ('1793145600', '1793232000')):
                 response['url'] = f'https://inferencex.semianalysis.com/api/v1/collectivex/runs/{run_id}?version=1&v=2'
+                response['operation'] = run_id
                 response['body']['run']['run_id'] = run_id
+            runs[:] = [response['body']['run'] for response in reversed(fixture['responses'][2:])]
 
-        fixtures['collectivex'] = self.collected('collectivex', 'positive', collective_scope)
+        fixtures['collectivex'] = self.collected('collectivex', 'one-list', collective_scope)
         report = self.check_native_agent(fixtures)
         self.assertEqual(report['status'], 'data-checks-passed')
         self.assertEqual({kind: audit['kind'] for kind, audit in report['targets'][0]['bundles'].items()},
@@ -1152,7 +1155,7 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
                          'after_date': '2026-07-02', 'before_image': None, 'after_image': None,
                          'before_run_url': 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/26694739752/attempts/1',
                          'after_run_url': 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/28571158239/attempts/1'},
-            'collectivex': {'left': '33378604574', 'right': '33412478973'},
+            'collectivex': {'left': None, 'right': None, 'workload': None},
         }
         for kind, scope in scopes.items():
             path = bundles / kind / 'manifest.json'
@@ -1171,7 +1174,7 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
             ('result', 'model', 'wrong'), ('result', 'date', '2026-08-01'),
             ('tco', 'date', None), ('tco', 'gpu_hourly_prices_usd', {'b200': 0}),
             ('releases', 'before_date', '2026-05-31'),
-            ('releases', 'after_run_url', None), ('collectivex', 'right', '33378604574'),
+            ('releases', 'after_run_url', None), ('collectivex', 'right', '1793232000'),
         ):
             with self.subTest(kind=kind, field=field):
                 path = bundles / kind / 'manifest.json'
@@ -1383,6 +1386,12 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
                 self.forge_coverage(directory, status='complete', reasons=[])
                 with self.assertRaisesRegex(ValueError, 'CollectiveX.*coverage'):
                     check.check_bundle(directory, self.VERSION)
+
+    def test_live_collectivex_scope_rejects_impossible_ids_without_breaking_archive_replay(self):
+        directory = self.collected('collectivex', 'one-list')
+        self.assertEqual(check.check_bundle(directory, self.VERSION)['comparable_pairs'], 1)
+        with self.assertRaisesRegex(ValueError, 'CollectiveX.*scope'):
+            check.check_bundle(directory, self.VERSION, 'collectivex')
 
     def test_collectivex_discovery_and_empty_selections_use_saved_run_list(self):
         for variant in ('one-list', 'empty', 'topology-mismatch'):
@@ -1812,12 +1821,9 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
         self.assertTrue(all('--import' in command for command in commands if 'verify' in command))
         collective_command = next(command for command, label in calls
                                   if label == 'contract-one-collectivex')
-        self.assertEqual(
-            collective_command[collective_command.index('--left') + 1],
-            check.COLLECTIVEX_POSITIVE_RUN_IDS[0])
-        self.assertEqual(
-            collective_command[collective_command.index('--right') + 1],
-            check.COLLECTIVEX_POSITIVE_RUN_IDS[1])
+        self.assertIn('compare', collective_command)
+        self.assertNotIn('--left', collective_command)
+        self.assertNotIn('--right', collective_command)
         pinned = json.loads((project / 'contract-one-scope.json').read_text())
         self.assertEqual(pinned['raw_model'], 'glm5')
         empty_command = next(command for command, label in calls

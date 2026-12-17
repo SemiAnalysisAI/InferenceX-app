@@ -118,7 +118,11 @@ Each new EP change carries the requested `workload`. The changelog API accepts
 an optional `workload` key. Each comparison identifies the GPU pool and preserves the case ID. T is the number of tokens
 per rank. The page matches the smallest and largest T in the new result to the corresponding
 T in the previous result, regardless of row order. The page shows the first six matching changes per
-entry for the selected EP model and counts any additional matches. Before filtering,
+entry for the selected EP model and counts any additional matches. The heading
+lists distinct pools from all matching changes. The API preserves the original
+`pools` list. Only results with `status=success` contribute timings. A failed
+or invalid attempt shows its status, and a baseline rounded to zero has no
+percentage change. Before filtering,
 the reader looks up missing model keys by `(sku, case_id)` in the linked run's
 request matrix, then in its result documents for the same run attempt. Only
 changes that still lack an EP model appear under every model.
@@ -132,6 +136,8 @@ observation (`before: null`) if the documents differ in `workload`, `routing`,
 每项对比都标明 GPU 池并保留原始用例 ID。T 为每个 rank 的 token 数。页面选取新结果中最小和最大的 T，
 按相同的 T 与上次结果对比，不依赖数据行的顺序。
 页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
+每条记录的标题列出所有匹配变更涉及的 GPU 池，API 的 `pools` 仍保留原始列表。
+仅展示 `status=success` 的测量时间。失败或无效的用例会标明状态。若基准值舍入后为零，则不计算变化百分比。
 若记录缺少模型键，读取器会在筛选前按 `(sku, case_id)` 查找关联运行的用例矩阵。
 若矩阵中也未记录模型，再查同一 run_attempt 的结果文件。只有仍无法确定 EP 模型的变更才会在所有模型下显示。
 若运行仅含 swap_blocks，页面会展示整个版本的变更记录。此时查询应省略 `workload`，传入空值会返回 400。
@@ -268,7 +274,16 @@ defaults that reproduce the same selection on reopen. If a legacy `cx_hidden`
 series splits by pool or a `cx_range_hidden` band splits by recorded shape,
 the old ID selects or hides all its successors. Changing models clears the
 previous legend state. Blank, repeated or malformed page controls prompt the
-reader to remove them.
+reader to remove them. Unknown keys have no effect. When an edit leaves only
+pending cases, their requested configurations determine which filters survive.
+A checked unavailable mode can be removed but cannot replace the last available
+mode. Choosing Token rate pins Round trip. Other operations clear a stale token-rate
+axis. A swap-only visit records `cx_suite=swap`, even before an edit. If a requested
+suite is missing, the dashboard identifies the fallback and records it in the link.
+Legend visibility follows the latest upload for the same EP pool, case, model,
+routing and shape or the same range identity. Swap uses pool, layout, count
+and seed. Older run-qualified legend links still work. API selectors keep
+their run-qualified IDs.
 
 **API requests.** After choosing a model, the API fills omitted EP controls
 like a dashboard link pinned to that model. It prefers EP8, Decode and FP8
@@ -345,7 +360,12 @@ API 返回 400，页面会保留原链接并列出可选模型。
 只有重新打开链接仍能恢复原选择时，才会省略自动推断的默认值。若旧链接中的 `cx_hidden` 序列
 按 GPU 池拆分，或 `cx_range_hidden` 范围按张量形状拆分，原 ID 会选中或隐藏拆分后的全部条目。
 切换模型会清除原有的图例状态。
-页面会提示移除空值、重复或格式错误的参数。
+页面会提示移除空值、重复或格式错误的参数，忽略未知参数。修改筛选条件后若只剩待测用例，
+则根据请求的配置保留兼容选项。可以取消勾选不可用的模式，但不能只留下不可用的模式。
+选择 token 速率时，链接会同时指定单次往返。改用其他操作时，页面会清除不适用的 token 速率选项。
+若只有块交换数据，页面会写入 `cx_suite=swap`。若链接指定的套件不可用，页面会提示当前显示的套件并更新链接。
+新运行加载后，同一 GPU 池、用例、模型、路由和形状的 EP 序列及相同范围保留图例可见性。
+块交换按 GPU 池、布局、块数和 seed 保留可见性。旧图例链接仍可用，API 仍按运行 ID 区分序列。
 
 **API 请求。** 选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。
 在满足全部指定条件的序列中，优先选择 EP8、解码和 FP8。例如，若只有 EP16 有 MoRI 的实测结果，
@@ -420,25 +440,28 @@ Disabled entries can come from elsewhere in the run. For compatible values, read
 view's `options`. For the Series legend, use distinct `seriesId` values in `ep.points`
 before hiding lines. A series can remain in `ep.series` without a positive, finite
 measurement at the selected operation, metric and percentile. The log chart omits
-it. Axis ticks are a subset of the measurements on the X axis. Zooming, line
+it. Lines and band edges break at recorded token counts with no drawable value for that series or band. Axis ticks are a subset of the measurements on the X axis. Zooming, line
 patterns, colors and label rounding do not change the measurements returned by the API.
 Use the arrow keys to navigate points, Enter to inspect one and Escape to close details.
 During refresh the page keeps the previous results and their source together until
-the next run loads.
+the next run loads. A 404 removes the missing dataset and triggers a run-list
+refresh. Refresh also waits for the changelog and flags stale history on failure.
 
 EP 控件的位置固定，不可用的选项会置灰。选中两种 Kernel 模式时，控件显示“全部”。
 指定后端后，图表暂时切换到“序列”视图。灰色选项可能来自同一次运行的其他配置。
 可用选项以视图 API 返回的 `options` 为准。要还原隐藏曲线前的序列图例，请按
 `ep.points` 中的 `seriesId` 去重。对于选定的操作、指标和延迟分位点，若某个序列
 没有可绘制的有限正值，`ep.series` 仍会保留该序列，但对数图不显示它。
-X 轴按可用空间标注部分实测值。缩放、线型、颜色及标签的舍入均不影响 API 返回的实测值。
+某个 token 档位若没有可绘制的值，对应的曲线或范围带会在此处断开。X 轴按可用空间标注部分实测值。缩放、线型、颜色及标签的舍入均不影响 API 返回的实测值。
 可用方向键切换数据点，按 Enter 查看详情，按 Esc 关闭。刷新时，页面会保留上次加载的
-结果和对应的源代码链接，直到新运行加载完成。
+结果和对应的源代码链接，直到新运行加载完成。若数据集返回 404，页面会移除该结果并重新获取运行列表。刷新时也会等待变更记录加载完成，若失败则提示当前显示的是上次加载的记录。
 
 ## Known-support matrix
 
 The bottom of the page carries the curated known-support matrix: every SKU × library pairing for
 Normal and Low-latency kernels at EP8 and EP16 for the selected EP model.
+With no EP selection, the DeepSeek V4 Pro matrix is labeled as a reference.
+未选择 EP 模型时，页面会注明所示矩阵为 DeepSeek V4 Pro 的参考数据。
 An unrecorded or uncurated model has no matrix. Its view returns `knownSupport: {}`.
 未记录模型或模型暂无验证结果时，页面提示暂无支持矩阵，视图返回 `knownSupport: {}`。
 DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on H200 (`h200-dgxc`),
@@ -481,6 +504,19 @@ plots block bytes in B/KiB/MiB/GiB, and keeps bandwidth linear with a zero basel
 Latency is logarithmic. Bandwidth is copied payload divided by host-observed latency,
 including submission and CUDA synchronization, counting payload once even for d2d.
 Both `/colx` and `/zh/colx` expose the controls and tooltips.
+
+Swap lines separate seeds at the same block count. When several seeds occur for
+a pool, direction, layout and count, the labels, `swap.points[].seed` and
+`swap.ranges[].points[].members[].seed` identify them. Only colliding series IDs
+gain `__seed_<seed>`. The original ID still selects every seed in that group. Copy IDs from `params.swapSeries`. Best and Range combine
+the visible series, counting each seed separately. A partially visible SKU shows
+its visible and total series counts. Rounded binary sizes include exact bytes.
+
+相同块数下，不同 seed 的块交换结果分开绘制。若同一 GPU 池、方向、布局和块数下有多个 seed，
+标签、`swap.points[].seed` 和 `swap.ranges[].points[].members[].seed` 会标明对应的 seed。
+仅当序列 ID 重复时才追加 `__seed_<seed>`。原 ID 仍会选中该组的所有 seed。请从 `params.swapSeries` 复制 ID。
+最佳值和范围仅按可见序列计算，每个 seed 单独计入。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
+用二进制单位表示的大小若有舍入，还会列出准确的字节数。
 
 Bandwidth charts draw dashed nominal hardware rooflines for visible GPUs. Host transfers use **64 GB/s one-way PCIe 5.0 x16** on the
 registered x86 pools (including HGX B300's CPU uplink), except `h100-dgxc`: it runs on AWS

@@ -169,7 +169,7 @@ it.each(['/colx', '/zh/colx'])(
         zh ? '不同块数下的指标范围' : 'Range Across Block Counts',
       ),
     );
-    expect(document.body.textContent).toContain('0.06 GB/s – 0.06 GB/s');
+    expect(document.body.textContent).toContain('0.064 GB/s – 0.064 GB/s');
     view(zh ? '序列' : 'Series');
     const block = zh ? '1 个块' : '1 block';
     expect(get('figcaption [data-testid=collectivex-swap-legend-caption]', chart).textContent).toBe(
@@ -260,3 +260,99 @@ it.each(['series', 'range'])(
     );
   },
 );
+
+it.each(['/colx', '/zh/colx'])(
+  'distinguishes seeds and partially visible SKUs in swap details on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    const doc = makeSwapDoc();
+    doc.cases.push({ ...doc.cases[0], seed: 7 });
+    const dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
+    window.history.replaceState(null, '', `${path}?cx_suite=swap&cx_swap_view=series`);
+    fakeLayout(1280);
+    render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+    expect(labels().map((l) => l.title)).toEqual(
+      [0, 7].map((n) => `H200 · ${zh ? '1 个块' : '1 block'} · seed ${n}`),
+    );
+    expect(new Set($$('.line-path').map((l) => l.getAttribute('stroke'))).size).toBe(2);
+    view(zh ? '按 SKU 显示范围' : 'Range by SKU');
+    click(points()[0]);
+    const panel = get('[data-testid=point-details-panel]');
+    expect(panel.textContent).toContain('seed 0');
+    expect(panel.textContent).toContain('seed 7');
+    press('Escape', points()[0]);
+    view(zh ? '序列' : 'Series');
+    click(get('[data-legend-remove]'));
+    view(zh ? '按 SKU 显示最佳' : 'Best by SKU');
+    expect(labels()[0].textContent).toContain('1/2');
+    expect(document.body.textContent).toContain(zh ? '可见序列' : 'visible series');
+  },
+);
+
+it('applies a legacy swap legend entry to all successor seeds', () => {
+  const doc = makeSwapDoc();
+  doc.cases.push(
+    { ...doc.cases[0], seed: 7 },
+    { ...doc.cases[0], num_blocks: 4, payload_bytes: 4096 },
+  );
+  const dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
+  const params = new URLSearchParams({
+    cx_suite: 'swap',
+    cx_swap_view: 'series',
+    cx_swap_hidden: JSON.stringify(['/colx', '', ['170__swap-h200-dgxc-contiguous-0__1']]),
+  });
+  window.history.replaceState(null, '', `/colx?${params}`);
+  fakeLayout(1280);
+  render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+  expect(active()).toHaveLength(1);
+  expect(points()).toHaveLength(1);
+  expect(points()[0].getAttribute('aria-label')).toContain('4 blocks');
+});
+
+it('moves the pin radius to the newly clicked marker and clears both on dismissal', async () => {
+  const dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+  window.history.replaceState(null, '', '/colx?cx_suite=swap');
+  fakeLayout(1280);
+  render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+  const radii = () => points().map((p) => p.getAttribute('r'));
+  click(points()[0]);
+  expect(radii()).toEqual(['6', '3.5']);
+  click(points()[1]);
+  expect(radii()).toEqual(['3.5', '6']);
+  press('Escape', points()[1]);
+  await eventually(() => expect(radii()).toEqual(['3.5', '3.5']));
+});
+
+it('keeps tiny bandwidth positive and consistent in median, range and member text', () => {
+  const dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+  dataset.swap_blocks![0].points[0].payload_gbps_at_latency_percentile.p50 = 0.000249;
+  window.history.replaceState(null, '', '/colx?cx_suite=swap&cx_swap_view=range');
+  fakeLayout(1280);
+  render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+  click(points()[0]);
+  expect(get('[data-testid=point-details-panel]').textContent?.match(/0\.000249/g)).toHaveLength(4);
+});
+
+it('resets swap zoom when changing the transfer domain through an empty selection', async () => {
+  const dataset = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta);
+  window.history.replaceState(null, '', '/colx?cx_suite=swap');
+  fakeLayout(1280);
+  render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  const zoom = () => Reflect.get(svg, '__zoom').k;
+  svg.dispatchEvent(
+    new WheelEvent('wheel', {
+      deltaY: -240,
+      shiftKey: true,
+      clientX: 800,
+      clientY: 180,
+      bubbles: true,
+    }),
+  );
+  await eventually(() => expect(zoom()).toBeGreaterThan(1));
+  click(contains('[data-testid=swap-direction] button', 'GPU → GPU'));
+  expect(points()).toHaveLength(0);
+  click(contains('[data-testid=swap-layout] button', 'Random'));
+  await eventually(() => expect(zoom()).toBe(1));
+  expect(points()).toHaveLength(1);
+});

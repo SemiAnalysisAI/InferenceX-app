@@ -362,16 +362,16 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。若多个 GPU 池共用一个用例 ID，或序列颜色键在 SKU 归一化后相同，display_pool 会给出完整池名。即使用例 ID 不同，序列标签、颜色键和范围内各序列的标签也会区分这些池。旧格式 runId:caseId 在仅应用显式筛选条件后须能唯一确定一个序列。自动选用的模型及其他默认值不参与判断。有歧义的 ID 不会选中任何序列。序列图例按 ep.points[].seriesId 去重。没有可绘制的有限正值时，ep.series 仍会保留匹配的序列。',
   ],
   swapSeries: [
-    'Copy comma-separated IDs from params.swapSeries for the selected runs. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
-    '从所选运行的 params.swapSeries 中复制 swap 序列 ID，以逗号分隔。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
+    'Copy comma-separated IDs from params.swapSeries for the selected runs. Only IDs that would merge distinct seeds gain a __seed_<seed> suffix. The original ID selects all those seeds. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
+    '从所选运行的 params.swapSeries 中复制 swap 序列 ID，以逗号分隔。仅当不同 seed 的序列共用一个 ID 时，才会追加 __seed_<seed>。传入原 ID 会选中这些 seed 对应的全部序列。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
   ],
   swapDirection: ['h2d (default), d2h or d2d.', 'h2d（默认）、d2h 或 d2d。'],
   swapLayout: ['contiguous (default) or random.', 'contiguous（默认）或 random。'],
   swapMetric: ['bandwidth (default) or latency.', 'bandwidth（默认）或 latency。'],
   swapPercentile: ['p50 (default), p90, p95 or p99.', 'p50（默认）、p90、p95 或 p99。'],
   swapView: [
-    'best (default), range or series. best and range return swap.ranges: one entry per run and SKU with, at each block size, the lowest, median and highest value across block counts and every block count in members, best first (highest bandwidth, lowest latency). The best view plots members[0]; the range view plots the band and median. series returns an empty swap.ranges.',
-    'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下各块数量的最低值、中位数和最高值，并在 members 中按最佳优先（带宽最高、延迟最低）列出各块数量。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
+    'best (default), range or series. best and range return swap.ranges: one entry per run and SKU with, at each block size, the lowest, median and highest value across selected series and every contributing block count and seed in members, best first (highest bandwidth, lowest latency). The best view plots members[0]; the range view plots the band and median. series returns an empty swap.ranges.',
+    'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下所选序列的最低值、中位数和最高值。members 按性能从优到劣（带宽最高或延迟最低的排在前面）列出块数，必要时还会列出 seed。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
   ],
   backend: [
     'Exact, case-sensitive IDs are deepep-v2 (DeepEP V2), deepep-v26 (DeepEP V2.6), nccl-ep (NCCL EP), flashinfer-ep (FlashInfer EP), uccl-ep (UCCL-EP) and mori (MoRI). Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a Normal mode candidate only for kimi-k3.1-pro. To reproduce the dashboard link ?cx_backend=deepep-v26, pass workload=kimi-k3.1-pro&backend=deepep-v26. If the selected runs lack Kimi, the API returns 400 and the dashboard preserves the link.',
@@ -752,6 +752,7 @@ const NEW_VIEWS = {
           sku: { type: 'string' },
           backend: { type: 'string' },
           activeSeries: strings,
+          swapSeries: strings,
           operation: {
             type: 'string',
             enum: ['pair_period', 'roundtrip', 'dispatch', 'stage', 'combine'],
@@ -844,9 +845,9 @@ const NEW_VIEWS = {
       swap: {
         ...object,
         description:
-          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Bandwidth is copied payload divided by latency at swapPercentile.',
+          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Where seeds vary for that pool, direction, layout and count, the label, points and range members include seed. Bandwidth is copied payload divided by latency at swapPercentile.',
         'x-description-zh':
-          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
+          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。若同一 GPU 池、方向、布局和块数下有多个 seed，标签、数据点和范围成员都会标明 seed。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
         properties: {
           points: {
             type: 'array',
@@ -856,6 +857,7 @@ const NEW_VIEWS = {
                 seriesId: { type: 'string' },
                 seriesLabel: { type: 'string' },
                 systemLabel: { type: 'string' },
+                seed: { type: 'integer' },
                 sku: { type: 'string' },
               },
             },
@@ -864,7 +866,30 @@ const NEW_VIEWS = {
             type: 'array',
             items: {
               ...object,
-              properties: { label: { type: 'string' }, sku: { type: 'string' } },
+              properties: {
+                label: { type: 'string' },
+                sku: { type: 'string' },
+                points: {
+                  type: 'array',
+                  items: {
+                    ...object,
+                    properties: {
+                      members: {
+                        type: 'array',
+                        items: {
+                          ...object,
+                          properties: {
+                            seriesId: { type: 'string' },
+                            numBlocks: { type: 'integer' },
+                            seed: { type: 'integer' },
+                            y: { type: 'number' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
           rooflines: objects,
@@ -874,9 +899,9 @@ const NEW_VIEWS = {
       knownSupport: {
         ...object,
         description:
-          'Kernel support by mode, SKU, backend and EP size for the selected workload. An unrecorded or uncurated model returns an empty object. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
+          'Kernel support by mode, SKU, backend and EP size for the selected workload. With params.workload=null, the reference matrix is for DeepSeek V4 Pro. An unrecorded or uncurated model returns an empty object. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
         'x-description-zh':
-          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。未记录模型或暂无验证结果时返回空对象。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
+          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时返回空对象。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
       },
       knownSupportFootnotes: object,
     },

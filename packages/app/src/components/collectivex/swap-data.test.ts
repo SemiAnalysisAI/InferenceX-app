@@ -213,3 +213,34 @@ describe('swapRangeBands', () => {
     expect(band.points[0].members.map((m) => m.y)).toEqual([3, 5, 9]);
   });
 });
+
+it('distinguishes exact byte counts across binary unit boundaries', () => {
+  expect([1023, 1024, 1025, 1536].map(formatSwapBytes)).toEqual([
+    '1023 B',
+    '1 KiB',
+    '1 KiB (1025 B)',
+    '1.5 KiB',
+  ]);
+});
+
+it('keeps unambiguous swap IDs when another run or direction uses a different seed', () => {
+  const a = makeSwapDoc();
+  a.cases.push({ ...a.cases[0], direction: 'd2h', seed: 2 });
+  const b = makeSwapDoc();
+  for (const row of b.cases) row.seed = 3;
+  const runs = [
+    buildDatasetFromNeutral(swapMatrix, [a], swapMeta),
+    buildDatasetFromNeutral(swapMatrix, [b], { ...swapMeta, run_id: '171' }),
+  ];
+  const selection = {
+    direction: 'h2d',
+    layout: 'contiguous',
+    metric: 'bandwidth',
+    percentile: 'p50',
+  } as const;
+  const points = swapChartPoints(runs, selection);
+  expect(points[0].seriesId).toBe('170__swap-h200-dgxc-contiguous-0__1');
+  expect(points.at(-1)!.seriesId).toBe('171__swap-h200-dgxc-contiguous-3__1');
+  expect(points.at(-1)!.colorKey).not.toBe(points[0].colorKey);
+  expect(swapChartPoints([runs[0]], selection)[0].seriesLabel).toBe('H200 · 1 block');
+});

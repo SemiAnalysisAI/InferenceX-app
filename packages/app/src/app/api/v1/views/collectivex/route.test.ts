@@ -918,3 +918,42 @@ describe('GET /api/v1/views/collectivex caching', () => {
     });
   });
 });
+
+it('keeps colliding swap seeds distinct through API selection, rankings and labels', async () => {
+  const doc = makeSwapDoc();
+  const row = doc.cases[0];
+  doc.cases.push({
+    ...row,
+    seed: 7,
+    latency: { ...row.latency, percentiles_us: { ...row.latency.percentiles_us, p50: 1 } },
+  });
+  dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
+  try {
+    const view = await readView('');
+    expect(view.params.swapSeries).toHaveLength(2);
+    const legacy = await readView('?swapSeries=170__swap-h200-dgxc-contiguous-0__1');
+    expect(legacy.swap).toEqual(view.swap);
+    const [a, b] = view.params.swapSeries;
+    expect(a).not.toBe(b);
+    const points = swapChartPoints([dataset], {
+      direction: 'h2d',
+      layout: 'contiguous',
+      metric: 'bandwidth',
+      percentile: 'p50',
+    });
+    expect(view.swap.points).toEqual(points);
+    expect(new Set(points.map((p) => p.colorKey)).size).toBe(2);
+    expect(points[0].seriesLabel).toBe('H200 · 1 block · seed 0');
+    expect(view.swap.ranges[0].points[0].members).toMatchObject([
+      { seed: 7, y: 1.024 },
+      { seed: 0, y: 0.512 },
+    ]);
+    const filtered = await readView(`?swapSeries=${encodeURIComponent(b)}`);
+    expect(filtered.params.swapSeries).toEqual([b]);
+    expect(filtered.swap.points).toHaveLength(1);
+    expect(filtered.swap.points[0].seriesLabel).toBe('H200 · 1 block · seed 7');
+    expect(filtered.swap.ranges[0].points[0].mid).toBe(1.024);
+  } finally {
+    dataset = h200;
+  }
+});

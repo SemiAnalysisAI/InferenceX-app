@@ -110,7 +110,13 @@ and token shape describe the model and have no independent control. EP size, pha
 mode, precision, operation, percentile, axis, SKU, backend and view narrow or
 display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that
-version, so an older series ID can disappear when a new run replaces it.
+version. Dashboard legend selections use raw case, pool and shape identities
+for EP and pool, layout, count and seed for swap. For the API, copy current
+run-qualified IDs from `params.activeSeries` and `params.swapSeries`.
+Swap ranges use only selected series, including separate seeds.
+仪表板图例按原始用例、GPU 池和形状识别 EP 序列，按 GPU 池、布局、块数和 seed 识别块交换序列。
+调用 API 时请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID。
+块交换范围仅统计选中的序列，不同 seed 分别计入。
 
 The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
 strict API reads. With runs selected, a bare page and API reads without `workload`

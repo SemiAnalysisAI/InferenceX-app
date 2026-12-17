@@ -19,6 +19,21 @@ No comparable rows is valid scoped output without the predicate. With it, the
 bundle is retained and the command exits 3. Keep run attempts, revisions, source
 pointers, and units with the comparison. See the [CLI contract](cli.md).
 
+### Match a dashboard selection
+
+Use the current run's `params.activeSeries` and `params.swapSeries` as API IDs.
+Dashboard visibility can survive a replacement upload. The dashboard preserves
+compatible filters on pending cases and pins `cx_operation=roundtrip` for Token
+rate. On swap-only runs it records `cx_suite=swap`. To reproduce EP lines, leave
+gaps at recorded token counts with no drawable value for that series or band.
+Use `ep.series` to check for withheld values. An omitted point is not a zero.
+
+请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID 查询 API。
+仪表板可在运行更新后保留图例选择，也会按待测用例保留兼容的筛选条件。选择 token 速率时，
+链接会指定 `cx_operation=roundtrip`。若运行仅含块交换数据，链接会指定 `cx_suite=swap`。
+绘制 EP 曲线和范围带时，若某个已记录的 token 档位没有可绘制的值，应在该处断开。
+可在 `ep.series` 中核对未公布的值，不能把缺失的数据点当作零。
+
 ### Select the EP model
 
 The Model control on `/colx` uses `cx_workload` for named models. Unidentified
@@ -254,7 +269,10 @@ model appear under every model. The page shows the first six matches per entry.
 When `params.workload` is null on a swap-only run, omit `workload` to read the
 whole version's history. A blank key returns 400. A reused case with a different
 `workload`, `routing`, `hidden`, `topk` or `experts` has `before: null`. Treat
-it as new and skip the percentage change.
+it as new and skip the percentage change. Build pool headings from all matching
+`changes[].sku` values before truncating. Compare only successful results at
+the same token count. Report failed and invalid statuses, and omit the
+percentage when the previous p50 rounded to zero.
 
 读取数据集、变更记录和视图时，传入 `v=2` 可避开支持模型选择之前缓存的响应。数据契约版本仍为 `version=1`。
 查询变更记录时传入 `workload`，即可按仪表板所选的模型筛选。若旧记录缺少模型键，API 会先按
@@ -263,6 +281,8 @@ it as new and skip the percentage change.
 若运行仅含 swap_blocks，`params.workload` 为 null。此时应省略 `workload`，读取整个版本的变更记录。
 传入空值会返回 400。复用用例时，若 `workload`、`routing`、`hidden`、`topk`、`experts` 中任一字段发生变化，
 `before` 为 null。请按新增用例处理，不计算变化百分比。
+截取前六项变更前，先从所有匹配的 `changes[].sku` 汇总 GPU 池。只比较相同 token 数下测量成功的结果。
+失败或无效的用例应标明状态。若上次的 p50 舍入后为零，则不计算变化百分比。
 
 All paths above are under `/api/v1`. Consult the [public API reference](https://inferencex.semianalysis.com/api)
 and [OpenAPI document](https://inferencex.semianalysis.com/api/openapi.json) for the
@@ -412,13 +432,17 @@ statistics, not the p50 of pooled timing samples.
 The swap chart defaults to **Best by SKU**. `GET /api/v1/views/collectivex`
 with `swapView=best` (the default) or `swapView=range` returns `swap.ranges`: one
 entry per run and SKU, holding at each block size the lowest (`lo`), median
-(`mid`) and highest (`hi`) value across that SKU's block counts, plus each block
-count's value in `members`, best first (highest bandwidth, lowest latency). The
+(`mid`) and highest (`hi`) value across the selected series, plus each series’ value in `members`, best first (highest bandwidth, lowest latency). The
 best view plots `members[0]` and names its block count; the range view plots the
 band and median. The median uses the same odd/even rule. `swapView=series` returns
 an empty `swap.ranges`, and `swap.points` keeps every selected block-count series.
 Copy IDs from `params.swapSeries`. The filter applies before ranges and rooflines.
+For the same pool, direction, layout and block count, distinct seeds contribute
+separate series to Best and Range. The labels, points and range members include
+`seed` in that case. Only colliding IDs gain `__seed_<seed>`. The original ID selects all of those seeds. The legend shows
+visible and total series counts for a partially hidden SKU.
 请从 `params.swapSeries` 复制 ID。筛选后，`swap.points` 只保留选中的块数序列，范围和硬件参考线也据此计算。
+同一 GPU 池、方向、布局和块数下的不同 seed 分别作为一个序列参与最佳值和范围计算，此时标签、数据点和范围成员均会标明 `seed`。仅当 ID 重复时才追加 `__seed_<seed>`。原 ID 仍会选中该组的所有 seed。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
 The best value is a maximum (or minimum latency) over block counts, not a tuned
 optimum, and the range is a spread across block counts, not a confidence interval.
 
@@ -468,7 +492,7 @@ returned snapshots and state that no new benchmarks were run.
 `GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications for the selected model. Unrecorded or uncurated models return an empty `knownSupport` object. DeepEP V2.6 (`deepep-v26`)
+curated fleet qualifications for the selected model. With `params.workload=null`, the reference matrix is for DeepSeek V4 Pro. Unrecorded or uncurated models return an empty `knownSupport` object. DeepEP V2.6 (`deepep-v26`)
 is a Kimi K3.1 Pro candidate in Normal mode only on H200 (`h200-dgxc`), B200 (`b200-nscale`), GB200 and
 GB300 at EP8 and EP16. Its single dispatch path has no Low-latency mode.
 For DeepEP V2.6, all DeepSeek V4 Pro and Low-latency cells show `na`. DeepEP V2.6 and DeepEP V2 differ in NCCL version and
@@ -480,7 +504,7 @@ B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Norm
 mode and both BF16 and FP8 for Low-latency Decode.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是所选模型在集群上的验证结论，由人工维护。未记录模型或暂无验证结果时，`knownSupport` 为空对象。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupport` 为空对象。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
 在 H200（`h200-dgxc`）、B200（`b200-nscale`）、GB200 和 GB300 上作为常规模式的候选后端，支持 EP8 和 EP16。
 它只有一条分发路径，不单独提供低延迟模式。DeepSeek V4 Pro 和低延迟模式对应的单元格均标为 `na`。
 DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均不同，因此应对比两套通信库栈的整体性能。

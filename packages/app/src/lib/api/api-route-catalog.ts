@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: 'ae866f57104191ea58b8525e476f6e781a73bc526cf6e6d6db80e0c347c1448e',
+    sourceSha256: 'b091dbaa6d56cd1656ecca19b842e29358e5cab6c8e604ee7e65d83bb41baa8e',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: 'a9a79e84e2560f4fb5d529c6ce72222f997165a65b457782bd71d1cf6b36150a',
+    sourceSha256: 'a14975dcf861316138599b7cac00f8211b8acbc8e35d942a03114e4583a04608',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '786064eb44f107de5b4326fff35d748bc80a0a85a60f304320e64f591c10e233',
+    sourceSha256: '032bed706523e9cc11db93de144aa8dfa224643018e69854bb8063b2fb368dd0',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -1488,7 +1488,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: 'ee09a7f0837b0da2a138395a42b5a96b9fa459d9a25de1b4cdb7bdb289b2fb31',
+    sourceSha256: '3c807a4e67964ad0c0ead1bd464af95b3de7c4db3a9aac4f302face8b382623b',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
@@ -1496,7 +1496,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/swap-data.ts',
-    sourceSha256: 'b4d4ea49b3282be22138e5d13f5c2cf964bf8e702c315e8bf2070c76a45d4ea8',
+    sourceSha256: 'f98af360a795201bb21c6af1d199d6ae92fb546936ba823e5dda377b2bbd0633',
     reviewArea: {
       en: 'CollectiveX swap series labels, ranges and nominal rooflines.',
       zh: 'CollectiveX 块交换序列标签、范围和标称硬件带宽参考线。',

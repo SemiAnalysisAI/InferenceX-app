@@ -30,7 +30,7 @@ PACKAGE = '@semianalysisai/inferencex-skills'
 TASK_ENTRIES = ('inferencex', 'inferencex-to-chart', 'inferencex-to-table',
                 'inferencex-pr-improvements')
 REGISTRY = 'https://registry.npmjs.org'
-COLLECTIVEX_POSITIVE_RUN_IDS = ('33378604574', '33412478973')
+COLLECTIVEX_RUN_ID_LIMIT = 10**10  # cx_runs check in 005_remove_lazy_ingest_runs.sql
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
 # Only the exact-version npm ETARGET propagation symptom is retryable. No HTTP,
 # publication, data-validation, or candidate-install retries.
@@ -406,7 +406,6 @@ def agentx_map(value, requested_ids, operation):
 
 
 def contract_one_commands(args, result_id):
-    collective_left, collective_right = COLLECTIVEX_POSITIVE_RUN_IDS
     power_flags = ['--model', args.model, '--isl', str(args.isl), '--osl', str(args.osl)]
     if args.date:
         power_flags += ['--date', args.date]
@@ -429,8 +428,8 @@ def contract_one_commands(args, result_id):
                      'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/26694739752/attempts/1',
                      '--after-run-url',
                      'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/28571158239/attempts/1'],
-        'collectivex': ['collectivex', 'compare', '--left', collective_left,
-                        '--right', collective_right],
+        # The collector records one run list and resolves its latest measured pair.
+        'collectivex': ['collectivex', 'compare'],
     }
 
 
@@ -1605,6 +1604,14 @@ def check_bundle(directory, version, expected_kind=None):
                    {} if hardware_name is None else {hardware_name: comparable}, comparable)
     elif kind == 'collectivex':
         derived = _collective_expected(manifest, requests, bodies, result)
+        # The current release task uses retained uploads. Generic replay still
+        # accepts older archives with GitHub run IDs and exact large ID strings.
+        if expected_kind == 'collectivex':
+            selection = result['selection']
+            ids = selection['run_ids']
+            require(selection['mode'] == 'newest_two_measured_from_one_list' and
+                    len(ids) == 2 and 0 < int(ids[0]) < int(ids[1]) < COLLECTIVEX_RUN_ID_LIMIT,
+                    'CollectiveX release scope requires two distinct retained upload IDs')
 
     selected_records, comparable, derived_hardware, eligible_records = derived
     require(coverage['selected_records'] == selected_records,

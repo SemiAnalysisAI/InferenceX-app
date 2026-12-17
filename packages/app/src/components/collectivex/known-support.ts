@@ -101,8 +101,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: 'vLLM 仅在跨节点时运行 MoRI 低延迟模式（InterNodeV1LL），没有单节点低延迟 Kernel，因此不测量此配置。',
   },
   'uccl-amd-ll-fp8': {
-    en: 'On DeepSeek V4 Pro, Low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs during the first two-node dispatch, but the stored run includes 9 successful FP8 measurements on MI325X.',
-    zh: '在 DeepSeek V4 Pro 测试中，低延迟 EP16 在 BF16 和 FP8 下均可用。FP8 偶尔会在首次执行双节点分发操作时卡住，但本次入库的结果显示，MI325X 上有 9 次 FP8 测量成功完成。',
+    en: 'On DeepSeek V4 Pro, Low-latency EP16 works in BF16 and FP8. FP8 sometimes hangs during the first two-node dispatch, but historical DeepSeek V4 Pro runs on MI325X include 9 successful FP8 measurements.',
+    zh: '在 DeepSeek V4 Pro 测试中，低延迟 EP16 在 BF16 和 FP8 下均可用。FP8 偶尔会在首次执行双节点分发操作时卡住，但 MI325X 上的 DeepSeek V4 Pro 历史测试中有 9 次 FP8 测量成功完成。',
   },
   'uccl-amd-ll-kimi': {
     en: 'CollectiveX does not offer Low-latency UCCL-EP for Kimi K3.1 Pro on MI300X or MI325X. The model uses top-16 routing, which requires 17 warp groups, but the HIP kernel supports at most 16.',

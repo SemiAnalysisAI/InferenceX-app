@@ -220,3 +220,9 @@ describe('collectiveXKnownVersions', () => {
     expect(collectiveXShortLibraryVersion('0.2.0.dev20261021')).toBe('0.2.0.dev20261021');
   });
 });
+
+it('attributes MI325X FP8 measurements to historical DeepSeek runs', () => {
+  const note = COLLECTIVEX_KNOWN_FOOTNOTES['uccl-amd-ll-fp8'];
+  expect(note.en).toContain('historical DeepSeek V4 Pro');
+  expect(note.zh).toContain('DeepSeek V4 Pro 历史测试');
+});

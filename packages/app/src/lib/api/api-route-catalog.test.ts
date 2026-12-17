@@ -375,6 +375,7 @@ describe('published API documentation invariants', () => {
       expect(note('sku')).toContain('b200-nscale');
       expect(note('yAxis')).toContain('roundtrip');
       expect(note('swapSeries')).toContain('params.swapSeries');
+      expect(note('swapSeries')).toContain('seed');
       expect(note('precision')).not.toContain('all');
       expect(note('percentile')).toContain('p50');
       expect(note('percentile')).not.toMatch(/AgentX|p75/u);
@@ -383,6 +384,11 @@ describe('published API documentation invariants', () => {
         .swap.properties!;
       expect(swap.points.items!.properties!.seriesLabel.type).toBe('string');
       expect(swap.ranges.items!.properties!.label.type).toBe('string');
+      expect(swap.points.items!.properties!.seed.type).toBe('integer');
+      expect(
+        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!.seed
+          .type,
+      ).toBe('integer');
       const lang = locale === 'zh' ? 'x-description-zh' : 'description';
       expect(ep.points.items!.properties!.seriesLabel).toHaveProperty(
         lang,

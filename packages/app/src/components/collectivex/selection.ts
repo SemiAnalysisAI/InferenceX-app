@@ -1,3 +1,5 @@
+import { getDashboardRoute } from '@/lib/routing/dashboard-routes';
+
 import {
   DEEPSEEK_WORKLOAD,
   collectiveXSeriesForRuns,
@@ -82,12 +84,12 @@ export function parseEpModes(raw: string | null): CollectiveXMode[] | undefined 
   return modes.size > 0 ? [...modes].toSorted() : null;
 }
 
-function matches(item: CollectiveXSeries, filters: EpFilters) {
+function matches(item: CollectiveXSeries | CollectiveXCoverage, filters: EpFilters) {
   return (
     seriesMatchesSelection(item, filters) &&
     (filters.sku === undefined ||
       filters.sku === 'all' ||
-      filters.sku === normalizeCollectiveXSku(item.system.sku)) &&
+      filters.sku === normalizeCollectiveXSku('system' in item ? item.system.sku : item.sku)) &&
     (filters.backend === undefined || filters.backend === 'all' || filters.backend === item.backend)
   );
 }
@@ -102,6 +104,7 @@ export function resolveEpControls(
   datasets: readonly CollectiveXDataset[],
   filters: EpFilters,
   policy: 'api' | 'pinned' | 'legacy' = 'api',
+  explainFallback = policy === 'legacy',
 ) {
   const workloads = collectiveXWorkloads(datasets);
   const { workload: requested = null, activeSeries, ...selectors } = filters;
@@ -115,7 +118,7 @@ export function resolveEpControls(
       ? (requested ?? (legacy ? legacyModel : null) ?? workloads[0] ?? null)
       : null;
   const legacyWorkloadNotice =
-    legacy && !legacyModel && workload
+    explainFallback && !legacyModel && workload
       ? {
           en: `DeepSeek V4 Pro is unavailable in this run. Showing ${collectiveXWorkloadLabel(workload)} instead.`,
           zh: `本次运行中没有 DeepSeek V4 Pro 的数据，已改为显示 ${collectiveXWorkloadLabel(workload, 'zh')}。`,
@@ -280,6 +283,9 @@ const knownEpValues = COLLECTIVEX_KNOWN_WORKLOADS.map((workload) => {
 // EP16 and H200) still needs legacy recovery, as does a completely stale value.
 function unpinnedEpLink(datasets: readonly CollectiveXDataset[], filters: EpFilters) {
   const cases = datasets.flatMap(({ series, coverage }) => [...series, ...coverage]);
+  // A swap-only run has no EP controls. Clearing a stale explicit model
+  // must not immediately infer the same model from the remaining filters.
+  if (cases.length === 0) return { legacy: false, workload: null };
   const inferred = new Set<string>();
   let legacy = true;
   function check<T>(
@@ -331,6 +337,27 @@ function unpinnedEpLink(datasets: readonly CollectiveXDataset[], filters: EpFilt
   };
 }
 
+const dashboardKeys = new Set<string>(getDashboardRoute('collectivex').shareLiveParams);
+export function hasDashboardControls(params: URLSearchParams) {
+  return [...params.keys()].some((key) => dashboardKeys.has(key));
+}
+
+export function legendIds(raw: string): string[] | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value) &&
+      value[0] === '/colx' &&
+      typeof value[1] === 'string' &&
+      Array.isArray(value[2]) &&
+      value[2].every((id) => typeof id === 'string' && id.length > 0) &&
+      (value.length === 3 || (value.length === 4 && value[3] === 'only'))
+      ? value[2]
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function dashboardEpControls(
   datasets: readonly CollectiveXDataset[],
   params: URLSearchParams,
@@ -338,11 +365,13 @@ export function dashboardEpControls(
   const filters = dashboardFilters(params);
   const invalidFilters: string[] = [];
   for (const key of new Set(params.keys())) {
-    if (!key.startsWith('cx_')) continue;
+    if (!dashboardKeys.has(key)) continue;
     const values = params.getAll(key);
     const value = values[0];
     if (values.length > 1 || !value.trim()) invalidFilters.push(key);
-    else if (key === 'cx_mode') {
+    else if (key.endsWith('_hidden')) {
+      if (!legendIds(value)) invalidFilters.push(key);
+    } else if (key === 'cx_mode') {
       if (parseEpModes(value) === null) invalidFilters.push(key);
     } else if (key === 'cx_ep') {
       if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) invalidFilters.push(key);
@@ -356,11 +385,16 @@ export function dashboardEpControls(
     }
   }
   const link =
-    filters.workload === null && [...params.keys()].some((key) => key.startsWith('cx_'))
+    filters.workload === null && hasDashboardControls(params)
       ? unpinnedEpLink(datasets, filters)
       : null;
   if (link) filters.workload = link.workload;
-  const controls = resolveEpControls(datasets, filters, link?.legacy ? 'legacy' : 'pinned');
+  const controls = resolveEpControls(
+    datasets,
+    filters,
+    link?.legacy ? 'legacy' : 'pinned',
+    link?.workload === null,
+  );
   // Keep a malformed link intact until the user removes the invalid parameters.
   if (invalidFilters.length > 0) {
     return { ...controls, invalidFilters, selected: [], visibleSeries: [], hasPairPeriod: false };
@@ -415,6 +449,18 @@ export function changeEpControl(
     if (resolved !== null) fixed.set(upstream, resolved);
   }
   fixed.set(key, value);
+  // Prefer measured cases. A pending-only prefix has no measured witness, so
+  // check downstream choices against the cases actually requested for it.
+  const prefix = dashboardFilters(fixed);
+  const measured = datasets
+    .flatMap((dataset) => dataset.series)
+    .filter((row) => matches(row, prefix));
+  const candidates =
+    measured.length > 0
+      ? measured
+      : datasets
+          .flatMap((dataset) => dataset.coverage)
+          .filter((row) => row.outcome === 'pending' && matches(row, prefix));
   const downstream = EP_CONTROLS.slice(index + 1);
   for (const explicit of [true, false]) {
     for (const other of downstream) {
@@ -425,7 +471,7 @@ export function changeEpControl(
       // Check for a witness row before filling any omitted default. Otherwise
       // choosing FP8 too soon could rule out a compatible BF16-only backend.
       const filters = dashboardFilters(fixed);
-      if (!datasets.some((dataset) => dataset.series.some((row) => matches(row, filters)))) {
+      if (!candidates.some((row) => matches(row, filters))) {
         fixed.delete(other);
         params.delete(other);
       }
@@ -442,13 +488,11 @@ export function pinEpControls(
   controls: ReturnType<typeof dashboardEpControls>,
 ) {
   const params = new URLSearchParams(current);
-  // "unknown" groups measurements locally. It is not a stable model identity.
-  params.delete('cx_workload', 'unknown');
-  if (!controls.workload || controls.workload === 'unknown' || controls.invalidFilters.length > 0)
-    return params;
+  if (!controls.workload || controls.invalidFilters.length > 0) return params;
+  normalizeEpAxes(params, controls.hasPairPeriod);
   const target = epValues(controls);
   if (!EP_CONTROLS.some((key) => current.has(key))) {
-    params.set('cx_workload', controls.workload);
+    if (controls.workload !== 'unknown') params.set('cx_workload', controls.workload);
     return params;
   }
 
@@ -468,13 +512,16 @@ export function pinEpControls(
     const restored = epValues(dashboardEpControls(datasets, params));
     if (EP_CONTROLS.some((k) => restored[k] !== target[k])) params.set(param, target[param]);
   }
-  if (dashboardChoice(params, 'cx_operation') === 'pair_period' && !controls.hasPairPeriod) {
-    params.delete('cx_operation');
-  }
-  const operation =
-    dashboardChoice(params, 'cx_operation') ??
-    (controls.hasPairPeriod ? 'pair_period' : 'roundtrip');
-  if (dashboardChoice(params, 'cx_axis') === 'tokens-per-second' && operation !== 'roundtrip')
-    params.delete('cx_axis');
+  // Minimize against the local model before omitting its non-shareable key.
+  params.delete('cx_workload', 'unknown');
   return params;
+}
+
+export function normalizeEpAxes(params: URLSearchParams, hasPairPeriod: boolean) {
+  const requested = dashboardChoice(params, 'cx_operation');
+  if (requested === 'pair_period' && !hasPairPeriod) params.delete('cx_operation');
+  if (dashboardChoice(params, 'cx_axis') !== 'tokens-per-second') return;
+  if (epOperation(requested ?? 'pair_period', hasPairPeriod) !== 'roundtrip')
+    params.delete('cx_axis');
+  else if (!params.has('cx_operation')) params.set('cx_operation', 'roundtrip');
 }

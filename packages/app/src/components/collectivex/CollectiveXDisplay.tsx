@@ -23,16 +23,18 @@ import {
 } from '@/components/ui/select';
 import { Stat } from '@/components/ui/stat';
 import {
+  useCollectiveXChangelogFetching,
   useCollectiveXRunDatasets,
   useCollectiveXRuns,
   useInvalidateCollectiveXChangelog,
 } from '@/hooks/api/use-collectivex';
 import { useClientSearchParams } from '@/hooks/useClientSearch';
+import { ApiRequestError } from '@/lib/api/api-request-error';
 import { replaceClientSearch } from '@/lib/routing/client-navigation';
 import { useChartChoice } from '@/hooks/useChartChoice';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { track } from '@/lib/analytics/analytics';
-import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
+import { epVisibilityKey, useCollectiveXVisibility } from './use-collectivex-visibility';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -66,6 +68,8 @@ import {
   changeEpControl,
   dashboardEpControls,
   epOperation,
+  normalizeEpAxes,
+  hasDashboardControls,
   pinEpControls,
   type EpControl,
 } from './selection';
@@ -135,6 +139,9 @@ const STRINGS = {
     removeInvalid: 'Remove invalid filters',
     unavailableModel: (model: string) => `${model} is unavailable in this run.`,
     chooseModel: 'Choose a model',
+    clearModel: 'Clear model filter',
+    missingSuite: (name: string, shown: string) =>
+      `${name} is unavailable in this run. Showing ${shown}.`,
     epControl: 'EP degree',
     operationControl: 'Operation',
     phaseControl: 'Phase',
@@ -163,7 +170,7 @@ const STRINGS = {
     candidateNote:
       '† marks a candidate configuration supported by the library but unavailable in serving engines. In aggregate views, see the contributors in point details.',
     payloadNote:
-      'Activation-data rate is derived at the selected latency percentile and is not physical link bandwidth.',
+      'Aggregate activation-data rate is derived at the selected latency percentile and does not measure physical link bandwidth.',
     payloadBandwidthNote:
       'Payload bandwidth per chip equals the logical payload per chip (including FP8 scale bytes) divided by latency. It does not measure physical link bandwidth.',
     fitNote:
@@ -207,6 +214,9 @@ const STRINGS = {
     removeInvalid: '移除无效筛选条件',
     unavailableModel: (model: string) => `本次运行中没有 ${model} 的数据。`,
     chooseModel: '选择模型',
+    clearModel: '清除模型筛选条件',
+    missingSuite: (name: string, shown: string) =>
+      `本次运行没有 ${name} 的数据，已改为显示 ${shown}。`,
     epControl: 'EP 并行度',
     operationControl: '操作',
     phaseControl: '阶段',
@@ -231,7 +241,7 @@ const STRINGS = {
     noPercentile: (percentile: string) => `符合条件的序列均未提供 ${percentile} 延迟。`,
     candidateNote:
       '† 表示候选配置。集合通信库支持该配置，但目前没有推理引擎可以选用。按 SKU 汇总时，可在数据点详情中查看各配置。',
-    payloadNote: '激活数据速率按所选延迟分位点计算，不代表物理链路带宽。',
+    payloadNote: '激活数据总速率按所选延迟分位点计算，不代表物理链路带宽。',
     payloadBandwidthNote:
       '每芯片有效载荷带宽按每芯片的完整逻辑载荷（含 FP8 缩放字节）除以延迟计算，不代表物理链路带宽。',
     fitNote:
@@ -273,13 +283,18 @@ export default function CollectiveXDisplay() {
   const [runQuery] = useCollectiveXRunDatasets(version, requestedId ? [requestedId] : []);
   // Keep all displayed metadata, controls and links tied to the same successful response.
   // Never retain a removed last run, or a run from another contract version.
-  const loaded = runQuery?.data;
+  const missingRun = runQuery?.error instanceof ApiRequestError && runQuery.error.status === 404;
+  const refetchRuns = runsQuery.refetch;
+  useEffect(() => {
+    if (missingRun) void refetchRuns();
+  }, [missingRun, requestedId, refetchRuns]);
+  const loaded = missingRun ? undefined : runQuery?.data;
   const [previous, setPrevious] = useState<typeof loaded>();
   useEffect(() => {
-    if (loaded || !requestedId) setPrevious(loaded);
-  }, [loaded, requestedId]);
+    if (loaded || !requestedId || missingRun) setPrevious(loaded);
+  }, [loaded, requestedId, missingRun]);
   const singleDataset =
-    loaded ?? (requestedId && previous?.version === version ? previous : undefined);
+    loaded ?? (!missingRun && requestedId && previous?.version === version ? previous : undefined);
   const datasets = useMemo(() => (singleDataset ? [singleDataset] : []), [singleDataset]);
   const selectedRunIndexById = useMemo(
     () => new Map(datasets.map((dataset, index) => [dataset.run.run_id, index])),
@@ -318,13 +333,25 @@ export default function CollectiveXDisplay() {
     selected: phaseSeries,
     hasPairPeriod,
   } = controls;
+  // Requested EP cases keep the model selector accessible before any EP results arrive.
+  const hasSwap = datasets.some((dataset) => dataset.swap_blocks?.length);
+  const suiteOptions: SegmentedToggleOption<CollectiveXSuite>[] = [
+    ...(workloads.length > 0 || !hasSwap ? [{ value: 'ep' as const, label: 'EP' }] : []),
+    // swap_blocks is a vLLM function name, so it reads as code.
+    ...(hasSwap ? [{ value: 'swap' as const, label: 'swap_blocks', className: 'font-mono' }] : []),
+  ];
+  const shownSuite = suiteOptions.some((option) => option.value === suite)
+    ? suite
+    : suiteOptions[0].value;
   // Retain the notice through the URL migration, but only for that run and link.
   const [migration, setMigration] = useState<{
     runId: string;
     search: string;
-    notice: NonNullable<typeof controls.legacyWorkloadNotice>;
+    notice: typeof controls.legacyWorkloadNotice;
+    unavailableSuite: CollectiveXSuite | null;
   } | null>(null);
   useEffect(() => {
+    if (!singleDataset || controls.invalidFilters.length > 0) return;
     // Repair links written by clients that received a pre-selector dataset.
     if (params.has('cx_workload', 'unknown')) {
       const clean = new URLSearchParams(params);
@@ -332,20 +359,25 @@ export default function CollectiveXDisplay() {
       replaceClientSearch(clean);
       return;
     }
-    if (
-      !workload ||
-      workload === 'unknown' ||
-      params.has('cx_workload') ||
-      controls.invalidFilters.length > 0
-    )
-      return;
-    const pinned = pinEpControls(datasets, params, controls);
-    const notice = controls.legacyWorkloadNotice;
-    setMigration(
-      notice ? { runId: datasets[0].run.run_id, search: pinned.toString(), notice } : null,
-    );
-    replaceClientSearch(pinned);
-  }, [controls, datasets, params, workload]);
+    const pinModel = workload && workload !== 'unknown' && !params.has('cx_workload');
+    const next = pinModel ? pinEpControls(datasets, params, controls) : new URLSearchParams(params);
+    if (!pinModel && workload) normalizeEpAxes(next, hasPairPeriod);
+    // A bare swap-only link must still open swap after EP results arrive.
+    if (suite !== shownSuite) next.set('cx_suite', shownSuite);
+    if (next.toString() === params.toString()) return;
+    setMigration({
+      runId: singleDataset.run.run_id,
+      search: next.toString(),
+      notice: controls.legacyWorkloadNotice,
+      unavailableSuite: params.has('cx_suite') && suite !== shownSuite ? suite : null,
+    });
+    replaceClientSearch(next);
+  }, [controls, datasets, params, workload, singleDataset, hasPairPeriod, suite, shownSuite]);
+  const migrated =
+    migration?.runId === singleDataset?.run.run_id && migration?.search === params.toString()
+      ? migration
+      : null;
+  const notice = controls.legacyWorkloadNotice ?? migrated?.notice;
   const updateEpControl = (key: EpControl, value: string) => {
     if (key === 'cx_workload') {
       setUnrecordedRun(value === 'unknown' ? datasets[0].run.run_id : null);
@@ -358,7 +390,8 @@ export default function CollectiveXDisplay() {
     () => workloadsWithVariants([...combinedSeries, ...coverage]),
     [combinedSeries, coverage],
   );
-  const isFetching = runsQuery.isFetching || runQuery?.isFetching;
+  const historyFetching = useCollectiveXChangelogFetching(version);
+  const isFetching = runsQuery.isFetching || runQuery?.isFetching || historyFetching;
   const refreshFailed = singleDataset && (runsQuery.error || runQuery?.error);
   const [swapExpanded, setSwapExpanded] = useState(true);
   const [selectedOperation, setOperation] = useCollectiveXChoice('cx_operation');
@@ -437,19 +470,20 @@ export default function CollectiveXDisplay() {
   }
   // Decode shared visibility against all original IDs. Changing the metric must
   // not reveal a hidden series when the only visible series lacks a measurement.
-  const seriesKeys = useMemo(() => phaseSeries.map((item) => item.series_id), [phaseSeries]);
+  const seriesKeys = useMemo(
+    () => new Map(phaseSeries.map((item) => [item.series_id, epVisibilityKey(item)])),
+    [phaseSeries],
+  );
   const seriesAliases = useMemo(() => legacySeriesAliases(phaseSeries), [phaseSeries]);
   const rangeAliases = useMemo(() => legacyRangeAliases(phaseSeries), [phaseSeries]);
   const oldScope = `${phase}:${sku}:${backend}`;
   const scope = `${workload}:${oldScope}`;
   const legacyScope = workload === legacyModel ? oldScope : undefined;
-  const [hiddenSeriesIds, setHiddenSeriesIds] = useChartSeriesParam(
-    'cx_hidden',
-    seriesKeys,
+  const [hiddenSeriesIds, setHiddenSeriesIds] = useCollectiveXVisibility('cx_hidden', seriesKeys, {
     scope,
     legacyScope,
-    seriesAliases,
-  );
+    legacy: seriesAliases,
+  });
   const activeSeries = useMemo(
     () => drawable.filter((item) => !hiddenSeriesIds.has(item.series_id)),
     [hiddenSeriesIds, drawable],
@@ -468,12 +502,14 @@ export default function CollectiveXDisplay() {
     [backend, locale, operation, percentile, phaseSeries, yAxis, variants],
   );
   const rangeKeys = useMemo(() => rangeBands.map((band) => band.id), [rangeBands]);
-  const [hiddenRangeIds, setHiddenRangeIds] = useChartSeriesParam(
+  const rangeIdentities = useMemo(
+    () => new Map(rangeBands.map((band) => [band.id, band.colorKey])),
+    [rangeBands],
+  );
+  const [hiddenRangeIds, setHiddenRangeIds] = useCollectiveXVisibility(
     'cx_range_hidden',
-    rangeKeys,
-    scope,
-    legacyScope,
-    legacyScope ? rangeAliases : undefined,
+    rangeIdentities,
+    { scope, legacyScope, legacy: legacyScope ? rangeAliases : undefined },
   );
   const shownRangeBands = useMemo(
     () => rangeBands.filter((band) => !hiddenRangeIds.has(band.id)),
@@ -626,8 +662,8 @@ export default function CollectiveXDisplay() {
             if (
               workload &&
               workload !== 'unknown' &&
-              !clean.has('cx_workload') &&
-              ![...clean.keys()].some((key) => key.startsWith('cx_'))
+              !params.has('cx_workload') &&
+              !hasDashboardControls(clean)
             ) {
               clean.set('cx_workload', workload);
             }
@@ -642,16 +678,6 @@ export default function CollectiveXDisplay() {
   }
   const missingModel = unavailableWorkload !== null;
   const sourceRepository = singleDataset?.run.source_repository ?? GITHUB_REPO_FULL;
-  // Requested EP cases keep the model selector accessible before any EP results arrive.
-  const hasSwap = datasets.some((dataset) => dataset.swap_blocks?.length);
-  const suiteOptions: SegmentedToggleOption<CollectiveXSuite>[] = [
-    ...(workloads.length > 0 || !hasSwap ? [{ value: 'ep' as const, label: 'EP' }] : []),
-    // swap_blocks is a vLLM function name, so it reads as code.
-    ...(hasSwap ? [{ value: 'swap' as const, label: 'swap_blocks', className: 'font-mono' }] : []),
-  ];
-  const shownSuite = suiteOptions.some((option) => option.value === suite)
-    ? suite
-    : suiteOptions[0].value;
   const modelSelect = workloads.length > 0 && (
     <SelectControl
       className="min-w-0 w-full"
@@ -670,9 +696,25 @@ export default function CollectiveXDisplay() {
     />
   );
   const missingNotice = missingModel && (
-    <p role="alert" className="text-destructive">
+    <div role="alert" className="text-destructive">
       {t.unavailableModel(collectiveXWorkloadLabel(unavailableWorkload, locale) || 'cx_workload')}
-    </p>
+      {workloads.length === 0 && (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => {
+            const clean = new URLSearchParams(params);
+            clean.delete('cx_workload');
+            clean.delete('cx_hidden');
+            clean.delete('cx_range_hidden');
+            replaceClientSearch(clean);
+            track('collectivex_workload_cleared');
+          }}
+        >
+          {t.clearModel}
+        </Button>
+      )}
+    </div>
   );
   const description = collectiveXSelectionDescription([...combinedSeries, ...coverage], locale);
   const swapResults = datasets.flatMap((dataset) => dataset.swap_blocks ?? []);
@@ -783,6 +825,14 @@ export default function CollectiveXDisplay() {
         </div>
         <div className="mt-1 h-10 overflow-y-auto text-sm text-destructive sm:h-5" role="status">
           {refreshFailed ? t.refreshError : null}
+          {!status && migrated?.unavailableSuite && (
+            <span role="alert">
+              {t.missingSuite(
+                migrated.unavailableSuite === 'ep' ? 'EP' : 'swap_blocks',
+                shownSuite === 'ep' ? 'EP' : 'swap_blocks',
+              )}
+            </span>
+          )}
         </div>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 [&_dd]:overflow-x-auto max-sm:[&_dd]:text-lg">
           <Stat size="lg" value={datasets.length > 0 ? seriesCount : '-'} label={t.seriesCount} />
@@ -841,13 +891,11 @@ export default function CollectiveXDisplay() {
                     missingNotice
                   ) : (
                     <>
-                      {migration &&
-                        migration.runId === singleDataset?.run.run_id &&
-                        migration.search === params.toString() && (
-                          <p role="status" data-testid="collectivex-legacy-notice">
-                            {migration.notice[locale]}
-                          </p>
-                        )}
+                      {notice && (
+                        <p role="status" data-testid="collectivex-legacy-notice">
+                          {notice[locale]}
+                        </p>
+                      )}
                       {description && (
                         <p data-testid="collectivex-workload-description">{description}</p>
                       )}
@@ -880,7 +928,6 @@ export default function CollectiveXDisplay() {
               options={operationOptions}
               onChange={(next) => {
                 setOperation(next);
-                if (next !== 'roundtrip' && yAxis === 'tokens-per-second') setYAxis('latency');
                 track('collectivex_operation_changed', { operation: next });
               }}
             />
@@ -916,6 +963,11 @@ export default function CollectiveXDisplay() {
                 contentClassName="[&_[role=option]:focus-visible]:-outline-offset-2"
                 onChange={(values) => {
                   const next = values as CollectiveXMode[];
+                  if (
+                    modes.some((mode) => availableModes.includes(mode)) &&
+                    !next.some((mode) => availableModes.includes(mode))
+                  )
+                    return;
                   if (
                     availableModes.length <= 1 &&
                     next.every((mode) => availableModes.includes(mode))
@@ -1043,6 +1095,7 @@ export default function CollectiveXDisplay() {
                 chartId="collectivex-explorer"
                 testId="collectivex-explorer-chart"
                 series={activeSeries}
+                matchedSeries={phaseSeries}
                 variants={variants}
                 ranges={rangeView ? shownRangeBands : undefined}
                 rangeMode={view === 'best' ? 'best' : 'range'}
@@ -1138,7 +1191,7 @@ export default function CollectiveXDisplay() {
       {((!missingModel && !status) || (runsQuery.data && !requestedId)) && (
         <CollectiveXSupportMatrices series={combinedSeries} workload={workload} />
       )}
-      {unavailableWorkload === null && !status && (
+      {(unavailableWorkload === null || workloads.length === 0) && !status && (
         <CollectiveXChangelog version={version} workload={workload} />
       )}
     </section>

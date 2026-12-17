@@ -23,6 +23,8 @@ import {
   EP_LABELS,
   collectiveXTopologyLabel,
   collectiveXColorKey,
+  collectiveXRangeColorKey,
+  formatLatency,
   fitAlphaBeta,
   formatCollectiveXLatencyPercentiles,
   type CollectiveXRangeBand,
@@ -43,6 +45,7 @@ interface CollectiveXChartProps {
   unavailableReason?: string;
   pinned: RefObject<string | null>;
   series: CollectiveXRunSeries[];
+  matchedSeries: CollectiveXRunSeries[];
   variants?: ReadonlySet<string>;
   /** When set, draw these SKU ranges (band plus median line) instead of one line per series. */
   ranges?: CollectiveXRangeBand[];
@@ -126,7 +129,11 @@ function metricUnit(yAxis: CollectiveXYAxis) {
 
 function formatMetric(value: number, yAxis: CollectiveXYAxis): string {
   const number =
-    yAxis === 'tokens-per-second' ? formatTick(value) : Number(value.toPrecision(5)).toString();
+    yAxis === 'latency'
+      ? formatLatency(value)
+      : yAxis === 'tokens-per-second'
+        ? formatTick(value)
+        : Number(value.toPrecision(5)).toString();
   return `${number} ${metricUnit(yAxis)}`;
 }
 
@@ -143,7 +150,7 @@ const BAND_FADED_STROKE = 0.15;
  * Every measured point, left to right. The token count is a ladder we set, not an outcome, so no
  * point is filtered as dominated; the monotone curve smooths between them.
  */
-function sortedLine<T extends { x: number; y: number }>(points: readonly T[]): T[] {
+function sortedLine<T extends { x: number }>(points: readonly T[]): T[] {
   return points.toSorted((a, b) => a.x - b.x);
 }
 
@@ -199,6 +206,7 @@ export function CollectiveXChart({
   unavailableReason,
   pinned,
   series,
+  matchedSeries,
   variants,
   ranges,
   rangeMode = 'range',
@@ -248,16 +256,35 @@ export function CollectiveXChart({
       ),
     [series, operation, percentile, ranges],
   );
-  // Each line runs through every point of its series with a monotone curve.
+  // Only break a band where none of its contributors has a drawable value.
+  // Keep gap sentinels local to the paths, out of the markers, scales and API.
   const lines = useMemo(() => {
-    const bySeries: Record<string, { x: number; y: number }[]> = {};
-    for (const point of points) {
-      (bySeries[point.seriesId] ??= []).push({ x: point.x, y: point.y });
+    interface Vertex {
+      x: number;
+      y: number;
+      lo: number;
+      hi: number;
     }
-    const result: Record<string, { x: number; y: number }[]> = {};
-    for (const [id, line] of Object.entries(bySeries)) result[id] = sortedLine(line);
-    return result;
-  }, [points]);
+    const vertices = new Map<string, Map<number, Vertex>>();
+    for (const { seriesId, x, y, range } of points) {
+      const line = vertices.get(seriesId) ?? new Map<number, Vertex>();
+      line.set(x, { x, y, lo: range?.lo ?? y, hi: range?.hi ?? y });
+      vertices.set(seriesId, line);
+    }
+    for (const item of matchedSeries) {
+      const id = ranges ? `${item.run_id}:${collectiveXRangeColorKey(item)}` : item.series_id;
+      const line = vertices.get(id);
+      if (!line) continue;
+      for (const { tokens_per_rank: x } of item.points) {
+        if (x > 0 && Number.isFinite(x) && !line.has(x)) {
+          line.set(x, { x, y: NaN, lo: NaN, hi: NaN });
+        }
+      }
+    }
+    return Object.fromEntries(
+      [...vertices].map(([id, line]) => [id, sortedLine([...line.values()])]),
+    );
+  }, [points, matchedSeries, ranges]);
 
   const xDomain = useMemo(() => paddedDomain(points.map((point) => point.x)), [points]);
   const yDomain = useMemo(
@@ -284,19 +311,13 @@ export function CollectiveXChart({
     ) => {
       const x = xScale as d3.ScaleLogarithmic<number, number>;
       const y = yScale as d3.ScaleLogarithmic<number, number>;
-      // Each edge runs through every highest or lowest value with the same monotone curve as the
-      // lines; the lower edge runs back right to left to close the shape.
-      const edge = d3
-        .line<{ x: number; y: number }>()
+      const area = d3
+        .area<{ x: number; lo: number; hi: number }>()
+        .defined((item) => Number.isFinite(item.lo))
         .x((item) => x(item.x))
-        .y((item) => y(item.y))
+        .y0((item) => y(item.lo))
+        .y1((item) => y(item.hi))
         .curve(d3.curveMonotoneX);
-      const area = (bandPoints: CollectiveXRangeBand['points']) => {
-        const hi = sortedLine(bandPoints.map((item) => ({ x: item.x, y: item.hi })));
-        const lo = sortedLine(bandPoints.map((item) => ({ x: item.x, y: item.lo }))).toReversed();
-        if (hi.length === 0 || lo.length === 0) return null;
-        return `${edge(hi)}L${edge(lo)!.slice(1)}Z`;
-      };
       group
         .selectAll<SVGGElement, null>('g.collectivex-bands')
         .data([null])
@@ -314,7 +335,7 @@ export function CollectiveXChart({
         .attr('stroke-opacity', BAND_STROKE)
         .attr('stroke-width', 1)
         .attr('pointer-events', 'none')
-        .attr('d', (band) => area(band.points))
+        .attr('d', (band) => area(lines[band.id]))
         .order();
       if (pinned.current) highlightBands(group.node(), pinned.current);
     };
@@ -334,7 +355,7 @@ export function CollectiveXChart({
         draw(group, ctx.newXScale, ctx.newYScale);
       },
     };
-  }, [ranges, rangeMode, colors, pinned]);
+  }, [ranges, rangeMode, colors, pinned, lines]);
   const noDataOverlay =
     points.length === 0 ? (
       <div
@@ -497,6 +518,7 @@ export function CollectiveXChart({
                       ? seriesDash(colorKeys, collectiveXColorKey(item), item.run_index)
                       : 'none';
                   },
+                  isDefined: (point) => Number.isFinite(point.y),
                   strokeWidth: 2.25,
                   curve: d3.curveMonotoneX,
                 },
