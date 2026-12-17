@@ -1892,7 +1892,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/video-visual.ts',
-    sourceSha256: '030fcb11d2a51b3b816a8b3e82c05048e8d719a96e7b67a3b5c829bdeed741b2',
+    sourceSha256: '6b02410b2ff531f3e2e5cb3ee8cb83ea02c45bed80115a86454eb6853c8c3e98',
     reviewArea: {
       en: 'Public reads select only unmetered frame scans.',
       zh: '公开查询只读取不产生模型调用的逐帧检查。',

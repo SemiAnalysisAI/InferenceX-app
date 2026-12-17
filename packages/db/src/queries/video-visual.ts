@@ -23,14 +23,25 @@ function publication(row: Record<string, unknown>): VisualPublication {
   };
 }
 
+export async function visualSpending(sql: Sql | TransactionSql) {
+  const [row] = await sql`
+    SELECT coalesce(sum(attempts), 0) AS reserved, bool_or(status = 'running') AS running,
+      bool_or(status = 'blocked') AS blocked FROM vgx_visual_jobs WHERE billable
+  `;
+  return {
+    reserved: Number(row.reserved),
+    running: Boolean(row.running),
+    blocked: Boolean(row.blocked),
+  };
+}
+
 // Wait for concurrent reservations before reading a fresh snapshot. Every attempt
 // counts, even for a withdrawn job or a previous revision. No provider calls inside this lock.
 async function remaining(tx: TransactionSql, limit: number) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Invalid visual request limit');
   await tx`LOCK TABLE vgx_visual_jobs IN SHARE ROW EXCLUSIVE MODE`;
-  const [row] =
-    await tx`SELECT coalesce(sum(attempts), 0) AS spent, bool_or(status='blocked') AS halted FROM vgx_visual_jobs`;
-  return row.halted ? 0 : limit - Number(row.spent);
+  const { reserved, blocked, running } = await visualSpending(tx);
+  return blocked || running ? 0 : limit - reserved;
 }
 
 const ready = (tx: TransactionSql) => tx`
@@ -53,7 +64,7 @@ export function visualPublications(
     if (limit !== null) {
       // A crashed worker may already have sent the request. Never retry an unknown outcome.
       await tx`
-      UPDATE vgx_visual_jobs SET status = 'failed', updated_at = now(), receipts = receipts || '{"reason":"expired"}'::jsonb
+      UPDATE vgx_visual_jobs SET status = 'blocked', updated_at = now(), receipts = receipts || '{"reason":"expired"}'::jsonb
       WHERE status = 'running' AND updated_at < now() - interval '10 minutes'
     `;
       // Preserve updated_at so changing the limit does not reset the retry cooldown.
@@ -237,13 +248,13 @@ export async function finishVisual(
   // Preserve billing evidence even if withdrawal or expiry wins the race.
   const [row] = await sql`
     UPDATE vgx_visual_jobs
-    SET status = CASE WHEN status = 'withdrawn' THEN status
-          WHEN status = 'running' AND updated_at >= now() - interval '10 minutes' THEN ${next}
-          ELSE 'failed' END,
+    SET status = CASE WHEN status <> 'running' THEN status
+          WHEN updated_at >= now() - interval '10 minutes' THEN ${next}
+          ELSE 'blocked' END,
         result = CASE WHEN status = 'running' AND updated_at >= now() - interval '10 minutes'
           THEN ${next === 'complete' ? JSON.stringify(result) : null}::text::jsonb ELSE result END,
         receipts = receipts || ${JSON.stringify({ ...receipt, attempt })}::text::jsonb, updated_at = now()
-    WHERE input_sha256 = ${input} AND billable AND attempts = ${attempt} AND status IN ('running', 'withdrawn', 'failed')
+    WHERE input_sha256 = ${input} AND billable AND attempts = ${attempt} AND status IN ('running', 'withdrawn', 'blocked')
       AND NOT receipts @> ${JSON.stringify([{ attempt }])}::text::jsonb
     RETURNING status
   `;
@@ -261,7 +272,7 @@ export async function publishedVisual(
   runId: string,
   artifactId: number,
   revision: string,
-  billable = true,
+  billable: boolean,
 ): Promise<{ publication: VisualPublication; approval: unknown; jobs: PublicJob[] } | null> {
   const [row] = await db`
     SELECT a.id, a.source_run_id, a.artifact_id, a.merge_run_id, a.manifest_sha256, a.sha256sums_sha256, d.doc,

@@ -372,9 +372,9 @@ The address bar names each selection the way the rest of the site does; the API 
 
 ### Optional visual checks
 
-On enrolled publications, the player and the overview API return the same per-clip `visual` answers. Select a cited time to pause on that frame. The model sees 11 frames, so brief events can go unobserved. Uncertain answers remain visible. No human rating, audio judgment, aggregate score or ranking change is involved.
+The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there.
 
-A separate scan checks every frame for nearly black images. If found, the player shows how many and links to the first. A fade to black can be intentional.
+These patterns can be intentional. The scan does not judge prompt fidelity or audio, assign a quality score or change rankings. NeuroSpark answers stay private.
 
 See [the operator instructions](./video-history.md#visual-checks) for enrollment, cost limits and withdrawal.
 
@@ -844,8 +844,8 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - `identical` 和 `incompatible` 配对的值为 `psnrDb: null`。没有配对的视频为 `quality: null`。
 - 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
 - JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
-- 已纳入检查的视频可在播放器和 API 中查看相同的 `visual` 判断。点击时间可暂停在对应画面。模型只看 11 帧，可能漏掉瞬间动作，不评音频，也不产生总分。“无法判断”单独保留。没有人工复核，不影响排名。
-- 逐帧扫描若发现接近全黑的画面，会显示帧数和首次出现的时间。正常的淡出也可能产生黑帧。
+- 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。
+- 这些现象可能是有意的镜头效果。检查不判断提示词匹配度，不评音频，不打总分，也不影响排名。NeuroSpark 的回答仅供内部试验。
 - JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
 - CSV 没有 PSNR 列。
 

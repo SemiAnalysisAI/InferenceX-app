@@ -204,14 +204,12 @@ export async function judgeFrames(
   };
   if (response.status !== 200) {
     await response.body?.cancel();
-    throw new VisualJudgeError(
-      usage,
-      response.status === 429 || response.status === 503,
-      [401, 402, 403, 404].includes(response.status),
-    );
+    const retry = response.status === 429 || response.status === 503;
+    throw new VisualJudgeError(usage, retry, !retry);
   }
 
   // Never forward the provider's text or a parser exception containing part of it.
+  let reconciled = false;
   try {
     let bytes = 0;
     const body = response.body!.pipeThrough(
@@ -227,16 +225,15 @@ export async function judgeFrames(
     usage.requestId ??= requestId(at(data, 'id'), key);
     usage.inputTokens = tokens(at(data, 'usage', 'prompt_tokens'));
     usage.outputTokens = tokens(at(data, 'usage', 'completion_tokens'));
-    if (
-      at(data, 'model') !== VISUAL_MODEL ||
-      !usage.requestId ||
-      !usage.inputTokens ||
-      !usage.outputTokens
-    )
-      throw new VisualJudgeError(usage, false, true);
+    reconciled = Boolean(
+      at(data, 'model') === VISUAL_MODEL &&
+      usage.requestId &&
+      usage.inputTokens &&
+      usage.outputTokens,
+    );
+    if (!reconciled) throw new Error('Unknown model or usage');
     return { items: readItems(data, expected, frames), ...usage };
-  } catch (error) {
-    if (error instanceof VisualJudgeError) throw error;
-    throw new VisualJudgeError(usage);
+  } catch {
+    throw new VisualJudgeError(usage, false, !reconciled);
   }
 }

@@ -14,6 +14,7 @@ import {
   scanCoverage,
   visualPublications,
   visualRunCoverage,
+  visualSpending,
 } from '@semianalysisai/inferencex-db/queries/video-visual';
 import { limitedZip } from '@/lib/video/video-provenance';
 import { SCAN_REVISION, visualCandidates } from '@/lib/video/video-visual';
@@ -284,6 +285,7 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
       throw new Error('Named run has no qualifying enrolled input');
   }
 
+  const { reserved } = scanOnly ? { reserved: 0 } : await visualSpending(sql);
   // Round-robin so a two-request canary can cover two different runs.
   const seen = new Set<string>();
   const deadline = Date.now() + 9 * 60_000;
@@ -297,7 +299,7 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
       if (seen.has(clip.input)) continue;
       if (
         seen.size >= (scanOnly ? 80 : 20) ||
-        (limit !== null && counts.attempted >= limit) ||
+        (limit !== null && reserved + counts.attempted >= limit) ||
         Date.now() >= deadline
       )
         return counts;
@@ -400,6 +402,10 @@ if (import.meta.main) {
       const coverage = await scanCoverage(sql, revision, config.scope);
       console.log('scan_coverage', coverage);
       if (coverage.overdue || coverage.failed) process.exitCode = 1;
+    } else {
+      const spending = await visualSpending(sql);
+      console.log('private_reservations', spending);
+      if (spending.blocked) process.exitCode = 1;
     }
     if (!config.scope.startsWith('from:')) {
       const coverage = await visualRunCoverage(

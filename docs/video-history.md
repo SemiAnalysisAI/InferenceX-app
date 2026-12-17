@@ -368,7 +368,8 @@ The scan checks the original digest, decodes the video and verifies a signal rec
 
 - Near-black frames have maximum 8-bit luma ≤ 16.
 - A low-change interval lasts at least 0.5 seconds. Each adjacent pair has mean absolute pixel change ≤ 0.255 on each of the three 8-bit YUV planes. A slow movement can qualify.
-- A rapid brightness change spans adjacent frames at most 0.125 seconds apart. Mean luma changes by at least 20 levels and by at least 75% of the mean absolute pixel change. A burst needs six or more such jumps, at least four direction reversals, gaps of at most 0.125 seconds and a span of 0.375 to 0.5 seconds. Overlapping windows count once. Brief or localized flicker can escape detection.
+- A brightness burst contains at least six jumps and four direction reversals in 0.375 to 0.5 seconds. Gaps between jumps cannot exceed 0.125 seconds. Overlapping windows count once.
+  - A jump changes mean luma by at least 20 levels and by at least 75% of the mean absolute pixel change. Adjacent frames must be at most 0.125 seconds apart. Brief or localized flicker can escape detection.
 
 Scan identity binds the original digest and scan revision. Bump `SCAN_REVISION` for a change to these rules.
 
@@ -387,5 +388,6 @@ Before exposing any semantic question, test a fixed revision against independent
 ### Stop and recover
 
 - Unset `VGX_VISUAL_SHADOW_RUNS` and cancel active jobs to stop model calls. A request already sent may be charged. Scans can continue.
-- A provider 429 or 503 allows one delayed retry. Unknown outcomes consume a reservation. Access failure, model mismatch or missing usage blocks future reservations. Reconcile the receipt before withdrawing a blocked job.
+- Send only one paid request at a time. HTTP 429 or 503 allows one delayed retry. Every attempt counts. An expired request, an unexpected HTTP status, a model mismatch or unreadable usage blocks further calls. The workflow reports the lifetime count and fails while blocked. Reconcile the charge before withdrawing a blocked job.
+- Failed scans stay visible as unavailable. After correcting the media or worker issue, reset only the affected non-billable job to `pending` to try again. Preserve its receipts and original digest.
 - Disable the workflow and cancel active runs to stop all work. Unset `VGX_VISUAL_PUBLIC` and redeploy to hide all scans. To withdraw one result, change its job status to `withdrawn`. Open players refresh on refocus after 60 seconds. Preserve all rows for accounting.

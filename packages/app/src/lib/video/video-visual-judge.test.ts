@@ -148,6 +148,7 @@ it('rejects oversized bodies and malformed JSON without leaking provider text', 
     await expect(judge()).rejects.toMatchObject({
       message: 'Visual assessment failed',
       retryable: false,
+      halt: true,
       usage: { requestId: null },
     });
   }
@@ -158,7 +159,7 @@ it('allows another attempt only for HTTP 429 and 503', async () => {
     post.mockResolvedValueOnce(new Response('secret error text', { status }));
     await expect(judge()).rejects.toMatchObject({
       retryable: status === 429 || status === 503,
-      halt: status === 401,
+      halt: status !== 429 && status !== 503,
     });
   }
   post.mockRejectedValueOnce(new Error('secret transport text'));

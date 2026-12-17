@@ -1290,15 +1290,22 @@ groups are returned, so the case picker is presentation-only.
 
 An enrolled clip can have a `visual` scan independent of PSNR. Only
 `complete` carries `revision`, `checkedAt`, `frameCount` and three observations.
-`darkFrames` counts nearly black frames. `stillSpans` counts intervals of
-little frame-to-frame change lasting at least 0.5 seconds. `brightnessAlternation`
-counts bursts of rapid changes in mean brightness. Each is either null
+
+- `darkFrames` counts nearly black frames.
+- `stillSpans` counts intervals of little change lasting at least 0.5 seconds.
+- `brightnessAlternation` counts bursts of rapid changes in mean brightness.
+
+Each is either null
 (no match) or has a `count` and `first` time in seconds. A missing, pending
 or failed scan says nothing about the footage. These effects can be intentional.
 The API excludes private NeuroSpark results. No read submits a clip.
 
 `visual` 是独立于 PSNR 的逐帧检查。只有 `complete` 提供规则版本、时间、帧数和三项观测。
-三项分别记录接近全黑的帧数、相邻画面变化很小且持续至少半秒的片段数和亮度快速交替的片段数。
+
+- `darkFrames` 记录接近全黑的帧数。
+- `stillSpans` 记录相邻画面变化很小且持续至少半秒的片段数。
+- `brightnessAlternation` 记录亮度快速交替的片段数。
+
 每项给出数量和首次出现的秒数，完成后的 null 表示未检测到。未运行或失败时没有结论。
 这些现象可能是有意的。接口不公开 NeuroSpark 的判断，不触发送评，也不影响排名。
 

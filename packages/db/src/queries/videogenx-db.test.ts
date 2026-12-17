@@ -166,7 +166,7 @@ describe('visual checks', () => {
   const c = '3'.repeat(64);
   const rev = 'v1';
   const tick = (limit: number) => visualPublications(sql, rev, 'from:100', limit);
-  const read = (artifactId = 1) => publishedVisual(sql, '100', artifactId, rev);
+  const read = (artifactId = 1) => publishedVisual(sql, '100', artifactId, rev, true);
 
   it('keeps scanning after a provider halt, with no charges or public model answers', async () => {
     await insertVideoPublication(sql, [artifact(1)]);
@@ -250,8 +250,8 @@ describe('visual checks', () => {
       approval: JSON.parse(artifact(1).approval),
       jobs: [{ input: a, status: 'complete', result }],
     });
-    expect(await publishedVisual(sql, '101', 1, rev)).toBeNull();
-    expect(await publishedVisual(sql, '100', 1, 'v2')).toBeNull();
+    expect(await publishedVisual(sql, '101', 1, rev, true)).toBeNull();
+    expect(await publishedVisual(sql, '100', 1, 'v2', true)).toBeNull();
     const [other] = await tick(5);
     expect(await enrollVisual(sql, other.id, rev, [], 5)).toEqual([]);
     expect(await tick(5)).toEqual([]);
@@ -267,6 +267,7 @@ describe('visual checks', () => {
     await sql`DELETE FROM vgx_documents WHERE artifact=${first.id} AND kind='approval'`;
     expect(await claimVisual(sql, first.id, rev, a, 1)).toBeNull();
     expect(await claimVisual(sql, second.id, rev, a, 1)).toBe(1);
+    expect(await claimVisual(sql, second.id, rev, b, 2)).toBeNull();
     await sql`INSERT INTO vgx_documents (artifact,kind,doc) VALUES (${first.id},'approval',${artifact(1).approval}::text::json)`;
     expect(await claimVisual(sql, first.id, rev, a, 2)).toBeNull();
     expect(await claimVisual(sql, second.id, rev, b, 1)).toBeNull();
@@ -277,7 +278,7 @@ describe('visual checks', () => {
     expect(raw).toMatchObject({ result: null, receipts: [{ attempt: 1, requestId: 'withdrawn' }] });
     expect((await read())!.jobs).toEqual([]);
     expect(await enrollVisual(sql, first.id, 'v2', [c], 1)).toEqual([]);
-    expect((await publishedVisual(sql, '100', 1, 'v2'))!.jobs).toEqual([
+    expect((await publishedVisual(sql, '100', 1, 'v2', true))!.jobs).toEqual([
       { input: c, status: 'paused', result: null },
     ]);
     expect(await claimVisual(sql, first.id, 'v2', c, 1)).toBeNull();
@@ -314,8 +315,14 @@ describe('visual checks', () => {
     expect(await claimVisual(sql, p.id, rev, b, 3)).toBe(1);
     await sql`UPDATE vgx_visual_jobs SET updated_at=now()-interval '11 minutes' WHERE input_sha256=${b}`;
     expect(await tick(4)).toEqual([]);
-    await finishVisual(sql, b, 1, 'complete', { late: true }, {});
+    await finishVisual(sql, b, 1, 'complete', { late: true }, { requestId: 'late' });
     expect(await claimVisual(sql, p.id, rev, b, 4)).toBeNull();
-    expect((await read())!.jobs.map((j) => j.status)).toEqual(['failed', 'failed', 'failed']);
+    const [expired] =
+      await sql`SELECT status, result, receipts FROM vgx_visual_jobs WHERE input_sha256=${b}`;
+    expect(expired).toMatchObject({
+      status: 'blocked',
+      result: null,
+      receipts: [{ reason: 'expired' }, { attempt: 1, requestId: 'late' }],
+    });
   });
 });
