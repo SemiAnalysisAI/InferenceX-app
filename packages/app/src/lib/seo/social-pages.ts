@@ -1,7 +1,9 @@
 import { getOptimizationFramework } from '@/lib/agentx/agentx-optimizations';
 import { EXPLORER_SECTION_META } from '@/lib/agentic-workload-explorer/page-meta';
-import { getChipPage, getChipVsPage } from '@/lib/catalog/chip-pages';
+import { getChipVsPage } from '@/lib/catalog/chip-pages';
+import { chipProfile } from '@/lib/catalog/chip-profiles';
 import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
+import { toModel } from '@/lib/compare/compare-enum-coerce';
 import { type GlossaryCategory, getGlossaryEntry } from '@/lib/content/glossary';
 import { getZhGlossaryEntry } from '@/lib/content/glossary-zh';
 import { getWhitepaper, whitepaperCopy } from '@/lib/content/whitepapers';
@@ -12,6 +14,7 @@ import { getRunPageEntry } from '@/lib/live-seo/run-pages';
 import { runPageHeadingZh } from '@/lib/live-seo/run-pages-zh';
 import { type NewsTag, getAllNews } from '@/lib/news/news';
 import { getInferenceModelBySlug } from '@/lib/routing/inference-model-slug';
+import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { DASHBOARD_ROUTES, type DashboardRouteKey } from '@/lib/routing/dashboard-routes';
 import { TAB_META } from '@/lib/routing/tab-meta';
 import { TAB_META_ZH } from '@/lib/routing/tab-meta-zh';
@@ -26,6 +29,7 @@ import type { HuaweiTestSlug } from '@/components/ubenchx/huawei/tests';
 import type { Trainium3TestSlug } from '@/components/ubenchx/trainium3/tests';
 
 import { articleCard } from './article-card';
+import { chipCard, chipComparisonCard, inferenceCard, modelCard } from './catalog-cards';
 import type { SocialArt, SocialCard } from './og-image-render';
 
 type Localized = Record<Locale, string>;
@@ -183,17 +187,11 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
   }
 
   const parts = enPath.slice(1).split('/');
+  if (isFeatureGatedModelPath(enPath)) return null;
 
   if (parts[0] === 'infx' && parts[1] === 'inference' && parts.length === 3) {
     const model = getInferenceModelBySlug(parts[2]);
-    return (
-      model && {
-        art: 'inference',
-        title: 'InferenceX',
-        caption: locale === 'zh' ? `${model.seoName} 推理性能` : `${model.seoName} benchmarks`,
-        locale,
-      }
-    );
+    return model && inferenceCard(model, locale);
   }
   const modelRoute = parseModelRoutePathname(enPath);
   if (modelRoute?.slug && !modelRoute.zh && modelRoute.filters.length === 0) {
@@ -224,9 +222,9 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
         )
       : null;
   }
-  if (parts[0] === 'model' && parts.length === 2 && locale === 'zh') {
+  if (parts[0] === 'model' && parts.length === 2) {
     const page = getLocalizedModelPage(parts[1], locale);
-    return page && detail('model', page.meta.title, locale, '模型架构与评估结果');
+    return page && modelCard(page.meta.title, toModel(page.entry.displayName), locale);
   }
   if (parts[0] === 'whitepaper' && parts.length === 2) {
     const paper = getWhitepaper(parts[1]);
@@ -244,23 +242,10 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
       : null;
   }
   if (parts[0] === 'chips' && parts.length === 2) {
-    const chip = getChipPage(parts[1]);
-    if (chip)
-      return detail(
-        'hardware',
-        chip.title,
-        locale,
-        locale === 'zh' ? '规格与推理基准测试' : 'Specs and inference benchmarks',
-      );
+    const chip = chipProfile(parts[1]);
+    if (chip) return chipCard(chip, locale);
     const pair = getChipVsPage(parts[1]);
-    return pair
-      ? detail(
-          'compare',
-          `${pair.a.label} vs ${pair.b.label}`,
-          locale,
-          locale === 'zh' ? '芯片规格与性能对比' : 'Chip specs and performance',
-        )
-      : null;
+    return pair ? chipComparisonCard(pair, locale) : null;
   }
   if (parts[0] === 'run' && parts.length === 2) {
     const run = getRunPageEntry(parts[1]);
@@ -269,7 +254,7 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
           'inference',
           locale === 'zh' ? runPageHeadingZh(run) : `${run.model.seoName} on ${run.chip.label}`,
           locale,
-          locale === 'zh' ? '推理性能实测' : 'Measured inference performance',
+          locale === 'zh' ? '推理吞吐量与成本' : 'Inference throughput and cost',
         )
       : null;
   }

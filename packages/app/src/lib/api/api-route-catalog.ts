@@ -1368,7 +1368,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-content.ts',
-    sourceSha256: '4f4369f24d7c81cc40cb41e09145bdb529dc0fcd45f527f44badce6f3ad59a9d',
+    sourceSha256: 'cfdc1e7a7249ad5586f10b3d650cb5d0310840dba620b9307b6c67a2680cd13b',
     reviewArea: {
       en: 'Public content fields, selectors and visibility.',
       zh: '公开内容的字段、筛选参数和可见范围。',
@@ -1408,7 +1408,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/news/news-facets.ts',
-    sourceSha256: 'ae5da5c38fc33d449628f3512daca7a0726aa2b10699a1113786f3bc417d393f',
+    sourceSha256: '7994ca1c251a403adb1a62375ce485f94633b60c572f11fc3308f8c42b4327c4',
     reviewArea: {
       en: 'News engine and vendor filters, displayed logos and badges.',
       zh: '动态页的推理引擎与厂商筛选项，以及主图标和角标。',

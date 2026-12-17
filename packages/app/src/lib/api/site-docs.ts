@@ -118,8 +118,14 @@ const detail: ApiSchema = {
     pageCount: { type: 'integer' },
     keyFindings: strings,
     costh: { type: 'number' },
-    tdp: { type: 'number' },
+    tdp: nullable({ type: 'number' }),
     power: { type: 'number' },
+    hwKey: stringSchema,
+    vendor: stringSchema,
+    arch: stringSchema,
+    relatedBenchmarks: arraySchema(
+      objectSchema({ href: stringSchema, title: stringSchema, date: nullableStringSchema }),
+    ),
     quotes: arraySchema(
       objectSchema(
         {
@@ -465,8 +471,8 @@ export const operations: ApiOperation[] = [
       {
         status: '200',
         description: text(
-          'Metadata with null detail, or one complete record by path.',
-          '列表中 detail 为 null；按 path 查询时返回一条完整记录。',
+          'Lists return null detail. Request a path for details. Basic chip profiles include architecture, TDP in watts (null if unknown) and related benchmark links.',
+          '列表中 detail 为 null。按 path 查询可获取详情。芯片简档列出架构、TDP（单位 W，未公布时为 null）和相关基准测试的链接。',
         ),
         schema: objectSchema({
           params: objectSchema({

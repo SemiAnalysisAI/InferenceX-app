@@ -52,12 +52,14 @@ function featuredSystems({ href, accelerator }: NewsEntry): string[] {
   return active?.split(',').filter((key) => key.startsWith(`${accelerator}_`)) ?? [];
 }
 
+export function newsSystems(entry: NewsEntry) {
+  return entry.compare?.gpus ?? (entry.snapshot ? [entry.snapshot.system] : featuredSystems(entry));
+}
+
 export function newsFacets(entry: NewsEntry): NewsFacets {
-  const keys =
-    entry.compare?.gpus ?? (entry.snapshot ? [entry.snapshot.system] : featuredSystems(entry));
   const engines = new Set<NewsEngine>();
   const vendors = new Set<string>();
-  for (const key of keys) {
+  for (const key of newsSystems(entry)) {
     const engine = engineOf(key);
     if (engine) engines.add(engine);
     const vendor = GPU_VENDOR_KEYS[key.slice(0, key.indexOf('_'))];
