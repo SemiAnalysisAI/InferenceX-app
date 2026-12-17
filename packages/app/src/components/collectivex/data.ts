@@ -6,6 +6,7 @@ import type { Locale } from '@/lib/i18n/i18n';
 import type {
   CollectiveXChartPoint,
   CollectiveXComponent,
+  CollectiveXCoverage,
   CollectiveXDataset,
   CollectiveXEpWorkload,
   CollectiveXMode,
@@ -77,29 +78,39 @@ export function collectiveXWorkloadLabel(key: string, locale: Locale = 'en'): st
   return key;
 }
 
+function routingLabel(routing: string | null, locale: Locale, detailed = false) {
+  const zh = locale === 'zh';
+  if (routing === 'speedbench-coding') {
+    if (!detailed) return zh ? 'SPEED-Bench 编程题路由' : 'SPEED-Bench coding';
+    return zh
+      ? '回放 SPEED-Bench 80 道编程题的实际专家路由'
+      : 'SPEED-Bench coding routing (replayed from 80 prompts)';
+  }
+  if (routing === 'uniform') return zh ? '均匀随机路由' : 'Uniform random routing';
+  return routing ?? (zh ? '路由未记录' : 'Routing unrecorded');
+}
+
+function shapeLabels({ experts, topk, hidden }: CollectiveXEpWorkload, locale: Locale) {
+  return {
+    experts: locale === 'zh' ? `专家数 ${experts ?? '—'}` : `${experts ?? '—'} experts`,
+    topk: topk === null ? 'top-k —' : `top-${topk}`,
+    width: locale === 'zh' ? `token 维度 ${hidden ?? '—'}` : `Token width ${hidden ?? '—'}`,
+  };
+}
+
 export function collectiveXWorkloadDescription(
-  { experts, topk, hidden, routing }: CollectiveXEpWorkload,
+  item: CollectiveXEpWorkload,
   locale: Locale = 'en',
 ): string {
-  const zh = locale === 'zh';
-  const route =
-    routing === 'speedbench-coding'
-      ? zh
-        ? '回放 SPEED-Bench 80 道编程题的实际专家路由'
-        : 'SPEED-Bench coding routing (replayed from 80 prompts)'
-      : routing === 'uniform'
-        ? zh
-          ? '均匀随机路由'
-          : 'uniform routing'
-        : routing;
+  const shape = shapeLabels(item, locale);
   return [
-    experts && (zh ? `${experts} 个专家` : `${experts} experts`),
-    topk && `top-${topk}`,
-    hidden && (zh ? `token 维度为 ${hidden}` : `${hidden}-wide tokens`),
-    route,
+    item.experts && shape.experts,
+    item.topk && shape.topk,
+    item.hidden && shape.width,
+    item.routing && routingLabel(item.routing, locale, true),
   ]
     .filter(Boolean)
-    .join(zh ? '，' : ', ');
+    .join(' · ');
 }
 
 export function collectiveXSelectionDescription(
@@ -111,7 +122,7 @@ export function collectiveXSelectionDescription(
   return collectiveXWorkloadDescription(first, locale);
 }
 
-function keysWithVariants<T>(
+export function keysWithVariants<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
   identityOf: (item: T) => string,
@@ -132,22 +143,15 @@ export function workloadsWithVariants(items: readonly CollectiveXEpWorkload[]) {
   return keysWithVariants(items, collectiveXWorkloadKey, workloadColorKey);
 }
 
-function workloadLegendLabel(
+function workloadLegendParts(
   item: CollectiveXEpWorkload,
   locale: Locale,
   variants?: ReadonlySet<string>,
 ) {
   const key = collectiveXWorkloadKey(item);
-  const name = collectiveXWorkloadLabel(key, locale);
-  if (item.workload && !variants?.has(key)) return name;
-  const { routing, hidden, topk, experts } = item;
-  const shape =
-    locale === 'zh'
-      ? [`专家数 ${experts ?? '—'}`, `top-${topk ?? '—'}`, `维度 ${hidden ?? '—'}`]
-      : [`${experts ?? '—'} experts`, `top-${topk ?? '—'}`, `width ${hidden ?? '—'}`];
-  return [name, routing ?? (locale === 'zh' ? '路由未记录' : 'routing unrecorded'), ...shape].join(
-    ' · ',
-  );
+  const model = collectiveXWorkloadLabel(key, locale);
+  if (item.workload && !variants?.has(key)) return { model };
+  return { model, routing: routingLabel(item.routing, locale), ...shapeLabels(item, locale) };
 }
 
 function workloadColorKey(item: CollectiveXEpWorkload): string {
@@ -158,14 +162,43 @@ function workloadColorKey(item: CollectiveXEpWorkload): string {
 
 const BASE_RUN_DASHARRAYS = ['none', '9 4', '3 3', '10 3 2 3', '2 3', '12 3 2 3'] as const;
 
-const COLLECTIVEX_MODE_LABELS_ZH: Record<CollectiveXMode, string> = {
-  normal: '常规',
-  'low-latency': '低延迟',
-};
-
-const COLLECTIVEX_PHASE_LABELS_ZH: Record<CollectiveXPhase, string> = {
-  decode: '解码',
-  prefill: '预填充',
+export const EP_LABELS = {
+  en: {
+    phase: { decode: 'Decode', prefill: 'Prefill' },
+    mode: { normal: 'Normal', 'low-latency': 'Low-latency' },
+    operation: {
+      dispatch: 'Dispatch',
+      stage: 'Stage',
+      combine: 'Combine',
+      roundtrip: 'Round trip (fresh entry)',
+      pair_period: 'Pair period (chained)',
+    },
+    metric: {
+      latency: 'Latency',
+      'tokens-per-second': 'Token rate',
+      'activation-rate': 'Activation-data rate (aggregate)',
+      'payload-rate': 'Payload bandwidth / chip',
+    },
+    atLatency: (percentile: string) => `at ${percentile} latency`,
+  },
+  zh: {
+    phase: { decode: '解码', prefill: '预填充' },
+    mode: { normal: '常规', 'low-latency': '低延迟' },
+    operation: {
+      dispatch: '分发',
+      stage: '中间处理',
+      combine: '合并',
+      roundtrip: '往返（单次）',
+      pair_period: '成对周期（连续）',
+    },
+    metric: {
+      latency: '延迟',
+      'tokens-per-second': 'token 速率',
+      'activation-rate': '激活数据速率（总计）',
+      'payload-rate': '每芯片有效载荷带宽',
+    },
+    atLatency: (percentile: string) => `${percentile} 延迟分位点`,
+  },
 };
 
 export function normalizeCollectiveXSku(sku: string): string {
@@ -180,6 +213,10 @@ export function collectiveXSkuLabel(sku: string): string {
 
 /** Display names for backends whose project styles the name differently from the backend id. */
 const COLLECTIVEX_BACKEND_LABELS: Record<string, string> = {
+  'deepep-v2': 'DeepEP V2',
+  'nccl-ep': 'NCCL EP',
+  'flashinfer-ep': 'FlashInfer EP',
+  'uccl-ep': 'UCCL-EP',
   'deepep-v26': 'DeepEP V2.6',
   mori: 'MoRI',
   nixl: 'NIXL',
@@ -187,11 +224,26 @@ const COLLECTIVEX_BACKEND_LABELS: Record<string, string> = {
 };
 
 export function collectiveXBackendLabel(backend: string): string {
-  return COLLECTIVEX_BACKEND_LABELS[backend] ?? backend;
+  return Object.hasOwn(COLLECTIVEX_BACKEND_LABELS, backend)
+    ? COLLECTIVEX_BACKEND_LABELS[backend]
+    : backend;
 }
 
-export function collectiveXCaseLabel(label: string, sku: string): string {
-  return label.startsWith(sku) ? `${collectiveXSkuLabel(sku)}${label.slice(sku.length)}` : label;
+export function collectiveXSystemLabel(sku: string, locale: Locale, pool?: string) {
+  const label = collectiveXSkuLabel(sku);
+  if (!pool) return label;
+  return locale === 'zh' ? `${label}（${pool}）` : `${label} (${pool})`;
+}
+
+/** Compute collisions before legend visibility filtering, so hiding a pool never renames the others. */
+export function collectiveXPoolLabels(pools: string[], locale: Locale) {
+  const collisions = keysWithVariants(pools, collectiveXSkuLabel, (pool) => pool);
+  return (pool: string) =>
+    collectiveXSystemLabel(
+      pool,
+      locale,
+      collisions.has(collectiveXSkuLabel(pool)) ? pool : undefined,
+    );
 }
 
 export function collectiveXRunDasharray(runIndex: number): string {
@@ -203,6 +255,15 @@ export function collectiveXRunDasharray(runIndex: number): string {
   const accent = 1 + Math.floor(encoded / 49);
   return `${dash} 3 ${accent} ${gap}`;
 }
+
+const TRANSPORT_LABELS = new Map([
+  ['nvlink', 'NVLink'],
+  ['xgmi', 'xGMI'],
+  ['rdma', 'RDMA'],
+  ['efa', 'EFA'],
+  ['infiniband', 'InfiniBand'],
+  ['mnnvl', 'MNNVL'],
+]);
 
 export function collectiveXTopologyLabel(
   system: Pick<
@@ -216,12 +277,13 @@ export function collectiveXTopologyLabel(
   >,
   locale: Locale = 'en',
 ): string {
-  const transports = system.scale_out_transport
-    ? `${system.scale_up_transport}+${system.scale_out_transport}`
-    : system.scale_up_transport;
+  const transports = [system.scale_up_transport, system.scale_out_transport]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => TRANSPORT_LABELS.get(value.toLowerCase()) ?? value)
+    .join('+');
   const domain =
     locale === 'zh' ? `域内芯片数 ${system.scale_up_domain}` : `domain ${system.scale_up_domain}`;
-  return `${system.nodes}x${system.gpus_per_node} · ${domain} · ${transports} · ${system.topology_class}`;
+  return `${system.nodes}×${system.gpus_per_node} · ${domain} · ${transports} · ${system.topology_class}`;
 }
 
 /** A dagger on series no engine can select today; the chart carries the footnote. */
@@ -234,17 +296,25 @@ function displayPool(series: CollectiveXSeries | CollectiveXRunSeries): string |
   return 'display_pool' in series ? series.display_pool : undefined;
 }
 
-export function collectiveXLegendLabel(
-  series: CollectiveXSeries,
-  locale: Locale = 'en',
+export function collectiveXSeriesDimensions(
+  series: CollectiveXSeries | CollectiveXRunSeries | CollectiveXCoverage,
+  locale: Locale,
   variants?: ReadonlySet<string>,
-): string {
-  const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
-  const phase = locale === 'zh' ? COLLECTIVEX_PHASE_LABELS_ZH[series.phase] : series.phase;
-  const pool = displayPool(series);
-  const sku = collectiveXSkuLabel(series.system.sku);
-  const label = pool ? `${sku} (${pool})` : sku;
-  return `${label} · ${collectiveXBackendLabel(series.backend)} · EP${series.system.ep_size} · ${mode} · ${phase} · ${series.precision} · ${workloadLegendLabel(series, locale, variants)}${collectiveXCandidateMark(series)}`;
+) {
+  const t = EP_LABELS[locale];
+  const measured = 'system' in series;
+  return {
+    system: measured
+      ? collectiveXSystemLabel(series.system.sku, locale, displayPool(series))
+      : collectiveXSkuLabel(series.sku),
+    backend:
+      collectiveXBackendLabel(series.backend) + (measured ? collectiveXCandidateMark(series) : ''),
+    ep: `EP${measured ? series.system.ep_size : series.topology.ep_size}`,
+    mode: t.mode[series.mode],
+    phase: t.phase[series.phase],
+    precision: series.precision.toUpperCase(),
+    ...workloadLegendParts(series, locale, variants),
+  };
 }
 
 export function collectiveXSeriesLabel(
@@ -252,7 +322,30 @@ export function collectiveXSeriesLabel(
   locale: Locale = 'en',
   variants?: ReadonlySet<string>,
 ): string {
-  return collectiveXLegendLabel(series, locale, variants);
+  return Object.values(collectiveXSeriesDimensions(series, locale, variants)).join(' · ');
+}
+
+/** Enrich the view only. Coverage also includes cases that have no measured series. */
+export function collectiveXCoverageLabels(
+  datasets: readonly { runId: string; coverage: CollectiveXCoverage[] }[],
+  series: readonly CollectiveXRunSeries[],
+  variants: ReadonlySet<string>,
+  locale: Locale = 'en',
+) {
+  const system = collectiveXPoolLabels(
+    datasets.flatMap((d) => d.coverage.map((c) => c.sku)),
+    locale,
+  );
+  const measured = new Map(series.map((s) => [`${s.run_id}@${poolCaseKey(s)}`, s]));
+  return datasets.map(({ runId, coverage }) => ({
+    runId,
+    coverage: coverage.map((row) => {
+      const item = measured.get(`${runId}@${poolCaseKey(row)}`);
+      const fields = collectiveXSeriesDimensions(item ?? row, locale, variants);
+      if (!item?.display_pool) fields.system = system(row.sku);
+      return { ...row, displayLabel: Object.values(fields).join(' · ') };
+    }),
+  }));
 }
 
 export function collectiveXColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
@@ -298,6 +391,15 @@ export function collectiveXSeriesForRun(
   }));
 }
 
+/** Pool-qualified even when this run uses the shorter form. Case IDs are opaque. */
+export function poolCaseKey(item: CollectiveXRunSeries | CollectiveXCoverage) {
+  const [pool, id] =
+    'system' in item
+      ? [item.system.sku, item.series_id.slice(item.series_id.indexOf(':') + 1)]
+      : [item.sku, item.case_id];
+  return `${encodeURIComponent(pool)}:${id}`;
+}
+
 function addSuccessor(aliases: Map<string, string[]>, legacy: string, id: string) {
   const successors = aliases.get(legacy);
   if (!successors) aliases.set(legacy, [id]);
@@ -333,12 +435,13 @@ export function visibleEpSeries(
 }
 
 export function seriesMatchesSelection(
-  series: CollectiveXSeries,
+  series: CollectiveXSeries | CollectiveXCoverage,
   selection: Partial<CollectiveXSeriesSelection>,
 ): boolean {
   return (
     (selection.workload === undefined || collectiveXWorkloadKey(series) === selection.workload) &&
-    (selection.epSize === undefined || series.system.ep_size === selection.epSize) &&
+    (selection.epSize === undefined ||
+      ('system' in series ? series.system : series.topology).ep_size === selection.epSize) &&
     (!selection.phase || series.phase === selection.phase) &&
     (!selection.modes || selection.modes.includes(series.mode)) &&
     (!selection.precision || series.precision === selection.precision)
@@ -416,9 +519,10 @@ export function fitAlphaBeta(
   const latencies: number[] = [];
   for (const point of series.points) {
     const component = point.components[operation];
-    if (component === null || component.payload_bytes === null) continue;
+    if (!component || component.payload_bytes === null || !Number.isFinite(component.payload_bytes))
+      continue;
     const latency = component.latency_us[percentile];
-    if (latency === null || latency <= 0) continue;
+    if (latency === null || !Number.isFinite(latency) || latency <= 0) continue;
     bytesPerGpu.push(component.payload_bytes / ep);
     latencies.push(latency);
   }
@@ -440,6 +544,12 @@ export function fitAlphaBeta(
   };
 }
 
+export function formatLatency(value: number) {
+  if (value >= 10000) return value.toFixed(1);
+  const rounded = Number(value.toPrecision(5));
+  return Number.isInteger(rounded) ? rounded.toFixed(1) : String(rounded);
+}
+
 const COLLECTIVEX_LATENCY_PERCENTILES = ['p50', 'p90', 'p95', 'p99'] as const;
 
 /**
@@ -454,7 +564,7 @@ export function formatCollectiveXLatencyPercentiles(
   const latency: Partial<Record<CollectiveXPercentile, number | null>> = component.latency_us;
   const values = COLLECTIVEX_LATENCY_PERCENTILES.map((percentile) => {
     const value = latency[percentile];
-    return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(1) : '-';
+    return typeof value === 'number' && Number.isFinite(value) ? formatLatency(value) : '—';
   });
   return `${values.join(' / ')} µs`;
 }
@@ -536,9 +646,14 @@ export function collectiveXRangeColorKey(series: CollectiveXSeries | CollectiveX
 }
 
 function rangeMemberLabel(series: CollectiveXSeries, locale: Locale): string {
-  const mode = locale === 'zh' ? COLLECTIVEX_MODE_LABELS_ZH[series.mode] : series.mode;
   const pool = displayPool(series);
-  return `${pool ? `${pool} · ` : ''}${collectiveXBackendLabel(series.backend)} · ${mode}${collectiveXCandidateMark(series)}`;
+  return [
+    pool && collectiveXSystemLabel(series.system.sku, locale, pool),
+    collectiveXBackendLabel(series.backend) + collectiveXCandidateMark(series),
+    EP_LABELS[locale].mode[series.mode],
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**
@@ -566,7 +681,7 @@ export function collectiveXRangeBands(
       entry = {
         band: {
           id,
-          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${workloadLegendLabel(item, locale, variants)}`,
+          label: `${collectiveXSkuLabel(item.system.sku)} · EP${item.system.ep_size} · ${Object.values(workloadLegendParts(item, locale, variants)).join(' · ')}`,
           colorKey: collectiveXRangeColorKey(item),
           runIndex: item.run_index,
         },

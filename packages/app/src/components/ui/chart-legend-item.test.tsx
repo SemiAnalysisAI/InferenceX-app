@@ -3,15 +3,18 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
+import { restoreLegendLabelsForExport } from '@/lib/export/chart-image-export';
 import ChartLegendItem from './chart-legend-item';
 
-mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
+let locale = 'en';
+mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => locale }));
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  locale = 'en';
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -141,4 +144,75 @@ describe('ChartLegendItem interactions and accessible names', () => {
       container.querySelector('[data-testid="legend-points-h100"]')!.getAttribute('aria-label'),
     ).toContain('bf16, 1 NeuronCore');
   });
+});
+
+it('opts into Chinese spacing, conditional hide instructions and font measurement together', () => {
+  locale = 'zh';
+  const useFontsVersion = mock(() => 0);
+  mock.module('@/lib/d3-chart/dynamic-margins', () => ({
+    useFontsVersion,
+    measureTextWidth: () => 10,
+  }));
+  const props = { isActive: true, onRemove: () => {} };
+  render(props);
+  expect(useFontsVersion).not.toHaveBeenCalled();
+  const hide = () => container.querySelector('button')!;
+  expect(hide().title).toBe('隐藏H100');
+  expect(hide().getAttribute('aria-label')).toBe('隐藏H100');
+  const oneLine = { dense: false, fallback: 'H100', id: '#1' };
+  render({ ...props, oneLine });
+  expect(useFontsVersion).toHaveBeenCalled();
+  expect(hide().title).toBe('隐藏 H100');
+  expect(hide().getAttribute('aria-label')).toBe('隐藏 H100');
+  render({ isActive: true, oneLine });
+  expect(hide()).toBeNull();
+  expect(container.textContent).toContain('显示多个序列时');
+});
+
+it('measures compact labels on resize and preserves topology, accessible and exported names', () => {
+  const Observer = globalThis.ResizeObserver;
+  let resize: () => void;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) {
+      resize = callback;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  mock.module('@/lib/d3-chart/dynamic-margins', () => ({
+    measureTextWidth: (s: string) => s.length * 8,
+    useFontsVersion: () => 0,
+  }));
+  try {
+    const full = 'H200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · DeepSeek V4 Pro';
+    const title = `${full} · 1×8 · NVLink`;
+    const label = 'H200 · DeepEP V2 · Normal';
+    const input = render({
+      label,
+      title,
+      isLegendExpanded: false,
+      sidebarMode: true,
+      accessibleLabel: full,
+      oneLine: { dense: false, fallback: 'DeepEP V2 #2', id: '#2' },
+    });
+    const slot = container.querySelector<HTMLElement>('[data-export-label]')!;
+    expect(slot.closest('label')!.title).toBe(title);
+    for (const [width, shown] of [
+      [140, 'DeepEP V2 #2'],
+      [30, '#2'],
+      [300, label],
+    ] as const) {
+      Object.defineProperty(slot, 'clientWidth', { configurable: true, value: width });
+      act(resize!);
+      expect(slot.textContent).toBe(shown);
+      expect(input.getAttribute('aria-label')).toContain(full);
+      const clone = container.cloneNode(true) as HTMLElement;
+      restoreLegendLabelsForExport(clone);
+      expect(clone.querySelector('label')!.textContent).toBe(full);
+      expect(slot.textContent).toBe(shown);
+    }
+  } finally {
+    globalThis.ResizeObserver = Observer;
+  }
 });

@@ -246,7 +246,7 @@ export const FORMAL_OPERATIONS = Object.freeze([
         option(
           '--workload',
           'string',
-          'One EP workload across both runs. Defaults to kimi-k3.1-pro when available.',
+          'One EP workload across both runs. Defaults to Kimi K3.1 Pro (kimi-k3.1-pro) when available. / 默认优先选用 Kimi K3.1 Pro（kimi-k3.1-pro）。',
         ),
       ],
       { timeoutMs: 120_000, policy: 'pairs' },

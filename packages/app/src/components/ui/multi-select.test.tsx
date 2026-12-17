@@ -28,6 +28,37 @@ afterEach(() => {
   container.remove();
 });
 
+it('uses commas on Chinese pages unless the caller selects a separator', () => {
+  mock.module('next/navigation', () => ({ usePathname: () => '/zh/infx/inference' }));
+  try {
+    const currentRoot = root;
+    for (const selectionSeparator of [undefined, '、']) {
+      for (const plainSelectedText of [true, false]) {
+        act(() =>
+          currentRoot.render(
+            <MultiSelect
+              options={[
+                { value: 'fp8', label: 'FP8' },
+                { value: 'bf16', label: 'BF16' },
+              ]}
+              value={['fp8', 'bf16']}
+              onChange={() => {}}
+              plainSelectedText={plainSelectedText}
+              wrapSelectedChips={false}
+              selectionSeparator={selectionSeparator}
+            />,
+          ),
+        );
+        const slot = container.querySelector('[data-slot="select-values"]')!;
+        const trigger = plainSelectedText ? slot.querySelector('[title]')! : slot;
+        expect(trigger.getAttribute('title')).toBe(selectionSeparator ? 'FP8、BF16' : 'FP8, BF16');
+      }
+    }
+  } finally {
+    mock.module('next/navigation', () => ({ usePathname: () => '/infx/inference' }));
+  }
+});
+
 function Chart({ precisions, pending }: { precisions: string[]; pending: Promise<void> }) {
   if (precisions.includes('fp4')) React.use(pending);
   return <p data-testid="chart">{precisions.join(',')}</p>;
