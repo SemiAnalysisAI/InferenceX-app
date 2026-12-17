@@ -14,11 +14,14 @@ import {
 import { needsEngineComparisonConsent } from '@/components/inference/hooks/use-engine-comparison-consent';
 
 /**
- * Only an unofficial preview lifts the vLLM/SGLang guard. The feature gate no longer does: their
- * results never share a SKU's graph on official data without the reader's consent.
+ * An unofficial preview or an unlocked feature gate (the Konami code) lifts the engine guard, so
+ * vLLM and SGLang configs of one SKU can share a graph.
  */
-export function isEngineGuardLifted(isUnofficialRun: boolean): boolean {
-  return isUnofficialRun;
+export function isEngineGuardLifted(
+  isUnofficialRun: boolean,
+  featureGateUnlocked: boolean,
+): boolean {
+  return isUnofficialRun || featureGateUnlocked;
 }
 
 export function comparisonDefaultGroup(
@@ -81,7 +84,10 @@ export function blockedComparisonToggles(
     if (consentSupported && needsEngineComparisonConsent([...active, key], exclusion)) continue;
     const decision = resolveExclusionToggle(active, key, candidates, exclusion);
     if (decision.kind === 'block') {
-      blocked.set(key, { attempted: decision.attempted, existing: decision.existing });
+      blocked.set(key, {
+        attempted: decision.attempted,
+        existing: decision.existing,
+      });
     }
   }
   return blocked;

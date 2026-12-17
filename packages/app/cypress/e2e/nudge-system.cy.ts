@@ -107,6 +107,81 @@ function showLaunchModal(win: Cypress.AUTWindow) {
   win.localStorage.removeItem(LAUNCH_MODAL_KEY);
 }
 
+// Queue behind any idle launch armed by the eligibility check, then let React paint it.
+function waitForNewsIdle() {
+  cy.window().then(
+    (win) =>
+      new Cypress.Promise<void>((resolve) => {
+        if (typeof win.requestIdleCallback === 'function') {
+          win.requestIdleCallback(() => resolve(), { timeout: 2000 });
+        } else {
+          win.setTimeout(() => resolve(), 0);
+        }
+      }),
+  );
+  waitForRender();
+}
+
+function changeRun(search: string) {
+  cy.window().then((win) => {
+    win.history.replaceState(win.history.state, '', win.location.pathname + search);
+    win.dispatchEvent(new CustomEvent('inferencex:client-search-change', { detail: search }));
+  });
+}
+
+describe('Shared news dialog', { testIsolation: true }, () => {
+  it('keeps the closed submission block in front of the dashboard', () => {
+    cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
+    waitForNewsIdle();
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+
+    // Exercise the same mounted layout with the engine demonstrably loaded.
+    changeRun('');
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    changeRun('?unofficialRun=46496439253');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible');
+  });
+
+  for (const [first, next, title] of [
+    ['/', '/infx/gpu-specs', 'Latest News'],
+    ['/infx/gpu-specs', '/', 'Latest News'],
+    ['/zh/infx/agentx/quickstart', '/zh/infx/gpu-specs', '最新动态'],
+  ]) {
+    it(`shares dismissal from ${first} to ${next} for 24 hours`, () => {
+      const dialog = '[data-testid="launch-modal"]';
+      cy.visit(first, { onBeforeLoad: showLaunchModal });
+      cy.get(`${dialog} h2`).should('have.text', title);
+      cy.get(`${dialog} li a`).should('have.length', 5);
+      const close = first.startsWith('/zh/') ? '关闭' : 'Close';
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
+      cy.get(dialog).should('not.exist');
+      cy.window().then((win) => {
+        const dismissedAt = Number(win.localStorage.getItem(LAUNCH_MODAL_KEY));
+        expect(dismissedAt).to.be.greaterThan(1);
+
+        // Restore the real timestamp over the support file's automatic suppression.
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt));
+            cy.spy(nextWin.Storage.prototype, 'getItem').as('readStorage');
+          },
+        });
+        cy.get('@readStorage').should('have.been.calledWith', LAUNCH_MODAL_KEY);
+        waitForNewsIdle();
+        cy.get(dialog).should('not.exist');
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt - 86_400_000));
+          },
+        });
+        cy.get(`${dialog} h2`).should('have.text', title);
+      });
+    });
+  }
+});
+
 describe('Landing nudges — news feed', { testIsolation: true }, () => {
   for (const [path, label, copied, prompt, close] of [
     ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],
@@ -473,7 +548,7 @@ describe('Evaluation nudges — inline eval-samples hint', () => {
 });
 
 describe('Nudge scope isolation', () => {
-  it('landing nudges do not appear on dashboard', () => {
+  it('landing promotions do not appear on the dashboard', () => {
     cy.visit('/infx/inference', {
       onBeforeLoad: clearAllNudgeStorage,
     });

@@ -14,8 +14,10 @@ export type AnalyticsPlacement =
   | 'header_mobile'
   | 'footer'
   | 'landing_hero'
-  /** Landing page sections below the hero. */
+  /** Landing page sections outside the hero. */
   | 'landing_section'
+  | 'news_index'
+  | 'inference_dashboard'
   | 'blog_article'
   | 'glossary'
   | 'compare'

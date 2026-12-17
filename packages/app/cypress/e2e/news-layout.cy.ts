@@ -1,4 +1,32 @@
 describe('News layout', () => {
+  for (const [prefix, width] of [
+    ['', 1440],
+    ['/zh', 390],
+  ] as const) {
+    it(`puts one localized supporter strip above news and inference navigation at ${width}px`, () => {
+      cy.viewport(width, 900);
+      for (const [path, target] of [
+        ['/news', '[data-testid="news-index-page"] h1'],
+        ['/infx/inference', '[data-slot="dashboard-navigation"]'],
+      ]) {
+        cy.visit(prefix + path);
+        cy.get('[data-testid="supporters-bar"]').should(($bar) => {
+          expect($bar).to.have.length(1);
+          const bar = $bar[0];
+          const next = bar.ownerDocument.querySelector(target)!;
+          const bounds = bar.getBoundingClientRect();
+          expect(bounds.height).to.be.greaterThan(0);
+          expect(bounds.bottom).to.be.at.most(next.getBoundingClientRect().top);
+          expect(bar.querySelector('a')?.getAttribute('href')).to.equal(`${prefix}/quotes`);
+          expect(
+            bar.querySelectorAll('ul:first-child a[href*="#quote-"]').length,
+          ).to.be.greaterThan(1);
+          expect(bar.scrollWidth).to.be.at.most(bar.clientWidth);
+        });
+      }
+    });
+  }
+
   for (const [prefix, width, height] of [
     ['', 1440, 900],
     ['/zh', 390, 844],
