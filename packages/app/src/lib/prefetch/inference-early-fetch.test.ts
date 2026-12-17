@@ -7,9 +7,14 @@ import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import { type EarlyFetchRegistry } from '@/lib/api/early-response';
 import { Model } from '@/lib/catalog/data-mappings';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
+import { FEATURE_GATE_KEY } from '@/lib/runtime/feature-gate-key';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
 
-import { historicalEarlyFetch, inferenceEarlyFetch } from './inference-early-fetch';
+import {
+  historicalEarlyFetch,
+  inferenceEarlyFetch,
+  powerXEarlyFetch,
+} from './inference-early-fetch';
 
 const AVAILABILITY = '/api/v1/availability/compact';
 const latest = (model: string) => `/api/v1/benchmarks?${new URLSearchParams({ model })}`;
@@ -116,6 +121,43 @@ describe('inference early fetch script', () => {
       }),
     ).not.toThrow();
   });
+});
+
+describe('PowerX document requests', () => {
+  const { preloads, script } = powerXEarlyFetch();
+
+  function requests(search: string, unlocked = true) {
+    const fetch = vi.fn((_url: string) => Promise.resolve());
+    runInNewContext(script, {
+      window: {},
+      localStorage: {
+        getItem: (key: string) => (unlocked && key === FEATURE_GATE_KEY ? '1' : null),
+      },
+      location: { search },
+      performance,
+      URLSearchParams,
+      fetch,
+    });
+    return fetch.mock.calls.map(([url]) => url);
+  }
+
+  it('sends neither head preloads nor fetches to a locked visitor', () => {
+    expect(preloads).toEqual([]);
+    expect(requests('?g_model=DeepSeek-R1-0528', false)).toEqual([]);
+  });
+
+  it('requests only the selected model, defaulting to Kimi on a bare link', () => {
+    expect(requests('')).toEqual([AVAILABILITY, latest('Kimi-K3.1-Pro')]);
+    expect(requests('?g_model=Qwen-3.5-397B-A17B')).toEqual([
+      AVAILABILITY,
+      latest('Qwen-3.5-397B-A17B'),
+    ]);
+  });
+
+  it.each(['?g_runid=42', '?g_rundate=2026-05-20', '?preset=x', '?UnofficialRuns=42'])(
+    'waits for the chart to resolve the rows for %s',
+    (search) => expect(requests(search)).toEqual([AVAILABILITY]),
+  );
 });
 
 describe('early fetch keys', () => {
