@@ -1,11 +1,20 @@
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
 
-import { hasZhSibling, type Locale, zhPath } from '@/lib/i18n/i18n';
-import { AGENTX_ROUTE, DASHBOARD_ROUTES } from '@/lib/routing/dashboard-routes';
+import type { Locale } from '@/lib/i18n/i18n';
 
 import { pageTier } from './page-tiers';
 import { extractSections, parseLlmsTxt, type SeedPage } from './extract';
-import { type SearchResult, SiteSearchIndex } from './search-index';
+import {
+  canonicalPath,
+  corpusPaths,
+  isPrebuiltIndex,
+  MAX_HTML_BYTES,
+  MAX_INDEXED_PAGES,
+  prebuiltIndexUrl,
+  seedDoc,
+  zhCandidate,
+} from './prebuilt-index';
+import { pagePath, type SearchResult, SiteSearchIndex } from './search-index';
 import { tokenize } from './tokenize';
 
 export interface SiteSearchStatus {
@@ -19,20 +28,6 @@ export interface SiteSearchStatus {
 type Listener = (status: SiteSearchStatus) => void;
 
 const CONCURRENCY = 2;
-const MAX_CRAWLED_PAGES = 160;
-const MAX_HTML_BYTES = 2_500_000;
-
-const CORE_PATHS = ['/', AGENTX_ROUTE.path, '/overview', '/about', '/blog', '/ubx'];
-
-function zhCandidate(path: string, locale: Locale): string | null {
-  if (locale !== 'zh' || !hasZhSibling(path)) return null;
-  return zhPath(path);
-}
-
-function canonicalPath(path: string): string {
-  if (path === '/zh') return '/';
-  return path.startsWith('/zh/') ? path.slice(3) : path;
-}
 
 function idle(): Promise<void> {
   return new Promise((resolve) => {
@@ -111,7 +106,7 @@ export class SiteSearchEngine {
 
   private enqueue(path: string): void {
     if (this.crawled.has(path) || this.queued.has(path)) return;
-    if (this.crawled.size + this.queued.size >= MAX_CRAWLED_PAGES) return;
+    if (this.crawled.size + this.queued.size >= MAX_INDEXED_PAGES) return;
     this.queued.add(path);
     this.queue.push(path);
   }
@@ -121,38 +116,63 @@ export class SiteSearchEngine {
     this.queue = this.queue.filter((p) => p !== path);
   }
 
+  /**
+   * Loads the index built with the site. Only when that file is missing (for example in
+   * `next dev`) does search fall back to seeding from llms.txt and fetching pages one by one.
+   * A failed request made before search opens (a hover prefetch) is retried on the next call
+   * instead of committing the tab to the fallback.
+   */
   seed(): Promise<void> {
     this.seeding ??= (async () => {
-      for (const route of DASHBOARD_ROUTES) {
-        if (route.indexable && (route.navGroup === 'primary' || route.navGroup === 'merged')) {
-          this.enqueue(route.path);
-        }
+      const prebuilt = await this.loadPrebuilt();
+      if (prebuilt === 'failed' && !this.running) {
+        this.seeding = null;
+        return;
       }
-      for (const path of CORE_PATHS) this.enqueue(path);
-      try {
-        const res = await this.fetchImpl('/llms.txt');
-        if (res.ok) {
-          const origins = [SITE_URL, window.location.origin];
-          const pages = parseLlmsTxt(await res.text(), origins);
-          for (const page of pages) {
-            const { path } = page;
-            this.seeds.set(path, page);
-            if (!this.crawled.has(path) && !this.index.hasPage(path)) {
-              this.index.add({
-                url: path,
-                pageTitle: page.title,
-                text: [page.description, page.group].filter(Boolean).join(' · '),
-                source: 'seed',
-              });
-            }
-            this.enqueue(path);
-          }
-        }
-      } catch {}
+      if (prebuilt !== 'loaded') await this.seedFromLlmsTxt();
       this.seeded = true;
       this.emit();
     })();
     return this.seeding;
+  }
+
+  private async loadPrebuilt(): Promise<'loaded' | 'missing' | 'failed'> {
+    let data: unknown;
+    try {
+      const res = await this.fetchImpl(prebuiltIndexUrl(this.locale), {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.status === 404) return 'missing';
+      if (!res.ok) return 'failed';
+      data = await res.json();
+    } catch (error) {
+      return error instanceof SyntaxError ? 'missing' : 'failed';
+    }
+    if (!isPrebuiltIndex(data, this.locale)) return 'missing';
+    // Pages already indexed from the live DOM are fresher than the build snapshot.
+    const live = new Set(this.crawled);
+    const docs = data.docs.filter((doc) => !live.has(canonicalPath(pagePath(doc.url))));
+    this.index.replacePages(docs);
+    for (const path of data.paths) {
+      this.crawled.add(path);
+      this.dequeue(path);
+    }
+    return 'loaded';
+  }
+
+  private async seedFromLlmsTxt(): Promise<void> {
+    let pages: SeedPage[] = [];
+    try {
+      const res = await this.fetchImpl('/llms.txt');
+      if (res.ok) pages = parseLlmsTxt(await res.text(), [SITE_URL, window.location.origin]);
+    } catch {}
+    for (const page of pages) {
+      this.seeds.set(page.path, page);
+      if (!this.crawled.has(page.path) && !this.index.hasPage(page.path)) {
+        this.index.add(seedDoc(page));
+      }
+    }
+    for (const path of corpusPaths(pages)) this.enqueue(path);
   }
 
   prioritize(query: string): void {
