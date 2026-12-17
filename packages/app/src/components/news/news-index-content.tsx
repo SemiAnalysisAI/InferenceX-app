@@ -1,6 +1,7 @@
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
+import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { Heading } from '@/components/ui/heading';
 import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -38,6 +39,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
       className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
       data-testid="news-index-page"
     >
+      <SupportersBar locale={locale} placement="news_index" />
       <header className="grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-y-1">
         <Heading as="h1" level="page" className="lg:text-3xl">
           {t.title}

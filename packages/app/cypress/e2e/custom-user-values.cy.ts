@@ -1,5 +1,5 @@
 const selectCustomPowerMetric = () => {
-  cy.get('[data-testid="yaxis-metric-selector"]').click('right', { force: true });
+  cy.get('[data-testid="yaxis-metric-selector"]').click('right', { scrollBehavior: 'center' });
   cy.get('[data-slot="select-item"]')
     .contains('Token Throughput per All in Utility MW (Custom User Values)')
     .click({ force: true });

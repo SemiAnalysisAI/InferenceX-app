@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   type MouseEvent,
@@ -29,12 +30,18 @@ import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useClientRouteSearch } from '@/hooks/useClientSearch';
 import { profitRoutePathname } from '@/lib/routing/profit-estimator-routes';
+import { isInferenceDashboardPath } from '@/lib/routing/inference-model-slug';
 import { isUnofficialRunParam } from '@/lib/routing/unofficial-run-param';
 import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
 } from '@/lib/routing/inference-navigation-state';
 import { cn } from '@/lib/shared/utils';
+
+// Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
+const SupportersBar = dynamic(() =>
+  import('@/components/quotes/supporters-bar').then((module) => module.SupportersBar),
+);
 
 const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   inference: 'Inference Performance',
@@ -206,6 +213,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
 
   return (
     <div className="mb-1 lg:mb-2">
+      {isInferenceDashboardPath(pathname) && (
+        <SupportersBar locale={locale} placement="inference_dashboard" />
+      )}
       <div className="vt-dashboard-tabs" data-slot="dashboard-navigation">
         <MobileTabStrip
           ariaLabel={locale === 'zh' ? '选择图表' : 'Select Chart'}

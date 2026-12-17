@@ -3,16 +3,22 @@ import { SupporterLink, SupportersStrip } from '@/components/landing/supporters-
 import { orgAnchorId } from '@/components/quotes/quotes-data';
 import { SupporterMarquee } from '@/components/quotes/supporter-marquee';
 import { analyticsPlacement } from '@/lib/analytics/placement';
-import type { Locale } from '@/lib/i18n/i18n';
+import { localePath, type Locale } from '@/lib/i18n/i18n';
 
-export function IntroSection({ locale = 'en' }: { locale?: Locale } = {}) {
-  const isZh = locale === 'zh';
-  const quotesPath = isZh ? '/zh/quotes' : '/quotes';
+export function SupportersBar({
+  locale,
+  placement,
+}: {
+  locale: Locale;
+  placement: 'landing_section' | 'news_index' | 'inference_dashboard';
+}) {
+  const quotesPath = localePath('/quotes', locale);
+  const landing = placement === 'landing_section';
   return (
     <Card
-      {...analyticsPlacement('landing_section')}
-      data-testid="intro-section"
-      className="py-2 md:py-3"
+      {...analyticsPlacement(placement)}
+      data-testid={landing ? 'intro-section' : 'supporters-bar'}
+      className={landing ? 'py-2 md:py-3' : 'py-1 md:py-1'}
     >
       <SupportersStrip locale={locale}>
         <SupporterMarquee

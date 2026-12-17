@@ -11,7 +11,23 @@ import {
   inferenceModelPath,
   inferenceModelRouteForSelection,
   inferenceModelSlugForModel,
+  isInferenceDashboardPath,
 } from './inference-model-slug';
+
+describe('isInferenceDashboardPath', () => {
+  it('includes the inference root and model pages but not adjacent tools', () => {
+    for (const prefix of ['', '/zh']) {
+      const base = `${prefix}/infx/inference`;
+      for (const suffix of ['', '/', '?g_model=Kimi-K3', '/deepseek-v41-flash', '/kimi-k3/']) {
+        expect(isInferenceDashboardPath(base + suffix)).toBe(true);
+      }
+      for (const suffix of ['/agentic', '/agentic/123', '/logs/123', '/unknown-model']) {
+        expect(isInferenceDashboardPath(base + suffix)).toBe(false);
+      }
+      expect(isInferenceDashboardPath(`${prefix}/infx/submissions`)).toBe(false);
+    }
+  });
+});
 
 describe('INFERENCE_MODEL_SLUGS registry', () => {
   it('covers every non-hidden dashboard model exactly once', () => {

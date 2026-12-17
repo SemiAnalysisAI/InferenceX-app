@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { AgentXCompareHero } from '@/components/compare/agentx-compare-hero';
-import { IntroSection } from '@/components/landing/intro-section';
+import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { LandingPageAnalytics, LandingTrackedLink } from '@/components/landing/landing-analytics';
 import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
@@ -68,7 +68,7 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
       />
       <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
-        <IntroSection locale={locale} />
+        <SupportersBar locale={locale} placement="landing_section" />
 
         <div className="contents" {...analyticsPlacement('landing_hero')}>
           <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
