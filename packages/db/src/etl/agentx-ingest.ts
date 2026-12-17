@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { agentxEvidence, responseKeys } from '../agentx-evidence';
 import { completedUsageAccumulator } from './agentx-completed-usage';
 import { cancellationAccumulator } from './agentx-cancellations';
+import type { AgentxPhaseProof } from './agentx-phase-log';
 import { agrees, deriveAgentxMeasurement, rolesFor } from './agentx-counters';
 import { correctAgentxResponseUsage, readAgentxResponseUsage } from './agentx-response-usage';
 import { capacityEngine, deriveAgentxKvCapacity } from './agentx-server-metrics';
@@ -32,6 +33,7 @@ interface HistogramEvidence {
 
 interface ProfileCandidate {
   pendingWindow?: {
+    normalFinishes?: number;
     excess: number;
     prompt: number;
     generation: number;
@@ -78,7 +80,7 @@ function wholeCounter(scrape: Scrape, name: string) {
 
 /** Bind aborts to the measured decode window, not to prefill bootstrap work.
  * Reject duplicate engines instead of letting shard copies inflate the count. */
-function decodeAborts(decode: Scrape, completed: number, measured: number) {
+function decodeFinishes(decode: Scrape, completed: number, measured: number) {
   const histograms = decode.get('vllm:request_generation_tokens');
   const generations =
     decode.get('vllm:generation_tokens') ?? decode.get('vllm:generation_tokens_total');
@@ -148,9 +150,8 @@ function decodeAborts(decode: Scrape, completed: number, measured: number) {
     if (reason === 'abort') aborted += n;
     else if (reason === 'length' || reason === 'stop') normal += n;
   }
-  return (
-    aborted > 0 && normal >= completed && [...counts.values()].every((n) => n === 0) && requests
-  );
+  if (normal < completed || ![...counts.values()].every((n) => n === 0)) return false;
+  return { abortedWindow: aborted > 0 ? requests : 0, normal };
 }
 
 function counterTotal(scope: Scrape, name: string) {
@@ -471,10 +472,11 @@ export function applyAgentxScrape(
       ? (wholeCounter(vllmDecode, 'vllm:generation_tokens') ??
         wholeCounter(vllmDecode, 'vllm:generation_tokens_total'))
       : measuredGeneration;
-  const workerAborts =
+  const finishes =
     vllmDecode !== undefined &&
     typeof workerGeneration === 'number' &&
-    decodeAborts(vllmDecode, completed, workerGeneration);
+    decodeFinishes(vllmDecode, completed, workerGeneration);
+  const workerAborts = finishes && finishes.abortedWindow;
   const p = sglangLegs && requestHistogram(sglangLegs.prefill, 'sglang:prompt_tokens_histogram');
   const d = sglangLegs && requestHistogram(sglangLegs.decode, 'sglang:generation_tokens_histogram');
   const longerSglang =
@@ -703,6 +705,7 @@ export function applyAgentxScrape(
           .map((key) => [key, metrics[key]!]),
       );
       candidate.pendingWindow = {
+        normalFinishes: !useFrontend && !config.disagg && finishes ? finishes.normal : undefined,
         excess: population - completed,
         prompt: metrics.total_prompt_tokens,
         generation: metrics.total_generation_tokens,
@@ -813,9 +816,11 @@ export async function processAgentxProfile(
   metrics: Record<string, number>,
   candidate: ReturnType<typeof applyAgentxScrape>,
   lines: AsyncIterable<string> | Iterable<string>,
-  phase?: { csv: Buffer; logged?: number | null; replay?: boolean },
+  phase?: { csv: Buffer; logged?: AgentxPhaseProof | number | null; replay?: boolean },
 ) {
   const previous = phase?.replay ? metrics.server_phase_cancellations : undefined;
+  const priorErrors = phase?.replay ? (metrics.server_phase_response_errors ?? 0) : 0;
+  delete metrics.server_phase_response_errors;
   const priorHash: unknown = phase?.replay ? metrics.server_phase_fingerprint : undefined;
   delete metrics.server_phase_cancellations;
   delete metrics.server_phase_fingerprint;
@@ -827,13 +832,29 @@ export async function processAgentxProfile(
   const usage = completedUsageAccumulator(metrics.total_requests_completed);
   const pending = candidate?.pendingWindow;
   const cancellations = pending && cancellationAccumulator(candidate.completed);
-  const count = phase?.replay ? previous : phase?.logged;
+  const proof = typeof phase?.logged === 'object' ? phase.logged : undefined;
+  const observedCount = proof
+    ? proof.cancelled
+    : typeof phase?.logged === 'number'
+      ? phase.logged
+      : phase?.logged === null
+        ? null
+        : undefined;
+  const count = phase?.replay ? previous : observedCount;
+  const errors = phase?.replay ? priorErrors : (proof?.errors ?? 0);
   // Archive replays have no log file. Bind its original observation to both
   // inputs, the completed population and the logged count, not just a run ID.
   const fingerprint =
-    pending && phase && typeof count === 'number' && count > 0
+    pending && phase && typeof count === 'number' && (count > 0 || errors > 0)
       ? createHash('sha256')
-          .update(JSON.stringify([candidate.completed, count, phase.csv.length]))
+          .update(
+            JSON.stringify([
+              candidate.completed,
+              count,
+              phase.csv.length,
+              ...(errors ? [errors] : []),
+            ]),
+          )
           .update(phase.csv)
       : undefined;
   async function* observed() {
@@ -858,17 +879,46 @@ export async function processAgentxProfile(
     if (done) break;
   }
   const digest = fingerprint?.digest('hex');
-  const conflictingLog = phase?.replay && phase.logged !== undefined && phase.logged !== previous;
+  const conflictingLog =
+    phase?.replay &&
+    phase.logged !== undefined &&
+    (observedCount !== previous || (proof?.errors ?? 0) !== priorErrors);
+  const replayed =
+    errors && candidate && typeof count === 'number'
+      ? {
+          sent: candidate.completed + errors + count,
+          completed: candidate.completed + errors,
+          cancelled: count,
+          errors,
+        }
+      : count;
   const logged = conflictingLog
     ? null
     : phase?.replay && (!digest || digest !== priorHash)
       ? undefined
-      : count;
+      : (proof ?? replayed);
+  // A response validator can reject output the engine completed. Require
+  // exact normal finishes and prompt closure, not just an error count.
+  const successful = usage.result();
+  const errorInput = cancellations?.errorInputs();
+  const errorsBound =
+    !errors ||
+    (pending &&
+      logged &&
+      typeof logged === 'object' &&
+      logged.cancelled === 0 &&
+      logged.sent === pending.normalFinishes &&
+      pending.excess === errors &&
+      successful &&
+      typeof errorInput === 'number' &&
+      pending.prompt === successful.server_response_prompt_tokens + errorInput &&
+      pending.generation >= successful.server_response_generation_tokens);
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (
     pending &&
     cancellations &&
+    errorsBound &&
     metrics.server_mixed_window === 1 &&
     pending.excess <= cancellations.result(logged) &&
     metrics.total_requests_completed === candidate?.completed &&
@@ -883,9 +933,10 @@ export async function processAgentxProfile(
       delete metrics.server_token_coverage_mismatch;
       delete metrics.server_cache_incomplete;
       Object.assign(metrics, pending.cache, { server_counter_pair_verified: 1 });
-      if (logged && digest)
+      if (logged && digest && typeof count === 'number')
         Object.assign(metrics, {
-          server_phase_cancellations: logged,
+          server_phase_cancellations: count,
+          ...(errors ? { server_phase_response_errors: errors } : {}),
           server_phase_fingerprint: digest,
         });
     }

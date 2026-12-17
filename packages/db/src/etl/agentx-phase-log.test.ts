@@ -29,15 +29,15 @@ describe('AIPerf phase log identity', () => {
   }
 
   it('uses final request counts rather than sessions, warmup or the sending snapshot', async () => {
-    expect(await read(complete.replaceAll('profiling', 'warmup'), sending, complete, stats)).toBe(
-      2,
-    );
+    expect(
+      await read(complete.replaceAll('profiling', 'warmup'), sending, complete, stats),
+    ).toEqual({ sent: 12, completed: 10, cancelled: 2, errors: 0 });
     expect(
       await read(
         sending.replace('12,', '10,').replace('flight=3', 'flight=1'),
         complete.replace('cancelled=2', 'cancelled=0'),
       ),
-    ).toBe(0);
+    ).toEqual({ sent: 10, completed: 10, cancelled: 0, errors: 0 });
     for (const count of [0, -1, 10.1, NaN, 11])
       expect(await readAgentxPhaseLog(profile, count)).toBeNull();
   });
@@ -56,9 +56,35 @@ describe('AIPerf phase log identity', () => {
           `${runner}complete | completed=${done}, cancelled=${stopped}, errors=0 | sessions: completed=88, cancelled=0 | elapsed=3640.00s | grace_period_timeout=True`,
         ].join('\n'),
       );
-      expect(await readAgentxPhaseLog(profile, benchmark)).toBe(expected);
+      expect(await readAgentxPhaseLog(profile, benchmark)).toEqual(
+        expected === null
+          ? null
+          : { sent: benchmark + expected, completed: benchmark, cancelled: expected, errors: 0 },
+      );
     },
   );
+
+  it('requires records_manager corroboration for H200 errors within final completions', async () => {
+    const events = [
+      `${runner}sending complete | sent=1,343, completed=1,342, in_flight=1 | sessions: sent=14, completed=7 | timeout_triggered=True`,
+      `${runner}complete | completed=1,343, cancelled=0, errors=0 | sessions: completed=7, cancelled=0 | elapsed=3600.19s`,
+      stats
+        .replace('completed=10', 'completed=1343')
+        .replace('cancelled=2', 'cancelled=0')
+        .replace('success_records=10, error_records=0', 'success_records=1340, error_records=2'),
+    ];
+    fs.writeFileSync(log, events.join('\n'));
+    expect(await readAgentxPhaseLog(profile, 1341)).toEqual({
+      sent: 1343,
+      completed: 1343,
+      cancelled: 0,
+      errors: 2,
+    });
+    for (const count of [1340, 1342, 1343])
+      expect(await readAgentxPhaseLog(profile, count)).toBeNull();
+    fs.writeFileSync(log, events.slice(0, 2).join('\n'));
+    expect(await readAgentxPhaseLog(profile, 1341)).toBeNull();
+  });
 
   it('does not borrow another run or follow a log symlink', async () => {
     const other = path.join(root, 'logs', 'aiperf.log');

@@ -1,6 +1,6 @@
 import { brotliDecompressSync } from 'node:zlib';
 import type { TransactionSql } from 'postgres';
-import { phaseCount } from '../etl/agentx-phase-log';
+import { phaseCount, type AgentxPhaseProof } from '../etl/agentx-phase-log';
 import { countCodePoints, SERVER_LOG_BLOCK_CHARS } from '../server-log-blocks';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -93,7 +93,7 @@ export async function readStoredPhase(
   logId: number,
   conc: number,
   completed: number,
-): Promise<number | null | undefined> {
+): Promise<AgentxPhaseProof | null | undefined> {
   if (![logId, conc, completed].every((n) => Number.isSafeInteger(n) && n > 0)) return null;
   const files = await tx<FileInfo[]>`
     with originals as (

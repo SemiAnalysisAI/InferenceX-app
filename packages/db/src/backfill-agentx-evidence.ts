@@ -31,6 +31,7 @@ import { createAdminSql, type Sql } from './etl/db-utils';
 import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild';
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 import { readStoredPhase } from './lib/agentx-stored-phase';
+import type { AgentxPhaseProof } from './etl/agentx-phase-log';
 import {
   ensureAgentxBeforeImages,
   captureAgentxBeforeImage,
@@ -48,6 +49,7 @@ import {
 
 const evidenceKeys = [
   'server_phase_cancellations',
+  'server_phase_response_errors',
   'server_phase_fingerprint',
   ...responseKeys,
   ...CACHE_RATE_KEYS,
@@ -158,7 +160,7 @@ export async function planEvidence(
   row: Snapshot,
   profile: () => AsyncIterable<string> | Iterable<string>,
   recheck?: () => Promise<boolean>,
-  phaseLog?: () => Promise<number | null | undefined>,
+  phaseLog?: () => Promise<AgentxPhaseProof | number | null | undefined>,
 ): Promise<{ skip: string; metrics?: never } | { metrics: Metrics; quarantine: boolean }> {
   const { metrics: prior, config, csv } = row;
   if (!row.trace) return { skip: 'unlinked' } as const;

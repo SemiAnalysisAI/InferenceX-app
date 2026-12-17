@@ -15,23 +15,37 @@ function requestCount(value: string | undefined) {
   return Number(value.replaceAll(',', ''));
 }
 
-export async function phaseCount(lines: AsyncIterable<string>, completed: number) {
+export interface AgentxPhaseProof {
+  sent: number;
+  /** PhaseRunner completions include the requests rejected by response validation. */
+  completed: number;
+  cancelled: number;
+  errors: number;
+}
+
+export async function phaseCount(
+  lines: AsyncIterable<string>,
+  completed: number,
+): Promise<AgentxPhaseProof | null> {
+  if (!Number.isSafeInteger(completed) || completed <= 0) return null;
   let started = false;
   let sent: number | undefined;
+  let atSend = 0;
+  let finalCompleted: number | undefined;
   let cancelled: number | undefined;
-  let stats = false;
+  let errors: number | undefined;
   for await (const line of lines) {
     if (line.includes('PhaseRecordsStats(phase=CreditPhase.PROFILING')) {
-      if (stats || cancelled === undefined || !line.endsWith(')')) return null;
-      stats = true;
+      if (errors !== undefined || cancelled === undefined || !line.endsWith(')')) return null;
       const fields = new Map<string, string>();
       for (const pair of line
         .slice(line.indexOf('PhaseRecordsStats(') + 'PhaseRecordsStats('.length, -1)
         .split(', ')) {
-        const [key, value] = pair.split('=');
+        const [key, value, extra] = pair.split('=');
         if (
           !key ||
           !value ||
+          extra !== undefined ||
           fields.has(key) ||
           (key.includes('overflow') && value !== '0' && value !== 'False')
         )
@@ -41,14 +55,17 @@ export async function phaseCount(lines: AsyncIterable<string>, completed: number
       if (
         fields.get('phase_name') !== "'profiling'" ||
         fields.get('phase_kind') !== "'profiling'" ||
-        fields.get('final_requests_completed') !== String(completed) ||
+        fields.get('final_requests_completed') !== String(finalCompleted) ||
         fields.get('final_requests_cancelled') !== String(cancelled) ||
         !['None', String(sent)].includes(fields.get('final_requests_sent') ?? '') ||
         fields.get('final_request_errors') !== '0' ||
-        fields.get('error_records') !== '0' ||
         fields.get('was_cancelled') !== 'False'
       )
         return null;
+      // success_records can lag the export at phase completion. Bind the
+      // exact successful population to the full JSONL stream instead.
+      errors = requestCount(fields.get('error_records'));
+      if (!Number.isSafeInteger(errors)) return null;
       continue;
     }
     if (!line.includes('Phase profiling (profiling)')) continue;
@@ -63,27 +80,25 @@ export async function phaseCount(lines: AsyncIterable<string>, completed: number
     if (snapshot) {
       if (sent !== undefined) return null;
       sent = requestCount(snapshot.sent);
-      const done = requestCount(snapshot.done);
-      if (
-        !Number.isSafeInteger(sent) ||
-        done > completed ||
-        done + requestCount(snapshot.active) !== sent
-      )
+      atSend = requestCount(snapshot.done);
+      if (!Number.isSafeInteger(sent) || atSend + requestCount(snapshot.active) !== sent)
         return null;
       continue;
     }
     const final = complete.exec(event)?.groups;
-    if (
-      !final ||
-      cancelled !== undefined ||
-      sent === undefined ||
-      requestCount(final.done) !== completed
-    )
-      return null;
+    if (!final || cancelled !== undefined || sent === undefined) return null;
+    finalCompleted = requestCount(final.done);
     cancelled = requestCount(final.cancelled);
-    if (completed + cancelled !== sent) return null;
+    if (atSend > finalCompleted || finalCompleted + cancelled !== sent) return null;
   }
-  return cancelled ?? null;
+  if (
+    sent === undefined ||
+    finalCompleted === undefined ||
+    cancelled === undefined ||
+    finalCompleted - completed !== (errors ?? 0)
+  )
+    return null;
+  return { sent, completed: finalCompleted, cancelled, errors: errors ?? 0 };
 }
 
 // Never borrow a log from a parent run, sibling concurrency or rotated file.
@@ -91,7 +106,7 @@ export async function phaseCount(lines: AsyncIterable<string>, completed: number
 export async function readAgentxPhaseLog(
   profileJsonl: string,
   completed: number,
-): Promise<number | null | undefined> {
+): Promise<AgentxPhaseProof | null | undefined> {
   if (
     !Number.isSafeInteger(completed) ||
     completed <= 0 ||

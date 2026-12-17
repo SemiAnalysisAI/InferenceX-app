@@ -38,6 +38,55 @@ function profileWindow(successes: number, cancelled: number) {
   );
 }
 
+it('counts validated response errors only when normal finishes, sent and prompt tokens close', async () => {
+  const csv = Buffer.from(`Endpoint,Type,Metric,total,finished_reason
+w,counter,vllm:prompt_tokens,1020,
+w,counter,vllm:generation_tokens,102,
+w,counter,vllm:request_success,12,length
+Endpoint,Type,Metric,count,sum
+w,histogram,vllm:request_prompt_tokens,12,1020
+w,histogram,vllm:request_generation_tokens,12,102`);
+  const lines = Array.from({ length: 12 }, (_, i) =>
+    JSON.stringify({
+      metadata: { x_request_id: String(i), benchmark_phase: 'profiling' },
+      ...(i < 10
+        ? { metrics: { usage_prompt_tokens: 100, usage_completion_tokens: 10 } }
+        : {
+            error: { type: 'InvalidInferenceResultError', message: 'No content' },
+            metrics: { error_isl: { unit: 'tokens', value: 10 } },
+          }),
+    }),
+  );
+  const proof = { sent: 12, completed: 12, cancelled: 0, errors: 2 };
+  for (const variant of ['bound', 'no_log', 'short', 'wrong_input', 'wrong_finish', 'duplicate']) {
+    const point = makePoint();
+    Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
+    const input =
+      variant === 'wrong_finish'
+        ? Buffer.from(csv.toString().replace('12,length', '12,abort'))
+        : csv;
+    const candidate = applyAgentxScrape(point, {}, input);
+    const profile = [...lines];
+    if (variant === 'duplicate') profile[11] = profile[10]!;
+    if (variant === 'wrong_input') profile[11] = profile[11]!.replace('"value":10', '"value":11');
+    const logged =
+      variant === 'no_log' ? undefined : variant === 'short' ? { ...proof, sent: 11 } : proof;
+    await processAgentxProfile(point.metrics, candidate, profile, { csv: input, logged });
+    if (variant === 'bound') {
+      expect(point.metrics).toMatchObject({
+        server_counter_pair_verified: 1,
+        server_phase_response_errors: 2,
+        server_phase_cancellations: 0,
+        total_prompt_tokens: 1020,
+        total_generation_tokens: 102,
+      });
+      const second = applyAgentxScrape(point, {}, input);
+      await processAgentxProfile(point.metrics, second, profile, { csv: input, replay: true });
+      expect(point.metrics.server_counter_pair_verified).toBe(1);
+    } else expect(point.metrics.server_mixed_window).toBe(1);
+  }
+});
+
 it('requires the trace to account for the extra Dynamo frontend requests', async () => {
   const completed = 10907;
   function ingest(count: number, sum: number) {

@@ -3,6 +3,7 @@ import type { TransactionSql } from 'postgres';
 import { encodeServerLogBlocks } from '../server-log-blocks';
 import { readStoredPhase } from './agentx-stored-phase';
 
+const proof = { sent: 10920, completed: 10907, cancelled: 13, errors: 0 };
 const runner = '2026-12-16 17:52:11.108 - PhaseRunner - NOTICE - Phase profiling (profiling)';
 const body = [
   `${runner} sending complete | sent=10,920, completed=10,862, in_flight=58 | sessions: sent=163, completed=88 | timeout_triggered=True`,
@@ -37,14 +38,14 @@ describe('stored AIPerf evidence', () => {
   it('selects only the matching concurrency or a unique unscoped file', async () => {
     const other = meta(primary.replace('conc_96', 'conc_960'));
     const { read, reads } = fixture([other, meta(primary)]);
-    expect(await read()).toBe(13);
+    expect(await read()).toEqual(proof);
     expect(reads[0]).toContain(primary);
     expect(reads[0]).not.toContain(other.file_name);
     expect(await read(8)).toBeUndefined();
-    expect(await fixture([meta(single)]).read()).toBe(13);
+    expect(await fixture([meta(single)]).read()).toEqual(proof);
     expect(
       await fixture([meta(single.replace('/logs/aiperf.log', '/run_0/logs/aiperf.log'))]).read(),
-    ).toBe(13);
+    ).toEqual(proof);
     expect(await fixture([]).read()).toBeUndefined();
   });
   it('refuses collisions, unsupported blocks, incomplete bundles and oversized bodies before fetch', async () => {
@@ -81,7 +82,7 @@ describe('stored AIPerf evidence', () => {
       char_count: body.length,
       data: encodeServerLogBlocks(body)[0]!.data,
     };
-    expect(await fixture([file], body, [block]).read()).toBe(13);
+    expect(await fixture([file], body, [block]).read()).toEqual(proof);
     for (const blocks of [
       [],
       [{ ...block, char_offset: '1' }],

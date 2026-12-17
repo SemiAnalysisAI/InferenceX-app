@@ -34,6 +34,7 @@ const POOL_KEYS = ['server_kv_ingest_version', ...AGENTX_KV_METRIC_KEYS];
 // reintroduce producer totals or mix cache tiers from different windows.
 const SCRAPE_KEYS = [
   'server_phase_cancellations',
+  'server_phase_response_errors',
   'server_phase_fingerprint',
   'server_metrics_ingest_version',
   'server_counter_pair_verified',
