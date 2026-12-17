@@ -9,6 +9,8 @@ import {
   enrollVisual,
   claimVisual,
   failVisualMedia,
+  finishScan,
+  scanCoverage,
   finishVisual,
   publishedVisual,
   visualRunCoverage,
@@ -165,6 +167,22 @@ describe('visual checks', () => {
   const rev = 'v1';
   const tick = (limit: number) => visualPublications(sql, rev, 'from:100', limit);
   const read = (artifactId = 1) => publishedVisual(sql, '100', artifactId, rev);
+
+  it('keeps scanning after a provider halt, with no charges or public model answers', async () => {
+    await insertVideoPublication(sql, [artifact(1)]);
+    const [p] = await tick(1);
+    await enrollVisual(sql, p.id, 'frames', [b], null);
+    expect(await claimVisual(sql, p.id, 'frames', b, 1)).toBeNull();
+    await enrollVisual(sql, p.id, rev, [a], 1);
+    expect(await claimVisual(sql, p.id, rev, a, 1)).toBe(1);
+    await finishVisual(sql, a, 1, 'blocked', null, { reason: 'provider' });
+    expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([p]);
+    const exposed = await publishedVisual(sql, '100', 1, rev, false);
+    expect(exposed?.jobs).toEqual([]);
+    expect(await finishScan(sql, b, { frameCount: 81 })).toBe(true);
+    expect(await scanCoverage(sql, 'frames', 'from:1')).toMatchObject({ complete: 1, pending: 0 });
+    expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([]);
+  });
 
   it('counts named-run enrollment and completion only through live v2 approval and index', async () => {
     await insertVideoPublication(sql, [artifact(1), { ...artifact(2), sourceRunId: '101' }]);

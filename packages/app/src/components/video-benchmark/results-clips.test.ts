@@ -127,7 +127,7 @@ describe('results clip matching', () => {
       entries: [videoHistoryEntry(f.stored, null)],
     };
     const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === c.cell_id)!;
-    const assessment = { status: 'paused' } as const;
+    const assessment = { status: 'pending' } as const;
     const show = (sha: string) =>
       publishedResultsSide(
         { ...f.stored, visual: [{ cell: c.cell_id, slot: c.slot_id, mediaSha: sha, assessment }] },

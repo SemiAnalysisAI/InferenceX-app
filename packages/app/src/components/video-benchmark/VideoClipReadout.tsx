@@ -23,7 +23,7 @@ import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { shortTierName } from './VideoCostContext';
 import { SideDot, stageLabel, type StageClip, type ShowFrame } from './VideoClipStage';
 
-const VisualPromptCheck = lazy(() => import('./VisualPromptCheck'));
+const VideoFrameScan = lazy(() => import('./VideoFrameScan'));
 
 /** "29% cheaper than H100", "2.09× the energy of H100": a cost or an energy against the pair's. */
 const versusEn = (c: Comparison, name: string, noun: string, less: string, more: string) =>
@@ -832,7 +832,7 @@ export default function VideoClipReadout({
       {columns.map(({ clip, id, point, short, pill }) =>
         point && !pill.unofficial && clip?.side.visual && onEvidence ? (
           <Suspense key={id} fallback={null}>
-            <VisualPromptCheck
+            <VideoFrameScan
               point={point}
               clip={clip}
               label={short}

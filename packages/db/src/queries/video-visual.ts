@@ -42,24 +42,26 @@ export function visualPublications(
   sql: Sql,
   revision: string,
   scope: string,
-  limit: number,
+  limit: number | null,
 ): Promise<VisualPublication[]> {
   const floor = scope.startsWith('from:') ? scope.slice(5) : null;
   const runs = floor === null ? scope.split(',') : [];
   if (!(floor === null ? runs : [floor]).every((id) => /^[1-9]\d{0,14}$/u.test(id)))
     throw new Error('Expected source run IDs or from:<first source run ID>');
   return sql.begin('isolation level read committed', async (tx) => {
-    const canSpend = (await remaining(tx, limit)) > 0;
-    // A crashed worker may already have sent the request. Never retry an unknown outcome.
-    await tx`
+    const canWork = limit === null || (await remaining(tx, limit)) > 0;
+    if (limit !== null) {
+      // A crashed worker may already have sent the request. Never retry an unknown outcome.
+      await tx`
       UPDATE vgx_visual_jobs SET status = 'failed', updated_at = now(), receipts = receipts || '{"reason":"expired"}'::jsonb
       WHERE status = 'running' AND updated_at < now() - interval '10 minutes'
     `;
-    // Preserve updated_at so changing the limit does not reset the retry cooldown.
-    await tx`
-      UPDATE vgx_visual_jobs SET status = ${canSpend ? 'pending' : 'paused'}
-      WHERE status = ${canSpend ? 'paused' : 'pending'}
+      // Preserve updated_at so changing the limit does not reset the retry cooldown.
+      await tx`
+      UPDATE vgx_visual_jobs SET status = ${canWork ? 'pending' : 'paused'}
+      WHERE billable AND status = ${canWork ? 'paused' : 'pending'}
     `;
+    }
     const rows = await tx`
       SELECT a.id, a.source_run_id, a.artifact_id, a.merge_run_id, a.manifest_sha256, a.sha256sums_sha256
       FROM vgx_artifacts a
@@ -67,7 +69,7 @@ export function visualPublications(
       LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
       WHERE a.receipt_version = 2
         AND (a.source_run_id >= ${floor}::bigint OR a.source_run_id = ANY(${runs}::bigint[]))
-        AND (p.artifact IS NULL OR (${canSpend} AND EXISTS (
+        AND (p.artifact IS NULL OR (${canWork} AND EXISTS (
           SELECT 1 FROM vgx_visual_jobs WHERE input_sha256 = ANY(p.inputs) AND ${ready(tx)}
         )))
       ORDER BY (p.artifact IS NULL) DESC, CASE WHEN p.artifact IS NULL THEN a.published_at END DESC,
@@ -78,7 +80,12 @@ export function visualPublications(
   });
 }
 
-export async function visualRunCoverage(sql: Sql, revision: string, model: string, runs: string[]) {
+export async function visualRunCoverage(
+  sql: Sql,
+  revision: string,
+  model: string | null,
+  runs: string[],
+) {
   const rows = await sql`
     WITH expected AS (SELECT DISTINCT unnest(${runs}::bigint[]) AS run_id),
     qualified AS (
@@ -96,7 +103,8 @@ export async function visualRunCoverage(sql: Sql, revision: string, model: strin
       count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'complete'
         AND j.result->>'status' = 'complete'
         AND j.result->>'revision' = ${revision}
-        AND j.result->>'model' = ${model})::int AS completed
+        AND j.billable = ${model !== null}
+        AND j.result->>'model' IS NOT DISTINCT FROM ${model}::text)::int AS completed
     FROM expected e
     LEFT JOIN qualified q ON q.source_run_id = e.run_id
     LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = ANY(q.inputs) AND j.status <> 'withdrawn'
@@ -115,11 +123,11 @@ export function enrollVisual(
   id: string,
   revision: string,
   inputs: string[],
-  limit: number,
+  limit: number | null,
 ): Promise<string[]> {
   const keys = [...new Set(inputs)].sort();
   return sql.begin('isolation level read committed', async (tx) => {
-    const canSpend = (await remaining(tx, limit)) > 0;
+    const canWork = limit === null || (await remaining(tx, limit)) > 0;
     await tx`
       WITH enrolled AS (
         INSERT INTO vgx_visual_publications (artifact,revision,inputs)
@@ -128,17 +136,18 @@ export function enrollVisual(
         WHERE a.id = ${id} AND a.receipt_version = 2
         ON CONFLICT DO NOTHING RETURNING inputs
       )
-      INSERT INTO vgx_visual_jobs (input_sha256,status)
-      SELECT unnest(inputs), ${canSpend ? 'pending' : 'paused'} FROM enrolled ON CONFLICT DO NOTHING
+      INSERT INTO vgx_visual_jobs (input_sha256,status,billable)
+      SELECT unnest(inputs), ${canWork ? 'pending' : 'paused'}, ${limit !== null}
+      FROM enrolled ON CONFLICT DO NOTHING
     `;
-    if (!canSpend) return [];
+    if (!canWork) return [];
     const rows = await tx`
       SELECT input_sha256 FROM vgx_visual_publications p
       JOIN vgx_visual_jobs j ON j.input_sha256 = ANY(p.inputs)
       JOIN vgx_artifacts a ON a.id = p.artifact AND a.receipt_version = 2
       JOIN vgx_documents d ON d.artifact = p.artifact AND d.kind = 'approval'
       WHERE p.artifact = ${id} AND p.revision = ${revision} AND p.inputs = ${keys}::text[]
-        AND ${ready(tx)}
+        AND j.billable = ${limit !== null} AND ${ready(tx)}
     `;
     return rows.map((row) => String(row.input_sha256));
   });
@@ -156,7 +165,7 @@ export function claimVisual(
     if (left <= 0) return null;
     const [row] = await tx`
       UPDATE vgx_visual_jobs SET status = 'running', attempts = attempts + 1, updated_at = now()
-      WHERE input_sha256 = ${input} AND ${ready(tx)}
+      WHERE input_sha256 = ${input} AND billable AND ${ready(tx)}
         AND EXISTS (
           SELECT 1 FROM vgx_visual_publications p
           JOIN vgx_artifacts a ON a.id = p.artifact AND a.receipt_version = 2
@@ -167,9 +176,41 @@ export function claimVisual(
       RETURNING attempts
     `;
     if (row && left === 1)
-      await tx`UPDATE vgx_visual_jobs SET status = 'paused' WHERE status = 'pending'`;
+      await tx`UPDATE vgx_visual_jobs SET status = 'paused' WHERE billable AND status = 'pending'`;
     return row?.attempts ?? null;
   });
+}
+
+export async function finishScan(sql: Sql, input: string, result: unknown) {
+  const rows = await sql`
+    UPDATE vgx_visual_jobs SET status = 'complete', result = ${JSON.stringify(result)}::text::jsonb,
+      updated_at = now()
+    WHERE input_sha256 = ${input} AND NOT billable AND status = 'pending'
+    RETURNING input_sha256
+  `;
+  return rows.length === 1;
+}
+
+export async function scanCoverage(sql: Sql, revision: string, scope: string) {
+  const floor = scope.startsWith('from:') ? scope.slice(5) : null;
+  const [coverage] = await sql`
+    SELECT count(DISTINCT a.id) FILTER (WHERE p.artifact IS NULL)::int AS undiscovered,
+      count(DISTINCT a.id) FILTER (WHERE cardinality(p.inputs) = 0)::int AS skipped,
+      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'complete')::int AS complete,
+      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'pending')::int AS pending,
+      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'failed')::int AS failed,
+      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'withdrawn')::int AS withdrawn,
+      count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'pending'
+        AND j.updated_at < now() - interval '24 hours')::int AS overdue
+    FROM vgx_artifacts a
+    JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'
+    LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
+    LEFT JOIN vgx_visual_jobs j ON j.input_sha256 = ANY(p.inputs) AND NOT j.billable
+    WHERE a.receipt_version = 2
+      AND (a.source_run_id >= ${floor}::bigint
+        OR a.source_run_id = ANY(${floor ? [] : scope.split(',')}::bigint[]))
+  `;
+  return coverage;
 }
 
 export async function failVisualMedia(sql: Sql, input: string, transient = false) {
@@ -202,7 +243,7 @@ export async function finishVisual(
         result = CASE WHEN status = 'running' AND updated_at >= now() - interval '10 minutes'
           THEN ${next === 'complete' ? JSON.stringify(result) : null}::text::jsonb ELSE result END,
         receipts = receipts || ${JSON.stringify({ ...receipt, attempt })}::text::jsonb, updated_at = now()
-    WHERE input_sha256 = ${input} AND attempts = ${attempt} AND status IN ('running', 'withdrawn', 'failed')
+    WHERE input_sha256 = ${input} AND billable AND attempts = ${attempt} AND status IN ('running', 'withdrawn', 'failed')
       AND NOT receipts @> ${JSON.stringify([{ attempt }])}::text::jsonb
     RETURNING status
   `;
@@ -220,13 +261,15 @@ export async function publishedVisual(
   runId: string,
   artifactId: number,
   revision: string,
+  billable = true,
 ): Promise<{ publication: VisualPublication; approval: unknown; jobs: PublicJob[] } | null> {
   const [row] = await db`
     SELECT a.id, a.source_run_id, a.artifact_id, a.merge_run_id, a.manifest_sha256, a.sha256sums_sha256, d.doc,
       coalesce((
         SELECT json_agg(json_build_object('input', input_sha256, 'status', status,
           'result', CASE WHEN status = 'complete' THEN result END))
-        FROM vgx_visual_jobs WHERE input_sha256 = ANY(p.inputs) AND status != 'withdrawn'
+        FROM vgx_visual_jobs WHERE input_sha256 = ANY(p.inputs) AND billable = ${billable}
+          AND status != 'withdrawn'
       ), '[]'::json) AS jobs
     FROM vgx_artifacts a
     JOIN vgx_documents d ON d.artifact = a.id AND d.kind = 'approval'

@@ -1,8 +1,15 @@
 import { createHash } from 'node:crypto';
 
 import { at, type Json } from '@/components/video-benchmark/bundle';
-import type { VisualItem } from '@/components/video-benchmark/visual-checks';
 import scenes from './video-visual-scenes.json';
+
+interface VisualItem {
+  id: string;
+  en: string;
+  zh: string;
+  verdict: 'yes' | 'partly' | 'no' | 'uncertain';
+  seconds: number[];
+}
 
 export const VISUAL_MODEL = 'glm-5.3-flash';
 // Bump when the judge, questions, instructions, evidence rules or 11-frame sampling change.
@@ -220,7 +227,13 @@ export async function judgeFrames(
     usage.requestId ??= requestId(at(data, 'id'), key);
     usage.inputTokens = tokens(at(data, 'usage', 'prompt_tokens'));
     usage.outputTokens = tokens(at(data, 'usage', 'completion_tokens'));
-    if (at(data, 'model') !== VISUAL_MODEL) throw new VisualJudgeError(usage, false, true);
+    if (
+      at(data, 'model') !== VISUAL_MODEL ||
+      !usage.requestId ||
+      !usage.inputTokens ||
+      !usage.outputTokens
+    )
+      throw new VisualJudgeError(usage, false, true);
     return { items: readItems(data, expected, frames), ...usage };
   } catch (error) {
     if (error instanceof VisualJudgeError) throw error;

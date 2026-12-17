@@ -102,6 +102,8 @@ const cachedDerivedMediaListing = cachedQuery(
   { tag: videoCacheTag(), revalidate: RENDITION_LISTING_REVALIDATE_SECONDS },
 );
 
+let stalledReads = 0;
+
 export async function cachedPublishedArtifact(runId: string, artifactId: string) {
   const [saved, media] = await Promise.all([
     cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
@@ -114,15 +116,23 @@ export async function cachedPublishedArtifact(runId: string, artifactId: string)
   if (!saved) return null;
   const published = withDerivedMedia(saved, media);
   if (process.env.VGX_VISUAL_PUBLIC !== '1') return published;
-  // A stalled optional store must not hold the player or serve a withdrawn answer.
+  // A timeout doesn't cancel the query. Keep other reads off the pool until it drains.
+  if (stalledReads) return { ...published, visual: [] };
+  const checks = import('./video-visual').then(({ withVisualChecks }) =>
+    withVisualChecks(published),
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(reject, 500);
+    timer = setTimeout(() => {
+      stalledReads++;
+      const release = () => {
+        stalledReads--;
+      };
+      void checks.then(release, release);
+      reject(new Error('Frame scan read timed out'));
+    }, 500);
   });
   try {
-    const checks = import('./video-visual').then(({ withVisualChecks }) =>
-      withVisualChecks(published),
-    );
     return await Promise.race([checks, timeout]);
   } catch {
     console.warn('VideoGenX visual checks unavailable');

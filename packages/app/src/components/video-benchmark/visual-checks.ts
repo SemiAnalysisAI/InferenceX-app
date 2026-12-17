@@ -1,20 +1,16 @@
-export interface VisualItem {
-  id: string;
-  en: string;
-  zh: string;
-  verdict: 'yes' | 'partly' | 'no' | 'uncertain';
-  seconds: number[];
+export type Observation = { count: number; first: number } | null;
+
+export interface FrameScan {
+  status: 'complete';
+  revision: string;
+  checkedAt: string;
+  frameCount: number;
+  darkFrames: Observation;
+  stillSpans: Observation;
+  brightnessAlternation: Observation;
 }
-export type VisualAssessment =
-  | { status: 'pending' | 'failed' | 'paused' }
-  | {
-      status: 'complete';
-      model: string;
-      revision: string;
-      checkedAt: string;
-      darkFrames?: { count: number; first: number };
-      items: VisualItem[];
-    };
+
+export type VisualAssessment = FrameScan | { status: 'pending' | 'failed' };
 
 export interface VisualClip {
   cell: string;

@@ -17,6 +17,14 @@ import { text } from '@/lib/api/api-documentation-helpers';
 import { VIEW_QUERY_PARAMS, type ReadonlyView } from '../registry';
 
 const object: ApiSchema = { type: 'object', additionalProperties: true };
+const observation: ApiSchema = {
+  type: ['object', 'null'],
+  properties: {
+    count: { type: 'integer', minimum: 1 },
+    first: { type: 'number', minimum: 0, description: 'First occurrence in seconds.' },
+  },
+  required: ['count', 'first'],
+};
 const objects: ApiSchema = { type: 'array', items: object };
 const strings: ApiSchema = { type: 'array', items: { type: 'string' } };
 export const collectiveXEpCaseSchema: ApiSchema = {
@@ -35,7 +43,7 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
   description:
     'Per-clip evidence from the same selected artifacts and matching helper as the UI. No cohort PSNR aggregate; missing pairs remain null.',
   'x-description-zh':
-    '与播放器逐条对应。无配对时 PSNR 为 null，无汇总值。visual 完成后提供抽帧回答。darkFrames 记录近黑帧数和首帧时间。不评音频，不影响排名。',
+    '与播放器逐条对应。无配对时 PSNR 为 null，无汇总值。visual 记录接近全黑的帧数、画面变化很小及亮度快速交替的片段数和首次出现时间。仅完成后的 null 表示未检测到。',
   properties: {
     status: { type: 'string', enum: ['ready', 'partial', 'unavailable'] },
     groups: {
@@ -106,40 +114,21 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
                 visual: {
                   type: 'object',
                   description:
-                    'Optional model answers about sampled frames. Only complete carries items. Audio and performance rankings are unaffected.',
+                    'Optional full-frame scan. Only complete carries observations. Null means the pattern was absent at the configured threshold. No prompt verdict or audio rating.',
                   properties: {
-                    status: { type: 'string', enum: ['pending', 'paused', 'failed', 'complete'] },
-                    model: { type: 'string' },
+                    status: { type: 'string', enum: ['pending', 'failed', 'complete'] },
                     revision: { type: 'string' },
                     checkedAt: { type: 'string', format: 'date-time' },
-                    darkFrames: {
-                      type: 'object',
+                    frameCount: { type: 'integer', minimum: 11 },
+                    darkFrames: { ...observation, description: 'Nearly black frames.' },
+                    stillSpans: {
+                      ...observation,
                       description:
-                        'Present when the full-frame scan found nearly black frames. Count and first time in seconds are independent of the model answers.',
-                      properties: {
-                        count: { type: 'integer', minimum: 1 },
-                        first: { type: 'number', minimum: 0 },
-                      },
-                      required: ['count', 'first'],
+                        'Intervals of little frame-to-frame change lasting at least 0.5 seconds.',
                     },
-                    items: {
-                      type: 'array',
-                      items: {
-                        type: 'object',
-                        properties: {
-                          id: { type: 'string' },
-                          en: { type: 'string' },
-                          zh: { type: 'string' },
-                          verdict: { type: 'string', enum: ['yes', 'partly', 'no', 'uncertain'] },
-                          seconds: {
-                            type: 'array',
-                            items: { type: 'number' },
-                            description:
-                              'Cited frame times in the original. May be empty for an uncertain answer.',
-                          },
-                        },
-                        required: ['id', 'en', 'zh', 'verdict', 'seconds'],
-                      },
+                    brightnessAlternation: {
+                      ...observation,
+                      description: 'Bursts of rapid changes in mean brightness.',
                     },
                   },
                   required: ['status'],

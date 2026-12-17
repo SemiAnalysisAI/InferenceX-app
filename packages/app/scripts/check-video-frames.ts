@@ -9,12 +9,14 @@ import {
   claimVisual,
   enrollVisual,
   failVisualMedia,
+  finishScan,
   finishVisual,
+  scanCoverage,
   visualPublications,
   visualRunCoverage,
 } from '@semianalysisai/inferencex-db/queries/video-visual';
 import { limitedZip } from '@/lib/video/video-provenance';
-import { visualCandidates } from '@/lib/video/video-visual';
+import { SCAN_REVISION, visualCandidates } from '@/lib/video/video-visual';
 import {
   judgeFrames,
   VisualJudgeError,
@@ -28,7 +30,100 @@ class InvalidOriginalError extends Error {
   override name = 'InvalidOriginalError';
 }
 
-export async function sampleOriginal(data: Buffer, sha: string) {
+function observation(events: number[]) {
+  return events.length > 0 ? { count: events.length, first: events[0] } : null;
+}
+
+export function scanFrameSignals(log: string, times: number[], end: number) {
+  const blocks = log.split(/(?=^frame:)/mu).filter(Boolean);
+  if (blocks.length !== times.length || !Number.isFinite(end) || end <= times.at(-1)! || end > 15)
+    throw new InvalidOriginalError('Incomplete frame scan');
+  const frames = blocks.map((block, index) => {
+    const [header, ...lines] = block.trim().split(/\r?\n/u);
+    const match = /^frame:(?<index>\d+)\s+pts:\S+\s+pts_time:(?<time>\d+(?:\.\d+)?)$/u.exec(
+      header,
+    )?.groups;
+    if (
+      !match ||
+      Number(match.index) !== index ||
+      Math.abs(Number(match.time) - times[index]) > 0.0001
+    )
+      throw new InvalidOriginalError('Incomplete frame scan');
+    const values = new Map<string, string>();
+    for (const line of lines) {
+      const equals = line.indexOf('=');
+      if (equals !== -1) values.set(line.slice(0, equals), line.slice(equals + 1));
+    }
+    const get = (name: string) => {
+      const raw = values.get(`lavfi.signalstats.${name}`);
+      const value = Number(raw);
+      if (!raw?.trim() || !Number.isFinite(value) || value < 0 || value > 255)
+        throw new InvalidOriginalError('Incomplete frame scan');
+      return value;
+    };
+    return {
+      seconds: times[index],
+      yAvg: get('YAVG'),
+      yDiff: get('YDIF'),
+      uDiff: get('UDIF'),
+      vDiff: get('VDIF'),
+      yMax: get('YMAX'),
+    };
+  });
+  const dark = frames.filter((f) => f.yMax <= 16).map((f) => f.seconds);
+
+  // Close the last interval at the end of the video stream, including the last frame.
+  const holds: number[] = [];
+  let stillStart: number | null = null;
+  for (let i = 1; i <= frames.length; i++) {
+    const f = frames[i];
+    const same = f !== undefined && f.yDiff <= 0.255 && f.uDiff <= 0.255 && f.vDiff <= 0.255;
+    if (same && stillStart === null) stillStart = i - 1;
+    if (!same && stillStart !== null) {
+      const start = frames[stillStart].seconds;
+      const stop = f?.seconds ?? end;
+      if (stop - start >= 0.5 - 0.000001) holds.push(start);
+      stillStart = null;
+    }
+  }
+
+  // Compare change in mean luma to mean absolute pixel change to screen for coherent jumps.
+  const jumps: { seconds: number; sign: number }[] = [];
+  for (let i = 1; i < frames.length; i++) {
+    const f = frames[i];
+    const delta = f.yAvg - frames[i - 1].yAvg;
+    if (
+      f.seconds - frames[i - 1].seconds <= 0.125 + 0.000001 &&
+      Math.abs(delta) >= 20 &&
+      Math.abs(delta) >= 0.75 * f.yDiff
+    )
+      jumps.push({ seconds: f.seconds, sign: Math.sign(delta) });
+  }
+  const bursts: number[] = [];
+  let episodeEnd = -Infinity;
+  for (let i = 0; i < jumps.length; i++) {
+    let j = i;
+    while (
+      j + 1 < jumps.length &&
+      jumps[j + 1].seconds - jumps[i].seconds <= 0.5 + 0.000001 &&
+      jumps[j + 1].seconds - jumps[j].seconds <= 0.125 + 0.000001
+    )
+      j++;
+    if (j - i + 1 < 6 || jumps[j].seconds - jumps[i].seconds < 0.375 - 0.000001) continue;
+    let flips = 0;
+    for (let k = i + 1; k <= j; k++) if (jumps[k].sign !== jumps[k - 1].sign) flips++;
+    if (flips < 4) continue;
+    if (jumps[i].seconds > episodeEnd + 0.000001) bursts.push(jumps[i].seconds);
+    episodeEnd = jumps[j].seconds;
+  }
+  return {
+    darkFrames: observation(dark),
+    stillSpans: observation(holds),
+    brightnessAlternation: observation(bursts),
+  };
+}
+
+export async function sampleOriginal(data: Buffer, sha: string, scanOnly = false) {
   if (hash(data) !== sha) throw new InvalidOriginalError('Original digest mismatch');
   const dir = await mkdtemp(join(tmpdir(), 'vgx-'));
   try {
@@ -47,14 +142,15 @@ export async function sampleOriginal(data: Buffer, sha: string) {
         '-select_streams',
         'v:0',
         '-show_entries',
-        'frame=best_effort_timestamp_time',
+        'stream=duration:frame=best_effort_timestamp_time',
         '-of',
         'json',
       ],
       options,
     );
-    const { frames } = JSON.parse(probe.toString()) as {
+    const { frames, streams } = JSON.parse(probe.toString()) as {
       frames: { best_effort_timestamp_time: string }[];
+      streams: { duration?: string }[];
     };
     if (frames.length < 11 || frames.length > 1024)
       throw new InvalidOriginalError('Unexpected frame count');
@@ -68,58 +164,79 @@ export async function sampleOriginal(data: Buffer, sha: string) {
     )
       throw new InvalidOriginalError('Unexpected frame timestamps');
     const select = indices.map((n) => `eq(n,${n})`).join('+');
-    // Inspect 8-bit luma before sampling. Every pixel must be <=16 (limited-range
-    // black, or very dark in full range). The scan does not reformat the JPEG branch.
-    const scan =
-      'blackframe=amount=100:threshold=17,metadata=print:key=lavfi.blackframe.pblack:file=dark.txt';
+    const scan = 'format=yuv420p,signalstats,metadata=print:file=signals.txt';
     execFileSync(
       'ffmpeg',
       [
         '-nostdin',
+        '-xerror',
         ...input,
         '-map',
         '0:v:0',
         '-map_metadata',
         '-1',
         '-vf',
-        `split[scan][samples];[scan]${scan},nullsink;[samples]select='${select}',scale=640:640:force_original_aspect_ratio=decrease`,
-        '-fps_mode',
-        'passthrough',
-        '-q:v',
-        '4',
-        '%d.jpg',
+        ...(scanOnly
+          ? [scan, '-f', 'null', '-']
+          : [
+              `split[scan][samples];[scan]${scan},nullsink;[samples]select='${select}',scale=640:640:force_original_aspect_ratio=decrease`,
+              '-fps_mode',
+              'passthrough',
+              '-q:v',
+              '4',
+              '%d.jpg',
+            ]),
       ],
       options,
     );
-    const log = await readFile(join(dir, 'dark.txt'), 'utf8');
-    const dark = [...log.matchAll(/^frame:(?<index>\d+).*\nlavfi\.blackframe\.pblack=100$/gmu)];
-    const first = dark[0]?.groups?.index;
-    const darkFrames =
-      first === undefined ? null : { count: dark.length, first: times[Number(first)] };
-    const samples = await Promise.all(
-      indices.map(async (n, i) => ({
-        seconds: times[n],
-        jpeg: await readFile(join(dir, `${i + 1}.jpg`), 'base64'),
-      })),
-    );
-    return { frames: samples, darkFrames };
+    const log = await readFile(join(dir, 'signals.txt'), 'utf8');
+    const end = Number(streams[0]?.duration);
+    const { darkFrames, stillSpans, brightnessAlternation } = scanFrameSignals(log, times, end);
+    const samples = scanOnly
+      ? []
+      : await Promise.all(
+          indices.map(async (n, i) => ({
+            seconds: times[n],
+            jpeg: await readFile(join(dir, `${i + 1}.jpg`), 'base64'),
+          })),
+        );
+    return {
+      frames: samples,
+      frameCount: frames.length,
+      darkFrames,
+      stillSpans,
+      brightnessAlternation,
+    };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-function settings() {
-  const { VGX_VISUAL_RUNS: scope, VGX_VISUAL_LIMIT: limit, NEUROSPARK_API_KEY: key } = process.env;
+type Config = { scope: string } & ({ limit: null } | { limit: number; key: string });
+
+function settings(): Config {
+  const args = process.argv.slice(2);
+  if (args.length === 0 && process.env.VGX_VISUAL_RUNS)
+    return { scope: process.env.VGX_VISUAL_RUNS, limit: null };
+  if (args.length !== 1 || args[0] !== '--shadow')
+    throw new Error('Set VGX_VISUAL_RUNS to scan approved originals');
+  const {
+    VGX_VISUAL_SHADOW_RUNS: scope,
+    VGX_VISUAL_LIMIT: limit,
+    NEUROSPARK_API_KEY: key,
+  } = process.env;
   if (!scope || !limit || !/^[1-9]\d{0,5}$/u.test(limit) || !key?.trim())
-    throw new Error('A scope, total request ceiling and provider key are required');
+    throw new Error('Private model checks require named runs, a lifetime request limit and a key');
   return { scope, limit: Number(limit), key };
 }
 
-export async function checkVideoFrames(
-  sql: Sql,
-  { scope, limit, key }: ReturnType<typeof settings>,
-) {
-  const publications = await visualPublications(sql, VISUAL_REVISION, scope, limit);
+export async function checkVideoFrames(sql: Sql, config: Config) {
+  const { scope, limit } = config;
+  const scanOnly = limit === null;
+  if (!scanOnly && scope.startsWith('from:'))
+    throw new Error('Private model checks require explicit source run IDs');
+  const revision = scanOnly ? SCAN_REVISION : VISUAL_REVISION;
+  const publications = await visualPublications(sql, revision, scope, limit);
   const work = new Map<string, ReturnType<typeof visualCandidates>>();
   const counts = {
     publications: publications.length,
@@ -134,7 +251,7 @@ export async function checkVideoFrames(
     let clips;
     try {
       if (!docs.index || !docs.approval) throw new Error('Missing publication');
-      clips = visualCandidates(JSON.parse(docs.index), pub, JSON.parse(docs.approval));
+      clips = visualCandidates(JSON.parse(docs.index), pub, JSON.parse(docs.approval), scanOnly);
     } catch {
       console.error('Invalid publication', pub.runId, pub.artifactId);
       counts.failed++;
@@ -145,7 +262,7 @@ export async function checkVideoFrames(
       await enrollVisual(
         sql,
         pub.id,
-        VISUAL_REVISION,
+        revision,
         clips.map((c) => c.input),
         limit,
       ),
@@ -156,7 +273,12 @@ export async function checkVideoFrames(
   }
 
   if (!scope.startsWith('from:')) {
-    const coverage = await visualRunCoverage(sql, VISUAL_REVISION, VISUAL_MODEL, scope.split(','));
+    const coverage = await visualRunCoverage(
+      sql,
+      revision,
+      scanOnly ? null : VISUAL_MODEL,
+      scope.split(','),
+    );
     for (const row of coverage) console.log('named_run_enrollment', row);
     if (coverage.some((row) => row.enrolled === 0))
       throw new Error('Named run has no qualifying enrolled input');
@@ -164,7 +286,7 @@ export async function checkVideoFrames(
 
   // Round-robin so a two-request canary can cover two different runs.
   const seen = new Set<string>();
-  const deadline = Date.now() + 12 * 60_000;
+  const deadline = Date.now() + 9 * 60_000;
   while (work.size > 0) {
     for (const [run, queue] of work) {
       const clip = queue.shift();
@@ -173,7 +295,12 @@ export async function checkVideoFrames(
         continue;
       }
       if (seen.has(clip.input)) continue;
-      if (seen.size >= 20 || counts.attempted >= limit || Date.now() >= deadline) return counts;
+      if (
+        seen.size >= (scanOnly ? 80 : 20) ||
+        (limit !== null && counts.attempted >= limit) ||
+        Date.now() >= deadline
+      )
+        return counts;
       seen.add(clip.input);
       let sampled;
       try {
@@ -188,7 +315,7 @@ export async function checkVideoFrames(
           throw new Error('Original unavailable');
         }
         const data = Buffer.from(await new Response(limitedZip(response)).arrayBuffer());
-        sampled = await sampleOriginal(data, clip.mediaSha);
+        sampled = await sampleOriginal(data, clip.mediaSha, scanOnly);
       } catch (error) {
         // Missing tools or temporary storage are worker failures, not bad clips.
         if (
@@ -205,16 +332,26 @@ export async function checkVideoFrames(
         counts[retry ? 'retry' : 'failed']++;
         continue;
       }
-      const { frames, darkFrames } = sampled;
+      const { frames, ...measurements } = sampled;
+      if (config.limit === null) {
+        const saved = await finishScan(sql, clip.input, {
+          status: 'complete',
+          revision,
+          checkedAt: new Date().toISOString(),
+          ...measurements,
+        });
+        if (saved) counts.completed++;
+        continue;
+      }
       const framesSha = hash(JSON.stringify(frames));
-      const attempt = await claimVisual(sql, clip.artifact, VISUAL_REVISION, clip.input, limit);
+      const attempt = await claimVisual(sql, clip.artifact, revision, clip.input, config.limit);
       if (attempt === null) return counts;
       counts.attempted++;
-      const responseData = await judgeFrames(clip.caseId, clip.prompt, frames, key).catch(
+      const responseData = await judgeFrames(clip.caseId, clip.prompt, frames, config.key).catch(
         async (error: unknown) => {
           const retry = error instanceof VisualJudgeError && error.retryable && attempt < 2;
           const usage = error instanceof VisualJudgeError ? error.usage : {};
-          const halt = error instanceof VisualJudgeError && error.halt;
+          const halt = !(error instanceof VisualJudgeError) || error.halt;
           await finishVisual(
             sql,
             clip.input,
@@ -232,10 +369,10 @@ export async function checkVideoFrames(
       const result = {
         status: 'complete',
         model: VISUAL_MODEL,
-        revision: VISUAL_REVISION,
+        revision,
         checkedAt: new Date().toISOString(),
         items,
-        ...(darkFrames && { darkFrames }),
+        ...(measurements.darkFrames && { darkFrames: measurements.darkFrames }),
       };
       const stored = await finishVisual(sql, clip.input, attempt, 'complete', result, {
         ...usage,
@@ -256,13 +393,19 @@ if (import.meta.main) {
   });
   try {
     const counts = await checkVideoFrames(sql, config);
-    console.log(VISUAL_REVISION, counts);
+    const revision = config.limit === null ? SCAN_REVISION : VISUAL_REVISION;
+    console.log(revision, counts);
     if (counts.failed || counts.retry) process.exitCode = 1;
+    if (config.limit === null) {
+      const coverage = await scanCoverage(sql, revision, config.scope);
+      console.log('scan_coverage', coverage);
+      if (coverage.overdue || coverage.failed) process.exitCode = 1;
+    }
     if (!config.scope.startsWith('from:')) {
       const coverage = await visualRunCoverage(
         sql,
-        VISUAL_REVISION,
-        VISUAL_MODEL,
+        revision,
+        config.limit === null ? null : VISUAL_MODEL,
         config.scope.split(','),
       );
       for (const row of coverage) console.log('named_run_coverage', row);

@@ -1288,19 +1288,19 @@ retains prompt, seed and take; each clip retains hardware, point/slot/case/media
 identity, nullable `quality` and nullable `unscored`. The UI uses this same matching projection. All
 groups are returned, so the case picker is presentation-only.
 
-An enrolled clip can also have a `visual` object independent of PSNR. Only
-`status: complete` carries `model`, `revision`, `checkedAt` and `items`.
-Each item has `id`, question labels `en` and `zh`, a `verdict` (yes, partly,
-no or uncertain) and cited frame times in `seconds`. Pending, paused, failed
-or omitted checks give no verdict. Answers describe sampled images only.
+An enrolled clip can have a `visual` scan independent of PSNR. Only
+`complete` carries `revision`, `checkedAt`, `frameCount` and three observations.
+`darkFrames` counts nearly black frames. `stillSpans` counts intervals of
+little frame-to-frame change lasting at least 0.5 seconds. `brightnessAlternation`
+counts bursts of rapid changes in mean brightness. Each is either null
+(no match) or has a `count` and `first` time in seconds. A missing, pending
+or failed scan says nothing about the footage. These effects can be intentional.
+The API excludes private NeuroSpark results. No read submits a clip.
 
-On completion, optional `darkFrames` gives the `count` of nearly black frames found by scanning every frame and the `first` time in seconds.
-Seeking to a cited time is a player control. The read never submits a clip.
-
-可选的 `visual` 独立于 PSNR。只有 `complete` 包含模型、版本、时间和逐项回答。
-`seconds` 为播放器跳转时间。排队、暂停、失败、未提供或无法判断都不能算作符合。
-逐帧扫描若发现接近全黑的画面，`darkFrames` 给出帧数和首次出现的秒数。
-抽帧检查不评音频，不影响发布或排名。
+`visual` 是独立于 PSNR 的逐帧检查。只有 `complete` 提供规则版本、时间、帧数和三项观测。
+三项分别记录接近全黑的帧数、相邻画面变化很小且持续至少半秒的片段数和亮度快速交替的片段数。
+每项给出数量和首次出现的秒数，完成后的 null 表示未检测到。未运行或失败时没有结论。
+这些现象可能是有意的。接口不公开 NeuroSpark 的判断，不触发送评，也不影响排名。
 
 Quality retains `attachmentSha256`, exact candidate run/artifact/source/manifest/
 cell/slot/case/prompt/seed/media identity and original plan SHA; the reference's

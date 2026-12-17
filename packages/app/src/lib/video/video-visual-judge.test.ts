@@ -25,6 +25,7 @@ const frames = Array.from({ length: 11 }, (_, i) => ({
 const answers = questions.map(({ id }) => ({ id, verdict: 'yes', frames: [10, 0] }));
 const judge = () => judgeFrames(case_id, prompt, frames, 'mock-key');
 const completion = (items: unknown[]) => ({
+  id: 'test-response',
   model: VISUAL_MODEL,
   choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ items }) } }],
   usage: { prompt_tokens: 4271, completion_tokens: 331 },
@@ -109,6 +110,15 @@ it('withholds motion claims when both cited images match, even if another frame 
 
 const replace = (changes: object) =>
   completion([{ ...answers[0], ...changes }, ...answers.slice(1)]);
+
+it('stops metered work when a successful response cannot be reconciled', async () => {
+  post.mockResolvedValueOnce(Response.json({ ...completion(answers), usage: null }));
+  await expect(judge()).rejects.toMatchObject({
+    halt: true,
+    retryable: false,
+    usage: { requestId: 'test-response', inputTokens: null },
+  });
+});
 
 it('rejects incomplete, misbound or ungrounded verdicts while retaining private billing metadata', async () => {
   for (const response of [

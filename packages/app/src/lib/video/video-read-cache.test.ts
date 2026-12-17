@@ -75,12 +75,18 @@ describe('shared VideoGenX read cache', () => {
   it('keeps serving the approved media when the optional visual store stalls or is disabled', async () => {
     mocked(storedArtifacts).mockResolvedValue([artifact]);
     mocked(readPublishedArtifact).mockResolvedValue({ saved, complete: true });
-    visualRead.mockImplementationOnce(() => new Promise<never>(() => {}));
+    const stalled = Promise.withResolvers<typeof saved>();
+    visualRead.mockReturnValueOnce(stalled.promise);
     process.env.VGX_VISUAL_PUBLIC = '1';
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
+    await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
+    expect(visualRead).toHaveBeenCalledTimes(1);
+    stalled.resolve(saved);
+    visualRead.mockResolvedValueOnce({ ...saved, visual: [] });
     await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual({ ...saved, visual: [] });
     delete process.env.VGX_VISUAL_PUBLIC;
     await expect(cachedPublishedArtifact('10', '20')).resolves.toEqual(saved);
-    expect(visualRead).toHaveBeenCalledTimes(1);
+    expect(visualRead).toHaveBeenCalledTimes(2);
   });
 
   it('caches each read source apart, so turning VIDEOGENX_SOURCE on never serves Blob values', async () => {

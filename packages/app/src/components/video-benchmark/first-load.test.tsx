@@ -123,14 +123,12 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
       candidate.slot_id,
       {
         status: 'complete',
-        model: 'test',
-        revision: 'v1',
+        frameCount: 124,
+        revision: 'vgx-frames-v1',
         checkedAt: '2026-12-17',
         darkFrames: { count: 1, first: 0.25 },
-        items: [
-          { id: 'drum', en: 'Is there a drum?', zh: '有鼓吗？', verdict: 'yes', seconds: [1.25] },
-          { id: 'tap', en: 'Is it tapped?', zh: '有人敲鼓吗？', verdict: 'uncertain', seconds: [] },
-        ],
+        stillSpans: { count: 1, first: 1.25 },
+        brightnessAlternation: null,
       },
     ],
   ]);
@@ -155,9 +153,9 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   const evidence = await eventually(() => get('button[aria-label$="at 1.25 s"]'));
   const panel = evidence.closest('details')!;
   click(get('summary', panel));
-  expect(panel.textContent).toContain('Inconclusive');
+  expect(panel.textContent).toContain('2 of 3 patterns detected');
   const video = get<HTMLVideoElement>('[data-side="a"] video');
-  expect(panel.textContent).toContain('one nearly black frame');
+  expect(panel.textContent).toContain('Near-black frames');
   click(get('button[aria-label$="at 0.25 s"]', panel));
   expect(video.currentTime).toBeCloseTo(0.25 + 0.5 / 24);
   click(evidence);

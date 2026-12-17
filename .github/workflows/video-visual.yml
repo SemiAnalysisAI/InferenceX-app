@@ -32,10 +32,16 @@ jobs:
           CYPRESS_INSTALL_BINARY: '0'
       - name: Install ffmpeg
         run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
-      - name: Check approved originals
+      - name: Scan approved originals
         run: bun packages/app/scripts/check-video-frames.ts
+        env:
+          DATABASE_VIDEOGENX_WRITE_URL: ${{ secrets.DATABASE_VIDEOGENX_WRITE_URL }}
+          VGX_VISUAL_RUNS: ${{ vars.VGX_VISUAL_RUNS }}
+      - name: Run private NeuroSpark trial
+        if: vars.VGX_VISUAL_SHADOW_RUNS != ''
+        run: bun packages/app/scripts/check-video-frames.ts --shadow
         env:
           DATABASE_VIDEOGENX_WRITE_URL: ${{ secrets.DATABASE_VIDEOGENX_WRITE_URL }}
           NEUROSPARK_API_KEY: ${{ secrets.NEUROSPARK_API_KEY }}
           VGX_VISUAL_LIMIT: ${{ vars.VGX_VISUAL_LIMIT }}
-          VGX_VISUAL_RUNS: ${{ vars.VGX_VISUAL_RUNS }}
+          VGX_VISUAL_SHADOW_RUNS: ${{ vars.VGX_VISUAL_SHADOW_RUNS }}
