@@ -207,12 +207,9 @@ export class RackPowerSupply extends FrozenModel {
     this.surviving_shelves = validate_count(surviving_shelves);
     this.shelf = shelf;
     this.provenance = provenance;
-    if (
-      !(
-        this.surviving_shelves <= this.active_shelves &&
-        this.active_shelves <= this.installed_shelves
-      )
-    ) {
+    if (!(
+      this.surviving_shelves <= this.active_shelves && this.active_shelves <= this.installed_shelves
+    )) {
       throw new ValidationError('Shelf counts require surviving <= active <= installed');
     }
   }

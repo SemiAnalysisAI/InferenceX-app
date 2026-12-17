@@ -131,7 +131,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-current-inferencex-image-view',
-    sourceSha256: 'f63cfee912b1346eecf531368ca05898484d902df52fa8465e7bed7987664b22',
+    sourceSha256: 'e2b5971f0c38581659e3f772e1b3c3e2325a36eaf50c3f3cd33b3f7234b26618',
   },
   {
     source: 'src/app/api/v1/views/evaluation/route.ts',
