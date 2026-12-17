@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
+import { NewsTimeline } from '@/components/news/news-timeline';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
+import { newsTimelineMonths } from '@/lib/news/news-calendar';
 import { newsSelection } from '@/lib/news/news-selection';
 import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
 
@@ -52,12 +54,14 @@ function hideRule(listId: string, facet: Facet, values: readonly string[]): stri
  * (`?engine=vllm,sglang&vendor=nvidia`) so a filtered list can be shared.
  */
 export function NewsFilters({
+  children,
   listId,
   engines,
   vendors,
   calendar,
   locale,
 }: {
+  children?: React.ReactNode;
   listId: string;
   engines: readonly NewsFilterOption[];
   vendors: readonly NewsFilterOption[];
@@ -66,7 +70,11 @@ export function NewsFilters({
 }) {
   const t = STRINGS[locale];
   const [selected, setSelected] = useState<Record<Facet, string[]>>({ engine: [], vendor: [] });
-  const [empty, setEmpty] = useState(false);
+  const [visible, setVisible] = useState<Set<string>>();
+  const months = useMemo(
+    () => newsTimelineMonths(calendar.byDate, visible),
+    [calendar.byDate, visible],
+  );
   const pendingFragment = useRef('');
 
   useEffect(() => {
@@ -100,10 +108,14 @@ export function NewsFilters({
     }
   }, [listId, selected]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (selected.engine.length + selected.vendor.length === 0) {
+      setVisible(undefined);
+      return;
+    }
     const rows = document.querySelectorAll<HTMLElement>(`#${listId}>li`);
-    setEmpty(rows.length > 0 && [...rows].every((row) => row.offsetParent === null));
-  }, [listId, selected]);
+    setVisible(new Set([...rows].filter((row) => row.offsetParent !== null).map((row) => row.id)));
+  }, [listId, selected, calendar.byDate]);
 
   const update = (next: Record<Facet, string[]>) => {
     setSelected(next);
@@ -185,8 +197,14 @@ export function NewsFilters({
             </Button>
           )}
         </div>
-        {empty && <p className="text-base text-muted-foreground">{t.none}</p>}
+        {visible?.size === 0 && <p className="text-base text-muted-foreground">{t.none}</p>}
       </div>
+      {children && (
+        <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-5">
+          <NewsTimeline months={months} locale={locale} />
+          {children}
+        </div>
+      )}
     </>
   );
 }

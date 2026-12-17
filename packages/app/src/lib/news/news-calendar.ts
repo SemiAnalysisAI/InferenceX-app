@@ -10,6 +10,30 @@ export interface NewsCalendarItem {
 /** A calendar month as `YYYY-MM`. */
 export type NewsCalendarMonth = string;
 
+export interface TimelineMonth {
+  month: NewsCalendarMonth;
+  id: string;
+  count: number;
+}
+
+/** The first matching entry in feed order is the target, even for a backdated update. */
+export function newsTimelineMonths(
+  byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>,
+  visible?: ReadonlySet<string>,
+): TimelineMonth[] {
+  const groups = new Map<string, TimelineMonth>();
+  for (const [date, items] of Object.entries(byDate)) {
+    const month = date.slice(0, 7);
+    for (const { id } of items) {
+      if (visible && !visible.has(id)) continue;
+      const group = groups.get(month);
+      if (group) group.count++;
+      else groups.set(month, { month, id, count: 1 });
+    }
+  }
+  return [...groups.values()];
+}
+
 export interface NewsCalendarDay {
   /** `YYYY-MM-DD`. */
   date: string;

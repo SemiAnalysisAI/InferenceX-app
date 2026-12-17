@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 
 import type { NewsEntry } from './news';
-import { addMonths, buildNewsMonthGrid, groupNewsByDate, newsMonthRange } from './news-calendar';
+import {
+  addMonths,
+  buildNewsMonthGrid,
+  groupNewsByDate,
+  newsMonthRange,
+  newsTimelineMonths,
+} from './news-calendar';
 
 function entry(id: string, date: string): NewsEntry {
   return {
@@ -15,6 +21,25 @@ function entry(id: string, date: string): NewsEntry {
 }
 
 describe('news calendar', () => {
+  it('counts matching rows by publication month and skips empty months across years', () => {
+    const days = groupNewsByDate(
+      [
+        entry('hidden', '2026-12-09'),
+        entry('first', '2026-12-09'),
+        entry('second', '2026-12-01'),
+        entry('filtered', '2026-11-15'),
+        entry('2026-01-01-backdated', '2025-12-20'),
+      ],
+      'en',
+    );
+    expect(newsTimelineMonths(days)[0]).toEqual({ month: '2026-12', id: 'hidden', count: 3 });
+    expect(newsTimelineMonths(days, new Set(['first', 'second', '2026-01-01-backdated']))).toEqual([
+      { month: '2026-12', id: 'first', count: 2 },
+      { month: '2025-12', id: '2026-01-01-backdated', count: 1 },
+    ]);
+    expect(newsTimelineMonths(days, new Set())).toEqual([]);
+  });
+
   it('groups entries by day in feed order', () => {
     const byDate = groupNewsByDate(
       [entry('a', '2026-12-09'), entry('b', '2026-12-09'), entry('c', '2026-12-11')],

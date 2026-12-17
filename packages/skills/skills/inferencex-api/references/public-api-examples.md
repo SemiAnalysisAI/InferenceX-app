@@ -103,6 +103,8 @@ For the landing news modal, read the first five `entries` from unfiltered
 the original destination. Use `entry.href` to preserve the original filters.
 If `summary` is empty, show only the headline. For a live inference link,
 keep `i_best` and `i_active` together to preserve the selected curves.
+For the timeline, group filtered entries by the first seven characters of
+`date`, not the ID prefix. Keep the first matching anchor and count per month.
 
 For a saved snapshot or comparison, GET `entry.savedChartApiUrl` to read
 [inference series](dashboard-views.md) with the selected model, scenario,

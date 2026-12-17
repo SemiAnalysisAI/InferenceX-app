@@ -1,4 +1,48 @@
 describe('News layout', () => {
+  it('follows scrolling and links to the first visible entry in a filtered month', () => {
+    cy.viewport(1440, 900);
+    cy.visit('/news?engine=sglang&vendor=nvidia');
+    const rail = '[data-testid="news-timeline"]';
+    cy.get('[data-testid="news-filters"]').should('contain', 'NVIDIA');
+    cy.get(`${rail} a`)
+      .eq(1)
+      .then(($link) => {
+        const hash = $link.attr('href')!;
+        const month = $link.attr('data-month')!;
+        cy.wrap($link).click();
+        cy.location('hash').should('eq', hash);
+        cy.location('search').should('eq', '?engine=sglang&vendor=nvidia');
+        cy.get(`${rail} [aria-current="date"]`).should('have.attr', 'data-month', month);
+        cy.get(`#news-list>li[id="${hash.slice(1)}"]`).should(($row) => {
+          expect($row[0].getBoundingClientRect().top).to.be.closeTo(80, 2);
+          expect($row[0].dataset.engines).to.include('sglang');
+          expect($row[0].dataset.vendors).to.include('nvidia');
+        });
+        cy.scrollTo('top');
+        cy.get(`${rail} a`).first().should('have.attr', 'aria-current', 'date');
+      });
+  });
+
+  it('keeps the Chinese month picker below the header on a phone', () => {
+    cy.viewport(390, 844);
+    cy.visit('/zh/news');
+    const picker = '[data-testid="news-timeline"] select';
+    cy.get(`${picker} option`)
+      .eq(1)
+      .then(($option) => {
+        const month = $option.attr('value')!;
+        cy.get(picker).select(month);
+        cy.location('hash').should('not.eq', '');
+        cy.get(picker).should(($picker) => {
+          expect($picker.val()).to.eq(month);
+          expect($picker[0].getBoundingClientRect().top).to.be.closeTo(57, 2);
+          expect($picker.find('option:selected').text()).to.include('年');
+        });
+        cy.get('[data-testid="news-timeline"] button').first().click();
+        cy.get(picker).should('not.have.value', month);
+      });
+  });
+
   for (const [prefix, width] of [
     ['', 1440],
     ['/zh', 390],

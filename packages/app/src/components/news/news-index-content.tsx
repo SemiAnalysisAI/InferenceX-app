@@ -56,17 +56,16 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         </div>
       </header>
       {range ? (
-        <>
-          <NewsFilters
-            listId={LIST_ID}
-            engines={engines}
-            vendors={vendors}
-            calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
-            locale={locale}
-          />
+        <NewsFilters
+          listId={LIST_ID}
+          engines={engines}
+          vendors={vendors}
+          calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
+          locale={locale}
+        >
           <ol
             id={LIST_ID}
-            className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
+            className="min-w-0 divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
           >
             {rows.map(({ entry, facets }) => (
               <li
@@ -75,13 +74,13 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
                 data-engines={facets.engines.join(' ')}
                 data-vendors={facets.vendors.join(' ').toLowerCase()}
                 tabIndex={-1}
-                className="scroll-mt-24 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+                className="scroll-mt-28 lg:scroll-mt-20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
               >
                 <NewsRow entry={entry} locale={locale} headingAs="h2" />
               </li>
             ))}
           </ol>
-        </>
+        </NewsFilters>
       ) : (
         <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
