@@ -80,7 +80,7 @@ export function NewsFilters({
     [calendar.byDate, visible],
   );
   const pendingFragment = useRef('');
-  // Keep navigation intent even when an empty filter unmounts the timeline.
+  // null reads the initial URL once; an empty string means the reader left the target.
   const timelineFragment = useRef<string | null>(null);
 
   useEffect(() => {
@@ -123,11 +123,13 @@ export function NewsFilters({
       return;
     }
     const rows = document.querySelectorAll<HTMLElement>(`#${listId}>li`);
-    setVisible(new Set([...rows].filter((row) => row.offsetParent !== null).map((row) => row.id)));
+    const ids = new Set([...rows].filter((row) => row.offsetParent !== null).map((row) => row.id));
+    const fragment = timelineFragment.current ?? window.location.hash;
+    if (fragment && !ids.has(fragment.slice(1))) timelineFragment.current = '';
+    setVisible(ids);
   }, [listId, selected, calendar.byDate]);
 
-  const update = (next: Record<Facet, string[]>, destination = '') => {
-    timelineFragment.current = destination;
+  const update = (next: Record<Facet, string[]>) => {
     setSelected(next);
     const url = new URL(window.location.href);
     for (const facet of ['engine', 'vendor'] as const) {
@@ -161,7 +163,7 @@ export function NewsFilters({
     }
     // Remove only the rules hiding this entry before the browser follows the fragment.
     if (next.engine !== selected.engine || next.vendor !== selected.vendor) {
-      flushSync(() => update(next, `#${id}`));
+      flushSync(() => update(next));
     }
   };
 
