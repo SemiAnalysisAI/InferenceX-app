@@ -28,6 +28,7 @@ const DYNAMIC_ROUTE_TEMPLATES = [
   `${getDashboardRoute('inference').path}/logs/[id]`,
   `${getDashboardRoute('inference').path}/[model]`,
   '/model/[slug]',
+  '/news/[slug]',
   `${getDashboardRoute('profit-estimator').path}/[model]`,
   `${getDashboardRoute('profit-estimator').path}/[model]/[...filters]`,
   `${getDashboardRoute('profit-estimator-per-gigawatt').path}/[model]`,

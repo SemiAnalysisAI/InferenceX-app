@@ -122,6 +122,9 @@ export function NewsFilters({
     for (const value of values) {
       if (!selected[facet].includes(value)) track('news_filter_selected', { facet, value });
     }
+    for (const value of selected[facet]) {
+      if (!values.includes(value)) track('news_filter_deselected', { facet, value });
+    }
   };
 
   const active = selected.engine.length + selected.vendor.length > 0;
@@ -179,7 +182,10 @@ export function NewsFilters({
               variant="ghost"
               size="xs"
               className="justify-self-start self-end lg:self-center"
-              onClick={() => update({ engine: [], vendor: [] })}
+              onClick={() => {
+                update({ engine: [], vendor: [] });
+                track('news_filters_cleared');
+              }}
             >
               {t.clear}
             </Button>

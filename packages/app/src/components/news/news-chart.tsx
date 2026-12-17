@@ -39,6 +39,7 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
   return (
     <a
       data-testid="news-dashboard-link"
+      data-news-event="news_dashboard_clicked"
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
         buttonVariants({ variant: 'brand', size: 'lg' }),

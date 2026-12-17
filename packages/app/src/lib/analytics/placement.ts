@@ -17,6 +17,9 @@ export type AnalyticsPlacement =
   /** Landing page sections outside the hero. */
   | 'landing_section'
   | 'news_index'
+  | 'news_detail'
+  /** The latest-news dialog on the landing page and dashboards. */
+  | 'news_dialog'
   | 'inference_dashboard'
   | 'blog_article'
   | 'glossary'
