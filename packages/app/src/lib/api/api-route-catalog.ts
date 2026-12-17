@@ -873,7 +873,7 @@ export const apiRouteCatalog = [
       en: 'UI drill-down for evaluation samples; its pagination and sample payload remain page-owned.',
       zh: '用于界面下钻评测样本；其分页和样本载荷仍由页面内部使用。',
     },
-    sourceSha256: '4b63d34c5b4882a592a4016a713416b1ac4df4ddfd44389bec514416edb6bf11',
+    sourceSha256: '0335db97c0732373898c46050e04fc60ff2b5d5b5a3ca864eeb2c64989ba25c7',
   },
   {
     source: 'src/app/api/v1/evaluations/route.ts',
