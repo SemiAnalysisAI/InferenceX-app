@@ -108,6 +108,12 @@ function showLaunchModal(win: Cypress.AUTWindow) {
 }
 
 describe('Shared news dialog', { testIsolation: true }, () => {
+  it('keeps the closed submission block in front of the dashboard', () => {
+    cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+  });
+
   for (const [first, next, title] of [
     ['/', '/infx/gpu-specs', 'Latest News'],
     ['/infx/gpu-specs', '/', 'Latest News'],
