@@ -1,22 +1,24 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 
-import { ChipDetailContent, ChipVsContent } from '@/components/chips/chip-page-sections';
 import {
-  getAllChipRouteSlugs,
-  getChipPage,
-  getChipVsPage,
-  type ChipVsPage,
-} from '@/lib/catalog/chip-pages';
+  ChipDetailContent,
+  ChipProfileContent,
+  ChipVsContent,
+} from '@/components/chips/chip-page-sections';
+import { getChipVsPage, type ChipVsPage } from '@/lib/catalog/chip-pages';
+import { chipProfile, chipRouteParams } from '@/lib/catalog/chip-profiles';
 import { enAlternates } from '@/lib/i18n/i18n';
 import { AUTHOR_NAME, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
 import {
   chipMetaDescription,
+  chipProfileMetadata,
   chipVsMetaDescription,
   chipMetaTitle,
   chipVsMetaTitle,
 } from '@/lib/seo/chip-meta';
 import { socialMetadata } from '@/lib/seo/social-metadata';
+import { catalogImage, chipCard } from '@/lib/seo/catalog-cards';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -25,7 +27,7 @@ interface Props {
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return getAllChipRouteSlugs().map((slug) => ({ slug }));
+  return chipRouteParams();
 }
 
 function vsKeywords(page: ChipVsPage): string[] {
@@ -46,8 +48,10 @@ function vsKeywords(page: ChipVsPage): string[] {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
 
-  const chip = getChipPage(slug);
-  if (chip) {
+  const profile = chipProfile(slug);
+  if (profile) {
+    const chip = profile.guide;
+    if (!chip) return chipProfileMetadata(profile, 'en');
     const title = chipMetaTitle(chip, 'en');
     const description = chipMetaDescription(chip, 'en');
     const url = `${SITE_URL}/chips/${chip.slug}`;
@@ -63,6 +67,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         url,
         locale: 'en',
         type: 'article',
+        images: [catalogImage(`/chips/${profile.slug}`, chipCard(profile, 'en'))],
       }),
     };
   }
@@ -91,8 +96,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ChipRoutePage({ params }: Props) {
   const { slug } = await params;
 
-  const chip = getChipPage(slug);
-  if (chip) return <ChipDetailContent entry={chip} locale="en" />;
+  const profile = chipProfile(slug);
+  if (profile) {
+    if (profile.slug !== slug) permanentRedirect(`/chips/${profile.slug}`);
+    if (profile.guide) return <ChipDetailContent entry={profile.guide} locale="en" />;
+    return <ChipProfileContent profile={profile} locale="en" />;
+  }
 
   const vsPage = getChipVsPage(slug);
   if (!vsPage) notFound();

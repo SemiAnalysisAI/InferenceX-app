@@ -8,7 +8,9 @@ import { enAlternates, type Locale, ZH_OG_LOCALE, zhAlternates } from '../i18n/i
 import { getHardwareByModelSlug } from '../compare/compare-availability';
 import { toModel } from '../compare/compare-enum-coerce';
 import { pageSocialImage } from '../seo/social-metadata';
+import { catalogImage, modelCard } from '../seo/catalog-cards';
 import { getModelArchitecture } from './model-architectures';
+import { isModelVisible } from './data-mappings';
 import { modelMetaDescription } from './model-meta-description';
 import { getLocalizedModelPage } from './model-pages-zh';
 
@@ -67,15 +69,15 @@ export function modelIndexMetadata(locale: Locale): Metadata {
 
 export async function modelDetailMetadata(slug: string, locale: Locale): Promise<Metadata> {
   const page = getLocalizedModelPage(slug, locale);
-  if (!page) return {};
+  if (!page || !isModelVisible(page.entry.displayName)) return {};
 
   const t = MODEL_PAGE_COPY[locale];
   const isZh = locale === 'zh';
   const title = t.detailTitle(page.meta.title);
   const enPath = `/model/${slug}`;
   const url = `${SITE_URL}${isZh ? '/zh' : ''}${enPath}`;
-  const image = pageSocialImage(enPath, locale, title);
   const model = toModel(page.entry.displayName);
+  const image = catalogImage(enPath, modelCard(page.meta.title, model, locale));
   const description = modelMetaDescription(
     page.meta.title,
     model ? getModelArchitecture(model) : undefined,
@@ -94,7 +96,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
       siteName: SITE_NAME,
       type: 'article',
       locale: isZh ? ZH_OG_LOCALE : 'en_US',
-      ...(isZh ? { images: [image] } : {}),
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
@@ -102,7 +104,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
       description,
       site: AUTHOR_HANDLE,
       creator: AUTHOR_HANDLE,
-      ...(isZh ? { images: [image] } : {}),
+      images: [image],
     },
   };
 }

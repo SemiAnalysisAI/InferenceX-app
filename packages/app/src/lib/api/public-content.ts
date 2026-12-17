@@ -16,6 +16,7 @@ import {
   getZhChipTranslation,
   localizeVsHighlightValueZh,
 } from '@/lib/catalog/chip-pages-zh';
+import { basicChipProfiles, chipProfile, relatedChipBenchmarks } from '@/lib/catalog/chip-profiles';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
 import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
 import { getAllGlossaryEntries, GLOSSARY_CATEGORIES } from '@/lib/content/glossary';
@@ -30,6 +31,7 @@ import { getAllHardwarePages, getHardwarePageBySlug } from '@/lib/hardware/hardw
 import { localePath, type Locale } from '@/lib/i18n/i18n';
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { chipVsMetaDescription, chipVsMetaTitle } from '@/lib/seo/chip-meta';
+import { chipCard } from '@/lib/seo/catalog-cards';
 import { ViewsApiParamError } from '@/lib/views-api/errors';
 import { publicGuides } from './public-guides';
 import { SECTIONS, siteLocale, type Section } from './site-params';
@@ -96,6 +98,18 @@ function chips(locale: Locale): Entry[] {
         },
       };
     }),
+    ...basicChipProfiles().map((profile) => ({
+      path: `/chips/${profile.slug}`,
+      title: profile.title,
+      summary: chipCard(profile, locale).intro.replaceAll('\n', ' · '),
+      detail: () => ({
+        hwKey: profile.slug,
+        vendor: profile.hw.vendor,
+        arch: profile.hw.arch,
+        tdp: profile.hw.tdp,
+        relatedBenchmarks: relatedChipBenchmarks(profile, locale),
+      }),
+    })),
     ...getAllChipVsPages().map((pair) => ({
       path: `/chips/${pair.slug}`,
       title: chipVsMetaTitle(pair, locale),
@@ -252,7 +266,10 @@ function sectionEntries(section: Section, { locale, tag, category, letter, q }: 
 }
 
 export async function publicContent(params: Params) {
-  const { section, path, locale } = params;
+  const { section, locale } = params;
+  const chip =
+    params.path?.startsWith('/chips/') && chipProfile(params.path.slice('/chips/'.length));
+  const path = chip ? `/chips/${chip.slug}` : params.path;
   const entries = [];
   for (const key of SECTIONS) {
     if (section && key !== section) continue;

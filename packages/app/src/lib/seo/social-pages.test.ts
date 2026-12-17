@@ -1,11 +1,64 @@
 import { describe, expect, it } from 'bun:test';
 
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { GET } from '@/app/social-card/[...path]/route';
+import { getAllChipPages } from '@/lib/catalog/chip-pages';
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
 import { getAllRunPageEntries } from '@/lib/live-seo/run-pages';
+import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
+import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 
+import { catalogImage } from './catalog-cards';
 import { socialCardForPath } from './social-pages';
 
+describe('public catalog covers', () => {
+  useFeatureGatedModel('GLM-5.3-Flash');
+
+  it('keeps unreleased model details out of direct image requests', () => {
+    expect(socialCardForPath('/infx/inference/glm-5-3-flash', 'zh')).toBeNull();
+  });
+});
+
 describe('social card page descriptors', () => {
+  it('redirects an older intro to the current version and rejects arbitrary overrides', async () => {
+    const path = '/chips/h100';
+    const card = socialCardForPath(path, 'en')!;
+    const params = Promise.resolve({ path: ['en', 'chips', 'h100'] });
+    const old = catalogImage(path, { ...card, intro: 'Hopper architecture' }).url;
+    const current = catalogImage(path, card).url;
+    const response = await GET(new Request(old), { params });
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get('location')!, old).href).toBe(current);
+    const invalid = await GET(new Request(`${current}&title=override`), { params });
+    expect(invalid.status).toBe(404);
+  });
+
+  it('covers every public model and registered accelerator in both languages', () => {
+    const paths = [
+      ...PUBLIC_INFERENCE_MODEL_SLUGS.map(({ slug }) => `/infx/inference/${slug}`),
+      ...Object.keys(HW_REGISTRY).map((key) => {
+        const guide = getAllChipPages().find((page) => page.hwKey === key);
+        return `/chips/${guide?.slug ?? key}`;
+      }),
+    ];
+    for (const path of paths) {
+      const en = socialCardForPath(path, 'en');
+      const zh = socialCardForPath(path, 'zh');
+      expect(en?.intro, path).toBeTruthy();
+      expect(zh?.intro, path).toBeTruthy();
+      expect(zh?.intro, path).not.toBe(en?.intro);
+    }
+  });
+
+  it('distinguishes active parameter counts at prefill and decode from chip specs', () => {
+    expect(socialCardForPath('/model/deepseek-v41-flash', 'en')?.intro).toContain(
+      '8B active in prefill · 16B in decode',
+    );
+    expect(socialCardForPath('/chips/gb300-nvl72', 'zh')?.intro).toContain('单芯片 278 GB');
+    expect(socialCardForPath('/chips/unknown-chip', 'zh')).toBeNull();
+    expect(socialCardForPath('/infx/inference/glm-5-3', 'en')?.intro).not.toContain('40B');
+  });
+
   it('keeps the homepage brand and localizes the featured inference card', () => {
     expect(socialCardForPath('/', 'en')).toMatchObject({
       art: 'home',

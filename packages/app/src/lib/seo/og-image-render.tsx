@@ -31,6 +31,7 @@ export interface SocialCard {
   art: SocialArt;
   title: string;
   caption?: string;
+  intro?: string;
   locale: Locale;
 }
 
@@ -84,7 +85,7 @@ function headlineSize(title: string) {
   return 46;
 }
 
-export async function renderSocialCard({ art, title, caption, locale }: SocialCard) {
+export async function renderSocialCard({ art, title, caption, intro, locale }: SocialCard) {
   const [background, logo, latin, cjk, mark] = await Promise.all([
     load(join(process.cwd(), 'public/brand/social', `${art}.jpg`)),
     load(join(process.cwd(), 'public/brand/logo-white.png')),
@@ -93,7 +94,8 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
       new URL('../compare-og-fonts/DMSans-Regular.ttf', import.meta.url),
       new URL('../compare-og-fonts/DMSans-Bold.ttf', import.meta.url),
     ),
-    locale === 'zh' || /[\p{Script=Han}\p{Script=Greek}]/u.test(title + (caption ?? ''))
+    locale === 'zh' ||
+    /[\p{Script=Han}\p{Script=Greek}]/u.test(title + (caption ?? '') + (intro ?? ''))
       ? fonts(
           'Noto Sans SC',
           new URL('../compare-og-fonts/NotoSansCJKsc-Social-Regular.otf', import.meta.url),
@@ -176,7 +178,7 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
               lineHeight: 1.14,
               letterSpacing: locale === 'zh' ? -1 : -fontSize * 0.035,
               textWrap: 'balance',
-              lineClamp: Math.round((caption ? 351 : 406) / (fontSize * 1.14)),
+              lineClamp: Math.round((intro ? 295 : caption ? 351 : 406) / (fontSize * 1.14)),
             }}
           >
             {title}
@@ -186,15 +188,30 @@ export async function renderSocialCard({ art, title, caption, locale }: SocialCa
           <div
             style={{
               display: 'block',
-              color: '#E2E8EA',
-              fontSize: wordmark ? 39 : 34,
-              fontWeight: 400,
+              color: intro ? '#FFFFFF' : '#E2E8EA',
+              fontSize: intro ? Math.min(48, headlineSize(caption) * 0.75) : wordmark ? 39 : 34,
+              fontWeight: intro ? 700 : 400,
+              letterSpacing: intro ? -1 : 0,
               lineHeight: 1.22,
               textWrap: 'balance',
-              lineClamp: 3,
+              lineClamp: intro ? 2 : 3,
             }}
           >
             {caption}
+          </div>
+        )}
+        {intro && (
+          <div
+            style={{
+              display: 'block',
+              color: '#D8E3EC',
+              fontSize: 34,
+              lineHeight: 1.3,
+              whiteSpace: 'pre-line',
+              lineClamp: 3,
+            }}
+          >
+            {intro}
           </div>
         )}
       </div>

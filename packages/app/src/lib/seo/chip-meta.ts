@@ -1,10 +1,36 @@
+import type { Metadata } from 'next';
+import { SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+
 import {
   getChipHw,
   getChipSpec,
   type ChipPageEntry,
   type ChipVsPage,
 } from '@/lib/catalog/chip-pages';
+import type { ChipProfile } from '@/lib/catalog/chip-profiles';
+import { enAlternates, type Locale, localePath, zhAlternates } from '@/lib/i18n/i18n';
+import { catalogImage, chipCard } from '@/lib/seo/catalog-cards';
 import { clampMetaDescription, fitMetaTitle } from '@/lib/seo/meta-text';
+import { socialMetadata } from '@/lib/seo/social-metadata';
+
+export function chipProfileMetadata(profile: ChipProfile, locale: Locale): Metadata {
+  const path = `/chips/${profile.slug}`;
+  const card = chipCard(profile, locale);
+  const description = card.intro.replaceAll('\n', ' · ');
+  return {
+    title: profile.title,
+    description,
+    robots: { index: false, follow: true },
+    alternates: locale === 'zh' ? zhAlternates(path) : enAlternates(path),
+    ...socialMetadata({
+      title: `${profile.title} | ${SITE_NAME}`,
+      description,
+      url: SITE_URL + localePath(path, locale),
+      locale,
+      images: [catalogImage(path, card)],
+    }),
+  };
+}
 
 function chipFacts(entry: ChipPageEntry) {
   const spec = getChipSpec(entry);
