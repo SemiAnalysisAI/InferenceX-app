@@ -88,6 +88,7 @@ const NON_METRIC_KEYS = new Set([
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
+  'server_cache_worker_excess_requests',
   'server_request_histogram_verified',
   ...responseKeys,
   'dataset',

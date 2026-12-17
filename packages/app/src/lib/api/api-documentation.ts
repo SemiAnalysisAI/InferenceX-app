@@ -399,6 +399,12 @@ const benchmarkMetricsSchema: ApiSchema = {
       description:
         'Number of warmup responses excluded after both phase-tagged usage sums matched the two whole-window server counters exactly.',
     },
+    server_cache_worker_excess_requests: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Requests the worker cache counters covered beyond the completed requests, on rows whose token totals come from a verified frontend pair. The cache hit rates include those extra requests.',
+    },
     server_request_histogram_verified: {
       type: 'integer',
       enum: [1],

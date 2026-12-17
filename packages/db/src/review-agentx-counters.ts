@@ -65,7 +65,7 @@ function observedFields(metrics: Record<string, number>) {
 export async function reviewAborts(
   row: Row,
   profile: () => AsyncIterable<string> | Iterable<string>,
-  review: { workerCacheMismatch?: boolean; coverageOnly?: boolean; prefillBootstrap?: number } = {},
+  review: { coverageOnly?: boolean; prefillBootstrap?: number } = {},
 ) {
   const { id, revision, metrics: m, csv } = row;
   if (
@@ -91,7 +91,7 @@ export async function reviewAborts(
     metrics.server_cache_incomplete === 1 &&
     agentxEvidence(metrics).status === 'verified';
   if (
-    (review.workerCacheMismatch || conflictingCache) &&
+    conflictingCache &&
     m.total_prompt_tokens === metrics.total_prompt_tokens &&
     m.total_generation_tokens === metrics.total_generation_tokens
   ) {

@@ -405,9 +405,10 @@ d,histogram,sglang:e2e_request_latency_seconds,11,1,decode`;
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 0.75,
+      server_cache_worker_excess_requests: 1,
     });
-    expect(retained.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(retained.server_cache_incomplete).toBeUndefined();
     expect(retained.server_warmup_requests_excluded).toBeUndefined();
   });
   it('binds mismatched SGLang legs to their own sums or matching MORI event counts', async () => {
@@ -474,8 +475,10 @@ d,histogram,vllm:request_generation_tokens,10,100,decode`;
     );
     expect(independent.metrics).toMatchObject({
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 800 / 1003,
+      server_cache_worker_excess_requests: 1,
     });
+    expect(independent.metrics.server_cache_incomplete).toBeUndefined();
   });
   const csv = `Endpoint,Type,Metric,total,engine_type,finished_reason
 p,counter,vllm:prompt_tokens,1000,prefill
@@ -595,7 +598,7 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
     const stale = await ingest(requests, { csv: input, replay: true }, unbound);
     expect(stale.server_mixed_window).toBe(1);
   });
-  it('keeps verified frontend totals but not reuse from an aborted worker window', () => {
+  it('keeps verified frontend totals and flags reuse from an aborted worker window', () => {
     const frontend = csv.replace(
       'Endpoint,Type,Metric,count,sum,engine_type',
       'f,counter,dynamo_frontend_input_sequence_tokens,1000,\nf,counter,dynamo_frontend_output_tokens,100,\nEndpoint,Type,Metric,count,sum,engine_type',
@@ -605,13 +608,14 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 0.8,
+      server_cache_worker_excess_requests: 2,
     });
-    expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_cache_incomplete).toBeUndefined();
     expect(metrics.server_mixed_window).toBeUndefined();
-    expect(
-      check(frontend.replace('decode,abort', 'decode,stop')).metrics.server_gpu_cache_hit_rate,
-    ).toBe(0.8);
+    const clean = check(frontend.replace('decode,abort', 'decode,stop')).metrics;
+    expect(clean.server_gpu_cache_hit_rate).toBe(0.8);
+    expect(clean.server_cache_worker_excess_requests).toBeUndefined();
   });
   it('does not use a mismatched count, sum, engine, reason or insufficient normal finishes', () => {
     for (const data of [

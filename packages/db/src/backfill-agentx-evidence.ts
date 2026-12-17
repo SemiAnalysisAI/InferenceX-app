@@ -71,6 +71,7 @@ const evidenceKeys = [
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
   'server_request_histogram_verified',
+  'server_cache_worker_excess_requests',
 ];
 
 function integer(text: string, min: number, max = Number.MAX_SAFE_INTEGER) {

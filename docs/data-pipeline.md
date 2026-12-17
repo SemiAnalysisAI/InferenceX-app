@@ -586,8 +586,9 @@ replay can reuse those counts only with a matching fingerprint of the CSV,
 JSONL and counts.
 Show completed response usage separately when available. Never subtract
 an estimated token count per abort or classify the excess as warmup.
-If a separate frontend pair passes coverage, keep those totals but
-withhold cache measurements from the affected worker window.
+If a separate frontend pair passes coverage, keep those totals and the
+worker cache rates, and record the extra worker requests as
+`server_cache_worker_excess_requests`.
 
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
 `prompt_cache_hit_tokens` per level. Withhold the rate unless independent

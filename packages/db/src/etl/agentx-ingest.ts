@@ -199,7 +199,6 @@ function measuredMoriRequests(leg: Scrape, role: string) {
 }
 
 interface ScrapeReview {
-  workerCacheMismatch?: boolean;
   coverageOnly?: boolean;
   prefillBootstrap?: number;
 }
@@ -413,6 +412,7 @@ export function applyAgentxScrape(
   }
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
+  delete metrics.server_cache_worker_excess_requests;
   const coverage = clientCoverage(raw, metrics);
   const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, sglangLegs, useFrontend } =
     deriveAgentxMeasurement({
@@ -677,10 +677,15 @@ export function applyAgentxScrape(
       });
     }
   }
-  if (useFrontend && (workerAborts || splitPopulation)) {
-    holdCache(metrics);
-    if (review) review.workerCacheMismatch = true;
-  }
+  // Worker cache counters then cover a few more requests than the frontend
+  // pair. Publish the rates and record how many, never withhold them.
+  if (
+    useFrontend &&
+    (workerAborts || splitPopulation) &&
+    CACHE_RATE_KEYS.some((key) => key in metrics)
+  )
+    metrics.server_cache_worker_excess_requests =
+      Math.max(workerAborts || 0, splitPopulation) - completed;
   // Ordinary drift merits a trace check. Only a corroborated longer window
   // or a measured abort invalidates a verified pair before that check.
   if (
