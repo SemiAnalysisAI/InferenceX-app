@@ -118,7 +118,8 @@ describe('GPU comparison agentic point detail', () => {
       },
     });
 
-    cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ force: true });
+    cy.wait('@agenticAvailability');
+    cy.get('[data-testid="gpu-multiselect"] [role="combobox"]').click({ scrollBehavior: 'center' });
     cy.get('[role="option"]').first().click();
     cy.contains('Comparison Date Range').should('be.visible');
     cy.contains('button', 'Select date range')
