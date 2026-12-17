@@ -65,6 +65,21 @@ describe('reserveEngineLogos', () => {
     expect(text.textContent).toBe('B200 (Dynamo SGLang)');
   });
 
+  it('keeps the icon before a TokenSpeed name cut off with an ellipsis', () => {
+    const text = pillText('MI355X FP4', ' (TokenSp…)');
+    expect(reserveEngineLogos(text)).toBe(1);
+    const slot = text.querySelector<SVGTSpanElement>('tspan.engine-logo-slot');
+    expect(slot?.dataset.engine).toBe('tokenspeed');
+    expect(slot?.textContent).toBe('TokenSp…');
+    expect(Number(slot?.getAttribute('dx'))).toBeGreaterThan(10);
+    expect(text.textContent).toBe('MI355X FP4 (TokenSp…)');
+  });
+
+  it('does not take a short or unrelated cut-off word for an engine', () => {
+    for (const label of ['B200 (To…)', 'B200 (TRT…)', 'B200 (vL…)', 'B200 (TokenSpeedy…)'])
+      expect(reserveEngineLogos(pillText(label))).toBe(0);
+  });
+
   it('counts existing slots without nesting them again', () => {
     const text = pillText('H100 (SGLang vLLM)');
     reserveEngineLogos(text);
