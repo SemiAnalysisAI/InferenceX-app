@@ -51,6 +51,13 @@ const getCachedEvalSampleOffset = cachedQuery(
   'eval-sample-offset',
 );
 
+/** Digits only, so `Number()` coercions such as `1.5`, `1e3`, `' 7 '` and `''` are rejected. */
+function parseIntegerParam(value: string, minimum: number): number | null {
+  if (!/^\d+$/u.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null;
+}
+
 /**
  * GET /api/v1/eval-samples?eval_result_id=N&filter=all|passed|failed&offset=0&limit=200&doc_id=N
  *
@@ -63,17 +70,17 @@ const getCachedEvalSampleOffset = cachedQuery(
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const evalResultId = Number(params.get('eval_result_id'));
+  const evalResultId = parseIntegerParam(params.get('eval_result_id') ?? '', 1);
   const docIdParam = params.get('doc_id');
-  const docId = docIdParam === null ? null : Math.trunc(Number(docIdParam));
+  const docId = docIdParam === null ? null : parseIntegerParam(docIdParam, 0);
 
-  if (!evalResultId || !Number.isFinite(evalResultId) || evalResultId <= 0) {
+  if (evalResultId === null) {
     return NextResponse.json(
       { error: 'eval_result_id is required and must be a positive integer' },
       { status: 400 },
     );
   }
-  if (docId !== null && (!Number.isFinite(docId) || docId < 0)) {
+  if (docIdParam !== null && docId === null) {
     return NextResponse.json({ error: 'doc_id must be a non-negative integer' }, { status: 400 });
   }
   const window = parseEvalSampleWindow(params);
