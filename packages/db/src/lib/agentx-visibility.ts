@@ -202,8 +202,12 @@ const traceSeries = [
   'queueDepth',
 ] as const;
 
-const engines = (view: TraceServerMetrics | null) =>
-  view?.kvCacheUsageByEngine.filter(({ points }) => points.length > 0).length ?? 0;
+// Smallest first, so lines pair up by size. Older charts label engines by ordinal.
+const enginePoints = (view: TraceServerMetrics | null) =>
+  (view?.kvCacheUsageByEngine ?? [])
+    .map(({ points }) => points.length)
+    .filter((count) => count > 0)
+    .toSorted((a, b) => a - b);
 
 // A rebuild trims a chart to the measured window. One that keeps under half
 // of its points has lost most of what the page showed.
@@ -219,7 +223,11 @@ export function traceLoss(before: TraceServerMetrics | null, after: TraceServerM
     if (gutted(points.length, after?.promptTokensBySource[name]?.length))
       lost.push(`promptTokensBySource.${name.replaceAll(/[^A-Za-z0-9_]+/gu, '_')}`);
   }
-  if (engines(after) < engines(before)) lost.push('kvCacheUsageByEngine');
+  const was = enginePoints(before);
+  const now = enginePoints(after);
+  const extra = now.length - was.length;
+  if (extra < 0 || was.some((count, i) => gutted(count, now[i + extra])))
+    lost.push('kvCacheUsageByEngine');
   if (before.kvCachePoolTokens !== null && (after?.kvCachePoolTokens ?? null) === null)
     lost.push('kvCachePoolTokens');
   return lost;

@@ -630,22 +630,38 @@ describe('AgentX visibility guard across readers', () => {
   });
 
   it('blocks a rebuild that keeps under half of a served series', async () => {
-    const full = series({ kvCacheUsage: tick([0.5, 0.6, 0.5, 0.6, 0.5]) });
-    const rows = [point(1), point(2)];
+    const line = (engineLabel: string, values: number[]) => ({ engineLabel, points: tick(values) });
+    const five = [0.5, 0.6, 0.5, 0.6, 0.5];
+    const full = series({
+      kvCacheUsage: tick(five),
+      kvCacheUsageByEngine: [line('a', five), line('b', five)],
+    });
+    const rows = [point(1), point(2), point(3)];
     const views = rows.map((row) => stored(row, full));
     const db = database(rows, '', {
-      trace: { ...views[0]!.trace, ...views[1]!.trace },
-      stats: { ...views[0]!.stats, ...views[1]!.stats },
+      trace: Object.assign({}, ...views.map(({ trace }) => trace)),
+      stats: Object.assign({}, ...views.map(({ stats }) => stats)),
     });
     const settings = await options('--apply');
-    const two = rebuildTo(series({ kvCacheUsage: tick([0.5, 0.6]) }));
-    const three = rebuildTo(series({ kvCacheUsage: tick([0.5, 0.6, 0.5]) }));
+    const three = [0.5, 0.6, 0.5];
+    const engines = [line('a', three), line('b', three)];
+    const rebuilds = [
+      rebuildTo(series({ kvCacheUsage: tick([0.5, 0.6]), kvCacheUsageByEngine: engines })),
+      rebuildTo(
+        series({
+          kvCacheUsage: tick(three),
+          kvCacheUsageByEngine: [line('a', five), line('b', [0.5, 0.6])],
+        }),
+      ),
+      rebuildTo(series({ kvCacheUsage: tick(three), kvCacheUsageByEngine: engines })),
+    ];
     await backfillEvidence(db.sql, settings, (tx, trace, context) =>
-      (context.id === 1 ? two : three)(tx, trace, context),
+      rebuilds[context.id - 1]!(tx, trace, context),
     );
-    const [first, second] = await ledger(settings.audit);
-    expect(first).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsage' });
-    expect(second).toMatchObject({ action: 'applied', trace_loss: '' });
+    const [shortSeries, shortEngine, kept] = await ledger(settings.audit);
+    expect(shortSeries).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsage' });
+    expect(shortEngine).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsageByEngine' });
+    expect(kept).toMatchObject({ action: 'applied', trace_loss: '' });
   });
 
   it('writes a row that loses nothing, including series the reader already withholds', async () => {
