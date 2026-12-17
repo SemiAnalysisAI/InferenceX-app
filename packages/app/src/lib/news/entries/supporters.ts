@@ -341,7 +341,7 @@ const supporters = [
     date: '2026-12-17', // #2213
     slug: 'perplexity',
     org: 'Perplexity',
-    logo: '/logos/perplexity.svg',
+    logo: '/logos/perplexity-mark.svg',
     contributor: false,
     en: 'Denis Yarats describes how Perplexity Teammate agents run most of the InferenceX engineering workflow.',
     zh: 'Denis Yarats 介绍 Perplexity Teammate 智能体如何承担 InferenceX 的大部分工程工作流。',
