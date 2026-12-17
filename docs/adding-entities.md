@@ -142,7 +142,7 @@ Present what you inferred and ask about anything not visible in artifacts:
 
 Deploying the registries publishes English and Chinese share links. The site renders a JPEG on request using the existing artwork. No image upload or separate job is needed.
 
-- Models use `/infx/inference/<slug>`. The share card shows the registered name and what the benchmark compares. A published `/model/<slug>` guide gets a separate introduction to its architecture or evaluations.
+- Models use `/infx/inference/<slug>`. A published `/model/<slug>` guide gets its own introduction based on the architecture. To feature a particular workload or article topic, add optional English and Chinese copy to `workloads` or `guideTopics` in `lib/seo/catalog-cards.ts`.
 - Accelerators use `/chips/<hardware-key>`. A basic profile stays out of search and the sitemap. When a full guide uses another slug, the original link redirects to it.
 - Prefix the page path with `/zh` for Chinese. Share images and social descriptions name the page topic. Specifications remain on the site and in the API. Raw runs and query filters do not create new covers or clips.
 
