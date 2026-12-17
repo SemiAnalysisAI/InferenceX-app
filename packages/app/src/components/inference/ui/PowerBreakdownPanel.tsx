@@ -45,6 +45,7 @@ import {
 } from '@/lib/power/system-power-categories';
 import { getChartWatermark } from '@/lib/catalog/data-mappings';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
+import { isVeraRack } from '@/lib/power/rack-sockets';
 import { escapeHtml } from '@/lib/shared/utils';
 import type { AggDataEntry, InferenceData } from '../types';
 import { interactivityAxisTicks } from '../utils/interactivity-format';
@@ -113,6 +114,7 @@ const STRINGS = {
     pue: 'PUE',
     extrapolated: 'Partial chassis: the modeled chassis is shared by its measured GPUs.',
     graceModeled: 'Grace sockets are modeled (no validated socket telemetry).',
+    veraModeled: 'Vera sockets are modeled (no validated socket telemetry).',
     clickToCompare: (label: string) => `Click to compare at ${label}`,
     comparedHere: 'Compared here',
     compareAt: (x: string) => `Compare GPUs at ${x}`,
@@ -167,6 +169,7 @@ const STRINGS = {
     pue: 'PUE',
     extrapolated: '部分机箱：建模的整机箱功耗按实测 GPU 数分摊。',
     graceModeled: 'Grace 插槽功耗为建模值（无有效插槽遥测）。',
+    veraModeled: 'Vera 插槽功耗为建模值（无有效插槽遥测）。',
     clickToCompare: (label: string) => `点击以在 ${label} 处对比`,
     comparedHere: '当前对比点',
     compareAt: (x: string) => `在 ${x} 处对比各 GPU`,
@@ -377,11 +380,13 @@ function tooltipHtml(
   // under the chart, so the panel reads as data first.
   const notes = [
     entry.chassisBasis === 'extrapolated' ? t.extrapolated : null,
-    // Flag a missing Grace reading only: most x86 hosts have no CPU telemetry.
+    // Flag a missing rack-socket reading only: most x86 hosts have no CPU telemetry.
     entry.cpuBasis === 'modeled' &&
     entry.point.modeledSystemPower?.status === 'supported' &&
     entry.point.modeledSystemPower.unit === 'nvl72-tray'
-      ? t.graceModeled
+      ? isVeraRack(entry.point.modeledSystemPower.hardware)
+        ? t.veraModeled
+        : t.graceModeled
       : null,
     t.note(SYSTEM_POWER_MODEL_REVISION.slice(0, 7)),
   ]

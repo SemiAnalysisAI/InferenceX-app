@@ -429,7 +429,7 @@ const powerAuditSchema: ApiSchema = {
       properties: {
         sensor_kind: {
           type: 'string',
-          enum: ['module', 'grace_socket', 'dcgm_cpu_rail', 'rapl_package'],
+          enum: ['module', 'grace_socket', 'vera_socket', 'dcgm_cpu_rail', 'rapl_package'],
         },
         source: {
           ...stringSchema,

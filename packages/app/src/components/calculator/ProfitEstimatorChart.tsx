@@ -37,6 +37,9 @@ import {
   type ProfitEstimatorAssumptions,
   type ProfitEstimatorRow,
 } from './profit-estimator';
+import { gpuTypeOf } from '@/lib/power/rating-share';
+import { isVeraRack } from '@/lib/power/rack-sockets';
+
 import type { ProfitPowerSource } from './profit-power';
 
 export type ProfitSegmentKind = 'tco' | 'labCut' | 'profit' | 'loss';
@@ -275,6 +278,10 @@ const STRINGS = {
         'measured GPU board and Grace socket; tray networking, storage, fans and conversion, NVSwitch trays and power shelves modeled',
       'nvl72-tray-modeled-cpu':
         'measured GPU board; Grace CPU and memory, tray networking, storage, fans and conversion, NVSwitch trays and power shelves modeled',
+      'vera-tray':
+        'measured GPU board and Vera socket; tray networking, storage and conversion, NVSwitch trays and power shelves modeled',
+      'vera-tray-modeled-cpu':
+        'measured GPU board; Vera socket, tray networking, storage and conversion, NVSwitch trays and power shelves modeled',
     },
     noData: 'No SKU can be priced for the current selection',
     scrollHint: 'Scroll horizontally to view the full chart',
@@ -312,6 +319,10 @@ const STRINGS = {
         '实测 GPU 板卡和 Grace socket 功耗；tray 内网络、存储、风扇和电源转换，以及 NVSwitch tray 和电源架由模型估算',
       'nvl72-tray-modeled-cpu':
         '实测 GPU 板卡功耗；Grace CPU 和内存、tray 内网络、存储、风扇和电源转换，以及 NVSwitch tray 和电源架由模型估算',
+      'vera-tray':
+        '实测 GPU 板卡和 Vera socket 功耗；tray 内网络、存储和电源转换，以及 NVSwitch tray 和电源架由模型估算',
+      'vera-tray-modeled-cpu':
+        '实测 GPU 板卡功耗；Vera socket、tray 内网络、存储和电源转换，以及 NVSwitch tray 和电源架由模型估算',
     },
     noData: '当前选择下没有可定价的 SKU',
     scrollHint: '横向滚动查看完整图表',
@@ -322,8 +333,12 @@ export function profitEstimatorChartStrings(locale: Locale) {
   return STRINGS[locale];
 }
 
-export function powerBasisLabel(source: ProfitPowerSource, locale: Locale): string {
+/** `hwKey` picks the tray's CPU: Vera Rubin trays carry no fans and no Grace memory line. */
+export function powerBasisLabel(source: ProfitPowerSource, locale: Locale, hwKey: string): string {
   const labels = STRINGS[locale].powerBasisLabels;
+  if (source.topology === 'nvl72-tray' && isVeraRack(gpuTypeOf(hwKey))) {
+    return labels[source.cpu === 'modeled' ? 'vera-tray-modeled-cpu' : 'vera-tray'];
+  }
   if (source.topology === 'nvl72-tray' && source.cpu === 'modeled') {
     return labels['nvl72-tray-modeled-cpu'];
   }
@@ -603,7 +618,7 @@ export function profitPointDetails(
         ? [
             {
               label: t.powerBasis,
-              value: powerBasisLabel(row.powerSource, locale),
+              value: powerBasisLabel(row.powerSource, locale, row.hwKey),
               wide: true,
             },
           ]

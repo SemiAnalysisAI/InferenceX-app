@@ -2072,37 +2072,40 @@ describe('CPU-side power ingestion', () => {
     },
   );
 
-  it('preserves Grace socket evidence while bounding malformed CPU audit fields', () => {
-    const cpu = {
-      sensor_kind: 'grace_socket',
-      source: 'acpi',
-      expected_sockets: 4,
-      observed_sockets: 4,
-      sample_row_count: 6268,
-      reason_codes: [],
-    };
-    const result = mapBenchmarkRow(makeV2Row({ power_audit: { cpu } }), createSkipTracker());
-    expect(result!.powerAudit).toMatchObject({ cpu });
-    expect(
-      extractPowerAudit({
+  it.each(['grace_socket', 'vera_socket'])(
+    'preserves %s evidence while bounding malformed CPU audit fields',
+    (sensor_kind) => {
+      const cpu = {
+        sensor_kind,
+        source: 'acpi',
+        expected_sockets: 4,
+        observed_sockets: 4,
+        sample_row_count: 6268,
+        reason_codes: [],
+      };
+      const result = mapBenchmarkRow(makeV2Row({ power_audit: { cpu } }), createSkipTracker());
+      expect(result!.powerAudit).toMatchObject({ cpu });
+      expect(
+        extractPowerAudit({
+          sample_count: 1,
+          cpu: {
+            sensor_kind: 'unknown',
+            source: 'x'.repeat(33),
+            expected_sockets: -1,
+            observed_sockets: Number.NaN,
+            sample_row_count: '12',
+            reason_codes: ['cpu_socket_count_mismatch', 'cpu_socket_count_mismatch', '<img>', 7],
+          },
+        }),
+      ).toEqual({
         sample_count: 1,
-        cpu: {
-          sensor_kind: 'unknown',
-          source: 'x'.repeat(33),
-          expected_sockets: -1,
-          observed_sockets: Number.NaN,
-          sample_row_count: '12',
-          reason_codes: ['cpu_socket_count_mismatch', 'cpu_socket_count_mismatch', '<img>', 7],
-        },
-      }),
-    ).toEqual({
-      sample_count: 1,
-      producer_sha: null,
-      exporter_image_sha256: null,
-      cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
-    });
-    expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
-  });
+        producer_sha: null,
+        exporter_image_sha256: null,
+        cpu: { sample_row_count: 12, reason_codes: ['cpu_socket_count_mismatch'] },
+      });
+      expect(extractPowerAudit({ sample_count: 1, cpu: 'acpi' })).not.toHaveProperty('cpu');
+    },
+  );
 
   it('keeps AMD RAPL package provenance and CPU keys on single-node rows', () => {
     const cpu = {

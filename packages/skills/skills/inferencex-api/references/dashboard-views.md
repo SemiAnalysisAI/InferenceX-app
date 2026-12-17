@@ -837,7 +837,7 @@ presentation only: request the IT or All in Measured metric and read `tableRows`
 rows and reasons.
 
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
-`power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
+`power_model` rack at PUE 1.1. Validated Grace-socket power (Vera on VR200) with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only
 and module readings) the rack's modeled Grace profile is used. Either way each two-GPU
 board adds the model's fixed 39.3 W `Other module power`, the module power its GPU and
