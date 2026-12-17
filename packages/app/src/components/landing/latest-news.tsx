@@ -1,7 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 
 import { LandingTrackedLink } from '@/components/landing/landing-analytics';
-import { LANDING_ENTRIES, NEWS_LABELS, NewsDialogFeed } from '@/components/news/news-dialog-feed';
+import { LANDING_ENTRIES, NewsDialogFeed } from '@/components/news/news-dialog-feed';
+import { NEWS_LABELS, NewsDialogFooter } from '@/components/news/news-dialog-footer';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsRow } from '@/components/news/news-row';
 import { Card } from '@/components/ui/card';
@@ -11,7 +12,10 @@ import { getAllNews } from '@/lib/news/news';
 
 export function LandingNewsFeed({ locale }: { locale: Locale }) {
   return (
-    <NewsDialogFeed locale={locale} prompt={<NewsFeedPromptButton locale={locale} compact />} />
+    <>
+      <NewsDialogFeed locale={locale} />
+      <NewsDialogFooter locale={locale} />
+    </>
   );
 }
 

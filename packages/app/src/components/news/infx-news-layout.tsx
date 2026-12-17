@@ -1,4 +1,3 @@
-import { LazyNewsFeedPromptButton } from '@/components/news/lazy-news-feed-prompt-button';
 import { NewsDialogFeed } from '@/components/news/news-dialog-feed';
 import { LazyInfxNews } from '@/components/news/lazy-infx-news';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -7,11 +6,8 @@ import type { Locale } from '@/lib/i18n/i18n';
 function InfxNewsLayout({ children, locale }: { children: React.ReactNode; locale: Locale }) {
   return (
     <>
-      <LazyInfxNews>
-        <NewsDialogFeed
-          locale={locale}
-          prompt={<LazyNewsFeedPromptButton locale={locale} compact />}
-        />
+      <LazyInfxNews locale={locale}>
+        <NewsDialogFeed locale={locale} />
       </LazyInfxNews>
       {children}
     </>
