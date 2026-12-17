@@ -93,6 +93,8 @@ const benchmarkSiblings = {
 };
 
 const legendLabel = '[data-slot="chart-legend-wrapper"] label';
+// The card's help icon also contains an SVG circle. Only the plot has a slider.
+const requestPlot = () => cy.get('rect[role="slider"]').closest('svg');
 
 describe('Agentic point request metric time series', () => {
   beforeEach(() => {
@@ -378,7 +380,7 @@ describe('Agentic point request metric time series', () => {
         .find('[role="tab"][aria-selected="true"]')
         .should('have.text', 'P90');
       cy.get('[data-testid="interactivity-point-count"]').should('have.text', '6 points');
-      cy.get('svg circle').should('have.length', 6);
+      requestPlot().find('circle').should('have.length', 6);
       cy.contains(legendLabel, 'P90 (rolling 50 req)').should('be.visible');
       cy.contains(legendLabel, '1 / cumulative P90 TPOT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
@@ -387,14 +389,15 @@ describe('Agentic point request metric time series', () => {
     cy.get('[data-testid="ttft-over-time-chart"]').within(() => {
       cy.contains('h2', 'TTFT over Time').should('be.visible');
       cy.get('[data-testid="ttft-point-count"]').should('have.text', '6 points');
-      cy.get('svg circle').should('have.length', 6);
-      cy.get('svg').should('contain.text', 'TTFT (s)');
+      requestPlot().find('circle').should('have.length', 6);
+      requestPlot().should('contain.text', 'TTFT (s)');
       cy.contains(legendLabel, 'Cumulative P90 TTFT').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
 
     cy.get('[data-testid="detail-view-point"]').click();
     cy.get('[data-testid="unique-input-inflight-chart"]').within(() => {
+      cy.contains('h2', 'Unique Input Tokens in Flight · Client').should('be.visible');
       cy.contains(legendLabel, 'Cumulative average').should('be.visible');
       cy.get('svg path[stroke="#ef4444"]').should('have.length', 1);
     });
@@ -444,8 +447,8 @@ describe('Agentic point request metric time series', () => {
       cy.get('[data-testid="latency-metric-e2e"]').click();
       cy.contains('h2', 'E2E Latency over Time').should('be.visible');
       cy.get('[data-testid="e2e-point-count"]').should('have.text', '8 points');
-      cy.get('svg circle').should('have.length', 8);
-      cy.get('svg').should('contain.text', 'E2E latency (s)');
+      requestPlot().find('circle').should('have.length', 8);
+      requestPlot().should('contain.text', 'E2E latency (s)');
       cy.contains(legendLabel, 'Cumulative P90 E2E latency').should('be.visible');
 
       cy.get('[data-testid="latency-metric-ttft"]').click();
@@ -483,9 +486,9 @@ describe('Agentic point request metric time series', () => {
 
   it('switches the request activity card from queue depth to cumulative completions', () => {
     cy.get('[data-testid="request-activity-chart"]').within(() => {
-      cy.contains('h2', 'Request Queue Depth').should('be.visible');
+      cy.contains('h2', 'Request Queue Depth (physical)').should('be.visible');
       cy.get('[data-testid="request-activity-completed"]').click();
-      cy.contains('h2', 'Cumulative Completed Requests').should('be.visible');
+      cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
       cy.get('svg').should('contain.text', 'Completed requests');
       cy.get('svg').should('contain.text', 'Requests');
       cy.get('[data-testid="request-activity-queue"]').click();
@@ -497,6 +500,7 @@ describe('Agentic point request metric time series', () => {
     cy.get('[data-testid="detail-view-timeline"]').click();
     cy.location('search').should('contain', 'view=timeline');
     cy.get('[data-testid="timeline-total-idle-time"]').should('have.text', 'idle 0ms (0.0%)');
+    cy.get('[data-testid="timeline-mode-worker"]').should('contain.text', 'By client worker');
     cy.get('[data-timeline-row-kind="parent"]')
       .should('have.length', 2)
       .then(($rows) => {
@@ -758,6 +762,7 @@ describe('Agentic point request metric time series', () => {
     });
     cy.get('[data-testid="agentic-aggregates-query-error"]').contains('button', '重试').click();
     cy.contains('h2', '各配置的 ISL 分布').should('be.visible');
+    cy.contains('没有经过核实的 cache 命中率采样区间').should('be.visible');
     cy.then(() => expect(aggregateAttempts).to.be.greaterThan(aggregateAttemptsBeforeRetry));
 
     fastForwardQueryRetry('[data-testid="agentic-timeline-query-error"]', () => {
@@ -773,6 +778,23 @@ describe('Agentic point request metric time series', () => {
     cy.get('[data-testid="agentic-timeline-query-error"]').contains('button', '重试').click();
     cy.get('[data-testid="request-timeline-svg"]').should('be.visible');
     cy.then(() => expect(timelineAttempts).to.be.greaterThan(timelineAttemptsBeforeRetry));
+  });
+
+  it('keeps independently verified client charts and the timeline when server metrics fail', () => {
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', { statusCode: 500, body: {} });
+    fastForwardQueryRetry('[data-testid="agentic-trace-query-error"]', () => {
+      cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    });
+    cy.get('[data-testid="agentic-trace-query-error"]').should(
+      'contain.text',
+      'Failed to load server metrics',
+    );
+    cy.get('[data-testid="isl-metric-chart"]').should('be.visible');
+    cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
+    cy.get('[data-testid="request-activity-queue"]').should('not.exist');
+    cy.get('[data-testid="detail-view-timeline"]').click();
+    cy.get('[data-testid="request-timeline-svg"]').should('be.visible');
+    cy.contains('profile_export.jsonl').should('not.exist');
   });
 
   it('retries trace metadata and the missing SKU navigator with their own queries', () => {
@@ -797,8 +819,13 @@ describe('Agentic point request metric time series', () => {
     });
 
     cy.get('[data-testid="agentic-trace-query-error"]')
-      .should('contain.text', '无法加载基准测试数据点 #206885 的 trace 数据')
+      .should('contain.text', '无法加载基准测试数据点 #206885 的服务端指标')
       .and('contain.text', '重试');
+    cy.get('[data-testid="isl-metric-chart"]').should('not.exist');
+    cy.get('[data-testid="detail-view-timeline"]').click();
+    cy.location('search').should('contain', 'view=timeline');
+    cy.get('[data-testid="request-timeline-svg"]').should('not.exist');
+    cy.contains('profile_export.jsonl').should('not.exist');
     cy.then(() => {
       traceAttemptsBeforeRetry = traceAttempts;
       failTrace = false;
@@ -906,6 +933,147 @@ const sourceSeries = (source: Record<string, unknown>, prompt: number, generatio
   kvCacheUsageByEngine: [],
 });
 
+describe('Response usage without a server metrics file', () => {
+  it('keeps response counts and client charts without claiming server gauges', () => {
+    cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/request-chart-data*', {
+      body: requestChartPayload([timelineRequest(0, 100, 10)]),
+    });
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+      body: {
+        meta: {
+          ...pointMeta,
+          server_counter_status: 'missing',
+          server_cache_available: false,
+          server_response_prompt_tokens: 111,
+          server_response_generation_tokens: 27,
+          server_response_requests: 3,
+        },
+        scope: 'pooled',
+        startNs: 0,
+        endNs: 0,
+        durationS: 0,
+        timeslicesCount: 0,
+        kvCachePoolTokens: null,
+        kvCacheUsage: [],
+        kvCacheUsageByEngine: [],
+        hostKvCacheUsage: [],
+        prefillTps: [],
+        decodeTps: [],
+        queueDepth: [],
+        metricSources: [],
+        prefixCacheHitRate: [],
+        prefixCacheHitsTps: [],
+        promptTokensBySource: {},
+      },
+    });
+    cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    cy.get('[data-testid="completed-response-usage"]').should(
+      'contain.text',
+      '111 input tokens · 27 output tokens · 3 requests',
+    );
+    cy.contains('No server trace was returned').should('be.visible');
+    cy.contains('h2', 'Cumulative Completed Requests · Client').should('be.visible');
+    cy.get(
+      '[data-testid="request-activity-queue"], [data-testid="prompt-source-chart"], [data-testid="metric-scope-note"]',
+    ).should('not.exist');
+    cy.contains('h2', 'KV Cache Utilization').should('not.exist');
+  });
+});
+
+describe('Rejected trace data', () => {
+  for (const [flag, reason] of [
+    ['server_trace_identity_mismatch', 'The attached trace does not match'],
+    ['server_profile_invalid', 'Missing or invalid profiling counts'],
+  ] as const) {
+    it(`blocks chart and timeline fallback for ${flag} even if cached measurements remain`, () => {
+      const measured = sourceSeries({ id: 'worker', role: 'prefill' }, 100, 200);
+      cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+      cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+        body: {
+          ...measured,
+          meta: { ...pointMeta, [flag]: 1 },
+          scope: 'service',
+          prefillTps: measured.promptTps,
+          decodeTps: measured.generationTps,
+          metricSources: [{ source: measured.source }],
+        },
+      });
+      cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
+      cy.intercept('GET', '/api/v1/request-timeline*', {
+        body: {
+          version: 6,
+          startNs: 0,
+          endNs: 1_000_000_000,
+          durationS: 1,
+          requests: [timelineRequest(0, 10, 5)],
+        },
+      });
+      cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+      cy.get('[data-testid="point-summary"]').should('contain.text', reason);
+      cy.get('[data-testid="metric-source-toolbar"], [data-testid="prompt-source-chart"]').should(
+        'not.exist',
+      );
+      cy.get('[data-testid="detail-view-timeline"]').click();
+      cy.location('search').should('contain', 'view=timeline');
+      cy.get('[data-testid="request-timeline-scroll"]').should('not.exist');
+      cy.get('[data-testid="point-summary"]').should('contain.text', 'Trace charts unavailable');
+    });
+  }
+});
+
+function expectPooledRatesBlocked() {
+  cy.get('[data-testid="prompt-source-chart"]').should('contain.text', 'Pooled counters');
+  cy.get('[data-testid="throughput-series-select"]').should('not.exist');
+  cy.contains('h2', 'KV Cache Utilization · Reported endpoints').should('be.visible');
+}
+
+describe('Pooled metric sources', () => {
+  it('shows role totals without offering a cross-stage sum', () => {
+    const measured = sourceSeries({ id: 'role:prefill', role: 'prefill' }, 400, 401);
+    cy.intercept('GET', '/api/v1/benchmark-siblings*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/request-chart-data*', { statusCode: 404 });
+    cy.intercept('GET', '/api/v1/trace-server-metric-source*', { body: measured });
+    cy.intercept('GET', '/api/v1/trace-server-metrics*', {
+      body: {
+        ...measured,
+        meta: {
+          ...pointMeta,
+          disagg: true,
+          server_counter_status: 'verified',
+          server_cache_available: true,
+        },
+        scope: 'pooled',
+        durationS: 61,
+        startNs: 0,
+        endNs: 61_000_000_000,
+        prefillTps: measured.promptTps,
+        decodeTps: measured.generationTps,
+        metricSources: [
+          { source: measured.source },
+          { source: { id: 'physical', role: 'combined' } },
+        ],
+      },
+    });
+    cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
+    expectPooledRatesBlocked();
+    cy.get('[data-testid="metric-source-select"]').click();
+    cy.get('[role="option"]').should('have.length', 2).and('not.contain.text', 'Physical work');
+    cy.contains('[role="option"]', 'Prefill total').click();
+    cy.get('[data-testid="metric-scope-note"]')
+      .should('contain.text', 'running and waiting tasks per worker')
+      .and('contain.text', 'KV cache');
+    cy.contains('h2', 'Throughput · Prefill total')
+      .closest('section')
+      .find('[role="slider"]')
+      .should('have.attr', 'aria-valuetext')
+      .and('contain', 'Input (avg n=50): 400');
+    cy.get('[data-testid="metric-source-select"]').click();
+    cy.contains('[role="option"]', 'Service').click();
+    expectPooledRatesBlocked();
+  });
+});
+
 describe('Agentic point orchestrator metric sources', () => {
   beforeEach(() => {
     const prefill = sourceSeries(
@@ -942,11 +1110,14 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.intercept('GET', '/api/v1/request-timeline*', { statusCode: 404 });
     cy.intercept('GET', '/api/v1/trace-server-metric-source*', (request) => {
       const source = new URL(request.url).searchParams.get('source');
-      request.reply({ body: source === decode.source.id ? decode : prefill });
+      request.reply({
+        body: source === decode.source.id || source === 'role:decode' ? decode : prefill,
+      });
     });
     cy.intercept('GET', '/api/v1/trace-server-metrics*', {
       body: {
-        meta: pointMeta,
+        meta: { ...pointMeta, prefill_num_workers: 1, decode_num_workers: 1 },
+        scope: 'service',
         startNs: 0,
         endNs: 61_000_000_000,
         durationS: 61,
@@ -960,7 +1131,13 @@ describe('Agentic point orchestrator metric sources', () => {
         prefixCacheHitsTps: prefill.prefixCacheHitsTps,
         hostKvCacheUsage: [],
         kvCacheUsageByEngine: [],
-        metricSources: [{ source: prefill.source }, { source: decode.source }],
+        metricSources: [
+          { source: prefill.source },
+          { source: decode.source },
+          { source: { id: 'role:prefill', role: 'prefill' } },
+          { source: { id: 'role:decode', role: 'decode' } },
+          { source: { id: 'physical', role: 'combined' } },
+        ],
       },
     });
     cy.visit('/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
@@ -970,16 +1147,40 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.get('[data-testid="metric-source-toolbar"]')
       .should('have.css', 'position', 'sticky')
       .and('have.css', 'top', '64px');
-    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'All endpoints').click();
-    cy.contains('[role="option"]', 'Decode · decode-a').click();
+    cy.get('[data-testid="metric-scope-note"]').should('contain.text', 'Prefill 1/1 · Decode 1/1');
+    const help = '[data-testid="option-help-metric-source"]';
+    const content = '[data-testid="option-help-content-metric-source"]';
+    cy.get(help).focus();
+    cy.focused().should('match', help);
+    // Cypress 16 sends Enter key events without a click in Chrome. Space activates the button.
+    cy.press(Cypress.Keyboard.Keys.SPACE);
+    cy.get(help).should('have.attr', 'aria-expanded', 'true');
+    cy.get(content).should('be.visible').and('contain.text', 'Service counts each prompt once.');
+    cy.press(Cypress.Keyboard.Keys.ESC);
+    cy.get(content).should('not.exist');
+    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Service').click();
+    cy.get('[role="option"]').should('have.length', 5).and('not.contain.text', 'internal.test');
+    cy.contains('[role="option"]', 'Decode · worker 1').click();
 
-    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · decode-a');
-    cy.contains('h2', 'Throughput · Decode · decode-a').should('be.visible');
+    cy.get('[data-testid="metric-source-select"]').should('contain.text', 'Decode · worker 1');
+    cy.contains('h2', 'Throughput · Decode · worker 1').should('be.visible');
     cy.contains(legendLabel, 'Decode (avg n=50)').should('be.visible');
 
     cy.get('[data-testid="metric-source-select"]').click();
-    cy.contains('[role="option"]', 'Prefill · prefill-a').click();
-    cy.contains('h2', 'Throughput · Prefill · prefill-a').should('be.visible');
+    cy.contains('[role="option"]', 'Prefill · worker 1').click();
+    cy.contains('h2', 'Throughput · Prefill · worker 1').should('be.visible');
+  });
+
+  it('restores service counters after inspecting role totals', () => {
+    for (const label of ['Prefill total', 'Decode total', 'Service']) {
+      cy.get('[data-testid="metric-source-select"]').click();
+      cy.contains('[role="option"]', label).click();
+      cy.contains('h2', `Throughput · ${label}`)
+        .closest('section')
+        .find('[role="slider"]')
+        .should('have.attr', 'aria-valuetext')
+        .and('contain', `Input (avg n=50): ${label === 'Decode total' ? 300 : 100}`);
+    }
   });
 
   it('toggles input and decode independently while keeping one visible', () => {
@@ -1039,7 +1240,7 @@ describe('Agentic point orchestrator metric sources', () => {
     cy.visit('/zh/infx/inference/agentic/206885', { onBeforeLoad: unlockAgenticGate });
     cy.get('[data-testid="metric-source-select"]').click();
     fastForwardQueryRetry('[data-testid="agentic-metric-source-query-error"]', () => {
-      cy.contains('[role="option"]', '解码 · decode-a').click();
+      cy.contains('[role="option"]', '解码 · worker 1').click();
     });
 
     cy.get('[data-testid="agentic-metric-source-query-error"]')
@@ -1047,7 +1248,7 @@ describe('Agentic point orchestrator metric sources', () => {
       .and('contain.text', '重试');
     cy.get('[data-testid="agentic-metric-source-query-error"]').contains('button', '重试').click();
     cy.get('[data-testid="agentic-metric-source-query-error"]').should('not.exist');
-    cy.contains('h2', '吞吐量 · 解码 · decode-a').should('be.visible');
+    cy.contains('h2', '吞吐量 · 解码 · worker 1').should('be.visible');
     cy.then(() => expect(attempts).to.equal(3));
   });
 });

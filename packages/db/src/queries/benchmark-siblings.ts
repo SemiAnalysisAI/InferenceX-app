@@ -124,7 +124,18 @@ export async function getBenchmarkSiblings(
         (br.metrics->>'total_requests_completed')::float8,
         (br.metrics->>'num_requests_total')::float8
       ) as total_requests,
-      (br.trace_replay_id is not null) as has_trace
+      (br.trace_replay_id is not null
+        and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+        and not (
+          br.metrics->>'total_requests_completed' is not null
+          and br.metrics->>'mean_input_tokens' is null
+          and br.metrics->>'mean_output_tokens_actual' is null
+        )
+        and least(1,
+          (br.metrics->>'total_requests_completed')::numeric,
+          (br.metrics->>'mean_input_tokens')::numeric,
+          (br.metrics->>'mean_output_tokens_actual')::numeric
+        ) > 0) as has_trace
     from benchmark_results br
     join configs c on c.id = br.config_id
     where br.workflow_run_id = ${root.workflow_run_id}

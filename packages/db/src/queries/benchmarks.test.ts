@@ -124,12 +124,29 @@ describe('stored per-pool basis on read', () => {
     num_decode_gpu: 12,
     prefill_num_workers: 1,
     decode_num_workers: 3,
-    metrics: { tput_per_gpu: 1000, input_tput_per_gpu: 900, output_tput_per_gpu: 100 },
+    metrics: {
+      tput_per_gpu: 1000,
+      input_tput_per_gpu: 900,
+      output_tput_per_gpu: 100,
+      total_prompt_tokens: 9000,
+      total_generation_tokens: 1000,
+      total_requests_completed: 10,
+      mean_input_tokens: 900,
+      mean_output_tokens_actual: 100,
+      server_gpu_cache_hit_rate: 0.4,
+      server_cpu_cache_hit_rate: 0.1,
+    },
   };
   const sqlReturning = () =>
-    mock(() => Promise.resolve([structuredClone(unbackfilled)])) as unknown as Parameters<
-      typeof getBenchmarksForRun
-    >[0];
+    mock(() =>
+      Promise.resolve([
+        structuredClone(unbackfilled),
+        {
+          ...unbackfilled,
+          metrics: { ...unbackfilled.metrics, server_metrics_ingest_version: 1 },
+        },
+      ]),
+    ) as unknown as Parameters<typeof getBenchmarksForRun>[0];
 
   it.each([
     [
@@ -142,6 +159,11 @@ describe('stored per-pool basis on read', () => {
         getLatestBenchmarks(sql, 'dsv4', '2026-08-01'),
     ],
     [
+      'exact date',
+      (sql: Parameters<typeof getLatestBenchmarks>[0]) =>
+        getLatestBenchmarks(sql, 'dsv4', '2026-08-01', true),
+    ],
+    [
       'exact run',
       (sql: Parameters<typeof getLatestBenchmarks>[0]) => getBenchmarksForRun(sql, 'dsv4', 123),
     ],
@@ -151,7 +173,21 @@ describe('stored per-pool basis on read', () => {
         getAllBenchmarksForHistory(sql, 'dsv4', null, null, 'agentic_traces'),
     ],
   ])('rescales unbackfilled agentic rows on the %s path', async (_label, read) => {
-    const [row] = await read(sqlReturning());
+    const [row, marked] = await read(sqlReturning());
+    expect(row!.metrics).toMatchObject({
+      total_prompt_tokens: 9000,
+      total_generation_tokens: 1000,
+      server_gpu_cache_hit_rate: 0.4,
+      server_cpu_cache_hit_rate: 0.1,
+    });
+    expect(row!.metrics).not.toHaveProperty('server_counter_status');
+    expect(row!.metrics).not.toHaveProperty('server_cache_available');
+    expect(marked!.metrics).toMatchObject({
+      server_counter_status: 'unverified',
+      server_cache_available: false,
+    });
+    expect(marked!.metrics).not.toHaveProperty('total_prompt_tokens');
+    expect(marked!.metrics).not.toHaveProperty('server_gpu_cache_hit_rate');
     expect(row!.metrics.input_tput_per_gpu).toBeCloseTo(3600, 9);
     expect(row!.metrics.output_tput_per_gpu).toBeCloseTo((100 * 16) / 12, 9);
     expect(row!.metrics.input_tput_per_total_gpu).toBe(900);

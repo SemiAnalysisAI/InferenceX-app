@@ -484,6 +484,131 @@ The cluster average is then a mean across those logical engines on the union of 
 
 Engines are ordered by role, then numeric rank, then worker — never by the composed display string, which would sort `"decode 10"` before `"decode 2"` and scramble DP ranks. The role is only shown when engines actually differ in role, so an aggregated deployment reads `DP 0…DP 3` rather than `decode 0…decode 3`.
 
+### AgentX headline counters at ingest
+
+Deploy the app reader before removing the InferenceX producer roll-up. The
+per-point benchmark JSON supplies client statistics, the successful request
+count and optional `server_metrics_metadata` (version 1, endpoint roles by
+host:port). Ingest normalizes host case, trailing dots and surrounding whitespace
+before comparing role hints. An aggregate worker can also serve as the frontend.
+If only a router hint survived and excluding it breaks an exact match on both
+client counts, ingest withholds verification.
+
+In the matching artifact, ingest looks for `profile_export.jsonl`
+directly under `aiperf_artifacts/`, then in the first child directory by name
+that contains it (for example, `run_0/`). It reads the server exports from the
+same directory for both single-node and multinode bundles.
+
+`server_metrics_export.csv` supplies the profiling summary. If only
+`server_metrics_export.json` is available, ingest warns before the trace-link
+check and leaves missing server totals unset. The JSON still feeds the trace
+charts. Ingest retains producer observations and sets `server_cache_incomplete=1`
+when there are no producer rates, so trace linking cannot fill the gap from
+the time series.
+
+Worker startup logs and capacity gauges supply KV pool sizes. With separate
+prefill and decode, only the decode pool supplies the headline. Incomplete
+TRT-LLM decode coverage invalidates the legacy sum of both pools. Verified
+prefill capacity remains available separately.
+
+Ingest counts DP workers separately and averages duplicate shard copies.
+If redaction collapses two endpoints with identical labels, including shard
+ranks, ingest withholds the affected totals.
+It excludes a known forwarding router when engines report directly. For older
+vLLM runs without a router label, the engine counter vectors must match and
+the client count must corroborate removing a copy within each role. Prefill
+generation includes bootstrap work, so the output check applies to decode.
+Client counts only check coverage. A complete prefill group supplies
+prompt counts and cache hits. When prefill coverage is incomplete, a complete
+decode prompt counter can supply the total if independently corroborated.
+
+Ingest checks cache denominators separately from prompt totals. For vLLM,
+both GPU and external hits use the full prompt population even when only GPU
+misses query the connector. When the source partition is incomplete, both
+independent hit counters use the full local query denominator. Query and hit
+counters must cover the same engines. Conflicting prefill or aggregate
+mirrors withhold cache rates even when the token totals agree. Each measured
+SGLang tier must cover every contributing prompt worker. Its worker-level
+tier sum must match `cache_source=total` wherever supplied. Decode transfers
+cannot establish reuse. Incomplete coverage sets `server_cache_incomplete=1`
+and withholds affected rates through subsequent trace backfills.
+Only collecting all prefill ranks on a new run can restore those measurements.
+
+Where client totals are available, the 5% screen applies separately to input
+and output. A short frontend window cannot override a complete worker pair.
+If the CSV still disagrees, keep an existing complete pair together and flag
+unresolved differences with `server_token_coverage_mismatch=1`. A raw-only
+result can carry the measured discrepancy. Never rescale a server counter.
+Cache shares outside [0, 1] or with a combined share above one are withheld.
+External includes host hits when present. Only explicit host measurements
+populate CPU. SGLang storage, ATOM offload and vLLM external transfer alone
+do not establish CPU residency.
+
+Chart series version 25 and aggregate stats version 11 use the new scope rules.
+Version 24 can contain older pooled measurements. The response
+projection advertises the scope it can recover. Unresolved P/D stays pooled;
+the physical view may count the same prompt on both sides. Do not infer
+profiling-window token shares from averages of sampled full-trace rates.
+Rebuilding historical charts or changing published rows requires separate
+review of each candidate, including downstream cache-based prices.
+
+For a rejected CSV pair, compare the two request-level histogram counts
+to successful completions and require both token sums to match the rounded
+client totals exactly. Check for a longer histogram window even when prefill
+bootstrap debits hide an excess. When both measurements span a longer window,
+ingest withholds verification and cache rates. When either
+CSV counter runs high, also check the original phase-tagged responses.
+Exclude warmup only if all server usage records are valid, warmup plus
+profiling reproduces both whole-window token sums exactly and profiling
+covers the completed requests. Neither recovery
+supplies cache rates. The metadata records the histogram check or the
+number of warmup responses excluded.
+
+Passing the 5% check does not rule out aborts. For vLLM worker counters,
+match each engine's generation histogram sum to its token counter and
+the histogram count to its finish reasons. If normal finishes already
+cover completed requests and that same measurement includes aborts,
+retain the observed work. Withhold service totals and cache rates unless
+the entire trace accounts for the extra requests. For aborts, split stages
+and longer histograms, the excess on each measured leg must fit the number
+of distinct cancelled profiling requests. Exclude warmup, failures and
+overflow skips. Duplicate request IDs, an incomplete successful population
+or a malformed stream give no allowance. The token checks still apply.
+Some AIPerf versions omit cancelled rows from JSONL. Only use the explicit
+profiling request count from the same export's `logs/aiperf.log` when sent,
+completed and cancelled reconcile without errors. Session counts and
+started-minus-success are not substitutes. A later replay can reuse that
+count only with a matching fingerprint of the CSV, JSONL and counts.
+Show completed response usage separately when available. Never subtract
+an estimated token count per abort or classify the excess as warmup.
+If a separate frontend pair passes coverage, keep those totals but
+withhold cache measurements from the affected worker window.
+
+For TRT, a zero `prompt_cached_tokens` can coexist with positive
+`prompt_cache_hit_tokens` per level. Withhold the rate unless independent
+frontend evidence verifies the tier breakdown. Only split a headline into tiers when
+the sum is at most the prompt and agrees within one percentage point with
+an independent cached-token observation. The flag
+`server_cache_tiers_verified=1` records that check, not proof that every
+transfer was exclusive. Block ratios and lifetime gauges are diagnostics.
+For vLLM, a source partition off by more than one percentage point requires
+a compatible query denominator or the rate is unavailable. For ATOM P/D,
+use decode output alone if it covers the client window; keep bootstrap work
+visible on the prefill worker.
+
+To repair a published point, re-ingest its original run **and attempt** with
+its matching raw artifacts. Derivation runs before the trace-link check, so
+it does not upload an already linked trace again. Older aggregate-only inputs
+retain producer fields when no better evidence exists. A later aggregate-only
+retry preserves prior CSV corrections (`server_metrics_ingest_version=1`).
+Replaying the same window retains linked cache rates and log-derived role
+capacities absent from the CSV. A GPU-only measurement can retain compatible
+offload measurements. A fresh external measurement supersedes prior tier
+assignments because those hits may already have been counted on GPU or CPU.
+Aggregate-only unofficial overlays do not download raw trace bundles and
+cannot supply server-only metrics absent from the aggregate. Throughput is
+always computed from the client, independently of the server counters.
+
 ### TensorRT-LLM Disaggregated Prompt Counters
 
 A disaggregated TRT-LLM decode worker re-reports prompts received from prefill
@@ -501,27 +626,83 @@ which carries neither label; there the `phase` label on `trtllm_openengine_*`
 series names the endpoint's role (both phases on one endpoint mean an aggregated
 engine). Per-worker sources retain their own counters, including decode
 measurements. Decode-only scrapes do not supply aggregate prefill measurements.
-When a disaggregated run's endpoints carry no role at all, the totals still
-count every endpoint, so ingest keeps the run's reported hit rate and records a
-warning instead of writing the doubled-denominator rate.
+When the JSON identifies neither role, its totals count every endpoint.
+Ingest warns and skips the JSON-derived rate. If the CSV and role metadata
+also fail to identify prefill, CSV ingestion removes producer rates and sets
+`server_cache_incomplete=1`. JSON-only ingestion can retain a producer rate.
 
-The same scoped token totals produce chart data and the counter-derived row
-rates. Ingest picks each row's cache hit rates and records the choice in
+Ingest picks each row's cache hit rates and records the choice in
 `server_cache_hit_rate_source`:
 
 - `producer`: the result's own `server_gpu_cache_hit_rate` and
   `server_cpu_cache_hit_rate`, kept when each is in 0-1 and they sum to at most 1.
   On aggregated TRT-LLM without `trtllm_prompt_tokens` this is the KV block
   reuse ratio, not a token ratio.
-- `trace_counters`: the counter-derived pair, written when the result's pair is
-  missing or invalid, and on every ATOM P/D run, whose result sums both roles.
+- `trace_counters`: measured profiling CSV rates, including external-only
+  observations. When the CSV makes no cache decision and fallback is allowed,
+  trace-derived rates can replace missing or invalid producer rates and the
+  ATOM P/D producer pair, which sums both roles.
 - No label: the row was ingested before the label existed, or neither source
   gave a usable rate.
 
 `db:backfill-chart-series` refreshes stored chart series and linked row rates
-atomically and leaves `producer` rates as they are; failure leaves the previous
-chart version retryable. Merging changes to this parser triggers the existing
-`recompute-agentic-metrics.yml` stale-only repair and cache invalidation workflow.
+atomically on stale rows, preserving `producer` rates. A failed write leaves
+the previous version retryable. Forced rebuilds leave benchmark rows unchanged.
+
+Endpoint roles supplied only in `server_metrics_metadata` are absent from
+stored benchmark metrics. For a multi-endpoint aggregate without a recoverable
+router identity, both forced and stale chart rebuilds skip the row. A router
+can copy a worker's profiling totals while reporting different intervals.
+If the trace cannot distinguish prefill from decode,
+backfill keeps per-worker diagnostics and withholds pooled throughput and
+cache series. Independently verified frontend counters remain usable. If
+withholding would erase a populated series, backfill skips the row and keeps
+the previous chart and summary together.
+
+### Rolling out AgentX evidence
+
+Deploy the reader first. An unmarked row keeps its prior measurements with
+no verified status. Once assessed, a row with missing, rejected or mixed
+evidence cannot fall back to those measurements. Deploying the parser does
+not start a write. The separate derived-data workflow is manual.
+
+From the repository root, use the target's approved `DATABASE_WRITE_URL`
+and independently set `AGENTX_EXPECTED_DATABASE`, `AGENTX_EXPECTED_BRANCH`
+and `AGENTX_EXPECTED_ENDPOINT` to the database name, Neon branch ID and
+compute ID. Do not derive the expected identity from the connection string.
+The same CLI works on a review child or the intended production target.
+
+```sh
+bun packages/db/src/backfill-agentx-evidence.ts --audit plan.csv
+```
+
+The default opens read-only snapshots. Inspect the row-level plan, including
+missing exports, profile mismatches, held counters and lost measurements.
+The five presence columns for each stage distinguish deployed fields
+(`production`), the new reader before replay (`reader`), the unguarded
+candidate (`proposed`) and the plan after protection (`guarded`). Zero is
+present. A protected point keeps the whole old row and trace without
+borrowing a new verification flag. `apply_loss` compares reader to guarded;
+`guarded_loss` includes any reader-only effect versus production.
+Check the exit status and every shard. A dry run on a child is not permission
+to apply to production. After separate approval for that target and scope,
+repeat the same command with a new audit path and `--apply`. The CLI checks
+the database identity again and locks the unchanged benchmark, configuration
+and trace before committing each point. No export is rewritten.
+
+Before any point changes, that same transaction saves the previous metrics,
+chart, summary, aggregate statistics, sketches and versions in
+`agentx_private.before_images`. The audit records the image UUID, not its
+contents. A dry run creates no schema or images. An authorized restore uses
+the same database, branch and endpoint with `--restore-image UUID --apply
+--audit restore.csv` instead of scan flags. It refuses repeated restores,
+changed row revisions, changed configurations and shared or relinked traces.
+
+Use `--shard I --shards N` for disjoint benchmark ID partitions, starting at
+zero. For a small pilot, add `--limit N`. Resume with `--after-id ID` only
+after checking earlier failures. Retry failed rows from before the first
+failure. Run the same scope read-only again with a new audit path; check
+remaining planned changes and skip reasons before invalidating caches.
 
 ### TokenSpeed Server Metrics
 

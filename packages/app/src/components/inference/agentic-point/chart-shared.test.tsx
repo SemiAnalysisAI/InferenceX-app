@@ -4,7 +4,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { CHART_SIZES, ChartEmpty, ChartSkeleton } from './chart-shared';
+import { CHART_SIZES, ChartEmpty, ChartSkeleton, fmtSeconds } from './chart-shared';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -31,6 +31,16 @@ function skeleton(): HTMLElement {
   if (!el) throw new Error('skeleton not rendered');
   return el;
 }
+
+describe('fmtSeconds', () => {
+  it('carries rounded seconds into the next minute', () => {
+    expect(fmtSeconds(59.49)).toBe('59s');
+    expect(fmtSeconds(59.5)).toBe('1m 0s');
+    expect(fmtSeconds(3599.49)).toBe('59m 59s');
+    expect(fmtSeconds(3599.5)).toBe('60m 0s');
+    expect(fmtSeconds(3600.5)).toBe('60m 1s');
+  });
+});
 
 describe('ChartSkeleton', () => {
   it('takes the inline chart aspect ratio instead of a fixed pixel height', () => {

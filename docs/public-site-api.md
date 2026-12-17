@@ -8,6 +8,53 @@ patterns for both languages. Set `locale=zh` on site, news and content reads
 for Simplified Chinese. The default is English. These three reads have no
 pagination and allow five minutes of shared caching.
 
+For AgentX point diagnostics, read `scope` from
+`GET /api/v1/trace-server-metrics?id=…`. The default is `aggregate` on a
+non-disaggregated deployment. On a split deployment, `service` uses prefill
+input and decode output, `frontend` uses validated request-level counters,
+and `pooled` warns that workers may count the same request twice. Worker
+coverage and cache measurements can still be incomplete. Queue and KV
+occupancy describe the deployment. Diagnostic role totals and physical work
+are alternative views, not extra work to add to the workers.
+
+Check `server_counter_status` in the benchmark metrics and point `meta`.
+During rollout, older records without evidence markers keep their original
+measurements. An absent status means the row has not been assessed. Do not
+interpret an absent status as `verified` or a missing cache rate as zero.
+`verified` requires two sourced server counters and a 5% client coverage
+check on each axis. This does not establish identical requests. A completed
+trace can account for extra work up to its unique profiling cancellations.
+`mismatch`, `missing` and
+`unverified` withhold the service pair. Independent gauges and explicitly
+selected physical work may remain. A complete `server_response_requests`
+count with `server_response_prompt_tokens` and `server_response_generation_tokens`
+reports usage for successful profiling responses only. It cannot establish
+how much work the server did on other requests.
+
+When `server_trace_identity_mismatch=1` or `server_profile_invalid=1`,
+the point cannot supply a usable profile. The detail response has no
+samples and the corresponding aggregate distributions are null. A
+`pooled` default also withholds token and cache rates. Select physical
+work explicitly to inspect worker counters. When `serverChartWindow`
+flags an aggregate, its samples come from interior chart bins rather than
+the raw profiling summary. Do not pool the two distributions.
+
+In `meta`, when `server_cache_available` is true and
+`server_cache_hit_rate_source` is `trace_counters`, use the profiling
+measurements for the header. `server_cache_incomplete=1` means no reliable
+header rate. Do not substitute a full-trace average. Host is a subset of
+`server_external_cache_hit_rate`, not another rate to add to it.
+
+Cache-dependent revenue and profit calculations cannot use a point marked
+`server_cache_incomplete=1`. A theoretical rate does not clear this flag.
+This also applies to an interpolated curve or fleet schedule that includes
+such a point. Missing provenance is not evidence of a cache hit or a zero.
+
+TRT may report combined cache hits and misses without a usable storage
+breakdown. In that case the generic `cache hit` series is unclassified.
+It must not be interpreted as HBM. A verified frontend can supply that
+combined series only when its prompt and hit windows align.
+
 Use `/api/v1/news?tag=supporter` for supporter announcements. Each `url` links
 to the quote in the requested language.
 

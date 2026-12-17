@@ -7,6 +7,14 @@ const CALCULATOR_METRIC_KEYS = new Set([
   'prefill_pp',
   'decode_pp',
   'server_gpu_cache_hit_rate',
+  'server_cache_incomplete',
+  'server_counter_status',
+  'server_profile_invalid',
+  'server_cache_available',
+  'server_token_coverage_mismatch',
+  'server_cache_tiers_verified',
+  'server_metrics_ingest_version',
+  'kv_offloading',
   'server_external_cache_hit_rate',
   'server_cpu_cache_hit_rate',
   'theoretical_cache_hit_rate',
@@ -45,7 +53,12 @@ export function toCalculatorBenchmarkRows<T extends BenchmarkViewRow>(
       return {
         ...rest,
         metrics: Object.fromEntries(
-          Object.entries(row.metrics).filter(([key]) => CALCULATOR_METRIC_KEYS.has(key)),
+          Object.entries(row.metrics).filter(
+            ([key]) =>
+              CALCULATOR_METRIC_KEYS.has(key) ||
+              (row.benchmark_type === 'agentic_traces' &&
+                (key === 'total_prompt_tokens' || key === 'total_generation_tokens')),
+          ),
         ),
       } as T;
     });

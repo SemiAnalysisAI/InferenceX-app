@@ -612,6 +612,22 @@ describe('toggleThroughputSeries', () => {
   });
 });
 
+it('combines throughput only at timestamps observed on both roles', () => {
+  const series = buildThroughputChartSeries(
+    [
+      { t: 0.1 + 0.2, value: 10 },
+      { t: 1, value: 500 },
+      { t: 61, value: 20 },
+    ],
+    [
+      { t: 0.3, value: 1 },
+      { t: 61, value: 3 },
+    ],
+    new Set(['input', 'decode']),
+  );
+  expect(series[2]?.data).toEqual([{ t: 61, value: 17 }]);
+});
+
 describe('cumulativeUniqueInputTokens', () => {
   it('cumulates only the freshly-computed buckets, ignoring cache tiers', () => {
     const out = cumulativeUniqueInputTokens({

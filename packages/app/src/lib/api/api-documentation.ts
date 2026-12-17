@@ -308,12 +308,57 @@ const powerMetricDescriptions: Readonly<Record<(typeof POWER_METRIC_KEYS)[number
   total_cpu_sysio_energy_j:
     'SysIO rail energy in joules over the validated window across every socket; emitted with avg_total_cpu_sysio_power_w and already included in total_cpu_energy_j.',
 };
+const agentxEvidenceProperties = {
+  server_profile_invalid: {
+    type: 'integer',
+    enum: [1],
+    description:
+      'One or more profiling counts are missing or invalid: completed requests, mean input tokens or mean output tokens. All trace measurements, including worker and response data, are withheld.',
+  },
+  server_trace_identity_mismatch: {
+    type: 'integer',
+    enum: [1],
+    description:
+      'The attached trace does not match the benchmark point. No trace measurements, including worker and response data, are usable.',
+  },
+  server_response_prompt_tokens: {
+    type: 'number',
+    description: 'Sum of input tokens reported by successful profiling responses.',
+  },
+  server_response_generation_tokens: {
+    type: 'number',
+    description: 'Sum of output tokens reported by successful profiling responses.',
+  },
+  server_response_requests: {
+    type: 'number',
+    description:
+      'Successful profiling requests contributing both response usage totals. All three fields appear together and require a matching trace and a valid profiling population.',
+  },
+  server_counter_status: {
+    type: 'string',
+    enum: ['verified', 'mismatch', 'missing', 'unverified'],
+    description:
+      'Only verified AgentX profiling totals are published. Missing means required counts are absent or invalid. Mismatch indicates a trace identity failure, a mixed warmup and profiling window, or a difference above 5% on either token count. Unverified means the aligned pair lacks verified ingest.',
+  },
+  server_cache_available: {
+    type: 'boolean',
+    description:
+      'Whether profiling cache rates passed the counter and tier checks. False means unavailable, not zero.',
+  },
+} as const;
+
 const benchmarkMetricsSchema: ApiSchema = {
   type: 'object',
   additionalProperties: numberSchema,
   description:
-    'Scalar metric map. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
+    'Scalar metric map. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
   properties: {
+    ...agentxEvidenceProperties,
+    total_prompt_tokens: numberSchema,
+    total_generation_tokens: numberSchema,
+    server_gpu_cache_hit_rate: numberSchema,
+    server_cpu_cache_hit_rate: numberSchema,
+    server_external_cache_hit_rate: numberSchema,
     ...Object.fromEntries(
       POWER_METRIC_KEYS.map((key): [string, ApiSchema] => [
         key,
@@ -325,6 +370,44 @@ const benchmarkMetricsSchema: ApiSchema = {
       enum: ['producer', 'trace_counters'],
       description:
         'Agentic rows: where the cache hit rates came from. producer = the benchmark result’s own valid rates; trace_counters = rates derived from the trace’s prompt-token counters. Absent on older rows.',
+    },
+    server_cache_incomplete: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Cache evidence is incomplete, inconsistent or cannot be assigned to prefill. This includes conflicting mirror rates, missing worker counters and contradictory tier totals. Missing rates do not imply zero hits.',
+    },
+    server_cache_tiers_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'TRT tier counters close to an independent cached-token measurement within one percentage point. External includes host.',
+    },
+    server_token_coverage_mismatch: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Server counters failed a coverage, endpoint identity or profiling window check. This can occur even if both counts are within 5% of client totals.',
+    },
+    server_metrics_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX profiling CSV derivation used at ingest.',
+    },
+    server_warmup_requests_excluded: {
+      type: 'integer',
+      minimum: 1,
+      description:
+        'Number of warmup responses excluded after both phase-tagged usage sums matched the two whole-window server counters exactly.',
+    },
+    server_request_histogram_verified: {
+      type: 'integer',
+      enum: [1],
+      description:
+        'Request histogram counts and token sums matched the profiling window or reconciled with phase-tagged response usage after warmup exclusion.',
+    },
+    server_kv_ingest_version: {
+      type: 'integer',
+      description: 'Version of the AgentX KV capacity derivation from profiling gauges.',
     },
   },
 };
@@ -1186,8 +1269,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/benchmarks',
     summary: text('Read benchmark results', '读取基准结果'),
     description: text(
-      'Returns raw benchmark rows for a display model. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. An AgentX curve is scoped by model, hardware, framework, precision, and workload: a normal run replaces all prior topology, speculative-decoding, and offload variants in that curve. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
-      '返回指定展示模型的原始基准测试数据行。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线；常规运行会整体替换同一曲线中此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
+      'Returns benchmark rows for a display model. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. An AgentX curve is scoped by model, hardware, framework, precision, and workload: a normal run replaces all prior topology, speculative-decoding, and offload variants in that curve. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
+      '返回指定展示模型的基准测试数据行。对 agentic_traces，只有 metrics.server_counter_status 为 verified 时才返回 total_prompt_tokens 和 total_generation_tokens。server_cache_available 为 false 时省略服务端 cache 命中率。过滤仅作用于响应，不修改存储值。server_trace_identity_mismatch 为 1 表示关联的 trace 与该数据点不匹配。server_profile_invalid 为 1 表示已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。两种情况下均不返回服务计数器、响应计量或 trace 采样值。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线；常规运行会整体替换同一曲线中此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -2460,8 +2543,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/agentic-aggregates',
     summary: text('Read agentic aggregate percentiles', '读取智能体汇总百分位'),
     description: text(
-      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. IDs are deduplicated and at most 200 are accepted.',
-      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。ID 会去重，最多接受 200 个。',
+      'Returns ISL, OSL, KV-cache utilization, and prefix-cache hit-rate percentiles keyed by benchmark result ID. Prefix percentiles are null when cache evidence or interval coverage cannot be verified. Split deployments require verified service or frontend measurements for prefix percentiles. Pooled samples are excluded. KV utilization is independent. The optional serverChartWindow gives profiling bounds in nanoseconds. Only metrics flagged true use chart samples within that window, excluding ambiguous boundary samples. If the trace identity does not match the point or server_profile_invalid is 1, all four percentile sets are null. IDs are deduplicated and at most 200 are accepted.',
+      '按基准结果 ID 返回 ISL、OSL、KV 缓存利用率和前缀缓存命中率百分位。无法核实缓存计数或采样区间覆盖范围时，前缀缓存命中率百分位为 null。分离式部署的前缀缓存命中率百分位仅使用经过核实的服务或前端数据，不采用 pooled 样本。KV 利用率独立统计。可选的 serverChartWindow 给出 profiling 阶段的起止时间（纳秒）。仅标记为 true 的指标采用该范围内的图表样本，已排除边界不明确的样本。关联的 trace 与数据点不匹配或 server_profile_invalid 为 1 时，四类百分位均为 null。ID 会去重，最多接受 200 个。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -2482,13 +2565,30 @@ export const apiOperations: readonly ApiOperation[] = [
         'Result IDs mapped to aggregate percentiles or null metric groups.',
         '结果 ID 映射到汇总百分位或 null 指标组。',
         mapSchema(
-          objectSchema({
-            id: integerSchema,
-            isl: nullablePercentileSchema,
-            osl: nullablePercentileSchema,
-            kvCacheUtil: nullablePercentileSchema,
-            prefixCacheHitRate: nullablePercentileSchema,
-          }),
+          objectSchemaWithOptional(
+            {
+              id: integerSchema,
+              isl: nullablePercentileSchema,
+              osl: nullablePercentileSchema,
+              kvCacheUtil: nullablePercentileSchema,
+              prefixCacheHitRate: nullablePercentileSchema,
+              serverChartWindow: objectSchema(
+                {
+                  startNs: integerSchema,
+                  endNs: integerSchema,
+                  missingEndSeconds: {
+                    type: 'number',
+                    description:
+                      'Partial coverage: seconds missing at the end of profiling. No samples are interpolated.',
+                  },
+                  kvCacheUtil: { type: 'boolean', enum: [true] },
+                  prefixCacheHitRate: { type: 'boolean', enum: [true] },
+                },
+                ['startNs', 'endNs'],
+              ),
+            },
+            ['serverChartWindow'],
+          ),
         ),
         {
           '421': {
@@ -2766,8 +2866,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '404',
-        'No timeline exists for this result.',
-        '该结果没有时间线。',
+        'No timeline exists for this result, or the attached trace does not match the result.',
+        '该结果没有时间线，或关联的 trace 与结果不匹配。',
         PUBLIC_API_ERRORS.notFound,
       ),
       errorResponse(
@@ -3557,8 +3657,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/trace-server-metrics',
     summary: text('Read trace server metrics', '读取跟踪服务器指标'),
     description: text(
-      'Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
-      '返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
+      'If meta.server_trace_identity_mismatch or meta.server_profile_invalid is 1, the response contains point metadata but no trace data: all series and sources are empty and zero time bounds indicate an unavailable window. A linked replay with valid completed response usage but no server metrics file also returns metadata with zero bounds and empty series, retaining the three response usage fields. If meta.server_partial_capture is 1, stored aggregate throughput intervals failed coverage checks and gauges reflect only reporting endpoints. A gauge-only capture does not set this flag. When meta.server_counter_status is not verified, the default throughput and cache series are empty. Physical worker and role throughput, queue depth and KV occupancy remain independent. When meta.server_cache_available is false, cache rates are null and cache series are empty for all sources. A verified profiling total does not guarantee valid intervals. When invalid default prefix hit rates are omitted, meta.server_prefix_samples_omitted and meta.server_prefix_samples_total cover the full trace. If none remain, meta.server_prefix_samples_reason is no_valid_samples. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. ATOM divides cache hits by admitted prompt tokens. Do not add prefill bootstrap tokens when decode already covers client output. Scope identifies the token series: aggregate for a non-disaggregated deployment, service for prefill input and decode output, frontend for checked request-level counters and pooled for potentially overlapping endpoints. In pooled scope the default prefillTps, decodeTps, prefixCacheHitRate, prefixCacheHitsTps and promptTokensBySource are empty even if separate profiling totals are verified. Select an explicit source to inspect physical work. Role totals and physical work are alternatives to worker series, not additional measurements. Returns point metadata, including prefill/decode TP, EP, DP attention, worker counts, physical GPU counts and recipe_fingerprint for cache-reuse links, and chart-ready aggregate time series for cache usage, queue depth, prefill and decode throughput, and prompt-token sources. metricSources contains source descriptors; source-specific arrays are loaded by the point-detail UI only when selected. For TokenSpeed, the cache-hit rate and prompt-token sources divide device (HBM) and host (CPU offload) prefix hits by the prompt tokens of admitted requests, excluding the decode endpoints of a disaggregated deployment; prefillTps counts the prompt tokens of ended requests and decodeTps the generated tokens. hostKvCacheUsage stays empty, as does any series whose counters the run did not export. Disaggregated TRT-LLM aggregate prompt and cache-hit series exclude identified decode endpoints; per-source drilldowns retain their own measurements. Source endpoint URLs, source ids and engine labels are sanitized like server logs: public addresses read ***REDACTED***, and ids that would then collide gain a #2, #3 suffix.',
+      'meta.server_trace_identity_mismatch 或 meta.server_profile_invalid 为 1 时只返回数据点元数据，各项序列和来源均为空，时间边界为 0 表示采集窗口不可用。已关联的回放若有有效的已完成响应计量但缺少服务端指标文件，也只返回元数据、零时间边界和空序列，保留三项响应计量。meta.server_partial_capture 为 1 表示已有的汇总吞吐量序列未通过覆盖范围检查，KV 占用率和队列仅反映上报数据的端点。仅采集占用率或队列时不设置此标记。meta.server_counter_status 不为 verified 时，默认吞吐量和缓存序列为空。各 worker 和角色的物理吞吐量、队列深度和 KV 占用率独立显示。meta.server_cache_available 为 false 时，缓存命中率为 null，所有来源的缓存命中和构成序列均为空。profiling 汇总值已核实不代表各时间区间均有效。默认前缀缓存命中率存在无效样本时，meta.server_prefix_samples_omitted 和 meta.server_prefix_samples_total 分别表示完整 trace 中排除的样本数和原始样本总数。全部无效时，meta.server_prefix_samples_reason 为 no_valid_samples。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。ATOM 的缓存命中率以准入阶段的输入 token 总数为分母；解码端计数覆盖客户端输出时，不再重复加上预填充端生成的首个 token。scope 表示 token 计数范围：aggregate 为非分离部署，service 统计预填充端输入和解码端输出，frontend 采用与客户端核对过的前端计数，pooled 表示各端点可能重复计数。scope 为 pooled 时，即使单独核实了 profiling 汇总值，默认的 prefillTps、decodeTps、prefixCacheHitRate、prefixCacheHitsTps 和 promptTokensBySource 仍为空。需要主动选择数据源才能查看物理工作量。不要把角色汇总值与各工作进程的数值相加。返回数据点元数据（含 prefill/decode TP、EP、DP attention、worker 数、物理 GPU 数及 recipe_fingerprint，用于缓存复用链接），以及可直接用于图表的聚合时间序列，涵盖缓存使用率、队列深度、prefill/decode 吞吐量和 prompt token 来源。metricSources 包含各来源的描述信息；仅当用户在数据点详情界面选择某个来源时，才会加载该来源对应的数组。TokenSpeed 的缓存命中率和 prompt token 来源以已准入请求的 prompt token 数为分母，分别统计设备（HBM）和主机（CPU offload）的 prefix 命中，且不计入分离式部署的 decode 端点；prefillTps 统计已结束请求的 prompt token，decodeTps 统计生成的 token。hostKvCacheUsage 保持为空，运行未导出对应计数器的序列同样为空。分离式 TRT-LLM 的聚合 prompt 和缓存命中率序列不计入已识别的 decode 端点；按来源查看时，仍保留各端点自身的测量值。来源端点 URL、来源 ID 和引擎标签按服务器日志的规则脱敏：公网地址显示为 ***REDACTED***，脱敏后重复的 ID 会加上 #2、#3 后缀。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3586,6 +3686,40 @@ export const apiOperations: readonly ApiOperation[] = [
               prefill_ep: integerSchema,
               prefill_dp_attention: booleanSchema,
               prefill_num_workers: integerSchema,
+              ...agentxEvidenceProperties,
+              server_partial_capture: {
+                type: 'integer',
+                enum: [1],
+                description:
+                  'A verified aggregate had stored token series but failed the interval coverage check. Gauges describe reporting endpoints only. Absent on gauge-only captures.',
+              },
+              server_prefix_samples_total: {
+                ...integerSchema,
+                description:
+                  'Full-trace sample count before filtering invalid default prefix cache hit rates. Present only when samples were omitted.',
+              },
+              server_prefix_samples_omitted: {
+                ...integerSchema,
+                description:
+                  'Number of invalid default prefix cache hit rates omitted across the full trace. Not a phase or worker count.',
+              },
+              server_prefix_samples_reason: {
+                type: 'string',
+                enum: ['no_valid_samples'],
+                description:
+                  'Present only if all default prefix cache hit-rate samples were invalid.',
+              },
+              server_cache_tiers_verified: nullableNumberSchema,
+              server_gpu_cache_hit_rate: nullableNumberSchema,
+              server_cpu_cache_hit_rate: nullableNumberSchema,
+              server_external_cache_hit_rate: {
+                ...nullableNumberSchema,
+                description:
+                  'External KV reuse includes host hits. Do not add the CPU share again.',
+              },
+              server_metrics_ingest_version: nullableNumberSchema,
+              server_cache_incomplete: nullableNumberSchema,
+              server_cache_hit_rate_source: nullableStringSchema,
               decode_tp: integerSchema,
               decode_ep: integerSchema,
               decode_dp_attention: booleanSchema,
@@ -3608,13 +3742,25 @@ export const apiOperations: readonly ApiOperation[] = [
           prefixCacheHitsTps: arraySchema(anyObjectSchema),
           hostKvCacheUsage: arraySchema(anyObjectSchema),
           kvCacheUsageByEngine: arraySchema(anyObjectSchema),
-          kvCachePoolTokens: nullableNumberSchema,
+          kvCachePoolTokens: {
+            ...nullableNumberSchema,
+            description:
+              'For split TRT-LLM deployments, only the independently measured decode pool is shown. A combined prefill and decode capacity cannot support this reference line.',
+          },
+          scope: {
+            type: 'string',
+            enum: ['aggregate', 'service', 'frontend', 'pooled'],
+            description:
+              'Scope of token series. Pooled scope withholds default throughput and cache-hit intervals. Queue and occupancy still describe the deployment.',
+          },
           metricSources: arraySchema(anyObjectSchema),
         }),
         {
           meta: {
             id: 421,
             hardware: 'h200_sxm',
+            server_counter_status: 'missing',
+            server_cache_available: false,
             framework: 'vllm',
             model: 'dsr1',
             conc: 32,
@@ -3634,6 +3780,7 @@ export const apiOperations: readonly ApiOperation[] = [
           hostKvCacheUsage: [],
           kvCacheUsageByEngine: [],
           kvCachePoolTokens: 983040,
+          scope: 'aggregate',
           metricSources: [],
         },
       ),

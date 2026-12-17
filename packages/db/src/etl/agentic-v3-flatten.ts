@@ -81,6 +81,10 @@ export function flattenAgenticAggRow(row: Record<string, any>): Record<string, a
     const n = parseNum(atPath(row, path));
     if (n !== undefined) flat[key] = n;
   }
+  // Formerly server_metrics.tokens.requests_completed = len(profiled records).
+  // The client still reports this even when the producer no longer parses scrapes.
+  const completed = parseNum(row.num_requests_successful);
+  if (completed !== undefined && completed >= 0) flat.total_requests_completed ??= completed;
 
   return { ...row, ...flat };
 }

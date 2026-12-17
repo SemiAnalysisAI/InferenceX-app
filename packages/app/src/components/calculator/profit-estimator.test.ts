@@ -77,6 +77,21 @@ describe('clampPercent', () => {
 });
 
 describe('estimateSkuProfit', () => {
+  it('does not substitute theory or full input price for incomplete cache measurements', () => {
+    const [incomplete] = applyTheoreticalCacheHitRate([
+      { ...result, cacheIncomplete: true, theoreticalCacheHitRate: 0.95 },
+    ]);
+    expect(incomplete.cacheHitRate).toBeUndefined();
+    const assumptions = { utilizationPct: 100, labCutPct: 30, basis: 'gw-year' as const };
+    expect(
+      isProfitEstimatorRow(estimateSkuProfit(incomplete, B200, FLAT_PRICING, assumptions)),
+    ).toBe(false);
+    const flat = { ...FLAT_PRICING, cachedInputPerMillion: 1 };
+    expect(
+      row(estimateSkuProfit(incomplete, B200, flat, assumptions)).revenuePerGpuHour,
+    ).toBeCloseTo(3.6);
+  });
+
   it('stacks TCO, license fee and profit back up to revenue at 100% utilization', () => {
     const r = row(
       estimateSkuProfit(result, B200, FLAT_PRICING, {

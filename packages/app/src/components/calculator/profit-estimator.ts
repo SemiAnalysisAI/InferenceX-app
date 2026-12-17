@@ -291,6 +291,7 @@ export function estimateSkuProfit(
     | 'value'
     | 'inputTokenShare'
     | 'cacheHitRate'
+    | 'cacheIncomplete'
     | 'clamped'
     | 'measuredInteractivity'
   > & { date?: string },
@@ -315,6 +316,7 @@ export function estimateSkuProfit(
     result.inputTokenShare ?? null,
     result.cacheHitRate ?? null,
     pricing,
+    result.cacheIncomplete,
   );
   if (revenuePerGpuHour === null) return { ...base, reason: 'no-token-mix' };
 
@@ -445,10 +447,10 @@ export function profitAgenticModels(
  * is kept — the intent is an upper-bound estimate, not a dropout.
  */
 export function applyTheoreticalCacheHitRate<
-  T extends { cacheHitRate?: number; theoreticalCacheHitRate?: number },
+  T extends { cacheHitRate?: number; theoreticalCacheHitRate?: number; cacheIncomplete?: boolean },
 >(results: readonly T[]): T[] {
   return results.map((r) =>
-    typeof r.theoreticalCacheHitRate === 'number'
+    !r.cacheIncomplete && typeof r.theoreticalCacheHitRate === 'number'
       ? { ...r, cacheHitRate: r.theoreticalCacheHitRate }
       : r,
   );

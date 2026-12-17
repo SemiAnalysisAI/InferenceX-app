@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { InfoHelp } from '@/components/ui/option-info';
 
 import { ChartHover, type HoverItem } from './chart-hover';
 import { ChartEmpty, PERCENTILE_COLORS, chartPadForYTicks } from './chart-shared';
@@ -30,11 +31,14 @@ export interface AggregatePoint {
   label: string;
   values: Partial<Record<PercentileKey, number>>;
   id?: number;
+  chartSample?: boolean;
+  missingEndSeconds?: number;
 }
 
 export function AggregateChart({
   points,
   unit,
+  unavailable,
   yMax,
   yFmt,
   width = 720,
@@ -42,12 +46,31 @@ export function AggregateChart({
 }: {
   points: readonly AggregatePoint[];
   unit: string;
+  unavailable?: string;
   yMax?: number;
   yFmt?: (v: number) => string;
   width?: number;
   height?: number;
 }) {
   const locale = useLocale();
+  const sampling =
+    locale === 'zh' ? 'profiling 阶段内的图表样本' : 'Chart samples within profiling window';
+  const help =
+    locale === 'zh'
+      ? {
+          sample:
+            '标有 * 的配置使用性能测试阶段的图表采样数据。为避免混入预热数据，统计时会跳过阶段边界附近的样本。',
+          partial:
+            '图表在性能测试结束前就停止了记录。统计只使用实际记录的时段，不估算末尾缺失的数据。',
+          gap: '图中的空缺表示该配置没有可用于计算此指标的样本。实测值为零时，图表仍会显示这个点。',
+        }
+      : {
+          sample:
+            'For configurations marked *, the chart uses recorded samples from the profiling phase. It skips samples near the phase boundaries to avoid mixing in warmup data.',
+          partial:
+            'The chart stopped recording before profiling ended. The statistics use only the recorded portion and do not estimate values for the missing seconds.',
+          gap: 'A gap means the configuration has no usable samples for this metric. A measured zero still appears on the chart.',
+        };
   const percentileLines = useMemo(
     () =>
       PERCENTILE_LINES.map((line) =>
@@ -67,22 +90,27 @@ export function AggregateChart({
           : v.toFixed(0);
 
   const computed = useMemo(() => {
-    if (points.length === 0) return null;
     let yMaxComputed = 0;
+    let missing = 0;
     for (const p of points) {
+      let present = false;
       for (const line of percentileLines) {
         const v = p.values[line.key];
-        if (typeof v === 'number' && Number.isFinite(v) && v > yMaxComputed) yMaxComputed = v;
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        present = true;
+        if (v > yMaxComputed) yMaxComputed = v;
       }
+      if (!present) missing++;
     }
+    if (missing === points.length) return null;
     const axis = yMax
       ? { top: yMax, ticks: Array.from({ length: 5 }, (_, i) => (yMax * i) / 4) }
       : niceAxis(yMaxComputed);
-    return { yTop: axis.top, yTicks: axis.ticks };
+    return { yTop: axis.top, yTicks: axis.ticks, missing };
   }, [points, yMax, percentileLines]);
 
   if (!computed) {
-    return <ChartEmpty width={W} height={H} />;
+    return <ChartEmpty width={W} height={H} message={unavailable} />;
   }
   const { yTop, yTicks } = computed;
   const PAD = chartPadForYTicks(yTicks.map(fmt), false, BASE_PAD);
@@ -107,13 +135,67 @@ export function AggregateChart({
       items.push({
         color: 'currentColor',
         label: locale === 'zh' ? '数据' : 'Data',
-        value: locale === 'zh' ? '暂无数据' : 'Unavailable',
+        value: unavailable ?? (locale === 'zh' ? '暂无数据' : 'Unavailable'),
       });
-    return { items, title: p.label };
+    const suffix = p.missingEndSeconds ? ` · ${partial(p.missingEndSeconds)}` : '';
+    return { items, title: p.chartSample ? `${p.label} · ${sampling}${suffix}` : p.label };
   };
+
+  function partial(seconds: number) {
+    return locale === 'zh'
+      ? `仅覆盖部分时段，末尾缺少 ${seconds.toFixed(3)} 秒`
+      : `Partial coverage: final ${seconds.toFixed(3)} s missing`;
+  }
 
   return (
     <div className="w-full">
+      {points.some((point) => point.chartSample) && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          * {sampling}
+          {locale === 'zh'
+            ? '，已排除边界不明确的样本。'
+            : '. Ambiguous boundary samples are excluded.'}
+          <InfoHelp
+            label={sampling}
+            value="aggregate-sample"
+            triggerClassName="align-middle"
+            align="start"
+          >
+            {help.sample}
+          </InfoHelp>
+        </p>
+      )}
+      {points.map((p, i) =>
+        p.missingEndSeconds ? (
+          <p key={i} className="mb-2 text-xs text-muted-foreground">
+            † {p.label}: {partial(p.missingEndSeconds)}
+            <InfoHelp
+              label={locale === 'zh' ? '仅覆盖部分时段' : 'Partial coverage'}
+              value="aggregate-partial"
+              triggerClassName="align-middle"
+              align="start"
+            >
+              {help.partial}
+            </InfoHelp>
+          </p>
+        ) : null,
+      )}
+      {computed.missing > 0 && unavailable && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          {locale === 'zh'
+            ? `${computed.missing} 个配置：`
+            : `${computed.missing} / ${points.length}: `}
+          {unavailable}
+          <InfoHelp
+            label={locale === 'zh' ? '缺失的配置数据' : 'Missing configuration data'}
+            value="aggregate-gap"
+            triggerClassName="align-middle"
+            align="start"
+          >
+            {help.gap}
+          </InfoHelp>
+        </p>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {percentileLines.map((line) => (
           <div key={line.key} className="flex items-center gap-1.5">
@@ -188,6 +270,7 @@ export function AggregateChart({
                 transform={`rotate(-30 ${x} ${PAD.top + innerH + 8})`}
               >
                 {p.label}
+                {p.chartSample && (p.missingEndSeconds ? ' *†' : ' *')}
               </text>
             </g>
           );

@@ -64,6 +64,29 @@ describe.each([
   ['historical', historical],
   ['unofficial', overlay],
 ] as const)('%s pinned details', (_name, render) => {
+  it('labels rejected counters unavailable without showing stale totals or cache', () => {
+    const data = point({ server_counter_status: 'mismatch', server_cache_available: true });
+    const html = render(config({ data }));
+    expect(html).not.toContain('data-pinned-tokens');
+    expect(html).not.toContain('data-pinned-cache');
+    expect(text(html)).not.toContain('566,443,844');
+    expect(text(html)).toContain('KV cache hit: Unavailable');
+    expect(text(html)).toContain('Tokens: Unavailable');
+    expect(text(render(config({ data, locale: 'zh' })))).toContain('不可用');
+  });
+
+  it('counts a verified external total once without labeling it CPU', () => {
+    const data = point({
+      server_counter_status: 'verified',
+      server_cache_available: true,
+      server_external_cache_hit_rate: 0.25,
+    });
+    const content = text(render(config({ data })));
+    expect(content).toContain('External 25.0%');
+    expect(content).toContain('95.7%');
+    expect(content).not.toContain('CPU 25.0%');
+  });
+
   it('merges deployment, chips and concurrency into one line without losing full values', () => {
     const html = render(config());
     const content = text(html);

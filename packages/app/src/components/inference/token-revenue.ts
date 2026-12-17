@@ -1,5 +1,6 @@
 import type { InferenceData, TokenRevenuePricing } from './types';
 import { measuredInputShare } from '@/lib/benchmarks/chip-basis';
+import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import {
   DEFAULT_CACHED_INPUT_PRICE_RATIO,
   pricingCacheHitRate,
@@ -40,6 +41,7 @@ export function tokenMixSetsPrice(pricing: TokenRevenuePricing, cacheHits: boole
 }
 
 export function inputTokenShareForRevenue(point: InferenceData): number | null {
+  if (point.server_profile_invalid === 1) return null;
   // Per deployment chip on either chip basis, so the mix never follows the toggle.
   const measured = measuredInputShare(point, RATE_SUM_RELATIVE_TOLERANCE);
   if (measured !== null) return measured;
@@ -49,6 +51,7 @@ export function inputTokenShareForRevenue(point: InferenceData): number | null {
     return isl / (isl + osl);
   }
 
+  if (countersUnavailable(point)) return null;
   const prompt = point.total_prompt_tokens;
   const generation = point.total_generation_tokens;
   if (typeof prompt === 'number' && typeof generation === 'number' && prompt + generation > 0) {
@@ -63,8 +66,15 @@ export function tokenRevenueFromRatesPerGpuHour(
   inputTokenShare: number | null,
   cacheHitRate: number | null,
   pricing: TokenRevenuePricing,
+  cacheIncomplete = false,
 ): number | null {
   if (!(totalTokPerSecond > 0)) return 0;
+  if (
+    cacheIncomplete &&
+    inputTokenShare !== 0 &&
+    cachedInputPricePerMillion(pricing) !== pricing.inputPerMillion
+  )
+    return null;
 
   const hit =
     typeof cacheHitRate === 'number' && Number.isFinite(cacheHitRate)
@@ -88,12 +98,14 @@ export function tokenRevenuePerGpuHour(
   point: InferenceData,
   pricing: TokenRevenuePricing,
 ): number | null {
+  if (point.server_profile_invalid === 1) return null;
   const total = point.tput_per_gpu ?? 0;
   const cacheHitRate = pricingCacheHitRate(point);
-  const inputShare = tokenMixSetsPrice(pricing, (cacheHitRate ?? 0) > 0)
+  const incomplete = cacheUnavailable(point);
+  const inputShare = tokenMixSetsPrice(pricing, incomplete || (cacheHitRate ?? 0) > 0)
     ? inputTokenShareForRevenue(point)
     : null;
-  return tokenRevenueFromRatesPerGpuHour(total, inputShare, cacheHitRate, pricing);
+  return tokenRevenueFromRatesPerGpuHour(total, inputShare, cacheHitRate, pricing, incomplete);
 }
 
 export function usesTokenSalePricing(metricConfigKey: string): boolean {

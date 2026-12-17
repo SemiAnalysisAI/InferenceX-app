@@ -84,6 +84,212 @@ describe('bulkIngestBenchmarkRows — power_audit on conflict', () => {
   });
 });
 
+describe('bulkIngestBenchmarkRows — AgentX scrape provenance', () => {
+  const corrected = {
+    server_metrics_ingest_version: 1,
+    server_counter_pair_verified: 1,
+    total_prompt_tokens: 1000,
+    total_generation_tokens: 100,
+    server_gpu_cache_hit_rate: 0.6,
+    server_external_cache_hit_rate: 0.1,
+    server_cache_tiers_verified: 1,
+  };
+  const rejected = {
+    server_metrics_ingest_version: 1,
+    total_prompt_tokens: 2000,
+    total_generation_tokens: 75,
+    server_token_coverage_mismatch: 1,
+    server_cache_incomplete: 1,
+  };
+
+  it('keeps a complete scrape together across rejected and partial replays', async () => {
+    await ingest(row({ metrics: corrected }));
+    await sql`update benchmark_results set metrics = metrics ||
+      '{"server_cache_hit_rate_source":"trace_counters"}'::jsonb`;
+    const replays: BenchmarkPersistenceInput['metrics'][] = [
+      rejected,
+      { server_metrics_ingest_version: 1, total_prompt_tokens: 995, total_generation_tokens: 98 },
+      {
+        server_metrics_ingest_version: 1,
+        total_prompt_tokens: 800,
+        server_cpu_cache_hit_rate: 0.2,
+      },
+      { server_metrics_ingest_version: 1, total_generation_tokens: 80, server_cache_incomplete: 1 },
+    ];
+    for (const metrics of replays) {
+      await ingest(row({ metrics: { ...metrics, tput_per_gpu: 123 } }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([
+        {
+          metrics: {
+            ...corrected,
+            server_cache_hit_rate_source: 'trace_counters',
+            tput_per_gpu: 123,
+          },
+        },
+      ]);
+    }
+  });
+
+  it('keeps the producer pair retained after a mismatch until a complete scrape succeeds', async () => {
+    const retained = { ...rejected, total_prompt_tokens: 1001, total_generation_tokens: 99 };
+    await ingest(row({ metrics: retained }));
+    await ingest(row({ metrics: rejected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: retained }]);
+    await ingest(
+      row({ metrics: { server_metrics_ingest_version: 1, total_generation_tokens: 70 } }),
+    );
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: retained }]);
+    await ingest(row({ metrics: corrected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+  });
+
+  it('lets a complete scrape replace a held window and a previous correction', async () => {
+    for (const metrics of [rejected, corrected, { ...corrected, total_prompt_tokens: 1001 }]) {
+      await ingest(row({ metrics }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics }]);
+    }
+  });
+
+  it('revokes verification only for the measured mixed pair until a corrected window arrives', async () => {
+    const mixed = {
+      server_metrics_ingest_version: 1,
+      server_mixed_window: 1,
+      server_token_coverage_mismatch: 1,
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+      server_cache_incomplete: 1,
+    };
+    await ingest(row({ metrics: corrected }));
+    await ingest(row({ metrics: { ...mixed, total_generation_tokens: 101 } }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+    await ingest(row({ metrics: mixed }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    const samePair = { total_prompt_tokens: 1000, total_generation_tokens: 100 };
+    for (const metrics of [
+      samePair,
+      { ...samePair, server_metrics_ingest_version: 1 },
+      { ...corrected, server_token_coverage_mismatch: 1 },
+    ]) {
+      await ingest(row({ metrics }));
+      expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: mixed }]);
+    }
+    await ingest(row({ metrics: corrected }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: corrected }]);
+    await ingest(row({ metrics: mixed }));
+    const clean = {
+      ...mixed,
+      total_prompt_tokens: 980,
+      total_generation_tokens: 99,
+      server_counter_pair_verified: 1,
+      server_warmup_requests_excluded: 1,
+    };
+    const {
+      server_mixed_window: _mixed,
+      server_token_coverage_mismatch: _held,
+      ...verified
+    } = clean;
+    await ingest(row({ metrics: verified }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: verified }]);
+  });
+
+  it('keeps a rejected summed pool out of aggregate retries and retains a verified decode pool', async () => {
+    const legacy = row({ metrics: { kv_cache_pool_tokens: 1920 } });
+    const verified = row({
+      recipeFingerprint: null,
+      metrics: { kv_cache_pool_tokens: 640, kv_cache_pool_decode_tokens: 640 },
+    });
+    await ingest(legacy, verified);
+    const partial = {
+      metrics: { server_kv_ingest_version: 1, kv_cache_pool_prefill_tokens: 1280 },
+      agentxScrapeKeys: ['kv_cache_pool_prefill_tokens', 'kv_cache_pool_tokens'],
+    };
+    await ingest({ ...legacy, ...partial }, { ...verified, ...partial });
+    await ingest(legacy, { ...legacy, recipeFingerprint: null });
+    expect(await sql`select metrics from benchmark_results order by id`).toEqual([
+      { metrics: partial.metrics },
+      { metrics: { ...partial.metrics, ...verified.metrics } },
+    ]);
+  });
+});
+
+describe('AgentX response usage on conflict', () => {
+  const usage = {
+    server_response_requests: 10,
+    server_response_prompt_tokens: 1000,
+    server_response_generation_tokens: 100,
+  };
+  const base = { total_requests_completed: 10 };
+  const initial = { ...base, ...usage };
+
+  it('keeps a linked observation on an aggregate replay and replaces it as a unit', async () => {
+    await ingest(row({ metrics: initial }));
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (701, 'trace');
+      update benchmark_results set trace_replay_id = 701;`);
+    await ingest(row({ metrics: base }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: initial }]);
+    const fresh = { ...initial, server_response_generation_tokens: 120 };
+    await ingest(row({ metrics: fresh }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: fresh }]);
+    const physical = {
+      ...base,
+      server_metrics_ingest_version: 1,
+      total_prompt_tokens: 1000,
+      total_generation_tokens: 100,
+    };
+    await ingest(row({ metrics: physical }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: physical }]);
+  });
+
+  it('does not inherit usage without a link or after failed profile validation', async () => {
+    await ingest(row({ metrics: initial }));
+    await ingest(row({ metrics: base }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: base }]);
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (702, 'trace');
+      update benchmark_results set trace_replay_id = 702;`);
+    await ingest(row({ metrics: initial }));
+    await bulkIngestBenchmarkRows(sql, [row({ metrics: base })], 1, '2026-09-11', {
+      hasAgentxProfile: true,
+    });
+    expect(await sql`select metrics from benchmark_results`).toEqual([{ metrics: base }]);
+  });
+
+  it('quarantines a changed request count while the same trace remains linked', async () => {
+    await ingest(row({ metrics: initial }));
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (703, 'trace');
+      update benchmark_results set trace_replay_id = 703;`);
+    const fresh = {
+      server_metrics_ingest_version: 1,
+      server_counter_pair_verified: 1,
+      total_prompt_tokens: 1100,
+      total_generation_tokens: 110,
+    };
+    for (const completed of [11, 10]) {
+      const updated = { total_requests_completed: completed, tput_per_gpu: completed * 20 };
+      await ingest(row({ metrics: { ...fresh, ...updated } }));
+      expect(
+        await sql`select trace_replay_id::int as trace, metrics from benchmark_results`,
+      ).toEqual([{ trace: 703, metrics: { ...updated, server_trace_identity_mismatch: 1 } }]);
+    }
+  });
+
+  it('allows rounding but quarantines a different population at the same count', async () => {
+    const means = { mean_input_tokens: 100, mean_output_tokens_actual: 10 };
+    await ingest(row({ metrics: { ...initial, ...means } }));
+    await db.exec(`insert into agentic_trace_replay (id, server_metrics_json_gz) values (704, 'trace');
+      update benchmark_results set trace_replay_id = 704;`);
+    const rounded = { ...base, ...means, mean_input_tokens: 100.00001 };
+    await ingest(row({ metrics: rounded }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([
+      { metrics: { ...rounded, ...usage } },
+    ]);
+    const changed = { ...rounded, mean_output_tokens_actual: 15 };
+    await ingest(row({ metrics: { ...changed, ...usage } }));
+    expect(await sql`select metrics from benchmark_results`).toEqual([
+      { metrics: { ...changed, server_trace_identity_mismatch: 1 } },
+    ]);
+  });
+});
+
 describe('bulkIngestBenchmarkRows — per-query weight source', () => {
   it('replaces the stored source on re-ingest and latest_benchmarks carries it', async () => {
     const metrics = {

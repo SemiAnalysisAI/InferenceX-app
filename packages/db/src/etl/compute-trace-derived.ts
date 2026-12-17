@@ -7,6 +7,7 @@ import {
 import {
   CHART_METRIC_KEYS,
   computeChartDataFromMetricPhases,
+  type ChartData,
   type ChartSeries,
   type MetricsMap,
   type PromptTokenTotals,
@@ -81,8 +82,7 @@ export async function computeTraceDerivedPayloads(
     const aggregateMetrics = phases.complete
       ? phases.metrics
       : selectMetrics(phases.metrics, AGGREGATE_SERVER_METRIC_KEYS);
-    aggregateStats = withServerMetricAggregateStats(aggregateStats, aggregateMetrics, warnings);
-
+    let profilingChart: ChartData | undefined;
     const profiling = phases.complete
       ? phases.metrics
       : selectMetrics(phases.metrics, CHART_METRIC_KEYS);
@@ -91,17 +91,26 @@ export async function computeTraceDerivedPayloads(
       : selectMetrics(phases.warmupMetrics, CHART_METRIC_KEYS);
     try {
       const data = computeChartDataFromMetricPhases(profiling, warmup, metricsContext);
+      if (Object.keys(warmup).length === 0) profilingChart = data;
       chartSeries = data.series;
       promptTokenTotals = data.promptTokenTotals;
       if (promptTokenTotals.rolesUnidentified) {
         warnings.push(
-          'disaggregated TRT-LLM server metrics name no prefill or decode endpoint, so the ' +
-            "prefix cache hit rate keeps the run's reported value",
+          'Disaggregated TRT-LLM JSON identifies no prefill or decode endpoint. ' +
+            'Skipping JSON-derived rates. Unresolved CSV roles invalidate producer rates, ' +
+            'while JSON-only ingestion can retain them.',
         );
       }
     } catch (error) {
       warnings.push(`chart series failed (${errorMessage(error)}), so it is empty`);
     }
+    aggregateStats = withServerMetricAggregateStats(
+      aggregateStats,
+      aggregateMetrics,
+      warnings,
+      metricsContext,
+      profilingChart,
+    );
   }
 
   return {

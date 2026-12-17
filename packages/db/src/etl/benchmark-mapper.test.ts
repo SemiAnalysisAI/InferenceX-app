@@ -1550,6 +1550,24 @@ describe('mapBenchmarkRow — power audit provenance', () => {
   });
 });
 
+it('never accepts server response evidence from a producer artifact', () => {
+  const row = makeAgenticRow({
+    server_counter_pair_verified: 1,
+    server_mixed_window: 1,
+    server_trace_identity_mismatch: 1,
+    server_response_prompt_tokens: 2000,
+    server_response_generation_tokens: 100,
+    server_response_requests: 10,
+  });
+  const { metrics } = mapBenchmarkRow(row, createSkipTracker())!;
+  expect(metrics.server_response_prompt_tokens).toBeUndefined();
+  expect(metrics.server_response_generation_tokens).toBeUndefined();
+  expect(metrics.server_response_requests).toBeUndefined();
+  expect(metrics.server_counter_pair_verified).toBeUndefined();
+  expect(metrics.server_mixed_window).toBeUndefined();
+  expect(metrics.server_trace_identity_mismatch).toBeUndefined();
+});
+
 describe('mapBenchmarkRow — agentic interactivity normalization', () => {
   it('derives *_intvty from 1/*_itl, discarding the artifact value', () => {
     const tracker = createSkipTracker();

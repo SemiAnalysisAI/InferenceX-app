@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
+import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import previewSnapshots from '../../../cypress/fixtures/preview-snapshots.json';
@@ -370,6 +371,16 @@ describe('interpolateForGPU', () => {
   });
 
   describe('cached-input fraction', () => {
+    it('propagates incomplete measurements through single and mixed frontiers', () => {
+      const [a, b] = withCache([0.5, undefined]);
+      const incomplete = { ...b, cacheIncomplete: true };
+      for (const points of [[incomplete], [a, incomplete]]) {
+        const result = interpolateForGPU(points, 30, 'interactivity_to_throughput', 'costh');
+        expect(result?.cacheIncomplete).toBe(true);
+        expect(result?.cacheHitRate).toBeUndefined();
+      }
+    });
+
     it('interpolates the rate between measured points', () => {
       const result = interpolateForGPU(
         withCache([0.4, 0.8]),
@@ -1043,6 +1054,27 @@ const agentic = (percentile: Percentile) =>
 describe('buildGpuGroups', () => {
   const shared = { sequence: Scenario.OneK_OneK, precisions: ['fp4'] };
 
+  it('excludes invalid profiles from calculator pricing even with usable rates and raw totals', () => {
+    const row = agenticRow(24, 50, 10, 1000);
+    const options = {
+      ...shared,
+      sequence: Scenario.AgenticTraces,
+      classify: singlePrecisionClassify,
+    };
+    expect(Object.keys(buildGpuGroups([row], options).grouped)).toHaveLength(1);
+    Object.assign(row.metrics, {
+      server_profile_invalid: 1,
+      server_counter_status: 'missing',
+      server_cache_available: false,
+      total_prompt_tokens: 51355916,
+      total_generation_tokens: 266,
+      server_gpu_cache_hit_rate: 0.83,
+    });
+    const projected = toCalculatorBenchmarkRows([row], Scenario.AgenticTraces);
+    expect(projected[0]?.metrics.server_profile_invalid).toBe(1);
+    expect(buildGpuGroups(projected, options).grouped).toEqual({});
+  });
+
   it('groups rows by the caller-supplied key and derives cost + power metrics', () => {
     const { grouped, groupMeta, hwConfigMap } = buildGpuGroups(
       [
@@ -1231,6 +1263,15 @@ describe('buildGpuGroups', () => {
     it('clamps into [0,1] — real rows report a GPU rate as high as 1.185', () => {
       expect(onlyRow(withMetrics({ server_gpu_cache_hit_rate: 1.185 })).cacheHitRate).toBe(1);
       expect(onlyRow(withMetrics({ server_gpu_cache_hit_rate: -0.2 })).cacheHitRate).toBe(0);
+    });
+
+    it('does not fall back to theory on incomplete GB300 rows', () => {
+      const row = onlyRow({
+        ...withMetrics({ server_cache_incomplete: 1, theoretical_cache_hit_rate: 0.9 }),
+        hardware: 'gb300',
+      });
+      expect(row.cacheHitRate).toBeUndefined();
+      expect(row.cacheIncomplete).toBe(true);
     });
 
     it('falls back to the theoretical rate only on fallback hardware', () => {

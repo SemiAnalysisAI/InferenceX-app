@@ -70,6 +70,28 @@ function makePoint(
 }
 
 describe('cacheShareOf', () => {
+  it('keeps verified TRT host hits distinct and counts external hits only once', () => {
+    const metrics = {
+      server_cache_tiers_verified: 1,
+      server_gpu_cache_hit_rate: 0.55,
+      server_cpu_cache_hit_rate: 0.2,
+      server_external_cache_hit_rate: 0.2,
+    };
+    const row = { framework: 'dynamo-trt' };
+    expect(cacheShareOf(makePoint(metrics, row))).toMatchObject({
+      combined: false,
+      hbm: 0.55,
+      host: 0.2,
+      hostSource: 'cpu',
+      reportedTotal: 0.75,
+    });
+    const external = { ...metrics, server_external_cache_hit_rate: 0.3 };
+    const share = cacheShareOf(makePoint(external, row));
+    expect(share).toMatchObject({ host: 0.3, hostSource: 'external' });
+    expect(share?.reportedTotal).toBeCloseTo(0.85);
+    expect(cacheShareOf(makePoint({ ...metrics, server_cache_incomplete: 1 }, row))).toBeNull();
+  });
+
   it('reproduces the article: B200 + SGLang at concurrency 8, 12, 16', () => {
     const rows = [
       [8, 0.903, 0.06, 0.056],

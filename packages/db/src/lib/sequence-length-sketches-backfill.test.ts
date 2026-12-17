@@ -58,7 +58,7 @@ beforeEach(async () => {
   await db.exec('TRUNCATE agentic_trace_replay RESTART IDENTITY CASCADE');
   for (const [id, version, sequenceLengths] of [
     [31, STATS_VERSION, CURRENT],
-    [32, STATS_VERSION - 1, STALE],
+    [32, 9, STALE],
   ] as const) {
     await sql`
       insert into agentic_trace_replay (id, aggregate_stats)

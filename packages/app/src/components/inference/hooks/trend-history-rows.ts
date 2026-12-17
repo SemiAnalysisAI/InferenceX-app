@@ -18,6 +18,12 @@ const TREND_METRIC_KEYS = [
   'prefill_joules_per_input_token',
   'decode_joules_per_output_token',
   'server_gpu_cache_hit_rate',
+  'server_cache_incomplete',
+  'server_counter_status',
+  'server_cache_available',
+  'server_metrics_ingest_version',
+  'server_token_coverage_mismatch',
+  'server_cache_tiers_verified',
   'server_external_cache_hit_rate',
   'server_cpu_cache_hit_rate',
   'theoretical_cache_hit_rate',
@@ -40,8 +46,15 @@ const TREND_METRIC_KEYS = [
 
 const FIXED_AXIS_KEYS = ['median_intvty'];
 
-const AGENTIC_AXIS_KEYS = ['p90_full_response_itl'];
+// Legacy active-token energy compares measured prompts with the client population.
+const AGENTIC_POPULATION_KEYS = [
+  'total_requests_completed',
+  'mean_input_tokens',
+  'server_profile_invalid',
+];
+const AGENTIC_AXIS_KEYS = [...AGENTIC_POPULATION_KEYS, 'p90_full_response_itl'];
 const AGENTIC_FALLBACK_AXIS_KEYS = [
+  ...AGENTIC_POPULATION_KEYS,
   'p90_full_response_itl',
   'mean_full_response_itl',
   'median_full_response_itl',

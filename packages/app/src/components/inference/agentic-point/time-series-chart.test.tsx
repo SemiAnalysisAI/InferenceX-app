@@ -6,6 +6,16 @@ import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.share
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { StackedAreaChart, TimeSeriesChart } from './time-series-chart';
+import {
+  KvCacheUtilizationCard,
+  PrefixCacheHitRateCard,
+  PromptTokenSourceCard,
+  RequestActivityCard,
+  ThroughputCard,
+} from './server-metric-cards';
+import { counterAvailability } from './counter-availability';
+import type { PointMeta } from '@/hooks/api/use-trace-server-metrics';
+import type { PhaseSlicedSeries, ServerSeriesLike } from './phase-slice';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -165,15 +175,328 @@ describe('time series keyboard navigation', () => {
       ),
     );
     const slider = container.querySelector('[role="slider"]')!;
-    expect(slider.getAttribute('aria-label')).toContain('Prefill token share');
+    expect(slider.getAttribute('aria-label')).toContain('reported token sources');
     expect(slider.getAttribute('aria-valuemax')).toBe('3');
     press(slider, 'ArrowRight');
     const value = slider.getAttribute('aria-valuetext');
     expect(value).toContain('4s');
-    expect(value).toContain('Prefill: 75.0%');
-    expect(value).toContain('HBM Cache Hit: 25.0%');
+    expect(value).toContain('Prefill: 75.00%');
+    expect(value).toContain('HBM Cache Hit: 25.00%');
     press(slider, 'End');
-    expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.0%');
+    expect(slider.getAttribute('aria-valuetext')).toContain('Prefill: 50.00%');
+  });
+
+  it('keeps external KV transfers distinct from CPU offload in legends and tooltips', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          sourceSeries={{
+            external_kv_transfer: [{ t: 0, value: 3 }],
+            'cache hit (CPU offload)': [{ t: 0, value: 1 }],
+          }}
+        />,
+      ),
+    );
+    const text = container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext');
+    expect(text).toContain('External KV transfer: 75.00%');
+    expect(text).toContain('CPU offload hit: 25.00%');
+    expect(container.querySelectorAll('path[fill="#22c55e"]')).toHaveLength(1);
+  });
+
+  it('distinguishes no denominator, staggered reporting and measured zero on the shared grid', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={30}
+          sourceSeries={{
+            local_compute: [
+              { t: 0, value: 0 },
+              { t: 2, value: 1 },
+              { t: 2, value: 2 },
+            ],
+            local_cache_hit: [{ t: 2, value: 0 }],
+            external_kv_transfer: [{ t: 28, value: 1 }],
+            'cache hit (CPU offload)': [],
+          }}
+        />,
+      ),
+    );
+    const slider = container.querySelector('[role="slider"]')!;
+    const readout = () => slider.getAttribute('aria-valuetext');
+    expect(readout()).toContain('Prefill: N/A');
+    expect(readout()).not.toContain('%');
+    press(slider, 'ArrowRight');
+    expect(readout()).toContain('HBM Cache Hit: 0.00%');
+    expect(readout()).toContain('External KV transfer: N/A');
+    press(slider, 'End');
+    expect(readout()).toContain('Prefill: 75.00%');
+    expect(readout()).toContain('External KV transfer: 25.00%');
+    expect(readout()).not.toContain('CPU');
+  });
+
+  // Profiling totals compressed to two ticks. The denominator includes
+  // external reuse at prefill, but not a second copy at decode handoff.
+  it.each([
+    [449650, 3_778_365_760, 1_532_814_080, 216_614_001, 5_527_793_841, '68.35%', '27.73%'],
+    [448878, 1_208_959_488, 2_983_705_472, 192_792_388, 4_385_457_348, '27.57%', '68.04%'],
+    [448910, 1_271_610_880, 2_359_381_760, 164_402_725, 3_795_395_365, '33.50%', '62.16%'],
+  ] as const)(
+    'matches the prefill profiling shares for #%i',
+    (_, local, external, compute, total, chip, transfer) => {
+      expect(local + external + compute).toBe(total);
+      act(() =>
+        root.render(
+          <StackedAreaChart
+            durationS={2}
+            sourceSeries={{
+              local_compute: [{ t: 0, value: compute }],
+              local_cache_hit: [{ t: 1, value: local }],
+              external_kv_transfer: [{ t: 1, value: external }],
+            }}
+          />,
+        ),
+      );
+      const slider = container.querySelector('[role="slider"]')!;
+      press(slider, 'End');
+      expect(slider.getAttribute('aria-valuetext')).toContain(`HBM Cache Hit: ${chip}`);
+      expect(slider.getAttribute('aria-valuetext')).toContain(`External KV transfer: ${transfer}`);
+    },
+  );
+
+  it('treats the legacy ATOM offload bucket as external, not proven CPU residence', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          atom
+          sourceSeries={{ 'cache hit (CPU offload)': [{ t: 0, value: 2 }] }}
+        />,
+      ),
+    );
+    expect(container.textContent).toContain('External KV');
+    expect(container.textContent).not.toContain('CPU');
+    expect(container.querySelector('path[fill="#22c55e"]')).toBeNull();
+  });
+
+  it('does not assign unclassified TRT hits to GPU or CPU memory', () => {
+    act(() =>
+      root.render(
+        <StackedAreaChart
+          durationS={1}
+          combinedCache
+          sourceSeries={{
+            'cache hit': [{ t: 0, value: 3 }],
+            'compute (miss)': [{ t: 0, value: 1 }],
+          }}
+        />,
+      ),
+    );
+    const value = container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext');
+    expect(value).toContain('Combined cache hit: 75.00%');
+    expect(container.textContent).not.toMatch(/HBM|CPU|GPU/);
+  });
+
+  it('does not call combined TRT reuse an HBM hit on the Chinese chart', () => {
+    act(() =>
+      root.render(
+        <PathnameContext.Provider value="/zh/infx/inference">
+          <StackedAreaChart
+            durationS={1}
+            combinedCache
+            sourceSeries={{ 'cache hit (HBM)': [{ t: 0, value: 1 }] }}
+          />
+        </PathnameContext.Provider>,
+      ),
+    );
+    expect(container.textContent).toContain('芯片 + CPU 综合命中');
+    expect(container.textContent).not.toContain('HBM');
+  });
+});
+
+const points = (value: number) => [{ t: 0, value }];
+
+function cacheFixture(hitKey: string | null): PhaseSlicedSeries<ServerSeriesLike> {
+  return {
+    durationS: 1,
+    series: {
+      prefixCacheHitRate: hitKey ? points(0.75) : [],
+      prefixCacheHitsTps: hitKey ? points(3) : [],
+      prefillTps: points(4),
+      promptTokensBySource: hitKey ? { [hitKey]: points(3), 'compute (miss)': points(1) } : {},
+      decodeTps: [],
+      queueDepth: [],
+      kvCacheUsage: points(0.6),
+      kvCacheUsageByEngine: [],
+      hostKvCacheUsage: [],
+    },
+  };
+}
+
+function renderCacheCards(path: string, combinedCache: boolean, hitKey: string | null) {
+  const props = { sliced: cacheFixture(hitKey), combinedCache, scopeLabel: 'Frontend' };
+  act(() =>
+    root.render(
+      <PathnameContext.Provider value={path}>
+        <PrefixCacheHitRateCard {...props} promptDenominator={false} />
+        <PromptTokenSourceCard {...props} atom={false} />
+      </PathnameContext.Provider>,
+    ),
+  );
+}
+
+it('keeps client completions without a queue selector for a metadata-only response', () => {
+  act(() =>
+    root.render(
+      <RequestActivityCard
+        sliced={undefined}
+        scopeLabel={null}
+        phaseTimeline={{
+          version: 1,
+          timelineVersion: 6,
+          startNs: 0,
+          endNs: 1e9,
+          durationS: 1,
+          requests: [
+            {
+              cid: 'a',
+              phase: 'profiling',
+              start: 0,
+              end: 1e9,
+              ttftMs: null,
+              tpotMs: null,
+              isl: 111,
+              osl: 27,
+              cancelled: false,
+            },
+          ],
+        }}
+        timelineLoading={false}
+        onViewChange={() => {}}
+      />,
+    ),
+  );
+  expect(container.textContent).toContain('Cumulative Completed Requests · Client');
+  expect(container.querySelector('[data-testid="request-activity-toggle"]')).toBeNull();
+  expect(container.querySelector('[role="slider"]')).not.toBeNull();
+});
+
+describe('combined cache chart coverage', () => {
+  it.each([
+    ['/infx/inference', 'Full trace: omitted 6 of 1,893', 'No valid prefix cache samples remain'],
+    [
+      '/zh/infx/inference',
+      '完整 trace 共 1,893 个样本，已排除其中 6 个',
+      '没有有效的 prefix cache 命中率样本',
+    ],
+  ])(
+    'reports invalid default ratios without affecting worker charts in %s',
+    (path, partial, empty) => {
+      const renderRate = (prefixMeta?: PointMeta) =>
+        act(() =>
+          root.render(
+            <PathnameContext.Provider value={path}>
+              <PrefixCacheHitRateCard
+                sliced={cacheFixture('cache hit')}
+                scopeLabel={prefixMeta ? 'Service' : 'Worker'}
+                prefixMeta={prefixMeta}
+                combinedCache
+                promptDenominator={false}
+              />
+            </PathnameContext.Provider>,
+          ),
+        );
+      const meta = {
+        id: 439596,
+        server_prefix_samples_total: 1893,
+        server_prefix_samples_omitted: 6,
+      } as PointMeta;
+      renderRate(meta);
+      expect(container.textContent).toContain(partial);
+      expect(container.querySelector('[role="slider"]')).not.toBeNull();
+      renderRate({
+        ...meta,
+        server_prefix_samples_total: 6,
+        server_prefix_samples_reason: 'no_valid_samples',
+      });
+      expect(container.textContent).toContain(empty);
+      expect(container.querySelector('[role="slider"]')).toBeNull();
+      renderRate();
+      expect(container.textContent).not.toContain(partial);
+      expect(container.textContent).not.toContain(empty);
+      expect(container.querySelector('[role="slider"]')).not.toBeNull();
+    },
+  );
+
+  it('withholds rejected service counters and stale cache data while retaining KV gauges', () => {
+    const availability = counterAvailability(
+      { server_counter_status: 'mismatch' } as PointMeta,
+      'en',
+    );
+    const props = { sliced: cacheFixture('cache hit'), scopeLabel: 'Service' };
+    act(() =>
+      root.render(
+        <>
+          <ThroughputCard
+            {...props}
+            unavailable={availability.throughput}
+            selected={new Set(['input'])}
+            onSelectedChange={() => {}}
+          />
+          <PrefixCacheHitRateCard
+            {...props}
+            combinedCache
+            unavailable={availability.cache}
+            promptDenominator
+          />
+          <PromptTokenSourceCard
+            {...props}
+            combinedCache
+            unavailable={availability.cache}
+            atom={false}
+          />
+          <KvCacheUtilizationCard sliced={props.sliced} scopeLabel={null} />
+        </>,
+      ),
+    );
+    const empty = container.querySelectorAll('[data-testid="agentic-chart-empty"]');
+    expect(empty).toHaveLength(3);
+    for (const state of empty) expect(state.textContent).toContain('disagree with the client');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
+    expect(container.querySelector('[data-testid="throughput-series-select"]')).toBeNull();
+    expect(container.querySelectorAll('[role="slider"]')).toHaveLength(1);
+    expect(container.querySelector('[role="slider"]')?.getAttribute('aria-valuetext')).toContain(
+      '60%',
+    );
+  });
+
+  it.each([
+    ['/infx/inference', 'paired hit and prompt counters', 'Full profiling totals may differ'],
+    ['/zh/infx/inference', '能配对的区间', '整个 profiling 阶段的汇总值'],
+  ])('explains matched intervals on both charts in %s', (path, coverage, comparison) => {
+    renderCacheCards(path, true, 'cache hit');
+    const cards = container.querySelectorAll('section');
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.textContent).toContain(coverage);
+      expect(card.textContent).toContain(comparison);
+    }
+  });
+
+  it('does not claim paired counters for legacy or non-TRT sources', () => {
+    renderCacheCards('/infx/inference', true, 'cache hit (HBM)');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
+    renderCacheCards('/infx/inference', false, 'cache hit');
+    expect(container.textContent).not.toContain('paired hit and prompt counters');
+  });
+
+  it('clears withheld cache intervals even when frontend prompt throughput remains', () => {
+    renderCacheCards('/infx/inference', true, 'cache hit');
+    expect(container.querySelectorAll('[role="slider"]')).toHaveLength(2);
+    renderCacheCards('/infx/inference', true, null);
+    expect(container.querySelectorAll('[data-testid="agentic-chart-empty"]')).toHaveLength(2);
+    expect(container.querySelector('[role="slider"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/paired hit and prompt counters|%/);
   });
 });
 

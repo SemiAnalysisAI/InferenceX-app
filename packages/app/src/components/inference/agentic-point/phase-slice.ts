@@ -26,7 +26,9 @@ export function timelineHasWarmup(timeline: RequestPhaseData | null | undefined)
   return Boolean(timeline?.requests.some((r) => r.phase !== 'profiling'));
 }
 
-export function phaseBoundaryNs(timeline: RequestPhaseData | null | undefined): number | null {
+// Keep client offsets relative. Adding epoch nanoseconds and subtracting them
+// again can round the boundary past the first profiling request.
+function phaseOffsetNs(timeline: RequestPhaseData | null | undefined): number | null {
   if (!timeline) return null;
   let hasWarmup = false;
   let minProfilingStart: number | null = null;
@@ -37,8 +39,12 @@ export function phaseBoundaryNs(timeline: RequestPhaseData | null | undefined): 
       hasWarmup = true;
     }
   }
-  if (!hasWarmup || minProfilingStart === null) return null;
-  return timeline.startNs + minProfilingStart;
+  return hasWarmup ? minProfilingStart : null;
+}
+
+export function phaseBoundaryNs(timeline: RequestPhaseData | null | undefined): number | null {
+  const offset = phaseOffsetNs(timeline);
+  return timeline && offset !== null ? timeline.startNs + offset : null;
 }
 
 export function phaseBoundarySec(
@@ -108,9 +114,8 @@ export function sliceTimelineByPhase(
   timeline: RequestTimeline,
   phase: StagePhase,
 ): RequestTimeline {
-  const boundaryNs = phaseBoundaryNs(timeline);
-  if (boundaryNs === null) return timeline;
-  const boundaryOff = boundaryNs - timeline.startNs;
+  const boundaryOff = phaseOffsetNs(timeline);
+  if (boundaryOff === null) return timeline;
   const inPhase = (r: RequestRecord) =>
     phase === 'warmup' ? r.start < boundaryOff : r.start >= boundaryOff;
   const shift = phase === 'profiling' ? boundaryOff : 0;
@@ -130,9 +135,15 @@ export function sliceRequestChartDataByPhase(
   data: RequestChartData,
   phase: StagePhase,
 ): RequestChartData {
-  const boundaryNs = phaseBoundaryNs(data);
-  if (boundaryNs === null) return data;
-  const boundaryOff = boundaryNs - data.startNs;
+  const boundaryOff = phaseOffsetNs(data);
+  // The compact wire format rounds request offsets to microseconds, but not
+  // durationS. Include a rounded final completion without admitting later data.
+  const endNs = data.durationS * 1e9;
+  let lastNs = endNs;
+  for (const r of data.requests) {
+    if (r.end > lastNs && r.end <= endNs + 500) lastNs = r.end;
+  }
+  if (boundaryOff === null) return lastNs === endNs ? data : { ...data, durationS: lastNs / 1e9 };
   const inPhase = (request: RequestChartRecord) =>
     phase === 'warmup' ? request.start < boundaryOff : request.start >= boundaryOff;
   const shift = phase === 'profiling' ? boundaryOff : 0;
@@ -142,6 +153,6 @@ export function sliceRequestChartDataByPhase(
     end: request.end - shift,
   }));
   const durationS =
-    phase === 'warmup' ? boundaryOff / 1e9 : Math.max(1, data.durationS - boundaryOff / 1e9);
+    phase === 'warmup' ? boundaryOff / 1e9 : Math.max(1, (lastNs - boundaryOff) / 1e9);
   return { ...data, startNs: data.startNs + shift, requests, durationS };
 }

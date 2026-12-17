@@ -37,6 +37,7 @@ import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { Heading } from '@/components/ui/heading';
 import { ResultContext } from '@/components/ui/result-context';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
+import { InfoHelp } from '@/components/ui/option-info';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { ChartLoadingCard } from './ChartLoadingCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -65,7 +66,37 @@ import {
   recipeLabelOf,
   type CacheReuseBar,
 } from './cache-reuse';
-import CacheReuseChart, { CACHE_REUSE_STRINGS, configLabel, tierLabel } from './CacheReuseChart';
+import CacheReuseChart, {
+  CACHE_REUSE_HELP,
+  CACHE_REUSE_STRINGS,
+  type CacheHelpKey,
+  configLabel,
+  tierLabel,
+} from './CacheReuseChart';
+
+export function cacheColumnHeader(
+  label: string,
+  key: CacheHelpKey,
+  locale: keyof typeof CACHE_REUSE_HELP,
+) {
+  return {
+    header: label,
+    headerContent: (
+      <>
+        {label}
+        {/* Keep the column sortable except when interacting with its help. */}
+        <span
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <InfoHelp label={label} value={`cache-column-${key}`} triggerClassName="align-middle">
+            {CACHE_REUSE_HELP[locale][key]}
+          </InfoHelp>
+        </span>
+      </>
+    ),
+  };
+}
 import { useThroughputData, useWarmThroughputChange, type GroupMeta } from './useThroughputData';
 
 const STRINGS = {
@@ -371,7 +402,13 @@ function CacheReuseInner() {
     track('cache_reuse_config_selected', { config: key });
   }, []);
 
+  const hasExternal = result.bars.some((bar) => bar.share.hostSource === 'external');
+  const secondaryLabel = hasExternal ? tc.hostOrExternal : t.colHost;
   const legendItems = useMemo(() => {
+    const label = (tier: 'hbm' | 'host' | 'unreused') =>
+      tier === 'host' && hasExternal
+        ? tc.hostOrExternal
+        : tierLabel(tier, tier === 'hbm' && result.anyCombined, locale);
     const tiers = (['hbm', 'host', 'unreused'] as const)
       .filter(
         (tier) =>
@@ -379,9 +416,9 @@ function CacheReuseInner() {
       )
       .map((tier) => ({
         name: `tier-${tier}`,
-        label: tierLabel(tier, tier === 'hbm' && result.anyCombined, locale),
+        label: label(tier),
         color: CACHE_TIER_COLORS[tier],
-        title: tierLabel(tier, tier === 'hbm' && result.anyCombined, locale),
+        title: label(tier),
         hw: `cache-tier-${tier}`,
         isActive: true,
         isRemovable: false,
@@ -405,7 +442,16 @@ function CacheReuseInner() {
         };
       });
     return [...runs, ...tiers];
-  }, [result.anyCombined, result.bars, result.series, unofficialRunInfos, locale, t]);
+  }, [
+    result.anyCombined,
+    result.bars,
+    result.series,
+    unofficialRunInfos,
+    locale,
+    t,
+    hasExternal,
+    tc,
+  ]);
 
   const tableRows = useMemo<CacheReuseRow[]>(
     () =>
@@ -439,25 +485,29 @@ function CacheReuseInner() {
         align: 'right',
       },
       {
-        header: result.anyCombined ? tc.combined : t.colHbm,
+        ...cacheColumnHeader(
+          result.anyCombined ? tc.combined : t.colHbm,
+          result.anyCombined ? 'combined' : 'hbm',
+          locale,
+        ),
         cell: (r) => formatShare(r.hbm),
         sortValue: (r) => r.hbm,
         align: 'right',
       },
       {
-        header: t.colHost,
+        ...cacheColumnHeader(secondaryLabel, hasExternal ? 'hostOrExternal' : 'host', locale),
         cell: (r) => (r.host === null ? '—' : formatShare(r.host)),
         sortValue: (r) => r.host ?? -1,
         align: 'right',
       },
       {
-        header: t.colUnreused,
+        ...cacheColumnHeader(t.colUnreused, 'unreused', locale),
         cell: (r) => formatShare(r.unreused),
         sortValue: (r) => r.unreused,
         align: 'right',
       },
       {
-        header: t.colCeiling,
+        ...cacheColumnHeader(t.colCeiling, 'ceiling', locale),
         cell: (r) => (r.ceiling === null ? '—' : formatShare(r.ceiling)),
         sortValue: (r) => r.ceiling ?? -1,
         align: 'right',
@@ -487,7 +537,7 @@ function CacheReuseInner() {
           ),
       },
     ],
-    [t, tc, result.anyCombined],
+    [t, tc, result.anyCombined, secondaryLabel, hasExternal, locale],
   );
 
   const handleExportCsv = useCallback(() => {
@@ -495,7 +545,7 @@ function CacheReuseInner() {
       t.colSeries,
       t.colConcurrency,
       t.colHbm,
-      t.colHost,
+      secondaryLabel,
       t.colUnreused,
       t.colCeiling,
       t.colRecipe,
@@ -517,7 +567,16 @@ function CacheReuseInner() {
       plottedRecipeLabel,
     ]);
     track('cache_reuse_csv_exported', { model: selectedModel });
-  }, [t, tableRows, selectedModel, selectedScenario, locale, selectedConfig, plottedRecipeLabel]);
+  }, [
+    t,
+    tableRows,
+    selectedModel,
+    selectedScenario,
+    locale,
+    selectedConfig,
+    plottedRecipeLabel,
+    secondaryLabel,
+  ]);
 
   const legendHwKeys = useMemo(
     () => [...new Set([...availableHwKeys, ...(isUnofficialRun ? overlayAvailableHwKeys : [])])],
@@ -533,6 +592,14 @@ function CacheReuseInner() {
       <div className="md:pr-12">
         <Heading as="h2" level="card">
           {t.title}
+          <InfoHelp
+            label={t.title}
+            value="cache-overview"
+            align="start"
+            triggerClassName="align-middle"
+          >
+            {CACHE_REUSE_HELP[locale].overview}
+          </InfoHelp>
         </Heading>
         <p className="text-sm text-muted-foreground mb-2">
           {getModelLabel(selectedModel)} · {getScenarioLabel(selectedScenario, locale)}
@@ -571,6 +638,7 @@ function CacheReuseInner() {
         {
           id: 'cache-reuse-ceiling',
           label: t.ceiling,
+          infoTooltip: CACHE_REUSE_HELP[locale].ceiling,
           checked: showCeiling,
           onCheckedChange: (checked: boolean) => {
             setShowCeiling(checked);

@@ -2,6 +2,7 @@ import type { ActiveTokenWeightSource } from '@semianalysisai/inferencex-constan
 import type { DbClient } from '../connection.js';
 import type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 import { withStoredPerPoolBasis } from '../etl/disagg-throughput';
+import { publicServerEvidence } from '../agentx-evidence';
 export type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 
 /**
@@ -407,7 +408,7 @@ export async function getLatestBenchmarks(
       exact: exact ?? false,
       asOf,
     });
-    return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+    return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
   }
 
   const rows = await sql`
@@ -458,7 +459,7 @@ export async function getLatestBenchmarks(
     ORDER BY lb.config_id, lb.conc, lb.isl, lb.osl, lb.date DESC,
       lb.benchmark_type, lb.offload_mode, lb.recipe_fingerprint
   `;
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }
 
 /**
@@ -477,7 +478,7 @@ export async function getBenchmarksForRun(
     kind: 'run',
     githubRunId: Number(githubRunId),
   });
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }
 
 /** Fetch every logical curve snapshot across time for historical views. */
@@ -495,5 +496,5 @@ export async function getAllBenchmarksForHistory(
     osl,
     benchmarkType,
   });
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]);
+  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }

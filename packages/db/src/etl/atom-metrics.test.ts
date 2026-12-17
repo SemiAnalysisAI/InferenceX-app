@@ -158,7 +158,7 @@ describe('ATOM server metrics', () => {
     );
   });
 
-  it('reads ATOM P/D prompt and cache counters from prefill only, with offload as the CPU tier', async () => {
+  it('reads ATOM prefill only and keeps LMCache offload separate from CPU residency', async () => {
     const result = (await computeChartSeries(blob(atomPdMetrics()), {
       framework: 'mooncake-atom',
       disagg: true,
@@ -167,7 +167,8 @@ describe('ATOM server metrics', () => {
     expect(result.prefixCacheHitsTps.map((p) => p.value)).toEqual([70, 80]);
     expect(result.prefixCacheHitRate.map((p) => p.value)).toEqual([0.7, 0.8]);
     expect(result.promptTokensBySource['cache hit (HBM)']?.map((p) => p.value)).toEqual([70, 80]);
-    expect(result.promptTokensBySource['cache hit (CPU offload)']?.map((p) => p.value)).toEqual([
+    expect(result.promptTokensBySource['cache hit (CPU offload)']).toBeUndefined();
+    expect(result.promptTokensBySource['cache hit (LMCache)']?.map((p) => p.value)).toEqual([
       20, 10,
     ]);
     expect(result.promptTokensBySource['compute (miss)']?.map((p) => p.value)).toEqual([10, 10]);
@@ -180,7 +181,7 @@ describe('ATOM server metrics', () => {
       framework: 'mooncake-atom',
       disagg: true,
     });
-    expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: 0.15 });
+    expect(pd.cacheHitRates).toEqual({ gpu: 0.75, cpu: null });
     expect(pd.producerCacheHitRatesSumRoles).toBe(true);
     const aggregated = await prepareTraceReplay(null, null, json, { framework: 'atom' });
     expect(aggregated.producerCacheHitRatesSumRoles).toBeUndefined();

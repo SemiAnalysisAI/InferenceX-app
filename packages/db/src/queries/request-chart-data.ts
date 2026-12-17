@@ -331,6 +331,17 @@ export async function getRequestChartData(
       end as columns_inline
     from benchmark_results br
     join agentic_trace_replay atr on atr.id = br.trace_replay_id
+      and br.metrics->>'server_trace_identity_mismatch' is distinct from '1'
+      and not (
+        br.metrics->>'total_requests_completed' is not null
+        and br.metrics->>'mean_input_tokens' is null
+        and br.metrics->>'mean_output_tokens_actual' is null
+      )
+      and least(1,
+        (br.metrics->>'total_requests_completed')::numeric,
+        (br.metrics->>'mean_input_tokens')::numeric,
+        (br.metrics->>'mean_output_tokens_actual')::numeric
+      ) > 0
     where br.id = ${benchmarkResultId}
   `) as unknown as RawChartMetaRow[];
   const row = rows[0];

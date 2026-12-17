@@ -307,6 +307,49 @@ For anchor differences, parse the original JSON with an integer-preserving parse
 then convert the difference to seconds.
 Reserialized JavaScript numbers cannot recover the original digits.
 
+Read `scope` before comparing server counts against client tokens. `aggregate`
+is a non-disaggregated deployment. `service` uses prefill input and decode
+output; `frontend` uses independently checked request-level counters. `pooled`
+does not establish worker roles and can count a request more than once.
+Do not sum role totals with worker series, or equate physical work with
+request throughput. Do not classify decode KV transfer as a CPU cache hit.
+For an older response without scope, treat disaggregated totals as unverified.
+Check `server_counter_status` before comparing service totals. Only `verified`
+passes both coverage checks (within 5% on each axis). Report `mismatch`,
+`missing` or `unverified` as unavailable. When present, the three
+`server_response_*` values describe completed profiling responses only.
+Do not use them to replace physical work or derive cache rates. Require
+`server_cache_available` before reporting a cache measurement.
+When `server_profile_invalid` or `server_trace_identity_mismatch` is 1,
+do not use any metrics from the linked trace. Pooled rates are opt-in
+diagnostics, not service throughput. Label each distribution flagged by
+`serverChartWindow` as measured from chart samples inside the profiling
+window; it does not include the boundary bins.
+If the window reports `missingEndSeconds`, label the distribution partial
+and quote the missing duration. Do not extrapolate over that gap.
+The trace's `server_prefix_samples_omitted` and `server_prefix_samples_total`
+refer to the full default series, not just profiling. A missing tier at a
+timestamp can also exclude that interval from an aggregate. Use its own `n`.
+With `server_partial_capture=1`, KV and queue describe reporting endpoints.
+An empty server series can accompany valid response usage even if the
+profile has no server export. Never turn that empty series into zeros.
+The header's profiling rates in `meta` and sampled time-series shares have
+different windows. If `server_cache_incomplete=1`, keep the header unavailable.
+Conflicting mirrors, missing worker counters or inconsistent cache tiers can
+invalidate reuse even when both token totals are verified. For vLLM, local
+and external shares use the full lookup population, including local hits.
+Host hits are part of external reuse. Add local and external at most once.
+If a cache-dependent price cannot be measured on an incomplete point, keep
+it unavailable. Do not silently substitute a theoretical GB300 rate.
+For a repaired mixed window, `server_warmup_requests_excluded` counts
+excluded responses. `server_request_histogram_verified` indicates that
+the histogram counts and token sums reconciled with their corresponding windows.
+For TRT, `cache hit` without a tier suffix represents combined reuse. Do
+not label it GPU-only even if no CPU-offload flag is present.
+For split TRT, `kvCachePoolTokens` is the measured decode capacity.
+Do not add the prefill pool to it. No reference line means the decode
+capacity was unavailable, not that the worker had no KV cache.
+
 Inventory every returned scalar and nested server-metric series, including
 `promptTokensBySource`, using the recipe's sample summary. Inspect each series'
 fields before calculating statistics. `queueDepth` carries `running`, `waiting`,

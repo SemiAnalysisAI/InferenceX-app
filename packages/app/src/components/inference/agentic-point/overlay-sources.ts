@@ -1,4 +1,5 @@
 import type { TraceServerMetrics } from '@/hooks/api/use-trace-server-metrics';
+import { chartAvailability, traceBlockReason } from './counter-availability';
 
 export interface OverlaySource {
   key: string;
@@ -9,7 +10,9 @@ export interface OverlaySource {
 }
 
 const percent = (points: readonly { t: number; value: number }[]) =>
-  points.map((p) => ({ t: p.t, value: p.value * 100 }));
+  points
+    .filter(({ value }) => Number.isFinite(value) && value >= 0 && value <= 1)
+    .map((p) => ({ t: p.t, value: p.value * 100 }));
 
 export const OVERLAY_SOURCES: readonly OverlaySource[] = [
   {
@@ -56,7 +59,7 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
   },
   {
     key: 'queueDepth',
-    label: { en: 'Queue depth (running + waiting)', zh: '队列深度（运行中 + 等待中）' },
+    label: { en: 'Physical queue (running + waiting)', zh: '物理队列（运行中 + 等待中）' },
     unit: 'req',
     color: '#ec4899',
     points: (m) => m.queueDepth.map((p) => ({ t: p.t, value: p.total })),
@@ -66,6 +69,16 @@ export const OVERLAY_SOURCES: readonly OverlaySource[] = [
 export function availableOverlaySources(
   metrics: TraceServerMetrics | null | undefined,
 ): OverlaySource[] {
-  if (!metrics) return [];
-  return OVERLAY_SOURCES.filter((source) => source.points(metrics).length > 0);
+  if (!metrics || traceBlockReason(metrics.meta)) return [];
+  const unavailable = chartAvailability(metrics, 'en');
+  return OVERLAY_SOURCES.filter((source) => {
+    if (unavailable.throughput && (source.key === 'prefillTps' || source.key === 'decodeTps'))
+      return false;
+    if (
+      unavailable.cache &&
+      (source.key === 'prefixCacheHitRate' || source.key === 'prefixCacheHitsTps')
+    )
+      return false;
+    return source.points(metrics).length > 0;
+  });
 }

@@ -1,6 +1,9 @@
 import path from 'node:path';
 
 import type postgres from 'postgres';
+import { responseKeys } from '../agentx-evidence';
+import { CACHE_RATE_KEYS } from './agentx-ingest';
+import { AGENTX_KV_METRIC_KEYS } from './agentx-server-metrics';
 import {
   isLogFileName,
   readCappedServerLogFile,
@@ -19,6 +22,33 @@ import {
 
 type Sql = ReturnType<typeof postgres>;
 
+const CACHE_KEYS = [
+  ...CACHE_RATE_KEYS,
+  'server_cache_hit_rate_source',
+  'server_cache_incomplete',
+  'server_cache_tiers_verified',
+];
+const POOL_KEYS = ['server_kv_ingest_version', ...AGENTX_KV_METRIC_KEYS];
+
+// Keep a scrape together, including intentional absences, so replay cannot
+// reintroduce producer totals or mix cache tiers from different windows.
+const SCRAPE_KEYS = [
+  'server_phase_cancellations',
+  'server_phase_response_errors',
+  'server_phase_fingerprint',
+  'server_metrics_ingest_version',
+  'server_counter_pair_verified',
+  'server_mixed_window',
+  'server_trace_identity_mismatch',
+  ...CACHE_KEYS,
+  'server_token_coverage_mismatch',
+  'server_warmup_requests_excluded',
+  'server_request_histogram_verified',
+  'total_prompt_tokens',
+  'total_generation_tokens',
+  'gpu_kv_cache_usage_pct',
+];
+
 export interface BenchmarkPersistenceInput {
   configId: number;
   benchmarkType: BenchmarkType;
@@ -29,6 +59,7 @@ export interface BenchmarkPersistenceInput {
   image: string | null;
   recipeFingerprint: string | null;
   metrics: Record<string, number>;
+  agentxScrapeKeys?: string[];
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   activeTokenWeightSource?: string;
@@ -57,6 +88,7 @@ export async function bulkIngestBenchmarkRows(
   rows: BenchmarkPersistenceInput[],
   workflowRunId: number,
   date: string,
+  { hasAgentxProfile = false }: { hasAgentxProfile?: boolean } = {},
 ): Promise<{ newCount: number; dupCount: number; insertedIds: number[] }> {
   if (rows.length === 0) return { newCount: 0, dupCount: 0, insertedIds: [] };
 
@@ -86,6 +118,24 @@ export async function bulkIngestBenchmarkRows(
   );
   const activeTokenWeightSources = deduped.map((r) => r.activeTokenWeightSource ?? null);
 
+  // Keep per-point provenance out of stored metrics. A mapped row may
+  // contain both fresh CSV measurements and legacy producer fallbacks.
+  const scrapes = deduped
+    .filter(
+      (r) =>
+        r.benchmarkType === 'agentic_traces' &&
+        (r.metrics.server_metrics_ingest_version || r.metrics.server_kv_ingest_version),
+    )
+    .map((r) => ({
+      config_id: r.configId,
+      isl: r.isl,
+      osl: r.osl,
+      conc: r.conc,
+      offload_mode: r.offloadMode,
+      recipe_fingerprint: r.recipeFingerprint,
+      supplied: r.agentxScrapeKeys ?? Object.keys(r.metrics),
+    }));
+
   const result = await sql<{ inserted: boolean; id: number }[]>`
     insert into benchmark_results (
       workflow_run_id, config_id, benchmark_type, offload_mode, date,
@@ -113,23 +163,125 @@ export async function bulkIngestBenchmarkRows(
       recipe_fingerprint
     )
     do update set
-      -- Replace metrics with the fresh artifact values, but carry over
-      -- kv_cache_pool_tokens: it is derived from the server log at
-      -- insertServerLog time (not present in any artifact JSON), so a later
-      -- upsert from the aggregated results_bmk artifact would silently wipe it.
-      -- A labelled cache-hit pair is carried over too: trace ingest chose it,
-      -- and a re-ingest does not relink the trace to choose again.
-      metrics = case when benchmark_results.metrics ? 'server_cache_hit_rate_source'
-        then (excluded.metrics - 'server_gpu_cache_hit_rate' - 'server_cpu_cache_hit_rate')
-          || jsonb_strip_nulls(jsonb_build_object(
-            'server_gpu_cache_hit_rate', benchmark_results.metrics->'server_gpu_cache_hit_rate',
-            'server_cpu_cache_hit_rate', benchmark_results.metrics->'server_cpu_cache_hit_rate',
-            'server_cache_hit_rate_source', benchmark_results.metrics->'server_cache_hit_rate_source'
-          ))
-        else excluded.metrics
-      end || jsonb_strip_nulls(
-        jsonb_build_object('kv_cache_pool_tokens', benchmark_results.metrics->'kv_cache_pool_tokens')
-      ),
+      metrics = case
+        -- Trace linking never replaces an existing id. A retry with a
+        -- different population still owns its new benchmark measurements,
+        -- but cannot publish evidence against the old trace. Allow one
+        -- token of aggregate rounding and five decimal places on means.
+        when excluded.benchmark_type = 'agentic_traces'
+          and benchmark_results.trace_replay_id is not null
+          and (
+            benchmark_results.metrics @> '{"server_trace_identity_mismatch":1}'::jsonb
+            or benchmark_results.metrics->'total_requests_completed' <> excluded.metrics->'total_requests_completed'
+            or exists (
+              select 1 from unnest(array['mean_input_tokens', 'mean_output_tokens_actual']) as axis(key)
+              where abs((benchmark_results.metrics->>axis.key)::numeric - (excluded.metrics->>axis.key)::numeric)
+                > greatest(0.00001, 1.0 / nullif((excluded.metrics->>'total_requests_completed')::numeric, 0))
+            )
+          )
+        then (excluded.metrics - ${[...SCRAPE_KEYS, ...responseKeys]}::text[])
+          || '{"server_trace_identity_mismatch":1}'::jsonb
+        else (
+          with saved as (
+            select
+              jsonb_object_agg(key, value) filter (where key = any(${SCRAPE_KEYS}::text[])) as scrape,
+              coalesce(jsonb_object_agg(key, value) filter (
+                where key = any(${CACHE_KEYS}::text[]) and key <> all(coalesce(s.supplied, '{}'))
+              ), '{}') as cache,
+              coalesce(jsonb_object_agg(key, value) filter (
+                where key = any(${POOL_KEYS}::text[]) and key <> all(coalesce(s.supplied, '{}'))
+              ), '{}') as pools
+            from jsonb_each(benchmark_results.metrics)
+            left join jsonb_to_recordset(${JSON.stringify(scrapes)}::text::jsonb)
+              as s(config_id int, isl int, osl int, conc int, offload_mode text, recipe_fingerprint text, supplied text[])
+              on excluded.benchmark_type = 'agentic_traces' and s.config_id = excluded.config_id
+              and s.isl is not distinct from excluded.isl and s.osl is not distinct from excluded.osl
+              and s.conc = excluded.conc and s.offload_mode = excluded.offload_mode
+              and s.recipe_fingerprint is not distinct from excluded.recipe_fingerprint
+          ), merged as (
+            select case
+              -- A count witness can disprove this pair, but not a different window.
+              when excluded.metrics @> '{"server_mixed_window":1}'::jsonb
+                and excluded.metrics->'total_prompt_tokens' = scrape->'total_prompt_tokens'
+                and excluded.metrics->'total_generation_tokens' = scrape->'total_generation_tokens'
+              then excluded.metrics
+              -- Keep an existing pair and its rates together across weaker replays.
+              when scrape ? 'server_metrics_ingest_version' and (
+                not (excluded.metrics ? 'server_metrics_ingest_version')
+                or (
+                  scrape->>'total_prompt_tokens' is not null
+                  and scrape->>'total_generation_tokens' is not null
+                  and (
+                    excluded.metrics ? 'server_token_coverage_mismatch'
+                    or (
+                      scrape @> '{"server_mixed_window":1}'::jsonb
+                      and excluded.metrics->'total_prompt_tokens' = scrape->'total_prompt_tokens'
+                      and excluded.metrics->'total_generation_tokens' = scrape->'total_generation_tokens'
+                      and not (excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
+                      and not (excluded.metrics ? 'server_warmup_requests_excluded' or excluded.metrics ? 'server_request_histogram_verified')
+                    )
+                    or (
+                      scrape @> '{"server_counter_pair_verified":1}'::jsonb
+                      and not (excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
+                    )
+                    or excluded.metrics->>'total_prompt_tokens' is null
+                    or excluded.metrics->>'total_generation_tokens' is null
+                  )
+                )
+              ) then
+                (excluded.metrics - ${SCRAPE_KEYS}::text[]) || scrape
+              when excluded.metrics ? 'server_metrics_ingest_version' and (
+                excluded.metrics ? 'server_cache_incomplete'
+                -- A reverified pair supersedes the old mixed window's cache hold too.
+                or (scrape @> '{"server_mixed_window":1}'::jsonb
+                  and excluded.metrics @> '{"server_counter_pair_verified":1}'::jsonb)
+                or scrape->'total_prompt_tokens' <> excluded.metrics->'total_prompt_tokens'
+                or scrape->'total_generation_tokens' <> excluded.metrics->'total_generation_tokens'
+              ) then excluded.metrics
+              -- A trace will not be linked again. Keep only unmeasured tiers
+              -- from this same window, never a previous verification flag.
+              when excluded.metrics ? 'server_cache_hit_rate_source'
+                then excluded.metrics || (cache - 'server_cache_incomplete'
+                  - 'server_cache_hit_rate_source' - 'server_cache_tiers_verified')
+              when cache ? 'server_cache_hit_rate_source' or cache ? 'server_cache_incomplete'
+                then (excluded.metrics - ${CACHE_KEYS}::text[]) || cache
+              else excluded.metrics
+            end as fresh, pools from saved
+          )
+          select case
+            -- Combining a new GPU rate with a retained host rate can exceed one prompt.
+            when fresh ? 'server_cache_hit_rate_source' and fresh ? 'server_metrics_ingest_version'
+              and coalesce((fresh->>'server_gpu_cache_hit_rate')::numeric, 0) + greatest(
+                (fresh->>'server_external_cache_hit_rate')::numeric,
+                (fresh->>'server_cpu_cache_hit_rate')::numeric, 0
+              ) > 1 + 1e-9 then (fresh - ${CACHE_KEYS}::text[]) || '{"server_cache_incomplete":1}'
+            else fresh
+          end
+          -- Preserve a rejected TRT headline across aggregate retries. A
+          -- saved decode pool is still valid when a CSV supplies only prefill.
+          - case when pools ? 'server_kv_ingest_version' and not fresh ? 'server_kv_ingest_version'
+            then ${POOL_KEYS}::text[] else '{}'::text[] end
+          || pools || case when fresh ? 'server_kv_ingest_version' then
+            jsonb_strip_nulls(jsonb_build_object('kv_cache_pool_tokens', pools->'kv_cache_pool_decode_tokens'))
+            else '{}'::jsonb end
+          from merged
+        ) || case
+        -- An aggregate replay does not change trace_replay_id. Only retain
+        -- a complete response observation from that still-linked profile.
+        when excluded.benchmark_type = 'agentic_traces'
+          and benchmark_results.trace_replay_id is not null
+          and not ${hasAgentxProfile}::boolean
+          and not (excluded.metrics ? 'server_metrics_ingest_version')
+          and not (excluded.metrics ?| ${[...responseKeys]}::text[])
+          and benchmark_results.metrics ?& ${[...responseKeys]}::text[]
+          and benchmark_results.metrics->'server_response_requests' = excluded.metrics->'total_requests_completed'
+        then (
+          select jsonb_object_agg(key, value)
+          from jsonb_each(benchmark_results.metrics)
+          where key = any(${[...responseKeys]}::text[])
+        )
+        else '{}'::jsonb
+      end end,
       image = excluded.image,
       workers = excluded.workers,
       -- Like workers, the fresh artifact is authoritative for provenance: a

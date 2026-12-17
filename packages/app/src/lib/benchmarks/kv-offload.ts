@@ -13,8 +13,17 @@ export function isKvOffloadEnabled(state: KvOffloadState): boolean {
 
 export interface EngineCacheHitState extends KvOffloadState {
   framework?: string;
+  server_cache_tiers_verified?: number | null;
   server_gpu_cache_hit_rate?: number | null;
   server_cpu_cache_hit_rate?: number | null;
+}
+
+export function combinedCacheHit(state: EngineCacheHitState): boolean {
+  return (
+    isKvOffloadEnabled(state) &&
+    frameworkFamily(state.framework) === 'trt' &&
+    state.server_cache_tiers_verified !== 1
+  );
 }
 
 /** The engine's prefix-cache hit share of prompt tokens, split by the tier that served it. */
@@ -27,7 +36,7 @@ export interface EngineCacheHit {
 }
 
 const isRate = (v: number | null | undefined): v is number =>
-  v !== undefined && v !== null && Number.isFinite(v);
+  v !== undefined && v !== null && Number.isFinite(v) && v >= 0 && v <= 1;
 
 /**
  * The cache hits a point's KV cache bar shows. A CPU-tier rate counts only when
@@ -37,7 +46,14 @@ export function engineCacheHit(state: EngineCacheHitState): EngineCacheHit | und
   const chip = state.server_gpu_cache_hit_rate;
   if (!isRate(chip)) return undefined;
   const offloadEnabled = isKvOffloadEnabled(state);
-  const combined = offloadEnabled && frameworkFamily(state.framework) === 'trt';
+  const combined = combinedCacheHit(state);
   const cpu = state.server_cpu_cache_hit_rate;
+  if (
+    offloadEnabled &&
+    !combined &&
+    typeof cpu === 'number' &&
+    (!isRate(cpu) || chip + cpu > 1 + 1e-9)
+  )
+    return undefined;
   return { chip, cpu: offloadEnabled && !combined && isRate(cpu) ? cpu : null, combined };
 }

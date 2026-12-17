@@ -11,6 +11,7 @@ import type { HardwareConfig } from '@/components/inference/types';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { rowLatencyMetric } from '@/lib/benchmarks/benchmark-transform';
 import { pricingCacheHitRate } from '@/lib/calculator/cache-pricing';
+import { cacheUnavailable, countersUnavailable } from '@/lib/benchmarks/server-evidence';
 import { getHardwareKey } from '@/lib/charts/chart-utils';
 import {
   DEFAULT_TCO_BASIS,
@@ -172,6 +173,7 @@ function inputTokenShare(row: ChipBasisRow): number | null {
   if (typeof isl === 'number' && typeof osl === 'number' && isl + osl > 0) {
     return isl / (isl + osl);
   }
+  if (countersUnavailable(m)) return null;
   const prompt = row.metrics.total_prompt_tokens;
   const generated = row.metrics.total_generation_tokens;
   if (typeof prompt === 'number' && typeof generated === 'number' && prompt + generated > 0) {
@@ -224,6 +226,8 @@ export function buildGpuGroups<M extends GroupMeta>(
   const hwConfigMap: HardwareConfig = {};
 
   for (const row of rows) {
+    if (row.benchmark_type === 'agentic_traces' && row.metrics.server_profile_invalid === 1)
+      continue;
     if (rowToScenario(row) !== scenario) continue;
     if (!precisions.includes(row.precision)) continue;
     if (!supportsTokenMetric(row, tokenType)) continue;
@@ -252,7 +256,9 @@ export function buildGpuGroups<M extends GroupMeta>(
     const tput = m.tput_per_gpu ?? m.output_tput_per_gpu ?? 0;
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
+    const unavailable = cacheUnavailable(m);
     const cacheHitRate = pricingCacheHitRate({
+      server_cache_incomplete: unavailable ? 1 : undefined,
       server_gpu_cache_hit_rate: m.server_gpu_cache_hit_rate,
       server_external_cache_hit_rate: m.server_external_cache_hit_rate,
       server_cpu_cache_hit_rate: m.server_cpu_cache_hit_rate,
@@ -291,6 +297,7 @@ export function buildGpuGroups<M extends GroupMeta>(
       outputThroughput: outputTput,
       inputThroughput: inputTput,
       ...(cacheHitRate === null ? {} : { cacheHitRate }),
+      ...(unavailable ? { cacheIncomplete: true } : {}),
       ...(theoreticalRate === null ? {} : { theoreticalCacheHitRate: theoreticalRate }),
       ...(tokenShare === null ? {} : { inputTokenShare: tokenShare }),
       concurrency: row.conc,

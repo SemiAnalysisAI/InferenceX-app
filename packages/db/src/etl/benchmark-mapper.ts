@@ -1,3 +1,4 @@
+import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
 import { resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
@@ -73,6 +74,21 @@ const NON_METRIC_KEYS = new Set([
   'spec_draft_model',
   'request_metrics',
   'server_metrics',
+  'server_metrics_metadata',
+  'server_metrics_ingest_version',
+  'server_phase_cancellations',
+  'server_phase_response_errors',
+  'server_phase_fingerprint',
+  'server_counter_pair_verified',
+  'server_mixed_window',
+  'server_trace_identity_mismatch',
+  'server_kv_ingest_version',
+  'server_cache_incomplete',
+  'server_cache_tiers_verified',
+  'server_token_coverage_mismatch',
+  'server_warmup_requests_excluded',
+  'server_request_histogram_verified',
+  ...responseKeys,
   'dataset',
   'workers',
   'power_invalid_reasons',
@@ -146,6 +162,8 @@ export interface BenchmarkParams {
   image: string | null;
   recipeFingerprint: string | null;
   metrics: Record<string, number>;
+  /** Cache tiers and pools measured or invalidated by the CSV, excluding producer fallbacks. */
+  agentxScrapeKeys?: string[];
   workers?: WorkerPower[];
   powerInvalidReasons?: string[];
   powerAudit?: PowerAudit;

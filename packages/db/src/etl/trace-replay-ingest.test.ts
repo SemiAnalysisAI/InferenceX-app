@@ -21,6 +21,9 @@ import {
 } from '../queries/request-chart-data';
 import { CHART_SERIES_SUMMARY_VERSION } from './chart-series-summary';
 import { writeChartSeriesBackfill } from '../lib/backfill-chart-series-row';
+import { applyAgentxScrape } from './agentx-ingest';
+import { mapBenchmarkRow } from './benchmark-mapper';
+import { createSkipTracker } from './skip-tracker';
 import { bulkIngestBenchmarkRows } from './benchmark-ingest';
 import { computeChartData, computeChartDataFromMetricPhases } from './compute-chart-series';
 import { encodeRequestChartColumns } from './request-chart-columns';
@@ -38,6 +41,7 @@ import {
   prepareTraceReplay,
   type PreparedTraceReplay,
   uploadTraceReplayPayloadChunks,
+  writeCacheHitMetrics,
 } from './trace-replay-ingest';
 
 interface SqlCall {
@@ -573,6 +577,180 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
     server_cache_hit_rate_source: 'trace_counters',
   };
   let nextRowId = 51;
+  async function ingestScrape(
+    conc: number,
+    csv: Buffer | null,
+    disagg = false,
+    legacyCpu?: number,
+  ) {
+    const raw = {
+      infmax_model_prefix: 'dsr1',
+      hw: 'b200',
+      framework: 'sglang',
+      precision: 'fp4',
+      scenario_type: 'agentic-coding',
+      disagg,
+      ...(disagg && { prefill_num_workers: 1, decode_num_workers: 1, prefill_tp: 4, decode_tp: 4 }),
+      conc,
+      request_metrics: { tokens: { input: { total: 1000 } } },
+      ...(legacyCpu !== undefined && {
+        server_metrics: { cache: { cpu_cache_hit_rate: legacyCpu } },
+      }),
+    };
+    const point = mapBenchmarkRow(raw, createSkipTracker())!;
+    applyAgentxScrape(point, raw, csv);
+    const result = await bulkIngestBenchmarkRows(pg, [{ ...point, configId: 1 }], 1, '2026-10-01');
+    return Number(result.insertedIds[0]);
+  }
+
+  async function storedMetrics(id: number) {
+    const [row] = await pg<{ metrics: Record<string, unknown> }[]>`
+      select metrics from benchmark_results where id = ${id}
+    `;
+    return row!.metrics;
+  }
+
+  it('keeps storage-only CSV reuse external through linking and backfill', async () => {
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
+w,counter,sglang:prompt_tokens,1000
+w,counter,sglang:cached_tokens,200,storage`);
+    const json = Buffer.from(
+      JSON.stringify({
+        metrics: {
+          'sglang:prompt_tokens': { series: [series({}, [slice(0, 1, 1000)])] },
+          'sglang:cached_tokens': {
+            series: [series({ cache_source: 'storage' }, [slice(0, 1, 200)])],
+          },
+        },
+      }),
+    );
+    const prepared = await prepareTraceReplay(null, csv, json, { framework: 'sglang' });
+    expect(prepared.cacheHitRates).toBeNull();
+    const id = await ingestScrape(910, csv);
+    expect(await persistPreparedTraceReplay(pg, [id], prepared)).toBe(1);
+    const metrics = await storedMetrics(id);
+    expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_cpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_external_cache_hit_rate).toBe(0.2);
+    expect(metrics.server_cache_hit_rate_source).toBe('trace_counters');
+    await writeCacheHitMetrics(pg, [id], derived, { newlyLinked: false });
+    expect(await storedMetrics(id)).toEqual(metrics);
+  });
+
+  it('does not fill missing prefill hits from decode or a JSON-only scrape', async () => {
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,engine_type,cache_source
+p,counter,sglang:prompt_tokens,1000,prefill
+d,counter,sglang:prompt_tokens,1000,decode
+d,counter,sglang:cached_tokens,900,decode,device`);
+    // Older rows can omit the split flag. The CSV detects both roles,
+    // while the time series in that context pools decode hits with prefill.
+    const json = Buffer.from(
+      JSON.stringify({
+        metrics: {
+          'sglang:prompt_tokens': {
+            series: ['prefill', 'decode'].map((engine_type) =>
+              series({ engine_type }, [slice(0, 1, 1000)]),
+            ),
+          },
+          'sglang:cached_tokens': {
+            series: [series({ engine_type: 'decode', cache_source: 'device' }, [slice(0, 1, 900)])],
+          },
+        },
+      }),
+    );
+    for (const [conc, scrape] of [
+      [911, csv],
+      [912, null],
+    ] as const) {
+      const id = await ingestScrape(conc, scrape);
+      const prepared = await prepareTraceReplay(null, scrape, json, { framework: 'sglang' });
+      expect(prepared.cacheHitRates?.gpu).toBe(0.45);
+      await persistPreparedTraceReplay(pg, [id], prepared);
+      const metrics = await storedMetrics(id);
+      expect(metrics.server_cache_incomplete).toBe(1);
+      expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+      expect(metrics.server_cpu_cache_hit_rate).toBeUndefined();
+    }
+  });
+
+  it('retains linked rates and decode capacity on raw replay until explicitly replaced or rejected', async () => {
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,engine_type,cache_source
+p,counter,sglang:prompt_tokens,1000,prefill
+p,gauge,sglang:max_total_num_tokens,2000,prefill`);
+    const id = await ingestScrape(913, csv, true);
+    const prepared = { ...preparedFixture(), cacheHitRates: { gpu: 0.6, cpu: 0.1 } };
+    await persistPreparedTraceReplay(pg, [id], prepared);
+    await pg`update benchmark_results set metrics = metrics ||
+      '{"kv_cache_pool_tokens":3000,"kv_cache_pool_decode_tokens":3000}' where id = ${id}`;
+    expect(await ingestScrape(913, csv, true)).toBe(id);
+    expect(await persistPreparedTraceReplay(pg, [id], prepared)).toBe(0);
+    expect(await storedMetrics(id)).toMatchObject({
+      server_gpu_cache_hit_rate: 0.6,
+      server_cpu_cache_hit_rate: 0.1,
+      server_cache_hit_rate_source: 'trace_counters',
+      kv_cache_pool_prefill_tokens: 2000,
+      kv_cache_pool_decode_tokens: 3000,
+      kv_cache_pool_tokens: 3000,
+    });
+    const gpu = Buffer.from(`${csv}\np,counter,sglang:cached_tokens,800,prefill,device`);
+    await ingestScrape(913, gpu, true, 0.05);
+    expect(await storedMetrics(id)).toMatchObject({
+      server_gpu_cache_hit_rate: 0.8,
+      server_cpu_cache_hit_rate: 0.1,
+    });
+    // The new GPU tier alone is valid, but it overlaps the retained 10% CPU share.
+    const invalid = Buffer.from(gpu.toString().replace('800,prefill', '950,prefill'));
+    await ingestScrape(913, invalid, true);
+    await writeCacheHitMetrics(pg, [id], derived, { newlyLinked: false });
+    const metrics = await storedMetrics(id);
+    expect(metrics.server_cache_incomplete).toBe(1);
+    expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_cpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_external_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_cache_hit_rate_source).toBeUndefined();
+    await ingestScrape(913, csv, true);
+    expect(await storedMetrics(id)).toMatchObject({ server_cache_incomplete: 1 });
+    await ingestScrape(913, gpu, true);
+    const repaired = await storedMetrics(id);
+    expect(repaired.server_gpu_cache_hit_rate).toBe(0.8);
+    expect(repaired.server_cache_incomplete).toBeUndefined();
+  });
+
+  it('repairs an already-linked legacy point without undoing the correction on aggregate-only retry', async () => {
+    const base = {
+      configId: 1,
+      benchmarkType: 'agentic_traces' as const,
+      isl: null,
+      osl: null,
+      conc: 901,
+      offloadMode: 'off',
+      image: null,
+      recipeFingerprint: null,
+    };
+    const upsert = (metrics: Record<string, number>) =>
+      bulkIngestBenchmarkRows(pg, [{ ...base, metrics }], 1, '2026-10-01');
+    const legacy = { total_prompt_tokens: 150, server_gpu_cache_hit_rate: 0.95, tput_per_gpu: 100 };
+    const inserted = await upsert(legacy);
+    const id = Number(inserted.insertedIds[0]);
+    await persistPreparedTraceReplay(pg, [id], {
+      ...preparedFixture(),
+      fullResponseMetrics: {},
+      cacheHitRates: derived,
+    });
+    const original = await storedTrace(id);
+    const corrected = {
+      server_metrics_ingest_version: 1,
+      total_prompt_tokens: 100,
+      server_cache_incomplete: 1,
+    };
+    await upsert(corrected);
+    await upsert(legacy);
+    await writeCacheHitMetrics(pg, [id], derived, { newlyLinked: false });
+    const [found] = await pg`select metrics from benchmark_results where id = ${id}`;
+    expect(found!.metrics).toEqual({ ...corrected, tput_per_gpu: 100 });
+    const replayed = await storedTrace(id);
+    expect(replayed.trace_replay_id).toBe(original.trace_replay_id);
+  });
   it.each<
     [
       string,
@@ -599,6 +777,12 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       },
     ],
     ['derives a missing rate', {}, derived, derivedStored],
+    [
+      'does not fill an incomplete prefill scrape with decode hits',
+      { server_metrics_ingest_version: 1, server_cache_incomplete: 1 },
+      derived,
+      { server_metrics_ingest_version: 1, server_cache_incomplete: 1 },
+    ],
     [
       'derives a pair summing above 1',
       { server_gpu_cache_hit_rate: 0.9, server_cpu_cache_hit_rate: 0.2 },

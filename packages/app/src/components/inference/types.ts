@@ -2,6 +2,7 @@ import type React from 'react';
 import type { PowerAudit, WorkerPower } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
 import type { HardwareEntry } from '@/lib/catalog/constants';
+import type { ServerCounterStatus } from '@/lib/benchmarks/server-evidence';
 import type { Model, Scenario } from '@/lib/catalog/data-mappings';
 import type { ActiveTokenEnergy } from '@/lib/power/active-token-energy';
 import type { QueryEnergy } from '@/lib/power/query-energy';
@@ -160,6 +161,11 @@ export interface AggDataEntry {
   spec_algorithm?: string;
   spec_draft_model?: string;
   server_gpu_cache_hit_rate?: number;
+  server_cache_incomplete?: number;
+  server_counter_status?: ServerCounterStatus;
+  server_profile_invalid?: 1;
+  server_cache_available?: boolean;
+  server_cache_tiers_verified?: number;
   server_external_cache_hit_rate?: number;
   server_cpu_cache_hit_rate?: number;
   theoretical_cache_hit_rate?: number;

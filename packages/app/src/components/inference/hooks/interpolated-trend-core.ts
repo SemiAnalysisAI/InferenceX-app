@@ -115,6 +115,10 @@ type TrendPointBase = Pick<
   | 'total_prompt_tokens'
   | 'total_generation_tokens'
   | 'server_gpu_cache_hit_rate'
+  | 'server_cache_incomplete'
+  | 'server_counter_status'
+  | 'server_profile_invalid'
+  | 'server_cache_available'
   | 'server_external_cache_hit_rate'
   | 'server_cpu_cache_hit_rate'
   | 'theoretical_cache_hit_rate'
@@ -253,11 +257,15 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         chip_basis: row.chip_basis,
         isl: row.isl,
         osl: row.osl,
-        total_prompt_tokens: metrics.total_prompt_tokens,
-        total_generation_tokens: metrics.total_generation_tokens,
-        server_gpu_cache_hit_rate: metrics.server_gpu_cache_hit_rate,
-        server_external_cache_hit_rate: metrics.server_external_cache_hit_rate,
-        server_cpu_cache_hit_rate: metrics.server_cpu_cache_hit_rate,
+        total_prompt_tokens: (agenticEntry ?? metrics).total_prompt_tokens,
+        total_generation_tokens: (agenticEntry ?? metrics).total_generation_tokens,
+        server_gpu_cache_hit_rate: (agenticEntry ?? metrics).server_gpu_cache_hit_rate,
+        server_cache_incomplete: (agenticEntry ?? metrics).server_cache_incomplete,
+        server_counter_status: agenticEntry?.server_counter_status,
+        server_profile_invalid: agenticEntry?.server_profile_invalid,
+        server_cache_available: agenticEntry?.server_cache_available,
+        server_external_cache_hit_rate: (agenticEntry ?? metrics).server_external_cache_hit_rate,
+        server_cpu_cache_hit_rate: (agenticEntry ?? metrics).server_cpu_cache_hit_rate,
         theoretical_cache_hit_rate: metrics.theoretical_cache_hit_rate,
       },
       derivedThroughput: {

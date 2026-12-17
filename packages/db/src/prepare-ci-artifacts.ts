@@ -6,6 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { requireIngestRepo } from './cli-utils.js';
+import { selectAgentxAttempt } from './lib/agentx-attempts.js';
 import { buildArtifactPlan } from './lib/ci-artifact-preparation.js';
 import { downloadArtifact, listRunArtifacts, type ArtifactMeta } from './lib/github-artifacts.js';
 import { describeRetryCopySelection, dropSupersededJobCopies } from './etl/retry-copies.js';
@@ -134,10 +135,19 @@ async function main(): Promise<void> {
   const repo = requireIngestRepo();
   const artifactsPath = process.env.ARTIFACTS_PATH ?? path.resolve('artifacts');
 
+  const uploads = listRunArtifacts(repo, sourceRunId);
   const sourceMetadata = fetchRunMetadata(repo, sourceRunId);
+  const { artifacts: sourceArtifacts, attempt } = selectAgentxAttempt(
+    repo,
+    sourceRunId,
+    uploads,
+    sourceMetadata.run_attempt ?? Number.NaN,
+    process.env.SOURCE_RUN_ATTEMPT ||
+      (sourceRunId === mergeRunId ? process.env.MERGE_RUN_ATTEMPT : undefined),
+  );
+  if (Number.isFinite(attempt)) sourceMetadata.run_attempt = attempt;
   const mergeMetadata =
     mergeRunId === sourceRunId ? sourceMetadata : fetchRunMetadata(repo, mergeRunId);
-  const sourceArtifacts = listRunArtifacts(repo, sourceRunId);
   const mergeArtifacts =
     mergeRunId === sourceRunId ? sourceArtifacts : listRunArtifacts(repo, mergeRunId);
   const plan = buildArtifactPlan(sourceRunId, mergeRunId, sourceArtifacts, mergeArtifacts);

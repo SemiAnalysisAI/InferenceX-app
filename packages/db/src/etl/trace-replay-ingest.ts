@@ -101,12 +101,16 @@ export function cacheHitRatesFromPromptTokenTotals(
 ): PreparedTraceReplay['cacheHitRates'] {
   if (!totals || !(totals.prompt > 0)) return null;
   // Totals over unidentified disaggregated endpoints count prompts twice; keep the run's own rate.
-  if (totals.rolesUnidentified) return null;
+  if (totals.rolesUnidentified || totals.cacheEvidenceMissing) return null;
   const sumPrompts = totals.prompt;
   const sumOf = (name: string): number => totals.bySource[name] ?? 0;
-  const cpuHits = sumOf('cache hit (CPU offload)') + sumOf('external_kv_transfer');
+  // A KV handoff does not tell us which storage tier supplied the prefix.
+  const cpuHits = sumOf('cache hit (CPU offload)');
   const hbmFromBreakdown = sumOf('cache hit (HBM)') + sumOf('cache hit') + sumOf('local_cache_hit');
-  const gpuHits = hbmFromBreakdown > 0 ? hbmFromBreakdown : totals.prefixCacheHits;
+  const measured = ['cache hit (HBM)', 'cache hit', 'local_cache_hit'].some((key) =>
+    Object.hasOwn(totals.bySource, key),
+  );
+  const gpuHits = measured ? hbmFromBreakdown : totals.prefixCacheHits;
   // Counters disagreeing (hits > prompts) leave the run's own reported rate in place.
   if (gpuHits + cpuHits > sumPrompts * (1 + 1e-9)) return null;
 
@@ -266,6 +270,10 @@ export async function writeCacheHitMetrics(
         end as cpu
       from benchmark_results
       where id = any(${[...benchmarkIds]}::bigint[])
+        -- The CSV parser has already resolved endpoint mirrors and partial
+        -- prefill coverage. Never refill rejected rates from the time series.
+        and not (metrics ? 'server_cache_incomplete')
+        and not (metrics ? 'server_metrics_ingest_version' and metrics ? 'server_cache_hit_rate_source')
     ),
     decided as (
       select id, case

@@ -15,11 +15,12 @@ function tempDir(): string {
   return dir;
 }
 
-function writeTraceFiles(dir: string): void {
-  fs.mkdirSync(path.join(dir, 'aiperf_artifacts'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'aiperf_artifacts', 'profile_export.jsonl'), '{}\n');
-  fs.writeFileSync(path.join(dir, 'aiperf_artifacts', 'server_metrics_export.csv'), 'x,y\n');
-  fs.writeFileSync(path.join(dir, 'aiperf_artifacts', 'server_metrics_export.json'), '{}');
+function writeTraceFiles(dir: string, run = ''): void {
+  const base = path.join(dir, 'aiperf_artifacts', run);
+  fs.mkdirSync(base, { recursive: true });
+  fs.writeFileSync(path.join(base, 'profile_export.jsonl'), '{}\n');
+  fs.writeFileSync(path.join(base, 'server_metrics_export.csv'), 'x,y\n');
+  fs.writeFileSync(path.join(base, 'server_metrics_export.json'), '{}');
 }
 
 afterEach(() => {
@@ -40,12 +41,32 @@ describe('discoverTraceReplayArtifacts', () => {
     });
   });
 
+  it('selects the first child with a profile unless the parent has one, without mixing runs', () => {
+    const root = tempDir();
+    const dir = path.join(root, 'agentic_config-a');
+    const base = path.join(dir, 'aiperf_artifacts');
+    writeTraceFiles(dir, 'run_1');
+    writeTraceFiles(dir, 'run_0');
+    fs.writeFileSync(path.join(base, 'server_metrics_export.csv'), 'stale');
+    expect(discoverTraceReplayArtifacts(root).get('config-a')).toEqual({
+      profileJsonl: path.join(base, 'run_0/profile_export.jsonl'),
+      serverMetricsCsv: path.join(base, 'run_0/server_metrics_export.csv'),
+      serverMetricsJson: path.join(base, 'run_0/server_metrics_export.json'),
+    });
+    fs.writeFileSync(path.join(base, 'profile_export.jsonl'), '{}\n');
+    expect(discoverTraceReplayArtifacts(root).get('config-a')).toEqual({
+      profileJsonl: path.join(base, 'profile_export.jsonl'),
+      serverMetricsCsv: path.join(base, 'server_metrics_export.csv'),
+      serverMetricsJson: null,
+    });
+  });
+
   it('extracts and indexes multinode traces by concurrency', () => {
     const root = tempDir();
     const artifactDir = path.join(root, 'multinode_server_logs_config-b');
     const archiveSource = path.join(root, 'archive-source');
     writeTraceFiles(path.join(archiveSource, 'agentic', 'conc_96'));
-    writeTraceFiles(path.join(archiveSource, 'agentic', 'conc_128'));
+    writeTraceFiles(path.join(archiveSource, 'agentic', 'conc_128'), 'run_0');
     fs.mkdirSync(artifactDir, { recursive: true });
     execFileSync('tar', [
       '-czf',
@@ -59,6 +80,9 @@ describe('discoverTraceReplayArtifacts', () => {
     const found = discoverTraceReplayArtifacts(root);
 
     expect([...found.keys()].toSorted()).toEqual(['config-b|128', 'config-b|96']);
+    expect(found.get('config-b|128')?.serverMetricsCsv).toContain(
+      'multinode_server_logs/agentic/conc_128/aiperf_artifacts/run_0/server_metrics_export.csv',
+    );
     expect(found.get('config-b|96')?.profileJsonl).toContain(
       'multinode_server_logs/agentic/conc_96/aiperf_artifacts/profile_export.jsonl',
     );

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { type RequestRecord, type RequestTimeline } from '@/hooks/api/use-request-timeline';
 import { EmptyState } from '@/components/ui/empty-state';
+import { InfoHelp } from '@/components/ui/option-info';
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import { track } from '@/lib/analytics/analytics';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -93,11 +94,11 @@ export function timelineWheelZoomDirection({
 const ROW_MODE_OPTIONS: Record<'en' | 'zh', SegmentedToggleOption<RowMode>[]> = {
   en: [
     { value: 'conversation', label: 'By conversation', testId: 'timeline-mode-conversation' },
-    { value: 'worker', label: 'By worker', testId: 'timeline-mode-worker' },
+    { value: 'worker', label: 'By client worker', testId: 'timeline-mode-worker' },
   ],
   zh: [
     { value: 'conversation', label: '按对话', testId: 'timeline-mode-conversation' },
-    { value: 'worker', label: '按 worker', testId: 'timeline-mode-worker' },
+    { value: 'worker', label: '按客户端 worker', testId: 'timeline-mode-worker' },
   ],
 };
 
@@ -119,40 +120,51 @@ const TIMELINE_STRINGS = {
   en: {
     empty: 'No requests in the current filter',
     rowMode: 'Row mode',
+    requestsLabel: 'Client requests',
+    rowModeHelp:
+      'Group requests by conversation or by the client worker that sent them. A client worker can send requests to different servers.',
+    requestsHelp:
+      'The count includes every client request in the selected phase, including cancelled requests. Zooming changes only the visible time range.',
+    idleHelp:
+      'Idle time adds up gaps with no active client requests. The percentage uses the time from the first request start to the last request end, and a dash means that interval is unavailable or zero.',
     phaseFilter: 'Phase filter',
-    requests: (n: number) => `${n} request${n === 1 ? '' : 's'}`,
+    requests: (n: number) => `${n} client request${n === 1 ? '' : 's'}`,
     conversations: (n: number) => `${n} conversations`,
     workers: (n: number) => `${n} workers`,
     span: 'span',
     idle: 'idle',
-    idleTitle:
-      'Time between the first request start and final request end with no requests in flight',
     resetZoom: 'reset zoom',
     conversation: 'Conversation',
     worker: 'Worker',
     collapse: 'Collapse streams',
     expand: 'Expand streams',
     aux: 'aux',
-    chartAria: 'Request execution timeline',
+    chartAria: 'Client request execution timeline',
     hint: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
   },
   zh: {
     empty: '当前筛选条件下没有请求',
     rowMode: '时间线行模式',
+    requestsLabel: '客户端请求',
+    rowModeHelp:
+      '可按对话或发出请求的客户端 worker 分组。同一个客户端 worker 可以向不同的服务器发送请求。',
+    requestsHelp:
+      '请求数统计所选阶段内的全部客户端请求，包括已取消的请求。缩放只会改变可见的时间范围。',
+    idleHelp:
+      '空闲时间是没有客户端请求在途的各段时长之和。占比按首个请求开始到最后一个请求结束的时长计算，横线表示这段时长缺失或为零。',
     phaseFilter: '阶段筛选',
-    requests: (n: number) => `${n} 个请求`,
+    requests: (n: number) => `${n} 个客户端请求`,
     conversations: (n: number) => `${n} 个对话`,
     workers: (n: number) => `${n} 个 worker`,
     span: '跨度',
     idle: '空闲',
-    idleTitle: '从第一个请求开始到最后一个请求结束之间，没有在途请求的总时长',
     resetZoom: '重置缩放',
     conversation: '对话',
     worker: 'worker',
     collapse: '折叠请求流',
     expand: '展开请求流',
     aux: '辅助流',
-    chartAria: '请求执行时间线',
+    chartAria: '客户端请求执行时间线',
     hint: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
   },
 } as const;
@@ -440,17 +452,22 @@ export function RequestTimelineView({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedToggle
-          value={rowMode}
-          options={ROW_MODE_OPTIONS[locale]}
-          onValueChange={(mode) => {
-            setRowMode(mode);
-            track('inference_agentic_timeline_row_mode_changed', { mode });
-          }}
-          ariaLabel={t.rowMode}
-          testId="timeline-row-mode"
-          buttonClassName="px-2.5 py-1 text-xs"
-        />
+        <div className="inline-flex items-center">
+          <SegmentedToggle
+            value={rowMode}
+            options={ROW_MODE_OPTIONS[locale]}
+            onValueChange={(mode) => {
+              setRowMode(mode);
+              track('inference_agentic_timeline_row_mode_changed', { mode });
+            }}
+            ariaLabel={t.rowMode}
+            testId="timeline-row-mode"
+            buttonClassName="px-2.5 py-1 text-xs"
+          />
+          <InfoHelp label={t.rowMode} value="timeline-row-mode" align="start">
+            {t.rowModeHelp}
+          </InfoHelp>
+        </div>
         {hasWarmup && (
           <SegmentedToggle
             value={phaseFilter}
@@ -465,14 +482,24 @@ export function RequestTimelineView({
           />
         )}
         <span className="ml-auto text-xs text-muted-foreground">
-          {t.requests(totalRequests)} ·{' '}
-          {rowMode === 'conversation' ? t.conversations(rows.length) : t.workers(rows.length)} ·{' '}
+          <span className="inline-flex items-center align-middle">
+            {t.requests(totalRequests)}
+            <InfoHelp label={t.requestsLabel} value="timeline-client-requests">
+              {t.requestsHelp}
+            </InfoHelp>
+          </span>{' '}
+          · {rowMode === 'conversation' ? t.conversations(rows.length) : t.workers(rows.length)} ·{' '}
           {t.span} {formatDuration((dataEnd - dataStart) / 1e6)} ·{' '}
-          <span data-testid="timeline-total-idle-time" title={t.idleTitle}>
-            {t.idle} {formatDuration(idleStats.idleNs / 1e6)}
-            {idleStats.spanNs > 0
-              ? ` (${((idleStats.idleNs / idleStats.spanNs) * 100).toFixed(1)}%)`
-              : ''}
+          <span className="inline-flex items-center align-middle">
+            <span data-testid="timeline-total-idle-time">
+              {t.idle} {idleStats.spanNs > 0 ? formatDuration(idleStats.idleNs / 1e6) : '—'}
+              {idleStats.spanNs > 0
+                ? ` (${((idleStats.idleNs / idleStats.spanNs) * 100).toFixed(1)}%)`
+                : ''}
+            </span>
+            <InfoHelp label={t.idle} value="timeline-idle">
+              {t.idleHelp}
+            </InfoHelp>
           </span>
           {isZoomed && (
             <>

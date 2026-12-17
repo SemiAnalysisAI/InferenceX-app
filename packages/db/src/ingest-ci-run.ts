@@ -1,4 +1,6 @@
 import fs from 'fs';
+import { readAgentxPhaseLog } from './etl/agentx-phase-log';
+import { createInterface } from 'node:readline';
 import {
   powerPublicationPoint,
   unmappedPowerResultIssue,
@@ -13,6 +15,8 @@ import path from 'path';
 import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
 
 import { hasNoSslFlag, requireIngestRepo } from './cli-utils';
+import { selectAgentxAttempt } from './lib/agentx-attempts';
+import { buildArtifactPlan } from './lib/ci-artifact-preparation';
 import {
   assertRequestedRunAttempt,
   dedupeArtifactsByLogicalName,
@@ -39,6 +43,7 @@ import {
 } from './etl/ingest-receipts';
 import { printIngestSummaryFooter } from './etl/ingest-summary';
 import { createIngestRunReport, renderIngestRunReportMarkdown } from './etl/ingest-run-report';
+import { agentxEvidence } from './agentx-evidence';
 import { createConfigCache } from './etl/config-cache';
 import { createWorkflowRunServices } from './etl/workflow-run';
 import {
@@ -47,6 +52,13 @@ import {
 } from './etl/reused-ingest-metadata';
 import type { BenchmarkParams } from './etl/benchmark-mapper';
 import { readBenchmarkArtifacts } from './etl/benchmark-artifacts';
+import {
+  applyAgentxScrape,
+  clientCoverage,
+  endpointRoles,
+  processAgentxProfile,
+} from './etl/agentx-ingest';
+import { readAgentxKvCapacity } from './etl/agentx-server-metrics/db';
 import {
   benchmarkPointKey,
   describeRetryCopySelection,
@@ -140,6 +152,34 @@ function fileSize(pathname: string | null | undefined): number | null {
   }
 }
 
+function downloadPlan(artifacts: ReturnType<typeof listRunArtifacts>, runId: string) {
+  // Keep exact AgentX runner slots until dropSupersededJobCopies can compare
+  // actual benchmark points. Independent logical-name dedupe loses siblings.
+  if (artifacts.some((a) => a.name.startsWith('bmk_agentic_'))) {
+    return buildArtifactPlan(runId, runId, artifacts).artifacts;
+  }
+  const byLogical = dedupeArtifactsByLogicalName(artifacts);
+  for (const [key, artifact] of byLogical) {
+    if (
+      artifact.name.startsWith('server_logs_') ||
+      artifact.name.startsWith('multinode_server_logs_')
+    ) {
+      byLogical.delete(key);
+    }
+  }
+  const selectedBenchmarkNames = new Set(
+    [...byLogical.values()]
+      .filter((artifact) => artifact.name.startsWith('bmk_'))
+      .map((artifact) => artifact.name),
+  );
+  for (const pair of pairServerLogArtifacts(artifacts)) {
+    if (selectedBenchmarkNames.has(pair.benchmarks.name)) {
+      byLogical.set(`server-log:${pair.serverLogs.name}`, pair.serverLogs);
+    }
+  }
+  return [...byLogical.values()];
+}
+
 if (isDownloadMode) {
   const args = process.argv.slice(3).filter((a) => a !== '--');
   const input = args[0];
@@ -161,7 +201,15 @@ if (isDownloadMode) {
     input.match(/^https:\/\/github\.com\/(?<repo>[^/]+\/[^/]+)\/actions\/runs\/\d+/u)?.[1] ??
     requireIngestRepo();
 
-  runAttemptNum = fetchRunAttempt(REPO, runIdStr);
+  const uploads = listRunArtifacts(REPO, runIdStr);
+  const { artifacts, attempt } = selectAgentxAttempt(
+    REPO,
+    runIdStr,
+    uploads,
+    fetchRunAttempt(REPO, runIdStr),
+    input.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt,
+  );
+  runAttemptNum = attempt;
   assertRequestedRunAttempt(input, runAttemptNum);
 
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-'));
@@ -172,35 +220,15 @@ if (isDownloadMode) {
   console.log(`  Repo:   ${REPO}`);
   console.log(`\n--- Downloading artifacts to ${artifactsDir} ---`);
 
-  const artifacts = listRunArtifacts(REPO, runIdStr);
-  const byLogical = dedupeArtifactsByLogicalName(artifacts);
-  for (const [key, artifact] of byLogical) {
-    if (
-      artifact.name.startsWith('server_logs_') ||
-      artifact.name.startsWith('multinode_server_logs_')
-    ) {
-      byLogical.delete(key);
-    }
-  }
-  const selectedBenchmarkNames = new Set(
-    [...byLogical.values()]
-      .filter((artifact) => artifact.name.startsWith('bmk_'))
-      .map((artifact) => artifact.name),
-  );
-  for (const pair of pairServerLogArtifacts(artifacts)) {
-    if (selectedBenchmarkNames.has(pair.benchmarks.name)) {
-      byLogical.set(`server-log:${pair.serverLogs.name}`, pair.serverLogs);
-    }
-  }
-
-  for (const artifact of byLogical.values()) {
+  const selected = downloadPlan(artifacts, runIdStr);
+  for (const artifact of selected) {
     console.log(`  ${artifact.name}`);
     await downloadArtifact(artifact, artifactsDir);
   }
 
-  console.log(`\n  Downloaded ${byLogical.size} artifact(s)`);
+  console.log(`\n  Downloaded ${selected.length} artifact(s)`);
   for (const line of describeRetryCopySelection(
-    dropSupersededJobCopies(artifactsDir, byLogical.values(), runIdStr),
+    dropSupersededJobCopies(artifactsDir, selected, runIdStr),
   )) {
     console.log(line);
   }
@@ -564,6 +592,70 @@ async function main(): Promise<void> {
       const parentDir = path.posix.basename(path.posix.dirname(file.path));
       const configKey = parentDir.replace(/^bmk_/u, '');
       const suffix = stripBmkAndAgenticPrefix(parentDir);
+      const isAgentx = parentDir.startsWith('bmk_agentic_');
+      const conc = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u)?.groups?.conc;
+      const trace = isAgentx
+        ? ((conc ? traceReplayPaths.get(`${suffix}|${conc}`) : undefined) ??
+          traceReplayPaths.get(suffix))
+        : undefined;
+      // The CSV contains profiling summaries. Do not decompress the JSON time
+      // series on the main thread, including when replaying an already-linked run.
+      const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
+      const jsonOnly = !csv?.length && Boolean(trace?.serverMetricsJson);
+      if (jsonOnly) {
+        tracker.recordDbWarning(
+          'trace_replay',
+          relativeFile,
+          'Server metrics JSON has no profiling CSV. Server token totals and cache rates absent from the producer result will remain unset.',
+        );
+      }
+      if (csv || jsonOnly || trace?.profileJsonl) {
+        for (const { mapped, raw } of file.rows) {
+          if (!mapped || !rows.includes(mapped) || mapped.benchmarkType !== 'agentic_traces')
+            continue;
+          const candidate = csv || jsonOnly ? applyAgentxScrape(mapped, raw, csv) : undefined;
+          if (
+            trace?.profileJsonl &&
+            (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
+          ) {
+            const directory = path.dirname(trace.profileJsonl);
+            const sameExport =
+              csv &&
+              trace.serverMetricsCsv &&
+              path.dirname(trace.serverMetricsCsv) === directory &&
+              (!trace.serverMetricsJson || path.dirname(trace.serverMetricsJson) === directory);
+            const phase =
+              candidate?.pendingWindow && sameExport && csv
+                ? {
+                    csv,
+                    logged: await readAgentxPhaseLog(trace.profileJsonl, candidate.completed),
+                  }
+                : undefined;
+            // readline starts consuming immediately. Resolve the log before opening it.
+            const input = fs.createReadStream(trace.profileJsonl);
+            const lines = createInterface({ input, crlfDelay: Infinity });
+            try {
+              await processAgentxProfile(mapped.metrics, candidate, lines, phase);
+            } catch {
+              tracker.recordDbWarning(
+                'trace_replay',
+                relativeFile,
+                'Could not verify profiling response usage; retaining token coverage warning.',
+              );
+            } finally {
+              lines.close();
+              input.destroy();
+            }
+          }
+          if (!jsonOnly && mapped.metrics.server_cache_incomplete) {
+            tracker.recordDbWarning(
+              'trace_replay',
+              relativeFile,
+              'Incomplete or ambiguous prefill counters; withholding server cache rates.',
+            );
+          }
+        }
+      }
       const gpuMetricsArtifact =
         gpuMetricsArtifacts.get(configKey) ?? gpuMetricsArtifacts.get(suffix);
       let windows: AgentxWindowPlan = new Map();
@@ -671,6 +763,7 @@ async function main(): Promise<void> {
             toInsert,
             workflowRunId,
             date,
+            { hasAgentxProfile: Boolean(trace?.profileJsonl) },
           );
           console.log(
             `    benchmark rows: +${newCount} new, ${dupCount} dup, ` +
@@ -769,6 +862,19 @@ async function main(): Promise<void> {
                   await withTransientDbRetry(`server_logs for ${configKey}`, () =>
                     insertServerLogFilePaths(sql, insertedIds, logFiles),
                   );
+                  if (isAgentx) {
+                    await withTransientDbRetry(`AgentX KV capacity for ${configKey}`, async () => {
+                      const pools = await readAgentxKvCapacity(sql, insertedIds, {
+                        scrapeCsv: csv,
+                        endpointRoles: endpointRoles(file.rows[0]?.raw ?? {}),
+                      });
+                      for (const [id, patch] of pools) {
+                        if (Object.keys(patch).length > 0) {
+                          await sql`update benchmark_results set metrics = metrics || ${sql.json(patch)} where id = ${id}`;
+                        }
+                      }
+                    });
+                  }
                   console.log(`    server_logs ${configKey}: linked (${elapsed(serverLogStart)})`);
                 })
                 .catch((error: unknown) => {
@@ -779,14 +885,7 @@ async function main(): Promise<void> {
           }
 
           if (parentDir.startsWith('bmk_agentic_') && insertedIds.length > 0) {
-            const concMatch = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u);
-            const traceSubject = concMatch?.groups?.conc
-              ? `${suffix} conc ${concMatch.groups.conc}`
-              : suffix;
-            const trace =
-              (concMatch?.groups?.conc
-                ? traceReplayPaths.get(`${suffix}|${concMatch.groups.conc}`)
-                : undefined) ?? traceReplayPaths.get(suffix);
+            const traceSubject = conc ? `${suffix} conc ${conc}` : suffix;
             if (trace) {
               try {
                 const traceStart = Date.now();
@@ -822,6 +921,10 @@ async function main(): Promise<void> {
                         serverMetricsCsv: trace.serverMetricsCsv,
                         serverMetricsJson: trace.serverMetricsJson,
                         metricsContext: {
+                          ...clientCoverage(
+                            file.rows.find(({ mapped }) => mapped === rows[0])?.raw ?? {},
+                            toInsert[0]?.metrics ?? {},
+                          ),
                           framework: toInsert[0]?.config.framework,
                           disagg: toInsert[0]?.config.disagg,
                         },
