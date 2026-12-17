@@ -4,14 +4,7 @@ import * as d3 from 'd3';
 import { useEffect, useMemo, type RefObject } from 'react';
 
 import { D3Chart, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
-import {
-  formatTick,
-  logTicks,
-  measuredTicks,
-  pointAccess,
-  seriesDash,
-  usePlotLifecycle,
-} from './chart-layout';
+import { formatTick, logTicks, measuredTicks, pointAccess, usePlotLifecycle } from './chart-layout';
 import { CHART_HEIGHT, CHART_MARGIN } from './layout';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
@@ -22,6 +15,7 @@ import {
   chartPoints,
   EP_LABELS,
   collectiveXTopologyLabel,
+  collectiveXRunDasharray,
   collectiveXColorKey,
   collectiveXRangeColorKey,
   poolCaseKey,
@@ -54,7 +48,6 @@ interface CollectiveXChartProps {
   ranges?: CollectiveXRangeBand[];
   /** `range` draws each band and its median; `best` draws only the best value at each point. */
   rangeMode?: 'range' | 'best';
-  colorKeys: string[];
   colors: Record<string, string>;
   phase: CollectiveXPhase;
   precision: CollectiveXPrecision;
@@ -215,7 +208,6 @@ export function CollectiveXChart({
   ranges,
   rangeMode = 'range',
   colors,
-  colorKeys,
   phase,
   precision,
   operation,
@@ -525,11 +517,9 @@ export function CollectiveXChart({
                   },
                   getStrokeDasharray: (key) => {
                     const band = ranges?.find((item) => item.id === key);
-                    if (band) return seriesDash(colorKeys, band.colorKey, band.runIndex);
+                    if (band) return collectiveXRunDasharray(band.runIndex);
                     const item = seriesById.get(key);
-                    return item
-                      ? seriesDash(colorKeys, collectiveXColorKey(item), item.run_index)
-                      : 'none';
+                    return item ? collectiveXRunDasharray(item.run_index) : 'none';
                   },
                   isDefined: (point) => Number.isFinite(point.y),
                   strokeWidth: 2.25,
@@ -635,7 +625,6 @@ export function CollectiveXChart({
     lines,
     ranges,
     colors,
-    colorKeys,
     seriesById,
     resetEvent,
     operation,

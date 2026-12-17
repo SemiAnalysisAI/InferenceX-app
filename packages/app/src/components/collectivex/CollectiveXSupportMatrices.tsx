@@ -29,7 +29,7 @@ const STRINGS = {
     reference:
       'With no EP model selected, these tables show DeepSeek V4 Pro support for reference. The notes explain limitations and historical measurements.',
     description:
-      'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model. Performance figures in the notes come from DeepSeek V4 Pro tests.',
+      '✓ works on the fleet. Numbered notes explain ✕ (unsupported) and — (unavailable or pending qualification). Cells list versions measured for this model. Note figures come from DeepSeek V4 Pro tests.',
     modes: {
       normal: 'Normal kernels (throughput)',
       'low-latency': 'Low-latency kernels',
@@ -50,7 +50,7 @@ const STRINGS = {
     reference:
       '当前未选择 EP 模型，以下列出 DeepSeek V4 Pro 的支持情况，供参考。限制条件和历史测试结果见注释。',
     description:
-      '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。注释中的性能数据均来自 DeepSeek V4 Pro 测试。',
+      '✓ 表示可在集群上运行，✕ 表示不支持，— 表示暂不可用或待验证，原因见编号注释。各单元格列出当前模型实测的版本，注释中的性能数据来自 DeepSeek V4 Pro 测试。',
     modes: {
       normal: '常规 Kernel（吞吐量优先）',
       'low-latency': '低延迟 Kernel',
@@ -86,17 +86,15 @@ function EpChip({
   degree,
   noteNumber,
   noteText,
-  formatNote,
 }: {
   ep: CollectiveXKnownEp;
   degree: 8 | 16;
   noteNumber: number | null;
   noteText: string | null;
-  formatNote: (number: number) => string;
 }) {
   const t = STRINGS[useLocale()];
   const { glyph, className: glyphClass } = EP_GLYPH[ep.status];
-  const label = `EP${degree} ${t[ep.status]}${noteNumber === null ? '' : formatNote(noteNumber)}`;
+  const label = `EP${degree} ${t[ep.status]}${noteNumber === null ? '' : t.note(noteNumber)}`;
   return (
     <span
       role="img"
@@ -107,10 +105,6 @@ function EpChip({
       aria-label={noteText ? `${label}${t.colon}${noteText}` : label}
       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs leading-none whitespace-nowrap ${EP_CHIP_CLASS[ep.status]}`}
     >
-      <span className="sr-only">
-        {label}
-        {noteText && t.colon + noteText}
-      </span>
       <span aria-hidden="true" className="inline-flex items-center gap-1">
         EP{degree} <span className={glyphClass}>{glyph}</span>
         {noteNumber === null ? null : <sup className="font-sans">{noteNumber}</sup>}
@@ -120,12 +114,12 @@ function EpChip({
 }
 
 export function CollectiveXSupportMatrices({
-  series = [],
+  series,
   workload,
 }: {
   workload: string | null;
   /** The selected runs' series; each cell lists the backend versions they recorded. */
-  series?: readonly CollectiveXVersionedSeries[];
+  series: readonly CollectiveXVersionedSeries[];
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
@@ -256,14 +250,12 @@ export function CollectiveXSupportMatrices({
                                       degree={8}
                                       noteNumber={noteNumberOf(kase.ep8.note)}
                                       noteText={noteTextOf(kase.ep8.note)}
-                                      formatNote={t.note}
                                     />
                                     <EpChip
                                       ep={kase.ep16}
                                       degree={16}
                                       noteNumber={noteNumberOf(kase.ep16.note)}
                                       noteText={noteTextOf(kase.ep16.note)}
-                                      formatNote={t.note}
                                     />
                                   </span>
                                 )}

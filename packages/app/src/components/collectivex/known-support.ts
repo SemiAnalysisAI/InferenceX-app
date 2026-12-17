@@ -117,8 +117,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: '未在该 GPU 池上启用（尚未验证该 GPU 的计算能力版本，或 CPU 代理没有可用的 scale-out 网卡路径）。',
   },
   'uccl-amd-ll-kernel': {
-    en: "On AMD GPUs, the CU count limits the available warp groups. UCCL-EP's Low-latency kernel triggers an assertion when kNumMaxTopK+1 exceeds that limit. The restriction comes from the upstream kernel and is independent of the integration.",
-    zh: '在 AMD GPU 上，受 CU 数量限制，UCCL-EP 的低延迟 Kernel 会触发断言（kNumMaxTopK+1 超出可用的 warp 组数）。这一限制来自上游 Kernel，与集成方式无关。',
+    en: "On AMD, UCCL-EP's Low-latency kernel asserts when kNumMaxTopK+1 exceeds the warp groups available at that CU count. This is an upstream kernel limit.",
+    zh: '在 AMD GPU 上，若 kNumMaxTopK+1 超出当前 CU 数量可用的 warp 组数，UCCL-EP 低延迟 Kernel 会触发断言。这是上游 Kernel 的限制。',
   },
   'nccl-v02-gin': {
     en: 'NCCL EP v0.2 fixes the v0.1 cross-node GIN failure. Normal mode at EP16 for DeepSeek V4 Pro has been revalidated on B200, B300, H100 and H200; GB200/GB300 use MNNVL. Only BF16 has been qualified in Normal mode.',

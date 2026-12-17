@@ -5,37 +5,31 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CollectiveXDataset } from '@semianalysisai/inferencex-db/collectivex/types';
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
-import { SegmentedToggle } from '@/components/ui/segmented-toggle';
+
 import ChartLegend from '@/components/ui/chart-legend';
 import { D3Chart, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { useThemeColors } from '@/hooks/useThemeColors';
-import {
-  formatTick,
-  logTicks,
-  measuredTicks,
-  pointAccess,
-  usePlotLifecycle,
-  seriesDash,
-} from './chart-layout';
+import { formatTick, logTicks, measuredTicks, pointAccess, usePlotLifecycle } from './chart-layout';
 import {
   CHART_HEIGHT,
   CHART_MARGIN,
   CHART_CARD,
   CAPTION,
   NOTES,
-  ControlGroup,
+  ToggleControl,
   FilterCard,
 } from './layout';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
+import { CX_CHOICES } from './selection';
 import { useCollectiveXChoice } from './use-collectivex-choice';
 import { useCollectiveXVisibility } from './use-collectivex-visibility';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { compactLegend, compareHardware } from './legend';
-import { collectiveXSkuLabel, normalizeCollectiveXSku } from './data';
+import { collectiveXRunDasharray, collectiveXSkuLabel, normalizeCollectiveXSku } from './data';
 import {
   legacySwapAliases,
   swapBlockLabel,
@@ -188,16 +182,16 @@ interface SwapDisplayPoint {
   range?: SwapRangePoint;
 }
 
-/**
- * vLLM's function name, set as inline code: monospace on a gray chip. Light themes use the
- * muted gray at half strength so the chip stays light; dark themes keep the full tone, which
- * is already only a small step above their background.
- */
 export function SwapBlocksName() {
   return (
     <code className="rounded bg-muted/50 px-1 py-0.5 font-mono dark:bg-muted">swap_blocks</code>
   );
 }
+
+const SWAP_TOGGLE = {
+  groupClassName: 'sm:col-span-2',
+  buttonClassName: 'px-0.5 text-xs leading-tight sm:text-sm',
+};
 
 const STRINGS = {
   en: {
@@ -206,10 +200,10 @@ const STRINGS = {
         vLLM <SwapBlocksName />
       </>
     ),
-    metric: 'Swap-block metric',
-    direction: 'Swap-block direction',
-    layout: 'Swap-block layout',
-    percentile: 'Swap-block latency percentile',
+    metric: 'Metric',
+    direction: 'Direction',
+    layout: 'Layout',
+    percentile: 'Latency percentile',
     latency: 'Latency',
     bandwidth: 'Bandwidth',
     contiguous: 'Contiguous',
@@ -224,7 +218,7 @@ const STRINGS = {
     separator: ', ',
     description:
       'Host-observed copy latency includes submission and CUDA synchronization. Bandwidth counts copied payload once (GB/s, linear).',
-    view: 'Swap-block view',
+    view: 'View',
     viewSeries: 'Series',
     viewRange: 'Range by SKU',
     viewBest: 'Best by SKU',
@@ -250,10 +244,10 @@ const STRINGS = {
         vLLM <SwapBlocksName />
       </>
     ),
-    metric: '块交换指标',
-    direction: '块交换方向',
-    layout: '块交换布局',
-    percentile: '块交换延迟分位点',
+    metric: '指标',
+    direction: '方向',
+    layout: '布局',
+    percentile: '延迟分位点',
     latency: '延迟',
     bandwidth: '带宽',
     contiguous: '连续',
@@ -268,7 +262,7 @@ const STRINGS = {
     separator: '、',
     description:
       '主机侧观测的复制延迟包含提交和 CUDA 同步时间。带宽按复制的有效载荷计算一次（GB/s，线性坐标）。',
-    view: '块交换视图',
+    view: '视图',
     viewSeries: '序列',
     viewRange: '按 SKU 显示范围',
     viewBest: '按 SKU 显示最佳',
@@ -312,6 +306,7 @@ export function CollectiveXSwapSection({
   const [localExpanded, setLocalExpanded] = useState(true);
   const expanded = controlledExpanded ?? localExpanded;
   const setExpanded = onExpandedChange ?? setLocalExpanded;
+  const viewNote = view === 'best' ? t.bestNote : view === 'range' ? t.rangeNote : t.seriesNote;
   const cardRef = useRef<HTMLDivElement>(null);
   // Legend entry of the pinned point, so its spotlight survives hover-end until the pin is dismissed.
   const pinnedRef = useRef<string | null>(null);
@@ -370,7 +365,6 @@ export function CollectiveXSwapSection({
       }
     return keys;
   }, [datasets, bySku]);
-  const colorKeys = useMemo(() => [...palette.keys()].toSorted(), [palette]);
   const activeKeys = useMemo(() => [...palette.values()], [palette]);
   const { resolveColor, getCssColor } = useThemeColors({ highContrast: false, activeKeys });
   const colorOf = useMemo(
@@ -620,11 +614,7 @@ export function CollectiveXSwapSection({
                 config: {
                   getColor: (key) => colorOf(lineMeta.get(key)!.colorKey),
                   getStrokeDasharray: (key) =>
-                    seriesDash(
-                      colorKeys,
-                      lineMeta.get(key)!.colorKey,
-                      runIndexById.get(lineMeta.get(key)!.runId) ?? 0,
-                    ),
+                    collectiveXRunDasharray(runIndexById.get(lineMeta.get(key)!.runId) ?? 0),
                   strokeWidth: bySku ? 2 : 1.75,
                   curve: d3.curveLinear,
                 },
@@ -739,7 +729,6 @@ export function CollectiveXSwapSection({
     bands,
     bySku,
     runIndexById,
-    colorKeys,
     colorOf,
     chartRef,
   ]);
@@ -798,105 +787,86 @@ export function CollectiveXSwapSection({
           )
         }
       >
-        <ControlGroup label={t.view} className="sm:col-span-2">
-          <SegmentedToggle
-            role="group"
-            size="default"
-            className="grid w-full grid-cols-[auto_auto_auto]"
-            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
-            value={view}
-            options={[
-              { value: 'best', label: t.viewBest },
-              { value: 'range', label: t.viewRange },
-              { value: 'series', label: t.viewSeries },
-            ]}
-            onValueChange={(v) => {
-              setView(v);
-              track('collectivex_swap_view_changed', { view: v });
-            }}
-            ariaLabel={t.view}
-            testId="swap-view"
-          />
-        </ControlGroup>
-        <ControlGroup label={t.metric} className="sm:col-span-2 xl:col-span-1">
-          <SegmentedToggle
-            role="group"
-            size="default"
-            className="grid w-full grid-cols-2"
-            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
-            value={metric}
-            options={[
-              { value: 'bandwidth', label: t.bandwidth },
-              { value: 'latency', label: t.latency },
-            ]}
-            onValueChange={(v) => {
-              setMetric(v);
-              track('collectivex_swap_metric_changed', { metric: v });
-            }}
-            ariaLabel={t.metric}
-            testId="swap-metric"
-          />
-        </ControlGroup>
-        <ControlGroup label={t.direction} className="sm:col-span-2">
-          <SegmentedToggle
-            role="group"
-            size="default"
-            className="grid w-full grid-cols-3"
-            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
-            value={direction}
-            options={[
-              { value: 'h2d', label: 'CPU → GPU' },
-              { value: 'd2h', label: 'GPU → CPU' },
-              { value: 'd2d', label: 'GPU → GPU' },
-            ]}
-            onValueChange={(v) => {
-              setDirection(v);
-              track('collectivex_swap_direction_changed', { direction: v });
-            }}
-            ariaLabel={t.direction}
-            testId="swap-direction"
-          />
-        </ControlGroup>
-        <ControlGroup label={t.layout} className="sm:col-span-2">
-          <SegmentedToggle
-            role="group"
-            size="default"
-            className="grid w-full grid-cols-2"
-            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
-            value={layout}
-            options={[
-              { value: 'contiguous', label: t.contiguous },
-              { value: 'random', label: t.random },
-            ]}
-            onValueChange={(v) => {
-              setLayout(v);
-              track('collectivex_swap_layout_changed', { layout: v });
-            }}
-            ariaLabel={t.layout}
-            testId="swap-layout"
-          />
-        </ControlGroup>
-        <ControlGroup label={t.percentile} className="sm:col-span-2">
-          <SegmentedToggle
-            role="group"
-            size="default"
-            className="grid w-full grid-cols-4"
-            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
-            value={percentile}
-            options={(['p50', 'p90', 'p95', 'p99'] as const).map((value) => ({
-              value,
-              label: value,
-            }))}
-            onValueChange={(v) => {
-              setPercentile(v);
-              track('collectivex_swap_percentile_changed', { percentile: v });
-            }}
-            ariaLabel={t.percentile}
-            testId="swap-percentile"
-          />
-        </ControlGroup>
+        <ToggleControl
+          label={t.view}
+          {...SWAP_TOGGLE}
+          className="grid w-full grid-cols-[auto_auto_auto]"
+          value={view}
+          options={[
+            { value: 'best', label: t.viewBest },
+            { value: 'range', label: t.viewRange },
+            { value: 'series', label: t.viewSeries },
+          ]}
+          onValueChange={(v) => {
+            setView(v);
+            track('collectivex_swap_view_changed', { view: v });
+          }}
+          testId="swap-view"
+        />
+        <ToggleControl
+          label={t.metric}
+          {...SWAP_TOGGLE}
+          groupClassName="sm:col-span-2 xl:col-span-1"
+          className="grid w-full grid-cols-2"
+          value={metric}
+          options={[
+            { value: 'bandwidth', label: t.bandwidth },
+            { value: 'latency', label: t.latency },
+          ]}
+          onValueChange={(v) => {
+            setMetric(v);
+            track('collectivex_swap_metric_changed', { metric: v });
+          }}
+          testId="swap-metric"
+        />
+        <ToggleControl
+          label={t.direction}
+          {...SWAP_TOGGLE}
+          className="grid w-full grid-cols-3"
+          value={direction}
+          options={[
+            { value: 'h2d', label: 'CPU → GPU' },
+            { value: 'd2h', label: 'GPU → CPU' },
+            { value: 'd2d', label: 'GPU → GPU' },
+          ]}
+          onValueChange={(v) => {
+            setDirection(v);
+            track('collectivex_swap_direction_changed', { direction: v });
+          }}
+          testId="swap-direction"
+        />
+        <ToggleControl
+          label={t.layout}
+          {...SWAP_TOGGLE}
+          className="grid w-full grid-cols-2"
+          value={layout}
+          options={[
+            { value: 'contiguous', label: t.contiguous },
+            { value: 'random', label: t.random },
+          ]}
+          onValueChange={(v) => {
+            setLayout(v);
+            track('collectivex_swap_layout_changed', { layout: v });
+          }}
+          testId="swap-layout"
+        />
+        <ToggleControl
+          label={t.percentile}
+          {...SWAP_TOGGLE}
+          className="grid w-full grid-cols-4"
+          value={percentile}
+          options={CX_CHOICES.cx_swap_percentile.map((value) => ({
+            value,
+            label: value,
+          }))}
+          onValueChange={(v) => {
+            setPercentile(v);
+            track('collectivex_swap_percentile_changed', { percentile: v });
+          }}
+          testId="swap-percentile"
+        />
         <div className="row-span-5 overflow-y-auto text-sm text-muted-foreground sm:hidden">
-          <p>{view === 'best' ? t.bestNote : view === 'range' ? t.rangeNote : t.seriesNote}</p>
+          <p>{viewNote}</p>
           {metric === 'bandwidth' && <p className="mt-3">{t.rooflineNote}</p>}
         </div>
       </FilterCard>
@@ -905,9 +875,7 @@ export function CollectiveXSwapSection({
           figureLayout
           caption={
             <div className={CAPTION}>
-              <p className="hidden text-sm text-muted-foreground sm:block">
-                {view === 'best' ? t.bestNote : view === 'range' ? t.rangeNote : t.seriesNote}
-              </p>
+              <p className="hidden text-sm text-muted-foreground sm:block">{viewNote}</p>
               {legend.caption && (
                 <p
                   data-testid="collectivex-swap-legend-caption"
@@ -954,11 +922,7 @@ export function CollectiveXSwapSection({
                 ...legend.items[index],
                 color: colorOf(entry.colorKey),
                 forceLineSwatch: true,
-                lineDasharray: seriesDash(
-                  colorKeys,
-                  entry.colorKey,
-                  runIndexById.get(entry.runId) ?? 0,
-                ),
+                lineDasharray: collectiveXRunDasharray(runIndexById.get(entry.runId) ?? 0),
                 isActive: entry.active,
                 onClick: () => toggle(entry.id),
               }))}

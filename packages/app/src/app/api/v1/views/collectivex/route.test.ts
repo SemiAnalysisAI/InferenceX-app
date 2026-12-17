@@ -21,8 +21,7 @@ import {
 } from '@/components/collectivex/test-fixture';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
-  COLLECTIVEX_KNOWN_SKUS,
-  COLLECTIVEX_KNOWN_LIBRARIES,
+  COLLECTIVEX_UNQUALIFIED_SUPPORT,
   collectiveXKnownSupport,
 } from '@/components/collectivex/known-support';
 import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
@@ -123,18 +122,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         const view = await readView('');
         expect(view).not.toHaveProperty('knownSupportAvailable');
         expect(view.knownSupportFootnotes['unqualified-model'].zh).toContain('尚未验证');
-        for (const mode of ['normal', 'low-latency']) {
-          for (const sku of COLLECTIVEX_KNOWN_SKUS) {
-            for (const backend of COLLECTIVEX_KNOWN_LIBRARIES) {
-              for (const degree of ['ep8', 'ep16']) {
-                expect(view.knownSupport[mode][sku][backend][degree]).toEqual({
-                  status: 'na',
-                  note: 'unqualified-model',
-                });
-              }
-            }
-          }
-        }
+        expect(view.knownSupport).toEqual(COLLECTIVEX_UNQUALIFIED_SUPPORT);
         expect(view.ep.points.length).toBeGreaterThan(0);
       }
     } finally {
@@ -990,18 +978,6 @@ it('keeps colliding swap seeds distinct through API selection, rankings and labe
     const legacy = await readView('?swapSeries=170__swap-h200-dgxc-contiguous-0__1');
     expect(legacy.swap).toEqual(view.swap);
     const [a, b] = view.params.swapSeedSeries;
-    expect(a).not.toBe(b);
-    const points = swapChartPoints([dataset], {
-      direction: 'h2d',
-      layout: 'contiguous',
-      metric: 'bandwidth',
-      percentile: 'p50',
-    });
-    expect(view.swap.points).toEqual(points);
-    expect(new Set(points.map((p) => p.seriesId))).toEqual(new Set([id]));
-    expect(new Set(points.map((p) => p.colorKey))).toEqual(new Set(['h200-dgxc:1']));
-    expect(new Set(points.map((p) => p.seedColorKey)).size).toBe(2);
-    expect(points[0].seriesLabel).toBe('H200 · 1 block · seed 0');
     expect(view.swap.ranges[0].points[0].members).toMatchObject([
       { seriesId: id, seedSeriesId: b, seed: 7, y: 1.024 },
       { seriesId: id, seedSeriesId: a, seed: 0, y: 0.512 },

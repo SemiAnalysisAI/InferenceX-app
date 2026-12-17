@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/card';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { Label } from '@/components/ui/label';
 import { useLocale } from '@/lib/i18n/use-locale';
+import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 
 // Both suites and the initial placeholder use the same tracks. A row includes the
 // caption, its gap and a 44px touch target (36px at desktop density).
@@ -83,5 +84,22 @@ export function ChartPlaceholder() {
       <div className="mt-3 h-64 lg:hidden" />
       <div className={NOTES} />
     </Card>
+  );
+}
+
+export function ToggleControl<T extends string>({
+  label,
+  ariaLabel = label,
+  groupClassName,
+  ...props
+}: Omit<React.ComponentProps<typeof SegmentedToggle<T>>, 'ariaLabel'> & {
+  label: string;
+  ariaLabel?: string;
+  groupClassName?: string;
+}) {
+  return (
+    <ControlGroup label={label} className={groupClassName}>
+      <SegmentedToggle<T> role="group" size="default" ariaLabel={ariaLabel} {...props} />
+    </ControlGroup>
   );
 }

@@ -7,8 +7,6 @@ import type { AnyScale } from '@/lib/d3-chart/chart-update';
 import { CHART_TYPE } from '@/lib/d3-chart/typography';
 import type { Locale } from '@/lib/i18n/i18n';
 
-import { collectiveXRunDasharray } from './data';
-
 // Only label measured X values. Recompute the visible endpoints and their spacing
 // after zoom, when previously skipped rungs may fit.
 export function measuredTicks(values: number[], format: (value: number) => string) {
@@ -173,9 +171,4 @@ export function pointAccess<T>(locale: Locale, label: (p: T) => string) {
       }
     });
   };
-}
-
-// One dash pattern per run, shared by the line and its legend swatch. Series within a run stay solid.
-export function seriesDash(_keys: string[], _key: string, run: number) {
-  return collectiveXRunDasharray(run);
 }

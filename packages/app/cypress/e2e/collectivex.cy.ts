@@ -169,14 +169,24 @@ describe('CollectiveX EP workload selection', () => {
       ['/colx', 'unavailable'],
       ['/zh/colx', '没有'],
     ]) {
-      cy.visit(`${path}?cx_workload=missing`);
+      cy.viewport(360, 844);
+      const missing = 'W'.repeat(100);
+      cy.visit(`${path}?cx_workload=${missing}`);
       cy.get('[data-testid="collectivex-display"] [role="alert"]')
         .should('contain.text', message)
-        .and('contain.text', 'missing');
+        .and('contain.text', missing);
       cy.get(chart).should('not.exist');
-      cy.get(selector).click();
-      cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
-      cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+      cy.get(selector).then(($model) => {
+        const before = $model.offset()!;
+        cy.wrap($model).click();
+        cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+        cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+        cy.get(selector).should(($current) => {
+          const after = $current.offset()!;
+          expect(after.left).to.be.closeTo(before.left, 1);
+          expect(after.top).to.be.closeTo(before.top, 1);
+        });
+      });
     }
   });
 
@@ -658,12 +668,12 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-display"]').should('contain.text', '测试套件');
     cy.get('[data-testid="collectivex-support-matrices"]')
       .should('contain.text', '已知 Kernel 支持情况')
-      .and('contain.text', '下表展示完整的 SKU × 集合通信库支持情况')
+      .and('contain.text', '各单元格列出当前模型实测的版本')
       .and('contain.text', '常规 Kernel（吞吐量优先）')
       .and('contain.text', '低延迟 Kernel')
       .and('contain.text', '可用')
-      .and('contain.text', '已知不可用')
-      .and('contain.text', '尚不可用或待验证');
+      .and('contain.text', '✕ 表示不支持')
+      .and('contain.text', '暂不可用或待验证');
     cy.get(
       '[data-testid="collectivex-known-cell"][data-mode="normal"][data-sku="mi355x"][data-library="mori"] [data-testid="collectivex-known-ep"][data-degree="16"]',
     )

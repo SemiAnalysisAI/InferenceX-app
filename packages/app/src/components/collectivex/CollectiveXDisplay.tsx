@@ -8,12 +8,19 @@ import { GITHUB_REPO_FULL } from '@semianalysisai/inferencex-constants';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { Card } from '@/components/ui/card';
-import { seriesDash } from './chart-layout';
-import { CAPTION, CHART_CARD, ChartPlaceholder, ControlGroup, FilterCard, NOTES } from './layout';
+import {
+  CAPTION,
+  CHART_CARD,
+  ChartPlaceholder,
+  ControlGroup,
+  ToggleControl,
+  FilterCard,
+  NOTES,
+} from './layout';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Heading } from '@/components/ui/heading';
 import ChartLegend from '@/components/ui/chart-legend';
-import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
+import { type SegmentedToggleOption } from '@/components/ui/segmented-toggle';
 import {
   Select,
   SelectContent,
@@ -48,6 +55,7 @@ import { CollectiveXChangelog } from './CollectiveXChangelog';
 import { CollectiveXSupportMatrices } from './CollectiveXSupportMatrices';
 import {
   collectiveXBackendLabel,
+  collectiveXRunDasharray,
   collectiveXColorKey,
   chartPoints,
   normalizeCollectiveXSku,
@@ -110,7 +118,7 @@ const STRINGS = {
     invalidSku: 'Invalid SKU key',
     missing: (value: string) => `${value} (unavailable)`,
     all: 'All',
-    loading: 'Resolving CollectiveX run…',
+    loading: 'Loading run…',
     unavailable: 'CollectiveX Run Unavailable',
     loadError: 'The CollectiveX dataset failed to load',
     retry: 'Retry',
@@ -125,17 +133,13 @@ const STRINGS = {
     seriesCount: 'Series',
     measuredCases: 'Measured cases',
     terminalCases: 'Terminal cases',
-    publishedUtc: 'Published (UTC)',
     version: 'Benchmark version',
     suiteControl: 'Suites',
     suiteAria: 'Choose which CollectiveX suite to show',
     selectRuns: 'No CollectiveX results are stored yet',
     selectedRunsFailed: 'The selected run failed to load.',
     refreshError: 'Refresh failed. Showing the last loaded results.',
-    runControl: 'Run',
-    loadRuns: 'Load runs',
     loadingRuns: 'Loading runs…',
-    latestPublished: 'Latest run',
     modelControl: 'Model',
     invalidFilters: 'Invalid filter values in this link',
     removeInvalid: 'Remove invalid filters',
@@ -144,7 +148,7 @@ const STRINGS = {
     clearModel: 'Clear model filter',
     missingSuite: (name: string, shown: string) =>
       `${name} is unavailable in this run. Showing ${shown}.`,
-    epControl: 'EP degree',
+    epControl: 'EP size',
     operationControl: 'Operation',
     phaseControl: 'Phase',
     phaseAria: 'CollectiveX phase',
@@ -184,7 +188,7 @@ const STRINGS = {
     invalidSku: 'SKU 键无效',
     missing: (value: string) => `${value}（不可用）`,
     all: '全部',
-    loading: '正在加载 CollectiveX 运行数据……',
+    loading: '正在加载运行数据……',
     unavailable: 'CollectiveX 运行暂不可用',
     loadError: 'CollectiveX 数据集加载失败',
     retry: '重试',
@@ -199,17 +203,13 @@ const STRINGS = {
     seriesCount: '序列数',
     measuredCases: '实测用例',
     terminalCases: '终态用例',
-    publishedUtc: '发布时间（UTC）',
     version: '基准测试版本',
     suiteControl: '测试套件',
     suiteAria: '选择要显示的 CollectiveX 测试套件',
     selectRuns: '尚未保存任何 CollectiveX 结果',
     selectedRunsFailed: '所选运行加载失败。',
     refreshError: '刷新失败，仍显示上次加载的结果。',
-    runControl: '运行',
-    loadRuns: '加载运行',
     loadingRuns: '正在加载运行……',
-    latestPublished: '最新运行',
     modeControl: 'Kernel 模式',
     modeAria: 'CollectiveX Kernel 模式',
     modelControl: '模型',
@@ -340,7 +340,6 @@ export default function CollectiveXDisplay() {
     selected: phaseSeries,
     hasPairPeriod,
   } = controls;
-  // Requested EP cases keep the model selector accessible before any EP results arrive.
   const hasSwap = datasets.some((dataset) => dataset.swap_blocks?.length);
   const suiteOptions: SegmentedToggleOption<CollectiveXSuite>[] = [
     ...(workloads.length > 0 || !hasSwap ? [{ value: 'ep' as const, label: 'EP' }] : []),
@@ -410,7 +409,6 @@ export default function CollectiveXDisplay() {
   // Both the legend and the plot restore the same pin after hover or focus.
   const pinnedBandRef = useRef<string | null>(null);
   // Results older than the chained family carry no pair period: fall back to the round trip.
-  // Derived, not an effect: a run without a pair period never renders the empty headline.
   const operation = epOperation(selectedOperation, hasPairPeriod);
   // Token rate exists for the round trip only, whichever way the operation was reached.
   const yAxis: CollectiveXYAxis =
@@ -588,7 +586,7 @@ export default function CollectiveXDisplay() {
       ...item,
       color: colors[source.key] ?? 'var(--muted-foreground)',
       forceLineSwatch: true,
-      lineDasharray: seriesDash(colorKeys, source.key, source.index),
+      lineDasharray: collectiveXRunDasharray(source.index),
       isActive: !(rangeView ? hiddenRangeIds : hiddenSeriesIds).has(item.name),
       onClick: toggle,
     };
@@ -786,21 +784,18 @@ export default function CollectiveXDisplay() {
           </div>
           <div className="grid min-w-0 items-end gap-2 sm:grid-cols-[12rem_minmax(0,20rem)] lg:w-[32.5rem] lg:shrink-0">
             {singleDataset ? (
-              <ControlGroup label={t.suiteControl}>
-                <SegmentedToggle
-                  value={shownSuite}
-                  options={suiteOptions}
-                  onValueChange={(next) => {
-                    setSuite(next);
-                    track('collectivex_suite_changed', { suite: next });
-                  }}
-                  ariaLabel={t.suiteAria}
-                  role="group"
-                  size="default"
-                  className="flex w-full flex-nowrap [&>button]:grow"
-                  testId="collectivex-suite-filter"
-                />
-              </ControlGroup>
+              <ToggleControl
+                label={t.suiteControl}
+                value={shownSuite}
+                options={suiteOptions}
+                onValueChange={(next) => {
+                  setSuite(next);
+                  track('collectivex_suite_changed', { suite: next });
+                }}
+                ariaLabel={t.suiteAria}
+                className="flex w-full flex-nowrap [&>button]:grow"
+                testId="collectivex-suite-filter"
+              />
             ) : (
               <div aria-hidden="true" className="h-18 md:h-[3.875rem]" />
             )}
@@ -957,21 +952,18 @@ export default function CollectiveXDisplay() {
                 track('collectivex_operation_changed', { operation: next });
               }}
             />
-            <ControlGroup label={t.phaseControl}>
-              <SegmentedToggle
-                value={phase}
-                options={phaseOptions}
-                onValueChange={(next) => {
-                  updateEpControl('cx_phase', next);
-                  track('collectivex_phase_changed', { phase: next });
-                }}
-                ariaLabel={t.phaseAria}
-                role="group"
-                size="default"
-                className="grid w-full grid-cols-2"
-                testId="collectivex-phase-toggle"
-              />
-            </ControlGroup>
+            <ToggleControl
+              label={t.phaseControl}
+              value={phase}
+              options={phaseOptions}
+              onValueChange={(next) => {
+                updateEpControl('cx_phase', next);
+                track('collectivex_phase_changed', { phase: next });
+              }}
+              ariaLabel={t.phaseAria}
+              className="grid w-full grid-cols-2"
+              testId="collectivex-phase-toggle"
+            />
             <ControlGroup label={t.modeControl} htmlFor="collectivex-mode-select">
               <MultiSelect
                 disabled={modeDisabled}
@@ -1018,37 +1010,31 @@ export default function CollectiveXDisplay() {
                 searchable={false}
               />
             </ControlGroup>
-            <ControlGroup label={t.precisionControl}>
-              <SegmentedToggle
-                value={precision}
-                options={precisionOptions}
-                onValueChange={(next) => {
-                  updateEpControl('cx_precision', next);
-                  track('collectivex_precision_changed', { precision: next });
-                }}
-                ariaLabel={t.precisionAria}
-                role="group"
-                size="default"
-                className="grid w-full grid-cols-2"
-                testId="collectivex-precision-toggle"
-              />
-            </ControlGroup>
-            <ControlGroup label={t.latencyPercentile}>
-              <SegmentedToggle
-                value={percentile}
-                options={PERCENTILE_OPTIONS}
-                onValueChange={(next) => {
-                  setPercentile(next);
-                  track('collectivex_percentile_changed', { percentile: next });
-                }}
-                ariaLabel={t.percentileAria}
-                role="group"
-                size="default"
-                className="grid w-full grid-cols-4"
-                testId="collectivex-percentile-toggle"
-                buttonClassName="px-1.5"
-              />
-            </ControlGroup>
+            <ToggleControl
+              label={t.precisionControl}
+              value={precision}
+              options={precisionOptions}
+              onValueChange={(next) => {
+                updateEpControl('cx_precision', next);
+                track('collectivex_precision_changed', { precision: next });
+              }}
+              ariaLabel={t.precisionAria}
+              className="grid w-full grid-cols-2"
+              testId="collectivex-precision-toggle"
+            />
+            <ToggleControl
+              label={t.latencyPercentile}
+              value={percentile}
+              options={PERCENTILE_OPTIONS}
+              onValueChange={(next) => {
+                setPercentile(next);
+                track('collectivex_percentile_changed', { percentile: next });
+              }}
+              ariaLabel={t.percentileAria}
+              className="grid w-full grid-cols-4"
+              testId="collectivex-percentile-toggle"
+              buttonClassName="px-1.5"
+            />
             <SelectControl
               label={t.sku}
               testId="collectivex-sku-select"
@@ -1132,7 +1118,6 @@ export default function CollectiveXDisplay() {
                 ranges={rangeView ? shownRangeBands : undefined}
                 rangeMode={view === 'best' ? 'best' : 'range'}
                 colors={colors}
-                colorKeys={colorKeys}
                 phase={phase}
                 precision={precision}
                 operation={operation}

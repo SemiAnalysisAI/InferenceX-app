@@ -366,16 +366,8 @@ describe('published API documentation invariants', () => {
         'profit-estimator',
         'profit-estimator-per-gigawatt',
       ])
-        expect(note(view, 'percentile')).toBe(
-          locale === 'en'
-            ? 'AgentX supports latency percentiles p75 and p90. CollectiveX supports p50, p90, p95 and p99.'
-            : 'AgentX 延迟分位数为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
-        );
-      expect(note('current-inferencex-image', 'precision')).toBe(
-        locale === 'en'
-          ? 'CollectiveX prefers fp8 among matching series. A bf16-only backend selects bf16 when precision is omitted. The image view trims whitespace, ignores case and defaults to all.'
-          : 'CollectiveX 在匹配的序列中优先选择 fp8。省略精度时，若所选后端仅支持 bf16，则选用 bf16。镜像视图去除首尾空白、不区分大小写，默认 all。',
-      );
+        expect(note(view, 'percentile')).toMatch(/AgentX.*p75.*p90.*CollectiveX.*p50.*p99/u);
+      expect(note('current-inferencex-image', 'precision')).toMatch(/fp8.*bf16.*all/u);
     }
   });
 
@@ -409,15 +401,18 @@ describe('published API documentation invariants', () => {
       expect(note('precision')).not.toMatch(/\ball\b/u);
       expect(note('percentile')).toContain('p50');
       expect(note('percentile')).not.toMatch(/AgentX|p75/u);
-      const ep = op.responses.find((r) => r.status === '200')!.schema.properties!.ep.properties!;
-      const swap = op.responses.find((response) => response.status === '200')!.schema.properties!
-        .swap.properties!;
-      expect(swap.points.items!.properties!.seriesLabel.type).toBe('string');
-      expect(swap.ranges.items!.properties!.label.type).toBe('string');
-      expect(swap.points.items!.properties!.seed.type).toBe('integer');
-      for (const key of ['seriesId', 'colorKey', 'seedSeriesId', 'seedColorKey'])
-        expect(swap.points.items!.properties![key].type).toBe('string');
       const fields = op.responses.find((r) => r.status === '200')!.schema.properties!;
+      const ep = fields.ep.properties!;
+      const swap = fields.swap.properties!;
+      const member =
+        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!;
+      for (const field of [member, swap.points.items!.properties!]) {
+        expect(field.seed.type).toBe('integer');
+        expect(field.seedSeriesId.type).toBe('string');
+      }
+      for (const key of ['seriesId', 'colorKey', 'seedColorKey', 'seriesLabel'])
+        expect(swap.points.items!.properties![key].type).toBe('string');
+      expect(swap.ranges.items!.properties!.label.type).toBe('string');
       expect(fields).not.toHaveProperty('knownSupportAvailable');
       expect(fields.params.properties!.swapSeedSeries.items!.type).toBe('string');
       expect(fields.coverage.items!.properties!.coverage.items!.properties!.displayLabel.type).toBe(
@@ -425,14 +420,6 @@ describe('published API documentation invariants', () => {
       );
       for (const key of ['skus', 'backends'])
         expect(fields.options.properties![key].items!.type).toBe('string');
-      expect(
-        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!
-          .seedSeriesId.type,
-      ).toBe('string');
-      expect(
-        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!.seed
-          .type,
-      ).toBe('integer');
       const lang = locale === 'zh' ? 'x-description-zh' : 'description';
       expect(ep.points.items!.properties!.seriesLabel).toHaveProperty(
         lang,

@@ -23,11 +23,11 @@ const STRINGS = {
     error: 'Could not load changes. Try Refresh.',
     empty: 'No changes match this selection.',
     description:
-      'Changes from collectivex/perf-changelog.yaml for this model, including cases with no recorded model.',
+      'collectivex/perf-changelog.yaml entries for this model and cases with no recorded model.',
     unscoped:
-      'Changes from collectivex/perf-changelog.yaml for all models in this version, including cases with no recorded model.',
+      'collectivex/perf-changelog.yaml entries for all models in this version, including cases with no recorded model.',
     comparison:
-      ' T is the token count per rank. Each comparison shows pair period p50 at the smallest and largest T before and after the upload.',
+      ' Pair period p50 at the smallest and largest tokens per rank (T), before → after upload.',
     stale: 'Refresh failed. Showing the last loaded changes.',
     noPeriod: 'No pair period p50 available',
     statuses: {
@@ -48,12 +48,9 @@ const STRINGS = {
     loading: '正在加载变更记录……',
     error: '变更记录加载失败，请点击“刷新”重试。',
     empty: '没有符合当前筛选条件的变更记录。',
-    description:
-      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。',
-    unscoped:
-      '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖本版本中所有模型的用例和未记录模型的用例。',
-    comparison:
-      'T 表示每个 rank 的 token 数。每项对比均列出最小和最大 T 对应的成对周期 p50，便于比较上传前后的变化。',
+    description: 'collectivex/perf-changelog.yaml 中当前模型及未记录模型的变更。',
+    unscoped: 'collectivex/perf-changelog.yaml 中本版本所有模型的变更，含未记录模型的用例。',
+    comparison: '按每个 rank 的最小和最大 token 数（T）列出成对周期 p50（上传前 → 上传后）。',
     stale: '刷新失败，仍显示上次加载的变更记录。',
     noPeriod: '暂无成对周期 p50 数据',
     statuses: {

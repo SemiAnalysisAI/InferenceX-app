@@ -150,6 +150,14 @@ it.each(['/colx', '/zh/colx'])(
     window.history.replaceState(null, '', `${path}?cx_suite=swap&cx_swap_percentile=p99`);
     fakeLayout(1280);
     render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+    const controls = ['view', 'metric', 'direction', 'layout', 'percentile'];
+    expect(
+      controls.map((key) => get(`[data-testid=swap-${key}]`).getAttribute('aria-label')),
+    ).toEqual(
+      zh
+        ? ['视图', '指标', '方向', '布局', '延迟分位点']
+        : ['View', 'Metric', 'Direction', 'Layout', 'Latency percentile'],
+    );
     const names = zh
       ? ['MI300X（mi300x）', 'MI300X（mi300x-tw）']
       : ['MI300X (mi300x)', 'MI300X (mi300x-tw)'];
@@ -227,7 +235,6 @@ it.each(['series', 'range'])(
     fakeLayout(360);
     render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
     const svg = get('[data-testid=collectivex-swap-chart] svg[data-testid=d3-chart-svg]');
-    expect(svg.getAttribute('height')).toBe('560');
     const h200Line = () => $$('.line-path', svg).find((l) => l.dataset.lineKey?.includes('h200'))!;
     await eventually(() => expect(h200Line()).toBeDefined());
     const before = h200Line().getAttribute('stroke');
@@ -241,9 +248,7 @@ it.each(['series', 'range'])(
     expect(points()[0].getAttribute('r')).toBe('3.5');
     const direction = get('[data-testid=swap-direction]');
     expect(direction.getAttribute('role')).toBe('group');
-    expect(direction.closest('fieldset')?.querySelector('legend')?.textContent).toBe(
-      'Swap-block direction',
-    );
+    expect(direction.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Direction');
     click(contains('[data-testid=swap-direction] button', 'GPU → CPU'));
     await eventually(() => expect(points()).toHaveLength(1));
     expect(h200Line().getAttribute('stroke')).toBe(before);

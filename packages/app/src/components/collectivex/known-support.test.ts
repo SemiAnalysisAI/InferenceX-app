@@ -45,7 +45,7 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
       expect(notes['nccl-v02-ll'][locale]).toContain(locale === 'zh' ? '解码' : 'Decode');
       expect(notes['nccl-v02-ll'][locale]).toContain('FP8');
     }
-    expect(notes['uccl-amd-ll-kernel'].zh).toContain('受 CU 数量限制');
+    expect(notes['uccl-amd-ll-kernel'].zh).toContain('CU 数量');
     for (const text of Object.values(notes['uccl-amd-ll-kernel']))
       expect(text).toContain('kNumMaxTopK+1');
     expect(notes['uccl-not-brought-up'].zh).toContain('计算能力版本');

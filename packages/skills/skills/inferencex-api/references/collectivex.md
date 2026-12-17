@@ -34,8 +34,8 @@ EP 曲线使用当前运行的 `params.activeSeries` 中的 ID。设置 `swapSer
 单条曲线使用 `params.swapSeedSeries` 中的 ID，整组曲线使用 `params.swapSeries` 中的 ID。
 仪表板可在运行更新后保留图例选择，也会按待测用例保留兼容的筛选条件。选择 token 速率时，
 链接会指定 `cx_operation=roundtrip`。若运行仅含块交换数据，链接会指定 `cx_suite=swap`。
-绘制 EP 曲线和范围带时，若某个已记录或请求的 token 档位没有可绘制的值，应在该处断开。
-可从 `coverage[].coverage[].points` 查看待测档位。若其他成员在该档位有值，范围带仍会保持连续。
+绘制 EP 曲线和色带时，若某个已记录或请求的 token 档位没有可绘制的值，应在该处断开。
+可从 `coverage[].coverage[].points` 查看待测档位。若其他成员在该档位有值，色带仍会保持连续。
 可在 `ep.series` 中查看哪些分位点的值未公布（`null`）。不要将图表中缺失的数据点视为零。
 
 ### Select the EP model
@@ -71,8 +71,7 @@ the full run responses and retains original array indices in the source pointers
 Use the recorded fields on each row. Unrecorded models use `unknown`. Missing
 workload, routing or dimensions make EP rows incomparable. When a model has
 multiple shapes or routings, series and range labels include the recorded fields.
-With `backend=all`, `ep.ranges` groups by run, model, routing, shape, SKU and EP
-degree. The range line uses `mid` and the best line uses `members[0]`. A specific
+With `backend=all`, `ep.ranges` groups by run, model, routing, shape, SKU and EP size. The range line uses `mid` and the best line uses `members[0]`. A specific
 backend suppresses ranges.
 
 With runs selected, omitting `workload` uses the bare dashboard default, Kimi K3.1 Pro when
@@ -121,7 +120,7 @@ for calculations even when the chart shows fewer ticks or rounds labels.
 有限正值。图表可能会省略部分刻度，或对标签中的数值进行舍入。计算时请使用 API 返回的原始数值。
 
 Use IDs from `params.activeSeries`. Repeated IDs use `runId@sku:caseId` with the
-URL-encoded pool name. Old `runId:caseId` IDs must match exactly one series
+URL-encoded pool ID. Old `runId:caseId` IDs must match exactly one series
 after explicit filters alone. If the ID spans models, specify `workload` or
 another distinguishing filter. An ambiguous ID selects nothing. `activeSeries`
 only limits series, points and fits after defaults resolve. Ranges and winners
@@ -139,7 +138,7 @@ cost. The measured points remain valid.
 支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi K3.1 Pro 的性能。
 若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。缺少模型、路由或维度信息的 EP 行
 无法比较。同一模型有多种张量形状或路由时，序列和范围标签会显示相应字段。`backend=all`
-时按运行、模型、路由、张量形状、SKU 和 EP 并行度计算范围，范围线取 `mid`，最优线取
+时按运行、模型、路由、张量形状、SKU 和 EP 并行度计算范围，范围线取 `mid`，最佳值曲线取
 `members[0]`。指定单个后端时不返回范围。
 
 选定运行后，若省略 `workload`，视图与仪表板一样优先选用 Kimi K3.1 Pro，只有待测用例也算可选。
@@ -167,9 +166,9 @@ API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。E
 `modes`、`activeSeries` 和 `swapSeries` 传入空列表表示不选任何项。请省略不用的筛选条件。
 
 请使用 `params.activeSeries` 中的 ID。重复的用例 ID 使用 `runId@sku:caseId`，其中 `sku`
-为经过 URL 编码的 GPU 池名。旧格式 `runId:caseId` 在仅应用显式筛选条件后须能唯一确定一个序列。
+为经过 URL 编码的 GPU 池 ID。旧格式 `runId:caseId` 在仅应用显式筛选条件后须能唯一确定一个序列。
 若多个模型共用同一 ID，请指定 `workload` 或其他能区分序列的条件。仍有歧义的 ID 不会选中任何序列。
-确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最优值按所有匹配序列计算。
+确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。范围和最佳值按所有匹配序列计算。
 要复现旧图例链接，请选中或隐藏原 ID 对应的全部 GPU 池或张量形状。若两个 GPU 池的序列标签
 和颜色相同，即使用例 ID 不同，也可通过 `display_pool` 区分。同一次运行中，这两个池仍计入同一 SKU 的范围。
 
@@ -208,9 +207,9 @@ EP fits exclude missing or non-finite latency or payload values.
 显示名称 B200 和 GPU 池 ID `b200-nscale` 均匹配不到该 SKU。后端 ID 与显示名称的对应关系见上文。
 EP 和块交换图例先将共同维度移至副标题，再应用可见性设置。EP 序列使用常规（吞吐量优先）或低延迟模式、
 解码或预填充阶段，以及 BF16 或 FP8 精度。后端名后的 † 表示候选配置。SKU 用大写，必要时在括号中
-附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情和导出结果均保留完整名称。
+附上 GPU 池 ID。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情和导出结果均保留完整名称。
 视图 API 的 `ep.points[].seriesLabel`、范围标签和成员标签也保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
-含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最优值相同的配置并列最佳。筛选时请使用 ID。
+含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最佳值相同的配置并列最佳。筛选时请使用 ID。
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。

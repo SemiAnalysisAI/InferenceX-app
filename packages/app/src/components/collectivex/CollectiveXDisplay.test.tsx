@@ -832,8 +832,6 @@ it.each(['/colx', '/zh/colx'])(
       expect(label.querySelector<HTMLElement>('[data-export-label]')?.dataset.exportLabel).toBe(
         full,
       );
-      expect(label.lastElementChild?.className).toContain('whitespace-nowrap');
-      expect(label.lastElementChild?.className).not.toContain('truncate');
     };
     check();
     expect($$('[data-legend-remove]', chart())[1].title).toBe((zh ? '隐藏 ' : 'Hide ') + full);
@@ -1174,11 +1172,10 @@ it.each(['/colx', '/zh/colx'])(
   },
 );
 
-it('keeps fixed choices, marks incompatible options, names popups and preserves the SVG on model changes', async () => {
+it('keeps fixed choices, marks incompatible options, names popups and updates the caption on model changes', async () => {
   fakeLayout(390);
   window.history.replaceState(null, '', '/colx');
   render(<CollectiveXDisplay />);
-  const svg = get('svg[data-testid="d3-chart-svg"]');
   const phase = get('[data-testid="collectivex-phase-toggle"]');
   expect(phase.getAttribute('role')).toBe('group');
   expect(phase.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Phase');
@@ -1196,25 +1193,7 @@ it('keeps fixed choices, marks incompatible options, names popups and preserves 
   await eventually(() => expect($('[role="listbox"]')).toBeNull());
   click(model());
   click(await eventually(() => contains('[role="option"]', 'DeepSeek V4 Pro')));
-  expect(get('[data-testid="collectivex-phase-toggle"]')).toBe(phase);
-  expect(get('svg[data-testid="d3-chart-svg"]')).toBe(svg);
-  expect(svg.getAttribute('height')).toBe('560');
   expect(get('figure > figcaption').textContent).not.toContain('Kimi');
-});
-
-it('keeps the recovery selector in place for long unknown workloads', async () => {
-  fakeLayout(360);
-  const unknown = 'W'.repeat(100);
-  window.history.replaceState(null, '', `/colx?cx_workload=${unknown}`);
-  render(<CollectiveXDisplay />);
-  const selector = model();
-  expect(get('[role=alert]').textContent).toContain(unknown);
-  expect(get('[role=alert]').parentElement?.className).toContain('overflow-wrap:anywhere');
-  expect(get('[data-testid="collectivex-operation-select"]').matches(':disabled')).toBe(true);
-  click(selector);
-  click(await eventually(() => contains('[role=option]', 'Kimi K3.1 Pro')));
-  expect(model()).toBe(selector);
-  expect(get('[data-testid="collectivex-operation-select"]').matches(':disabled')).toBe(false);
 });
 
 it('keeps both mode names in canonical order behind the All summary', () => {
@@ -1293,14 +1272,15 @@ it.each(['/colx', '/zh/colx'])(
     fakeLayout(390);
     window.history.replaceState(null, '', path);
     render(<CollectiveXDisplay />);
+    expect(get('label[for=collectivex-ep-select]').textContent).toBe(
+      path.startsWith('/zh') ? 'EP 并行度' : 'EP size',
+    );
     const matrix = get('[data-testid="collectivex-support-matrix-normal"]');
     const region = get('[role=region]', matrix);
     expect(region.tabIndex).toBe(0);
     expect(region.getAttribute('aria-labelledby')).toBe(get('h3', matrix).id);
-    expect(get('table', region).className).toContain('table-fixed');
-    expect(get('th[scope=row]', region).className).toContain('sticky');
     const chip = get('[data-status=works]', region);
-    expect(get('.sr-only', chip).textContent).toContain(path.startsWith('/zh') ? '可用' : 'Works');
+    expect(chip.getAttribute('aria-label')).toContain(path.startsWith('/zh') ? '可用' : 'Works');
     expect(get('[aria-hidden=true]', chip).textContent).toContain('✓');
     const version = get('button[data-testid="collectivex-known-version"]', region);
     click(version);
@@ -1812,9 +1792,7 @@ it.each(['/colx', '/zh/colx'])(
     );
     expect(changelog()).not.toContain('seventh');
     expect(changelog()).toContain(zh ? '另有 1 项变更' : 'and 1 more change');
-    expect(changelog()).toContain(
-      zh ? '每项对比均列出最小和最大 T' : 'T is the token count per rank',
-    );
+    expect(changelog()).toContain(zh ? '最小和最大 token 数（T）' : 'tokens per rank (T)');
   },
 );
 

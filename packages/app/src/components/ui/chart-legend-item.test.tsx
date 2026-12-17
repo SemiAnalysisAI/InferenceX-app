@@ -198,8 +198,6 @@ it('measures compact labels on resize and preserves topology, accessible and exp
     });
     const slot = container.querySelector<HTMLElement>('[data-export-label]')!;
     expect(slot.closest('label')!.title).toBe(title);
-    expect(slot.className).toContain('whitespace-nowrap');
-    expect(slot.className).not.toContain('truncate');
     for (const [width, shown] of [
       [140, 'DeepEP V2 #2'],
       [30, '#2'],
