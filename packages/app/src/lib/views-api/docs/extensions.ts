@@ -183,7 +183,7 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
   ],
   percentile: [
     'AgentX supports latency percentiles p75 and p90. CollectiveX supports p50, p90, p95 and p99.',
-    'AgentX 延迟分位数为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
+    'AgentX 延迟分位点为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
   ],
   engine: [
     'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default) or vllm. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, matching the dashboard graph for that engine (inference, calculators, Fleet Lifecycle and Historical Trends), and echoes the resolved params.engine (null for other models, which reject any value). TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with both.',

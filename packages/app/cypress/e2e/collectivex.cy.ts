@@ -656,6 +656,30 @@ describe('CollectiveX neutral run view', () => {
     suiteButtons().should('have.length', 1).and('have.text', 'EP');
   });
 
+  it('keeps SKU headers pinned when scrolling both fixed-layout support matrices', () => {
+    cy.viewport(375, 844);
+    cy.visit('/zh/colx');
+    cy.wait('@runs');
+    cy.wait('@run');
+
+    cy.get('[data-testid="collectivex-support-matrices"] [role="region"]')
+      .should('have.length', 2)
+      .each(($region) => {
+        cy.wrap($region)
+          .scrollTo('right')
+          .should(($scroller) => {
+            expect($scroller[0].scrollLeft).to.be.greaterThan(0);
+            expect($scroller.find('table').css('table-layout')).to.equal('fixed');
+            const left = $scroller[0].getBoundingClientRect().left;
+            const headers = $scroller.find('tr > th:first-child');
+            expect(headers.length).to.be.greaterThan(1);
+            for (const header of headers) {
+              expect(header.getBoundingClientRect().left).to.be.closeTo(left, 1);
+            }
+          });
+      });
+  });
+
   it('localizes the suite control and the complete chart click path on the Chinese route', () => {
     cy.visit('/zh/colx');
     cy.wait('@runs');

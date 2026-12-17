@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '44b6bf7a3f3ab58f62f0574ed6a218f3dd0e2e458cef86c1d5b9aec1a9d0942b',
+    sourceSha256: 'e27a53eac66090a3e8f743fe67eac3b9ff70cef22b7a305a4921c11e589d8da9',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',

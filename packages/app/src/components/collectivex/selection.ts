@@ -514,6 +514,7 @@ export function pinEpControls(
   if (!controls.workload || controls.invalidFilters.length > 0) return params;
   normalizeEpAxes(params, controls.hasPairPeriod);
   if (controls.combined.length === 0) {
+    for (const key of controls.dropped) params.delete(key);
     if (controls.workload === 'unknown') params.delete('cx_workload');
     else params.set('cx_workload', controls.workload);
     return params;

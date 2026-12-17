@@ -21,7 +21,8 @@ import {
 } from '@/components/collectivex/test-fixture';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
-  COLLECTIVEX_UNQUALIFIED_SUPPORT,
+  COLLECTIVEX_KNOWN_LIBRARIES,
+  COLLECTIVEX_KNOWN_SKUS,
   collectiveXKnownSupport,
 } from '@/components/collectivex/known-support';
 import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
@@ -122,7 +123,14 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
         const view = await readView('');
         expect(view).not.toHaveProperty('knownSupportAvailable');
         expect(view.knownSupportFootnotes['unqualified-model'].zh).toContain('尚未验证');
-        expect(view.knownSupport).toEqual(COLLECTIVEX_UNQUALIFIED_SUPPORT);
+        for (const mode of ['normal', 'low-latency'])
+          for (const sku of COLLECTIVEX_KNOWN_SKUS)
+            for (const library of COLLECTIVEX_KNOWN_LIBRARIES)
+              for (const degree of ['ep8', 'ep16'])
+                expect(view.knownSupport[mode][sku][library][degree]).toEqual({
+                  status: 'na',
+                  note: 'unqualified-model',
+                });
         expect(view.ep.points.length).toBeGreaterThan(0);
       }
     } finally {

@@ -365,8 +365,11 @@ describe('published API documentation invariants', () => {
         'cache-reuse',
         'profit-estimator',
         'profit-estimator-per-gigawatt',
-      ])
-        expect(note(view, 'percentile')).toMatch(/AgentX.*p75.*p90.*CollectiveX.*p50.*p99/u);
+      ]) {
+        const description = note(view, 'percentile');
+        expect(description).toMatch(/AgentX.*p75.*p90.*CollectiveX.*p50.*p90.*p95.*p99/u);
+        if (locale === 'zh') expect(description).toContain('延迟分位点');
+      }
       expect(note('current-inferencex-image', 'precision')).toMatch(/fp8.*bf16.*all/u);
     }
   });

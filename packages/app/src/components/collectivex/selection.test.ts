@@ -296,6 +296,18 @@ it('never serializes an unrecorded model on a bare visit or filter edit', () => 
   expect(changeEpControl([run], stale, 'cx_ep', '8').toString()).toBe('cx_ep=8');
 });
 
+it('drops stale legacy filters before pinning a pending model', () => {
+  const later = buildDataset({ shards: [makeRawShard({ ep: 8 })] });
+  const pending = structuredClone(later);
+  pending.series = [];
+  pending.coverage[0] = { ...pending.coverage[0], outcome: 'pending', points: [] };
+  const query = new URLSearchParams('cx_ep=999');
+  const pinned = pinEpControls([pending], query, dashboardEpControls([pending], query));
+  expect(pinned.get('cx_workload')).toBe('deepseek-v4-pro');
+  expect(pinned.has('cx_ep')).toBe(false);
+  expect(dashboardEpControls([later], pinned).selected).toHaveLength(1);
+});
+
 it('keeps compatible explicit choices through pending-only models and pending prefixes', () => {
   const run = buildDataset({ shards: [makeRawShard(), makeRawShard({ precision: 'fp8' })] });
   const pending = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro', ep: 16 })] })

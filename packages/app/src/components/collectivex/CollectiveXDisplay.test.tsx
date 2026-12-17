@@ -1360,11 +1360,12 @@ it('accepts a nearby tap, then clears hover text when the percentile changes', a
   expect(tooltip.style.display).toBe('none');
 });
 
-it('resets zoom when a replacement X domain leaves every point outside the plot', async () => {
+it.each(['changed', 'unchanged'])('resets empty zoom when the X domain is %s', async (domain) => {
   fakeLayout(1280);
   window.history.replaceState(null, '', '/colx');
   for (const s of dataset.series)
-    if (s.workload === 'deepseek-v4-pro') s.points = s.points.slice(0, 1);
+    if (s.workload === 'deepseek-v4-pro')
+      s.points = domain === 'changed' ? s.points.slice(0, 1) : [s.points[0], s.points.at(-1)!];
   render(<CollectiveXDisplay />);
   const svg = get('svg[data-testid=d3-chart-svg]');
   await eventually(() => get('.point', chart()));

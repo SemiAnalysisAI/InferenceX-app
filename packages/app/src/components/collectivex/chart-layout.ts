@@ -64,27 +64,22 @@ export function usePlotLifecycle(
   data: { x: number; y: number }[],
   metric: string,
   resetEvent: string,
-  xDomain?: number[],
 ) {
   const ref = useRef<D3ChartHandle>(null);
   const previous = useRef(metric);
-  const lastDomain = useRef(xDomain);
   useLayoutEffect(() => {
     ref.current?.hideTooltip();
     const element = ref.current?.getSvgElement();
     if (element && data.length === 0) d3.select(element).on('click.collectivex-hit', null);
     const changed = previous.current !== metric;
     previous.current = metric;
-    const moved = xDomain?.some((v, i) => v !== lastDomain.current?.[i]);
-    lastDomain.current = xDomain;
     if (!element) return;
     const zoom = d3.zoomTransform(element);
     if (zoom.k === 1) return;
     const scales = ref.current?.getScales();
     if (
       changed ||
-      (moved &&
-        scales &&
+      (scales &&
         data.length > 0 &&
         !data.some(({ x, y }) => {
           const px = zoom.applyX((scales.xScale as d3.ScaleLogarithmic<number, number>)(x));
@@ -95,7 +90,7 @@ export function usePlotLifecycle(
         }))
     )
       window.dispatchEvent(new window.Event(resetEvent));
-  }, [data, metric, resetEvent, xDomain]);
+  }, [data, metric, resetEvent]);
   return ref;
 }
 
