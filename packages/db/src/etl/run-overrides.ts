@@ -498,6 +498,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
       appendOnly: true,
     },
   },
+  {
+    id: 'run-49383464951-restore-append-only',
+    reason:
+      "Audited exception: PR #5468 added five Kimi-K3.1-Pro MI355X TokenSpeed disaggregated DSpark points under a new config key, which the sweep planner does not accept as append-only. Ingested as a full replacement, it would hide the 14 single-node points (7 DSpark, 7 DFlash) on the same curve. Those points share the image digest but use earlier TokenSpeed nightly wheels and SMG versions; they predate the PR's change to the shared tokenspeed-nightly-rocm.sh installer (raising the soft memlock limit for Mooncake KV registration) and were not rerun under it. They carry forward.",
+    githubRunId: 49383464951,
+    runAttempt: 1,
+    baseRef: '515f368c52fcbfbc5204af4be367858ea79c30fe',
+    headRef: 'ec3dc8fa21a13500d09230f613d3213ab0331624',
+    set: {
+      appendOnly: true,
+    },
+  },
 ];
 
 export type JsonValue =
