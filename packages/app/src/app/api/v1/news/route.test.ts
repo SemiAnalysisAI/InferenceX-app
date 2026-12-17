@@ -8,6 +8,23 @@ import { GET } from './route';
 const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
 
 describe('public news', () => {
+  it('keeps the headline-only RTX result and both live SGLang curves in each locale', async () => {
+    const id = '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang';
+    for (const locale of ['en', 'zh']) {
+      const response = await read(`?id=${id}&locale=${locale}&vendor=nvidia&engine=sglang`);
+      const { entries } = await response.json();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        id,
+        summary: '',
+        accelerator: 'rtx6000pro',
+        engines: ['sglang'],
+        vendors: ['nvidia'],
+        url: `${SITE_URL}${locale === 'zh' ? '/zh' : ''}/infx/inference/muse-spark-open?i_best=0&i_active=h200_sglang%2Crtx6000pro_sglang`,
+      });
+    }
+  });
+
   it('keeps vendor=aws links scoped to Amazon hardware with the Amazon mark', async () => {
     for (const locale of ['en', 'zh']) {
       const response = await read(`?vendor=aws&locale=${locale}`);

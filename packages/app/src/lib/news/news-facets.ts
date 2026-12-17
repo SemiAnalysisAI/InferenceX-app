@@ -45,12 +45,16 @@ function engineOf(key: string): NewsEngine | null {
   return Object.hasOwn(NEWS_ENGINES, family) ? (family as NewsEngine) : null;
 }
 
-/**
- * The engines and accelerator vendors an entry features: every system its before and after curves
- * draw, or the one system its snapshot is about (not the other chips shown beside it).
- */
+// A live dashboard link can feature one chip alongside other active curves.
+function featuredSystems({ href, accelerator }: NewsEntry): string[] {
+  if (!accelerator || !href?.startsWith('/infx/inference/')) return [];
+  const active = new URLSearchParams(href.split('?')[1]).get('i_active');
+  return active?.split(',').filter((key) => key.startsWith(`${accelerator}_`)) ?? [];
+}
+
 export function newsFacets(entry: NewsEntry): NewsFacets {
-  const keys = entry.compare?.gpus ?? (entry.snapshot ? [entry.snapshot.system] : []);
+  const keys =
+    entry.compare?.gpus ?? (entry.snapshot ? [entry.snapshot.system] : featuredSystems(entry));
   const engines = new Set<NewsEngine>();
   const vendors = new Set<string>();
   for (const key of keys) {

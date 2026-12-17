@@ -169,9 +169,11 @@ export function NewsRow({
         >
           <EntryTitle entry={entry} locale={locale} analyticsEvent={analyticsEvent} />
         </Heading>
-        <p className="text-sm leading-6 text-muted-foreground max-sm:col-span-full max-sm:wrap-anywhere">
-          {entry[locale].summary}
-        </p>
+        {entry[locale].summary && (
+          <p className="text-sm leading-6 text-muted-foreground max-sm:col-span-full max-sm:wrap-anywhere">
+            {entry[locale].summary}
+          </p>
+        )}
       </div>
       <EntryAction entry={entry} locale={locale} className="max-sm:col-span-full" />
     </article>

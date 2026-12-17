@@ -65,9 +65,11 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
               <NewsAxes />
               <figcaption className="flow-root">
                 <DashboardLink href={href} locale={locale} />
-                <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
-                  {summary}
-                </p>
+                {summary && (
+                  <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
+                    {summary}
+                  </p>
+                )}
                 <p className={cn(READING_CAPTION_CLASS, 'mt-2')}>{caption}</p>
               </figcaption>
             </figure>
