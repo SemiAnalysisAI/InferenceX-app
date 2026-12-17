@@ -288,7 +288,6 @@ their run-qualified IDs.
 For strict API filters, defaults, series IDs and fit reliability, see [Select the EP model](../packages/skills/skills/inferencex-api/references/collectivex.md#select-the-ep-model).
 The chart shows estimates or a reason in Series only. `bandwidthShare` is the transfer term at maximum payload divided by the largest measured latency, as in `collectivex/bandwidth.py`.
 
-
 页面和视图 API 都列出有实测结果或请求用例的 EP 模型，包括只有待测用例的模型。选定运行后，直接访问页面或
 查询 API 时省略 `workload`，均优先选用 Kimi K3.1 Pro，其次选用首个可用模型。
 未记录模型的用例归入 `unknown`。API 在 `options.workloads` 中列出可选模型，在
