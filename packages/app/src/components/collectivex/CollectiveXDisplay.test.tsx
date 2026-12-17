@@ -821,7 +821,7 @@ it.each(['/colx', '/zh/colx'])(
     fakeLayout(1280);
     render(<CollectiveXDisplay />);
     const full = `B200 · DeepEP V2.6 † · EP8 · ${zh ? '常规 · 解码' : 'Normal · Decode'} · BF16 · Kimi K3.1 Pro`;
-    const expected = `B200 · EP8 · ${zh ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro · #1 = DeepEP V2 · #2 = DeepEP V2.6 †`;
+    const expected = `B200 · EP8 · ${zh ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro`;
     const check = () => {
       expect(caption()).toBe(expected);
       expect(legendRows().map((l) => l.textContent)).toEqual(['DeepEP V2', 'DeepEP V2.6 †']);

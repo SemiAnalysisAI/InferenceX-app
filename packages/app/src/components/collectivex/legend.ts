@@ -129,10 +129,6 @@ export function compactLegend(rows: LegendRow[], anchor: string, locale: Locale)
     const fallback = unique(compact[i].fallback, i);
     const short = unique(compact[i].short, i);
     full = unique(normalize(full), i, fullOwners);
-    for (const key of [fallback, short]) {
-      const number = key.match(/#\d+(?= †|$)/u)?.[0];
-      if (number) abbreviations.add(`${number} = ${labels[i]}`);
-    }
     return {
       name: id,
       label: labels[i],

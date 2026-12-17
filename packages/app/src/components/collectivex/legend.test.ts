@@ -25,7 +25,7 @@ it.each(['en', 'zh'] as const)(
     const series = collectiveXSeriesForRun([candidate, kimi], '160');
     const legend = collectiveXLegend(series, locale, new Set());
     expect(legend.caption).toBe(
-      `B200 · EP8 · ${locale === 'zh' ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro · #1 = DeepEP V2 · #2 = DeepEP V2.6 †`,
+      `B200 · EP8 · ${locale === 'zh' ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro`,
     );
     expect(legend.items.map((i) => i.label)).toEqual(['DeepEP V2', 'DeepEP V2.6 †']);
     expect(legend.items[1].name).toBe(series[0].series_id);
