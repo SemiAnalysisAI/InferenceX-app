@@ -66,7 +66,7 @@ export const CURATED_SUPPORTER_GROUPS: SupporterGroup[] = [
       { label: 'Prime Intellect', logo: 'prime-intellect.svg', quoteOrg: 'Prime Intellect' },
       { label: 'Adaptive ML', logo: 'adaptive-ml.svg', quoteOrg: 'Adaptive ML' },
       { label: 'Periodic Labs', logo: 'periodic-labs.png', quoteOrg: 'Periodic Labs' },
-      { label: 'Perplexity', logo: 'perplexity.svg', quoteOrg: 'Perplexity' },
+      { label: 'Perplexity', logo: 'perplexity-mark.svg', quoteOrg: 'Perplexity' },
     ],
   },
   {

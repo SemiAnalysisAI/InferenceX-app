@@ -36,7 +36,7 @@ export const QUOTES: Quote[] = [
     title: 'Co-Founder & CTO, Perplexity',
     titleZh: 'Perplexity 联合创始人兼首席技术官',
     org: 'Perplexity',
-    logo: 'perplexity.svg',
+    logo: 'perplexity-mark.svg',
     link: 'https://x.com/denisyarats',
   },
   {
