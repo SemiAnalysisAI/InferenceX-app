@@ -338,7 +338,7 @@ const supporters = [
     zh: 'Yineng Zhang 谈到 TokenSpeed 在 NVIDIA 和 AMD 硬件上的公开基准测试。',
   },
   {
-    date: '2026-12-17', // #PRNUM
+    date: '2026-12-17', // #2213
     slug: 'perplexity',
     org: 'Perplexity',
     logo: '/logos/perplexity.svg',
