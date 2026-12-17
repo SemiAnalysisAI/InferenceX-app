@@ -107,6 +107,43 @@ function showLaunchModal(win: Cypress.AUTWindow) {
   win.localStorage.removeItem(LAUNCH_MODAL_KEY);
 }
 
+describe('Shared news dialog', { testIsolation: true }, () => {
+  for (const [first, next, title] of [
+    ['/', '/infx/gpu-specs', 'Latest News'],
+    ['/infx/gpu-specs', '/', 'Latest News'],
+    ['/zh/infx/agentx/quickstart', '/zh/infx/gpu-specs', '最新动态'],
+  ]) {
+    it(`shares dismissal from ${first} to ${next} for 24 hours`, () => {
+      const dialog = '[data-testid="launch-modal"]';
+      cy.visit(first, { onBeforeLoad: showLaunchModal });
+      cy.get(`${dialog} h2`).should('have.text', title);
+      cy.get(`${dialog} li a`).should('have.length', 5);
+      cy.press(Cypress.Keyboard.Keys.ESC);
+      cy.get(dialog).should('not.exist');
+      cy.window().then((win) => {
+        const dismissedAt = Number(win.localStorage.getItem(LAUNCH_MODAL_KEY));
+        expect(dismissedAt).to.be.greaterThan(1);
+
+        // Restore the real timestamp over the support file's automatic suppression.
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt));
+            cy.spy(nextWin.Storage.prototype, 'getItem').as('readStorage');
+          },
+        });
+        cy.get('@readStorage').should('have.been.calledWith', LAUNCH_MODAL_KEY);
+        cy.get(dialog).should('not.exist');
+        cy.visit(next, {
+          onBeforeLoad(nextWin) {
+            nextWin.localStorage.setItem(LAUNCH_MODAL_KEY, String(dismissedAt - 86_400_000));
+          },
+        });
+        cy.get(`${dialog} h2`).should('have.text', title);
+      });
+    });
+  }
+});
+
 describe('Landing nudges — news feed', { testIsolation: true }, () => {
   for (const [path, label, copied, prompt, close] of [
     ['/', 'Copy AI agent prompt', 'Prompt copied', 'Subscribe me to InferenceX news.', 'Close'],

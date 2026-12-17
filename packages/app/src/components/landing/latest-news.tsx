@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronRight } from 'lucide-react';
 
 import { LandingTrackedLink } from '@/components/landing/landing-analytics';
+import { LazyNewsFeedPromptButton } from '@/components/news/lazy-news-feed-prompt-button';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsLogo } from '@/components/news/news-logo';
 import { NewsRow } from '@/components/news/news-row';
@@ -52,7 +53,7 @@ export function LandingNewsFeed({ locale }: { locale: Locale }) {
           ))}
       </ol>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 px-3 py-2 sm:px-6">
-        <NewsFeedPromptButton locale={locale} compact />
+        <LazyNewsFeedPromptButton locale={locale} compact />
         <a
           href={path}
           data-testid="launch-modal-action"
