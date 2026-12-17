@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   check:
+    name: Check approved video clips
     if: >-
       github.repository == 'SemiAnalysisAI/InferenceX-app' &&
       github.ref == 'refs/heads/main' && vars.VGX_VISUAL_ENABLED == '1'
