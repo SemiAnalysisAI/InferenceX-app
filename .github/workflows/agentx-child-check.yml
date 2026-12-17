@@ -1,0 +1,33 @@
+name: AgentX 2184 isolated review
+on:
+  push:
+    branches: [butter/agentx-2184-guarded-review]
+    paths: ['.github/workflows/agentx-child-check.yml']
+permissions:
+  contents: read
+concurrency: agentx-2184-guarded-review
+jobs:
+  create:
+    if: github.repository == 'SemiAnalysisAI/InferenceX-app' && github.ref == 'refs/heads/butter/agentx-2184-guarded-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Provision an expiring child only, no SQL
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          : "${NEON_API_KEY:?}" "${NEON_PROJECT_ID:?}"
+          api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID"
+          args=(--silent --show-error --fail --max-time 40 -H "Authorization: Bearer $NEON_API_KEY")
+          name=pr-2184-guarded-agentx-server-metrics
+          branches=$(curl "${args[@]}" "$api/branches?limit=100")
+          parent=$(jq -er '[.branches[] | select(.default and .name=="main")] | select(length==1) | .[0].id' <<<"$branches")
+          [[ "$NEON_PROJECT_ID" == silent-pond-29172997 && "$parent" == br-restless-voice-ai2vkru2 ]] || exit 1
+          jq -e --arg name "$name" 'all(.branches[]; .name!=$name)' <<<"$branches" >/dev/null
+          expiry=$(date -u -d '+12 hours' +%FT%TZ)
+          body=$(jq -nc --arg name "$name" --arg parent "$parent" --arg expiry "$expiry" '{branch:{name:$name,parent_id:$parent,parent_lsn:"7C/8A5E4DE0",expires_at:$expiry},endpoints:[{type:"read_write",autoscaling_limit_min_cu:0.25,autoscaling_limit_max_cu:2,suspend_timeout_seconds:300}]}')
+          result=$(curl "${args[@]}" -H 'Content-Type: application/json' -d "$body" "$api/branches")
+          jq -e --arg parent "$parent" --arg name "$name" '.branch | .parent_id==$parent and .id!=$parent and .name==$name and .default!=true and .protected!=true and .expires_at!=null' <<<"$result" >/dev/null
+          echo "Created isolated expiring child for review. No data mutations."
