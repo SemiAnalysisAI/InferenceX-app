@@ -140,6 +140,9 @@ export const CHART_METRIC_KEYS = new Set([
   'vllm:generation_tokens',
   'vllm:prompt_tokens_by_source',
   'vllm:request_decode_time_seconds',
+  'tilert:num_requests_running',
+  'tilert:prompt_tokens',
+  'tilert:generation_tokens',
   'tokenspeed:kv_cache_usage_perc',
   'tokenspeed:num_requests_running',
   'tokenspeed:num_requests_waiting',
@@ -191,7 +194,8 @@ export const CHART_METRIC_KEYS = new Set([
 ]);
 
 // Raw Prometheus names and AIPerf's exported family names are aliases.
-const tokenCounter = /^(?:(?:vllm|sglang|atom|tokenspeed):|trtllm_)(?:prompt|generation)_tokens$/u;
+const tokenCounter =
+  /^(?:(?:vllm|tilert|sglang|atom|tokenspeed):|trtllm_)(?:prompt|generation)_tokens$/u;
 const aliases = new Map<string, string[]>();
 for (const name of CHART_METRIC_KEYS) {
   if (
@@ -266,7 +270,24 @@ function tokenAliasRows(raw: MetricsMap, names: string[]): RawSeries[] | null {
   return [...merged.values()].flat();
 }
 
-function normalizePhase(raw: MetricsMap, conflicts?: Set<string>): MetricsMap {
+// TileRT decodes behind a vLLM prefill and names its metrics after vLLM's.
+function tilertAsVllmDecode(raw: MetricsMap): MetricsMap {
+  const metrics = { ...raw };
+  for (const [name, metric] of Object.entries(raw)) {
+    if (!name.startsWith('tilert:')) continue;
+    delete metrics[name];
+    const vllm = name.replace('tilert:', 'vllm:');
+    const decode = (metric.series ?? []).map((s) => ({
+      ...s,
+      labels: { ...s.labels, engine_type: 'decode' },
+    }));
+    metrics[vllm] = { series: [...(raw[vllm]?.series ?? []), ...decode] };
+  }
+  return metrics;
+}
+
+function normalizePhase(input: MetricsMap, conflicts?: Set<string>): MetricsMap {
+  const raw = tilertAsVllmDecode(input);
   const metrics = { ...raw };
   for (const [name, alternatives] of aliases) {
     if (tokenCounter.test(name)) {
