@@ -87,6 +87,7 @@ export function compactLegend(rows: LegendRow[], anchor: string, locale: Locale)
       variants.set(shape, variant);
       abbreviations.add(`${variant} = ${shape}`);
     }
+    if (rows.length === 1) return { label, fallback: label, short: label };
     const number = `#${index + 1}`;
     const fallback =
       variant || poolKey
@@ -109,23 +110,37 @@ export function compactLegend(rows: LegendRow[], anchor: string, locale: Locale)
   // namespace, including suffixes that may themselves occur in recorded data.
   const owners = new Map<string, number>();
   for (const [i, { label }] of compact.entries()) owners.set(label, owners.has(label) ? -1 : i);
-  const unique = (value: string, i: number) => {
+  const fullOwners = new Map<string, number>();
+  for (const [i, row] of rows.entries()) {
+    const name = normalize(row.full);
+    fullOwners.set(name, fullOwners.has(name) ? -1 : i);
+  }
+  const unique = (value: string, i: number, reserved = owners) => {
     let name = value;
     let suffix = i + 1;
-    while (!name || (owners.has(name) && owners.get(name) !== i)) {
+    while (!name || (reserved.has(name) && reserved.get(name) !== i)) {
       name = normalize(`${value} #${suffix++}`);
     }
-    owners.set(name, i);
+    reserved.set(name, i);
     return name;
   };
   const labels = compact.map(({ label }, i) => unique(label, i));
-  const items = rows.map(({ id, full, topology }, i) => ({
-    name: id,
-    label: labels[i],
-    accessibleLabel: full,
-    title: topology ? `${full} · ${topology}` : full,
-    oneLine: { dense, fallback: unique(compact[i].fallback, i), id: unique(compact[i].short, i) },
-  }));
+  const items = rows.map(({ id, full, topology }, i) => {
+    const fallback = unique(compact[i].fallback, i);
+    const short = unique(compact[i].short, i);
+    full = unique(normalize(full), i, fullOwners);
+    for (const key of [fallback, short]) {
+      const number = key.match(/#\d+(?= †|$)/u)?.[0];
+      if (number) abbreviations.add(`${number} = ${labels[i]}`);
+    }
+    return {
+      name: id,
+      label: labels[i],
+      accessibleLabel: full,
+      title: topology ? `${full} · ${topology}` : full,
+      oneLine: { dense, fallback, id: short },
+    };
+  });
   return { caption: [...shared, ...abbreviations].filter(Boolean).join(' · '), items };
 }
 

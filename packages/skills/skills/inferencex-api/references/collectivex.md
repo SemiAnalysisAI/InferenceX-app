@@ -184,6 +184,9 @@ For example, use `b200`. Neither B200 nor the pool ID `b200-nscale` matches that
 Backend IDs include `deepep-v2` (DeepEP V2), `deepep-v26` (DeepEP V2.6), `nccl-ep` (NCCL EP),
 `flashinfer-ep` (FlashInfer EP), `uccl-ep` (UCCL-EP) and `mori` (MoRI).
 
+The dashboard ignores malformed legend parameters. For models with only pending cases, inferred EP size, phase and precision are temporary and stay out of the URL.
+仪表板会忽略格式错误的图例参数。若模型只有待测用例，自动推断的 EP 并行度、阶段和精度仅用于当前显示，不写入 URL。
+
 EP and swap legends move shared dimensions into the caption before applying visibility.
 Series use Normal (throughput) or Low-latency, Decode or Prefill, and BF16 or FP8.
 A dagger after the backend marks a candidate. Uppercase SKUs include the pool in
@@ -196,7 +199,7 @@ Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to 
 EP fits use the selected latency percentile, default p50.
 The view adds `coverage[].coverage[].displayLabel` for each requested EP case and keeps the
 original `label` and `case_id`. The dashboard caption maps compact pool and routing or
-shape identifiers to full names. Shared block counts appear once above the swap legend.
+shape identifiers to full names. Numbered keys map to the distinguishing labels in the caption. Shared block counts appear once above the swap legend.
 Use `options.skus` after choosing precision and `options.backends` after choosing a SKU.
 Both include `all`. Empty phase and precision choices retain Decode and FP8 defaults.
 EP fits exclude missing or non-finite latency or payload values.
@@ -211,7 +214,7 @@ EP 和块交换图例先将共同维度移至副标题，再应用可见性设�
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。
-图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换图例只在副标题中标明一次块数。
+图例副标题列出 GPU 池、路由或张量形状的简写及其全称，并列出编号对应的区分标签。块数相同时，块交换图例只在副标题中标明一次块数。
 选定精度后，从 `options.skus` 读取可选 SKU。选定 SKU 后，从 `options.backends` 读取可选后端。
 两者均包含 `all`。阶段或精度没有可选项时，相应的默认值仍为解码或 FP8。
 延迟或载荷字节数缺失或非有限的点不参与 EP 拟合。
@@ -457,12 +460,12 @@ separate series to Best and Range. The labels, points and range members include
 `seed` in that case. The original `seriesId`, `colorKey` and `params.swapSeries` remain unchanged.
 A `swapSeries` filter using an original ID selects every seed in the group. To select
 individual lines, pass IDs from `params.swapSeedSeries` instead. Points and range members
-expose `seedSeriesId`, which adds `__seed_<seed>` only for colliding IDs. Points also expose
+expose `seedSeriesId`, which always appends `__seed_<seed>`. Tied range members retain input order in the API. Points also expose
 `seedColorKey` for drawing separate seeds. Best lists every tied winner in block count and seed order. The legend shows
 visible and total series counts for a partially hidden SKU.
 请从 `params.swapSeries` 复制 ID。筛选后，`swap.points` 只保留选中的块数序列，范围和硬件参考线也据此计算。
 同一 GPU 池、方向、布局和块数下的不同 seed 分别作为一个序列参与最佳值和范围计算，此时标签、数据点和范围成员均会标明 `seed`。原有的 `seriesId`、`colorKey` 和 `params.swapSeries` 均保持不变。向 `swapSeries` 传入原 ID 会选中该组的所有 seed。
-若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 仅在原 ID 重复时追加 `__seed_<seed>`。
+若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 始终追加 `__seed_<seed>`。范围成员并列时，API 保留输入顺序。
 绘制各个 seed 对应的曲线时，可使用数据点的 `seedColorKey`。最佳视图按块数和 seed 排序，列出所有并列最佳的序列。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
 Best reports the highest measured bandwidth or lowest measured latency across visible series. The range spans their measured values at each block size.
 
@@ -512,8 +515,7 @@ returned snapshots and state that no new benchmarks were run.
 `GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications for the selected model. With `params.workload=null`, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, `knownSupportAvailable` is false.
-Both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note. DeepEP V2.6 (`deepep-v26`)
+curated fleet qualifications for the selected model. With `params.workload=null`, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note. DeepEP V2.6 (`deepep-v26`)
 is a Kimi K3.1 Pro candidate in Normal mode only on H200 (`h200-dgxc`), B200 (`b200-nscale`), GB200 and
 GB300 at EP8 and EP16. Its single dispatch path has no Low-latency mode.
 For DeepEP V2.6, all DeepSeek V4 Pro and Low-latency cells show `na`. DeepEP V2.6 and DeepEP V2 differ in NCCL version and
@@ -525,8 +527,7 @@ B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Norm
 mode and both BF16 and FP8 for Low-latency Decode.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupportAvailable` 为 false。
-`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
 在 H200（`h200-dgxc`）、B200（`b200-nscale`）、GB200 和 GB300 上作为常规模式的候选后端，支持 EP8 和 EP16。
 它只有一条分发路径，不单独提供低延迟模式。DeepSeek V4 Pro 和低延迟模式对应的单元格均标为 `na`。
 DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均不同，因此应对比两套通信库栈的整体性能。

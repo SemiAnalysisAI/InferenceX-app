@@ -310,7 +310,7 @@ export function CollectiveXChart({
     [points, rangeMode],
   );
   const resetEvent = `collectivex_zoom_reset_${chartId}`;
-  const chartRef = usePlotLifecycle(points, `${operation}:${yAxis}`, resetEvent);
+  const chartRef = usePlotLifecycle(points, `${operation}:${yAxis}`, resetEvent, xDomain);
 
   // Keep the band join when switching to lines. Empty plots clear all layers.
   const rangeLayer = useMemo(() => {

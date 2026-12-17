@@ -545,6 +545,7 @@ export function fitAlphaBeta(
 }
 
 export function formatLatency(value: number) {
+  if (value >= 10000) return value.toFixed(1);
   const rounded = Number(value.toPrecision(5));
   return Number.isInteger(rounded) ? rounded.toFixed(1) : String(rounded);
 }

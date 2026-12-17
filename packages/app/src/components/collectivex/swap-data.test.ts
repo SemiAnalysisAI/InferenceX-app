@@ -202,23 +202,18 @@ describe('swapRangeBands', () => {
     expect(gb200.points[1].members.map((m) => m.numBlocks)).toEqual([64, 4, 16, 1]);
   });
 
-  it.each(['bandwidth', 'latency'] as const)(
-    'orders %s ties by block count then seed',
-    (metric) => {
-      const tied = [
-        rangePoint('1', 'gb200', 4, 4096, 9),
-        ...[7, 0].map((seed) => ({ ...rangePoint('1', 'gb200', 1, 4096, 9), seed })),
-      ];
-      for (const order of [tied, tied.toReversed()]) {
-        const members = swapRangeBands(order, metric)[0].points[0].members;
-        expect(members.map((m) => [m.numBlocks, m.seed])).toEqual([
-          [1, 0],
-          [1, 7],
-          [4, undefined],
-        ]);
-      }
-    },
-  );
+  it.each(['bandwidth', 'latency'] as const)('preserves input order for %s ties', (metric) => {
+    const tied = [
+      rangePoint('1', 'gb200', 4, 4096, 9),
+      ...[7, 0].map((seed) => ({ ...rangePoint('1', 'gb200', 1, 4096, 9), seed })),
+    ];
+    for (const order of [tied, tied.toReversed()]) {
+      const members = swapRangeBands(order, metric)[0].points[0].members;
+      expect(members.map((m) => [m.numBlocks, m.seed])).toEqual(
+        order.map((p) => [p.row.num_blocks, p.seed]),
+      );
+    }
+  });
 
   it('puts the lowest latency first', () => {
     const [band] = swapRangeBands(
@@ -263,6 +258,6 @@ it('keeps unambiguous swap IDs when another run or direction uses a different se
   expect(points.at(-1)!.seriesId).toBe('171__swap-h200-dgxc-contiguous-3__1');
   expect(new Set(points.map((p) => p.colorKey))).toEqual(new Set(['h200-dgxc:1']));
   expect(points.at(-1)!.seedColorKey).not.toBe(points[0].seedColorKey);
-  expect(points.every((p) => p.seedSeriesId === p.seriesId)).toBe(true);
+  expect(points.every((p) => p.seedSeriesId === `${p.seriesId}__seed_${p.row.seed}`)).toBe(true);
   expect(swapChartPoints([runs[0]], selection)[0].seriesLabel).toBe('H200 · 1 block');
 });

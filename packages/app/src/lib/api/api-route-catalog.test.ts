@@ -418,7 +418,7 @@ describe('published API documentation invariants', () => {
       for (const key of ['seriesId', 'colorKey', 'seedSeriesId', 'seedColorKey'])
         expect(swap.points.items!.properties![key].type).toBe('string');
       const fields = op.responses.find((r) => r.status === '200')!.schema.properties!;
-      expect(fields.knownSupportAvailable.type).toBe('boolean');
+      expect(fields).not.toHaveProperty('knownSupportAvailable');
       expect(fields.params.properties!.swapSeedSeries.items!.type).toBe('string');
       expect(fields.coverage.items!.properties!.coverage.items!.properties!.displayLabel.type).toBe(
         'string',

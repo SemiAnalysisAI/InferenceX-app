@@ -110,11 +110,6 @@ export function swapChartPoints(
       }),
     ),
   );
-  const collisions = keysWithVariants(
-    points,
-    (p) => p.seriesId,
-    (p) => String(p.row.seed),
-  );
   const label = collectiveXPoolLabels(
     points.map((p) => p.sku),
     locale,
@@ -122,9 +117,7 @@ export function swapChartPoints(
   return points.map((point) => {
     const systemLabel = label(point.sku);
     const blocks = swapBlockLabel(point.row.num_blocks, point.seed, locale);
-    const seedSeriesId = collisions.has(point.seriesId)
-      ? `${point.seriesId}__seed_${point.row.seed}`
-      : point.seriesId;
+    const seedSeriesId = `${point.seriesId}__seed_${point.row.seed}`;
     return { ...point, seedSeriesId, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
   });
 }
@@ -322,13 +315,7 @@ export function swapRangeBands(
             lo: ys[0],
             mid: ys.length % 2 === 1 ? ys[middle] : (ys[middle - 1] + ys[middle]) / 2,
             hi: ys.at(-1)!,
-            members: members.toSorted(
-              (a, b) =>
-                (metric === 'bandwidth' ? b.y - a.y : a.y - b.y) ||
-                a.numBlocks - b.numBlocks ||
-                (a.seed ?? 0) - (b.seed ?? 0) ||
-                a.seedSeriesId.localeCompare(b.seedSeriesId),
-            ),
+            members: members.toSorted((a, b) => (metric === 'bandwidth' ? b.y - a.y : a.y - b.y)),
           };
         })
         .toSorted((a, b) => a.x - b.x),

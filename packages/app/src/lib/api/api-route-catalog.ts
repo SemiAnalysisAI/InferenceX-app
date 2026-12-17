@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '5b7abe3f08418f3d97d81b3e6a5741f98e30dbca6e6c61bae58cc4074e536a55',
+    sourceSha256: '8c17d6095a886a599fb2bdd5af9662cfd6d66b73c4e06d00a4167e7c9c102d20',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: 'b9fa96e8ed795145a593897dfad17ab0dadca9d277f5ec7379865d6b69b10ed9',
+    sourceSha256: '44b6bf7a3f3ab58f62f0574ed6a218f3dd0e2e458cef86c1d5b9aec1a9d0942b',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '7bb55fb4da7b5b482b37b7a0ca23bf193d7049e48769271bb7f2c9bfb6b37333',
+    sourceSha256: '9f8804ea22ccb38aadecf68b6eda8467c0b26a00ff4a3939ff3b4ff0c4e44530',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -1496,7 +1496,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/swap-data.ts',
-    sourceSha256: 'fd59b5eba7f45d3b6b830d41ef8568a6c46893139fe87840bbe6f6cb4a4dde87',
+    sourceSha256: 'b22c0bf37f466d1b9fe5f0a76e8359209c11209902d01ede2c6affb7b9588a9d',
     reviewArea: {
       en: 'CollectiveX swap series labels, ranges and nominal rooflines.',
       zh: 'CollectiveX 块交换序列标签、范围和标称硬件带宽参考线。',

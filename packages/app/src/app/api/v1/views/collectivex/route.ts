@@ -156,7 +156,6 @@ export function GET(request: NextRequest) {
       apiVersion: 'v1',
       view: 'collectivex',
       knownSupport: support ?? COLLECTIVEX_UNQUALIFIED_SUPPORT,
-      knownSupportAvailable: support !== null,
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
         version,

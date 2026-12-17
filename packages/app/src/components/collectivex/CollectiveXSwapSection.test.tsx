@@ -276,7 +276,7 @@ it.each(['/colx', '/zh/colx'])(
     render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
     const count = zh ? '1 个块' : '1 block';
     expect(get('[data-testid=collectivex-swap-legend-caption]').textContent).toBe(
-      `H200 · ${count}`,
+      `H200 · ${count} · #1 = seed 0 · #2 = seed 7`,
     );
     expect(labels().map((l) => l.textContent)).toEqual(['seed 0', 'seed 7']);
     expect(labels().map((l) => l.title)).toEqual(

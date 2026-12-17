@@ -121,7 +121,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       for (const workload of [null, 'future']) {
         for (const item of [...dataset.series, ...dataset.coverage]) item.workload = workload;
         const view = await readView('');
-        expect(view.knownSupportAvailable).toBe(false);
+        expect(view).not.toHaveProperty('knownSupportAvailable');
         expect(view.knownSupportFootnotes['unqualified-model'].zh).toContain('尚未验证');
         for (const mode of ['normal', 'low-latency']) {
           for (const sku of COLLECTIVEX_KNOWN_SKUS) {
@@ -193,7 +193,6 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(view.params).toMatchObject({ runs: [], workload, activeSeries: [], swapSeries: [] });
       expect(view.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
       expect(view.knownSupport).toEqual(collectiveXKnownSupport(workload));
-      expect(view.knownSupportAvailable).toBe(true);
       expect(view.params).toMatchObject({ phase: 'decode', precision: 'fp8' });
       expect(view.options).toMatchObject({ skus: ['all'], backends: ['all'] });
       expect(view.knownSupportFootnotes).toEqual(COLLECTIVEX_KNOWN_FOOTNOTES);
@@ -1013,6 +1012,10 @@ it('keeps colliding swap seeds distinct through API selection, rankings and labe
     expect(filtered.swap.points).toHaveLength(1);
     expect(filtered.swap.points[0].seriesLabel).toBe('H200 · 1 block · seed 7');
     expect(filtered.swap.ranges[0].points[0].mid).toBe(1.024);
+    doc.cases.pop();
+    dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
+    const single = await readView('');
+    expect(single.params.swapSeedSeries).toEqual([a]);
   } finally {
     dataset = h200;
   }

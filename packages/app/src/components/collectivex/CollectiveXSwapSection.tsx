@@ -522,6 +522,7 @@ export function CollectiveXSwapSection({
         const top = range.members[0];
         const winners = range.members
           .filter((m) => m.y === top.y)
+          .sort((a, b) => a.numBlocks - b.numBlocks || (a.seed ?? 0) - (b.seed ?? 0))
           .map((m) => swapBlockLabel(m.numBlocks, m.seed, locale))
           .join(t.separator);
         return {

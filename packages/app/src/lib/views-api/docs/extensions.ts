@@ -362,8 +362,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。若多个 GPU 池共用一个用例 ID，或序列颜色键在 SKU 归一化后相同，display_pool 会给出完整池名。即使用例 ID 不同，序列标签、颜色键和范围内各序列的标签也会区分这些池。旧格式 runId:caseId 在仅应用显式筛选条件后须能唯一确定一个序列。自动选用的模型及其他默认值不参与判断。有歧义的 ID 不会选中任何序列。序列图例按 ep.points[].seriesId 去重。没有可绘制的有限正值时，ep.series 仍会保留匹配的序列。',
   ],
   swapSeries: [
-    'Pass comma-separated IDs from params.swapSeries to select all seeds in each group. To select individual lines, use params.swapSeedSeries. These IDs append __seed_<seed> only for collisions. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
-    '传入 params.swapSeries 中的 ID 可选中每组的所有 seed，多个 ID 用逗号分隔。若需单独选择某条曲线，请传入 params.swapSeedSeries 中的 ID。只有原 ID 重复时才会追加 __seed_<seed>。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
+    'Pass comma-separated IDs from params.swapSeries to select all seeds in each group. To select individual lines, use params.swapSeedSeries. These IDs always append __seed_<seed>. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
+    '传入 params.swapSeries 中的 ID 可选中每组的所有 seed，多个 ID 用逗号分隔。若需单独选择某条曲线，请传入 params.swapSeedSeries 中的 ID。这些 ID 始终追加 __seed_<seed>。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
   ],
   swapDirection: ['h2d (default), d2h or d2d.', 'h2d（默认）、d2h 或 d2d。'],
   swapLayout: ['contiguous (default) or random.', 'contiguous（默认）或 random。'],
@@ -861,9 +861,9 @@ const NEW_VIEWS = {
       swap: {
         ...object,
         description:
-          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Where seeds vary for that pool, direction, layout and count, the label, points and range members include seed. seriesId and colorKey retain their original values. Use seedSeriesId and seedColorKey to distinguish individual lines. Bandwidth is copied payload divided by latency at swapPercentile.',
+          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Where seeds vary for that pool, direction, layout and count, the label, points and range members include seed. seriesId and colorKey retain their original values. seedSeriesId always appends __seed_<seed> to seriesId. Ties retain input order. Use seedSeriesId and seedColorKey to distinguish individual lines. Bandwidth is copied payload divided by latency at swapPercentile.',
         'x-description-zh':
-          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。若同一 GPU 池、方向、布局和块数下有多个 seed，标签、数据点和范围成员都会标明 seed。seriesId 和 colorKey 保持原值。可用 seedSeriesId 和 seedColorKey 区分各条曲线。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
+          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。若同一 GPU 池、方向、布局和块数下有多个 seed，标签、数据点和范围成员都会标明 seed。seriesId 和 colorKey 保持原值。seedSeriesId 始终在 seriesId 后追加 __seed_<seed>。并列时保留输入顺序。可用 seedSeriesId 和 seedColorKey 区分各条曲线。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
         properties: {
           points: {
             type: 'array',
@@ -931,13 +931,12 @@ const NEW_VIEWS = {
           backends: strings,
         },
       },
-      knownSupportAvailable: { type: 'boolean' },
       knownSupport: {
         ...object,
         description:
-          'Kernel support by mode, SKU, backend and EP size for the selected workload. With params.workload=null, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, knownSupportAvailable is false and both matrices have na cells with the unqualified-model note. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
+          'Kernel support by mode, SKU, backend and EP size for the selected workload. With params.workload=null, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, both matrices have na cells with the unqualified-model note. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
         'x-description-zh':
-          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，knownSupportAvailable 为 false，两个矩阵的所有单元格均标为 na，并附有 unqualified-model 注释。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
+          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，两个矩阵的所有单元格均标为 na，并附有 unqualified-model 注释。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
       },
       knownSupportFootnotes: object,
     },
@@ -1199,7 +1198,6 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                     skus: ['all', 'b200'],
                     backends: ['all', 'deepep-v2', 'deepep-v26'],
                   },
-                  knownSupportAvailable: true,
                 }
               : { view, apiVersion: 'v1', params: {} },
           mediaType: 'application/json',

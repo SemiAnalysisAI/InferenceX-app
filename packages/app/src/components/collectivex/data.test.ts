@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  formatLatency,
   chartPoints,
   collectiveXWorkloadData,
   collectiveXWorkloadDescription,
@@ -659,3 +660,5 @@ describe('collectiveXRangeBands', () => {
     ]);
   });
 });
+
+it('keeps tenths for large latencies', () => expect(formatLatency(123456.7)).toBe('123456.7'));

@@ -25,7 +25,7 @@ it.each(['en', 'zh'] as const)(
     const series = collectiveXSeriesForRun([candidate, kimi], '160');
     const legend = collectiveXLegend(series, locale, new Set());
     expect(legend.caption).toBe(
-      `B200 · EP8 · ${locale === 'zh' ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro`,
+      `B200 · EP8 · ${locale === 'zh' ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro · #1 = DeepEP V2 · #2 = DeepEP V2.6 †`,
     );
     expect(legend.items.map((i) => i.label)).toEqual(['DeepEP V2', 'DeepEP V2.6 †']);
     expect(legend.items[1].name).toBe(series[0].series_id);
@@ -133,6 +133,9 @@ it('qualifies collisions without rewriting raw pools and numbers otherwise ident
     '1',
   );
   const legend = collectiveXLegend(series, 'zh', new Set());
+  expect(legend.items[0].accessibleLabel).toEndWith(' #1');
+  expect(legend.items[2].accessibleLabel).toEndWith(' #3');
+  expect(legend.items[0].title).not.toBe(legend.items[2].title);
   expect(legend.items.map((i) => i.label)).toEqual([
     'B200（b200-a） #1',
     'B200（b200-b）',
@@ -194,7 +197,7 @@ it('reserves normalized literal labels and suffixes across independently resized
   }));
   const { items } = compactLegend(rows, 'routing', 'en');
   expect(items[2].label).toBe('replay #1');
-  expect(items.map((i) => i.accessibleLabel)).toEqual(values);
+  expect(new Set(items.map((i) => i.accessibleLabel)).size).toBe(values.length);
   const owners = new Map<string, string>();
   for (const item of items) {
     for (const text of [item.label, item.oneLine.fallback, item.oneLine.id]) {

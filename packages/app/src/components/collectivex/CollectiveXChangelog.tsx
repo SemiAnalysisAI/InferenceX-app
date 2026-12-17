@@ -106,7 +106,7 @@ function comparisons(change: CaseChange, locale: Locale) {
           ? before === undefined && (!previous || previous.status === 'success')
             ? t.new
             : ''
-          : `${delta > 0 ? '+' : ''}${number.format(delta)}%`;
+          : `${delta > 0 ? '+' : ''}${number.format(delta || 0)}%`;
       const value =
         before === undefined
           ? number.format(after)

@@ -411,6 +411,9 @@ For example, use `b200`. Neither B200 nor the pool ID `b200-nscale` matches that
 Backend IDs include `deepep-v2` (DeepEP V2), `deepep-v26` (DeepEP V2.6), `nccl-ep` (NCCL EP),
 `flashinfer-ep` (FlashInfer EP), `uccl-ep` (UCCL-EP) and `mori` (MoRI).
 
+The dashboard ignores malformed legend parameters. For models with only pending cases, inferred EP size, phase and precision are temporary and stay out of the URL.
+仪表板会忽略格式错误的图例参数。若模型只有待测用例，自动推断的 EP 并行度、阶段和精度仅用于当前显示，不写入 URL。
+
 EP and swap legends move shared dimensions into the caption before applying visibility.
 Series use Normal (throughput) or Low-latency, Decode or Prefill, and BF16 or FP8.
 A dagger after the backend marks a candidate. Uppercase SKUs include the pool in
@@ -423,7 +426,7 @@ Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to 
 EP fits use the selected latency percentile, default p50.
 The view adds `coverage[].coverage[].displayLabel` for each requested EP case and keeps the
 original `label` and `case_id`. The dashboard caption maps compact pool and routing or
-shape identifiers to full names. Series, Range and Best show a shared block count once above the swap legend.
+shape identifiers to full names. Numbered keys map to the distinguishing labels in the caption. Series, Range and Best show a shared block count once above the swap legend.
 Use `options.skus` after choosing precision and `options.backends` after choosing a SKU.
 Both include `all`. Empty phase and precision choices retain Decode and FP8 defaults.
 EP fits exclude missing or non-finite latency or payload values.
@@ -438,7 +441,7 @@ EP 和块交换图例先将共同维度移至副标题，再应用可见性设�
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。
-图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换的序列、范围和最佳值视图都只在图例副标题中标明一次块数。
+图例副标题列出 GPU 池、路由或张量形状的简写及其全称，并列出编号对应的区分标签。块数相同时，块交换的序列、范围和最佳值视图都只在图例副标题中标明一次块数。
 选定精度后，从 `options.skus` 读取可选 SKU。选定 SKU 后，从 `options.backends` 读取可选后端。
 两者均包含 `all`。阶段或精度没有可选项时，相应的默认值仍为解码或 FP8。
 延迟或载荷字节数缺失或非有限的点不参与 EP 拟合。
@@ -472,10 +475,8 @@ The bottom of the page carries the curated known-support matrix: every SKU × li
 Normal and Low-latency kernels at EP8 and EP16 for the selected EP model.
 With no EP selection, the DeepSeek V4 Pro matrix is labeled as a reference.
 未选择 EP 模型时，页面会注明所示矩阵为 DeepSeek V4 Pro 的参考数据。
-For unrecorded or uncurated models, `knownSupportAvailable` is false.
-Both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note.
-未记录模型或暂无验证结果时，`knownSupportAvailable` 为 false。
-`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。
+For unrecorded or uncurated models, both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note.
+未记录模型或暂无验证结果时，`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。
 DeepEP V2.6 is a candidate exclusive to Kimi K3.1 Pro with a single dispatch path on H200 (`h200-dgxc`),
 B200 (`b200-nscale`), GB200 and GB300. The Low-latency table marks it unavailable.
 Recorded versions come only from the selected workload. Timings and bandwidth
@@ -522,7 +523,7 @@ a pool, direction, layout and count, the labels, `swap.points[].seed` and
 `swap.ranges[].points[].members[].seed` identify them. The original `seriesId`, `colorKey` and `params.swapSeries` remain unchanged.
 A `swapSeries` filter using an original ID selects every seed in the group. To select
 individual lines, pass IDs from `params.swapSeedSeries` instead. Points and range members
-expose `seedSeriesId`, which adds `__seed_<seed>` only for colliding IDs. Points also expose
+expose `seedSeriesId`, which always appends `__seed_<seed>`. Tied range members retain input order in the API. Points also expose
 `seedColorKey` for drawing separate seeds. Best lists every tied winner in block count and seed order. Best and Range combine
 the visible series, counting each seed separately. A partially visible SKU shows
 its visible and total series counts. Rounded binary sizes include exact bytes.
@@ -530,7 +531,7 @@ its visible and total series counts. Rounded binary sizes include exact bytes.
 相同块数下，不同 seed 的块交换结果分开绘制。若同一 GPU 池、方向、布局和块数下有多个 seed，
 标签、`swap.points[].seed` 和 `swap.ranges[].points[].members[].seed` 会标明对应的 seed。
 原有的 `seriesId`、`colorKey` 和 `params.swapSeries` 均保持不变。向 `swapSeries` 传入原 ID 会选中该组的所有 seed。
-若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 仅在原 ID 重复时追加 `__seed_<seed>`。
+若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 始终追加 `__seed_<seed>`。范围成员并列时，API 保留输入顺序。
 绘制各个 seed 对应的曲线时，可使用数据点的 `seedColorKey`。最佳视图按块数和 seed 排序，列出所有并列最佳的序列。
 最佳值和范围仅按可见序列计算，每个 seed 单独计入。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
 用二进制单位表示的大小若有舍入，还会列出准确的字节数。

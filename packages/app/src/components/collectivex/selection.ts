@@ -131,6 +131,17 @@ export function resolveEpControls(
   // Allocate IDs before filtering so a repeated case ID keeps its pool qualifier.
   const allSeries = collectiveXSeriesForRuns(datasets);
   const combined = allSeries.filter((item) => collectiveXWorkloadKey(item) === workload);
+  const pending =
+    combined.length === 0 && policy === 'pinned'
+      ? datasets
+          .flatMap((d) => d.coverage)
+          .find(
+            (row) =>
+              row.outcome === 'pending' &&
+              collectiveXWorkloadKey(row) === workload &&
+              matches(row, selectors),
+          )
+      : undefined;
   const preferred = legacy ? [] : combined.filter((s) => matches(s, selectors));
   const pick = <T>(
     key: EpControl,
@@ -152,7 +163,7 @@ export function resolveEpControls(
     filters.epSize,
     epSizes,
     preferred.map((s) => s.system.ep_size).toSorted((a, b) => a - b),
-    8,
+    pending?.topology.ep_size ?? 8,
   );
   const bySize = combined.filter((item) => item.system.ep_size === epSize);
   // Preserve the API's source order for phases and modes. The UI sorts the controls.
@@ -164,7 +175,7 @@ export function resolveEpControls(
     filters.phase,
     phases,
     preferredSize.map((s) => s.phase),
-    'decode',
+    pending?.phase ?? 'decode',
   );
   const byPhase = bySize.filter((item) => item.phase === phase);
   const availableModes = unique(byPhase.map((item) => item.mode));
@@ -183,7 +194,7 @@ export function resolveEpControls(
     preferredSize
       .filter((s) => s.phase === phase && modes.includes(s.mode))
       .map((s) => s.precision),
-    'fp8',
+    pending?.precision ?? 'fp8',
   );
   const byPrecision = byMode.filter((item) => item.precision === precision);
   const skuOptions = [
@@ -365,13 +376,11 @@ export function dashboardEpControls(
   const filters = dashboardFilters(params);
   const invalidFilters: string[] = [];
   for (const key of new Set(params.keys())) {
-    if (!dashboardKeys.has(key)) continue;
+    if (!dashboardKeys.has(key) || key.endsWith('_hidden')) continue;
     const values = params.getAll(key);
     const value = values[0];
     if (values.length > 1 || !value.trim()) invalidFilters.push(key);
-    else if (key.endsWith('_hidden')) {
-      if (!legendIds(value)) invalidFilters.push(key);
-    } else if (key === 'cx_mode') {
+    else if (key === 'cx_mode') {
       if (parseEpModes(value) === null) invalidFilters.push(key);
     } else if (key === 'cx_ep') {
       if (!Number.isSafeInteger(Number(value)) || Number(value) < 1) invalidFilters.push(key);
@@ -430,7 +439,8 @@ export function changeEpControl(
   value: string,
 ) {
   const params = new URLSearchParams(current);
-  const previous = epValues(dashboardEpControls(datasets, current));
+  const controls = dashboardEpControls(datasets, current);
+  const previous = epValues(controls);
   if (previous[key] === value) {
     params.delete('cx_workload', 'unknown');
     return params;
@@ -445,6 +455,8 @@ export function changeEpControl(
   const fixed = new URLSearchParams();
   const index = EP_CONTROLS.indexOf(key);
   for (const upstream of EP_CONTROLS.slice(0, index)) {
+    if (controls.combined.length === 0 && upstream !== 'cx_workload' && !current.has(upstream))
+      continue;
     const resolved = previous[upstream];
     if (resolved !== null) fixed.set(upstream, resolved);
   }
@@ -463,6 +475,7 @@ export function changeEpControl(
           .filter((row) => row.outcome === 'pending' && matches(row, prefix));
   const downstream = EP_CONTROLS.slice(index + 1);
   for (const explicit of [true, false]) {
+    if (!explicit && controls.combined.length === 0) break;
     for (const other of downstream) {
       if (current.has(other) !== explicit) continue;
       const choice = previous[other];
@@ -500,6 +513,11 @@ export function pinEpControls(
   const params = new URLSearchParams(current);
   if (!controls.workload || controls.invalidFilters.length > 0) return params;
   normalizeEpAxes(params, controls.hasPairPeriod);
+  if (controls.combined.length === 0) {
+    if (controls.workload === 'unknown') params.delete('cx_workload');
+    else params.set('cx_workload', controls.workload);
+    return params;
+  }
   const target = epValues(controls);
   if (!EP_CONTROLS.some((key) => current.has(key))) {
     if (controls.workload !== 'unknown') params.set('cx_workload', controls.workload);

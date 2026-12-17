@@ -115,12 +115,12 @@ for EP and pool, layout, count and seed for swap. For the API, copy current
 run-qualified IDs from `params.activeSeries` and `params.swapSeries`.
 Use `params.swapSeedSeries` for individual seeds. Swap ranges use only selected series.
 The view preserves raw coverage labels alongside `displayLabel`. Compatible choices
-include `options.skus` and `options.backends`. Check `knownSupportAvailable` before interpreting support.
+include `options.skus` and `options.backends`. The `unqualified-model` note identifies models without qualification data.
 仪表板图例按原始用例、GPU 池和形状识别 EP 序列，按 GPU 池、布局、块数和 seed 识别块交换序列。
 调用 API 时请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID。
 可用 `params.swapSeedSeries` 单独选择各个 seed。块交换范围仅统计选中的序列。
 视图同时保留覆盖记录的原始标签和 `displayLabel`。可选项包括 `options.skus` 和 `options.backends`。
-解读支持矩阵前，请先检查 `knownSupportAvailable`。
+若模型暂无验证结果，支持矩阵会标注 `unqualified-model`。
 
 The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
 strict API reads. With runs selected, a bare page and API reads without `workload`

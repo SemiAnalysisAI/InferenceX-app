@@ -12,21 +12,20 @@ import {
   makeRawShard,
 } from './test-fixture';
 
-it.each([...getDashboardRoute('collectivex').shareLiveParams])(
-  'rejects an explicitly empty %s and preserves the link for correction',
-  (key) => {
-    const datasets = [makeMixedWorkloadDataset()];
-    const query = new URLSearchParams('cx_workload=kimi-k3.1-pro');
-    expect(dashboardEpControls(datasets, query).selected).toHaveLength(2);
-    for (const blank of ['', '  ']) {
-      query.set(key, blank);
-      const controls = dashboardEpControls(datasets, query);
-      expect(controls.invalidFilters).toEqual([key]);
-      expect(controls.selected).toEqual([]);
-      expect(pinEpControls(datasets, query, controls).toString()).toBe(query.toString());
-    }
-  },
-);
+it.each(
+  [...getDashboardRoute('collectivex').shareLiveParams].filter((key) => !key.endsWith('_hidden')),
+)('rejects an explicitly empty %s and preserves the link for correction', (key) => {
+  const datasets = [makeMixedWorkloadDataset()];
+  const query = new URLSearchParams('cx_workload=kimi-k3.1-pro');
+  expect(dashboardEpControls(datasets, query).selected).toHaveLength(2);
+  for (const blank of ['', '  ']) {
+    query.set(key, blank);
+    const controls = dashboardEpControls(datasets, query);
+    expect(controls.invalidFilters).toEqual([key]);
+    expect(controls.selected).toEqual([]);
+    expect(pinEpControls(datasets, query, controls).toString()).toBe(query.toString());
+  }
+});
 
 it('keeps an explicit BF16 choice through a model where BF16 is the only precision', () => {
   const datasets = [
@@ -301,13 +300,27 @@ it('keeps compatible explicit choices through pending-only models and pending pr
   const run = buildDataset({ shards: [makeRawShard(), makeRawShard({ precision: 'fp8' })] });
   const pending = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro', ep: 16 })] })
     .coverage[0];
-  run.coverage.push({ ...pending, outcome: 'pending', points: [] });
+  run.coverage.push({ ...pending, phase: 'prefill', outcome: 'pending', points: [] });
   const start = new URLSearchParams(
     'cx_workload=deepseek-v4-pro&cx_precision=bf16&cx_backend=deepep-v2',
   );
   const next = changeEpControl([run], start, 'cx_workload', 'kimi-k3.1-pro');
-  expect(next.get('cx_ep')).toBe('16');
-  expect(dashboardEpControls([run], next)).toMatchObject({ epSize: 16, epSizes: [] });
+  expect(next.has('cx_ep')).toBe(false);
+  const partial = new URLSearchParams('cx_workload=kimi-k3.1-pro&cx_sku=b200&cx_backend=deepep-v2');
+  const cleared = changeEpControl([run], partial, 'cx_sku', 'all');
+  expect(cleared.get('cx_backend')).toBe('deepep-v2');
+  for (const key of ['cx_ep', 'cx_phase', 'cx_precision']) expect(cleared.has(key)).toBe(false);
+  const later = buildDataset({
+    shards: [makeRawShard({ workload: 'kimi-k3.1-pro', ep: 8, precision: 'fp8' })],
+  });
+  expect(dashboardEpControls([later], cleared).selected).toHaveLength(1);
+  const switched = changeEpControl([run], cleared, 'cx_workload', 'deepseek-v4-pro');
+  expect(dashboardEpControls([run], switched).precision).toBe('fp8');
+  expect(dashboardEpControls([run], next)).toMatchObject({
+    epSize: 16,
+    phase: 'prefill',
+    epSizes: [],
+  });
   expect(next.get('cx_precision')).toBe('bf16');
   expect(next.get('cx_backend')).toBe('deepep-v2');
   expect(dashboardEpControls([run], next).selected).toHaveLength(0);
@@ -344,9 +357,11 @@ it.each(['cx_phsae=', 'cx_phsae=decode'])('ignores unrecognized dashboard keys (
 });
 
 it.each(['cx_hidden', 'cx_range_hidden', 'cx_swap_hidden'])(
-  'validates the %s envelope locally',
+  'ignores malformed %s envelopes',
   (key) => {
     for (const raw of [
+      '',
+      '  ',
       'garbage',
       '{}',
       '["/colx","", [42]]',
@@ -355,7 +370,7 @@ it.each(['cx_hidden', 'cx_range_hidden', 'cx_swap_hidden'])(
     ]) {
       expect(
         dashboardEpControls([buildDataset()], new URLSearchParams({ [key]: raw })).invalidFilters,
-      ).toEqual([key]);
+      ).toEqual([]);
     }
   },
 );

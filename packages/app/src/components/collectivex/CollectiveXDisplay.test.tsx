@@ -141,6 +141,25 @@ it('reopens the mixed-case FP8 share with the same EP16 chart and controls', () 
   }
 });
 
+it('shows rounded changelog decreases without negative zero', () => {
+  const row = change('tiny', 'kimi-k3.1-pro');
+  row.after.pair_period_p50_us = [[1, 599]];
+  entries = [
+    {
+      run_id: '160',
+      date: '2026-10-29',
+      pools: ['b200'],
+      pr_number: 1,
+      entry_index: 0,
+      changes: [row],
+    },
+  ];
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(changelog()).toContain('599 µs (0%)');
+});
+
 it('filters changes before the six-case limit and keeps unscoped history for either model', async () => {
   const deepseek = Array.from({ length: 7 }, (_, i) => change(`deep-${i}`, 'deepseek-v4-pro'));
   const entry = { run_id: '160', date: '2026-10-29', pools: ['b200'], pr_number: 1 };
@@ -802,7 +821,7 @@ it.each(['/colx', '/zh/colx'])(
     fakeLayout(1280);
     render(<CollectiveXDisplay />);
     const full = `B200 · DeepEP V2.6 † · EP8 · ${zh ? '常规 · 解码' : 'Normal · Decode'} · BF16 · Kimi K3.1 Pro`;
-    const expected = `B200 · EP8 · ${zh ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro`;
+    const expected = `B200 · EP8 · ${zh ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro · #1 = DeepEP V2 · #2 = DeepEP V2.6 †`;
     const check = () => {
       expect(caption()).toBe(expected);
       expect(legendRows().map((l) => l.textContent)).toEqual(['DeepEP V2', 'DeepEP V2.6 †']);
@@ -1361,6 +1380,29 @@ it('accepts a nearby tap, then clears hover text when the percentile changes', a
   expect(tooltip.style.display).toBe('none');
 });
 
+it('resets zoom when a replacement X domain leaves every point outside the plot', async () => {
+  fakeLayout(1280);
+  window.history.replaceState(null, '', '/colx');
+  for (const s of dataset.series)
+    if (s.workload === 'deepseek-v4-pro') s.points = s.points.slice(0, 1);
+  render(<CollectiveXDisplay />);
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  await eventually(() => get('.point', chart()));
+  svg.dispatchEvent(
+    new WheelEvent('wheel', {
+      deltaY: -2000,
+      shiftKey: true,
+      clientX: 80,
+      clientY: 100,
+      bubbles: true,
+    }),
+  );
+  await eventually(() => expect(Reflect.get(svg, '__zoom').k).toBeGreaterThan(3));
+  click(model());
+  click(await eventually(() => contains('[role=option]', 'DeepSeek V4 Pro')));
+  await eventually(() => expect(Reflect.get(svg, '__zoom').k).toBe(1));
+});
+
 it('preserves the zoomed SVG and band focus until the metric changes', async () => {
   fakeLayout(1280);
   window.history.replaceState(null, '', '/colx');
@@ -1775,6 +1817,21 @@ it.each(['/colx', '/zh/colx'])(
     );
   },
 );
+
+it('can reset a hidden series after it loses its measurement', () => {
+  dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ sku: 'b200-nscale' })] });
+  for (const p of dataset.series[1].points) p.components.pair_period!.latency_us.p99 = null;
+  window.history.replaceState(null, '', '/colx?cx_view=series');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(contains('[data-testid=chart-legend] label', 'H200'));
+  click(contains('[data-testid=collectivex-percentile-toggle] button', 'p99'));
+  expect(window.location.search).toContain('cx_hidden=');
+  const reset = get('[data-testid=collectivex-reset-filter]');
+  expect(reset.hasAttribute('disabled')).toBe(false);
+  click(reset);
+  expect(window.location.search).not.toContain('cx_hidden=');
+});
 
 it.each(['range', 'best'])(
   'keeps hidden hardware out of %s when the visible band lacks p99',

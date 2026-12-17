@@ -1176,9 +1176,7 @@ export default function CollectiveXDisplay() {
                     }}
                     reset={{
                       id: 'collectivex-reset-filter',
-                      disabled: rangeView
-                        ? hiddenRangeIds.size === 0
-                        : activeSeries.length >= drawable.length,
+                      disabled: rangeView ? hiddenRangeIds.size === 0 : hiddenSeriesIds.size === 0,
                       onClick: () => {
                         restoreHighlight();
                         if (rangeView) setHiddenRangeIds(new Set());
