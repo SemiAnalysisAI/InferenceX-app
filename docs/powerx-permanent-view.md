@@ -765,9 +765,10 @@ publish the telemetry behind it (`utils/powerTimeline.ts`):
 
 ### Fetch
 
-One request goes per workflow run in the visible points (`planPowerTimelineRequests`, at most
-`POWER_TIMELINE_MAX_RUNS`), narrowed with `prefix=` to the common RESULT_FILENAME prefix so a
-nightly sweep's other models are not downloaded.
+Over Time chooses the shared concurrency before the first request. `PowerTimelineLoader` requests
+telemetry while the chart code loads. Each workflow run gets one request with a sorted list of
+sources and their common filename prefix. PowerX includes visible points and any requested focus.
+Selecting **All** includes every load for those GPUs. The legend keeps the other GPUs available.
 
 - `/api/gpu-metrics?series=power` first uses persisted telemetry and returns one-second per-GPU
   buckets (`components/gpu-power/power-series.ts`, ~1 MB for a 25-config run instead of ~27 MB of
@@ -780,12 +781,9 @@ nightly sweep's other models are not downloaded.
 - Runner timestamps are UTC wall clock and are parsed as such (`parseTelemetryTimestampUtc`);
   `new Date('2026/09/12 20:19:57')` would read browser local time and misplace the audit window.
 
-Runs go in this order (`prioritizeRun` / `prioritizeRuns`), so an overlay the user asked for, or a
-pair left visible for comparison, is never the run that gets dropped:
-
-1. a deep-linked trace's run;
-2. runs holding a point the legend shows (`?unofficialrun=` overlay runs before official ones);
-3. runs whose points are all hidden.
+Up to `POWER_TIMELINE_MAX_RUNS` runs load per chart. The focused run comes first, followed by
+visible overlay runs and then visible official runs. Inference Performance also fills spare slots
+with hidden runs.
 
 ### Legend with overlays
 

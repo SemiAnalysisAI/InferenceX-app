@@ -8,6 +8,7 @@ import {
 import { powerXRolePools, type PowerXRole } from '@/components/inference/powerx/powerx-role';
 import type { InferenceData } from '@/components/inference/types';
 
+export const POWER_TIMELINE_MAX_RUNS = 4;
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
 const ARTIFACT_PREFIX = 'gpu_metrics_';
 const SOURCE_PATTERN = /^(?:.*\/)?power_validation_(?<name>.+)\.json$/u;

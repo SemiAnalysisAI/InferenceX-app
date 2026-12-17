@@ -115,7 +115,7 @@ import { metricChartTitle, metricLabel, xAxisLabel } from '@/lib/charts/chart-ut
 import { exportToCsv } from '@/lib/export/csv-export';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
 import { getDisplayLabel, getFrameworkLabel } from '@/lib/shared/utils';
-import { ChartCardSkeleton, Skeleton } from '@/components/ui/skeleton';
+import { ChartCardSkeleton, ChartViewSkeleton } from '@/components/ui/skeleton';
 import {
   useOverlayScopeReconciliation,
   useUnofficialRun,
@@ -183,12 +183,11 @@ import { XAxisModeSelector } from './XAxisModeSelector';
 import CustomPowers from './CustomPowers';
 import ReplayLauncher, { type ReplayLauncherHandle } from '../replay/ReplayLauncher';
 
+import PowerTimelineLoader from './PowerTimelineLoader';
 import WorkflowInfoDisplay from './WorkflowInfoDisplay';
 import { FocusCurveGlow } from './focus-curve-glow';
 import { useFirstChartRenderTiming } from './use-first-chart-render-timing';
 import { useCenterOnEnter } from '@/hooks/useCenterOnEnter';
-
-const chartViewSkeleton = () => <Skeleton className="h-[600px] w-full" />;
 
 /** The table's rows: all-in metrics keep the points the chart cannot draw. */
 const tableRows = (source: Pick<OverlayData, 'data' | 'clippedData' | 'tableData'>) =>
@@ -201,14 +200,11 @@ const ReproduceLinkHost = dynamic(
   { ssr: false },
 );
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
-  loading: chartViewSkeleton,
+  loading: ChartViewSkeleton,
 });
-const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: chartViewSkeleton });
-const PowerTimeline = dynamic(() => import('@/components/inference/ui/PowerTimeline'), {
-  loading: chartViewSkeleton,
-});
+const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: ChartViewSkeleton });
 const PowerAnalysisPanels = dynamic(() => import('@/components/inference/ui/PowerAnalysisPanels'), {
-  loading: chartViewSkeleton,
+  loading: ChartViewSkeleton,
 });
 const PowerXHeadroomTable = dynamic(() =>
   import('@/components/inference/powerx/PowerXHeadroomTable').then(
@@ -225,7 +221,7 @@ const PowerXVideoDeployment = dynamic(
     import('@/components/inference/powerx/PowerXVideoDeployment').then(
       (module) => module.PowerXVideoDeployment,
     ),
-  { loading: chartViewSkeleton },
+  { loading: ChartViewSkeleton },
 );
 const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
@@ -1949,7 +1945,7 @@ export default function ChartDisplay({
                       if (isPowerTimeline) {
                         return (
                           <div className="relative">
-                            <PowerTimeline
+                            <PowerTimelineLoader
                               role={powerRole}
                               chartId={`chart-${graphIndex}`}
                               data={[

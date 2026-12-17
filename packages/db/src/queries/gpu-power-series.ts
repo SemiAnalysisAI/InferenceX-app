@@ -24,7 +24,6 @@ import {
 } from '../power-series/stored-power-series';
 import {
   loadSeriesDetails,
-  readLatestRun,
   readSeriesRows,
   seriesVersionKey,
   toWorkflowRun,
@@ -53,8 +52,13 @@ export interface MaterializePowerSeriesResult {
   incomplete: string[];
 }
 
-/** Hash of everything `storedPowerSeries` reads for one artifact besides the samples themselves. */
-function powerSeriesInputKey(rows: readonly RawSeriesRow[]): string {
+type PowerSeriesInput = Pick<
+  RawSeriesRow,
+  'id' | 'csv_sha256' | 'sample_count' | 'ingested_at' | 'power_audits'
+>;
+
+/** Ingest updates ingested_at when samples or sidecars change. Point audits can change separately. */
+function powerSeriesInputKey(rows: readonly PowerSeriesInput[]): string {
   const parts = [...rows]
     .sort((a, b) => Number(a.id) - Number(b.id))
     .map((row) => [seriesVersionKey(row), row.power_audits ?? []]);
@@ -86,43 +90,70 @@ function decodeSeries(value: unknown): GpuPowerSeries[] {
  * scoped artifact lacks a current precomputed row. Window-level `sourceResults`
  * filtering is left to the caller, as on the samples path.
  *
- * One query reads every scoped artifact: the largest stored run is a few MB of
- * gzip, far below the Neon HTTP driver's 64 MiB response cap even hex-encoded.
+ * Read the latest attempt, the inputs to its keys and the matching rows in
+ * one snapshot. Group hosts before joining so each gzip crosses the wire once.
  */
-export function getPrecomputedPowerSeries(
+export async function getPrecomputedPowerSeries(
   sql: DbClient,
   githubRunId: number,
-  selection: Pick<GpuMetricsRunSelection, 'prefix' | 'sourceResults'> = {},
+  {
+    prefix = null,
+    sourceResults = null,
+  }: Pick<GpuMetricsRunSelection, 'prefix' | 'sourceResults'> = {},
 ): Promise<PrecomputedPowerSeries | null> {
-  return withConsistentSnapshot(async () => {
-    const run = await readLatestRun(sql, githubRunId);
-    if (!run?.has_series) return null;
-    const workflowRunId = Number(run.id);
-    const groups = groupByArtifact(
-      await readSeriesRows(sql, {
-        workflowRunId,
-        seriesIds: null,
-        prefix: selection.prefix ?? null,
-        sources: selection.sourceResults ?? null,
-      }),
-    );
-    if (groups.size === 0) return null;
-    const stored = (await sql`
-      select artifact_name, input_key, series_gz
-      from gpu_power_series
-      where workflow_run_id = ${workflowRunId}
-        and format_version = ${POWER_SERIES_FORMAT_VERSION}
-        and artifact_name = any(${[...groups.keys()]}::text[])
-    `) as { artifact_name: string; input_key: string; series_gz: unknown }[];
-    const byArtifact = new Map(stored.map((row) => [row.artifact_name, row]));
-    const series: GpuPowerSeries[] = [];
-    for (const [artifact, rows] of groups) {
-      const row = byArtifact.get(artifact);
-      if (!row || row.input_key !== powerSeriesInputKey(rows)) return null;
-      series.push(...decodeSeries(row.series_gz));
-    }
-    return { workflowRun: toWorkflowRun(run), series };
-  });
+  // Match readSeriesRows: a bundle may contain several requested windows.
+  const rows = (await sql`
+    with latest as (
+      select id, github_run_id, run_attempt, name, date, html_url, head_branch, head_sha,
+        conclusion, status, created_at
+      from workflow_runs
+      where github_run_id = ${githubRunId}
+      order by run_attempt desc
+      limit 1
+    ), artifacts as (
+      select s.workflow_run_id, s.artifact_name, jsonb_agg(jsonb_build_object(
+        'id', s.id, 'csv_sha256', s.csv_sha256,
+        'sample_count', s.sample_count, 'ingested_at', s.ingested_at,
+        'power_audits', (
+          select jsonb_agg(br.power_audit order by br.id)
+          from benchmark_result_gpu_metrics l
+          join benchmark_results br on br.id = l.benchmark_result_id
+          where l.series_id = s.id and br.power_audit is not null
+        )
+      )) as inputs
+      from latest r
+      join gpu_metric_series s on s.workflow_run_id = r.id
+      where (${prefix}::text is null or starts_with(s.artifact_name, 'gpu_metrics_' || ${prefix})
+        or (starts_with(s.artifact_name, 'power_audit_') and
+          (starts_with(s.artifact_name, 'power_audit_' || ${prefix})
+            or starts_with('power_audit_' || ${prefix}, s.artifact_name))))
+        and (${sourceResults}::text[] is null or exists (
+          select 1 from unnest(${sourceResults}::text[]) as requested(result)
+          where s.artifact_name = 'gpu_metrics_' || requested.result
+            or (starts_with(s.artifact_name, 'power_audit_') and
+              (starts_with(s.artifact_name, 'power_audit_' || requested.result)
+                or starts_with('power_audit_' || requested.result, s.artifact_name)))
+        ))
+      group by s.workflow_run_id, s.artifact_name
+    )
+    select r.*, true as has_series, a.inputs, p.input_key, p.series_gz
+    from latest r
+    join artifacts a on a.workflow_run_id = r.id
+    left join gpu_power_series p on p.workflow_run_id = r.id and p.artifact_name = a.artifact_name
+      and p.format_version = ${POWER_SERIES_FORMAT_VERSION}
+    order by a.artifact_name
+  `) as (Parameters<typeof toWorkflowRun>[0] & {
+    inputs: PowerSeriesInput[];
+    input_key: string | null;
+    series_gz: unknown;
+  })[];
+  if (rows.length === 0) return null;
+  const series: GpuPowerSeries[] = [];
+  for (const row of rows) {
+    if (row.input_key === null || row.input_key !== powerSeriesInputKey(row.inputs)) return null;
+    series.push(...decodeSeries(row.series_gz));
+  }
+  return { workflowRun: toWorkflowRun(rows[0]!), series };
 }
 
 /**
