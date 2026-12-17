@@ -376,10 +376,12 @@ export function dashboardEpControls(
   const filters = dashboardFilters(params);
   const invalidFilters: string[] = [];
   for (const key of new Set(params.keys())) {
-    if (!dashboardKeys.has(key) || key.endsWith('_hidden')) continue;
+    if (!dashboardKeys.has(key)) continue;
     const values = params.getAll(key);
     const value = values[0];
     if (values.length > 1 || !value.trim()) invalidFilters.push(key);
+    // A legend envelope that does not parse hides nothing; it never blocks the chart.
+    else if (key.endsWith('_hidden')) continue;
     else if (key === 'cx_mode') {
       if (parseEpModes(value) === null) invalidFilters.push(key);
     } else if (key === 'cx_ep') {

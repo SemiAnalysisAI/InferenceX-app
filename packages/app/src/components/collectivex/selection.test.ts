@@ -369,11 +369,20 @@ it.each(['cx_phsae=', 'cx_phsae=decode'])('ignores unrecognized dashboard keys (
 });
 
 it.each(['cx_hidden', 'cx_range_hidden', 'cx_swap_hidden'])(
+  'flags a blank or repeated %s',
+  (key) => {
+    for (const query of [`${key}=`, `${key}=%20`, `${key}=a&${key}=garbage`]) {
+      expect(
+        dashboardEpControls([buildDataset()], new URLSearchParams(query)).invalidFilters,
+      ).toEqual([key]);
+    }
+  },
+);
+
+it.each(['cx_hidden', 'cx_range_hidden', 'cx_swap_hidden'])(
   'ignores malformed %s envelopes',
   (key) => {
     for (const raw of [
-      '',
-      '  ',
       'garbage',
       '{}',
       '["/colx","", [42]]',
