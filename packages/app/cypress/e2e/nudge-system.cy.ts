@@ -107,11 +107,41 @@ function showLaunchModal(win: Cypress.AUTWindow) {
   win.localStorage.removeItem(LAUNCH_MODAL_KEY);
 }
 
+// Queue behind any idle launch armed by the eligibility check, then let React paint it.
+function waitForNewsIdle() {
+  cy.window().then(
+    (win) =>
+      new Cypress.Promise<void>((resolve) => {
+        if (typeof win.requestIdleCallback === 'function') {
+          win.requestIdleCallback(() => resolve(), { timeout: 2000 });
+        } else {
+          win.setTimeout(() => resolve(), 0);
+        }
+      }),
+  );
+  waitForRender();
+}
+
+function changeRun(search: string) {
+  cy.window().then((win) => {
+    win.history.replaceState(win.history.state, '', win.location.pathname + search);
+    win.dispatchEvent(new CustomEvent('inferencex:client-search-change', { detail: search }));
+  });
+}
+
 describe('Shared news dialog', { testIsolation: true }, () => {
   it('keeps the closed submission block in front of the dashboard', () => {
     cy.visit('/infx/inference?unofficialRun=46496439253', { onBeforeLoad: showLaunchModal });
     cy.get('[data-testid="closed-submission-modal"]').should('be.visible').and('be.focused');
+    waitForNewsIdle();
     cy.get('[data-testid="launch-modal"]').should('not.exist');
+
+    // Exercise the same mounted layout with the engine demonstrably loaded.
+    changeRun('');
+    cy.get('[data-testid="launch-modal"]').should('be.visible');
+    changeRun('?unofficialRun=46496439253');
+    cy.get('[data-testid="launch-modal"]').should('not.exist');
+    cy.get('[data-testid="closed-submission-modal"]').should('be.visible');
   });
 
   for (const [first, next, title] of [
@@ -139,6 +169,7 @@ describe('Shared news dialog', { testIsolation: true }, () => {
           },
         });
         cy.get('@readStorage').should('have.been.calledWith', LAUNCH_MODAL_KEY);
+        waitForNewsIdle();
         cy.get(dialog).should('not.exist');
         cy.visit(next, {
           onBeforeLoad(nextWin) {
