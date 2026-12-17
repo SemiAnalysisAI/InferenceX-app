@@ -78,6 +78,7 @@ const NON_METRIC_KEYS = new Set([
   'server_metrics_ingest_version',
   'server_phase_cancellations',
   'server_phase_response_errors',
+  'server_phase_request_errors',
   'server_phase_fingerprint',
   'server_counter_pair_verified',
   'server_mixed_window',

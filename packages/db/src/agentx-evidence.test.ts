@@ -119,6 +119,7 @@ describe('AgentX public counter evidence', () => {
       server_response_requests: 1,
       server_mixed_window: 1,
       server_phase_response_errors: 1,
+      server_phase_request_errors: 1,
       server_cache_incomplete: 0,
     })) {
       const result = read({ [key]: value });
@@ -126,6 +127,7 @@ describe('AgentX public counter evidence', () => {
       expect(result).not.toHaveProperty('total_generation_tokens');
       expect(result).not.toHaveProperty('server_gpu_cache_hit_rate');
       expect(result).not.toHaveProperty('server_phase_response_errors');
+      expect(result).not.toHaveProperty('server_phase_request_errors');
     }
   });
   it('blocks a nominal completion without either measured token axis', () => {
