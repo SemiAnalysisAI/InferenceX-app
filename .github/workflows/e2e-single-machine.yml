@@ -1,0 +1,62 @@
+name: 'E2E single machine experiment'
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  single-machine:
+    name: Full suite on one runner (${{ matrix.procs }} Cypress processes)
+    timeout-minutes: 45
+    runs-on: modal-ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1 is the unsliced suite. The others split it across processes on the same machine.
+        procs: [1, 4, 8, 16]
+    env:
+      CI: true
+      E2E_FIXTURES: '1'
+      PROCS: ${{ matrix.procs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Describe machine
+        run: |
+          {
+            echo "vCPUs $(nproc)"
+            lscpu | grep -E 'Model name|Thread|Core|Socket' || true
+            free -g | sed -n '1,2p'
+            df -h . | tail -1
+            command -v google-chrome Xvfb || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/setup-workspace
+        with:
+          sticky-disks: 'false'
+          cypress-binary: 'true'
+      - name: Build app
+        run: bun run build
+      - name: Start app server and display
+        run: |
+          nohup Xvfb :99 -screen 0 1280x1024x24 > /tmp/xvfb.log 2>&1 &
+          echo 'DISPLAY=:99' >> "$GITHUB_ENV"
+          nohup bun run start > /tmp/next.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 1; done'
+      - name: Run component tests
+        working-directory: packages/app
+        run: ../../.github/scripts/cypress-on-one-machine.sh component component-timings.json --component
+      - name: Run integration tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/app
+        env:
+          CYPRESS_NO_COMMAND_LOG: '1'
+        run: ../../.github/scripts/cypress-on-one-machine.sh e2e timings.json
