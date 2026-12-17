@@ -10,16 +10,15 @@ import { getChipVsPage, type ChipVsPage } from '@/lib/catalog/chip-pages';
 import { chipProfile, chipRouteParams } from '@/lib/catalog/chip-profiles';
 import { getZhChipTranslation } from '@/lib/catalog/chip-pages-zh';
 import { zhAlternates } from '@/lib/i18n/i18n';
-import { AUTHOR_NAME, SITE_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { AUTHOR_NAME } from '@semianalysisai/inferencex-constants';
 import {
   chipMetaDescription,
   chipProfileMetadata,
+  chipSocialMetadata,
   chipVsMetaDescription,
   chipMetaTitle,
   chipVsMetaTitle,
 } from '@/lib/seo/chip-meta';
-import { socialMetadata } from '@/lib/seo/social-metadata';
-import { catalogImage, chipCard } from '@/lib/seo/catalog-cards';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -57,21 +56,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     if (!translation) return {};
     const title = chipMetaTitle(entry, 'zh');
     const description = chipMetaDescription(entry, 'zh');
-    const url = `${SITE_URL}/zh/chips/${entry.slug}`;
     return {
       title,
       description,
       keywords: [...translation.keywords],
       authors: [{ name: AUTHOR_NAME }],
       alternates: zhAlternates(`/chips/${entry.slug}`),
-      ...socialMetadata({
-        title: `${title} | ${SITE_NAME}`,
-        description,
-        url,
-        locale: 'zh',
-        type: 'article',
-        images: [catalogImage(`/chips/${profile.slug}`, chipCard(profile, 'zh'))],
-      }),
+      ...chipSocialMetadata(profile, 'zh'),
     };
   }
 
@@ -79,20 +70,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!vsPage) return {};
   const title = chipVsMetaTitle(vsPage, 'zh');
   const description = chipVsMetaDescription(vsPage, 'zh');
-  const url = `${SITE_URL}/zh/chips/${vsPage.slug}`;
   return {
     title,
     description,
     keywords: vsKeywordsZh(vsPage),
     authors: [{ name: AUTHOR_NAME }],
     alternates: zhAlternates(`/chips/${vsPage.slug}`),
-    ...socialMetadata({
-      title: `${title} | ${SITE_NAME}`,
-      description,
-      url,
-      locale: 'zh',
-      type: 'article',
-    }),
+    ...chipSocialMetadata(vsPage, 'zh'),
   };
 }
 

@@ -77,7 +77,8 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
   const enPath = `/model/${slug}`;
   const url = `${SITE_URL}${isZh ? '/zh' : ''}${enPath}`;
   const model = toModel(page.entry.displayName);
-  const image = catalogImage(enPath, modelCard(page.meta.title, model, locale));
+  const card = modelCard(page.meta.title, model, locale);
+  const image = catalogImage(enPath, card);
   const description = modelMetaDescription(
     page.meta.title,
     model ? getModelArchitecture(model) : undefined,
@@ -91,7 +92,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
     alternates: isZh ? zhAlternates(enPath) : enAlternates(enPath),
     openGraph: {
       title,
-      description,
+      description: card.intro,
       url,
       siteName: SITE_NAME,
       type: 'article',
@@ -101,7 +102,7 @@ export async function modelDetailMetadata(slug: string, locale: Locale): Promise
     twitter: {
       card: 'summary_large_image',
       title,
-      description,
+      description: card.intro,
       site: AUTHOR_HANDLE,
       creator: AUTHOR_HANDLE,
       images: [image],

@@ -7,28 +7,33 @@ import {
   type ChipPageEntry,
   type ChipVsPage,
 } from '@/lib/catalog/chip-pages';
-import type { ChipProfile } from '@/lib/catalog/chip-profiles';
+import { basicChipSummary, type ChipProfile } from '@/lib/catalog/chip-profiles';
 import { enAlternates, type Locale, localePath, zhAlternates } from '@/lib/i18n/i18n';
-import { catalogImage, chipCard } from '@/lib/seo/catalog-cards';
+import { catalogImage, chipCard, chipComparisonCard } from '@/lib/seo/catalog-cards';
 import { clampMetaDescription, fitMetaTitle } from '@/lib/seo/meta-text';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 
+export function chipSocialMetadata(entry: ChipProfile | ChipVsPage, locale: Locale) {
+  const path = `/chips/${entry.slug}`;
+  const card = 'hw' in entry ? chipCard(entry, locale) : chipComparisonCard(entry, locale);
+  return socialMetadata({
+    title: `${card.title} | ${SITE_NAME}`,
+    description: card.intro,
+    url: SITE_URL + localePath(path, locale),
+    locale,
+    type: 'article',
+    images: [catalogImage(path, card)],
+  });
+}
+
 export function chipProfileMetadata(profile: ChipProfile, locale: Locale): Metadata {
   const path = `/chips/${profile.slug}`;
-  const card = chipCard(profile, locale);
-  const description = card.intro.replaceAll('\n', ' · ');
   return {
     title: profile.title,
-    description,
+    description: basicChipSummary(profile, locale),
     robots: { index: false, follow: true },
     alternates: locale === 'zh' ? zhAlternates(path) : enAlternates(path),
-    ...socialMetadata({
-      title: `${profile.title} | ${SITE_NAME}`,
-      description,
-      url: SITE_URL + localePath(path, locale),
-      locale,
-      images: [catalogImage(path, card)],
-    }),
+    ...chipSocialMetadata(profile, locale),
   };
 }
 

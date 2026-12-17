@@ -1,6 +1,5 @@
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { Model } from '@/lib/catalog/data-mappings';
 import {
   formatContextWindow,
   formatParamCount,
@@ -9,34 +8,6 @@ import {
 import { META_DESCRIPTION_MAX } from '@/lib/seo/meta-text';
 
 type Locale = 'en' | 'zh';
-
-// Use the published model guides where counts vary by release or need a qualifier.
-export const MODEL_PAGE_HIGHLIGHTS: Partial<Record<Model, Record<Locale, string>>> = {
-  [Model.DeepSeek_V4_Pro]: {
-    en: 'Hybrid CSA and HCA attention\n1M-token context window',
-    zh: '结合 CSA 与 HCA 两种注意力机制\n支持 1M token 上下文',
-  },
-  [Model.GLM_5_2]: {
-    en: 'IndexShare sparse attention\n1M-token context window',
-    zh: '采用 IndexShare 稀疏注意力\n支持 1M token 上下文',
-  },
-  [Model.Llama3_3_70B]: {
-    en: '70B dense model · 128K context',
-    zh: '70B 稠密模型 · 128K 上下文',
-  },
-  [Model.MiniMax_M2_5]: {
-    en: 'FP8 MoE · ~10B active per token',
-    zh: 'FP8 MoE · 每个 token 激活约 10B',
-  },
-  [Model.MiniMax_M3]: {
-    en: 'Multimodal MoE · 1M-token context',
-    zh: '多模态 MoE · 1M token 上下文',
-  },
-  [Model.Qwen3_8_Flash_Next]: {
-    en: '176B total · 6B active per token\nIncludes 51B in n-gram embeddings',
-    zh: '总参数 176B，含 51B n-gram 嵌入参数\n每个 token 激活 6B',
-  },
-};
 
 /** Registry labels for the measured hardware keys, newest first (HW_REGISTRY sort order). */
 export function measuredChipLabels(hardwareKeys: Iterable<string>): string[] {
@@ -48,8 +19,6 @@ export function measuredChipLabels(hardwareKeys: Iterable<string>): string[] {
 
 function specFacts(arch: ModelArchitecture | undefined, locale: Locale): string | null {
   if (!arch) return null;
-  const highlight = MODEL_PAGE_HIGHLIGHTS[arch.model]?.[locale];
-  if (highlight) return highlight.replaceAll('\n', locale === 'zh' ? '，' : ', ');
   const total = formatParamCount(arch.totalParams);
   const active = formatParamCount(arch.activeParams);
   const context = arch.contextWindow ? formatContextWindow(arch.contextWindow) : null;

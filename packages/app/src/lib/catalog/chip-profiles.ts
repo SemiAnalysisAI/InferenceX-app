@@ -41,6 +41,14 @@ export function chipProfile(slug: string) {
 
 export type ChipProfile = NonNullable<ReturnType<typeof chipProfile>>;
 
+export function basicChipSummary({ hw, title, microbenchmark }: ChipProfile, locale: Locale) {
+  const arch = locale === 'zh' ? `${hw.arch} 架构` : `${hw.arch} architecture`;
+  if (hw.tdp === null) return microbenchmark ? `uBenchX · ${microbenchmark[locale]}` : arch;
+  const watts = hw.tdp.toLocaleString('en-US');
+  const tdp = locale === 'zh' ? `单芯片 TDP ${watts} W` : `${watts} W TDP per chip`;
+  return title.includes(hw.arch) ? tdp : `${arch} · ${tdp}`;
+}
+
 export function basicChipProfiles() {
   return Object.keys(HW_REGISTRY)
     .map(chipProfile)

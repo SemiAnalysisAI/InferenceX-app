@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: enAlternates(enPath),
     ...socialMetadata({
       title: `${title} | ${SITE_NAME}`,
-      description: card.intro.replaceAll('\n', ' · '),
+      description: card.intro,
       url,
       locale: 'en',
       images: [catalogImage(enPath, card)],

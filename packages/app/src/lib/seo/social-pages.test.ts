@@ -2,13 +2,17 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { GET } from '@/app/social-card/[...path]/route';
-import { getAllChipPages } from '@/lib/catalog/chip-pages';
+import { getAllChipPages, getAllChipVsPages } from '@/lib/catalog/chip-pages';
+import { chipProfile } from '@/lib/catalog/chip-profiles';
+import { getModelPageSlugs } from '@/lib/catalog/model-pages';
+import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
 import { getAllRunPageEntries } from '@/lib/live-seo/run-pages';
 import { PUBLIC_INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 
 import { catalogImage } from './catalog-cards';
+import { chipSocialMetadata } from './chip-meta';
 import { socialCardForPath } from './social-pages';
 
 describe('public catalog covers', () => {
@@ -36,6 +40,10 @@ describe('social card page descriptors', () => {
   it('covers every public model and registered accelerator in both languages', () => {
     const paths = [
       ...PUBLIC_INFERENCE_MODEL_SLUGS.map(({ slug }) => `/infx/inference/${slug}`),
+      ...getModelPageSlugs()
+        .map((slug) => `/model/${slug}`)
+        .filter((path) => !isFeatureGatedModelPath(path)),
+      ...getAllChipVsPages().map(({ slug }) => `/chips/${slug}`),
       ...Object.keys(HW_REGISTRY).map((key) => {
         const guide = getAllChipPages().find((page) => page.hwKey === key);
         return `/chips/${guide?.slug ?? key}`;
@@ -47,16 +55,29 @@ describe('social card page descriptors', () => {
       expect(en?.intro, path).toBeTruthy();
       expect(zh?.intro, path).toBeTruthy();
       expect(zh?.intro, path).not.toBe(en?.intro);
+      for (const card of [en, zh]) {
+        // Names can contain a model size or version. The intro describes the linked page.
+        expect(card?.intro, path).not.toMatch(/\d[\d,.]*\s*(?:[BTKM]|GB|W|TB\/s)\b|\$\d/u);
+      }
     }
   });
 
-  it('distinguishes active parameter counts at prefill and decode from chip specs', () => {
-    expect(socialCardForPath('/model/deepseek-v41-flash', 'en')?.intro).toContain(
-      '8B active in prefill · 16B in decode',
-    );
-    expect(socialCardForPath('/chips/gb300-nvl72', 'zh')?.intro).toContain('单芯片 278 GB');
+  it('describes the page people will open and preserves official model names', () => {
+    expect(socialCardForPath('/model/deepseek-v41-flash', 'en')?.intro).toContain('prefill');
+    expect(socialCardForPath('/infx/inference/deepseek-v41-flash', 'en')?.intro).toContain('cost');
+    expect(socialCardForPath('/infx/inference/qwen-3-8-27b', 'en')?.caption).toContain('27B');
+    expect(socialCardForPath('/chips/gb300-nvl72', 'zh')?.intro).toContain('推理');
     expect(socialCardForPath('/chips/unknown-chip', 'zh')).toBeNull();
-    expect(socialCardForPath('/infx/inference/glm-5-3', 'en')?.intro).not.toContain('40B');
+  });
+
+  it('keeps the spec and price search title out of compact chat previews', () => {
+    const profile = chipProfile('gb300')!;
+    const card = socialCardForPath(`/chips/${profile.slug}`, 'en')!;
+    const { openGraph, twitter } = chipSocialMetadata(profile, 'en');
+    for (const preview of [openGraph, twitter]) {
+      expect(preview?.title).toBe(`${profile.title} | InferenceX`);
+      expect(preview?.description).toBe(card.intro);
+    }
   });
 
   it('keeps the homepage brand and localizes the featured inference card', () => {

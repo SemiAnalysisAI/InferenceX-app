@@ -1368,7 +1368,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-content.ts',
-    sourceSha256: '63fff6d057341fedb74555cb4c888282741fc160038b4cd56f4f8cb0d824cdd1',
+    sourceSha256: 'cfdc1e7a7249ad5586f10b3d650cb5d0310840dba620b9307b6c67a2680cd13b',
     reviewArea: {
       en: 'Public content fields, selectors and visibility.',
       zh: '公开内容的字段、筛选参数和可见范围。',

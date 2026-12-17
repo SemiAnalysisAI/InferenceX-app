@@ -1,106 +1,103 @@
 import { createHash } from 'node:crypto';
 
-import { getChipSpec } from '@/lib/catalog/chip-pages';
-import type { ChipProfile } from '@/lib/catalog/chip-profiles';
+import type { ChipVsPage } from '@/lib/catalog/chip-pages';
+import { type ChipProfile, relatedChipBenchmarks } from '@/lib/catalog/chip-profiles';
 import { Model } from '@/lib/catalog/data-mappings';
-import {
-  formatContextWindow,
-  formatParamCount,
-  getModelArchitecture,
-} from '@/lib/catalog/model-architectures';
-import { MODEL_PAGE_HIGHLIGHTS } from '@/lib/catalog/model-meta-description';
+import { getModelArchitecture } from '@/lib/catalog/model-architectures';
 import type { Locale } from '@/lib/i18n/i18n';
 import type { InferenceModelSlug } from '@/lib/routing/inference-model-slug';
 
 import type { SocialCard } from './og-image-render';
 import { pageSocialImage } from './social-metadata';
 
-// Launch facts from MODEL_REGISTRY for models without an architecture diagram.
-const launchFacts: Partial<Record<Model, Record<Locale, string>>> = {
-  [Model.Ergo]: { en: '1.1T MoE · 55B active per token', zh: '1.1T MoE · 每个 token 激活 55B' },
-  [Model.Kimi_K3_1_Pro]: {
-    en: '2.8T parameters\nDFlash and DSpark shown separately',
-    zh: '2.8T 参数\nDFlash 与 DSpark 的结果分开展示',
-  },
+type ModelTopics = Partial<Record<Model, Record<Locale, string>>>;
+
+// Only override the default when the linked page covers a distinctive workload or topic.
+const workloads: ModelTopics = {
   [Model.GLM_5_3_Flash]: {
-    en: 'AgentX multi-turn coding traces',
-    zh: 'AgentX 多轮编程轨迹测试',
+    en: 'Multi-turn coding benchmarks',
+    zh: '查看多轮编程任务的推理表现',
+  },
+  [Model.Kimi_K3_1_Pro]: {
+    en: 'DFlash and DSpark benchmarks',
+    zh: '查看 DFlash 与 DSpark 的推理表现',
+  },
+  [Model.Qwen3_8_27B_Eager]: {
+    en: 'Inference without CUDA graphs',
+    zh: '关闭 CUDA Graph 后的推理表现',
   },
 };
 
-function modelIntro(model: Model, locale: Locale) {
-  const arch = getModelArchitecture(model);
-  if (!arch) return launchFacts[model]?.[locale];
-  const highlight = MODEL_PAGE_HIGHLIGHTS[model]?.[locale];
-  if (highlight) return highlight;
-  const total = formatParamCount(arch.totalParams);
-  if (arch.architectureType === 'dense') {
-    const window = arch.advertisedContextWindow ?? arch.contextWindow;
-    const dense = locale === 'zh' ? `${total} 稠密模型` : `${total} dense model`;
-    if (!window) return dense;
-    const context = formatContextWindow(window);
-    return locale === 'zh' ? `${dense} · ${context} 上下文` : `${dense} · ${context} context`;
-  }
-  const active = formatParamCount(arch.activeParams);
-  if (arch.activeParamsPrefill !== undefined) {
-    const prefill = formatParamCount(arch.activeParamsPrefill);
-    const memory =
-      arch.conditionalMemoryParams && arch.conditionalMemoryName
-        ? ` + ${formatParamCount(arch.conditionalMemoryParams)} ${arch.conditionalMemoryName}`
-        : '';
-    return locale === 'zh'
-      ? `${total} 主干${memory}\nprefill 激活 ${prefill} · decode 激活 ${active}`
-      : `${total} backbone${memory}\n${prefill} active in prefill · ${active} in decode`;
-  }
-  return locale === 'zh'
-    ? `${total} MoE · 每个 token 激活 ${active}`
-    : `${total} MoE · ${active} active per token`;
-}
+const guideTopics: ModelTopics = {
+  [Model.DeepSeek_R1]: { en: 'How it learned to reason', zh: '模型如何学会推理' },
+  [Model.DeepSeek_V4_1_Flash]: {
+    en: 'How prefill and decoding differ',
+    zh: '预填充与解码有何不同',
+  },
+  [Model.GLM_5_2]: { en: 'How IndexShare works', zh: 'IndexShare 如何复用注意力索引' },
+  [Model.Kimi_K3]: { en: 'How Kimi Delta Attention works', zh: 'Kimi Delta Attention 如何工作' },
+  [Model.GptOss]: {
+    en: 'Local and full attention explained',
+    zh: '局部注意力与全局注意力如何交替',
+  },
+  [Model.Qwen3_8_Flash_Next]: {
+    en: 'How it uses n-gram embeddings',
+    zh: '模型如何使用 n-gram 嵌入',
+  },
+  [Model.Qwen3_8_27B_Eager]: { en: 'What changes in eager mode', zh: '即时执行模式有何不同' },
+};
 
 export function inferenceCard(entry: InferenceModelSlug, locale: Locale) {
-  const intro = modelIntro(entry.model, locale);
   return {
     art: 'inference',
     title: 'InferenceX',
-    caption: intro ? entry.seoName : entry.label,
+    caption: entry.seoName,
     intro:
-      intro ??
-      (locale === 'zh' ? '对比各芯片的推理延迟与吞吐量' : 'Latency and throughput by chip'),
+      workloads[entry.model]?.[locale] ??
+      (locale === 'zh' ? '对比不同芯片的推理速度与成本' : 'Compare speed and cost by chip'),
     locale,
   } satisfies SocialCard;
 }
 
-export function modelCard(title: string, model: Model | undefined, locale: Locale): SocialCard {
-  return {
-    art: 'model',
-    title,
-    intro:
-      (model && modelIntro(model, locale)) ??
-      (locale === 'zh' ? '模型架构与评估结果' : 'Architecture and evaluations'),
-    locale,
-  };
+function guideIntro(model: Model | undefined, locale: Locale) {
+  const topic = model && guideTopics[model];
+  if (topic) return topic[locale];
+  const arch = model && getModelArchitecture(model);
+  if (arch?.attentionType === 'Hybrid')
+    return locale === 'zh' ? '混合注意力如何工作' : 'How hybrid attention works';
+  if (arch?.architectureType === 'moe')
+    return locale === 'zh' ? '模型如何选择专家' : 'How the model selects experts';
+  return locale === 'zh' ? '模型架构与评估结果' : 'Architecture and evaluations';
 }
 
-export function chipCard({ title, guide, hw, microbenchmark }: ChipProfile, locale: Locale) {
-  let intro: string;
-  if (guide) {
-    const spec = getChipSpec(guide);
-    const memory = `${spec.memory} ${spec.memoryType}`;
-    intro =
-      locale === 'zh'
-        ? `单芯片 ${memory}\n显存带宽 ${spec.memoryBandwidth}`
-        : `${memory} per chip\n${spec.memoryBandwidth} memory bandwidth`;
-  } else {
-    const arch = locale === 'zh' ? `${hw.arch} 架构` : `${hw.arch} architecture`;
-    if (hw.tdp === null) {
-      intro = microbenchmark ? `uBenchX · ${microbenchmark[locale]}` : arch;
-    } else {
-      const watts = hw.tdp.toLocaleString('en-US');
-      const tdp = locale === 'zh' ? `单芯片 TDP ${watts} W` : `${watts} W TDP per chip`;
-      intro = title.includes(hw.arch) ? tdp : `${arch}\n${tdp}`;
-    }
-  }
-  return { art: 'hardware', title, intro, locale } satisfies SocialCard;
+export function modelCard(title: string, model: Model | undefined, locale: Locale) {
+  return { art: 'model', title, intro: guideIntro(model, locale), locale } satisfies SocialCard;
+}
+
+function chipIntro(profile: ChipProfile, locale: Locale) {
+  if (profile.guide) return locale === 'zh' ? '推理场景与使用成本' : 'Inference workloads and cost';
+  if (profile.microbenchmark) return `uBenchX · ${profile.microbenchmark[locale]}`;
+  if (relatedChipBenchmarks(profile, locale).length > 0)
+    return locale === 'zh' ? '查看这款芯片的测试动态' : 'Recent benchmark updates';
+  return locale === 'zh' ? '硬件概览' : 'Hardware overview';
+}
+
+export function chipCard(profile: ChipProfile, locale: Locale) {
+  return {
+    art: 'hardware',
+    title: profile.title,
+    intro: chipIntro(profile, locale),
+    locale,
+  } satisfies SocialCard;
+}
+
+export function chipComparisonCard(pair: ChipVsPage, locale: Locale) {
+  return {
+    art: 'compare',
+    title: `${pair.a.label} vs ${pair.b.label}`,
+    intro: locale === 'zh' ? '对比显存、功耗与成本' : 'Compare memory, power and cost',
+    locale,
+  } satisfies SocialCard;
 }
 
 // Bump for artwork or layout changes that leave the catalog text unchanged.

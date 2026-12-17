@@ -29,7 +29,7 @@ import type { HuaweiTestSlug } from '@/components/ubenchx/huawei/tests';
 import type { Trainium3TestSlug } from '@/components/ubenchx/trainium3/tests';
 
 import { articleCard } from './article-card';
-import { chipCard, inferenceCard, modelCard } from './catalog-cards';
+import { chipCard, chipComparisonCard, inferenceCard, modelCard } from './catalog-cards';
 import type { SocialArt, SocialCard } from './og-image-render';
 
 type Localized = Record<Locale, string>;
@@ -245,14 +245,7 @@ export function socialCardForPath(enPath: string, locale: Locale): SocialCard | 
     const chip = chipProfile(parts[1]);
     if (chip) return chipCard(chip, locale);
     const pair = getChipVsPage(parts[1]);
-    return pair
-      ? detail(
-          'compare',
-          `${pair.a.label} vs ${pair.b.label}`,
-          locale,
-          locale === 'zh' ? '芯片规格与性能对比' : 'Chip specs and performance',
-        )
-      : null;
+    return pair ? chipComparisonCard(pair, locale) : null;
   }
   if (parts[0] === 'run' && parts.length === 2) {
     const run = getRunPageEntry(parts[1]);

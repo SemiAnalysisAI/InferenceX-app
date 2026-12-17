@@ -142,11 +142,11 @@ Present what you inferred and ask about anything not visible in artifacts:
 
 Deploying the registries publishes English and Chinese share links. The site renders a JPEG on request using the existing artwork. No image upload or separate job is needed.
 
-- Models use `/infx/inference/<slug>`. An architecture record supplies parameter counts. Without one, the cover uses a launch note or the registered label and dashboard topic.
+- Models use `/infx/inference/<slug>`. The share card shows the registered name and what the benchmark compares. A published `/model/<slug>` guide gets a separate introduction to its architecture or evaluations.
 - Accelerators use `/chips/<hardware-key>`. A basic profile stays out of search and the sitemap. When a full guide uses another slug, the original link redirects to it.
-- Prefix either page path with `/zh` for Chinese. Only public catalog facts go on the cover. Raw runs and query filters do not create new covers or clips.
+- Prefix the page path with `/zh` for Chinese. Share images and social descriptions name the page topic. Specifications remain on the site and in the API. Raw runs and query filters do not create new covers or clips.
 
-The unit suite checks the registries and shared sitemap routes. Changing catalog text updates the image URL automatically. For artwork or layout edits alone, bump `RENDER_REVISION` in `lib/seo/catalog-cards.ts`. After deploy, open the page's `og:image` and `twitter:image` to verify the JPEG. Existing chat previews may stay cached.
+The unit suite checks the registries and shared sitemap routes. Changing the displayed name or introduction updates the image URL. For artwork or layout edits alone, bump `RENDER_REVISION` in `lib/seo/catalog-cards.ts`. After deploy, open the page's `og:image` and `twitter:image` to verify the JPEG. Existing chat previews may stay cached.
 
 ## Adding a New Precision
 
