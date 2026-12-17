@@ -119,36 +119,45 @@ export class SiteSearchEngine {
   /**
    * Loads the index built with the site. Only when that file is missing (for example in
    * `next dev`) does search fall back to seeding from llms.txt and fetching pages one by one.
+   * A failed request made before search opens (a hover prefetch) is retried on the next call
+   * instead of committing the tab to the fallback.
    */
   seed(): Promise<void> {
     this.seeding ??= (async () => {
-      if (!(await this.loadPrebuilt())) await this.seedFromLlmsTxt();
+      const prebuilt = await this.loadPrebuilt();
+      if (prebuilt === 'failed' && !this.running) {
+        this.seeding = null;
+        return;
+      }
+      if (prebuilt !== 'loaded') await this.seedFromLlmsTxt();
       this.seeded = true;
       this.emit();
     })();
     return this.seeding;
   }
 
-  private async loadPrebuilt(): Promise<boolean> {
+  private async loadPrebuilt(): Promise<'loaded' | 'missing' | 'failed'> {
+    let data: unknown;
     try {
       const res = await this.fetchImpl(prebuiltIndexUrl(this.locale), {
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return false;
-      const data: unknown = await res.json();
-      if (!isPrebuiltIndex(data, this.locale)) return false;
-      // Pages already indexed from the live DOM are fresher than the build snapshot.
-      const live = new Set(this.crawled);
-      const docs = data.docs.filter((doc) => !live.has(canonicalPath(pagePath(doc.url))));
-      this.index.replacePages(docs);
-      for (const path of data.paths) {
-        this.crawled.add(path);
-        this.dequeue(path);
-      }
-      return true;
-    } catch {
-      return false;
+      if (res.status === 404) return 'missing';
+      if (!res.ok) return 'failed';
+      data = await res.json();
+    } catch (error) {
+      return error instanceof SyntaxError ? 'missing' : 'failed';
     }
+    if (!isPrebuiltIndex(data, this.locale)) return 'missing';
+    // Pages already indexed from the live DOM are fresher than the build snapshot.
+    const live = new Set(this.crawled);
+    const docs = data.docs.filter((doc) => !live.has(canonicalPath(pagePath(doc.url))));
+    this.index.replacePages(docs);
+    for (const path of data.paths) {
+      this.crawled.add(path);
+      this.dequeue(path);
+    }
+    return 'loaded';
   }
 
   private async seedFromLlmsTxt(): Promise<void> {

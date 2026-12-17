@@ -121,8 +121,10 @@ describe('SiteSearchEngine without a prebuilt index', () => {
     engine.indexLiveDocument('/about');
     expect(engine.search('engineer')[0].url).toBe('/about#team');
 
+    engine.start();
     await engine.seed();
     expect(engine.status().seeded).toBe(true);
+    expect(engine.search('engineer')[0].url).toBe('/about#team');
   });
 
   it('crawls the Chinese tree for /zh sessions', async () => {
@@ -319,5 +321,25 @@ describe('SiteSearchEngine with a prebuilt index', () => {
       expect(paths).toContain('/llms.txt');
       expect(paths).toContain('/zh/chips/b200');
     }
+  });
+
+  it('retries the index after a failed prefetch instead of falling back to the crawl', async () => {
+    let attempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input) !== INDEX_URL) return Promise.resolve(response(html('page', '<p>x</p>')));
+      attempts++;
+      return attempts === 1
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve(prebuilt('en'));
+    });
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    await engine.seed();
+    expect(engine.status().seeded).toBe(false);
+
+    engine.start();
+    await engine.seed();
+    await settle(engine);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([INDEX_URL, INDEX_URL]);
+    expect(engine.search('watts')[0].url).toBe('/chips/b200#power');
   });
 });
