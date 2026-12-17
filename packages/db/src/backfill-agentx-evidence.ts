@@ -52,6 +52,7 @@ import {
 const evidenceKeys = [
   'server_phase_cancellations',
   'server_phase_response_errors',
+  'server_phase_request_errors',
   'server_phase_fingerprint',
   ...responseKeys,
   ...CACHE_RATE_KEYS,

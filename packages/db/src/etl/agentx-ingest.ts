@@ -821,6 +821,8 @@ export async function processAgentxProfile(
   const previous = phase?.replay ? metrics.server_phase_cancellations : undefined;
   const priorErrors = phase?.replay ? (metrics.server_phase_response_errors ?? 0) : 0;
   delete metrics.server_phase_response_errors;
+  const priorFailed = phase?.replay ? (metrics.server_phase_request_errors ?? 0) : 0;
+  delete metrics.server_phase_request_errors;
   const priorHash: unknown = phase?.replay ? metrics.server_phase_fingerprint : undefined;
   delete metrics.server_phase_cancellations;
   delete metrics.server_phase_fingerprint;
@@ -841,7 +843,8 @@ export async function processAgentxProfile(
         ? null
         : undefined;
   const count = phase?.replay ? previous : observedCount;
-  const errors = phase?.replay ? priorErrors : (proof?.errors ?? 0);
+  const failed = phase?.replay ? priorFailed : (proof?.requestErrors ?? 0);
+  const errors = phase?.replay ? priorErrors + priorFailed : (proof?.errors ?? 0);
   // Archive replays have no log file. Bind its original observation to both
   // inputs, the completed population and the logged count, not just a run ID.
   const fingerprint =
@@ -853,6 +856,7 @@ export async function processAgentxProfile(
               count,
               phase.csv.length,
               ...(errors ? [errors] : []),
+              ...(failed ? [failed] : []),
             ]),
           )
           .update(phase.csv)
@@ -882,7 +886,9 @@ export async function processAgentxProfile(
   const conflictingLog =
     phase?.replay &&
     phase.logged !== undefined &&
-    (observedCount !== previous || (proof?.errors ?? 0) !== priorErrors);
+    (observedCount !== previous ||
+      (proof?.errors ?? 0) !== errors ||
+      (proof?.requestErrors ?? 0) !== failed);
   const replayed =
     errors && candidate && typeof count === 'number'
       ? {
@@ -890,6 +896,7 @@ export async function processAgentxProfile(
           completed: candidate.completed + errors,
           cancelled: count,
           errors,
+          requestErrors: failed,
         }
       : count;
   const logged = conflictingLog
@@ -901,18 +908,22 @@ export async function processAgentxProfile(
   // exact normal finishes and prompt closure, not just an error count.
   const successful = usage.result();
   const errorInput = cancellations?.errorInputs();
+  // A failed request has no response usage to close on. It leaves the
+  // cancellation count intact but earns no allowance of its own.
   const errorsBound =
     !errors ||
     (pending &&
       logged &&
       typeof logged === 'object' &&
-      logged.cancelled === 0 &&
-      logged.sent === pending.normalFinishes &&
-      pending.excess === errors &&
-      successful &&
-      typeof errorInput === 'number' &&
-      pending.prompt === successful.server_response_prompt_tokens + errorInput &&
-      pending.generation >= successful.server_response_generation_tokens);
+      (failed
+        ? failed === errors && pending.excess <= logged.cancelled
+        : logged.cancelled === 0 &&
+          logged.sent === pending.normalFinishes &&
+          pending.excess === errors &&
+          successful &&
+          typeof errorInput === 'number' &&
+          pending.prompt === successful.server_response_prompt_tokens + errorInput &&
+          pending.generation >= successful.server_response_generation_tokens));
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (
@@ -936,7 +947,8 @@ export async function processAgentxProfile(
       if (logged && digest && typeof count === 'number')
         Object.assign(metrics, {
           server_phase_cancellations: count,
-          ...(errors ? { server_phase_response_errors: errors } : {}),
+          ...(errors > failed ? { server_phase_response_errors: errors - failed } : {}),
+          ...(failed ? { server_phase_request_errors: failed } : {}),
           server_phase_fingerprint: digest,
         });
     }

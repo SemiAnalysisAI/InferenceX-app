@@ -544,6 +544,57 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
     );
     expect(metrics.server_mixed_window).toBe(1);
   });
+  it('keeps the cancellation budget beside a failed request but grants the failure no allowance', async () => {
+    const input = Buffer.from(combined);
+    const failure = JSON.stringify({
+      metadata: { benchmark_phase: 'profiling', x_request_id: 'failed', was_cancelled: false },
+      error: { type: 'ClientOSError', message: 'Cannot write to closing transport' },
+    });
+    const rejected = JSON.stringify({
+      metadata: { benchmark_phase: 'profiling', x_request_id: 'rejected' },
+      error: { type: 'InvalidInferenceResultError', message: 'No content' },
+      metrics: { error_isl: { unit: 'tokens', value: 10 } },
+    });
+    const proof = { sent: 13, completed: 11, cancelled: 2, errors: 1, requestErrors: 1 };
+    const ingest = async (
+      lines: string[],
+      phase: Parameters<typeof processAgentxProfile>[3],
+      stored: Record<string, number> = {},
+    ) => {
+      const point = makePoint();
+      Object.assign(
+        point.metrics,
+        { mean_input_tokens: 100, mean_output_tokens_actual: 10 },
+        stored,
+      );
+      const candidate = applyAgentxScrape(point, {}, input);
+      await processAgentxProfile(point.metrics, candidate, lines, phase);
+      return point.metrics;
+    };
+    const requests = [...profileWindow(10, 0), failure];
+    const bound = await ingest(requests, { csv: input, logged: proof });
+    expect(bound).toMatchObject({
+      server_counter_pair_verified: 1,
+      server_phase_cancellations: 2,
+      server_phase_request_errors: 1,
+    });
+    expect(bound).not.toHaveProperty('server_phase_response_errors');
+    const cases: [string[], typeof proof][] = [
+      [requests, { ...proof, sent: 12, cancelled: 1 }],
+      [profileWindow(10, 0), proof],
+      [[...requests, rejected], { ...proof, sent: 14, completed: 12, errors: 2 }],
+    ];
+    for (const [lines, logged] of cases) {
+      const withheld = await ingest(lines, { csv: input, logged });
+      expect(withheld.server_mixed_window).toBe(1);
+    }
+    const replay = await ingest(requests, { csv: input, replay: true }, bound);
+    expect(replay.server_counter_pair_verified).toBe(1);
+    const unbound = { ...bound };
+    delete unbound.server_phase_request_errors;
+    const stale = await ingest(requests, { csv: input, replay: true }, unbound);
+    expect(stale.server_mixed_window).toBe(1);
+  });
   it('keeps verified frontend totals but not reuse from an aborted worker window', () => {
     const frontend = csv.replace(
       'Endpoint,Type,Metric,count,sum,engine_type',
