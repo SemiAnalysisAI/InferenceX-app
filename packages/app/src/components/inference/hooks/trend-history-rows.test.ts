@@ -128,6 +128,27 @@ describe('compactTrendHistory', () => {
     expect(point?.tokenRevenuePerGpuHour).toBeUndefined();
   });
 
+  it('does not price an invalid profile at a flat rate after compact history transport', async () => {
+    const row = curve('2026-03-01', 1, () => ({
+      p90_full_response_itl: 0.01,
+      input_tput_per_gpu: 200,
+      server_profile_invalid: 1,
+      total_prompt_tokens: 51355916,
+      total_generation_tokens: 266,
+      server_gpu_cache_hit_rate: 0.83,
+    }))[0];
+    Object.assign(row.metrics, { server_counter_status: 'missing', server_cache_available: false });
+    const [expanded] = await overWire([row]);
+    const point = rowToLightweightPoint(expanded, ['tokenRevenuePerGpuHour'], {
+      ...NORMALIZED_TOKEN_REVENUE_PRICING,
+      cachedInputPerMillion: 1,
+    });
+    expect(point?.server_profile_invalid).toBe(1);
+    expect(point?.total_prompt_tokens).toBeUndefined();
+    expect(point?.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(point?.tokenRevenuePerGpuHour).toBeUndefined();
+  });
+
   it('restores every row column and the run provenance exactly as present', async () => {
     const audit = {
       sensor_kind: 'grace_socket' as const,

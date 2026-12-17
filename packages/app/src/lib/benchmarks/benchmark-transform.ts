@@ -465,6 +465,7 @@ export function rowToAggDataEntry(
     entry.server_cache_available = !cacheBlocked;
   }
   if (cacheBlocked) entry.server_cache_incomplete = 1;
+  if (isAgentic && m.server_profile_invalid === 1) entry.server_profile_invalid = 1;
   if (!cacheBlocked && m.server_cache_tiers_verified === 1) entry.server_cache_tiers_verified = 1;
   // Computed from the stored total-token joules, before the uncached token basis rescales them.
   const activeEnergy = activeTokenEnergy({

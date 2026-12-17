@@ -84,6 +84,50 @@ describe('AgentX public counter evidence', () => {
       cacheAvailable: false,
     });
   });
+  it('keeps only unmarked paired observations with absent means on the benchmark wire', () => {
+    const raw = {
+      total_requests_completed: 1,
+      total_prompt_tokens: 51355916,
+      total_generation_tokens: 266,
+      server_gpu_cache_hit_rate: 0.8347280574257502,
+      server_cpu_cache_hit_rate: 0,
+      server_external_cache_hit_rate: 0,
+    };
+    const read = (extra: Record<string, number> = {}) =>
+      publicServerEvidence({
+        benchmark_type: 'agentic_traces',
+        metrics: { ...raw, gpu_kv_cache_usage_pct: 0.01693, ...extra },
+      }).metrics;
+    expect(isLegacyAgentxRead(raw)).toBe(false);
+    expect(agentxEvidence(raw)).toEqual({ status: 'missing', cacheAvailable: false });
+    expect(read()).toEqual({
+      ...raw,
+      server_profile_invalid: 1,
+      server_counter_status: 'missing',
+      server_cache_available: false,
+      server_cache_incomplete: 1,
+    });
+    for (const [key, value] of Object.entries({
+      total_requests_completed: 0,
+      total_prompt_tokens: 0,
+      total_generation_tokens: -1,
+      mean_input_tokens: 0,
+      mean_output_tokens_actual: -1,
+      server_trace_identity_mismatch: 1,
+      server_counter_pair_verified: 1,
+      server_metrics_ingest_version: 1,
+      server_response_requests: 1,
+      server_mixed_window: 1,
+      server_phase_response_errors: 1,
+      server_cache_incomplete: 0,
+    })) {
+      const result = read({ [key]: value });
+      expect(result).not.toHaveProperty('total_prompt_tokens');
+      expect(result).not.toHaveProperty('total_generation_tokens');
+      expect(result).not.toHaveProperty('server_gpu_cache_hit_rate');
+      expect(result).not.toHaveProperty('server_phase_response_errors');
+    }
+  });
   it('blocks a nominal completion without either measured token axis', () => {
     expect(
       publicServerEvidence({

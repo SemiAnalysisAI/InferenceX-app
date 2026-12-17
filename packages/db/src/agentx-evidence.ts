@@ -155,6 +155,30 @@ export function publicServerEvidence<
   // An absent status selects the pre-rollout reader in the app. Do not stamp
   // retained producer totals or cache rates as a verified counter pair.
   if (isLegacyAgentxRead(metrics)) return { ...row, metrics };
+  // An old producer could report both server totals but no client means.
+  // Preserve that observation only on the benchmark wire. Never extend
+  // isLegacyAgentxRead: traces, percentiles and pricing must remain blocked.
+  if (
+    positive(metrics.total_requests_completed) &&
+    Number.isSafeInteger(metrics.total_requests_completed) &&
+    (metrics.mean_input_tokens ?? null) === null &&
+    (metrics.mean_output_tokens_actual ?? null) === null &&
+    positive(metrics.total_prompt_tokens) &&
+    positive(metrics.total_generation_tokens) &&
+    !evidenceMarkers.some((key) => key in metrics) &&
+    !('server_phase_fingerprint' in row.metrics) &&
+    !('server_phase_cancellations' in row.metrics) &&
+    !('server_phase_response_errors' in row.metrics)
+  ) {
+    delete metrics.gpu_kv_cache_usage_pct;
+    Object.assign(metrics, {
+      server_profile_invalid: 1,
+      server_counter_status: 'missing',
+      server_cache_available: false,
+      server_cache_incomplete: 1,
+    });
+    return { ...row, metrics };
+  }
   const { status, cacheAvailable } = agentxEvidence(metrics);
   if (invalidPopulation(metrics)) metrics.server_profile_invalid = 1;
   if (metrics.server_trace_identity_mismatch === 1 || metrics.server_profile_invalid === 1) {

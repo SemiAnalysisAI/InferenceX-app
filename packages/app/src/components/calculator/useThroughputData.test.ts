@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 
 import type { BenchmarkRow } from '@/lib/api/api';
+import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { overlayRunIndex } from '@/lib/charts/overlay-run-style';
 import previewSnapshots from '../../../cypress/fixtures/preview-snapshots.json';
@@ -1052,6 +1053,27 @@ const agentic = (percentile: Percentile) =>
 
 describe('buildGpuGroups', () => {
   const shared = { sequence: Scenario.OneK_OneK, precisions: ['fp4'] };
+
+  it('excludes invalid profiles from calculator pricing even with usable rates and raw totals', () => {
+    const row = agenticRow(24, 50, 10, 1000);
+    const options = {
+      ...shared,
+      sequence: Scenario.AgenticTraces,
+      classify: singlePrecisionClassify,
+    };
+    expect(Object.keys(buildGpuGroups([row], options).grouped)).toHaveLength(1);
+    Object.assign(row.metrics, {
+      server_profile_invalid: 1,
+      server_counter_status: 'missing',
+      server_cache_available: false,
+      total_prompt_tokens: 51355916,
+      total_generation_tokens: 266,
+      server_gpu_cache_hit_rate: 0.83,
+    });
+    const projected = toCalculatorBenchmarkRows([row], Scenario.AgenticTraces);
+    expect(projected[0]?.metrics.server_profile_invalid).toBe(1);
+    expect(buildGpuGroups(projected, options).grouped).toEqual({});
+  });
 
   it('groups rows by the caller-supplied key and derives cost + power metrics', () => {
     const { grouped, groupMeta, hwConfigMap } = buildGpuGroups(

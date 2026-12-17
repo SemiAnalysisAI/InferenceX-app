@@ -41,6 +41,7 @@ export function tokenMixSetsPrice(pricing: TokenRevenuePricing, cacheHits: boole
 }
 
 export function inputTokenShareForRevenue(point: InferenceData): number | null {
+  if (point.server_profile_invalid === 1) return null;
   // Per deployment chip on either chip basis, so the mix never follows the toggle.
   const measured = measuredInputShare(point, RATE_SUM_RELATIVE_TOLERANCE);
   if (measured !== null) return measured;
@@ -97,6 +98,7 @@ export function tokenRevenuePerGpuHour(
   point: InferenceData,
   pricing: TokenRevenuePricing,
 ): number | null {
+  if (point.server_profile_invalid === 1) return null;
   const total = point.tput_per_gpu ?? 0;
   const cacheHitRate = pricingCacheHitRate(point);
   const incomplete = cacheUnavailable(point);

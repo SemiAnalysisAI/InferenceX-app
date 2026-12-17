@@ -117,6 +117,7 @@ type TrendPointBase = Pick<
   | 'server_gpu_cache_hit_rate'
   | 'server_cache_incomplete'
   | 'server_counter_status'
+  | 'server_profile_invalid'
   | 'server_cache_available'
   | 'server_external_cache_hit_rate'
   | 'server_cpu_cache_hit_rate'
@@ -261,6 +262,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         server_gpu_cache_hit_rate: (agenticEntry ?? metrics).server_gpu_cache_hit_rate,
         server_cache_incomplete: (agenticEntry ?? metrics).server_cache_incomplete,
         server_counter_status: agenticEntry?.server_counter_status,
+        server_profile_invalid: agenticEntry?.server_profile_invalid,
         server_cache_available: agenticEntry?.server_cache_available,
         server_external_cache_hit_rate: (agenticEntry ?? metrics).server_external_cache_hit_rate,
         server_cpu_cache_hit_rate: (agenticEntry ?? metrics).server_cpu_cache_hit_rate,

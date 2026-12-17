@@ -226,6 +226,8 @@ export function buildGpuGroups<M extends GroupMeta>(
   const hwConfigMap: HardwareConfig = {};
 
   for (const row of rows) {
+    if (row.benchmark_type === 'agentic_traces' && row.metrics.server_profile_invalid === 1)
+      continue;
     if (rowToScenario(row) !== scenario) continue;
     if (!precisions.includes(row.precision)) continue;
     if (!supportsTokenMetric(row, tokenType)) continue;

@@ -9,6 +9,7 @@ const CALCULATOR_METRIC_KEYS = new Set([
   'server_gpu_cache_hit_rate',
   'server_cache_incomplete',
   'server_counter_status',
+  'server_profile_invalid',
   'server_cache_available',
   'server_token_coverage_mismatch',
   'server_cache_tiers_verified',

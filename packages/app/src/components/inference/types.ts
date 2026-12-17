@@ -163,6 +163,7 @@ export interface AggDataEntry {
   server_gpu_cache_hit_rate?: number;
   server_cache_incomplete?: number;
   server_counter_status?: ServerCounterStatus;
+  server_profile_invalid?: 1;
   server_cache_available?: boolean;
   server_cache_tiers_verified?: number;
   server_external_cache_hit_rate?: number;
