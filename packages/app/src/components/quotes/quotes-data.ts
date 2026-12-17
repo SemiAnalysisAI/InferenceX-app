@@ -29,6 +29,17 @@ export const QUOTES: Quote[] = [
     logo: 'google-color.svg',
   },
   {
+    text: "Perplexity Teammate powers roughly 95% of InferenceX's engineering workflow, from benchmark recipes to partner reviews to dashboard updates. Open, reproducible benchmarks like InferenceX are exactly the kind of complex, long-running work our agents were built for.",
+    textZh:
+      'InferenceX 约 95% 的工程工作流由 Perplexity Teammate 驱动，涵盖基准测试配方、合作伙伴评审和仪表盘更新。InferenceX 这样开放、可复现的基准测试，正是我们的智能体所擅长的复杂、长时间运行的工作。',
+    name: 'Denis Yarats',
+    title: 'Co-Founder & CTO, Perplexity',
+    titleZh: 'Perplexity 联合创始人兼首席技术官',
+    org: 'Perplexity',
+    logo: 'perplexity.svg',
+    link: 'https://x.com/denisyarats',
+  },
+  {
     text: "Ray Serve LLM's mission is to be best way to scale Ray-native LLM inference, including ergonomic Python APIs for low-latency serving across heterogeneous clusters and inference engines. Having transparent benchmark runs with engine configurations available gives us trusted reference datapoints to compare against. This makes InferenceX particularly helpful for understanding serving performance and ensuring Ray Serve LLM stays lightweight and performant.",
     textZh:
       'Ray Serve LLM 的使命是成为扩展 Ray 原生 LLM 推理的最佳方式，其中包括提供易用的 Python API，支持跨异构集群和推理引擎的低延迟服务。公开透明的基准测试运行记录及其引擎配置，为我们提供了可信赖的参考数据，便于对比。这让 InferenceX 对理解推理服务性能、确保 Ray Serve LLM 保持轻量且高性能尤其有帮助。',
@@ -644,6 +655,7 @@ export const QUOTES: Quote[] = [
 
 export const CAROUSEL_ORGS = [
   'Google',
+  'Perplexity',
   'MiniMax',
   'Moonshot AI',
   'Alibaba Qwen',
