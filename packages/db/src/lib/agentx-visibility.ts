@@ -205,14 +205,18 @@ const traceSeries = [
 const engines = (view: TraceServerMetrics | null) =>
   view?.kvCacheUsageByEngine.filter(({ points }) => points.length > 0).length ?? 0;
 
-/** Served trace series and pool size present before and missing after. */
+// A rebuild trims a chart to the measured window. One that keeps under half
+// of its points has lost most of what the page showed.
+const gutted = (before: number, after = 0) => after * 2 < before;
+
+/** Served trace series and pool size present before and missing or gutted after. */
 export function traceLoss(before: TraceServerMetrics | null, after: TraceServerMetrics | null) {
   if (!before) return [];
-  const lost: string[] = traceSeries.filter(
-    (key) => before[key].length > 0 && !after?.[key].length,
+  const lost: string[] = traceSeries.filter((key) =>
+    gutted(before[key].length, after?.[key].length),
   );
   for (const [name, points] of Object.entries(before.promptTokensBySource)) {
-    if (points.length > 0 && !after?.promptTokensBySource[name]?.length)
+    if (gutted(points.length, after?.promptTokensBySource[name]?.length))
       lost.push(`promptTokensBySource.${name.replaceAll(/[^A-Za-z0-9_]+/gu, '_')}`);
   }
   if (engines(after) < engines(before)) lost.push('kvCacheUsageByEngine');

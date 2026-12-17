@@ -686,7 +686,8 @@ server token totals, cache hit rates, response usage, KV usage, and whether
 the site still treats the counters and cache as available. When they become
 unavailable, token revenue and energy per active token disappear. The trace
 server-metrics view covers each throughput, cache, prompt source, KV and
-queue series, plus the KV pool size. The aggregates view covers KV
+queue series, plus the KV pool size. A series that would keep fewer than half
+of its points counts as lost. The aggregates view covers KV
 utilization, prefix cache hit rate and their profiling window. A series the
 reader already withholds today cannot be lost. If anything would disappear,
 the whole row is left as it is, including its chart and statistics, and it

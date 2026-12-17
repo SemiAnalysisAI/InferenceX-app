@@ -629,6 +629,25 @@ describe('AgentX visibility guard across readers', () => {
     });
   });
 
+  it('blocks a rebuild that keeps under half of a served series', async () => {
+    const full = series({ kvCacheUsage: tick([0.5, 0.6, 0.5, 0.6, 0.5]) });
+    const rows = [point(1), point(2)];
+    const views = rows.map((row) => stored(row, full));
+    const db = database(rows, '', {
+      trace: { ...views[0]!.trace, ...views[1]!.trace },
+      stats: { ...views[0]!.stats, ...views[1]!.stats },
+    });
+    const settings = await options('--apply');
+    const two = rebuildTo(series({ kvCacheUsage: tick([0.5, 0.6]) }));
+    const three = rebuildTo(series({ kvCacheUsage: tick([0.5, 0.6, 0.5]) }));
+    await backfillEvidence(db.sql, settings, (tx, trace, context) =>
+      (context.id === 1 ? two : three)(tx, trace, context),
+    );
+    const [first, second] = await ledger(settings.audit);
+    expect(first).toMatchObject({ action: 'protected', trace_loss: 'kvCacheUsage' });
+    expect(second).toMatchObject({ action: 'applied', trace_loss: '' });
+  });
+
   it('writes a row that loses nothing, including series the reader already withholds', async () => {
     // Counters unverified today, so the reader already withholds throughput.
     const withheld = point(2, { metrics: { ...metrics, server_metrics_ingest_version: 1 } });
