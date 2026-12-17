@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowDownUp, ChevronDown, ChevronRight } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -21,7 +21,9 @@ import { PIXELS_DIFFER } from './quality-method';
 import { precisionTag, type ResultCell } from './results';
 import type { ResultsClip, ResultsClipSide } from './results-clips';
 import { shortTierName } from './VideoCostContext';
-import { SideDot, stageLabel, type StageClip } from './VideoClipStage';
+import { SideDot, stageLabel, type StageClip, type ShowFrame } from './VideoClipStage';
+
+const VisualPromptCheck = lazy(() => import('./VisualPromptCheck'));
 
 /** "29% cheaper than H100", "2.09× the energy of H100": a cost or an energy against the pair's. */
 const versusEn = (c: Comparison, name: string, noun: string, less: string, more: string) =>
@@ -514,6 +516,7 @@ function limitWords(
 export const READOUT_ID = 'comparison-readout';
 
 export interface VideoClipReadoutProps {
+  onEvidence?: ShowFrame;
   kind: StageOption['kind'];
   a: ReadoutSide;
   /** Its pair: the reference, another deployment (the baseline), or the lossless twin. */
@@ -545,6 +548,7 @@ function info(id: string, label: string, children: ReactNode, comparison?: strin
 }
 
 export default function VideoClipReadout({
+  onEvidence,
   kind,
   a: subject,
   b: pair,
@@ -825,6 +829,19 @@ export default function VideoClipReadout({
       {b.point && requestLines(b, true, s)}
       {notice('limits', limits.join(s.separator))}
       {table(s.thisPrompt, row('wall'), row('psnr'), pairedRow)}
+      {columns.map(({ clip, id, point, short, pill }) =>
+        point && !pill.unofficial && clip?.side.visual && onEvidence ? (
+          <Suspense key={id} fallback={null}>
+            <VisualPromptCheck
+              point={point}
+              clip={clip}
+              label={short}
+              locale={locale}
+              onSeek={(seconds) => onEvidence(id, seconds)}
+            />
+          </Suspense>
+        ) : null,
+      )}
     </section>
   );
 }

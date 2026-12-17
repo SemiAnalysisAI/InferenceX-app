@@ -111,5 +111,23 @@ export async function cachedPublishedArtifact(runId: string, artifactId: string)
       () => new Map<string, DerivedMedia>(),
     ),
   ]);
-  return saved && withDerivedMedia(saved, media);
+  if (!saved) return null;
+  const published = withDerivedMedia(saved, media);
+  if (process.env.VGX_VISUAL_PUBLIC !== '1') return published;
+  // A stalled optional store must not hold the player or serve a withdrawn answer.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(reject, 500);
+  });
+  try {
+    const checks = import('./video-visual').then(({ withVisualChecks }) =>
+      withVisualChecks(published),
+    );
+    return await Promise.race([checks, timeout]);
+  } catch {
+    console.warn('VideoGenX visual checks unavailable');
+    return { ...published, visual: [] };
+  } finally {
+    clearTimeout(timer);
+  }
 }

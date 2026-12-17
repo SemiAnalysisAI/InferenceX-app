@@ -1,0 +1,40 @@
+name: Check published VideoGenX frames
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: videogenx-visual
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'SemiAnalysisAI/InferenceX-app' &&
+      github.ref == 'refs/heads/main' && vars.VGX_VISUAL_ENABLED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+      - name: Install ffmpeg
+        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Check approved originals
+        run: bun packages/app/scripts/check-video-frames.ts
+        env:
+          DATABASE_VIDEOGENX_WRITE_URL: ${{ secrets.DATABASE_VIDEOGENX_WRITE_URL }}
+          NEUROSPARK_API_KEY: ${{ secrets.NEUROSPARK_API_KEY }}
+          VGX_VISUAL_LIMIT: ${{ vars.VGX_VISUAL_LIMIT }}
+          VGX_VISUAL_RUNS: ${{ vars.VGX_VISUAL_RUNS }}

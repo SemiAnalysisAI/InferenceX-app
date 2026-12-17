@@ -1288,6 +1288,20 @@ retains prompt, seed and take; each clip retains hardware, point/slot/case/media
 identity, nullable `quality` and nullable `unscored`. The UI uses this same matching projection. All
 groups are returned, so the case picker is presentation-only.
 
+An enrolled clip can also have a `visual` object independent of PSNR. Only
+`status: complete` carries `model`, `revision`, `checkedAt` and `items`.
+Each item has `id`, question labels `en` and `zh`, a `verdict` (yes, partly,
+no or uncertain) and cited frame times in `seconds`. Pending, paused, failed
+or omitted checks give no verdict. Answers describe sampled images only.
+
+On completion, optional `darkFrames` gives the `count` of nearly black frames found by scanning every frame and the `first` time in seconds.
+Seeking to a cited time is a player control. The read never submits a clip.
+
+可选的 `visual` 独立于 PSNR。只有 `complete` 包含模型、版本、时间和逐项回答。
+`seconds` 为播放器跳转时间。排队、暂停、失败、未提供或无法判断都不能算作符合。
+逐帧扫描若发现接近全黑的画面，`darkFrames` 给出帧数和首次出现的秒数。
+抽帧检查不评音频，不影响发布或排名。
+
 Quality retains `attachmentSha256`, exact candidate run/artifact/source/manifest/
 cell/slot/case/prompt/seed/media identity and original plan SHA; the reference's
 separate receipt/plan/media hashes and pinned Diffusers/model/schedule identity; and

@@ -35,7 +35,7 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
   description:
     'Per-clip evidence from the same selected artifacts and matching helper as the UI. No cohort PSNR aggregate; missing pairs remain null.',
   'x-description-zh':
-    '与界面共用所选产物和匹配函数的逐条视频证据。不计算样本组 PSNR 汇总值；缺失配对保留 null。',
+    '与播放器逐条对应。无配对时 PSNR 为 null，无汇总值。visual 完成后提供抽帧回答。darkFrames 记录近黑帧数和首帧时间。不评音频，不影响排名。',
   properties: {
     status: { type: 'string', enum: ['ready', 'partial', 'unavailable'] },
     groups: {
@@ -102,6 +102,47 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
                     'qualityStatus',
                     'releaseQualified',
                   ],
+                },
+                visual: {
+                  type: 'object',
+                  description:
+                    'Optional model answers about sampled frames. Only complete carries items. Audio and performance rankings are unaffected.',
+                  properties: {
+                    status: { type: 'string', enum: ['pending', 'paused', 'failed', 'complete'] },
+                    model: { type: 'string' },
+                    revision: { type: 'string' },
+                    checkedAt: { type: 'string', format: 'date-time' },
+                    darkFrames: {
+                      type: 'object',
+                      description:
+                        'Present when the full-frame scan found nearly black frames. Count and first time in seconds are independent of the model answers.',
+                      properties: {
+                        count: { type: 'integer', minimum: 1 },
+                        first: { type: 'number', minimum: 0 },
+                      },
+                      required: ['count', 'first'],
+                    },
+                    items: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          en: { type: 'string' },
+                          zh: { type: 'string' },
+                          verdict: { type: 'string', enum: ['yes', 'partly', 'no', 'uncertain'] },
+                          seconds: {
+                            type: 'array',
+                            items: { type: 'number' },
+                            description:
+                              'Cited frame times in the original. May be empty for an uncertain answer.',
+                          },
+                        },
+                        required: ['id', 'en', 'zh', 'verdict', 'seconds'],
+                      },
+                    },
+                  },
+                  required: ['status'],
                 },
                 unscored: {
                   type: ['object', 'null'],

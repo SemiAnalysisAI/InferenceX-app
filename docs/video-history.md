@@ -352,3 +352,37 @@ serving 矩阵有两种来源，`serving.ts` 按 manifest 的 `evidence_kind` �
 原有 `releaseQualified=false` 结论保持不变，也不会生成批准回执；不配置显式 manifest 时仍使用普通 fixture。
 修改 manifest 后需重启开发服务器。现有 `unofficialrun` 筛选仅接受一个 run ID；该运行内的产物
 只有在完整工作负载身份一致时才会并排比较。
+
+## Visual checks
+
+The optional [worker](../.github/workflows/video-visual.yml) processes approved H3 shared release-v2 and Wan 720p clips. Only v2 publications in the VideoGenX database qualify. Blob-only releases wait for database ingestion. The dashboard can read the underlying media from either source. No public endpoint calls the judge.
+
+### Enable a bounded trial
+
+1. Apply the VideoGenX migrations through the normal ingest. Check that the two trial runs have matching approval and index documents. Confirm permission to send public prompts and sampled frames, the provider's model version, data retention and a project-level dollar limit.
+2. Store a dedicated `NEUROSPARK_API_KEY` in Actions. The worker also needs `DATABASE_VIDEOGENX_WRITE_URL`. Set `VGX_VISUAL_RUNS` to comma-separated source run IDs from both workloads. Set `VGX_VISUAL_LIMIT` to the total attempts already reserved plus two for the first trial.
+3. Set the repository variable `VGX_VISUAL_ENABLED=1`. The worker runs hourly or by dispatch on main. A named trial spends nothing if a run lacks eligible clips. It succeeds only after every named run has a completed check.
+4. Verify the model, private receipts and actual charges. On a restricted preview, set `VGX_VISUAL_PUBLIC=1` and deploy with `DATABASE_VIDEOGENX_READONLY_URL`. Match each item, answer and time on the player and overview API.
+5. Test on held-out clips, deliberate mismatches and benign re-encodes. Count wrong, inconclusive and failed answers separately by question and workload. Keep the public flag off without evidence of useful results and a stable model version.
+6. To cover future releases, set `VGX_VISUAL_RUNS=from:<first-source-run-id>`. This includes that ID and higher IDs. Backfills retain their original IDs. An idle automatic scan can find zero inputs.
+
+For a question marked `sequence`, a single citation yields an inconclusive answer. Two citations can still miss a brief event or support the wrong conclusion.
+
+During JPEG extraction, FFmpeg also counts frames where every pixel has 8-bit luma at most 16. A completed result with any such frames has a `darkFrames` count and first timestamp. This detects limited-range black and very dark full-range images between samples. A fade can trigger it. The measurement stays separate from the six model answers.
+
+### Accounting and rollback
+
+`vgx_visual_publications` links an approved artifact and revision to its input digests. `vgx_visual_jobs` deduplicates across runs by original bytes, prompt, checklist, model and revision. Bump the revision for changes to the judge, instructions, questions or sampling. The API model name alone does not attest which weights the provider served.
+
+The limit counts lifetime request reservations across revisions and workers. Use one limit for all workers. It does not cap the provider's dollar charges. Review status and reserved attempts with:
+
+```sql
+SELECT status, count(*) AS inputs, sum(attempts) AS reservations
+FROM vgx_visual_jobs GROUP BY status;
+```
+
+A provider 429 or 503 allows one delayed attempt. An unconfirmed timeout or abandoned request consumes its reservation and fails without retry. A model mismatch or access failure blocks new reservations. After resolving the cause, withdraw the blocked input to release the stop. Provider request IDs and usage stay in the private receipts.
+
+- Disable the workflow and cancel active runs to stop new calls. Already sent requests may be charged.
+- Unset the public flag and redeploy to hide all results.
+- Set a job to `withdrawn` to hide it across deployments. Preserve its row for accounting. Open players refresh on tab focus after 60 seconds.
