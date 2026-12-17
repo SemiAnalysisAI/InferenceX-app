@@ -678,6 +678,21 @@ bun packages/db/src/backfill-agentx-evidence.ts --audit plan.csv
 
 The default opens read-only snapshots. Inspect the row-level plan, including
 missing exports, profile mismatches, held counters and lost measurements.
+
+A row is written only if nothing the site shows for it today would disappear.
+For each row the backfill compares what the readers serve now with what they
+would serve after the write, in three places. The benchmarks view covers
+server token totals, cache hit rates, response usage, KV usage, and whether
+the site still treats the counters and cache as available. When they become
+unavailable, token revenue and energy per active token disappear. The trace
+server-metrics view covers each throughput, cache, prompt source, KV and
+queue series, plus the KV pool size. The aggregates view covers KV
+utilization, prefix cache hit rate and their profiling window. A series the
+reader already withholds today cannot be lost. If anything would disappear,
+the whole row is left as it is, including its chart and statistics, and it
+stays a legacy row. The ledger marks it `protected` and names what would have
+disappeared in `benchmark_loss`, `trace_loss` and `stats_loss`.
+
 The five presence columns for each stage distinguish deployed fields
 (`production`), the new reader before replay (`reader`), the unguarded
 candidate (`proposed`) and the plan after protection (`guarded`). Zero is
@@ -703,6 +718,26 @@ zero. For a small pilot, add `--limit N`. Resume with `--after-id ID` only
 after checking earlier failures. Retry failed rows from before the first
 failure. Run the same scope read-only again with a new audit path; check
 remaining planned changes and skip reasons before invalidating caches.
+
+The Recompute Agentic Metrics workflow runs the same CLI in 32 shards. Dispatch
+it with `run-id` set to `all` and `evidence-backfill` set to `dry-run` or
+`apply`. Fill in `neon-branch` to target an existing Neon child branch, or
+leave it empty to target production. That gives four modes.
+
+- Dry run on a child: `evidence-backfill=dry-run`, `neon-branch=<child>`.
+- Apply on a child: `evidence-backfill=apply`, `neon-branch=<child>`.
+- Dry run on production: `evidence-backfill=dry-run`, empty `neon-branch`,
+  dispatched from the default branch.
+- Apply on production: `evidence-backfill=apply`, empty `neon-branch`,
+  dispatched from the default branch, with `confirm-production-apply` set to
+  `apply agentx evidence to production`.
+
+A dry run never writes. The workflow looks up the target's database name,
+branch ID and read-write compute ID in the Neon API and passes them as the
+expected identity, then checks that the connection reaches that compute.
+Each shard uploads its ledger as an artifact kept for 30 days. After a
+production apply the workflow invalidates the app caches, even when a shard
+failed, because the other shards have already written their rows.
 
 ### TokenSpeed Server Metrics
 

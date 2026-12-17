@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { backfillEvidence, evidenceOptions, planEvidence } from './backfill-agentx-evidence';
+import { CHART_SERIES_SUMMARY_VERSION, encodeChartSeriesSummary } from './etl/chart-series-summary';
+import { CHART_SERIES_VERSION, type ChartSeries } from './etl/compute-chart-series';
 import type { Sql } from './etl/db-utils';
+import type { AggregateStatsRow } from './queries/agentic-aggregates';
+import { percentilesOf, STATS_VERSION } from './queries/agentic-shared';
+import { withTraceEvidence, type RawMetaRow } from './queries/trace-server-metrics';
 
 type Row = Parameters<typeof planEvidence>[0];
 type Rebuild = Parameters<typeof backfillEvidence>[2];
@@ -20,9 +25,13 @@ const metrics = {
   mean_output_tokens_actual: 10,
   power_watts: 700,
 };
-const csv = Buffer.from(`Endpoint,Type,Metric,total
+// Verifies the counter pair only. The cache tiers stay unmeasured.
+const pairOnly = Buffer.from(`Endpoint,Type,Metric,total
 w,counter,vllm:prompt_tokens,100
 w,counter,vllm:generation_tokens,10`);
+const csv = Buffer.from(`${pairOnly.toString()}
+w,counter,vllm:prefix_cache_hits,40
+w,counter,vllm:prefix_cache_queries,100`);
 function point(id = 1, overrides: Partial<Row> = {}): Row {
   return {
     id,
@@ -193,9 +202,14 @@ d,gauge,trtllm_kv_cache_tokens_per_block,32,`),
   });
 });
 
+interface Served {
+  trace?: Record<number, RawMetaRow>;
+  stats?: Record<number, AggregateStatsRow>;
+}
+
 // Exercise the real transaction boundaries, cursor and streamed gzip reader
 // without creating a client or opening a database connection.
-function database(rows: Row[], failure = '') {
+function database(rows: Row[], failure = '', served: Served = {}) {
   const statements: string[] = [];
   const committed: unknown[][] = [];
   const blob = gzipSync(
@@ -254,6 +268,14 @@ function database(rows: Row[], failure = '') {
             },
           ];
         if (q.includes('from agentic_trace_profile_chunks')) return [{ data: blob }];
+        if (q.includes('as server_evidence')) {
+          const trace = served.trace?.[values.at(-1) as number];
+          return trace ? [trace] : [];
+        }
+        if (q.includes('as prefix_cache_hit_rate')) {
+          const stats = served.stats?.[(values[0] as number[])[0]!];
+          return stats ? [stats] : [];
+        }
         if (ro) throw new Error('Unexpected read-only query');
         if (q.startsWith('set local')) return [];
         if (q.includes('for update of b,a')) return failure === 'stale' ? [] : [{ id: 1 }];
@@ -342,7 +364,7 @@ describe('AgentX guarded CLI', () => {
     expect(db.statements.every((q) => q.startsWith('select'))).toBe(true);
     const audit = await readFile(settings.audit, 'utf8');
     expect(audit.trim().split('\n')).toHaveLength(3);
-    expect(audit).toContain('3,planned,evidence,rebuild,1,legacy,missing,0,0,1');
+    expect(audit).toContain('3,protected,public_field_loss,preserved,1,legacy,legacy,0,0,0');
     expect(audit).toContain('5,planned,evidence,rebuild,0,legacy,verified');
     expect(audit).not.toContain('usage_prompt_tokens');
     await expect(backfillEvidence(db.sql, settings, rebuild)).rejects.toThrow();
@@ -381,8 +403,12 @@ describe('AgentX guarded CLI', () => {
   });
 
   it('quarantines contradictory stored and rebuilt counts without replacing raw evidence', async () => {
+    // Counters already withheld, so the quarantine hides nothing the site shows.
+    const unverified = { ...metrics, server_metrics_ingest_version: 1 };
     for (const profile_in of [1, 2, 3]) {
-      const db = database([point(1, { profile_in, has_profile: profile_in !== 3 })]);
+      const db = database([
+        point(1, { profile_in, has_profile: profile_in !== 3, metrics: unverified }),
+      ]);
       await backfillEvidence(
         db.sql,
         await options('--apply'),
@@ -444,3 +470,197 @@ describe('AgentX guarded CLI', () => {
     expect(db.statements.some((q) => q.startsWith('update agentic_trace_replay'))).toBe(true);
   });
 });
+
+async function ledger(path: string) {
+  const text = await readFile(path, 'utf8');
+  const [header, ...lines] = text.trimEnd().split('\n');
+  const keys = header!.split(',');
+  return lines.map((line) => {
+    const values = line.split(',');
+    return Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+  });
+}
+
+const tick = (values: number[]) => values.map((value, t) => ({ t, value }));
+function series(overrides: Partial<ChartSeries> = {}): ChartSeries {
+  return {
+    version: CHART_SERIES_VERSION,
+    startNs: 1,
+    endNs: 2e9,
+    durationS: 2,
+    timeslicesCount: 2,
+    kvCacheUsage: tick([0.5, 0.6]),
+    prefixCacheHitRate: [],
+    queueDepth: [],
+    promptTokensBySource: {},
+    prefillTps: tick([50, 50]),
+    decodeTps: tick([5, 5]),
+    prefixCacheHitsTps: [],
+    hostKvCacheUsage: [],
+    kvCacheUsageByEngine: [],
+    metricSources: [],
+    ...overrides,
+  };
+}
+
+// What the two readers load for a stored row with a current chart summary
+// and current aggregate stats.
+function stored(row: Row, chart = series(), prefix = percentilesOf([0.4, 0.5])): Served {
+  const trace = withTraceEvidence(
+    {
+      id: row.id,
+      framework: 'vllm',
+      disagg: false,
+      benchmark_type: 'agentic_traces',
+      trace_replay_id: row.trace,
+      has_blob: true,
+      summary_gz: encodeChartSeriesSummary(JSON.stringify(chart)).toString('base64'),
+      summary_version: CHART_SERIES_SUMMARY_VERSION,
+      chart_series: null,
+      metric_sources: [],
+    } as unknown as RawMetaRow,
+    row.metrics,
+  );
+  const stats = {
+    benchmark_result_id: row.id,
+    trace_replay_id: row.trace!,
+    framework: 'vllm',
+    disagg: false,
+    metrics: row.metrics,
+    trt_cache_pair_verified: null,
+    server_prefix_scope: null,
+    version: STATS_VERSION,
+    isl: percentilesOf([100]),
+    osl: percentilesOf([10]),
+    kv_cache_util: percentilesOf([0.5, 0.6]),
+    prefix_cache_hit_rate: prefix,
+  };
+  return { trace: { [row.id]: trace }, stats: { [row.id]: stats } };
+}
+
+function rebuildTo(chart: ChartSeries, prefix: unknown = percentilesOf([0.4, 0.5])): Rebuild {
+  const json = JSON.stringify(chart);
+  return () =>
+    Promise.resolve({
+      json,
+      summary: encodeChartSeriesSummary(json),
+      patch: {
+        version: STATS_VERSION,
+        isl: percentilesOf([100]),
+        osl: percentilesOf([10]),
+        kvCacheUtil: percentilesOf([0.5, 0.6]),
+        prefixCacheHitRate: prefix,
+      },
+      clear: ['serverChartWindow', 'chartPrefixCacheHitRate'],
+      sketches: Buffer.from('sketch'),
+      sketchVersion: 1,
+    });
+}
+
+describe('AgentX visibility guard across readers', () => {
+  it('blocks a legacy pair whose scrape verifies the counters but not the cache', async () => {
+    const row = point(1, {
+      csv: pairOnly,
+      metrics: { ...metrics, total_prompt_tokens: 100, total_generation_tokens: 10 },
+    });
+    const db = database([row], '', stored(row));
+    const settings = await options('--apply');
+    expect(await backfillEvidence(db.sql, settings, rebuildTo(series()))).toEqual({
+      scanned: 1,
+      errors: 0,
+    });
+    expect(db.writes()).toBe(0);
+    const [record] = await ledger(settings.audit);
+    expect(record).toMatchObject({
+      action: 'protected',
+      evidence: 'public_field_loss',
+      chart_stats: 'preserved',
+      before: 'legacy',
+      after: 'legacy',
+      benchmark_loss: 'cache_available',
+      trace_loss: '',
+      stats_loss: 'prefixCacheHitRate',
+      before_image: '',
+    });
+  });
+
+  it('blocks a legacy row whose profile adds response usage without server totals', async () => {
+    const row = point(1, { csv: null });
+    const db = database([row], '', stored(row));
+    const settings = await options('--apply');
+    await backfillEvidence(db.sql, settings, rebuildTo(series()));
+    expect(db.writes()).toBe(0);
+    const [record] = await ledger(settings.audit);
+    expect(record).toMatchObject({
+      action: 'protected',
+      before: 'legacy',
+      after: 'legacy',
+      response_usage: '0',
+      benchmark_loss: 'cache_available|counters_available',
+      trace_loss: 'prefillTps|decodeTps',
+      stats_loss: 'prefixCacheHitRate',
+    });
+  });
+
+  it('blocks a rebuild that drops a served series or stat even when evidence improves', async () => {
+    const rows = [point(1), point(2)];
+    const db = database(rows, '', both(rows));
+    const settings = await options('--apply');
+    const dropped = rebuildTo(series({ prefillTps: [], decodeTps: [] }));
+    const nulled = rebuildTo(series(), null);
+    await backfillEvidence(db.sql, settings, (tx, trace, context) =>
+      (context.id === 1 ? dropped : nulled)(tx, trace, context),
+    );
+    expect(db.writes()).toBe(0);
+    const [first, second] = await ledger(settings.audit);
+    expect(first).toMatchObject({
+      action: 'protected',
+      evidence: 'public_field_loss',
+      chart_stats: 'preserved',
+      benchmark_loss: '',
+      trace_loss: 'prefillTps|decodeTps',
+      stats_loss: '',
+    });
+    expect(second).toMatchObject({
+      action: 'protected',
+      benchmark_loss: '',
+      trace_loss: '',
+      stats_loss: 'prefixCacheHitRate',
+    });
+  });
+
+  it('writes a row that loses nothing, including series the reader already withholds', async () => {
+    // Counters unverified today, so the reader already withholds throughput.
+    const withheld = point(2, { metrics: { ...metrics, server_metrics_ingest_version: 1 } });
+    const rows = [point(1), withheld];
+    const db = database(rows, '', both(rows));
+    const settings = await options('--apply');
+    const kept = rebuildTo(series());
+    const dropped = rebuildTo(series({ prefillTps: [], decodeTps: [] }));
+    expect(
+      await backfillEvidence(db.sql, settings, (tx, trace, context) =>
+        (context.id === 1 ? kept : dropped)(tx, trace, context),
+      ),
+    ).toEqual({ scanned: 2, errors: 0 });
+    expect(db.committed).toHaveLength(4);
+    for (const record of await ledger(settings.audit))
+      expect(record).toMatchObject({
+        action: 'applied',
+        evidence: 'evidence',
+        chart_stats: 'rebuild',
+        after: 'verified',
+        benchmark_loss: '',
+        trace_loss: '',
+        stats_loss: '',
+        before_image: '00000000-0000-0000-0000-000000000001',
+      });
+  });
+});
+
+function both(rows: Row[]): Served {
+  const views = rows.map((row) => stored(row));
+  return {
+    trace: Object.assign({}, ...views.map(({ trace }) => trace)),
+    stats: Object.assign({}, ...views.map(({ stats }) => stats)),
+  };
+}

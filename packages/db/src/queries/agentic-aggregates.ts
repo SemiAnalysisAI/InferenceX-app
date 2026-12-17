@@ -324,21 +324,16 @@ export function getCachedAgenticAggregates(
   return readAgenticAggregates(sql, benchmarkResultIds, false);
 }
 
-async function readAgenticAggregates(
+// Fast path: read the pre-computed `aggregate_stats` JSONB written by the
+// ingest pipeline (and back-filled by `backfill-aggregate-stats.ts`). One
+// round-trip pulls everything we need for every requested id with no blob
+// decompression, so the slow blob-parsing fallback only runs for ids
+// whose stats are missing or were produced by an older `STATS_VERSION`.
+export async function readAggregateStatsRows(
   sql: DbClient,
   benchmarkResultIds: number[],
-  allowFallback: boolean,
-): Promise<AgenticAggregateMap> {
-  if (benchmarkResultIds.length === 0) return {};
-
-  const result: AgenticAggregateMap = {};
-
-  // Fast path: read the pre-computed `aggregate_stats` JSONB written by the
-  // ingest pipeline (and back-filled by `backfill-aggregate-stats.ts`). One
-  // round-trip pulls everything we need for every requested id with no blob
-  // decompression, so the slow blob-parsing fallback only runs for ids
-  // whose stats are missing or were produced by an older `STATS_VERSION`.
-  const statsRows = (await sql`
+): Promise<AggregateStatsRow[]> {
+  return (await sql`
     select
       br.id as benchmark_result_id,
       atr.id as trace_replay_id,
@@ -357,94 +352,167 @@ async function readAgenticAggregates(
     left join configs c on c.id = br.config_id
     where br.id = any(${benchmarkResultIds}::bigint[])
   `) as unknown as AggregateStatsRow[];
+}
+
+/** The `aggregate_stats` key behind each stats column selected above. */
+export const AGGREGATE_STATS_COLUMNS = {
+  trtCachePairVerified: 'trt_cache_pair_verified',
+  serverChartWindow: 'server_chart_window',
+  serverPrefixScope: 'server_prefix_scope',
+  chartPrefixCacheHitRate: 'chart_prefix_cache_hit_rate',
+  version: 'version',
+  isl: 'isl',
+  osl: 'osl',
+  kvCacheUtil: 'kv_cache_util',
+  prefixCacheHitRate: 'prefix_cache_hit_rate',
+} as const satisfies Record<string, keyof AggregateStatsRow>;
+
+export interface AggregateFallback {
+  allowPrefix: boolean;
+  context?: ServerMetricsContext;
+}
+
+/** The stored-stats read of one row. A stale bundle needs the blob fallback. */
+export function projectStoredAggregate(row: AggregateStatsRow): {
+  aggregate: AgenticAggregate;
+  fallback?: AggregateFallback;
+} {
+  const agg = blankAggregate(Number(row.benchmark_result_id));
+  // A bad link or empty run invalidates the entire trace. Never schedule
+  // a fallback against a replay that cannot represent the benchmark.
+  if (row.metrics?.server_trace_identity_mismatch === 1 || invalidPopulation(row.metrics ?? {}))
+    return { aggregate: agg };
+  const evidence = agentxEvidence(row.metrics ?? {});
+  const cacheAvailable = evidence.status === 'verified' && evidence.cacheAvailable;
+  const trtPd = row.disagg && /trt/i.test(row.framework ?? '');
+  if (readableStatsVersion(Number(row.version))) {
+    const legacy = isLegacyAgentxRead(row.metrics ?? {});
+    agg.isl = row.isl ?? null;
+    agg.osl = row.osl ?? null;
+    agg.kvCacheUtil = row.kv_cache_util ?? null;
+    // Earlier TRT P/D bundles dropped impossible hit windows, biasing
+    // the surviving rates. A fresh chart or CSV cannot verify this bundle.
+    const scoped =
+      !row.disagg ||
+      row.server_prefix_scope === 'service' ||
+      row.server_prefix_scope === 'frontend';
+    const window = row.server_chart_window;
+    const validWindow =
+      window &&
+      Number.isFinite(window.startNs) &&
+      Number.isFinite(window.endNs) &&
+      window.startNs > 0 &&
+      window.endNs > window.startNs;
+    // Unmarked v10 rows retain their historical read until replay. A
+    // rebuild alone does not add evidence markers, but v11 split rates
+    // must identify the contributing service even on unmarked points.
+    if (
+      (legacy && Number(row.version) === LEGACY_STATS_VERSION) ||
+      ((legacy || cacheAvailable) && scoped && (!trtPd || row.trt_cache_pair_verified === true))
+    ) {
+      agg.prefixCacheHitRate =
+        row.disagg && row.chart_prefix_cache_hit_rate
+          ? validWindow && window.prefixCacheHitRate === true
+            ? row.chart_prefix_cache_hit_rate
+            : null
+          : (row.prefix_cache_hit_rate ?? null);
+    }
+    if (validWindow) {
+      const kv = agg.kvCacheUtil && window.kvCacheUtil === true;
+      const prefix = agg.prefixCacheHitRate && window.prefixCacheHitRate === true;
+      if (kv || prefix)
+        agg.serverChartWindow = {
+          startNs: window.startNs,
+          endNs: window.endNs,
+          ...(typeof window.missingEndSeconds === 'number' &&
+            Number.isFinite(window.missingEndSeconds) &&
+            window.missingEndSeconds > 0 && { missingEndSeconds: window.missingEndSeconds }),
+          ...(kv && { kvCacheUtil: true }),
+          ...(prefix && { prefixCacheHitRate: true }),
+        };
+    }
+    return { aggregate: agg };
+  }
+  // No stats or a stale version. The caller's blob-parse fallback still
+  // surfaces data. Backfill should drain these.
+  return {
+    aggregate: agg,
+    fallback: {
+      allowPrefix: cacheAvailable && !row.disagg,
+      context: row.disagg
+        ? undefined
+        : {
+            framework: row.framework,
+            requireAggregateRoles: true,
+            ...clientCoverage(row.metrics ?? {}, (row.metrics ?? {}) as Record<string, number>),
+          },
+    },
+  };
+}
+
+export interface FallbackServerStats {
+  /** Absent when the blob could not be parsed or scoped. */
+  stats?: Pick<AgenticAggregate, 'kvCacheUtil' | 'prefixCacheHitRate'>;
+  leaveStale: boolean;
+}
+
+/** Server-derived fallback stats for one stale bundle. Null without a blob. */
+export async function fallbackServerStats(
+  sql: DbClient,
+  traceReplayId: number,
+  { allowPrefix, context }: AggregateFallback,
+): Promise<FallbackServerStats | null> {
+  const blob = await readServerMetricsGz(sql, traceReplayId);
+  if (!blob) return null;
+  let parsed: ReturnType<typeof extractServerMetricSamples>;
+  try {
+    const json = gunzipJsonWithinLimit(blob);
+    parsed =
+      json === null
+        ? await streamExtractServerMetricSamples(blob, context)
+        : samplesFromMetrics((JSON.parse(json) as MetricsJson).metrics ?? {}, context);
+  } catch {
+    // A parse or scope failure cannot justify stamping a profile-only bundle.
+    return { leaveStale: true };
+  }
+  return {
+    stats: {
+      kvCacheUtil: percentilesOf(parsed.kvCacheUtil),
+      // The legacy fallback has neither role scope nor paired-window proof.
+      prefixCacheHitRate: allowPrefix ? percentilesOf(parsed.prefixCacheHitRate) : null,
+    },
+    // Evidence is per benchmark. A policy-masked null must not erase
+    // observations for another benchmark linked to the same trace.
+    leaveStale: Boolean(
+      parsed.needsScope || (!allowPrefix && parsed.prefixCacheHitRate.length > 0),
+    ),
+  };
+}
+
+async function readAgenticAggregates(
+  sql: DbClient,
+  benchmarkResultIds: number[],
+  allowFallback: boolean,
+): Promise<AgenticAggregateMap> {
+  if (benchmarkResultIds.length === 0) return {};
+
+  const result: AgenticAggregateMap = {};
+  const statsRows = await readAggregateStatsRows(sql, benchmarkResultIds);
 
   const idsNeedingProfile: number[] = [];
-  const idsNeedingServer: {
-    id: number;
-    traceReplayId: number;
-    allowPrefix: boolean;
-    context?: ServerMetricsContext;
-  }[] = [];
+  const idsNeedingServer: ({ id: number; traceReplayId: number } & AggregateFallback)[] = [];
   const leaveStale = new Set<number>();
   for (const row of statsRows) {
     const id = Number(row.benchmark_result_id);
-    const agg = blankAggregate(id);
-    // A bad link or empty run invalidates the entire trace. Never schedule
-    // a fallback against a replay that cannot represent the benchmark.
-    if (row.metrics?.server_trace_identity_mismatch === 1 || invalidPopulation(row.metrics ?? {})) {
-      result[id] = agg;
-      continue;
-    }
-    const evidence = agentxEvidence(row.metrics ?? {});
-    const cacheAvailable = evidence.status === 'verified' && evidence.cacheAvailable;
-    const trtPd = row.disagg && /trt/i.test(row.framework ?? '');
-    if (readableStatsVersion(Number(row.version))) {
-      const legacy = isLegacyAgentxRead(row.metrics ?? {});
-      agg.isl = row.isl ?? null;
-      agg.osl = row.osl ?? null;
-      agg.kvCacheUtil = row.kv_cache_util ?? null;
-      // Earlier TRT P/D bundles dropped impossible hit windows, biasing
-      // the surviving rates. A fresh chart or CSV cannot verify this bundle.
-      const scoped =
-        !row.disagg ||
-        row.server_prefix_scope === 'service' ||
-        row.server_prefix_scope === 'frontend';
-      const window = row.server_chart_window;
-      const validWindow =
-        window &&
-        Number.isFinite(window.startNs) &&
-        Number.isFinite(window.endNs) &&
-        window.startNs > 0 &&
-        window.endNs > window.startNs;
-      // Unmarked v10 rows retain their historical read until replay. A
-      // rebuild alone does not add evidence markers, but v11 split rates
-      // must identify the contributing service even on unmarked points.
-      if (
-        (legacy && Number(row.version) === LEGACY_STATS_VERSION) ||
-        ((legacy || cacheAvailable) && scoped && (!trtPd || row.trt_cache_pair_verified === true))
-      ) {
-        agg.prefixCacheHitRate =
-          row.disagg && row.chart_prefix_cache_hit_rate
-            ? validWindow && window.prefixCacheHitRate === true
-              ? row.chart_prefix_cache_hit_rate
-              : null
-            : (row.prefix_cache_hit_rate ?? null);
-      }
-      if (validWindow) {
-        const kv = agg.kvCacheUtil && window.kvCacheUtil === true;
-        const prefix = agg.prefixCacheHitRate && window.prefixCacheHitRate === true;
-        if (kv || prefix)
-          agg.serverChartWindow = {
-            startNs: window.startNs,
-            endNs: window.endNs,
-            ...(typeof window.missingEndSeconds === 'number' &&
-              Number.isFinite(window.missingEndSeconds) &&
-              window.missingEndSeconds > 0 && { missingEndSeconds: window.missingEndSeconds }),
-            ...(kv && { kvCacheUtil: true }),
-            ...(prefix && { prefixCacheHitRate: true }),
-          };
-      }
-    } else if (allowFallback) {
-      // No stats (or stale version) — schedule the blob-parse fallback below
-      // so the response still surfaces data. Backfill should drain these.
+    const { aggregate, fallback } = projectStoredAggregate(row);
+    if (fallback && allowFallback) {
       idsNeedingProfile.push(id);
       // Only full ingest/backfill can verify P/D service scope.
       // Version-stamping a fallback null would block that repair.
       if (row.disagg) leaveStale.add(Number(row.trace_replay_id));
-      idsNeedingServer.push({
-        id,
-        traceReplayId: Number(row.trace_replay_id),
-        allowPrefix: cacheAvailable && !row.disagg,
-        context: row.disagg
-          ? undefined
-          : {
-              framework: row.framework,
-              requireAggregateRoles: true,
-              ...clientCoverage(row.metrics ?? {}, (row.metrics ?? {}) as Record<string, number>),
-            },
-      });
+      idsNeedingServer.push({ id, traceReplayId: Number(row.trace_replay_id), ...fallback });
     }
-    result[id] = agg;
+    result[id] = aggregate;
   }
   // Also fall back for ids that didn't return a row at all (no trace_replay
   // link) — keep the caller contract: every id we know about lands in the map.
@@ -517,37 +585,15 @@ async function readAgenticAggregates(
   // Serial to avoid OOM on the decompressed JSON of a high-conc TP+EP row
   // (>500 MB raw). The aggregator is fronted by a blob cache, so the slow
   // path runs at most once per sibling set.
-  for (const { id, traceReplayId, allowPrefix, context } of idsNeedingServer) {
+  for (const { id, traceReplayId, ...fallback } of idsNeedingServer) {
     result[id] ??= blankAggregate(id);
-    const blob = await readServerMetricsGz(sql, traceReplayId);
-    if (!blob) continue;
-    let parsed: ReturnType<typeof extractServerMetricSamples> | null = null;
-    try {
-      const json = gunzipJsonWithinLimit(blob);
-      parsed =
-        json === null
-          ? await streamExtractServerMetricSamples(blob, context)
-          : samplesFromMetrics((JSON.parse(json) as MetricsJson).metrics ?? {}, context);
-    } catch {
-      // A parse or scope failure cannot justify stamping a profile-only bundle.
-      leaveStale.add(traceReplayId);
-    }
-    if (parsed) {
-      const kvPct = percentilesOf(parsed.kvCacheUtil);
-      // The legacy fallback has neither role scope nor paired-window proof.
-      const prefixPct = allowPrefix ? percentilesOf(parsed.prefixCacheHitRate) : null;
-      result[id].kvCacheUtil = kvPct;
-      result[id].prefixCacheHitRate = prefixPct;
-      // Evidence is per benchmark. A policy-masked null must not erase
-      // observations for another benchmark linked to the same trace.
-      if (parsed.needsScope || (!allowPrefix && parsed.prefixCacheHitRate.length > 0))
-        leaveStale.add(traceReplayId);
-      const pending = pendingById.get(id);
-      if (pending) {
-        pending.stats.kvCacheUtil = kvPct;
-        pending.stats.prefixCacheHitRate = prefixPct;
-      }
-    }
+    const server = await fallbackServerStats(sql, traceReplayId, fallback);
+    if (!server) continue;
+    if (server.leaveStale) leaveStale.add(traceReplayId);
+    if (!server.stats) continue;
+    Object.assign(result[id], server.stats);
+    const pending = pendingById.get(id);
+    if (pending) Object.assign(pending.stats, server.stats);
   }
 
   // Self-heal the shared `aggregate_stats` column: persist the freshly
@@ -565,7 +611,7 @@ async function readAgenticAggregates(
   return result;
 }
 
-interface AggregateStatsRow {
+export interface AggregateStatsRow {
   benchmark_result_id: number;
   trace_replay_id: number;
   framework: string | null;

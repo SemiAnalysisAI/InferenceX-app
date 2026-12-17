@@ -2457,9 +2457,8 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/agentic-aggregates.ts',
-    // Reviewed for TokenSpeed prefix-hit counters feeding prefixCacheHitRate: the percentile keys,
-    // nullability and response shape are unchanged.
-    sourceSha256: '450073ea84838df77a25b8dbd2acc04c7f0775111db1bbd9473b5259ebefb061',
+    // Percentile keys, nullability and the response shape were reviewed and are unchanged.
+    sourceSha256: '7263a6a7024ebed798f106edf90bcd535e66172014cf86a6ae07f6d92bc3614b',
     reviewArea: {
       en: 'Agentic aggregate percentile keys, nullability, and ID-keyed response shape.',
       zh: '智能体汇总百分位字段、可空性和按 ID 索引的响应结构。',
@@ -2572,7 +2571,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: '74a59e8bb55795fcb3c74c01f0423a9707cf70e5a416434d001972469bf4a2b6',
+    sourceSha256: 'd7185f0e25ae5726536a06b384e2ae0eb997e2544dcd3a9026632fd260f77437',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',
