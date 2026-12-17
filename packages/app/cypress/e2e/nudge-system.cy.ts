@@ -124,7 +124,8 @@ describe('Shared news dialog', { testIsolation: true }, () => {
       cy.visit(first, { onBeforeLoad: showLaunchModal });
       cy.get(`${dialog} h2`).should('have.text', title);
       cy.get(`${dialog} li a`).should('have.length', 5);
-      cy.press(Cypress.Keyboard.Keys.ESC);
+      const close = first.startsWith('/zh/') ? '关闭' : 'Close';
+      cy.get(`${dialog} button[aria-label="${close}"]`).click();
       cy.get(dialog).should('not.exist');
       cy.window().then((win) => {
         const dismissedAt = Number(win.localStorage.getItem(LAUNCH_MODAL_KEY));
