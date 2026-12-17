@@ -97,6 +97,8 @@ For the landing news modal, read the first five `entries` from unfiltered
 `entry.en` and `entry.zh`. Link headlines to `entry.detailUrls.en` or
 `entry.detailUrls.zh`. The list `anchor` points to the row, and `url` points to
 the original destination. Use `entry.href` to preserve the original filters.
+If `summary` is empty, show only the headline. For a live inference link,
+keep `i_best` and `i_active` together to preserve the selected curves.
 
 For a saved snapshot or comparison, GET `entry.savedChartApiUrl` to read
 [inference series](dashboard-views.md) with the selected model, scenario,

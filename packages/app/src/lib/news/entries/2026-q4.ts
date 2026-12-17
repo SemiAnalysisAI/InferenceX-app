@@ -4,6 +4,22 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang',
+    date: '2026-12-17',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'rtx6000pro',
+    href: '/infx/inference/muse-spark-open?i_best=0&i_active=h200_sglang%2Crtx6000pro_sglang',
+    en: {
+      title: 'AgentX adds RTX Pro 6000 Server (Muse Spark Open SGLang)',
+      summary: '',
+    },
+    zh: {
+      title: 'AgentX 新增 RTX Pro 6000 Server（Muse Spark Open，SGLang）',
+      summary: '',
+    },
+  },
+  {
     id: '2026-10-03-rocm-vllm-gating',
     date: '2026-10-03',
     tag: 'article',
