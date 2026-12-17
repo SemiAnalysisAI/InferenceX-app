@@ -68,6 +68,10 @@ const STRINGS = {
 
 const QUERY_TRACK_DELAY_MS = 1000;
 
+export function prefetchSiteSearch(locale: Locale): void {
+  void getSiteSearchEngine(locale).seed();
+}
+
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd className="rounded border border-border bg-muted px-1.5 py-px font-mono text-2xs text-muted-foreground">

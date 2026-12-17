@@ -13,7 +13,8 @@
   ],
   "scripts": {
     "dev": "bun --env-file=../../.env next dev --turbopack",
-    "build": "bun --env-file=../../.env next build --turbopack",
+    "build": "bun --env-file=../../.env next build --turbopack && bun run build:search-index",
+    "build:search-index": "bun --env-file=../../.env scripts/build-site-search-index.ts",
     "start": "bun --env-file=../../.env next start",
     "preview": "bun run build && bun run start --port 3001",
     "test": "bun run test:unit && bun run test:e2e:full",
