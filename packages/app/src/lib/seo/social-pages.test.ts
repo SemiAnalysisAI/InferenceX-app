@@ -2,9 +2,10 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 import { GET } from '@/app/social-card/[...path]/route';
-import { getAllChipPages, getAllChipVsPages } from '@/lib/catalog/chip-pages';
+import { getAllChipVsPages } from '@/lib/catalog/chip-pages';
 import { chipProfile } from '@/lib/catalog/chip-profiles';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
+import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
 import { getAllRankingPageEntries } from '@/lib/live-seo/rankings';
 import { getAllRunPageEntries } from '@/lib/live-seo/run-pages';
@@ -14,6 +15,21 @@ import { useFeatureGatedModel } from '@/lib/testing/feature-gated-model';
 import { catalogImage } from './catalog-cards';
 import { chipSocialMetadata } from './chip-meta';
 import { socialCardForPath } from './social-pages';
+
+function expectCatalogCover(path: string, enName: string, zhName = enName) {
+  const en = socialCardForPath(path, 'en');
+  const zh = socialCardForPath(path, 'zh');
+  const nameField = path.startsWith('/infx/inference/') ? 'caption' : 'title';
+  expect(en?.[nameField], path).toBe(enName);
+  expect(zh?.[nameField], path).toBe(zhName);
+  expect(en?.intro, path).toBeTruthy();
+  expect(zh?.intro, path).toBeTruthy();
+  expect(zh?.intro, path).not.toBe(en?.intro);
+  for (const card of [en, zh]) {
+    // Names can contain a model size or version. The intro describes the linked page.
+    expect(card?.intro, path).not.toMatch(/\d[\d,.]*\s*(?:[BTKM]|GB|W|TB\/s)\b|\$\d/u);
+  }
+}
 
 describe('public catalog covers', () => {
   useFeatureGatedModel('GLM-5.3-Flash');
@@ -37,28 +53,25 @@ describe('social card page descriptors', () => {
     expect(invalid.status).toBe(404);
   });
 
-  it('covers every public model and registered accelerator in both languages', () => {
-    const paths = [
-      ...PUBLIC_INFERENCE_MODEL_SLUGS.map(({ slug }) => `/infx/inference/${slug}`),
-      ...getModelPageSlugs()
-        .map((slug) => `/model/${slug}`)
-        .filter((path) => !isFeatureGatedModelPath(path)),
-      ...getAllChipVsPages().map(({ slug }) => `/chips/${slug}`),
-      ...Object.keys(HW_REGISTRY).map((key) => {
-        const guide = getAllChipPages().find((page) => page.hwKey === key);
-        return `/chips/${guide?.slug ?? key}`;
-      }),
-    ];
-    for (const path of paths) {
-      const en = socialCardForPath(path, 'en');
-      const zh = socialCardForPath(path, 'zh');
-      expect(en?.intro, path).toBeTruthy();
-      expect(zh?.intro, path).toBeTruthy();
-      expect(zh?.intro, path).not.toBe(en?.intro);
-      for (const card of [en, zh]) {
-        // Names can contain a model size or version. The intro describes the linked page.
-        expect(card?.intro, path).not.toMatch(/\d[\d,.]*\s*(?:[BTKM]|GB|W|TB\/s)\b|\$\d/u);
-      }
+  it('matches every public model and chip cover to its page in both languages', () => {
+    for (const { slug, seoName } of PUBLIC_INFERENCE_MODEL_SLUGS) {
+      expectCatalogCover(`/infx/inference/${slug}`, seoName);
+    }
+    for (const slug of getModelPageSlugs()) {
+      const path = `/model/${slug}`;
+      if (isFeatureGatedModelPath(path)) continue;
+      expectCatalogCover(
+        path,
+        getLocalizedModelPage(slug, 'en')!.meta.title,
+        getLocalizedModelPage(slug, 'zh')!.meta.title,
+      );
+    }
+    for (const { slug, a, b } of getAllChipVsPages()) {
+      expectCatalogCover(`/chips/${slug}`, `${a.label} vs ${b.label}`);
+    }
+    for (const key of Object.keys(HW_REGISTRY)) {
+      const { slug, title } = chipProfile(key)!;
+      expectCatalogCover(`/chips/${slug}`, title);
     }
   });
 

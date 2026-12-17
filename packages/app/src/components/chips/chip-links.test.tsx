@@ -3,11 +3,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, it } from 'bun:test';
 
 import { getAllChipVsPages } from '@/lib/catalog/chip-pages';
-import { basicChipProfiles, chipProfile } from '@/lib/catalog/chip-profiles';
+import { basicChipProfiles, chipProfile, relatedChipBenchmarks } from '@/lib/catalog/chip-profiles';
+import { getAllNews } from '@/lib/news/news';
 import { GET } from '@/app/api/v1/content/route';
 import { render } from '@/test/dom';
 
 import { ChipDetailContent, ChipProfileContent, ChipVsContent } from './chip-page-sections';
+
+it('links a measured comparison from the chip pinned alongside the main system', () => {
+  const id = '2026-12-14-agentx-jalapeno-muse-spark';
+  const snapshot = getAllNews().find((entry) => entry.id === id)!;
+  const links = relatedChipBenchmarks(chipProfile('vr200')!, 'en', [snapshot]);
+  expect(links.map((link) => link.href)).toContain(`/news/${id}`);
+});
 
 it('keeps the hardware key readable after a guide gets its own slug', async () => {
   const res = await GET(new Request('https://example.org/api/v1/content?path=/chips/gb300'));

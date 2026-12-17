@@ -55,11 +55,19 @@ export function basicChipProfiles() {
     .filter((profile): profile is ChipProfile => profile !== null && !profile.guide);
 }
 
-export function relatedChipBenchmarks({ slug, microbenchmark }: ChipProfile, locale: Locale) {
-  const news = getAllNews()
+export function relatedChipBenchmarks(
+  { slug, guide, microbenchmark }: ChipProfile,
+  locale: Locale,
+  entries = getAllNews(),
+) {
+  const hwKey = guide?.hwKey ?? slug;
+  const onChip = (system: string) => system.startsWith(`${hwKey}_`);
+  const news = entries
     .filter(
       (entry) =>
-        entry.accelerator === slug || newsSystems(entry).some((key) => key.startsWith(`${slug}_`)),
+        entry.accelerator === hwKey ||
+        newsSystems(entry).some(onChip) ||
+        entry.snapshot?.pinned?.some(onChip),
     )
     .slice(0, 4)
     .map((entry) => ({
