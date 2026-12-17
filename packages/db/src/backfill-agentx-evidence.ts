@@ -31,6 +31,7 @@ import { createAdminSql, type Sql } from './etl/db-utils';
 import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild';
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 import { readStoredPhase } from './lib/agentx-stored-phase';
+import { visibilityLoss } from './lib/agentx-visibility';
 
 const evidenceKeys = [
   'server_phase_cancellations',
@@ -430,6 +431,10 @@ async function processRow(
   });
   if (!result.row) return [id, 'skipped', result.skip];
   const { row, change, chart, metrics } = result;
+  // Run this after every possible quarantine, including fresh profile
+  // validation. Do not write the trace independently of a blocked pair.
+  if (visibilityLoss(row.metrics, metrics, row.config).length > 0)
+    return [id, 'protected', 'public_field_loss', 'preserved', Number(read)];
   const before = agentxEvidence(row.metrics);
   const after = agentxEvidence(metrics);
   const changed = change.changed.length > 0 || !('skip' in chart);

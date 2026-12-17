@@ -278,6 +278,27 @@ const rebuild: Rebuild = (_tx, _id, context) => {
 };
 
 describe('AgentX guarded CLI', () => {
+  it('keeps a visible legacy pair and zero hit rates without promoting them or writing either bundle', async () => {
+    const cases: Record<string, number>[] = [
+      { total_prompt_tokens: 100, total_generation_tokens: 10 },
+      { server_gpu_cache_hit_rate: 0 },
+      { server_cpu_cache_hit_rate: 0, server_external_cache_hit_rate: 0 },
+    ];
+    for (const before of cases) {
+      const db = database([
+        point(1, { metrics: { ...metrics, ...before }, profile_in: 2, has_profile: false }),
+      ]);
+      const settings = await options('--apply');
+      expect(await backfillEvidence(db.sql, settings, unexpected)).toEqual({
+        scanned: 1,
+        errors: 0,
+      });
+      expect(db.writes()).toBe(0);
+      expect(await readFile(settings.audit, 'utf8')).toContain(
+        '1,protected,public_field_loss,preserved',
+      );
+    }
+  });
   it('scans a bounded shard read-only, streams a chunked profile and refuses to clobber an audit', async () => {
     const settings = await options(
       '--batch-size',
