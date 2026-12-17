@@ -28,6 +28,7 @@ import { CHART_SERIES_SUMMARY_VERSION } from './etl/chart-series-summary';
 import { computeProfileAggregateStatsFromCompressedChunks } from './etl/compute-aggregate-stats';
 import type { ConfigParams } from './etl/config-cache';
 import { createAdminSql, type Sql } from './etl/db-utils';
+import type { DbClient } from './connection';
 import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild';
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 import { readStoredPhase } from './lib/agentx-stored-phase';
@@ -40,11 +41,12 @@ import {
 } from './lib/agentx-before-image';
 import {
   hasRate,
+  projectionLoss,
   publicFields,
   visibilityAudit,
   visibilityColumns,
-  visibilityLoss,
   visibleStatus,
+  type ProjectionLoss,
 } from './lib/agentx-visibility';
 
 const evidenceKeys = [
@@ -328,10 +330,38 @@ async function snapshot(tx: TransactionSql, id: number) {
   return row;
 }
 
+const ledgerColumns = [
+  'id',
+  'action',
+  'evidence',
+  'chart_stats',
+  'profile_read',
+  'before',
+  'after',
+  'cache_before',
+  'cache_after',
+  'response_usage',
+  'error_step',
+  'error_code',
+  'phase_cancellations',
+  'benchmark_loss',
+  'trace_loss',
+  'stats_loss',
+  ...visibilityColumns,
+  'before_image',
+];
+
 function delta(before: Metrics, after: Metrics) {
   const changed = evidenceKeys.filter((k) => !isDeepStrictEqual(before[k], after[k]));
   const patch = Object.fromEntries(changed.filter((k) => k in after).map((k) => [k, after[k]]));
   return { changed, patch };
+}
+
+/** The metrics the evidence update would leave, matching its JSON merge. */
+function written(before: Metrics, { changed, patch }: ReturnType<typeof delta>) {
+  const after = { ...before };
+  for (const key of changed) delete after[key];
+  return { ...after, ...patch };
 }
 
 function commit(
@@ -456,11 +486,26 @@ async function processRow(
           metrics,
           endpointRoles: clientCoverage(metrics, metrics).endpointRoles,
         });
+    let next = { change, chart, metrics };
     if ('skip' in chart && chart.skip === 'identity_mismatch') {
       const held: Metrics = { ...row.metrics, server_trace_identity_mismatch: 1 };
-      return { row, change: delta(row.metrics, held), chart, metrics: held };
+      next = { change: delta(row.metrics, held), chart, metrics: held };
     }
-    return { row, change, chart, metrics };
+    // Run this after every possible quarantine, including fresh profile
+    // validation. Do not write the trace independently of a blocked pair.
+    progress.step = 'visibility';
+    const loss: ProjectionLoss =
+      next.change.changed.length > 0 || !('skip' in next.chart)
+        ? await projectionLoss(
+            tx as unknown as DbClient,
+            id,
+            row.metrics,
+            written(row.metrics, next.change),
+            row.config,
+            'skip' in next.chart ? undefined : next.chart,
+          )
+        : { benchmark: [], trace: [], stats: [] };
+    return { row, ...next, loss };
   });
   if ('skip' in result) {
     const { metrics, config, csv } = result.row;
@@ -480,13 +525,14 @@ async function processRow(
       '',
       '',
       '',
+      '',
+      '',
+      '',
       ...visibilityAudit(prior, prior, config, false, !csv?.length),
     ];
   }
-  const { row, change, chart, metrics } = result;
-  // Run this after every possible quarantine, including fresh profile
-  // validation. Do not write the trace independently of a blocked pair.
-  const blocked = visibilityLoss(row.metrics, metrics, row.config).length > 0;
+  const { row, change, chart, metrics, loss } = result;
+  const blocked = Object.values(loss).some((lost) => lost.length > 0);
   const final = blocked ? row.metrics : metrics;
   const audit = visibilityAudit(row.metrics, metrics, row.config, blocked, !row.csv?.length);
   const changed = change.changed.length > 0 || !('skip' in chart);
@@ -516,6 +562,9 @@ async function processRow(
     '',
     '',
     metrics.server_phase_cancellations ?? '',
+    loss.benchmark.join('|'),
+    loss.trace.join('|'),
+    loss.stats.join('|'),
     ...audit,
     image,
   ];
@@ -538,9 +587,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
       await file.sync();
       return { scanned: 1, errors: 0 };
     }
-    await file.writeFile(
-      `id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations,${visibilityColumns.join(',')},before_image\n`,
-    );
+    await file.writeFile(`${ledgerColumns.join(',')}\n`);
     const ceiling = await sql.begin(readOnly, async (tx) => {
       await verify(tx, options);
       const [row] = await tx`select coalesce(max(id),0)::text ceiling from benchmark_results
@@ -571,7 +618,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
           errors++;
         }
         await file.writeFile(
-          `${entry.join(',')}${','.repeat(14 + visibilityColumns.length - entry.length)}\n`,
+          `${entry.join(',')}${','.repeat(ledgerColumns.length - entry.length)}\n`,
         );
         after = id;
         scanned++;

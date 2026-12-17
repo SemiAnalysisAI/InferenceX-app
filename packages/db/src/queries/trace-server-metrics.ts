@@ -230,7 +230,10 @@ async function readWorkerSeries(
   return rows.flatMap(({ worker }) => (worker ? [worker] : []));
 }
 
-interface RawMetaRow extends Omit<PointMeta, 'server_counter_status' | 'server_cache_available'> {
+export interface RawMetaRow extends Omit<
+  PointMeta,
+  'server_counter_status' | 'server_cache_available'
+> {
   server_evidence: Record<string, unknown>;
   total_prompt_tokens: number | null;
   client_prompt_tokens: number | null;
@@ -318,6 +321,7 @@ async function rebuildStaleSeries(
     RawMetaRow,
     'framework' | 'disagg' | 'client_prompt_tokens' | 'client_generation_tokens'
   >,
+  writeBack = true,
 ): Promise<ChartSeries | null> {
   const data = await computeChartData(await readServerMetricsGz(sql, replayId), {
     framework: row.framework,
@@ -329,14 +333,46 @@ async function rebuildStaleSeries(
   if (!data) return null;
   // Unresolved copies still have physical diagnostics, but replacing the
   // stored chart would defeat the backfill's decision to leave it intact.
-  if (!data.promptTokenTotals.mirrorsUnresolved) writeBackChartSeries(sql, replayId, data.series);
+  if (writeBack && !data.promptTokenTotals.mirrorsUnresolved)
+    writeBackChartSeries(sql, replayId, data.series);
   return data.series;
 }
 
-export async function getTraceServerMetrics(
+/** Mirrors the evidence columns the metadata query derives from `br.metrics`. */
+export function withTraceEvidence(row: RawMetaRow, metrics: Record<string, unknown>): RawMetaRow {
+  const num = (key: string) => {
+    const value = metrics[key];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
+  const product = (mean: string) => {
+    const a = num(mean);
+    const n = num('total_requests_completed');
+    return a === null || n === null ? null : a * n;
+  };
+  const source = metrics.server_cache_hit_rate_source;
+  const pool = num('kv_cache_pool_tokens');
+  return {
+    ...row,
+    server_evidence: metrics,
+    server_gpu_cache_hit_rate: num('server_gpu_cache_hit_rate'),
+    server_cpu_cache_hit_rate: num('server_cpu_cache_hit_rate'),
+    server_external_cache_hit_rate: num('server_external_cache_hit_rate'),
+    server_metrics_ingest_version: num('server_metrics_ingest_version'),
+    server_cache_incomplete: num('server_cache_incomplete'),
+    server_cache_hit_rate_source:
+      source === undefined || source === null || source === '' ? null : String(source),
+    server_cache_tiers_verified: num('server_cache_tiers_verified'),
+    total_prompt_tokens: num('total_prompt_tokens'),
+    client_prompt_tokens: product('mean_input_tokens'),
+    client_generation_tokens: product('mean_output_tokens_actual'),
+    kv_cache_pool_tokens: pool === null ? null : String(pool),
+  };
+}
+
+export async function readTraceMetaRow(
   sql: DbClient,
   benchmarkResultId: number,
-): Promise<TraceServerMetrics | null> {
+): Promise<RawMetaRow | undefined> {
   const rows = (await sql`
     select
       br.trace_replay_id,
@@ -414,19 +450,84 @@ export async function getTraceServerMetrics(
     ) summary
     where br.id = ${benchmarkResultId}
   `) as unknown as RawMetaRow[];
-  const row = rows[0];
-  if (!row) return null;
-  const meta = buildMeta(row);
-  // Completed response records belong to the linked replay, not to the
-  // optional server export. Never manufacture a chart from those totals
-  // or decode a blocked replay, even for a diagnostic.
+  return rows[0];
+}
+
+// Completed response records belong to the linked replay, not to the
+// optional server export. Never manufacture a chart from those totals
+// or decode a blocked replay, even for a diagnostic.
+function withheld(row: RawMetaRow, meta: PointMeta) {
   const responseOnly =
     !row.has_blob && row.trace_replay_id !== null && meta.server_response_requests !== undefined;
-  if (
-    meta.server_trace_identity_mismatch === 1 ||
-    meta.server_profile_invalid === 1 ||
-    responseOnly
-  ) {
+  return (
+    meta.server_trace_identity_mismatch === 1 || meta.server_profile_invalid === 1 || responseOnly
+  );
+}
+
+export function traceChartNeeded(row: RawMetaRow): boolean {
+  return !withheld(row, buildMeta(row)) && row.has_blob && row.trace_replay_id !== null;
+}
+
+export interface TraceChart {
+  summary: ChartSeriesSummary;
+  workers: MetricSourceSeries[];
+  /** v20 charts predate log redaction and expose ordinal worker selectors only. */
+  anonymous: boolean;
+}
+
+export async function readTraceChart(
+  sql: DbClient,
+  row: RawMetaRow,
+  writeBack = true,
+): Promise<TraceChart | null> {
+  const replayId = row.trace_replay_id!;
+  const summary = row.summary_gz
+    ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
+    : row.chart_series && readableChart(Number(row.chart_series.version))
+      ? summarizeChartSeries(row.chart_series, row.metric_sources)
+      : null;
+  if (summary) {
+    const needsWorkers =
+      row.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
+    return {
+      summary,
+      workers: needsWorkers ? await readWorkerSeries(sql, replayId) : [],
+      anonymous: row.summary_gz ? row.summary_version === 2001 : row.chart_series?.version === 20,
+    };
+  }
+
+  // Slow path only: fetch the large raw blob after establishing that the
+  // pre-computed series is missing or stale. Disaggregated blobs can be tens
+  // of MB compressed, so selecting this in the metadata query defeats the
+  // fast path even when chart_series is current.
+  const series = await rebuildStaleSeries(sql, replayId, row, writeBack);
+  if (!series) return null;
+  return {
+    summary: summarizeChartSeries(series, series.metricSources),
+    workers: series.metricSources,
+    anonymous: false,
+  };
+}
+
+export async function getTraceServerMetrics(
+  sql: DbClient,
+  benchmarkResultId: number,
+): Promise<TraceServerMetrics | null> {
+  const row = await readTraceMetaRow(sql, benchmarkResultId);
+  if (!row) return null;
+  return serveTraceServerMetrics(
+    row,
+    traceChartNeeded(row) ? await readTraceChart(sql, row) : null,
+  );
+}
+
+/** The route's projection of one stored point and its chart. */
+export function serveTraceServerMetrics(
+  row: RawMetaRow,
+  traceChart: TraceChart | null,
+): TraceServerMetrics | null {
+  const meta = buildMeta(row);
+  if (withheld(row, meta)) {
     return {
       meta,
       scope: meta.disagg ? 'pooled' : 'aggregate',
@@ -447,7 +548,7 @@ export async function getTraceServerMetrics(
       metricSources: [],
     };
   }
-  if (!row.has_blob || row.trace_replay_id === null) return null;
+  if (!row.has_blob || row.trace_replay_id === null || !traceChart) return null;
   const { total_generation_tokens, duration_seconds } = row.server_evidence ?? {};
   const legacy = meta.server_counter_status === undefined;
   const coverage = {
@@ -490,41 +591,19 @@ export async function getTraceServerMetrics(
     };
   };
 
-  const summary = row.summary_gz
-    ? decodeChartSeriesSummary(Buffer.from(row.summary_gz, 'base64'))
-    : row.chart_series && readableChart(Number(row.chart_series.version))
-      ? summarizeChartSeries(row.chart_series, row.metric_sources)
-      : null;
-  if (summary) {
-    const needsWorkers =
-      meta.disagg && !('serviceRates' in summary) && summary.metricSources.length > 0;
-    const workers = needsWorkers ? await readWorkerSeries(sql, row.trace_replay_id) : [];
-    const view = response(summary, workers);
-    if (row.summary_gz ? row.summary_version === 2001 : row.chart_series?.version === 20) {
-      view.kvCacheUsageByEngine = anonymousEngines(view.kvCacheUsageByEngine);
-      const positions = new Map(summary.metricSources.map(({ source }, i) => [source.id, i + 1]));
-      view.metricSources = view.metricSources.flatMap(({ source }) => {
-        const position = positions.get(source.id);
-        const id = isDiagnosticTotal(source.id)
-          ? source.id
-          : position
-            ? `worker:${position}`
-            : null;
-        return id ? [{ source: anonymousWorker(source.role, id) }] : [];
-      });
-    }
-    return view;
+  const view = response(traceChart.summary, traceChart.workers);
+  if (traceChart.anonymous) {
+    view.kvCacheUsageByEngine = anonymousEngines(view.kvCacheUsageByEngine);
+    const positions = new Map(
+      traceChart.summary.metricSources.map(({ source }, i) => [source.id, i + 1]),
+    );
+    view.metricSources = view.metricSources.flatMap(({ source }) => {
+      const position = positions.get(source.id);
+      const id = isDiagnosticTotal(source.id) ? source.id : position ? `worker:${position}` : null;
+      return id ? [{ source: anonymousWorker(source.role, id) }] : [];
+    });
   }
-
-  // Slow path only: fetch the large raw blob after establishing that the
-  // pre-computed series is missing or stale. Disaggregated blobs can be tens
-  // of MB compressed, so selecting this in the metadata query defeats the
-  // fast path even when chart_series is current.
-  const series = await rebuildStaleSeries(sql, row.trace_replay_id, row);
-  if (!series) return null;
-
-  const derived = summarizeChartSeries(series, series.metricSources);
-  return response(derived, series.metricSources);
+  return view;
 }
 
 interface RawMetricSourceRow {

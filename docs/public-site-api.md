@@ -61,6 +61,8 @@ to the quote in the requested language.
 Both languages share `/news/feed.xml`. Each RSS link opens `/news/{id}`.
 The GUID stays at `/news#{id}` so subscribers recognize existing items.
 Use the API's `url` for the original dashboard, article or other destination.
+Headline-only entries return an empty `summary` string. For live inference links
+with an `accelerator`, the filters use the selected systems on that chip.
 
 ## Page and control inventory
 
