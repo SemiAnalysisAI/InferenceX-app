@@ -55,7 +55,8 @@ export default function VisualPromptCheck({
   // Share one read across slots and leave the media and PSNR caches alone.
   const checks = useQuery({
     queryKey: ['vgx-visual', videoClipSourceKey(point)],
-    initialData: clip.side.visual,
+    // A timed-out read also returns an empty list. Recheck it once on mount.
+    initialData: clip.side.visual?.size ? clip.side.visual : undefined,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
