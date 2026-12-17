@@ -80,19 +80,24 @@ export function inferenceModelForPathname(pathname: string | null | undefined): 
   return getInferenceModelBySlug(segment)?.model ?? null;
 }
 
+export function isInferenceDashboardPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  const barePath = pathname.split(/[?#]/u, 1)[0] || '/';
+  const isZh = barePath === '/zh' || barePath.startsWith('/zh/');
+  const enPath = isZh ? barePath.replace(/^\/zh(?=\/|$)/u, '') || '/' : barePath;
+  return (
+    enPath === INFERENCE_PATH ||
+    enPath === `${INFERENCE_PATH}/` ||
+    inferenceModelForPathname(pathname) !== null
+  );
+}
+
 export function inferenceModelRouteForSelection(
   pathname: string | null | undefined,
   model: Model,
 ): string | null {
-  if (!pathname) return null;
-  const barePath = pathname.split(/[?#]/u, 1)[0] || '/';
-  const isZh = barePath === '/zh' || barePath.startsWith('/zh/');
-  const enPath = isZh ? barePath.replace(/^\/zh(?=\/|$)/u, '') || '/' : barePath;
-  const onInferenceTab =
-    enPath === INFERENCE_PATH ||
-    enPath === `${INFERENCE_PATH}/` ||
-    inferenceModelForPathname(pathname) !== null;
-  if (!onInferenceTab) return null;
+  if (!pathname || !isInferenceDashboardPath(pathname)) return null;
+  const isZh = pathname.startsWith('/zh/');
   const slug = inferenceModelSlugForModel(model);
   const target = slug ? inferenceModelPath(slug) : INFERENCE_PATH;
   return isZh ? `/zh${target}` : target;
