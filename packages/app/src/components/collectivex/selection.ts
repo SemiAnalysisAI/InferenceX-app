@@ -477,6 +477,16 @@ export function changeEpControl(
       }
     }
   }
+  if (measured.length === 0) {
+    // Fill missing defaults from one compatible request without adding measured options.
+    const filters = dashboardFilters(fixed);
+    const pending = candidates.find((row) => matches(row, filters));
+    if (pending && 'topology' in pending) {
+      fixed.set('cx_ep', String(pending.topology.ep_size));
+      fixed.set('cx_phase', pending.phase);
+      fixed.set('cx_precision', pending.precision);
+    }
+  }
   return pinEpControls(datasets, params, dashboardEpControls(datasets, fixed));
 }
 

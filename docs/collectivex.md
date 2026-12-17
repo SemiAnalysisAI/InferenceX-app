@@ -275,7 +275,7 @@ series splits by pool or a `cx_range_hidden` band splits by recorded shape,
 the old ID selects or hides all its successors. Changing models clears the
 previous legend state. Blank, repeated or malformed page controls prompt the
 reader to remove them. Unknown keys have no effect. When an edit leaves only
-pending cases, their requested configurations determine which filters survive.
+pending cases, their requested configurations determine which filters survive and supply missing defaults.
 A checked unavailable mode can be removed but cannot replace the last available
 mode. Choosing Token rate pins Round trip. Other operations clear a stale token-rate
 axis. A swap-only visit records `cx_suite=swap`, even before an edit. If a requested
@@ -361,7 +361,7 @@ API 返回 400，页面会保留原链接并列出可选模型。
 按 GPU 池拆分，或 `cx_range_hidden` 范围按张量形状拆分，原 ID 会选中或隐藏拆分后的全部条目。
 切换模型会清除原有的图例状态。
 页面会提示移除空值、重复或格式错误的参数，忽略未知参数。修改筛选条件后若只剩待测用例，
-则根据请求的配置保留兼容选项。可以取消勾选不可用的模式，但不能只留下不可用的模式。
+则根据请求的配置保留兼容选项并补齐默认值。可以取消勾选不可用的模式，但不能只留下不可用的模式。
 选择 token 速率时，链接会同时指定单次往返。改用其他操作时，页面会清除不适用的 token 速率选项。
 若只有块交换数据，页面会写入 `cx_suite=swap`。若链接指定的套件不可用，页面会提示当前显示的套件并更新链接。
 加载新运行后，GPU 池、用例、模型、路由和张量形状均相同的 EP 序列会沿用原来的显示或隐藏设置。范围带则按分组标识沿用这些设置。
@@ -423,7 +423,7 @@ Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to 
 EP fits use the selected latency percentile, default p50.
 The view adds `coverage[].coverage[].displayLabel` for each requested EP case and keeps the
 original `label` and `case_id`. The dashboard caption maps compact pool and routing or
-shape identifiers to full names. Shared block counts appear once above the swap legend.
+shape identifiers to full names. Series, Range and Best show a shared block count once above the swap legend.
 Use `options.skus` after choosing precision and `options.backends` after choosing a SKU.
 Both include `all`. Empty phase and precision choices retain Decode and FP8 defaults.
 EP fits exclude missing or non-finite latency or payload values.
@@ -438,7 +438,7 @@ EP 和块交换图例先将共同维度移至副标题，再应用可见性设�
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。
-图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换图例只在副标题中标明一次块数。
+图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换的序列、范围和最佳值视图都只在图例副标题中标明一次块数。
 选定精度后，从 `options.skus` 读取可选 SKU。选定 SKU 后，从 `options.backends` 读取可选后端。
 两者均包含 `all`。阶段或精度没有可选项时，相应的默认值仍为解码或 FP8。
 延迟或载荷字节数缺失或非有限的点不参与 EP 拟合。

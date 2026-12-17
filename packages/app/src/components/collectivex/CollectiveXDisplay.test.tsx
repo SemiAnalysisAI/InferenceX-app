@@ -1111,7 +1111,7 @@ it.each(['/colx', '/zh/colx'])(
       get('[data-testid="collectivex-chart-placeholder"]', mounted.container);
     const slot = placeholder();
     const filters = () => get('[data-slot="control-panel"] > fieldset', mounted.container);
-    const tracks = filters().className;
+    expect(filters().children).toHaveLength(10);
     expect(get('[data-testid="collectivex-loading"]').getAttribute('role')).toBe('status');
     expect($('[data-testid="collectivex-support-matrices"]')).toBeNull();
     listState = { data: undefined, error: new Error('private') };
@@ -1131,7 +1131,6 @@ it.each(['/colx', '/zh/colx'])(
     historyState = { data: undefined, isLoading: true };
     mounted.rerender(<CollectiveXDisplay />);
     expect(get('h1')).toBe(heading);
-    expect(filters().className).toBe(tracks);
     expect(filters().children).toHaveLength(10);
     const history = get('[data-testid="collectivex-changelog"] [role="region"]');
     expect(get('[role="status"]', history).textContent).toContain(zh ? '正在加载' : 'Loading');

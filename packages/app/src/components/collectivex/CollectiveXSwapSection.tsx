@@ -412,6 +412,12 @@ export function CollectiveXSwapSection({
     for (const line of Object.values(grouped)) line.sort((a, b) => a.x - b.x);
     return grouped;
   }, [display]);
+  const sharedBlocks = useMemo(() => {
+    const count = allPoints[0]?.row.num_blocks;
+    return count !== undefined && allPoints.every((p) => p.row.num_blocks === count)
+      ? SWAP_BLOCK_LABELS[locale](count)
+      : undefined;
+  }, [allPoints, locale]);
   const legendEntries = useMemo(
     () =>
       (bySku
@@ -426,7 +432,7 @@ export function CollectiveXSwapSection({
               id,
               sku: p.sku,
               pool: legendPool(p),
-              dimensions: { system },
+              dimensions: { system, blocks: sharedBlocks },
               full: system,
               colorKey: p.sku,
               runId: p.runId,
@@ -448,7 +454,7 @@ export function CollectiveXSwapSection({
             active: !hidden.has(p.seedSeriesId),
           }))
       ).toSorted((a, b) => compareHardware(a.sku, b.sku) || a.id.localeCompare(b.id)),
-    [bySku, seriesByBand, allPoints, hidden, t, locale],
+    [bySku, seriesByBand, allPoints, hidden, t, locale, sharedBlocks],
   );
   const legend = compactLegend(legendEntries, 'system', locale);
   const resetEvent = 'collectivex_swap_zoom_reset';

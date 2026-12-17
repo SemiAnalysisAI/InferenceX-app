@@ -299,13 +299,15 @@ it('never serializes an unrecorded model on a bare visit or filter edit', () => 
 
 it('keeps compatible explicit choices through pending-only models and pending prefixes', () => {
   const run = buildDataset({ shards: [makeRawShard(), makeRawShard({ precision: 'fp8' })] });
-  const pending = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro' })] })
+  const pending = buildDataset({ shards: [makeRawShard({ workload: 'kimi-k3.1-pro', ep: 16 })] })
     .coverage[0];
   run.coverage.push({ ...pending, outcome: 'pending', points: [] });
   const start = new URLSearchParams(
     'cx_workload=deepseek-v4-pro&cx_precision=bf16&cx_backend=deepep-v2',
   );
   const next = changeEpControl([run], start, 'cx_workload', 'kimi-k3.1-pro');
+  expect(next.get('cx_ep')).toBe('16');
+  expect(dashboardEpControls([run], next)).toMatchObject({ epSize: 16, epSizes: [] });
   expect(next.get('cx_precision')).toBe('bf16');
   expect(next.get('cx_backend')).toBe('deepep-v2');
   expect(dashboardEpControls([run], next).selected).toHaveLength(0);

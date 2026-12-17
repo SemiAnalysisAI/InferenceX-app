@@ -90,6 +90,20 @@ async function collectDatasets(
   return JSON.parse(collected.bytes);
 }
 
+test('dashboard instructions distinguish individual swap curves from groups in both languages', () => {
+  const guide = readFileSync(
+    new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
+    'utf8',
+  )
+    .split('### Match a dashboard selection')[1]
+    .split('\n#')[0];
+  assert.match(
+    guide,
+    /`params.swapSeedSeries` for individual curves.*`params.swapSeries` for entire groups/u,
+  );
+  assert.match(guide, /单条曲线.*`params.swapSeedSeries`.*整组曲线.*`params.swapSeries`/u);
+});
+
 function cookbookCounts(dataset, selection) {
   const cookbook = readFileSync(
     new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),

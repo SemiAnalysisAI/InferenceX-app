@@ -21,7 +21,8 @@ pointers, and units with the comparison. See the [CLI contract](cli.md).
 
 ### Match a dashboard selection
 
-Use the current run's `params.activeSeries` and `params.swapSeries` as API IDs.
+Use the current run's `params.activeSeries` for EP. For the `swapSeries` filter, use
+`params.swapSeedSeries` for individual curves or `params.swapSeries` for entire groups.
 Dashboard visibility can survive a replacement upload. The dashboard preserves
 compatible filters on pending cases and pins `cx_operation=roundtrip` for Token
 rate. On swap-only runs it records `cx_suite=swap`. To reproduce EP lines, leave
@@ -29,7 +30,8 @@ gaps at recorded or requested token counts with no drawable value for that serie
 Check `coverage[].coverage[].points` for pending token counts. A band stays connected if another member supplies a value.
 Use `ep.series` to check for withheld values. An omitted point is not a zero.
 
-请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID 查询 API。
+EP 曲线使用当前运行的 `params.activeSeries` 中的 ID。设置 `swapSeries` 时，
+单条曲线使用 `params.swapSeedSeries` 中的 ID，整组曲线使用 `params.swapSeries` 中的 ID。
 仪表板可在运行更新后保留图例选择，也会按待测用例保留兼容的筛选条件。选择 token 速率时，
 链接会指定 `cx_operation=roundtrip`。若运行仅含块交换数据，链接会指定 `cx_suite=swap`。
 绘制 EP 曲线和范围带时，若某个已记录或请求的 token 档位没有可绘制的值，应在该处断开。

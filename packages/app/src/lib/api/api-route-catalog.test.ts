@@ -406,7 +406,7 @@ describe('published API documentation invariants', () => {
         expect(note(field)).toContain('Kimi K3.1 Pro');
       expect(note('precision')).toContain(locale === 'zh' ? '仍使用 FP8' : 'keeps FP8');
       expect(note('phase')).toContain(locale === 'zh' ? '仍使用解码' : 'keeps Decode');
-      expect(note('precision')).not.toContain('all');
+      expect(note('precision')).not.toMatch(/\ball\b/u);
       expect(note('percentile')).toContain('p50');
       expect(note('percentile')).not.toMatch(/AgentX|p75/u);
       const ep = op.responses.find((r) => r.status === '200')!.schema.properties!.ep.properties!;

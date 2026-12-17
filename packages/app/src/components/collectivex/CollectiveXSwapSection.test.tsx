@@ -284,6 +284,7 @@ it.each(['/colx', '/zh/colx'])(
     );
     expect(new Set($$('.line-path').map((l) => l.getAttribute('stroke'))).size).toBe(2);
     view(zh ? '按 SKU 显示范围' : 'Range by SKU');
+    expect(get('[data-testid=collectivex-swap-legend-caption]').textContent).toBe(count);
     click(points()[0]);
     const panel = get('[data-testid=point-details-panel]');
     expect(panel.textContent).toContain('seed 0');
@@ -291,6 +292,7 @@ it.each(['/colx', '/zh/colx'])(
     expect(panel.textContent).toContain(zh ? '可见序列的取值范围' : 'Range Across Visible Series');
     press('Escape', points()[0]);
     view(zh ? '按 SKU 显示最佳' : 'Best by SKU');
+    expect(get('[data-testid=collectivex-swap-legend-caption]').textContent).toBe(count);
     click(points()[0]);
     expect(get('[data-testid=point-details-panel]').textContent).toContain(
       zh ? '最佳 · 1 个块 · seed 0、1 个块 · seed 7' : 'Best · 1 block · seed 0, 1 block · seed 7',
