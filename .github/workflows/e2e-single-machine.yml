@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 1 is the unsliced suite. The others split it across processes on the same machine.
-        procs: [1, 4, 8, 16]
+        # 1 would be the unsliced suite. These split it across processes on the same machine.
+        procs: [8, 16, 32]
     env:
       CI: true
       E2E_FIXTURES: '1'
@@ -38,6 +38,7 @@ jobs:
             free -g | sed -n '1,2p'
             df -h . | tail -1
             command -v google-chrome Xvfb || true
+            cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max || true
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup-workspace
         with:
@@ -53,6 +54,9 @@ jobs:
           timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 1; done'
       - name: Run component tests
         working-directory: packages/app
+        env:
+          # Concurrent launches race for the component dev server's port.
+          STAGGER: '3'
         run: ../../.github/scripts/cypress-on-one-machine.sh component component-timings.json --component
       - name: Run integration tests
         if: ${{ !cancelled() }}
