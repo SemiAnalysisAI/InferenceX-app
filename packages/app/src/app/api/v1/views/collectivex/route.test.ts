@@ -21,6 +21,8 @@ import {
 } from '@/components/collectivex/test-fixture';
 import {
   COLLECTIVEX_KNOWN_FOOTNOTES,
+  COLLECTIVEX_KNOWN_SKUS,
+  COLLECTIVEX_KNOWN_LIBRARIES,
   collectiveXKnownSupport,
 } from '@/components/collectivex/known-support';
 import { measuredStates, selectionRuns } from '@/components/collectivex/selection-fixtures';
@@ -119,7 +121,20 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       for (const workload of [null, 'future']) {
         for (const item of [...dataset.series, ...dataset.coverage]) item.workload = workload;
         const view = await readView('');
-        expect(view.knownSupport).toEqual({});
+        expect(view.knownSupportAvailable).toBe(false);
+        expect(view.knownSupportFootnotes['unqualified-model'].zh).toContain('尚未验证');
+        for (const mode of ['normal', 'low-latency']) {
+          for (const sku of COLLECTIVEX_KNOWN_SKUS) {
+            for (const backend of COLLECTIVEX_KNOWN_LIBRARIES) {
+              for (const degree of ['ep8', 'ep16']) {
+                expect(view.knownSupport[mode][sku][backend][degree]).toEqual({
+                  status: 'na',
+                  note: 'unqualified-model',
+                });
+              }
+            }
+          }
+        }
         expect(view.ep.points.length).toBeGreaterThan(0);
       }
     } finally {
@@ -153,6 +168,8 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
           expect(ids.length).toBeGreaterThan(0);
           expect(api.params.workload).toBe(state.cx_workload);
           expect(api.params.activeSeries).toEqual(ids);
+          expect(api.options.skus).toEqual(ui.skuOptions);
+          expect(api.options.backends).toEqual(ui.backendOptions);
           expect(api.ep.series.map((row: { series_id: string }) => row.series_id)).toEqual(ids);
           expect(api.ep.ranges).toEqual(
             ui.backend === 'all'
@@ -176,6 +193,9 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(view.params).toMatchObject({ runs: [], workload, activeSeries: [], swapSeries: [] });
       expect(view.options.workloads).toEqual(['kimi-k3.1-pro', 'deepseek-v4-pro']);
       expect(view.knownSupport).toEqual(collectiveXKnownSupport(workload));
+      expect(view.knownSupportAvailable).toBe(true);
+      expect(view.params).toMatchObject({ phase: 'decode', precision: 'fp8' });
+      expect(view.options).toMatchObject({ skus: ['all'], backends: ['all'] });
       expect(view.knownSupportFootnotes).toEqual(COLLECTIVEX_KNOWN_FOOTNOTES);
       expect(view.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe(status);
       expect(view.knownSupport['low-latency'].b200['deepep-v26'].ep8.status).toBe('na');
@@ -765,6 +785,31 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
+  it('excludes omitted percentiles from projected fits and preserves an empty selection', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const points = dataset.series[1].points;
+      Reflect.deleteProperty(points[2].components.pair_period!.latency_us, 'p99');
+      const view = await readView('?percentile=p99&backend=deepep-v2');
+      expect(view.ep.points).toHaveLength(points.length - 1);
+      const fit = view.ep.fits[0].fit;
+      expect(fit.pointCount).toBe(view.ep.points.length);
+      expect(fit.alphaUs).toBeCloseTo(480, 8);
+      expect(fit.betaGbps).toBeCloseTo(64 / 1.2, 8);
+      expect(Number.isFinite(fit.bandwidthShare)).toBe(true);
+      const empty = await readView('?epSize=16');
+      expect(empty.params).toMatchObject({ phase: 'decode', precision: 'fp8' });
+      expect(empty.options).toMatchObject({
+        precisions: [],
+        phases: [],
+        skus: ['all'],
+        backends: ['all'],
+      });
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('scopes defaults, options, points, ranges, fits and coverage before applying EP controls', async () => {
     dataset = makeMixedWorkloadDataset();
     try {
@@ -788,7 +833,17 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(body.ep.fits.map((fit: { seriesId: string }) => fit.seriesId)).toEqual(
         body.params.activeSeries,
       );
-      expect(body.coverage[0].coverage).toEqual(
+      expect(body.options).toMatchObject({
+        skus: ['all', 'b200'],
+        backends: ['all', 'deepep-v2', 'deepep-v26'],
+      });
+      expect(body.coverage[0].coverage[1]).toMatchObject({
+        label: dataset.coverage[2].label,
+        displayLabel: 'B200 · DeepEP V2.6 † · EP8 · Normal · Decode · BF16 · Kimi K3.1 Pro',
+      });
+      expect(body.coverage[0].coverage.at(-1).displayLabel).toContain('Kimi K3.1 Pro');
+      expect(dataset.coverage[2]).not.toHaveProperty('displayLabel');
+      expect(body.coverage[0].coverage).toMatchObject(
         dataset.coverage.filter((row) => row.workload === 'kimi-k3.1-pro'),
       );
       expect(body.knownSupport.normal.b200['deepep-v26'].ep16.status).toBe('works');
@@ -799,7 +854,7 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
       expect(other.ep.series).toEqual(
         collectiveXSeriesForRun(dataset.series.slice(0, 1), dataset.run.run_id),
       );
-      expect(other.coverage[0].coverage).toEqual(
+      expect(other.coverage[0].coverage).toMatchObject(
         dataset.coverage.filter((row) => row.workload === 'deepseek-v4-pro'),
       );
       expect(other.knownSupport.normal.b200['deepep-v26'].ep8.status).toBe('na');
@@ -930,10 +985,12 @@ it('keeps colliding swap seeds distinct through API selection, rankings and labe
   dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
   try {
     const view = await readView('');
-    expect(view.params.swapSeries).toHaveLength(2);
+    const id = '170__swap-h200-dgxc-contiguous-0__1';
+    expect(view.params.swapSeries).toEqual([id]);
+    expect(view.params.swapSeedSeries).toEqual([`${id}__seed_0`, `${id}__seed_7`]);
     const legacy = await readView('?swapSeries=170__swap-h200-dgxc-contiguous-0__1');
     expect(legacy.swap).toEqual(view.swap);
-    const [a, b] = view.params.swapSeries;
+    const [a, b] = view.params.swapSeedSeries;
     expect(a).not.toBe(b);
     const points = swapChartPoints([dataset], {
       direction: 'h2d',
@@ -942,14 +999,17 @@ it('keeps colliding swap seeds distinct through API selection, rankings and labe
       percentile: 'p50',
     });
     expect(view.swap.points).toEqual(points);
-    expect(new Set(points.map((p) => p.colorKey)).size).toBe(2);
+    expect(new Set(points.map((p) => p.seriesId))).toEqual(new Set([id]));
+    expect(new Set(points.map((p) => p.colorKey))).toEqual(new Set(['h200-dgxc:1']));
+    expect(new Set(points.map((p) => p.seedColorKey)).size).toBe(2);
     expect(points[0].seriesLabel).toBe('H200 · 1 block · seed 0');
     expect(view.swap.ranges[0].points[0].members).toMatchObject([
-      { seed: 7, y: 1.024 },
-      { seed: 0, y: 0.512 },
+      { seriesId: id, seedSeriesId: b, seed: 7, y: 1.024 },
+      { seriesId: id, seedSeriesId: a, seed: 0, y: 0.512 },
     ]);
     const filtered = await readView(`?swapSeries=${encodeURIComponent(b)}`);
-    expect(filtered.params.swapSeries).toEqual([b]);
+    expect(filtered.params.swapSeries).toEqual([id]);
+    expect(filtered.params.swapSeedSeries).toEqual([b]);
     expect(filtered.swap.points).toHaveLength(1);
     expect(filtered.swap.points[0].seriesLabel).toBe('H200 · 1 block · seed 7');
     expect(filtered.swap.ranges[0].points[0].mid).toBe(1.024);

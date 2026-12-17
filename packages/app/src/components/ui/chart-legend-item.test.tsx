@@ -6,13 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { restoreLegendLabelsForExport } from '@/lib/export/chart-image-export';
 import ChartLegendItem from './chart-legend-item';
 
-mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
+let locale = 'en';
+mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => locale }));
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  locale = 'en';
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -142,6 +144,29 @@ describe('ChartLegendItem interactions and accessible names', () => {
       container.querySelector('[data-testid="legend-points-h100"]')!.getAttribute('aria-label'),
     ).toContain('bf16, 1 NeuronCore');
   });
+});
+
+it('opts into Chinese spacing, conditional hide instructions and font measurement together', () => {
+  locale = 'zh';
+  const useFontsVersion = mock(() => 0);
+  mock.module('@/lib/d3-chart/dynamic-margins', () => ({
+    useFontsVersion,
+    measureTextWidth: () => 10,
+  }));
+  const props = { isActive: true, onRemove: () => {} };
+  render(props);
+  expect(useFontsVersion).not.toHaveBeenCalled();
+  const hide = () => container.querySelector('button')!;
+  expect(hide().title).toBe('隐藏H100');
+  expect(hide().getAttribute('aria-label')).toBe('隐藏H100');
+  const oneLine = { dense: false, fallback: 'H100', id: '#1' };
+  render({ ...props, oneLine });
+  expect(useFontsVersion).toHaveBeenCalled();
+  expect(hide().title).toBe('隐藏 H100');
+  expect(hide().getAttribute('aria-label')).toBe('隐藏 H100');
+  render({ isActive: true, oneLine });
+  expect(hide()).toBeNull();
+  expect(container.textContent).toContain('显示多个序列时');
 });
 
 it('measures compact labels on resize and preserves topology, accessible and exported names', () => {

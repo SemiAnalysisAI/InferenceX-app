@@ -353,6 +353,32 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('keeps shared percentile and precision descriptions on other dashboards', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const operations = getApiDocumentation(locale).groups.flatMap((group) => group.operations);
+      const note = (view: string, name: string) =>
+        operations
+          .find((o) => o.id === `get-${view}-view`)!
+          .parameters.find((p) => p.name === name)!.description;
+      for (const view of [
+        'first-token',
+        'cache-reuse',
+        'profit-estimator',
+        'profit-estimator-per-gigawatt',
+      ])
+        expect(note(view, 'percentile')).toBe(
+          locale === 'en'
+            ? 'AgentX supports latency percentiles p75 and p90. CollectiveX supports p50, p90, p95 and p99.'
+            : 'AgentX 延迟分位数为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
+        );
+      expect(note('current-inferencex-image', 'precision')).toBe(
+        locale === 'en'
+          ? 'CollectiveX prefers fp8 among matching series. A bf16-only backend selects bf16 when precision is omitted. The image view trims whitespace, ignores case and defaults to all.'
+          : 'CollectiveX 在匹配的序列中优先选择 fp8。省略精度时，若所选后端仅支持 bf16，则选用 bf16。镜像视图去除首尾空白、不区分大小写，默认 all。',
+      );
+    }
+  });
+
   it('documents CollectiveX display names separately from the stable wire schema and selector keys', () => {
     for (const locale of ['en', 'zh'] as const) {
       const op = getApiDocumentation(locale)
@@ -375,7 +401,11 @@ describe('published API documentation invariants', () => {
       expect(note('sku')).toContain('b200-nscale');
       expect(note('yAxis')).toContain('roundtrip');
       expect(note('swapSeries')).toContain('params.swapSeries');
-      expect(note('swapSeries')).toContain('seed');
+      expect(note('swapSeries')).toContain('params.swapSeedSeries');
+      for (const field of ['runs', 'workload', 'backend'])
+        expect(note(field)).toContain('Kimi K3.1 Pro');
+      expect(note('precision')).toContain(locale === 'zh' ? '仍使用 FP8' : 'keeps FP8');
+      expect(note('phase')).toContain(locale === 'zh' ? '仍使用解码' : 'keeps Decode');
       expect(note('precision')).not.toContain('all');
       expect(note('percentile')).toContain('p50');
       expect(note('percentile')).not.toMatch(/AgentX|p75/u);
@@ -385,6 +415,20 @@ describe('published API documentation invariants', () => {
       expect(swap.points.items!.properties!.seriesLabel.type).toBe('string');
       expect(swap.ranges.items!.properties!.label.type).toBe('string');
       expect(swap.points.items!.properties!.seed.type).toBe('integer');
+      for (const key of ['seriesId', 'colorKey', 'seedSeriesId', 'seedColorKey'])
+        expect(swap.points.items!.properties![key].type).toBe('string');
+      const fields = op.responses.find((r) => r.status === '200')!.schema.properties!;
+      expect(fields.knownSupportAvailable.type).toBe('boolean');
+      expect(fields.params.properties!.swapSeedSeries.items!.type).toBe('string');
+      expect(fields.coverage.items!.properties!.coverage.items!.properties!.displayLabel.type).toBe(
+        'string',
+      );
+      for (const key of ['skus', 'backends'])
+        expect(fields.options.properties![key].items!.type).toBe('string');
+      expect(
+        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!
+          .seedSeriesId.type,
+      ).toBe('string');
       expect(
         swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!.seed
           .type,

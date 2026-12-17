@@ -151,6 +151,8 @@ export interface ZoomConfig {
 }
 
 export interface TooltipConfig<T = any> {
+  /** Keep a replacement pin if a deferred dismissal is still pending. */
+  preserveReplacementPin?: boolean;
   rulerType: 'vertical' | 'horizontal' | 'crosshair' | 'none';
   content: (d: T, isPinned: boolean) => string;
   getRulerX?: (
@@ -240,6 +242,8 @@ export interface D3ChartProps<T = any> {
   transitionDuration?: number;
   legendElement?: React.ReactNode;
   noDataOverlay?: React.ReactNode;
+  /** Use a figure with a dedicated plot slot for sidebar layout. */
+  figureLayout?: boolean;
   caption?: React.ReactNode;
   footer?: React.ReactNode;
   scrollablePlot?: { minWidth: number; label: string; enabled: boolean };

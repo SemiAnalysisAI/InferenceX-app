@@ -174,6 +174,8 @@ const rangePoint = (runId: string, sku: string, numBlocks: number, x: number, y:
     seriesLabel: `${sku.toUpperCase()} · ${numBlocks} blocks`,
     seriesId: `${runId}__${sku}__${numBlocks}`,
     colorKey: `${sku}:${numBlocks}`,
+    seedSeriesId: `${runId}__${sku}__${numBlocks}`,
+    seedColorKey: `${sku}:${numBlocks}`,
     row: { num_blocks: numBlocks },
   }) as SwapChartPoint;
 
@@ -199,6 +201,24 @@ describe('swapRangeBands', () => {
     expect(gb200.points[1]).toMatchObject({ lo: 2, mid: 6, hi: 10 });
     expect(gb200.points[1].members.map((m) => m.numBlocks)).toEqual([64, 4, 16, 1]);
   });
+
+  it.each(['bandwidth', 'latency'] as const)(
+    'orders %s ties by block count then seed',
+    (metric) => {
+      const tied = [
+        rangePoint('1', 'gb200', 4, 4096, 9),
+        ...[7, 0].map((seed) => ({ ...rangePoint('1', 'gb200', 1, 4096, 9), seed })),
+      ];
+      for (const order of [tied, tied.toReversed()]) {
+        const members = swapRangeBands(order, metric)[0].points[0].members;
+        expect(members.map((m) => [m.numBlocks, m.seed])).toEqual([
+          [1, 0],
+          [1, 7],
+          [4, undefined],
+        ]);
+      }
+    },
+  );
 
   it('puts the lowest latency first', () => {
     const [band] = swapRangeBands(
@@ -241,6 +261,8 @@ it('keeps unambiguous swap IDs when another run or direction uses a different se
   const points = swapChartPoints(runs, selection);
   expect(points[0].seriesId).toBe('170__swap-h200-dgxc-contiguous-0__1');
   expect(points.at(-1)!.seriesId).toBe('171__swap-h200-dgxc-contiguous-3__1');
-  expect(points.at(-1)!.colorKey).not.toBe(points[0].colorKey);
+  expect(new Set(points.map((p) => p.colorKey))).toEqual(new Set(['h200-dgxc:1']));
+  expect(points.at(-1)!.seedColorKey).not.toBe(points[0].seedColorKey);
+  expect(points.every((p) => p.seedSeriesId === p.seriesId)).toBe(true);
   expect(swapChartPoints([runs[0]], selection)[0].seriesLabel).toBe('H200 · 1 block');
 });

@@ -166,15 +166,18 @@ it.each(['/colx', '/zh/colx'])(
     click(points()[0]);
     await eventually(() =>
       expect(document.body.textContent).toContain(
-        zh ? '不同块数下的指标范围' : 'Range Across Block Counts',
+        zh ? '可见序列的取值范围' : 'Range Across Visible Series',
       ),
     );
     expect(document.body.textContent).toContain('0.064 GB/s – 0.064 GB/s');
     view(zh ? '序列' : 'Series');
     const block = zh ? '1 个块' : '1 block';
-    expect(get('figcaption [data-testid=collectivex-swap-legend-caption]', chart).textContent).toBe(
-      block,
-    );
+    const caption = get(
+      'figcaption [data-testid=collectivex-swap-legend-caption]',
+      chart,
+    ).textContent;
+    expect(caption.split(block)).toHaveLength(2);
+    for (const name of names) expect(caption).toContain(name);
     expect(labels().map((l) => l.title)).toEqual(names.map((name) => `${name} · ${block}`));
     click(get('[data-legend-remove]'));
     await eventually(() => expect(points()).toHaveLength(2));
@@ -266,11 +269,16 @@ it.each(['/colx', '/zh/colx'])(
   (path) => {
     const zh = path.startsWith('/zh');
     const doc = makeSwapDoc();
-    doc.cases.push({ ...doc.cases[0], seed: 7 });
+    doc.cases.unshift({ ...doc.cases[0], seed: 7 });
     const dataset = buildDatasetFromNeutral(swapMatrix, [doc], swapMeta);
     window.history.replaceState(null, '', `${path}?cx_suite=swap&cx_swap_view=series`);
     fakeLayout(1280);
     render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+    const count = zh ? '1 个块' : '1 block';
+    expect(get('[data-testid=collectivex-swap-legend-caption]').textContent).toBe(
+      `H200 · ${count}`,
+    );
+    expect(labels().map((l) => l.textContent)).toEqual(['seed 0', 'seed 7']);
     expect(labels().map((l) => l.title)).toEqual(
       [0, 7].map((n) => `H200 · ${zh ? '1 个块' : '1 block'} · seed ${n}`),
     );
@@ -280,6 +288,13 @@ it.each(['/colx', '/zh/colx'])(
     const panel = get('[data-testid=point-details-panel]');
     expect(panel.textContent).toContain('seed 0');
     expect(panel.textContent).toContain('seed 7');
+    expect(panel.textContent).toContain(zh ? '可见序列的取值范围' : 'Range Across Visible Series');
+    press('Escape', points()[0]);
+    view(zh ? '按 SKU 显示最佳' : 'Best by SKU');
+    click(points()[0]);
+    expect(get('[data-testid=point-details-panel]').textContent).toContain(
+      zh ? '最佳 · 1 个块 · seed 0、1 个块 · seed 7' : 'Best · 1 block · seed 0, 1 block · seed 7',
+    );
     press('Escape', points()[0]);
     view(zh ? '序列' : 'Series');
     click(get('[data-legend-remove]'));

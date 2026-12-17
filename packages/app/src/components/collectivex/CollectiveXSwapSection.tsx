@@ -35,10 +35,11 @@ import { useCollectiveXVisibility } from './use-collectivex-visibility';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { compactLegend, compareHardware } from './legend';
-import { normalizeCollectiveXSku } from './data';
+import { collectiveXSkuLabel, normalizeCollectiveXSku } from './data';
 import {
   legacySwapAliases,
   swapBlockLabel,
+  SWAP_BLOCK_LABELS,
   swapSeedKeys,
   swapColorKey,
   formatSwapBytes,
@@ -138,6 +139,8 @@ function drawRooflineAnnotations(
 const shortDevices = (roof: SwapRoofline, separator: string) =>
   [...new Set(roof.devices.map((name) => name.replace(/ (?:SXM|NVL72)$/u, '')))].join(separator);
 
+const legendPool = (p: SwapChartPoint) =>
+  p.systemLabel === collectiveXSkuLabel(p.sku) ? undefined : p.sku;
 const bandOf = (p: SwapChartPoint) => `${p.runId}__${p.sku}`;
 
 const BAND_FILL = 0.18;
@@ -226,13 +229,13 @@ const STRINGS = {
     viewRange: 'Range by SKU',
     viewBest: 'Best by SKU',
     bestNote:
-      'Each line shows the best value (highest bandwidth, lowest latency) across visible series at that block size. The tooltip shows the block count and, when needed, the seed.',
+      'Each line shows the best value (highest bandwidth, lowest latency) across visible series at that block size. The tooltip lists all winners by block count and, when needed, seed.',
     best: 'Best',
     seriesNote: 'Each line holds the number of blocks fixed.',
     rangeNote:
       'Each band spans the lowest to the highest value across visible series at that block size. The line shows the median.',
     rangeMedian: 'Median',
-    rangeHeading: 'Range Across Block Counts',
+    rangeHeading: 'Range Across Visible Series',
     roofline: 'Nominal hardware roofline: ',
     rooflineNote:
       'Host transfers use one-way link bandwidth per GPU. Same-GPU copies use HBM bandwidth ÷ 2 (read + write); warm-cache points can exceed that HBM reference. Actual throughput also depends on host memory and placement.',
@@ -270,12 +273,12 @@ const STRINGS = {
     viewRange: '按 SKU 显示范围',
     viewBest: '按 SKU 显示最佳',
     bestNote:
-      '每条线显示该块大小下可见序列的最佳值（最高带宽或最低延迟）。提示框标明块数，必要时还会标明 seed。',
+      '每条线显示该块大小下可见序列的最佳值（最高带宽或最低延迟）。提示框列出所有并列最佳的序列，标明块数，必要时还会标明 seed。',
     best: '最佳',
     seriesNote: '每条线对应固定的块数量。',
     rangeNote: '每个色带表示该块大小下可见序列的最小值到最大值，曲线表示中位数。',
     rangeMedian: '中位数',
-    rangeHeading: '不同块数下的指标范围',
+    rangeHeading: '可见序列的取值范围',
     roofline: '标称硬件带宽参考线：',
     rooflineNote:
       '主机与 GPU 之间的传输按每个 GPU 的单向链路带宽计算。同一 GPU 内的复制按 HBM 带宽 ÷ 2（读 + 写）计算；缓存命中的数据点可能高于这一 HBM 参考线。实际吞吐量还受主机内存和内存放置位置影响。',
@@ -321,10 +324,10 @@ export function CollectiveXSwapSection({
     () =>
       new Map(
         allPoints.map((p) => [
-          p.seriesId,
+          p.seedSeriesId,
           datasets.length === 1
             ? JSON.stringify([p.sku, p.row.layout, p.row.num_blocks, p.row.seed])
-            : p.seriesId,
+            : p.seedSeriesId,
         ]),
       ),
     [allPoints, datasets.length],
@@ -341,14 +344,14 @@ export function CollectiveXSwapSection({
     spotlightSwap(cardRef.current, null, new Set());
   }, [view, metric, direction, layout, percentile, hidden, datasets]);
   const points = useMemo(
-    () => allPoints.filter((p) => !hidden.has(p.seriesId)),
+    () => allPoints.filter((p) => !hidden.has(p.seedSeriesId)),
     [allPoints, hidden],
   );
   const seriesByBand = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const p of allPoints) {
       const ids = map.get(bandOf(p)) ?? [];
-      if (!ids.includes(p.seriesId)) ids.push(p.seriesId);
+      if (!ids.includes(p.seedSeriesId)) ids.push(p.seedSeriesId);
       map.set(bandOf(p), ids);
     }
     return map;
@@ -392,13 +395,13 @@ export function CollectiveXSwapSection({
             })),
           )
         : points.map((p) => ({
-            id: `${p.seriesId}:${p.x}`,
+            id: `${p.seedSeriesId}:${p.x}`,
             x: p.x,
             y: p.y,
-            legendId: p.seriesId,
+            legendId: p.seedSeriesId,
             runId: p.runId,
             label: p.seriesLabel,
-            colorKey: p.colorKey,
+            colorKey: p.seedColorKey,
             series: p,
           })),
     [bySku, view, bands, points],
@@ -422,6 +425,7 @@ export function CollectiveXSwapSection({
             return {
               id,
               sku: p.sku,
+              pool: legendPool(p),
               dimensions: { system },
               full: system,
               colorKey: p.sku,
@@ -429,17 +433,19 @@ export function CollectiveXSwapSection({
               active: shown > 0,
             };
           })
-        : [...new Map(allPoints.map((p) => [p.seriesId, p])).values()].map((p) => ({
-            id: p.seriesId,
+        : [...new Map(allPoints.map((p) => [p.seedSeriesId, p])).values()].map((p) => ({
+            id: p.seedSeriesId,
             sku: p.sku,
+            pool: legendPool(p),
             dimensions: {
               system: p.systemLabel,
-              blocks: swapBlockLabel(p.row.num_blocks, p.seed, locale),
+              blocks: SWAP_BLOCK_LABELS[locale](p.row.num_blocks),
+              seed: p.seed === undefined ? undefined : `seed ${p.seed}`,
             },
             full: p.seriesLabel,
-            colorKey: p.colorKey,
+            colorKey: p.seedColorKey,
             runId: p.runId,
-            active: !hidden.has(p.seriesId),
+            active: !hidden.has(p.seedSeriesId),
           }))
       ).toSorted((a, b) => compareHardware(a.sku, b.sku) || a.id.localeCompare(b.id)),
     [bySku, seriesByBand, allPoints, hidden, t, locale],
@@ -508,13 +514,17 @@ export function CollectiveXSwapSection({
       if (p.range) {
         const range = p.range;
         const top = range.members[0];
+        const winners = range.members
+          .filter((m) => m.y === top.y)
+          .map((m) => swapBlockLabel(m.numBlocks, m.seed, locale))
+          .join(t.separator);
         return {
           ...base,
           metrics: [
             view === 'best'
               ? {
                   value: formatNumber(top.y),
-                  label: `${t.best} · ${swapBlockLabel(top.numBlocks, top.seed, locale)} · ${unit}`,
+                  label: `${t.best} · ${winners} · ${unit}`,
                 }
               : { value: formatNumber(range.mid), label: `${t.rangeMedian} · ${unit}` },
             {
@@ -673,6 +683,7 @@ export function CollectiveXSwapSection({
               },
             ],
       tooltip: {
+        preserveReplacementPin: true,
         attachToLayer: 2,
         rulerType: 'crosshair',
         content: (p) => chartHoverCard(describe(p)),
@@ -884,6 +895,7 @@ export function CollectiveXSwapSection({
       </FilterCard>
       <Card className={CHART_CARD}>
         <D3Chart<SwapDisplayPoint>
+          figureLayout
           caption={
             <div className={CAPTION}>
               <p className="hidden text-sm text-muted-foreground sm:block">

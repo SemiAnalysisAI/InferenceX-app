@@ -29,12 +29,15 @@ interface LegendRow {
 }
 
 const shortNames = new Map([
-  ['Low-latency', 'LL'],
   ['SPEED-Bench coding', 'SB'],
   ['SPEED-Bench 编程题路由', 'SB'],
   ['Kimi K3.1 Pro', 'K3.1'],
   ['DeepSeek V4 Pro', 'DSV4'],
 ]);
+
+function normalize(value: string) {
+  return value.trim().replaceAll(/\s+/gu, ' ');
+}
 
 /** Compare dimensions independently, including each shape field. Keep an anchor for a singleton. */
 export function compactLegend(rows: LegendRow[], anchor: string, locale: Locale) {
@@ -46,44 +49,83 @@ export function compactLegend(rows: LegendRow[], anchor: string, locale: Locale)
   const shared = fields
     .filter((key) => !varying.includes(key))
     .map((key) => rows[0].dimensions[key]);
-  // Use a smaller type size for pool comparisons, but spell out the modes whenever possible.
+  // Use a smaller type size for comparisons with many dimensions.
   const abbreviate = varying.length > 3 || varying.includes('model');
   const dense = abbreviate || (varying.length === 3 && rows.some((row) => row.pool));
   const pools = [
     ...new Set(rows.map((row) => row.pool).filter((pool): pool is string => Boolean(pool))),
   ].toSorted();
   const abbreviations = new Set<string>();
-  const counts = new Map<string, number>();
-  const labels = rows.map(({ dimensions, pool }) => {
-    const label = varying
-      .map((key) => {
-        const value = dimensions[key];
-        if (!value || !abbreviate) return value;
-        const short =
-          key === 'system' && pool
-            ? collectiveXSystemLabel(pool, locale, String(pools.indexOf(pool) + 1))
-            : ['mode', 'routing', 'model'].includes(key)
-              ? shortNames.get(value)
-              : undefined;
-        if (short) abbreviations.add(`${short} = ${value}`);
-        return short ?? value;
-      })
+  const variantFields = varying.filter((key) =>
+    ['routing', 'experts', 'topk', 'width'].includes(key),
+  );
+  const variants = new Map<string, string>();
+  const compact = rows.map(({ dimensions, pool, mark = '' }, index) => {
+    const system = varying.includes('system') ? dimensions.system : undefined;
+    const poolKey =
+      pool && system
+        ? collectiveXSystemLabel(pool, locale, String(pools.indexOf(pool) + 1))
+        : undefined;
+    if (poolKey) abbreviations.add(`${poolKey} = ${system}`);
+    const parts = varying.map((key) => {
+      const value = dimensions[key];
+      if (!value || !abbreviate || (key !== 'routing' && key !== 'model')) return value;
+      const short = shortNames.get(value);
+      if (short) abbreviations.add(`${short} = ${value}`);
+      return short ?? value;
+    });
+    const label = normalize(parts.filter(Boolean).join(dense ? ' ' : ' · '));
+    // The sidebar can fit a short key even when the recorded routing and
+    // shape do not fit. Keep their expansion in the caption, before hiding rows.
+    const shape = variantFields
+      .map((key) => dimensions[key])
       .filter(Boolean)
-      .join(dense ? ' ' : ' · ');
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-    return label;
+      .join(' · ');
+    let variant = '';
+    if (shape) {
+      variant = variants.get(shape) ?? `R${variants.size + 1}`;
+      variants.set(shape, variant);
+      abbreviations.add(`${variant} = ${shape}`);
+    }
+    const number = `#${index + 1}`;
+    const fallback =
+      variant || poolKey
+        ? [
+            ...varying.map((key, i) => {
+              if (variantFields.includes(key)) return undefined;
+              return key === 'system' && poolKey ? poolKey : parts[i];
+            }),
+            variant,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : `${dimensions[anchor]} ${number}`;
+    const short = [poolKey, variant].filter(Boolean).join(' ') || number;
+    return { label, fallback: normalize(fallback), short: short + mark };
   });
-  const items = rows.map(({ id, dimensions, full, topology, mark = '' }, i) => {
-    const number = `#${i + 1}`;
-    const suffix = counts.get(labels[i])! > 1 ? ` ${number}` : '';
-    return {
-      name: id,
-      label: labels[i] + suffix,
-      accessibleLabel: full,
-      title: topology ? `${full} · ${topology}` : full,
-      oneLine: { dense, fallback: `${dimensions[anchor]} ${number}`, id: number + mark },
-    };
-  });
+
+  // A row can resize independently of its neighbours. Reserve literal labels
+  // first, then allocate every alternative in the same whitespace-normalized
+  // namespace, including suffixes that may themselves occur in recorded data.
+  const owners = new Map<string, number>();
+  for (const [i, { label }] of compact.entries()) owners.set(label, owners.has(label) ? -1 : i);
+  const unique = (value: string, i: number) => {
+    let name = value;
+    let suffix = i + 1;
+    while (!name || (owners.has(name) && owners.get(name) !== i)) {
+      name = normalize(`${value} #${suffix++}`);
+    }
+    owners.set(name, i);
+    return name;
+  };
+  const labels = compact.map(({ label }, i) => unique(label, i));
+  const items = rows.map(({ id, full, topology }, i) => ({
+    name: id,
+    label: labels[i],
+    accessibleLabel: full,
+    title: topology ? `${full} · ${topology}` : full,
+    oneLine: { dense, fallback: unique(compact[i].fallback, i), id: unique(compact[i].short, i) },
+  }));
   return { caption: [...shared, ...abbreviations].filter(Boolean).join(' · '), items };
 }
 

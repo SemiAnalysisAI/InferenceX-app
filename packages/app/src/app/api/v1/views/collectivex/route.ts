@@ -2,22 +2,19 @@ import {
   collectiveXKnownSupport,
   COLLECTIVEX_KNOWN_FOOTNOTES,
   COLLECTIVEX_KNOWN_WORKLOADS,
+  COLLECTIVEX_UNQUALIFIED_SUPPORT,
 } from '@/components/collectivex/known-support';
 import { GET as run } from '@/app/api/v1/collectivex/runs/[runId]/route';
 import { GET as runs } from '@/app/api/v1/collectivex/runs/route';
 import {
   chartPoints,
+  collectiveXCoverageLabels,
   collectiveXRangeBands,
   fitAlphaBeta,
   workloadsWithVariants,
 } from '@/components/collectivex/data';
 import { CX_CHOICES, epOperation, resolveEpControls } from '@/components/collectivex/selection';
-import {
-  legacySwapId,
-  swapChartPoints,
-  swapRangeBands,
-  swapRooflines,
-} from '@/components/collectivex/swap-data';
+import { swapChartPoints, swapRangeBands, swapRooflines } from '@/components/collectivex/swap-data';
 import { cachedJson, collectiveXCacheTag } from '@/lib/cache/api-cache';
 import { runViewsRoute, ViewsApiParamError } from '@/lib/views-api/errors';
 import {
@@ -93,7 +90,9 @@ export function GET(request: NextRequest) {
       precisions: availablePrecisions,
       precision,
       sku,
+      skuOptions,
       backend,
+      backendOptions,
       selected,
       hasPairPeriod,
       visibleSeries: series,
@@ -151,13 +150,13 @@ export function GET(request: NextRequest) {
       layout: swapLayout,
       metric: swapMetric,
       percentile: swapPercentile,
-    }).filter(
-      (p) => !swapSeries || swapSeries.has(p.seriesId) || swapSeries.has(legacySwapId(p.seriesId)),
-    );
+    }).filter((p) => !swapSeries || swapSeries.has(p.seriesId) || swapSeries.has(p.seedSeriesId));
+    const support = collectiveXKnownSupport(workload);
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
-      knownSupport: collectiveXKnownSupport(workload) ?? {},
+      knownSupport: support ?? COLLECTIVEX_UNQUALIFIED_SUPPORT,
+      knownSupportAvailable: support !== null,
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
         version,
@@ -180,6 +179,7 @@ export function GET(request: NextRequest) {
         swapPercentile,
         swapView,
         swapSeries: [...new Set(swapPoints.map((p) => p.seriesId))],
+        swapSeedSeries: [...new Set(swapPoints.map((p) => p.seedSeriesId))],
       },
       runs: list.runs.filter(
         (r) =>
@@ -190,7 +190,7 @@ export function GET(request: NextRequest) {
               0),
       ),
       discoveryComplete: list.discovery_complete,
-      coverage: epDatasets.map(({ runId, coverage }) => ({ runId, coverage })),
+      coverage: collectiveXCoverageLabels(epDatasets, combined, variants),
       ep: {
         series,
         points: chartPoints(series, operation, percentile, yAxis, 'en', variants),
@@ -215,6 +215,8 @@ export function GET(request: NextRequest) {
         phases,
         modes: availableModes,
         precisions: availablePrecisions,
+        skus: skuOptions,
+        backends: backendOptions,
       },
     };
     // The CollectiveX tag, so an upload's purge (`/api/v1/invalidate?scope=collectivex`) clears it.

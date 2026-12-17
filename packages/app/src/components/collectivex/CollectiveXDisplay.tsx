@@ -56,6 +56,7 @@ import {
   collectiveXSelectionDescription,
   legacyRangeAliases,
   legacySeriesAliases,
+  poolCaseKey,
   collectiveXRangeBands,
   collectiveXRangeColorKey,
   collectiveXWorkloadLabel,
@@ -106,6 +107,7 @@ const STRINGS = {
   en: {
     ...EP_LABELS.en,
     unavailableValue: 'Unavailable',
+    invalidSku: 'Invalid SKU key',
     missing: (value: string) => `${value} (unavailable)`,
     all: 'All',
     loading: 'Resolving CollectiveX run…',
@@ -159,7 +161,7 @@ const STRINGS = {
     viewRange: 'Range by SKU',
     viewBest: 'Best by SKU',
     bestNote:
-      'Each line is the best value (lowest latency, highest rate) across every library and selected mode at that token count. The tooltip names the winning library and kernel mode, including ties.',
+      'Each point shows the best value (lowest latency or highest rate) across libraries and selected modes at that token count. The tooltip lists all winning libraries and kernel modes, including ties.',
     rangeNote:
       'Each band spans the lowest to the highest value across every library and selected mode at that token count. The line shows the median.',
     yAxisControl: 'Y axis',
@@ -172,13 +174,14 @@ const STRINGS = {
     payloadNote:
       'Aggregate activation-data rate is derived at the selected latency percentile and does not measure physical link bandwidth.',
     payloadBandwidthNote:
-      'Payload bandwidth per chip equals the logical payload per chip (including FP8 scale bytes) divided by latency. It does not measure physical link bandwidth.',
+      'Payload bandwidth per chip equals the logical payload in bytes per chip (including FP8 scale bytes) divided by latency. It does not measure physical link bandwidth.',
     fitNote:
-      'Point details show a least-squares fit of latency at the selected percentile against bytes per chip across token counts. β estimates bandwidth and α estimates fixed overhead.',
+      'Point details show a least-squares fit of latency at the selected percentile against payload bytes per chip across token counts. β estimates bandwidth and α estimates fixed overhead.',
   },
   zh: {
     ...EP_LABELS.zh,
     unavailableValue: '不可用',
+    invalidSku: 'SKU 键无效',
     missing: (value: string) => `${value}（不可用）`,
     all: '全部',
     loading: '正在加载 CollectiveX 运行数据……',
@@ -232,7 +235,7 @@ const STRINGS = {
     viewRange: '按 SKU 显示范围',
     viewBest: '按 SKU 显示最佳',
     bestNote:
-      '每条线为该 token 数下所有集合通信库与所选模式中的最佳值（延迟最低、速率最高），提示框会标明对应的通信库和 Kernel 模式，并列时会列出所有最佳配置。',
+      '曲线上的每个点表示在该 token 数下，各集合通信库和所选模式中的最佳值（最低延迟或最高速率）。提示框会列出所有并列最佳的通信库和 Kernel 模式。',
     rangeNote: '每个色带覆盖该 token 数下所有集合通信库与所选模式的最低值到最高值，线为其中位数。',
     yAxisControl: 'Y 轴',
     noSeries: '没有实测序列符合当前筛选条件',
@@ -243,9 +246,9 @@ const STRINGS = {
       '† 表示候选配置。集合通信库支持该配置，但目前没有推理引擎可以选用。按 SKU 汇总时，可在数据点详情中查看各配置。',
     payloadNote: '激活数据总速率按所选延迟分位点计算，不代表物理链路带宽。',
     payloadBandwidthNote:
-      '每芯片有效载荷带宽按每芯片的完整逻辑载荷（含 FP8 缩放字节）除以延迟计算，不代表物理链路带宽。',
+      '每芯片有效载荷带宽等于每颗芯片的逻辑载荷字节数（含 FP8 缩放因子所占的字节）除以延迟。该指标不代表物理链路带宽。',
     fitNote:
-      '数据点详情根据各 token 档位的每芯片字节数和所选分位点的延迟做最小二乘拟合，β 估算带宽，α 估算固定开销。',
+      '数据点详情展示基于各 token 档位的最小二乘拟合结果。拟合以每颗芯片的载荷字节数为自变量，以所选分位点的延迟为因变量。β 和 α 分别表示带宽和固定开销的估算值。',
   },
 } as const;
 
@@ -288,13 +291,17 @@ export default function CollectiveXDisplay() {
   useEffect(() => {
     if (missingRun) void refetchRuns();
   }, [missingRun, requestedId, refetchRuns]);
-  const loaded = missingRun ? undefined : runQuery?.data;
+  // React Query retains the old data even after a failed refetch (including 404).
+  const loaded = runQuery?.isSuccess ? runQuery.data : undefined;
   const [previous, setPrevious] = useState<typeof loaded>();
+  const retainPrevious =
+    !missingRun &&
+    previous?.version === version &&
+    runsQuery.data?.runs.some((run) => run.run_id === previous.run.run_id);
   useEffect(() => {
-    if (loaded || !requestedId || missingRun) setPrevious(loaded);
-  }, [loaded, requestedId, missingRun]);
-  const singleDataset =
-    loaded ?? (!missingRun && requestedId && previous?.version === version ? previous : undefined);
+    if (loaded || !retainPrevious) setPrevious(loaded);
+  }, [loaded, retainPrevious]);
+  const singleDataset = loaded ?? (retainPrevious ? previous : undefined);
   const datasets = useMemo(() => (singleDataset ? [singleDataset] : []), [singleDataset]);
   const selectedRunIndexById = useMemo(
     () => new Map(datasets.map((dataset, index) => [dataset.run.run_id, index])),
@@ -353,7 +360,7 @@ export default function CollectiveXDisplay() {
   useEffect(() => {
     if (!singleDataset || controls.invalidFilters.length > 0) return;
     // Repair links written by clients that received a pre-selector dataset.
-    if (params.has('cx_workload', 'unknown')) {
+    if (params.getAll('cx_workload').length === 1 && params.get('cx_workload') === 'unknown') {
       const clean = new URLSearchParams(params);
       clean.delete('cx_workload', 'unknown');
       replaceClientSearch(clean);
@@ -465,7 +472,7 @@ export default function CollectiveXDisplay() {
       item.points.map((point) => point.components[operation]),
     );
     if (!components.some(Boolean)) unavailableReason = t.noOperation(t.operation[operation]);
-    else if (!components.some((c) => c && c.latency_us[percentile] !== null))
+    else if (!components.some((c) => c && Number.isFinite(c.latency_us[percentile])))
       unavailableReason = t.noPercentile(percentile);
   }
   // Decode shared visibility against all original IDs. Changing the metric must
@@ -474,7 +481,14 @@ export default function CollectiveXDisplay() {
     () => new Map(phaseSeries.map((item) => [item.series_id, epVisibilityKey(item)])),
     [phaseSeries],
   );
-  const seriesAliases = useMemo(() => legacySeriesAliases(phaseSeries), [phaseSeries]);
+  const seriesAliases = useMemo(() => {
+    const aliases = legacySeriesAliases(phaseSeries);
+    // A previously shared case ID may now be unique and lose its pool prefix.
+    for (const item of phaseSeries) {
+      aliases.set(`${item.run_id}@${poolCaseKey(item)}`, [item.series_id]);
+    }
+    return aliases;
+  }, [phaseSeries]);
   const rangeAliases = useMemo(() => legacyRangeAliases(phaseSeries), [phaseSeries]);
   const oldScope = `${phase}:${sku}:${backend}`;
   const scope = `${workload}:${oldScope}`;
@@ -503,8 +517,14 @@ export default function CollectiveXDisplay() {
   );
   const rangeKeys = useMemo(() => rangeBands.map((band) => band.id), [rangeBands]);
   const rangeIdentities = useMemo(
-    () => new Map(rangeBands.map((band) => [band.id, band.colorKey])),
-    [rangeBands],
+    () =>
+      new Map(
+        phaseSeries.map((item) => {
+          const key = collectiveXRangeColorKey(item);
+          return [`${item.run_id}:${key}`, key] as const;
+        }),
+      ),
+    [phaseSeries],
   );
   const [hiddenRangeIds, setHiddenRangeIds] = useCollectiveXVisibility(
     'cx_range_hidden',
@@ -515,6 +535,8 @@ export default function CollectiveXDisplay() {
     () => rangeBands.filter((band) => !hiddenRangeIds.has(band.id)),
     [hiddenRangeIds, rangeBands],
   );
+  if (rangeView && rangeBands.length > 0 && shownRangeBands.length === 0)
+    unavailableReason = t.allHidden;
   // A control change should not reassign the colors of configurations that remain.
   const colorKeys = useMemo(
     () => [
@@ -537,13 +559,14 @@ export default function CollectiveXDisplay() {
   const toggle = (id: string, hide = false) => {
     restoreHighlight();
     const options = hide ? { enabled: false } : {};
+    const keys = rangeView ? rangeKeys : drawable.map((item) => item.series_id);
+    const hidden = rangeView ? hiddenRangeIds : hiddenSeriesIds;
+    const next = computeHiddenToggle(keys, hidden, id, hide);
+    for (const key of hidden) if (!keys.includes(key)) next.add(key);
     if (rangeView) {
-      setHiddenRangeIds(computeHiddenToggle(rangeKeys, hiddenRangeIds, id, hide));
+      setHiddenRangeIds(next);
       track('collectivex_range_toggled', { range: id, ...options });
     } else {
-      const keys = drawable.map((item) => item.series_id);
-      const next = computeHiddenToggle(keys, hiddenSeriesIds, id, hide);
-      for (const key of hiddenSeriesIds) if (!keys.includes(key)) next.add(key);
       setHiddenSeriesIds(next);
       track('collectivex_series_toggled', { series: id, ...options });
     }
@@ -580,7 +603,10 @@ export default function CollectiveXDisplay() {
   }, [invalidateChangelog, requestedId, runQuery, runsQuery]);
 
   let status: React.ReactNode;
-  if (runsQuery.isLoading || (!singleDataset && requestedId && !runQuery?.error)) {
+  if (
+    runsQuery.isLoading ||
+    (!singleDataset && requestedId && !runsQuery.error && !runQuery?.error)
+  ) {
     status = (
       <div
         role="status"
@@ -591,7 +617,7 @@ export default function CollectiveXDisplay() {
         {requestedId ? t.loading : t.loadingRuns}
       </div>
     );
-  } else if (!runsQuery.data) {
+  } else if (!runsQuery.data || (runsQuery.error && !singleDataset)) {
     status = (
       <div
         className="flex flex-wrap items-center justify-between gap-2"
@@ -955,6 +981,7 @@ export default function CollectiveXDisplay() {
                 ariaLabel={t.modeAria}
                 options={modeOptions}
                 value={CX_CHOICES.cx_mode.filter((mode) => modes.includes(mode))}
+                selectionSeparator={locale === 'zh' ? '、' : ', '}
                 plainSummary={
                   availableModes.length > 1 && modes.length === availableModes.length
                     ? t.all
@@ -1026,7 +1053,11 @@ export default function CollectiveXDisplay() {
               label={t.sku}
               testId="collectivex-sku-select"
               value={sku}
-              missingLabel={t.missing(collectiveXSkuLabel(sku))}
+              missingLabel={
+                sku === normalizeCollectiveXSku(sku)
+                  ? t.missing(collectiveXSkuLabel(sku))
+                  : t.invalidSku
+              }
               options={selectOptions(['all', ...skus], skuOptions, t.all, collectiveXSkuLabel)}
               onChange={(next) => {
                 updateEpControl('cx_sku', next);
@@ -1096,6 +1127,7 @@ export default function CollectiveXDisplay() {
                 testId="collectivex-explorer-chart"
                 series={activeSeries}
                 matchedSeries={phaseSeries}
+                coverage={coverage}
                 variants={variants}
                 ranges={rangeView ? shownRangeBands : undefined}
                 rangeMode={view === 'best' ? 'best' : 'range'}

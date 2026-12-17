@@ -11,15 +11,16 @@ import { LegendLabel } from './legend-label';
 const STRINGS = {
   en: {
     selectionHelp:
-      'Select a visible series to isolate it. Select it again to restore all series. Use Hide to remove one series.',
+      'Select a visible series to isolate it. Select it again to restore all series. When multiple series are visible, use Hide to remove one.',
     hide: (label: string) => `Hide ${label}`,
     show: (label: string) => `Show ${label}`,
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
     selectionHelp:
-      '选择已显示的序列可单独查看，再次选择可恢复全部序列。要隐藏某一条序列，请使用“隐藏”按钮。',
-    hide: (label: string) => `隐藏${/^[A-Za-z0-9]/u.test(label) ? ' ' : ''}${label}`,
+      '选择某个可见序列可单独查看，再次选择可恢复显示全部序列。显示多个序列时，可用“隐藏”按钮移除其中一个。',
+    hide: (label: string, spaced = false) =>
+      `隐藏${spaced && /^[A-Za-z0-9]/u.test(label) ? ' ' : ''}${label}`,
     show: (label: string) => `显示 ${label}`,
     showAllPoints: (label: string) => `显示${label}的全部数据点`,
   },
@@ -67,7 +68,45 @@ export interface CommonLegendItemProps {
   swatch?: React.ReactNode;
 }
 
-const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
+function ChartLegendItem(props: CommonLegendItemProps) {
+  return props.oneLine ? (
+    <MeasuredLegendRow {...props} oneLine={props.oneLine} />
+  ) : (
+    <LegendRow {...props} />
+  );
+}
+
+function MeasuredLegendRow(
+  props: CommonLegendItemProps & { oneLine: NonNullable<CommonLegendItemProps['oneLine']> },
+) {
+  const { label, oneLine } = props;
+  const slot = React.useRef<HTMLSpanElement>(null);
+  const [alternate, setAlternate] = React.useState('');
+  const version = useFontsVersion();
+  const { dense, fallback, id: shortId } = oneLine;
+  React.useLayoutEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const fit = () => {
+      if (!el.clientWidth) return;
+      const css = getComputedStyle(el);
+      const room = el.clientWidth - (Number.parseFloat(css.paddingRight) || 0) - 1;
+      const font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const fits = (value: string) => measureTextWidth(value, font) <= room;
+      setAlternate(fits(label) ? '' : fits(fallback) ? fallback : shortId);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [label, fallback, shortId, dense, version]);
+  const shown = alternate || label;
+  return <LegendRow {...props} slot={slot} shown={shown} />;
+}
+
+function LegendRow({
+  slot,
+  shown,
   name,
   label,
   accessibleLabel: fullName,
@@ -92,7 +131,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   idScope,
   forceLineSwatch = false,
   swatch,
-}) => {
+}: CommonLegendItemProps & { slot?: React.Ref<HTMLSpanElement>; shown?: string }) {
   const locale = useLocale();
   const lineDasharray = forceLineSwatch
     ? requestedDasharray
@@ -106,29 +145,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   const blockedReasonId = `${id}-blocked-reason`;
   const checkbox = React.useRef<HTMLInputElement>(null);
 
-  const slot = React.useRef<HTMLSpanElement>(null);
-  const [alternate, setAlternate] = React.useState('');
-  const version = useFontsVersion();
-  const { dense, fallback, id: shortId } = oneLine ?? {};
-  React.useLayoutEffect(() => {
-    const el = slot.current;
-    if (!el || !fallback || !shortId) return;
-    const fit = () => {
-      if (!el.clientWidth) return;
-      const css = getComputedStyle(el);
-      const room = el.clientWidth - (Number.parseFloat(css.paddingRight) || 0) - 1;
-      const font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-      const fits = (value: string) => measureTextWidth(value, font) <= room;
-      setAlternate(fits(label) ? '' : fits(fallback) ? fallback : shortId);
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [label, fallback, shortId, dense, version]);
-  const shown = (oneLine && alternate) || label;
   const accessibleLabel =
-    oneLine && fullName && !fullName.startsWith(shown) ? `${shown} · ${fullName}` : fullName;
+    shown && fullName && !fullName.startsWith(shown) ? `${shown} · ${fullName}` : fullName;
 
   const Label = staticKey ? 'span' : 'label';
   const content = (
@@ -242,11 +260,11 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           )}
         </span>
         <span
-          ref={oneLine ? slot : undefined}
+          ref={slot}
           data-export-label={oneLine ? fullName : undefined}
           className={cn(
             sidebarMode ? 'pr-1' : 'pr-2',
-            dense && 'text-xs',
+            oneLine?.dense && 'text-xs',
             oneLine
               ? 'min-w-0 flex-1 whitespace-nowrap'
               : isLongText && !isLegendExpanded
@@ -275,8 +293,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-legend-remove=""
-          aria-label={t.hide(accessibleLabel ?? label)}
-          title={t.hide((oneLine && fullName) || label)}
+          aria-label={t.hide(accessibleLabel ?? label, Boolean(oneLine))}
+          title={t.hide((oneLine && fullName) || label, Boolean(oneLine))}
           className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:h-8 pointer-coarse:max-md:w-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
             // The hide button disappears when the series is deselected.
@@ -324,6 +342,6 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
       {content}
     </Row>
   );
-};
+}
 
 export default ChartLegendItem;

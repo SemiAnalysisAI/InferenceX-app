@@ -182,8 +182,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '以逗号分隔的硬件或配置键；gpu-metrics 使用数字 GPU 索引。省略时选择全部。',
   ],
   percentile: [
-    'AgentX supports latency percentiles p75 and p90.',
-    'AgentX 延迟分位点可选 p75 或 p90。',
+    'AgentX supports latency percentiles p75 and p90. CollectiveX supports p50, p90, p95 and p99.',
+    'AgentX 延迟分位数为 p75 或 p90。CollectiveX 支持 p50、p90、p95 和 p99。',
   ],
   engine: [
     'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) never share a graph: sglang (default) or vllm. Keeps that engine’s rows plus rows from other engines, unofficial-run overlays included, matching the dashboard graph for that engine (inference, calculators, Fleet Lifecycle and Historical Trends), and echoes the resolved params.engine (null for other models, which reject any value). TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with both.',
@@ -314,8 +314,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'true 或 false（默认）。返回截至 asOf 的 90 个 UTC 日期点，包含最近秩法计算的 p90AgeDays 和 configurationCount。统计的配置与 ageSummary 相同，即当前筛选结果中日期不晚于 asOf 的行，因此最后一个点与 ageSummary 一致。每个配置的历史由其带镜像的成功提交重建，截至当前行的日期，并保留窗口开始前的最近一次记录。无数据时 p90 为 null，不用未来记录向前回填。所有镜像筛选条件均适用。此指标是提交年龄，不是镜像构建年龄。',
   ],
   runs: [
-    'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= for kernel support with empty coverage and measurements (HTTP 200). For example, runs=&workload=kimi-k3.1-pro returns the Kimi tables. Empty numeric and enum parameters use their defaults.',
-    '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可读取 Kernel 支持矩阵（HTTP 200），覆盖记录和实测结果均为空。例如，runs=&workload=kimi-k3.1-pro 返回 Kimi 的支持矩阵。数值和枚举参数留空时使用默认值。',
+    'Up to eight comma-separated run IDs, in order. Omit for the newest measured run. Use runs= for kernel support with empty coverage and measurements (HTTP 200). For example, runs=&workload=kimi-k3.1-pro returns the Kimi K3.1 Pro tables. Empty numeric and enum parameters use their defaults.',
+    '按顺序传入最多八个运行 ID，以逗号分隔。省略时选择最新有实测数据的运行。传入 runs= 可读取 Kernel 支持矩阵（HTTP 200），覆盖记录和实测结果均为空。例如，runs=&workload=kimi-k3.1-pro 返回 Kimi K3.1 Pro 的支持矩阵。数值和枚举参数留空时使用默认值。',
   ],
   v: [
     'Positive integer cache revision. Use v=2 to bypass cached views from before EP model selection. It does not affect the selected data.',
@@ -330,24 +330,24 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '按测试套件筛选运行列表，可选 all（默认）、ep 或 swap。仪表板每次只展示一个套件。',
   ],
   workload: [
-    'Use an exact, case-sensitive EP model key from options.workloads across the selected runs, including pending cases. Omit to use kimi-k3.1-pro when present, otherwise the first available key. Filters and series IDs do not affect this default. With runs=, options.workloads lists the curated keys kimi-k3.1-pro and deepseek-v4-pro. Omit workload in that case to keep params.workload null. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null if no model is selected. The model scopes EP options, coverage, kernel support and measurements. Timings and bandwidth in the support notes were measured on DeepSeek V4 Pro. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
-    '从所选运行的 options.workloads 中选择一个 EP 模型键，区分大小写，只有待测用例的模型也可选。省略时优先选用 kimi-k3.1-pro，否则选第一项。其他筛选条件和序列 ID 不影响默认模型。传入 runs= 时，options.workloads 列出支持矩阵可选的两个模型键 kimi-k3.1-pro 和 deepseek-v4-pro，此时省略 workload 则不选择模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，未选定模型时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。支持矩阵注释中的延迟和带宽数据均来自 DeepSeek V4 Pro 测试。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
+    'Use an exact, case-sensitive EP model key from options.workloads across the selected runs, including pending cases. Omit to use Kimi K3.1 Pro (kimi-k3.1-pro) when present, otherwise the first available key. Filters and series IDs do not affect this default. With runs=, options.workloads lists the curated keys kimi-k3.1-pro and deepseek-v4-pro. Omit workload in that case to keep params.workload null. A blank or unavailable key returns 400. params.workload returns the resolved key, unknown for an unrecorded model, or null if no model is selected. The model scopes EP options, coverage, kernel support and measurements. Timings and bandwidth in the support notes were measured on DeepSeek V4 Pro. Run summaries and swap results stay independent. Filters are strict. For example, epSize=16&sku=h200 returns zero series if only MI355X has EP16. Within the chosen model, omitted EP controls use the same compatible defaults as a dashboard link pinned to that model.',
+    '从所选运行的 options.workloads 中选择一个 EP 模型键，区分大小写，只有待测用例的模型也可选。省略时优先选用 Kimi K3.1 Pro（kimi-k3.1-pro），否则选第一项。其他筛选条件和序列 ID 不影响默认模型。传入 runs= 时，options.workloads 列出支持矩阵可选的两个模型键 kimi-k3.1-pro 和 deepseek-v4-pro，此时省略 workload 则不选择模型。模型键为空或不可用时返回 400。params.workload 返回实际选用的模型键，未记录模型的用例归入 unknown，未选定模型时返回 null。所选模型决定 EP 选项、覆盖情况、Kernel 支持矩阵和实测结果，不影响运行摘要或 swap 结果。支持矩阵注释中的延迟和带宽数据均来自 DeepSeek V4 Pro 测试。序列须满足全部筛选条件。例如，若只有 MI355X 有 EP16 结果，epSize=16&sku=h200 返回空序列列表。选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。',
   ],
   epSize: [
     'EP size defaults to 8 when compatible with the supplied filters, otherwise the smallest matching size.',
     'EP 并行度优先选 8，若与指定的筛选条件不兼容，则选符合条件的最小值。',
   ],
   phase: [
-    'Use decode (Decode) or prefill (Prefill). The default is Decode when available among matching series, otherwise Prefill.',
-    '可选 decode（解码）或 prefill（预填充）。匹配的序列中若有解码数据，默认选择解码，否则选择预填充。',
+    'Use decode (Decode) or prefill (Prefill). Defaults to Decode. Prefill is selected when the available choices contain only Prefill. An empty choice set keeps Decode.',
+    '可选 decode（解码）或 prefill（预填充）。默认选择解码。若仅有预填充可选，则选择预填充。没有可选阶段时仍使用解码。',
   ],
   modes: [
     'Comma-separated EP modes normal and low-latency. Omit or use all for every available mode in source order. The dashboard lists Normal (throughput) before Low-latency. An empty list selects none. EP enums ignore case.',
     'EP 模式可选 normal 和 low-latency，多项用逗号分隔。省略或设为 all 时按原始顺序返回全部可用模式，仪表板先列出常规模式（吞吐量优先），再列出低延迟模式。空列表表示不选任何模式。EP 枚举值不区分大小写。',
   ],
   precision: [
-    'The image view trims whitespace, ignores case and defaults to all.',
-    '镜像视图去除首尾空白、不区分大小写，默认 all。',
+    'CollectiveX prefers fp8 among matching series. A bf16-only backend selects bf16 when precision is omitted. The image view trims whitespace, ignores case and defaults to all.',
+    'CollectiveX 在匹配的序列中优先选择 fp8。省略精度时，若所选后端仅支持 bf16，则选用 bf16。镜像视图去除首尾空白、不区分大小写，默认 all。',
   ],
   operation: [
     'Choose pair_period (chained steady-state period), roundtrip (fresh entry), dispatch, stage or combine. Defaults to pair_period if any matching series has pair periods before activeSeries is applied, otherwise roundtrip. Explicit operations never fall back.',
@@ -362,20 +362,20 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '从 params.activeSeries 中选取 EP 序列 ID，以逗号分隔。省略时选择全部，空列表表示不选任何序列。确定 EP 默认值并应用筛选条件后，才按 ID 筛选序列、数据点和拟合结果。backend=all 时，范围和最优值按筛选 ID 前的所有匹配序列计算。同一次运行中重复的用例 ID 使用 runId@sku:caseId，其中 sku 为经过 URL 编码的 GPU 池名。若多个 GPU 池共用一个用例 ID，或序列颜色键在 SKU 归一化后相同，display_pool 会给出完整池名。即使用例 ID 不同，序列标签、颜色键和范围内各序列的标签也会区分这些池。旧格式 runId:caseId 在仅应用显式筛选条件后须能唯一确定一个序列。自动选用的模型及其他默认值不参与判断。有歧义的 ID 不会选中任何序列。序列图例按 ep.points[].seriesId 去重。没有可绘制的有限正值时，ep.series 仍会保留匹配的序列。',
   ],
   swapSeries: [
-    'Copy comma-separated IDs from params.swapSeries for the selected runs. Only IDs that would merge distinct seeds gain a __seed_<seed> suffix. The original ID selects all those seeds. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
-    '从所选运行的 params.swapSeries 中复制 swap 序列 ID，以逗号分隔。仅当不同 seed 的序列共用一个 ID 时，才会追加 __seed_<seed>。传入原 ID 会选中这些 seed 对应的全部序列。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
+    'Pass comma-separated IDs from params.swapSeries to select all seeds in each group. To select individual lines, use params.swapSeedSeries. These IDs append __seed_<seed> only for collisions. The swap example uses a separate run (170), independent of EP example 160. Omit for all, or pass an empty list for none.',
+    '传入 params.swapSeries 中的 ID 可选中每组的所有 seed，多个 ID 用逗号分隔。若需单独选择某条曲线，请传入 params.swapSeedSeries 中的 ID。只有原 ID 重复时才会追加 __seed_<seed>。swap 示例使用运行 170，与 EP 示例的运行 160 无关。省略时选择全部，空列表表示不选任何序列。',
   ],
   swapDirection: ['h2d (default), d2h or d2d.', 'h2d（默认）、d2h 或 d2d。'],
   swapLayout: ['contiguous (default) or random.', 'contiguous（默认）或 random。'],
   swapMetric: ['bandwidth (default) or latency.', 'bandwidth（默认）或 latency。'],
   swapPercentile: ['p50 (default), p90, p95 or p99.', 'p50（默认）、p90、p95 或 p99。'],
   swapView: [
-    'best (default), range or series. best and range return swap.ranges: one entry per run and SKU with, at each block size, the lowest, median and highest value across selected series and every contributing block count and seed in members, best first (highest bandwidth, lowest latency). The best view plots members[0]; the range view plots the band and median. series returns an empty swap.ranges.',
-    'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下所选序列的最低值、中位数和最高值。members 按性能从优到劣（带宽最高或延迟最低的排在前面）列出块数，必要时还会列出 seed。best 视图绘制 members[0]，range 视图绘制色带与中位数；series 返回空的 swap.ranges。',
+    'best (default), range or series. best and range return swap.ranges: one entry per run and SKU with, at each block size, the lowest, median and highest value across selected series and every contributing block count and seed in members, best first (highest bandwidth, lowest latency). The best view plots the value of members[0] and lists all tied winners. The range view plots the band and median. series returns an empty swap.ranges.',
+    'best（默认）、range 或 series。best 和 range 返回 swap.ranges：按运行和 SKU 各一项，包含每个块大小下所选序列的最低值、中位数和最高值。members 按性能从优到劣（带宽最高或延迟最低的排在前面）列出块数，必要时还会列出 seed。best 视图绘制 members[0] 的值，列出所有并列最佳的序列。range 视图绘制色带与中位数。series 返回空的 swap.ranges。',
   ],
   backend: [
-    'Exact, case-sensitive IDs are deepep-v2 (DeepEP V2), deepep-v26 (DeepEP V2.6), nccl-ep (NCCL EP), flashinfer-ep (FlashInfer EP), uccl-ep (UCCL-EP) and mori (MoRI). Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a Normal mode candidate only for kimi-k3.1-pro. To reproduce the dashboard link ?cx_backend=deepep-v26, pass workload=kimi-k3.1-pro&backend=deepep-v26. If the selected runs lack Kimi, the API returns 400 and the dashboard preserves the link.',
-    '后端 ID 区分大小写，包括 deepep-v2（DeepEP V2）、deepep-v26（DeepEP V2.6）、nccl-ep（NCCL EP）、flashinfer-ep（FlashInfer EP）、uccl-ep（UCCL-EP）和 mori（MoRI）。省略或设为 all 时选择全部后端，此时 ep.ranges 按运行、模型、记录的路由与张量形状、SKU 和 EP 并行度分组，列出各 token 数对应的最小值、中位数和最大值。members 按性能从优到劣排列。指定单个后端时不返回范围，传入空值时没有匹配结果。deepep-v26（DeepEP V2.6）仅作为 kimi-k3.1-pro 常规模式的候选后端。要复现仪表板链接 ?cx_backend=deepep-v26 的选择，请传入 workload=kimi-k3.1-pro&backend=deepep-v26。若所选运行均无 Kimi 用例，API 返回 400，仪表板会保留原链接。',
+    'Exact, case-sensitive IDs are deepep-v2 (DeepEP V2), deepep-v26 (DeepEP V2.6), nccl-ep (NCCL EP), flashinfer-ep (FlashInfer EP), uccl-ep (UCCL-EP) and mori (MoRI). Omit or use all for every backend. Only then does ep.ranges give the minimum, median and maximum per token count, grouped by run, model, recorded routing and shape, SKU and EP degree. Members are ordered best first. A specific backend suppresses ranges. An empty value matches nothing. deepep-v26 (DeepEP V2.6) is a Normal mode candidate only for Kimi K3.1 Pro. To reproduce the dashboard link ?cx_backend=deepep-v26, pass workload=kimi-k3.1-pro&backend=deepep-v26. If the selected runs lack Kimi K3.1 Pro, the API returns 400 and the dashboard preserves the link.',
+    '后端 ID 区分大小写，包括 deepep-v2（DeepEP V2）、deepep-v26（DeepEP V2.6）、nccl-ep（NCCL EP）、flashinfer-ep（FlashInfer EP）、uccl-ep（UCCL-EP）和 mori（MoRI）。省略或设为 all 时选择全部后端，此时 ep.ranges 按运行、模型、记录的路由与张量形状、SKU 和 EP 并行度分组，列出各 token 数对应的最小值、中位数和最大值。members 按性能从优到劣排列。指定单个后端时不返回范围，传入空值时没有匹配结果。deepep-v26（DeepEP V2.6）仅作为 Kimi K3.1 Pro 常规模式的候选后端。要复现仪表板链接 ?cx_backend=deepep-v26 的选择，请传入 workload=kimi-k3.1-pro&backend=deepep-v26。若所选运行均无 Kimi K3.1 Pro 用例，API 返回 400，仪表板会保留原链接。',
   ],
   sku: [
     'Use the exact normalized lowercase SKU key (b200). The display name B200 and pool ID b200-nscale match no series. Omit or use all for every SKU. An empty value matches nothing.',
@@ -617,8 +617,8 @@ export function viewParameter(view: ReadonlyView, name: string): ApiParameter {
         'EP 实测值和拟合使用的延迟分位点，可选 p50（默认）、p90、p95 或 p99。',
       ],
       precision: [
-        'Choose fp8 (FP8) or bf16 (BF16). Omit to prefer FP8 when available, otherwise BF16.',
-        '可选 fp8（FP8）或 bf16（BF16）。省略时优先选用 FP8，若无匹配结果则选用 BF16。',
+        'Choose fp8 (FP8) or bf16 (BF16). Defaults to FP8. BF16 is selected when the available choices contain only BF16. An empty choice set keeps FP8.',
+        '可选 fp8（FP8）或 bf16（BF16）。默认选择 FP8。若仅有 BF16 可选，则选择 BF16。没有可选精度时仍使用 FP8。',
       ],
     };
     return {
@@ -753,6 +753,7 @@ const NEW_VIEWS = {
           backend: { type: 'string' },
           activeSeries: strings,
           swapSeries: strings,
+          swapSeedSeries: strings,
           operation: {
             type: 'string',
             enum: ['pair_period', 'roundtrip', 'dispatch', 'stage', 'combine'],
@@ -769,7 +770,22 @@ const NEW_VIEWS = {
           ...object,
           properties: {
             runId: { type: 'string' },
-            coverage: { type: 'array', items: collectiveXEpCaseSchema },
+            coverage: {
+              type: 'array',
+              items: {
+                ...collectiveXEpCaseSchema,
+                properties: {
+                  ...collectiveXEpCaseSchema.properties,
+                  label: { type: 'string' },
+                  displayLabel: {
+                    type: 'string',
+                    description:
+                      'Full English case label. The original label and case_id are unchanged.',
+                    'x-description-zh': '完整的英文用例标签。原始 label 和 case_id 保持不变。',
+                  },
+                },
+              },
+            },
           },
         },
       },
@@ -814,9 +830,9 @@ const NEW_VIEWS = {
           fits: {
             type: 'array',
             description:
-              'One entry per series: a least-squares fit of latency at the selected percentile against payload bytes per GPU. fit is null with fewer than three usable points, no spread in payload size, or a non-positive slope. Report betaGbps as a bandwidth only when betaReliable is true: r2 is at least 0.9 and bandwidthShare is at least 0.25. Otherwise the series has no reliable bandwidth estimate and alphaUs is not a measured floor.',
+              'One entry per series: a least-squares fit of latency at the selected percentile against payload bytes per GPU. Missing or non-finite latency and payload values are excluded. fit is null with fewer than three usable points, no spread in payload size, or a non-positive slope. Report betaGbps as a bandwidth only when betaReliable is true: r2 is at least 0.9 and bandwidthShare is at least 0.25. Otherwise the series has no reliable bandwidth estimate and alphaUs is not a measured floor.',
             'x-description-zh':
-              '每个序列一项：以每 GPU 载荷字节数为自变量、所选延迟分位点的测量值为因变量的最小二乘直线。可用数据点少于三个、载荷大小没有变化或斜率不为正时，fit 为 null。仅当 betaReliable 为 true（r2 不低于 0.9 且 bandwidthShare 不低于 0.25）时，才可将 betaGbps 作为带宽报告。否则该序列没有可靠的带宽估算，alphaUs 也不代表实测的固定开销。',
+              '每个序列一项：以每 GPU 载荷字节数为自变量、所选延迟分位点的测量值为因变量的最小二乘直线。延迟或载荷字节数缺失或非有限的点不参与拟合。可用数据点少于三个、载荷大小没有变化或斜率不为正时，fit 为 null。仅当 betaReliable 为 true（r2 不低于 0.9 且 bandwidthShare 不低于 0.25）时，才可将 betaGbps 作为带宽报告。否则该序列没有可靠的带宽估算，alphaUs 也不代表实测的固定开销。',
             items: {
               ...object,
               properties: {
@@ -845,9 +861,9 @@ const NEW_VIEWS = {
       swap: {
         ...object,
         description:
-          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Where seeds vary for that pool, direction, layout and count, the label, points and range members include seed. Bandwidth is copied payload divided by latency at swapPercentile.',
+          'Full English swap labels distinguish pools before swapSeries filtering. Each seriesLabel includes its block count. Where seeds vary for that pool, direction, layout and count, the label, points and range members include seed. seriesId and colorKey retain their original values. Use seedSeriesId and seedColorKey to distinguish individual lines. Bandwidth is copied payload divided by latency at swapPercentile.',
         'x-description-zh':
-          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。若同一 GPU 池、方向、布局和块数下有多个 seed，标签、数据点和范围成员都会标明 seed。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
+          '块交换的完整英文标签在按 swapSeries 筛选前区分 GPU 池。seriesLabel 包含块数。若同一 GPU 池、方向、布局和块数下有多个 seed，标签、数据点和范围成员都会标明 seed。seriesId 和 colorKey 保持原值。可用 seedSeriesId 和 seedColorKey 区分各条曲线。有效载荷带宽按复制的有效载荷除以 swapPercentile 对应的延迟计算。',
         properties: {
           points: {
             type: 'array',
@@ -855,6 +871,9 @@ const NEW_VIEWS = {
               ...object,
               properties: {
                 seriesId: { type: 'string' },
+                colorKey: { type: 'string' },
+                seedSeriesId: { type: 'string' },
+                seedColorKey: { type: 'string' },
                 seriesLabel: { type: 'string' },
                 systemLabel: { type: 'string' },
                 seed: { type: 'integer' },
@@ -880,6 +899,7 @@ const NEW_VIEWS = {
                           ...object,
                           properties: {
                             seriesId: { type: 'string' },
+                            seedSeriesId: { type: 'string' },
                             numBlocks: { type: 'integer' },
                             seed: { type: 'integer' },
                             y: { type: 'number' },
@@ -895,13 +915,29 @@ const NEW_VIEWS = {
           rooflines: objects,
         },
       },
-      options: { ...object, properties: { workloads: strings } },
+      options: {
+        ...object,
+        description:
+          'Compatible EP choices. skus follows precision selection and backends follows SKU selection. Both include all.',
+        'x-description-zh':
+          '可用的 EP 选项。skus 列出选定精度下的 SKU，backends 列出选定 SKU 后可用的后端。两者均包含 all。',
+        properties: {
+          workloads: strings,
+          epSizes: { type: 'array', items: { type: 'integer' } },
+          phases: strings,
+          modes: strings,
+          precisions: strings,
+          skus: strings,
+          backends: strings,
+        },
+      },
+      knownSupportAvailable: { type: 'boolean' },
       knownSupport: {
         ...object,
         description:
-          'Kernel support by mode, SKU, backend and EP size for the selected workload. With params.workload=null, the reference matrix is for DeepSeek V4 Pro. An unrecorded or uncurated model returns an empty object. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
+          'Kernel support by mode, SKU, backend and EP size for the selected workload. With params.workload=null, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, knownSupportAvailable is false and both matrices have na cells with the unqualified-model note. On MI300X and MI325X, Low-latency UCCL-EP (uccl-ep) is na for Kimi K3.1 Pro at both EP sizes and works for DeepSeek V4 Pro at EP16. Look up each note in knownSupportFootnotes.',
         'x-description-zh':
-          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时返回空对象。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
+          '按模式、SKU、后端和 EP 并行度列出所选模型的 Kernel 支持情况。params.workload 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，knownSupportAvailable 为 false，两个矩阵的所有单元格均标为 na，并附有 unqualified-model 注释。在 MI300X 和 MI325X 上，UCCL-EP（uccl-ep）低延迟模式对 Kimi K3.1 Pro 的 EP8 和 EP16 均标为 na，对 DeepSeek V4 Pro 的 EP16 标为 works。用 note 字段的值在 knownSupportFootnotes 中查阅说明。',
       },
       knownSupportFootnotes: object,
     },
@@ -1158,7 +1194,12 @@ export const operations: ApiOperation[] = Object.entries(NEW_VIEWS).map(
                       '160:b200-nscale-deepep-v26-kimi-k3-1-pro-normal-decode-ep8-speedbench-coding-bf16',
                     ],
                   },
-                  options: { workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'] },
+                  options: {
+                    workloads: ['kimi-k3.1-pro', 'deepseek-v4-pro'],
+                    skus: ['all', 'b200'],
+                    backends: ['all', 'deepep-v2', 'deepep-v26'],
+                  },
+                  knownSupportAvailable: true,
                 }
               : { view, apiVersion: 'v1', params: {} },
           mediaType: 'application/json',

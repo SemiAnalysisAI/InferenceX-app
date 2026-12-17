@@ -297,15 +297,19 @@ function displayPool(series: CollectiveXSeries | CollectiveXRunSeries): string |
 }
 
 export function collectiveXSeriesDimensions(
-  series: CollectiveXSeries | CollectiveXRunSeries,
+  series: CollectiveXSeries | CollectiveXRunSeries | CollectiveXCoverage,
   locale: Locale,
   variants?: ReadonlySet<string>,
 ) {
   const t = EP_LABELS[locale];
+  const measured = 'system' in series;
   return {
-    system: collectiveXSystemLabel(series.system.sku, locale, displayPool(series)),
-    backend: collectiveXBackendLabel(series.backend) + collectiveXCandidateMark(series),
-    ep: `EP${series.system.ep_size}`,
+    system: measured
+      ? collectiveXSystemLabel(series.system.sku, locale, displayPool(series))
+      : collectiveXSkuLabel(series.sku),
+    backend:
+      collectiveXBackendLabel(series.backend) + (measured ? collectiveXCandidateMark(series) : ''),
+    ep: `EP${measured ? series.system.ep_size : series.topology.ep_size}`,
     mode: t.mode[series.mode],
     phase: t.phase[series.phase],
     precision: series.precision.toUpperCase(),
@@ -319,6 +323,29 @@ export function collectiveXSeriesLabel(
   variants?: ReadonlySet<string>,
 ): string {
   return Object.values(collectiveXSeriesDimensions(series, locale, variants)).join(' · ');
+}
+
+/** Enrich the view only. Coverage also includes cases that have no measured series. */
+export function collectiveXCoverageLabels(
+  datasets: readonly { runId: string; coverage: CollectiveXCoverage[] }[],
+  series: readonly CollectiveXRunSeries[],
+  variants: ReadonlySet<string>,
+  locale: Locale = 'en',
+) {
+  const system = collectiveXPoolLabels(
+    datasets.flatMap((d) => d.coverage.map((c) => c.sku)),
+    locale,
+  );
+  const measured = new Map(series.map((s) => [`${s.run_id}@${poolCaseKey(s)}`, s]));
+  return datasets.map(({ runId, coverage }) => ({
+    runId,
+    coverage: coverage.map((row) => {
+      const item = measured.get(`${runId}@${poolCaseKey(row)}`);
+      const fields = collectiveXSeriesDimensions(item ?? row, locale, variants);
+      if (!item?.display_pool) fields.system = system(row.sku);
+      return { ...row, displayLabel: Object.values(fields).join(' · ') };
+    }),
+  }));
 }
 
 export function collectiveXColorKey(series: CollectiveXSeries | CollectiveXRunSeries): string {
@@ -362,6 +389,15 @@ export function collectiveXSeriesForRun(
     run_id: runId,
     run_index: runIndex,
   }));
+}
+
+/** Pool-qualified even when this run uses the shorter form. Case IDs are opaque. */
+export function poolCaseKey(item: CollectiveXRunSeries | CollectiveXCoverage) {
+  const [pool, id] =
+    'system' in item
+      ? [item.system.sku, item.series_id.slice(item.series_id.indexOf(':') + 1)]
+      : [item.sku, item.case_id];
+  return `${encodeURIComponent(pool)}:${id}`;
 }
 
 function addSuccessor(aliases: Map<string, string[]>, legacy: string, id: string) {
@@ -483,9 +519,10 @@ export function fitAlphaBeta(
   const latencies: number[] = [];
   for (const point of series.points) {
     const component = point.components[operation];
-    if (component === null || component.payload_bytes === null) continue;
+    if (!component || component.payload_bytes === null || !Number.isFinite(component.payload_bytes))
+      continue;
     const latency = component.latency_us[percentile];
-    if (latency === null || latency <= 0) continue;
+    if (latency === null || !Number.isFinite(latency) || latency <= 0) continue;
     bytesPerGpu.push(component.payload_bytes / ep);
     latencies.push(latency);
   }

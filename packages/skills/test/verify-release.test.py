@@ -1061,9 +1061,52 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
         with self.assertRaisesRegex(ValueError, 'family'):
             self.check_native_agent({kind: fixtures['powerx'] for kind in fixtures})
 
+    def retained_collectivex(self, *, disjoint=False):
+        def collective_scope(fixture):
+            runs = fixture['responses'][1]['body']['runs']
+            for response, run_id in zip(fixture['responses'][2:], ('1793145600', '1793232000')):
+                response['url'] = f'https://inferencex.semianalysis.com/api/v1/collectivex/runs/{run_id}?version=1&v=2'
+                response['operation'] = run_id
+                response['body']['run']['run_id'] = run_id
+            runs[:] = [response['body']['run'] for response in reversed(fixture['responses'][2:])]
+            if disjoint:
+                right = fixture['responses'][3]['body']
+                for item in right['series'] + right['coverage']:
+                    item.update(workload='kimi-k3.1-pro', routing='speedbench-coding',
+                                hidden=3584, topk=16, experts=896)
+
+        return self.collected('collectivex', 'one-list', collective_scope)
+
     def test_check_agent_rejects_bundles_for_a_different_prepared_scope(self):
-        with self.assertRaisesRegex(ValueError, 'scope'):
-            self.check_native_agent(self.fixtures(), model='DeepSeek-V4-Pro', isl=32, osl=64)
+        fixtures = self.fixtures()
+        fixtures['collectivex'] = self.retained_collectivex()
+        with self.assertRaisesRegex(ValueError, 'Native PowerX task scope differs'):
+            self.check_native_agent(fixtures, model='DeepSeek-V4-Pro', isl=32, osl=64)
+
+    def test_check_agent_rejects_disjoint_collectivex_uploads(self):
+        fixtures = self.fixtures()
+        fixtures['collectivex'] = self.retained_collectivex(disjoint=True)
+        replay = check.check_bundle(fixtures['collectivex'], self.VERSION)
+        self.assertEqual(replay['comparable_pairs'], 0)
+        with self.assertRaisesRegex(ValueError, 'CollectiveX release requires at least one comparable pair'):
+            self.check_native_agent(fixtures)
+
+    def test_collectivex_rejects_rehashed_discovery_metadata(self):
+        for field, value in [('response_index', True), ('response_id', 'a' * 64),
+                             ('returned_runs', 42), ('history_complete', True),
+                             ('discovery_complete', None), (None, None)]:
+            with self.subTest(field=field):
+                directory = self.retained_collectivex()
+
+                def forge(result):
+                    if field is None:
+                        result['discovery'] = None
+                    else:
+                        result['discovery'][field] = value
+
+                self.rehash_result(directory, forge)
+                with self.assertRaisesRegex(ValueError, 'CollectiveX discovery metadata'):
+                    check.check_bundle(directory, self.VERSION, 'collectivex')
 
     def test_check_agent_accepts_six_source_derived_bundles_for_the_prepared_tasks(self):
         fixtures = self.fixtures()
@@ -1102,16 +1145,7 @@ console.log(JSON.stringify({ options, result: JSON.parse(built.bytes),
                 'operation': 'benchmark-history', 'url': manifest['requests'][0]['url'],
                 'body': history, 'status': 200}]})
 
-        def collective_scope(fixture):
-            fixture['args'] = commands['collectivex']
-            runs = fixture['responses'][1]['body']['runs']
-            for response, run_id in zip(fixture['responses'][2:], ('1793145600', '1793232000')):
-                response['url'] = f'https://inferencex.semianalysis.com/api/v1/collectivex/runs/{run_id}?version=1&v=2'
-                response['operation'] = run_id
-                response['body']['run']['run_id'] = run_id
-            runs[:] = [response['body']['run'] for response in reversed(fixture['responses'][2:])]
-
-        fixtures['collectivex'] = self.collected('collectivex', 'one-list', collective_scope)
+        fixtures['collectivex'] = self.retained_collectivex()
         report = self.check_native_agent(fixtures)
         self.assertEqual(report['status'], 'data-checks-passed')
         self.assertEqual({kind: audit['kind'] for kind, audit in report['targets'][0]['bundles'].items()},

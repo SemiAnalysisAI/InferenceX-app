@@ -42,7 +42,7 @@ mock.module('@/lib/i18n/use-locale', () => ({
 }));
 mock.module('@/hooks/api/use-collectivex', () => ({
   useCollectiveXRuns: () => ({ data: { runs: [dataset.run] }, ...listState }),
-  useCollectiveXRunDatasets: () => [{ data: dataset, ...runState }],
+  useCollectiveXRunDatasets: () => [{ isSuccess: true, data: dataset, ...runState }],
   useCollectiveXChangelog: () => ({ data: { entries }, ...historyState }),
   useCollectiveXChangelogFetching: () => false,
   useInvalidateCollectiveXChangelog: () => () => {},
@@ -303,6 +303,7 @@ it.each([
 
 it.each([
   ['cx_workload=kimi-k3.1-pro&cx_ep=16', 'ep', 'EP16', 'EP8'],
+  ['cx_workload=kimi-k3.1-pro&cx_sku=h200', 'sku', 'H200 (unavailable)', 'B200'],
   [
     'cx_workload=deepseek-v4-pro&cx_backend=deepep-v26',
     'backend',
@@ -853,7 +854,9 @@ it.each(['/colx', '/zh/colx'])(
     );
     render(<CollectiveXDisplay />);
     const unavailable = zh ? '（不可用）' : ' (unavailable)';
-    expect(get('[data-testid="collectivex-sku-select"]').textContent).toBe(`B200${unavailable}`);
+    expect(get('[data-testid="collectivex-sku-select"]').textContent).toBe(
+      zh ? 'SKU 键无效' : 'Invalid SKU key',
+    );
     expect(get('[data-testid="collectivex-backend-select"]').textContent).toBe(
       `__proto__${unavailable}`,
     );
@@ -890,7 +893,7 @@ it.each(['/colx', '/zh/colx'])(
       zh ? '激活数据总速率按所选延迟分位点计算' : 'Aggregate activation-data rate is derived',
     );
     expect(chart().textContent).not.toContain(
-      zh ? '每芯片有效载荷带宽按' : 'Payload bandwidth per chip equals',
+      zh ? '每芯片有效载荷带宽等于' : 'Payload bandwidth per chip equals',
     );
     const point = await eventually(() => get('.point', chart()));
     hover(point);
@@ -908,6 +911,27 @@ it.each(['/colx', '/zh/colx'])(
     expect(details()).toContain(zh ? '往返（单次）' : 'Round trip (fresh entry)');
   },
 );
+
+it.each(['/colx', '/zh/colx'])('explains the selected fit and the scope of Best on %s', (path) => {
+  const zh = path.startsWith('/zh');
+  fakeLayout(1280);
+  window.history.replaceState(null, '', `${path}?cx_view=series&cx_axis=payload-rate`);
+  const mounted = render(<CollectiveXDisplay />);
+  expect(chart().textContent).toContain(
+    zh ? '含 FP8 缩放因子所占的字节' : 'including FP8 scale bytes',
+  );
+  expect(chart().textContent).toContain(
+    zh
+      ? '以所选分位点的延迟为因变量'
+      : 'latency at the selected percentile against payload bytes per chip',
+  );
+  mounted.unmount();
+  window.history.replaceState(null, '', `${path}?cx_view=best`);
+  render(<CollectiveXDisplay />);
+  expect(get('[data-testid=collectivex-range-note]').textContent).toContain(
+    zh ? '曲线上的每个点' : 'Each point shows the best value',
+  );
+});
 
 it('names tied winners in deterministic order and shows the actual configuration count', async () => {
   dataset = buildDataset({ shards: [makeRawShard({ mode: 'low-latency' }), makeRawShard()] });
@@ -1121,6 +1145,12 @@ it.each(['/colx', '/zh/colx'])(
     runState = { data: undefined };
     mounted.rerender(<CollectiveXDisplay />);
     expect(get('[data-testid="collectivex-no-runs-selected"]').getAttribute('role')).toBe('status');
+    listState = { ...listState, error: new Error('503') };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect($('[data-testid=collectivex-no-runs-selected]')).toBeNull();
+    expect(contains('[role=alert] button', zh ? '重试' : 'Retry')).toBeDefined();
+    listState = { data: { runs: [] } };
+    mounted.rerender(<CollectiveXDisplay />);
     expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
     expect($('[data-testid="collectivex-support-matrices"]')).not.toBeNull();
   },
@@ -1419,6 +1449,10 @@ it.each(['deepseek-v4-pro', 'unknown', 'kimi-k3.1-pro'])(
     window.history.replaceState(null, '', `/colx?cx_workload=${first}&cx_workload=deepseek-v4-pro`);
     fakeLayout(1280);
     render(<CollectiveXDisplay />);
+    expect(new URL(buildShareUrl()).searchParams.getAll('cx_workload')).toEqual([
+      first,
+      'deepseek-v4-pro',
+    ]);
     click(get('[role=alert] button'));
     expect(model().textContent).toBe('Kimi K3.1 Pro');
   },
@@ -1549,7 +1583,7 @@ it.each(['/colx', '/zh/colx'])(
     render(<CollectiveXDisplay />);
     const card = get('[data-testid=collectivex-changelog]');
     expect(get('h2', card).textContent).toContain('Kimi K3.1 Pro');
-    expect(changelog()).not.toMatch(/435\.5|871|300 →|Infinity|NaN|H200/);
+    expect(changelog()).not.toMatch(/435\.5|871|300 →|∞|Infinity|NaN|H200/);
     for (const text of [
       zh ? '成功 → 无效' : 'Success → Invalid',
       zh ? '失败' : 'Failed',
@@ -1693,3 +1727,135 @@ it.each(['/colx', '/zh/colx'])(
     expect(get('p', region).textContent).not.toMatch(/selected EP model|所选 EP 模型/);
   },
 );
+
+it.each(['/colx', '/zh/colx'])(
+  'distinguishes a pool key from an available SKU and preserves the URL on %s',
+  async (path) => {
+    const search = '?cx_workload=kimi-k3.1-pro&cx_sku=b200-nscale';
+    window.history.replaceState(null, '', path + search);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const sku = get('[data-testid=collectivex-sku-select]');
+    expect(sku.textContent).toBe(path === '/colx' ? 'Invalid SKU key' : 'SKU 键无效');
+    expect(window.location.search).toBe(search);
+    click(sku);
+    click(await eventually(() => contains('[role=option]', 'B200')));
+    expect(sku.textContent).toBe('B200');
+    expect(new URL(buildShareUrl()).searchParams.get('cx_sku')).toBe('b200');
+  },
+);
+
+it.each(['/colx', '/zh/colx'])(
+  'counts pools before truncating changelog comparisons on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    entries = [
+      {
+        run_id: '160',
+        entry_index: 0,
+        date: '2026-10-29',
+        pr_number: 1,
+        pools: ['b200'],
+        changes: [
+          ...Array.from({ length: 6 }, (_, i) => change(String(i))),
+          { ...change('seventh'), sku: 'h200-dgxc' },
+        ],
+      },
+    ];
+    window.history.replaceState(null, '', path);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(get('[data-testid=collectivex-changelog] time').parentElement!.textContent).toContain(
+      zh ? 'B200、H200' : 'B200, H200',
+    );
+    expect(changelog()).not.toContain('seventh');
+    expect(changelog()).toContain(zh ? '另有 1 项变更' : 'and 1 more change');
+    expect(changelog()).toContain(
+      zh ? '每项对比均列出最小和最大 T' : 'T is the token count per rank',
+    );
+  },
+);
+
+it.each(['range', 'best'])(
+  'keeps hidden hardware out of %s when the visible band lacks p99',
+  (view) => {
+    dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ sku: 'b200-nscale' })] });
+    for (const point of dataset.series[1].points)
+      point.components.pair_period!.latency_us.p99 = null;
+    window.history.replaceState(null, '', `/colx?cx_view=${view}`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    click(contains('[data-testid=chart-legend] label', 'B200'));
+    expect(visibleLineIds()).toEqual([deepSeekBand('b200')]);
+    click(contains('[data-testid=collectivex-percentile-toggle] button', 'p99'));
+    expect(visibleLineIds()).toEqual([]);
+    expect(get('[role=status]', chart()).textContent).toContain('are hidden');
+    const reset = get('[data-testid=collectivex-reset-filter]');
+    expect(reset.hasAttribute('disabled')).toBe(false);
+    click(reset);
+    expect(visibleLineIds()).toEqual([deepSeekBand('h200')]);
+  },
+);
+
+it('restores a pool-qualified only link when its case becomes unique in a new upload', () => {
+  dataset = buildDataset({
+    meta: { run_id: '161' },
+    shards: [
+      makeRawShard({ caseId: 'other' }),
+      makeRawShard({ sku: 'b200-nscale', caseId: 'shared:case' }),
+    ],
+  });
+  const params = new URLSearchParams({
+    cx_view: 'series',
+    cx_hidden: JSON.stringify(['/colx', 'decode:all:all', ['160@b200-nscale:shared:case'], 'only']),
+  });
+  window.history.replaceState(null, '', `/colx?${params}`);
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(visibleLineIds()).toEqual(['161:shared:case']);
+});
+
+it.each(['series', 'range', 'best'])(
+  'breaks %s at a pending interior rung only when no member covers it',
+  (view) => {
+    const ladder = '16 32 64 128 256';
+    const partial = makeRawShard({
+      ladder,
+      rows: [16, 32, 128, 256].map((tokensPerRank) => ({ tokensPerRank })),
+    });
+    dataset = buildDataset({ shards: [partial] });
+    expect(dataset.coverage[0].points[2]).toMatchObject({
+      tokens_per_rank: 64,
+      terminal_status: 'pending',
+      reason: 'not-measured',
+    });
+    window.history.replaceState(null, '', `/colx?cx_view=${view}`);
+    fakeLayout(1280);
+    const mounted = render(<CollectiveXDisplay />);
+    const segments = () =>
+      $$('.line-path, .collectivex-range-band', chart())
+        .map((path) => path.getAttribute('d')!.match(/M/g)!.length)
+        .sort();
+    expect($$('.point', chart())).toHaveLength(4);
+    expect(segments()).toEqual(view === 'range' ? [2, 2] : [2]);
+    dataset = buildDataset({ shards: [partial, makeRawShard({ ladder, backend: 'nccl-ep' })] });
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(segments()).toEqual(view === 'series' ? [1, 2] : view === 'range' ? [1, 1] : [1]);
+  },
+);
+
+it('clears the pinned band when switching away from EP', () => {
+  dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ sku: 'b200-nscale' })] });
+  dataset.swap_blocks = buildDatasetFromNeutral(swapMatrix, [makeSwapDoc()], swapMeta).swap_blocks;
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(get('.point', chart()));
+  expect($('[data-focused=true]', chart())).not.toBeNull();
+  const suite = '[data-testid=collectivex-suite-filter] button';
+  click(contains(suite, 'swap_blocks'));
+  expect($('[data-testid=collectivex-main-chart]')).toBeNull();
+  click(contains(suite, 'EP'));
+  expect(visibleLineIds()).toHaveLength(2);
+  expect($('[data-focused=true]', chart())).toBeNull();
+});

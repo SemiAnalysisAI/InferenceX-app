@@ -61,8 +61,12 @@ export interface SwapChartPoint {
   seriesLabel: string;
   x: number;
   y: number;
+  /** Stable v1 fields, including when multiple seeds share a series. */
   seriesId: string;
   colorKey: string;
+  /** Use these keys to draw and select individual seed lines. */
+  seedSeriesId: string;
+  seedColorKey: string;
   runId: string;
   device: string;
   sku: string;
@@ -95,7 +99,8 @@ export function swapChartPoints(
             x: row.block_bytes,
             y,
             seriesId: `${dataset.run.run_id}__${result.result_id}__${row.num_blocks}`,
-            colorKey: swapColorKey(result.sku, row, split),
+            colorKey: `${result.sku}:${row.num_blocks}`,
+            seedColorKey: swapColorKey(result.sku, row, split),
             runId: dataset.run.run_id,
             device: result.runtime.device.trim() || SWAP_GPU_NAMES[result.sku] || result.sku,
             sku: result.sku,
@@ -117,10 +122,10 @@ export function swapChartPoints(
   return points.map((point) => {
     const systemLabel = label(point.sku);
     const blocks = swapBlockLabel(point.row.num_blocks, point.seed, locale);
-    const seriesId = collisions.has(point.seriesId)
+    const seedSeriesId = collisions.has(point.seriesId)
       ? `${point.seriesId}__seed_${point.row.seed}`
       : point.seriesId;
-    return { ...point, seriesId, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
+    return { ...point, seedSeriesId, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
   });
 }
 
@@ -247,6 +252,7 @@ export function swapYAxis(dataMax: number, rooflineGbps: number[]): SwapYAxis {
 export interface SwapRangeMember {
   seed?: number;
   seriesId: string;
+  seedSeriesId: string;
   numBlocks: number;
   y: number;
 }
@@ -297,6 +303,7 @@ export function swapRangeBands(
     const members = entry.byX.get(p.x) ?? [];
     members.push({
       seriesId: p.seriesId,
+      seedSeriesId: p.seedSeriesId,
       numBlocks: p.row.num_blocks,
       y: p.y,
       ...(p.seed === undefined ? {} : { seed: p.seed }),
@@ -315,7 +322,13 @@ export function swapRangeBands(
             lo: ys[0],
             mid: ys.length % 2 === 1 ? ys[middle] : (ys[middle - 1] + ys[middle]) / 2,
             hi: ys.at(-1)!,
-            members: members.toSorted((a, b) => (metric === 'bandwidth' ? b.y - a.y : a.y - b.y)),
+            members: members.toSorted(
+              (a, b) =>
+                (metric === 'bandwidth' ? b.y - a.y : a.y - b.y) ||
+                a.numBlocks - b.numBlocks ||
+                (a.seed ?? 0) - (b.seed ?? 0) ||
+                a.seedSeriesId.localeCompare(b.seedSeriesId),
+            ),
           };
         })
         .toSorted((a, b) => a.x - b.x),

@@ -137,7 +137,7 @@ observation (`before: null`) if the documents differ in `workload`, `routing`,
 按相同的 T 与上次结果对比，不依赖数据行的顺序。
 页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
 每条记录的标题列出所有匹配变更涉及的 GPU 池，API 的 `pools` 仍保留原始列表。
-仅展示 `status=success` 的测量时间。失败或无效的用例会标明状态。若基准值舍入后为零，则不计算变化百分比。
+仅展示 `status=success` 的用例所测得的成对周期 p50。失败或无效的用例会标明状态。若基准值舍入后为零，则不计算变化百分比。
 若记录缺少模型键，读取器会在筛选前按 `(sku, case_id)` 查找关联运行的用例矩阵。
 若矩阵中也未记录模型，再查同一 run_attempt 的结果文件。只有仍无法确定 EP 模型的变更才会在所有模型下显示。
 若运行仅含 swap_blocks，页面会展示整个版本的变更记录。此时查询应省略 `workload`，传入空值会返回 400。
@@ -245,16 +245,16 @@ Missing model names use `unknown`. The view reports `options.workloads` and
 
 **Dashboard links.** With `cx_workload`, every supplied EP filter constrains the
 result. Omitted controls can use compatible defaults. For example, a backend
-available only in BF16 implies BF16. A pending Kimi EP16 selection stays empty.
+available only in BF16 implies BF16. A pending Kimi K3.1 Pro EP16 selection stays empty.
 Without `cx_workload`, the dashboard checks each EP filter value independently.
 If a value occurs only in other models' measured or requested cases, the page
 keeps all filters. It uses the default model unless the support tables and
-loaded cases identify a single non-DeepSeek model. For example,
-`?cx_backend=deepep-v26` selects Kimi even when a cached run has only DeepSeek.
-The page then reports Kimi as unavailable and leaves the URL unchanged. When
-the mixed run loads, the page pins Kimi and keeps the backend.
+loaded cases identify a single model other than DeepSeek V4 Pro. For example,
+`?cx_backend=deepep-v26` selects Kimi K3.1 Pro even when a cached run has only DeepSeek V4 Pro.
+The page then reports Kimi K3.1 Pro as unavailable and leaves the URL unchanged. When
+the mixed run loads, the page pins Kimi K3.1 Pro and keeps the backend.
 An incompatible combination
-of individually valid DeepSeek choices still qualifies for legacy recovery.
+of individually valid DeepSeek V4 Pro choices still qualifies for legacy recovery.
 An old link with other `cx_*` controls but no model selects DeepSeek V4 Pro
 when present. Otherwise the page explains the switch to the default model.
 Only the dashboard recovers old links by resolving EP degree, phase, modes,
@@ -289,15 +289,15 @@ their run-qualified IDs.
 like a dashboard link pinned to that model. It prefers EP8, Decode and FP8
 among series compatible with all supplied filters. For example, `?backend=mori`
 selects EP16 if that is the only degree with MoRI measurements. A backend
-measured only in BF16 selects BF16. Every explicit filter is strict. On decode-only data,
+measured only in BF16 selects BF16. Every explicit filter is strict. On Decode-only data,
 `?phase=prefill` returns no series. If only MI355X has EP16, `?epSize=16&sku=h200`
 returns no series, while the old dashboard link `?cx_ep=16&cx_sku=h200` can show
-DeepSeek EP16 on MI355X. The API returns empty points, fits and bands for
+DeepSeek V4 Pro EP16 on MI355X. The API returns empty points, fits and bands for
 unmatched EP filters.
 
 For compatibility, `suite` defaults to `all` for the API run list while the
 dashboard opens a single suite. The API preserves source order for phase and
-mode options and for the default `params.modes`. For example, if low-latency
+mode options and for the default `params.modes`. For example, if Low-latency
 rows come first, a bare query returns `["low-latency", "normal"]`. The dashboard
 lists Normal first. Both select the same series.
 
@@ -339,13 +339,13 @@ the routing, expert count, top-k and token width. Missing dimensions use a dash.
 API 返回 400，页面会保留原链接并列出可选模型。
 
 **仪表板链接。** 指定 `cx_workload` 后，实测序列必须满足全部指定条件，页面会根据匹配结果
-补全未指定的选项。例如，若所选后端仅支持 BF16，页面会自动选用 BF16。若 Kimi EP16 尚未测试，
+补全未指定的选项。例如，若所选后端仅支持 BF16，页面会自动选用 BF16。若 Kimi K3.1 Pro EP16 尚未测试，
 选择该组合后不会显示其他结果。未指定 `cx_workload` 时，页面会逐项检查 EP 筛选值。
 若某个值只出现在其他模型的实测结果或请求用例中，页面会保留所有显式条件。
-若结合支持矩阵和已加载的用例能确定该值仅适用于某个非 DeepSeek 模型，页面就选用该模型，
-否则选用默认模型。例如，即使缓存中只有 DeepSeek 的数据，`?cx_backend=deepep-v26`
-仍指向 Kimi。此时页面会提示 Kimi 暂无数据，并保留原链接。加载包含两种模型的新运行后，
-页面会将 Kimi 的模型键写入链接，并保留后端参数。
+若结合支持矩阵和已加载的用例能确定该值仅适用于 DeepSeek V4 Pro 以外的某个模型，页面就选用该模型，
+否则选用默认模型。例如，即使缓存中只有 DeepSeek V4 Pro 的数据，`?cx_backend=deepep-v26`
+仍指向 Kimi K3.1 Pro。此时页面会提示 Kimi K3.1 Pro 暂无数据，并保留原链接。加载包含两种模型的新运行后，
+页面会将 Kimi K3.1 Pro 的模型键写入链接，并保留后端参数。
 若每个值在 DeepSeek V4 Pro 中都有效，即使组合起来没有匹配结果，页面仍按旧链接处理。
 旧链接含其他 `cx_*` 参数但缺少模型键时，优先选用 DeepSeek V4 Pro。
 若没有该模型的用例，页面会改用默认模型并说明原因。只有页面会按旧链接规则依次确定 EP 并行度、
@@ -364,7 +364,7 @@ API 返回 400，页面会保留原链接并列出可选模型。
 则根据请求的配置保留兼容选项。可以取消勾选不可用的模式，但不能只留下不可用的模式。
 选择 token 速率时，链接会同时指定单次往返。改用其他操作时，页面会清除不适用的 token 速率选项。
 若只有块交换数据，页面会写入 `cx_suite=swap`。若链接指定的套件不可用，页面会提示当前显示的套件并更新链接。
-新运行加载后，同一 GPU 池、用例、模型、路由和形状的 EP 序列及相同范围保留图例可见性。
+加载新运行后，GPU 池、用例、模型、路由和张量形状均相同的 EP 序列会沿用原来的显示或隐藏设置。范围带则按分组标识沿用这些设置。
 块交换按 GPU 池、布局、块数和 seed 保留可见性。旧图例链接仍可用，API 仍按运行 ID 区分序列。
 
 **API 请求。** 选定模型后，API 与指定该模型的仪表板链接按相同规则补全省略的 EP 选项。
@@ -372,7 +372,7 @@ API 返回 400，页面会保留原链接并列出可选模型。
 `?backend=mori` 会选用 EP16。若某后端只有 BF16 的实测结果，则默认选用 BF16。
 API 严格应用显式指定的筛选条件。若只有解码数据，
 `?phase=prefill` 返回空序列列表。若只有 MI355X 有 EP16 数据，`?epSize=16&sku=h200`
-也返回空序列列表，旧页面链接 `?cx_ep=16&cx_sku=h200` 则可能显示 MI355X 上的 DeepSeek EP16 结果。
+也返回空序列列表，旧页面链接 `?cx_ep=16&cx_sku=h200` 则可能显示 MI355X 上的 DeepSeek V4 Pro EP16 结果。
 没有匹配的 EP 序列时，API 返回的数据点、拟合结果和范围也为空。
 
 为兼容旧版客户端，API 的运行列表默认使用 `suite=all`，仪表板每次只展示一个套件。
@@ -421,16 +421,27 @@ retain full names. Swap exposes `swap.points[].systemLabel`, `swap.points[].seri
 Activation-data rate is aggregate GB/s. Payload bandwidth is GB/s per chip.
 Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to latency.
 EP fits use the selected latency percentile, default p50.
+The view adds `coverage[].coverage[].displayLabel` for each requested EP case and keeps the
+original `label` and `case_id`. The dashboard caption maps compact pool and routing or
+shape identifiers to full names. Shared block counts appear once above the swap legend.
+Use `options.skus` after choosing precision and `options.backends` after choosing a SKU.
+Both include `all`. Empty phase and precision choices retain Decode and FP8 defaults.
+EP fits exclude missing or non-finite latency or payload values.
 
 `workload`、`backend` 和归一化后的小写 `sku` 必须精确匹配，区分大小写。例如应传入 `b200`，
 显示名称 B200 和 GPU 池 ID `b200-nscale` 均匹配不到该 SKU。后端 ID 与显示名称的对应关系见上文。
 EP 和块交换图例先将共同维度移至副标题，再应用可见性设置。EP 序列使用常规（吞吐量优先）或低延迟模式、
 解码或预填充阶段，以及 BF16 或 FP8 精度。后端名后的 † 表示候选配置。SKU 用大写，必要时在括号中
-附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情、导出结果及
-视图 API 中的序列、范围和成员标签保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
+附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情和导出结果均保留完整名称。
+视图 API 的 `ep.points[].seriesLabel`、范围标签和成员标签也保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
 含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最优值相同的配置并列最佳。筛选时请使用 ID。
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
+视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。
+图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换图例只在副标题中标明一次块数。
+选定精度后，从 `options.skus` 读取可选 SKU。选定 SKU 后，从 `options.backends` 读取可选后端。
+两者均包含 `all`。阶段或精度没有可选项时，相应的默认值仍为解码或 FP8。
+延迟或载荷字节数缺失或非有限的点不参与 EP 拟合。
 
 ### Reading the chart / 读图说明
 
@@ -440,11 +451,11 @@ Disabled entries can come from elsewhere in the run. For compatible values, read
 view's `options`. For the Series legend, use distinct `seriesId` values in `ep.points`
 before hiding lines. A series can remain in `ep.series` without a positive, finite
 measurement at the selected operation, metric and percentile. The log chart omits
-it. Lines and band edges break at recorded token counts with no drawable value for that series or band. Axis ticks are a subset of the measurements on the X axis. Zooming, line
+it. Lines and band edges break at recorded or requested token counts with no drawable value for that series or band.
+This includes pending rungs in coverage. A band stays connected if another member supplies a value. Axis ticks are a subset of the measurements on the X axis. Zooming, line
 patterns, colors and label rounding do not change the measurements returned by the API.
 Use the arrow keys to navigate points, Enter to inspect one and Escape to close details.
-During refresh the page keeps the previous results and their source together until
-the next run loads. A 404 removes the missing dataset and triggers a run-list
+During refresh the page keeps the previous results and source together only while that run remains listed. A 404 removes the missing dataset and triggers a run-list
 refresh. Refresh also waits for the changelog and flags stale history on failure.
 
 EP 控件的位置固定，不可用的选项会置灰。选中两种 Kernel 模式时，控件显示“全部”。
@@ -452,9 +463,8 @@ EP 控件的位置固定，不可用的选项会置灰。选中两种 Kernel 模
 可用选项以视图 API 返回的 `options` 为准。要还原隐藏曲线前的序列图例，请按
 `ep.points` 中的 `seriesId` 去重。对于选定的操作、指标和延迟分位点，若某个序列
 没有可绘制的有限正值，`ep.series` 仍会保留该序列，但对数图不显示它。
-某个 token 档位若没有可绘制的值，对应的曲线或范围带会在此处断开。X 轴按可用空间标注部分实测值。缩放、线型、颜色及标签的舍入均不影响 API 返回的实测值。
-可用方向键切换数据点，按 Enter 查看详情，按 Esc 关闭。刷新时，页面会保留上次加载的
-结果和对应的源代码链接，直到新运行加载完成。若数据集返回 404，页面会移除该结果并重新获取运行列表。刷新时也会等待变更记录加载完成，若失败则提示当前显示的是上次加载的记录。
+若某个已记录或请求的 token 档位没有可绘制的值，对应的曲线或范围带会在该处断开。这也适用于覆盖记录中标为待测的档位。若其他成员在该档位有值，范围带仍会保持连续。X 轴按可用空间标注部分实测值。缩放、线型、颜色及标签的舍入均不影响 API 返回的实测值。
+可用方向键切换数据点，按 Enter 查看详情，按 Esc 关闭。刷新时，只有上次加载的运行仍在列表中，页面才会保留其结果和源代码链接。若数据集返回 404，页面会移除该结果并重新获取运行列表。刷新时也会等待变更记录加载完成，若失败则提示当前显示的是上次加载的记录。
 
 ## Known-support matrix
 
@@ -462,13 +472,15 @@ The bottom of the page carries the curated known-support matrix: every SKU × li
 Normal and Low-latency kernels at EP8 and EP16 for the selected EP model.
 With no EP selection, the DeepSeek V4 Pro matrix is labeled as a reference.
 未选择 EP 模型时，页面会注明所示矩阵为 DeepSeek V4 Pro 的参考数据。
-An unrecorded or uncurated model has no matrix. Its view returns `knownSupport: {}`.
-未记录模型或模型暂无验证结果时，页面提示暂无支持矩阵，视图返回 `knownSupport: {}`。
-DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on H200 (`h200-dgxc`),
+For unrecorded or uncurated models, `knownSupportAvailable` is false.
+Both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note.
+未记录模型或暂无验证结果时，`knownSupportAvailable` 为 false。
+`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。
+DeepEP V2.6 is a candidate exclusive to Kimi K3.1 Pro with a single dispatch path on H200 (`h200-dgxc`),
 B200 (`b200-nscale`), GB200 and GB300. The Low-latency table marks it unavailable.
 Recorded versions come only from the selected workload. Timings and bandwidth
 quoted in support notes are historical DeepSeek V4 Pro measurements. They do
-not qualify Kimi performance. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
+not qualify Kimi K3.1 Pro performance. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
 carrying a numbered note with the investigated reason (upstream issue references included, e.g.
 uccl-project/uccl#1110). Gray degrees are unavailable or awaiting qualification (vendor-mismatched library, a kernel
 with no such mode, or a pool the library was never brought up on). The table is maintained by hand
@@ -507,14 +519,19 @@ Both `/colx` and `/zh/colx` expose the controls and tooltips.
 
 Swap lines separate seeds at the same block count. When several seeds occur for
 a pool, direction, layout and count, the labels, `swap.points[].seed` and
-`swap.ranges[].points[].members[].seed` identify them. Only colliding series IDs
-gain `__seed_<seed>`. The original ID still selects every seed in that group. Copy IDs from `params.swapSeries`. Best and Range combine
+`swap.ranges[].points[].members[].seed` identify them. The original `seriesId`, `colorKey` and `params.swapSeries` remain unchanged.
+A `swapSeries` filter using an original ID selects every seed in the group. To select
+individual lines, pass IDs from `params.swapSeedSeries` instead. Points and range members
+expose `seedSeriesId`, which adds `__seed_<seed>` only for colliding IDs. Points also expose
+`seedColorKey` for drawing separate seeds. Best lists every tied winner in block count and seed order. Best and Range combine
 the visible series, counting each seed separately. A partially visible SKU shows
 its visible and total series counts. Rounded binary sizes include exact bytes.
 
 相同块数下，不同 seed 的块交换结果分开绘制。若同一 GPU 池、方向、布局和块数下有多个 seed，
 标签、`swap.points[].seed` 和 `swap.ranges[].points[].members[].seed` 会标明对应的 seed。
-仅当序列 ID 重复时才追加 `__seed_<seed>`。原 ID 仍会选中该组的所有 seed。请从 `params.swapSeries` 复制 ID。
+原有的 `seriesId`、`colorKey` 和 `params.swapSeries` 均保持不变。向 `swapSeries` 传入原 ID 会选中该组的所有 seed。
+若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 仅在原 ID 重复时追加 `__seed_<seed>`。
+绘制各个 seed 对应的曲线时，可使用数据点的 `seedColorKey`。最佳视图按块数和 seed 排序，列出所有并列最佳的序列。
 最佳值和范围仅按可见序列计算，每个 seed 单独计入。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
 用二进制单位表示的大小若有舍入，还会列出准确的字节数。
 

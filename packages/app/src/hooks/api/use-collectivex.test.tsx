@@ -148,7 +148,7 @@ it('keeps the last complete run during a replacement, skips the old request and 
   const svg = get('svg[data-testid=d3-chart-svg]');
   const control = get('[data-testid=collectivex-model-select]');
   const before = count();
-  responses.set(list, { runs: [replacement.run] });
+  responses.set(list, { runs: [replacement.run, original.run] });
   refresh();
   await eventually(() => expect(requests.mock.calls.some(([url]) => url === next)).toBe(true));
   expect(requests.mock.calls.filter(([url]) => url === first)).toHaveLength(1);
@@ -203,6 +203,59 @@ it('removes retracted results on 404 and rediscovers the latest available run on
   mounted.unmount();
   client.clear();
 });
+
+it.each(['stale list', 'updated list'])(
+  'never restores retracted results after a failed retry (%s)',
+  async (scenario) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    const initial = buildDataset({ meta: { run_id: '161' } });
+    const older = buildDataset();
+    let refreshed = false;
+    const retry = Promise.withResolvers<Response>();
+    let failures = 0;
+    stubGlobal('fetch', (url: string) => {
+      if (url.includes('/runs?'))
+        return Promise.resolve(
+          Response.json({
+            runs: refreshed && scenario === 'updated list' ? [older.run] : [initial.run],
+          }),
+        );
+      if (url.includes('/changelog')) return Promise.resolve(Response.json(history));
+      if (!refreshed) return Promise.resolve(Response.json(initial));
+      failures++;
+      if (failures === 2) return retry.promise;
+      return Promise.resolve(new Response(null, { status: url.includes('/161?') ? 404 : 503 }));
+    });
+    fakeLayout(1280);
+    const mounted = render(
+      <QueryClientProvider client={client}>
+        <CollectiveXDisplay />
+      </QueryClientProvider>,
+    );
+    await eventually(() => expect(source()).toContain(initial.run.source_sha));
+    refreshed = true;
+    refresh();
+    // A 404 triggers an additional list refresh. Wait for Retry to be usable
+    // and observe its pending state before checking the second failure.
+    const retryButton = '[data-testid=collectivex-selected-runs-error] button';
+    const button = await eventually(() => contains(`${retryButton}:enabled`, 'Retry'));
+    expect($('[data-testid=collectivex-source-link]')).toBeNull();
+    click(button);
+    await eventually(() => expect(failures).toBe(2));
+    // With no cached response for the replacement run, the error panel
+    // switches back to loading. A cached 404 keeps the panel and disables Retry.
+    await eventually(() => expect($(`${retryButton}:enabled`)).toBeNull());
+    expect($('[data-testid=collectivex-source-link]')).toBeNull();
+    retry.resolve(new Response(null, { status: 503 }));
+    await eventually(() => get(`${retryButton}:enabled`));
+    expect($('[data-testid=collectivex-source-link]')).toBeNull();
+    expect($('[data-testid=collectivex-main-chart]')).toBeNull();
+    mounted.unmount();
+    client.clear();
+  },
+);
 
 it('keeps Refresh busy until history resolves and warns when cached history is stale', async () => {
   const client = new QueryClient({

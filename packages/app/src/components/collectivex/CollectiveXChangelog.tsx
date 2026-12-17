@@ -27,7 +27,7 @@ const STRINGS = {
     unscoped:
       'Changes from collectivex/perf-changelog.yaml for all models in this version, including cases with no recorded model.',
     comparison:
-      ' Each comparison shows pair period p50 before and after the upload at the smallest and largest token counts per rank (T).',
+      ' T is the token count per rank. Each comparison shows pair period p50 at the smallest and largest T before and after the upload.',
     stale: 'Refresh failed. Showing the last loaded changes.',
     noPeriod: 'No pair period p50 available',
     statuses: {
@@ -40,7 +40,8 @@ const STRINGS = {
       unknown: 'Status unrecorded',
     },
     new: 'new',
-    more: (count: number) => `and ${count.toLocaleString('en-US')} more`,
+    more: (count: number) =>
+      `and ${count.toLocaleString('en-US')} more change${count === 1 ? '' : 's'}`,
   },
   zh: {
     title: '变更记录',
@@ -51,7 +52,8 @@ const STRINGS = {
       '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。',
     unscoped:
       '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖本版本中所有模型的用例和未记录模型的用例。',
-    comparison: 'T 为每个 rank 的 token 数。每项对比列出 T 最小和最大时上传前后的成对周期 p50。',
+    comparison:
+      'T 表示每个 rank 的 token 数。每项对比均列出最小和最大 T 对应的成对周期 p50，便于比较上传前后的变化。',
     stale: '刷新失败，仍显示上次加载的变更记录。',
     noPeriod: '暂无成对周期 p50 数据',
     statuses: {
@@ -64,7 +66,7 @@ const STRINGS = {
       unknown: '状态未记录',
     },
     new: '新增',
-    more: (count: number) => `另有 ${count.toLocaleString('zh-CN')} 个`,
+    more: (count: number) => `另有 ${count.toLocaleString('zh-CN')} 项变更`,
   },
 };
 

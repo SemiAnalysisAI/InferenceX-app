@@ -5,11 +5,11 @@ import { render } from '@/test/dom';
 import { stubGlobal } from '@/test/helpers';
 import { useStickyTooltip } from './useStickyTooltip';
 
-it('only closes the dismissed pin when the next frame runs', () => {
+it.each([false, true])('preserves replacement pins only by opt-in (%s)', (preserve) => {
   let flush!: FrameRequestCallback;
   let tooltip!: ReturnType<typeof useStickyTooltip<string>>;
   function Probe() {
-    tooltip = useStickyTooltip<string>();
+    tooltip = useStickyTooltip<string>(preserve || undefined);
     return null;
   }
   render(<Probe />);
@@ -21,8 +21,8 @@ it('only closes the dismissed pin when the next frame runs', () => {
   act(() => tooltip.dismissTooltip(true));
   act(() => tooltip.pinTooltip('replacement', true));
   act(() => flush(0));
-  expect(tooltip.pinnedPoint).toBe('replacement');
-  expect(tooltip.pinnedPointIsOverlay).toBe(true);
+  expect(tooltip.pinnedPoint).toBe(preserve ? 'replacement' : null);
+  expect(tooltip.pinnedPointIsOverlay).toBe(preserve);
   act(() => tooltip.dismissTooltip(true));
   act(() => flush(1));
   expect(tooltip.pinnedPoint).toBeNull();

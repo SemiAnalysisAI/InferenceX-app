@@ -686,6 +686,7 @@ def _collective_expected(manifest, requests, bodies, result):
             'CollectiveX saved scope differs')
     explicit = options['left'] is not None or options['right'] is not None
     expected_requests = [('openapi', '/api/openapi.json', {})]
+    discovery = None
     if explicit:
         run_ids = [options['left'], options['right']]
         require(all(type(value) is str and re.fullmatch(r'[1-9]\d*', value) for value in run_ids) and
@@ -693,9 +694,20 @@ def _collective_expected(manifest, requests, bodies, result):
     else:
         require(len(bodies) >= 2 and type(bodies[1].get('runs')) is list,
                 'CollectiveX discovery scope differs')
+        require(type(bodies[1].get('discovery_complete')) is bool,
+                'CollectiveX discovery completeness differs')
+        discovery = {
+            'response_index': 1,
+            'response_id': requests[1]['response']['id'],
+            'returned_runs': len(bodies[1]['runs']),
+            'discovery_complete': bodies[1]['discovery_complete'],
+            'history_complete': False,
+        }
         run_ids = sorted([run['run_id'] for run in bodies[1]['runs'] if run['measured_cases'] > 0],
                          key=int)[-2:]
         expected_requests.append(('collectivex-runs', '/api/v1/collectivex/runs', {'version': ['1']}))
+    require(same_json(result.get('discovery'), discovery),
+            'CollectiveX discovery metadata differs from saved run list')
     dataset_start = len(expected_requests)
     legacy = 'workload' not in options
     query = {'version': ['1']} if legacy else {'version': ['1'], 'v': ['2']}
@@ -1612,6 +1624,7 @@ def check_bundle(directory, version, expected_kind=None):
             require(selection['mode'] == 'newest_two_measured_from_one_list' and
                     len(ids) == 2 and 0 < int(ids[0]) < int(ids[1]) < COLLECTIVEX_RUN_ID_LIMIT,
                     'CollectiveX release scope requires two distinct retained upload IDs')
+            require(derived[1] > 0, 'CollectiveX release requires at least one comparable pair')
 
     selected_records, comparable, derived_hardware, eligible_records = derived
     require(coverage['selected_records'] == selected_records,

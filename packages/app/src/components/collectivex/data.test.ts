@@ -469,6 +469,18 @@ describe('fitAlphaBeta', () => {
     };
   };
 
+  it('omits missing percentile and non-finite observations from both axes', () => {
+    const series = fitSeries();
+    const expected = fitAlphaBeta(series, 'dispatch', 'p99');
+    expect(expected?.pointCount).toBe(3);
+    const extra = [point(4e6), point(5e6), point(6e6)];
+    Reflect.deleteProperty(extra[0].components.dispatch.latency_us, 'p99');
+    extra[1].components.dispatch.payload_bytes = Infinity;
+    extra[2].components.dispatch.latency_us.p99 = NaN;
+    series.points.push(...extra);
+    expect(fitAlphaBeta(series, 'dispatch', 'p99')).toEqual(expected);
+  });
+
   it('marks a noisy ladder unreliable even when most of its latency is transfer', () => {
     const fit = fitAlphaBeta(withLatencies([10, 11, 20]), 'dispatch');
     expect(fit?.r2).toBeCloseTo(0.8242, 3);

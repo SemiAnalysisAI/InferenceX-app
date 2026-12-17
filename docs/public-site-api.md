@@ -113,17 +113,21 @@ layout and percentile. The link follows the latest measured run of that
 version. Dashboard legend selections use raw case, pool and shape identities
 for EP and pool, layout, count and seed for swap. For the API, copy current
 run-qualified IDs from `params.activeSeries` and `params.swapSeries`.
-Swap ranges use only selected series, including separate seeds.
+Use `params.swapSeedSeries` for individual seeds. Swap ranges use only selected series.
+The view preserves raw coverage labels alongside `displayLabel`. Compatible choices
+include `options.skus` and `options.backends`. Check `knownSupportAvailable` before interpreting support.
 仪表板图例按原始用例、GPU 池和形状识别 EP 序列，按 GPU 池、布局、块数和 seed 识别块交换序列。
 调用 API 时请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID。
-块交换范围仅统计选中的序列，不同 seed 分别计入。
+可用 `params.swapSeedSeries` 单独选择各个 seed。块交换范围仅统计选中的序列。
+视图同时保留覆盖记录的原始标签和 `displayLabel`。可选项包括 `options.skus` 和 `options.backends`。
+解读支持矩阵前，请先检查 `knownSupportAvailable`。
 
 The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
 strict API reads. With runs selected, a bare page and API reads without `workload`
-prefer Kimi. If a value exists for another model and is absent from DeepSeek
+prefer Kimi K3.1 Pro. If a value exists for another model and is absent from DeepSeek
 V4 Pro, the dashboard keeps all filters. A value exclusive to one other model
 in the support tables and loaded cases identifies that model. For example,
-`?cx_backend=deepep-v26` keeps the original URL while Kimi is unavailable.
+`?cx_backend=deepep-v26` keeps the original URL while Kimi K3.1 Pro is unavailable.
 To reproduce that selection, send `workload=kimi-k3.1-pro&backend=deepep-v26`.
 Only the dashboard resolves old `cx_*` links to DeepSeek V4 Pro and drops stale
 downstream choices. It pins the model and compatible choices together. A missing
@@ -131,7 +135,7 @@ model produces a page warning and API 400. Pending cases keep EP and Model acces
 Within a model, the API and pinned page infer omitted EP controls from all explicit
 filters. Both default to round trips if the matching series lack pair periods.
 Unmatched EP filters return no series. `runs=` selects no runs and still returns
-kernel support for the specified curated `workload` (Kimi or DeepSeek). Omitting
+kernel support for the specified curated `workload` (Kimi K3.1 Pro or DeepSeek V4 Pro). Omitting
 the model keeps `params.workload` null in this mode. After defaults resolve,
 `activeSeries` filters series, points and fits.
 With `backend=all`, ranges and winners include all matching libraries. Pool names
@@ -142,15 +146,15 @@ labels and ranges. Old legend links include or exclude every successor of each
 split ID. Changing models clears old legend state.
 
 [EP 链接规则](./collectivex.md)区分旧页面链接与 API 查询。选定运行后，直接访问页面或查询 API 时省略
-`workload`，均优先选用 Kimi。若其他模型有某个筛选值而 DeepSeek V4 Pro 没有，页面会保留所有显式条件。
-若结合支持矩阵和已加载的用例能确定该值仅适用于其中一个模型，页面就选用该模型。例如，Kimi 暂无数据时，
+`workload`，均优先选用 Kimi K3.1 Pro。若其他模型有某个筛选值而 DeepSeek V4 Pro 没有，页面会保留所有显式条件。
+若结合支持矩阵和已加载的用例能确定该值仅适用于其中一个模型，页面就选用该模型。例如，Kimi K3.1 Pro 暂无数据时，
 页面会保留原链接 `?cx_backend=deepep-v26`。要通过 API 复现该选择，传入
 `workload=kimi-k3.1-pro&backend=deepep-v26`。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
 忽略不兼容的后续条件，并将模型和兼容选项一起写入链接。指定模型不可用时，页面会提示，
 API 返回 400。有待测用例时仍可选择 EP 和模型。选定模型后，API 与仪表板均根据全部显式条件
 补全省略的 EP 选项。若匹配的序列均无成对周期数据，则默认使用单次往返。
 API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` 表示不选择运行，
-可用 `workload` 指定 Kimi 或 DeepSeek，读取相应模型的 Kernel 支持矩阵。此时省略模型键，
+可用 `workload` 指定 Kimi K3.1 Pro 或 DeepSeek V4 Pro，读取相应模型的 Kernel 支持矩阵。此时省略模型键，
 `params.workload` 为 null。确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。
 `backend=all` 时，范围和最优值按所有匹配的通信库计算。同一 SKU 下，标签和颜色相同的序列会按 GPU 池名区分。
 只有重复的用例 ID 需要加上池名。

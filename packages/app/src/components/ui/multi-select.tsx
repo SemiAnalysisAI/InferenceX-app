@@ -85,6 +85,7 @@ interface MultiSelectProps {
   plainSelectedText?: boolean;
   /** Compact trigger text with the full selection retained in the title. */
   plainSummary?: string;
+  selectionSeparator?: string;
   wrapSelectedChips?: boolean;
   showSelectionSummary?: boolean;
   searchPlaceholder?: string;
@@ -121,6 +122,7 @@ function MultiSelect({
   closeOnSelect = true,
   plainSelectedText = false,
   plainSummary,
+  selectionSeparator = ', ',
   wrapSelectedChips = true,
   showSelectionSummary = true,
   searchPlaceholder,
@@ -132,8 +134,7 @@ function MultiSelect({
   missingSelectedOption,
   onOptionIntent,
 }: MultiSelectProps) {
-  const locale = useLocale();
-  const t = STRINGS[locale];
+  const t = STRINGS[useLocale()];
   const resolvedPlaceholder = placeholder ?? t.placeholder;
   const resolvedSearchPlaceholder = searchPlaceholder ?? t.searchPlaceholder;
   const resolvedSearchAriaLabel = searchAriaLabel ?? t.searchAriaLabel;
@@ -328,7 +329,7 @@ function MultiSelect({
       missingSelectedOption?.(val) ?? { value: val, label: val },
   );
   const selectedLabels = selectedOptions.map((opt) => opt.label);
-  const selectionTitle = selectedLabels.join(locale === 'zh' ? '、' : ', ');
+  const selectionTitle = selectedLabels.join(selectionSeparator);
 
   const focusOption = (direction: 'first' | 'last' | 'next' | 'previous') => {
     const enabled = [

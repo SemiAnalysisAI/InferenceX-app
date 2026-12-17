@@ -44,6 +44,10 @@ export interface CollectiveXKnownFootnote {
 }
 
 export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnote> = {
+  'unqualified-model': {
+    en: 'Kernel support has not been verified for this model.',
+    zh: '该模型的 Kernel 支持情况尚未验证。',
+  },
   'deepep-v26-kimi': {
     en: 'CollectiveX offers DeepEP V2.6 only for Kimi K3.1 Pro.',
     zh: 'CollectiveX 仅为 Kimi K3.1 Pro 提供 DeepEP V2.6。',
@@ -113,8 +117,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: '未在该 GPU 池上启用（尚未验证该 GPU 的计算能力版本，或 CPU 代理没有可用的 scale-out 网卡路径）。',
   },
   'uccl-amd-ll-kernel': {
-    en: "UCCL-EP's Low-latency kernel asserts on AMD CU counts (kNumMaxTopK+1 exceeds the warp-group budget) — an upstream kernel limitation, not an integration gap.",
-    zh: 'UCCL-EP 低延迟 Kernel 在 AMD 的 CU 数量下触发断言（kNumMaxTopK+1 超出 warp 组预算），为上游 Kernel 限制而非集成问题。',
+    en: "On AMD GPUs, the CU count limits the available warp groups. UCCL-EP's Low-latency kernel triggers an assertion when kNumMaxTopK+1 exceeds that limit. The restriction comes from the upstream kernel and is independent of the integration.",
+    zh: '在 AMD GPU 上，受 CU 数量限制，UCCL-EP 的低延迟 Kernel 会触发断言（kNumMaxTopK+1 超出可用的 warp 组数）。这一限制来自上游 Kernel，与集成方式无关。',
   },
   'nccl-v02-gin': {
     en: 'NCCL EP v0.2 fixes the v0.1 cross-node GIN failure. Normal mode at EP16 for DeepSeek V4 Pro has been revalidated on B200, B300, H100 and H200; GB200/GB300 use MNNVL. Only BF16 has been qualified in Normal mode.',
@@ -325,6 +329,18 @@ export const COLLECTIVEX_KNOWN_SUPPORT: Record<'normal' | 'low-latency', KnownMa
     mi325x: { ...LOW_LATENCY.mi325x, 'uccl-ep': off('uccl-amd-ll-kimi') },
   },
 };
+
+// The v1 API always exposes both full matrices, even when the page has no
+// qualifications to show. Never reuse another model's results for those cells.
+const unqualified = Object.fromEntries(
+  COLLECTIVEX_KNOWN_SKUS.map((sku) => [
+    sku,
+    Object.fromEntries(
+      COLLECTIVEX_KNOWN_LIBRARIES.map((library) => [library, off('unqualified-model')]),
+    ),
+  ]),
+) as KnownMatrix;
+export const COLLECTIVEX_UNQUALIFIED_SUPPORT = { normal: unqualified, 'low-latency': unqualified };
 
 export function collectiveXKnownSupport(workload: string | null) {
   // Preserve the unscoped support lookup, but never attribute it to an unqualified model.

@@ -25,14 +25,16 @@ Use the current run's `params.activeSeries` and `params.swapSeries` as API IDs.
 Dashboard visibility can survive a replacement upload. The dashboard preserves
 compatible filters on pending cases and pins `cx_operation=roundtrip` for Token
 rate. On swap-only runs it records `cx_suite=swap`. To reproduce EP lines, leave
-gaps at recorded token counts with no drawable value for that series or band.
+gaps at recorded or requested token counts with no drawable value for that series or band.
+Check `coverage[].coverage[].points` for pending token counts. A band stays connected if another member supplies a value.
 Use `ep.series` to check for withheld values. An omitted point is not a zero.
 
 请使用当前运行的 `params.activeSeries` 和 `params.swapSeries` 中的 ID 查询 API。
 仪表板可在运行更新后保留图例选择，也会按待测用例保留兼容的筛选条件。选择 token 速率时，
 链接会指定 `cx_operation=roundtrip`。若运行仅含块交换数据，链接会指定 `cx_suite=swap`。
-绘制 EP 曲线和范围带时，若某个已记录的 token 档位没有可绘制的值，应在该处断开。
-可在 `ep.series` 中核对未公布的值，不能把缺失的数据点当作零。
+绘制 EP 曲线和范围带时，若某个已记录或请求的 token 档位没有可绘制的值，应在该处断开。
+可从 `coverage[].coverage[].points` 查看待测档位。若其他成员在该档位有值，范围带仍会保持连续。
+可在 `ep.series` 中查看哪些分位点的值未公布（`null`）。不要将图表中缺失的数据点视为零。
 
 ### Select the EP model
 
@@ -44,10 +46,10 @@ cases can be selected locally. The page never pins `unknown` in a share link. Th
 The CLI records the resolved model in `selection.workload`.
 要与上述 API 查询保持一致，CLI 也应传入 `--workload kimi-k3.1-pro`。
 
-The default is `kimi-k3.1-pro` when present in either run, then the first
+The default is Kimi K3.1 Pro (`kimi-k3.1-pro`) when present in either run, then the first
 available named workload. Requested cases count even when pending. Select the
-same model for both runs. If only one run has Kimi, its rows have no DeepSeek
-counterpart. Select DeepSeek explicitly to compare the shared older cases.
+same model for both runs. If only one run has Kimi K3.1 Pro, its rows have no DeepSeek V4 Pro
+counterpart. Select DeepSeek V4 Pro explicitly to compare the shared older cases.
 Omit `--workload` to include archived KV rows alongside the default EP model.
 An explicit `--workload` restricts the comparison to that EP model. Replay uses
 the saved arguments. Bundles from the CLI before the selector compare all EP
@@ -71,10 +73,10 @@ With `backend=all`, `ep.ranges` groups by run, model, routing, shape, SKU and EP
 degree. The range line uses `mid` and the best line uses `members[0]`. A specific
 backend suppresses ranges.
 
-With runs selected, omitting `workload` uses the bare dashboard default, Kimi when
+With runs selected, omitting `workload` uses the bare dashboard default, Kimi K3.1 Pro when
 present. A pending case counts. A blank or unavailable model key returns 400.
 The API applies all EP filters strictly. If only MI355X has EP16, the query
-`?epSize=16&sku=h200` returns no series. On decode-only data `?phase=prefill`
+`?epSize=16&sku=h200` returns no series. On Decode-only data `?phase=prefill`
 also returns no series. Within that model, omitted EP controls use defaults
 compatible with all explicit filters. For example, `?backend=deepep-v26`
 selects BF16 if that backend has only BF16 measurements.
@@ -83,9 +85,9 @@ Only the dashboard migrates old `cx_*` links without `cx_workload` to DeepSeek
 V4 Pro when present and drops incompatible downstream filters. For those
 links, send the resolved model and filters. A value found only in other models'
 measured or requested cases rules out legacy recovery. A value exclusive to a
-single non-DeepSeek model in the support tables and loaded cases identifies that
+single model other than DeepSeek V4 Pro in the support tables and loaded cases identifies that
 model. For example, `?cx_backend=deepep-v26` keeps the original URL and reports
-Kimi as unavailable on a DeepSeek-only run. To reproduce the selection, send
+Kimi K3.1 Pro as unavailable on a run with only DeepSeek V4 Pro. To reproduce the selection, send
 `workload=kimi-k3.1-pro&backend=deepep-v26` to the view API.
 The API and dashboard default to
 `pair_period` if any series matching the EP controls has it, otherwise
@@ -99,7 +101,7 @@ Omit `runs` for the latest measured run. Use `?runs=` for kernel support without
 selecting runs (HTTP 200). Add `workload=kimi-k3.1-pro` or `workload=deepseek-v4-pro`
 to get that model's curated tables. Without a key, `params.workload` stays null.
 Coverage and measurements stay empty. Historical timings and bandwidth in
-`knownSupportFootnotes` refer to DeepSeek V4 Pro. They do not establish Kimi
+`knownSupportFootnotes` refer to DeepSeek V4 Pro. They do not establish Kimi K3.1 Pro
 performance. Empty numeric and enum parameters use their defaults.
 Empty `sku` and `backend` match nothing. Empty `modes`, `activeSeries` and
 `swapSeries` lists select nothing. Omit unused filters.
@@ -114,7 +116,7 @@ for calculations even when the chart shows fewer ticks or rounds labels.
 可用选项以 `options` 为准。灰色选项可能来自同一次运行的其他配置。Kernel 模式显示
 “全部”时，两种模式均已选中。要还原隐藏曲线前的序列图例，请省略 `activeSeries`，
 按 `ep.points` 中的 `seriesId` 去重。符合筛选条件的序列在某个分位点可能没有可绘制的
-有限正值。图表会省略部分刻度或对标签取整，计算时请使用 API 返回的原始数值。
+有限正值。图表可能会省略部分刻度，或对标签中的数值进行舍入。计算时请使用 API 返回的原始数值。
 
 Use IDs from `params.activeSeries`. Repeated IDs use `runId@sku:caseId` with the
 URL-encoded pool name. Old `runId:caseId` IDs must match exactly one series
@@ -132,13 +134,13 @@ has no reliable bandwidth estimate and do not report its `alphaUs` as a fixed
 cost. The measured points remain valid.
 
 请以各行记录的字段为准。未记录模型的用例归入 `unknown`，仪表板不会将该值写入分享链接。
-支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi 的性能。
+支持矩阵注释中的延迟和带宽数据来自 DeepSeek V4 Pro 测试，不能据此判断 Kimi K3.1 Pro 的性能。
 若唯一选中的模式不可用，取消勾选后会恢复为全部可用模式（`modes=all`）。缺少模型、路由或维度信息的 EP 行
 无法比较。同一模型有多种张量形状或路由时，序列和范围标签会显示相应字段。`backend=all`
 时按运行、模型、路由、张量形状、SKU 和 EP 并行度计算范围，范围线取 `mid`，最优线取
 `members[0]`。指定单个后端时不返回范围。
 
-选定运行后，若省略 `workload`，视图与仪表板一样优先选用 Kimi，只有待测用例也算可选。
+选定运行后，若省略 `workload`，视图与仪表板一样优先选用 Kimi K3.1 Pro，只有待测用例也算可选。
 模型键为空或不可用时返回 400。API 严格应用全部 EP 筛选条件。若只有 MI355X 有 EP16 结果，
 `?epSize=16&sku=h200` 返回空序列列表。若只有解码数据，`?phase=prefill` 也返回空序列列表。
 选定模型后，API 根据全部显式条件补全省略的 EP 选项。例如，若 DeepEP V2.6 只有 BF16
@@ -147,8 +149,8 @@ cost. The measured points remain valid.
 只有仪表板会为缺少 `cx_workload` 的旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，并忽略不兼容的
 后续条件。要复现这类链接的图表，请传入页面解析后的模型和筛选条件。若某个筛选值仅出现在
 其他模型的实测结果或请求用例中，页面会保留所有显式条件。若结合支持矩阵和已加载的用例
-能确定该值仅适用于某个非 DeepSeek 模型，页面就选用该模型。例如，若本次运行只有 DeepSeek
-的数据，页面会保留原链接 `?cx_backend=deepep-v26` 并提示 Kimi 暂无数据。
+能确定该值仅适用于 DeepSeek V4 Pro 以外的某个模型，页面就选用该模型。例如，若本次运行只有 DeepSeek V4 Pro
+的数据，页面会保留原链接 `?cx_backend=deepep-v26` 并提示 Kimi K3.1 Pro 暂无数据。
 要通过视图 API 复现该选择，传入 `workload=kimi-k3.1-pro&backend=deepep-v26`。
 只要符合 EP 筛选条件的
 任一序列有成对周期数据，API 和仪表板就默认使用 `pair_period`，否则使用 `roundtrip`。
@@ -190,16 +192,27 @@ retain full names. Swap exposes `swap.points[].systemLabel`, `swap.points[].seri
 Activation-data rate is aggregate GB/s. Payload bandwidth is GB/s per chip.
 Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to latency.
 EP fits use the selected latency percentile, default p50.
+The view adds `coverage[].coverage[].displayLabel` for each requested EP case and keeps the
+original `label` and `case_id`. The dashboard caption maps compact pool and routing or
+shape identifiers to full names. Shared block counts appear once above the swap legend.
+Use `options.skus` after choosing precision and `options.backends` after choosing a SKU.
+Both include `all`. Empty phase and precision choices retain Decode and FP8 defaults.
+EP fits exclude missing or non-finite latency or payload values.
 
 `workload`、`backend` 和归一化后的小写 `sku` 必须精确匹配，区分大小写。例如应传入 `b200`，
 显示名称 B200 和 GPU 池 ID `b200-nscale` 均匹配不到该 SKU。后端 ID 与显示名称的对应关系见上文。
 EP 和块交换图例先将共同维度移至副标题，再应用可见性设置。EP 序列使用常规（吞吐量优先）或低延迟模式、
 解码或预填充阶段，以及 BF16 或 FP8 精度。后端名后的 † 表示候选配置。SKU 用大写，必要时在括号中
-附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情、导出结果及
-视图 API 中的序列、范围和成员标签保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
+附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情和导出结果均保留完整名称。
+视图 API 的 `ep.points[].seriesLabel`、范围标签和成员标签也保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
 含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最优值相同的配置并列最佳。筛选时请使用 ID。
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
+视图在每个 EP 请求用例中增加 `coverage[].coverage[].displayLabel`，保留原始 `label` 和 `case_id`。
+图例副标题列出 GPU 池、路由或张量形状的简写及其全称。块数相同时，块交换图例只在副标题中标明一次块数。
+选定精度后，从 `options.skus` 读取可选 SKU。选定 SKU 后，从 `options.backends` 读取可选后端。
+两者均包含 `all`。阶段或精度没有可选项时，相应的默认值仍为解码或 FP8。
+延迟或载荷字节数缺失或非有限的点不参与 EP 拟合。
 
 ## 1. Discover and export
 
@@ -433,18 +446,23 @@ The swap chart defaults to **Best by SKU**. `GET /api/v1/views/collectivex`
 with `swapView=best` (the default) or `swapView=range` returns `swap.ranges`: one
 entry per run and SKU, holding at each block size the lowest (`lo`), median
 (`mid`) and highest (`hi`) value across the selected series, plus each series’ value in `members`, best first (highest bandwidth, lowest latency). The
-best view plots `members[0]` and names its block count; the range view plots the
+best view plots the value of `members[0]`. The range view plots the
 band and median. The median uses the same odd/even rule. `swapView=series` returns
 an empty `swap.ranges`, and `swap.points` keeps every selected block-count series.
 Copy IDs from `params.swapSeries`. The filter applies before ranges and rooflines.
 For the same pool, direction, layout and block count, distinct seeds contribute
 separate series to Best and Range. The labels, points and range members include
-`seed` in that case. Only colliding IDs gain `__seed_<seed>`. The original ID selects all of those seeds. The legend shows
+`seed` in that case. The original `seriesId`, `colorKey` and `params.swapSeries` remain unchanged.
+A `swapSeries` filter using an original ID selects every seed in the group. To select
+individual lines, pass IDs from `params.swapSeedSeries` instead. Points and range members
+expose `seedSeriesId`, which adds `__seed_<seed>` only for colliding IDs. Points also expose
+`seedColorKey` for drawing separate seeds. Best lists every tied winner in block count and seed order. The legend shows
 visible and total series counts for a partially hidden SKU.
 请从 `params.swapSeries` 复制 ID。筛选后，`swap.points` 只保留选中的块数序列，范围和硬件参考线也据此计算。
-同一 GPU 池、方向、布局和块数下的不同 seed 分别作为一个序列参与最佳值和范围计算，此时标签、数据点和范围成员均会标明 `seed`。仅当 ID 重复时才追加 `__seed_<seed>`。原 ID 仍会选中该组的所有 seed。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
-The best value is a maximum (or minimum latency) over block counts, not a tuned
-optimum, and the range is a spread across block counts, not a confidence interval.
+同一 GPU 池、方向、布局和块数下的不同 seed 分别作为一个序列参与最佳值和范围计算，此时标签、数据点和范围成员均会标明 `seed`。原有的 `seriesId`、`colorKey` 和 `params.swapSeries` 均保持不变。向 `swapSeries` 传入原 ID 会选中该组的所有 seed。
+若需单独选择某条曲线，请传入 `params.swapSeedSeries` 中的 ID。数据点和范围成员的 `seedSeriesId` 仅在原 ID 重复时追加 `__seed_<seed>`。
+绘制各个 seed 对应的曲线时，可使用数据点的 `seedColorKey`。最佳视图按块数和 seed 排序，列出所有并列最佳的序列。若某个 SKU 只有部分序列可见，图例会标明可见数和总数。
+Best reports the highest measured bandwidth or lowest measured latency across visible series. The range spans their measured values at each block size.
 
 `roundtrip_token_rate_at_latency_percentile` belongs to each point, beside
 `components`. The latency, activation/payload data rates, and `payload_bytes`
@@ -492,7 +510,8 @@ returned snapshots and state that no new benchmarks were run.
 `GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications for the selected model. With `params.workload=null`, the reference matrix is for DeepSeek V4 Pro. Unrecorded or uncurated models return an empty `knownSupport` object. DeepEP V2.6 (`deepep-v26`)
+curated fleet qualifications for the selected model. With `params.workload=null`, the reference matrix is for DeepSeek V4 Pro. For unrecorded or uncurated models, `knownSupportAvailable` is false.
+Both `knownSupport` matrices retain every cell, marked `na` with the `unqualified-model` note. DeepEP V2.6 (`deepep-v26`)
 is a Kimi K3.1 Pro candidate in Normal mode only on H200 (`h200-dgxc`), B200 (`b200-nscale`), GB200 and
 GB300 at EP8 and EP16. Its single dispatch path has no Low-latency mode.
 For DeepEP V2.6, all DeepSeek V4 Pro and Low-latency cells show `na`. DeepEP V2.6 and DeepEP V2 differ in NCCL version and
@@ -504,7 +523,8 @@ B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Norm
 mode and both BF16 and FP8 for Low-latency Decode.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupport` 为空对象。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+这些是所选模型在集群上的验证结论，由人工维护。`params.workload` 为 null 时，返回 DeepSeek V4 Pro 的参考矩阵。未记录模型或暂无验证结果时，`knownSupportAvailable` 为 false。
+`knownSupport` 保留两个完整矩阵，所有单元格均标为 `na`，并附有 `unqualified-model` 注释。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
 在 H200（`h200-dgxc`）、B200（`b200-nscale`）、GB200 和 GB300 上作为常规模式的候选后端，支持 EP8 和 EP16。
 它只有一条分发路径，不单独提供低延迟模式。DeepSeek V4 Pro 和低延迟模式对应的单元格均标为 `na`。
 DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均不同，因此应对比两套通信库栈的整体性能。

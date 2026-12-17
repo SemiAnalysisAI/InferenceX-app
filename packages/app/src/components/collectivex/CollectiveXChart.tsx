@@ -1,7 +1,7 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useMemo, type RefObject } from 'react';
+import { useEffect, useMemo, type RefObject } from 'react';
 
 import { D3Chart, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
 import {
@@ -24,6 +24,7 @@ import {
   collectiveXTopologyLabel,
   collectiveXColorKey,
   collectiveXRangeColorKey,
+  poolCaseKey,
   formatLatency,
   fitAlphaBeta,
   formatCollectiveXLatencyPercentiles,
@@ -31,6 +32,7 @@ import {
 } from './data';
 import type {
   CollectiveXChartPoint,
+  CollectiveXCoverage,
   CollectiveXOperation,
   CollectiveXPercentile,
   CollectiveXPhase,
@@ -46,6 +48,7 @@ interface CollectiveXChartProps {
   pinned: RefObject<string | null>;
   series: CollectiveXRunSeries[];
   matchedSeries: CollectiveXRunSeries[];
+  coverage: CollectiveXCoverage[];
   variants?: ReadonlySet<string>;
   /** When set, draw these SKU ranges (band plus median line) instead of one line per series. */
   ranges?: CollectiveXRangeBand[];
@@ -207,6 +210,7 @@ export function CollectiveXChart({
   pinned,
   series,
   matchedSeries,
+  coverage,
   variants,
   ranges,
   rangeMode = 'range',
@@ -223,6 +227,12 @@ export function CollectiveXChart({
 }: CollectiveXChartProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  useEffect(
+    () => () => {
+      pinned.current = null;
+    },
+    [pinned],
+  );
   const points = useMemo<CollectiveXChartPoint[]>(
     () =>
       ranges
@@ -271,11 +281,14 @@ export function CollectiveXChart({
       line.set(x, { x, y, lo: range?.lo ?? y, hi: range?.hi ?? y });
       vertices.set(seriesId, line);
     }
+    // The explorer shows one run. Match requested rungs by both pool and opaque case ID.
+    const requested = new Map(coverage.map((c) => [poolCaseKey(c), c.points]));
     for (const item of matchedSeries) {
       const id = ranges ? `${item.run_id}:${collectiveXRangeColorKey(item)}` : item.series_id;
       const line = vertices.get(id);
       if (!line) continue;
-      for (const { tokens_per_rank: x } of item.points) {
+      const key = poolCaseKey(item);
+      for (const { tokens_per_rank: x } of [...item.points, ...(requested.get(key) ?? [])]) {
         if (x > 0 && Number.isFinite(x) && !line.has(x)) {
           line.set(x, { x, y: NaN, lo: NaN, hi: NaN });
         }
@@ -284,7 +297,7 @@ export function CollectiveXChart({
     return Object.fromEntries(
       [...vertices].map(([id, line]) => [id, sortedLine([...line.values()])]),
     );
-  }, [points, matchedSeries, ranges]);
+  }, [points, matchedSeries, coverage, ranges]);
 
   const xDomain = useMemo(() => paddedDomain(points.map((point) => point.x)), [points]);
   const yDomain = useMemo(
@@ -549,6 +562,7 @@ export function CollectiveXChart({
         resetEventName: resetEvent,
       },
       tooltip: {
+        preserveReplacementPin: true,
         rulerType: 'crosshair',
         attachToLayer: 2,
         content: (point, isPinned) => {
@@ -636,6 +650,7 @@ export function CollectiveXChart({
   return (
     <div role="group" aria-label={t.aria}>
       <D3Chart<CollectiveXChartPoint>
+        figureLayout
         ref={chartRef}
         {...plot}
         testId={testId}

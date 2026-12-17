@@ -224,6 +224,10 @@ describe('CollectiveX EP workload selection', () => {
         const rows = `${chart} [data-export-label]`;
         const check = () =>
           cy.get(rows).should(($rows) => {
+            const shown = Array.from($rows, (el) =>
+              el.textContent!.trim().replaceAll(/\s+/gu, ' '),
+            );
+            expect(new Set(shown).size).to.equal(shown.length);
             for (const el of $rows) {
               const style = el.ownerDocument.defaultView!.getComputedStyle(el);
               expect(style.whiteSpace).to.eq('nowrap');
@@ -243,11 +247,7 @@ describe('CollectiveX EP workload selection', () => {
           const support = '[data-testid="collectivex-support-matrices"]';
           const supportTop =
             doc.querySelector(support)!.getBoundingClientRect().top + doc.defaultView!.scrollY;
-          for (const view of zh
-            ? ['序列', '按 SKU 显示最佳', '按 SKU 显示范围']
-            : ['Series', 'Best by SKU', 'Range by SKU']) {
-            showView(view);
-            check();
+          const checkGeometry = () =>
             cy.get(svg).should(($current) => {
               const after = $current[0].getBoundingClientRect();
               expect(after.width).to.be.closeTo(before.width, 1);
@@ -267,10 +267,18 @@ describe('CollectiveX EP workload selection', () => {
                 expect(circle.right).to.be.lessThan(plot.right);
               }
             });
+          for (const view of zh
+            ? ['序列', '按 SKU 显示最佳', '按 SKU 显示范围']
+            : ['Series', 'Best by SKU', 'Range by SKU']) {
+            showView(view);
+            check();
+            checkGeometry();
             cy.get(`${chart} [data-legend-remove]`).first().click({ force: true });
             check();
+            checkGeometry();
             cy.get('[data-testid="collectivex-reset-filter"]').click();
             check();
+            checkGeometry();
           }
         });
         if (zh) {
@@ -278,7 +286,7 @@ describe('CollectiveX EP workload selection', () => {
           cy.contains('[role="option"]', '激活数据速率').click();
           cy.get(chart)
             .should('contain.text', '激活数据总速率按所选延迟分位点计算')
-            .and('not.contain.text', '每芯片有效载荷带宽按');
+            .and('not.contain.text', '每芯片有效载荷带宽等于');
         }
       });
     }
@@ -579,7 +587,10 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    cy.get('[data-testid="collectivex-phase-toggle"]').should('contain.text', 'Prefill');
+    cy.get('[data-testid="collectivex-phase-toggle"] button[aria-pressed="true"]').should(
+      'have.text',
+      'Prefill',
+    );
     cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'Prefill');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
@@ -985,7 +996,7 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('body').should('contain.text', '最佳 · 1 个块');
     cy.get('[data-testid="swap-view"]').contains('按 SKU 显示范围').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
-    cy.get('body').should('contain.text', '中位数').and('contain.text', '不同块数下的指标范围');
+    cy.get('body').should('contain.text', '中位数').and('contain.text', '可见序列的取值范围');
     cy.get('[data-testid="swap-view"]').contains('序列').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
     cy.get('body')

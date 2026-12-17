@@ -7,7 +7,7 @@ import {
   collectiveXSeriesLabel,
   workloadsWithVariants,
 } from './data';
-import { collectiveXLegend } from './legend';
+import { collectiveXLegend, compactLegend } from './legend';
 import {
   collectiveXKnownSupport,
   COLLECTIVEX_KNOWN_LIBRARIES,
@@ -158,7 +158,11 @@ it.each(['en', 'zh'] as const)(
       locale === 'zh' ? 'B200（2） = B200（b200-nscale）' : 'B200 (2) = B200 (b200-nscale)',
     );
     expect(new Set(legend.items.map((row) => row.label)).size).toBe(4);
-    for (const row of legend.items) expect(row.title).toMatch(/b200-(?:nscale|dgxc)/u);
+    for (const row of legend.items) {
+      expect(row.title).toMatch(/b200-(?:nscale|dgxc)/u);
+      expect(row.label).toMatch(/b200-(?:nscale|dgxc)/u);
+      expect(row.oneLine.fallback).toMatch(/B200[ （(]+[12]/u);
+    }
   },
 );
 
@@ -179,4 +183,43 @@ it('uses the same hardware order for Series and SKU bands independent of source 
   expect(
     collectiveXLegend(series.toReversed(), 'en', new Set()).items.map((row) => row.label),
   ).toEqual(labels);
+});
+
+it('reserves normalized literal labels and suffixes across independently resized rows', () => {
+  const values = ['replay', 'replay', 'replay #1', 'two words', 'two  words', 'V1', '#1'];
+  const rows = values.map((routing, i) => ({
+    id: String(i),
+    dimensions: { routing },
+    full: routing,
+  }));
+  const { items } = compactLegend(rows, 'routing', 'en');
+  expect(items[2].label).toBe('replay #1');
+  expect(items.map((i) => i.accessibleLabel)).toEqual(values);
+  const owners = new Map<string, string>();
+  for (const item of items) {
+    for (const text of [item.label, item.oneLine.fallback, item.oneLine.id]) {
+      const visible = text.trim().replaceAll(/\s+/gu, ' ');
+      expect(owners.get(visible) ?? item.name).toBe(item.name);
+      owners.set(visible, item.name);
+    }
+  }
+});
+
+it('spells out Low-latency alongside hardware, backend and top-k', () => {
+  const series = collectiveXSeriesForRun(
+    [
+      { ...deepseek, series_id: 'a', system: { ...deepseek.system, sku: 'h200' } },
+      {
+        ...deepseek,
+        series_id: 'b',
+        mode: 'low-latency',
+        system: { ...deepseek.system, sku: 'h200' },
+      },
+      { ...deepseek, series_id: 'c', backend: 'nccl-ep', topk: 8 },
+    ],
+    '160',
+  );
+  const legend = collectiveXLegend(series, 'en', workloadsWithVariants(series));
+  expect(legend.items.map((item) => item.label)).toContain('H200 DeepEP V2 Low-latency top-6');
+  expect(legend.caption).not.toContain('LL');
 });
