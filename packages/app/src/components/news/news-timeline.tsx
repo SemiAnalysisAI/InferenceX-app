@@ -1,4 +1,4 @@
-import { type CSSProperties, useLayoutEffect, useState } from 'react';
+import { type CSSProperties, type RefObject, useLayoutEffect, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { localeTag, type Locale } from '@/lib/i18n/i18n';
@@ -11,7 +11,15 @@ import { cn } from '@/lib/shared/utils';
 
 const targetRow = (id: string) => document.querySelector<HTMLElement>(`li[id="${id}"]`);
 
-export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; locale: Locale }) {
+export function NewsTimeline({
+  months,
+  locale,
+  fragment,
+}: {
+  months: TimelineMonth[];
+  locale: Locale;
+  fragment: RefObject<string | null>;
+}) {
   const [currentIndex, setCurrent] = useState(0);
   const active = Math.min(currentIndex, months.length - 1);
 
@@ -24,7 +32,7 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     let starts: number[] = [];
     let frame = 0;
     let previous = -1;
-    let fragment = window.location.hash;
+    fragment.current ??= window.location.hash;
     let lastTop = window.scrollY;
     let margin = 0;
     const sync = () => {
@@ -32,9 +40,12 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
       const top = window.scrollY;
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       // Leaving the destination cancels the anchor, even if the URL still contains it.
-      if (top < lastTop && top < max - 1) fragment = '';
+      if (top < lastTop && top < max - 1) fragment.current = '';
       lastTop = top;
-      const row = top >= max - 1 && fragment ? targetRow(CSS.escape(fragment.slice(1))) : null;
+      const row =
+        top >= max - 1 && fragment.current
+          ? targetRow(CSS.escape(fragment.current.slice(1)))
+          : null;
       const anchored = row?.parentElement === list && row.offsetParent !== null ? row : null;
       const published = anchored?.querySelector('time')?.dateTime.slice(0, 7);
       const selected = published ? months.findIndex(({ month }) => month === published) : -1;
@@ -54,7 +65,6 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
       if (!frame) frame = requestAnimationFrame(sync);
     };
     const onNavigate = () => {
-      fragment = window.location.hash;
       lastTop = window.scrollY;
       onScroll();
     };
@@ -72,16 +82,14 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     window.addEventListener('scroll', onScroll, { passive: true });
     // A short filtered list can already be at the requested scroll position.
     window.addEventListener(CLIENT_SEARCH_CHANGE_EVENT, onNavigate);
-    window.addEventListener('hashchange', onNavigate);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener(CLIENT_SEARCH_CHANGE_EVENT, onNavigate);
-      window.removeEventListener('hashchange', onNavigate);
     };
-  }, [months]);
+  }, [months, fragment]);
 
   if (months.length === 0) return null;
   const jump = (index: number) => {
@@ -89,6 +97,7 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     const target = targetRow(id);
     if (!target) return;
     window.history.replaceState(window.history.state, '', `#${id}`);
+    fragment.current = window.location.hash;
     notifyClientSearchChange(window.location.href);
     target.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches

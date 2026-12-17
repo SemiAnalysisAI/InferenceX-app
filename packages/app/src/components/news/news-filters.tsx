@@ -80,9 +80,14 @@ export function NewsFilters({
     [calendar.byDate, visible],
   );
   const pendingFragment = useRef('');
+  // Keep navigation intent even when an empty filter unmounts the timeline.
+  const timelineFragment = useRef<string | null>(null);
 
   useEffect(() => {
-    const onHashChange = () => notifyClientSearchChange(window.location.href);
+    const onHashChange = () => {
+      timelineFragment.current = window.location.hash;
+      notifyClientSearchChange(window.location.href);
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -121,7 +126,8 @@ export function NewsFilters({
     setVisible(new Set([...rows].filter((row) => row.offsetParent !== null).map((row) => row.id)));
   }, [listId, selected, calendar.byDate]);
 
-  const update = (next: Record<Facet, string[]>) => {
+  const update = (next: Record<Facet, string[]>, destination = '') => {
+    timelineFragment.current = destination;
     setSelected(next);
     const url = new URL(window.location.href);
     for (const facet of ['engine', 'vendor'] as const) {
@@ -142,6 +148,9 @@ export function NewsFilters({
 
   const active = selected.engine.length + selected.vendor.length > 0;
   const revealEntry = (id: string) => {
+    timelineFragment.current = `#${id}`;
+    if (window.location.hash === timelineFragment.current)
+      notifyClientSearchChange(window.location.href);
     if (!active) return;
     const row = document.querySelector(`#${listId}>li[id="${id}"]`);
     if (!row) return;
@@ -152,7 +161,7 @@ export function NewsFilters({
     }
     // Remove only the rules hiding this entry before the browser follows the fragment.
     if (next.engine !== selected.engine || next.vendor !== selected.vendor) {
-      flushSync(() => update(next));
+      flushSync(() => update(next, `#${id}`));
     }
   };
 
@@ -213,7 +222,7 @@ export function NewsFilters({
         >
           {months.length > 0 && (
             <Suspense fallback={<div aria-hidden className="h-14 lg:h-0" />}>
-              <NewsTimeline months={months} locale={locale} />
+              <NewsTimeline months={months} locale={locale} fragment={timelineFragment} />
             </Suspense>
           )}
           {children}
