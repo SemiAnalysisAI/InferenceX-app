@@ -34,7 +34,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.run == 'true' && !github.event.pull_request.draft }}
     timeout-minutes: 10
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: modal-ubuntu-latest
     permissions:
       contents: read
     strategy:
@@ -49,10 +49,12 @@ jobs:
           - name: constants and mcp
             workspaces: packages/constants packages/mcp
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-workspace
+        with:
+          sticky-disks: 'false'
       - name: Unit tests
         env:
           WORKSPACES: ${{ matrix.workspaces }}
