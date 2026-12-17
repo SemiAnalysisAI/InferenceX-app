@@ -1,5 +1,4 @@
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 import { localeTag, type Locale } from '@/lib/i18n/i18n';
@@ -9,16 +8,9 @@ import { cn } from '@/lib/shared/utils';
 
 const targetRow = (id: string) => document.querySelector<HTMLElement>(`li[id="${id}"]`);
 
-const copy = {
-  en: { label: 'News timeline', newer: 'Newer month', older: 'Older month' },
-  zh: { label: '动态时间轴', newer: '较新的月份', older: '较早的月份' },
-};
-
 export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; locale: Locale }) {
-  const [current, setCurrent] = useState(0);
-  const rail = useRef<HTMLDivElement>(null);
-  const t = copy[locale];
-  const active = Math.min(current, months.length - 1);
+  const [currentIndex, setCurrent] = useState(0);
+  const active = Math.min(currentIndex, months.length - 1);
 
   useLayoutEffect(() => {
     const targets = months.map(({ id }) => targetRow(id)).filter((row) => row !== null);
@@ -67,17 +59,6 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     };
   }, [months]);
 
-  useLayoutEffect(() => {
-    const panel = rail.current;
-    const link = panel?.querySelector<HTMLElement>('[aria-current="date"]');
-    if (!panel || !link || !panel.clientHeight) return;
-    // Scroll only the rail, never the page, when a short screen clips the active month.
-    const top = link.offsetTop;
-    if (top < panel.scrollTop) panel.scrollTop = top;
-    else if (top + link.offsetHeight > panel.scrollTop + panel.clientHeight)
-      panel.scrollTop = top + link.offsetHeight - panel.clientHeight;
-  }, [active, months]);
-
   if (months.length === 0) return null;
   const jump = (index: number) => {
     const { month, id } = months[index];
@@ -93,101 +74,86 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     });
     track('news_month_selected', { month });
   };
-  const short = new Intl.DateTimeFormat(localeTag(locale), { month: 'long', timeZone: 'UTC' });
+  const long = new Intl.DateTimeFormat(localeTag(locale), { month: 'long', timeZone: 'UTC' });
+  const short = new Intl.DateTimeFormat(localeTag(locale), { month: 'short', timeZone: 'UTC' });
   const full = new Intl.DateTimeFormat(localeTag(locale), {
     year: 'numeric',
     month: 'long',
     timeZone: 'UTC',
   });
+  // Keep one extra row on either edge for the entrance and exit transitions.
+  const first = Math.max(0, active - 3);
+  const center = Math.min(2, active);
   return (
     <nav
-      aria-label={t.label}
+      aria-label={locale === 'zh' ? '动态时间轴' : 'News timeline'}
       data-testid="news-timeline"
-      className="sticky top-14 z-20 min-w-0 self-start lg:top-20"
+      className="sticky top-14 z-20 h-14 min-w-0 self-start overflow-hidden rounded-xl border border-border/40 bg-card shadow-sm lg:top-[max(5rem,22dvh)] lg:h-[min(17.5rem,calc(100dvh-6rem))] lg:rounded-none lg:border-0 lg:bg-transparent lg:shadow-none"
     >
-      <div
-        ref={rail}
-        className="relative hidden max-h-[calc(100dvh-6rem)] overflow-y-auto pr-2 lg:block"
-      >
-        {months.map(({ month, id, count }, index) => {
-          const year = month.slice(0, 4);
-          const date = new Date(`${month}-01`);
-          return (
-            <Fragment key={month}>
-              {year !== months[index - 1]?.month.slice(0, 4) && (
-                <div
-                  className={cn('pb-1 text-base font-semibold tabular-nums', index > 0 && 'pt-4')}
-                >
-                  {year}
-                </div>
-              )}
-              <a
-                href={`#${id}`}
-                data-month={month}
-                aria-label={full.format(date)}
-                aria-current={index === active ? 'date' : undefined}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  jump(index);
-                }}
+      {months.slice(first, active + 4).map(({ month, id, count }, offset) => {
+        const index = first + offset;
+        const distance = Math.abs(index - active);
+        const current = distance === 0;
+        const hidden = distance > 2;
+        const date = new Date(`${month}-01`);
+        return (
+          <a
+            key={month}
+            href={`#${id}`}
+            data-month={month}
+            aria-label={full.format(date)}
+            aria-current={current ? 'date' : undefined}
+            inert={hidden}
+            style={{ '--shift': `${(index - active + center) * 100}%` } as CSSProperties}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              jump(index);
+            }}
+            className={cn(
+              'group absolute top-0 left-0 flex h-full w-1/5 translate-x-(--shift) items-center justify-center px-0.5 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 lg:h-1/5 lg:w-full lg:translate-x-0 lg:translate-y-(--shift) lg:justify-start lg:gap-3 lg:px-2 lg:py-0',
+              'motion-safe:transition-[translate,opacity] motion-safe:duration-300 motion-safe:ease-out',
+              hidden ? 'pointer-events-none opacity-0' : 'opacity-100',
+            )}
+          >
+            <span
+              aria-hidden
+              className="relative hidden h-full w-3 shrink-0 items-center justify-center lg:flex"
+            >
+              <span
                 className={cn(
-                  'group flex h-8 items-center gap-3 rounded-lg px-2 text-sm transition-colors motion-reduce:transition-none hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2',
-                  index === active
-                    ? 'bg-brand/10 font-semibold text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
+                  'absolute w-px bg-border',
+                  index === 0 ? 'top-1/2' : 'top-0',
+                  index === months.length - 1 ? 'bottom-1/2' : 'bottom-0',
                 )}
-              >
-                <span aria-hidden className="relative flex h-full w-2 items-center justify-center">
-                  <span className="absolute inset-y-0 w-px bg-border" />
-                  <span
-                    className={cn(
-                      'relative size-2 rounded-full',
-                      index === active
-                        ? 'bg-brand ring-4 ring-brand/20'
-                        : 'bg-muted-foreground/40 group-hover:bg-foreground',
-                    )}
-                  />
-                </span>
-                {short.format(date)}
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>
-              </a>
-            </Fragment>
-          );
-        })}
-      </div>
-      <div className="flex items-center rounded-xl border border-border/40 bg-card shadow-sm lg:hidden">
-        <button
-          type="button"
-          aria-label={t.newer}
-          disabled={active === 0}
-          onClick={() => jump(active - 1)}
-          className="grid size-11 place-items-center disabled:opacity-30"
-        >
-          <ChevronUp className="size-4" />
-        </button>
-        <select
-          aria-label={t.label}
-          value={months[active].month}
-          onChange={(event) => jump(event.currentTarget.selectedIndex)}
-          className="h-11 min-w-0 flex-1 cursor-pointer bg-card text-center text-sm font-medium"
-        >
-          {months.map(({ month }) => (
-            <option key={month} value={month}>
-              {full.format(new Date(`${month}-01`))}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-label={t.older}
-          disabled={active === months.length - 1}
-          onClick={() => jump(active + 1)}
-          className="grid size-11 place-items-center disabled:opacity-30"
-        >
-          <ChevronDown className="size-4" />
-        </button>
-      </div>
+              />
+              <span
+                className={cn(
+                  'relative rounded-full transition-colors motion-reduce:transition-none',
+                  current
+                    ? 'size-3 border-2 border-background bg-brand ring-2 ring-brand/50'
+                    : 'size-2 bg-muted-foreground/50 group-hover:bg-brand',
+                )}
+              />
+            </span>
+            <span
+              className={cn(
+                'flex h-full w-full flex-col items-center justify-center rounded-lg text-xs lg:h-auto lg:items-start lg:px-3 lg:py-1.5 lg:text-sm',
+                current
+                  ? 'bg-brand/10 font-semibold text-foreground'
+                  : 'text-muted-foreground group-hover:bg-muted group-hover:text-foreground',
+              )}
+            >
+              <span className="hidden lg:inline">{long.format(date)}</span>
+              <span className="lg:hidden">{short.format(date)}</span>
+              <span className="text-xs font-normal tabular-nums">{month.slice(0, 4)}</span>
+            </span>
+            <span className="absolute right-4 hidden text-xs tabular-nums text-muted-foreground lg:block">
+              {count}
+            </span>
+          </a>
+        );
+      })}
     </nav>
   );
 }

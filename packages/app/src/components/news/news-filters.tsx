@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { NewsCalendar, type NewsCalendarData } from '@/components/news/news-calendar';
-import { NewsTimeline } from '@/components/news/news-timeline';
+import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { track } from '@/lib/analytics/analytics';
@@ -12,6 +12,15 @@ import type { Locale } from '@/lib/i18n/i18n';
 import { newsTimelineMonths } from '@/lib/news/news-calendar';
 import { newsSelection } from '@/lib/news/news-selection';
 import { notifyClientSearchChange } from '@/lib/routing/client-navigation';
+
+// Keep the timeline out of the calendar's initial bundle and reserve its grid slot.
+const NewsTimeline = dynamic(
+  () => import('./news-timeline').then((module) => module.NewsTimeline),
+  {
+    ssr: false,
+    loading: () => <div aria-hidden className="h-14 lg:h-0" />,
+  },
+);
 
 const STRINGS = {
   en: {
@@ -201,7 +210,7 @@ export function NewsFilters({
       </div>
       {children && (
         <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-5">
-          <NewsTimeline months={months} locale={locale} />
+          {months.length > 0 && <NewsTimeline months={months} locale={locale} />}
           {children}
         </div>
       )}

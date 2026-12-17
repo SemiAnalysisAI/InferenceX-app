@@ -1,4 +1,33 @@
 describe('News layout', () => {
+  it('moves the five visible months across a year boundary when the reader scrolls', () => {
+    cy.viewport(1440, 900);
+    cy.visit('/news');
+    const rail = '[data-testid="news-timeline"]';
+    cy.get(rail).should('exist');
+    cy.get('#news-list > li').then(($rows) => {
+      const months = new Map<string, HTMLElement>();
+      for (const row of $rows) {
+        const month = row.querySelector('time')!.dateTime.slice(0, 7);
+        if (!months.has(month)) months.set(month, row);
+      }
+      const keys = [...months.keys()];
+      const index = keys.findIndex(
+        (month, i) =>
+          i >= 2 && i < keys.length - 2 && month.slice(0, 4) !== keys[i + 1].slice(0, 4),
+      );
+      expect(index).to.be.at.least(2);
+      for (const at of [index, index - 1]) {
+        cy.then(() => months.get(keys[at])!.scrollIntoView({ behavior: 'instant' }));
+        cy.get(`${rail} a:not([inert])`).should(($links) => {
+          expect([...$links].map((link) => link.dataset.month)).to.deep.equal(
+            keys.slice(Math.max(0, at - 2), at + 3),
+          );
+        });
+        cy.get(`${rail} [aria-current="date"]`).should('have.attr', 'data-month', keys[at]);
+      }
+    });
+  });
+
   it('follows scrolling and links to the first visible entry in a filtered month', () => {
     cy.viewport(1440, 900);
     cy.visit('/news?engine=sglang&vendor=nvidia');
@@ -26,20 +55,22 @@ describe('News layout', () => {
   it('keeps the Chinese month picker below the header on a phone', () => {
     cy.viewport(390, 844);
     cy.visit('/zh/news');
-    const picker = '[data-testid="news-timeline"] select';
-    cy.get(`${picker} option`)
+    const picker = '[data-testid="news-timeline"]';
+    cy.get(`${picker} a:not([inert])`)
       .eq(1)
       .then(($option) => {
-        const month = $option.attr('value')!;
-        cy.get(picker).select(month);
+        const month = $option.attr('data-month')!;
+        cy.wrap($option).click();
         cy.location('hash').should('not.eq', '');
         cy.get(picker).should(($picker) => {
-          expect($picker.val()).to.eq(month);
-          expect($picker[0].getBoundingClientRect().top).to.be.closeTo(57, 2);
-          expect($picker.find('option:selected').text()).to.include('年');
+          const item = $picker.find('[aria-current="date"]');
+          expect(item.attr('data-month')).to.eq(month);
+          expect($picker[0].getBoundingClientRect().top).to.be.closeTo(56, 2);
+          expect(item.attr('aria-label')).to.include('年');
+          expect($picker.find('a:not([inert])').length).to.be.at.most(5);
         });
-        cy.get('[data-testid="news-timeline"] button').first().click();
-        cy.get(picker).should('not.have.value', month);
+        cy.get(`${picker} a`).first().click();
+        cy.get(`${picker} [aria-current="date"]`).should('not.have.attr', 'data-month', month);
       });
   });
 

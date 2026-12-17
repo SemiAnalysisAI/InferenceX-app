@@ -74,7 +74,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
                 data-engines={facets.engines.join(' ')}
                 data-vendors={facets.vendors.join(' ').toLowerCase()}
                 tabIndex={-1}
-                className="scroll-mt-28 lg:scroll-mt-20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+                className="scroll-mt-32 lg:scroll-mt-20 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
               >
                 <NewsRow entry={entry} locale={locale} headingAs="h2" />
               </li>
