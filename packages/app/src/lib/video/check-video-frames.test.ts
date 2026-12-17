@@ -1,10 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { expect, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { sampleOriginal, scanFrameSignals } from '../../../scripts/check-video-frames';
 
-function encodeFrames(frames: Buffer[]) {
-  return execFileSync(
+function inspect(frames: Buffer[], scanOnly: boolean) {
+  const data = execFileSync(
     'ffmpeg',
     [
       '-v',
@@ -33,83 +33,51 @@ function encodeFrames(frames: Buffer[]) {
     ],
     { input: Buffer.concat(frames) },
   );
+  return sampleOriginal(data, createHash('sha256').update(data).digest('hex'), scanOnly);
 }
 
-function lumaFrames(values: number[]) {
-  return values.map((value) => {
-    const frame = Buffer.alloc(32 * 16 * 1.5, 128);
-    frame.fill(value, 0, 32 * 16);
-    return frame;
-  });
+function frame(y: number) {
+  return Buffer.alloc(32 * 16 * 1.5, 128).fill(y, 0, 32 * 16);
 }
 
-it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
-  'counts wholly dark frames between samples, even if every JPEG is the same',
-  async () => {
-    // Only frames 1 and 5 are uniformly Y=16. A single pixel at 17 excludes every other frame.
-    const frames = Array.from({ length: 21 }, (_, i) => {
-      const frame = Buffer.alloc(32 * 16 * 1.5, 128);
-      frame.fill(16, 0, 32 * 16);
-      if (i !== 1 && i !== 5) frame[0] = 17;
-      return frame;
+describe.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
+  'original media',
+  () => {
+    it('counts dark frames between 11 identical samples', async () => {
+      const frames = Array.from({ length: 21 }, (_, i) => {
+        const pixels = frame(16);
+        if (i !== 1 && i !== 5) pixels[0] = 17;
+        return pixels;
+      });
+      const check = await inspect(frames, false);
+      expect(check.darkFrames).toEqual({ count: 2, first: 1 / 16 });
+      expect(check.frames.map((f) => f.seconds)).toEqual(
+        Array.from({ length: 11 }, (_, i) => i / 8),
+      );
+      expect(new Set(check.frames.map((f) => f.jpeg)).size).toBe(1);
     });
-    const data = encodeFrames(frames);
-    const check = await sampleOriginal(data, createHash('sha256').update(data).digest('hex'));
-    expect(check.darkFrames).toEqual({ count: 2, first: 1 / 16 });
-    expect(check.frames.map((f) => f.seconds)).toEqual(Array.from({ length: 11 }, (_, i) => i / 8));
-    expect(new Set(check.frames.map((f) => f.jpeg)).size).toBe(1);
-  },
-);
 
-it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
-  'counts a half-second still span through the last frame without making JPEGs',
-  async () => {
-    const values = Array.from({ length: 21 }, (_, i) => (i < 13 ? 32 + i : 128));
-    const data = encodeFrames(lumaFrames(values));
-    const result = await sampleOriginal(
-      data,
-      createHash('sha256').update(data).digest('hex'),
-      true,
-    );
-    expect(result.frameCount).toBe(21);
-    expect(result.frames).toEqual([]);
-    expect(result.stillSpans).toEqual({ count: 1, first: 13 / 16 });
-    expect(result.brightnessAlternation).toBeNull();
-  },
-);
-
-it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
-  'counts sustained full-frame brightness alternation in scan-only mode',
-  async () => {
-    const values = Array.from({ length: 21 }, (_, i) => (i % 2 ? 180 : 40));
-    const data = encodeFrames(lumaFrames(values));
-    const result = await sampleOriginal(
-      data,
-      createHash('sha256').update(data).digest('hex'),
-      true,
-    );
-    expect(result.frameCount).toBe(21);
-    expect(result.frames).toEqual([]);
-    expect(result.stillSpans).toBeNull();
-    expect(result.brightnessAlternation).toEqual({ count: 1, first: 1 / 16 });
-  },
-);
-
-it.skipIf(['ffmpeg', 'ffprobe'].some((tool) => spawnSync(tool, ['-version']).error))(
-  'does not call one full-frame scene cut brightness alternation',
-  async () => {
-    const values = Array.from({ length: 21 }, (_, i) => (i < 10 ? 40 : 180));
-    const data = encodeFrames(lumaFrames(values));
-    const result = await sampleOriginal(
-      data,
-      createHash('sha256').update(data).digest('hex'),
-      true,
-    );
-    expect(result.brightnessAlternation).toBeNull();
+    it('separates rapid changes from a single cut into a half-second hold', async () => {
+      const burst = Array.from({ length: 21 }, (_, i) => frame(i % 2 ? 180 : 40));
+      const ramp = Array.from({ length: 13 }, (_, i) => frame(41 + i));
+      const hold = Array.from({ length: 8 }, () => frame(180));
+      const check = await inspect([...burst, ...ramp, ...hold], true);
+      expect(check).toEqual({
+        frameCount: 42,
+        frames: [],
+        darkFrames: null,
+        brightnessAlternation: { count: 1, first: 1 / 16 },
+        stillSpans: { count: 1, first: 34 / 16 },
+      });
+    });
   },
 );
 
 it('rejects metadata that omits a decoded frame', () => {
-  const oneFrame = 'frame:0    pts:0       pts_time:0\nlavfi.signalstats.YAVG=80\n';
+  const fields = ['YMAX', 'YAVG', 'YDIF', 'UDIF', 'VDIF'];
+  const oneFrame = [
+    'frame:0 pts:0 pts_time:0',
+    ...fields.map((k) => `lavfi.signalstats.${k}=0`),
+  ].join('\n');
   expect(() => scanFrameSignals(oneFrame, [0, 1 / 16], 2 / 16)).toThrow('Incomplete frame scan');
 });

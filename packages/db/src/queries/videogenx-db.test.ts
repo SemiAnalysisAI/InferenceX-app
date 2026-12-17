@@ -237,7 +237,6 @@ describe('visual checks', () => {
     expect(await claimVisual(sql, id, rev, a, 5)).toBe(1);
     const result = { items: [{ id: 'frame', verdict: 'uncertain', seconds: [] }] };
     await finishVisual(sql, a, 1, 'complete', result, { requestId: 'private-id' });
-    await failVisualMedia(sql, a);
     expect(await read()).toEqual({
       publication: {
         id,
@@ -299,7 +298,6 @@ describe('visual checks', () => {
     expect(await failVisualMedia(sql, c, true)).toBe(false);
     expect(await claimVisual(sql, p.id, rev, c, 3)).toBeNull();
     expect(await claimVisual(sql, p.id, rev, a, 3)).toBe(1);
-    await failVisualMedia(sql, a);
     await finishVisual(sql, a, 1, 'pending', null, { requestId: 'first' });
     expect(await claimVisual(sql, p.id, rev, a, 3)).toBeNull();
     await sql`UPDATE vgx_visual_jobs SET updated_at=now()-interval '6 minutes' WHERE input_sha256=${a}`;

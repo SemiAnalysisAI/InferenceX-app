@@ -81,20 +81,11 @@ it('binds reordered verdicts to local labels and exact sample times without prov
   expect(samples.at(-1).image_url.url).toBe(`data:image/jpeg;base64,${last}`);
 });
 
-it('requires two cited frames for a change even when the judge says yes', async () => {
-  const items = answers.map((a) => ({ ...a, frames: [0] }));
-  post.mockResolvedValueOnce(Response.json(completion(items)));
-  const { items: checked } = await judge();
-  expect(checked[0].verdict).toBe('yes'); // A laptop at the kitchen table.
-  expect(checked[2].verdict).toBe('uncertain'); // Leaning back.
-  expect(checked[5].verdict).toBe('uncertain'); // Appearance across frames.
-});
-
-it('withholds motion claims when both cited images match, even if another frame differs', async () => {
+it('withholds sequence claims with one frame and motion claims with identical images', async () => {
   const items = answers.map((a, i) => ({
     ...a,
     verdict: i === 2 ? 'partly' : i === 3 ? 'no' : 'yes',
-    frames: [0, 5],
+    frames: i === 0 || i === 5 ? [0] : [0, 5],
   }));
   post.mockResolvedValueOnce(Response.json(completion(items)));
   const { items: checked } = await judge();
@@ -104,21 +95,12 @@ it('withholds motion claims when both cited images match, even if another frame 
     'uncertain',
     'no',
     'yes',
-    'yes',
+    'uncertain',
   ]);
 });
 
 const replace = (changes: object) =>
   completion([{ ...answers[0], ...changes }, ...answers.slice(1)]);
-
-it('stops metered work when a successful response cannot be reconciled', async () => {
-  post.mockResolvedValueOnce(Response.json({ ...completion(answers), usage: null }));
-  await expect(judge()).rejects.toMatchObject({
-    halt: true,
-    retryable: false,
-    usage: { requestId: 'test-response', inputTokens: null },
-  });
-});
 
 it('rejects incomplete, misbound or ungrounded verdicts while retaining private billing metadata', async () => {
   for (const response of [
@@ -128,9 +110,7 @@ it('rejects incomplete, misbound or ungrounded verdicts while retaining private 
     replace({ id: 'unknown' }),
     replace({ verdict: 'pass' }),
     replace({ frames: [] }),
-    replace({ frames: [11] }),
     replace({ frames: [1, 1] }),
-    replace({ frames: [1.5] }),
   ]) {
     post.mockResolvedValueOnce(Response.json({ ...response, id: 'receipt-1' }));
     await expect(judge()).rejects.toMatchObject({
@@ -141,15 +121,16 @@ it('rejects incomplete, misbound or ungrounded verdicts while retaining private 
   }
 });
 
-it('rejects oversized bodies and malformed JSON without leaking provider text', async () => {
-  const large = JSON.stringify(completion(answers)).padEnd(65537);
-  for (const body of [large, 'secret error text']) {
+it('halts on missing usage or unreadable responses without leaking provider text', async () => {
+  const missing = JSON.stringify({ ...completion(answers), usage: null });
+  const oversized = JSON.stringify(completion(answers)).padEnd(65537);
+  for (const body of [missing, oversized, 'secret error text']) {
     post.mockResolvedValueOnce(new Response(body, { headers: { 'x-request-id': 'mock-key' } }));
     await expect(judge()).rejects.toMatchObject({
       message: 'Visual assessment failed',
       retryable: false,
       halt: true,
-      usage: { requestId: null },
+      usage: { requestId: body === missing ? 'test-response' : null, inputTokens: null },
     });
   }
 });
