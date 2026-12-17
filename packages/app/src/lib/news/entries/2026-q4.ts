@@ -1389,7 +1389,6 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       model: 'Kimi-K3.1-Pro',
       precision: 'fp4',
       engine: 'vllm',
-      metric: 'y_tpPerGpu',
       gpus: ['mi355x_tokenspeed'],
       before: '2026-12-05',
       after: '2026-12-17',
@@ -1397,15 +1396,15 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
     en: {
       title:
-        'Kimi K3.1 Pro: TokenSpeed disaggregated serving on MI355X raises throughput per GPU up to 1.67x',
+        'Kimi K3.1 Pro: TokenSpeed disaggregation leads MI355X in tokens per dollar from 52 to 327 tok/s/user',
       summary:
-        'On the FP4 AgentX benchmark with Inferact’s DSpark draft model, TokenSpeed now also runs prefill and decode on separate MI355X nodes. At a P90 speed of 243 tok/s/user, total throughput per GPU is 6,314 tok/s, 1.67x the single-node curve at the same speed. Disaggregation also extends the curve to 327 tok/s/user.',
+        'On the FP4 AgentX benchmark with Inferact’s DSpark draft model, TokenSpeed now runs prefill and decode on separate MI355X nodes. Its disaggregated points deliver up to 1.16x the tokens per dollar of the next best MI355X result, and up to 1.67x TokenSpeed’s own single-node curve at the same speed.',
     },
     zh: {
       title:
-        'Kimi K3.1 Pro：MI355X 上的 TokenSpeed 采用分离式部署，单卡吞吐量最高达到原来的 1.67 倍',
+        'Kimi K3.1 Pro：TokenSpeed 分离式部署在 52 至 327 tok/s 单用户速度区间内每美元 token 数领先所有 MI355X 结果',
       summary:
-        '在使用 Inferact DSpark 草稿模型的 AgentX FP4 测试中，TokenSpeed 新增了在不同 MI355X 节点上分别运行 prefill 和 decode 的分离式部署。P90 单用户速度为 243 tok/s 时，单卡总吞吐量达到 6,314 tok/s，是相同速度下单节点曲线的 1.67 倍。分离式部署还将曲线延伸至 327 tok/s 的单用户速度。',
+        '在使用 Inferact DSpark 草稿模型的 AgentX FP4 测试中，TokenSpeed 新增了在不同 MI355X 节点上分别运行 prefill 和 decode 的分离式部署。其分离式测试点的每美元 token 数最高可达排名第二的 MI355X 结果的 1.16 倍，在相同速度下最高可达 TokenSpeed 自身单节点曲线的 1.67 倍。',
     },
   },
 ];
