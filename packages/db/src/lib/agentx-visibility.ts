@@ -16,6 +16,11 @@ const protectedFields = [...totalFields, ...rateFields, ...responseKeys, 'gpu_kv
 type Metrics = Record<string, number>;
 const stages = ['production', 'reader', 'proposed', 'guarded'];
 const fields = [...totalFields, ...rateFields];
+const pools = [
+  'kv_cache_pool_tokens',
+  'kv_cache_pool_prefill_tokens',
+  'kv_cache_pool_decode_tokens',
+];
 export const visibilityColumns = [
   'proposed_status',
   'loss_cause',
@@ -24,6 +29,8 @@ export const visibilityColumns = [
   'guarded_loss',
   'apply_loss',
   ...stages.flatMap((stage) => fields.map((key) => `${stage}_${key}`)),
+  ...stages.flatMap((stage) => pools.map((key) => `${stage}_${key}`)),
+  'proposed_response_errors',
 ];
 
 function cause(metrics: Metrics, missingCsv: boolean) {
@@ -71,6 +78,10 @@ export function visibilityAudit(
     ...[prior, reader, next, guarded].flatMap((m) =>
       fields.map((key) => Number(Number.isFinite(m[key]))),
     ),
+    ...[prior, reader, next, guarded].flatMap((m) =>
+      pools.map((key) => Number(Number.isFinite(m[key]))),
+    ),
+    proposed.server_phase_response_errors ?? '',
   ];
 }
 
