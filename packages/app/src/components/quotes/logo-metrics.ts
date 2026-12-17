@@ -51,6 +51,7 @@ export const LOGO_METRICS: Record<string, LogoMetrics> = {
   'openai.svg': { ratio: 0.985, aspect: 0.99, fill: 1, invertInDark: true },
   'oracle.svg': { ratio: 7.692, aspect: 7.68, fill: 1 },
   'periodic-labs.png': { ratio: 5.279, aspect: 5.29, fill: 1, invertInDark: true },
+  'perplexity.svg': { ratio: 4.162, aspect: 4.16, fill: 1, invertInDark: true },
   'prime-intellect.svg': { ratio: 6, aspect: 7.65, fill: 0.78, invertInDark: true },
   'pytorch.svg': { ratio: 1, aspect: 0.83, fill: 1, invertInDark: true },
   'qwen-color.svg': { ratio: 1, aspect: 1, fill: 0.94 },

@@ -337,6 +337,15 @@ const supporters = [
     en: 'Yineng Zhang discusses public TokenSpeed benchmarks on NVIDIA and AMD hardware.',
     zh: 'Yineng Zhang 谈到 TokenSpeed 在 NVIDIA 和 AMD 硬件上的公开基准测试。',
   },
+  {
+    date: '2026-12-17', // #2213
+    slug: 'perplexity',
+    org: 'Perplexity',
+    logo: '/logos/perplexity.svg',
+    contributor: false,
+    en: 'Denis Yarats describes how Perplexity Teammate agents run most of the InferenceX engineering workflow.',
+    zh: 'Denis Yarats 介绍 Perplexity Teammate 智能体如何承担 InferenceX 的大部分工程工作流。',
+  },
 ];
 
 export const NEWS_SUPPORTERS: readonly NewsEntry[] = supporters.map(
