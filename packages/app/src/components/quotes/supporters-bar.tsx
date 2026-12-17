@@ -18,7 +18,7 @@ export function SupportersBar({
     <Card
       {...analyticsPlacement(placement)}
       data-testid={landing ? 'intro-section' : 'supporters-bar'}
-      className={landing ? 'py-2 md:py-3' : 'py-1'}
+      className={landing ? 'py-2 md:py-3' : 'py-1 md:py-1'}
     >
       <SupportersStrip locale={locale}>
         <SupporterMarquee
