@@ -906,13 +906,16 @@ export async function processAgentxProfile(
     (pending &&
       logged &&
       typeof logged === 'object' &&
-      logged.cancelled === 0 &&
-      logged.sent === pending.normalFinishes &&
-      pending.excess === errors &&
-      successful &&
-      typeof errorInput === 'number' &&
-      pending.prompt === successful.server_response_prompt_tokens + errorInput &&
-      pending.generation >= successful.server_response_generation_tokens);
+      ((logged.cancelled === 0 &&
+        logged.sent === pending.normalFinishes &&
+        pending.excess === errors &&
+        successful &&
+        typeof errorInput === 'number' &&
+        pending.prompt === successful.server_response_prompt_tokens + errorInput &&
+        pending.generation >= successful.server_response_generation_tokens) ||
+        // Errored requests that the engine never finished normally add no
+        // population of their own when cancelled credits cover the excess.
+        (pending.normalFinishes === candidate?.completed && pending.excess <= logged.cancelled)));
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (

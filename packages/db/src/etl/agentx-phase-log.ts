@@ -8,7 +8,7 @@ const runner =
 const sending =
   /^sending complete \| sent=(?<sent>[\d,]+), completed=(?<done>[\d,]+), in_flight=(?<active>[\d,]+)(?: \| sessions: sent=[\d,]+, completed=[\d,]+)?(?: \| timeout_triggered=(?:True|False))?$/u;
 const complete =
-  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), errors=0(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
+  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), errors=(?<errors>[\d,]+)(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
 
 function requestCount(value: string | undefined) {
   if (!value || !/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/u.test(value)) return NaN;
@@ -33,6 +33,9 @@ export async function phaseCount(
   let atSend = 0;
   let finalCompleted: number | undefined;
   let cancelled: number | undefined;
+  // PhaseRunner errors are requests that returned no response. They also
+  // count as completed and as error records.
+  let requestErrors = 0;
   let errors: number | undefined;
   for await (const line of lines) {
     if (line.includes('PhaseRecordsStats(phase=CreditPhase.PROFILING')) {
@@ -58,7 +61,7 @@ export async function phaseCount(
         fields.get('final_requests_completed') !== String(finalCompleted) ||
         fields.get('final_requests_cancelled') !== String(cancelled) ||
         !['None', String(sent)].includes(fields.get('final_requests_sent') ?? '') ||
-        fields.get('final_request_errors') !== '0' ||
+        fields.get('final_request_errors') !== String(requestErrors) ||
         fields.get('was_cancelled') !== 'False'
       )
         return null;
@@ -89,12 +92,19 @@ export async function phaseCount(
     if (!final || cancelled !== undefined || sent === undefined) return null;
     finalCompleted = requestCount(final.done);
     cancelled = requestCount(final.cancelled);
-    if (atSend > finalCompleted || finalCompleted + cancelled !== sent) return null;
+    requestErrors = requestCount(final.errors);
+    if (
+      !Number.isSafeInteger(requestErrors) ||
+      atSend > finalCompleted ||
+      finalCompleted + cancelled !== sent
+    )
+      return null;
   }
   if (
     sent === undefined ||
     finalCompleted === undefined ||
     cancelled === undefined ||
+    requestErrors > (errors ?? 0) ||
     finalCompleted - completed !== (errors ?? 0)
   )
     return null;

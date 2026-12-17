@@ -87,6 +87,60 @@ w,histogram,vllm:request_generation_tokens,12,102`);
   }
 });
 
+it('counts request errors beside cancellations only when the engine never finished them', async () => {
+  const csv = Buffer.from(`Endpoint,Type,Metric,total,finished_reason
+w,counter,vllm:prompt_tokens,1020,
+w,counter,vllm:generation_tokens,102,
+w,counter,vllm:prefix_cache_hits,800,
+w,counter,vllm:prefix_cache_queries,1020,
+w,counter,vllm:request_success,10,length
+w,counter,vllm:request_success,2,abort
+Endpoint,Type,Metric,count,sum
+w,histogram,vllm:request_prompt_tokens,12,1020
+w,histogram,vllm:request_generation_tokens,12,102`);
+  const lines = Array.from({ length: 11 }, (_, i) =>
+    JSON.stringify({
+      metadata: { x_request_id: String(i), benchmark_phase: 'profiling', was_cancelled: false },
+      ...(i < 10
+        ? { metrics: { usage_prompt_tokens: 100, usage_completion_tokens: 10 } }
+        : { error: { type: 'ClientOSError', message: 'Can not write request body' } }),
+    }),
+  );
+  const proof = { sent: 13, completed: 11, cancelled: 2, errors: 1 };
+  for (const variant of ['bound', 'no_log', 'short', 'normal_finish']) {
+    const point = makePoint();
+    Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
+    const input =
+      variant === 'normal_finish'
+        ? Buffer.from(
+            csv.toString().replace('10,length', '11,length').replace('2,abort', '1,abort'),
+          )
+        : csv;
+    const candidate = applyAgentxScrape(point, {}, input);
+    expect(candidate?.pendingWindow?.excess).toBe(2);
+    // One cancellation cannot cover two extra requests if the error reached the engine.
+    const logged =
+      variant === 'no_log'
+        ? undefined
+        : variant === 'short'
+          ? { ...proof, sent: 12, cancelled: 1 }
+          : proof;
+    await processAgentxProfile(point.metrics, candidate, lines, { csv: input, logged });
+    if (variant === 'bound') {
+      expect(point.metrics).toMatchObject({
+        server_counter_pair_verified: 1,
+        server_phase_cancellations: 2,
+        server_phase_response_errors: 1,
+        server_gpu_cache_hit_rate: 800 / 1020,
+      });
+      expect(point.metrics.server_mixed_window).toBeUndefined();
+    } else {
+      expect(point.metrics.server_mixed_window).toBe(1);
+      expect(point.metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    }
+  }
+});
+
 it('requires the trace to account for the extra Dynamo frontend requests', async () => {
   const completed = 10907;
   function ingest(count: number, sum: number) {

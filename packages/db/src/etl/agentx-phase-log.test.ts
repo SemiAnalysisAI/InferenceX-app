@@ -42,6 +42,30 @@ describe('AIPerf phase log identity', () => {
       expect(await readAgentxPhaseLog(profile, count)).toBeNull();
   });
 
+  it('binds request errors to the final phase statistics', async () => {
+    const errored = complete
+      .replace('completed=10', 'completed=11')
+      .replace('errors=0', 'errors=1');
+    const errorStats = stats
+      .replace('final_requests_completed=10', 'final_requests_completed=11')
+      .replace('final_request_errors=0', 'final_request_errors=1')
+      .replace('error_records=0', 'error_records=1');
+    const events = [sending.replace('sent=12', 'sent=13').replace('flight=3', 'flight=4'), errored];
+    expect(await read(...events, errorStats)).toEqual({
+      sent: 13,
+      completed: 11,
+      cancelled: 2,
+      errors: 1,
+    });
+    expect(await read(...events)).toBeNull();
+    expect(
+      await read(...events, errorStats.replace('final_request_errors=1', 'final_request_errors=0')),
+    ).toBeNull();
+    expect(
+      await read(...events, errorStats.replace('final_request_errors=1', 'final_request_errors=2')),
+    ).toBeNull();
+  });
+
   it.each([
     ['B200', '10,920', '10,862', 58, '10,907', 13, 10907, 13],
     ['B300', '31,888', '31,859', 29, '31,859', 29, 31859, 29],
