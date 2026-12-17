@@ -14,6 +14,7 @@ import {
   READING_PAGE_CLASS,
   READING_TEXT_CLASS,
 } from '@/components/ui/reading-layout';
+import { analyticsPlacement } from '@/lib/analytics/placement';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel, isModelVisible } from '@/lib/catalog/data-mappings';
@@ -33,6 +34,7 @@ import {
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
 import { NewsChart } from './news-chart-lazy';
+import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
 
@@ -126,7 +128,13 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       : inferenceModelForPathname(target);
   const chartModel = href && model && isModelVisible(model) ? model : null;
   return (
-    <main className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')} data-testid="news-detail">
+    <NewsClickTracking
+      as="main"
+      {...analyticsPlacement('news_detail')}
+      data-news-entry={entry.id}
+      className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')}
+      data-testid="news-detail"
+    >
       <article className="flex min-w-0 flex-col gap-3">
         <header className="flex flex-col gap-2">
           <div
@@ -135,6 +143,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           >
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
+              data-news-event="news_back_clicked"
               className={READING_BACK_LINK_CLASS}
             >
               <ArrowLeft className="size-4" aria-hidden />
@@ -164,6 +173,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <a
               className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
               href={href}
+              data-news-event="news_cta_clicked"
             >
               {entry.tag === 'article'
                 ? t.article
@@ -180,6 +190,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link
               href={localePath(`${AGENTX_ROUTE.path}/methodology`, locale)}
+              data-news-event="news_methodology_clicked"
               className={READING_LINK_CLASS}
             >
               {t.methodology}
@@ -193,6 +204,6 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           </div>
         </section>
       </article>
-    </main>
+    </NewsClickTracking>
   );
 }

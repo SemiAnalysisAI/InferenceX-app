@@ -41,13 +41,18 @@ function EntryTitle({
 }) {
   const title = entry[locale].title;
   const href = localePath(`/news/${entry.id}`, locale);
-  // Only the landing card tracks clicks. Keep the full archive free of per-row prefetch listeners.
+  // The archive tracks clicks through one delegated listener, with no per-row prefetch listeners.
   return analyticsEvent ? (
     <NewsEntryLink href={href} analyticsEvent={analyticsEvent} className={STRETCHED_LINK_CLASS}>
       {title}
     </NewsEntryLink>
   ) : (
-    <a href={href} className={STRETCHED_LINK_CLASS}>
+    <a
+      href={href}
+      data-news-event="news_entry_clicked"
+      data-news-entry={entry.id}
+      className={STRETCHED_LINK_CLASS}
+    >
       {title}
     </a>
   );

@@ -5,6 +5,7 @@ import { ChartConfigPanel, YAxisMetricSelector } from '@/components/inference/ui
 import { XAxisModeSelector } from '@/components/inference/ui/XAxisModeSelector';
 import { Card } from '@/components/ui/card';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { track } from '@/lib/analytics/analytics';
 
 export function NewsAxes() {
   const { setSelectedYAxisMetric } = useInferenceActions();
@@ -14,7 +15,13 @@ export function NewsAxes() {
         <ChartConfigPanel>
           <XAxisModeSelector showServiceStatistic={false} />
           <TooltipProvider>
-            <YAxisMetricSelector primaryOnly onValueChange={setSelectedYAxisMetric} />
+            <YAxisMetricSelector
+              primaryOnly
+              onValueChange={(metric) => {
+                setSelectedYAxisMetric(metric);
+                track('news_y_axis_metric_selected', { metric });
+              }}
+            />
           </TooltipProvider>
         </ChartConfigPanel>
       </Card>
