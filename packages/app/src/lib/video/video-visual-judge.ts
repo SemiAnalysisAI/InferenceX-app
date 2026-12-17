@@ -5,10 +5,13 @@ import type { VisualItem } from '@/components/video-benchmark/visual-checks';
 import scenes from './video-visual-scenes.json';
 
 export const VISUAL_MODEL = 'glm-5.3-flash';
-// Bump when the judge, questions, instructions or 11-frame sampling change.
-export const VISUAL_REVISION = 'vgx-visual-v1';
+// Bump when the judge, questions, instructions, evidence rules or 11-frame sampling change.
+export const VISUAL_REVISION = 'vgx-visual-v2';
 
-type Question = Pick<VisualItem, 'id' | 'en' | 'zh'> & { sequence: boolean };
+type Question = Pick<VisualItem, 'id' | 'en' | 'zh'> & {
+  sequence: boolean;
+  requiresChange: boolean;
+};
 interface Frame {
   seconds: number;
   jpeg: string;
@@ -25,7 +28,7 @@ const general = [
   [
     'Apart from requested changes, does the subject look consistent across frames?',
     '除了提示词要求的变化，主体的外观在各帧里保持一致吗？',
-    'sequence',
+    'consistency',
   ],
 ];
 
@@ -37,7 +40,8 @@ const checklists = new Map(
     {
       caseId,
       items: [...scene.questions, ...general].map(([en, zh, kind]) => ({
-        sequence: kind === 'sequence',
+        sequence: kind === 'sequence' || kind === 'consistency',
+        requiresChange: kind === 'sequence',
         id: `I${sha(en).slice(0, 12)}`,
         en,
         zh,
@@ -113,10 +117,16 @@ function readItems(data: Json, expected: Question[], frames: Frame[]) {
       )
     )
       throw new Error('Invalid visual item');
-    const { sequence, ...question } = q;
+    const { sequence, requiresChange, ...question } = q;
+    const unsupported =
+      sequence &&
+      (indices.length < 2 ||
+        (requiresChange &&
+          (verdict === 'yes' || verdict === 'partly') &&
+          frames[indices[0]].jpeg === frames[indices[1]].jpeg));
     return {
       ...question,
-      verdict: sequence && indices.length < 2 ? 'uncertain' : verdict,
+      verdict: unsupported ? 'uncertain' : verdict,
       seconds: indices.map((n) => frames[n].seconds).sort((a, b) => a - b),
     };
   });

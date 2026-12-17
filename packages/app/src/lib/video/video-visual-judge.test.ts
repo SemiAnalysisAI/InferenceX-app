@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'bun:test';
+import sharp from 'sharp';
 
 import { plan } from '@/components/video-benchmark/fixtures/example-h100-20261213/1/run.json';
 import { stubGlobal } from '@/test/helpers';
@@ -10,9 +11,16 @@ afterEach(() => post.mockReset());
 
 const { case_id, prompt } = plan.cases.find((c) => c.case_id === 'kitchen-dialogue')!;
 const questions = visualQuestions(case_id, prompt)!;
+const [first, last] = await Promise.all(
+  ['black', 'white'].map(async (background) => {
+    const image = sharp({ create: { width: 1, height: 1, channels: 3, background } });
+    const jpeg = await image.jpeg().toBuffer();
+    return jpeg.toString('base64');
+  }),
+);
 const frames = Array.from({ length: 11 }, (_, i) => ({
   seconds: Math.round((123 * i) / 10) / 24,
-  jpeg: '/9j/2Q==',
+  jpeg: i === 10 ? last : first,
 }));
 const answers = questions.map(({ id }) => ({ id, verdict: 'yes', frames: [10, 0] }));
 const judge = () => judgeFrames(case_id, prompt, frames, 'mock-key');
@@ -69,7 +77,7 @@ it('binds reordered verdicts to local labels and exact sample times without prov
     questions: questions.map(({ id, en }) => ({ id, question: en })),
   });
   expect(samples.length).toBe(22);
-  expect(samples.at(-1).image_url.url).toBe('data:image/jpeg;base64,/9j/2Q==');
+  expect(samples.at(-1).image_url.url).toBe(`data:image/jpeg;base64,${last}`);
 });
 
 it('requires two cited frames for a change even when the judge says yes', async () => {
@@ -79,6 +87,24 @@ it('requires two cited frames for a change even when the judge says yes', async 
   expect(checked[0].verdict).toBe('yes'); // A laptop at the kitchen table.
   expect(checked[2].verdict).toBe('uncertain'); // Leaning back.
   expect(checked[5].verdict).toBe('uncertain'); // Appearance across frames.
+});
+
+it('withholds motion claims when both cited images match, even if another frame differs', async () => {
+  const items = answers.map((a, i) => ({
+    ...a,
+    verdict: i === 2 ? 'partly' : i === 3 ? 'no' : 'yes',
+    frames: [0, 5],
+  }));
+  post.mockResolvedValueOnce(Response.json(completion(items)));
+  const { items: checked } = await judge();
+  expect(checked.map((item) => item.verdict)).toEqual([
+    'yes',
+    'uncertain',
+    'uncertain',
+    'no',
+    'yes',
+    'yes',
+  ]);
 });
 
 const replace = (changes: object) =>

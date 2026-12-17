@@ -366,13 +366,13 @@ The optional [worker](../.github/workflows/video-visual.yml) processes approved 
 5. Test on held-out clips, deliberate mismatches and benign re-encodes. Count wrong, inconclusive and failed answers separately by question and workload. Keep the public flag off without evidence of useful results and a stable model version.
 6. To cover future releases, set `VGX_VISUAL_RUNS=from:<first-source-run-id>`. This includes that ID and higher IDs. Backfills retain their original IDs. An idle automatic scan can find zero inputs.
 
-For a question marked `sequence`, a single citation yields an inconclusive answer. Two citations can still miss a brief event or support the wrong conclusion.
+Motion and appearance consistency require two citations. If the two cited images are identical, a positive or partial claim of motion becomes inconclusive. Different images can still miss a brief event or support the wrong conclusion.
 
 During JPEG extraction, FFmpeg also counts frames where every pixel has 8-bit luma at most 16. A completed result with any such frames has a `darkFrames` count and first timestamp. This detects limited-range black and very dark full-range images between samples. A fade can trigger it. The measurement stays separate from the six model answers.
 
 ### Accounting and rollback
 
-`vgx_visual_publications` links an approved artifact and revision to its input digests. `vgx_visual_jobs` deduplicates across runs by original bytes, prompt, checklist, model and revision. Bump the revision for changes to the judge, instructions, questions or sampling. The API model name alone does not attest which weights the provider served.
+`vgx_visual_publications` links an approved artifact and revision to its input digests. `vgx_visual_jobs` deduplicates across runs by original bytes, prompt, checklist, model and revision. Bump the revision for changes to the judge, instructions, questions, evidence rules or sampling. The API model name alone does not attest which weights the provider served.
 
 The limit counts lifetime request reservations across revisions and workers. Use one limit for all workers. It does not cap the provider's dollar charges. Review status and reserved attempts with:
 
