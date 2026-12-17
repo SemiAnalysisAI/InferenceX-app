@@ -152,7 +152,7 @@ export function pointAccess<T>(locale: Locale, label: (p: T) => string) {
   };
 }
 
-// Keep a second visual cue in sync between the line and its legend swatch.
-export function seriesDash(keys: string[], key: string, run: number) {
-  return collectiveXRunDasharray((keys.indexOf(key) + run) % 6);
+// One dash pattern per run, shared by the line and its legend swatch. Series within a run stay solid.
+export function seriesDash(_keys: string[], _key: string, run: number) {
+  return collectiveXRunDasharray(run);
 }

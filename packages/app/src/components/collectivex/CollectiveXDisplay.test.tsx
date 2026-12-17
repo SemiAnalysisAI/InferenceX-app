@@ -1228,7 +1228,8 @@ it('only offers drawable series for isolation without losing measurements when t
   click(await eventually(() => contains('[role=option]', 'Round trip')));
   expect(legendRows()).toHaveLength(2);
   const dash = $$('.line-path').map((p) => p.getAttribute('stroke-dasharray') ?? 'none');
-  expect(new Set(dash).size).toBe(2);
+  // Series in one run share the run's pattern; colour and the legend tell them apart.
+  expect(new Set(dash).size).toBe(1);
   expect(
     $$('[data-testid="legend-line-swatch"] line')
       .map((p) => p.getAttribute('stroke-dasharray') ?? 'none')
