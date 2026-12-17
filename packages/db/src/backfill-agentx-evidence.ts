@@ -31,7 +31,14 @@ import { createAdminSql, type Sql } from './etl/db-utils';
 import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild';
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 import { readStoredPhase } from './lib/agentx-stored-phase';
-import { visibilityLoss } from './lib/agentx-visibility';
+import {
+  hasRate,
+  publicFields,
+  visibilityAudit,
+  visibilityColumns,
+  visibilityLoss,
+  visibleStatus,
+} from './lib/agentx-visibility';
 
 const evidenceKeys = [
   'server_phase_cancellations',
@@ -405,13 +412,13 @@ async function processRow(
         return readStoredPhase(tx, row.log_id, row.conc, row.metrics.total_requests_completed);
       },
     );
-    if ('skip' in plan) return { skip: plan.skip };
+    if ('skip' in plan) return { row, skip: plan.skip };
     const { metrics, quarantine } = plan;
     const change = delta(row.metrics, metrics);
     // An unmarked row can still have its own valid raw chart and profile.
     // Rebuilding them is independent of proving the service counter pair.
     if (isLegacyAgentxRead(metrics) && !row.has_profile && change.changed.length === 0)
-      return { skip: 'legacy' };
+      return { row, skip: 'legacy' };
     progress.step = 'chart_stats';
     const chart = quarantine
       ? { skip: 'quarantine' }
@@ -429,35 +436,58 @@ async function processRow(
     }
     return { row, change, chart, metrics };
   });
-  if (!result.row) return [id, 'skipped', result.skip];
+  if ('skip' in result) {
+    const { metrics, config, csv } = result.row;
+    const prior = metrics ?? {};
+    const reader = publicFields(prior, config);
+    return [
+      id,
+      'skipped',
+      result.skip,
+      '',
+      Number(read),
+      visibleStatus(prior),
+      visibleStatus(prior),
+      hasRate(prior),
+      hasRate(reader),
+      Number(Boolean(responseUsage(prior))),
+      '',
+      '',
+      '',
+      ...visibilityAudit(prior, prior, config, false, !csv?.length),
+    ];
+  }
   const { row, change, chart, metrics } = result;
   // Run this after every possible quarantine, including fresh profile
   // validation. Do not write the trace independently of a blocked pair.
-  if (visibilityLoss(row.metrics, metrics, row.config).length > 0)
-    return [id, 'protected', 'public_field_loss', 'preserved', Number(read)];
-  const before = agentxEvidence(row.metrics);
-  const after = agentxEvidence(metrics);
+  const blocked = visibilityLoss(row.metrics, metrics, row.config).length > 0;
+  const final = blocked ? row.metrics : metrics;
+  const audit = visibilityAudit(row.metrics, metrics, row.config, blocked, !row.csv?.length);
   const changed = change.changed.length > 0 || !('skip' in chart);
-  if (changed && options.apply) await commit(sql, options, row, change, chart, progress);
+  if (!blocked && changed && options.apply)
+    await commit(sql, options, row, change, chart, progress);
   const reason = 'skip' in chart ? chart.skip : 'rebuild';
   return [
     id,
-    changed ? (options.apply ? 'applied' : 'planned') : 'unchanged',
-    metrics.server_trace_identity_mismatch
-      ? 'quarantine'
-      : change.changed.length > 0
-        ? 'evidence'
-        : 'none',
-    /^[a-z][a-z0-9_]{0,50}$/u.test(reason) ? reason : 'held',
+    blocked ? 'protected' : changed ? (options.apply ? 'applied' : 'planned') : 'unchanged',
+    blocked
+      ? 'public_field_loss'
+      : metrics.server_trace_identity_mismatch
+        ? 'quarantine'
+        : change.changed.length > 0
+          ? 'evidence'
+          : 'none',
+    blocked ? 'preserved' : /^[a-z][a-z0-9_]{0,50}$/u.test(reason) ? reason : 'held',
     Number(read),
-    before.status,
-    after.status,
-    Number(before.cacheAvailable),
-    Number(after.cacheAvailable),
-    Number(Boolean(responseUsage(metrics))),
+    visibleStatus(row.metrics),
+    visibleStatus(final),
+    hasRate(row.metrics),
+    hasRate(publicFields(final, row.config)),
+    Number(Boolean(responseUsage(final))),
     '',
     '',
     metrics.server_phase_cancellations ?? '',
+    ...audit,
   ];
 }
 
@@ -468,7 +498,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
     errors = 0;
   try {
     await file.writeFile(
-      'id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations\n',
+      `id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations,${visibilityColumns.join(',')}\n`,
     );
     const ceiling = await sql.begin(readOnly, async (tx) => {
       await verify(tx, options);
@@ -499,7 +529,9 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
           entry = [id, 'error', '', '', '', '', '', '', '', '', progress.step, failureCode(error)];
           errors++;
         }
-        await file.writeFile(`${entry.join(',')}${','.repeat(13 - entry.length)}\n`);
+        await file.writeFile(
+          `${entry.join(',')}${','.repeat(13 + visibilityColumns.length - entry.length)}\n`,
+        );
         after = id;
         scanned++;
       }

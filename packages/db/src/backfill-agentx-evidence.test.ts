@@ -294,6 +294,22 @@ describe('AgentX guarded CLI', () => {
         errors: 0,
       });
       expect(db.writes()).toBe(0);
+      const auditText = await readFile(settings.audit, 'utf8');
+      const [header, record] = auditText.trimEnd().split('\n');
+      const values = record!.split(',');
+      const report = Object.fromEntries(header!.split(',').map((key, i) => [key, values[i]]));
+      expect(report).toMatchObject({
+        before: 'legacy',
+        after: 'legacy',
+        loss_cause: 'trace_identity',
+        apply_loss: '',
+        guarded_loss: '',
+      });
+      for (const key of Object.keys(before)) {
+        expect(report[`production_${key}`]).toBe('1');
+        expect(report[`proposed_${key}`]).toBe('0');
+        expect(report[`guarded_${key}`]).toBe('1');
+      }
       expect(await readFile(settings.audit, 'utf8')).toContain(
         '1,protected,public_field_loss,preserved',
       );
@@ -318,8 +334,8 @@ describe('AgentX guarded CLI', () => {
     expect(db.statements.every((q) => q.startsWith('select'))).toBe(true);
     const audit = await readFile(settings.audit, 'utf8');
     expect(audit.trim().split('\n')).toHaveLength(3);
-    expect(audit).toContain('3,planned,evidence,rebuild,1,missing,missing,0,0,1');
-    expect(audit).toContain('5,planned,evidence,rebuild,0,missing,verified');
+    expect(audit).toContain('3,planned,evidence,rebuild,1,legacy,missing,0,0,1');
+    expect(audit).toContain('5,planned,evidence,rebuild,0,legacy,verified');
     expect(audit).not.toContain('usage_prompt_tokens');
     await expect(backfillEvidence(db.sql, settings, rebuild)).rejects.toThrow();
     expect(await readFile(settings.audit, 'utf8')).toEqual(audit);
