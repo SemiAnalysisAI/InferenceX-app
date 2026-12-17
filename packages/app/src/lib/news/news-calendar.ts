@@ -22,13 +22,14 @@ export function timelineIndex(
   top: number,
   max: number,
   selected: number,
+  selectedStart = starts[selected],
 ) {
   const aligned = Math.max(
     0,
     starts.findLastIndex((start) => start <= top + 1),
   );
   if (top < max - 1) return aligned;
-  if (selected >= 0 && starts[selected] >= max - 1) return selected;
+  if (selected >= 0 && selectedStart >= max - 1) return selected;
   if (max <= 1 || Math.abs(starts[aligned] - top) <= 1) return aligned;
   return starts.length - 1;
 }

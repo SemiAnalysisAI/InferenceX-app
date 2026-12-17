@@ -24,13 +24,27 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     let starts: number[] = [];
     let frame = 0;
     let previous = -1;
+    let fragment = window.location.hash;
+    let lastTop = window.scrollY;
+    let margin = 0;
     const sync = () => {
       frame = 0;
       const top = window.scrollY;
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const selected =
-        top >= max - 1 ? months.findIndex(({ id }) => id === window.location.hash.slice(1)) : -1;
-      const index = timelineIndex(starts, top, max, selected);
+      // Leaving the destination cancels the anchor, even if the URL still contains it.
+      if (top < lastTop && top < max - 1) fragment = '';
+      lastTop = top;
+      const row = top >= max - 1 && fragment ? targetRow(CSS.escape(fragment.slice(1))) : null;
+      const anchored = row?.parentElement === list && row.offsetParent !== null ? row : null;
+      const published = anchored?.querySelector('time')?.dateTime.slice(0, 7);
+      const selected = published ? months.findIndex(({ month }) => month === published) : -1;
+      const index = timelineIndex(
+        starts,
+        top,
+        max,
+        selected,
+        anchored ? anchored.getBoundingClientRect().top + top - margin : undefined,
+      );
       if (previous !== index) {
         previous = index;
         setCurrent(index);
@@ -39,10 +53,16 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(sync);
     };
-    const measure = () => {
-      const margin = parseFloat(getComputedStyle(targets[0]).scrollMarginTop);
-      starts = targets.map((row) => row.getBoundingClientRect().top + window.scrollY - margin);
+    const onNavigate = () => {
+      fragment = window.location.hash;
+      lastTop = window.scrollY;
       onScroll();
+    };
+    const measure = () => {
+      margin = parseFloat(getComputedStyle(targets[0]).scrollMarginTop);
+      starts = targets.map((row) => row.getBoundingClientRect().top + window.scrollY - margin);
+      cancelAnimationFrame(frame);
+      sync();
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -51,15 +71,15 @@ export function NewsTimeline({ months, locale }: { months: TimelineMonth[]; loca
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', onScroll, { passive: true });
     // A short filtered list can already be at the requested scroll position.
-    window.addEventListener(CLIENT_SEARCH_CHANGE_EVENT, onScroll);
-    window.addEventListener('hashchange', onScroll);
+    window.addEventListener(CLIENT_SEARCH_CHANGE_EVENT, onNavigate);
+    window.addEventListener('hashchange', onNavigate);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener(CLIENT_SEARCH_CHANGE_EVENT, onScroll);
-      window.removeEventListener('hashchange', onScroll);
+      window.removeEventListener(CLIENT_SEARCH_CHANGE_EVENT, onNavigate);
+      window.removeEventListener('hashchange', onNavigate);
     };
   }, [months]);
 

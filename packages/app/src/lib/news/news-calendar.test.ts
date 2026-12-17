@@ -27,6 +27,8 @@ describe('news calendar', () => {
     expect(timelineIndex([100, 300, 500], 250, 250, 1)).toBe(1);
     expect(timelineIndex([100, 300, 500], 300, 300, -1)).toBe(1);
     expect(timelineIndex([100, 300, 500], 420, 420, 0)).toBe(2);
+    // A later article in the middle month, not its first row, hits the scroll limit.
+    expect(timelineIndex([100, 300, 500], 420, 420, 1, 460)).toBe(1);
     expect(timelineIndex([100, 300, 500], 210, 420, 2)).toBe(0);
   });
 
