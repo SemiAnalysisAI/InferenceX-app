@@ -2,23 +2,12 @@
 
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { TabNav } from '@/components/dashboard/tab-nav';
+import { LazyNudgeEngine } from '@/components/nudges/lazy-nudge-engine';
 import { UnofficialRunBanner, UnofficialRunProvider } from '@/providers/unofficial-run-provider';
 import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-routes';
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-
-// No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
-// the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
-// to load renders nothing rather than replacing the dashboard with the error page.
-const NudgeEngine = dynamic(
-  () =>
-    import('@/components/nudges/nudge-engine').then(
-      (module) => module.NudgeEngine,
-      () => () => null,
-    ),
-  { ssr: false },
-);
 
 // Loaded after hydration so the closed-submission check stays out of first-load JS. Unlike the
 // nudges, a failed chunk is not swallowed: the error page then hides the closed run instead.
@@ -64,7 +53,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {dashboardNudge && <NudgeEngine scope="dashboard" />}
+      {dashboardNudge && <LazyNudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
         <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>

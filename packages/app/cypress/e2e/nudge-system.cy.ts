@@ -473,7 +473,7 @@ describe('Evaluation nudges — inline eval-samples hint', () => {
 });
 
 describe('Nudge scope isolation', () => {
-  it('landing nudges do not appear on dashboard', () => {
+  it('landing promotions do not appear on the dashboard', () => {
     cy.visit('/infx/inference', {
       onBeforeLoad: clearAllNudgeStorage,
     });
