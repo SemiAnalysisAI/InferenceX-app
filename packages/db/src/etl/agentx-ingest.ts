@@ -680,11 +680,7 @@ export function applyAgentxScrape(
   }
   // Worker cache counters then cover a few more requests than the frontend
   // pair. Publish the rates and record how many, never withhold them.
-  if (
-    useFrontend &&
-    (workerAborts || splitPopulation) &&
-    CACHE_RATE_KEYS.some((key) => key in metrics)
-  )
+  if (useFrontend && (workerAborts || splitPopulation) && !metrics.server_cache_incomplete)
     metrics.server_cache_worker_excess_requests =
       Math.max(workerAborts || 0, splitPopulation) - completed;
   // Ordinary drift merits a trace check. Only a corroborated longer window
@@ -706,6 +702,7 @@ export function applyAgentxScrape(
           'server_cache_tiers_verified',
           'server_cache_hit_rate_source',
           'server_cache_incomplete',
+          'server_cache_worker_excess_requests',
         ]
           .filter((key) => key in metrics)
           .map((key) => [key, metrics[key]!]),
