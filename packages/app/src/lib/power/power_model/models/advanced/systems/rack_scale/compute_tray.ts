@@ -10,10 +10,14 @@ import {
   validate_instance,
   ValidationError,
 } from '../../../../base';
-import type { BiancaBoard } from '../../components/bianca/bianca';
 import { GB200BiancaBoard } from '../../components/bianca/gb200';
 import { GB300BiancaBoard } from '../../components/bianca/gb300';
-import { compute_tray_converter, type DCConverterAssembly } from '../../components/dc_converter';
+import type { ComputeBoard } from '../../components/compute_board';
+import {
+  compute_tray_converter,
+  type DCConverterAssembly,
+  vr200_compute_tray_converter,
+} from '../../components/dc_converter';
 import {
   NVMeDrive,
   SystemSide400GTransceiver,
@@ -23,7 +27,9 @@ import {
 import { RackFanAssembly, solve_cooling } from '../../components/rack_fans';
 import { ConnectX7NICCard } from '../../components/scaleoutnic/connectx7';
 import { ConnectX8NICCard } from '../../components/scaleoutnic/connectx8';
+import { ConnectX9NICCard } from '../../components/scaleoutnic/connectx9';
 import type { ScaleOutNICCardType } from '../../components/scaleoutnic/nic';
+import { VeraRubinBoard } from '../../components/vera_rubin_board';
 import type { SystemEstimateOptions } from '../base';
 
 const NVL72_COMPUTE_TRAY = new Provenance({
@@ -42,8 +48,8 @@ const NVL72_COMPUTE_TRAY = new Provenance({
 });
 
 export interface ComputeTrayFields {
-  board: BiancaBoard;
-  fans?: RackFanAssembly;
+  board: ComputeBoard;
+  fans?: RackFanAssembly | null;
   converter?: DCConverterAssembly;
   provenance?: Provenance;
 }
@@ -55,8 +61,8 @@ export abstract class ComputeTray extends FrozenModel {
   static readonly board_count: number = 2;
   static readonly nic_count: number = 4;
   static readonly nvme_count: number = 8;
-  readonly board: BiancaBoard;
-  readonly fans: RackFanAssembly;
+  readonly board: ComputeBoard;
+  readonly fans: RackFanAssembly | null;
   readonly converter: DCConverterAssembly;
   readonly provenance: Provenance;
 
@@ -71,7 +77,7 @@ export abstract class ComputeTray extends FrozenModel {
     this.fans = fans;
     this.converter = converter;
     this.provenance = provenance;
-    if (this.fans.fan_count !== 8) {
+    if (this.fans !== null && this.fans.fan_count !== 8) {
       throw new ValidationError('A compute tray must contain exactly eight fan modules');
     }
   }
@@ -98,15 +104,20 @@ export abstract class ComputeTray extends FrozenModel {
     const drives = new NVMeDrive().estimate_breakdown().scaled(tray.nvme_count);
     const components = [board.scaled(tray.board_count), nics, optics, drives];
     const load = sum_watts(components.map((component) => component.power_w));
-    const air = sum_watts([
-      tray.board_count * (board.detail('air_heat_w') as number),
-      nics.power_w,
-      optics.power_w,
-      drives.power_w,
-    ]);
-    const fans = solve_cooling(load, air, this.fans, (output) => this.converter.loss_w(output));
-    const loss = this.converter.estimate_loss_breakdown(load + fans.power_w);
-    return PowerComponentBreakdown.group(this.typeName, [...components, fans, loss], {
+    const fans: PowerComponentBreakdown[] = [];
+    if (this.fans !== null) {
+      const air = sum_watts([
+        tray.board_count * (board.detail('air_heat_w') as number),
+        nics.power_w,
+        optics.power_w,
+        drives.power_w,
+      ]);
+      fans.push(solve_cooling(load, air, this.fans, (output) => this.converter.loss_w(output)));
+    }
+    const loss = this.converter.estimate_loss_breakdown(
+      load + sum_watts(fans.map((fan) => fan.power_w)),
+    );
+    return PowerComponentBreakdown.group(this.typeName, [...components, ...fans, loss], {
       provenance: this.provenance,
       details: [
         ['gpu_count_per_tray', 4],
@@ -142,5 +153,39 @@ export class GB300ComputeTray extends ComputeTray {
 
   constructor({ board = new GB300BiancaBoard(), ...rest }: Partial<ComputeTrayFields> = {}) {
     super({ board: validate_instance(board, GB300BiancaBoard), ...rest });
+  }
+}
+
+const VR200_COMPUTE_TRAY = new Provenance({
+  profile_id: 'vr200-compute-tray',
+  version: '1',
+  kind: 'estimated',
+  source:
+    'NVIDIA Vera Rubin NVL72 reference architecture and DGX VR user guide; NVIDIA Vera ' +
+    'Rubin POD blog (fanless trays); 5 NVMe devices measured on vr200-nv 2026-12-17',
+  input_boundary: 'One compute-tray 54 V bus input; excludes rack AC/DC and PUE',
+  assumptions: [
+    'Two Vera Rubin boards, eight ConnectX-9 SuperNICs with one 800G optic each, four ' +
+      'E1.S storage drives and one boot drive.',
+    'No fans: compute trays are fanless and cold-plated.',
+    'The BlueField-4 DPU is not modeled: no public power figure.',
+  ],
+});
+
+export class VR200ComputeTray extends ComputeTray {
+  static override readonly typeName: string = 'VR200ComputeTray';
+  static override readonly nic_type: ScaleOutNICCardType = ConnectX9NICCard;
+  // Each 1.6 Tb/s ConnectX-9 module holds two SuperNICs, so one 800G optic per SuperNIC.
+  static override readonly optic_type: SystemSideTransceiverType = SystemSide800GTransceiver;
+  static override readonly nic_count: number = 8;
+  static override readonly nvme_count: number = 5;
+
+  constructor({
+    board = new VeraRubinBoard(),
+    fans = null,
+    converter = vr200_compute_tray_converter(),
+    provenance = VR200_COMPUTE_TRAY,
+  }: Partial<ComputeTrayFields> = {}) {
+    super({ board: validate_instance(board, VeraRubinBoard), fans, converter, provenance });
   }
 }
