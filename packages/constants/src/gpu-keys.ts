@@ -34,7 +34,7 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     arch: 'Vera Rubin',
     label: 'Vera Rubin NVL72',
     sort: -1,
-    tdp: 1800,
+    tdp: 2300,
     power: 3.3,
     costh: 3.61,
     costr: 8.5,
