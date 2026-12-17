@@ -27,6 +27,7 @@ const CACHE_KEYS = [
   'server_cache_hit_rate_source',
   'server_cache_incomplete',
   'server_cache_tiers_verified',
+  'server_cache_worker_excess_requests',
 ];
 const POOL_KEYS = ['server_kv_ingest_version', ...AGENTX_KV_METRIC_KEYS];
 
@@ -45,7 +46,6 @@ const SCRAPE_KEYS = [
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
   'server_request_histogram_verified',
-  'server_cache_worker_excess_requests',
   'total_prompt_tokens',
   'total_generation_tokens',
   'gpu_kv_cache_usage_pct',
@@ -244,7 +244,8 @@ export async function bulkIngestBenchmarkRows(
               -- from this same window, never a previous verification flag.
               when excluded.metrics ? 'server_cache_hit_rate_source'
                 then excluded.metrics || (cache - 'server_cache_incomplete'
-                  - 'server_cache_hit_rate_source' - 'server_cache_tiers_verified')
+                  - 'server_cache_hit_rate_source' - 'server_cache_tiers_verified'
+                  - 'server_cache_worker_excess_requests')
               when cache ? 'server_cache_hit_rate_source' or cache ? 'server_cache_incomplete'
                 then (excluded.metrics - ${CACHE_KEYS}::text[]) || cache
               else excluded.metrics

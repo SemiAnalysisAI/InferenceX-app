@@ -616,6 +616,14 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
     const clean = check(frontend.replace('decode,abort', 'decode,stop')).metrics;
     expect(clean.server_gpu_cache_hit_rate).toBe(0.8);
     expect(clean.server_cache_worker_excess_requests).toBeUndefined();
+    const overlong = check(
+      `${frontend.replace(
+        'f,counter,dynamo_frontend_input_sequence_tokens,1000,',
+        'f,counter,dynamo_frontend_requests_started,11,',
+      )}\nf,histogram,dynamo_frontend_input_sequence_tokens,11,1010,`,
+    ).metrics;
+    expect(overlong).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
+    expect(overlong.server_cache_worker_excess_requests).toBeUndefined();
   });
   it('does not use a mismatched count, sum, engine, reason or insufficient normal finishes', () => {
     for (const data of [

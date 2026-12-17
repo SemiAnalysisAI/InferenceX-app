@@ -247,6 +247,7 @@ function holdCache(metrics: Record<string, number>) {
   for (const key of CACHE_RATE_KEYS) delete metrics[key];
   delete metrics.server_cache_tiers_verified;
   delete metrics.server_cache_hit_rate_source;
+  delete metrics.server_cache_worker_excess_requests;
   metrics.server_cache_incomplete = 1;
 }
 
