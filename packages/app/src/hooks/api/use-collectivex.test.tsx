@@ -8,7 +8,7 @@ import { buildDataset, makeRawShard } from '@/components/collectivex/test-fixtur
 import { collectiveXChangelogForWorkload } from '@/components/collectivex/data';
 import { dashboardEpControls, pinEpControls } from '@/components/collectivex/selection';
 import previous from '@/lib/api/collectivex-pre-selector.json';
-import { click, contains, eventually, fakeLayout, render } from '@/test/dom';
+import { $, get, click, contains, eventually, fakeLayout, render } from '@/test/dom';
 import { stubGlobal } from '@/test/helpers';
 
 import { useCollectiveXChangelog, useCollectiveXRunDatasets } from './use-collectivex';
@@ -105,6 +105,70 @@ it('ignores pre-selector queries and HTTP responses on migration and reopens the
   expect(reopened.selected.map((s) => s.series_id)).toEqual([
     `160:${previous.series[0].series_id}`,
   ]);
+  mounted.unmount();
+  client.clear();
+});
+
+const source = () => get('[data-testid=collectivex-source-link]').getAttribute('href');
+const count = () => contains('dl dt', 'Measured cases').nextElementSibling!.textContent;
+const refresh = () => click(contains('button', 'Refresh'));
+
+it('keeps the last complete run during a replacement, skips the old request and recovers from background errors', async () => {
+  window.history.replaceState(null, '', '/colx');
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+  const original = buildDataset();
+  const replacement = buildDataset({
+    meta: { run_id: '161', source_sha: 'b'.repeat(40) },
+    shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep' })],
+  });
+  const list = '/api/v1/collectivex/runs?version=1';
+  const first = '/api/v1/collectivex/runs/160?version=1&v=2';
+  const next = '/api/v1/collectivex/runs/161?version=1&v=2';
+  const pending = Promise.withResolvers<Response>();
+  const responses = new Map<string, unknown>([
+    [list, { runs: [original.run] }],
+    [first, original],
+    ['/api/v1/collectivex/changelog?version=1&v=2', history],
+  ]);
+  const requests = vi.fn((url: string) => {
+    if (url === next && !responses.has(next)) return pending.promise;
+    const data = responses.get(url);
+    return Promise.resolve(data ? Response.json(data) : new Response(null, { status: 503 }));
+  });
+  stubGlobal('fetch', requests);
+  fakeLayout(1280);
+  const mounted = render(
+    <QueryClientProvider client={client}>
+      <CollectiveXDisplay />
+    </QueryClientProvider>,
+  );
+  await eventually(() => expect(source()).toContain(original.run.source_sha));
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  const control = get('[data-testid=collectivex-model-select]');
+  const before = count();
+  responses.set(list, { runs: [replacement.run] });
+  refresh();
+  await eventually(() => expect(requests.mock.calls.some(([url]) => url === next)).toBe(true));
+  expect(requests.mock.calls.filter(([url]) => url === first)).toHaveLength(1);
+  expect(source()).toContain(original.run.source_sha);
+  expect(count()).toBe(before);
+  expect($('[data-testid=collectivex-selected-runs-loading]')).toBeNull();
+  expect(get('[data-testid=collectivex-model-select]')).toBe(control);
+  pending.resolve(new Response(null, { status: 503 }));
+  await eventually(() => contains('[role=status]', 'Refresh failed'));
+  expect(source()).toContain(original.run.source_sha);
+  responses.set(next, replacement);
+  refresh();
+  await eventually(() => expect(source()).toContain(replacement.run.source_sha));
+  expect(get('svg[data-testid=d3-chart-svg]')).toBe(svg);
+  expect(count()).not.toBe(before);
+  responses.delete(list);
+  refresh();
+  await eventually(() => contains('[role=status]', 'Refresh failed'));
+  expect(source()).toContain(replacement.run.source_sha);
+  expect(get('svg[data-testid=d3-chart-svg]')).toBe(svg);
   mounted.unmount();
   client.clear();
 });

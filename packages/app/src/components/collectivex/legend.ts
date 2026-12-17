@@ -1,3 +1,4 @@
+import { getModelSortIndex } from '@/lib/catalog/constants';
 import type { Locale } from '@/lib/i18n/i18n';
 
 import {
@@ -7,9 +8,16 @@ import {
   collectiveXSkuLabel,
   collectiveXSystemLabel,
   collectiveXTopologyLabel,
+  normalizeCollectiveXSku,
   type CollectiveXRangeBand,
 } from './data';
 import type { CollectiveXRunSeries } from './types';
+
+export function compareHardware(a: string, b: string) {
+  const left = normalizeCollectiveXSku(a);
+  const right = normalizeCollectiveXSku(b);
+  return getModelSortIndex(left) - getModelSortIndex(right) || left.localeCompare(right);
+}
 
 interface LegendRow {
   id: string;
@@ -99,12 +107,18 @@ export function collectiveXLegend(
   );
   const sharedPhase = members.every((s) => s.phase === members[0].phase);
   const rows = bands
-    ? bands.map((band) => ({ series: byId.get(band.points[0].members[0].seriesId)!, band }))
+    ? bands
+        .map((band) => ({ series: byId.get(band.points[0].members[0].seriesId)!, band }))
+        .toSorted(
+          (a, b) =>
+            compareHardware(a.series.system.sku, b.series.system.sku) ||
+            a.band.id.localeCompare(b.band.id),
+        )
     : series
         .map((s) => ({ series: s, band: undefined }))
         .toSorted(
           ({ series: a }, { series: b }) =>
-            collectiveXSkuLabel(a.system.sku).localeCompare(collectiveXSkuLabel(b.system.sku)) ||
+            compareHardware(a.system.sku, b.system.sku) ||
             collectiveXBackendLabel(a.backend).localeCompare(collectiveXBackendLabel(b.backend)) ||
             Number(a.mode !== 'normal') - Number(b.mode !== 'normal') ||
             a.series_id.localeCompare(b.series_id),

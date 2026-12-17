@@ -14,6 +14,9 @@ import type { CollectiveXVersion } from './types';
 const STRINGS = {
   en: {
     title: 'Changelog',
+    loading: 'Loading changes…',
+    error: 'Could not load changes. Try Refresh.',
+    empty: 'No changes match this selection.',
     description:
       'Changes from collectivex/perf-changelog.yaml for this model, including cases with no recorded model.',
     unscoped:
@@ -25,6 +28,9 @@ const STRINGS = {
   },
   zh: {
     title: '变更记录',
+    loading: '正在加载变更记录……',
+    error: '变更记录加载失败，请点击“刷新”重试。',
+    empty: '没有符合当前筛选条件的变更记录。',
     description:
       '以下变更记录来自 collectivex/perf-changelog.yaml，涵盖当前模型的用例和未记录模型的用例。',
     unscoped:
@@ -60,57 +66,70 @@ export function CollectiveXChangelog({
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const entries = collectiveXChangelogForWorkload(
-    useCollectiveXChangelog(version).data?.entries ?? [],
-    workload,
-  );
-  if (entries.length === 0) return null;
+  const query = useCollectiveXChangelog(version);
+  const entries = collectiveXChangelogForWorkload(query.data?.entries ?? [], workload);
+
   return (
-    <Card data-testid="collectivex-changelog" className="min-w-0">
+    <Card data-testid="collectivex-changelog" className="min-w-0 [overflow-wrap:anywhere]">
       <Heading level="card">{t.title}</Heading>
       <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
         {workload === null ? t.unscoped : t.description}
         {t.comparison}
       </p>
-      <ol className="mt-4 grid gap-4">
-        {entries.map((entry) => {
-          const system = collectiveXPoolLabels(
-            [...entry.pools, ...entry.changes.map((c) => c.sku)],
-            locale,
-          );
-          return (
-            <li key={`${entry.run_id}-${entry.entry_index}`} className="text-sm">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-mono text-xs text-muted-foreground">{entry.date}</span>
-                <a
-                  className="font-medium tabular-nums underline underline-offset-2"
-                  href={entry.pr_link}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  #{entry.pr_number}
-                </a>
-                <span className="text-xs text-muted-foreground">
-                  {entry.pools.map(system).join(locale === 'zh' ? '、' : ', ')}
-                </span>
-              </div>
-              <p className="mt-1 whitespace-pre-line">{entry.description}</p>
-              <ul className="mt-1 font-mono text-xs text-muted-foreground">
-                {entry.changes.slice(0, SHOWN).map((change) => (
-                  <li key={`${change.sku}/${change.case_id}`}>
-                    {system(change.sku)} ·{' '}
-                    <code className="[overflow-wrap:anywhere]">{change.case_id}</code>
-                    {comparisons(change, locale).map((text) => ` · ${text}`)}
-                  </li>
-                ))}
-                {entry.changes.length > SHOWN ? (
-                  <li>{t.more(entry.changes.length - SHOWN)}</li>
-                ) : null}
-              </ul>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="mt-4 h-72 overflow-y-auto" tabIndex={0} role="region" aria-label={t.title}>
+        {query.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {t.error}
+          </p>
+        )}
+        {!query.error && entries.length === 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {query.isLoading ? t.loading : t.empty}
+          </p>
+        )}
+        <ol className="grid grid-cols-1 gap-4">
+          {entries.map((entry) => {
+            const system = collectiveXPoolLabels(
+              [...entry.pools, ...entry.changes.map((c) => c.sku)],
+              locale,
+            );
+            return (
+              <li
+                key={`${entry.run_id}-${entry.entry_index}`}
+                className="min-w-0 text-sm [overflow-wrap:anywhere]"
+              >
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-mono text-xs text-muted-foreground">{entry.date}</span>
+                  <a
+                    className="font-medium tabular-nums underline underline-offset-2"
+                    href={entry.pr_link}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    #{entry.pr_number}
+                  </a>
+                  <span className="text-xs text-muted-foreground">
+                    {entry.pools.map(system).join(locale === 'zh' ? '、' : ', ')}
+                  </span>
+                </div>
+                <p className="mt-1 whitespace-pre-line">{entry.description}</p>
+                <ul className="mt-1 font-mono text-xs text-muted-foreground">
+                  {entry.changes.slice(0, SHOWN).map((change) => (
+                    <li key={`${change.sku}/${change.case_id}`}>
+                      {system(change.sku)} ·{' '}
+                      <code className="[overflow-wrap:anywhere]">{change.case_id}</code>
+                      {comparisons(change, locale).map((text) => ` · ${text}`)}
+                    </li>
+                  ))}
+                  {entry.changes.length > SHOWN ? (
+                    <li>{t.more(entry.changes.length - SHOWN)}</li>
+                  ) : null}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </Card>
   );
 }

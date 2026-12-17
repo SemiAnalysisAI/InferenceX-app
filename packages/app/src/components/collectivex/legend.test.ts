@@ -161,3 +161,22 @@ it.each(['en', 'zh'] as const)(
     for (const row of legend.items) expect(row.title).toMatch(/b200-(?:nscale|dgxc)/u);
   },
 );
+
+it('uses the same hardware order for Series and SKU bands independent of source order', () => {
+  const series = collectiveXSeriesForRun(
+    ['mi355x', 'gb300', 'b200-nscale', 'h200-dgxc'].map((sku, i) => ({
+      ...kimi,
+      series_id: String(i),
+      system: { ...kimi.system, sku },
+    })),
+    '160',
+  );
+  const bands = collectiveXRangeBands(series, 'pair_period', 'p50', 'latency');
+  const labels = collectiveXLegend(series, 'en', new Set()).items.map((row) => row.label);
+  expect(
+    collectiveXLegend(series, 'en', new Set(), bands.toReversed()).items.map((row) => row.label),
+  ).toEqual(labels);
+  expect(
+    collectiveXLegend(series.toReversed(), 'en', new Set()).items.map((row) => row.label),
+  ).toEqual(labels);
+});

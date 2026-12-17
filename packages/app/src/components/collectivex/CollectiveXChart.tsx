@@ -1,9 +1,18 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useMemo, useRef } from 'react';
+import { useMemo, type RefObject } from 'react';
 
-import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { D3Chart, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
+import {
+  formatTick,
+  logTicks,
+  measuredTicks,
+  pointAccess,
+  seriesDash,
+  usePlotLifecycle,
+} from './chart-layout';
+import { CHART_HEIGHT, CHART_MARGIN } from './layout';
 import { ChartPointDetails } from '@/components/ui/chart-point-details';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -14,7 +23,6 @@ import {
   EP_LABELS,
   collectiveXTopologyLabel,
   collectiveXColorKey,
-  collectiveXRunDasharray,
   fitAlphaBeta,
   formatCollectiveXLatencyPercentiles,
   type CollectiveXRangeBand,
@@ -31,12 +39,16 @@ import type {
 
 interface CollectiveXChartProps {
   chartId: string;
+  emptyMessage?: string;
+  unavailableReason?: string;
+  pinned: RefObject<string | null>;
   series: CollectiveXRunSeries[];
   variants?: ReadonlySet<string>;
   /** When set, draw these SKU ranges (band plus median line) instead of one line per series. */
   ranges?: CollectiveXRangeBand[];
   /** `range` draws each band and its median; `best` draws only the best value at each point. */
   rangeMode?: 'range' | 'best';
+  colorKeys: string[];
   colors: Record<string, string>;
   phase: CollectiveXPhase;
   precision: CollectiveXPrecision;
@@ -54,7 +66,6 @@ const STRINGS = {
     xAxis: 'Source tokens/rank (log)',
     unavailable: (operation: string, metric: string, percentile: string) =>
       `No positive ${percentile} values for ${operation} · ${metric} on the log scale`,
-    instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
     tokenCounts: (perRank: string, global: string) =>
       `${perRank} token${perRank === '1' ? '' : 's'}/rank · ${global} global token${global === '1' ? '' : 's'}`,
     latencyRanks: 'Latency p50 / p90 / p95 / p99',
@@ -77,7 +88,6 @@ const STRINGS = {
     xAxis: '每 rank 源 token 数（对数）',
     unavailable: (operation: string, metric: string, percentile: string) =>
       `${operation} · ${metric} 在 ${percentile} 延迟分位点没有可在对数轴上显示的正值`,
-    instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
     tokenCounts: (perRank: string, global: string) =>
       `每 rank ${perRank} 个 token · 全局 ${global} 个 token`,
     latencyRanks: '延迟 p50 / p90 / p95 / p99',
@@ -104,19 +114,10 @@ function paddedDomain(values: number[]): [number, number] {
   return min === max ? [min / 2, max * 2] : [min / 1.08, max * 1.08];
 }
 
-function formatCompact(value: number): string {
-  if (value >= 1e9) return `${(value / 1e9).toFixed(value < 1e10 ? 1 : 0)}G`;
-  if (value >= 1e6) return `${(value / 1e6).toFixed(value < 1e7 ? 1 : 0)}M`;
-  if (value >= 1e3) return `${(value / 1e3).toFixed(value < 1e4 ? 1 : 0)}k`;
-  if (value >= 10) return value.toFixed(0);
-  if (value >= 1) return value.toFixed(value < 3 ? 1 : 0);
-  return value.toFixed(2);
-}
-
 function formatTokenCount(value: number, locale: Locale): string {
   return Number.isInteger(value)
     ? value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')
-    : formatCompact(value);
+    : formatTick(value);
 }
 
 function metricUnit(yAxis: CollectiveXYAxis) {
@@ -125,9 +126,7 @@ function metricUnit(yAxis: CollectiveXYAxis) {
 
 function formatMetric(value: number, yAxis: CollectiveXYAxis): string {
   const number =
-    yAxis === 'tokens-per-second'
-      ? formatCompact(value)
-      : value.toFixed(value >= 100 ? 0 : yAxis === 'latency' ? 1 : 2);
+    yAxis === 'tokens-per-second' ? formatTick(value) : Number(value.toPrecision(5)).toString();
   return `${number} ${metricUnit(yAxis)}`;
 }
 
@@ -174,18 +173,10 @@ const SERIES_FADED_OPACITY = '0.15';
 
 /**
  * Legend hover: fade every line, point and band that is not `focusId`; null restores them.
- * Returns the band a pinned point had focused, so the caller can put it back afterwards.
  */
-export function isolateCollectiveXSeries(
-  root: Element | null,
-  focusId: string | null,
-): string | null {
-  if (!root) return null;
+export function isolateCollectiveXSeries(root: Element | null, focusId: string | null): void {
+  if (!root) return;
   const chart = d3.select(root);
-  const pinned =
-    chart
-      .selectAll<SVGPathElement, { id: string }>('path.collectivex-range-band[data-focused]')
-      .data()[0]?.id ?? null;
   const fade = (id: string) => (focusId === null || id === focusId ? null : SERIES_FADED_OPACITY);
   chart.selectAll<SVGPathElement, unknown>('.line-path').style('opacity', function () {
     return fade(this.dataset.lineKey ?? '');
@@ -194,7 +185,6 @@ export function isolateCollectiveXSeries(
     .selectAll<SVGCircleElement, CollectiveXChartPoint>('.point')
     .style('opacity', (point) => fade(point.seriesId));
   highlightBands(root, focusId);
-  return pinned;
 }
 
 /** Legend hover end: restore every series, and the band focus a pinned point had. */
@@ -205,11 +195,15 @@ export function restoreCollectiveXSeries(root: Element | null, pinnedBandId: str
 
 export function CollectiveXChart({
   chartId,
+  emptyMessage,
+  unavailableReason,
+  pinned,
   series,
   variants,
   ranges,
   rangeMode = 'range',
   colors,
+  colorKeys,
   phase,
   precision,
   operation,
@@ -246,8 +240,13 @@ export function CollectiveXChart({
   const seriesById = useMemo(() => new Map(series.map((item) => [item.series_id, item])), [series]);
   const fitsBySeries = useMemo(
     () =>
-      new Map(series.map((item) => [item.series_id, fitAlphaBeta(item, operation, percentile)])),
-    [series, operation, percentile],
+      new Map(
+        (ranges ? [] : series).map((item) => [
+          item.series_id,
+          fitAlphaBeta(item, operation, percentile),
+        ]),
+      ),
+    [series, operation, percentile, ranges],
   );
   // Each line runs through every point of its series with a monotone curve.
   const lines = useMemo(() => {
@@ -268,11 +267,12 @@ export function CollectiveXChart({
           point.range && rangeMode === 'range' ? [point.range.lo, point.range.hi] : [point.y],
         ),
       ),
-    [points],
+    [points, rangeMode],
   );
-  const chartSvgRef = useRef<SVGSVGElement | null>(null);
-  // Always mounted, so leaving the range view redraws it empty: D3Chart keeps a removed custom
-  // layer's elements on screen.
+  const resetEvent = `collectivex_zoom_reset_${chartId}`;
+  const chartRef = usePlotLifecycle(points, `${operation}:${yAxis}`, resetEvent);
+
+  // Keep the band join when switching to lines. Empty plots clear all layers.
   const rangeLayer = useMemo(() => {
     // Widest first, so it paints at the bottom and narrower bands stay visible on top of it.
     const bands =
@@ -298,6 +298,11 @@ export function CollectiveXChart({
         return `${edge(hi)}L${edge(lo)!.slice(1)}Z`;
       };
       group
+        .selectAll<SVGGElement, null>('g.collectivex-bands')
+        .data([null])
+        .join('g')
+        .attr('class', 'collectivex-bands')
+        .lower()
         .selectAll<SVGPathElement, CollectiveXRangeBand>('path.collectivex-range-band')
         .data(bands, (band) => band.id)
         .join('path')
@@ -311,6 +316,7 @@ export function CollectiveXChart({
         .attr('pointer-events', 'none')
         .attr('d', (band) => area(band.points))
         .order();
+      if (pinned.current) highlightBands(group.node(), pinned.current);
     };
     return {
       type: 'custom' as const,
@@ -320,18 +326,6 @@ export function CollectiveXChart({
         ctx: { xScale: unknown; yScale: unknown; tooltipElement: HTMLDivElement },
       ) => {
         draw(group, ctx.xScale, ctx.yScale);
-        // Dismissing a pinned tooltip (a click elsewhere) fires no hover end, so restore the
-        // bands once the click has dismissed it.
-        const svg = group.node()?.ownerSVGElement ?? null;
-        chartSvgRef.current = svg;
-        d3.select(svg).on('click.collectivex-range', () => {
-          setTimeout(() => {
-            const shown =
-              ctx.tooltipElement.style.display !== 'none' &&
-              ctx.tooltipElement.style.opacity !== '0';
-            if (!shown) highlightBands(svg, null);
-          }, 0);
-        });
       },
       onZoom: (
         group: d3.Selection<SVGGElement, unknown, null, undefined>,
@@ -340,244 +334,289 @@ export function CollectiveXChart({
         draw(group, ctx.newXScale, ctx.newYScale);
       },
     };
-  }, [ranges, rangeMode, colors]);
-  const xTickValues = useMemo(
-    () => [...new Set(points.map((point) => point.x))].toSorted((a, b) => a - b),
-    [points],
-  );
-
+  }, [ranges, rangeMode, colors, pinned]);
   const noDataOverlay =
     points.length === 0 ? (
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div
+        role="status"
+        data-testid={emptyMessage ? 'collectivex-empty-state' : undefined}
+        className="absolute inset-0 flex items-center justify-center text-center pointer-events-none"
+      >
         <p className="text-sm text-muted-foreground">
-          {t.unavailable(t.operation[operation], t.metric[yAxis], percentile)}
+          {emptyMessage ??
+            unavailableReason ??
+            t.unavailable(t.operation[operation], t.metric[yAxis], percentile)}
         </p>
       </div>
     ) : undefined;
 
-  const describe = (point: CollectiveXChartPoint) => {
-    const measurement = point.point;
-    const op = `${t.operation[operation]} · ${yAxis === 'latency' ? percentile : t.atLatency(percentile)}`;
-    const summary = t.tokenCounts(
-      formatTokenCount(measurement.tokens_per_rank, locale),
-      formatTokenCount(measurement.global_tokens, locale),
-    );
-    const base = {
-      title: point.seriesLabel,
-      topology: undefined,
-      warning: undefined,
-      missing: undefined,
-      note: undefined,
-      subtitle: op,
-      color: colors[point.colorKey] ?? '#888',
-      summary,
-    };
-    if (point.range) {
-      const { libraries, lo, hi } = point.range;
-      // Keep performance order and break ties by display name, independently of upload order.
-      const members = point.range.members.toSorted(
-        (a, b) =>
-          (yAxis === 'latency' ? a.y - b.y : b.y - a.y) || a.label.localeCompare(b.label, locale),
+  const plot = useMemo(() => {
+    const describe = (point: CollectiveXChartPoint) => {
+      const measurement = point.point;
+      const op = `${t.operation[operation]} · ${yAxis === 'latency' ? percentile : t.atLatency(percentile)}`;
+      const summary = t.tokenCounts(
+        formatTokenCount(measurement.tokens_per_rank, locale),
+        formatTokenCount(measurement.global_tokens, locale),
       );
-      const winners = members.filter((m) => m.y === members[0].y).map((m) => m.label);
-      const bestLabel = `${winners.length > 1 ? t.tied : t.best} · ${winners.join(locale === 'zh' ? '、' : ', ')}`;
-      const count = [
-        t.rangeCount(libraries),
-        members.length !== libraries && t.configurations(members.length),
-      ]
-        .filter(Boolean)
-        .join(' · ');
+      const base = {
+        title: point.seriesLabel,
+        topology: undefined,
+        warning: undefined,
+        missing: undefined,
+        note: undefined,
+        subtitle: op,
+        color: colors[point.colorKey] ?? '#888',
+        summary,
+      };
+      if (point.range) {
+        const { libraries, lo, hi } = point.range;
+        // Keep performance order and break ties by display name, independently of upload order.
+        const members = point.range.members.toSorted(
+          (a, b) =>
+            (yAxis === 'latency' ? a.y - b.y : b.y - a.y) || a.label.localeCompare(b.label, locale),
+        );
+        const winners = members.filter((m) => m.y === members[0].y).map((m) => m.label);
+        const bestLabel = `${winners.length > 1 ? t.tied : t.best} · ${winners.join(locale === 'zh' ? '、' : ', ')}`;
+        const count = [
+          t.rangeCount(libraries),
+          members.length !== libraries && t.configurations(members.length),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        return {
+          ...base,
+          subtitle: [t.phase[phase], precision.toUpperCase(), op, t.metric[yAxis]].join(' · '),
+          date: `${summary} · ${count}`,
+          metrics: [
+            {
+              value: formatMetric(point.y, yAxis),
+              label: rangeMode === 'best' ? bestLabel : t.rangeMedian,
+            },
+            ...(members.length > 1
+              ? [
+                  {
+                    value: `${formatMetric(lo, yAxis)} – ${formatMetric(hi, yAxis)}`,
+                    label: t.rangeHeading,
+                  },
+                ]
+              : []),
+          ],
+          rows: members.map((member) => ({
+            label: member.label,
+            value: formatMetric(member.y, yAxis),
+            wide: true,
+          })),
+        };
+      }
+      const fit = fitsBySeries.get(point.seriesId);
+      const system = seriesById.get(point.seriesId)?.system;
+      const rows = (['pair_period', 'dispatch', 'stage', 'combine', 'roundtrip'] as const).map(
+        (key) => ({
+          label: t.operation[key],
+          value: formatCollectiveXLatencyPercentiles(measurement.components[key], '—'),
+          wide: true,
+        }),
+      );
+      const warning =
+        fit && !fit.betaReliable
+          ? t.fitUnreliable(
+              percentile,
+              // Truncate so values below the reliability thresholds stay below them.
+              (Math.floor(fit.r2 * 1000) / 1000).toFixed(3),
+              (Math.floor(fit.bandwidthShare * 1000) / 10).toFixed(1),
+            )
+          : undefined;
       return {
         ...base,
-        subtitle: [t.phase[phase], precision.toUpperCase(), op, t.metric[yAxis]].join(' · '),
-        date: `${summary} · ${count}`,
-        metrics: [
-          {
-            value: formatMetric(point.y, yAxis),
-            label: rangeMode === 'best' ? bestLabel : t.rangeMedian,
-          },
-          ...(members.length > 1
-            ? [
-                {
-                  value: `${formatMetric(lo, yAxis)} – ${formatMetric(hi, yAxis)}`,
-                  label: t.rangeHeading,
-                },
-              ]
-            : []),
-        ],
-        rows: members.map((member) => ({
-          label: member.label,
-          value: formatMetric(member.y, yAxis),
-          wide: true,
-        })),
+        date: `${summary} · ${t.latencyRanks}`,
+        metrics: [{ value: formatMetric(point.y, yAxis), label: t.metric[yAxis] }],
+        rows,
+        topology: system && collectiveXTopologyLabel(system, locale),
+        missing: rows.some(({ value }) => value.includes('—')) ? t.missing : undefined,
+        warning,
+        note: fit
+          ? (warning ??
+            t.fit(
+              percentile,
+              fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1),
+              fit.alphaUs.toFixed(1),
+            ))
+          : t.noFit(percentile),
       };
-    }
-    const fit = fitsBySeries.get(point.seriesId);
-    const system = seriesById.get(point.seriesId)?.system;
-    const rows = (['pair_period', 'dispatch', 'stage', 'combine', 'roundtrip'] as const).map(
-      (key) => ({
-        label: t.operation[key],
-        value: formatCollectiveXLatencyPercentiles(measurement.components[key], '—'),
-        wide: true,
-      }),
-    );
-    const warning =
-      fit && !fit.betaReliable
-        ? t.fitUnreliable(
-            percentile,
-            // Truncate so values below the reliability thresholds stay below them.
-            (Math.floor(fit.r2 * 1000) / 1000).toFixed(3),
-            (Math.floor(fit.bandwidthShare * 1000) / 10).toFixed(1),
-          )
-        : undefined;
-    return {
-      ...base,
-      date: `${summary} · ${t.latencyRanks}`,
-      metrics: [{ value: formatMetric(point.y, yAxis), label: t.metric[yAxis] }],
-      rows,
-      topology: system && collectiveXTopologyLabel(system, locale),
-      missing: rows.some(({ value }) => value.includes('—')) ? t.missing : undefined,
-      warning,
-      note: fit
-        ? (warning ??
-          t.fit(
-            percentile,
-            fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1),
-            fit.alphaUs.toFixed(1),
-          ))
-        : t.noFit(percentile),
     };
-  };
 
-  const unit = metricUnit(yAxis);
+    const unit = metricUnit(yAxis);
 
+    return {
+      chartId,
+      data: points,
+      height: CHART_HEIGHT,
+      margin: CHART_MARGIN,
+      watermark: 'logo',
+      onRender: pointAccess<CollectiveXChartPoint>(
+        locale,
+        (point) =>
+          `${point.seriesLabel} · ${formatTokenCount(point.x, locale)} · ${formatMetric(point.y, yAxis)}`,
+      ),
+      xScale: { type: 'log', domain: xDomain, nice: false, paddingPx: 8 },
+      yScale: { type: 'log', domain: yDomain, nice: false, paddingPx: 8 },
+      xAxis: {
+        label: t.xAxis,
+        tickCount: 8,
+        tickValues: measuredTicks(
+          points.map((p) => p.x),
+          (value) => formatTokenCount(value, locale),
+        ),
+        tickFormat: (value) => formatTokenCount(Number(value), locale),
+      },
+      yAxis: {
+        label: t.metric[yAxis] + (locale === 'zh' ? `（${unit}）` : ` (${unit})`),
+        tickValues: logTicks,
+        tickFormat: (value) => formatTick(Number(value)),
+      },
+      layers:
+        points.length > 0
+          ? [
+              rangeLayer,
+              {
+                type: 'line',
+                key: 'collectivex-lines',
+                lines,
+                config: {
+                  getColor: (key) => {
+                    const band = ranges?.find((item) => item.id === key);
+                    if (band) return colors[band.colorKey] ?? '#888';
+                    const item = seriesById.get(key);
+                    return colors[item ? collectiveXColorKey(item) : ''] ?? '#888';
+                  },
+                  getStrokeDasharray: (key) => {
+                    const band = ranges?.find((item) => item.id === key);
+                    if (band) return seriesDash(colorKeys, band.colorKey, band.runIndex);
+                    const item = seriesById.get(key);
+                    return item
+                      ? seriesDash(colorKeys, collectiveXColorKey(item), item.run_index)
+                      : 'none';
+                  },
+                  strokeWidth: 2.25,
+                  curve: d3.curveMonotoneX,
+                },
+              },
+              {
+                type: 'point',
+                key: 'collectivex-points',
+                data: points,
+                config: {
+                  getCx: () => 0,
+                  getCy: () => 0,
+                  getX: (point) => point.x,
+                  getY: (point) => point.y,
+                  getColor: (point) => colors[point.colorKey] ?? '#888',
+                  getRadius: () => 3.5,
+                  stroke: 'var(--background)',
+                  strokeWidth: 1,
+                  keyFn: (point) => `${point.seriesId}-${point.x}`,
+                  maxPoints: Infinity,
+                },
+              },
+            ]
+          : [],
+      zoom: {
+        enabled: true,
+        axes: 'both',
+        scaleExtent: [1, 20],
+        resetEventName: resetEvent,
+      },
+      tooltip: {
+        rulerType: 'crosshair',
+        attachToLayer: 2,
+        content: (point, isPinned) => {
+          const card = describe(point);
+          return chartHoverCard(
+            {
+              title: card.title,
+              subtitle: card.subtitle,
+              color: card.color,
+              metrics: card.metrics,
+              summary: card.summary,
+              warning: card.warning,
+            },
+            { pinned: isPinned },
+          );
+        },
+        details: (point, _isOverlay, close) => {
+          const card = describe(point);
+          return (
+            <ChartPointDetails
+              title={card.title}
+              subtitle={card.subtitle}
+              color={card.color}
+              date={card.date}
+              metrics={card.metrics}
+              rows={card.rows}
+              onClose={close}
+            >
+              {card.topology && <p className="mt-3 [overflow-wrap:anywhere]">{card.topology}</p>}
+              {card.missing && <p className="text-muted-foreground">{card.missing}</p>}
+              {card.note && <p className="mt-3 text-muted-foreground">{card.note}</p>}
+            </ChartPointDetails>
+          );
+        },
+        getRulerX: (point, scale) =>
+          (scale as d3.ScaleLinear<number, number> | d3.ScaleLogarithmic<number, number>)(point.x),
+        getRulerY: (point, scale) => scale(point.y),
+        onHoverStart: (selection, point) => {
+          selection.attr('r', 6);
+          if (point.range)
+            highlightBands(selection.node()?.ownerSVGElement ?? null, point.seriesId);
+        },
+        onHoverEnd: (selection, point) => {
+          selection.attr('r', 3.5);
+          if (point.range)
+            highlightBands(selection.node()?.ownerSVGElement ?? null, pinned.current);
+        },
+        onPointClick: (point) => {
+          pinned.current = point.range ? point.seriesId : null;
+          highlightBands(chartRef.current?.getSvgElement() ?? null, pinned.current);
+        },
+        onDetailsClose: () => {
+          pinned.current = null;
+          const svg = chartRef.current?.getSvgElement() ?? null;
+          highlightBands(svg, null);
+          if (svg) d3.select(svg).selectAll('.point').attr('r', 3.5);
+        },
+      },
+      transitionDuration: 200,
+    } satisfies D3ChartProps<CollectiveXChartPoint>;
+  }, [
+    chartId,
+    points,
+    locale,
+    yAxis,
+    xDomain,
+    yDomain,
+    t,
+    rangeLayer,
+    lines,
+    ranges,
+    colors,
+    colorKeys,
+    seriesById,
+    resetEvent,
+    operation,
+    percentile,
+    phase,
+    precision,
+    rangeMode,
+    fitsBySeries,
+    chartRef,
+    pinned,
+  ]);
   return (
     <div role="group" aria-label={t.aria}>
       <D3Chart<CollectiveXChartPoint>
-        chartId={chartId}
-        data={points}
-        height={560}
-        margin={{ top: 24, right: 20, bottom: 62, left: 78 }}
-        watermark="logo"
+        ref={chartRef}
+        {...plot}
         testId={testId}
-        grabCursor
-        instructions={t.instructions}
-        xScale={{ type: 'log', domain: xDomain, nice: false }}
-        yScale={{ type: 'log', domain: yDomain, nice: false }}
-        xAxis={{
-          label: t.xAxis,
-          tickCount: 8,
-          tickValues: xTickValues,
-          tickFormat: (value) => formatTokenCount(Number(value), locale),
-        }}
-        yAxis={{
-          label: t.metric[yAxis] + (locale === 'zh' ? `（${unit}）` : ` (${unit})`),
-          tickCount: 5,
-          tickFormat: (value) => formatCompact(Number(value)),
-        }}
-        layers={[
-          rangeLayer,
-          {
-            type: 'line',
-            key: 'collectivex-lines',
-            lines,
-            config: {
-              getColor: (key) => {
-                const band = ranges?.find((item) => item.id === key);
-                if (band) return colors[band.colorKey] ?? '#888';
-                const item = seriesById.get(key);
-                return colors[item ? collectiveXColorKey(item) : ''] ?? '#888';
-              },
-              getStrokeDasharray: (key) => {
-                const band = ranges?.find((item) => item.id === key);
-                if (band) return collectiveXRunDasharray(band.runIndex);
-                const item = seriesById.get(key);
-                return item ? collectiveXRunDasharray(item.run_index) : 'none';
-              },
-              strokeWidth: 2.25,
-              curve: d3.curveMonotoneX,
-            },
-          },
-          {
-            type: 'point',
-            key: 'collectivex-points',
-            data: points,
-            config: {
-              getCx: () => 0,
-              getCy: () => 0,
-              getX: (point) => point.x,
-              getY: (point) => point.y,
-              getColor: (point) => colors[point.colorKey] ?? '#888',
-              getRadius: () => 3.5,
-              stroke: 'var(--background)',
-              strokeWidth: 1,
-              keyFn: (point) => `${point.seriesId}-${point.x}`,
-              maxPoints: Infinity,
-            },
-          },
-        ]}
-        zoom={{
-          enabled: true,
-          axes: 'both',
-          scaleExtent: [1, 20],
-          resetEventName: `collectivex_zoom_reset_${chartId}`,
-        }}
-        tooltip={{
-          rulerType: 'crosshair',
-          attachToLayer: 2,
-          content: (point, isPinned) => {
-            const card = describe(point);
-            return chartHoverCard(
-              {
-                title: card.title,
-                subtitle: card.subtitle,
-                color: card.color,
-                metrics: card.metrics,
-                summary: card.summary,
-                warning: card.warning,
-              },
-              { pinned: isPinned },
-            );
-          },
-          details: (point, _isOverlay, close) => {
-            const card = describe(point);
-            return (
-              <ChartPointDetails
-                title={card.title}
-                subtitle={card.subtitle}
-                color={card.color}
-                date={card.date}
-                metrics={card.metrics}
-                rows={card.rows}
-                onClose={close}
-              >
-                {card.topology && <p className="mt-3 [overflow-wrap:anywhere]">{card.topology}</p>}
-                {card.missing && <p className="text-muted-foreground">{card.missing}</p>}
-                {card.note && <p className="mt-3 text-muted-foreground">{card.note}</p>}
-              </ChartPointDetails>
-            );
-          },
-          getRulerX: (point, scale) =>
-            (scale as d3.ScaleLinear<number, number> | d3.ScaleLogarithmic<number, number>)(
-              point.x,
-            ),
-          getRulerY: (point, scale) => scale(point.y),
-          onHoverStart: (selection, point) => {
-            selection.attr('r', 6);
-            if (point.range)
-              highlightBands(selection.node()?.ownerSVGElement ?? null, point.seriesId);
-          },
-          onHoverEnd: (selection, point) => {
-            selection.attr('r', 3.5);
-            if (point.range) highlightBands(selection.node()?.ownerSVGElement ?? null, null);
-          },
-          // Hover callbacks stop while a point is pinned, so pinning another point focuses its
-          // band here.
-          onPointClick: (point) => {
-            highlightBands(chartSvgRef.current, point.range ? point.seriesId : null);
-          },
-        }}
-        transitionDuration={200}
         legendElement={legendElement}
         noDataOverlay={noDataOverlay}
         caption={caption}

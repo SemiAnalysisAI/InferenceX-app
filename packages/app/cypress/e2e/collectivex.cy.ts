@@ -69,13 +69,13 @@ function showView(label: string) {
   );
 }
 
-function suiteTabs() {
-  return cy.get('[data-testid="collectivex-suite-filter"] [role="tab"]');
+function suiteButtons() {
+  return cy.get('[data-testid="collectivex-suite-filter"] button');
 }
 
 function showSuite(label: 'EP' | 'swap_blocks') {
-  cy.get('[data-testid="collectivex-suite-filter"]').contains('[role="tab"]', label).click();
-  cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+  cy.get('[data-testid="collectivex-suite-filter"]').contains('button', label).click();
+  cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
     'have.text',
     label,
   );
@@ -203,7 +203,7 @@ describe('CollectiveX EP workload selection', () => {
   });
 
   for (const locale of ['en', 'zh'] as const) {
-    for (const width of [1440, 375]) {
+    for (const width of [1440, 360, 375, 414]) {
       it(`fits full-width single-line legend rows and holds the plot in place at ${width}px (${locale})`, () => {
         const zh = locale === 'zh';
         const legendData = buildDataset({
@@ -238,6 +238,11 @@ describe('CollectiveX EP workload selection', () => {
         check();
         cy.get(svg).then(($svg) => {
           const before = $svg[0].getBoundingClientRect();
+          const doc = $svg[0].ownerDocument;
+          const top = before.top + doc.defaultView!.scrollY;
+          const support = '[data-testid="collectivex-support-matrices"]';
+          const supportTop =
+            doc.querySelector(support)!.getBoundingClientRect().top + doc.defaultView!.scrollY;
           for (const view of zh
             ? ['序列', '按 SKU 显示最佳', '按 SKU 显示范围']
             : ['Series', 'Best by SKU', 'Range by SKU']) {
@@ -247,6 +252,20 @@ describe('CollectiveX EP workload selection', () => {
               const after = $current[0].getBoundingClientRect();
               expect(after.width).to.be.closeTo(before.width, 1);
               expect(after.left).to.be.closeTo(before.left, 1);
+              expect(after.height).to.equal(before.height);
+              expect(after.top + doc.defaultView!.scrollY).to.be.closeTo(top, 1);
+              expect(
+                doc.querySelector(support)!.getBoundingClientRect().top + doc.defaultView!.scrollY,
+              ).to.be.closeTo(supportTop, 1);
+              expect(doc.documentElement.scrollWidth).to.be.at.most(
+                doc.documentElement.clientWidth,
+              );
+              for (const point of doc.querySelectorAll(`${svg} .point`)) {
+                const circle = point.getBoundingClientRect();
+                const plot = doc.querySelector(`${svg} .x-axis .domain`)!.getBoundingClientRect();
+                expect(circle.left).to.be.greaterThan(plot.left);
+                expect(circle.right).to.be.lessThan(plot.right);
+              }
             });
             cy.get(`${chart} [data-legend-remove]`).first().click({ force: true });
             check();
@@ -408,7 +427,7 @@ describe('CollectiveX neutral run view', () => {
       const initialScroll = $axis[0].ownerDocument.defaultView!.scrollY;
       const before = $axis[0].getBoundingClientRect();
       cy.get('[data-testid="collectivex-backend-select"]').click();
-      cy.get('[role="option"]').not(':contains("All")').first().click();
+      cy.get('[role="option"]:not([data-disabled])').not(':contains("All")').first().click();
       cy.get(axis).should(($current) => {
         const after = $current[0].getBoundingClientRect();
         expect(after.left).to.be.closeTo(before.left, 1);
@@ -594,10 +613,10 @@ describe('CollectiveX neutral run view', () => {
     cy.wait('@runs');
     cy.wait('@run');
 
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['EP']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
       'have.text',
       'EP',
     );
@@ -610,7 +629,7 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    suiteTabs().should('have.length', 1).and('have.text', 'EP');
+    suiteButtons().should('have.length', 1).and('have.text', 'EP');
   });
 
   it('localizes the suite control and the complete chart click path on the Chinese route', () => {
@@ -838,10 +857,10 @@ describe('CollectiveX swap_blocks', () => {
   });
   it('shows a swap-only run, byte units and linear bandwidth, then switches latency and direction', () => {
     openCollectiveX();
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['swap_blocks']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]')
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]')
       .should('have.text', 'swap_blocks')
       .and('have.css', 'font-family')
       .and('match', /monospace/u);
@@ -888,8 +907,9 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
     cy.get('body')
-      .should('contain.text', '32.768at p50 latency (GB/s)')
+      .should('contain.text', 'at p50 latency (GB/s)32.768')
       .and('contain.text', 'Copied payload: 1 GiB');
+    cy.get('[data-testid="point-details-close"]').click();
     cy.get('[data-testid="collectivex-swap-section"] label')
       .filter('[title="H200 · 1 block"]')
       .click();
@@ -903,11 +923,47 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('[data-testid="swap-percentile"]').contains('p99').click();
     cy.get('@swapChart').find('.point').should('have.length', 1).click({ force: true });
     cy.get('body')
-      .should('contain.text', '8.000p99 (µs)')
+      .should('contain.text', 'p99 (µs)8.000')
       .and('contain.text', 'Copied payload: 4 KiB');
+    cy.get('@swapChart').find('.y-axis .tick text').should('have.length.greaterThan', 1);
     cy.get('[data-testid="swap-metric"]').contains('Bandwidth').click();
     cy.get('@swapChart').should('contain.text', 'GB/s').and('not.contain.text', 'µs, log');
   });
+  for (const path of ['/colx', '/zh/colx']) {
+    it(`keeps swap geometry through metric and empty selections at phone widths on ${path}`, () => {
+      cy.viewport(360, 844);
+      cy.visit(path);
+      cy.wait('@run');
+      const svg = '[data-testid="collectivex-swap-chart"] [data-testid="d3-chart-svg"]';
+      cy.get(svg).find('.point').should('have.length', 2);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.get(svg).then(($svg) => {
+        const doc = $svg[0].ownerDocument;
+        const rect = $svg[0].getBoundingClientRect();
+        const top = rect.top + doc.defaultView!.scrollY;
+        const check = () =>
+          cy.get(svg).should(($current) => {
+            const after = $current[0].getBoundingClientRect();
+            expect(after.top + doc.defaultView!.scrollY).to.be.closeTo(top, 1);
+            expect(after.width).to.be.closeTo(rect.width, 1);
+            expect(after.height).to.eq(rect.height);
+            expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+          });
+        cy.get('[data-testid="swap-metric"]')
+          .contains(path.startsWith('/zh') ? '延迟' : 'Latency')
+          .click();
+        check();
+        cy.get('[data-testid="swap-direction"]').contains('GPU → GPU').click();
+        cy.get(svg).find('.y-axis, .point').should('not.exist');
+        check();
+        cy.get('[data-testid="swap-layout"]')
+          .contains(path.startsWith('/zh') ? '随机' : 'Random')
+          .click();
+        cy.get(svg).find('.point').should('have.length', 1);
+        check();
+      });
+    });
+  }
   it('renders the translated controls and tooltip on the Chinese route', () => {
     cy.visit('/zh/colx');
     cy.wait('@runs');

@@ -748,6 +748,23 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
     }
   });
 
+  it('keeps full source identities while the EP legend follows positive finite points at the selected percentile', async () => {
+    dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep' })] });
+    try {
+      for (const p of dataset.series[1].points) p.components.pair_period!.latency_us.p99 = null;
+      const { ep, params } = await readView('?percentile=p99');
+      const selected = collectiveXSeriesForRun(dataset.series, dataset.run.run_id);
+      expect(params.activeSeries).toEqual(selected.map((s) => s.series_id));
+      expect(ep.series).toEqual(selected);
+      expect(ep.points).toEqual(chartPoints(selected, 'pair_period', 'p99', 'latency'));
+      expect([...new Set(ep.points.map((p: { seriesId: string }) => p.seriesId))]).toEqual([
+        selected[0].series_id,
+      ]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('scopes defaults, options, points, ranges, fits and coverage before applying EP controls', async () => {
     dataset = makeMixedWorkloadDataset();
     try {

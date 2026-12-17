@@ -89,6 +89,18 @@ performance. Empty numeric and enum parameters use their defaults.
 Empty `sku` and `backend` match nothing. Empty `modes`, `activeSeries` and
 `swapSeries` lists select nothing. Omit unused filters.
 
+Use `options` to identify compatible values. Disabled menu items may belong to
+other selections in the run. All in the Kernel mode control means both modes.
+To reproduce the Series legend before visibility filtering, omit `activeSeries`
+and take distinct `seriesId` values from `ep.points`. A matching series may
+have no positive, finite points at a given percentile. Use the returned values
+for calculations even when the chart shows fewer ticks or rounds labels.
+
+可用选项以 `options` 为准。灰色选项可能来自同一次运行的其他配置。Kernel 模式显示
+“全部”时，两种模式均已选中。要还原隐藏曲线前的序列图例，请省略 `activeSeries`，
+按 `ep.points` 中的 `seriesId` 去重。符合筛选条件的序列在某个分位点可能没有可绘制的
+有限正值。图表会省略部分刻度或对标签取整，计算时请使用 API 返回的原始数值。
+
 Use IDs from `params.activeSeries`. Repeated IDs use `runId@sku:caseId` with the
 URL-encoded pool name. Old `runId:caseId` IDs must match exactly one series
 after explicit filters alone. If the ID spans models, specify `workload` or

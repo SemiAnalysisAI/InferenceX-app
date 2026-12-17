@@ -7,7 +7,26 @@ import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import ChartLegend from '@/components/ui/chart-legend';
-import { D3Chart } from '@/lib/d3-chart/D3Chart';
+import { D3Chart, type D3ChartProps } from '@/lib/d3-chart/D3Chart';
+import { ChartPointDetails } from '@/components/ui/chart-point-details';
+import { useThemeColors } from '@/hooks/useThemeColors';
+import {
+  formatTick,
+  logTicks,
+  measuredTicks,
+  pointAccess,
+  usePlotLifecycle,
+  seriesDash,
+} from './chart-layout';
+import {
+  CHART_HEIGHT,
+  CHART_MARGIN,
+  CHART_CARD,
+  CAPTION,
+  NOTES,
+  ControlGroup,
+  FilterCard,
+} from './layout';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_TYPE, px } from '@/lib/d3-chart/typography';
 import { track } from '@/lib/analytics/analytics';
@@ -15,8 +34,8 @@ import { useCollectiveXChoice } from './use-collectivex-choice';
 import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { compactLegend } from './legend';
-import { collectiveXRunDasharray } from './data';
+import { compactLegend, compareHardware } from './legend';
+import { normalizeCollectiveXSku } from './data';
 import {
   SWAP_BLOCK_LABELS,
   formatSwapBytes,
@@ -218,7 +237,6 @@ const STRINGS = {
     samples: (n: number) => `${n} sample${n === 1 ? '' : 's'}`,
     verified: 'Correctness verified',
     skipped: (n: number) => `${n} combination${n === 1 ? '' : 's'} excluded by the payload budget`,
-    instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
   },
   zh: {
     heading: (
@@ -262,14 +280,19 @@ const STRINGS = {
     samples: (n: number) => `${n} 个样本`,
     verified: '正确性校验通过',
     skipped: (n: number) => `${n} 个组合因超出有效载荷预算而未测量`,
-    instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
   },
 } as const;
 
 export function CollectiveXSwapSection({
   datasets,
   runIndexById,
+  recovery,
+  expanded: controlledExpanded,
+  onExpandedChange,
 }: {
+  recovery?: React.ReactNode;
+  expanded?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
   datasets: CollectiveXDataset[];
   runIndexById: ReadonlyMap<string, number>;
 }) {
@@ -280,7 +303,9 @@ export function CollectiveXSwapSection({
   const [layout, setLayout] = useCollectiveXChoice('cx_swap_layout');
   const [percentile, setPercentile] = useCollectiveXChoice('cx_swap_percentile');
   const [view, setView] = useCollectiveXChoice('cx_swap_view');
-  const [expanded, setExpanded] = useState(true);
+  const [localExpanded, setLocalExpanded] = useState(true);
+  const expanded = controlledExpanded ?? localExpanded;
+  const setExpanded = onExpandedChange ?? setLocalExpanded;
   const cardRef = useRef<HTMLDivElement>(null);
   // Legend entry of the pinned point, so its spotlight survives hover-end until the pin is dismissed.
   const pinnedRef = useRef<string | null>(null);
@@ -299,7 +324,7 @@ export function CollectiveXSwapSection({
   useEffect(() => {
     pinnedRef.current = null;
     spotlightSwap(cardRef.current, null, new Set());
-  }, [view, metric, direction, layout, percentile, hidden]);
+  }, [view, metric, direction, layout, percentile, hidden, datasets]);
   const points = useMemo(
     () => allPoints.filter((p) => !hidden.has(p.seriesId)),
     [allPoints, hidden],
@@ -313,12 +338,26 @@ export function CollectiveXSwapSection({
     }
     return map;
   }, [allPoints]);
-  // One colour per SKU in the SKU views; SKU x block-count colours in the series view.
-  const colorKeys = useMemo(
-    () => [...new Set(allPoints.map((p) => (bySku ? p.sku : p.colorKey)))].toSorted(),
-    [allPoints, bySku],
+  // Allocate from the entire run before direction, layout, percentile and legend filters.
+  // Prefix only the palette lookup so the theme recognizes the vendor of a pooled SKU.
+  const palette = useMemo(() => {
+    const keys = new Map<string, string>();
+    for (const dataset of datasets)
+      for (const result of dataset.swap_blocks ?? []) {
+        for (const row of result.points) {
+          const key = bySku ? result.sku : `${result.sku}:${row.num_blocks}`;
+          keys.set(key, `${normalizeCollectiveXSku(result.sku)}_${key}`);
+        }
+      }
+    return keys;
+  }, [datasets, bySku]);
+  const colorKeys = useMemo(() => [...palette.keys()].toSorted(), [palette]);
+  const activeKeys = useMemo(() => [...palette.values()], [palette]);
+  const { resolveColor, getCssColor } = useThemeColors({ highContrast: false, activeKeys });
+  const colorOf = useMemo(
+    () => (key: string) => getCssColor(resolveColor(palette.get(key)!)),
+    [palette, resolveColor, getCssColor],
   );
-  const colorOf = (key: string) => d3.schemeTableau10[colorKeys.indexOf(key) % 10];
   const bands = useMemo(() => swapRangeBands(points, metric), [points, metric]);
   const display: SwapDisplayPoint[] = useMemo(
     () =>
@@ -356,11 +395,12 @@ export function CollectiveXSwapSection({
   }, [display]);
   const legendEntries = useMemo(
     () =>
-      bySku
+      (bySku
         ? [...seriesByBand].map(([id, ids]) => {
             const p = allPoints.find((item) => bandOf(item) === id)!;
             return {
               id,
+              sku: p.sku,
               dimensions: { system: p.systemLabel },
               full: p.systemLabel,
               colorKey: p.sku,
@@ -370,54 +410,299 @@ export function CollectiveXSwapSection({
           })
         : [...new Map(allPoints.map((p) => [p.seriesId, p])).values()].map((p) => ({
             id: p.seriesId,
+            sku: p.sku,
             dimensions: { system: p.systemLabel, blocks: t.blocks(p.row.num_blocks) },
             full: p.seriesLabel,
             colorKey: p.colorKey,
             runId: p.runId,
             active: !hidden.has(p.seriesId),
-          })),
+          }))
+      ).toSorted((a, b) => compareHardware(a.sku, b.sku) || a.id.localeCompare(b.id)),
     [bySku, seriesByBand, allPoints, hidden, t],
   );
   const legend = compactLegend(legendEntries, 'system', locale);
-  const lineMeta = new Map(display.map((p) => [p.legendId, p]));
-  // Always mounted, so leaving the range view redraws it empty.
-  const drawRangeBands = (group: PlotGroup, xScale: unknown, yScale: unknown) => {
-    const x = xScale as d3.ScaleLogarithmic<number, number>;
-    const y = yScale as d3.ScaleContinuousNumeric<number, number>;
-    const area = d3
-      .area<SwapRangePoint>()
-      .x((d) => x(d.x))
-      .y0((d) => y(d.lo))
-      .y1((d) => y(d.hi))
-      .curve(d3.curveLinear);
-    group
-      .selectAll<SVGPathElement, (typeof bands)[number]>('path.swap-range-band')
-      .data(view === 'range' ? bands : [], (band) => band.id)
-      .join('path')
-      .attr('class', 'swap-range-band')
-      .attr('data-testid', 'swap-range-band')
-      .attr('fill', (band) => colorOf(band.sku))
-      .attr('fill-opacity', BAND_FILL)
-      .attr('stroke', (band) => colorOf(band.sku))
-      .attr('stroke-opacity', 0.35)
-      .attr('stroke-width', 0.75)
-      .attr('d', (band) => area(band.points));
-  };
-  const xValues = [...new Set(points.map((p) => p.x))].sort((a, b) => a - b);
-  const xMin = xValues[0] ?? 1;
-  const xMax = xValues.at(-1) ?? 10;
-  const rooflines = metric === 'bandwidth' ? swapRooflines(points, direction) : [];
-  const rooflineIds = new Set(rooflines.map((r) => r.id));
-  const dataMax = d3.max(points, (p) => p.y) ?? 1;
-  const yAxis = swapYAxis(
-    dataMax,
-    rooflines.map((r) => r.gbps),
+  const resetEvent = 'collectivex_swap_zoom_reset';
+  const chartRef = usePlotLifecycle(display, metric, resetEvent);
+  const rooflines = useMemo(
+    () => (metric === 'bandwidth' ? swapRooflines(points, direction) : []),
+    [metric, points, direction],
   );
-  const yMax = Math.max(dataMax, ...rooflines.map((r) => r.gbps));
-  const yMin = d3.min(points, (p) => p.y) ?? 1;
+  const rooflineIds = useMemo(() => new Set(rooflines.map((r) => r.id)), [rooflines]);
+  const plot = useMemo(() => {
+    const lineMeta = new Map(display.map((p) => [p.legendId, p]));
+    // Always mounted, so leaving the range view redraws it empty.
+    const drawRangeBands = (group: PlotGroup, xScale: unknown, yScale: unknown) => {
+      const x = xScale as d3.ScaleLogarithmic<number, number>;
+      const y = yScale as d3.ScaleContinuousNumeric<number, number>;
+      const area = d3
+        .area<SwapRangePoint>()
+        .x((d) => x(d.x))
+        .y0((d) => y(d.lo))
+        .y1((d) => y(d.hi))
+        .curve(d3.curveLinear);
+      group
+        .selectAll<SVGPathElement, (typeof bands)[number]>('path.swap-range-band')
+        .data(view === 'range' ? bands : [], (band) => band.id)
+        .join('path')
+        .attr('class', 'swap-range-band')
+        .attr('data-testid', 'swap-range-band')
+        .attr('fill', (band) => colorOf(band.sku))
+        .attr('fill-opacity', BAND_FILL)
+        .attr('stroke', (band) => colorOf(band.sku))
+        .attr('stroke-opacity', 0.35)
+        .attr('stroke-width', 0.75)
+        .attr('d', (band) => area(band.points))
+        .lower();
+      if (pinnedRef.current) spotlightSwap(group.node(), pinnedRef.current, rooflineIds);
+    };
+    const xValues = [...new Set(points.map((p) => p.x))].sort((a, b) => a - b);
+    const xMin = xValues[0] ?? 1;
+    const xMax = xValues.at(-1) ?? 10;
+    const dataMax = d3.max(points, (p) => p.y) ?? 1;
+    const yAxis = swapYAxis(
+      dataMax,
+      rooflines.map((r) => r.gbps),
+    );
+    const yMax = Math.max(dataMax, ...rooflines.map((r) => r.gbps));
+    const yMin = d3.min(points, (p) => p.y) ?? 1;
+    const unit = metric === 'bandwidth' ? t.bandwidthUnit(percentile) : t.latencyUnit(percentile);
+    const formatValue = (y: number, digits = 3) =>
+      `${y.toFixed(digits)} ${metric === 'bandwidth' ? 'GB/s' : 'µs'}`;
+    const describe = (p: SwapDisplayPoint) => {
+      const base = { title: p.label, subtitle: formatSwapBytes(p.x), color: colorOf(p.colorKey) };
+      if (p.range) {
+        const range = p.range;
+        const top = range.members[0];
+        return {
+          ...base,
+          metrics: [
+            view === 'best'
+              ? {
+                  value: top.y.toFixed(3),
+                  label: `${t.best} · ${t.blocks(top.numBlocks)} · ${unit}`,
+                }
+              : { value: range.mid.toFixed(3), label: `${t.rangeMedian} · ${unit}` },
+            {
+              value: `${formatValue(range.lo, 2)} – ${formatValue(range.hi, 2)}`,
+              label: t.rangeHeading,
+            },
+          ],
+          rows: range.members.map((m) => ({
+            label: t.blocks(m.numBlocks),
+            value: formatValue(m.y),
+            wide: true,
+          })),
+          summary: undefined,
+        };
+      }
+      const row = p.series!.row;
+      return {
+        ...base,
+        metrics: [{ value: p.y.toFixed(3), label: unit }],
+        rows: [],
+        summary: `${t.payload(formatSwapBytes(row.payload_bytes))} · ${t.samples(row.sample_count)} · ${t.verified}`,
+      };
+    };
+    return {
+      chartId: 'collectivex-swap',
+      testId: 'collectivex-swap-chart',
+      data: display,
+      height: CHART_HEIGHT,
+      margin: CHART_MARGIN,
+      watermark: 'logo',
+      onRender: pointAccess<SwapDisplayPoint>(
+        locale,
+        (p) => `${p.label} · ${formatSwapBytes(p.x)} · ${p.y.toFixed(3)} ${unit}`,
+      ),
+      xScale: { type: 'log', domain: [xMin / 1.2, xMax * 1.2], nice: false, paddingPx: 8 },
+      yScale: {
+        type: metric === 'bandwidth' ? 'linear' : 'log',
+        domain: metric === 'bandwidth' ? [0, yAxis.domainMax] : [yMin / 1.2, yMax * 1.2],
+        nice: false,
+      },
+      xAxis: {
+        label: t.x,
+        tickFormat: (v) => formatSwapBytes(Number(v)),
+        tickValues: measuredTicks(xValues, formatSwapBytes),
+      },
+      yAxis: {
+        label: metric === 'bandwidth' ? t.axisBandwidth(percentile) : t.axisLatency(percentile),
+        tickCount: 6,
+        tickValues:
+          metric === 'latency'
+            ? logTicks
+            : (scale) => {
+                const [low, high] = (scale as LinearScale).domain();
+                const cut = yAxis.breakAt;
+                if (cut === null) return (scale as LinearScale).ticks(6);
+                const below = d3
+                  .ticks(Math.max(0, low), Math.min(high, cut), 6)
+                  .filter((v) => v < cut * 0.92);
+                const above = rooflines
+                  .map((r) => yAxis.toPlot(r.gbps))
+                  .filter((v) => v > cut && v >= low && v <= high);
+                return [...below, ...above];
+              },
+        tickFormat: (v) => {
+          const value = metric === 'bandwidth' ? yAxis.fromPlot(Number(v)) : Number(v);
+          return value === null ? '' : formatTick(value);
+        },
+      },
+      // With nothing to plot, pass no layers so D3Chart clears the SVG and shows only the
+      // no-data message instead of axes on a fallback domain.
+      layers:
+        display.length === 0
+          ? []
+          : [
+              // Bands first so the median lines and points paint on top of their fill.
+              {
+                type: 'custom',
+                key: 'swap-range-bands',
+                render: (group, ctx) => drawRangeBands(group, ctx.xScale, ctx.yScale),
+                onZoom: (group, ctx) => drawRangeBands(group, ctx.newXScale, ctx.newYScale),
+              },
+              {
+                type: 'line',
+                key: 'swap-lines',
+                lines,
+                config: {
+                  getColor: (key) => colorOf(lineMeta.get(key)!.colorKey),
+                  getStrokeDasharray: (key) =>
+                    seriesDash(
+                      colorKeys,
+                      lineMeta.get(key)!.colorKey,
+                      runIndexById.get(lineMeta.get(key)!.runId) ?? 0,
+                    ),
+                  strokeWidth: bySku ? 2 : 1.75,
+                  curve: d3.curveLinear,
+                },
+              },
+              {
+                type: 'point',
+                key: 'swap-points',
+                data: display,
+                config: {
+                  getCx: () => 0,
+                  getCy: () => 0,
+                  getX: (p) => p.x,
+                  getY: (p) => p.y,
+                  getColor: (p) => colorOf(p.colorKey),
+                  getRadius: () => 3.5,
+                  stroke: 'var(--background)',
+                  strokeWidth: 1,
+                  keyFn: (p) => p.id,
+                  maxPoints: Infinity,
+                },
+              },
+              {
+                type: 'roofline',
+                key: 'swap-rooflines',
+                rooflines: Object.fromEntries(
+                  rooflines.map((roof) => [
+                    roof.id,
+                    [
+                      { x: xMin / 1.2, y: yAxis.toPlot(roof.gbps) },
+                      { x: xMax * 1.2, y: yAxis.toPlot(roof.gbps) },
+                    ],
+                  ]),
+                ),
+                config: {
+                  getColor: () => 'var(--muted-foreground)',
+                  strokeDasharray: '6 4',
+                  strokeWidth: 1.5,
+                  curve: d3.curveLinear,
+                },
+              },
+              {
+                type: 'custom',
+                key: 'swap-roofline-labels',
+                render: (group, ctx) => {
+                  drawRooflineAnnotations(
+                    group,
+                    ctx.yScale as LinearScale,
+                    ctx.width,
+                    ctx.height,
+                    rooflines,
+                    yAxis,
+                  );
+                },
+                onZoom: (group, ctx) =>
+                  drawRooflineAnnotations(
+                    group,
+                    ctx.newYScale as LinearScale,
+                    ctx.width,
+                    ctx.height,
+                    rooflines,
+                    yAxis,
+                  ),
+              },
+            ],
+      tooltip: {
+        attachToLayer: 2,
+        rulerType: 'crosshair',
+        content: (p) => chartHoverCard(describe(p)),
+        details: (p, _overlay, close) => {
+          const { summary, ...card } = describe(p);
+          return <ChartPointDetails {...card} date={summary} onClose={close} />;
+        },
+        getRulerX: (p, scale) => (scale as d3.ScaleLogarithmic<number, number>)(p.x),
+        getRulerY: (p, scale) => scale(p.y),
+        onHoverStart: (selection, p) => {
+          selection.attr('r', 6);
+          spotlightSwap(cardRef.current, p.legendId, rooflineIds);
+        },
+        onHoverEnd: (selection) => {
+          selection.attr('r', 3.5);
+          spotlightSwap(cardRef.current, pinnedRef.current, rooflineIds);
+        },
+        onDetailsClose: () => {
+          pinnedRef.current = null;
+          spotlightSwap(cardRef.current, null, rooflineIds);
+          const svg = chartRef.current?.getSvgElement();
+          if (svg) d3.select(svg).selectAll('.point').attr('r', 3.5);
+        },
+        onPointClick: (p) => {
+          pinnedRef.current = p.legendId;
+          spotlightSwap(cardRef.current, p.legendId, rooflineIds);
+        },
+      },
+      zoom: { enabled: true, axes: 'both', scaleExtent: [1, 20], resetEventName: resetEvent },
+    } satisfies D3ChartProps<SwapDisplayPoint>;
+  }, [
+    display,
+    points,
+    metric,
+    percentile,
+    view,
+    t,
+    locale,
+    rooflines,
+    rooflineIds,
+    bands,
+    bySku,
+    runIndexById,
+    colorKeys,
+    colorOf,
+    chartRef,
+  ]);
   const results = datasets.flatMap((d) => d.swap_blocks ?? []);
   if (results.length === 0) return null;
   const skipped = results.reduce((n, r) => n + r.skipped_points, 0);
+  const rooflineNote = rooflines.length > 0 && (
+    <div data-testid="swap-roofline-legend" className="text-xs text-muted-foreground">
+      {rooflines.map((roof) => (
+        <p key={roof.id} title={shortDevices(roof, t.separator)}>
+          <span
+            aria-hidden="true"
+            className="mr-2 inline-block w-5 border-t-2 border-dashed border-current align-middle"
+          />
+          {t.roofline}
+          {roof.gbps.toLocaleString()} GB/s · {roof.path} · {shortDevices(roof, t.separator)}
+        </p>
+      ))}
+      <p className="mt-1 hidden sm:block">{t.rooflineNote}</p>
+    </div>
+  );
   const toggle = (id: string, hide = false) => {
     const keys = legendEntries.map((entry) => entry.id);
     const inactive = new Set(
@@ -437,344 +722,166 @@ export function CollectiveXSwapSection({
     track('collectivex_swap_series_toggled', { series: id });
   };
   return (
-    <Card ref={cardRef} data-testid="collectivex-swap-section" className="min-w-0 overflow-hidden">
-      <Heading level="card">{t.heading}</Heading>
-      {/* All view notes share one grid cell so the taller one reserves the height and switching
-          views does not move the controls and chart below. */}
-      <div className="mt-1 grid text-sm text-muted-foreground">
-        {(['best', 'range', 'series'] as const).map((note) => (
-          <p
-            key={note}
-            aria-hidden={note !== view}
-            className={
-              note === view ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'
-            }
-          >
-            {t.description}
-            {locale === 'en' && ' '}
-            {note === 'best' ? t.bestNote : note === 'range' ? t.rangeNote : t.seriesNote}
-          </p>
-        ))}
-      </div>
-      {skipped > 0 && <p className="mt-1 text-xs text-muted-foreground">{t.skipped(skipped)}</p>}
-      <div className="my-3 flex flex-wrap gap-3">
-        <SegmentedToggle
-          value={view}
-          options={[
-            { value: 'best', label: t.viewBest },
-            { value: 'range', label: t.viewRange },
-            { value: 'series', label: t.viewSeries },
-          ]}
-          onValueChange={(v) => {
-            setView(v);
-            track('collectivex_swap_view_changed', { view: v });
-          }}
-          ariaLabel={t.view}
-          testId="swap-view"
-        />
-        <SegmentedToggle
-          value={metric}
-          options={[
-            { value: 'bandwidth', label: t.bandwidth },
-            { value: 'latency', label: t.latency },
-          ]}
-          onValueChange={(v) => {
-            setMetric(v);
-            track('collectivex_swap_metric_changed', { metric: v });
-          }}
-          ariaLabel={t.metric}
-          testId="swap-metric"
-        />
-        <SegmentedToggle
-          value={direction}
-          options={[
-            { value: 'h2d', label: 'CPU → GPU' },
-            { value: 'd2h', label: 'GPU → CPU' },
-            { value: 'd2d', label: 'GPU → GPU' },
-          ]}
-          onValueChange={(v) => {
-            setDirection(v);
-            track('collectivex_swap_direction_changed', { direction: v });
-          }}
-          ariaLabel={t.direction}
-          testId="swap-direction"
-        />
-        <SegmentedToggle
-          value={layout}
-          options={[
-            { value: 'contiguous', label: t.contiguous },
-            { value: 'random', label: t.random },
-          ]}
-          onValueChange={(v) => {
-            setLayout(v);
-            track('collectivex_swap_layout_changed', { layout: v });
-          }}
-          ariaLabel={t.layout}
-          testId="swap-layout"
-        />
-        <SegmentedToggle
-          value={percentile}
-          options={(['p50', 'p90', 'p95', 'p99'] as const).map((value) => ({
-            value,
-            label: value,
-          }))}
-          onValueChange={(v) => {
-            setPercentile(v);
-            track('collectivex_swap_percentile_changed', { percentile: v });
-          }}
-          ariaLabel={t.percentile}
-          testId="swap-percentile"
-        />
-      </div>
-      <D3Chart<SwapDisplayPoint>
-        caption={
-          legend.caption ? (
-            <p
-              data-testid="collectivex-swap-legend-caption"
-              className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
-            >
-              {legend.caption}
-            </p>
-          ) : undefined
+    <div
+      ref={cardRef}
+      data-testid="collectivex-swap-section"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <FilterCard
+        context={
+          recovery || (
+            <>
+              <Heading level="card">{t.heading}</Heading>
+              <div className="h-28 overflow-y-auto text-sm text-muted-foreground sm:h-20">
+                <p>{t.description}</p>
+                {skipped > 0 && <p className="text-xs">{t.skipped(skipped)}</p>}
+              </div>
+            </>
+          )
         }
-        chartId="collectivex-swap"
-        testId="collectivex-swap-chart"
-        data={display}
-        height={440}
-        margin={{ top: 24, right: 24, bottom: 65, left: 82 }}
-        watermark="logo"
-        xScale={{ type: 'log', domain: [xMin / 1.2, xMax * 1.2], nice: false }}
-        yScale={{
-          type: metric === 'bandwidth' ? 'linear' : 'log',
-          domain: metric === 'bandwidth' ? [0, yAxis.domainMax] : [yMin / 1.2, yMax * 1.2],
-          nice: false,
-        }}
-        xAxis={{
-          label: t.x,
-          tickFormat: (v) => formatSwapBytes(Number(v)),
-          tickValues: (scale) => {
-            const project = scale as d3.ScaleLogarithmic<number, number>;
-            let last = -Infinity;
-            return xValues.filter((value, index) => {
-              const pixel = project(value);
-              if (index === xValues.length - 1) return true;
-              if (pixel - last < 64 || project(xMax) - pixel < 64) return false;
-              last = pixel;
-              return true;
-            });
-          },
-        }}
-        yAxis={{
-          label: metric === 'bandwidth' ? t.axisBandwidth(percentile) : t.axisLatency(percentile),
-          tickCount: 6,
-          tickValues:
-            metric === 'latency'
-              ? (scale) => {
-                  const [low, high] = (scale as d3.ScaleLogarithmic<number, number>).domain();
-                  return d3
-                    .range(Math.floor(Math.log10(low)), Math.ceil(Math.log10(high)) + 1)
-                    .flatMap((exponent) => [1, 2, 5].map((n) => n * 10 ** exponent))
-                    .filter((value) => value >= low && value <= high);
-                }
-              : (scale) => {
-                  const [low, high] = (scale as LinearScale).domain();
-                  const cut = yAxis.breakAt;
-                  if (cut === null) return (scale as LinearScale).ticks(6);
-                  const below = d3
-                    .ticks(Math.max(0, low), Math.min(high, cut), 6)
-                    .filter((v) => v < cut * 0.92);
-                  const above = rooflines
-                    .map((r) => yAxis.toPlot(r.gbps))
-                    .filter((v) => v > cut && v >= low && v <= high);
-                  return [...below, ...above];
-                },
-          tickFormat: (v) => {
-            const value = metric === 'bandwidth' ? yAxis.fromPlot(Number(v)) : Number(v);
-            return value === null ? '' : d3.format('.3~s')(value);
-          },
-        }}
-        // With nothing to plot, pass no layers so D3Chart clears the SVG and shows only the
-        // no-data message instead of axes on a fallback domain.
-        layers={
-          display.length === 0
-            ? []
-            : [
-                // Bands first so the median lines and points paint on top of their fill.
-                {
-                  type: 'custom',
-                  key: 'swap-range-bands',
-                  render: (group, ctx) => drawRangeBands(group, ctx.xScale, ctx.yScale),
-                  onZoom: (group, ctx) => drawRangeBands(group, ctx.newXScale, ctx.newYScale),
-                },
-                {
-                  type: 'line',
-                  key: 'swap-lines',
-                  lines,
-                  config: {
-                    getColor: (key) => colorOf(lineMeta.get(key)!.colorKey),
-                    getStrokeDasharray: (key) =>
-                      collectiveXRunDasharray(runIndexById.get(lineMeta.get(key)!.runId) ?? 0),
-                    strokeWidth: bySku ? 2 : 1.75,
-                    curve: d3.curveLinear,
-                  },
-                },
-                {
-                  type: 'point',
-                  key: 'swap-points',
-                  data: display,
-                  config: {
-                    getCx: () => 0,
-                    getCy: () => 0,
-                    getX: (p) => p.x,
-                    getY: (p) => p.y,
-                    getColor: (p) => colorOf(p.colorKey),
-                    getRadius: () => 3.5,
-                    stroke: 'var(--background)',
-                    strokeWidth: 1,
-                    keyFn: (p) => p.id,
-                    maxPoints: Infinity,
-                  },
-                },
-                {
-                  type: 'roofline',
-                  key: 'swap-rooflines',
-                  rooflines: Object.fromEntries(
-                    rooflines.map((roof) => [
-                      roof.id,
-                      [
-                        { x: xMin / 1.2, y: yAxis.toPlot(roof.gbps) },
-                        { x: xMax * 1.2, y: yAxis.toPlot(roof.gbps) },
-                      ],
-                    ]),
-                  ),
-                  config: {
-                    getColor: () => 'var(--muted-foreground)',
-                    strokeDasharray: '6 4',
-                    strokeWidth: 1.5,
-                    curve: d3.curveLinear,
-                  },
-                },
-                {
-                  type: 'custom',
-                  key: 'swap-roofline-labels',
-                  render: (group, ctx) => {
-                    // A click that leaves no tooltip open dismissed the pin: clear its spotlight.
-                    const svg = group.node()?.ownerSVGElement;
-                    if (svg)
-                      d3.select(svg).on('click.swap-spotlight', () => {
-                        setTimeout(() => {
-                          const tip = ctx.tooltipElement.style;
-                          if (tip.display === 'none' || tip.opacity === '0') {
-                            pinnedRef.current = null;
-                            spotlightSwap(cardRef.current, null, rooflineIds);
-                          }
-                        }, 0);
-                      });
-                    drawRooflineAnnotations(
-                      group,
-                      ctx.yScale as LinearScale,
-                      ctx.width,
-                      ctx.height,
-                      rooflines,
-                      yAxis,
-                    );
-                  },
-                  onZoom: (group, ctx) =>
-                    drawRooflineAnnotations(
-                      group,
-                      ctx.newYScale as LinearScale,
-                      ctx.width,
-                      ctx.height,
-                      rooflines,
-                      yAxis,
-                    ),
-                },
-              ]
-        }
-        tooltip={{
-          attachToLayer: 2,
-          rulerType: 'crosshair',
-          content: (p) => {
-            const unit =
-              metric === 'bandwidth' ? t.bandwidthUnit(percentile) : t.latencyUnit(percentile);
-            const value = (y: number, digits = 3) =>
-              `${y.toFixed(digits)} ${metric === 'bandwidth' ? 'GB/s' : 'µs'}`;
-            if (p.range) {
-              const range = p.range;
-              const top = range.members[0];
-              return chartHoverCard({
-                title: p.label,
-                subtitle: formatSwapBytes(p.x),
-                color: colorOf(p.colorKey),
-                metrics: [
-                  view === 'best'
-                    ? {
-                        value: top.y.toFixed(3),
-                        label: `${t.best} · ${t.blocks(top.numBlocks)} · ${unit}`,
-                      }
-                    : { value: range.mid.toFixed(3), label: `${t.rangeMedian} · ${unit}` },
-                  {
-                    value: `${value(range.lo, 2)} – ${value(range.hi, 2)}`,
-                    label: t.rangeHeading,
-                  },
-                ],
-                body: range.members
-                  .map(
-                    (m) =>
-                      `<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums;"><span style="color: var(--muted-foreground);">${t.blocks(m.numBlocks)}</span><span>${value(m.y)}</span></div>`,
-                  )
-                  .join(''),
-              });
-            }
-            const row = p.series!.row;
-            return chartHoverCard({
-              title: p.label,
-              subtitle: formatSwapBytes(p.x),
-              color: colorOf(p.colorKey),
-              metrics: [{ value: p.y.toFixed(3), label: unit }],
-              summary: `${t.payload(formatSwapBytes(row.payload_bytes))} · ${t.samples(row.sample_count)} · ${t.verified}`,
-            });
-          },
-          getRulerX: (p, scale) => (scale as d3.ScaleLogarithmic<number, number>)(p.x),
-          getRulerY: (p, scale) => scale(p.y),
-          onHoverStart: (selection, p) => {
-            selection.attr('r', 6);
-            spotlightSwap(cardRef.current, p.legendId, rooflineIds);
-          },
-          onHoverEnd: (selection) => {
-            selection.attr('r', 3.5);
-            spotlightSwap(cardRef.current, pinnedRef.current, rooflineIds);
-          },
-          // Hover callbacks stop while a point is pinned, so pinning keeps that point's spotlight.
-          onPointClick: (p) => {
-            pinnedRef.current = p.legendId;
-            spotlightSwap(cardRef.current, p.legendId, rooflineIds);
-          },
-        }}
-        zoom={{
-          enabled: true,
-          axes: 'both',
-          scaleExtent: [1, 20],
-          resetEventName: 'collectivex_swap_zoom_reset',
-        }}
-        instructions={t.instructions}
-        noDataOverlay={
-          display.length === 0 ? (
-            <p className="absolute inset-0 flex items-center justify-center pointer-events-none text-sm text-muted-foreground">
-              {t.noData}
-            </p>
-          ) : undefined
-        }
-        legendElement={
-          // Fixed width so switching views (short SKU rows vs. longer block-count rows) does not
-          // resize the plot and shift the page.
-          <div className="flex min-h-0 flex-col lg:has-[.sidebar-legend]:w-92">
+      >
+        <ControlGroup label={t.view} className="sm:col-span-2">
+          <SegmentedToggle
+            role="group"
+            size="default"
+            className="grid w-full grid-cols-[auto_auto_auto]"
+            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
+            value={view}
+            options={[
+              { value: 'best', label: t.viewBest },
+              { value: 'range', label: t.viewRange },
+              { value: 'series', label: t.viewSeries },
+            ]}
+            onValueChange={(v) => {
+              setView(v);
+              track('collectivex_swap_view_changed', { view: v });
+            }}
+            ariaLabel={t.view}
+            testId="swap-view"
+          />
+        </ControlGroup>
+        <ControlGroup label={t.metric} className="sm:col-span-2 xl:col-span-1">
+          <SegmentedToggle
+            role="group"
+            size="default"
+            className="grid w-full grid-cols-2"
+            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
+            value={metric}
+            options={[
+              { value: 'bandwidth', label: t.bandwidth },
+              { value: 'latency', label: t.latency },
+            ]}
+            onValueChange={(v) => {
+              setMetric(v);
+              track('collectivex_swap_metric_changed', { metric: v });
+            }}
+            ariaLabel={t.metric}
+            testId="swap-metric"
+          />
+        </ControlGroup>
+        <ControlGroup label={t.direction} className="sm:col-span-2">
+          <SegmentedToggle
+            role="group"
+            size="default"
+            className="grid w-full grid-cols-3"
+            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
+            value={direction}
+            options={[
+              { value: 'h2d', label: 'CPU → GPU' },
+              { value: 'd2h', label: 'GPU → CPU' },
+              { value: 'd2d', label: 'GPU → GPU' },
+            ]}
+            onValueChange={(v) => {
+              setDirection(v);
+              track('collectivex_swap_direction_changed', { direction: v });
+            }}
+            ariaLabel={t.direction}
+            testId="swap-direction"
+          />
+        </ControlGroup>
+        <ControlGroup label={t.layout} className="sm:col-span-2">
+          <SegmentedToggle
+            role="group"
+            size="default"
+            className="grid w-full grid-cols-2"
+            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
+            value={layout}
+            options={[
+              { value: 'contiguous', label: t.contiguous },
+              { value: 'random', label: t.random },
+            ]}
+            onValueChange={(v) => {
+              setLayout(v);
+              track('collectivex_swap_layout_changed', { layout: v });
+            }}
+            ariaLabel={t.layout}
+            testId="swap-layout"
+          />
+        </ControlGroup>
+        <ControlGroup label={t.percentile} className="sm:col-span-2">
+          <SegmentedToggle
+            role="group"
+            size="default"
+            className="grid w-full grid-cols-4"
+            buttonClassName="px-0.5 text-xs leading-tight sm:text-sm"
+            value={percentile}
+            options={(['p50', 'p90', 'p95', 'p99'] as const).map((value) => ({
+              value,
+              label: value,
+            }))}
+            onValueChange={(v) => {
+              setPercentile(v);
+              track('collectivex_swap_percentile_changed', { percentile: v });
+            }}
+            ariaLabel={t.percentile}
+            testId="swap-percentile"
+          />
+        </ControlGroup>
+        <div className="row-span-5 overflow-y-auto text-sm text-muted-foreground sm:hidden">
+          <p>{view === 'best' ? t.bestNote : view === 'range' ? t.rangeNote : t.seriesNote}</p>
+          {metric === 'bandwidth' && <p className="mt-3">{t.rooflineNote}</p>}
+        </div>
+      </FilterCard>
+      <Card className={CHART_CARD}>
+        <D3Chart<SwapDisplayPoint>
+          caption={
+            <div className={CAPTION}>
+              <p className="hidden text-sm text-muted-foreground sm:block">
+                {view === 'best' ? t.bestNote : view === 'range' ? t.rangeNote : t.seriesNote}
+              </p>
+              {legend.caption && (
+                <p
+                  data-testid="collectivex-swap-legend-caption"
+                  className="text-xs text-muted-foreground"
+                >
+                  {legend.caption}
+                </p>
+              )}
+            </div>
+          }
+          ref={chartRef}
+          {...plot}
+          noDataOverlay={
+            display.length === 0 ? (
+              <p
+                role="status"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none text-sm text-muted-foreground"
+              >
+                {t.noData}
+              </p>
+            ) : undefined
+          }
+          legendElement={
             <ChartLegend
+              disableActiveSort
               variant="sidebar"
               onItemHover={(id) => spotlightSwap(cardRef.current, id, rooflineIds)}
               onItemHoverEnd={() => spotlightSwap(cardRef.current, pinnedRef.current, rooflineIds)}
               isLegendExpanded={expanded}
-              onExpandedChange={setExpanded}
+              onExpandedChange={(next) => {
+                setExpanded(next);
+                track('collectivex_swap_legend_expanded', { enabled: next });
+              }}
               onItemRemove={(id) => toggle(id, true)}
               reset={{
                 id: 'collectivex-swap-reset-filter',
@@ -787,29 +894,20 @@ export function CollectiveXSwapSection({
               legendItems={legendEntries.map((entry, index) => ({
                 ...legend.items[index],
                 color: colorOf(entry.colorKey),
-                lineDasharray: collectiveXRunDasharray(runIndexById.get(entry.runId) ?? 0),
+                forceLineSwatch: true,
+                lineDasharray: seriesDash(
+                  colorKeys,
+                  entry.colorKey,
+                  runIndexById.get(entry.runId) ?? 0,
+                ),
                 isActive: entry.active,
                 onClick: () => toggle(entry.id),
               }))}
             />
-          </div>
-        }
-      />
-      {rooflines.length > 0 && (
-        <div data-testid="swap-roofline-legend" className="mt-3 text-xs text-muted-foreground">
-          {rooflines.map((roof) => (
-            <p key={roof.id} title={shortDevices(roof, t.separator)}>
-              <span
-                aria-hidden="true"
-                className="mr-2 inline-block w-5 border-t-2 border-dashed border-current align-middle"
-              />
-              {t.roofline}
-              {roof.gbps.toLocaleString()} GB/s · {roof.path} · {shortDevices(roof, t.separator)}
-            </p>
-          ))}
-          <p className="mt-1">{t.rooflineNote}</p>
-        </div>
-      )}
-    </Card>
+          }
+        />
+        <div className={NOTES}>{rooflineNote}</div>
+      </Card>
+    </div>
   );
 }

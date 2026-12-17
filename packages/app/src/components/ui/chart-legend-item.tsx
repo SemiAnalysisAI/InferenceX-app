@@ -10,11 +10,15 @@ import { LegendLabel } from './legend-label';
 
 const STRINGS = {
   en: {
+    selectionHelp:
+      'Select a visible series to isolate it. Select it again to restore all series. Use Hide to remove one series.',
     hide: (label: string) => `Hide ${label}`,
     show: (label: string) => `Show ${label}`,
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
+    selectionHelp:
+      '选择已显示的序列可单独查看，再次选择可恢复全部序列。要隐藏某一条序列，请使用“隐藏”按钮。',
     hide: (label: string) => `隐藏${/^[A-Za-z0-9]/u.test(label) ? ' ' : ''}${label}`,
     show: (label: string) => `显示 ${label}`,
     showAllPoints: (label: string) => `显示${label}的全部数据点`,
@@ -142,9 +146,14 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
               : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
           }
           aria-disabled={isBlocked || undefined}
-          aria-describedby={isBlocked ? blockedReasonId : undefined}
+          aria-describedby={isBlocked ? blockedReasonId : oneLine ? `${id}-help` : undefined}
           className="sr-only peer"
         />
+      )}
+      {!staticKey && oneLine && (
+        <span className="sr-only" id={`${id}-help`}>
+          {t.selectionHelp}
+        </span>
       )}
       {!staticKey && isBlocked && (
         <span id={blockedReasonId} className="sr-only">
@@ -159,7 +168,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           !staticKey && (isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline'),
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
-          oneLine && 'flex-1 whitespace-nowrap',
+          oneLine && 'flex-1 whitespace-nowrap pointer-coarse:min-h-11',
           neonSelected && 'bg-foreground/10 font-semibold',
           // Stretch to the points button on phones. Export hides the button, so rows stay compact.
           onShowPoints && 'max-md:min-w-0 max-md:flex-1 max-md:self-stretch',
@@ -283,6 +292,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
 
   const wrapperClassName = cn(
     'group/row relative flex items-center',
+    oneLine &&
+      'pointer-coarse:[&_[data-legend-remove]]:size-11! pointer-coarse:[&:not(:has([data-legend-remove]))]:pr-11',
     !isActive && 'no-export',
     isHighlighted && 'text-red-900 dark:text-red-400 font-bold',
     onShowPoints && 'w-full',
@@ -293,6 +304,20 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
     <Row
       key={hw || name}
       className={wrapperClassName}
+      onFocus={
+        oneLine && !staticKey && isActive && onHover
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) onHover(hw || name);
+            }
+          : undefined
+      }
+      onBlur={
+        oneLine && !staticKey && isActive && onHoverEnd
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) onHoverEnd();
+            }
+          : undefined
+      }
       onMouseEnter={!staticKey && onHover && isActive ? () => onHover(hw || name) : undefined}
       onMouseLeave={!staticKey && isActive ? onHoverEnd : undefined}
     >

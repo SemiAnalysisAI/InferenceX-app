@@ -155,6 +155,11 @@ API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` �
 The [CollectiveX display labels](./collectivex.md#display-labels--显示名称) are presentation only.
 EP and swap legend captions, row abbreviations and sorting add no query parameters.
 Use full EP labels and original IDs from the view. Fits use `percentile`.
+Disabled options, tick spacing, line patterns and keyboard focus are presentation only.
+The Series legend uses distinct `ep.points[].seriesId` values. Series without plottable
+values remain in `ep.series`.
+控件置灰、刻度间距、线型和键盘焦点只影响显示。序列图例按 `ep.points[].seriesId` 去重，
+没有可绘制数据点的序列仍保留在 `ep.series` 中。
 CollectiveX 的 EP 和块交换图例将共同维度移至副标题，缩写和排序仅影响显示，不增加查询参数。
 视图返回完整的 EP 标签和原始 ID，拟合使用 `percentile` 指定的延迟分位点。
 

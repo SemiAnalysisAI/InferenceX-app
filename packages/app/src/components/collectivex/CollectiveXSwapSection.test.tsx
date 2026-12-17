@@ -9,7 +9,7 @@ import {
 import { afterEach, expect, it, mock } from 'bun:test';
 
 import { buildShareUrl } from '@/lib/routing/url-state';
-import { $, $$, click, contains, eventually, fakeLayout, get, render } from '@/test/dom';
+import { $, $$, click, press, contains, eventually, fakeLayout, get, render } from '@/test/dom';
 
 mock.module('@/lib/i18n/use-locale', () => ({
   useLocale: () => (window.location.pathname.startsWith('/zh/') ? 'zh' : 'en'),
@@ -21,7 +21,7 @@ const labels = () => $$<HTMLLabelElement>('[data-testid="chart-legend"] label');
 const legendBoxes = () =>
   $$<HTMLInputElement>('[data-testid="chart-legend"] input[type="checkbox"]');
 const selectedOption = (name: string) =>
-  get(`[data-testid="swap-${name}"] [aria-selected="true"]`).textContent;
+  get(`[data-testid="swap-${name}"] [aria-pressed="true"]`).textContent;
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
@@ -172,11 +172,14 @@ it.each(['/colx', '/zh/colx'])(
     expect(document.body.textContent).toContain('0.06 GB/s – 0.06 GB/s');
     view(zh ? '序列' : 'Series');
     const block = zh ? '1 个块' : '1 block';
-    expect(get('figcaption', chart).textContent).toBe(block);
+    expect(get('figcaption [data-testid=collectivex-swap-legend-caption]', chart).textContent).toBe(
+      block,
+    );
     expect(labels().map((l) => l.title)).toEqual(names.map((name) => `${name} · ${block}`));
     click(get('[data-legend-remove]'));
     await eventually(() => expect(points()).toHaveLength(2));
-    expect(labels()[0].textContent).toBe(names[1]);
+    expect(labels().map((l) => l.textContent)).toEqual(names);
+    expect(legendBoxes()[1].checked).toBe(true);
     click(points()[0]);
     await eventually(() =>
       expect(document.body.textContent).toContain(
@@ -205,3 +208,55 @@ it('uses singular sample and skipped combination labels', async () => {
     expect(document.body.textContent).toContain('1 sample · Correctness verified'),
   );
 });
+
+it.each(['series', 'range'])(
+  'keeps swap %s swatches stable when a pool drops out and clears pinned focus',
+  async (mode) => {
+    const pools = ['b200-nscale', 'h200-dgxc'];
+    const dataset = buildDatasetFromNeutral(
+      { ...swapMatrix, requested_cases: pools.map((s) => makeSwapRequestedCase(s)) },
+      pools.map((s) => makeSwapDoc(s)),
+      swapMeta,
+    );
+    const h200 = dataset.swap_blocks!.find((result) => result.sku === 'h200-dgxc')!;
+    h200.points.push({ ...h200.points[0], direction: 'd2h' });
+    window.history.replaceState(null, '', `/colx?cx_suite=swap&cx_swap_view=${mode}`);
+    fakeLayout(360);
+    render(<CollectiveXSwapSection datasets={[dataset]} runIndexById={new Map([['170', 0]])} />);
+    const svg = get('[data-testid=collectivex-swap-chart] svg[data-testid=d3-chart-svg]');
+    expect(svg.getAttribute('height')).toBe('560');
+    const h200Line = () => $$('.line-path', svg).find((l) => l.dataset.lineKey?.includes('h200'))!;
+    await eventually(() => expect(h200Line()).toBeDefined());
+    const before = h200Line().getAttribute('stroke');
+    const dash = h200Line().getAttribute('stroke-dasharray');
+    expect(new Set($$('.line-path', svg).map((l) => l.getAttribute('stroke'))).size).toBe(2);
+    press('Enter', points()[0]);
+    await eventually(() => expect($('[data-testid=point-details-panel]')).not.toBeNull());
+    expect(points().some((p) => p.style.opacity === '0.15')).toBe(true);
+    press('Escape', points()[0]);
+    await eventually(() => expect(points().every((p) => p.style.opacity === '')).toBe(true));
+    expect(points()[0].getAttribute('r')).toBe('3.5');
+    const direction = get('[data-testid=swap-direction]');
+    expect(direction.getAttribute('role')).toBe('group');
+    expect(direction.closest('fieldset')?.querySelector('legend')?.textContent).toBe(
+      'Swap-block direction',
+    );
+    click(contains('[data-testid=swap-direction] button', 'GPU → CPU'));
+    await eventually(() => expect(points()).toHaveLength(1));
+    expect(h200Line().getAttribute('stroke')).toBe(before);
+    expect(h200Line().getAttribute('stroke-dasharray')).toBe(dash);
+    click(contains('[data-testid=swap-direction] button', 'GPU → GPU'));
+    expect($$('.x-axis, .y-axis, .point', svg)).toHaveLength(0);
+    expect(get('[role=status]').textContent).toContain('No measured');
+    click(contains('[data-testid=swap-layout] button', 'Random'));
+    click(contains('[data-testid=swap-metric] button', 'Latency'));
+    click(contains('[data-testid=swap-percentile] button', 'p99'));
+    await eventually(() => expect($$('.y-axis .tick', svg).length).toBeGreaterThan(1));
+    expect(get('[data-testid=collectivex-swap-chart] svg[data-testid=d3-chart-svg]')).toBe(svg);
+    expect($('[data-testid=swap-roofline-legend]')).toBeNull();
+    click(points()[0]);
+    await eventually(() =>
+      expect(get('[data-testid=point-details-panel]').textContent).toContain('8.000'),
+    );
+  },
+);

@@ -332,7 +332,7 @@ export function D3ChartWrapper({
       className={cn('flex flex-col w-full', legendElement && 'lg:flex-row')}
       style={scrollablePlot ? { minWidth: scrollablePlot.minWidth } : undefined}
     >
-      <div ref={setContainerRef} className="relative flex-1 min-w-0">
+      <div data-slot="chart-plot" ref={setContainerRef} className="relative flex-1 min-w-0">
         <div className="relative">
           <svg
             translate="no"
@@ -452,8 +452,9 @@ export function D3ChartWrapper({
     </div>
   );
 
+  const Root = caption ? 'figure' : 'div';
   return (
-    <div id={chartId} data-testid={testId}>
+    <Root id={chartId} data-testid={testId}>
       {caption && <figcaption>{caption}</figcaption>}
       {scrollablePlot ? (
         <>
@@ -487,6 +488,6 @@ export function D3ChartWrapper({
         plot
       )}
       {footer && <div data-slot="chart-footer">{footer}</div>}
-    </div>
+    </Root>
   );
 }

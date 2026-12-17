@@ -412,6 +412,29 @@ EP 和块交换图例先将共同维度移至副标题，再应用可见性设�
 激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
 （tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 
+### Reading the chart / 读图说明
+
+EP controls stay in place when a choice is unavailable. The mode summary shows All
+when both modes are selected. Choosing a backend temporarily shows Series.
+Disabled entries can come from elsewhere in the run. For compatible values, read the
+view's `options`. For the Series legend, use distinct `seriesId` values in `ep.points`
+before hiding lines. A series can remain in `ep.series` without a positive, finite
+measurement at the selected operation, metric and percentile. The log chart omits
+it. Axis ticks are a subset of the measurements on the X axis. Zooming, line
+patterns, colors and label rounding do not change the measurements returned by the API.
+Use the arrow keys to navigate points, Enter to inspect one and Escape to close details.
+During refresh the page keeps the previous results and their source together until
+the next run loads.
+
+EP 控件的位置固定，不可用的选项会置灰。选中两种 Kernel 模式时，控件显示“全部”。
+指定后端后，图表暂时切换到“序列”视图。灰色选项可能来自同一次运行的其他配置。
+可用选项以视图 API 返回的 `options` 为准。要还原隐藏曲线前的序列图例，请按
+`ep.points` 中的 `seriesId` 去重。对于选定的操作、指标和延迟分位点，若某个序列
+没有可绘制的有限正值，`ep.series` 仍会保留该序列，但对数图不显示它。
+X 轴按可用空间标注部分实测值。缩放、线型、颜色及标签的舍入均不影响 API 返回的实测值。
+可用方向键切换数据点，按 Enter 查看详情，按 Esc 关闭。刷新时，页面会保留上次加载的
+结果和对应的源代码链接，直到新运行加载完成。
+
 ## Known-support matrix
 
 The bottom of the page carries the curated known-support matrix: every SKU × library pairing for

@@ -7,7 +7,19 @@ import {
   swapMeta,
 } from '@semianalysisai/inferencex-db/collectivex/swap-test-fixture';
 
-import { $, $$, click, hover, contains, eventually, fakeLayout, get, render } from '@/test/dom';
+import {
+  $,
+  $$,
+  click,
+  hover,
+  focus,
+  press,
+  contains,
+  eventually,
+  fakeLayout,
+  get,
+  render,
+} from '@/test/dom';
 import { buildShareUrl } from '@/lib/routing/url-state';
 
 import {
@@ -22,13 +34,16 @@ import {
 
 let dataset = makeMixedWorkloadDataset();
 let entries: unknown[] = [];
+let listState = {};
+let runState = {};
+let historyState = {};
 mock.module('@/lib/i18n/use-locale', () => ({
   useLocale: () => (window.location.pathname.startsWith('/zh/') ? 'zh' : 'en'),
 }));
 mock.module('@/hooks/api/use-collectivex', () => ({
-  useCollectiveXRuns: () => ({ data: { runs: [dataset.run] } }),
-  useCollectiveXRunDatasets: () => [{ data: dataset }],
-  useCollectiveXChangelog: () => ({ data: { entries } }),
+  useCollectiveXRuns: () => ({ data: { runs: [dataset.run] }, ...listState }),
+  useCollectiveXRunDatasets: () => [{ data: dataset, ...runState }],
+  useCollectiveXChangelog: () => ({ data: { entries }, ...historyState }),
   useInvalidateCollectiveXChangelog: () => () => {},
 }));
 
@@ -56,6 +71,9 @@ function expectCoverage(measured: string, terminal: string, zh = false) {
 
 afterEach(() => {
   entries = [];
+  listState = {};
+  runState = {};
+  historyState = {};
   dataset = makeMixedWorkloadDataset();
   window.history.replaceState(null, '', '/');
 });
@@ -107,10 +125,10 @@ it('reopens the mixed-case FP8 share with the same EP16 chart and controls', () 
     const mounted = render(<CollectiveXDisplay />);
     expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
     expect(
-      get('[data-testid="collectivex-precision-toggle"] [aria-selected="true"]').textContent,
+      get('[data-testid="collectivex-precision-toggle"] [aria-pressed="true"]').textContent,
     ).toBe('FP8');
     expect(
-      get('[data-testid="collectivex-percentile-toggle"] [aria-selected="true"]').textContent,
+      get('[data-testid="collectivex-percentile-toggle"] [aria-pressed="true"]').textContent,
     ).toBe('p90');
     expect(chart().textContent).toContain('Round trip (fresh entry)');
     expect(chart().textContent).toContain('Payload bandwidth');
@@ -315,8 +333,8 @@ it('keeps pending models accessible from a measured swap run', async () => {
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect($('[data-testid="collectivex-swap-section"]')).not.toBeNull();
-  expect(get('[data-testid="swap-metric"] [aria-selected="true"]').textContent).toBe('Latency');
-  click(contains('[data-testid="collectivex-suite-filter"] [role="tab"]', 'EP'));
+  expect(get('[data-testid="swap-metric"] [aria-pressed="true"]').textContent).toBe('Latency');
+  click(contains('[data-testid="collectivex-suite-filter"] button', 'EP'));
   expect(model().textContent).toBe('DeepSeek V4 Pro');
   expectCoverage('0/1', '0/1');
   expect($('[data-testid="collectivex-empty-state"]')).not.toBeNull();
@@ -509,6 +527,11 @@ it('allows removing a checked unavailable mode without losing the normal Kimi re
   );
   expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
   expect(chart().textContent).toContain('Kimi K3.1 Pro');
+  await eventually(() =>
+    expect(document.activeElement).toBe(
+      get('[data-testid="collectivex-precision-toggle"] button:enabled'),
+    ),
+  );
 });
 
 it('recovers from a link with just an unavailable mode by removing it', async () => {
@@ -831,11 +854,11 @@ it.each(['/colx', '/zh/colx'])(
     expect(get('[data-testid="collectivex-view-select"]').textContent).toBe(zh ? '序列' : 'Series');
     expect(get('[data-testid="collectivex-mode-select"]').hasAttribute('disabled')).toBe(true);
     expect($('[data-testid="collectivex-empty-state"]', chart())).not.toBeNull();
-    expect($('figcaption', chart())).toBeNull();
+    expect($('figure > figcaption', chart())).not.toBeNull();
     dataset = makeSwapWithPendingEp();
     window.history.replaceState(null, '', `${path}?cx_workload=kimi-k3.1-pro`);
     render(<CollectiveXDisplay />);
-    for (const control of ['phase-toggle', 'precision-toggle', 'mode-select', 'ep-select']) {
+    for (const control of ['mode-select', 'ep-select']) {
       const el = get(`[data-testid="collectivex-${control}"]`);
       expect(el.textContent).toBe(zh ? '不可用' : 'Unavailable');
       expect(el.matches(':disabled') || Boolean($('button:disabled', el))).toBe(true);
@@ -1038,7 +1061,333 @@ it('does not blame unmatched filters for a missing percentile in an aggregate vi
   fakeLayout(1280);
   render(<CollectiveXDisplay />);
   expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
-  expect(chart().textContent).toContain(
-    'No positive p99 values for Pair period (chained) · Latency',
-  );
+  expect(chart().textContent).toContain('No matching series reports p99 latency.');
 });
+
+it.each(['/colx', '/zh/colx'])(
+  'keeps the filter and plot slots through loading, failure and recovery on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    fakeLayout(360);
+    window.history.replaceState(null, '', path);
+    listState = { data: undefined, isLoading: true };
+    runState = { data: undefined };
+    const mounted = render(<CollectiveXDisplay />);
+    const heading = get('h1');
+    const placeholder = () =>
+      get('[data-testid="collectivex-chart-placeholder"]', mounted.container);
+    const slot = placeholder();
+    const filters = () => get('[data-slot="control-panel"] > fieldset', mounted.container);
+    const tracks = filters().className;
+    expect(get('[data-testid="collectivex-loading"]').getAttribute('role')).toBe('status');
+    expect($('[data-testid="collectivex-support-matrices"]')).toBeNull();
+    listState = { data: undefined, error: new Error('private') };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[role="alert"]').textContent).not.toContain('private');
+    expect(placeholder()).toBe(slot);
+    listState = {};
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[data-testid="collectivex-selected-runs-loading"]').getAttribute('role')).toBe(
+      'status',
+    );
+    runState = { data: undefined, error: new Error('private') };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[role="alert"] button').textContent).toBe(zh ? '重试' : 'Retry');
+    expect(placeholder()).toBe(slot);
+    runState = {};
+    historyState = { data: undefined, isLoading: true };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('h1')).toBe(heading);
+    expect(filters().className).toBe(tracks);
+    expect(filters().children).toHaveLength(10);
+    const history = get('[data-testid="collectivex-changelog"] [role="region"]');
+    expect(get('[role="status"]', history).textContent).toContain(zh ? '正在加载' : 'Loading');
+    historyState = { error: new Error('private') };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[role="alert"]', history).textContent).toContain(zh ? '刷新' : 'Refresh');
+    historyState = {};
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[role="status"]', history).textContent).toContain(zh ? '没有' : 'No changes');
+    listState = { data: { runs: [] } };
+    runState = { data: undefined };
+    mounted.rerender(<CollectiveXDisplay />);
+    expect(get('[data-testid="collectivex-no-runs-selected"]').getAttribute('role')).toBe('status');
+    expect($('[data-testid="collectivex-main-chart"]')).toBeNull();
+    expect($('[data-testid="collectivex-support-matrices"]')).not.toBeNull();
+  },
+);
+
+it('keeps fixed choices, marks incompatible options, names popups and preserves the SVG on model changes', async () => {
+  fakeLayout(390);
+  window.history.replaceState(null, '', '/colx');
+  render(<CollectiveXDisplay />);
+  const svg = get('svg[data-testid="d3-chart-svg"]');
+  const phase = get('[data-testid="collectivex-phase-toggle"]');
+  expect(phase.getAttribute('role')).toBe('group');
+  expect(phase.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Phase');
+  expect($$('button', phase).map((b) => b.textContent)).toEqual(['Decode', 'Prefill']);
+  expect(get('button:disabled', phase).textContent).toBe('Prefill');
+  expect(
+    $$('[data-testid="collectivex-precision-toggle"] button').map((b) => b.textContent),
+  ).toEqual(['BF16', 'FP8']);
+  expect($('[role="tablist"]')).toBeNull();
+  click(get('[data-testid="collectivex-y-axis-select"]'));
+  const list = await eventually(() => get('[role="listbox"]'));
+  expect(list.getAttribute('aria-label')).toBe('Y axis');
+  expect(Object.hasOwn(contains('[role="option"]', 'Token rate').dataset, 'disabled')).toBe(true);
+  press('Escape', list);
+  await eventually(() => expect($('[role="listbox"]')).toBeNull());
+  click(model());
+  click(await eventually(() => contains('[role="option"]', 'DeepSeek V4 Pro')));
+  expect(get('[data-testid="collectivex-phase-toggle"]')).toBe(phase);
+  expect(get('svg[data-testid="d3-chart-svg"]')).toBe(svg);
+  expect(svg.getAttribute('height')).toBe('560');
+  expect(get('figure > figcaption').textContent).not.toContain('Kimi');
+});
+
+it('keeps the recovery selector in place for long unknown workloads', async () => {
+  fakeLayout(360);
+  const unknown = 'W'.repeat(100);
+  window.history.replaceState(null, '', `/colx?cx_workload=${unknown}`);
+  render(<CollectiveXDisplay />);
+  const selector = model();
+  expect(get('[role=alert]').textContent).toContain(unknown);
+  expect(get('[role=alert]').parentElement?.className).toContain('overflow-wrap:anywhere');
+  expect(get('[data-testid="collectivex-operation-select"]').matches(':disabled')).toBe(true);
+  click(selector);
+  click(await eventually(() => contains('[role=option]', 'Kimi K3.1 Pro')));
+  expect(model()).toBe(selector);
+  expect(get('[data-testid="collectivex-operation-select"]').matches(':disabled')).toBe(false);
+});
+
+it('keeps both mode names in canonical order behind the All summary', () => {
+  dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ mode: 'low-latency' })] });
+  window.history.replaceState(
+    null,
+    '',
+    '/colx?cx_workload=deepseek-v4-pro&cx_mode=low-latency,normal',
+  );
+  fakeLayout(390);
+  render(<CollectiveXDisplay />);
+  const mode = get('[data-testid="collectivex-mode-select"] [title]');
+  expect(mode.title).toBe('Normal, Low-latency');
+  expect(mode.textContent).toBe('All');
+  expect(window.location.search).toContain('low-latency,normal');
+});
+
+it('only offers drawable series for isolation without losing measurements when the operation changes', async () => {
+  dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep' })] });
+  for (const point of dataset.series[1].points) point.components.dispatch = null;
+  window.history.replaceState(null, '', '/colx?cx_view=series&cx_operation=dispatch');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(legendRows()).toHaveLength(1);
+  expect($('[data-legend-remove]')).toBeNull();
+  click(legendRows()[0]);
+  expect(visibleLineIds()).toHaveLength(1);
+  click(get('[data-testid="collectivex-operation-select"]'));
+  click(await eventually(() => contains('[role=option]', 'Round trip')));
+  expect(legendRows()).toHaveLength(2);
+  const dash = $$('.line-path').map((p) => p.getAttribute('stroke-dasharray') ?? 'none');
+  expect(new Set(dash).size).toBe(2);
+  expect(
+    $$('[data-testid="legend-line-swatch"] line')
+      .map((p) => p.getAttribute('stroke-dasharray') ?? 'none')
+      .sort(),
+  ).toEqual(dash.sort());
+});
+
+it('supports keyboard inspection, preserves a pinned band on pointer exit and clears focus on Escape', async () => {
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(360);
+  render(<CollectiveXDisplay />);
+  const points = await eventually(() => {
+    const nodes = $$('.point', chart());
+    expect(nodes.length).toBeGreaterThan(1);
+    return nodes;
+  });
+  expect(points[0].getAttribute('role')).toBe('button');
+  expect(points[0].getAttribute('aria-label')).toContain('µs');
+  expect(points.filter((p) => p.tabIndex === 0)).toHaveLength(1);
+  focus(points[0]);
+  press('ArrowRight');
+  expect(document.activeElement).toBe(points[1]);
+  press('Enter');
+  await eventually(() => expect(details()).toContain('Median'));
+  hover(points[0]);
+  points[0].dispatchEvent(new MouseEvent('mouseleave'));
+  expect($('[data-focused=true]', chart())).not.toBeNull();
+  press('Escape', points[1]);
+  await eventually(() => expect($('[data-focused=true]', chart())).toBeNull());
+  const control = legendRows()[0].control!;
+  expect(get(`[id="${control.getAttribute('aria-describedby')}"]`).textContent).toContain(
+    'isolate',
+  );
+  focus(control);
+  expect($('[data-focused=true]', chart())).not.toBeNull();
+  focus(model());
+  expect($('[data-focused=true]', chart())).toBeNull();
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'names matrix regions and statuses and opens full version information on %s',
+  async (path) => {
+    fakeLayout(390);
+    window.history.replaceState(null, '', path);
+    render(<CollectiveXDisplay />);
+    const matrix = get('[data-testid="collectivex-support-matrix-normal"]');
+    const region = get('[role=region]', matrix);
+    expect(region.tabIndex).toBe(0);
+    expect(region.getAttribute('aria-labelledby')).toBe(get('h3', matrix).id);
+    expect(get('table', region).className).toContain('table-fixed');
+    expect(get('th[scope=row]', region).className).toContain('sticky');
+    const chip = get('[data-status=works]', region);
+    expect(get('.sr-only', chip).textContent).toContain(path.startsWith('/zh') ? '可用' : 'Works');
+    expect(get('[aria-hidden=true]', chip).textContent).toContain('✓');
+    const version = get('button[data-testid="collectivex-known-version"]', region);
+    click(version);
+    const full = await eventually(() => get('[role=dialog] code'));
+    expect(version.title).toContain(full.textContent!);
+  },
+);
+
+it.each(['/colx', '/zh/colx'])(
+  'distinguishes missing operations from zero rates on %s',
+  async (path) => {
+    const zh = path.startsWith('/zh');
+    dataset = buildDataset();
+    for (const p of dataset.series[0].points) p.components.stage = null;
+    fakeLayout(390);
+    window.history.replaceState(null, '', `${path}?cx_operation=stage&cx_view=series`);
+    render(<CollectiveXDisplay />);
+    expect(get('[role=status]', chart()).textContent).toContain(
+      zh ? '均未测量' : 'No matching series measured',
+    );
+    expect($$('.x-axis, .y-axis, .point', chart())).toHaveLength(0);
+    dataset = buildDataset();
+    for (const p of dataset.series[0].points)
+      p.components.dispatch!.payload_data_rate_gbps_at_latency_percentile!.p50 = 0;
+    window.history.replaceState(null, '', `${path}?cx_operation=dispatch&cx_axis=payload-rate`);
+    render(<CollectiveXDisplay />);
+    expect(get('[role=status]', chart()).textContent).toContain(zh ? '正值' : 'No positive');
+    expect($$('.x-axis, .y-axis, .point', chart())).toHaveLength(0);
+    click(get('[data-testid=collectivex-y-axis-select]'));
+    click(await eventually(() => contains('[role=option]', zh ? '延迟' : 'Latency')));
+    expect($$('.point', chart()).length).toBeGreaterThan(0);
+  },
+);
+
+it('keeps the plot on collapse and suite changes and leaves range fills behind the lines', async () => {
+  dataset.swap_blocks = makeSwapWithPendingEp().swap_blocks;
+  fakeLayout(390);
+  window.history.replaceState(null, '', '/colx?cx_view=best');
+  render(<CollectiveXDisplay />);
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  click(get('[data-testid=collectivex-view-select]'));
+  click(await eventually(() => contains('[role=option]', 'Range by SKU')));
+  const band = get('.collectivex-range-band', svg);
+  const line = get('.line-path', svg);
+  expect(band.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const slot = get('[data-slot=chart-legend-wrapper]');
+  click(get('[data-testid=legend-close-button]'));
+  expect(get('[data-slot=chart-legend-wrapper]')).toBe(slot);
+  const suites = get('[data-testid=collectivex-suite-filter]');
+  click(contains('button', 'swap_blocks', suites));
+  expect(get('svg[data-testid=d3-chart-svg]').getAttribute('height')).toBe(
+    svg.getAttribute('height'),
+  );
+  click(get('[data-testid=legend-close-button]'));
+  click(contains('button', 'EP', suites));
+  expect($('[data-testid=legend-open-button]')).not.toBeNull();
+  click(contains('button', 'swap_blocks', suites));
+  expect($('[data-testid=legend-open-button]')).not.toBeNull();
+});
+
+it('accepts a nearby tap, then clears hover text when the percentile changes', async () => {
+  fakeLayout(390);
+  window.history.replaceState(null, '', '/colx');
+  render(<CollectiveXDisplay />);
+  const point = await eventually(() => get('.point', chart()));
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  click(svg, {
+    clientX: Number(point.getAttribute('cx')) + 8,
+    clientY: Number(point.getAttribute('cy')),
+  });
+  await eventually(() => expect(details()).toContain('Median'));
+  click(get('[data-testid=point-details-close]'));
+  hover(point);
+  const tooltip = get('[data-chart-tooltip=collectivex-explorer]');
+  expect(tooltip.style.display).toBe('block');
+  click(contains('[data-testid=collectivex-percentile-toggle] button', 'p99'));
+  expect(tooltip.style.display).toBe('none');
+});
+
+it('preserves the zoomed SVG and band focus until the metric changes', async () => {
+  fakeLayout(1280);
+  window.history.replaceState(null, '', '/colx');
+  render(<CollectiveXDisplay />);
+  const svg = get('svg[data-testid=d3-chart-svg]');
+  const zoom = () => Reflect.get(svg, '__zoom').k;
+  click(await eventually(() => get('.point', chart())));
+  svg.dispatchEvent(
+    new WheelEvent('wheel', {
+      deltaY: -240,
+      shiftKey: true,
+      clientX: 300,
+      clientY: 180,
+      bubbles: true,
+    }),
+  );
+  await eventually(() => expect(zoom()).toBeGreaterThan(1));
+  expect($('[data-focused=true]', svg)).not.toBeNull();
+  const scale = zoom();
+  click(model());
+  click(await eventually(() => contains('[role=option]', 'DeepSeek V4 Pro')));
+  expect(get('svg[data-testid=d3-chart-svg]')).toBe(svg);
+  expect(zoom()).toBe(scale);
+  await eventually(() => expect($('[data-testid=point-details-panel]')).toBeNull());
+  click(get('[data-testid=collectivex-y-axis-select]'));
+  click(await eventually(() => contains('[role=option]', 'Payload bandwidth')));
+  await eventually(() => expect(zoom()).toBe(1));
+});
+
+it('keeps details while revalidating an unchanged dataset', async () => {
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  const mounted = render(<CollectiveXDisplay />);
+  const point = await eventually(() => get('.point', chart()));
+  click(point);
+  const original = details();
+  runState = { isFetching: true };
+  mounted.rerender(<CollectiveXDisplay />);
+  runState = {};
+  mounted.rerender(<CollectiveXDisplay />);
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+  expect(details()).toBe(original);
+  expect(get('.point', chart())).toBe(point);
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'keeps a hidden measurement hidden when the selected series lacks a tail on %s',
+  async (path) => {
+    const zh = path.startsWith('/zh');
+    dataset = buildDataset({ shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep' })] });
+    for (const point of dataset.series[1].points)
+      point.components.pair_period!.latency_us.p99 = null;
+    fakeLayout(414);
+    window.history.replaceState(null, '', `${path}?cx_view=series`);
+    render(<CollectiveXDisplay />);
+    click(contains('[data-testid="chart-legend"] label', 'NCCL EP'));
+    const hidden = new URLSearchParams(window.location.search).get('cx_hidden');
+    expect(hidden).toBeTruthy();
+    click(contains('[data-testid="collectivex-percentile-toggle"] button', 'p99'));
+    expect(visibleLineIds()).toHaveLength(0);
+    expect(get('[role=status]', chart()).textContent).toContain(zh ? '均已隐藏' : 'are hidden');
+    expect(new URLSearchParams(window.location.search).get('cx_hidden')).toBe(hidden);
+    click(get('[data-testid="collectivex-reset-filter"]'));
+    await eventually(() => expect(visibleLineIds()).toHaveLength(1));
+    expect(legendRows()[0].title).toContain('DeepEP V2');
+  },
+);

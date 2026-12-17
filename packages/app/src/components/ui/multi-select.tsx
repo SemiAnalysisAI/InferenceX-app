@@ -83,6 +83,8 @@ interface MultiSelectProps {
   searchable?: boolean;
   closeOnSelect?: boolean;
   plainSelectedText?: boolean;
+  /** Compact trigger text with the full selection retained in the title. */
+  plainSummary?: string;
   wrapSelectedChips?: boolean;
   showSelectionSummary?: boolean;
   searchPlaceholder?: string;
@@ -118,6 +120,7 @@ function MultiSelect({
   searchable = true,
   closeOnSelect = true,
   plainSelectedText = false,
+  plainSummary,
   wrapSelectedChips = true,
   showSelectionSummary = true,
   searchPlaceholder,
@@ -445,7 +448,8 @@ function MultiSelect({
               <span className="text-foreground flex min-w-0 items-center gap-1.5">
                 {selectedOptions.length === 1 && selectedOptions[0].icon}
                 <span className="block min-w-0 truncate" title={selectionTitle}>
-                  {(selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
+                  {plainSummary ||
+                    (selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
                     selectionTitle}
                 </span>
               </span>

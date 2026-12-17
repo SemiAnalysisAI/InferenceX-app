@@ -2,7 +2,9 @@
 
 import { Card } from '@/components/ui/card';
 import { Heading } from '@/components/ui/heading';
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { track } from '@/lib/analytics/analytics';
 
 import { useLocale } from '@/lib/i18n/use-locale';
 
@@ -90,9 +92,10 @@ function EpChip({
 }) {
   const t = STRINGS[useLocale()];
   const { glyph, className: glyphClass } = EP_GLYPH[ep.status];
-  const label = `EP${degree} ${glyph}${noteNumber === null ? '' : formatNote(noteNumber)}`;
+  const label = `EP${degree} ${t[ep.status]}${noteNumber === null ? '' : formatNote(noteNumber)}`;
   return (
     <span
+      role="img"
       data-testid="collectivex-known-ep"
       data-degree={degree}
       data-status={ep.status}
@@ -100,8 +103,14 @@ function EpChip({
       aria-label={noteText ? `${label}${t.colon}${noteText}` : label}
       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs leading-none whitespace-nowrap ${EP_CHIP_CLASS[ep.status]}`}
     >
-      EP{degree} <span className={glyphClass}>{glyph}</span>
-      {noteNumber === null ? null : <sup className="font-sans">{noteNumber}</sup>}
+      <span className="sr-only">
+        {label}
+        {noteText && t.colon + noteText}
+      </span>
+      <span aria-hidden="true" className="inline-flex items-center gap-1">
+        EP{degree} <span className={glyphClass}>{glyph}</span>
+        {noteNumber === null ? null : <sup className="font-sans">{noteNumber}</sup>}
+      </span>
     </span>
   );
 }
@@ -116,12 +125,13 @@ export function CollectiveXSupportMatrices({
 }) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const id = useId();
   const support = useMemo(() => collectiveXKnownSupport(workload), [workload]);
   const versions = useMemo(() => collectiveXKnownVersions(series), [series]);
 
   if (!support)
     return (
-      <Card data-testid="collectivex-support-matrices">
+      <Card data-testid="collectivex-support-matrices" className="min-w-0 [overflow-wrap:anywhere]">
         <Heading level="card">
           {t.title} · {collectiveXWorkloadLabel(workload!, locale)}
         </Heading>
@@ -135,21 +145,21 @@ export function CollectiveXSupportMatrices({
   return (
     <Card data-testid="collectivex-support-matrices" className="min-w-0">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <Heading level="card">
+        <div className="min-w-0">
+          <Heading level="card" className="h-12 overflow-y-auto xl:h-6">
             {t.title}
             {workload && ` · ${collectiveXWorkloadLabel(workload, locale)}`}
           </Heading>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.description}</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-muted-foreground lg:max-w-sm">
           <LegendKey status="works" label={t.works} />
           <LegendKey status="broken" label={t.broken} />
           <LegendKey status="na" label={t.na} />
         </div>
       </div>
 
-      <div className="mt-6 grid min-w-0 gap-8">
+      <div className="mt-6 grid min-w-0 grid-cols-1 gap-8">
         {MODES.map((mode) => {
           const noteOrder = collectiveXKnownFootnoteOrder(mode, support);
           const noteNumberOf = (note: string | undefined): number | null =>
@@ -160,9 +170,16 @@ export function CollectiveXSupportMatrices({
               data-testid={`collectivex-support-matrix-${mode}`}
               className="min-w-0 space-y-3"
             >
-              <h3 className="text-sm font-medium">{t.modes[mode]}</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-max border-collapse text-sm">
+              <h3 id={`${id}-${mode}`} className="text-sm font-medium">
+                {t.modes[mode]}
+              </h3>
+              <div
+                className="overflow-x-auto"
+                role="region"
+                tabIndex={0}
+                aria-labelledby={`${id}-${mode}`}
+              >
+                <table className="w-full min-w-[72rem] table-fixed border-collapse text-sm">
                   <caption className="sr-only">
                     {t.modes[mode]} · {t.axes}
                   </caption>
@@ -170,7 +187,7 @@ export function CollectiveXSupportMatrices({
                     <tr className="border-b border-border/30">
                       <th
                         scope="col"
-                        className="px-3 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground"
+                        className="sticky left-0 z-10 w-28 bg-card px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground"
                       >
                         {t.axes}
                       </th>
@@ -190,7 +207,7 @@ export function CollectiveXSupportMatrices({
                       <tr key={sku} className="border-t border-border/20">
                         <th
                           scope="row"
-                          className="px-3 py-2 text-left font-mono text-xs font-medium whitespace-nowrap"
+                          className="sticky left-0 z-10 bg-card px-2 py-2 text-left font-mono text-xs font-medium whitespace-nowrap"
                         >
                           {sku.toUpperCase()}
                         </th>
@@ -205,50 +222,82 @@ export function CollectiveXSupportMatrices({
                               data-mode={mode}
                               data-sku={sku}
                               data-library={library}
-                              className="border-l border-border/20 px-2 py-1.5 text-center"
+                              className="border-l border-border/20 px-1 py-1.5 text-center"
                             >
-                              {pairNa ? (
-                                <span
-                                  data-testid="collectivex-known-na"
-                                  title={noteTextOf(kase.ep8.note) ?? undefined}
-                                  aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}${t.colon}${t.na}${
-                                    noteTextOf(kase.ep8.note)
-                                      ? ` — ${noteTextOf(kase.ep8.note)}`
-                                      : ''
-                                  }`}
-                                  className="text-muted-foreground/60"
-                                >
-                                  —{kase.ep8.note ? <sup>{noteNumberOf(kase.ep8.note)}</sup> : null}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1">
-                                  <EpChip
-                                    ep={kase.ep8}
-                                    degree={8}
-                                    noteNumber={noteNumberOf(kase.ep8.note)}
-                                    noteText={noteTextOf(kase.ep8.note)}
-                                    formatNote={t.note}
-                                  />
-                                  <EpChip
-                                    ep={kase.ep16}
-                                    degree={16}
-                                    noteNumber={noteNumberOf(kase.ep16.note)}
-                                    noteText={noteTextOf(kase.ep16.note)}
-                                    formatNote={t.note}
-                                  />
-                                </span>
-                              )}
-                              {cellVersions.length > 0 ? (
-                                <span
-                                  data-testid="collectivex-known-version"
-                                  title={`${t.version}${t.colon}${cellVersions.join(t.separator)}`}
-                                  className="mt-1 block font-mono text-2xs leading-tight whitespace-nowrap text-muted-foreground"
-                                >
-                                  {[
-                                    ...new Set(cellVersions.map(collectiveXShortLibraryVersion)),
-                                  ].join(t.separator)}
-                                </span>
-                              ) : null}
+                              <div className="flex h-6 items-center justify-center">
+                                {pairNa ? (
+                                  <span
+                                    role="img"
+                                    data-testid="collectivex-known-na"
+                                    title={noteTextOf(kase.ep8.note) ?? undefined}
+                                    aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}${t.colon}${t.na}${
+                                      noteTextOf(kase.ep8.note)
+                                        ? ` — ${noteTextOf(kase.ep8.note)}`
+                                        : ''
+                                    }`}
+                                    className="text-muted-foreground/60"
+                                  >
+                                    —
+                                    {kase.ep8.note ? (
+                                      <sup>{noteNumberOf(kase.ep8.note)}</sup>
+                                    ) : null}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1">
+                                    <EpChip
+                                      ep={kase.ep8}
+                                      degree={8}
+                                      noteNumber={noteNumberOf(kase.ep8.note)}
+                                      noteText={noteTextOf(kase.ep8.note)}
+                                      formatNote={t.note}
+                                    />
+                                    <EpChip
+                                      ep={kase.ep16}
+                                      degree={16}
+                                      noteNumber={noteNumberOf(kase.ep16.note)}
+                                      noteText={noteTextOf(kase.ep16.note)}
+                                      formatNote={t.note}
+                                    />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 h-5">
+                                {cellVersions.length > 0 ? (
+                                  <Popover
+                                    onOpenChange={(open) => {
+                                      if (open)
+                                        track('collectivex_version_opened', {
+                                          gpu: sku,
+                                          backend: library,
+                                          mode,
+                                        });
+                                    }}
+                                  >
+                                    <PopoverTrigger
+                                      data-testid="collectivex-known-version"
+                                      title={`${t.version}${t.colon}${cellVersions.join(t.separator)}`}
+                                      className="block w-full truncate font-mono text-2xs leading-5 text-muted-foreground underline decoration-dotted underline-offset-2"
+                                    >
+                                      {[
+                                        ...new Set(
+                                          cellVersions.map(collectiveXShortLibraryVersion),
+                                        ),
+                                      ].join(t.separator)}
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      aria-label={t.version}
+                                      className="max-h-64 max-w-[calc(100vw-2rem)] overflow-y-auto text-xs [overflow-wrap:anywhere]"
+                                    >
+                                      <p>{t.version}</p>
+                                      {cellVersions.map((version) => (
+                                        <code key={version} className="block">
+                                          {version}
+                                        </code>
+                                      ))}
+                                    </PopoverContent>
+                                  </Popover>
+                                ) : null}
+                              </div>
                             </td>
                           );
                         })}
@@ -258,10 +307,17 @@ export function CollectiveXSupportMatrices({
                 </table>
               </div>
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground">{t.notes}</h4>
+                <h4
+                  id={`${id}-${mode}-notes`}
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {t.notes}
+                </h4>
                 <ol
                   data-testid={`collectivex-known-notes-${mode}`}
-                  className="mt-1.5 list-decimal space-y-1 pl-5 text-xs text-muted-foreground"
+                  tabIndex={0}
+                  aria-labelledby={`${id}-${mode} ${id}-${mode}-notes`}
+                  className="mt-1.5 h-56 list-decimal space-y-1 overflow-y-auto pl-5 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {noteOrder.map((note) => (
                     <li key={note}>{COLLECTIVEX_KNOWN_FOOTNOTES[note][locale]}</li>
