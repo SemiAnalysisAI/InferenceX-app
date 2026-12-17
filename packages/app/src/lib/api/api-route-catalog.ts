@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '5586a1010dcc5c90fa4557fd5d72ab806f66a0a3d3eac62b8a38a612d7c23564',
+    sourceSha256: '8c17d6095a886a599fb2bdd5af9662cfd6d66b73c4e06d00a4167e7c9c102d20',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -131,7 +131,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-current-inferencex-image-view',
-    sourceSha256: 'f63cfee912b1346eecf531368ca05898484d902df52fa8465e7bed7987664b22',
+    sourceSha256: 'e2b5971f0c38581659e3f772e1b3c3e2325a36eaf50c3f3cd33b3f7234b26618',
   },
   {
     source: 'src/app/api/v1/views/evaluation/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '1647cc7a4a2e59a420ebd43c24a002da711892dbcfa4d4f8030083b3a86caac5',
+    sourceSha256: '55c3ae26d2f1e657969a89d64b38c1c6833fe47a329599bc34abcb863a767725',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '915f2eb7d1002028e9860aace53431dde89747007f146d777eb9ca1a3ead1f89',
+    sourceSha256: '9f8804ea22ccb38aadecf68b6eda8467c0b26a00ff4a3939ff3b4ff0c4e44530',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -1488,10 +1488,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: '174c1fea08b10596d6ac3202bf21d6da0bfbbfc16f6aec9944d070cebb12ba2a',
+    sourceSha256: '9f08b0766c1c416c3c4eb71b5bc217d1cc09b30db8c766a4010de4b3f9f53c39',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/swap-data.ts',
+    sourceSha256: 'b22c0bf37f466d1b9fe5f0a76e8359209c11209902d01ede2c6affb7b9588a9d',
+    reviewArea: {
+      en: 'CollectiveX swap series labels, ranges and nominal rooflines.',
+      zh: 'CollectiveX 块交换序列标签、范围和标称硬件带宽参考线。',
     },
   },
   {

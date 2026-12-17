@@ -104,7 +104,9 @@ evidence behind each declaration.
 
 The maintained positive scopes cover one strict-v2 PowerX configuration, AgentX
 summaries, its result provenance, the dated GLM-5.1/MI355X/SGLang comparison,
-explicit TCO test assumptions, and an exact CollectiveX pair. The verifier also
+explicit TCO test assumptions, and the two latest measured CollectiveX uploads
+from one saved run list. Both IDs must be positive, distinct and below 10¹⁰.
+The comparison must still have at least one comparable pair. The verifier also
 keeps a valid empty PowerX bundle and an exit-3 policy result. These scopes are
 release fixtures, not market prices or causal performance claims.
 

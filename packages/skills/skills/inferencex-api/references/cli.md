@@ -70,9 +70,8 @@ inferencex releases compare --model GLM-5 --hardware h200_sxm --framework vllm \
   --before-image vllm:before --after-image vllm:after \
   --output-dir evidence/releases --min-comparable-pairs 1
 
-# CollectiveX: explicit run identities retain source revision and attempt context.
-inferencex collectivex compare --left 90071992547409930001 \
-  --right 90071992547409930002 --output-dir evidence/collectivex \
+# Compare the two latest measured CollectiveX runs. / 对比最近两次有实测结果的 CollectiveX 运行。
+inferencex collectivex compare --output-dir evidence/collectivex \
   --min-comparable-pairs 1
 ```
 

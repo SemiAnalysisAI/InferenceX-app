@@ -58,8 +58,7 @@ function showView(label: string) {
   // Radix Select refocuses its trigger after closing; opening the next menu before that lets the
   // returning focus land outside it and dismiss it.
   cy.get('[data-testid="collectivex-view-select"]').should('have.text', label).and('have.focus');
-  // A view's legend labels resize the plot, which re-renders a frame later at its new width and
-  // drops any tooltip pinned before that, so wait until the chart matches its container.
+  // Wait for the SVG to match the available plot width before interacting with points.
   cy.get('[data-testid="collectivex-explorer-chart"] [data-testid="d3-chart-svg"]').should(
     ($svg) => {
       expect(Number($svg.attr('width'))).to.be.closeTo(
@@ -70,13 +69,13 @@ function showView(label: string) {
   );
 }
 
-function suiteTabs() {
-  return cy.get('[data-testid="collectivex-suite-filter"] [role="tab"]');
+function suiteButtons() {
+  return cy.get('[data-testid="collectivex-suite-filter"] button');
 }
 
 function showSuite(label: 'EP' | 'swap_blocks') {
-  cy.get('[data-testid="collectivex-suite-filter"]').contains('[role="tab"]', label).click();
-  cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+  cy.get('[data-testid="collectivex-suite-filter"]').contains('button', label).click();
+  cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
     'have.text',
     label,
   );
@@ -107,7 +106,7 @@ describe('CollectiveX EP workload selection', () => {
     cy.get(selector).should('have.text', 'Kimi K3.1 Pro');
     cy.get(description).should(
       'contain.text',
-      '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
+      '896 experts · top-16 · Token width 3584 · SPEED-Bench coding routing',
     );
     cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
     checkCoverage('2/3', '2/3', 2);
@@ -123,7 +122,7 @@ describe('CollectiveX EP workload selection', () => {
     cy.location('search').should('include', 'cx_workload=deepseek-v4-pro');
     cy.get(description).should(
       'contain.text',
-      '384 experts, top-6, 7168-wide tokens, uniform routing',
+      '384 experts · top-6 · Token width 7168 · Uniform random routing',
     );
     checkCoverage('2/2', '2/2', 2);
     cy.get(cell).find('[data-testid="collectivex-known-na"]').should('exist');
@@ -170,14 +169,24 @@ describe('CollectiveX EP workload selection', () => {
       ['/colx', 'unavailable'],
       ['/zh/colx', '没有'],
     ]) {
-      cy.visit(`${path}?cx_workload=missing`);
+      cy.viewport(360, 844);
+      const missing = 'W'.repeat(100);
+      cy.visit(`${path}?cx_workload=${missing}`);
       cy.get('[data-testid="collectivex-display"] [role="alert"]')
         .should('contain.text', message)
-        .and('contain.text', 'missing');
+        .and('contain.text', missing);
       cy.get(chart).should('not.exist');
-      cy.get(selector).click();
-      cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
-      cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+      cy.get(selector).then(($model) => {
+        const before = $model.offset()!;
+        cy.wrap($model).click();
+        cy.contains('[role="option"]', 'Kimi K3.1 Pro').click();
+        cy.get(chart).should('contain.text', 'Kimi K3.1 Pro');
+        cy.get(selector).should(($current) => {
+          const after = $current.offset()!;
+          expect(after.left).to.be.closeTo(before.left, 1);
+          expect(after.top).to.be.closeTo(before.top, 1);
+        });
+      });
     }
   });
 
@@ -203,11 +212,101 @@ describe('CollectiveX EP workload selection', () => {
     cy.get(chart).find('[data-testid="collectivex-range-band"]').should('have.length', 1);
   });
 
+  for (const locale of ['en', 'zh'] as const) {
+    for (const width of [1440, 360, 375, 414]) {
+      it(`fits full-width single-line legend rows and holds the plot in place at ${width}px (${locale})`, () => {
+        const zh = locale === 'zh';
+        const legendData = buildDataset({
+          shards: [
+            makeRawShard({ sku: 'b200-nscale', backend: 'flashinfer-ep', mode: 'low-latency' }),
+            makeRawShard({ sku: 'b200-other', backend: 'flashinfer-ep', mode: 'low-latency' }),
+            makeRawShard({ backend: 'nccl-ep' }),
+            makeRawShard({ backend: 'deepep-v2' }),
+          ],
+        });
+        installRuns([legendData]);
+        installRun(legendData);
+        cy.viewport(width, 900);
+        cy.visit(zh ? '/zh/colx' : '/colx');
+        cy.wait('@run');
+        cy.document().then((doc) => doc.fonts.ready);
+        const svg = `${chart} [data-testid="d3-chart-svg"]`;
+        const rows = `${chart} [data-export-label]`;
+        const check = () =>
+          cy.get(rows).should(($rows) => {
+            const shown = Array.from($rows, (el) =>
+              el.textContent!.trim().replaceAll(/\s+/gu, ' '),
+            );
+            expect(new Set(shown).size).to.equal(shown.length);
+            for (const el of $rows) {
+              const style = el.ownerDocument.defaultView!.getComputedStyle(el);
+              expect(style.whiteSpace).to.eq('nowrap');
+              expect(style.textOverflow).not.to.eq('ellipsis');
+              if (width === 1440) expect(el.textContent).not.to.include('#');
+              expect(el.clientWidth).to.be.greaterThan(0);
+              expect(el.scrollWidth).to.be.at.most(el.clientWidth);
+              expect(el.closest('label')!.title).to.include(el.dataset.exportLabel!);
+              expect(el.dataset.exportLabel).to.include('DeepSeek V4 Pro');
+            }
+          });
+        check();
+        cy.get(svg).then(($svg) => {
+          const before = $svg[0].getBoundingClientRect();
+          const doc = $svg[0].ownerDocument;
+          const top = before.top + doc.defaultView!.scrollY;
+          const support = '[data-testid="collectivex-support-matrices"]';
+          const supportTop =
+            doc.querySelector(support)!.getBoundingClientRect().top + doc.defaultView!.scrollY;
+          const checkGeometry = () =>
+            cy.get(svg).should(($current) => {
+              const after = $current[0].getBoundingClientRect();
+              expect(after.width).to.be.closeTo(before.width, 1);
+              expect(after.left).to.be.closeTo(before.left, 1);
+              expect(after.height).to.equal(before.height);
+              expect(after.top + doc.defaultView!.scrollY).to.be.closeTo(top, 1);
+              expect(
+                doc.querySelector(support)!.getBoundingClientRect().top + doc.defaultView!.scrollY,
+              ).to.be.closeTo(supportTop, 1);
+              expect(doc.documentElement.scrollWidth).to.be.at.most(
+                doc.documentElement.clientWidth,
+              );
+              for (const point of doc.querySelectorAll(`${svg} .point`)) {
+                const circle = point.getBoundingClientRect();
+                const plot = doc.querySelector(`${svg} .x-axis .domain`)!.getBoundingClientRect();
+                expect(circle.left).to.be.greaterThan(plot.left);
+                expect(circle.right).to.be.lessThan(plot.right);
+              }
+            });
+          for (const view of zh
+            ? ['序列', '按 SKU 显示最佳', '按 SKU 显示范围']
+            : ['Series', 'Best by SKU', 'Range by SKU']) {
+            showView(view);
+            check();
+            checkGeometry();
+            cy.get(`${chart} [data-legend-remove]`).first().click({ force: true });
+            check();
+            checkGeometry();
+            cy.get('[data-testid="collectivex-reset-filter"]').click();
+            check();
+            checkGeometry();
+          }
+        });
+        if (zh) {
+          cy.get('[data-testid="collectivex-y-axis-select"]').click();
+          cy.contains('[role="option"]', '激活数据速率').click();
+          cy.get(chart)
+            .should('contain.text', '激活数据总速率按所选延迟分位点计算')
+            .and('not.contain.text', '每芯片有效载荷带宽等于');
+        }
+      });
+    }
+  }
+
   it('shows the model and recorded routing on the Chinese page', () => {
     cy.visit('/zh/colx');
     cy.get('label[for="collectivex-model-select"]').should('have.text', '模型');
     cy.get(description)
-      .should('contain.text', '896 个专家')
+      .should('contain.text', '专家数 896')
       .and('contain.text', 'SPEED-Bench 80 道编程题');
     cy.get(selector).click();
     cy.contains('[role="option"]', 'DeepSeek V4 Pro').click();
@@ -248,13 +347,15 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-precision-toggle"]').should('be.visible');
     cy.get('[data-testid="collectivex-sku-select"]').should('be.visible');
     cy.get('[data-testid="collectivex-backend-select"]').should('be.visible');
-    cy.get('[data-testid="collectivex-mode-select"]').should('not.exist');
+    cy.get('[data-testid="collectivex-mode-select"]')
+      .should('be.disabled')
+      .and('contain.text', 'Normal');
     cy.get('[data-testid="collectivex-fabric-scope-toggle"]').should('not.exist');
     cy.get('[data-testid="collectivex-routing-select"]').should('not.exist');
 
     cy.get('[data-testid="collectivex-main-chart"]')
-      .should('contain.text', 'Pair period (chained) · decode · p50')
-      .and('contain.text', 'deepep-v2');
+      .should('contain.text', 'Pair period (chained) · Decode · p50')
+      .and('contain.text', 'DeepEP V2');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
 
     cy.get('[data-testid="collectivex-ep-select"]').click();
@@ -285,21 +386,24 @@ describe('CollectiveX neutral run view', () => {
     cy.contains('[role="option"]', 'EP8').click();
     cy.location('search').should('include', 'cx_ep=8');
     cy.get('[data-testid="collectivex-empty-state"]').should('not.exist');
-    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'nccl-ep');
+    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'NCCL EP');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
 
   it('switches the y-axis to per-GPU payload bandwidth', () => {
     cy.get('[data-testid="collectivex-y-axis-select"]').click();
-    cy.contains('[role="option"]', 'Payload BW / chip').click();
+    cy.contains('[role="option"]', 'Payload bandwidth / chip').click();
     cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'Payload bandwidth');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
 
     cy.get('[data-testid="collectivex-y-axis-select"]').click();
-    cy.contains('[role="option"]', 'Activation rate').click();
+    cy.contains('[role="option"]', 'Activation-data rate').click();
     cy.get('[data-testid="collectivex-main-chart"]')
-      .should('contain.text', 'Activation-data rate')
-      .and('not.contain.text', 'Payload rate is derived');
+      .should(
+        'contain.text',
+        'Aggregate activation-data rate is derived at the selected latency percentile',
+      )
+      .and('not.contain.text', 'Payload bandwidth per chip equals');
   });
 
   it('defaults to one range band per SKU across libraries while Backend is All', () => {
@@ -314,7 +418,7 @@ describe('CollectiveX neutral run view', () => {
 
     cy.get('[data-testid="collectivex-explorer-chart"] .point').first().click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
-      .should('contain.text', 'Range Across Libraries')
+      .should('not.contain.text', 'Range Across Libraries')
       .and('contain.text', 'Median')
       .and('contain.text', '1 library at this point');
     cy.get('@band')
@@ -339,9 +443,24 @@ describe('CollectiveX neutral run view', () => {
     showView('Series');
     cy.get('[data-testid="collectivex-range-band"]').should('not.exist');
     showView('Range by SKU');
-    cy.get('[data-testid="collectivex-backend-select"]').click();
-    cy.get('[role="option"]').not(':contains("All")').first().click();
-    cy.get('[data-testid="collectivex-view-select"]').should('not.exist');
+    const axis = '[data-testid="collectivex-y-axis-select"]';
+    cy.get(axis).then(($axis) => {
+      const initialScroll = $axis[0].ownerDocument.defaultView!.scrollY;
+      const before = $axis[0].getBoundingClientRect();
+      cy.get('[data-testid="collectivex-backend-select"]').click();
+      cy.get('[role="option"]:not([data-disabled])').not(':contains("All")').first().click();
+      cy.get(axis).should(($current) => {
+        const after = $current[0].getBoundingClientRect();
+        expect(after.left).to.be.closeTo(before.left, 1);
+        expect(after.top + $current[0].ownerDocument.defaultView!.scrollY).to.be.closeTo(
+          before.top + initialScroll,
+          1,
+        );
+      });
+    });
+    cy.get('[data-testid="collectivex-view-select"]')
+      .should('be.disabled')
+      .and('have.text', 'Series');
     cy.get('[data-testid="collectivex-range-band"]').should('not.exist');
   });
 
@@ -372,7 +491,9 @@ describe('CollectiveX neutral run view', () => {
     });
     cy.get('[data-testid="collectivex-explorer-chart"] svg').first().click(5, 5, { force: true });
 
-    cy.get('[data-testid="collectivex-main-chart"]').contains('B200 · EP8').click();
+    cy.get('[data-testid="collectivex-main-chart"]')
+      .contains('[data-testid="chart-legend"] label', /^B200$/u)
+      .click();
     cy.get('[data-testid="collectivex-range-band"]').should('have.length', 1);
     showView('Series');
     showView('Range by SKU');
@@ -381,7 +502,14 @@ describe('CollectiveX neutral run view', () => {
 
   it('draws the best library per token count for each SKU in the Best by SKU view', () => {
     const twoLibraries = buildDataset({
-      shards: [makeRawShard(), makeRawShard({ backend: 'nccl-ep', implName: 'nccl-ep' })],
+      shards: [
+        makeRawShard(),
+        makeRawShard({
+          backend: 'nccl-ep',
+          implName: 'nccl-ep',
+          rows: Array.from({ length: 10 }, (_, i) => ({ tokensPerRank: 2 ** i, pairUs: 400 + i })),
+        }),
+      ],
     });
     installRuns([twoLibraries]);
     installRun(twoLibraries);
@@ -394,7 +522,8 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-range-note"]').should('contain.text', 'best value');
     cy.get('[data-testid="collectivex-explorer-chart"] .point').first().click({ force: true });
     cy.get('[data-testid="point-details-panel"]')
-      .should('contain.text', 'Best ·')
+      .should('contain.text', 'Best · NCCL EP · Normal')
+      .and('contain.text', '400.0 µs')
       .and('contain.text', '2 libraries at this point');
     cy.get('[data-testid="collectivex-explorer-chart"] svg').first().click(5, 5, { force: true });
     showView('Range by SKU');
@@ -436,8 +565,8 @@ describe('CollectiveX neutral run view', () => {
       expect(option.contains(hit), 'menu stays above the following chart card').to.equal(true);
     });
     cy.get('[data-testid="chart-legend"]')
-      .should('contain.text', 'normal')
-      .and('contain.text', 'low-latency');
+      .should('contain.text', 'Normal')
+      .and('contain.text', 'Low-latency');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 2);
     cy.contains('[role="option"]', /^Normal$/u).click();
     cy.get('[data-testid="collectivex-mode-select"]').click();
@@ -449,7 +578,9 @@ describe('CollectiveX neutral run view', () => {
 
     cy.get('[data-testid="collectivex-ep-select"]').click();
     cy.contains('[role="option"]', 'EP16').click();
-    cy.get('[data-testid="collectivex-mode-select"]').should('not.exist');
+    cy.get('[data-testid="collectivex-mode-select"]')
+      .should('be.disabled')
+      .and('contain.text', 'Normal');
     cy.get('[data-testid="collectivex-ep-select"]').click();
     cy.contains('[role="option"]', 'EP8').click();
     cy.get('[data-testid="collectivex-ep-select"]').should('have.focus');
@@ -466,8 +597,11 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    cy.get('[data-testid="collectivex-phase-toggle"]').should('contain.text', 'Prefill');
-    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'prefill');
+    cy.get('[data-testid="collectivex-phase-toggle"] button[aria-pressed="true"]').should(
+      'have.text',
+      'Prefill',
+    );
+    cy.get('[data-testid="collectivex-main-chart"]').should('contain.text', 'Prefill');
     cy.get('[data-testid="collectivex-explorer-chart"] .line-path').should('have.length', 1);
   });
 
@@ -503,10 +637,10 @@ describe('CollectiveX neutral run view', () => {
     cy.wait('@runs');
     cy.wait('@run');
 
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['EP']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]').should(
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]').should(
       'have.text',
       'EP',
     );
@@ -519,7 +653,31 @@ describe('CollectiveX neutral run view', () => {
     cy.reload();
     cy.wait('@runs');
     cy.wait('@run');
-    suiteTabs().should('have.length', 1).and('have.text', 'EP');
+    suiteButtons().should('have.length', 1).and('have.text', 'EP');
+  });
+
+  it('keeps SKU headers pinned when scrolling both fixed-layout support matrices', () => {
+    cy.viewport(375, 844);
+    cy.visit('/zh/colx');
+    cy.wait('@runs');
+    cy.wait('@run');
+
+    cy.get('[data-testid="collectivex-support-matrices"] [role="region"]')
+      .should('have.length', 2)
+      .each(($region) => {
+        cy.wrap($region)
+          .scrollTo('right')
+          .should(($scroller) => {
+            expect($scroller[0].scrollLeft).to.be.greaterThan(0);
+            expect($scroller.find('table').css('table-layout')).to.equal('fixed');
+            const left = $scroller[0].getBoundingClientRect().left;
+            const headers = $scroller.find('tr > th:first-child');
+            expect(headers.length).to.be.greaterThan(1);
+            for (const header of headers) {
+              expect(header.getBoundingClientRect().left).to.be.closeTo(left, 1);
+            }
+          });
+      });
   });
 
   it('localizes the suite control and the complete chart click path on the Chinese route', () => {
@@ -534,12 +692,12 @@ describe('CollectiveX neutral run view', () => {
     cy.get('[data-testid="collectivex-display"]').should('contain.text', '测试套件');
     cy.get('[data-testid="collectivex-support-matrices"]')
       .should('contain.text', '已知 Kernel 支持情况')
-      .and('contain.text', '下表展示完整的 SKU × 集合通信库支持情况')
-      .and('contain.text', '吞吐量 Kernel')
+      .and('contain.text', '各单元格列出当前模型实测的版本')
+      .and('contain.text', '常规 Kernel（吞吐量优先）')
       .and('contain.text', '低延迟 Kernel')
       .and('contain.text', '可用')
-      .and('contain.text', '已知不可用')
-      .and('contain.text', '不适用');
+      .and('contain.text', '✕ 表示不支持')
+      .and('contain.text', '暂不可用或待验证');
     cy.get(
       '[data-testid="collectivex-known-cell"][data-mode="normal"][data-sku="mi355x"][data-library="mori"] [data-testid="collectivex-known-ep"][data-degree="16"]',
     )
@@ -747,10 +905,10 @@ describe('CollectiveX swap_blocks', () => {
   });
   it('shows a swap-only run, byte units and linear bandwidth, then switches latency and direction', () => {
     openCollectiveX();
-    suiteTabs().then(($tabs) => {
+    suiteButtons().then(($tabs) => {
       expect([...$tabs].map((tab) => tab.textContent?.trim())).to.deep.equal(['swap_blocks']);
     });
-    cy.get('[data-testid="collectivex-suite-filter"] [role="tab"][aria-selected="true"]')
+    cy.get('[data-testid="collectivex-suite-filter"] button[aria-pressed="true"]')
       .should('have.text', 'swap_blocks')
       .and('have.css', 'font-family')
       .and('match', /monospace/u);
@@ -785,19 +943,25 @@ describe('CollectiveX swap_blocks', () => {
     // Best by SKU is the default: one line per SKU at its best block count, no band.
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
-    cy.get('body').should('contain.text', 'Best · 1 block · p50 (GB/s)');
+    cy.get('body').should('contain.text', 'Best · 1 block · at p50 latency (GB/s)');
     // Range by SKU: one band per SKU, its median point carries the range tooltip.
     cy.get('[data-testid="swap-view"]').contains('Range by SKU').click();
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('have.length', 1);
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
-    cy.get('body').should('contain.text', 'Median · p50 (GB/s)').and('contain.text', '1 block');
+    cy.get('body')
+      .should('contain.text', 'Median · at p50 latency (GB/s)')
+      .and('contain.text', '32.768 GB/s – 32.768 GB/s')
+      .and('contain.text', '1 block');
     cy.get('[data-testid="swap-view"]').contains('Series').click();
     cy.get('@swapChart').find('[data-testid="swap-range-band"]').should('not.exist');
     cy.get('@swapChart').find('.point').should('have.length', 2).last().click({ force: true });
     cy.get('body')
-      .should('contain.text', '32.768p50 (GB/s)')
+      .should('contain.text', 'at p50 latency (GB/s)32.768')
       .and('contain.text', 'Copied payload: 1 GiB');
-    cy.get('[data-testid="collectivex-swap-section"] label').contains('H200 · 1 block').click();
+    cy.get('[data-testid="point-details-close"]').click();
+    cy.get('[data-testid="collectivex-swap-section"] label')
+      .filter('[title="H200 · 1 block"]')
+      .click();
     cy.get('@swapChart').find('.point').should('have.length', 2);
     cy.get('[data-testid="collectivex-swap-section"] [data-legend-remove]').should('not.exist');
     cy.get('@swapChart').find('.y-axis').should('exist');
@@ -808,11 +972,47 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('[data-testid="swap-percentile"]').contains('p99').click();
     cy.get('@swapChart').find('.point').should('have.length', 1).click({ force: true });
     cy.get('body')
-      .should('contain.text', '8.000p99 (µs)')
+      .should('contain.text', 'p99 (µs)8.000')
       .and('contain.text', 'Copied payload: 4 KiB');
+    cy.get('@swapChart').find('.y-axis .tick text').should('have.length.greaterThan', 1);
     cy.get('[data-testid="swap-metric"]').contains('Bandwidth').click();
     cy.get('@swapChart').should('contain.text', 'GB/s').and('not.contain.text', 'µs, log');
   });
+  for (const path of ['/colx', '/zh/colx']) {
+    it(`keeps swap geometry through metric and empty selections at phone widths on ${path}`, () => {
+      cy.viewport(360, 844);
+      cy.visit(path);
+      cy.wait('@run');
+      const svg = '[data-testid="collectivex-swap-chart"] [data-testid="d3-chart-svg"]';
+      cy.get(svg).find('.point').should('have.length', 2);
+      cy.document().then((doc) => doc.fonts.ready);
+      cy.get(svg).then(($svg) => {
+        const doc = $svg[0].ownerDocument;
+        const rect = $svg[0].getBoundingClientRect();
+        const top = rect.top + doc.defaultView!.scrollY;
+        const check = () =>
+          cy.get(svg).should(($current) => {
+            const after = $current[0].getBoundingClientRect();
+            expect(after.top + doc.defaultView!.scrollY).to.be.closeTo(top, 1);
+            expect(after.width).to.be.closeTo(rect.width, 1);
+            expect(after.height).to.eq(rect.height);
+            expect(doc.documentElement.scrollWidth).to.be.at.most(doc.documentElement.clientWidth);
+          });
+        cy.get('[data-testid="swap-metric"]')
+          .contains(path.startsWith('/zh') ? '延迟' : 'Latency')
+          .click();
+        check();
+        cy.get('[data-testid="swap-direction"]').contains('GPU → GPU').click();
+        cy.get(svg).find('.y-axis, .point').should('not.exist');
+        check();
+        cy.get('[data-testid="swap-layout"]')
+          .contains(path.startsWith('/zh') ? '随机' : 'Random')
+          .click();
+        cy.get(svg).find('.point').should('have.length', 1);
+        check();
+      });
+    });
+  }
   it('renders the translated controls and tooltip on the Chinese route', () => {
     cy.visit('/zh/colx');
     cy.wait('@runs');
@@ -830,11 +1030,11 @@ describe('CollectiveX swap_blocks', () => {
     cy.get('body').should('contain.text', '最佳 · 1 个块');
     cy.get('[data-testid="swap-view"]').contains('按 SKU 显示范围').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
-    cy.get('body').should('contain.text', '中位数').and('contain.text', '各块数量的范围');
+    cy.get('body').should('contain.text', '中位数').and('contain.text', '可见序列的取值范围');
     cy.get('[data-testid="swap-view"]').contains('序列').click();
     cy.get('[data-testid="collectivex-swap-chart"] .point').last().click({ force: true });
     cy.get('body')
-      .should('contain.text', '复制的有效载荷: 1 GiB')
+      .should('contain.text', '复制的有效载荷：1 GiB')
       .and('contain.text', '正确性校验通过');
   });
 });

@@ -1,9 +1,11 @@
+import { NewsClickTracking } from '@/components/news/news-click-tracking';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { Heading } from '@/components/ui/heading';
 import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
+import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
@@ -35,7 +37,8 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const rows = entries.map((entry) => ({ entry, facets: newsFacets(entry) }));
   const { engines, vendors } = newsFilterOptions(rows);
   return (
-    <div
+    <NewsClickTracking
+      {...analyticsPlacement('news_index')}
       className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
       data-testid="news-index-page"
     >
@@ -46,7 +49,11 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         </Heading>
         <p className="text-sm text-muted-foreground sm:col-span-2">
           {t.intro}{' '}
-          <a href="/news/feed.xml" className={cn(READING_LINK_CLASS, 'text-brand-fill')}>
+          <a
+            href="/news/feed.xml"
+            data-news-event="news_feed_link_clicked"
+            className={cn(READING_LINK_CLASS, 'text-brand-fill')}
+          >
             {t.feed}
           </a>
           {locale === 'zh' ? '订阅。' : '.'}
@@ -85,6 +92,6 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
       ) : (
         <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
-    </div>
+    </NewsClickTracking>
   );
 }

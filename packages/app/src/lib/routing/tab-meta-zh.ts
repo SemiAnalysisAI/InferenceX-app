@@ -88,7 +88,7 @@ export const TAB_META_ZH: Record<DashboardRouteKey, { title: string; description
   collectivex: {
     title: 'CollectiveX 通信基准测试',
     description:
-      '跨 NVIDIA 与 AMD 芯片平台对比专家并行（EP）通信性能，包括混合专家（MoE）分发（dispatch）、合并（combine）延迟与逻辑载荷速率。',
+      '对比 NVIDIA 与 AMD 芯片平台上的实验性专家并行（EP）通信基准测试结果，包括混合专家（MoE）的分发与合并延迟。',
   },
   submissions: {
     title: '基准测试提交记录',

@@ -33,6 +33,26 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
     },
   );
 
+  it('uses canonical backend and phase names and explains the right degree in both locales', () => {
+    const notes = COLLECTIVEX_KNOWN_FOOTNOTES;
+    for (const locale of ['en', 'zh'] as const) {
+      expect(notes['h100-efa-deepep-decode-only'][locale]).toContain('NCCL EP');
+      expect(notes['uccl-pollara-degraded'][locale]).toContain('UCCL-EP');
+      expect(notes['flashinfer-one-nvlink-domain'][locale]).toContain('FlashInfer EP');
+      expect(notes['ll-ep8-not-enabled'][locale]).toContain('EP8');
+      expect(notes['ll-ep16-not-enabled'][locale]).toContain('EP16');
+      expect(notes['nccl-v02-gin'][locale]).toContain(locale === 'zh' ? '常规模式' : 'Normal mode');
+      expect(notes['nccl-v02-ll'][locale]).toContain(locale === 'zh' ? '解码' : 'Decode');
+      expect(notes['nccl-v02-ll'][locale]).toContain('FP8');
+    }
+    expect(notes['uccl-amd-ll-kernel'].zh).toContain('CU 数量');
+    for (const text of Object.values(notes['uccl-amd-ll-kernel']))
+      expect(text).toContain('kNumMaxTopK+1');
+    expect(notes['uccl-not-brought-up'].zh).toContain('计算能力版本');
+    expect(notes['uccl-h200-rdma-recv-ring'].zh).toContain('预填充阶段的分发操作');
+    expect(notes['efa-no-ibgda'].zh).toContain('触发段错误');
+  });
+
   it('covers the full SKU × library cross product in both modes', () => {
     for (const mode of MODES) {
       for (const sku of COLLECTIVEX_KNOWN_SKUS) {
@@ -44,16 +64,17 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
   });
 
   it('offers DeepEP V2.6 only for normal Kimi EP8 and EP16 on four pools', () => {
-    const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
-    const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
+    const kimi = collectiveXKnownSupport('kimi-k3.1-pro')!;
+    const deepseek = collectiveXKnownSupport('deepseek-v4-pro')!;
     expect(COLLECTIVEX_KNOWN_LIBRARIES).toContain('deepep-v26');
     // The matrix groups by SKU. Only the published footnote names the qualified pools.
     const pools = ['h200-dgxc', 'b200-nscale', 'gb200', 'gb300'];
     for (const note of Object.values(COLLECTIVEX_KNOWN_FOOTNOTES['deepep-v26-pools'])) {
-      expect(note.match(/\b[a-z]+\d+[a-z0-9-]*\b/gu)?.toSorted()).toEqual(pools.toSorted());
+      for (const name of ['h200-dgxc', 'b200-nscale', 'GB200', 'GB300'])
+        expect(note).toContain(name);
       expect(note).toContain('NCCL 2.32.3');
       expect(note).toContain('NCCL 2.30.7');
-      expect(note).toContain('dispatch');
+      expect(note).toMatch(/dispatch handle-copy|分发阶段的句柄复制/u);
     }
     const supportedSkus = pools.map(collectiveXKnownSkuOf);
     for (const sku of COLLECTIVEX_KNOWN_SKUS) {
@@ -75,8 +96,8 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
   });
 
   it('excludes low-latency UCCL-EP on MI300X and MI325X only for Kimi', () => {
-    const kimi = collectiveXKnownSupport('kimi-k3.1-pro');
-    const deepseek = collectiveXKnownSupport('deepseek-v4-pro');
+    const kimi = collectiveXKnownSupport('kimi-k3.1-pro')!;
+    const deepseek = collectiveXKnownSupport('deepseek-v4-pro')!;
     for (const sku of ['mi300x', 'mi325x'] as const) {
       for (const degree of ['ep8', 'ep16'] as const) {
         expect(kimi['low-latency'][sku]['uccl-ep'][degree]).toEqual({
@@ -86,7 +107,7 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
         expect(kimi.normal[sku]['uccl-ep'][degree].status).toBe('works');
       }
       expect(deepseek['low-latency'][sku]['uccl-ep']).toEqual({
-        ep8: { status: 'na', note: 'll-ep16-not-enabled' },
+        ep8: { status: 'na', note: 'll-ep8-not-enabled' },
         ep16: { status: 'works', note: 'uccl-amd-ll-fp8' },
       });
     }
@@ -123,10 +144,19 @@ describe('COLLECTIVEX_KNOWN_SUPPORT', () => {
   });
 
   it('orders footnotes by first use and only lists referenced ones', () => {
-    for (const mode of MODES) {
-      const order = collectiveXKnownFootnoteOrder(mode);
-      expect(new Set(order).size).toBe(order.length);
-      for (const note of order) expect(COLLECTIVEX_KNOWN_FOOTNOTES[note]).toBeDefined();
+    for (const workload of ['kimi-k3.1-pro', 'deepseek-v4-pro']) {
+      const support = collectiveXKnownSupport(workload)!;
+      for (const mode of MODES) {
+        const notes = COLLECTIVEX_KNOWN_SKUS.flatMap((sku) =>
+          COLLECTIVEX_KNOWN_LIBRARIES.flatMap((library) => {
+            const cell = support[mode][sku][library];
+            return [cell.ep8.note, cell.ep16.note].filter(Boolean);
+          }),
+        );
+        const order = collectiveXKnownFootnoteOrder(mode, support);
+        expect(order).toEqual([...new Set(notes)]);
+        for (const note of order) expect(COLLECTIVEX_KNOWN_FOOTNOTES[note]).toBeDefined();
+      }
     }
   });
 
@@ -165,6 +195,7 @@ const series = (
 describe('collectiveXKnownVersions', () => {
   it('groups the recorded versions by mode, matrix SKU and library', () => {
     const versions = collectiveXKnownVersions([
+      series(' nvidia:b200-nscale ', 'deepep-v2', 'other'),
       series('b200-nscale', 'deepep-v2', '2.1.0+local@01dc3aaac82068020353dce2c302e38153c0bfaa'),
       series('b200-nscale', 'deepep-v2', '2.1.0+local@01dc3aaac82068020353dce2c302e38153c0bfaa'),
       series('h100-dgxc', 'nccl-ep', '0.2.0.dev20261021', 'low-latency'),
@@ -174,7 +205,7 @@ describe('collectiveXKnownVersions', () => {
       series('unknown-pool', 'mori', '1.0'),
     ]);
     expect(Object.fromEntries(versions)).toEqual({
-      'normal/b200/deepep-v2': ['2.1.0+local@01dc3aaac82068020353dce2c302e38153c0bfaa'],
+      'normal/b200/deepep-v2': ['2.1.0+local@01dc3aaac82068020353dce2c302e38153c0bfaa', 'other'],
       'low-latency/h100/nccl-ep': ['0.2.0.dev20261021'],
       'normal/gb300/nccl-ep': ['0.2.0.dev20261013', '0.2.0.dev20261021'],
     });
@@ -191,4 +222,10 @@ describe('collectiveXKnownVersions', () => {
     ).toBe('uccl@df000fd');
     expect(collectiveXShortLibraryVersion('0.2.0.dev20261021')).toBe('0.2.0.dev20261021');
   });
+});
+
+it('attributes MI325X FP8 measurements to historical DeepSeek runs', () => {
+  const note = COLLECTIVEX_KNOWN_FOOTNOTES['uccl-amd-ll-fp8'];
+  expect(note.en).toContain('historical DeepSeek V4 Pro');
+  expect(note.zh).toContain('DeepSeek V4 Pro 历史测试');
 });

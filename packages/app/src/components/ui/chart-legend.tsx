@@ -417,6 +417,7 @@ export default function ChartLegend({
         name={item.name}
         label={item.label}
         accessibleLabel={item.accessibleLabel}
+        oneLine={item.oneLine}
         color={item.color}
         lineDasharray={item.lineDasharray}
         forceLineSwatch={item.forceLineSwatch}

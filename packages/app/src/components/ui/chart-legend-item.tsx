@@ -1,6 +1,7 @@
 import { Plus, Table2, X } from 'lucide-react';
 import React from 'react';
 
+import { measureTextWidth, useFontsVersion } from '@/lib/d3-chart/dynamic-margins';
 import { legendSwatchDasharray } from '@/lib/charts/framework-dash';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
@@ -9,12 +10,17 @@ import { LegendLabel } from './legend-label';
 
 const STRINGS = {
   en: {
+    selectionHelp:
+      'Select a visible series to isolate it. Select it again to restore all series. When multiple series are visible, use Hide to remove one.',
     hide: (label: string) => `Hide ${label}`,
     show: (label: string) => `Show ${label}`,
     showAllPoints: (label: string) => `Show all ${label} data points`,
   },
   zh: {
-    hide: (label: string) => `隐藏${label}`,
+    selectionHelp:
+      '选择某个可见序列可单独查看，再次选择可恢复显示全部序列。显示多个序列时，可用“隐藏”按钮移除其中一个。',
+    hide: (label: string, spaced = false) =>
+      `隐藏${spaced && /^[A-Za-z0-9]/u.test(label) ? ' ' : ''}${label}`,
     show: (label: string) => `显示 ${label}`,
     showAllPoints: (label: string) => `显示${label}的全部数据点`,
   },
@@ -30,6 +36,8 @@ export interface CommonLegendItemProps {
    * It should start with the visible label.
    */
   accessibleLabel?: string;
+  /** Compact sidebar rows with progressively shorter names for unusually narrow slots. */
+  oneLine?: { dense: boolean; fallback: string; id: string };
   color: string;
   lineDasharray?: string;
   isActive: boolean;
@@ -60,10 +68,49 @@ export interface CommonLegendItemProps {
   swatch?: React.ReactNode;
 }
 
-const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
+function ChartLegendItem(props: CommonLegendItemProps) {
+  return props.oneLine ? (
+    <MeasuredLegendRow {...props} oneLine={props.oneLine} />
+  ) : (
+    <LegendRow {...props} />
+  );
+}
+
+function MeasuredLegendRow(
+  props: CommonLegendItemProps & { oneLine: NonNullable<CommonLegendItemProps['oneLine']> },
+) {
+  const { label, oneLine } = props;
+  const slot = React.useRef<HTMLSpanElement>(null);
+  const [alternate, setAlternate] = React.useState('');
+  const version = useFontsVersion();
+  const { dense, fallback, id: shortId } = oneLine;
+  React.useLayoutEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const fit = () => {
+      if (!el.clientWidth) return;
+      const css = getComputedStyle(el);
+      const room = el.clientWidth - (Number.parseFloat(css.paddingRight) || 0) - 1;
+      const font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+      const fits = (value: string) => measureTextWidth(value, font) <= room;
+      setAlternate(fits(label) ? '' : fits(fallback) ? fallback : shortId);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [label, fallback, shortId, dense, version]);
+  const shown = alternate || label;
+  return <LegendRow {...props} slot={slot} shown={shown} />;
+}
+
+function LegendRow({
+  slot,
+  shown,
   name,
   label,
-  accessibleLabel,
+  accessibleLabel: fullName,
+  oneLine,
   color,
   lineDasharray: requestedDasharray,
   title,
@@ -84,7 +131,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   idScope,
   forceLineSwatch = false,
   swatch,
-}) => {
+}: CommonLegendItemProps & { slot?: React.Ref<HTMLSpanElement>; shown?: string }) {
   const locale = useLocale();
   const lineDasharray = forceLineSwatch
     ? requestedDasharray
@@ -97,6 +144,9 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
   const canRestore = !staticKey && !isActive && !isBlocked;
   const blockedReasonId = `${id}-blocked-reason`;
   const checkbox = React.useRef<HTMLInputElement>(null);
+
+  const accessibleLabel =
+    shown && fullName && !fullName.startsWith(shown) ? `${shown} · ${fullName}` : fullName;
 
   const Label = staticKey ? 'span' : 'label';
   const content = (
@@ -114,9 +164,14 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
               : `${accessibleLabel ?? label} · ${locale === 'zh' ? '霓虹高亮' : 'Neon'}`
           }
           aria-disabled={isBlocked || undefined}
-          aria-describedby={isBlocked ? blockedReasonId : undefined}
+          aria-describedby={isBlocked ? blockedReasonId : oneLine ? `${id}-help` : undefined}
           className="sr-only peer"
         />
+      )}
+      {!staticKey && oneLine && (
+        <span className="sr-only" id={`${id}-help`}>
+          {t.selectionHelp}
+        </span>
       )}
       {!staticKey && isBlocked && (
         <span id={blockedReasonId} className="sr-only">
@@ -131,11 +186,14 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           !staticKey && (isBlocked ? 'cursor-not-allowed' : 'cursor-pointer hover:underline'),
           isLegendExpanded ? 'w-fit whitespace-nowrap' : 'max-w-full',
           sidebarMode && 'min-w-0',
+          oneLine && 'flex-1 whitespace-nowrap pointer-coarse:min-h-11',
           neonSelected && 'bg-foreground/10 font-semibold',
           // Stretch to the points button on phones. Export hides the button, so rows stay compact.
           onShowPoints && 'max-md:min-w-0 max-md:flex-1 max-md:self-stretch',
         )}
-        title={isBlocked ? blockedReason : !isLegendExpanded && isLongText ? label : title}
+        title={
+          isBlocked ? blockedReason : !oneLine && !isLegendExpanded && isLongText ? label : title
+        }
         data-blocked={isBlocked || undefined}
       >
         <span
@@ -194,7 +252,7 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           {canRestore && (
             <span
               className="absolute inset-0 inline-flex items-center justify-center opacity-0 group-hover/item:opacity-100"
-              title={t.show(label)}
+              title={t.show((oneLine && fullName) || label)}
               aria-hidden="true"
             >
               <Plus size={14} strokeWidth={4} className="text-foreground" />
@@ -202,17 +260,22 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
           )}
         </span>
         <span
+          ref={slot}
+          data-export-label={oneLine ? fullName : undefined}
           className={cn(
             sidebarMode ? 'pr-1' : 'pr-2',
-            isLongText && !isLegendExpanded
-              ? 'truncate min-w-0'
-              : isLegendExpanded
-                ? 'whitespace-nowrap'
-                : 'whitespace-normal',
+            oneLine?.dense && 'text-xs',
+            oneLine
+              ? 'min-w-0 flex-1 whitespace-nowrap'
+              : isLongText && !isLegendExpanded
+                ? 'truncate min-w-0'
+                : isLegendExpanded
+                  ? 'whitespace-nowrap'
+                  : 'whitespace-normal',
             !isActive && 'opacity-75',
           )}
         >
-          <LegendLabel label={label} />
+          {oneLine ? shown : <LegendLabel label={label} />}
         </span>
       </Label>
       {!staticKey && onShowPoints && (
@@ -230,8 +293,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
         <button
           type="button"
           data-legend-remove=""
-          aria-label={t.hide(accessibleLabel ?? label)}
-          title={t.hide(label)}
+          aria-label={t.hide(accessibleLabel ?? label, Boolean(oneLine))}
+          title={t.hide((oneLine && fullName) || label, Boolean(oneLine))}
           className="no-export inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-foreground pointer-coarse:max-md:h-8 pointer-coarse:max-md:w-11 pointer-fine:absolute pointer-fine:top-1/2 pointer-fine:left-0 pointer-fine:-translate-y-1/2 pointer-fine:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
           onClick={() => {
             // The hide button disappears when the series is deselected.
@@ -247,6 +310,8 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
 
   const wrapperClassName = cn(
     'group/row relative flex items-center',
+    oneLine &&
+      'pointer-coarse:[&_[data-legend-remove]]:size-11! pointer-coarse:[&:not(:has([data-legend-remove]))]:pr-11',
     !isActive && 'no-export',
     isHighlighted && 'text-red-900 dark:text-red-400 font-bold',
     onShowPoints && 'w-full',
@@ -257,12 +322,26 @@ const ChartLegendItem: React.FC<CommonLegendItemProps> = ({
     <Row
       key={hw || name}
       className={wrapperClassName}
+      onFocus={
+        oneLine && !staticKey && isActive && onHover
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) onHover(hw || name);
+            }
+          : undefined
+      }
+      onBlur={
+        oneLine && !staticKey && isActive && onHoverEnd
+          ? (event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) onHoverEnd();
+            }
+          : undefined
+      }
       onMouseEnter={!staticKey && onHover && isActive ? () => onHover(hw || name) : undefined}
       onMouseLeave={!staticKey && isActive ? onHoverEnd : undefined}
     >
       {content}
     </Row>
   );
-};
+}
 
 export default ChartLegendItem;

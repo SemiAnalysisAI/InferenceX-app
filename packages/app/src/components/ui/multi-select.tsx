@@ -83,6 +83,9 @@ interface MultiSelectProps {
   searchable?: boolean;
   closeOnSelect?: boolean;
   plainSelectedText?: boolean;
+  /** Compact trigger text with the full selection retained in the title. */
+  plainSummary?: string;
+  selectionSeparator?: string;
   wrapSelectedChips?: boolean;
   showSelectionSummary?: boolean;
   searchPlaceholder?: string;
@@ -118,6 +121,8 @@ function MultiSelect({
   searchable = true,
   closeOnSelect = true,
   plainSelectedText = false,
+  plainSummary,
+  selectionSeparator = ', ',
   wrapSelectedChips = true,
   showSelectionSummary = true,
   searchPlaceholder,
@@ -324,6 +329,7 @@ function MultiSelect({
       missingSelectedOption?.(val) ?? { value: val, label: val },
   );
   const selectedLabels = selectedOptions.map((opt) => opt.label);
+  const selectionTitle = selectedLabels.join(selectionSeparator);
 
   const focusOption = (direction: 'first' | 'last' | 'next' | 'previous') => {
     const enabled = [
@@ -432,7 +438,7 @@ function MultiSelect({
       >
         <div
           data-slot="select-values"
-          title={!plainSelectedText && !wrapSelectedChips ? selectedLabels.join(', ') : undefined}
+          title={!plainSelectedText && !wrapSelectedChips ? selectionTitle : undefined}
           className={cn(
             'flex gap-1 flex-1 min-w-0 items-center min-h-5',
             wrapSelectedChips ? 'flex-wrap' : 'flex-nowrap overflow-x-auto [scrollbar-width:none]',
@@ -442,9 +448,10 @@ function MultiSelect({
             plainSelectedText ? (
               <span className="text-foreground flex min-w-0 items-center gap-1.5">
                 {selectedOptions.length === 1 && selectedOptions[0].icon}
-                <span className="block min-w-0 truncate" title={selectedLabels.join(', ')}>
-                  {(selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
-                    selectedLabels.join(', ')}
+                <span className="block min-w-0 truncate" title={selectionTitle}>
+                  {plainSummary ||
+                    (selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
+                    selectionTitle}
                 </span>
               </span>
             ) : (

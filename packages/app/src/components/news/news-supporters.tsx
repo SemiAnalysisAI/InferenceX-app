@@ -11,7 +11,9 @@ export function NewsSupporters({ locale }: { locale: Locale }) {
       data-testid="news-supporters"
       className="flex min-w-0 items-center gap-2 border-y border-border sm:gap-4"
     >
-      <SupportersLink locale={locale} />
+      <span data-news-event="quote_carousel_see_more_clicked" className="contents">
+        <SupportersLink locale={locale} />
+      </span>
       <SupporterMarquee />
     </section>
   );
