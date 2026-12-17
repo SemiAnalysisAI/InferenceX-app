@@ -32,6 +32,12 @@ import type { prepareChartStatsRebuild } from './lib/agentx-chart-stats-rebuild'
 import { readTraceProfileChunks, readTraceProfileLines } from './lib/trace-profile-storage';
 import { readStoredPhase } from './lib/agentx-stored-phase';
 import {
+  ensureAgentxBeforeImages,
+  captureAgentxBeforeImage,
+  sealAgentxBeforeImage,
+  restoreAgentxBeforeImage,
+} from './lib/agentx-before-image';
+import {
   hasRate,
   publicFields,
   visibilityAudit,
@@ -77,6 +83,7 @@ export function evidenceOptions(args: string[], env: Record<string, string | und
     tokens: true,
     options: {
       audit: { type: 'string' },
+      'restore-image': { type: 'string' },
       apply: { type: 'boolean', default: false },
       'batch-size': { type: 'string', default: '16' },
       'after-id': { type: 'string', default: '0' },
@@ -100,7 +107,16 @@ export function evidenceOptions(args: string[], env: Record<string, string | und
   )
     throw new Error('Expected database, branch and endpoint required');
   const shards = integer(values.shards, 1, 256);
+  const restore = values['restore-image'];
+  if (
+    restore !== undefined &&
+    (!values.apply ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(restore) ||
+      names.some((name) => !['restore-image', 'apply', 'audit'].includes(name)))
+  )
+    throw new Error('Restore requires --apply, --audit and one image UUID only');
   return {
+    restore,
     database,
     branch,
     endpoint,
@@ -316,16 +332,17 @@ function delta(before: Metrics, after: Metrics) {
   return { changed, patch };
 }
 
-async function commit(
+function commit(
   sql: Sql,
   options: Options,
   row: Snapshot,
   change: ReturnType<typeof delta>,
   chart: Chart,
   progress: { step: string },
+  setup: boolean,
 ) {
   if (!options.apply) throw new Error('Apply was not requested');
-  await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     progress.step = 'guard';
     await verify(tx, options, true);
     await tx`set local lock_timeout='5s'`;
@@ -344,6 +361,9 @@ async function commit(
     const others = await tx`select id from benchmark_results
       where trace_replay_id=${row.trace} and id<>${row.id} limit 1`;
     if (others.length > 0) throw concurrentChange;
+    progress.step = 'before_image';
+    if (setup) await ensureAgentxBeforeImages(tx, options);
+    const image = await captureAgentxBeforeImage(tx, options, row.id, row.trace!);
     if (change.changed.length > 0) {
       progress.step = 'write_evidence';
       const updated = await tx`
@@ -367,7 +387,10 @@ async function commit(
         returning id`;
       if (updated.length !== 1) throw concurrentChange;
     }
+    progress.step = 'seal_image';
+    await sealAgentxBeforeImage(tx, options, image);
     progress.step = 'commit';
+    return image;
   });
 }
 
@@ -379,6 +402,7 @@ async function processRow(
   id: number,
   rebuild: Rebuild,
   progress: { step: string },
+  storage: { ready: boolean },
 ) {
   let read = false;
   let stale = false;
@@ -464,8 +488,11 @@ async function processRow(
   const final = blocked ? row.metrics : metrics;
   const audit = visibilityAudit(row.metrics, metrics, row.config, blocked, !row.csv?.length);
   const changed = change.changed.length > 0 || !('skip' in chart);
-  if (!blocked && changed && options.apply)
-    await commit(sql, options, row, change, chart, progress);
+  let image = '';
+  if (!blocked && changed && options.apply) {
+    image = await commit(sql, options, row, change, chart, progress, !storage.ready);
+    storage.ready = true;
+  }
   const reason = 'skip' in chart ? chart.skip : 'rebuild';
   return [
     id,
@@ -488,17 +515,29 @@ async function processRow(
     '',
     metrics.server_phase_cancellations ?? '',
     ...audit,
+    image,
   ];
 }
 
 export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebuild) {
   const file = await open(options.audit, 'wx', 0o600);
+  const storage = { ready: false };
   let after = options.after,
     scanned = 0,
     errors = 0;
   try {
+    if (options.restore) {
+      const image = options.restore;
+      const result = await sql.begin(async (tx) => {
+        await verify(tx, options, true);
+        return restoreAgentxBeforeImage(tx, options, image);
+      });
+      await file.writeFile(`id,action,before_image\n${result.id},restored,${image}\n`);
+      await file.sync();
+      return { scanned: 1, errors: 0 };
+    }
     await file.writeFile(
-      `id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations,${visibilityColumns.join(',')}\n`,
+      `id,action,evidence,chart_stats,profile_read,before,after,cache_before,cache_after,response_usage,error_step,error_code,phase_cancellations,${visibilityColumns.join(',')},before_image\n`,
     );
     const ceiling = await sql.begin(readOnly, async (tx) => {
       await verify(tx, options);
@@ -521,7 +560,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
         let entry;
         const progress = { step: 'snapshot' };
         try {
-          entry = await processRow(sql, options, id, rebuild, progress);
+          entry = await processRow(sql, options, id, rebuild, progress, storage);
         } catch (error) {
           if (error === identityError) throw error;
           // No exceptions in logs: database and decompression errors can
@@ -530,7 +569,7 @@ export async function backfillEvidence(sql: Sql, options: Options, rebuild: Rebu
           errors++;
         }
         await file.writeFile(
-          `${entry.join(',')}${','.repeat(13 + visibilityColumns.length - entry.length)}\n`,
+          `${entry.join(',')}${','.repeat(14 + visibilityColumns.length - entry.length)}\n`,
         );
         after = id;
         scanned++;

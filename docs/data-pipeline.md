@@ -678,11 +678,25 @@ bun packages/db/src/backfill-agentx-evidence.ts --audit plan.csv
 
 The default opens read-only snapshots. Inspect the row-level plan, including
 missing exports, profile mismatches, held counters and lost measurements.
+The five presence columns for each stage distinguish deployed fields
+(`production`), the new reader before replay (`reader`), the unguarded
+candidate (`proposed`) and the plan after protection (`guarded`). Zero is
+present. A protected point keeps the whole old row and trace without
+borrowing a new verification flag. `apply_loss` compares reader to guarded;
+`guarded_loss` includes any reader-only effect versus production.
 Check the exit status and every shard. A dry run on a child is not permission
 to apply to production. After separate approval for that target and scope,
 repeat the same command with a new audit path and `--apply`. The CLI checks
 the database identity again and locks the unchanged benchmark, configuration
 and trace before committing each point. No export is rewritten.
+
+Before any point changes, that same transaction saves the previous metrics,
+chart, summary, aggregate statistics, sketches and versions in
+`agentx_private.before_images`. The audit records the image UUID, not its
+contents. A dry run creates no schema or images. An authorized restore uses
+the same database, branch and endpoint with `--restore-image UUID --apply
+--audit restore.csv` instead of scan flags. It refuses repeated restores,
+changed row revisions, changed configurations and shared or relinked traces.
 
 Use `--shard I --shards N` for disjoint benchmark ID partitions, starting at
 zero. For a small pilot, add `--limit N`. Resume with `--after-id ID` only

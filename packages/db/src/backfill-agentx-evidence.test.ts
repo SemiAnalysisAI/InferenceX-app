@@ -101,6 +101,9 @@ w,histogram,vllm:request_generation_tokens,2,10`),
       ['--limit', '2e3'],
       ['--after-id', '-1'],
       ['--force'],
+      ['--restore-image', '00000000-0000-0000-0000-000000000000'],
+      ['--apply', '--restore-image', 'bad'],
+      ['--apply', '--restore-image', '00000000-0000-0000-0000-000000000000', '--limit', '1'],
     ])
       expect(() => evidenceOptions([...args, ...flags], env)).toThrow();
     expect(() => evidenceOptions([], env)).toThrow();
@@ -215,6 +218,11 @@ function database(rows: Row[], failure = '') {
       const result = await run((strings: TemplateStringsArray, ...values: unknown[]) => {
         const q = strings.join('?').trim();
         statements.push(q);
+        if (!ro && q.startsWith('insert into agentx_private.before_images'))
+          return [{ image_id: '00000000-0000-0000-0000-000000000001' }];
+        if (!ro && (q.includes('pg_advisory_xact_lock') || q.includes('agentx_private')))
+          return [{}];
+        if (!ro && q.startsWith('select 1 from public.benchmark_results')) return [];
         if (q.includes('current_database()'))
           return [
             {
@@ -354,11 +362,15 @@ describe('AgentX guarded CLI', () => {
 
   it('updates only evidence keys and sidecars, with no writes when already current', async () => {
     const db = database([point()]);
-    expect(await backfillEvidence(db.sql, await options('--apply'), rebuild)).toEqual({
+    const settings = await options('--apply');
+    expect(await backfillEvidence(db.sql, settings, rebuild)).toEqual({
       scanned: 1,
       errors: 0,
     });
     expect(db.committed).toHaveLength(2);
+    expect(await readFile(settings.audit, 'utf8')).toContain(
+      '00000000-0000-0000-0000-000000000001',
+    );
     const [keys, patch] = db.committed[0]!;
     expect(keys).not.toContain('power_watts');
     expect(keys).not.toContain('total_requests_completed');
