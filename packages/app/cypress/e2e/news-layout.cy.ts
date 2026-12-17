@@ -38,7 +38,7 @@ describe('News layout', () => {
       .then(($link) => {
         const hash = $link.attr('href')!;
         const month = $link.attr('data-month')!;
-        cy.wrap($link).click();
+        cy.get(`${rail} a[data-month="${month}"]`).click({ scrollBehavior: 'center' });
         cy.location('hash').should('eq', hash);
         cy.location('search').should('eq', '?engine=sglang&vendor=nvidia');
         cy.get(`${rail} [aria-current="date"]`).should('have.attr', 'data-month', month);
@@ -60,7 +60,7 @@ describe('News layout', () => {
       .eq(1)
       .then(($option) => {
         const month = $option.attr('data-month')!;
-        cy.wrap($option).click();
+        cy.get(`${picker} a[data-month="${month}"]`).click({ scrollBehavior: 'center' });
         cy.location('hash').should('not.eq', '');
         cy.get(picker).should(($picker) => {
           const item = $picker.find('[aria-current="date"]');
@@ -69,7 +69,7 @@ describe('News layout', () => {
           expect(item.attr('aria-label')).to.include('年');
           expect($picker.find('a:not([inert])').length).to.be.at.most(5);
         });
-        cy.get(`${picker} a`).first().click();
+        cy.get(`${picker} a`).first().click({ scrollBehavior: false });
         cy.get(`${picker} [aria-current="date"]`).should('not.have.attr', 'data-month', month);
       });
   });
