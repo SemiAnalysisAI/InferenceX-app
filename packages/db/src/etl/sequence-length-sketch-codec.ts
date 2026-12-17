@@ -18,16 +18,14 @@ function isIntegerIn(value: unknown, min: number, max: number): value is number 
 }
 
 function isEncodableSketch(value: object): value is TokenLengthSketch {
-  if (
-    !(
-      'version' in value &&
-      'binsPerOctave' in value &&
-      'n' in value &&
-      'zeroCount' in value &&
-      'minBin' in value &&
-      'counts' in value
-    )
-  ) {
+  if (!(
+    'version' in value &&
+    'binsPerOctave' in value &&
+    'n' in value &&
+    'zeroCount' in value &&
+    'minBin' in value &&
+    'counts' in value
+  )) {
     return false;
   }
   const { version, binsPerOctave, n, zeroCount, minBin, counts } = value;

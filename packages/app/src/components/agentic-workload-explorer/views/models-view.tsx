@@ -396,7 +396,6 @@ function ModelsPageContent() {
   let totalTokens = 0;
   let totalInput = 0;
   let totalCacheRead = 0;
-  let totalCacheWrite = 0;
   let totalOutput = 0;
   let totalFastTokens = 0;
 
@@ -408,7 +407,6 @@ function ModelsPageContent() {
       const output = Number(m.outputTokens);
       totalInput += input;
       totalCacheRead += cacheRead;
-      totalCacheWrite += cacheWrite;
       totalOutput += output;
       totalTokens += input + cacheRead + cacheWrite + output;
       totalFastTokens +=

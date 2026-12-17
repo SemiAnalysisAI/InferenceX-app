@@ -159,7 +159,9 @@ export function streetRoute(world: World, from: Point, to: Point): Point[] {
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (heap[p].cost <= heap[i].cost) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
+      const swapped = heap[p];
+      heap[p] = heap[i];
+      heap[i] = swapped;
       i = p;
     }
   };
@@ -173,7 +175,9 @@ export function streetRoute(world: World, from: Point, to: Point): Point[] {
         let child = i * 2 + 1;
         if (child + 1 < heap.length && heap[child + 1].cost < heap[child].cost) child++;
         if (heap[i].cost <= heap[child].cost) break;
-        [heap[i], heap[child]] = [heap[child], heap[i]];
+        const node = heap[i];
+        heap[i] = heap[child];
+        heap[child] = node;
         i = child;
       }
     }

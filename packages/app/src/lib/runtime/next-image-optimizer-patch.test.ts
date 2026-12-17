@@ -13,8 +13,8 @@ const { fetchInternalImage } = require('next/dist/server/image-optimizer') as {
     href: string,
     req: { method: string; socket: Socket },
     res: unknown,
-    maximumResponseBody: number,
     handleRequest: (req: unknown, res: unknown) => Promise<void>,
+    imagesConfig: { maximumResponseBody: number; maximumRedirects: number },
   ) => Promise<{ buffer: Buffer; contentType: string }>;
 };
 const { serveStatic } = require('next/dist/server/serve-static') as {
@@ -36,8 +36,8 @@ describe('patched Next image optimizer', () => {
         '/favicon-32.webp',
         { method: 'GET', socket: cancelledSocket },
         {},
-        50_000_000,
         (req, res) => serveStatic(req, res, SOURCE_IMAGE),
+        { maximumResponseBody: 50_000_000, maximumRedirects: 3 },
       );
 
       expect(upstream.contentType).toBe('image/webp');
