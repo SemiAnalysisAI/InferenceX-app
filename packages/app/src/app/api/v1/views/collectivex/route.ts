@@ -119,7 +119,10 @@ export function GET(request: NextRequest) {
         workloads,
       );
     }
-    const variants = workloadsWithVariants(combined);
+    const variants = workloadsWithVariants([
+      ...combined,
+      ...epDatasets.flatMap(({ coverage }) => coverage),
+    ]);
     const operation = choice(
       'operation',
       CX_CHOICES.cx_operation,
@@ -147,7 +150,7 @@ export function GET(request: NextRequest) {
     const payload = {
       apiVersion: 'v1',
       view: 'collectivex',
-      knownSupport: collectiveXKnownSupport(workload),
+      knownSupport: collectiveXKnownSupport(workload) ?? {},
       knownSupportFootnotes: COLLECTIVEX_KNOWN_FOOTNOTES,
       params: {
         version,

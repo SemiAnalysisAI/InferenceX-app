@@ -11,6 +11,8 @@ import type { Locale } from '@/lib/i18n/i18n';
 
 import {
   chartPoints,
+  EP_LABELS,
+  collectiveXTopologyLabel,
   collectiveXColorKey,
   collectiveXRunDasharray,
   fitAlphaBeta,
@@ -21,6 +23,8 @@ import type {
   CollectiveXChartPoint,
   CollectiveXOperation,
   CollectiveXPercentile,
+  CollectiveXPhase,
+  CollectiveXPrecision,
   CollectiveXRunSeries,
   CollectiveXYAxis,
 } from './types';
@@ -34,6 +38,8 @@ interface CollectiveXChartProps {
   /** `range` draws each band and its median; `best` draws only the best value at each point. */
   rangeMode?: 'range' | 'best';
   colors: Record<string, string>;
+  phase: CollectiveXPhase;
+  precision: CollectiveXPrecision;
   operation: CollectiveXOperation;
   percentile: CollectiveXPercentile;
   yAxis: CollectiveXYAxis;
@@ -44,33 +50,22 @@ interface CollectiveXChartProps {
 
 const STRINGS = {
   en: {
-    operation: {
-      dispatch: 'Dispatch',
-      stage: 'Stage',
-      combine: 'Combine',
-      roundtrip: 'Round trip (fresh entry)',
-      pair_period: 'Pair period (chained)',
-    },
-    yAxis: {
-      latency: 'Latency (µs)',
-      'tokens-per-second': 'Token rate at selected latency percentile (tokens/s)',
-      'activation-rate': 'Activation-data rate at selected latency percentile (GB/s)',
-      'payload-rate': 'Payload bandwidth at selected latency percentile (GB/s, per chip)',
-    },
-    xAxis: 'Source tokens / rank (log)',
-    unavailable: (operation: string) => `${operation} is unavailable for the selected series`,
-    noSeries: 'No matching CollectiveX series',
+    ...EP_LABELS.en,
+    xAxis: 'Source tokens/rank (log)',
+    unavailable: (operation: string, metric: string, percentile: string) =>
+      `No positive ${percentile} values for ${operation} · ${metric} on the log scale`,
     instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
-    atLatency: (percentile: string) => `at ${percentile} latency`,
     tokenCounts: (perRank: string, global: string) =>
-      `${perRank} tokens/rank · ${global} global tokens`,
+      `${perRank} token${perRank === '1' ? '' : 's'}/rank · ${global} global token${global === '1' ? '' : 's'}`,
     latencyRanks: 'Latency p50 / p90 / p95 / p99',
-    fit: (beta: string, alpha: string) => `Fit β=${beta} GB/s · α=${alpha} µs (p50, per chip)`,
-    fitUnreliable: (r2: string, share: string) =>
-      `No reliable p50 bandwidth estimate (R²=${r2}, transfer share ${share}%)`,
-    unavailableValue: 'unavailable',
-    measured: ' (measured)',
-    roundTrip: 'Round trip',
+    fit: (p: string, beta: string, alpha: string) =>
+      `Fit β=${beta} GB/s · α=${alpha} µs (${p}, per chip)`,
+    fitUnreliable: (p: string, r2: string, share: string) =>
+      `No reliable ${p} bandwidth estimate (R²=${r2}, transfer share ${share}%)`,
+    noFit: (p: string) => `No bandwidth fit available at ${p} latency.`,
+    missing: '— indicates unavailable latency data.',
+    tied: 'Tied for best',
+    configurations: (n: number) => `${n} configurations`,
     rangeHeading: 'Range Across Libraries',
     rangeMedian: 'Median',
     rangeCount: (n: number) => `${n} librar${n === 1 ? 'y' : 'ies'} at this point`,
@@ -78,33 +73,22 @@ const STRINGS = {
     aria: 'CollectiveX expert-parallel performance chart',
   },
   zh: {
-    operation: {
-      dispatch: '分发',
-      stage: '中间处理',
-      combine: '合并',
-      roundtrip: '往返（单次）',
-      pair_period: '成对周期（连续）',
-    },
-    yAxis: {
-      latency: '延迟（µs）',
-      'tokens-per-second': '所选延迟分位点的 token 速率（tokens/s）',
-      'activation-rate': '所选延迟分位点的激活数据速率（GB/s）',
-      'payload-rate': '所选延迟分位点的载荷带宽（GB/s，每芯片）',
-    },
+    ...EP_LABELS.zh,
     xAxis: '每 rank 源 token 数（对数）',
-    unavailable: (operation: string) => `所选序列没有可用的${operation}数据`,
-    noSeries: '没有匹配的 CollectiveX 序列',
+    unavailable: (operation: string, metric: string, percentile: string) =>
+      `${operation} · ${metric} 在 ${percentile} 延迟分位点没有可在对数轴上显示的正值`,
     instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
-    atLatency: (percentile: string) => `（${percentile} 延迟分位点）`,
     tokenCounts: (perRank: string, global: string) =>
       `每 rank ${perRank} 个 token · 全局 ${global} 个 token`,
     latencyRanks: '延迟 p50 / p90 / p95 / p99',
-    fit: (beta: string, alpha: string) => `拟合 β=${beta} GB/s · α=${alpha} µs（p50，每芯片）`,
-    fitUnreliable: (r2: string, share: string) =>
-      `无法根据 p50 延迟可靠估算带宽（R²=${r2}，传输占比 ${share}%）`,
-    unavailableValue: '不可用',
-    measured: '（实测）',
-    roundTrip: '往返',
+    fit: (p: string, beta: string, alpha: string) =>
+      `拟合 β=${beta} GB/s · α=${alpha} µs（${p}，每芯片）`,
+    fitUnreliable: (p: string, r2: string, share: string) =>
+      `无法根据 ${p} 延迟可靠估算带宽（R²=${r2}，传输占比 ${share}%）`,
+    noFit: (p: string) => `无法根据 ${p} 延迟拟合带宽。`,
+    missing: '— 表示该项延迟数据不可用。',
+    tied: '并列最佳',
+    configurations: (n: number) => `${n} 种配置`,
     rangeHeading: '各集合通信库的范围',
     rangeMedian: '中位数',
     rangeCount: (n: number) => `该点共 ${n} 个集合通信库`,
@@ -135,10 +119,16 @@ function formatTokenCount(value: number, locale: Locale): string {
     : formatCompact(value);
 }
 
+function metricUnit(yAxis: CollectiveXYAxis) {
+  return yAxis === 'latency' ? 'µs' : yAxis === 'tokens-per-second' ? 'tokens/s' : 'GB/s';
+}
+
 function formatMetric(value: number, yAxis: CollectiveXYAxis): string {
-  if (yAxis === 'latency') return `${value.toFixed(value >= 100 ? 0 : 1)} µs`;
-  if (yAxis === 'tokens-per-second') return `${formatCompact(value)} tok/s`;
-  return `${value.toFixed(value >= 100 ? 0 : 2)} GB/s`;
+  const number =
+    yAxis === 'tokens-per-second'
+      ? formatCompact(value)
+      : value.toFixed(value >= 100 ? 0 : yAxis === 'latency' ? 1 : 2);
+  return `${number} ${metricUnit(yAxis)}`;
 }
 
 // Light enough that overlapping SKUs stay readable; a hovered or pinned point lifts its own band
@@ -220,6 +210,8 @@ export function CollectiveXChart({
   ranges,
   rangeMode = 'range',
   colors,
+  phase,
+  precision,
   operation,
   percentile,
   yAxis,
@@ -253,8 +245,9 @@ export function CollectiveXChart({
   );
   const seriesById = useMemo(() => new Map(series.map((item) => [item.series_id, item])), [series]);
   const fitsBySeries = useMemo(
-    () => new Map(series.map((item) => [item.series_id, fitAlphaBeta(item, operation)])),
-    [series, operation],
+    () =>
+      new Map(series.map((item) => [item.series_id, fitAlphaBeta(item, operation, percentile)])),
+    [series, operation, percentile],
   );
   // Each line runs through every point of its series with a monotone curve.
   const lines = useMemo(() => {
@@ -357,76 +350,106 @@ export function CollectiveXChart({
     points.length === 0 ? (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <p className="text-sm text-muted-foreground">
-          {series.length > 0 ? t.unavailable(t.operation[operation]) : t.noSeries}
+          {t.unavailable(t.operation[operation], t.metric[yAxis], percentile)}
         </p>
       </div>
     ) : undefined;
 
   const describe = (point: CollectiveXChartPoint) => {
     const measurement = point.point;
-    const op = `${t.operation[operation]} ${yAxis === 'latency' ? percentile : t.atLatency(percentile)}`;
+    const op = `${t.operation[operation]} · ${yAxis === 'latency' ? percentile : t.atLatency(percentile)}`;
     const summary = t.tokenCounts(
-      locale === 'zh'
-        ? measurement.tokens_per_rank.toLocaleString('zh-CN')
-        : String(measurement.tokens_per_rank),
-      locale === 'zh'
-        ? measurement.global_tokens.toLocaleString('zh-CN')
-        : String(measurement.global_tokens),
+      formatTokenCount(measurement.tokens_per_rank, locale),
+      formatTokenCount(measurement.global_tokens, locale),
     );
     const base = {
       title: point.seriesLabel,
+      topology: undefined,
+      warning: undefined,
+      missing: undefined,
+      note: undefined,
       subtitle: op,
       color: colors[point.colorKey] ?? '#888',
       summary,
     };
     if (point.range) {
+      const { libraries, lo, hi } = point.range;
+      // Keep performance order and break ties by display name, independently of upload order.
+      const members = point.range.members.toSorted(
+        (a, b) =>
+          (yAxis === 'latency' ? a.y - b.y : b.y - a.y) || a.label.localeCompare(b.label, locale),
+      );
+      const winners = members.filter((m) => m.y === members[0].y).map((m) => m.label);
+      const bestLabel = `${winners.length > 1 ? t.tied : t.best} · ${winners.join(locale === 'zh' ? '、' : ', ')}`;
+      const count = [
+        t.rangeCount(libraries),
+        members.length !== libraries && t.configurations(members.length),
+      ]
+        .filter(Boolean)
+        .join(' · ');
       return {
         ...base,
-        date: `${summary} · ${t.rangeCount(point.range.libraries)}`,
+        subtitle: [t.phase[phase], precision.toUpperCase(), op, t.metric[yAxis]].join(' · '),
+        date: `${summary} · ${count}`,
         metrics: [
           {
             value: formatMetric(point.y, yAxis),
-            label:
-              rangeMode === 'best' ? `${t.best} · ${point.range.members[0].label}` : t.rangeMedian,
+            label: rangeMode === 'best' ? bestLabel : t.rangeMedian,
           },
-          {
-            value: `${formatMetric(point.range.lo, yAxis)} – ${formatMetric(point.range.hi, yAxis)}`,
-            label: t.rangeHeading,
-          },
+          ...(members.length > 1
+            ? [
+                {
+                  value: `${formatMetric(lo, yAxis)} – ${formatMetric(hi, yAxis)}`,
+                  label: t.rangeHeading,
+                },
+              ]
+            : []),
         ],
-        rows: point.range.members.map((member) => ({
+        rows: members.map((member) => ({
           label: member.label,
           value: formatMetric(member.y, yAxis),
+          wide: true,
         })),
-        note: undefined,
       };
     }
-    const roundtrip = measurement.components.roundtrip;
     const fit = fitsBySeries.get(point.seriesId);
-    const ranks = (components: typeof roundtrip) =>
-      formatCollectiveXLatencyPercentiles(components, t.unavailableValue);
+    const system = seriesById.get(point.seriesId)?.system;
+    const rows = (['pair_period', 'dispatch', 'stage', 'combine', 'roundtrip'] as const).map(
+      (key) => ({
+        label: t.operation[key],
+        value: formatCollectiveXLatencyPercentiles(measurement.components[key], '—'),
+        wide: true,
+      }),
+    );
+    const warning =
+      fit && !fit.betaReliable
+        ? t.fitUnreliable(
+            percentile,
+            // Truncate so values below the reliability thresholds stay below them.
+            (Math.floor(fit.r2 * 1000) / 1000).toFixed(3),
+            (Math.floor(fit.bandwidthShare * 1000) / 10).toFixed(1),
+          )
+        : undefined;
     return {
       ...base,
       date: `${summary} · ${t.latencyRanks}`,
-      metrics: [{ value: formatMetric(point.y, yAxis), label: op }],
-      rows: [
-        { label: t.operation.pair_period, value: ranks(measurement.components.pair_period) },
-        { label: t.operation.dispatch, value: ranks(measurement.components.dispatch) },
-        { label: t.operation.stage, value: ranks(measurement.components.stage) },
-        { label: t.operation.combine, value: ranks(measurement.components.combine) },
-        { label: t.roundTrip, value: `${ranks(roundtrip)}${roundtrip ? t.measured : ''}` },
-      ],
+      metrics: [{ value: formatMetric(point.y, yAxis), label: t.metric[yAxis] }],
+      rows,
+      topology: system && collectiveXTopologyLabel(system, locale),
+      missing: rows.some(({ value }) => value.includes('—')) ? t.missing : undefined,
+      warning,
       note: fit
-        ? fit.betaReliable
-          ? t.fit(fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1), fit.alphaUs.toFixed(1))
-          : // Truncated, not rounded: a value just under a threshold must not print as meeting it.
-            t.fitUnreliable(
-              (Math.floor(fit.r2 * 1000) / 1000).toFixed(3),
-              (Math.floor(fit.bandwidthShare * 1000) / 10).toFixed(1),
-            )
-        : undefined,
+        ? (warning ??
+          t.fit(
+            percentile,
+            fit.betaGbps.toFixed(fit.betaGbps >= 100 ? 0 : 1),
+            fit.alphaUs.toFixed(1),
+          ))
+        : t.noFit(percentile),
     };
   };
+
+  const unit = metricUnit(yAxis);
 
   return (
     <div role="group" aria-label={t.aria}>
@@ -448,7 +471,7 @@ export function CollectiveXChart({
           tickFormat: (value) => formatTokenCount(Number(value), locale),
         }}
         yAxis={{
-          label: t.yAxis[yAxis],
+          label: t.metric[yAxis] + (locale === 'zh' ? `（${unit}）` : ` (${unit})`),
           tickCount: 5,
           tickFormat: (value) => formatCompact(Number(value)),
         }}
@@ -511,6 +534,7 @@ export function CollectiveXChart({
                 color: card.color,
                 metrics: card.metrics,
                 summary: card.summary,
+                warning: card.warning,
               },
               { pinned: isPinned },
             );
@@ -527,6 +551,8 @@ export function CollectiveXChart({
                 rows={card.rows}
                 onClose={close}
               >
+                {card.topology && <p className="mt-3 [overflow-wrap:anywhere]">{card.topology}</p>}
+                {card.missing && <p className="text-muted-foreground">{card.missing}</p>}
                 {card.note && <p className="mt-3 text-muted-foreground">{card.note}</p>}
               </ChartPointDetails>
             );

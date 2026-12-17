@@ -2,13 +2,11 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   chartPoints,
-  collectiveXCaseLabel,
   collectiveXWorkloadData,
   collectiveXWorkloadDescription,
   collectiveXWorkloadLabel,
   collectiveXWorkloads,
   collectiveXColorKey,
-  collectiveXLegendLabel,
   legacySeriesAliases,
   collectiveXRunDasharray,
   collectiveXSeriesForRun,
@@ -61,15 +59,15 @@ describe('EP workloads', () => {
     expect(collectiveXWorkloadLabel('kimi-k3.1-pro')).toBe('Kimi K3.1 Pro');
     expect(collectiveXWorkloadLabel('future')).toBe('future');
     expect(collectiveXWorkloadDescription(kimi)).toContain(
-      '896 experts, top-16, 3584-wide tokens, SPEED-Bench coding routing',
+      '896 experts · top-16 · Token width 3584 · SPEED-Bench coding routing',
     );
     expect(collectiveXWorkloadDescription(kimi, 'zh')).toContain('SPEED-Bench 80 道编程题');
     expect(collectiveXWorkloadDescription(deepseek)).toBe(
-      '384 experts, top-6, 7168-wide tokens, uniform routing',
+      '384 experts · top-6 · Token width 7168 · Uniform random routing',
     );
     expect(collectiveXWorkloadDescription(deepseek, 'zh')).toContain('均匀随机路由');
     expect(collectiveXSeriesLabel(candidate)).toContain('DeepEP V2.6');
-    expect(collectiveXSeriesLabel(candidate)).toContain('Kimi K3.1 Pro †');
+    expect(collectiveXSeriesLabel(candidate)).toContain('DeepEP V2.6 † · EP8');
   });
 
   it('identifies unrecorded models by their measured shapes and routing in both locales', () => {
@@ -86,7 +84,9 @@ describe('EP workloads', () => {
       for (const pair of [labels, bands.map((band) => band.label)]) {
         expect(new Set(pair).size).toBe(2);
         expect(pair.join(' ')).toContain(locale === 'zh' ? '模型未记录' : 'Unspecified model');
-        expect(pair.join(' ')).toContain('speedbench-coding');
+        expect(pair.join(' ')).toContain(
+          locale === 'zh' ? 'SPEED-Bench 编程题路由' : 'SPEED-Bench coding',
+        );
         expect(pair.join(' ')).toContain('7168');
         expect(pair.join(' ')).toContain('3584');
       }
@@ -110,7 +110,9 @@ describe('EP workloads', () => {
       for (const labels of [points.map((p) => p.seriesLabel), bands.map((band) => band.label)]) {
         expect(new Set(labels).size).toBe(series.length);
         expect(labels.every((label) => label.includes('Kimi K3.1 Pro'))).toBe(true);
-        expect(labels.join(' ')).toContain('uniform');
+        expect(labels.join(' ')).toContain(
+          locale === 'zh' ? '均匀随机路由' : 'Uniform random routing',
+        );
         expect(labels.join(' ')).toContain(locale === 'zh' ? '专家数 —' : '— experts');
         expect(labels.join(' ')).toContain('512');
         expect(labels.join(' ')).toContain('top-2');
@@ -154,16 +156,16 @@ describe('EP workloads', () => {
 describe('collectiveXTopologyLabel', () => {
   it('shows only the scale-up transport when there is no scale-out fabric', () => {
     expect(collectiveXTopologyLabel(scaleUp.system)).toBe(
-      '1x8 · domain 8 · nvlink · h200-nvlink-island',
+      '1×8 · domain 8 · NVLink · h200-nvlink-island',
     );
     expect(collectiveXTopologyLabel(scaleUp.system, 'zh')).toBe(
-      '1x8 · 域内芯片数 8 · nvlink · h200-nvlink-island',
+      '1×8 · 域内芯片数 8 · NVLink · h200-nvlink-island',
     );
   });
 
   it('joins scale-up and scale-out transports when a scale-out fabric is present', () => {
     expect(collectiveXTopologyLabel(scaleOut.system)).toBe(
-      '2x8 · domain 8 · xgmi+rdma · mi355x-xgmi-rdma',
+      '2×8 · domain 8 · xGMI+RDMA · mi355x-xgmi-rdma',
     );
   });
 });
@@ -174,48 +176,47 @@ describe('collectiveXSeriesLabel', () => {
     expect(normalizeCollectiveXSku('H100-DGXC')).toBe('h100');
     expect(collectiveXSkuLabel('B200-nscale')).toBe('B200');
     expect(collectiveXBackendLabel('mori')).toBe('MoRI');
-    expect(collectiveXBackendLabel('deepep-v2')).toBe('deepep-v2');
-    expect(collectiveXCaseLabel('h100-dgxc · deepep-v2', 'h100-dgxc')).toBe('H100 · deepep-v2');
+    expect(collectiveXBackendLabel('deepep-v2')).toBe('DeepEP V2');
     expect(normalizeCollectiveXSku('future-accelerator')).toBe('future-accelerator');
   });
 
   it('renders the varying identity axes of a series', () => {
     expect(collectiveXSeriesLabel(scaleUp)).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
+      'H200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · DeepSeek V4 Pro',
     );
   });
 
   it('distinguishes the dispatch precision', () => {
     expect(collectiveXSeriesLabel(makeCollectiveXSeries({ precision: 'fp8' }))).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · fp8 · DeepSeek V4 Pro',
+      'H200 · DeepEP V2 · EP8 · Normal · Decode · FP8 · DeepSeek V4 Pro',
     );
   });
 
   it('shows the selected EP degree, mode, and phase', () => {
-    expect(collectiveXSeriesLabel(scaleOut)).toContain('EP16 · normal · decode');
+    expect(collectiveXSeriesLabel(scaleOut)).toContain('EP16 · Normal · Decode');
   });
 
   it('keeps the stored snapshot id out of the label', () => {
     const [runSeries] = collectiveXSeriesForRun([scaleUp], '30165164821');
     expect(collectiveXSeriesLabel(runSeries)).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
+      'H200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · DeepSeek V4 Pro',
     );
   });
 
   it('keeps run ids out of the configuration label used by the legend', () => {
     const [runSeries] = collectiveXSeriesForRun([scaleUp], '30165164821');
-    expect(collectiveXLegendLabel(runSeries)).toBe(
-      'H200 · deepep-v2 · EP8 · normal · decode · bf16 · DeepSeek V4 Pro',
+    expect(collectiveXSeriesLabel(runSeries)).toBe(
+      'H200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · DeepSeek V4 Pro',
     );
-    expect(collectiveXLegendLabel(runSeries, 'zh')).toBe(
-      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16 · DeepSeek V4 Pro',
+    expect(collectiveXSeriesLabel(runSeries, 'zh')).toBe(
+      'H200 · DeepEP V2 · EP8 · 常规 · 解码 · BF16 · DeepSeek V4 Pro',
     );
     expect(
-      collectiveXLegendLabel(
+      collectiveXSeriesLabel(
         makeCollectiveXSeries({ mode: 'low-latency', phase: 'prefill' }),
         'zh',
       ),
-    ).toBe('H200 · deepep-v2 · EP8 · 低延迟 · 预填充 · bf16 · DeepSeek V4 Pro');
+    ).toBe('H200 · DeepEP V2 · EP8 · 低延迟 · 预填充 · BF16 · DeepSeek V4 Pro');
   });
 });
 
@@ -271,8 +272,8 @@ describe('collectiveXSeriesForRun', () => {
     expect(legacySeriesAliases(series).size).toBe(0);
     for (const [i, item] of series.entries()) {
       expect(item.series_id).toBe(`160:${input[i].series_id}`);
-      expect(collectiveXLegendLabel(item)).toContain(pools[i]);
-      expect(collectiveXLegendLabel(item, 'zh')).toContain(pools[i]);
+      expect(collectiveXSeriesLabel(item)).toContain(pools[i]);
+      expect(collectiveXSeriesLabel(item, 'zh')).toContain(pools[i]);
     }
     expect(collectiveXColorKey(series[0])).not.toBe(collectiveXColorKey(series[1]));
   });
@@ -506,7 +507,7 @@ describe('formatCollectiveXLatencyPercentiles', () => {
     } as unknown as CollectiveXPercentiles;
     expect(
       formatCollectiveXLatencyPercentiles({ ...component, latency_us: latency }, 'unavailable'),
-    ).toBe('9.5 / - / - / - µs');
+    ).toBe('9.5 / — / — / — µs');
   });
 
   it('uses the unavailable label when the component was not measured', () => {
@@ -525,7 +526,7 @@ describe('chartPoints', () => {
       expect(point.y).toBeGreaterThan(0);
     }
     expect(chartPoints([scaleUp], 'dispatch', 'p50', 'latency', 'zh')[0].seriesLabel).toBe(
-      'H200 · deepep-v2 · EP8 · 常规 · 解码 · bf16 · DeepSeek V4 Pro',
+      'H200 · DeepEP V2 · EP8 · 常规 · 解码 · BF16 · DeepSeek V4 Pro',
     );
   });
 
@@ -551,6 +552,10 @@ describe('collectiveXRangeBands', () => {
         .filter((point) => !tokens || tokens.includes(point.tokens_per_rank))
         .map((point) => ({
           ...point,
+          roundtrip_token_rate_at_latency_percentile: {
+            ...point.roundtrip_token_rate_at_latency_percentile,
+            p50: 100 * factor,
+          },
           components: {
             ...point.components,
             dispatch: point.components.dispatch && {
@@ -581,9 +586,9 @@ describe('collectiveXRangeBands', () => {
     expect(point.x).toBe(first);
     expect([point.lo, point.mid, point.hi]).toEqual([base, base * 2, base * 4]);
     expect(point.members.map((member) => member.label)).toEqual([
-      'a · normal',
-      'b · normal',
-      'c · normal',
+      'a · Normal',
+      'b · Normal',
+      'c · Normal',
     ]);
   });
 
@@ -601,8 +606,10 @@ describe('collectiveXRangeBands', () => {
       'p50',
       'tokens-per-second',
     );
-    const ys = rate.points[0].members.map((member) => member.y);
-    expect(ys).toEqual(ys.toSorted((a, b) => b - a));
+    expect(rate.points[0].members.map(({ backend, y }) => [backend, y])).toEqual([
+      ['b', 300],
+      ['a', 100],
+    ]);
   });
 
   it('covers every token count any library measured', () => {

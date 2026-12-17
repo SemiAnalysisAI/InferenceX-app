@@ -115,7 +115,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-collectivex-view',
-    sourceSha256: '5586a1010dcc5c90fa4557fd5d72ab806f66a0a3d3eac62b8a38a612d7c23564',
+    sourceSha256: 'ae866f57104191ea58b8525e476f6e781a73bc526cf6e6d6db80e0c347c1448e',
   },
   {
     source: 'src/app/api/v1/views/compare/route.ts',
@@ -1472,7 +1472,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/selection.ts',
-    sourceSha256: '1647cc7a4a2e59a420ebd43c24a002da711892dbcfa4d4f8030083b3a86caac5',
+    sourceSha256: 'a9a79e84e2560f4fb5d529c6ce72222f997165a65b457782bd71d1cf6b36150a',
     reviewArea: {
       en: 'CollectiveX EP model selection, filter defaults and available options.',
       zh: 'CollectiveX 的 EP 模型选择、筛选默认值及可用选项。',
@@ -1480,7 +1480,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/data.ts',
-    sourceSha256: '915f2eb7d1002028e9860aace53431dde89747007f146d777eb9ca1a3ead1f89',
+    sourceSha256: '786064eb44f107de5b4326fff35d748bc80a0a85a60f304320e64f591c10e233',
     reviewArea: {
       en: 'CollectiveX EP series, range bands, labels and fits.',
       zh: 'CollectiveX 的 EP 序列、范围带、标签及拟合结果。',
@@ -1488,10 +1488,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: '174c1fea08b10596d6ac3202bf21d6da0bfbbfc16f6aec9944d070cebb12ba2a',
+    sourceSha256: 'ee09a7f0837b0da2a138395a42b5a96b9fa459d9a25de1b4cdb7bdb289b2fb31',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
+    },
+  },
+  {
+    source: 'src/components/collectivex/swap-data.ts',
+    sourceSha256: 'b4d4ea49b3282be22138e5d13f5c2cf964bf8e702c315e8bf2070c76a45d4ea8',
+    reviewArea: {
+      en: 'CollectiveX swap series labels, ranges and nominal rooflines.',
+      zh: 'CollectiveX 块交换序列标签、范围和标称硬件带宽参考线。',
     },
   },
   {

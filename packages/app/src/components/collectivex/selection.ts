@@ -255,7 +255,7 @@ function dashboardFilters(params: URLSearchParams): EpFilters {
 // An upload can leave the previous run in cache. Index the working cells once
 // so links can identify a model before its first cases reach the dashboard.
 const knownEpValues = COLLECTIVEX_KNOWN_WORKLOADS.map((workload) => {
-  const support = collectiveXKnownSupport(workload);
+  const support = collectiveXKnownSupport(workload)!;
   const epSizes = new Set<number>();
   const modes = new Set<CollectiveXMode>();
   const skus = new Set<string>();

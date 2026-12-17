@@ -152,6 +152,12 @@ API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` �
 不同路由或张量形状的实测序列分别标注并单独计算范围。旧图例链接会选中或隐藏原 ID 拆分后的
 全部条目。切换模型时会清除原有图例状态。
 
+The [CollectiveX display labels](./collectivex.md#display-labels--显示名称) are presentation only.
+EP and swap legend captions, row abbreviations and sorting add no query parameters.
+Use full EP labels and original IDs from the view. Fits use `percentile`.
+CollectiveX 的 EP 和块交换图例将共同维度移至副标题，缩写和排序仅影响显示，不增加查询参数。
+视图返回完整的 EP 标签和原始 ID，拟合使用 `percentile` 指定的延迟分位点。
+
 Use the reader cache revision `v=2` on CollectiveX dataset, changelog and
 view requests. It leaves the stored contract version and filters unchanged.
 The dashboard keeps unidentified model selections local. Removing the last

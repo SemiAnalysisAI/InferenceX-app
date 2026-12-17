@@ -41,6 +41,7 @@ it('selects direction, layout and percentile and separates comparison runs', () 
     [1024, 0.256],
     [1073741824, 16.384],
   ]);
+  expect(points[0].seriesLabel).toBe('H200 · 1 block');
   expect(points[0].seriesId).not.toBe(points[2].seriesId);
   expect(points[0].colorKey).toBe(points[2].colorKey);
   expect(
@@ -169,6 +170,8 @@ const rangePoint = (runId: string, sku: string, numBlocks: number, x: number, y:
     runId,
     sku,
     device: sku.toUpperCase(),
+    systemLabel: sku.toUpperCase(),
+    seriesLabel: `${sku.toUpperCase()} · ${numBlocks} blocks`,
     seriesId: `${runId}__${sku}__${numBlocks}`,
     colorKey: `${sku}:${numBlocks}`,
     row: { num_blocks: numBlocks },

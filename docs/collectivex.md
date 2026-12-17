@@ -115,7 +115,9 @@ whose run changed none of its selected cases stays stored, so a later `--link-ru
 but is not served or listed.
 
 Each new EP change carries the requested `workload`. The changelog API accepts
-an optional `workload` key. The page shows the first six matching changes per
+an optional `workload` key. Each comparison identifies the GPU pool and preserves the case ID. T is the number of tokens
+per rank. The page matches the smallest and largest T in the new result to the corresponding
+T in the previous result, regardless of row order. The page shows the first six matching changes per
 entry for the selected EP model and counts any additional matches. Before filtering,
 the reader looks up missing model keys by `(sku, case_id)` in the linked run's
 request matrix, then in its result documents for the same run attempt. Only
@@ -127,6 +129,8 @@ observation (`before: null`) if the documents differ in `workload`, `routing`,
 `hidden`, `topk` or `experts`, including missing values.
 
 新增的 EP 用例变更会记录请求中的 `workload`。变更记录 API 可按 `workload` 筛选。
+每项对比都标明 GPU 池并保留原始用例 ID。T 为每个 rank 的 token 数。页面选取新结果中最小和最大的 T，
+按相同的 T 与上次结果对比，不依赖数据行的顺序。
 页面按所选 EP 模型筛选后，展示每条记录的前六项变更，并注明其余变更的数量。
 若记录缺少模型键，读取器会在筛选前按 `(sku, case_id)` 查找关联运行的用例矩阵。
 若矩阵中也未记录模型，再查同一 run_attempt 的结果文件。只有仍无法确定 EP 模型的变更才会在所有模型下显示。
@@ -249,7 +253,7 @@ An old link with other `cx_*` controls but no model selects DeepSeek V4 Pro
 when present. Otherwise the page explains the switch to the default model.
 Only the dashboard recovers old links by resolving EP degree, phase, modes,
 precision, SKU and backend in that order, dropping incompatible choices as it
-goes. It prefers EP8, decode, all available modes, FP8, all SKUs and all backends,
+goes. It prefers EP8, Decode, all available modes, FP8, all SKUs and all backends,
 using the first available value when needed.
 
 The page pins the resolved model and compatible filters together for named models.
@@ -267,7 +271,7 @@ previous legend state. Blank, repeated or malformed page controls prompt the
 reader to remove them.
 
 **API requests.** After choosing a model, the API fills omitted EP controls
-like a dashboard link pinned to that model. It prefers EP8, decode and FP8
+like a dashboard link pinned to that model. It prefers EP8, Decode and FP8
 among series compatible with all supplied filters. For example, `?backend=mori`
 selects EP16 if that is the only degree with MoRI measurements. A backend
 measured only in BF16 selects BF16. Every explicit filter is strict. On decode-only data,
@@ -280,7 +284,7 @@ For compatibility, `suite` defaults to `all` for the API run list while the
 dashboard opens a single suite. The API preserves source order for phase and
 mode options and for the default `params.modes`. For example, if low-latency
 rows come first, a bare query returns `["low-latency", "normal"]`. The dashboard
-lists normal first. Both select the same series.
+lists Normal first. Both select the same series.
 
 Omit `runs` for the latest measured run. Use `?runs=` to read kernel support with
 no runs selected (HTTP 200). In this mode, `options.workloads` lists the curated
@@ -295,8 +299,9 @@ Each fit carries `r2`, `bandwidthShare` (the transfer term over the largest
 measured latency) and `betaReliable`. `betaReliable` is false when `r2` is under
 0.9 or `bandwidthShare` is under 0.25, the thresholds of `collectivex/bandwidth.py`
 in the benchmark repository. `betaGbps` is then not a bandwidth and `alphaUs` is
-not a measured floor. The chart tooltip says there is no reliable p50 bandwidth
-estimate instead of printing a value.
+not a measured floor. The API and chart fit the selected latency percentile (p50 by default). Series
+point details show reliable estimates or explain why they are unavailable. Hover
+cards flag unreliable fits. Range and Best combine configurations and have no fit.
 
 `activeSeries` limits series, points and fits after selection. With `backend=all`,
 ranges and winners include all matching libraries. A specific backend suppresses
@@ -353,7 +358,7 @@ API 严格应用显式指定的筛选条件。若只有解码数据，
 为兼容旧版客户端，API 的运行列表默认使用 `suite=all`，仪表板每次只展示一个套件。
 API 按原始数据顺序返回阶段和模式选项，默认的 `params.modes` 也沿用这一顺序。例如，
 若低延迟模式的记录排在前面，不带参数的查询会返回 `["low-latency", "normal"]`。
-仪表板将 normal 排在前面，两者选中的序列相同。
+仪表板将常规模式排在前面，两者选中的序列相同。
 
 省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
 （HTTP 200）。此时 `options.workloads` 列出有支持矩阵的模型，可传入 `workload=kimi-k3.1-pro`
@@ -365,7 +370,8 @@ EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `
 每个拟合结果带有 `r2`、`bandwidthShare`（最大载荷处的传输项与最大实测延迟之比）和
 `betaReliable`。`r2` 低于 0.9 或 `bandwidthShare` 低于 0.25 时，`betaReliable` 为 false，
 阈值与基准仓库的 `collectivex/bandwidth.py` 相同。此时 `betaGbps` 不是带宽，`alphaUs`
-也不是实测的固定开销。图表提示会说明无法根据 p50 延迟可靠估算带宽，不再显示数值。
+也不是实测的固定开销。API 和图表都使用所选延迟分位点（默认 p50）进行拟合。序列视图的数据点详情显示可靠的估算值或说明原因。
+拟合结果不可靠时，提示框也会标明。按 SKU 汇总的范围和最佳视图不提供拟合结果。
 
 确定筛选结果后，`activeSeries` 仅影响序列、数据点和拟合结果。`backend=all` 时，范围和最优值
 按所有匹配的通信库计算，指定单个后端时不返回范围。同一次运行中重复的用例 ID 使用
@@ -378,17 +384,47 @@ EP 枚举值不区分大小写。`cx_mode`（API 参数为 `modes`）可设为 `
 缺失的数值用横线表示。仪表板和 API 均在应用图例可见性之前判断筛选出的序列中是否有成对周期数据。
 若都没有，默认使用 `roundtrip`。API 请求显式指定 `operation=pair_period` 时不会自动切换。
 
+## Display labels / 显示名称
+
+Use exact, case-sensitive `workload`, `backend` and normalized lowercase `sku` keys.
+For example, use `b200`. Neither B200 nor the pool ID `b200-nscale` matches that filter.
+Backend IDs include `deepep-v2` (DeepEP V2), `deepep-v26` (DeepEP V2.6), `nccl-ep` (NCCL EP),
+`flashinfer-ep` (FlashInfer EP), `uccl-ep` (UCCL-EP) and `mori` (MoRI).
+
+EP and swap legends move shared dimensions into the caption before applying visibility.
+Series use Normal (throughput) or Low-latency, Decode or Prefill, and BF16 or FP8.
+A dagger after the backend marks a candidate. Uppercase SKUs include the pool in
+parentheses when needed. Requested cases count when checking for multiple routings or shapes.
+Tooltips, details, exports and the view's `ep.points[].seriesLabel`, band and member labels
+retain full names. Swap exposes `swap.points[].systemLabel`, `swap.points[].seriesLabel`
+(including block count) and `swap.ranges[].label`. Equal best values share the lead. Use IDs for selection, never compact text.
+Activation-data rate is aggregate GB/s. Payload bandwidth is GB/s per chip.
+Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to latency.
+EP fits use the selected latency percentile, default p50.
+
+`workload`、`backend` 和归一化后的小写 `sku` 必须精确匹配，区分大小写。例如应传入 `b200`，
+显示名称 B200 和 GPU 池 ID `b200-nscale` 均匹配不到该 SKU。后端 ID 与显示名称的对应关系见上文。
+EP 和块交换图例先将共同维度移至副标题，再应用可见性设置。EP 序列使用常规（吞吐量优先）或低延迟模式、
+解码或预填充阶段，以及 BF16 或 FP8 精度。后端名后的 † 表示候选配置。SKU 用大写，必要时在括号中
+附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情、导出结果及
+视图 API 中的序列、范围和成员标签保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
+含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最优值相同的配置并列最佳。筛选时请使用 ID。
+激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
+（tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
+
 ## Known-support matrix
 
 The bottom of the page carries the curated known-support matrix: every SKU × library pairing for
-throughput (`normal`) and `low-latency` kernels at EP8 and EP16, for the selected EP model.
-DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on h200-dgxc,
-b200-nscale, gb200 and gb300. The low-latency table marks it unavailable.
+Normal and Low-latency kernels at EP8 and EP16 for the selected EP model.
+An unrecorded or uncurated model has no matrix. Its view returns `knownSupport: {}`.
+未记录模型或模型暂无验证结果时，页面提示暂无支持矩阵，视图返回 `knownSupport: {}`。
+DeepEP V2.6 is a Kimi-only candidate with a single dispatch path on H200 (`h200-dgxc`),
+B200 (`b200-nscale`), GB200 and GB300. The Low-latency table marks it unavailable.
 Recorded versions come only from the selected workload. Timings and bandwidth
 quoted in support notes are historical DeepSeek V4 Pro measurements. They do
 not qualify Kimi performance. Green degrees are known to work on the fleet; red degrees are known NOT to work, each
 carrying a numbered note with the investigated reason (upstream issue references included, e.g.
-ROCm/mori#610); gray degrees do not exist for that pairing (vendor-mismatched library, a kernel
+uccl-project/uccl#1110). Gray degrees are unavailable or awaiting qualification (vendor-mismatched library, a kernel
 with no such mode, or a pool the library was never brought up on). The table is maintained by hand
 in `known-support.ts`, mirroring the InferenceX repo's `platform_config.json` registry plus its
 wall investigations — when a registry row flips or a wall falls upstream, the cell and its note

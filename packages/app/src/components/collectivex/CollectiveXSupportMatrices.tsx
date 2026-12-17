@@ -27,13 +27,16 @@ const STRINGS = {
     description:
       'For the selected EP model, ✓ marks combinations that work on the fleet, ✕ marks combinations known not to work (the numbered notes say why), and a dash marks combinations that are unavailable or awaiting qualification (see notes). Each cell lists the versions measured for this model. Performance figures in the notes come from DeepSeek V4 Pro tests.',
     modes: {
-      normal: 'Throughput kernels',
+      normal: 'Normal kernels (throughput)',
       'low-latency': 'Low-latency kernels',
     },
     axes: 'SKU / Library',
     works: 'Works',
     broken: 'Known not to work',
-    na: 'Not applicable',
+    na: 'Unavailable or awaiting qualification',
+    unavailable: 'No kernel qualifications are available for this model.',
+    separator: ', ',
+    colon: ': ',
     notes: 'Notes',
     note: (number: number) => ` (note ${number})`,
     version: 'Measured backend version',
@@ -43,13 +46,16 @@ const STRINGS = {
     description:
       '下表展示完整的 SKU × 集合通信库支持情况，适用于所选 EP 模型。✓ 表示该组合可在集群上运行，✕ 表示已知不可用（原因见编号注释），短横线表示该组合尚不可用或待验证（详见注释）。各单元格下方列出该模型实测的后端版本。注释中的性能数据均来自 DeepSeek V4 Pro 测试。',
     modes: {
-      normal: '吞吐量 Kernel',
+      normal: '常规 Kernel（吞吐量优先）',
       'low-latency': '低延迟 Kernel',
     },
     axes: 'SKU / 集合通信库',
     works: '可用',
     broken: '已知不可用',
-    na: '不适用',
+    na: '尚不可用或待验证',
+    unavailable: '该模型暂无 Kernel 验证结果。',
+    separator: '、',
+    colon: '：',
     notes: '注释',
     note: (number: number) => `（注 ${number}）`,
     version: '实测后端版本',
@@ -82,6 +88,7 @@ function EpChip({
   noteText: string | null;
   formatNote: (number: number) => string;
 }) {
+  const t = STRINGS[useLocale()];
   const { glyph, className: glyphClass } = EP_GLYPH[ep.status];
   const label = `EP${degree} ${glyph}${noteNumber === null ? '' : formatNote(noteNumber)}`;
   return (
@@ -90,7 +97,7 @@ function EpChip({
       data-degree={degree}
       data-status={ep.status}
       title={noteText ?? undefined}
-      aria-label={noteText ? `${label}: ${noteText}` : label}
+      aria-label={noteText ? `${label}${t.colon}${noteText}` : label}
       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-2xs leading-none whitespace-nowrap ${EP_CHIP_CLASS[ep.status]}`}
     >
       EP{degree} <span className={glyphClass}>{glyph}</span>
@@ -111,6 +118,16 @@ export function CollectiveXSupportMatrices({
   const t = STRINGS[locale];
   const support = useMemo(() => collectiveXKnownSupport(workload), [workload]);
   const versions = useMemo(() => collectiveXKnownVersions(series), [series]);
+
+  if (!support)
+    return (
+      <Card data-testid="collectivex-support-matrices">
+        <Heading level="card">
+          {t.title} · {collectiveXWorkloadLabel(workload!, locale)}
+        </Heading>
+        <p className="mt-1 text-sm text-muted-foreground">{t.unavailable}</p>
+      </Card>
+    );
 
   const noteTextOf = (note: string | undefined): string | null =>
     note ? COLLECTIVEX_KNOWN_FOOTNOTES[note][locale] : null;
@@ -194,7 +211,7 @@ export function CollectiveXSupportMatrices({
                                 <span
                                   data-testid="collectivex-known-na"
                                   title={noteTextOf(kase.ep8.note) ?? undefined}
-                                  aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}: ${t.na}${
+                                  aria-label={`${sku.toUpperCase()} × ${collectiveXBackendLabel(library)}${t.colon}${t.na}${
                                     noteTextOf(kase.ep8.note)
                                       ? ` — ${noteTextOf(kase.ep8.note)}`
                                       : ''
@@ -224,12 +241,12 @@ export function CollectiveXSupportMatrices({
                               {cellVersions.length > 0 ? (
                                 <span
                                   data-testid="collectivex-known-version"
-                                  title={`${t.version}: ${cellVersions.join(', ')}`}
+                                  title={`${t.version}${t.colon}${cellVersions.join(t.separator)}`}
                                   className="mt-1 block font-mono text-2xs leading-tight whitespace-nowrap text-muted-foreground"
                                 >
                                   {[
                                     ...new Set(cellVersions.map(collectiveXShortLibraryVersion)),
-                                  ].join(', ')}
+                                  ].join(t.separator)}
                                 </span>
                               ) : null}
                             </td>

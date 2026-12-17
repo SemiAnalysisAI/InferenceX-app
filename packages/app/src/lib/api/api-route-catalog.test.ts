@@ -353,6 +353,49 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('documents CollectiveX display names separately from the stable wire schema and selector keys', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const op = getApiDocumentation(locale)
+        .groups.flatMap((group) => group.operations)
+        .find((o) => o.id === 'get-collectivex-view')!;
+      expect(op.responseShapeName).toBe('CollectiveXView');
+      expect(op.description).toContain(
+        locale === 'zh' ? '只读 CollectiveX EP' : 'Read-only CollectiveX EP',
+      );
+      const note = (name: string) => op.parameters.find((p) => p.name === name)!.description;
+      for (const name of [
+        'DeepEP V2',
+        'DeepEP V2.6',
+        'NCCL EP',
+        'FlashInfer EP',
+        'UCCL-EP',
+        'MoRI',
+      ])
+        expect(note('backend')).toContain(name);
+      expect(note('sku')).toContain('b200-nscale');
+      expect(note('yAxis')).toContain('roundtrip');
+      expect(note('swapSeries')).toContain('params.swapSeries');
+      expect(note('precision')).not.toContain('all');
+      expect(note('percentile')).toContain('p50');
+      expect(note('percentile')).not.toMatch(/AgentX|p75/u);
+      const ep = op.responses.find((r) => r.status === '200')!.schema.properties!.ep.properties!;
+      const swap = op.responses.find((response) => response.status === '200')!.schema.properties!
+        .swap.properties!;
+      expect(swap.points.items!.properties!.seriesLabel.type).toBe('string');
+      expect(swap.ranges.items!.properties!.label.type).toBe('string');
+      const lang = locale === 'zh' ? 'x-description-zh' : 'description';
+      expect(ep.points.items!.properties!.seriesLabel).toHaveProperty(
+        lang,
+        expect.stringContaining('seriesId'),
+      );
+      expect(ep.ranges).toHaveProperty(
+        lang,
+        expect.stringContaining(locale === 'zh' ? '并列最佳' : 'tied'),
+      );
+    }
+    expect(buildOpenApiDocument().components.schemas).toHaveProperty('CollectivexView');
+  });
+
   it('publishes a separate reader cache revision on all model-aware CollectiveX examples', () => {
     for (const id of [
       'get-collectivex-latest',

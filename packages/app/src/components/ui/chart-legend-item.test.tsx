@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
+import { restoreLegendLabelsForExport } from '@/lib/export/chart-image-export';
 import ChartLegendItem from './chart-legend-item';
 
 mock.module('@/lib/i18n/use-locale', () => ({ useLocale: () => 'en' }));
@@ -141,4 +142,54 @@ describe('ChartLegendItem interactions and accessible names', () => {
       container.querySelector('[data-testid="legend-points-h100"]')!.getAttribute('aria-label'),
     ).toContain('bf16, 1 NeuronCore');
   });
+});
+
+it('measures compact labels on resize and preserves topology, accessible and exported names', () => {
+  const Observer = globalThis.ResizeObserver;
+  let resize: () => void;
+  globalThis.ResizeObserver = class {
+    constructor(callback: () => void) {
+      resize = callback;
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  mock.module('@/lib/d3-chart/dynamic-margins', () => ({
+    measureTextWidth: (s: string) => s.length * 8,
+    useFontsVersion: () => 0,
+  }));
+  try {
+    const full = 'H200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · DeepSeek V4 Pro';
+    const title = `${full} · 1×8 · NVLink`;
+    const label = 'H200 · DeepEP V2 · Normal';
+    const input = render({
+      label,
+      title,
+      isLegendExpanded: false,
+      sidebarMode: true,
+      accessibleLabel: full,
+      oneLine: { dense: false, fallback: 'DeepEP V2 #2', id: '#2' },
+    });
+    const slot = container.querySelector<HTMLElement>('[data-export-label]')!;
+    expect(slot.closest('label')!.title).toBe(title);
+    expect(slot.className).toContain('whitespace-nowrap');
+    expect(slot.className).not.toContain('truncate');
+    for (const [width, shown] of [
+      [140, 'DeepEP V2 #2'],
+      [30, '#2'],
+      [300, label],
+    ] as const) {
+      Object.defineProperty(slot, 'clientWidth', { configurable: true, value: width });
+      act(resize!);
+      expect(slot.textContent).toBe(shown);
+      expect(input.getAttribute('aria-label')).toContain(full);
+      const clone = container.cloneNode(true) as HTMLElement;
+      restoreLegendLabelsForExport(clone);
+      expect(clone.querySelector('label')!.textContent).toBe(full);
+      expect(slot.textContent).toBe(shown);
+    }
+  } finally {
+    globalThis.ResizeObserver = Observer;
+  }
 });

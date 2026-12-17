@@ -47,17 +47,18 @@ import { CollectiveXSupportMatrices } from './CollectiveXSupportMatrices';
 import {
   collectiveXBackendLabel,
   collectiveXColorKey,
-  collectiveXLegendLabel,
+  EP_LABELS,
+  collectiveXSkuLabel,
   collectiveXSelectionDescription,
   legacyRangeAliases,
   legacySeriesAliases,
   collectiveXRangeBands,
   collectiveXRangeColorKey,
   collectiveXRunDasharray,
-  collectiveXTopologyLabel,
   collectiveXWorkloadLabel,
   workloadsWithVariants,
 } from './data';
+import { collectiveXLegend } from './legend';
 import { useCollectiveXChoice } from './use-collectivex-choice';
 import {
   CX_CHOICES,
@@ -97,30 +98,9 @@ const PERCENTILE_OPTIONS: SegmentedToggleOption<CollectiveXPercentile>[] =
   CX_CHOICES.cx_percentile.map((value) => ({ value, label: value }));
 const STRINGS = {
   en: {
-    operation: {
-      dispatch: 'Dispatch',
-      stage: 'Stage',
-      combine: 'Combine',
-      roundtrip: 'Round trip (fresh entry)',
-      pair_period: 'Pair period (headline)',
-    },
-    operationHeading: {
-      dispatch: 'Dispatch',
-      stage: 'Stage',
-      combine: 'Combine',
-      roundtrip: 'Round trip (fresh entry)',
-      pair_period: 'Pair period (chained)',
-    },
-    phase: { decode: 'Decode', prefill: 'Prefill' },
-    phaseValue: { decode: 'decode', prefill: 'prefill' },
-    mode: { normal: 'Normal', 'low-latency': 'Low-latency' },
-    precision: { bf16: 'BF16', fp8: 'FP8' },
-    yAxis: {
-      latency: 'Latency',
-      'tokens-per-second': 'Token rate at selected latency percentile',
-      'activation-rate': 'Activation-data rate at selected latency percentile',
-      'payload-rate': 'Payload bandwidth at selected latency percentile (per chip)',
-    },
+    ...EP_LABELS.en,
+    unavailableValue: 'Unavailable',
+    missing: (value: string) => `${value} (unavailable)`,
     all: 'All',
     loading: 'Resolving CollectiveX run…',
     unavailable: 'CollectiveX Run Unavailable',
@@ -161,7 +141,7 @@ const STRINGS = {
     precisionControl: 'Precision',
     precisionAria: 'CollectiveX precision',
     latencyPercentile: 'Latency percentile',
-    percentileAria: 'CollectiveX percentile',
+    percentileAria: 'CollectiveX latency percentile',
     sku: 'SKU',
     backend: 'Backend',
     viewControl: 'View',
@@ -169,48 +149,25 @@ const STRINGS = {
     viewRange: 'Range by SKU',
     viewBest: 'Best by SKU',
     bestNote:
-      'Each line is the best value (lowest latency, highest rate) across every library and selected mode at that token count; the tooltip names the winner.',
+      'Each line is the best value (lowest latency, highest rate) across every library and selected mode at that token count. The tooltip names the winning library and kernel mode, including ties.',
     rangeNote:
-      'Each band spans the lowest to the highest value across every library and selected mode at that token count; the line is their median.',
+      'Each band spans the lowest to the highest value across every library and selected mode at that token count. The line shows the median.',
     yAxisControl: 'Y axis',
-    tokenRateOption: 'Token rate',
-    activationRateOption: 'Activation rate',
-    payloadRateOption: 'Payload BW / chip',
     noSeries: 'No measured series match these filters',
     candidateNote:
-      '† Candidate: the library supports this configuration, but no serving engine can select it today.',
+      '† marks a candidate configuration supported by the library but unavailable in serving engines. In aggregate views, see the contributors in point details.',
     payloadNote:
       'Activation-data rate is derived at the selected latency percentile and is not physical link bandwidth.',
     payloadBandwidthNote:
-      'Payload bandwidth is the full logical payload (incl. FP8 scale bytes) ÷ latency, per chip — a derived rate over logical bytes, not physical link bandwidth. The tooltip β/α is a least-squares fit of latency vs bytes across the ladder (β = per-chip bandwidth term, α = fixed overhead).',
-    atLatency: (percentile: string) => `at ${percentile} latency`,
+      'Payload bandwidth per chip equals the logical payload per chip (including FP8 scale bytes) divided by latency. It does not measure physical link bandwidth.',
+    fitNote:
+      'Point details show a least-squares fit of latency at the selected percentile against bytes per chip across token counts. β estimates bandwidth and α estimates fixed overhead.',
     chartControlsHeading: 'Chart Filters',
   },
   zh: {
-    operation: {
-      dispatch: '分发',
-      stage: '中间处理',
-      combine: '合并',
-      roundtrip: '往返（单次）',
-      pair_period: '成对周期（主指标）',
-    },
-    operationHeading: {
-      dispatch: '分发',
-      stage: '中间处理',
-      combine: '合并',
-      roundtrip: '往返（单次）',
-      pair_period: '成对周期（连续）',
-    },
-    phase: { decode: '解码', prefill: '预填充' },
-    phaseValue: { decode: '解码', prefill: '预填充' },
-    precision: { bf16: 'BF16', fp8: 'FP8' },
-    yAxis: {
-      latency: '延迟',
-      'tokens-per-second': '所选延迟分位点的 token 速率',
-      'activation-rate': '所选延迟分位点的激活数据速率',
-      'payload-rate': '所选延迟分位点的载荷带宽（每芯片）',
-    },
-    mode: { normal: '常规', 'low-latency': '低延迟' },
+    ...EP_LABELS.zh,
+    unavailableValue: '不可用',
+    missing: (value: string) => `${value}（不可用）`,
     all: '全部',
     loading: '正在加载 CollectiveX 运行数据……',
     unavailable: 'CollectiveX 运行暂不可用',
@@ -228,7 +185,7 @@ const STRINGS = {
     measuredCases: '实测用例',
     terminalCases: '终态用例',
     publishedUtc: '发布时间（UTC）',
-    version: '基准版本',
+    version: '基准测试版本',
     suiteControl: '测试套件',
     suiteAria: '选择要显示的 CollectiveX 测试套件',
     selectRuns: '尚未保存任何 CollectiveX 结果',
@@ -259,18 +216,17 @@ const STRINGS = {
     viewRange: '按 SKU 显示范围',
     viewBest: '按 SKU 显示最佳',
     bestNote:
-      '每条线为该 token 数下所有集合通信库与所选模式中的最佳值（延迟最低、速率最高），提示框会标明最佳的集合通信库。',
+      '每条线为该 token 数下所有集合通信库与所选模式中的最佳值（延迟最低、速率最高），提示框会标明对应的通信库和 Kernel 模式，并列时会列出所有最佳配置。',
     rangeNote: '每个色带覆盖该 token 数下所有集合通信库与所选模式的最低值到最高值，线为其中位数。',
     yAxisControl: 'Y 轴',
-    tokenRateOption: 'Token 速率',
-    activationRateOption: '激活数据速率',
-    payloadRateOption: '每芯片载荷带宽',
     noSeries: '没有实测序列符合当前筛选条件',
-    candidateNote: '† 候选：集合通信库支持该配置，但目前没有推理引擎可以选用。',
-    payloadNote: '逻辑载荷速率按所选延迟分位点派生，不代表物理链路带宽。',
+    candidateNote:
+      '† 表示候选配置。集合通信库支持该配置，但目前没有推理引擎可以选用。按 SKU 汇总时，可在数据点详情中查看各配置。',
+    payloadNote: '激活数据速率按所选延迟分位点计算，不代表物理链路带宽。',
     payloadBandwidthNote:
-      '载荷带宽为完整逻辑载荷（含 FP8 缩放字节）÷ 延迟（每芯片），是基于逻辑字节的派生速率，不代表物理链路带宽。工具提示中的 β/α 根据各 token 档位下的字节数与延迟做最小二乘拟合（β = 每芯片带宽项，α = 固定开销）。',
-    atLatency: (percentile: string) => `${percentile} 延迟分位点`,
+      '每芯片有效载荷带宽按每芯片的完整逻辑载荷（含 FP8 缩放字节）除以延迟计算，不代表物理链路带宽。',
+    fitNote:
+      '数据点详情根据各 token 档位的每芯片字节数和所选分位点的延迟做最小二乘拟合，β 估算带宽，α 估算固定开销。',
     chartControlsHeading: '图表筛选',
   },
 } as const;
@@ -398,8 +354,11 @@ export default function CollectiveXDisplay() {
     const next = changeEpControl(datasets, epParams, key, value);
     if (next.toString() !== params.toString()) replaceClientSearch(next);
   };
-  const variants = useMemo(() => workloadsWithVariants(combinedSeries), [combinedSeries]);
-  const coverage = epDatasets.flatMap((dataset) => dataset.coverage);
+  const coverage = useMemo(() => epDatasets.flatMap((dataset) => dataset.coverage), [epDatasets]);
+  const variants = useMemo(
+    () => workloadsWithVariants([...combinedSeries, ...coverage]),
+    [combinedSeries, coverage],
+  );
   const loadingRunIds = useMemo(
     () =>
       new Set(
@@ -447,15 +406,19 @@ export default function CollectiveXDisplay() {
     disabled: !availableModes.includes(value),
   }));
   const precisionOptions: SegmentedToggleOption<CollectiveXPrecision>[] = availablePrecisions.map(
-    (value) => ({ value, label: t.precision[value] }),
+    (value) => ({ value, label: value.toUpperCase() }),
   );
   // Keep unmatched constraints visible without offering them as measured options.
   if (params.has('cx_phase') && !availablePhases.includes(phase)) {
     phaseOptions.push({ value: phase, label: t.phase[phase], disabled: true });
   }
   if (params.has('cx_precision') && !availablePrecisions.includes(precision)) {
-    precisionOptions.push({ value: precision, label: t.precision[precision], disabled: true });
+    precisionOptions.push({ value: precision, label: precision.toUpperCase(), disabled: true });
   }
+  if (phaseOptions.length === 0)
+    phaseOptions.push({ value: phase, label: t.unavailableValue, disabled: true });
+  if (precisionOptions.length === 0)
+    precisionOptions.push({ value: precision, label: t.unavailableValue, disabled: true });
   const seriesKeys = useMemo(() => phaseSeries.map((item) => item.series_id), [phaseSeries]);
   const oldScope = `${phase}:${sku}:${backend}`;
   const scope = `${workload}:${oldScope}`;
@@ -494,14 +457,12 @@ export default function CollectiveXDisplay() {
     () => rangeBands.filter((band) => !hiddenRangeIds.has(band.id)),
     [hiddenRangeIds, rangeBands],
   );
+  // A control change should not reassign the colors of configurations that remain.
   const colorKeys = useMemo(
     () => [
-      ...new Set([
-        ...phaseSeries.map(collectiveXColorKey),
-        ...(rangeView ? phaseSeries.map(collectiveXRangeColorKey) : []),
-      ]),
+      ...new Set(combinedSeries.map(rangeView ? collectiveXRangeColorKey : collectiveXColorKey)),
     ],
-    [phaseSeries, rangeView],
+    [combinedSeries, rangeView],
   );
   const { resolveColor, getCssColor } = useThemeColors({
     highContrast: false,
@@ -526,25 +487,27 @@ export default function CollectiveXDisplay() {
       track('collectivex_series_toggled', { series: id, ...options });
     }
   };
-  const legendItems = rangeView
-    ? rangeBands.map((band) => ({
-        name: band.id,
-        label: band.label,
-        color: colors[band.colorKey] ?? 'var(--muted-foreground)',
-        lineDasharray: collectiveXRunDasharray(band.runIndex),
-        isActive: !hiddenRangeIds.has(band.id),
-        title: band.label,
-        onClick: toggle,
-      }))
-    : phaseSeries.map((item) => ({
-        name: item.series_id,
-        label: collectiveXLegendLabel(item, locale, variants),
-        color: colors[collectiveXColorKey(item)] ?? 'var(--muted-foreground)',
-        lineDasharray: collectiveXRunDasharray(item.run_index),
-        isActive: !hiddenSeriesIds.has(item.series_id),
-        title: `EP${item.system.ep_size} · ${collectiveXTopologyLabel(item.system, locale)}`,
-        onClick: toggle,
-      }));
+  const legend = useMemo(
+    () => collectiveXLegend(phaseSeries, locale, variants, rangeView ? rangeBands : undefined),
+    [phaseSeries, locale, variants, rangeView, rangeBands],
+  );
+  const legendSources = new Map(
+    rangeView
+      ? rangeBands.map((band) => [band.id, { key: band.colorKey, index: band.runIndex }] as const)
+      : phaseSeries.map(
+          (s) => [s.series_id, { key: collectiveXColorKey(s), index: s.run_index }] as const,
+        ),
+  );
+  const legendItems = legend.items.map((item) => {
+    const source = legendSources.get(item.name)!;
+    return {
+      ...item,
+      color: colors[source.key] ?? 'var(--muted-foreground)',
+      lineDasharray: collectiveXRunDasharray(source.index),
+      isActive: !(rangeView ? hiddenRangeIds : hiddenSeriesIds).has(item.name),
+      onClick: toggle,
+    };
+  });
   const handleRefresh = useCallback(() => {
     track('collectivex_data_refreshed');
     void runsQuery.refetch();
@@ -804,21 +767,18 @@ export default function CollectiveXDisplay() {
           )}
           {shownSuite === 'ep' && unavailableWorkload === null && (
             <>
-              {phaseSeries.length === 0 && (
-                <EmptyState data-testid="collectivex-empty-state">{t.noSeries}</EmptyState>
-              )}
               <Card className="relative z-10 py-4 md:py-5" data-testid="collectivex-chart-filters">
                 <ControlPanel
                   legend={t.chartControlsHeading}
                   className="gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6"
                 >
                   {workload && (
-                    <div className="col-span-full flex min-w-0 flex-wrap items-end gap-x-5 gap-y-1.5">
+                    <div className="col-span-full grid min-w-0 items-end gap-x-5 gap-y-1.5 sm:grid-cols-[13rem_1fr]">
                       {modelSelect}
                       {description && (
                         <p
                           data-testid="collectivex-workload-description"
-                          className="py-1.5 text-sm text-muted-foreground"
+                          className="py-1.5 text-sm text-muted-foreground [overflow-wrap:anywhere]"
                         >
                           {description}
                         </p>
@@ -829,7 +789,7 @@ export default function CollectiveXDisplay() {
                     label={t.epControl}
                     testId="collectivex-ep-select"
                     value={String(epSize)}
-                    missingLabel={params.has('cx_ep') ? `EP${epSize}` : undefined}
+                    missingLabel={params.has('cx_ep') ? `EP${epSize}` : t.unavailableValue}
                     options={availableEpSizes.map((value) => ({
                       value: String(value),
                       label: `EP${value}`,
@@ -863,27 +823,29 @@ export default function CollectiveXDisplay() {
                       testId="collectivex-phase-toggle"
                     />
                   </ControlGroup>
-                  {(modeOptions.length > 1 || modeOptions.some((option) => option.disabled)) && (
-                    <ControlGroup label={t.modeControl} htmlFor="collectivex-mode-select">
-                      <MultiSelect
-                        triggerId="collectivex-mode-select"
-                        triggerTestId="collectivex-mode-select"
-                        ariaLabel={t.modeAria}
-                        options={modeOptions}
-                        value={modes}
-                        onChange={(values) => {
-                          const next = values as CollectiveXMode[];
-                          // Removing the only (unavailable) mode restores the available modes.
-                          updateEpControl('cx_mode', next.length === 1 ? next[0] : 'all');
-                          track('collectivex_mode_changed', { modes: next });
-                        }}
-                        minSelections={modes.some((mode) => availableModes.includes(mode)) ? 1 : 0}
-                        showClearAll={false}
-                        plainSelectedText
-                        searchable={false}
-                      />
-                    </ControlGroup>
-                  )}
+                  <ControlGroup label={t.modeControl} htmlFor="collectivex-mode-select">
+                    <MultiSelect
+                      disabled={
+                        modeOptions.length <= 1 && !modeOptions.some((option) => option.disabled)
+                      }
+                      placeholder={t.unavailableValue}
+                      triggerId="collectivex-mode-select"
+                      triggerTestId="collectivex-mode-select"
+                      ariaLabel={t.modeAria}
+                      options={modeOptions}
+                      value={modes}
+                      onChange={(values) => {
+                        const next = values as CollectiveXMode[];
+                        // Removing the only (unavailable) mode restores the available modes.
+                        updateEpControl('cx_mode', next.length === 1 ? next[0] : 'all');
+                        track('collectivex_mode_changed', { modes: next });
+                      }}
+                      minSelections={modes.some((mode) => availableModes.includes(mode)) ? 1 : 0}
+                      showClearAll={false}
+                      plainSelectedText
+                      searchable={false}
+                    />
+                  </ControlGroup>
                   <ControlGroup label={t.precisionControl}>
                     <SegmentedToggle
                       value={precision}
@@ -913,8 +875,8 @@ export default function CollectiveXDisplay() {
                     label={t.sku}
                     testId="collectivex-sku-select"
                     value={sku}
-                    missingLabel={sku.toUpperCase()}
-                    options={selectOptions(skuOptions, t.all, (value) => value.toUpperCase())}
+                    missingLabel={t.missing(collectiveXSkuLabel(sku))}
+                    options={selectOptions(skuOptions, t.all, collectiveXSkuLabel)}
                     onChange={(next) => {
                       updateEpControl('cx_sku', next);
                       track('collectivex_sku_changed', { gpu: next });
@@ -924,29 +886,28 @@ export default function CollectiveXDisplay() {
                     label={t.backend}
                     testId="collectivex-backend-select"
                     value={backend}
-                    missingLabel={collectiveXBackendLabel(backend)}
+                    missingLabel={t.missing(collectiveXBackendLabel(backend))}
                     options={selectOptions(backendOptions, t.all, collectiveXBackendLabel)}
                     onChange={(next) => {
                       updateEpControl('cx_backend', next);
                       track('collectivex_backend_changed', { backend: next });
                     }}
                   />
-                  {backend === 'all' && (
-                    <SelectControl
-                      label={t.viewControl}
-                      testId="collectivex-view-select"
-                      value={view}
-                      options={[
-                        { value: 'series', label: t.viewSeries },
-                        { value: 'range', label: t.viewRange },
-                        { value: 'best', label: t.viewBest },
-                      ]}
-                      onChange={(next) => {
-                        setView(next);
-                        track('collectivex_view_changed', { view: next });
-                      }}
-                    />
-                  )}
+                  <SelectControl
+                    label={t.viewControl}
+                    testId="collectivex-view-select"
+                    value={backend === 'all' ? view : 'series'}
+                    disabled={backend !== 'all'}
+                    options={[
+                      { value: 'series', label: t.viewSeries },
+                      { value: 'range', label: t.viewRange },
+                      { value: 'best', label: t.viewBest },
+                    ]}
+                    onChange={(next) => {
+                      setView(next);
+                      track('collectivex_view_changed', { view: next });
+                    }}
+                  />
                   <SelectControl
                     label={t.yAxisControl}
                     testId="collectivex-y-axis-select"
@@ -956,88 +917,119 @@ export default function CollectiveXDisplay() {
                       track('collectivex_y_axis_changed', { y_axis: next });
                     }}
                     options={[
-                      { value: 'latency', label: t.yAxis.latency },
+                      { value: 'latency', label: t.metric.latency },
                       ...(operation === 'roundtrip'
-                        ? ([{ value: 'tokens-per-second', label: t.tokenRateOption }] as const)
+                        ? ([
+                            { value: 'tokens-per-second', label: t.metric['tokens-per-second'] },
+                          ] as const)
                         : []),
-                      { value: 'activation-rate', label: t.activationRateOption },
-                      { value: 'payload-rate', label: t.payloadRateOption },
+                      { value: 'activation-rate', label: t.metric['activation-rate'] },
+                      { value: 'payload-rate', label: t.metric['payload-rate'] },
                     ]}
                   />
                 </ControlPanel>
               </Card>
-              <Card ref={mainChartRef} data-testid="collectivex-main-chart" className="relative">
-                <CollectiveXChart
-                  key={workload}
-                  chartId="collectivex-explorer"
-                  testId="collectivex-explorer-chart"
-                  series={rangeView ? [] : activeSeries}
-                  variants={variants}
-                  ranges={rangeView ? shownRangeBands : undefined}
-                  rangeMode={view === 'best' ? 'best' : 'range'}
-                  colors={colors}
-                  operation={operation}
-                  percentile={percentile}
-                  yAxis={yAxis}
-                  caption={
-                    <>
-                      <Heading level="card">
-                        {t.operationHeading[operation]} · {t.phaseValue[phase]} ·{' '}
-                        {yAxis === 'latency' ? percentile : t.atLatency(percentile)}
-                      </Heading>
-                      <p className="text-sm text-muted-foreground">{t.yAxis[yAxis]}</p>
-                    </>
-                  }
-                  legendElement={
-                    <ChartLegend
-                      variant="sidebar"
-                      legendItems={legendItems}
-                      onItemHover={(id) => {
-                        pinnedBandRef.current = isolateCollectiveXSeries(mainChartRef.current, id);
-                      }}
-                      onItemHoverEnd={restoreHighlight}
-                      onItemRemove={(id) => toggle(id, true)}
-                      isLegendExpanded={legendExpanded}
-                      onExpandedChange={(expanded) => {
-                        setLegendExpanded(expanded);
-                        track('collectivex_legend_expanded', { enabled: expanded });
-                      }}
-                      reset={{
-                        id: 'collectivex-reset-filter',
-                        disabled: rangeView
-                          ? hiddenRangeIds.size === 0
-                          : activeSeries.length >= phaseSeries.length,
-                        onClick: () => {
-                          restoreHighlight();
-                          if (rangeView) setHiddenRangeIds(new Set());
-                          else setHiddenSeriesIds(new Set());
-                          track('collectivex_series_filter_reset');
-                        },
-                      }}
+              <Card
+                ref={mainChartRef}
+                data-testid="collectivex-main-chart"
+                className="relative lg:[&_.sidebar-legend]:w-92"
+              >
+                {phaseSeries.length === 0 ? (
+                  <EmptyState bare className="min-h-140" data-testid="collectivex-empty-state">
+                    {t.noSeries}
+                  </EmptyState>
+                ) : (
+                  <>
+                    <CollectiveXChart
+                      key={workload}
+                      chartId="collectivex-explorer"
+                      testId="collectivex-explorer-chart"
+                      series={rangeView ? [] : activeSeries}
+                      variants={variants}
+                      ranges={rangeView ? shownRangeBands : undefined}
+                      rangeMode={view === 'best' ? 'best' : 'range'}
+                      colors={colors}
+                      phase={phase}
+                      precision={precision}
+                      operation={operation}
+                      percentile={percentile}
+                      yAxis={yAxis}
+                      caption={
+                        <>
+                          <Heading level="card">
+                            {t.operation[operation]} · {t.phase[phase]} ·{' '}
+                            {yAxis === 'latency' ? percentile : t.atLatency(percentile)}
+                          </Heading>
+                          <p className="text-sm text-muted-foreground">{t.metric[yAxis]}</p>
+                          {legend.caption && (
+                            <p
+                              data-testid="collectivex-legend-caption"
+                              className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
+                            >
+                              {legend.caption}
+                            </p>
+                          )}
+                        </>
+                      }
+                      legendElement={
+                        <ChartLegend
+                          variant="sidebar"
+                          disableActiveSort
+                          legendItems={legendItems}
+                          onItemHover={(id) => {
+                            pinnedBandRef.current = isolateCollectiveXSeries(
+                              mainChartRef.current,
+                              id,
+                            );
+                          }}
+                          onItemHoverEnd={restoreHighlight}
+                          onItemRemove={(id) => toggle(id, true)}
+                          isLegendExpanded={legendExpanded}
+                          onExpandedChange={(expanded) => {
+                            setLegendExpanded(expanded);
+                            track('collectivex_legend_expanded', { enabled: expanded });
+                          }}
+                          reset={{
+                            id: 'collectivex-reset-filter',
+                            disabled: rangeView
+                              ? hiddenRangeIds.size === 0
+                              : activeSeries.length >= phaseSeries.length,
+                            onClick: () => {
+                              restoreHighlight();
+                              if (rangeView) setHiddenRangeIds(new Set());
+                              else setHiddenSeriesIds(new Set());
+                              track('collectivex_series_filter_reset');
+                            },
+                          }}
+                        />
+                      }
                     />
-                  }
-                />
-                {rangeView && (
-                  <p
-                    className="mt-2 text-xs text-muted-foreground"
-                    data-testid="collectivex-range-note"
-                  >
-                    {view === 'best' ? t.bestNote : t.rangeNote}
-                  </p>
-                )}
-                {phaseSeries.some((item) => item.maturity === 'candidate') && (
-                  <p
-                    className="mt-2 text-xs text-muted-foreground"
-                    data-testid="collectivex-candidate-note"
-                  >
-                    {t.candidateNote}
-                  </p>
-                )}
-                {yAxis === 'activation-rate' && (
-                  <p className="mt-2 text-xs text-muted-foreground">{t.payloadNote}</p>
-                )}
-                {yAxis === 'payload-rate' && (
-                  <p className="mt-2 text-xs text-muted-foreground">{t.payloadBandwidthNote}</p>
+                    {rangeView && (
+                      <p
+                        className="mt-2 text-xs text-muted-foreground"
+                        data-testid="collectivex-range-note"
+                      >
+                        {view === 'best' ? t.bestNote : t.rangeNote}
+                      </p>
+                    )}
+                    {phaseSeries.some((item) => item.maturity === 'candidate') && (
+                      <p
+                        className="mt-2 text-xs text-muted-foreground"
+                        data-testid="collectivex-candidate-note"
+                      >
+                        {t.candidateNote}
+                      </p>
+                    )}
+                    {yAxis === 'activation-rate' && (
+                      <p className="mt-2 text-xs text-muted-foreground">{t.payloadNote}</p>
+                    )}
+                    {yAxis === 'payload-rate' && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {t.payloadBandwidthNote}
+                        {!rangeView && (locale === 'zh' ? '' : ' ') + t.fitNote}
+                      </p>
+                    )}
+                  </>
                 )}
               </Card>
             </>
@@ -1062,6 +1054,7 @@ function SelectControl<T extends string | number>({
   onChange,
   placeholder,
   missingLabel,
+  disabled,
   className,
 }: {
   label: string;
@@ -1071,12 +1064,14 @@ function SelectControl<T extends string | number>({
   onChange: (value: T) => void;
   placeholder?: string;
   missingLabel?: string;
+  disabled?: boolean;
   className?: string;
 }) {
   return (
     <div className={className}>
       <ControlGroup label={label} htmlFor={testId}>
         <Select
+          disabled={disabled || options.length === 0}
           value={String(value)}
           onValueChange={(next) => {
             const match = options.find((item) => String(item.value) === next);

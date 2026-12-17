@@ -15,8 +15,10 @@ import { useCollectiveXChoice } from './use-collectivex-choice';
 import { useChartSeriesParam } from '@/hooks/useChartSeriesParam';
 import { computeHiddenToggle } from '@/lib/shared/toggle-set';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { collectiveXRunDasharray, collectiveXSkuLabel } from './data';
+import { compactLegend } from './legend';
+import { collectiveXRunDasharray } from './data';
 import {
+  SWAP_BLOCK_LABELS,
   formatSwapBytes,
   swapChartPoints,
   swapRangeBands,
@@ -111,8 +113,8 @@ function drawRooflineAnnotations(
 }
 
 /** Roofline device names without form-factor suffixes ("B200 SXM" -> "B200"), as in the legend. */
-const shortDevices = (roof: SwapRoofline) =>
-  [...new Set(roof.devices.map((name) => name.replace(/ (?:SXM|NVL72)$/u, '')))].join(', ');
+const shortDevices = (roof: SwapRoofline, separator: string) =>
+  [...new Set(roof.devices.map((name) => name.replace(/ (?:SXM|NVL72)$/u, '')))].join(separator);
 
 const bandOf = (p: SwapChartPoint) => `${p.runId}__${p.sku}`;
 
@@ -182,15 +184,19 @@ const STRINGS = {
     metric: 'Swap-block metric',
     direction: 'Swap-block direction',
     layout: 'Swap-block layout',
-    percentile: 'Swap-block percentile',
+    percentile: 'Swap-block latency percentile',
     latency: 'Latency',
     bandwidth: 'Bandwidth',
     contiguous: 'Contiguous',
     random: 'Random',
     x: 'Block size (bytes, log)',
-    blocks: (count: number) => `${count} ${count === 1 ? 'block' : 'blocks'}`,
-    log: 'log',
-    payload: 'Copied payload',
+    blocks: SWAP_BLOCK_LABELS.en,
+    axisLatency: (p: string) => `Latency · ${p} (µs, log)`,
+    axisBandwidth: (p: string) => `Payload bandwidth at ${p} latency (GB/s)`,
+    latencyUnit: (p: string) => `${p} (µs)`,
+    bandwidthUnit: (p: string) => `at ${p} latency (GB/s)`,
+    payload: (size: string) => `Copied payload: ${size}`,
+    separator: ', ',
     description:
       'Host-observed copy latency includes submission and CUDA synchronization. Bandwidth counts copied payload once (GB/s, linear).',
     view: 'Swap-block view',
@@ -198,22 +204,20 @@ const STRINGS = {
     viewRange: 'Range by SKU',
     viewBest: 'Best by SKU',
     bestNote:
-      'Each line is the best value (highest bandwidth, lowest latency) across block counts at that block size; the tooltip names the block count.',
+      'Each line shows the best value (highest bandwidth, lowest latency) across block counts at that block size. The tooltip names the block count.',
     best: 'Best',
     seriesNote: 'Each line holds the number of blocks fixed.',
     rangeNote:
-      'Each band spans the lowest to the highest value across block counts at that block size; the line is their median.',
+      'Each band spans the lowest to the highest value across block counts at that block size. The line shows the median.',
     rangeMedian: 'Median',
     rangeHeading: 'Range Across Block Counts',
-    roofline: 'Nominal hardware roofline',
+    roofline: 'Nominal hardware roofline: ',
     rooflineNote:
       'Host transfers use one-way link bandwidth per GPU. Same-GPU copies use HBM bandwidth ÷ 2 (read + write); warm-cache points can exceed that HBM reference. Actual throughput also depends on host memory and placement.',
-    yLatency: 'Latency',
-    yBandwidth: 'Payload bandwidth',
     noData: 'No measured swap-block points match this selection',
-    samples: 'samples',
+    samples: (n: number) => `${n} sample${n === 1 ? '' : 's'}`,
     verified: 'Correctness verified',
-    skipped: 'combinations excluded by the payload budget',
+    skipped: (n: number) => `${n} combination${n === 1 ? '' : 's'} excluded by the payload budget`,
     instructions: 'Shift+Scroll to zoom · Drag to pan · Double-click to reset',
   },
   zh: {
@@ -231,9 +235,13 @@ const STRINGS = {
     contiguous: '连续',
     random: '随机',
     x: '块大小（字节，对数）',
-    blocks: (count: number) => `${count} 个块`,
-    log: '对数',
-    payload: '复制的有效载荷',
+    blocks: SWAP_BLOCK_LABELS.zh,
+    axisLatency: (p: string) => `延迟 · ${p}（µs，对数）`,
+    axisBandwidth: (p: string) => `有效载荷带宽 · 按 ${p} 延迟计算（GB/s）`,
+    latencyUnit: (p: string) => `${p}（µs）`,
+    bandwidthUnit: (p: string) => `按 ${p} 延迟计算（GB/s）`,
+    payload: (size: string) => `复制的有效载荷：${size}`,
+    separator: '、',
     description:
       '主机侧观测的复制延迟包含提交和 CUDA 同步时间。带宽按复制的有效载荷计算一次（GB/s，线性坐标）。',
     view: '块交换视图',
@@ -246,16 +254,14 @@ const STRINGS = {
     seriesNote: '每条线对应固定的块数量。',
     rangeNote: '每个色带覆盖该块大小下各块数量的最低值到最高值，线为其中位数。',
     rangeMedian: '中位数',
-    rangeHeading: '各块数量的范围',
-    roofline: '标称硬件带宽上限',
+    rangeHeading: '不同块数下的指标范围',
+    roofline: '标称硬件带宽参考线：',
     rooflineNote:
       '主机与 GPU 之间的传输按每个 GPU 的单向链路带宽计算。同一 GPU 内的复制按 HBM 带宽 ÷ 2（读 + 写）计算；缓存命中的数据点可能高于这一 HBM 参考线。实际吞吐量还受主机内存和内存放置位置影响。',
-    yLatency: '延迟',
-    yBandwidth: '有效载荷带宽',
     noData: '当前筛选条件下没有实测块交换数据',
-    samples: '个样本',
+    samples: (n: number) => `${n} 个样本`,
     verified: '正确性校验通过',
-    skipped: '个组合因超出有效载荷预算而未测量',
+    skipped: (n: number) => `${n} 个组合因超出有效载荷预算而未测量`,
     instructions: 'Shift+滚轮缩放 · 拖动平移 · 双击重置',
   },
 } as const;
@@ -267,7 +273,8 @@ export function CollectiveXSwapSection({
   datasets: CollectiveXDataset[];
   runIndexById: ReadonlyMap<string, number>;
 }) {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
   const [metric, setMetric] = useCollectiveXChoice('cx_swap_metric');
   const [direction, setDirection] = useCollectiveXChoice('cx_swap_direction');
   const [layout, setLayout] = useCollectiveXChoice('cx_swap_layout');
@@ -279,8 +286,8 @@ export function CollectiveXSwapSection({
   const pinnedRef = useRef<string | null>(null);
   const bySku = view !== 'series';
   const allPoints = useMemo(
-    () => swapChartPoints(datasets, { metric, direction, layout, percentile }),
-    [datasets, metric, direction, layout, percentile],
+    () => swapChartPoints(datasets, { metric, direction, layout, percentile }, locale),
+    [datasets, metric, direction, layout, percentile, locale],
   );
   const seriesKeys = useMemo(
     () => [...new Set(allPoints.map((point) => point.seriesId))],
@@ -324,7 +331,7 @@ export function CollectiveXSwapSection({
               y: view === 'best' ? range.members[0].y : range.mid,
               legendId: band.id,
               runId: band.runId,
-              label: collectiveXSkuLabel(band.sku),
+              label: band.label,
               colorKey: band.sku,
               range,
             })),
@@ -335,7 +342,7 @@ export function CollectiveXSwapSection({
             y: p.y,
             legendId: p.seriesId,
             runId: p.runId,
-            label: collectiveXSkuLabel(p.sku),
+            label: p.seriesLabel,
             colorKey: p.colorKey,
             series: p,
           })),
@@ -354,7 +361,8 @@ export function CollectiveXSwapSection({
             const p = allPoints.find((item) => bandOf(item) === id)!;
             return {
               id,
-              label: collectiveXSkuLabel(p.sku),
+              dimensions: { system: p.systemLabel },
+              full: p.systemLabel,
               colorKey: p.sku,
               runId: p.runId,
               active: ids.some((sid) => !hidden.has(sid)),
@@ -362,13 +370,15 @@ export function CollectiveXSwapSection({
           })
         : [...new Map(allPoints.map((p) => [p.seriesId, p])).values()].map((p) => ({
             id: p.seriesId,
-            label: `${collectiveXSkuLabel(p.sku)} · ${t.blocks(p.row.num_blocks)}`,
+            dimensions: { system: p.systemLabel, blocks: t.blocks(p.row.num_blocks) },
+            full: p.seriesLabel,
             colorKey: p.colorKey,
             runId: p.runId,
             active: !hidden.has(p.seriesId),
           })),
     [bySku, seriesByBand, allPoints, hidden, t],
   );
+  const legend = compactLegend(legendEntries, 'system', locale);
   const lineMeta = new Map(display.map((p) => [p.legendId, p]));
   // Always mounted, so leaving the range view redraws it empty.
   const drawRangeBands = (group: PlotGroup, xScale: unknown, yScale: unknown) => {
@@ -429,7 +439,7 @@ export function CollectiveXSwapSection({
   return (
     <Card ref={cardRef} data-testid="collectivex-swap-section" className="min-w-0 overflow-hidden">
       <Heading level="card">{t.heading}</Heading>
-      {/* Both view notes share one grid cell so the taller one reserves the height and switching
+      {/* All view notes share one grid cell so the taller one reserves the height and switching
           views does not move the controls and chart below. */}
       <div className="mt-1 grid text-sm text-muted-foreground">
         {(['best', 'range', 'series'] as const).map((note) => (
@@ -440,16 +450,13 @@ export function CollectiveXSwapSection({
               note === view ? 'col-start-1 row-start-1' : 'invisible col-start-1 row-start-1'
             }
           >
-            {t.description}{' '}
+            {t.description}
+            {locale === 'en' && ' '}
             {note === 'best' ? t.bestNote : note === 'range' ? t.rangeNote : t.seriesNote}
           </p>
         ))}
       </div>
-      {skipped > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {skipped} {t.skipped}
-        </p>
-      )}
+      {skipped > 0 && <p className="mt-1 text-xs text-muted-foreground">{t.skipped(skipped)}</p>}
       <div className="my-3 flex flex-wrap gap-3">
         <SegmentedToggle
           value={view}
@@ -519,21 +526,17 @@ export function CollectiveXSwapSection({
           testId="swap-percentile"
         />
       </div>
-      {rooflines.length > 0 && (
-        <div data-testid="swap-roofline-legend" className="mb-3 text-xs text-muted-foreground">
-          {rooflines.map((roof) => (
-            <p key={roof.id} title={shortDevices(roof)}>
-              <span
-                aria-hidden="true"
-                className="mr-2 inline-block w-5 border-t-2 border-dashed border-current align-middle"
-              />
-              {t.roofline}: {roof.gbps.toLocaleString()} GB/s · {roof.path} · {shortDevices(roof)}
-            </p>
-          ))}
-          <p className="mt-1">{t.rooflineNote}</p>
-        </div>
-      )}
       <D3Chart<SwapDisplayPoint>
+        caption={
+          legend.caption ? (
+            <p
+              data-testid="collectivex-swap-legend-caption"
+              className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              {legend.caption}
+            </p>
+          ) : undefined
+        }
         chartId="collectivex-swap"
         testId="collectivex-swap-chart"
         data={display}
@@ -562,7 +565,7 @@ export function CollectiveXSwapSection({
           },
         }}
         yAxis={{
-          label: `${metric === 'bandwidth' ? t.yBandwidth : t.yLatency} · ${percentile} (${metric === 'bandwidth' ? 'GB/s' : `µs, ${t.log}`})`,
+          label: metric === 'bandwidth' ? t.axisBandwidth(percentile) : t.axisLatency(percentile),
           tickCount: 6,
           tickValues:
             metric === 'latency'
@@ -692,7 +695,10 @@ export function CollectiveXSwapSection({
           attachToLayer: 2,
           rulerType: 'crosshair',
           content: (p) => {
-            const unit = `${percentile} (${metric === 'bandwidth' ? 'GB/s' : 'µs'})`;
+            const unit =
+              metric === 'bandwidth' ? t.bandwidthUnit(percentile) : t.latencyUnit(percentile);
+            const value = (y: number, digits = 3) =>
+              `${y.toFixed(digits)} ${metric === 'bandwidth' ? 'GB/s' : 'µs'}`;
             if (p.range) {
               const range = p.range;
               const top = range.members[0];
@@ -708,14 +714,14 @@ export function CollectiveXSwapSection({
                       }
                     : { value: range.mid.toFixed(3), label: `${t.rangeMedian} · ${unit}` },
                   {
-                    value: `${range.lo.toFixed(2)} – ${range.hi.toFixed(2)}`,
+                    value: `${value(range.lo, 2)} – ${value(range.hi, 2)}`,
                     label: t.rangeHeading,
                   },
                 ],
                 body: range.members
                   .map(
                     (m) =>
-                      `<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums;"><span style="color: var(--muted-foreground);">${t.blocks(m.numBlocks)}</span><span>${m.y.toFixed(3)}</span></div>`,
+                      `<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums;"><span style="color: var(--muted-foreground);">${t.blocks(m.numBlocks)}</span><span>${value(m.y)}</span></div>`,
                   )
                   .join(''),
               });
@@ -723,10 +729,10 @@ export function CollectiveXSwapSection({
             const row = p.series!.row;
             return chartHoverCard({
               title: p.label,
-              subtitle: `${t.blocks(row.num_blocks)} · ${formatSwapBytes(p.x)}`,
+              subtitle: formatSwapBytes(p.x),
               color: colorOf(p.colorKey),
               metrics: [{ value: p.y.toFixed(3), label: unit }],
-              summary: `${t.payload}: ${formatSwapBytes(row.payload_bytes)} · ${row.sample_count} ${t.samples} · ${t.verified}`,
+              summary: `${t.payload(formatSwapBytes(row.payload_bytes))} · ${t.samples(row.sample_count)} · ${t.verified}`,
             });
           },
           getRulerX: (p, scale) => (scale as d3.ScaleLogarithmic<number, number>)(p.x),
@@ -762,7 +768,7 @@ export function CollectiveXSwapSection({
         legendElement={
           // Fixed width so switching views (short SKU rows vs. longer block-count rows) does not
           // resize the plot and shift the page.
-          <div className="flex min-h-0 flex-col lg:w-56">
+          <div className="flex min-h-0 flex-col lg:has-[.sidebar-legend]:w-92">
             <ChartLegend
               variant="sidebar"
               onItemHover={(id) => spotlightSwap(cardRef.current, id, rooflineIds)}
@@ -778,9 +784,8 @@ export function CollectiveXSwapSection({
                   track('collectivex_swap_filter_reset');
                 },
               }}
-              legendItems={legendEntries.map((entry) => ({
-                name: entry.id,
-                label: entry.label,
+              legendItems={legendEntries.map((entry, index) => ({
+                ...legend.items[index],
                 color: colorOf(entry.colorKey),
                 lineDasharray: collectiveXRunDasharray(runIndexById.get(entry.runId) ?? 0),
                 isActive: entry.active,
@@ -790,6 +795,21 @@ export function CollectiveXSwapSection({
           </div>
         }
       />
+      {rooflines.length > 0 && (
+        <div data-testid="swap-roofline-legend" className="mt-3 text-xs text-muted-foreground">
+          {rooflines.map((roof) => (
+            <p key={roof.id} title={shortDevices(roof, t.separator)}>
+              <span
+                aria-hidden="true"
+                className="mr-2 inline-block w-5 border-t-2 border-dashed border-current align-middle"
+              />
+              {t.roofline}
+              {roof.gbps.toLocaleString()} GB/s · {roof.path} · {shortDevices(roof, t.separator)}
+            </p>
+          ))}
+          <p className="mt-1">{t.rooflineNote}</p>
+        </div>
+      )}
     </Card>
   );
 }

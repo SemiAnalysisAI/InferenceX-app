@@ -271,7 +271,7 @@ it('keeps the resolved phase when a SKU click invalidates a backend in that phas
   });
   const [series] = result.selected;
   const support = collectiveXKnownSupport(series.workload);
-  expect(support.normal.b200[series.backend as CollectiveXKnownLibrary].ep8.status).toBe('works');
+  expect(support?.normal.b200[series.backend as CollectiveXKnownLibrary].ep8.status).toBe('works');
 });
 
 it('offers pair period only where the selected series measure it', () => {

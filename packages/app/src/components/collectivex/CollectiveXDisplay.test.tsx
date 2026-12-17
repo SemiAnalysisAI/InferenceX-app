@@ -7,7 +7,7 @@ import {
   swapMeta,
 } from '@semianalysisai/inferencex-db/collectivex/swap-test-fixture';
 
-import { $, $$, click, contains, eventually, fakeLayout, get, render } from '@/test/dom';
+import { $, $$, click, hover, contains, eventually, fakeLayout, get, render } from '@/test/dom';
 import { buildShareUrl } from '@/lib/routing/url-state';
 
 import {
@@ -283,7 +283,12 @@ it.each([
 
 it.each([
   ['cx_workload=kimi-k3.1-pro&cx_ep=16', 'ep', 'EP16', 'EP8'],
-  ['cx_workload=deepseek-v4-pro&cx_backend=deepep-v26', 'backend', 'DeepEP V2.6', 'All'],
+  [
+    'cx_workload=deepseek-v4-pro&cx_backend=deepep-v26',
+    'backend',
+    'DeepEP V2.6 (unavailable)',
+    'All',
+  ],
 ])(
   'keeps unmatched explicit filters and shows no other chart measurements for %s',
   async (query, control, label, replacement) => {
@@ -419,7 +424,7 @@ it('restores a shared model before building range bands', async () => {
   render(<CollectiveXDisplay />);
   expect(model().textContent).toBe('DeepSeek V4 Pro');
   expect(get('[data-testid="collectivex-workload-description"]').textContent).toContain(
-    'uniform routing',
+    'Uniform random routing',
   );
   expect(chart().textContent).not.toContain('Kimi K3.1 Pro');
   await eventually(() => expect($$('[data-testid="collectivex-range-band"]')).toHaveLength(1));
@@ -435,7 +440,7 @@ it('restores EP16 from an old link and drops incompatible parameters on a model 
   render(<CollectiveXDisplay />);
   expect(model().textContent).toBe('DeepSeek V4 Pro');
   expect(get('[data-testid="collectivex-ep-select"]').textContent).toBe('EP16');
-  expect(chart().textContent).toContain('fp8');
+  expect(chart().textContent).toContain('FP8');
   click(model());
   click(await eventually(() => contains('[role="option"]', 'Kimi K3.1 Pro')));
   await eventually(() => expect(model().textContent).toBe('Kimi K3.1 Pro'));
@@ -463,7 +468,7 @@ it.each(['/colx', '/zh/colx'])(
     const deepseek = get(`${cell} [data-degree="16"]`);
     expect(deepseek.title).toContain(path === '/colx' ? '9 successful FP8' : '9 次 FP8');
     expect(deepseek.title).toContain(
-      path === '/colx' ? 'first two-node dispatch' : '首次双节点 dispatch',
+      path === '/colx' ? 'first two-node dispatch' : '首次执行双节点分发操作时',
     );
   },
 );
@@ -751,4 +756,289 @@ it('keeps unidentified shapes distinct without describing them as one model', as
   expect(chart().textContent).toContain('384 experts');
   expect(chart().textContent).toContain('896 experts');
   await eventually(() => expect($$('[data-testid="collectivex-range-band"]')).toHaveLength(2));
+});
+
+const legendRows = () => $$<HTMLLabelElement>('[data-testid="chart-legend"] label', chart());
+const details = () => get('[data-testid="point-details-panel"]', chart()).textContent;
+const caption = () =>
+  get('figcaption [data-testid="collectivex-legend-caption"]', chart()).textContent;
+
+it.each(['/colx', '/zh/colx'])(
+  'keeps compact labels stable across hide and reset with full accessible names on %s',
+  async (path) => {
+    const zh = path.startsWith('/zh');
+    window.history.replaceState(null, '', `${path}?cx_view=series&cx_workload=kimi-k3.1-pro`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const full = `B200 · DeepEP V2.6 † · EP8 · ${zh ? '常规 · 解码' : 'Normal · Decode'} · BF16 · Kimi K3.1 Pro`;
+    const expected = `B200 · EP8 · ${zh ? '常规' : 'Normal'} · BF16 · Kimi K3.1 Pro`;
+    const check = () => {
+      expect(caption()).toBe(expected);
+      expect(legendRows().map((l) => l.textContent)).toEqual(['DeepEP V2', 'DeepEP V2.6 †']);
+      const label = legendRows()[1];
+      expect(label.title).toContain(`${full} · 1×8`);
+      expect(label.title).toContain('NVLink');
+      expect(label.control?.getAttribute('aria-label')).toContain(full);
+      expect(label.querySelector<HTMLElement>('[data-export-label]')?.dataset.exportLabel).toBe(
+        full,
+      );
+      expect(label.lastElementChild?.className).toContain('whitespace-nowrap');
+      expect(label.lastElementChild?.className).not.toContain('truncate');
+    };
+    check();
+    expect($$('[data-legend-remove]', chart())[1].title).toBe((zh ? '隐藏 ' : 'Hide ') + full);
+    click(get('[data-legend-remove]', chart()));
+    await eventually(() => expect(visibleLineIds()).toHaveLength(1));
+    check();
+    click(get('[data-testid="collectivex-reset-filter"]', chart()));
+    await eventually(() => expect(visibleLineIds()).toHaveLength(2));
+    check();
+    const headers = $$('thead th', get('[data-testid="collectivex-support-matrix-normal"]'));
+    expect(headers.slice(1).map((h) => h.textContent)).toEqual([
+      'DeepEP V2',
+      'DeepEP V2.6',
+      'MoRI',
+      'UCCL-EP',
+      'NCCL EP',
+      'FlashInfer EP',
+    ]);
+    expect(get('[data-testid="collectivex-known-version"]').title).toContain(
+      zh ? '实测后端版本：' : 'Measured backend version: ',
+    );
+    expect(get('[data-testid="collectivex-known-na"]').getAttribute('aria-label')).toContain(
+      zh ? '：尚不可用' : ': Unavailable',
+    );
+  },
+);
+
+it.each(['/colx', '/zh/colx'])(
+  'keeps unmatched selectors explicit and pending controls readable on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    fakeLayout(1280);
+    window.history.replaceState(
+      null,
+      '',
+      `${path}?cx_workload=kimi-k3.1-pro&cx_sku=B200&cx_backend=__proto__`,
+    );
+    render(<CollectiveXDisplay />);
+    const unavailable = zh ? '（不可用）' : ' (unavailable)';
+    expect(get('[data-testid="collectivex-sku-select"]').textContent).toBe(`B200${unavailable}`);
+    expect(get('[data-testid="collectivex-backend-select"]').textContent).toBe(
+      `__proto__${unavailable}`,
+    );
+    expect(get('[data-testid="collectivex-view-select"]').hasAttribute('disabled')).toBe(true);
+    expect(get('[data-testid="collectivex-view-select"]').textContent).toBe(zh ? '序列' : 'Series');
+    expect(get('[data-testid="collectivex-mode-select"]').hasAttribute('disabled')).toBe(true);
+    expect($('[data-testid="collectivex-empty-state"]', chart())).not.toBeNull();
+    expect($('figcaption', chart())).toBeNull();
+    dataset = makeSwapWithPendingEp();
+    window.history.replaceState(null, '', `${path}?cx_workload=kimi-k3.1-pro`);
+    render(<CollectiveXDisplay />);
+    for (const control of ['phase-toggle', 'precision-toggle', 'mode-select', 'ep-select']) {
+      const el = get(`[data-testid="collectivex-${control}"]`);
+      expect(el.textContent).toBe(zh ? '不可用' : 'Unavailable');
+      expect(el.matches(':disabled') || Boolean($('button:disabled', el))).toBe(true);
+    }
+  },
+);
+
+it.each(['/colx', '/zh/colx'])(
+  'distinguishes pending variants, aggregate rates and selected-percentile point details on %s',
+  async (path) => {
+    const zh = path.startsWith('/zh');
+    dataset.coverage.find((c) => c.outcome === 'pending')!.routing = 'uniform';
+    window.history.replaceState(
+      null,
+      '',
+      `${path}?cx_workload=kimi-k3.1-pro&cx_view=series&cx_percentile=p99&cx_axis=activation-rate`,
+    );
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(caption()).toContain(zh ? 'SPEED-Bench 编程题路由' : 'SPEED-Bench coding');
+    expect(chart().textContent).toContain(
+      zh ? '激活数据速率按所选延迟分位点计算' : 'Activation-data rate is derived',
+    );
+    expect(chart().textContent).not.toContain(
+      zh ? '每芯片有效载荷带宽按' : 'Payload bandwidth per chip equals',
+    );
+    const point = await eventually(() => get('.point', chart()));
+    hover(point);
+    await eventually(() =>
+      expect(document.body.textContent).toContain(zh ? '每 rank 1 个 token' : '1 token/rank'),
+    );
+    click(point);
+    await eventually(() => expect(details()).toContain('β=53.3 GB/s · α=480.0 µs'));
+    expect(details()).toContain(
+      zh ? '成对周期（连续） · p99 延迟分位点' : 'Pair period (chained) · at p99 latency',
+    );
+    expect(details()).toContain(zh ? '激活数据速率（总计）' : 'Activation-data rate (aggregate)');
+    expect(details()).toContain('1×8');
+    expect(details()).toContain('NVLink');
+    expect(details()).toContain(zh ? '往返（单次）' : 'Round trip (fresh entry)');
+  },
+);
+
+it('names tied winners in deterministic order and shows the actual configuration count', async () => {
+  dataset = buildDataset({ shards: [makeRawShard({ mode: 'low-latency' }), makeRawShard()] });
+  window.history.replaceState(null, '', '/colx?cx_view=best');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(await eventually(() => get('.point', chart())));
+  await eventually(() =>
+    expect(details()).toContain('Tied for best · DeepEP V2 · Low-latency, DeepEP V2 · Normal'),
+  );
+  expect(details()).toContain('1 library at this point · 2 configurations');
+  expect(details()).toContain('Decode · BF16');
+});
+
+it('shows only a median for a single contributor and reports unavailable latency tails and fits', async () => {
+  dataset = buildDataset();
+  const components = dataset.series[0].points[0].components;
+  components.dispatch!.latency_us.p99 = null;
+  components.stage = null;
+  window.history.replaceState(null, '', '/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  click(await eventually(() => get('.point', chart())));
+  await eventually(() => expect(details()).toContain('Median'));
+  expect(details()).not.toContain('Range Across Libraries');
+  window.history.replaceState(null, '', '/colx?cx_view=series&cx_axis=payload-rate');
+  render(<CollectiveXDisplay />);
+  expect(chart().textContent).toContain('Point details show a least-squares fit');
+  click(await eventually(() => get('.point', chart())));
+  await eventually(() => expect(details()).toContain('No bandwidth fit available at p50 latency.'));
+  expect(details()).toContain('— indicates unavailable latency data.');
+  expect(details()).toContain('Payload bandwidth / chip');
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'associates changelog case IDs with their pools and compares the actual token extrema on %s',
+  (path) => {
+    const zh = path.startsWith('/zh');
+    const pools = ['b200-nscale', 'b200-dgxc'];
+    entries = [
+      {
+        run_id: '160',
+        entry_index: 0,
+        pr_number: 1,
+        pools,
+        changes: pools.map((sku) => ({
+          ...change('raw-nccl-ep'),
+          sku,
+          after: {
+            pair_period_p50_us: [
+              [2, 401],
+              [8, 802],
+              [1, 300],
+              [4, 700],
+            ],
+          },
+        })),
+      },
+    ];
+    window.history.replaceState(null, '', path);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    expect(changelog()).toContain(
+      zh ? 'B200（b200-nscale）、B200（b200-dgxc）' : 'B200 (b200-nscale), B200 (b200-dgxc)',
+    );
+    expect(changelog()).toContain(
+      zh
+        ? 'B200（b200-dgxc） · raw-nccl-ep · T=1：600 → 300 µs（-50%） · T=8：802 µs（新增）'
+        : 'B200 (b200-dgxc) · raw-nccl-ep · T=1: 600 → 300 µs (-50%) · T=8: 802 µs (new)',
+    );
+    expect(changelog()).not.toContain('T=2');
+  },
+);
+
+it('reserves qualifications for curated models and localizes the multi-mode selection title', () => {
+  dataset = buildDataset({ shards: [makeRawShard({ mode: 'low-latency' }), makeRawShard()] });
+  for (const item of [...dataset.series, ...dataset.coverage]) item.workload = null;
+  window.history.replaceState(null, '', '/zh/colx');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect(get('[data-testid="collectivex-support-matrices"]').textContent).toContain(
+    '该模型暂无 Kernel 验证结果',
+  );
+  expect($('[data-testid="collectivex-known-cell"]')).toBeNull();
+  expect(get('[data-testid="collectivex-mode-select"] [title]').title).toBe('常规、低延迟');
+});
+
+it.each(['/colx', '/zh/colx'])(
+  'uses grouped token counts and tokens/s on points and axes on %s',
+  async (path) => {
+    dataset = buildDataset({ shards: [makeRawShard({ phase: 'prefill' })] });
+    window.history.replaceState(
+      null,
+      '',
+      `${path}?cx_view=series&cx_operation=roundtrip&cx_axis=tokens-per-second`,
+    );
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    await eventually(() => expect(chart().textContent).toContain('tokens/s'));
+    click($$('.point', chart()).at(-1)!);
+    await eventually(() => expect(details()).toContain('tokens/s'));
+    expect(details()).toContain(
+      path.startsWith('/zh')
+        ? '每 rank 2,048 个 token · 全局 16,384 个 token'
+        : '2,048 tokens/rank · 16,384 global tokens',
+    );
+  },
+);
+
+it('warns on unreliable fits in hover and details and never prints unreliable coefficients', async () => {
+  for (const [i, p] of dataset.series[1].points.entries())
+    p.components.pair_period!.latency_us.p99 = 10000 + i;
+  window.history.replaceState(
+    null,
+    '',
+    '/colx?cx_workload=kimi-k3.1-pro&cx_view=series&cx_percentile=p99&cx_backend=deepep-v2',
+  );
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  const point = await eventually(() => get('.point', chart()));
+  hover(point);
+  await eventually(() =>
+    expect(get('[data-hover-notice]').textContent).toContain('No reliable p99 bandwidth estimate'),
+  );
+  click(point);
+  await eventually(() => expect(details()).toContain('No reliable p99 bandwidth estimate'));
+  expect(details()).not.toMatch(/β=|α=/u);
+});
+
+const strokes = () =>
+  new Map(
+    $$('.line-path', chart()).map((line) => [line.dataset.lineKey, line.getAttribute('stroke')]),
+  );
+
+it.each(['series', 'range'])('retains %s colors across mode filters', async (view) => {
+  dataset = buildDataset({
+    shards: [makeRawShard(), makeRawShard({ mode: 'low-latency' }), makeRawShard({ sku: 'b200' })],
+  });
+  fakeLayout(1280);
+  window.history.replaceState(null, '', `/colx?cx_view=${view}`);
+  render(<CollectiveXDisplay />);
+  await eventually(() => expect(strokes().size).toBe(view === 'series' ? 3 : 2));
+  const before = strokes();
+  click(get('[data-testid="collectivex-mode-select"]'));
+  click(await eventually(() => contains('[role="option"]', 'Low-latency')));
+  await eventually(() => expect(window.location.search).toContain('cx_mode=normal'));
+  await eventually(() => expect(strokes().size).toBe(2));
+  for (const [key, stroke] of strokes()) {
+    expect(stroke).toBeTruthy();
+    expect(stroke).toBe(before.get(key));
+  }
+});
+
+it('does not blame unmatched filters for a missing percentile in an aggregate view', () => {
+  dataset = buildDataset();
+  for (const point of dataset.series[0].points) point.components.pair_period!.latency_us.p99 = null;
+  window.history.replaceState(null, '', '/colx?cx_percentile=p99');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  expect($('[data-testid="collectivex-empty-state"]')).toBeNull();
+  expect(chart().textContent).toContain(
+    'No positive p99 values for Pair period (chained) · Latency',
+  );
 });

@@ -74,6 +74,59 @@ async function readView(query: string) {
 }
 
 describe('GET /api/v1/views/collectivex EP workloads', () => {
+  it('returns full English labels, source identities, ranked members and selected-percentile fits', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      const { ep, params } = await readView('?percentile=p99');
+      expect(params).toMatchObject({
+        phase: 'decode',
+        precision: 'bf16',
+        modes: ['normal'],
+        workload: 'kimi-k3.1-pro',
+      });
+      expect(ep.series[0].backend).toBe('deepep-v2');
+      expect(ep.points[0].seriesId).toBe(`160:${dataset.series[1].series_id}`);
+      expect(ep.points[0].seriesLabel).toBe(
+        'B200 · DeepEP V2 · EP8 · Normal · Decode · BF16 · Kimi K3.1 Pro',
+      );
+      expect(ep.points[0].colorKey).toContain('b200_deepep-v2_ep8_normal_decode_bf16');
+      expect(ep.ranges[0].points[0].members[0]).toMatchObject({
+        backend: 'deepep-v26',
+        label: 'DeepEP V2.6 † · Normal',
+      });
+      expect(ep.fits[0].fit.betaGbps).toBeCloseTo(64 / 1.2, 8);
+      expect(ep.fits[0].fit.alphaUs).toBeCloseTo(480, 8);
+      dataset.coverage.find((item) => item.outcome === 'pending')!.routing = 'uniform';
+      const variant = await readView('');
+      expect(variant.ep.points[0].seriesLabel).toContain(
+        'SPEED-Bench coding · 896 experts · top-16 · Token width 3584',
+      );
+      expect(variant.ep.ranges[0].label).toContain('SPEED-Bench coding');
+    } finally {
+      dataset = h200;
+    }
+  });
+
+  it('does not apply DeepSeek qualifications to uncurated models or accept display names as keys', async () => {
+    dataset = makeMixedWorkloadDataset();
+    try {
+      for (const key of ['sku=B200', 'sku=b200-nscale', 'backend=DeepEP%20V2']) {
+        const result = await readView(`?${key}`);
+        expect(result.ep.series).toHaveLength(0);
+      }
+      const unknown = await get('?workload=KIMI-K3.1-PRO');
+      expect(unknown.status).toBe(400);
+      for (const workload of [null, 'future']) {
+        for (const item of [...dataset.series, ...dataset.coverage]) item.workload = workload;
+        const view = await readView('');
+        expect(view.knownSupport).toEqual({});
+        expect(view.ep.points.length).toBeGreaterThan(0);
+      }
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it.each(selectionRuns)(
     'matches the dashboard series and bands for every explicit state (%s)',
     async (_name, run) => {
@@ -748,6 +801,29 @@ describe('GET /api/v1/views/collectivex EP workloads', () => {
 });
 
 describe('GET /api/v1/views/collectivex swap view', () => {
+  it('keeps full swap labels after visibility filtering without changing pool or series IDs', async () => {
+    const pools = ['mi300x', 'mi300x-tw'];
+    dataset = buildDatasetFromNeutral(
+      { version: 1, requested_cases: pools.map((sku) => makeSwapRequestedCase(sku)) },
+      pools.map((sku) => makeSwapDoc(sku)),
+      swapMeta,
+    );
+    try {
+      const all = await readView('');
+      const point = all.swap.points.find((p: { sku: string }) => p.sku === 'mi300x-tw');
+      expect(point.seriesLabel).toBe('MI300X (mi300x-tw) · 1 block');
+      const filtered = await readView(`?swapSeries=${encodeURIComponent(point.seriesId)}`);
+      expect(filtered.swap.points[0]).toEqual(point);
+      expect(filtered.swap.ranges[0]).toMatchObject({
+        label: 'MI300X (mi300x-tw)',
+        sku: 'mi300x-tw',
+      });
+      expect(filtered.params.swapSeries).toEqual([point.seriesId]);
+    } finally {
+      dataset = h200;
+    }
+  });
+
   it('defaults to the Best by SKU view and returns the dashboard bands', async () => {
     const res = await get('?swapPercentile=p90');
     const body = await res.json();

@@ -5,6 +5,10 @@ import type {
   CollectiveXSwapPoint,
 } from '@semianalysisai/inferencex-db/collectivex/types';
 
+import type { Locale } from '@/lib/i18n/i18n';
+
+import { collectiveXPoolLabels } from './data';
+
 export function formatSwapBytes(bytes: number): string {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   const index = Math.max(
@@ -13,7 +17,15 @@ export function formatSwapBytes(bytes: number): string {
   );
   return `${Number((bytes / 1024 ** index).toPrecision(3))} ${units[index]}`;
 }
+
+export const SWAP_BLOCK_LABELS = {
+  en: (count: number) => `${count} ${count === 1 ? 'block' : 'blocks'}`,
+  zh: (count: number) => `${count} 个块`,
+};
+
 export interface SwapChartPoint {
+  systemLabel: string;
+  seriesLabel: string;
   x: number;
   y: number;
   seriesId: string;
@@ -31,8 +43,9 @@ export function swapChartPoints(
     metric: 'latency' | 'bandwidth';
     percentile: CollectiveXPercentile;
   },
+  locale: Locale = 'en',
 ): SwapChartPoint[] {
-  return datasets.flatMap((dataset) =>
+  const points = datasets.flatMap((dataset) =>
     (dataset.swap_blocks ?? []).flatMap((result) =>
       result.points.flatMap((row) => {
         if (row.direction !== selection.direction || row.layout !== selection.layout) return [];
@@ -56,6 +69,15 @@ export function swapChartPoints(
       }),
     ),
   );
+  const label = collectiveXPoolLabels(
+    points.map((p) => p.sku),
+    locale,
+  );
+  return points.map((point) => {
+    const systemLabel = label(point.sku);
+    const blocks = SWAP_BLOCK_LABELS[locale](point.row.num_blocks);
+    return { ...point, systemLabel, seriesLabel: `${systemLabel} · ${blocks}` };
+  });
 }
 
 const SWAP_GPU_NAMES: Record<string, string> = {
@@ -179,6 +201,7 @@ export interface SwapRangePoint {
 
 /** Every block count of one SKU in one run, combined into one band. */
 export interface SwapRangeBand {
+  label: string;
   id: string;
   runId: string;
   sku: string;
@@ -203,7 +226,10 @@ export function swapRangeBands(
     const id = `${p.runId}__${p.sku}`;
     let entry = bands.get(id);
     if (!entry) {
-      entry = { band: { id, runId: p.runId, sku: p.sku, device: p.device }, byX: new Map() };
+      entry = {
+        band: { id, runId: p.runId, sku: p.sku, device: p.device, label: p.systemLabel },
+        byX: new Map(),
+      };
       bands.set(id, entry);
     }
     const members = entry.byX.get(p.x) ?? [];

@@ -129,7 +129,8 @@ function MultiSelect({
   missingSelectedOption,
   onOptionIntent,
 }: MultiSelectProps) {
-  const t = STRINGS[useLocale()];
+  const locale = useLocale();
+  const t = STRINGS[locale];
   const resolvedPlaceholder = placeholder ?? t.placeholder;
   const resolvedSearchPlaceholder = searchPlaceholder ?? t.searchPlaceholder;
   const resolvedSearchAriaLabel = searchAriaLabel ?? t.searchAriaLabel;
@@ -324,6 +325,7 @@ function MultiSelect({
       missingSelectedOption?.(val) ?? { value: val, label: val },
   );
   const selectedLabels = selectedOptions.map((opt) => opt.label);
+  const selectionTitle = selectedLabels.join(locale === 'zh' ? '、' : ', ');
 
   const focusOption = (direction: 'first' | 'last' | 'next' | 'previous') => {
     const enabled = [
@@ -432,7 +434,7 @@ function MultiSelect({
       >
         <div
           data-slot="select-values"
-          title={!plainSelectedText && !wrapSelectedChips ? selectedLabels.join(', ') : undefined}
+          title={!plainSelectedText && !wrapSelectedChips ? selectionTitle : undefined}
           className={cn(
             'flex gap-1 flex-1 min-w-0 items-center min-h-5',
             wrapSelectedChips ? 'flex-wrap' : 'flex-nowrap overflow-x-auto [scrollbar-width:none]',
@@ -442,9 +444,9 @@ function MultiSelect({
             plainSelectedText ? (
               <span className="text-foreground flex min-w-0 items-center gap-1.5">
                 {selectedOptions.length === 1 && selectedOptions[0].icon}
-                <span className="block min-w-0 truncate" title={selectedLabels.join(', ')}>
+                <span className="block min-w-0 truncate" title={selectionTitle}>
                   {(selectedOptions.length === 1 && selectedOptions[0].displayLabel) ||
-                    selectedLabels.join(', ')}
+                    selectionTitle}
                 </span>
               </span>
             ) : (

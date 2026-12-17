@@ -6,12 +6,12 @@ is run. Each run is one uploaded CollectiveX results directory laid over the
 previous latest run; the service stores it when an operator uploads it, never on
 read. No database credentials, admin operations, or launch tools are needed.
 
-For a replayable contract 1 comparison:
+For a replayable contract 1 comparison, let the CLI discover the two latest measured runs.
+以下命令自动选择最近两次有实测结果的运行，可回放契约版本 1 的对比。
 
 ```bash
 mkdir -p evidence
 node .agents/skills/inferencex-api/scripts/inferencex.mjs collectivex compare \
-  --left 90071992547409930001 --right 90071992547409930002 \
   --output-dir evidence/collectivex --min-comparable-pairs 1
 ```
 
@@ -25,8 +25,9 @@ The Model control on `/colx` uses `cx_workload` for named models. Unidentified
 cases can be selected locally. The page never pins `unknown` in a share link. The dashboard read
 `GET /api/v1/views/collectivex?v=2&workload=kimi-k3.1-pro` returns
 `options.workloads` and the resolved `params.workload`. Use the same key with
-`inferencex collectivex compare --workload deepseek-v4-pro --output-dir evidence/deepseek`.
+`inferencex collectivex compare --workload kimi-k3.1-pro --output-dir evidence/kimi`.
 The CLI records the resolved model in `selection.workload`.
+要与上述 API 查询保持一致，CLI 也应传入 `--workload kimi-k3.1-pro`。
 
 The default is `kimi-k3.1-pro` when present in either run, then the first
 available named workload. Requested cases count even when pending. Select the
@@ -76,7 +77,7 @@ The API and dashboard default to
 `roundtrip`. An explicit API operation stays strict. The view accepts `stage`
 and `p90`. EP enums ignore case. Use `modes=all` or a comma-separated list.
 Removing the only selected mode when it is unavailable restores `modes=all`.
-Default modes follow source order in the API. The dashboard lists normal first.
+Default modes follow source order in the API. The dashboard lists Normal first.
 The API run list defaults to `suite=all` while the page shows one suite.
 
 Omit `runs` for the latest measured run. Use `?runs=` for kernel support without
@@ -126,7 +127,7 @@ cost. The measured points remain valid.
 任一序列有成对周期数据，API 和仪表板就默认使用 `pair_period`，否则使用 `roundtrip`。
 API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。EP 枚举值不区分大小写。
 `modes` 可设为 `all`，也可用逗号分隔多个模式。API 默认按原始数据顺序返回模式，仪表板
-将 normal 排在前面。API 的运行列表默认使用 `suite=all`，页面每次只展示一个套件。
+将常规模式排在前面。API 的运行列表默认使用 `suite=all`，页面每次只展示一个套件。
 
 省略 `runs` 时选择最新有实测数据的运行。传入 `?runs=` 可在不选择运行的情况下读取 Kernel 支持矩阵
 （HTTP 200）。同时指定 `workload=kimi-k3.1-pro` 或 `workload=deepseek-v4-pro` 可读取相应模型
@@ -144,6 +145,34 @@ API 显式指定的操作不会自动切换。视图支持 `stage` 和 `p90`。E
 仅当拟合结果的 `betaReliable` 为 true 时，才可将 `betaGbps` 作为带宽报告。为 false 时
 （`r2` 低于 0.9 或 `bandwidthShare` 低于 0.25），应说明该序列没有可靠的带宽估算，也不要把
 `alphaUs` 当作固定开销。实测数据点仍然有效。
+
+### Display labels / 显示名称
+
+Use exact, case-sensitive `workload`, `backend` and normalized lowercase `sku` keys.
+For example, use `b200`. Neither B200 nor the pool ID `b200-nscale` matches that filter.
+Backend IDs include `deepep-v2` (DeepEP V2), `deepep-v26` (DeepEP V2.6), `nccl-ep` (NCCL EP),
+`flashinfer-ep` (FlashInfer EP), `uccl-ep` (UCCL-EP) and `mori` (MoRI).
+
+EP and swap legends move shared dimensions into the caption before applying visibility.
+Series use Normal (throughput) or Low-latency, Decode or Prefill, and BF16 or FP8.
+A dagger after the backend marks a candidate. Uppercase SKUs include the pool in
+parentheses when needed. Requested cases count when checking for multiple routings or shapes.
+Tooltips, details, exports and the view's `ep.points[].seriesLabel`, band and member labels
+retain full names. Swap exposes `swap.points[].systemLabel`, `swap.points[].seriesLabel`
+(including block count) and `swap.ranges[].label`. Equal best values share the lead. Use IDs for selection, never compact text.
+Activation-data rate is aggregate GB/s. Payload bandwidth is GB/s per chip.
+Token rate (tokens/s) requires `roundtrip`. For other operations it resolves to latency.
+EP fits use the selected latency percentile, default p50.
+
+`workload`、`backend` 和归一化后的小写 `sku` 必须精确匹配，区分大小写。例如应传入 `b200`，
+显示名称 B200 和 GPU 池 ID `b200-nscale` 均匹配不到该 SKU。后端 ID 与显示名称的对应关系见上文。
+EP 和块交换图例先将共同维度移至副标题，再应用可见性设置。EP 序列使用常规（吞吐量优先）或低延迟模式、
+解码或预填充阶段，以及 BF16 或 FP8 精度。后端名后的 † 表示候选配置。SKU 用大写，必要时在括号中
+附上 GPU 池名。判断路由或张量形状是否有多种取值时也考虑请求用例。提示框、数据点详情、导出结果及
+视图 API 中的序列、范围和成员标签保留完整名称。块交换的系统标签见 `swap.points[].systemLabel`，
+含块数的序列标签见 `swap.points[].seriesLabel`，范围标签见 `swap.ranges[].label`。最优值相同的配置并列最佳。筛选时请使用 ID。
+激活数据速率为总速率，有效载荷带宽按每芯片计算，单位均为 GB/s。仅 `roundtrip` 支持 token 速率
+（tokens/s），其他操作选择该指标时返回延迟。EP 拟合使用所选延迟分位点，默认 p50。
 
 ## 1. Discover and export
 
@@ -252,6 +281,10 @@ aggregation, best-of selection, or hardware ranking:
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | EP          | Full series configuration, including `series_id`, `workload`, `routing`, `hidden`, `topk`, `experts`, backend, phase, kernel mode, precision (dtype), hardware/vendor, and every `system` topology field; operation; `tokens_per_rank`; `global_tokens`; component `payload_bytes`.  |
 | KV-transfer | Case configuration including `case_id`, backend, hardware/vendor, fabric, workload, precision, and topology; row `kind`, `isl`, `page_tokens`, `batch`, `op`, `descs`, and `req_bytes`. Cosmetic labels and outcome/reason text are retained as evidence but excluded from matching. |
+
+The CLI compares dispatch, stage, combine and roundtrip only. The chart and view API also
+offer `pair_period`, which the CLI comparison omits.
+CLI 只对比分发、中间处理、合并和往返。图表和视图 API 另提供成对周期（`pair_period`），CLI 不对比这一项。
 
 The kv-transfer suite was archived on 2026-11-10. Runs uploaded since then request no KV
 case and return an empty `kv` array; the KV-transfer rules in this cookbook apply only to
@@ -371,7 +404,9 @@ entry per run and SKU, holding at each block size the lowest (`lo`), median
 count's value in `members`, best first (highest bandwidth, lowest latency). The
 best view plots `members[0]` and names its block count; the range view plots the
 band and median. The median uses the same odd/even rule. `swapView=series` returns
-an empty `swap.ranges`, and `swap.points` always keeps every block-count series.
+an empty `swap.ranges`, and `swap.points` keeps every selected block-count series.
+Copy IDs from `params.swapSeries`. The filter applies before ranges and rooflines.
+请从 `params.swapSeries` 复制 ID。筛选后，`swap.points` 只保留选中的块数序列，范围和硬件参考线也据此计算。
 The best value is a maximum (or minimum latency) over block counts, not a tuned
 optimum, and the range is a spread across block counts, not a confidence interval.
 
@@ -421,22 +456,23 @@ returned snapshots and state that no new benchmarks were run.
 `GET /api/v1/views/collectivex` returns `knownSupport` (mode → SKU → library →
 `ep8`/`ep16`, each with `status` and optional `note`) and `knownSupportFootnotes`
 (note id → English `en` and Chinese `zh` text), shared with the website. These are
-curated fleet qualifications for the selected model. DeepEP V2.6 (`deepep-v26`)
-is a Kimi-only candidate in normal mode on h200-dgxc, b200-nscale, gb200 and
-gb300 at EP8 and EP16. Its single dispatch path has no low-latency mode.
-DeepSeek and low-latency cells show `na`. V2.6 and V2 differ in NCCL version and
+curated fleet qualifications for the selected model. Unrecorded or uncurated models return an empty `knownSupport` object. DeepEP V2.6 (`deepep-v26`)
+is a Kimi K3.1 Pro candidate in Normal mode only on H200 (`h200-dgxc`), B200 (`b200-nscale`), GB200 and
+GB300 at EP8 and EP16. Its single dispatch path has no Low-latency mode.
+For DeepEP V2.6, all DeepSeek V4 Pro and Low-latency cells show `na`. DeepEP V2.6 and DeepEP V2 differ in NCCL version and
 dispatch handle-copy settings, so compare the full library stacks.
-On MI300X and MI325X, low-latency `uccl-ep` is `na` at EP8 and EP16 for Kimi K3.1 Pro.
+On MI300X and MI325X, Low-latency UCCL-EP (`uccl-ep`) is `na` at EP8 and EP16 for Kimi K3.1 Pro.
 DeepSeek V4 Pro supports EP16 on both pools, including FP8.
-Read the notes: NCCL EP v0.2 fixes the old GIN and low-latency fence blockers.
-B300 throughput EP16 is verified too. NCCL EP qualification is BF16 only.
+NCCL EP v0.2 fixes the old GIN and Low-latency fence issues.
+B300 Normal EP16 is verified too. NCCL EP qualification covers BF16 only in Normal
+mode and both BF16 and FP8 for Low-latency Decode.
 
 此接口的 `knownSupport` 与网站共用支持矩阵，`knownSupportFootnotes` 提供中英文注释。
-这些是所选模型在集群上的验证结论，由人工维护。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
-在 h200-dgxc、b200-nscale、gb200 和 gb300 上作为常规模式的候选后端，支持 EP8 和 EP16。
-它只有一条 dispatch 路径，不单独提供低延迟模式。DeepSeek 和低延迟模式对应的单元格均标为 `na`。
-V2.6 和 V2 的 NCCL 版本及 dispatch 句柄复制设置均不同，因此应对比两套通信库栈的整体性能。
-在 MI300X 和 MI325X 上，Kimi K3.1 Pro 的低延迟 `uccl-ep` 在 EP8 和 EP16 下均标为 `na`。
-DeepSeek V4 Pro 在这两个资源池上均支持低延迟 EP16，包括 FP8。
-NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 吞吐量 EP16 也已验证通过；
-NCCL EP 当前仅验证 BF16。
+这些是所选模型在集群上的验证结论，由人工维护。未记录模型或暂无验证结果时，`knownSupport` 为空对象。DeepEP V2.6（`deepep-v26`）仅用于 Kimi K3.1 Pro，
+在 H200（`h200-dgxc`）、B200（`b200-nscale`）、GB200 和 GB300 上作为常规模式的候选后端，支持 EP8 和 EP16。
+它只有一条分发路径，不单独提供低延迟模式。DeepSeek V4 Pro 和低延迟模式对应的单元格均标为 `na`。
+DeepEP V2.6 和 DeepEP V2 的 NCCL 版本及分发阶段的句柄复制设置均不同，因此应对比两套通信库栈的整体性能。
+在 MI300X 和 MI325X 上，Kimi K3.1 Pro 的 UCCL-EP（`uccl-ep`）低延迟模式在 EP8 和 EP16 下均标为 `na`。
+DeepSeek V4 Pro 在这两个 GPU 池上均支持低延迟 EP16，包括 FP8。
+NCCL EP v0.2 已修复旧版 GIN 和低延迟栅栏问题，B300 常规模式 EP16 也已验证通过。
+NCCL EP 在常规模式下仅验证了 BF16，在低延迟模式的解码阶段验证了 BF16 和 FP8。
