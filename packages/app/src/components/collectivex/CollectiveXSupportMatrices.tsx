@@ -179,8 +179,9 @@ export function CollectiveXSupportMatrices({
               <h3 id={`${id}-${mode}`} className="text-sm font-medium">
                 {t.modes[mode]}
               </h3>
+              {/* `relative` keeps the cells' screen-reader-only labels inside this scroll area. */}
               <div
-                className="overflow-x-auto"
+                className="relative overflow-x-auto"
                 role="region"
                 tabIndex={0}
                 aria-labelledby={`${id}-${mode}`}
