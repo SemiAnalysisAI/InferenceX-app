@@ -10,6 +10,48 @@ export interface NewsCalendarItem {
 /** A calendar month as `YYYY-MM`. */
 export type NewsCalendarMonth = string;
 
+export interface TimelineMonth {
+  month: NewsCalendarMonth;
+  id: string;
+  count: number;
+}
+
+/** Several month starts can share the same clamped scroll position at the end of the page. */
+export function timelineIndex(
+  starts: readonly number[],
+  top: number,
+  max: number,
+  selected: number,
+  selectedStart = starts[selected],
+) {
+  const aligned = Math.max(
+    0,
+    starts.findLastIndex((start) => start <= top + 1),
+  );
+  if (top < max - 1) return aligned;
+  if (selected >= 0 && selectedStart >= max - 1) return selected;
+  if (max <= 1 || Math.abs(starts[aligned] - top) <= 1) return aligned;
+  return starts.length - 1;
+}
+
+/** The first matching entry in feed order is the target, even for a backdated update. */
+export function newsTimelineMonths(
+  byDate: Readonly<Record<string, readonly NewsCalendarItem[]>>,
+  visible?: ReadonlySet<string>,
+): TimelineMonth[] {
+  const groups = new Map<string, TimelineMonth>();
+  for (const [date, items] of Object.entries(byDate)) {
+    const month = date.slice(0, 7);
+    for (const { id } of items) {
+      if (visible && !visible.has(id)) continue;
+      const group = groups.get(month);
+      if (group) group.count++;
+      else groups.set(month, { month, id, count: 1 });
+    }
+  }
+  return [...groups.values()];
+}
+
 export interface NewsCalendarDay {
   /** `YYYY-MM-DD`. */
   date: string;

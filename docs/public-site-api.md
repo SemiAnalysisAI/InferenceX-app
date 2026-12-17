@@ -63,6 +63,8 @@ The GUID stays at `/news#{id}` so subscribers recognize existing items.
 Use the API's `url` for the original dashboard, article or other destination.
 Headline-only entries return an empty `summary` string. For live inference links
 with an `accelerator`, the filters use the selected systems on that chip.
+For the news timeline, group the filtered entries by the year and month of
+`date` in response order. Each month links to the first matching `anchor`.
 
 ## Page and control inventory
 
