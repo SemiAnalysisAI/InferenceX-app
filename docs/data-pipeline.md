@@ -1441,10 +1441,12 @@ write or telemetry errors). For
 dispatched merge ingests it also sends `ingest-results-completed` to `BENCHMARK_REPO`, whose
 `ingest-results-callback` workflow comments the counts on the merged PR.
 
-A staging ingest has no merged PR, so the workflow returns the report as its `ingest-report`
-output and `stage-results.yml` forwards it in `stage-results-completed`. A report of 32 KB or more
-is left out, because the dispatch refuses a 64 KB payload. The Slack failure message lists the
-unmapped names, because the separate unmapped notice is skipped once a step has failed.
+`stage-results.yml` forwards the `ingest-report` output in `stage-results-completed`. The Slack
+failure message lists unmapped names if an earlier failure skipped the separate notice.
+
+At 32 KiB, keep counts, detail and up to 20 displayable names per category. An omission
+notice stands in for a category without displayable names so failed staging still blocks reuse.
+Check the ingest job summary for the full list.
 
 A dispatched ingest whose artifacts come from the dispatching run first polls that run every 10 s
 until GitHub reports it completed, for at most 300 s, and then proceeds either way.

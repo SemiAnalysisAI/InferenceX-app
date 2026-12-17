@@ -122,6 +122,7 @@ export function createConfigCache(sql: Sql) {
   return {
     getOrCreateConfig,
     preloadConfigs,
+    findConfigId: (config: ConfigParams) => cache.get(configCacheKey(config)),
     get size() {
       return cache.size;
     },
