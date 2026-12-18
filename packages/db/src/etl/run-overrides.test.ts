@@ -845,6 +845,29 @@ describe('isRunAttemptPurged', () => {
 });
 
 describe('isBenchmarkPointPurged', () => {
+  it('retires only the nine Dec 3 Qwen3.8 Next preview recipes, including both c416 topologies', () => {
+    const preview = PURGED_BENCHMARK_POINTS.filter((p) => p.githubRunId === 47006819175);
+    expect(preview.map((p) => [p.configId, p.conc])).toEqual([
+      [2780, 128],
+      [2780, 22],
+      [2780, 256],
+      [2780, 30],
+      [3165, 160],
+      [3067, 1],
+      [3166, 416],
+      [2778, 320],
+      [2778, 416],
+    ]);
+    for (const point of preview) {
+      expect(isBenchmarkPointPurged(47006819175, 3, point)).toBe(true);
+      expect(isBenchmarkPointPurged(47006819175, 2, point)).toBe(false);
+      expect(isBenchmarkPointPurged(50182987012, 2, point)).toBe(false);
+      expect(isBenchmarkPointPurged(47006819175, 3, { ...point, recipeFingerprint: null })).toBe(
+        false,
+      );
+    }
+  });
+
   it('matches the full point identity within the selected run attempt', () => {
     const point: PurgedBenchmarkPoint = {
       githubRunId: 1,

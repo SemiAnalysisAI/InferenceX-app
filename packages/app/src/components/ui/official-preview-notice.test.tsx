@@ -7,7 +7,8 @@ import {
   includesJalapenoResult,
   includesTpuv7Result,
   includesTrainium3Result,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
+  isPreviewResult,
   JalapenoOfficialPreviewNotice,
   selectPreviewSeries,
   Tpuv7OfficialPreviewNotice,
@@ -41,15 +42,23 @@ function renderNotice(element: ReactElement, testId: string) {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
+const rubin = (...keys: string[]) =>
+  includesVeraRubinPreview(
+    keys.map((hwKey) => ({ hwKey })),
+    'Kimi-K3',
+    'agentic-traces',
+    ['fp4'],
+  );
+
 describe('official preview notices', () => {
   it('recognizes each preview hardware family without cross-matching', () => {
     expect(includesJalapenoResult(['h100_vllm', 'jalapeno_teacup'])).toBe(true);
     expect(includesJalapenoResult(['jalapeno_fp4'])).toBe(true);
     expect(includesJalapenoResult(['h100_vllm', 'vr200_rubin-july'])).toBe(false);
 
-    expect(includesVeraRubinResult(['h100_vllm', 'vr200_rubin-july'])).toBe(true);
-    expect(includesVeraRubinResult(['vr200_coreweave-vera-rubin'])).toBe(true);
-    expect(includesVeraRubinResult(['h100_vllm', 'jalapeno_teacup'])).toBe(false);
+    expect(rubin('h100_vllm', 'vr200_rubin-july')).toBe(true);
+    expect(rubin('vr200_coreweave-vera-rubin')).toBe(true);
+    expect(rubin('h100_vllm', 'jalapeno_teacup')).toBe(false);
 
     expect(includesTpuv7Result(['b200_vllm', 'tpuv7_vllm'])).toBe(true);
     expect(includesTpuv7Result(['tpuv7_fp8'])).toBe(true);
@@ -132,6 +141,50 @@ describe('official preview notices', () => {
 });
 
 describe('selectPreviewSeries', () => {
+  const published = {
+    hwKey: 'vr200_dynamo-sglang',
+    model: 'Qwen3.8-Flash-Next',
+    benchmark_type: 'agentic_traces',
+    precision: 'fp4',
+    run_url: 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/50182987012/attempts/2',
+  };
+  it('keeps other Rubin previews even when the published series comes first', () => {
+    expect(isPreviewResult(published)).toBe(false);
+    expect(selectPreviewSeries([published], ['vr200'])).toBeNull();
+    for (const change of [
+      { hwKey: 'vr200_tokenspeed' },
+      { precision: 'fp8' },
+      { model: 'Kimi-K3.1-Pro' },
+      { benchmark_type: 'fixed' },
+      { run_url: null },
+      { run_url: undefined },
+      { run_url: 'https://github.com/vendor/preview/actions/runs/1' },
+    ]) {
+      const preview = { ...published, ...change };
+      expect(isPreviewResult(preview)).toBe(true);
+      expect(selectPreviewSeries([published, preview], ['vr200'])?.points).toEqual([preview]);
+    }
+  });
+
+  it('uses plotted precision rather than all selected precisions for summary banners', () => {
+    const show = (
+      series: Parameters<typeof includesVeraRubinPreview>[0],
+      precisions = ['fp4', 'fp8'],
+    ) => includesVeraRubinPreview(series, published.model, 'agentic-traces', precisions);
+    const keyOnly = { hwKey: published.hwKey };
+    expect(show([keyOnly], ['fp4'])).toBe(false);
+    expect(show([keyOnly])).toBe(true);
+    expect(show([published])).toBe(false);
+    const historical = { ...published, sourceRow: { run_url: null } };
+    expect(show([historical])).toBe(true);
+    const overlay = { ...keyOnly, precision: 'fp4', runIndex: 0 };
+    expect(show([published, overlay])).toBe(false);
+    expect(show([historical, overlay])).toBe(true);
+    expect(show([{ ...published, sourceRow: published }])).toBe(false);
+    expect(show([published, { ...published, precision: 'fp8' }])).toBe(true);
+    expect(show([published, { ...published, hwKey: 'vr200_tokenspeed' }])).toBe(true);
+  });
+
   const points = [
     { hwKey: 'gb300_sglang', x: 1, y: 1 },
     { hwKey: 'vr200_dynamo-sglang', x: 2, y: 2 },

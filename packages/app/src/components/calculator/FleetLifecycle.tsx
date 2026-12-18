@@ -15,7 +15,7 @@ import {
 import type { HardwareConfig } from '@/components/inference/types';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
@@ -554,8 +554,13 @@ export default function FleetLifecycle({
   const showsJalapenoPreview = includesJalapenoResult(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
   );
-  const showsVeraRubinPreview = includesVeraRubinResult(
-    visibleHistoricalProgressions.map((progression) => progression.hwKey),
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    visibleHistoricalProgressions.flatMap((progression) =>
+      progression.steps.flatMap(({ result }) => result.nearestPoints),
+    ),
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
   );
   const showsTpuv7Preview = includesTpuv7Result(
     visibleHistoricalProgressions.map((progression) => progression.hwKey),
