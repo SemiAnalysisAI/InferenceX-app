@@ -632,6 +632,23 @@ describe('labelEverySeries names every curve', () => {
     expect(node.style.opacity).toBe('0');
   });
 
+  it('always names a flat reference line, whose pill carries its value', () => {
+    const labels = [
+      { ...placement('tdp', 380, 150, 'B300 · TDP 1.1 kW'), anchorEnd: true },
+      placement('b300', 200, 150, 'B300'),
+    ];
+    const { zoomGroup } = renderChart();
+    renderLineLabels(zoomGroup, labels, {
+      seriesAttribute: 'data-hw-key',
+      occluders: stripes(0, 300),
+    });
+    const opacity = (key: string) =>
+      zoomGroup.select<SVGGElement>(`.line-label[data-hw-key="${key}"]`).node()!.style.opacity;
+    expect(opacity('tdp')).not.toBe('0');
+    expect(opacity('b300')).toBe('0');
+    expectInsidePlot(pillBox(zoomGroup, 'tdp'));
+  });
+
   it('still hides blocked pills without the option', () => {
     const labels = curves(8);
     const { zoomGroup } = renderChart();
@@ -671,6 +688,16 @@ describe('phone pill width budget', () => {
     expect(fitted.map((segment) => segment.text)).toEqual(['GB300 NVL72', '(Dynamo', 'vLLM)']);
     expect(fitted.map((segment) => segment.lineBreak)).toEqual([undefined, true, true]);
     expect(new Set(fitted.map((segment) => segment.className)).size).toBe(fitted.length);
+  });
+
+  it('keeps a rated value with its unit when the pill wraps', () => {
+    const rated = [
+      { className: 'll-gpu', text: 'B300', weight: '700' },
+      { className: 'll-variant', text: ' · All in Provisioned 1.9\u00A0kW', weight: '400' },
+    ];
+    const lines = fitPillSegments(rated, 100, measure).map((segment) => segment.text.trim());
+    expect(lines.at(-1)).toBe('1.9\u00A0kW');
+    expect(lines).not.toContain('1.9');
   });
 
   it('moves the first segment that overflows whole onto the next line', () => {
