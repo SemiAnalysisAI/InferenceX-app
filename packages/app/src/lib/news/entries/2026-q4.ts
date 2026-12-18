@@ -1446,4 +1446,29 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '低延迟 decode 启用 NVIDIA megakernel、DEP8 decode 启用新的 SM103 kernel 后，在 GLM-5.3 Flash 的 AgentX 测试中，GB300 NVL72 Dynamo SGLang 在相同并发下的单用户速度最高提升至原来的 1.26 倍，单卡总吞吐量持平或有所提升。',
     },
   },
+  {
+    id: '2026-12-17-kimi-k31-pro-mi355x-tokenspeed-disagg',
+    date: '2026-12-17',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      gpus: ['mi355x_tokenspeed'],
+      before: '2026-12-05',
+      after: '2026-12-17',
+      runs: { before: '47467230529', after: '49383464951' },
+    },
+    en: {
+      title: 'AMD MI355X TokenSpeed Improves Kimi K3.1 Pro Tokens per Dollar by up to 1.67x',
+      summary:
+        'On the FP4 AgentX benchmark with Inferact’s DSpark draft model, TokenSpeed now runs prefill and decode on separate MI355X nodes. At the same P90 speed of 243 tok/s/user, the disaggregated setup delivers 1.67x the tokens per dollar of TokenSpeed’s single-node setup.',
+    },
+    zh: {
+      title: 'AMD MI355X 上的 TokenSpeed 让 Kimi K3.1 Pro 的每美元 token 数最高达到原来的 1.67 倍',
+      summary:
+        '在使用 Inferact DSpark 草稿模型的 AgentX FP4 测试中，TokenSpeed 新增了在不同 MI355X 节点上分别运行 prefill 和 decode 的分离式部署。P90 单用户速度同为 243 tok/s 时，分离式部署的每美元 token 数达到单节点部署的 1.67 倍。',
+    },
+  },
 ];

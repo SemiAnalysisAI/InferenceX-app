@@ -14,4 +14,5 @@ export {
   GB200NVL72RackScaleSystem,
   GB300NVL72RackScaleSystem,
   RackScaleSystem,
+  VR200NVL72RackScaleSystem,
 } from './rack_scale';

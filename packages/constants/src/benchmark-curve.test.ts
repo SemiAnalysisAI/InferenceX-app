@@ -19,7 +19,17 @@ const agg: BenchmarkCurveInput = {
   offload_mode: 'off',
 };
 
+const scope = (spec_method: string, model = 'kimik3.1', framework = 'tokenspeed') =>
+  benchmarkCurveScope({ ...agg, model, framework, spec_method });
+
 describe('benchmarkCurveScope', () => {
+  it('separates only the TokenSpeed methods assigned to distinct Kimi K3.1 graphs', () => {
+    expect(scope('mtp')).not.toBe(scope('draft_model'));
+    expect(scope('none')).not.toBe(scope('mtp'));
+    expect(scope('none')).toBe(scope('other'));
+    expect(scope('mtp', 'kimik3')).toBe(scope('draft_model', 'kimik3'));
+    expect(scope('mtp', 'kimik3.1', 'vllm')).toBe(scope('none', 'kimik3.1', 'vllm'));
+  });
   it('replaces AgentX curves across topology, speculative decoding and offload choices', () => {
     expect(benchmarkCurveScope(agg)).toBe(
       benchmarkCurveScope({

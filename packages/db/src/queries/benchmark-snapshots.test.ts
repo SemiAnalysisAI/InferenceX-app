@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  AGENTX_DRAFTER_GRAPHS,
   benchmarkCurveScope,
   curveLineImages,
   extendCurveLineImages,
@@ -249,6 +250,8 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     });
   });
   it('uses the same scope in SQL and TypeScript and preserves point attributes', async () => {
+    const [registry] = await sql`SELECT agentx_drafter_graphs() AS graphs`;
+    expect(registry.graphs).toEqual(AGENTX_DRAFTER_GRAPHS);
     const old = await getBenchmarksForRun(sql, 'glm5.2', 33219706372);
     for (const row of [...old, ...(await getLatestBenchmarks(sql, 'glm5.2'))]) {
       const [result] = await sql`SELECT benchmark_curve_scope(${row.model}, ${row.hardware},
@@ -263,6 +266,31 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
       offload_mode: 'on',
       prefill_tp: 4,
     });
+  });
+  it('replaces Kimi TokenSpeed points within each drafter, including across topology changes', async () => {
+    await db.exec(`INSERT INTO configs (id, model, hardware, framework, precision, spec_method,
+      disagg, prefill_tp, decode_tp, num_prefill_gpu, num_decode_gpu)
+      VALUES (6, 'kimik3.1', 'mi355x', 'tokenspeed', 'fp4', 'mtp', false, 8, 8, 8, 8),
+             (7, 'kimik3.1', 'mi355x', 'tokenspeed', 'fp4', 'draft_model', false, 8, 8, 8, 8),
+             (8, 'kimik3.1', 'mi355x', 'tokenspeed', 'fp4', 'mtp', true, 8, 8, 8, 8),
+             (9, 'kimik3.1', 'mi355x', 'tokenspeed', 'fp4', 'draft_model', true, 8, 8, 8, 8)`);
+    const latest = async (date?: string) => ids(await getLatestBenchmarks(sql, 'kimik3.1', date));
+    await addRun(12);
+    await addPoint(20, 12, 6, 32);
+    await addPoint(21, 12, 7, 32);
+    await addRun(13, { append: true });
+    await addPoint(22, 13, 8, 264);
+    expect(await latest()).toEqual([20, 21, 22]);
+    expect(ids(await getBenchmarksForRun(sql, 'kimik3.1', 13))).toEqual([20, 22]);
+
+    await addRun(14);
+    await addPoint(23, 14, 9, 264, { image: 'tokenspeed:new' });
+    expect(await latest()).toEqual([20, 22, 23]);
+    await addRun(15);
+    await addPoint(24, 15, 8, 264);
+    expect(await latest()).toEqual([23, 24]);
+    expect(await latest('2026-09-14')).toEqual([20, 22, 23]);
+    expect(await latest('2026-09-12')).toEqual([20, 21]);
   });
   it('keeps mixed AGG/disagg and offload points submitted in the same sweep', async () => {
     await addPoint(8, 11, 1, 2, { offload: 'off' });

@@ -13,7 +13,7 @@ It writes three files next to the port (packages/app/src/lib/power/power_model):
 - power-model.manifest.json: the revision, its source tree, and every upstream
   Python module, which power-model-parity.test.ts maps one-to-one onto the port.
 - power-model.parity.json: the upstream model's own output for every catalog
-  system, workload, scale-out state, measured Grace-socket or x86 CPU input, and a
+  system, workload, scale-out state, measured rack-socket or x86 CPU input, and a
   sweep of GPU watts (including out-of-domain inputs and their errors), plus seeded
   random GPU and socket watts for every system.
 - power-validity-thresholds.json: a copy of InferenceX's power validity thresholds
@@ -36,7 +36,7 @@ import tarfile
 import tempfile
 
 sys.dont_write_bytecode = True
-REVISION = "ad25c3a8c83608de096e590ae4d5d259575a2991"
+REVISION = "02f7bdd13563771dde6004c98872f12bddb38c12"
 SOURCE_PATH = "power_model"
 PACKAGE_PATH = "power_model/src/power_model"
 THRESHOLDS_PATH = "inferencex-e2e/infx/results/power/thresholds.json"
@@ -61,7 +61,7 @@ GPU_WATTS = (
 SPARSE_WATTS = (0.0, 700.0, 1400.0)
 # Four-system clusters scale the shared network allocation.
 CLUSTER_WATTS = (700.0, 1440.0)
-# None models Grace; 98.066 W is a measured GB300 NVL72 replay mean.
+# None models the rack CPU socket; 98.066 W is a measured GB300 NVL72 replay mean.
 RACK_SOCKET_WATTS = (None, 0.0, 98.066, 250.0, 500.0)
 # None models the x86 CPU; 180 W per package is the upstream CLI test's input.
 CHASSIS_CPU_WATTS = (None, 0.0, 180.0, 400.0)
@@ -79,6 +79,7 @@ REPORT_CASES = (
     ("mi355", "fixed-seq-len", True, 1, 1200.0, None, 180.0),
     ("gb200-nvl72", "agentic", True, 1, 1000.0, None, None),
     ("gb300-nvl72", "fixed-seq-len", False, 4, 1200.0, 98.066, None),
+    ("vr200-nvl72", "agentic", True, 1, 1800.0, 184.0, None),
 )
 
 
@@ -178,9 +179,9 @@ def grid():
     from power_model.models.advanced.systems.catalog import SYSTEMS
 
     for system, system_class in SYSTEMS.items():
-        rack = system_class.has_grace_sockets
-        # A rack measures its Grace sockets, a chassis its x86 CPU packages; the dense
-        # value is swept across every GPU watt.
+        rack = system_class.system_unit == "rack"
+        # A rack measures its whole CPU sockets (Grace or Vera), a chassis its x86 CPU
+        # packages; the dense value is swept across every GPU watt.
         measured, dense = (RACK_SOCKET_WATTS, 98.066) if rack else (CHASSIS_CPU_WATTS, 180.0)
         inputs = (lambda watts: (watts, None)) if rack else (lambda watts: (None, watts))
         for workload, scale_out in itertools.product(WORKLOADS, SCALE_OUT):
@@ -214,7 +215,7 @@ def fuzz():
         system = rng.choice(names)
         gpu_watts = rng.uniform(0.0, 2000.0 if rng.random() < 0.8 else 40000.0)
         watts = rng.uniform(0.0, 1500.0) if rng.random() < 0.6 else None
-        rack = SYSTEMS[system].has_grace_sockets
+        rack = SYSTEMS[system].system_unit == "rack"
         socket_watts, cpu_watts = (watts, None) if rack else (None, watts)
         workload, scale_out, systems = rng.choice(WORKLOADS), rng.random() < 0.5, rng.randint(1, 8)
         yield system, workload, scale_out, systems, gpu_watts, socket_watts, cpu_watts, False

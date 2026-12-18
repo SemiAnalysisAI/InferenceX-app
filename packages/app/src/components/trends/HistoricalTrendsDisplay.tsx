@@ -60,7 +60,7 @@ import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
@@ -462,7 +462,12 @@ export default function HistoricalTrendsDisplay() {
   );
 
   const showsJalapenoPreview = includesJalapenoResult(lineConfigs.map((config) => config.hwKey));
-  const showsVeraRubinPreview = includesVeraRubinResult(lineConfigs.map((config) => config.hwKey));
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    lineConfigs,
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(lineConfigs.map((config) => config.hwKey));
   const showsTrainium3Preview = includesTrainium3Result(lineConfigs.map((config) => config.hwKey));
 

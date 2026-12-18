@@ -25,6 +25,8 @@ export interface LineLabelSeries<TPoint extends CartesianPoint> {
   label: string;
   color: string;
   points: readonly TPoint[];
+  /** Anchor at the rightmost point first, as a flat reference line labels its value. */
+  anchorEnd?: boolean;
 }
 
 export interface LineLabelPlacement {
@@ -35,6 +37,8 @@ export interface LineLabelPlacement {
   x: number;
   y: number;
   visible: boolean;
+  /** A flat reference line, labeled at its right end and always named: its pill is the value. */
+  anchorEnd?: boolean;
 }
 
 export interface RectBounds {
@@ -189,7 +193,7 @@ export function fitPillSegments<
       if (!placed) {
         // A line is free here but not even its first word fits: shorten that word alone and
         // carry on with the next line, or shorten everything left on the last line.
-        const word = canWrap ? (/^\s*\S+/u.exec(text)?.[0] ?? text) : text;
+        const word = canWrap ? (/^\s*(?:\S|\u00A0)+/u.exec(text)?.[0] ?? text) : text;
         placed = shortenText(word, room, segment.weight, measure);
         // A word cut to a single letter mid-label reads as noise; drop the rest instead.
         if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
@@ -216,6 +220,9 @@ export function fitPillSegments<
   return fitted;
 }
 
+// The end of each word a pill may wrap after; a no-break space joins its neighbours.
+const BREAK_AFTER = /(?:\S|\u00A0)(?=[^\S\u00A0])/gu;
+
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 /** The longest run of whole words from the start of `text` that fits in `room`. */
@@ -225,7 +232,7 @@ function wordPrefix(
   weight: string,
   measure: (text: string, weight: string) => number,
 ): string {
-  const ends = [...text.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const ends = [...text.matchAll(BREAK_AFTER)].map((match) => match.index + 1).toReversed();
   for (const end of ends) {
     const head = text.slice(0, end);
     if (hasWord(head) && measure(head, weight) <= room) return head;
@@ -243,7 +250,7 @@ function shortenText(
   const lead = /^\s*\(/u.exec(text)?.[0] ?? '';
   const close = text.endsWith(')') ? ')' : '';
   const body = text.slice(lead.length, text.length - close.length);
-  const wordEnds = [...body.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const wordEnds = [...body.matchAll(BREAK_AFTER)].map((match) => match.index + 1).toReversed();
   const charEnds = Array.from({ length: body.length - 1 }, (_, index) => body.length - 1 - index);
   for (const length of [...wordEnds, ...charEnds]) {
     const prefix = body.slice(0, length).trimEnd();
@@ -528,7 +535,7 @@ function layoutPills(
       primary.x <= bounds.right &&
       primary.y >= bounds.top &&
       primary.y <= bounds.bottom;
-    if (shown < limit && !chosen && labelEverySeries && primaryInside) {
+    if (shown < limit && !chosen && (labelEverySeries || label.anchorEnd) && primaryInside) {
       const plotReach = bounds.right - bounds.left + bounds.bottom - bounds.top;
       chosen = placeNear(primary, true, plotReach);
       for (const anchor of [primary, ...alternateAnchors(label.key, primary, lines, bounds)]) {
@@ -620,9 +627,14 @@ const ANCHOR_SLOTS = [0.25, 0.5, 0.75, 1] as const;
 function lineCandidates<TPoint extends CartesianPoint>(
   points: readonly TPoint[],
   seriesIndex: number,
+  anchorEnd = false,
 ): TPoint[] {
   const last = points.length - 1;
   if (last <= 0) return [points[0]];
+  if (anchorEnd) {
+    const end = points.reduce((right, point) => (point.x > right.x ? point : right));
+    return [end, ...lineCandidates(points, seriesIndex).filter((point) => point !== end)];
+  }
   const at = (fraction: number) => points[Math.max(1, Math.min(last, Math.round(fraction * last)))];
   const candidates: TPoint[] = [];
   for (let slot = 0; slot < ANCHOR_SLOTS.length; slot++) {
@@ -677,6 +689,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
       x,
       y,
       visible: true,
+      ...(entry.anchorEnd ? { anchorEnd: true } : {}),
     });
   };
 
@@ -684,7 +697,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
 
   for (const [seriesIndex, entry] of sorted.entries()) {
     if (entry.points.length === 0) continue;
-    const candidates = lineCandidates(entry.points, seriesIndex);
+    const candidates = lineCandidates(entry.points, seriesIndex, entry.anchorEnd);
 
     if (options.pinAnchors && options.anchors) {
       let anchorX = options.anchors.get(entry.key);
@@ -705,6 +718,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
         x,
         y,
         visible: true,
+        ...(entry.anchorEnd ? { anchorEnd: true } : {}),
       });
       continue;
     }

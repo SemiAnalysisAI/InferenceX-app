@@ -134,9 +134,11 @@ metrics for those points.
 ### AgentX Curve Replacement Scope
 
 For `agentic_traces`, a curve is identified by model, hardware, framework, precision,
-and workload (benchmark type and sequence lengths). AGG/disagg, parallelism,
-speculative decoding, offload mode, and recipe fingerprint describe individual
-points within that curve; they do not start independently replaceable curves.
+and workload (benchmark type and sequence lengths). When a method selects a
+registered drafter graph, each graph has its own curve. AGG/disagg, parallelism,
+other speculative decoding choices, offload mode and recipe fingerprint remain
+point attributes. Keep the SQL snapshot of `AGENTX_DRAFTER_GRAPHS` in sync with
+the registry through a new migration when the mapping changes.
 A new normal sweep owns the complete curve, including which variants are absent.
 If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
@@ -581,6 +583,15 @@ count when the log's request errors equal its error records and the JSONL
 holds an explicit error record for every failure. It adds no allowance. The
 excess must still fit the cancelled count alone, and a window that mixes
 failed requests with rejected responses stays withheld.
+A rejected response (`InvalidInferenceResultError`) is a request the engine
+completed, so it counts toward the excess only when its prompt closes
+exactly: the measured prompt sum must equal the successful responses'
+prompts plus every rejected request's `error_isl`. For vLLM, the normal
+finishes must also equal the requests sent, with no cancellations, even when
+reconciliation drops the finish counters. Engines that export no finish
+reasons (SGLang) use the closure alone. Extra requests beyond the rejected ones must fit the logged
+cancellations. JSONL omits a cancelled request's prompt, so each of those
+must add at least one prompt token, and with none the closure must be exact.
 Session counts and started-minus-success are not substitutes. A later
 replay can reuse those counts only with a matching fingerprint of the CSV,
 JSONL and counts.

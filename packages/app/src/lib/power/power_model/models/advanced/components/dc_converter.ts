@@ -144,16 +144,19 @@ export class DCConverterAssembly extends FrozenModel {
   }
 }
 
+const tray_loss_curve = (capacity_w: number): DCLossPoint[] =>
+  curve([
+    [0, 25],
+    [0.1, (0.1 * capacity_w) / 0.94 - 0.1 * capacity_w],
+    [0.2, (0.2 * capacity_w) / 0.96 - 0.2 * capacity_w],
+    [0.5, (0.5 * capacity_w) / 0.967 - 0.5 * capacity_w],
+    [1, capacity_w / 0.96 - capacity_w],
+  ]);
+
 export function compute_tray_converter(): DCConverterAssembly {
   return new DCConverterAssembly({
     module_capacity_w: 8000,
-    loss_curve: curve([
-      [0, 25],
-      [0.1, 800 / 0.94 - 800],
-      [0.2, 1600 / 0.96 - 1600],
-      [0.5, 4000 / 0.967 - 4000],
-      [1, 8000 / 0.96 - 8000],
-    ]),
+    loss_curve: tray_loss_curve(8000),
     provenance: new Provenance({
       profile_id: 'compute-tray-48v-converter',
       version: '2',
@@ -166,6 +169,28 @@ export function compute_tray_converter(): DCConverterAssembly {
         'Assumed 94/96/96.7/96% efficiency at 10/20/50/100% output.',
         'This is an estimated aggregate curve, not a converter internal-module BoM.',
         'Converter loss is assigned to air cooling for the initial comparison.',
+      ],
+    }),
+  });
+}
+
+/** The GB300 tray curve on the 54 V bus, sized for four 2,300 W Rubin GPUs. */
+export function vr200_compute_tray_converter(): DCConverterAssembly {
+  return new DCConverterAssembly({
+    module_capacity_w: 12000,
+    input_voltage_v: 54,
+    loss_curve: tray_loss_curve(12000),
+    provenance: new Provenance({
+      profile_id: 'vr200-compute-tray-54v-converter',
+      version: '1',
+      kind: 'assumed',
+      source: 'NVIDIA DGX VR NVL72 user guide (54 V DC bus bar); shared engineering loss curve',
+      input_boundary: '54 V compute-tray bus to all modeled tray loads; loss only',
+      assumptions: [
+        'Efficiency curve and 25 W no-load loss assumed equal to GB300 until measured.',
+        '12 kW capacity is provisional, sized above four 2,300 W GPU power limits ' +
+          '(measured on vr200-nv 2026-12-17) plus the other tray loads.',
+        'Converter loss is cold-plate heat in the fanless tray.',
       ],
     }),
   });

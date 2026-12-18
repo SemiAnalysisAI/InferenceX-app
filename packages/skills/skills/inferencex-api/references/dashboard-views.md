@@ -129,6 +129,8 @@ engine, whatever its speculative method. TokenSpeed serves both drafters, so its
 rows follow their spec method: `draft_model` rows plot on the SGLang graph and
 `mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
 TokenSpeed rows with any other spec method, appear on both graphs.
+AgentX updates the two TokenSpeed drafter curves independently. Within each
+drafter, a full sweep still replaces both single-node and disaggregated points.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
@@ -811,8 +813,11 @@ The dashboard names its four boundaries GPU Level Measured, GPU Level Provisione
 GPU power with modeled unmeasured components and PUE; do not describe it as measured
 wall power. GPU Level Provisioned (TDP) and All in Provisioned publish only J per
 output token. Their watts are per-hardware constants (rated TDP, and the registry's
-all-in utility power with PUE already included), drawn only as power-timeline reference
-lines: `metric=y_gpuProvisionedWatts` and `metric=y_utilityProvisionedWatts` return 400.
+all-in utility power with PUE already included), not API metrics:
+`metric=y_gpuProvisionedWatts` and `metric=y_utilityProvisionedWatts` return 400. The
+dashboard draws them only as flat reference lines, on the power timeline and on the Power
+Draw chart's Rated Power toggle (`i_pcompare=provisioned` over one boundary, `i_pcompare=all`
+over all three).
 Other metric IDs and API selector values are unchanged. Profit `powerBasis`
 still accepts `provisioned`, `modeled`, or `compare`; `powerLabel` is display text.
 Expanding assumptions or unavailable-estimate details does not change returned data.
@@ -837,7 +842,7 @@ presentation only: request the IT or All in Measured metric and read `tableRows`
 rows and reasons.
 
 NVL72 rows need valid GPU power and take an equal compute-tray share of the InferenceX
-`power_model` rack at PUE 1.1. Validated Grace-socket power with complete socket
+`power_model` rack at PUE 1.1. Validated Grace-socket power (Vera on VR200) with complete socket
 coverage replaces the modeled Grace CPU and memory; otherwise (including CPU-rail-only
 and module readings) the rack's modeled Grace profile is used. Either way each two-GPU
 board adds the model's fixed 39.3 W `Other module power`, the module power its GPU and
@@ -1287,6 +1292,27 @@ artifact-read coverage (`ready`, `partial`, `unavailable`), not quality. Every g
 retains prompt, seed and take; each clip retains hardware, point/slot/case/media
 identity, nullable `quality` and nullable `unscored`. The UI uses this same matching projection. All
 groups are returned, so the case picker is presentation-only.
+
+An enrolled clip can have a `visual` scan independent of PSNR. Only
+`complete` carries `revision`, `checkedAt`, `frameCount` and three observations.
+
+- `darkFrames` counts nearly black frames.
+- `stillSpans` counts intervals of little change lasting at least 0.5 seconds.
+- `brightnessAlternation` counts bursts of rapid changes in mean brightness.
+
+Each is either null
+(no match) or has a `count` and `first` time in seconds. A missing, pending
+or failed scan says nothing about the footage. These effects can be intentional.
+The API excludes private NeuroSpark results. No read submits a clip.
+
+`visual` 是独立于 PSNR 的逐帧检查。只有 `complete` 提供规则版本、时间、帧数和三项观测。
+
+- `darkFrames` 记录接近全黑的帧数。
+- `stillSpans` 记录相邻画面变化很小且持续至少半秒的片段数。
+- `brightnessAlternation` 记录亮度快速交替的片段数。
+
+每项给出数量和首次出现的秒数，完成后的 null 表示未检测到。未运行或失败时没有结论。
+这些现象可能是有意的。接口不公开 NeuroSpark 的判断，不触发送评，也不影响排名。
 
 Quality retains `attachmentSha256`, exact candidate run/artifact/source/manifest/
 cell/slot/case/prompt/seed/media identity and original plan SHA; the reference's

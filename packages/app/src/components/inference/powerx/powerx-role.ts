@@ -134,7 +134,7 @@ export function powerXPinnedControls(
 ): readonly PowerXPinnedControl[] {
   if (role === 'all') return [];
   if (view === 'energy') return role === 'prefill' ? ['count', 'rated'] : ['count', 'per', 'rated'];
-  if (view === 'power') return ['count', 'statistic', 'headroom'];
+  if (view === 'power') return ['count', 'statistic', 'rated', 'headroom'];
   return [];
 }
 

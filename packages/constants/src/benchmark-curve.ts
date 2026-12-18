@@ -1,4 +1,4 @@
-import { INTERCHANGEABLE_RELEASE_MODEL } from './models';
+import { INTERCHANGEABLE_RELEASE_MODEL, MODEL_REGISTRY } from './models';
 
 export interface BenchmarkCurveInput {
   model?: string;
@@ -13,8 +13,25 @@ export interface BenchmarkCurveInput {
   offload_mode?: string | null;
 }
 
+// Only a spec method that selects a registered graph splits an AgentX curve.
+// Migration 032 freezes this projection for PostgreSQL. The snapshot test checks parity.
+export const AGENTX_DRAFTER_GRAPHS = Object.fromEntries(
+  Object.values(MODEL_REGISTRY).flatMap(({ dbKeys, drafterVariants }) => {
+    const graphs: Record<string, Record<string, string>> = {};
+    for (const variant of drafterVariants ?? []) {
+      for (const engine of variant.drafterEngines ?? []) {
+        for (const method of variant.drafterSpecMethods ?? []) {
+          (graphs[engine] ??= Object.create(null))[method] = variant.id;
+        }
+      }
+    }
+    return Object.keys(graphs).length > 0 ? dbKeys.map((key) => [key, graphs] as const) : [];
+  }),
+);
+
 export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
   const agentic = row.benchmark_type === 'agentic_traces';
+  const graphs = AGENTX_DRAFTER_GRAPHS[row.model ?? ''];
   return JSON.stringify([
     row.model ?? '',
     row.hardware,
@@ -23,7 +40,7 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     row.benchmark_type ?? 'single_turn',
     row.isl ?? null,
     row.osl ?? null,
-    agentic ? '' : row.spec_method,
+    agentic ? (graphs?.[row.framework.toLowerCase()]?.[row.spec_method] ?? '') : row.spec_method,
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);

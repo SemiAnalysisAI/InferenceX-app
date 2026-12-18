@@ -34,6 +34,8 @@ interface HistogramEvidence {
 interface ProfileCandidate {
   pendingWindow?: {
     normalFinishes?: number;
+    /** vLLM exports finish reasons, even when reconciliation drops them or they cannot bind this window. */
+    finishReasons: boolean;
     excess: number;
     prompt: number;
     generation: number;
@@ -710,6 +712,7 @@ export function applyAgentxScrape(
       );
       candidate.pendingWindow = {
         normalFinishes: !useFrontend && !config.disagg && finishes ? finishes.normal : undefined,
+        finishReasons: [...scrape.keys()].some((name) => name.startsWith('vllm:')),
         excess: population - completed,
         prompt: metrics.total_prompt_tokens,
         generation: metrics.total_generation_tokens,
@@ -909,9 +912,16 @@ export async function processAgentxProfile(
       ? undefined
       : (proof ?? replayed);
   // A response validator can reject output the engine completed. Require
-  // exact normal finishes and prompt closure, not just an error count.
+  // exact prompt closure over the rejected requests, not just an error count.
   const successful = usage.result();
   const errorInput = cancellations?.errorInputs();
+  // Prompt tokens the server counted beyond the successful and rejected requests.
+  const unexplained =
+    pending && successful && typeof errorInput === 'number'
+      ? pending.prompt - successful.server_response_prompt_tokens - errorInput
+      : null;
+  // Extra server requests that are not rejected responses: cancellations the engine saw.
+  const servedCancellations = pending ? pending.excess - errors : -1;
   // A failed request has no response usage to close on. It leaves the
   // cancellation count intact but earns no allowance of its own.
   const errorsBound =
@@ -921,13 +931,22 @@ export async function processAgentxProfile(
       typeof logged === 'object' &&
       (failed
         ? failed === errors && pending.excess <= logged.cancelled
-        : logged.cancelled === 0 &&
-          logged.sent === pending.normalFinishes &&
-          pending.excess === errors &&
-          successful &&
-          typeof errorInput === 'number' &&
-          pending.prompt === successful.server_response_prompt_tokens + errorInput &&
-          pending.generation >= successful.server_response_generation_tokens));
+        : successful &&
+          unexplained !== null &&
+          pending.generation >= successful.server_response_generation_tokens &&
+          (pending.finishReasons
+            ? logged.cancelled === 0 &&
+              logged.sent === pending.normalFinishes &&
+              pending.excess === errors &&
+              unexplained === 0
+            : // Without finish reasons (SGLang), the exact closure binds the rejected requests.
+              // JSONL omits a cancelled request's prompt, so each one the engine counted can
+              // only add tokens, and the log must account for it.
+              servedCancellations >= 0 &&
+              servedCancellations <= logged.cancelled &&
+              (servedCancellations === 0
+                ? unexplained === 0
+                : unexplained >= servedCancellations))));
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (

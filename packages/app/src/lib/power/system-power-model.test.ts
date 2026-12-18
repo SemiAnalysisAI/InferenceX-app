@@ -42,6 +42,7 @@ const CHASSIS_HARDWARE = [
 const RACK_HARDWARE = [
   ['gb200', 'gb200-nvl72'],
   ['gb300', 'gb300-nvl72'],
+  ['vr200', 'vr200-nvl72'],
 ] as const;
 
 function upstream(system: string, gpuWattsPerGpu: number, socketWatts: number | null = null) {
@@ -111,7 +112,7 @@ describe('system power model adapter', () => {
   );
 
   it.each(RACK_HARDWARE)(
-    'models %s as the upstream %s rack, measured or modeled Grace',
+    'models %s as the upstream %s rack, measured or modeled CPU sockets',
     (hardware, system) => {
       expect(isRackPowerHardware(hardware)).toBe(true);
       expect(isSystemPowerHardware(hardware)).toBe(false);
@@ -141,6 +142,8 @@ describe('system power model adapter', () => {
   const PINNED_LEAVES: Record<string, SystemPowerCategory> = {
     GPUs: 'gpu',
     'Grace socket (measured)': 'measuredCpu',
+    'Vera socket (measured)': 'measuredCpu',
+    'Vera socket': 'cpu',
     CPU: 'measuredCpu',
     X86CPU: 'cpu',
     GraceCPU: 'cpu',
@@ -148,6 +151,8 @@ describe('system power model adapter', () => {
     LPDDR5XMemory: 'memory',
     ConnectX7NICCard: 'nic',
     ConnectX8NICCard: 'nic',
+    ConnectX9NICCard: 'nic',
+    BlueField4DPU: 'nic',
     Thor2NICCard: 'nic',
     PollaraNICCard: 'nic',
     SystemSide400GTransceiver: 'nic',
@@ -155,6 +160,7 @@ describe('system power model adapter', () => {
     HopperHGXNVSwitch: 'nvswitch',
     BlackwellHGXNVSwitch: 'nvswitch',
     BlackwellNVSwitch: 'nvswitch',
+    RubinNVSwitch: 'nvswitch',
     EPYCEmbedded3151CPU: 'nvswitch',
     NVMeDrive: 'storage',
     'Other module power': 'other',
@@ -194,12 +200,13 @@ describe('system power model adapter', () => {
       'mi355',
       'gb200-nvl72',
       'gb300-nvl72',
+      'vr200-nvl72',
     ];
     const workloads = ['fixed-seq-len', 'agentic', 'agentic-cpu-offloading'] as const;
     for (const system of systems) {
       for (const workload of workloads) {
         for (const scaleOut of [false, true]) {
-          const measured = system.startsWith('gb')
+          const measured = system.endsWith('-nvl72')
             ? { cpu_and_dram_measured_power_per_socket: 98.066 }
             : { cpu_measured_power_per_socket: 210.25 };
           for (const socket of [{}, measured]) {

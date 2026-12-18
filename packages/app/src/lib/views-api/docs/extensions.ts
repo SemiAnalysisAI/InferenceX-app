@@ -17,6 +17,14 @@ import { text } from '@/lib/api/api-documentation-helpers';
 import { VIEW_QUERY_PARAMS, type ReadonlyView } from '../registry';
 
 const object: ApiSchema = { type: 'object', additionalProperties: true };
+const observation: ApiSchema = {
+  type: ['object', 'null'],
+  properties: {
+    count: { type: 'integer', minimum: 1 },
+    first: { type: 'number', minimum: 0, description: 'First occurrence in seconds.' },
+  },
+  required: ['count', 'first'],
+};
 const objects: ApiSchema = { type: 'array', items: object };
 const strings: ApiSchema = { type: 'array', items: { type: 'string' } };
 export const collectiveXEpCaseSchema: ApiSchema = {
@@ -35,7 +43,7 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
   description:
     'Per-clip evidence from the same selected artifacts and matching helper as the UI. No cohort PSNR aggregate; missing pairs remain null.',
   'x-description-zh':
-    '与界面共用所选产物和匹配函数的逐条视频证据。不计算样本组 PSNR 汇总值；缺失配对保留 null。',
+    '与播放器逐条对应。无配对时 PSNR 为 null，无汇总值。visual 记录接近全黑的帧数、画面变化很小及亮度快速交替的片段数和首次出现时间。仅完成后的 null 表示未检测到。',
   properties: {
     status: { type: 'string', enum: ['ready', 'partial', 'unavailable'] },
     groups: {
@@ -102,6 +110,28 @@ const clipQuality: ApiSchema & { 'x-description-zh': string } = {
                     'qualityStatus',
                     'releaseQualified',
                   ],
+                },
+                visual: {
+                  type: 'object',
+                  description:
+                    'Optional full-frame scan. Only complete carries observations. Null means the pattern was absent at the configured threshold. No prompt verdict or audio rating.',
+                  properties: {
+                    status: { type: 'string', enum: ['pending', 'failed', 'complete'] },
+                    revision: { type: 'string' },
+                    checkedAt: { type: 'string', format: 'date-time' },
+                    frameCount: { type: 'integer', minimum: 11 },
+                    darkFrames: { ...observation, description: 'Nearly black frames.' },
+                    stillSpans: {
+                      ...observation,
+                      description:
+                        'Intervals of little frame-to-frame change lasting at least 0.5 seconds.',
+                    },
+                    brightnessAlternation: {
+                      ...observation,
+                      description: 'Bursts of rapid changes in mean brightness.',
+                    },
+                  },
+                  required: ['status'],
                 },
                 unscored: {
                   type: ['object', 'null'],

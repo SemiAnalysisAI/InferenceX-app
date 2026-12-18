@@ -141,6 +141,7 @@ export interface PowerAudit {
 export const POWER_AUDIT_CPU_SENSOR_KINDS = [
   'module',
   'grace_socket',
+  'vera_socket',
   'dcgm_cpu_rail',
   'rapl_package',
 ] as const;

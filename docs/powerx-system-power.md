@@ -177,11 +177,11 @@ What the measured CPU replaces:
 
 ### NVL72 racks
 
-GB200 and GB300 NVL72 rows pass the same GPU contract. Their Grace sockets are
-measured when the same validated window also passes a Grace-side check:
+GB200, GB300 and VR200 NVL72 rows pass the same GPU contract. Their Grace (or Vera)
+sockets are measured when the same validated window also passes a socket check:
 
 - `cpu_power_valid=1`, a verdict independent of `power_valid`.
-- `power_audit.cpu.sensor_kind: 'grace_socket'` with matching `expected_sockets`
+- `power_audit.cpu.sensor_kind: 'grace_socket'` (`'vera_socket'` on VR200) with matching `expected_sockets`
   and `observed_sockets`.
 - Positive `avg_total_cpu_power_w` (sum over sockets) that equals
   `avg_cpu_socket_power_w` (mean per socket) × sockets within producer rounding.
@@ -207,6 +207,8 @@ NVL72 rows are evaluated with `estimateRackPower` against the upstream rack mode
 identical compute trays, 9 NVSwitch trays and 8 power shelves. A tray above its 48 V
 converter capacity, or a rack bus that does not fit the 4 surviving shelves and the PSU
 curve, is unavailable (`reason: 'model-domain'`).
+
+The VR200 rack has 4 shelves, 3 of them surviving, and 54 V tray converters.
 
 What the Grace socket sensor covers:
 
