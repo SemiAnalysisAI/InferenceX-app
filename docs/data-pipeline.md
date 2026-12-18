@@ -134,9 +134,11 @@ metrics for those points.
 ### AgentX Curve Replacement Scope
 
 For `agentic_traces`, a curve is identified by model, hardware, framework, precision,
-and workload (benchmark type and sequence lengths). AGG/disagg, parallelism,
-speculative decoding, offload mode, and recipe fingerprint describe individual
-points within that curve; they do not start independently replaceable curves.
+and workload (benchmark type and sequence lengths). When a method selects a
+registered drafter graph, each graph has its own curve. AGG/disagg, parallelism,
+other speculative decoding choices, offload mode and recipe fingerprint remain
+point attributes. Keep the SQL snapshot of `AGENTX_DRAFTER_GRAPHS` in sync with
+the registry through a new migration when the mapping changes.
 A new normal sweep owns the complete curve, including which variants are absent.
 If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
