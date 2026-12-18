@@ -28,10 +28,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-workspace
+      # These steps repeat the setup-workspace action without its sticky disks. Referencing the
+      # action makes the runner download the whole repository again during job setup.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          cypress-binary: 'true'
-          sticky-disks: 'false'
+          bun-version-file: package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26'
+      - name: Install dependencies and the Cypress binary
+        run: bun install --frozen-lockfile && cd packages/app && bunx cypress install
       - name: Run component tests
         working-directory: packages/app
         # All six cypress-split shards run at once on this runner, balanced by the committed
@@ -71,10 +77,14 @@ jobs:
         if: matrix.browser == 'firefox'
         with:
           firefox-version: latest
-      - uses: ./.github/actions/setup-workspace
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          cypress-binary: 'true'
-          sticky-disks: 'false'
+          bun-version-file: package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26'
+      - name: Install dependencies and the Cypress binary
+        run: bun install --frozen-lockfile && cd packages/app && bunx cypress install
       # Each runner builds the app itself: that is faster than waiting for one build job and
       # its artifact.
       - name: Build app
