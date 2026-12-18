@@ -61,7 +61,7 @@ jobs:
           retention-days: 14
 
   cypress:
-    name: E2E (${{ matrix.browser }})
+    name: E2E (${{ matrix.browser }}, shards ${{ matrix.shards }})
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'schedule' || github.repository == 'SemiAnalysisAI/InferenceX-app') }}
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
@@ -70,7 +70,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, firefox]
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox"]') }}
+        # Each runner builds the app once and runs four of the sixteen cypress-split shards at once.
+        # Sixteen at once on one runner took Chrome half as long again and Firefox past the timeout.
+        shards: [1-4, 5-8, 9-12, 13-16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,10 +105,10 @@ jobs:
         env:
           E2E_FIXTURES: '1'
       - name: Check client bundle
-        if: ${{ matrix.browser == 'chrome' }}
+        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-4' }}
         run: bun run check:bundle
       - name: Check route bundle budgets
-        if: ${{ matrix.browser == 'chrome' }}
+        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-4' }}
         run: bun run check:route-budgets
       - name: Start app server
         env:
@@ -115,12 +118,12 @@ jobs:
           timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 0.5; done'
       - name: Run integration tests
         working-directory: packages/app
-        # All sixteen cypress-split shards run at once on this runner, against one app server.
-        run: ../../.github/scripts/run-cypress-shards.sh 1 16 --browser "$BROWSER"
+        run: ../../.github/scripts/run-cypress-shards.sh "${SHARDS%-*}" "${SHARDS#*-}" --browser "$BROWSER"
         env:
           CI: true
           E2E_FIXTURES: '1'
           CYPRESS_NO_COMMAND_LOG: '1'
+          SHARDS: ${{ matrix.shards }}
           BROWSER: ${{ matrix.browser }}
           # SPLIT_FILE seeds the balance from observed timings, and each browser uses its own
           # measurements. Raw per-test observations are uploaded separately; the plugin's merged
@@ -131,7 +134,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: cypress-screenshots-${{ matrix.browser }}
+          name: cypress-screenshots-${{ matrix.browser }}-${{ matrix.shards }}
           path: packages/app/cypress/screenshots/
           if-no-files-found: ignore
           retention-days: 14
@@ -139,7 +142,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: cypress-timings-e2e-${{ matrix.browser }}
+          name: cypress-timings-e2e-${{ matrix.browser }}-${{ matrix.shards }}
           path: /tmp/cypress-timings/
           if-no-files-found: error
           retention-days: 14
@@ -159,7 +162,7 @@ jobs:
   timings:
     name: Validate timings and shard balance
     needs: [component-tests, cypress]
-    if: ${{ always() }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
