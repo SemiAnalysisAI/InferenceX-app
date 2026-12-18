@@ -33,16 +33,22 @@ jobs:
           - name: constants and mcp
             workspaces: packages/constants packages/mcp
     steps:
-      # A Modal runner's connection to github.com sometimes hangs for five minutes while the next
-      # attempt connects at once, so a checkout still running after a minute is started again.
+      # About one connection in a hundred from a Modal runner to github.com opens and is never
+      # answered, which held a checkout for five minutes. The relay repeats the request on a new
+      # connection, so every later step reaches github.com through it. It comes from the API
+      # because the checkout is one of the steps it protects.
+      - name: Start the github.com relay
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS --connect-timeout 5 --max-time 20 --retry 5 --retry-all-errors \
+            -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Accept: application/vnd.github.raw' \
+            -o "$RUNNER_TEMP/github-relay.py" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/.github/scripts/github-relay.py?ref=$GITHUB_SHA"
+          sudo nohup python3 "$RUNNER_TEMP/github-relay.py" > "$RUNNER_TEMP/github-relay.log" 2>&1 &
+          timeout 10 bash -c "until grep -q listening '$RUNNER_TEMP/github-relay.log'; do sleep 0.1; done"
+          echo '127.0.0.1 github.com' | sudo tee -a /etc/hosts > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
-        timeout-minutes: 1
-        continue-on-error: true
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ steps.checkout.outcome != 'success' }}
         with:
           persist-credentials: false
       # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
@@ -72,8 +78,7 @@ jobs:
         if: ${{ steps.changes.outputs.run == 'true' }}
         with:
           bun-version-file: package.json
-      # No setup-node: the unit tests run on Bun. Its download once stalled for six minutes and
-      # then held the job until it timed out.
+      # No setup-node: the unit tests run on Bun.
       - name: Install dependencies
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: bun install --frozen-lockfile
