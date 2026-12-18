@@ -1,6 +1,8 @@
+import { getGpuSpecs } from '@/lib/catalog/constants';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   CLIP_BASIS_FIELDS,
+  isPositive,
   POWER_BASES,
   POWER_BASIS_FIELDS,
   POWER_QUANTITIES,
@@ -156,9 +158,44 @@ const PROVISIONED_COMPARE_BASES = [
   'utility-provisioned',
 ] as const satisfies readonly PowerBasis[];
 
-function defaultCompareBases(mode: PowerCompare): readonly PowerBasis[] {
+/**
+ * The Power draw view's rated pair: rated TDP and the all-in provisioned power per GPU,
+ * drawn as flat reference lines over whichever boundary the chart shows.
+ */
+const RATED_WATTS_BASES = [
+  'gpu-provisioned',
+  'utility-provisioned',
+] as const satisfies readonly PowerBasis[];
+
+function defaultCompareBases(mode: PowerCompare, watts: boolean): readonly PowerBasis[] {
   if (mode === 'all') return POWER_BASES;
-  return mode === 'provisioned' ? PROVISIONED_COMPARE_BASES : COUNT_COMPARE_BASES;
+  if (mode !== 'provisioned') return COUNT_COMPARE_BASES;
+  return watts ? RATED_WATTS_BASES : PROVISIONED_COMPARE_BASES;
+}
+
+/**
+ * Rated watts are one constant per hardware, so they are not row fields or metrics: the
+ * chart reads them from the hardware registry, as the Breakdown view's reference lines do.
+ * A chip without a verified TDP draws no TDP line.
+ */
+const RATED_WATTS: Partial<Record<PowerBasis, (hwKey: string) => number | null>> = {
+  'gpu-provisioned': (hwKey) => getGpuSpecs(hwKey).tdp,
+  'utility-provisioned': (hwKey) => getGpuSpecs(hwKey).power * 1000,
+};
+
+function ratedWattsSeries(basis: PowerBasis): PowerCompareSeries[] {
+  const rated = RATED_WATTS[basis];
+  if (!rated) return [];
+  return [
+    {
+      variant: { kind: 'basis', id: basis },
+      field: null,
+      value: (point) => {
+        const watts = rated(point.hwKey);
+        return isPositive(watts) ? { y: watts, roof: false } : undefined;
+      },
+    },
+  ];
 }
 
 export function powerCompareVariants(metric: string, mode: PowerCompare): PowerCompareSeries[] {
@@ -168,11 +205,13 @@ export function powerCompareVariants(metric: string, mode: PowerCompare): PowerC
   if (base.kind === 'basis') {
     const fields = boundaryFields(metric, base.id);
     if (!fields) return [];
-    const bases = defaultCompareBases(mode);
+    const watts = boundaryQuantity(metric, base.id) === 'watts';
+    const bases = defaultCompareBases(mode, watts);
     return POWER_BASES.flatMap((basis): PowerCompareSeries[] => {
       if (basis === base.id || !bases.includes(basis)) return [];
       const field = fields[basis];
-      return field ? [fieldSeries({ kind: 'basis', id: basis }, field)] : [];
+      if (field) return [fieldSeries({ kind: 'basis', id: basis }, field)];
+      return watts ? ratedWattsSeries(basis) : [];
     });
   }
   const others = ROLES.filter((role) => role !== base.id);
@@ -265,11 +304,12 @@ export function powerVariantShortLabel(
   return powerVariantLabel(variant, locale, style);
 }
 
+/** A value and its unit joined by a no-break space, so a wrapped pill keeps them together. */
 export function formatWatts(watts: number): string {
   if (Math.abs(watts) >= 1000) {
-    return `${(watts / 1000).toFixed(2).replace(/\.?0+$/u, '')} kW`;
+    return `${(watts / 1000).toFixed(2).replace(/\.?0+$/u, '')}\u00A0kW`;
   }
-  return `${Math.round(watts)} W`;
+  return `${Math.round(watts)}\u00A0W`;
 }
 
 export function flatSeriesValue(values: readonly number[], relTolerance = 0.005): number | null {
@@ -319,6 +359,20 @@ export function lineLabelHardwareKey(seriesId: string): string {
 export function metricPlotsWatts(metric: string): boolean {
   const config = getMeasuredMetricConfig(metric);
   return config?.family === 'power' && config.display === 'watts';
+}
+
+/**
+ * True for a point on a rated reference line of a watts chart (TDP or all-in provisioned):
+ * a per-hardware constant, so the chart draws the line and its label but no markers.
+ */
+export function isRatedWattsPoint(
+  point: Pick<InferenceData, 'powerVariant'>,
+  metric: string,
+): boolean {
+  const variant = point.powerVariant;
+  return (
+    variant?.kind === 'basis' && RATED_WATTS[variant.id] !== undefined && metricPlotsWatts(metric)
+  );
 }
 
 export function powerSeriesLabel(

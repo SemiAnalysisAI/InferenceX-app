@@ -813,8 +813,11 @@ The dashboard names its four boundaries GPU Level Measured, GPU Level Provisione
 GPU power with modeled unmeasured components and PUE; do not describe it as measured
 wall power. GPU Level Provisioned (TDP) and All in Provisioned publish only J per
 output token. Their watts are per-hardware constants (rated TDP, and the registry's
-all-in utility power with PUE already included), drawn only as power-timeline reference
-lines: `metric=y_gpuProvisionedWatts` and `metric=y_utilityProvisionedWatts` return 400.
+all-in utility power with PUE already included), not API metrics:
+`metric=y_gpuProvisionedWatts` and `metric=y_utilityProvisionedWatts` return 400. The
+dashboard draws them only as flat reference lines, on the power timeline and on the Power
+Draw chart's Rated Power toggle (`i_pcompare=provisioned` over one boundary, `i_pcompare=all`
+over all three).
 Other metric IDs and API selector values are unchanged. Profit `powerBasis`
 still accepts `provisioned`, `modeled`, or `compare`; `powerLabel` is display text.
 Expanding assumptions or unavailable-estimate details does not change returned data.

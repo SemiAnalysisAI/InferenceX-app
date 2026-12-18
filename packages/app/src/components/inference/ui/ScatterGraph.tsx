@@ -180,6 +180,7 @@ import {
 import {
   flatSeriesValue,
   inferPowerCompare,
+  isRatedWattsPoint,
   lineLabelHardwareKey,
   lineLabelSeriesId,
   metricPlotsWatts,
@@ -2743,6 +2744,10 @@ const ScatterGraph = React.memo(
               : null,
         });
 
+      // A rated reference line labels its value at the right end, where the line reads as flat.
+      const anchorEnd = (points: readonly InferenceData[]) =>
+        points[0] !== undefined && isRatedWattsPoint(points[0], selectedYAxisMetric);
+
       // Comparison lines carry no label pill (the legend's line styles name them) unless they
       // are flat references whose value is the point of the pill, e.g. "TDP 1 kW".
       const showsLinePill = (hw: string, points: readonly InferenceData[]) => {
@@ -2759,7 +2764,8 @@ const ScatterGraph = React.memo(
         const ir = interactionRef.current;
         const project = (points: readonly InferenceData[]) =>
           points.map((point) => ({ x: xScale(point.x), y: yScale(point.y) }));
-        const occluders: PillOccluder[] = [];
+        // Rated reference lines draw no markers, so pills may sit over their points.
+        const occluders: (PillOccluder & { markers: boolean })[] = [];
         for (const [key, points] of Object.entries(displayedRooflines)) {
           const { hw, precision, variant } = parseScatterSeriesKey(key);
           if (
@@ -2774,21 +2780,30 @@ const ScatterGraph = React.memo(
             occluders.push({
               key: byDate.size === 1 ? key : `${key}__${encodeURIComponent(date)}`,
               points: project(datePoints),
+              markers: !anchorEnd(datePoints),
             });
           }
         }
         for (const [overlayKey, group] of Object.entries(displayedOverlayRooflines)) {
           if (!ir.activeOverlayHwTypes.has(group.hwKey)) continue;
-          occluders.push({ key: `overlay-${overlayKey}`, points: project(group.points) });
+          occluders.push({
+            key: `overlay-${overlayKey}`,
+            points: project(group.points),
+            markers: true,
+          });
         }
         return occluders;
       };
 
-      const pillLayout = (ctx: RenderContext, occluders: PillOccluder[], avoidPoints: boolean) => {
+      const pillLayout = (
+        ctx: RenderContext,
+        occluders: ReturnType<typeof pillOccluders>,
+        avoidPoints: boolean,
+      ) => {
         const obstacles =
           compactPowerX || avoidPoints
-            ? occluders.flatMap(({ points }) =>
-                points.map(({ x, y }) => ({
+            ? occluders.flatMap(({ points, markers }) =>
+                (markers ? points : []).map(({ x, y }) => ({
                   left: x - MARK_REACH,
                   right: x + MARK_REACH,
                   top: y - MARK_REACH,
@@ -3091,6 +3106,7 @@ const ScatterGraph = React.memo(
                   )}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
+                  anchorEnd: anchorEnd(entry.points),
                 };
               });
             const overlayRunsByHw = new Map<string, Set<number>>();
@@ -3129,6 +3145,7 @@ const ScatterGraph = React.memo(
                   label: `${label}${suffix}`,
                   color: overlayRunColor(group.runIndex),
                   points: group.points,
+                  anchorEnd: anchorEnd(group.points),
                 },
               ];
             });
@@ -3422,6 +3439,7 @@ const ScatterGraph = React.memo(
                 ...entry,
                 label: '',
                 color: '',
+                anchorEnd: anchorEnd(entry.points),
               }),
             );
             const overlaySeries: LineLabelSeries<InferenceData>[] = Object.entries(
@@ -3435,6 +3453,7 @@ const ScatterGraph = React.memo(
                       label: '',
                       color: '',
                       points: group.points,
+                      anchorEnd: anchorEnd(group.points),
                     },
                   ]
                 : [],
@@ -3458,7 +3477,8 @@ const ScatterGraph = React.memo(
       const scatterLayer: LayerConfig<InferenceData> = {
         type: 'scatter',
         key: 'points',
-        data: drawnPointsData,
+        // Rated reference lines are one constant per chip: the line and its pill, no markers.
+        data: drawnPointsData.filter((d) => !isRatedWattsPoint(d, selectedYAxisMetric)),
         config: {
           getColor: (d) =>
             (showGradientLabels && gradientColorByPoint.get(d)) ||

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 
 import type { InferenceData } from '../types';
 import {
+  expandPowerCompareSeries,
+  isRatedWattsPoint,
   parsePowerCompare,
   powerCompareAvailable,
   powerCompareVariants,
@@ -62,9 +64,61 @@ describe('powerCompareVariants boundaries', () => {
     ).toEqual(['utilityProvisionedJPerOutputToken']);
     // No GPU-level TDP line, no IT, no Facility.
     expect(ids('y_measuredJPerOutputToken', 'provisioned')).not.toContain('gpu-provisioned');
-    // The rated bounds are per-token energy series only.
-    expect(ids('y_measuredAvgPower', 'provisioned')).toEqual([]);
     expect(parsePowerCompare('provisioned')).toBe('provisioned');
+  });
+});
+
+const chipPoint = (hwKey: string, y: number) => ({ hwKey, x: 50, y }) as InferenceData;
+const rated = (rows: InferenceData[], metric: string, mode: 'provisioned' | 'all') =>
+  expandPowerCompareSeries(rows, metric, mode)
+    .filter((row) => row.powerVariant)
+    .map((row) => [row.hwKey, row.powerVariant!.id, row.y]);
+
+describe('rated reference lines on the Power draw view', () => {
+  it('adds rated TDP and all-in provisioned watts over any one boundary', () => {
+    for (const metric of ['y_measuredAvgPower', 'y_itModeledWatts', 'y_utilityModeledWatts']) {
+      expect(ids(metric, 'provisioned')).toEqual(['gpu-provisioned', 'utility-provisioned']);
+      // Constants per chip, read from the hardware registry, not row fields or metrics.
+      expect(powerCompareVariants(metric, 'provisioned').map(({ field }) => field)).toEqual([
+        null,
+        null,
+      ]);
+    }
+    expect(
+      rated([chipPoint('b300_dynamo-sglang', 900)], 'y_itModeledWatts', 'provisioned'),
+    ).toEqual([
+      ['b300_dynamo-sglang', 'gpu-provisioned', 1100],
+      ['b300_dynamo-sglang', 'utility-provisioned', 1900],
+    ]);
+  });
+
+  it('draws all five lines on a share link with i_pcompare=all', () => {
+    expect(ids('y_measuredAvgPower', 'all')).toEqual([
+      'gpu-provisioned',
+      'utility-provisioned',
+      'it-modeled',
+      'utility-modeled',
+    ]);
+  });
+
+  it('draws no TDP line for a chip without a verified TDP', () => {
+    expect(rated([chipPoint('trn3_vllm', 500)], 'y_measuredAvgPower', 'provisioned')).toEqual([
+      ['trn3_vllm', 'utility-provisioned', 1200],
+    ]);
+  });
+
+  it('marks only watts reference points as marker-free', () => {
+    const tdp = { powerVariant: { kind: 'basis', id: 'gpu-provisioned' } } as const;
+    const itLine = { powerVariant: { kind: 'basis', id: 'it-modeled' } } as const;
+    expect(isRatedWattsPoint(tdp, 'y_measuredAvgPower')).toBe(true);
+    expect(isRatedWattsPoint(itLine, 'y_measuredAvgPower')).toBe(false);
+    // Rated J per token varies with throughput, so those points keep their markers.
+    expect(isRatedWattsPoint(tdp, 'y_measuredJPerOutputToken')).toBe(false);
+  });
+
+  it('has no rated pair for percentiles or % of TDP', () => {
+    expect(ids('y_measuredP90Power', 'provisioned')).toEqual([]);
+    expect(ids('y_measuredPowerPercentTdp', 'provisioned')).toEqual([]);
   });
 });
 

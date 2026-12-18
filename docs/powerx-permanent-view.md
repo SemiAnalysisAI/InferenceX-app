@@ -614,9 +614,10 @@ selection. Append per figure:
 - 1, measured power over the benchmark job: `&i_metric=y_measuredPowerTimeline`
   (Display → Timeline, see below).
 - 2, H200 W/GPU, GPU / IT / Facility + rated lines:
-  `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in
-  Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in
-  switch `&i_ptutility=1`).
+  `&i_metric=y_measuredAvgPower&i_pcompare=all` draws GPU Level Measured, IT and All in
+  Measured plus two flat reference lines per GPU, rated TDP and All in Provisioned W/GPU
+  (Advanced → Rated Power; `&i_pcompare=boundaries` leaves them out). The timeline also draws
+  them (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`).
 - 3, H200 J/output token, all four boundaries:
   `&i_metric=y_measuredJPerOutputToken&i_pcompare=all` (single boundary: the matching
   `…JPerOutputToken` key).

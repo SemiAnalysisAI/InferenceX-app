@@ -101,6 +101,22 @@ describe('PowerXChartConfig', () => {
     ).toBe('Provisioned Bound: All-in provisioned');
   });
 
+  it('offers Rated Power on Power draw in W per GPU only, and names it when Advanced is closed', () => {
+    const rated = { metric: 'y_itModeledWatts', compare: 'provisioned' } as const;
+    const { container } = render(config(rated, 'all', false));
+    expect(
+      container.querySelector('[data-testid="powerx-advanced-provisioned"]')?.textContent,
+    ).toBe('Rated Power: TDP & all-in');
+    click(get('[data-testid="powerx-advanced-toggle"]', container));
+    expect(pressed(container, 'powerx-compare-boundaries')).toEqual(['TDP & all-in']);
+    const off = markup({ metric: 'y_measuredAvgPower', compare: 'none' }, 'all', false);
+    expect(off.querySelector('[data-testid="powerx-advanced-provisioned"]')).toBeNull();
+    const percent = { metric: POWER_PERCENT_TDP_METRIC, compare: 'provisioned' } as const;
+    const tdp = render(config(percent, 'all', false)).container;
+    click(get('[data-testid="powerx-advanced-toggle"]', tdp));
+    expect(tdp.querySelector('[data-testid="powerx-compare-boundaries"]')).toBeNull();
+  });
+
   it('disables the modeled boundaries when energy is per input token', () => {
     const container = markup({ metric: 'y_measuredJPerInputToken', compare: 'none' });
     expect(buttons(container, 'powerx-boundary').map((button) => button.disabled)).toEqual([
