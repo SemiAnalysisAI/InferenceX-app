@@ -11,41 +11,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  hang:
-    name: Socket state in a hang, ${{ matrix.kernel }} (${{ matrix.rep }})
-    timeout-minutes: 12
+  hello:
+    name: TLS hello, ${{ matrix.arm }} (${{ matrix.rep }})
+    timeout-minutes: 15
     runs-on: modal-ubuntu-latest
     permissions: {}
     strategy:
       fail-fast: false
       matrix:
-        kernel: [default, short]
+        arm: [curl-default, curl-x25519, git-default]
         rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
-      - name: Open sixty connections and inspect any that hangs
+      - name: Open sixty connections with a five second limit
         env:
-          KERNEL: ${{ matrix.kernel }}
+          ARM: ${{ matrix.arm }}
         run: |
-          if [ "$KERNEL" = short ]; then sudo sysctl -w net.ipv4.tcp_syn_retries=2; fi
+          echo "INFO $(curl --version | head -1)"
+          echo "INFO $(openssl version)"
+          echo "INFO $(git --version) $(ldd /usr/lib/git-core/git-remote-https | grep -oE 'lib(curl|ssl|gnutls)[^ ]*' | tr '\n' ' ')"
+          echo "INFO gnutls $(dpkg-query -W -f '${Version}' libgnutls30t64 2> /dev/null || dpkg -l | awk '/libgnutls/{print $2, $3}' | head -2 | tr '\n' ' ')"
           ip=$(getent ahostsv4 github.com | awk 'NR==1{print $1}')
-          ip -brief addr | sed 's/^/INFO addr /'
-          ip route | sed 's/^/INFO route /'
+          hung=0
           for attempt in $(seq 60); do
-            curl -sS -o /dev/null --resolve "github.com:443:$ip" -m 25 https://github.com/ &
-            pid=$!
-            for tick in $(seq 50); do kill -0 "$pid" 2> /dev/null || break; sleep 0.1; done
-            if kill -0 "$pid" 2> /dev/null; then
-              echo "HANG attempt=$attempt ip=$ip syn_retries=$(cat /proc/sys/net/ipv4/tcp_syn_retries)"
-              ss -tanoiH dst "$ip" | tr '\n' ' ' | sed 's/^/HANG ss at 5s: /'; echo
-              ip neigh | head -3 | sed 's/^/HANG neigh /'
-              if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/443"; then echo 'HANG a second connection opened'; else echo 'HANG a second connection failed too'; fi
-              sleep 10
-              ss -tanoiH dst "$ip" | tr '\n' ' ' | sed 's/^/HANG ss at 15s: /'; echo
-              code=0; wait "$pid" || code=$?
-              echo "HANG curl exit=$code"
-            else
-              code=0; wait "$pid" || code=$?
-              if [ "$code" != 0 ]; then echo "FAIL attempt=$attempt exit=$code"; fi
-            fi
+            code=0
+            case "$ARM" in
+              curl-default) curl -sS -o /dev/null --resolve "github.com:443:$ip" -m 5 https://github.com/ 2> /dev/null || code=$? ;;
+              curl-x25519) curl -sS -o /dev/null --curves X25519 --resolve "github.com:443:$ip" -m 5 https://github.com/ 2> /dev/null || code=$? ;;
+              git-default) timeout 8 git ls-remote https://github.com/actions/checkout HEAD > /dev/null 2>&1 || code=$? ;;
+            esac
+            if [ "$code" != 0 ]; then hung=$((hung + 1)); echo "HANG attempt=$attempt exit=$code"; fi
           done
-          echo 'INFO done'
+          echo "RESULT arm=$ARM hung=$hung of 60"
