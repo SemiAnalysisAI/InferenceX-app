@@ -42,7 +42,7 @@ describe('public news', () => {
     }
   });
 
-  it('links each supporter announcement to a distinct localized quote', async () => {
+  it('links the initial collection and each later supporter to their localized pages', async () => {
     for (const locale of ['en', 'zh']) {
       const response = await read(`?tag=supporter&locale=${locale}`);
       const { entries } = await response.json();
@@ -53,10 +53,18 @@ describe('public news', () => {
       const seen = new Set<string>();
       for (const entry of entries) {
         expect(entry.tag).toBe('supporter');
+        if (entry.id === '2026-02-07-supporter-first-quotes') {
+          expect(entry.url).toBe(`${SITE_URL}${prefix}/quotes`);
+          expect(entry.title).toContain('20');
+          continue;
+        }
         expect(targets.has(entry.url)).toBe(true);
         expect(seen.has(entry.url)).toBe(false);
         seen.add(entry.url);
       }
+      expect(entries.at(-1).id).toBe('2026-02-07-supporter-first-quotes');
+      expect(seen.has(`${SITE_URL}${prefix}/quotes#quote-gpu-mode`)).toBe(true);
+      expect(seen.has(`${SITE_URL}${prefix}/quotes#quote-red-hat`)).toBe(true);
       expect(entries).toContainEqual(
         expect.objectContaining({
           date: '2026-12-07',
