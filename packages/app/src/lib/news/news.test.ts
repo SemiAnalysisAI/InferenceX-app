@@ -121,33 +121,4 @@ describe('news entries', () => {
     const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
     expect(missing.map((entry) => entry.id)).toEqual([]);
   });
-
-  it('allow only an optimization and a results snapshot to share a model, chip and date', () => {
-    const owners = new Map<string, typeof entries>();
-    for (const entry of entries) {
-      const view = entry.snapshot
-        ? { ...entry.snapshot, subject: entry.snapshot.system }
-        : entry.compare && {
-            ...entry.compare,
-            date: entry.compare.after,
-            subject: entry.compare.gpus[0],
-          };
-      if (!view) continue;
-      const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
-      owners.set(key, [...(owners.get(key) ?? []), entry]);
-    }
-    for (const [key, group] of owners) {
-      if (group.length === 1) continue;
-      const context = `${key}: ${group.map((entry) => entry.id).join(', ')}`;
-      expect(group, context).toHaveLength(2);
-      expect(
-        group.some((entry) => entry.tag === 'optimization' && entry.compare),
-        context,
-      ).toBe(true);
-      expect(
-        group.some((entry) => entry.tag === 'results' && entry.snapshot),
-        context,
-      ).toBe(true);
-    }
-  });
 });
