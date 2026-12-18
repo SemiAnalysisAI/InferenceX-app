@@ -152,6 +152,7 @@ describe('system power model adapter', () => {
     ConnectX7NICCard: 'nic',
     ConnectX8NICCard: 'nic',
     ConnectX9NICCard: 'nic',
+    BlueField4DPU: 'nic',
     Thor2NICCard: 'nic',
     PollaraNICCard: 'nic',
     SystemSide400GTransceiver: 'nic',

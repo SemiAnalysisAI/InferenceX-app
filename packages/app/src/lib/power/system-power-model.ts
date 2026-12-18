@@ -65,7 +65,7 @@ const LEAF_CATEGORY_RULES: readonly (readonly [RegExp, SystemPowerCategory])[] =
   [/NVSwitch|^EPYCEmbedded/u, 'nvswitch'],
   [/CPU|^Vera socket$/u, 'cpu'],
   [/DIMM|Memory/u, 'memory'],
-  [/NICCard|Transceiver/u, 'nic'],
+  [/NICCard|Transceiver|DPU$/u, 'nic'],
   [/Drive/u, 'storage'],
   [/\bfan/iu, 'fans'],
   [/loss/iu, 'psuLoss'],

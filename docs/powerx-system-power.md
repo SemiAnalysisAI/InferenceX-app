@@ -208,7 +208,7 @@ identical compute trays, 9 NVSwitch trays and 8 power shelves. A tray above its 
 converter capacity, or a rack bus that does not fit the 4 surviving shelves and the PSU
 curve, is unavailable (`reason: 'model-domain'`).
 
-The VR200 rack has 4 shelves, 2 of them surviving, and 54 V tray converters.
+The VR200 rack has 4 shelves, 3 of them surviving, and 54 V tray converters.
 
 What the Grace socket sensor covers:
 
