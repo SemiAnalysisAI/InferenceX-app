@@ -258,6 +258,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
   private readonly grid = new PointHitGrid(HIT_AREA_RADIUS);
   private gridDirty = true;
   private hitPathDirty = false;
+  private hoverMarker?: SVGCircleElement;
   private hoveredSlot = NO_SLOT;
   private pinnedSlot = NO_SLOT;
   private pointerSlot = NO_SLOT;
@@ -524,7 +525,12 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     this.restyleHalos(colorSlot);
     this.restyleFade();
     this.retargetAlpha();
-    this.hoveredSlot = NO_SLOT;
+    if (config.hoverOnly) {
+      if (this.canvas.parentElement) this.unmountSurface();
+    } else {
+      this.hoveredSlot = NO_SLOT;
+      this.hoverMarker?.remove();
+    }
     this.hitPathDirty = true;
     this.gridDirty = true;
     this.syncLabels();
@@ -635,7 +641,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
   }
 
   place(xScale: ContinuousScale, yScale: ContinuousScale): void {
-    this.mountSurface();
+    if (!this.config?.hoverOnly) this.mountSurface();
     for (let index = 0; index < this.count; index++) {
       const datum = this.data[index];
       const x = xScale(datum.x);
@@ -1090,7 +1096,32 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     }
   }
 
+  // The line layer sits above the canvas. Put its single active dot in the SVG hit layer.
+  private drawHoverMarker(): void {
+    const index = this.indexBySlot.get(this.hoveredSlot) ?? this.indexBySlot.get(this.pinnedSlot);
+    if (index === undefined || !this.interactive[index]) {
+      this.hoverMarker?.remove();
+      return;
+    }
+    this.hoverMarker ??= this.element.ownerDocument.createElementNS(SVG_NS, 'circle');
+    const dot = this.hoverMarker;
+    if (!dot.parentNode) {
+      dot.setAttribute('pointer-events', 'none');
+      dot.setAttribute('r', '5');
+      dot.setAttribute('stroke', 'white');
+      dot.setAttribute('stroke-width', '1');
+      this.element.append(dot);
+    }
+    dot.setAttribute('cx', String(this.drawXs[index]));
+    dot.setAttribute('cy', String(this.drawYs[index]));
+    dot.setAttribute('fill', this.palette[this.colorIndex[index]]);
+  }
+
   private draw(): void {
+    if (this.config?.hoverOnly) {
+      this.drawHoverMarker();
+      return;
+    }
     if (!this.mountSurface()) return;
     this.context ??= this.canvas.getContext('2d');
     const context = this.context;
@@ -1099,20 +1130,6 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     const ratio = this.canvas.width / Math.max(1, this.width);
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (this.config?.hoverOnly) {
-      const index = this.indexBySlot.get(this.hoveredSlot) ?? this.indexBySlot.get(this.pinnedSlot);
-      if (index !== undefined) {
-        context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        context.fillStyle = this.resolveColors()[this.colorIndex[index]];
-        context.strokeStyle = 'white';
-        context.lineWidth = 1;
-        context.beginPath();
-        context.arc(this.drawXs[index], this.drawYs[index], 5, 0, 2 * Math.PI);
-        context.fill();
-        context.stroke();
-      }
-      return;
-    }
     const colors = this.resolveColors();
     const frame: UnderlayFrame = {
       context,
