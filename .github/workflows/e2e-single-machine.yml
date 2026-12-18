@@ -11,56 +11,75 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checkout-retry:
-    name: Checkout retry after a hung connection (${{ matrix.rep }})
-    timeout-minutes: 5
-    runs-on: modal-ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        rep: [a, b]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
-        timeout-minutes: 1
-        continue-on-error: true
-        with:
-          persist-credentials: false
-        env:
-          # An address that accepts no connection, so git hangs as it does when github.com stalls.
-          HTTPS_PROXY: http://10.255.255.1:3128
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ steps.checkout.outcome != 'success' }}
-        with:
-          persist-credentials: false
-      - env:
-          OUTCOME: ${{ steps.checkout.outcome }}
-        run: |
-          echo "first checkout: $OUTCOME"
-          git log --oneline -1 && git status --short | wc -l && ls | head -5
-
-  memory:
-    name: Hold ${{ matrix.gb }} GB
-    timeout-minutes: 3
+  connect:
+    name: Connections (${{ matrix.rep }})
+    timeout-minutes: 10
     runs-on: modal-ubuntu-latest
     permissions: {}
     strategy:
       fail-fast: false
       matrix:
-        gb: [40, 48, 56]
+        rep:
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+          ]
     steps:
-      - name: Allocate
-        env:
-          GB: ${{ matrix.gb }}
+      - name: Open ten connections to each host
         run: |
-          python3 - <<'EOF'
-          import os
-          blocks = []
-          for gb in range(int(os.environ['GB'])):
-              block = bytearray(1 << 30)
-              block[::4096] = b'\x01' * (len(block) // 4096)
-              blocks.append(block)
-          print('held', len(blocks), 'GB')
-          EOF
+          for url in https://github.com/ https://api.github.com/ https://nodejs.org/dist/index.json https://registry.npmjs.org/ https://download.cypress.io/; do
+            for attempt in $(seq 10); do
+              out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_total} %{remote_ip}' --connect-timeout 15 -m 20 "$url" 2>&1)
+              echo "PROBE $url exit=$? $out"
+            done
+          done
+
+  node:
+    name: Node from ${{ matrix.source }} (${{ matrix.rep }})
+    timeout-minutes: 5
+    runs-on: modal-ubuntu-latest
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [github, nodejs.org]
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        id: node
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          node-version: '26'
+          mirror: ${{ matrix.source == 'nodejs.org' && 'https://nodejs.org/dist' || '' }}
+      - env:
+          OUTCOME: ${{ steps.node.outcome }}
+        run: echo "NODE $OUTCOME $(node --version)"
