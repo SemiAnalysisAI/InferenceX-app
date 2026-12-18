@@ -5926,124 +5926,6 @@
       ]
     },
     {
-      "spec": "cypress/e2e/ubenchx.cy.ts",
-      "duration": 21125,
-      "tests": [
-        {
-          "title": ["omits idle selection controls from all core-profile panels on /"],
-          "duration": 339,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "unpins core-profile cells by repeated click or Enter and clears them outside or with Escape"
-          ],
-          "duration": 2055,
-          "attempts": 1
-        },
-        {
-          "title": ["filters both devices on one page and preserves their API values and units"],
-          "duration": 4871,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "keeps bandwidth hover guides on the rendered point in every metric and after zoom"
-          ],
-          "duration": 1347,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "opens /ubx on the mem-bw view with the Beta title badge and test selector"
-          ],
-          "duration": 365,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "moves old /ubenchx links to /ubx with the query intact"
-          ],
-          "duration": 161,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "switches to the combined core profiles with the test selector"
-          ],
-          "duration": 874,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "switches to the TPC Skyline table with the test selector"
-          ],
-          "duration": 350,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "collapses methodology notes by default on every uBenchX test and expands them on click"
-          ],
-          "duration": 2280,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "uBenchX hub and test routes",
-            "keeps a pinned sm-l2-distance tooltip on its cell while the pointer moves"
-          ],
-          "duration": 1495,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Ascend core memory-access profiles",
-            "shows Huawei before B200 by default and after restoring all hardware at /"
-          ],
-          "duration": 3419,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Ascend core memory-access profiles",
-            "navigates to all four profiles and inspects actual core IDs by keyboard"
-          ],
-          "duration": 953,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Huawei copy-bandwidth evidence",
-            "renders Huawei 950PR and qualifies the graph timing in English and Chinese"
-          ],
-          "duration": 602,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Huawei SKU configurations alongside measured TPC groups",
-            "preserves source values and matches the read-only API"
-          ],
-          "duration": 825,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Huawei SKU configurations alongside measured TPC groups",
-            "keeps Chinese mobile configuration columns accessible by scrolling"
-          ],
-          "duration": 829,
-          "attempts": 1
-        }
-      ]
-    },
-    {
       "spec": "cypress/e2e/url-params.cy.ts",
       "duration": 8194,
       "tests": [
@@ -6547,6 +6429,34 @@
           "attempts": 1
         }
       ]
+    },
+    {
+      "spec": "cypress/e2e/ubenchx.cy.ts",
+      "duration": 10000
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3.cy.ts",
+      "duration": 21900
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-power-throttling.cy.ts",
+      "duration": 28200
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-topology.cy.ts",
+      "duration": 23000
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-communication.cy.ts",
+      "duration": 15800
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-blackwell.cy.ts",
+      "duration": 21800
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-huawei.cy.ts",
+      "duration": 11500
     }
   ]
 }
