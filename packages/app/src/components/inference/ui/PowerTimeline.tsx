@@ -2087,6 +2087,7 @@ export default function PowerTimeline({
           details: tooltipDetails,
           getRulerX: (sample, xScale) => (xScale as AnyContinuousScale)(sample.x),
           getRulerY: (sample, yScale) => yScale(sample.y),
+          onHoverStart: (selection) => selection.attr('opacity', 1),
           attachToLayer: 2,
         }}
         legendElement={legendElement}
