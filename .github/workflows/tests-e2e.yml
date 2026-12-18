@@ -21,7 +21,7 @@ jobs:
     name: Component tests (shard ${{ matrix.shard }})
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'schedule' || github.repository == 'SemiAnalysisAI/InferenceX-app') }}
     timeout-minutes: 10
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: modal-ubuntu-latest
     permissions:
       contents: read
     strategy:
@@ -29,12 +29,13 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-workspace
         with:
           cypress-binary: 'true'
+          sticky-disks: 'false'
       - name: Run component tests
         working-directory: packages/app
         run: bunx cypress run --component --browser chrome
@@ -61,7 +62,7 @@ jobs:
     name: E2E (${{ matrix.browser }}, shard ${{ matrix.shard }})
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'schedule' || github.repository == 'SemiAnalysisAI/InferenceX-app') }}
     timeout-minutes: 10
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: modal-ubuntu-latest
     permissions:
       contents: read
     strategy:
@@ -70,7 +71,7 @@ jobs:
         browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox"]') }}
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
-      - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
@@ -81,6 +82,7 @@ jobs:
         with:
           nextjs-cache: 'true'
           cypress-binary: 'true'
+          sticky-disks: 'false'
       # Each shard builds the app itself: with the mounted compiler cache this is
       # faster than waiting for one build job and its artifact.
       - name: Build app
