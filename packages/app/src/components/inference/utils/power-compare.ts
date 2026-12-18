@@ -325,6 +325,8 @@ export interface PowerLineLabelOptions {
   locale: Locale;
   flatWatts?: number | null;
   labelStyle?: PowerBasisLabelStyle;
+  /** The boundary the chart's own series plots, named on its pill when other boundaries are drawn. */
+  baseVariant?: PowerVariant | null;
 }
 
 const LINE_LABEL_SUFFIX_SEPARATOR = ' · ';
@@ -333,7 +335,12 @@ export function powerLineLabelSuffix(
   variant: PowerVariant | null | undefined,
   opts: PowerLineLabelOptions,
 ): string {
-  if (opts.isBase || !variant) return '';
+  if (opts.isBase) {
+    return opts.baseVariant?.kind === 'basis'
+      ? `${LINE_LABEL_SUFFIX_SEPARATOR}${powerVariantShortLabel(opts.baseVariant, opts.locale, opts.labelStyle)}`
+      : '';
+  }
+  if (!variant) return '';
   const watts =
     typeof opts.flatWatts === 'number' && Number.isFinite(opts.flatWatts)
       ? ` ${formatWatts(opts.flatWatts)}`

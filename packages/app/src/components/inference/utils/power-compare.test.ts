@@ -7,6 +7,7 @@ import {
   parsePowerCompare,
   powerCompareAvailable,
   powerCompareVariants,
+  powerLineLabelSuffix,
   powerSeriesLabel,
 } from './power-compare';
 
@@ -144,6 +145,43 @@ describe('power variant labels on PowerX', () => {
     );
     expect(powerSeriesLabel(base, 'y_measuredAvgPower', 'boundaries', 'en')).toBe(
       'GPU Level Measured',
+    );
+  });
+});
+
+describe('boundary line pills', () => {
+  const gpu = { kind: 'basis', id: 'gpu-measured' } as const;
+  const it_ = { kind: 'basis', id: 'it-modeled' } as const;
+  const tdp = { kind: 'basis', id: 'gpu-provisioned' } as const;
+
+  it('names the chart boundary on its own pill when other boundaries are drawn', () => {
+    expect(
+      powerLineLabelSuffix(undefined, {
+        isBase: true,
+        locale: 'en',
+        labelStyle: 'count',
+        baseVariant: gpu,
+      }),
+    ).toBe(' · GPU only');
+  });
+
+  it('leaves a single-series or role pill as the plain hardware name', () => {
+    expect(powerLineLabelSuffix(undefined, { isBase: true, locale: 'en' })).toBe('');
+    expect(
+      powerLineLabelSuffix(undefined, {
+        isBase: true,
+        locale: 'en',
+        baseVariant: { kind: 'role', id: 'all' },
+      }),
+    ).toBe('');
+  });
+
+  it('names a curved comparison boundary and gives a flat one its value', () => {
+    expect(powerLineLabelSuffix(it_, { isBase: false, locale: 'en', labelStyle: 'count' })).toBe(
+      ' · IT (no PUE)',
+    );
+    expect(powerLineLabelSuffix(tdp, { isBase: false, locale: 'en', flatWatts: 1400 })).toBe(
+      ' · TDP 1.4\u00A0kW',
     );
   });
 });

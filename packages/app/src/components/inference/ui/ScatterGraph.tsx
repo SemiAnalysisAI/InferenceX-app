@@ -189,6 +189,7 @@ import {
   powerVariantDash,
   powerVariantId,
   powerVariantLabel,
+  powerVariantShortLabel,
   powerVariantsInData,
 } from '@/components/inference/utils/power-compare';
 import {
@@ -2730,6 +2731,12 @@ const ScatterGraph = React.memo(
         const isBase = !variant || variantId === pillVariantId;
         return { variant, variantId, isBase, seriesId: lineLabelSeriesId(hw, variant, isBase) };
       };
+      // With other boundaries drawn for a single chip, each line's pill names its boundary, the
+      // chart's own line included, so an export without the legend still reads. With several
+      // chips the legend keys the line styles: a pill per boundary per chip would bury the plot.
+      const baseVariant = powerCompareBase(selectedYAxisMetric, powerCompareMode);
+      const boundaryBase = baseVariant?.kind === 'basis' ? baseVariant : null;
+      let namedBoundaries = false;
       const lineLabelSuffix = (
         identity: ReturnType<typeof lineLabelIdentity>,
         points: readonly InferenceData[],
@@ -2738,6 +2745,7 @@ const ScatterGraph = React.memo(
           isBase: identity.isBase,
           locale,
           labelStyle: powerLabelStyle,
+          baseVariant: namedBoundaries ? boundaryBase : null,
           flatWatts:
             !identity.isBase && wattsAxis && identity.variant?.kind === 'basis'
               ? flatSeriesValue(points.map((point) => point.y))
@@ -2748,15 +2756,34 @@ const ScatterGraph = React.memo(
       const anchorEnd = (points: readonly InferenceData[]) =>
         points[0] !== undefined && isRatedWattsPoint(points[0], selectedYAxisMetric);
 
+      // The other boundary curves label at their right end, like the rated pills: the curves
+      // spread apart toward the end, so each short pill sits by its own line.
+      const boundaryEnd = (identity: ReturnType<typeof lineLabelIdentity>) =>
+        namedBoundaries && !identity.isBase && identity.variant?.kind === 'basis';
+
+      // A boundary curve beside the chart's own line takes a short pill naming only the boundary
+      // ("Facility"): its color ties it to the chip's full pill, and a full name per curve
+      // crowds the pills off their lines. Flat rated lines keep the chip name and value.
+      const bareBoundaryLabel = (
+        identity: ReturnType<typeof lineLabelIdentity>,
+        points: readonly InferenceData[],
+      ): string | null =>
+        namedBoundaries &&
+        !identity.isBase &&
+        identity.variant?.kind === 'basis' &&
+        !(wattsAxis && flatSeriesValue(points.map((point) => point.y)) !== null)
+          ? powerVariantShortLabel(identity.variant, locale, powerLabelStyle)
+          : null;
+
       // Comparison lines carry no label pill (the legend's line styles name them) unless they
-      // are flat references whose value is the point of the pill, e.g. "TDP 1 kW".
+      // are flat references whose value is the point of the pill, e.g. "TDP 1 kW", or the
+      // boundary curves of a single chip.
       const showsLinePill = (hw: string, points: readonly InferenceData[]) => {
         const identity = lineLabelIdentity(hw, points);
         if (identity.isBase) return true;
+        if (identity.variant?.kind !== 'basis') return false;
         return (
-          wattsAxis &&
-          identity.variant?.kind === 'basis' &&
-          flatSeriesValue(points.map((point) => point.y)) !== null
+          namedBoundaries || (wattsAxis && flatSeriesValue(points.map((point) => point.y)) !== null)
         );
       };
 
@@ -3074,7 +3101,7 @@ const ScatterGraph = React.memo(
           const sharedGpuNames = new Set<string>();
           const lineLabelMeta = new Map<
             string,
-            { variantId: string; suffix: string; runTag: string }
+            { variantId: string; suffix: string; runTag: string; bare?: boolean }
           >();
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
@@ -3088,25 +3115,39 @@ const ScatterGraph = React.memo(
               }
             }
 
+            const labeledChips = new Set([...officialByGroup.values()].map((entry) => entry.hw));
+            for (const group of Object.values(displayedOverlayRooflines)) {
+              if (ir.activeOverlayHwTypes.has(group.hwKey)) labeledChips.add(group.hwKey);
+            }
+            namedBoundaries = boundaryBase !== null && labeledChips.size === 1;
+
             const officialSeries: LineLabelSeries<InferenceData>[] = [...officialByGroup.values()]
               .filter((entry) => showsLinePill(entry.hw, entry.points))
               .map((entry) => {
                 const identity = lineLabelIdentity(entry.hw, entry.points);
-                const suffix = lineLabelSuffix(identity, entry.points);
-                lineLabelMeta.set(entry.key, { variantId: identity.variantId, suffix, runTag: '' });
+                const bare = bareBoundaryLabel(identity, entry.points);
+                const suffix = bare === null ? lineLabelSuffix(identity, entry.points) : '';
+                lineLabelMeta.set(entry.key, {
+                  variantId: identity.variantId,
+                  suffix,
+                  runTag: '',
+                  bare: bare !== null,
+                });
                 return {
                   key: entry.key,
                   seriesId: identity.seriesId,
-                  label: `${lineLabelText(
-                    entry.hw,
-                    entry.precision,
-                    multiPrecision,
-                    modelLabel,
-                    entry.points,
-                  )}${suffix}`,
+                  label:
+                    bare ??
+                    `${lineLabelText(
+                      entry.hw,
+                      entry.precision,
+                      multiPrecision,
+                      modelLabel,
+                      entry.points,
+                    )}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
-                  anchorEnd: anchorEnd(entry.points),
+                  anchorEnd: anchorEnd(entry.points) || boundaryEnd(identity),
                 };
               });
             const overlayRunsByHw = new Map<string, Set<number>>();
@@ -3135,17 +3176,23 @@ const ScatterGraph = React.memo(
                 ? getOverlayLineLabel(hardwareLabel, info, sharesHardware)
                 : hardwareLabel;
               const identity = lineLabelIdentity(group.hwKey, group.points);
-              const suffix = lineLabelSuffix(identity, group.points);
+              const bare = bareBoundaryLabel(identity, group.points);
+              const suffix = bare === null ? lineLabelSuffix(identity, group.points) : '';
               const key = `overlay-${overlayKey}`;
-              lineLabelMeta.set(key, { variantId: identity.variantId, suffix, runTag });
+              lineLabelMeta.set(key, {
+                variantId: identity.variantId,
+                suffix,
+                runTag: bare === null ? runTag : '',
+                bare: bare !== null,
+              });
               return [
                 {
                   key,
                   seriesId: identity.seriesId,
-                  label: `${label}${suffix}`,
+                  label: bare ?? `${label}${suffix}`,
                   color: overlayRunColor(group.runIndex),
                   points: group.points,
-                  anchorEnd: anchorEnd(group.points),
+                  anchorEnd: anchorEnd(group.points) || boundaryEnd(identity),
                 },
               ];
             });
@@ -3211,7 +3258,10 @@ const ScatterGraph = React.memo(
             iconFor:
               compactPowerX && Number.isFinite(widthBudget)
                 ? undefined
-                : (label) => getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
+                : (label) =>
+                    lineLabelMeta.get(label.key)?.bare
+                      ? undefined
+                      : getLineLabelVendorIcon(lineLabelHardwareKey(label.seriesId)),
             configureGroup: (labelGroup, label) => {
               labelGroup
                 .attr('data-visible', label.visible ? '1' : '0')
@@ -4129,6 +4179,7 @@ const ScatterGraph = React.memo(
       yLabel,
       selectedYAxisMetric,
       powerCompareBaseId,
+      powerCompareMode,
       powerRole,
       powerXSurface,
       compactPowerX,
