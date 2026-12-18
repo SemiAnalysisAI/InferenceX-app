@@ -78,6 +78,7 @@ const NON_METRIC_KEYS = new Set([
   'server_metrics_ingest_version',
   'server_phase_cancellations',
   'server_phase_response_errors',
+  'server_phase_request_errors',
   'server_phase_fingerprint',
   'server_counter_pair_verified',
   'server_mixed_window',
@@ -87,6 +88,7 @@ const NON_METRIC_KEYS = new Set([
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
+  'server_cache_worker_excess_requests',
   'server_request_histogram_verified',
   ...responseKeys,
   'dataset',
@@ -139,6 +141,7 @@ export interface PowerAudit {
 export const POWER_AUDIT_CPU_SENSOR_KINDS = [
   'module',
   'grace_socket',
+  'vera_socket',
   'dcgm_cpu_rail',
   'rapl_package',
 ] as const;

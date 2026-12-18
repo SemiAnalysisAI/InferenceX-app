@@ -60,11 +60,11 @@ export function GET(request: NextRequest) {
     const includeHistory =
       parseEnumParam(s.get('includeHistory'), 'includeHistory', ['true', 'false'], 'false') ===
       'true';
+    const imagesResponse = await images(sourceRequest(request, '/api/v1/latest-images'));
+    const releasesResponse = await releases(sourceRequest(request, '/api/v1/framework-releases'));
     const [raw, releaseData] = await Promise.all([
-      readResponse<LatestImageRow[]>(await images(sourceRequest(request, '/api/v1/latest-images'))),
-      readResponse<FrameworkReleases>(
-        await releases(sourceRequest(request, '/api/v1/framework-releases')),
-      ),
+      readResponse<LatestImageRow[]>(imagesResponse),
+      readResponse<FrameworkReleases>(releasesResponse),
     ]);
     const active = raw.filter(isActiveImageRow);
     // The image catalog also exposes new model names before they enter the registry.

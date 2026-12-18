@@ -723,6 +723,22 @@ describe('phone pill width budget', () => {
       expect(pillTextWidth(segment.text, segment.weight, measure)).toBeLessThanOrEqual(plain);
   });
 
+  it('shortens TokenSpeed with an ellipsis after its icon when both do not fit', () => {
+    const tokenspeed = [
+      { className: 'll-gpu', text: 'MI355X FP4', weight: '700' },
+      { className: 'll-engine', text: ' (TokenSpeed)', weight: '400' },
+    ];
+    // Room for the name alone, but not for the icon before it.
+    const room = measure('(TokenSpeed)');
+    expect(pillTextWidth('(TokenSpeed)', '400', measure)).toBeGreaterThan(room);
+    const fitted = fitPillSegments(tokenspeed, room, measure);
+    const [, engine] = fitted.map((segment) => segment.text);
+    expect(engine).toMatch(/^\(Token\w*…\)$/u);
+    // The icon is counted for the shortened name too.
+    expect(pillTextWidth(engine, '400', measure)).toBeGreaterThan(measure(engine));
+    expect(pillTextWidth(engine, '400', measure)).toBeLessThanOrEqual(room);
+  });
+
   it('drops the framework when not even one letter fits', () => {
     expect(fitPillSegments(segments, 20, measure).map((segment) => segment.text)).toEqual([
       'GB300 NVL72',

@@ -6,6 +6,8 @@ import { getAllChipRouteSlugs } from '@/lib/catalog/chip-pages';
 import { PUBLIC_INFERENCE_MODEL_SLUGS as INFERENCE_MODEL_SLUGS } from '@/lib/routing/inference-model-slug';
 import { OPERATORX_CATEGORIES } from '@/lib/routing/operatorx-category';
 import { isFeatureGatedModelPath } from '@/lib/routing/model-feature-visibility';
+import { socialCardForPath } from '@/lib/seo/social-pages';
+import { socialPagePath } from '@/lib/seo/social-video';
 import { languageAlternates, zhPath } from '@/lib/i18n/i18n';
 import { getAllNews } from '@/lib/news/news';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
@@ -81,6 +83,21 @@ import { EXPLORER_SECTION_META } from '@/lib/agentic-workload-explorer/page-meta
 const { default: sitemap } = await import('./sitemap');
 
 describe('sitemap locale parity', () => {
+  it('has a cover for every sitemap page using the shared renderer', async () => {
+    const missing: string[] = [];
+    for (const { url } of await sitemap()) {
+      const { pathname } = new URL(url);
+      const locale = pathname === '/zh' || pathname.startsWith('/zh/') ? 'zh' : 'en';
+      const path = socialPagePath(pathname, locale);
+      // Static poster, dedicated article/comparison images and the DB-backed fixture dataset.
+      if (path === '/vgx' || path === '/infx/agentx/agentx-fixture') continue;
+      if (/^\/(?:blog|hardware|compare(?:-per-dollar|-precision|-spec-decode)?)\//u.test(path))
+        continue;
+      if (!socialCardForPath(path, locale)) missing.push(pathname);
+    }
+    expect(missing).toEqual([]);
+  });
+
   it('lists every news item in both locales with reciprocal language links', async () => {
     const entries = await sitemap();
     const urls = new Map(entries.map((row) => [row.url, row]));

@@ -4024,7 +4024,8 @@ const ScatterGraph = React.memo(
         const g = zoomGroup
           .selectAll<SVGGElement, (typeof headroomSeries)[number]>('g.headroom-band')
           .data(headroomSeries, (d) => d.key)
-          .join('g')
+          // A restored band must stay behind the curves already on the chart.
+          .join((enter) => enter.append('g').lower())
           .attr('class', 'headroom-band')
           .attr('data-testid', 'headroom-band')
           .attr('data-run-index', (d) => (d.runIndex === null ? null : d.runIndex))
@@ -4048,6 +4049,16 @@ const ScatterGraph = React.memo(
           .attr('d', (d) => line(d.band));
       };
       const headroomLayer = zoomRedrawLayer('powerx-headroom', drawHeadroom);
+      // A legend click can leave both the data and scale domains unchanged.
+      // Rejoin just the bands on that display-only update, preserving the user's zoom.
+      headroomLayer.displayIdentity = JSON.stringify([
+        hideNonOptimal,
+        headroomSeries.map(({ key, color }) => [key, color]),
+      ]);
+      headroomLayer.onDisplayUpdate = (group, ctx) => {
+        const zoom = currentZoomRenderContext(ctx.layout.svg.node()!, ctx);
+        drawHeadroom(group, zoom.xScale as ContinuousScale, zoom.yScale as ContinuousScale);
+      };
 
       const result: LayerConfig<InferenceData>[] = headroomShading
         ? [headroomLayer, rooflineLayer, scatterLayer]

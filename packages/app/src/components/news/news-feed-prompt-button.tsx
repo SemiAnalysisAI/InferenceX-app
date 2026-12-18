@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { track } from '@/lib/analytics/analytics';
+import { placementFor } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
 
 const FEED_URL = `${SITE_URL}/news/feed.xml`;
@@ -59,16 +60,20 @@ export function NewsFeedPromptButton({
       aria-label={compact && status === 'idle' ? t.label : undefined}
       className={compact ? 'self-center' : 'self-start'}
       data-testid="news-feed-prompt"
-      onClick={() => {
+      onClick={(event) => {
+        const placement = placementFor(event.currentTarget);
         // A missing clipboard throws synchronously; route it into the same failure path.
         void Promise.resolve()
           .then(() => navigator.clipboard.writeText(t.prompt))
           .then(
             () => {
               setStatus('copied');
-              track('news_feed_prompt_copied', { locale });
+              track('news_feed_prompt_copied', { locale, placement });
             },
-            () => setStatus('failed'),
+            () => {
+              setStatus('failed');
+              track('news_feed_prompt_copy_failed', { locale, placement });
+            },
           );
       }}
     >

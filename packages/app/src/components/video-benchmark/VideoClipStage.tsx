@@ -158,6 +158,7 @@ export function SideDot({ color }: { color: string | null }) {
 }
 
 export interface VideoClipStageProps {
+  showFrame?: Ref<ShowFrame>;
   /** The focusable stage, which takes the Space and T shortcuts. */
   ref?: Ref<HTMLDivElement>;
   /** Subject, on the right (or bottom). */
@@ -183,6 +184,7 @@ export interface VideoClipStageProps {
 }
 
 type Role = 'a' | 'b';
+export type ShowFrame = (role: Role, seconds: number) => void;
 const ROLES = ['a', 'b'] as const;
 const OTHER = { a: 'b', b: 'a' } as const;
 /** Playback-time gap beyond which a Difference frame would compare different moments. */
@@ -240,6 +242,7 @@ function FullscreenButton({ enter, exit }: { enter: string; exit: string }) {
 }
 
 export default function VideoClipStage({
+  showFrame,
   ref,
   a,
   b,
@@ -481,6 +484,14 @@ export default function VideoClipStage({
       video.preload = 'auto';
     }
   };
+  useImperativeHandle(showFrame, () => (role, seconds) => {
+    arm('scrub');
+    setToggled(role);
+    setPeek(false);
+    setLens({ zoom: 1, x: 0, y: 0 });
+    // Evidence times mark frame boundaries. Seek inside the frame to tolerate browser rounding.
+    group.pauseAt(seconds + (fps ? 0.5 / fps : 0));
+  });
   const togglePlay = () => {
     arm('play');
     track(group.toggle() ? 'video_results_clips_play' : 'video_results_clips_pause');

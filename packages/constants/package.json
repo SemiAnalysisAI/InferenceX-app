@@ -13,6 +13,6 @@
     "test:unit:coverage": "bun test --coverage"
   },
   "devDependencies": {
-    "bun-types": "^1.4.4"
+    "bun-types": "^1.4.5"
   }
 }

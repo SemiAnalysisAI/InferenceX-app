@@ -37,6 +37,7 @@ import type {
   SystemPowerUnsupportedReason,
 } from '@/lib/power/modeled-system-power';
 import { SYSTEM_POWER_MODEL_SOURCE_URL } from '@/lib/power/system-power-categories';
+import { isVeraRack } from '@/lib/power/rack-sockets';
 import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
 import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
@@ -367,6 +368,19 @@ const SYSTEM_POWER_STRINGS = {
           'Includes the trays’ Grace CPUs; excludes separate CPU-only frontend/router hosts.',
       },
     } satisfies Record<SystemPowerUnit, unknown>,
+    /** Replaces the Grace tray lines on a Vera Rubin rack, whose fanless trays have no other module line. */
+    veraTray: {
+      cpuSocket: 'Measured Vera socket power',
+      assumptions: {
+        measured:
+          'Measured: GPU boards and whole Vera sockets (ACPI total input). Modeled: tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
+        modeled:
+          'Measured: GPU boards. Modeled: Vera sockets at 184 W idle or 194 W serving (idle plus the Grace serving delta) (no validated Vera-socket telemetry for this run), tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
+      },
+      normalization:
+        'The measured trays fold into an 18-tray rack at their mean GPU power (and measured Vera power, when available); each tray takes 1/18 of the rack, divided by its four GPUs.',
+      boundary: 'Includes the trays’ Vera CPUs; excludes separate CPU-only frontend/router hosts.',
+    },
     model: 'Power model source',
     unavailable: 'System-power estimate unavailable',
     reasons: {
@@ -433,6 +447,18 @@ const SYSTEM_POWER_STRINGS = {
         boundary: '计入 tray 内的 Grace CPU；不计入独立的纯 CPU 前端或路由主机。',
       },
     } satisfies Record<SystemPowerUnit, unknown>,
+    veraTray: {
+      cpuSocket: 'Vera socket 实测功耗',
+      assumptions: {
+        measured:
+          '实测：GPU 板卡和整个 Vera socket（ACPI 总输入功耗）。建模：tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
+        modeled:
+          '实测：GPU 板卡。建模：Vera socket 空闲时按 184 W 计，服务时按 194 W 计（空闲值加上 Grace 的服务增量）（该运行没有通过验证的 Vera socket 遥测），tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
+      },
+      normalization:
+        '实测 tray 按 GPU 平均功耗（以及可用时的 Vera 实测功耗）合并为一个 18 tray 的机架；每个 tray 分摊机架的 1/18，再除以 tray 内 4 张 GPU。',
+      boundary: '计入 tray 内的 Vera CPU；不计入独立的纯 CPU 前端或路由主机。',
+    },
     model: '功耗模型来源',
     unavailable: '无法估算系统功耗',
     reasons: {
@@ -474,7 +500,10 @@ const modeledSystemPowerHTML = (estimate: SystemPowerEstimate, locale: Locale): 
       ? ''
       : tooltipLine(t.unavailable, t.reasons[estimate.reason]);
   }
-  const u = t.units[estimate.unit];
+  const u =
+    estimate.unit === 'nvl72-tray' && isVeraRack(estimate.hardware)
+      ? { ...t.units['nvl72-tray'], ...t.veraTray }
+      : t.units[estimate.unit];
   const cpuSocket =
     estimate.measuredCpuSocketWatts === null
       ? ''

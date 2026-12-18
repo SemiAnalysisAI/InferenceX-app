@@ -40,6 +40,45 @@ const tdpPoint = (x: number, avg: number, p90: number, runUrl?: string): Inferen
   run_url: runUrl,
 });
 
+describe('PowerX headroom on legend changes', () => {
+  it('removes and restores each band and P90 line without a scale change', () => {
+    inferenceState.current = {
+      ...baseInferenceState(),
+      selectedYAxisMetric: 'y_measuredPowerPercentTdp',
+      hideNonOptimal: false,
+    };
+    // Identical extents keep the axes fixed when either GPU is hidden.
+    const points = [tdpPoint(10, 600, 650), tdpPoint(20, 500, 560), tdpPoint(40, 400, 450)];
+    const { container, rerender, unmount } = mountChart({
+      chartDefinition: chartDefinitions[0],
+      data: [...points, ...points.map((p) => ({ ...p, hwKey: 'b200' }))],
+    });
+    const bands = () => [...container.querySelectorAll('g.headroom-band')];
+    expect(bands()).toHaveLength(2);
+    const select = (...keys: string[]) => {
+      inferenceState.current = { ...inferenceState.current, activeHwTypes: new Set(keys) };
+      rerender();
+      expect(bands()).toHaveLength(keys.length);
+      expect(container.querySelectorAll('path.headroom-area')).toHaveLength(keys.length);
+      expect(container.querySelectorAll('path.headroom-p90')).toHaveLength(keys.length);
+    };
+    select('h100');
+    const remaining = bands()[0];
+    const color = remaining.querySelector('path.headroom-p90')!.getAttribute('stroke');
+    expect(color).toBe(
+      container.querySelector('.roofline-path[data-hw-key="h100"]')!.getAttribute('stroke'),
+    );
+    select('b200');
+    expect(bands()[0]).not.toBe(remaining);
+    select('h100', 'b200');
+    const curve = container.querySelector('path.roofline-path')!;
+    for (const band of bands()) {
+      expect(band.compareDocumentPosition(curve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    unmount();
+  });
+});
+
 describe('PowerX headroom on unofficial overlays', () => {
   it('shades a headroom band for each overlay line in its run color, beneath the lines', () => {
     const runUrl = 'https://github.com/o/r/actions/runs/123';

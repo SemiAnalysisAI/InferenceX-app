@@ -38,6 +38,7 @@ function D3ChartInner<T>(
     transitionDuration,
     legendElement,
     noDataOverlay,
+    figureLayout,
     caption,
     footer,
     scrollablePlot,
@@ -71,7 +72,7 @@ function D3ChartInner<T>(
     hideTooltipElements,
     createRulers,
     attachHandlers,
-  } = useChartTooltipHandlers<T>();
+  } = useChartTooltipHandlers<T>(tooltipConfig?.preserveReplacementPin);
 
   useImperativeHandle(
     ref,
@@ -180,6 +181,7 @@ function D3ChartInner<T>(
       grabCursor={grabCursor}
       legendElement={legendElement}
       noDataOverlay={noDataOverlay}
+      figureLayout={figureLayout}
       caption={caption}
       footer={footer}
       scrollablePlot={scrollablePlot}

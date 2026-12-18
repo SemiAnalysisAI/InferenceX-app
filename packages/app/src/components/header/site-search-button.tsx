@@ -22,6 +22,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/u.test(target.tagName);
 }
 
+function saveDataEnabled(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return connection?.saveData === true;
+}
+
 export function SiteSearchButton() {
   const locale = useLocale();
   const strings = STRINGS[locale];
@@ -35,6 +40,13 @@ export function SiteSearchButton() {
     setOpen(true);
     track('header_search_opened', { method });
   }, []);
+
+  // Hovering or focusing the button signals intent: load the dialog and its index before the click.
+  const warm = useCallback(() => {
+    void loadDialog().then((dialog) => {
+      if (!saveDataEnabled()) dialog.prefetchSiteSearch(locale);
+    });
+  }, [locale]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -69,8 +81,8 @@ export function SiteSearchButton() {
           'size-11 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
         )}
         onClick={() => openSearch('click')}
-        onPointerEnter={() => void loadDialog()}
-        onFocus={() => void loadDialog()}
+        onPointerEnter={warm}
+        onFocus={warm}
       >
         <Search size={20} aria-hidden />
       </button>

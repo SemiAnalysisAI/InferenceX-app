@@ -352,3 +352,42 @@ serving 矩阵有两种来源，`serving.ts` 按 manifest 的 `evidence_kind` �
 原有 `releaseQualified=false` 结论保持不变，也不会生成批准回执；不配置显式 manifest 时仍使用普通 fixture。
 修改 manifest 后需重启开发服务器。现有 `unofficialrun` 筛选仅接受一个 run ID；该运行内的产物
 只有在完整工作负载身份一致时才会并排比较。
+
+## Visual checks
+
+The optional [worker](../.github/workflows/video-visual.yml) checks original MP4s with v2 approval receipts in the VideoGenX database. Publication, reference PSNR, audio and performance rankings are unaffected. Dashboard requests never submit jobs.
+
+### Frame scan
+
+1. Apply the VideoGenX migrations through ingest or `bun run --cwd packages/db src/migrate-videogenx.ts --yes` with the direct write connection. Verify migrations 003 and 004 and matching approval and index documents before enabling the worker.
+2. Set `VGX_VISUAL_RUNS` to comma-separated source run IDs and `VGX_VISUAL_ENABLED=1` in Actions. Leave `VGX_VISUAL_SHADOW_RUNS` unset. The hourly job also accepts a dispatch on main. The scan needs only `DATABASE_VIDEOGENX_WRITE_URL`. Supported plans are H3 shared release-v2 and Wan 720p and 480p.
+3. Inspect `scan_coverage`. Undiscovered and skipped counts are publications. All other counts are distinct inputs. One invocation can discover 16 publications and process 80 originals. Named runs share the batch. A run awaiting discovery does not stop scans for other runs. Check that the cohort is complete before making a coverage claim. A failure or a pending scan older than 24 hours fails the job.
+4. On a restricted deployment with `DATABASE_VIDEOGENX_READONLY_URL`, set `VGX_VISUAL_PUBLIC=1`. Match the measurements and seek times on the player and overview API. Verify withdrawal before enabling public reads. To scan new releases automatically, use `VGX_VISUAL_RUNS=from:<first-source-run-id>`. A historical backfill retains its original run ID.
+
+The scan checks the original digest, decodes the video and verifies a signal record per frame. A missing record fails the scan. Each observation gives the count and the first time in seconds. On completion, null means no match. These patterns can be intentional. A completed scan does not establish overall quality or prompt fidelity.
+
+- Near-black frames have maximum 8-bit luma ≤ 16.
+- A low-change interval lasts at least 0.5 seconds. Each adjacent pair has mean absolute pixel change ≤ 0.255 on each of the three 8-bit YUV planes. A slow movement can qualify.
+- A brightness burst contains at least six jumps and four direction reversals in 0.375 to 0.5 seconds. Gaps between jumps cannot exceed 0.125 seconds. Overlapping windows count once.
+  - A jump changes mean luma by at least 20 levels and by at least 75% of the mean absolute pixel change. Adjacent frames must be at most 0.125 seconds apart. Brief or localized flicker can escape detection.
+
+Scan identity binds the original digest and scan revision. Bump `SCAN_REVISION` for a change to these rules.
+
+### Private NeuroSpark trial
+
+The private job checks six questions against 11 timestamped images. It skips audio and supports only shared H3 and Wan 720p prompts. The public reader excludes these jobs. No runtime switch publishes model judgments. No video goes to a person for review.
+
+1. Confirm permission to send the approved prompts and frames, data retention, served model revision, and a provider-side dollar limit. Store a dedicated `NEUROSPARK_API_KEY` in Actions only.
+2. Set `VGX_VISUAL_LIMIT` to the lifetime reservations already spent plus two. Set `VGX_VISUAL_SHADOW_RUNS` to two explicit source IDs, one per workload. The private step rejects open-ended scopes. Missing enrollment prevents spending.
+3. Match the two originals, model, private request IDs, usage and actual charges. Repeat the job and check for zero new calls. The request cap includes retries and withdrawn jobs. It cannot bound the bill in dollars.
+
+Judge inputs bind the original digest, prompt, questions, model and judge revision. Bump `VISUAL_REVISION` for changes to the judge, evidence rules or sampling. Motion and consistency need two cited images. Identical images cannot affirm motion. An alias cannot attest which weights were served.
+
+Before exposing any semantic question, test a fixed revision against independent positive and negative controls with known answers. Check stability on repeats and benign re-encodes. Report errors, abstentions and failures separately for each question and workload. Agreement alone does not establish accuracy. Public semantic answers require a separate code change.
+
+### Stop and recover
+
+- Unset `VGX_VISUAL_SHADOW_RUNS` and cancel active jobs to stop model calls. A request already sent may be charged. Scans can continue.
+- Send only one paid request at a time. HTTP 429 or 503 allows one delayed retry. Every attempt counts. An expired request, an unexpected HTTP status, a model mismatch or unreadable usage blocks further calls. The workflow reports the lifetime count and fails while blocked. Reconcile the charge before withdrawing a blocked job.
+- Failed scans stay visible as unavailable. After correcting the media or worker issue, reset only the affected non-billable job to `pending` to try again. Preserve its receipts and original digest.
+- Disable the workflow and cancel active runs to stop all work. Unset `VGX_VISUAL_PUBLIC` and redeploy to hide all scans. To withdraw one result, change its job status to `withdrawn`. Open players refresh on refocus after 60 seconds. Preserve all rows for accounting.

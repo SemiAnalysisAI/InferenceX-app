@@ -1,4 +1,5 @@
 import { lookupDatasetPage } from '@/lib/agentx/dataset-pages.server';
+import { cardVersion } from '@/lib/seo/catalog-cards';
 import { renderSocialCard } from '@/lib/seo/og-image-render';
 import { socialCardForPath } from '@/lib/seo/social-pages';
 
@@ -10,11 +11,19 @@ export async function GET(request: Request, { params }: Props): Promise<Response
   const {
     path: [locale, ...segments],
   } = await params;
-  if ((locale !== 'en' && locale !== 'zh') || new URL(request.url).search) {
+  const { search } = new URL(request.url);
+  if ((locale !== 'en' && locale !== 'zh') || (search && !/^\?v=[a-f0-9]{12}$/u.test(search))) {
     return new Response(null, { status: 404 });
   }
   const path = `/${segments.join('/')}`;
   let card = socialCardForPath(path, locale);
+  if (search) {
+    if (!card?.intro) return new Response(null, { status: 404 });
+    const current = `?v=${cardVersion(card)}`;
+    // Let old posts resolve without rendering arbitrary cache keys.
+    if (search !== current)
+      return new Response(null, { status: 307, headers: { Location: current } });
+  }
   if (!card && segments.length === 3 && segments[0] === 'infx' && segments[1] === 'agentx') {
     const dataset = await lookupDatasetPage(segments[2]);
     if (dataset.kind === 'found') {

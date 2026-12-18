@@ -39,6 +39,7 @@ function DashboardLink({ href, locale }: Pick<ChartProps, 'href' | 'locale'>) {
   return (
     <a
       data-testid="news-dashboard-link"
+      data-news-event="news_dashboard_clicked"
       href={query.size > 0 ? `${path}?${query}` : path}
       className={cn(
         buttonVariants({ variant: 'brand', size: 'lg' }),
@@ -65,9 +66,11 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
               <NewsAxes />
               <figcaption className="flow-root">
                 <DashboardLink href={href} locale={locale} />
-                <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
-                  {summary}
-                </p>
+                {summary && (
+                  <p data-testid="news-subtitle" className={READING_DEK_CLASS}>
+                    {summary}
+                  </p>
+                )}
                 <p className={cn(READING_CAPTION_CLASS, 'mt-2')}>{caption}</p>
               </figcaption>
             </figure>

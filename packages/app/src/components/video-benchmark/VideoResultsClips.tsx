@@ -62,7 +62,12 @@ import QualityMethod from './QualityMethod';
 import styles from './results.module.css';
 import { ScrollFade } from './use-scroll-fade';
 import VideoClipReadout from './VideoClipReadout';
-import VideoClipStage, { SideDot, STAGE_FIT_WIDTH, type StageClip } from './VideoClipStage';
+import VideoClipStage, {
+  SideDot,
+  STAGE_FIT_WIDTH,
+  type StageClip,
+  type ShowFrame,
+} from './VideoClipStage';
 
 const STRINGS = {
   en: {
@@ -590,6 +595,7 @@ export default function VideoResultsClips({
     return () => controller.abort();
   }, [peeked, wanted, unofficialRun]);
   const stageRef = useRef<HTMLDivElement>(null);
+  const showFrame = useRef<ShowFrame>(null);
   const revealed = useRef(reveal);
   // Wait for the selected deployment before scrolling to its player.
   useEffect(() => {
@@ -898,6 +904,7 @@ export default function VideoResultsClips({
                 >
                   <VideoClipStage
                     ref={stageRef}
+                    showFrame={showFrame}
                     a={a}
                     b={b}
                     view={stage.view}
@@ -928,6 +935,13 @@ export default function VideoResultsClips({
               aria-busy={stale || undefined}
             >
               <VideoClipReadout
+                onEvidence={(role, seconds) => {
+                  track('video_results_visual_seek', { side: role });
+                  writeStage({ ...parseStage(location.search), view: 'toggle' });
+                  showFrame.current?.(role, seconds);
+                  stageRef.current?.focus({ preventScroll: true });
+                  stageRef.current?.scrollIntoView({ block: 'center' });
+                }}
                 swapped={stage.swap}
                 costTier={costTier}
                 priceDialog={priceDialog}

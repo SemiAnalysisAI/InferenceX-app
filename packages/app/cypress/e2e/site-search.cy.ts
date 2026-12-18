@@ -11,6 +11,9 @@ function stubPage(title: string, main: string): string {
 }
 
 function stubSite() {
+  // Production builds ship /site-search/<locale>.json; hide it so these tests cover the
+  // page-by-page fallback that `next dev` uses.
+  cy.intercept('GET', '/site-search/*.json', { statusCode: 404, body: '' }).as('index');
   cy.intercept(
     { method: 'GET', headers: { accept: 'text/html' } },
     {
@@ -46,6 +49,7 @@ describe('Site search', () => {
     );
     cy.get('[data-testid="site-search-dialog"]').should('not.exist');
     cy.get('@llms.all').should('have.length', 0);
+    cy.get('@index.all').should('have.length', 0);
   });
 
   it('indexes the current page immediately and crawled pages as they load', () => {
@@ -129,5 +133,47 @@ describe('Site search', () => {
     cy.get('[data-testid="site-search-result"]')
       .first()
       .should('have.attr', 'href', '/zh/chips/b200#power');
+  });
+});
+
+describe('Site search with the build-time index', () => {
+  const INDEX = {
+    version: 1,
+    locale: 'en',
+    paths: ['/about', '/chips/b200'],
+    docs: [
+      {
+        url: '/chips/b200#power',
+        pageTitle: 'NVIDIA B200',
+        section: 'Power',
+        text: 'The B200 draws 1000 W at TDP.',
+        source: 'page',
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    cy.intercept('GET', '/site-search/en.json', { body: INDEX }).as('index');
+    cy.intercept('GET', '/llms.txt', { body: '' }).as('llms');
+    cy.intercept('GET', '/chips/b200', { statusCode: 500, body: '' }).as('b200');
+  });
+
+  it('fetches the index on hover and answers without fetching any page', () => {
+    cy.visit('/about');
+    cy.get('[data-testid="site-search-toggle"]').should(($toggle) => {
+      expect(Object.keys($toggle[0]).some((key) => key.startsWith('__reactProps'))).to.equal(true);
+    });
+    cy.get('@index.all').should('have.length', 0);
+    cy.get('[data-testid="site-search-toggle"]').trigger('pointerover');
+    cy.wait('@index');
+    cy.get('[data-testid="site-search-toggle"]').click();
+    cy.get('[data-testid="site-search-input"]').type('watts');
+    cy.get('[data-testid="site-search-result"]')
+      .first()
+      .should('have.attr', 'href', '/chips/b200#power');
+    cy.get('[data-testid="site-search-status"]').should('contain.text', '2 pages indexed');
+    cy.get('@index.all').should('have.length', 1);
+    cy.get('@llms.all').should('have.length', 0);
+    cy.get('@b200.all').should('have.length', 0);
   });
 });

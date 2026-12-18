@@ -1503,7 +1503,7 @@ function ProfitEstimatorInner({
     const basisColumns = (row: ProfitEstimatorRow) => {
       const source = row.powerSource;
       if (!source) return [t.powerBarLabels.provisioned, ''];
-      return [powerBasisLabel(source, locale), source.modelRevision];
+      return [powerBasisLabel(source, locale, row.hwKey), source.modelRevision];
     };
     const rows = estimate.rows.map((row) => [
       rowLabel({ ...row, date: undefined }, hardwareConfig),

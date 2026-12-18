@@ -4,6 +4,7 @@ import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import {
   publishedResultsSide,
+  resultsClipEvidence,
   resultsClipGroups,
   resultsClipReference,
   type ResultsClipSide,
@@ -115,6 +116,32 @@ describe('results clip matching', () => {
     expect(
       resultsClipGroups([publishedResultsSide(live, point)]).map((group) => group.take),
     ).toEqual([1]);
+  });
+  it('returns the same visual result to the player and API without PSNR, only for the matching original', () => {
+    const f = referenceQualityFixture();
+    const c = f.attachment.pairs[0].candidate;
+    f.stored.sources[0].assets = [[c.media_path, { url: '/clip.mp4', downloadUrl: '/clip.mp4' }]];
+    const page: VideoHistoryPage = {
+      schemaVersion: 1,
+      nextPage: null,
+      entries: [videoHistoryEntry(f.stored, null)],
+    };
+    const point = namedRunPoints([page], f.stored.runId).find((p) => p.cell === c.cell_id)!;
+    const assessment = { status: 'pending' } as const;
+    const show = (sha: string) =>
+      publishedResultsSide(
+        { ...f.stored, visual: [{ cell: c.cell_id, slot: c.slot_id, mediaSha: sha, assessment }] },
+        point,
+      );
+    const assessed = show(c.media_sha256);
+    expect(resultsClipGroups([assessed])[0].clips.get(assessed.hardwareKey)?.visual).toEqual(
+      assessment,
+    );
+    expect(resultsClipEvidence([assessed])[0].clips[0]).toMatchObject({
+      quality: null,
+      visual: assessment,
+    });
+    expect(resultsClipEvidence([show('f'.repeat(64))])[0].clips[0]).not.toHaveProperty('visual');
   });
   it('groups exact seeds and workloads by recorded take without shifting missing records', () => {
     const later = record({ slotId: 'measurement-r002-c001', seconds: 121 });

@@ -118,8 +118,14 @@ const detail: ApiSchema = {
     pageCount: { type: 'integer' },
     keyFindings: strings,
     costh: { type: 'number' },
-    tdp: { type: 'number' },
+    tdp: nullable({ type: 'number' }),
     power: { type: 'number' },
+    hwKey: stringSchema,
+    vendor: stringSchema,
+    arch: stringSchema,
+    relatedBenchmarks: arraySchema(
+      objectSchema({ href: stringSchema, title: stringSchema, date: nullableStringSchema }),
+    ),
     quotes: arraySchema(
       objectSchema(
         {
@@ -204,8 +210,8 @@ export const operations: ApiOperation[] = [
     responseShapeName: 'SiteNews',
     summary: text('Read news', '读取站点动态'),
     description: text(
-      'Newest first. The landing dialog shows the first five unfiltered entries. Use id for /news/{id} or /zh/news/{id}; anchor still points to the list and url to the original destination. Site links follow the locale; external publications keep their original URLs. logo and badge are the displayed image URLs. accelerator identifies the chip used for a new model’s first results when specified. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
-      '按日期倒序返回动态。首页弹窗展示未筛选时的前五条动态，点击标题可通过 id 打开 /news/{id} 或 /zh/news/{id} 详情页。anchor 仍指向列表中的条目，url 指向原始目标。站内链接随语言切换，站外文章保留原始网址。logo 和 badge 分别为页面主图标和角标的图片地址。新模型首次测试的芯片如有注明，可从 accelerator 字段读取。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
+      'Newest first. The landing dialog shows the first five unfiltered entries. Use id for /news/{id} or /zh/news/{id}; anchor still points to the list and url to the original destination. Site links follow the locale; external publications keep their original URLs. logo and badge are the displayed image URLs. A headline-only item has an empty summary. For a live inference link with an accelerator, the filters use that chip’s active systems. Match any engine and any vendor selected, requiring both groups when specified. As on /news, unknown engine and vendor values are ignored. Snapshot filters count only the featured system. Shared cache: five minutes.',
+      '按日期倒序返回动态。首页弹窗展示未筛选时的前五条动态，点击标题可通过 id 打开 /news/{id} 或 /zh/news/{id} 详情页。anchor 仍指向列表中的条目，url 指向原始目标。站内链接随语言切换，站外文章保留原始网址。logo 和 badge 分别为页面主图标和角标的图片地址。只有标题的动态，其 summary 为空字符串。实时推理链接如指定了 accelerator，筛选时只考虑该芯片已选中的系统。推理引擎和加速器厂商各自支持多选，组内匹配任一选项，两组都选时需同时满足。与动态页一致，未知的引擎或厂商会被忽略，快照只按主推系统筛选。共享缓存有效期为 5 分钟。',
     ),
     parameters: [
       locale,
@@ -314,8 +320,8 @@ export const operations: ApiOperation[] = [
     responseShapeName: 'SiteNewsDetail',
     summary: text('Read one news item', '读取单条动态'),
     description: text(
-      'Use the permanent id from /api/v1/news as slug. Both languages and detailUrls are always present. locale selects tagLabel and the original destination url. href preserves the original link and all saved filters. For a snapshot or comparison, GET savedChartApiUrl to read the series from /api/v1/views/inference. Set xmode and metric on that read to change the X and Y axes. Curve highlights affect display only. Other items have no saved chart.',
-      'slug 取自 /api/v1/news 返回的永久 id。响应始终包含中英文标题、摘要和详情页地址 detailUrls。locale 决定标签 tagLabel 和原始目标网址 url 的语言。href 保留原始链接和全部筛选条件。对于快照或对比图，可通过 GET 请求 savedChartApiUrl，从 /api/v1/views/inference 读取曲线数据。在该请求中设置 xmode 和 metric 可分别调整横轴和纵轴。曲线高亮只影响显示。其他动态没有已保存的图表。',
+      'Use the permanent id from /api/v1/news as slug. Both languages and detailUrls are always present. A headline-only item has an empty summary. locale selects tagLabel and the original destination url. href preserves the original link and all saved filters. For a snapshot or comparison, GET savedChartApiUrl to read the series from /api/v1/views/inference. Set xmode and metric on that read to change the X and Y axes. Curve highlights affect display only. Other items have no saved chart.',
+      'slug 取自 /api/v1/news 返回的永久 id。响应始终包含中英文标题、摘要和详情页地址 detailUrls。只有标题的动态，其 summary 为空字符串。locale 决定标签 tagLabel 和原始目标网址 url 的语言。href 保留原始链接和全部筛选条件。对于快照或对比图，可通过 GET 请求 savedChartApiUrl，从 /api/v1/views/inference 读取曲线数据。在该请求中设置 xmode 和 metric 可分别调整横轴和纵轴。曲线高亮只影响显示。其他动态没有已保存的图表。',
     ),
     parameters: [
       {
@@ -465,8 +471,8 @@ export const operations: ApiOperation[] = [
       {
         status: '200',
         description: text(
-          'Metadata with null detail, or one complete record by path.',
-          '列表中 detail 为 null；按 path 查询时返回一条完整记录。',
+          'Lists return null detail. Request a path for details. Basic chip profiles include architecture, TDP in watts (null if unknown) and related benchmark links.',
+          '列表中 detail 为 null。按 path 查询可获取详情。芯片简档列出架构、TDP（单位 W，未公布时为 null）和相关基准测试的链接。',
         ),
         schema: objectSchema({
           params: objectSchema({

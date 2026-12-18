@@ -6,6 +6,7 @@ describe('routeTemplateForPathname', () => {
   it('maps dynamic pages to their template in both locales', () => {
     expect(routeTemplateForPathname('/infx/inference/kimi-k3')).toBe('/infx/inference/[model]');
     expect(routeTemplateForPathname('/zh/infx/inference/kimi-k3')).toBe('/infx/inference/[model]');
+    expect(routeTemplateForPathname('/zh/news/2026-12-14-example')).toBe('/news/[slug]');
     expect(routeTemplateForPathname('/compare/h100-vs-b200/8k1k')).toBe(
       '/compare/[slug]/[scenario]',
     );

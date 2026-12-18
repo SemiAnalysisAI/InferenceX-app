@@ -28,6 +28,7 @@ const fields = [
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
   'server_request_histogram_verified',
+  'server_cache_worker_excess_requests',
   'server_metrics_ingest_version',
 ];
 
@@ -65,7 +66,7 @@ function observedFields(metrics: Record<string, number>) {
 export async function reviewAborts(
   row: Row,
   profile: () => AsyncIterable<string> | Iterable<string>,
-  review: { workerCacheMismatch?: boolean; coverageOnly?: boolean; prefillBootstrap?: number } = {},
+  review: { coverageOnly?: boolean; prefillBootstrap?: number } = {},
 ) {
   const { id, revision, metrics: m, csv } = row;
   if (
@@ -91,7 +92,7 @@ export async function reviewAborts(
     metrics.server_cache_incomplete === 1 &&
     agentxEvidence(metrics).status === 'verified';
   if (
-    (review.workerCacheMismatch || conflictingCache) &&
+    conflictingCache &&
     m.total_prompt_tokens === metrics.total_prompt_tokens &&
     m.total_generation_tokens === metrics.total_generation_tokens
   ) {
@@ -104,6 +105,7 @@ export async function reviewAborts(
     const patch = observedFields(m);
     for (const key of [
       'server_cache_tiers_verified',
+      'server_cache_worker_excess_requests',
       'server_cache_hit_rate_source',
       'server_gpu_cache_hit_rate',
       'server_cpu_cache_hit_rate',
@@ -144,6 +146,7 @@ export async function reviewAborts(
   for (const key of [
     'server_counter_pair_verified',
     'server_cache_tiers_verified',
+    'server_cache_worker_excess_requests',
     'server_cache_hit_rate_source',
     'server_gpu_cache_hit_rate',
     'server_cpu_cache_hit_rate',

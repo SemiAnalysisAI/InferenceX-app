@@ -4,6 +4,22 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang',
+    date: '2026-12-17',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'rtx6000pro',
+    href: '/infx/inference/muse-spark-open?i_best=0&i_active=h200_sglang%2Crtx6000pro_sglang',
+    en: {
+      title: 'AgentX adds RTX Pro 6000 Server (Muse Spark Open SGLang)',
+      summary: '',
+    },
+    zh: {
+      title: 'AgentX 新增 RTX Pro 6000 Server（Muse Spark Open，SGLang）',
+      summary: '',
+    },
+  },
+  {
     id: '2026-10-03-rocm-vllm-gating',
     date: '2026-10-03',
     tag: 'article',
@@ -1378,6 +1394,56 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title: '基于 SGLang 的 TPU7x 在 GLM-5.3 Flash 上领先 GB300 NVL72 FP8',
       summary:
         '在 GLM-5.3 Flash 的 AgentX 测试中，同为 FP8 精度时，基于 SGLang 的 TPU7x 新结果领先 GB300 NVL72。单用户速度在 110 至 310 tok/s 之间时，TPU7x 的单芯片总 token 吞吐量为后者的 1.2 至 1.6 倍，每美元处理的 token 数为 2.3 至 3.0 倍。不过在 FP4 精度下，采用 Dynamo SGLang 的 GB300 NVL72 仍然领先，每美元处理的 token 数为 TPU7x 的 1.2 至 2.2 倍。',
+    },
+  },
+  {
+    id: '2026-12-17-glm-53-flash-mi355x-tokenspeed-fp4',
+    date: '2026-12-17',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4,fp8',
+      system: 'mi355x_tokenspeed',
+      date: '2026-12-17',
+      xmode: 'e2e',
+    },
+    en: {
+      title:
+        'GLM-5.3 Flash: TokenSpeed MI355X FP4 leads in tokens per dollar from 7.5 to 15.5 s end-to-end latency',
+      summary:
+        'On the AgentX GLM-5.3 Flash, TokenSpeed MI355X with MXFP4 delivers 1.2x to 1.7x the tokens per dollar of the next best FP4 or FP8 system at P90 end-to-end latencies from 7.5 to 15.5 seconds.',
+    },
+    zh: {
+      title:
+        'GLM-5.3 Flash：在 7.5 至 15.5 秒端到端延迟区间内，MI355X 上的 TokenSpeed FP4 每美元 token 数领先',
+      summary:
+        '在 GLM-5.3 Flash 的 AgentX 测试中，P90 端到端延迟为 7.5 至 15.5 秒时，采用 MXFP4 的 MI355X TokenSpeed 每美元处理的 token 数为排名第二的 FP4 或 FP8 系统的 1.2 至 1.7 倍。',
+    },
+  },
+  {
+    id: '2026-12-18-glm-53-flash-gb300-dynamo-sglang-megakernel',
+    date: '2026-12-18',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-03',
+      after: '2026-12-14',
+      runs: { before: '47017275805', after: '49285399141' },
+    },
+    en: {
+      title: 'GLM-5.3 Flash FP4 on GB300 NVL72 Dynamo SGLang: up to 1.26x faster per user',
+      summary:
+        'With the NVIDIA megakernel on low-latency decodes and new SM103 kernels on DEP8 decodes, GB300 NVL72 Dynamo SGLang serves AgentX GLM-5.3 Flash up to 1.26x faster per user at the same concurrency, while total throughput per GPU holds or improves.',
+    },
+    zh: {
+      title: 'GLM-5.3 Flash FP4 在 GB300 NVL72 Dynamo SGLang 上单用户速度最高提升至 1.26 倍',
+      summary:
+        '低延迟 decode 启用 NVIDIA megakernel、DEP8 decode 启用新的 SM103 kernel 后，在 GLM-5.3 Flash 的 AgentX 测试中，GB300 NVL72 Dynamo SGLang 在相同并发下的单用户速度最高提升至原来的 1.26 倍，单卡总吞吐量持平或有所提升。',
     },
   },
   {

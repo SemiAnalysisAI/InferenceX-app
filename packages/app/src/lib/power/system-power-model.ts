@@ -9,6 +9,7 @@ import type {
   PowerComponentBreakdown as PowerComponent,
 } from './power_model/base';
 import { SYSTEMS } from './power_model/models/advanced/systems/catalog';
+import { type CpuSocketSensorKind, RACK_SOCKET_KINDS } from './rack-sockets';
 import type { RackScaleSystem } from './power_model/models/advanced/systems/rack_scale/rack_scale';
 
 const CHASSIS_SYSTEMS = {
@@ -23,7 +24,8 @@ const CHASSIS_SYSTEMS = {
 const RACK_SYSTEMS = {
   gb200: 'gb200-nvl72',
   gb300: 'gb300-nvl72',
-} as const satisfies Record<string, keyof typeof SYSTEMS>;
+  vr200: 'vr200-nvl72',
+} as const satisfies Record<keyof typeof RACK_SOCKET_KINDS, keyof typeof SYSTEMS>;
 export type SystemPowerHardware = keyof typeof CHASSIS_SYSTEMS;
 export type RackPowerHardware = keyof typeof RACK_SYSTEMS;
 
@@ -32,6 +34,11 @@ export const isSystemPowerHardware = (hardware: string): hardware is SystemPower
 
 export const isRackPowerHardware = (hardware: string): hardware is RackPowerHardware =>
   Object.hasOwn(RACK_SYSTEMS, hardware);
+
+export const cpuSocketSensorKind = (
+  hardware: SystemPowerHardware | RackPowerHardware,
+): CpuSocketSensorKind =>
+  isRackPowerHardware(hardware) ? RACK_SOCKET_KINDS[hardware] : 'rapl_package';
 
 /** `idle` models a server between startup and its first request. */
 export type SystemPowerWorkload = 'fixed-seq-len' | 'agentic' | 'agentic-cpu-offloading' | 'idle';
@@ -43,7 +50,7 @@ export interface SystemPowerOperatingState {
 
 const SCALE_OUT_GROUP = 'Scale-out networking';
 const MEASURED_GPU_LEAF = 'GPUs';
-const MEASURED_GRACE_LEAF = 'Grace socket (measured)';
+const MEASURED_RACK_SOCKET_LEAVES = new Set(['Grace socket (measured)', 'Vera socket (measured)']);
 /** The x86 RAPL input is the generic `CPU` class; the modeled socket is `X86CPU`. */
 const MEASURED_X86_CPU_LEAF = 'CPU';
 
@@ -56,9 +63,9 @@ const MEASURED_X86_CPU_LEAF = 'CPU';
  */
 const LEAF_CATEGORY_RULES: readonly (readonly [RegExp, SystemPowerCategory])[] = [
   [/NVSwitch|^EPYCEmbedded/u, 'nvswitch'],
-  [/CPU/u, 'cpu'],
+  [/CPU|^Vera socket$/u, 'cpu'],
   [/DIMM|Memory/u, 'memory'],
-  [/NICCard|Transceiver/u, 'nic'],
+  [/NICCard|Transceiver|DPU$/u, 'nic'],
   [/Drive/u, 'storage'],
   [/\bfan/iu, 'fans'],
   [/loss/iu, 'psuLoss'],
@@ -70,7 +77,9 @@ const LEAF_CATEGORIES = new Map<string, SystemPowerCategory>();
 export function systemPowerLeafCategory(topName: string, leafName: string): SystemPowerCategory {
   if (topName === SCALE_OUT_GROUP) return 'network';
   if (leafName === MEASURED_GPU_LEAF) return 'gpu';
-  if (leafName === MEASURED_GRACE_LEAF || leafName === MEASURED_X86_CPU_LEAF) return 'measuredCpu';
+  if (MEASURED_RACK_SOCKET_LEAVES.has(leafName) || leafName === MEASURED_X86_CPU_LEAF) {
+    return 'measuredCpu';
+  }
   let category = LEAF_CATEGORIES.get(leafName);
   if (!category) {
     category = LEAF_CATEGORY_RULES.find(([pattern]) => pattern.test(leafName))?.[1] ?? 'other';
@@ -162,13 +171,13 @@ export function estimateChassisPower(
 export function estimateRackPower(
   hardware: RackPowerHardware,
   gpuWattsPerGpu: number,
-  graceSocketWatts: number | null,
+  rackSocketWatts: number | null,
   state: SystemPowerOperatingState,
 ): SystemUnitPower | null {
   return estimateSystem(
     RACK_SYSTEMS[hardware],
     gpuWattsPerGpu,
-    { cpu_and_dram_measured_power_per_socket: graceSocketWatts },
+    { cpu_and_dram_measured_power_per_socket: rackSocketWatts },
     state,
   );
 }
@@ -176,6 +185,7 @@ export function estimateRackPower(
 const RACKS: Record<RackPowerHardware, RackScaleSystem> = {
   gb200: new SYSTEMS['gb200-nvl72'](),
   gb300: new SYSTEMS['gb300-nvl72'](),
+  vr200: new SYSTEMS['vr200-nvl72'](),
 };
 
 export const rackComputeTrayCount = (hardware: RackPowerHardware): number =>

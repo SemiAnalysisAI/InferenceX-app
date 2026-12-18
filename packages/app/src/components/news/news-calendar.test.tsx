@@ -1,10 +1,60 @@
 // @test-environment jsdom
 
-import { expect, it } from 'bun:test';
+import { expect, it, vi } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { registerAnalyticsClient } from '@/lib/analytics/analytics';
 import { NewsCalendar } from './news-calendar';
+
+it('tracks month changes and day picks, but not a swipe past the first month', () => {
+  const capture = vi.fn();
+  registerAnalyticsClient({ capture });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    act(() =>
+      root.render(
+        <NewsCalendar
+          first="2025-12"
+          last="2026-01"
+          locale="en"
+          byDate={{ '2025-12-07': [{ id: 'first', title: 'First', tag: 'feature' }] }}
+          onSelectEntry={() => {}}
+        />,
+      ),
+    );
+    const calendar = container.querySelector('[data-testid="news-calendar"]')!;
+    const swipeRight = () => {
+      for (const [type, x] of [
+        ['touchstart', 0],
+        ['touchend', 100],
+      ] as const) {
+        const point = { clientX: x, clientY: 0 };
+        const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches: type === 'touchend' ? [] : [point],
+          changedTouches: [point],
+        });
+        act(() => {
+          calendar.dispatchEvent(event);
+        });
+      }
+    };
+    swipeRight();
+    swipeRight();
+    act(() => container.querySelector<HTMLElement>('[data-testid="news-calendar-next"]')!.click());
+    act(() => container.querySelector<HTMLElement>('a[href="#first"]')!.click());
+    expect(capture.mock.calls.filter(([name]) => name !== '$pageview')).toEqual([
+      ['news_calendar_month_changed', { direction: 'previous', method: 'swipe' }],
+      ['news_calendar_month_changed', { direction: 'next', method: 'button' }],
+      ['news_calendar_day_selected', { date: '2025-12-07', entry_count: 1 }],
+    ]);
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});
 
 it('includes the visible day in localized link names and keeps the first entry as the target', () => {
   const container = document.createElement('div');

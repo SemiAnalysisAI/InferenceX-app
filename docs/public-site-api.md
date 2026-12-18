@@ -61,6 +61,8 @@ to the quote in the requested language.
 Both languages share `/news/feed.xml`. Each RSS link opens `/news/{id}`.
 The GUID stays at `/news#{id}` so subscribers recognize existing items.
 Use the API's `url` for the original dashboard, article or other destination.
+Headline-only entries return an empty `summary` string. For live inference links
+with an `accelerator`, the filters use the selected systems on that chip.
 
 ## Page and control inventory
 
@@ -70,7 +72,7 @@ Use the API's `url` for the original dashboard, article or other destination.
 | News detail, `/news/[slug]` and `/zh/news/[slug]`                                                                   | `/api/v1/news/{slug}` takes a permanent list ID. Both translations and detail URLs are included. Follow `entry.savedChartApiUrl` for a snapshot or comparison.                                                                                                                                                                                                                                                                                                                              |
 | Blog, hardware results, model profiles                                                                              | `/api/v1/content?section=blog`, `hardware` or `model`. Use `tag` for exact blog tags. Pass a returned `path` instead of list filters for the full text in `detail.mdx`, without frontmatter. The English publication date controls both languages for articles and hardware results, including in development. Model pages flag English body fallback with `contentLocale`. The model-architectures view supplies architecture inputs.                                                      |
 | Glossary                                                                                                            | `section=glossary` with substring `q`, exact `category` key, and English-only `letter=A` through `Z`. Detail includes definitions and related terms. Group order is presentation only.                                                                                                                                                                                                                                                                                                      |
-| Chip profiles and comparisons                                                                                       | `section=chips`. Select a profile or pair by path for specs, FAQs and highlights. A profile's `costh` is USD/hour, `power` is kW and `tdp` is watts. Use the inference and gpu-specs views for measurements and sortable specs.                                                                                                                                                                                                                                                             |
+| Chip profiles and comparisons                                                                                       | `section=chips` lists guides, basic profiles and comparisons. Guides include specs, FAQs, `costh` in USD/hour and `power` in kW. Basic profiles include vendor, architecture and localized `relatedBenchmarks`. Per-chip `tdp` is rated watts or null. Use the inference view for measured results.                                                                                                                                                                                         |
 | Whitepapers and quotes                                                                                              | `section=whitepaper` exposes the dated paper list. Detail includes findings, assumptions, chart inputs and a public PDF URL. Use `path=/quotes` for the localized quotes with speakers and organizations.                                                                                                                                                                                                                                                                                   |
 | About, land acknowledgement, AgentX guides and VideoGenX quality                                                    | `section=guides` lists each path including optimization frameworks. Details include FAQ text, method sources, commands and references. Only `path=/vgx/quality` requests published PSNR evidence. Missing evidence stays null; the separate tradeoff examples are illustrative.                                                                                                                                                                                                             |
 | Model on GPU                                                                                                        | `/api/v1/run-pages` lists public pairs with results. Add `slug` for the scenario, speed tiers and costs. Median TTFT and TPOT are in seconds; do not assume the same row produced every extreme. No result is distinct from a zero measurement.                                                                                                                                                                                                                                             |
@@ -157,47 +159,13 @@ and token shape describe the model and have no independent control. EP size, pha
 mode, precision, operation, percentile, axis, SKU, backend and view narrow or
 display that run's series locally. Swap uses its own view, metric, direction,
 layout and percentile. The link follows the latest measured run of that
-version, so an older series ID can disappear when a new run replaces it.
+version.
 
-The [EP link policy](./collectivex.md) distinguishes legacy dashboard links from
-strict API reads. With runs selected, a bare page and API reads without `workload`
-prefer Kimi. If a value exists for another model and is absent from DeepSeek
-V4 Pro, the dashboard keeps all filters. A value exclusive to one other model
-in the support tables and loaded cases identifies that model. For example,
-`?cx_backend=deepep-v26` keeps the original URL while Kimi is unavailable.
-To reproduce that selection, send `workload=kimi-k3.1-pro&backend=deepep-v26`.
-Only the dashboard resolves old `cx_*` links to DeepSeek V4 Pro and drops stale
-downstream choices. It pins the model and compatible choices together. A missing
-model produces a page warning and API 400. Pending cases keep EP and Model accessible.
-Within a model, the API and pinned page infer omitted EP controls from all explicit
-filters. Both default to round trips if the matching series lack pair periods.
-Unmatched EP filters return no series. `runs=` selects no runs and still returns
-kernel support for the specified curated `workload` (Kimi or DeepSeek). Omitting
-the model keeps `params.workload` null in this mode. After defaults resolve,
-`activeSeries` filters series, points and fits.
-With `backend=all`, ranges and winners include all matching libraries. Pool names
-distinguish repeated case IDs and otherwise identical labels and colors across
-pools of the same SKU. Only repeated IDs need a pool qualifier. An ambiguous
-short ID selects nothing. Only explicit filters can disambiguate it. Distinct recorded routings and shapes get separate
-labels and ranges. Old legend links include or exclude every successor of each
-split ID. Changing models clears old legend state.
+See [dashboard link recovery](./collectivex.md#ep-links-and-model-selection--ep-链接与模型选择) and [strict API selection](../packages/skills/skills/inferencex-api/references/collectivex.md#select-the-ep-model).
+参见[仪表板旧链接处理规则](./collectivex.md#ep-links-and-model-selection--ep-链接与模型选择)和 [API 筛选规则](../packages/skills/skills/inferencex-api/references/collectivex.md#select-the-ep-model)。
 
-[EP 链接规则](./collectivex.md)区分旧页面链接与 API 查询。选定运行后，直接访问页面或查询 API 时省略
-`workload`，均优先选用 Kimi。若其他模型有某个筛选值而 DeepSeek V4 Pro 没有，页面会保留所有显式条件。
-若结合支持矩阵和已加载的用例能确定该值仅适用于其中一个模型，页面就选用该模型。例如，Kimi 暂无数据时，
-页面会保留原链接 `?cx_backend=deepep-v26`。要通过 API 复现该选择，传入
-`workload=kimi-k3.1-pro&backend=deepep-v26`。只有页面会为旧 `cx_*` 链接优先选用 DeepSeek V4 Pro，
-忽略不兼容的后续条件，并将模型和兼容选项一起写入链接。指定模型不可用时，页面会提示，
-API 返回 400。有待测用例时仍可选择 EP 和模型。选定模型后，API 与仪表板均根据全部显式条件
-补全省略的 EP 选项。若匹配的序列均无成对周期数据，则默认使用单次往返。
-API 严格应用 EP 筛选条件，无匹配时返回空序列列表。`runs=` 表示不选择运行，
-可用 `workload` 指定 Kimi 或 DeepSeek，读取相应模型的 Kernel 支持矩阵。此时省略模型键，
-`params.workload` 为 null。确定默认值后，`activeSeries` 仅筛选序列、数据点和拟合结果。
-`backend=all` 时，范围和最优值按所有匹配的通信库计算。同一 SKU 下，标签和颜色相同的序列会按 GPU 池名区分。
-只有重复的用例 ID 需要加上池名。
-旧格式的短 ID 只能通过显式筛选条件消除歧义，仍有歧义时不会选中任何序列。
-不同路由或张量形状的实测序列分别标注并单独计算范围。旧图例链接会选中或隐藏原 ID 拆分后的
-全部条目。切换模型时会清除原有图例状态。
+[CollectiveX labels](./collectivex.md#display-labels--显示名称), captions, ordering and disabled options are presentation only. Select by ID.
+标签、副标题、排序和置灰仅影响显示，请按 ID 选择。
 
 Use the reader cache revision `v=2` on CollectiveX dataset, changelog and
 view requests. It leaves the stored contract version and filters unchanged.

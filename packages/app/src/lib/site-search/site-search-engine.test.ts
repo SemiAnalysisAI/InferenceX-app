@@ -74,7 +74,9 @@ async function settle(engine: SiteSearchEngine): Promise<void> {
   }
 }
 
-describe('SiteSearchEngine', () => {
+const INDEX_URL = '/site-search/en.json';
+
+describe('SiteSearchEngine without a prebuilt index', () => {
   it('serves seed results immediately, then replaces them with fetched page content', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const path = String(input);
@@ -102,7 +104,7 @@ describe('SiteSearchEngine', () => {
     });
     const crawlOrder = fetchMock.mock.calls
       .map(([input]) => String(input))
-      .filter((p) => p !== '/llms.txt');
+      .filter((p) => p !== '/llms.txt' && p !== INDEX_URL);
     expect(crawlOrder[0]).toBe('/chips/b200');
     expect(crawlOrder).not.toContain('/feed.xml');
     expect(engine.status()).toMatchObject({ crawling: false, seeded: true });
@@ -119,8 +121,10 @@ describe('SiteSearchEngine', () => {
     engine.indexLiveDocument('/about');
     expect(engine.search('engineer')[0].url).toBe('/about#team');
 
+    engine.start();
     await engine.seed();
     expect(engine.status().seeded).toBe(true);
+    expect(engine.search('engineer')[0].url).toBe('/about#team');
   });
 
   it('crawls the Chinese tree for /zh sessions', async () => {
@@ -207,7 +211,7 @@ describe('SiteSearchEngine', () => {
     await settle(engine);
     const crawlOrder = fetchMock.mock.calls
       .map(([input]) => String(input))
-      .filter((p) => p !== '/llms.txt');
+      .filter((p) => p !== '/llms.txt' && p !== INDEX_URL);
     expect(crawlOrder[0]).toBe('/chips/mi355x');
   });
 
@@ -233,5 +237,109 @@ describe('SiteSearchEngine', () => {
     await settle(engine);
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(engine.search('okapi')[0].url).toBe('/ubx/mem-bw#sweep');
+  });
+});
+
+const prebuilt = (locale: 'en' | 'zh', version = 1) =>
+  response(
+    JSON.stringify({
+      version,
+      locale,
+      paths: ['/about', '/chips/b200', '/chips/mi355x'],
+      docs: [
+        {
+          url: '/about#team',
+          pageTitle: 'About',
+          section: 'Team',
+          text: 'Old build-time team text.',
+          source: 'page',
+        },
+        {
+          url: '/chips/b200#power',
+          pageTitle: 'NVIDIA B200',
+          section: 'Power',
+          text: '1000 W TDP Blackwell.',
+          source: 'page',
+        },
+        {
+          url: '/chips/mi355x',
+          pageTitle: 'AMD Instinct MI355X',
+          text: 'specs, pricing and benchmarks',
+          source: 'seed',
+        },
+      ],
+    }),
+    'application/json',
+  );
+
+describe('SiteSearchEngine with a prebuilt index', () => {
+  it('answers from one index request instead of fetching llms.txt and every page', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) =>
+      Promise.resolve(
+        String(input) === INDEX_URL ? prebuilt('en') : response(html('page', '<p>page</p>')),
+      ),
+    );
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    engine.start();
+    await engine.seed();
+    await settle(engine);
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([INDEX_URL]);
+    expect(engine.search('watts')[0]).toMatchObject({ url: '/chips/b200#power', source: 'page' });
+    expect(engine.status()).toMatchObject({
+      crawling: false,
+      seeded: true,
+      indexedPages: 3,
+      totalPages: 3,
+    });
+  });
+
+  it('keeps the live page over its build-time copy', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(prebuilt('en')));
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    document.title = 'About | InferenceX';
+    document.body.innerHTML = '<main><h2 id="team">Team</h2><p>Live narwhal text.</p></main>';
+    engine.indexLiveDocument('/about');
+    await engine.seed();
+    expect(engine.search('narwhal')[0].url).toBe('/about#team');
+    expect(engine.search('old build')).toEqual([]);
+  });
+
+  it('falls back to fetching pages when the index is for another locale or version', async () => {
+    for (const stale of [prebuilt('en'), prebuilt('zh', 2)]) {
+      const fetchMock = vi.fn((input: RequestInfo | URL) => {
+        const path = String(input);
+        if (path === '/site-search/zh.json') return Promise.resolve(stale);
+        if (path === '/llms.txt') return Promise.resolve(response(LLMS_TXT, 'text/plain'));
+        return Promise.resolve(response(html('页面', '<p>内容</p>')));
+      });
+      const engine = new SiteSearchEngine('zh', fetchMock as typeof fetch);
+      engine.start();
+      await engine.seed();
+      await settle(engine);
+      const paths = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(paths).toContain('/llms.txt');
+      expect(paths).toContain('/zh/chips/b200');
+    }
+  });
+
+  it('retries the index after a failed prefetch instead of falling back to the crawl', async () => {
+    let attempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input) !== INDEX_URL) return Promise.resolve(response(html('page', '<p>x</p>')));
+      attempts++;
+      return attempts === 1
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve(prebuilt('en'));
+    });
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    await engine.seed();
+    expect(engine.status().seeded).toBe(false);
+
+    engine.start();
+    await engine.seed();
+    await settle(engine);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([INDEX_URL, INDEX_URL]);
+    expect(engine.search('watts')[0].url).toBe('/chips/b200#power');
   });
 });

@@ -30,6 +30,16 @@ export function buildScale(config: ScaleConfig, range: [number, number]): BuiltS
 
     case 'log': {
       const l = d3.scaleLog().domain(config.domain).range(range);
+      if (config.paddingPx && config.paddingPx > 0) {
+        // Extend the domain in log space without changing the axis or clip rectangle.
+        const span = Math.abs(range[1] - range[0]);
+        const pad = Math.min(span / 4, config.paddingPx);
+        if (pad > 0) {
+          const [a, b] = config.domain;
+          const factor = (b / a) ** (pad / (span - 2 * pad));
+          l.domain([a / factor, b * factor]);
+        }
+      }
       return config.nice === false ? l : l.nice();
     }
 
