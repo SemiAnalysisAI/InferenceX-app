@@ -12,6 +12,7 @@ import {
 } from './hgx';
 import { GB200NVL72RackScaleSystem } from './rack_scale/gb200';
 import { GB300NVL72RackScaleSystem } from './rack_scale/gb300';
+import { VR200NVL72RackScaleSystem } from './rack_scale/vr200';
 
 export const SYSTEMS = {
   mi300: MI300HGXSystemChassis,
@@ -22,6 +23,7 @@ export const SYSTEMS = {
   b300: B300HGXSystemChassis,
   'gb200-nvl72': GB200NVL72RackScaleSystem,
   'gb300-nvl72': GB300NVL72RackScaleSystem,
+  'vr200-nvl72': VR200NVL72RackScaleSystem,
 } as const satisfies Record<string, GPUSystemType>;
 export type SystemName = keyof typeof SYSTEMS;
 
@@ -34,6 +36,7 @@ export function system_name(value: string): string {
     h200: 'hopper',
     gb200: 'gb200-nvl72',
     gb300: 'gb300-nvl72',
+    vr200: 'vr200-nvl72',
   };
   return aliases[value.toLowerCase()] ?? value.toLowerCase();
 }

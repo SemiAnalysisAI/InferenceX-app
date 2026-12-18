@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+/* oxlint-disable max-classes-per-file -- mirrors the upstream Python module, class for class */
+
 import { FrozenModel, PowerComponentBreakdown, Provenance, sum_watts } from '../../../../base';
+import type { FixedPowerComponent } from '../../components/base';
 import { BlackwellNVSwitch } from '../../components/blackwell_nvswitch';
 import { DCConverterAssembly } from '../../components/dc_converter';
 import { EPYCEmbedded3151CPU } from '../../components/epyc3151';
 import { RackFanAssembly, solve_cooling } from '../../components/rack_fans';
+import { RubinNVSwitch } from '../../components/rubin_nvswitch';
 
 const NVL72_NVSWITCH_TRAY = new Provenance({
   profile_id: 'nvl72-nvswitch-tray',
@@ -23,18 +27,19 @@ const NVL72_NVSWITCH_TRAY = new Provenance({
 });
 
 export interface NVSwitchTrayFields {
-  switch?: BlackwellNVSwitch;
+  switch?: FixedPowerComponent;
   cpu?: EPYCEmbedded3151CPU;
-  fans?: RackFanAssembly;
+  fans?: RackFanAssembly | null;
   converter?: DCConverterAssembly;
   provenance?: Provenance;
 }
 
 export class NVSwitchTray extends FrozenModel {
   static override readonly typeName: string = 'NVSwitchTray';
-  readonly switch: BlackwellNVSwitch;
+  static readonly switch_count: number = 2;
+  readonly switch: FixedPowerComponent;
   readonly cpu: EPYCEmbedded3151CPU;
-  readonly fans: RackFanAssembly;
+  readonly fans: RackFanAssembly | null;
   readonly converter: DCConverterAssembly;
   readonly provenance: Provenance;
 
@@ -54,14 +59,18 @@ export class NVSwitchTray extends FrozenModel {
   }
 
   estimate_breakdown(): PowerComponentBreakdown {
-    const switches = this.switch.estimate_breakdown().scaled(2);
+    const switch_count = (this.constructor as typeof NVSwitchTray).switch_count;
+    const switches = this.switch.estimate_breakdown().scaled(switch_count);
     const cpu = this.cpu.estimate_breakdown();
     const load = sum_watts([switches.power_w, cpu.power_w]);
-    const fans = solve_cooling(load, cpu.power_w, this.fans, (output) =>
-      this.converter.loss_w(output),
+    const fans =
+      this.fans === null
+        ? []
+        : [solve_cooling(load, cpu.power_w, this.fans, (output) => this.converter.loss_w(output))];
+    const loss = this.converter.estimate_loss_breakdown(
+      load + sum_watts(fans.map((fan) => fan.power_w)),
     );
-    const loss = this.converter.estimate_loss_breakdown(load + fans.power_w);
-    return PowerComponentBreakdown.group('NVSwitchTray', [switches, cpu, fans, loss], {
+    return PowerComponentBreakdown.group('NVSwitchTray', [switches, cpu, ...fans, loss], {
       provenance: this.provenance,
     });
   }
@@ -74,5 +83,36 @@ export class NVSwitchTray extends FrozenModel {
       converter: this.converter,
       provenance: this.provenance,
     };
+  }
+}
+
+const VR200_NVSWITCH_TRAY = new Provenance({
+  profile_id: 'vr200-nvswitch-tray',
+  version: '2',
+  kind: 'estimated',
+  source:
+    'NVIDIA DGX VR NVL72 user guide (4 NVSwitch ASICs, a BMC and a CPU ERoT per tray); ' +
+    'NVIDIA Vera Rubin POD blog (fanless NVLink switch trays)',
+  input_boundary: 'One switch-tray rack-bus input, before rack AC/DC',
+  assumptions: [
+    'No fans: the tray is fanless and cold-plated.',
+    'The user guide lists a CPU ERoT, so the tray has a management CPU running NVOS, but ' +
+      'no public NVIDIA source names it; the GB300 45 W EPYC Embedded 3151 budget stands in.',
+    'BMC, management DRAM and NVOS storage have no public figure and are not modeled.',
+    'Converter curve assumed equal to GB300 until measured.',
+  ],
+});
+
+export class VR200NVSwitchTray extends NVSwitchTray {
+  static override readonly typeName: string = 'VR200NVSwitchTray';
+  static override readonly switch_count: number = 4;
+
+  constructor({
+    switch: nvswitch = new RubinNVSwitch(),
+    fans = null,
+    provenance = VR200_NVSWITCH_TRAY,
+    ...rest
+  }: NVSwitchTrayFields = {}) {
+    super({ switch: nvswitch, fans, provenance, ...rest });
   }
 }

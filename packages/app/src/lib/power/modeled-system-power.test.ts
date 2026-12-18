@@ -992,6 +992,15 @@ describe('x86 RAPL CPU telemetry gate', () => {
 const modeledGraceTray = () =>
   estimateRackPower('gb200', 900.25, null, { workload: 'fixed-seq-len', scaleOut: false })!;
 
+const socketRow = (hardware: string, sensor_kind: 'grace_socket' | 'vera_socket') =>
+  nvl72Row(
+    {},
+    {
+      hardware,
+      power_audit: { cpu: { sensor_kind, expected_sockets: 2, observed_sockets: 2 } },
+    },
+  );
+
 describe('NVL72 Grace-socket telemetry gate', () => {
   it.each([
     [
@@ -1063,6 +1072,20 @@ describe('NVL72 Grace-socket telemetry gate', () => {
     })!;
     expect(result.itWatts).toBeCloseTo(measured.itWatts / 18, 9);
     expect(result.itWatts).toBeGreaterThan(modeledGraceTray().itWatts / 18);
+  });
+
+  it('reads the socket kind of each rack: vera_socket on Vera Rubin, grace_socket on Grace', () => {
+    expect(modelSystemPower(socketRow('vr200', 'vera_socket'))).toMatchObject({
+      status: 'supported',
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 250.5,
+    });
+    expect(modelSystemPower(socketRow('vr200', 'grace_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
+    expect(modelSystemPower(socketRow('gb200', 'vera_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
   });
 
   it('requires schema-v2 GPU telemetry before reading the Grace side', () => {

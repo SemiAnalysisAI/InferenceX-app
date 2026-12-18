@@ -141,16 +141,24 @@ export class PowerShelf extends FrozenModel {
   readonly psu_count: number;
   readonly psu: RackPSU;
   readonly controller_power_w: number;
+  readonly provenance: Provenance;
 
   constructor({
     psu_count = 6,
     psu = new RackPSU(),
     controller_power_w = 10,
-  }: { psu_count?: number; psu?: RackPSU; controller_power_w?: number } = {}) {
+    provenance = SHELF_BASELINE,
+  }: {
+    psu_count?: number;
+    psu?: RackPSU;
+    controller_power_w?: number;
+    provenance?: Provenance;
+  } = {}) {
     super();
     this.psu_count = validate_count(psu_count);
     this.psu = psu;
     this.controller_power_w = validate_watts(controller_power_w);
+    this.provenance = provenance;
   }
 
   estimate_overhead(delivered_dc_w: number): PowerComponentBreakdown {
@@ -162,10 +170,10 @@ export class PowerShelf extends FrozenModel {
         new PowerComponentBreakdown({
           name: 'Shelf controller',
           power_w: this.controller_power_w,
-          provenance: SHELF_BASELINE,
+          provenance: this.provenance,
         }),
       ],
-      { provenance: SHELF_BASELINE },
+      { provenance: this.provenance },
     );
   }
 
@@ -174,8 +182,39 @@ export class PowerShelf extends FrozenModel {
       psu_count: this.psu_count,
       psu: this.psu,
       controller_power_w: this.controller_power_w,
+      provenance: this.provenance,
     };
   }
+}
+
+export const VR200_SHELF_BASELINE = new Provenance({
+  profile_id: 'vr200-shelves',
+  version: '2',
+  kind: 'estimated',
+  source:
+    'NVIDIA DGX VR NVL72 user guide: four 110 kW shelves of six air-cooled 18.3 kW PSUs, ' +
+    '415-480 V AC in, 54 V DC out; Vera Rubin NVL72 reference architecture: 227 kW rack TDP',
+  input_boundary: 'Rack AC/DC conversion loss plus shelf fans and controls; excludes PUE',
+  assumptions: [
+    'All 24 supplies share load; three of four shelves must carry it (N+1). Neither NVIDIA ' +
+      'document states the redundancy; N+N leaves 219.6 kW, below the 227 kW rack TDP in the ' +
+      'Vera Rubin NVL72 reference architecture, while N+1 leaves 329.4 kW.',
+    'Titanium efficiency curve, one fan per PSU and 10 W controls per shelf assumed equal ' +
+      'to GB300 until measured.',
+  ],
+});
+
+export function vr200_rack_power_supply(): RackPowerSupply {
+  return new RackPowerSupply({
+    installed_shelves: 4,
+    active_shelves: 4,
+    surviving_shelves: 3,
+    shelf: new PowerShelf({
+      psu: new RackPSU({ capacity_w: 18300, provenance: VR200_SHELF_BASELINE }),
+      provenance: VR200_SHELF_BASELINE,
+    }),
+    provenance: VR200_SHELF_BASELINE,
+  });
 }
 
 export interface RackPowerSupplyFields {
