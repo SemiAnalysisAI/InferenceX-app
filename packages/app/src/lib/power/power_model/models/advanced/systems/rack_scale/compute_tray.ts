@@ -4,6 +4,7 @@
 import {
   DEFAULT_OPERATING_STATE,
   FrozenModel,
+  type OperatingState,
   PowerComponentBreakdown,
   Provenance,
   sum_watts,
@@ -26,11 +27,11 @@ import {
   SystemSide800GTransceiver,
   type SystemSideTransceiverType,
 } from '../../components/generic';
+import { OrchidModule } from '../../components/orchid';
 import { RackFanAssembly, solve_cooling } from '../../components/rack_fans';
 import { VR200_E1S_NVME_IDLE } from '../../profiles';
 import { ConnectX7NICCard } from '../../components/scaleoutnic/connectx7';
 import { ConnectX8NICCard } from '../../components/scaleoutnic/connectx8';
-import { ConnectX9NICCard } from '../../components/scaleoutnic/connectx9';
 import type { ScaleOutNICCardType } from '../../components/scaleoutnic/nic';
 import { VeraRubinBoard } from '../../components/vera_rubin_board';
 import type { SystemEstimateOptions } from '../base';
@@ -87,6 +88,16 @@ export abstract class ComputeTray extends FrozenModel {
     }
   }
 
+  /** Scale-out NICs, their optics and NVMe drives, all air cooled on fanned trays. */
+  io_breakdowns(state: OperatingState): PowerComponentBreakdown[] {
+    const tray = this.constructor as typeof ComputeTray;
+    return [
+      new tray.nic_type({ state: state.nic_state }).estimate_breakdown().scaled(tray.nic_count),
+      new tray.optic_type().estimate_breakdown().scaled(tray.nic_count),
+      tray.drive.estimate_breakdown().scaled(tray.nvme_count),
+    ];
+  }
+
   estimate_breakdown(
     gpu_level_power_per_gpu: number,
     {
@@ -102,22 +113,15 @@ export abstract class ComputeTray extends FrozenModel {
       cpu_measured_power_per_socket,
       operating_state: state,
     });
-    const nics = new tray.nic_type({ state: state.nic_state })
-      .estimate_breakdown()
-      .scaled(tray.nic_count);
-    const optics = new tray.optic_type().estimate_breakdown().scaled(tray.nic_count);
-    const drives = tray.drive.estimate_breakdown().scaled(tray.nvme_count);
+    const io = this.io_breakdowns(state);
     const dpus = tray.dpu_type === null ? [] : [new tray.dpu_type().estimate_breakdown()];
-    const components = [board.scaled(tray.board_count), nics, optics, drives, ...dpus];
+    const components = [board.scaled(tray.board_count), ...io, ...dpus];
     const load = sum_watts(components.map((component) => component.power_w));
     const fans: PowerComponentBreakdown[] = [];
     if (this.fans !== null) {
       const air = sum_watts([
         tray.board_count * (board.detail('air_heat_w') as number),
-        nics.power_w,
-        optics.power_w,
-        drives.power_w,
-        ...dpus.map((dpu) => dpu.power_w),
+        ...[...io, ...dpus].map((part) => part.power_w),
       ]);
       fans.push(solve_cooling(load, air, this.fans, (output) => this.converter.loss_w(output)));
     }
@@ -165,35 +169,47 @@ export class GB300ComputeTray extends ComputeTray {
 
 const VR200_COMPUTE_TRAY = new Provenance({
   profile_id: 'vr200-compute-tray',
-  version: '2',
+  version: '3',
   kind: 'estimated',
   source:
-    'NVIDIA Vera Rubin NVL72 reference architecture and DGX VR user guide; NVIDIA Vera ' +
-    'Rubin POD blog (fanless trays); 5 NVMe devices measured on vr200-nv 2026-12-17',
+    'NVIDIA Vera Rubin NVL72 reference architecture and DGX VR user guide; SemiAnalysis ' +
+    'Vera Rubin Extreme Co-Design (tray modules); NVIDIA Vera Rubin POD blog (fanless ' +
+    'trays); 5 NVMe devices measured on vr200-nv 2026-12-17',
   input_boundary: 'One compute-tray 54 V bus input; excludes rack AC/DC and PUE',
   assumptions: [
-    'Two Vera Rubin boards, eight ConnectX-9 SuperNICs with one 800G optic each, four ' +
-      'E1.S storage drives, one boot drive and one BlueField-4 DPU.',
+    'Two Vera Rubin boards, four Orchid modules (eight ConnectX-9 SuperNICs with one 800G ' +
+      'optic each, four E1.S data drives), one E1.S boot drive and one BlueField-4 DPU.',
+    'The boot drive sits outside the Orchid modules; no source places it.',
     'No fans: compute trays are fanless and cold-plated.',
   ],
 });
 
 export class VR200ComputeTray extends ComputeTray {
   static override readonly typeName: string = 'VR200ComputeTray';
-  static override readonly nic_type: ScaleOutNICCardType = ConnectX9NICCard;
-  // Each 1.6 Tb/s ConnectX-9 module holds two SuperNICs, so one 800G optic per SuperNIC.
-  static override readonly optic_type: SystemSideTransceiverType = SystemSide800GTransceiver;
-  static override readonly nic_count: number = 8;
-  static override readonly nvme_count: number = 5;
-  static override readonly drive: NVMeDrive = new NVMeDrive({ provenance: VR200_E1S_NVME_IDLE });
+  static readonly orchid_count: number = 4;
+  static readonly boot_drive: NVMeDrive = new NVMeDrive({ provenance: VR200_E1S_NVME_IDLE });
   static override readonly dpu_type: (new () => FixedPowerComponent) | null = BlueField4DPU;
+  readonly orchid: OrchidModule;
 
   constructor({
     board = new VeraRubinBoard(),
     fans = null,
     converter = vr200_compute_tray_converter(),
     provenance = VR200_COMPUTE_TRAY,
-  }: Partial<ComputeTrayFields> = {}) {
+    orchid = new OrchidModule(),
+  }: Partial<ComputeTrayFields> & { orchid?: OrchidModule } = {}) {
     super({ board: validate_instance(board, VeraRubinBoard), fans, converter, provenance });
+    this.orchid = validate_instance(orchid, OrchidModule);
+  }
+
+  override io_breakdowns(state: OperatingState): PowerComponentBreakdown[] {
+    return [
+      this.orchid.estimate_breakdown(state.nic_state).scaled(VR200ComputeTray.orchid_count),
+      VR200ComputeTray.boot_drive.estimate_breakdown(),
+    ];
+  }
+
+  protected override fields() {
+    return { ...super.fields(), orchid: this.orchid };
   }
 }
