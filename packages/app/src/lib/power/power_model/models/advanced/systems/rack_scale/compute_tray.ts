@@ -27,6 +27,7 @@ import {
   type SystemSideTransceiverType,
 } from '../../components/generic';
 import { RackFanAssembly, solve_cooling } from '../../components/rack_fans';
+import { VR200_E1S_NVME_IDLE } from '../../profiles';
 import { ConnectX7NICCard } from '../../components/scaleoutnic/connectx7';
 import { ConnectX8NICCard } from '../../components/scaleoutnic/connectx8';
 import { ConnectX9NICCard } from '../../components/scaleoutnic/connectx9';
@@ -63,6 +64,7 @@ export abstract class ComputeTray extends FrozenModel {
   static readonly board_count: number = 2;
   static readonly nic_count: number = 4;
   static readonly nvme_count: number = 8;
+  static readonly drive: NVMeDrive = new NVMeDrive();
   static readonly dpu_type: (new () => FixedPowerComponent) | null = null;
   readonly board: ComputeBoard;
   readonly fans: RackFanAssembly | null;
@@ -104,7 +106,7 @@ export abstract class ComputeTray extends FrozenModel {
       .estimate_breakdown()
       .scaled(tray.nic_count);
     const optics = new tray.optic_type().estimate_breakdown().scaled(tray.nic_count);
-    const drives = new NVMeDrive().estimate_breakdown().scaled(tray.nvme_count);
+    const drives = tray.drive.estimate_breakdown().scaled(tray.nvme_count);
     const dpus = tray.dpu_type === null ? [] : [new tray.dpu_type().estimate_breakdown()];
     const components = [board.scaled(tray.board_count), nics, optics, drives, ...dpus];
     const load = sum_watts(components.map((component) => component.power_w));
@@ -183,6 +185,7 @@ export class VR200ComputeTray extends ComputeTray {
   static override readonly optic_type: SystemSideTransceiverType = SystemSide800GTransceiver;
   static override readonly nic_count: number = 8;
   static override readonly nvme_count: number = 5;
+  static override readonly drive: NVMeDrive = new NVMeDrive({ provenance: VR200_E1S_NVME_IDLE });
   static override readonly dpu_type: (new () => FixedPowerComponent) | null = BlueField4DPU;
 
   constructor({
