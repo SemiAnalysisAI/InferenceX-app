@@ -584,10 +584,10 @@ failed requests with rejected responses stays withheld.
 A rejected response (`InvalidInferenceResultError`) is a request the engine
 completed, so it counts toward the excess only when its prompt closes
 exactly: the measured prompt sum must equal the successful responses'
-prompts plus every rejected request's `error_isl`. With vLLM finish reasons,
-the normal finishes must also equal the requests sent, with no
-cancellations. Exports without finish-reason counters (SGLang) use the
-closure alone. Extra requests beyond the rejected ones must fit the logged
+prompts plus every rejected request's `error_isl`. For vLLM, the normal
+finishes must also equal the requests sent, with no cancellations, even when
+reconciliation drops the finish counters. Engines that export no finish
+reasons (SGLang) use the closure alone. Extra requests beyond the rejected ones must fit the logged
 cancellations. JSONL omits a cancelled request's prompt, so each of those
 must add at least one prompt token, and with none the closure must be exact.
 Session counts and started-minus-success are not substitutes. A later

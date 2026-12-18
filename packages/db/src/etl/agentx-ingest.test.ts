@@ -66,13 +66,23 @@ w,histogram,vllm:request_generation_tokens,12,102`);
     }),
   );
   const proof = { sent: 12, completed: 12, cancelled: 0, errors: 2 };
-  for (const variant of ['bound', 'no_log', 'short', 'wrong_input', 'wrong_finish', 'duplicate']) {
+  for (const variant of [
+    'bound',
+    'no_log',
+    'short',
+    'wrong_input',
+    'wrong_finish',
+    'no_finish',
+    'duplicate',
+  ]) {
     const point = makePoint();
     Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
     const input =
       variant === 'wrong_finish'
         ? Buffer.from(csv.toString().replace('12,length', '12,abort'))
-        : csv;
+        : variant === 'no_finish'
+          ? Buffer.from(csv.toString().replace('w,counter,vllm:request_success,12,length\n', ''))
+          : csv;
     const candidate = applyAgentxScrape(point, {}, input);
     const profile = [...lines];
     if (variant === 'duplicate') profile[11] = profile[10]!;

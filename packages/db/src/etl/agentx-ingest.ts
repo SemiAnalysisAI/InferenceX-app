@@ -34,7 +34,7 @@ interface HistogramEvidence {
 interface ProfileCandidate {
   pendingWindow?: {
     normalFinishes?: number;
-    /** The export has finish-reason counters, even when they cannot bind this window. */
+    /** vLLM exports finish reasons, even when reconciliation drops them or they cannot bind this window. */
     finishReasons: boolean;
     excess: number;
     prompt: number;
@@ -712,8 +712,7 @@ export function applyAgentxScrape(
       );
       candidate.pendingWindow = {
         normalFinishes: !useFrontend && !config.disagg && finishes ? finishes.normal : undefined,
-        finishReasons:
-          scrape.has('vllm:request_success') || scrape.has('vllm:request_success_total'),
+        finishReasons: [...scrape.keys()].some((name) => name.startsWith('vllm:')),
         excess: population - completed,
         prompt: metrics.total_prompt_tokens,
         generation: metrics.total_generation_tokens,
