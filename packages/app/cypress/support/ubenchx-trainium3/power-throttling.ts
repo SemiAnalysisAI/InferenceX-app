@@ -149,7 +149,7 @@ function expectRuns(scope: Scope) {
   cy.then(() => expect(new Set(strokes).size, 'one colour per precision').to.eq(4));
 }
 
-export function powerThrottlingTests() {
+export function powerThrottlingAxisTests() {
   describe('Trainium3 power throttling', () => {
     // One case lifts the browser's reduced-motion setting; no later case may inherit that.
     afterEach(() => {
@@ -297,6 +297,15 @@ export function powerThrottlingTests() {
       ).should('exist');
       expectApiParity(CHIP, '2400mhz', 'normalized-flop-utilization');
       expectLegendSections(CHIP_LEGEND);
+    });
+  });
+}
+
+export function powerThrottlingDetailTests() {
+  describe('Trainium3 power throttling', () => {
+    // One case lifts the browser's reduced-motion setting; no later case may inherit that.
+    afterEach(() => {
+      if (Cypress.browser.family === 'chromium') emulateReducedMotion('');
     });
 
     it('switches the scope to 1 NeuronCore alone, which the chip does not throttle', () => {

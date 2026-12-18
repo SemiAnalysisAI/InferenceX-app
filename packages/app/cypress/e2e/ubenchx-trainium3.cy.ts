@@ -12,8 +12,6 @@ import {
 } from '../support/ubenchx-sets';
 import { hbmBandwidthTests } from '../support/ubenchx-trainium3/hbm-bandwidth';
 import { psumSbufBandwidthTests } from '../support/ubenchx-trainium3/psum-sbuf-bandwidth';
-import { systolicArrayTests } from '../support/ubenchx-trainium3/systolic-array';
-import { matmulPerformanceTests } from '../support/ubenchx-trainium3/matmul-performance';
 import { transcendentalFunctionsTests } from '../support/ubenchx-trainium3/transcendental-functions';
 
 describe('Trainium3 microbenchmark set', () => {
@@ -195,7 +193,5 @@ describe('Trainium3 microbenchmark set', () => {
 
   hbmBandwidthTests();
   psumSbufBandwidthTests();
-  systolicArrayTests();
-  matmulPerformanceTests();
   transcendentalFunctionsTests();
 });

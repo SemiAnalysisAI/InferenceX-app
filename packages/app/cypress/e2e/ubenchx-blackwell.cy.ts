@@ -12,11 +12,8 @@ import {
 } from '../support/ubenchx-sets';
 import { asyncCopyVsTmaTests } from '../support/ubenchx-blackwell/async-copy-vs-tma';
 import { asyncCopyTests } from '../support/ubenchx-blackwell/async-copy';
-import { mmaInFlightTests } from '../support/ubenchx-blackwell/mma-in-flight';
-import { mmaTests } from '../support/ubenchx-blackwell/mma';
 import { tmaMulticastTests } from '../support/ubenchx-blackwell/tma-multicast';
 import { tmaTests } from '../support/ubenchx-blackwell/tma';
-import { tpcSkylineTests } from '../support/ubenchx-blackwell/tpc-skyline';
 
 describe('Blackwell microbenchmark set', () => {
   it('opens from the benchmark-set switcher with the NVIDIA mark and its own grouped menu', () => {
@@ -114,7 +111,4 @@ describe('Blackwell microbenchmark set', () => {
   asyncCopyTests();
   tmaTests();
   tmaMulticastTests();
-  mmaTests();
-  mmaInFlightTests();
-  tpcSkylineTests();
 });

@@ -1083,6 +1083,10 @@
       ]
     },
     {
+      "spec": "cypress/e2e/collectivex-ep-workloads.cy.ts",
+      "duration": 18736
+    },
+    {
       "spec": "cypress/e2e/compare-per-dollar-redirect.cy.ts",
       "duration": 433,
       "tests": [
@@ -6436,15 +6440,27 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3.cy.ts",
-      "duration": 21900
+      "duration": 10896
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-compute.cy.ts",
+      "duration": 11004
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3-power-throttling.cy.ts",
-      "duration": 28200
+      "duration": 18760
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-power-throttling-details.cy.ts",
+      "duration": 9440
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3-topology.cy.ts",
-      "duration": 23000
+      "duration": 12562
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-topology-rendering.cy.ts",
+      "duration": 10438
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3-communication.cy.ts",
@@ -6452,7 +6468,11 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-blackwell.cy.ts",
-      "duration": 21800
+      "duration": 9977
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-blackwell-compute.cy.ts",
+      "duration": 11823
     },
     {
       "spec": "cypress/e2e/ubenchx-huawei.cy.ts",

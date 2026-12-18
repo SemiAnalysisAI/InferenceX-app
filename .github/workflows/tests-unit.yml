@@ -87,7 +87,8 @@ jobs:
     needs: [unit]
     if: ${{ always() }}
     timeout-minutes: 10
-    runs-on: modal-ubuntu-latest
+    # GitHub's one-core runner starts this job a few seconds sooner than any other runner here.
+    runs-on: ubuntu-slim
     permissions: {}
     steps:
       - name: Fail when a unit test job failed or was cancelled

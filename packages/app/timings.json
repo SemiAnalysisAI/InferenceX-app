@@ -1108,120 +1108,8 @@
     },
     {
       "spec": "cypress/e2e/collectivex.cy.ts",
-      "duration": 32881,
+      "duration": 14000,
       "tests": [
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "defaults to Kimi, restores DeepSeek from the URL and scopes coverage, versions and series"
-          ],
-          "duration": 1573,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "lets a reader remove an unavailable mode restored from a share"
-          ],
-          "duration": 365,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "counts the failed Kimi case only in the terminal total"
-          ],
-          "duration": 398,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "migrates a shared backend to DeepSeek and warns about a missing model in both locales"
-          ],
-          "duration": 951,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "reopens migrated EP16 links and keeps explicit pending EP16 empty"
-          ],
-          "duration": 739,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 1440px (en)"
-          ],
-          "duration": 1700,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 360px (en)"
-          ],
-          "duration": 1728,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 375px (en)"
-          ],
-          "duration": 1714,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 414px (en)"
-          ],
-          "duration": 1670,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 1440px (zh)"
-          ],
-          "duration": 1832,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 360px (zh)"
-          ],
-          "duration": 1929,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 375px (zh)"
-          ],
-          "duration": 1904,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "fits full-width single-line legend rows and holds the plot in place at 414px (zh)"
-          ],
-          "duration": 1874,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "CollectiveX EP workload selection",
-            "shows the model and recorded routing on the Chinese page"
-          ],
-          "duration": 359,
-          "attempts": 1
-        },
         {
           "title": [
             "CollectiveX neutral run view",
@@ -1343,8 +1231,11 @@
           "attempts": 1
         },
         {
-          "title": ["CollectiveX availability states", "reports a missing run list"],
-          "duration": 235,
+          "title": [
+            "CollectiveX neutral run view",
+            "selects the EP16 series through the identity controls"
+          ],
+          "duration": 998,
           "attempts": 1
         },
         {
@@ -1372,8 +1263,11 @@
           "attempts": 1
         },
         {
-          "title": ["CollectiveX source repository links", "links the recorded source repository"],
-          "duration": 145,
+          "title": [
+            "CollectiveX neutral run view",
+            "draws the best library per token count for each SKU in the Best by SKU view"
+          ],
+          "duration": 980,
           "attempts": 1
         },
         {
@@ -1406,6 +1300,124 @@
             "renders the translated controls and tooltip on the Chinese route"
           ],
           "duration": 663,
+          "attempts": 1
+        }
+      ]
+    },
+    {
+      "spec": "cypress/e2e/collectivex-ep-workloads.cy.ts",
+      "duration": 18736,
+      "tests": [
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "defaults to Kimi, restores DeepSeek from the URL and scopes coverage, versions and series"
+          ],
+          "duration": 1573,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "lets a reader remove an unavailable mode restored from a share"
+          ],
+          "duration": 365,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "counts the failed Kimi case only in the terminal total"
+          ],
+          "duration": 398,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "migrates a shared backend to DeepSeek and warns about a missing model in both locales"
+          ],
+          "duration": 951,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "reopens migrated EP16 links and keeps explicit pending EP16 empty"
+          ],
+          "duration": 739,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 1440px (en)"
+          ],
+          "duration": 1700,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 360px (en)"
+          ],
+          "duration": 1728,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 375px (en)"
+          ],
+          "duration": 1714,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 414px (en)"
+          ],
+          "duration": 1670,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 1440px (zh)"
+          ],
+          "duration": 1832,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 360px (zh)"
+          ],
+          "duration": 1929,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 375px (zh)"
+          ],
+          "duration": 1904,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "fits full-width single-line legend rows and holds the plot in place at 414px (zh)"
+          ],
+          "duration": 1874,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "CollectiveX EP workload selection",
+            "shows the model and recorded routing on the Chinese page"
+          ],
+          "duration": 359,
           "attempts": 1
         }
       ]
@@ -6642,7 +6654,7 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-blackwell.cy.ts",
-      "duration": 20373,
+      "duration": 9295,
       "tests": [
         {
           "title": [
@@ -6820,7 +6832,13 @@
           ],
           "duration": 89,
           "attempts": 1
-        },
+        }
+      ]
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-blackwell-compute.cy.ts",
+      "duration": 11014,
+      "tests": [
         {
           "title": [
             "Blackwell microbenchmark set",
@@ -7415,7 +7433,7 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3-power-throttling.cy.ts",
-      "duration": 31065,
+      "duration": 20661,
       "tests": [
         {
           "title": [
@@ -7440,7 +7458,13 @@
           ],
           "duration": 12438,
           "attempts": 1
-        },
+        }
+      ]
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-power-throttling-details.cy.ts",
+      "duration": 10397,
+      "tests": [
         {
           "title": [
             "Trainium3 power throttling",
@@ -7490,7 +7514,7 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3-topology.cy.ts",
-      "duration": 23247,
+      "duration": 12675,
       "tests": [
         {
           "title": [
@@ -7539,7 +7563,13 @@
           ],
           "duration": 3485,
           "attempts": 1
-        },
+        }
+      ]
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-topology-rendering.cy.ts",
+      "duration": 10532,
+      "tests": [
         {
           "title": [
             "Trainium3 UltraServer topology",
@@ -7589,7 +7619,7 @@
     },
     {
       "spec": "cypress/e2e/ubenchx-trainium3.cy.ts",
-      "duration": 22518,
+      "duration": 11153,
       "tests": [
         {
           "title": [
@@ -7729,6 +7759,39 @@
         {
           "title": [
             "Trainium3 microbenchmark set",
+            "Trainium3 transcendental functions",
+            "draws softmax exp and the activation functions on one graph, as the read-only API serves it"
+          ],
+          "duration": 140,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "Trainium3 microbenchmark set",
+            "Trainium3 transcendental functions",
+            "switches the y axis to data-path utilization and to cycles per instruction"
+          ],
+          "duration": 949,
+          "attempts": 1
+        },
+        {
+          "title": [
+            "Trainium3 microbenchmark set",
+            "Trainium3 transcendental functions",
+            "hides a curve and its width line from the legend, and draws the chart on /zh"
+          ],
+          "duration": 417,
+          "attempts": 1
+        }
+      ]
+    },
+    {
+      "spec": "cypress/e2e/ubenchx-trainium3-compute.cy.ts",
+      "duration": 11263,
+      "tests": [
+        {
+          "title": [
+            "Trainium3 microbenchmark set",
             "Trainium3 systolic array model",
             "steps forward and back through LoadStationary, the first products and the first write"
           ],
@@ -7832,33 +7895,6 @@
             "draws the chart on /zh"
           ],
           "duration": 93,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Trainium3 microbenchmark set",
-            "Trainium3 transcendental functions",
-            "draws softmax exp and the activation functions on one graph, as the read-only API serves it"
-          ],
-          "duration": 140,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Trainium3 microbenchmark set",
-            "Trainium3 transcendental functions",
-            "switches the y axis to data-path utilization and to cycles per instruction"
-          ],
-          "duration": 949,
-          "attempts": 1
-        },
-        {
-          "title": [
-            "Trainium3 microbenchmark set",
-            "Trainium3 transcendental functions",
-            "hides a curve and its width line from the legend, and draws the chart on /zh"
-          ],
-          "duration": 417,
           "attempts": 1
         }
       ]

@@ -1,3 +1,3 @@
-import { topologyTests } from '../support/ubenchx-trainium3/topology';
+import { topologySelectionTests } from '../support/ubenchx-trainium3/topology';
 
-topologyTests();
+topologySelectionTests();

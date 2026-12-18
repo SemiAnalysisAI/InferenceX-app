@@ -74,5 +74,5 @@ Selectors on a Blackwell page choose which of the returned charts, columns and r
 2. `view-model.ts` with its test, the view component, and the two pages under `src/app/ubx/blackwell/<slug>/` and `src/app/zh/ubx/blackwell/<slug>/`.
 3. One line in `tests.ts`, the title in `UbenchxHub.tsx` (both locales), one line in `results.ts`.
 4. The test's note in `src/lib/views-api/docs/ubenchx-blackwell.ts` (English and Chinese), the digests in `api-route-catalog.ts`, and its section in the skills reference (`packages/skills/skills/inferencex-api/references/dashboard-views.md`, then `node packages/skills/scripts/update-integrity.mjs`).
-5. A suite in `packages/app/cypress/support/ubenchx-blackwell/`, called from `cypress/e2e/ubenchx-blackwell.cy.ts`.
+5. A suite in `packages/app/cypress/support/ubenchx-blackwell/`, called from `cypress/e2e/ubenchx-blackwell.cy.ts` or `cypress/e2e/ubenchx-blackwell-compute.cy.ts`, whichever is shorter.
 6. Route budgets for the two new routes, a row in the table above and a page under `docs/ubenchx-blackwell/`.

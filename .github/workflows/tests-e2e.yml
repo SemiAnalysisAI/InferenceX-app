@@ -71,9 +71,10 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox"]') }}
-        # Each runner builds the app once and runs four of the sixteen cypress-split shards at once.
-        # Sixteen at once on one runner took Chrome half as long again and Firefox past the timeout.
-        shards: [1-4, 5-8, 9-12, 13-16]
+        # Each runner builds the app once and runs eight of the 32 cypress-split shards at once,
+        # which takes Chrome no longer than four. Sixteen at once took Chrome half as long again
+        # and Firefox past the timeout.
+        shards: [1-8, 9-16, 17-24, 25-32]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,10 +106,10 @@ jobs:
         env:
           E2E_FIXTURES: '1'
       - name: Check client bundle
-        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-4' }}
+        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-8' }}
         run: bun run check:bundle
       - name: Check route bundle budgets
-        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-4' }}
+        if: ${{ matrix.browser == 'chrome' && matrix.shards == '1-8' }}
         run: bun run check:route-budgets
       - name: Start app server
         env:
@@ -128,7 +129,7 @@ jobs:
           # SPLIT_FILE seeds the balance from observed timings, and each browser uses its own
           # measurements. Raw per-test observations are uploaded separately; the plugin's merged
           # output is not evidence.
-          SPLIT: 16
+          SPLIT: 32
           SPLIT_FILE: ${{ matrix.browser == 'firefox' && 'timings-firefox.json' || 'timings.json' }}
       - name: Upload failure screenshots
         if: ${{ failure() }}
@@ -152,7 +153,8 @@ jobs:
     needs: [component-tests, cypress]
     if: ${{ always() }}
     timeout-minutes: 10
-    runs-on: modal-ubuntu-latest
+    # GitHub's one-core runner starts this job a few seconds sooner than any other runner here.
+    runs-on: ubuntu-slim
     permissions: {}
     steps:
       - name: Fail when an E2E job failed or was cancelled

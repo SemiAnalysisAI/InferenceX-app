@@ -1,3 +1,3 @@
-import { powerThrottlingTests } from '../support/ubenchx-trainium3/power-throttling';
+import { powerThrottlingAxisTests } from '../support/ubenchx-trainium3/power-throttling';
 
-powerThrottlingTests();
+powerThrottlingAxisTests();
