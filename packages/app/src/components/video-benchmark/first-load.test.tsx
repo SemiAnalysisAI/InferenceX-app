@@ -5,6 +5,7 @@ import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
+import { click, eventually, get, render as mount } from '@/test/dom';
 import VideoResultsClips from './VideoResultsClips';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
@@ -107,6 +108,70 @@ it.each([true, false])(
     );
   },
 );
+
+it('seeks the cited frame without PSNR and removes withdrawn checks on refocus without moving the player', async () => {
+  const { stored, attachment } = referenceQualityFixture(20);
+  const candidate = attachment.pairs[0].candidate;
+  stored.sources[0].assets = [[candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }]];
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((p) => p.cell === 'c1')!;
+  const side = publishedResultsSide(stored, point);
+  side.visual = new Map([
+    [
+      candidate.slot_id,
+      {
+        status: 'complete',
+        frameCount: 124,
+        revision: 'vgx-frames-v1',
+        checkedAt: '2026-12-17',
+        darkFrames: { count: 1, first: 0.25 },
+        stillSpans: { count: 1, first: 1.25 },
+        brightnessAlternation: null,
+      },
+    ],
+  ]);
+  const fetch = vi.fn(() => Promise.resolve(Response.json(stored)));
+  stubGlobal('fetch', fetch);
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  const client = new QueryClient();
+  mount(
+    <QueryClientProvider client={client}>
+      <VideoResultsClips
+        points={[point]}
+        initialSides={{ [videoClipSourceKey(point)]: side }}
+        colorFor={() => 'black'}
+        against="reference"
+        onAgainstChange={() => {}}
+        onSubjectChange={() => {}}
+        onShow={() => {}}
+        reveal={0}
+      />
+    </QueryClientProvider>,
+  );
+  const evidence = await eventually(() => get('button[aria-label$="at 1.25 s"]'));
+  const panel = evidence.closest('details')!;
+  click(get('summary', panel));
+  expect(panel.textContent).toContain('2 of 3 patterns detected');
+  const video = get<HTMLVideoElement>('[data-side="a"] video');
+  expect(panel.textContent).toContain('Near-black frames');
+  click(get('button[aria-label$="at 0.25 s"]', panel));
+  expect(video.currentTime).toBeCloseTo(0.25 + 0.5 / 24);
+  click(evidence);
+  expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
+  expect(fetch).not.toHaveBeenCalled();
+  const now = Date.now;
+  vi.spyOn(Date, 'now').mockImplementation(() => now() + 61_000);
+  act(() => {
+    window.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('visibilitychange'));
+  });
+  await eventually(() => expect(panel.isConnected).toBe(false));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(video.isConnected).toBe(true);
+  expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
+});
 
 it('defers distant phone posters until their tiles approach the strip without changing the stage', async () => {
   stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

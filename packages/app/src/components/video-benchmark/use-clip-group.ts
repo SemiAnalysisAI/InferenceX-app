@@ -329,6 +329,11 @@ export function useClipGroup(
       show(dispatch({ type: 'seek', time }));
       return true;
     },
+    pauseAt: (time: number) => {
+      scrubbing.current = false;
+      dispatch('pause');
+      show(dispatch({ type: 'seek', time }));
+    },
     /** Pauses the group and moves every clip `frames` frames from the shown one. */
     stepFrames: (frames: number, { fps, total }: { fps: number; total: number }) => {
       scrubbing.current = false;
