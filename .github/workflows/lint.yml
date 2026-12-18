@@ -21,13 +21,18 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A Modal runner's connection to github.com sometimes hangs for five minutes while the next
+      # attempt connects at once, so a checkout still running after a minute is started again.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           persist-credentials: false
-        env:
-          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
-          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
-          GIT_HTTP_LOW_SPEED_TIME: '10'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.checkout.outcome != 'success' }}
+        with:
+          persist-credentials: false
       # Plain steps rather than a shared action of this repository. Referencing one makes the
       # runner download the whole repository again during job setup.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

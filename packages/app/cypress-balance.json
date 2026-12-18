@@ -5,279 +5,270 @@
     "shards": [
       {
         "shard": 1,
-        "duration": 20661,
+        "duration": 25920,
         "specs": ["cypress/e2e/ubenchx-trainium3-power-throttling.cy.ts"]
       },
       {
         "shard": 2,
-        "duration": 18736,
-        "specs": ["cypress/e2e/collectivex-ep-workloads.cy.ts"]
-      },
-      {
-        "shard": 3,
-        "duration": 18001,
+        "duration": 25459,
         "specs": ["cypress/e2e/optional-theme-isolation.cy.ts"]
       },
       {
+        "shard": 3,
+        "duration": 25206,
+        "specs": ["cypress/e2e/inference-chart.cy.ts"]
+      },
+      {
         "shard": 4,
-        "duration": 17677,
+        "duration": 24107,
         "specs": ["cypress/e2e/model-route-slugs.cy.ts"]
       },
       {
         "shard": 5,
-        "duration": 17206,
-        "specs": ["cypress/e2e/inference-chart.cy.ts"]
+        "duration": 22682,
+        "specs": ["cypress/e2e/collectivex-ep-workloads.cy.ts"]
       },
       {
         "shard": 6,
-        "duration": 17149,
-        "specs": [
-          "cypress/e2e/ubenchx-trainium3-communication.cy.ts",
-          "cypress/e2e/agentx-dataset-click-path.cy.ts"
-        ]
+        "duration": 20291,
+        "specs": ["cypress/e2e/ubenchx-trainium3-communication.cy.ts"]
       },
       {
         "shard": 7,
-        "duration": 17549,
-        "specs": [
-          "cypress/e2e/fleet-lifecycle.cy.ts",
-          "cypress/e2e/compare-scenario-routes.cy.ts",
-          "cypress/e2e/fixed-sequence-logs.cy.ts"
-        ]
+        "duration": 20241,
+        "specs": ["cypress/e2e/agentic-point-time-series.cy.ts"]
       },
       {
         "shard": 8,
-        "duration": 17300,
-        "specs": [
-          "cypress/e2e/agentic-point-time-series.cy.ts",
-          "cypress/e2e/certified-power-filter.cy.ts"
-        ]
+        "duration": 18253,
+        "specs": ["cypress/e2e/fleet-lifecycle.cy.ts"]
       },
       {
         "shard": 9,
-        "duration": 17352,
-        "specs": [
-          "cypress/e2e/collectivex.cy.ts",
-          "cypress/e2e/tpu-publication.cy.ts",
-          "cypress/e2e/csv-export-overlay.cy.ts"
-        ]
+        "duration": 17918,
+        "specs": ["cypress/e2e/nudge-system.cy.ts", "cypress/e2e/tpu-publication.cy.ts"]
       },
       {
         "shard": 10,
-        "duration": 17305,
+        "duration": 18629,
         "specs": [
-          "cypress/e2e/historical-trends.cy.ts",
+          "cypress/e2e/collectivex.cy.ts",
           "cypress/e2e/datasets-methodology.cy.ts",
-          "cypress/e2e/compare-spec-decode.cy.ts"
-        ]
-      },
-      {
-        "shard": 11,
-        "duration": 17316,
-        "specs": [
-          "cypress/e2e/nudge-system.cy.ts",
-          "cypress/e2e/powerx-compare.cy.ts",
-          "cypress/e2e/compare-redirect.cy.ts"
-        ]
-      },
-      {
-        "shard": 12,
-        "duration": 17263,
-        "specs": [
-          "cypress/e2e/overview.cy.ts",
-          "cypress/e2e/video-dashboard.cy.ts",
           "cypress/e2e/compare-per-dollar-table.cy.ts"
         ]
       },
       {
-        "shard": 13,
-        "duration": 17145,
+        "shard": 11,
+        "duration": 18547,
         "specs": [
-          "cypress/e2e/ubenchx-trainium3-topology.cy.ts",
+          "cypress/e2e/powerx-timeline.cy.ts",
+          "cypress/e2e/profit-estimator-models.cy.ts",
+          "cypress/e2e/csv-export-overlay.cy.ts"
+        ]
+      },
+      {
+        "shard": 12,
+        "duration": 18556,
+        "specs": [
+          "cypress/e2e/overview.cy.ts",
           "cypress/e2e/jalapeno-preview-notice.cy.ts",
-          "cypress/e2e/gradient-labels.cy.ts"
+          "cypress/e2e/profit-power-curves.cy.ts"
+        ]
+      },
+      {
+        "shard": 13,
+        "duration": 18275,
+        "specs": [
+          "cypress/e2e/historical-trends.cy.ts",
+          "cypress/e2e/powerx-compare.cy.ts",
+          "cypress/e2e/chart-header-toolbar-overlap.cy.ts"
         ]
       },
       {
         "shard": 14,
-        "duration": 17617,
+        "duration": 17979,
         "specs": [
-          "cypress/e2e/powerx-timeline.cy.ts",
-          "cypress/e2e/first-token-limits.cy.ts",
-          "cypress/e2e/chart-overflow-continuation.cy.ts",
-          "cypress/e2e/resident-sequence-lengths.cy.ts"
+          "cypress/e2e/ubenchx-trainium3-topology.cy.ts",
+          "cypress/e2e/blog.cy.ts",
+          "cypress/e2e/agentx-dataset-click-path.cy.ts"
         ]
       },
       {
         "shard": 15,
-        "duration": 17178,
+        "duration": 18091,
         "specs": [
           "cypress/e2e/profit-estimator-pricing.cy.ts",
-          "cypress/e2e/calculator-overlay.cy.ts",
-          "cypress/e2e/framework-line-label.cy.ts"
-        ]
-      },
-      {
-        "shard": 16,
-        "duration": 17180,
-        "specs": [
-          "cypress/e2e/zh-pages.cy.ts",
-          "cypress/e2e/news-layout.cy.ts",
+          "cypress/e2e/datasets-distributions.cy.ts",
           "cypress/e2e/overlay-legend-remove.cy.ts"
         ]
       },
       {
-        "shard": 17,
-        "duration": 17368,
+        "shard": 16,
+        "duration": 18056,
         "specs": [
-          "cypress/e2e/landing-dashboard-navigation.cy.ts",
-          "cypress/e2e/blog.cy.ts",
-          "cypress/e2e/dropdown-switching.cy.ts"
-        ]
-      },
-      {
-        "shard": 18,
-        "duration": 17388,
-        "specs": [
-          "cypress/e2e/ubenchx-huawei.cy.ts",
-          "cypress/e2e/datasets-distributions.cy.ts",
-          "cypress/e2e/agentic-workload-explorer.cy.ts"
-        ]
-      },
-      {
-        "shard": 19,
-        "duration": 17156,
-        "specs": [
-          "cypress/e2e/ubenchx-trainium3-compute.cy.ts",
-          "cypress/e2e/site-search.cy.ts",
-          "cypress/e2e/yaxis-metrics-render.cy.ts"
-        ]
-      },
-      {
-        "shard": 20,
-        "duration": 17377,
-        "specs": [
-          "cypress/e2e/ubenchx-trainium3.cy.ts",
-          "cypress/e2e/agentx-telemetry.cy.ts",
-          "cypress/e2e/compare-table.cy.ts"
-        ]
-      },
-      {
-        "shard": 21,
-        "duration": 17288,
-        "specs": [
-          "cypress/e2e/ubenchx-blackwell-compute.cy.ts",
-          "cypress/e2e/profit-estimator-models.cy.ts",
-          "cypress/e2e/line-labels.cy.ts"
-        ]
-      },
-      {
-        "shard": 22,
-        "duration": 17550,
-        "specs": [
-          "cypress/e2e/url-params.cy.ts",
-          "cypress/e2e/cache-reuse.cy.ts",
-          "cypress/e2e/agentx-optimizations.cy.ts",
-          "cypress/e2e/agentic-catalog.cy.ts"
-        ]
-      },
-      {
-        "shard": 23,
-        "duration": 17211,
-        "specs": [
-          "cypress/e2e/ubenchx.cy.ts",
-          "cypress/e2e/ai-chart.cy.ts",
-          "cypress/e2e/overview-a11y.cy.ts"
-        ]
-      },
-      {
-        "shard": 24,
-        "duration": 17160,
-        "specs": [
-          "cypress/e2e/ubenchx-trainium3-topology-rendering.cy.ts",
-          "cypress/e2e/operatorx.cy.ts",
-          "cypress/e2e/overlay-optimal-only.cy.ts"
-        ]
-      },
-      {
-        "shard": 25,
-        "duration": 17099,
-        "specs": [
-          "cypress/e2e/ubenchx-trainium3-power-throttling-details.cy.ts",
-          "cypress/e2e/gpu-specs.cy.ts",
-          "cypress/e2e/datasets-flamegraph-time.cy.ts"
-        ]
-      },
-      {
-        "shard": 26,
-        "duration": 17218,
-        "specs": [
-          "cypress/e2e/gpu-compare-agentic-detail.cy.ts",
-          "cypress/e2e/profit-estimator-power-layout.cy.ts",
-          "cypress/e2e/landing-performance.cy.ts"
-        ]
-      },
-      {
-        "shard": 27,
-        "duration": 17209,
-        "specs": [
-          "cypress/e2e/throughput-calculator.cy.ts",
-          "cypress/e2e/custom-user-values.cy.ts",
+          "cypress/e2e/zh-pages.cy.ts",
+          "cypress/e2e/video-dashboard.cy.ts",
           "cypress/e2e/csv-export.cy.ts"
         ]
       },
       {
-        "shard": 28,
-        "duration": 17441,
+        "shard": 17,
+        "duration": 18715,
         "specs": [
-          "cypress/e2e/ubenchx-blackwell.cy.ts",
-          "cypress/e2e/api-documentation.cy.ts",
-          "cypress/e2e/chart-header-toolbar-overlap.cy.ts",
+          "cypress/e2e/landing-dashboard-navigation.cy.ts",
+          "cypress/e2e/first-token-limits.cy.ts",
+          "cypress/e2e/overview-a11y.cy.ts",
+          "cypress/e2e/compare-spec-decode.cy.ts"
+        ]
+      },
+      {
+        "shard": 18,
+        "duration": 18605,
+        "specs": [
+          "cypress/e2e/ubenchx-trainium3-power-throttling-details.cy.ts",
+          "cypress/e2e/gpu-compare-agentic-detail.cy.ts",
+          "cypress/e2e/compare-scenario-routes.cy.ts",
           "cypress/e2e/reliability-chart.cy.ts"
         ]
       },
       {
-        "shard": 29,
-        "duration": 17156,
+        "shard": 19,
+        "duration": 18810,
         "specs": [
-          "cypress/e2e/inference-replay.cy.ts",
-          "cypress/e2e/profit-route-params.cy.ts",
-          "cypress/e2e/agentic-quick-filters.cy.ts"
+          "cypress/e2e/ubenchx-blackwell-compute.cy.ts",
+          "cypress/e2e/news-layout.cy.ts",
+          "cypress/e2e/gradient-labels.cy.ts",
+          "cypress/e2e/chart-overflow-continuation.cy.ts"
         ]
       },
       {
-        "shard": 30,
-        "duration": 17475,
+        "shard": 20,
+        "duration": 18423,
         "specs": [
-          "cypress/e2e/current-inferencex-image.cy.ts",
-          "cypress/e2e/model-architecture.cy.ts",
-          "cypress/e2e/compare-precision.cy.ts",
-          "cypress/e2e/compare-per-dollar-redirect.cy.ts"
+          "cypress/e2e/url-params.cy.ts",
+          "cypress/e2e/agentx-telemetry.cy.ts",
+          "cypress/e2e/overlay-requested-hardware.cy.ts",
+          "cypress/e2e/fixed-sequence-logs.cy.ts"
         ]
       },
       {
-        "shard": 31,
-        "duration": 17593,
+        "shard": 21,
+        "duration": 18578,
         "specs": [
-          "cypress/e2e/navigation.cy.ts",
-          "cypress/e2e/evaluation-chart.cy.ts",
-          "cypress/e2e/profit-power-curves.cy.ts",
+          "cypress/e2e/ubenchx-trainium3-compute.cy.ts",
+          "cypress/e2e/calculator-overlay.cy.ts",
+          "cypress/e2e/line-labels.cy.ts",
+          "cypress/e2e/resident-sequence-lengths.cy.ts"
+        ]
+      },
+      {
+        "shard": 22,
+        "duration": 17817,
+        "specs": [
+          "cypress/e2e/ubenchx-huawei.cy.ts",
+          "cypress/e2e/site-search.cy.ts",
+          "cypress/e2e/compare-table.cy.ts"
+        ]
+      },
+      {
+        "shard": 23,
+        "duration": 17843,
+        "specs": [
+          "cypress/e2e/ubenchx-trainium3.cy.ts",
+          "cypress/e2e/cache-reuse.cy.ts",
+          "cypress/e2e/certified-power-filter.cy.ts"
+        ]
+      },
+      {
+        "shard": 24,
+        "duration": 18623,
+        "specs": [
+          "cypress/e2e/ubenchx-trainium3-topology-rendering.cy.ts",
+          "cypress/e2e/ai-chart.cy.ts",
+          "cypress/e2e/agentic-workload-explorer.cy.ts",
+          "cypress/e2e/compare-redirect.cy.ts"
+        ]
+      },
+      {
+        "shard": 25,
+        "duration": 18807,
+        "specs": [
+          "cypress/e2e/ubenchx.cy.ts",
+          "cypress/e2e/gpu-specs.cy.ts",
+          "cypress/e2e/yaxis-metrics-render.cy.ts",
           "cypress/e2e/sanity.cy.ts"
         ]
       },
       {
-        "shard": 32,
-        "duration": 17183,
+        "shard": 26,
+        "duration": 18615,
+        "specs": [
+          "cypress/e2e/throughput-calculator.cy.ts",
+          "cypress/e2e/operatorx.cy.ts",
+          "cypress/e2e/landing-performance.cy.ts",
+          "cypress/e2e/compare-precision.cy.ts"
+        ]
+      },
+      {
+        "shard": 27,
+        "duration": 17848,
+        "specs": [
+          "cypress/e2e/ubenchx-blackwell.cy.ts",
+          "cypress/e2e/profit-estimator-power-layout.cy.ts",
+          "cypress/e2e/overlay-optimal-only.cy.ts"
+        ]
+      },
+      {
+        "shard": 28,
+        "duration": 18470,
         "specs": [
           "cypress/e2e/ttft-x-axis-toggle.cy.ts",
+          "cypress/e2e/api-documentation.cy.ts",
+          "cypress/e2e/framework-line-label.cy.ts",
+          "cypress/e2e/compare-per-dollar-redirect.cy.ts"
+        ]
+      },
+      {
+        "shard": 29,
+        "duration": 18078,
+        "specs": [
+          "cypress/e2e/current-inferencex-image.cy.ts",
+          "cypress/e2e/custom-user-values.cy.ts",
+          "cypress/e2e/datasets-flamegraph-time.cy.ts",
+          "cypress/e2e/agentic-catalog.cy.ts"
+        ]
+      },
+      {
+        "shard": 30,
+        "duration": 17862,
+        "specs": [
+          "cypress/e2e/navigation.cy.ts",
+          "cypress/e2e/profit-route-params.cy.ts",
+          "cypress/e2e/agentx-optimizations.cy.ts"
+        ]
+      },
+      {
+        "shard": 31,
+        "duration": 18057,
+        "specs": [
+          "cypress/e2e/inference-replay.cy.ts",
+          "cypress/e2e/model-architecture.cy.ts",
+          "cypress/e2e/dropdown-switching.cy.ts"
+        ]
+      },
+      {
+        "shard": 32,
+        "duration": 18167,
+        "specs": [
           "cypress/e2e/agentic-detail-back-nav.cy.ts",
-          "cypress/e2e/overlay-requested-hardware.cy.ts"
+          "cypress/e2e/evaluation-chart.cy.ts",
+          "cypress/e2e/agentic-quick-filters.cy.ts"
         ]
       }
     ],
     "output": "timings.json",
-    "lowerBound": 20661,
-    "longest": 20661,
+    "lowerBound": 25920,
+    "longest": 25920,
     "overheadAboveLowerBound": 0
   },
   {
@@ -560,71 +551,71 @@
     "shards": [
       {
         "shard": 1,
-        "duration": 19388,
+        "duration": 18420,
         "specs": ["cypress/component/video-dashboard.cy.tsx"]
       },
       {
         "shard": 2,
-        "duration": 15049,
+        "duration": 14294,
         "specs": ["cypress/component/scatter-graph.cy.tsx"]
       },
       {
         "shard": 3,
-        "duration": 15092,
+        "duration": 14255,
         "specs": [
           "cypress/component/video-compare.cy.tsx",
           "cypress/component/multi-select.cy.tsx",
-          "cypress/component/gpu-graph.cy.tsx",
-          "cypress/component/inferencex-wordmark.cy.tsx",
-          "cypress/component/footer.cy.tsx",
-          "cypress/component/autumn-leaves-gutter.cy.tsx"
+          "cypress/component/cost-tier-selector.cy.tsx",
+          "cypress/component/data-table.cy.tsx",
+          "cypress/component/unofficial-banner.cy.tsx",
+          "cypress/component/scatter-label-overlap.cy.tsx"
         ]
       },
       {
         "shard": 4,
-        "duration": 15122,
+        "duration": 14263,
         "specs": [
           "cypress/component/chart-selectors.cy.tsx",
-          "cypress/component/quotes-content.cy.tsx",
-          "cypress/component/tab-nav.cy.tsx",
+          "cypress/component/chart-buttons.cy.tsx",
+          "cypress/component/gpu-graph.cy.tsx",
           "cypress/component/powerx-point-details.cy.tsx",
-          "cypress/component/powerx-facility-switch.cy.tsx",
-          "cypress/component/dataset-list.cy.tsx"
+          "cypress/component/profit-estimator-chart.cy.tsx",
+          "cypress/component/autumn-leaves-gutter.cy.tsx"
         ]
       },
       {
         "shard": 5,
-        "duration": 15098,
+        "duration": 14296,
         "specs": [
           "cypress/component/powerx-tutorial-layout.cy.tsx",
-          "cypress/component/chart-buttons.cy.tsx",
+          "cypress/component/component-css.cy.tsx",
           "cypress/component/power-telemetry.cy.tsx",
           "cypress/component/eval-chart-controls.cy.tsx",
-          "cypress/component/measured-metric-controls.cy.tsx",
-          "cypress/component/error-boundary.cy.tsx",
+          "cypress/component/inferencex-wordmark.cy.tsx",
+          "cypress/component/chart-point-details.cy.tsx",
           "cypress/component/run-detail-tables.cy.tsx"
         ]
       },
       {
         "shard": 6,
-        "duration": 15045,
+        "duration": 14296,
         "specs": [
           "cypress/component/chart-legend.cy.tsx",
           "cypress/component/power-timeline.cy.tsx",
           "cypress/component/video-quality-guide.cy.tsx",
-          "cypress/component/power-compare.cy.tsx",
           "cypress/component/bottom-toast.cy.tsx",
-          "cypress/component/unofficial-banner.cy.tsx",
-          "cypress/component/chart-point-details.cy.tsx"
+          "cypress/component/power-compare.cy.tsx",
+          "cypress/component/powerx-facility-switch.cy.tsx",
+          "cypress/component/dataset-list.cy.tsx"
         ]
       },
       {
         "shard": 7,
-        "duration": 14932,
+        "duration": 14180,
         "specs": [
           "cypress/component/date-picker.cy.tsx",
           "cypress/component/inference-chart-controls.cy.tsx",
-          "cypress/component/component-css.cy.tsx",
+          "cypress/component/quotes-content.cy.tsx",
           "cypress/component/scale-up-topology.cy.tsx",
           "cypress/component/eval-bar-chart.cy.tsx",
           "cypress/component/check-a11y.cy.tsx"
@@ -632,21 +623,21 @@
       },
       {
         "shard": 8,
-        "duration": 15040,
+        "duration": 14261,
         "specs": [
           "cypress/component/quick-filters-dialog.cy.tsx",
           "cypress/component/inference-tco-badges.cy.tsx",
           "cypress/component/header.cy.tsx",
-          "cypress/component/cost-tier-selector.cy.tsx",
-          "cypress/component/data-table.cy.tsx",
-          "cypress/component/profit-estimator-chart.cy.tsx",
-          "cypress/component/scatter-label-overlap.cy.tsx"
+          "cypress/component/tab-nav.cy.tsx",
+          "cypress/component/measured-metric-controls.cy.tsx",
+          "cypress/component/error-boundary.cy.tsx",
+          "cypress/component/footer.cy.tsx"
         ]
       }
     ],
     "output": "component-timings.json",
-    "lowerBound": 19388,
-    "longest": 19388,
+    "lowerBound": 18420,
+    "longest": 18420,
     "overheadAboveLowerBound": 0
   }
 ]
