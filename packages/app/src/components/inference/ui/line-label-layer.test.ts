@@ -116,6 +116,24 @@ describe('line-label placement', () => {
     expect(unanchored.x).toBeLessThan(100);
   });
 
+  it('anchors every column pill at its line end, even where two ends crowd', () => {
+    const facility = [0, 50, 100].map((x) => ({ x, y: 40 - x / 10 }));
+    const it_ = [0, 50, 100].map((x) => ({ x, y: 44 - x / 10 }));
+    const labels = placeLineLabels(
+      [
+        { ...series('facility', facility), endColumn: true },
+        { ...series('it', it_), endColumn: true },
+      ],
+      identity,
+      identity,
+      { collisionWidth: 60 },
+    );
+    expect(labels.map(({ key, x, y, endColumn }) => ({ key, x, y, endColumn }))).toEqual([
+      { key: 'facility', x: 100, y: 30, endColumn: true },
+      { key: 'it', x: 100, y: 34, endColumn: true },
+    ]);
+  });
+
   it('uses later candidates when the preferred anchor collides', () => {
     const labels = placeLineLabels(
       [

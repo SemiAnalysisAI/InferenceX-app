@@ -27,6 +27,8 @@ export interface LineLabelSeries<TPoint extends CartesianPoint> {
   points: readonly TPoint[];
   /** Anchor at the rightmost point first, as a flat reference line labels its value. */
   anchorEnd?: boolean;
+  /** Pill in the right-edge column, level with the line's right end (implies `anchorEnd`). */
+  endColumn?: boolean;
 }
 
 export interface LineLabelPlacement {
@@ -39,6 +41,8 @@ export interface LineLabelPlacement {
   visible: boolean;
   /** A flat reference line, labeled at its right end and always named: its pill is the value. */
   anchorEnd?: boolean;
+  /** Pill in the right-edge column, level with the line's right end. */
+  endColumn?: boolean;
 }
 
 export interface RectBounds {
@@ -413,6 +417,73 @@ function alternateAnchors(
   );
 }
 
+const END_COLUMN_INSET = 4;
+const END_COLUMN_ROWS = 6;
+
+/**
+ * Lays the `endColumn` pills out as one column against the plot's right edge, each level with
+ * its line's right end, top line first. A pill that would collide with a placed pill or cover a
+ * line, its own included, steps up or down a row at a time and keeps a leader to the line's end.
+ * Returns the keys it placed.
+ */
+function layoutEndColumn(
+  items: readonly PillLayoutItem[],
+  bounds: RectBounds,
+  placed: RectBounds[],
+  lines: readonly BoundedOccluder[],
+): Set<string> {
+  const keys = new Set<string>();
+  const column = items
+    .filter(({ label }) => label.endColumn && label.visible)
+    .map((item) => ({ ...item, local: pillLocalBox(item.node) }))
+    .filter((item): item is typeof item & { local: RectBounds } => item.local !== null)
+    .toSorted((a, b) => a.label.y - b.label.y);
+  // Pills keep their lines' top-to-bottom order, so the column reads like a legend.
+  let floor = -Infinity;
+  for (const { node, label, local } of column) {
+    const anchor = { x: label.x, y: label.y };
+    const height = local.bottom - local.top;
+    const rowHeight = height + 4;
+    const tx = bounds.right - END_COLUMN_INSET - local.right;
+    const centered = anchor.y - (local.top + local.bottom) / 2;
+    const offsets = [0];
+    for (let row = 1; row <= END_COLUMN_ROWS; row++) {
+      offsets.push(-row * rowHeight * 0.5, row * rowHeight * 0.5);
+    }
+    let chosen: { ty: number; box: RectBounds } | undefined;
+    let fallback: { ty: number; box: RectBounds } | undefined;
+    for (const offset of offsets) {
+      const shift = pillShiftIntoBounds(pillBoxAt(local, tx, centered + offset), bounds);
+      const ty = centered + offset + shift.y;
+      const box = pillBoxAt(local, tx, ty);
+      if (box.top < floor) continue;
+      if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
+      fallback ??= { ty, box };
+      // Keep clear of the end markers too, not just the line strokes.
+      const clearance = {
+        left: box.left - END_COLUMN_INSET,
+        right: box.right,
+        top: box.top - END_COLUMN_INSET,
+        bottom: box.bottom + END_COLUMN_INSET,
+      };
+      if (coversOtherPath(clearance, '', lines)) continue;
+      chosen = { ty, box };
+      break;
+    }
+    chosen ??= fallback ?? { ty: centered, box: pillBoxAt(local, tx, centered) };
+    node.setAttribute('transform', `translate(${tx},${chosen.ty})`);
+    if (node.hasAttribute(PLACEMENT_HIDDEN_ATTR)) {
+      node.removeAttribute(PLACEMENT_HIDDEN_ATTR);
+      node.dataset.visible = '1';
+    }
+    syncLeader(node, anchor, label.color, local, tx, chosen.ty, true);
+    placed.push(chosen.box);
+    floor = Math.max(floor, chosen.box.bottom);
+    keys.add(label.key);
+  }
+  return keys;
+}
+
 function layoutPills(
   items: readonly PillLayoutItem[],
   offsetX: number,
@@ -430,7 +501,10 @@ function layoutPills(
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
 
+  const columnKeys = bounds ? layoutEndColumn(items, bounds, placed, lines) : new Set<string>();
+
   for (const { node, label } of items) {
+    if (columnKeys.has(label.key)) continue;
     const primary = { x: label.x, y: label.y };
     const tx0 = label.x + offsetX;
     const ty0 = label.y + offsetY;
@@ -690,6 +764,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
       y,
       visible: true,
       ...(entry.anchorEnd ? { anchorEnd: true } : {}),
+      ...(entry.endColumn ? { endColumn: true } : {}),
     });
   };
 
@@ -697,7 +772,17 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
 
   for (const [seriesIndex, entry] of sorted.entries()) {
     if (entry.points.length === 0) continue;
-    const candidates = lineCandidates(entry.points, seriesIndex, entry.anchorEnd);
+    const candidates = lineCandidates(
+      entry.points,
+      seriesIndex,
+      entry.anchorEnd || entry.endColumn,
+    );
+
+    // A column pill always names its line's right end; the column layout stacks them.
+    if (entry.endColumn) {
+      emit(entry, candidates[0]);
+      continue;
+    }
 
     if (options.pinAnchors && options.anchors) {
       let anchorX = options.anchors.get(entry.key);
@@ -719,6 +804,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
         y,
         visible: true,
         ...(entry.anchorEnd ? { anchorEnd: true } : {}),
+        ...(entry.endColumn ? { endColumn: true } : {}),
       });
       continue;
     }

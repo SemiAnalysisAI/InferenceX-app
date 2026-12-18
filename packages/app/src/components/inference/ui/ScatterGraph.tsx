@@ -179,6 +179,7 @@ import {
 } from '@/components/inference/utils/point-identity';
 import {
   flatSeriesValue,
+  formatWatts,
   inferPowerCompare,
   isRatedWattsPoint,
   lineLabelHardwareKey,
@@ -2756,24 +2757,23 @@ const ScatterGraph = React.memo(
       const anchorEnd = (points: readonly InferenceData[]) =>
         points[0] !== undefined && isRatedWattsPoint(points[0], selectedYAxisMetric);
 
-      // The other boundary curves label at their right end, like the rated pills: the curves
-      // spread apart toward the end, so each short pill sits by its own line.
-      const boundaryEnd = (identity: ReturnType<typeof lineLabelIdentity>) =>
-        namedBoundaries && !identity.isBase && identity.variant?.kind === 'basis';
+      // A single chip's boundary lines all label in one column at the plot's right edge, each
+      // level with its line's right end, so every pill sits in the same place.
+      const endColumn = (identity: ReturnType<typeof lineLabelIdentity>) =>
+        namedBoundaries && (identity.isBase || identity.variant?.kind === 'basis');
 
-      // A boundary curve beside the chart's own line takes a short pill naming only the boundary
-      // ("Facility"): its color ties it to the chip's full pill, and a full name per curve
-      // crowds the pills off their lines. Flat rated lines keep the chip name and value.
+      // Beside the chip's own pill, the other lines' pills name only the boundary ("Facility",
+      // "TDP 1.4 kW"): the color ties them to the chip, and repeating its name per line would
+      // make the column several times wider than the free space past the curves' ends.
       const bareBoundaryLabel = (
         identity: ReturnType<typeof lineLabelIdentity>,
         points: readonly InferenceData[],
-      ): string | null =>
-        namedBoundaries &&
-        !identity.isBase &&
-        identity.variant?.kind === 'basis' &&
-        !(wattsAxis && flatSeriesValue(points.map((point) => point.y)) !== null)
-          ? powerVariantShortLabel(identity.variant, locale, powerLabelStyle)
-          : null;
+      ): string | null => {
+        if (!namedBoundaries || identity.isBase || identity.variant?.kind !== 'basis') return null;
+        const name = powerVariantShortLabel(identity.variant, locale, powerLabelStyle);
+        const flat = wattsAxis ? flatSeriesValue(points.map((point) => point.y)) : null;
+        return flat === null ? name : `${name} ${formatWatts(flat)}`;
+      };
 
       // Comparison lines carry no label pill (the legend's line styles name them) unless they
       // are flat references whose value is the point of the pill, e.g. "TDP 1 kW", or the
@@ -3147,7 +3147,8 @@ const ScatterGraph = React.memo(
                     )}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
-                  anchorEnd: anchorEnd(entry.points) || boundaryEnd(identity),
+                  anchorEnd: anchorEnd(entry.points),
+                  endColumn: endColumn(identity),
                 };
               });
             const overlayRunsByHw = new Map<string, Set<number>>();
@@ -3192,7 +3193,8 @@ const ScatterGraph = React.memo(
                   label: bare ?? `${label}${suffix}`,
                   color: overlayRunColor(group.runIndex),
                   points: group.points,
-                  anchorEnd: anchorEnd(group.points) || boundaryEnd(identity),
+                  anchorEnd: anchorEnd(group.points),
+                  endColumn: endColumn(identity),
                 },
               ];
             });

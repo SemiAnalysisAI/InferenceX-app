@@ -418,11 +418,13 @@ Query) sets `i_pcompare=boundaries`:
 
 - It draws all three per chip on one scatter (`COUNT_COMPARE_BASES`: GPU only solid, IT
   dashed, Facility dash-dot) with the Boundary legend section.
-- With one chip on the chart, every line's pill names its boundary, so a PNG export or a chart
-  with the legend hidden still says which line is which: the chip's own pill gains the boundary
-  ("GB300 NVL72 (vLLM) · GPU only"), and the other curves take short pills ("IT (no PUE)",
-  "Facility") at their right end. With several chips only the chip pills and rated values show,
-  and the legend keys the line styles. GPU role lines keep plain pills.
+- With one chip on the chart, every line's pill names it and all of them sit in one column at
+  the plot's right edge, level with each line's right end and in the lines' top-to-bottom
+  order, with a leader where a pill had to step off its line. The chip's own pill gains its
+  boundary ("GB300 NVL72 (vLLM) · GPU only"); the other lines name only theirs ("IT (no PUE)",
+  "Facility", "TDP 1.4 kW"). A PNG export or a chart with the legend hidden still says which
+  line is which. With several chips only the chip pills and rated values show, and the legend
+  keys the line styles. GPU role lines keep plain pills.
 - The X-Axis Metric and Show As controls apply as on any Power Draw chart.
 
 The **Provisioned Bound** toggle under Advanced (Off | All-in provisioned):
