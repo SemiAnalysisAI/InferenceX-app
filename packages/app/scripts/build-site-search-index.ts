@@ -1,7 +1,17 @@
 // Writes public/site-search/<locale>.json from the HTML `next build` prerendered, so opening site
 // search downloads one file instead of fetching and parsing every page in the browser.
-// Runs after `next build`; pages that were not prerendered keep their llms.txt summary.
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+// Runs after `next build`; pages that were not prerendered keep their llms.txt summary. When most
+// pages have no prerendered HTML, no file is written, so search keeps fetching pages in the browser
+// rather than serving an index of summaries.
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 
@@ -20,6 +30,8 @@ import {
 const root = path.join(import.meta.dirname, '..');
 const appDir = path.join(root, '.next/server/app');
 const outDir = path.join(root, 'public');
+// Below this share of pages indexed from HTML, the browser crawl gives better results.
+const MIN_HTML_COVERAGE = 0.5;
 
 interface Redirect {
   source: string;
@@ -63,15 +75,23 @@ const parse = (html: string) => new JSDOM(html).window.document;
 
 const llms = await llmsTxt();
 const seeds = parseLlmsTxt(await llms.text(), [SITE_URL]);
+rmSync(path.join(outDir, 'site-search'), { recursive: true, force: true });
 mkdirSync(path.join(outDir, 'site-search'), { recursive: true });
 
 for (const locale of ['en', 'zh'] satisfies Locale[]) {
   const index = await buildPrebuiltIndex({ locale, seeds, render, parse });
   const body = JSON.stringify(index);
-  writeFileSync(path.join(outDir, prebuiltIndexUrl(locale)), body);
   const pages = new Set(
     index.docs.filter((d) => d.source === 'page').map((d) => d.url.split('#')[0]),
   );
+  if (pages.size < index.paths.length * MIN_HTML_COVERAGE) {
+    const found = existsSync(appDir) ? readdirSync(appDir).slice(0, 20).join(', ') : 'missing';
+    console.warn(
+      `site search ${locale}: only ${pages.size} of ${index.paths.length} pages had prerendered HTML in ${appDir} (${found}); not writing an index, search will fetch pages in the browser`,
+    );
+    continue;
+  }
+  writeFileSync(path.join(outDir, prebuiltIndexUrl(locale)), body);
   console.log(
     `site search ${locale}: ${pages.size} of ${index.paths.length} pages from HTML, ${index.docs.length} sections, ${kb(body.length)} (${kb(gzipSync(body).length)} gzip)`,
   );

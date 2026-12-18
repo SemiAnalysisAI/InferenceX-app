@@ -12,7 +12,8 @@ site.
    the browser uses, and writes `public/site-search/en.json` and `public/site-search/zh.json`.
    Pages without prerendered HTML, or over 2.5 MB of HTML, keep their llms.txt title and summary
    as a `seed` doc. Redirects in the routes manifest are followed so results link to the final
-   path. The files are gitignored build output.
+   path. If fewer than half the pages have prerendered HTML, no file is written and the browser
+   uses the fallback below. The files are gitignored build output.
 2. **Live page.** When the dialog opens, the page on screen is split into sections from the live
    DOM. It replaces that page's build-time copy, so revalidated pages show current text.
 3. **Fallback.** If the index file is missing or has another `version` or `locale` (for example

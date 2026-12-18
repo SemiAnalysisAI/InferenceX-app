@@ -576,13 +576,19 @@ overflow skips. Duplicate request IDs, an incomplete successful population
 or a malformed stream give no allowance. The token checks still apply.
 Some AIPerf versions omit cancelled rows from JSONL. Only use the explicit
 profiling request count from the same export's `logs/aiperf.log` when sent,
-completed and cancelled reconcile without errors. Session counts and
-started-minus-success are not substitutes. A later replay can reuse that
-count only with a matching fingerprint of the CSV, JSONL and counts.
+completed and cancelled reconcile. A failed request does not void that
+count when the log's request errors equal its error records and the JSONL
+holds an explicit error record for every failure. It adds no allowance. The
+excess must still fit the cancelled count alone, and a window that mixes
+failed requests with rejected responses stays withheld.
+Session counts and started-minus-success are not substitutes. A later
+replay can reuse those counts only with a matching fingerprint of the CSV,
+JSONL and counts.
 Show completed response usage separately when available. Never subtract
 an estimated token count per abort or classify the excess as warmup.
-If a separate frontend pair passes coverage, keep those totals but
-withhold cache measurements from the affected worker window.
+If a separate frontend pair passes coverage, keep those totals and the
+worker cache rates, and record the extra worker requests as
+`server_cache_worker_excess_requests`.
 
 For TRT, a zero `prompt_cached_tokens` can coexist with positive
 `prompt_cache_hit_tokens` per level. Withhold the rate unless independent

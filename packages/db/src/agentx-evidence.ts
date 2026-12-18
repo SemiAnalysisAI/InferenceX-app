@@ -148,6 +148,7 @@ export function publicServerEvidence<
   const metrics = { ...row.metrics };
   delete metrics.server_phase_fingerprint;
   delete metrics.server_phase_response_errors;
+  delete metrics.server_phase_request_errors;
   delete metrics.server_phase_cancellations;
   const pool = publicKvPool(row.framework, row.disagg, metrics);
   if (pool === null) delete metrics.kv_cache_pool_tokens;
@@ -168,7 +169,8 @@ export function publicServerEvidence<
     !evidenceMarkers.some((key) => key in metrics) &&
     !('server_phase_fingerprint' in row.metrics) &&
     !('server_phase_cancellations' in row.metrics) &&
-    !('server_phase_response_errors' in row.metrics)
+    !('server_phase_response_errors' in row.metrics) &&
+    !('server_phase_request_errors' in row.metrics)
   ) {
     delete metrics.gpu_kv_cache_usage_pct;
     Object.assign(metrics, {

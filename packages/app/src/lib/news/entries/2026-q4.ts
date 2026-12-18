@@ -1421,4 +1421,29 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
         '在 GLM-5.3 Flash 的 AgentX 测试中，P90 端到端延迟为 7.5 至 15.5 秒时，采用 MXFP4 的 MI355X TokenSpeed 每美元处理的 token 数为排名第二的 FP4 或 FP8 系统的 1.2 至 1.7 倍。',
     },
   },
+  {
+    id: '2026-12-18-glm-53-flash-gb300-dynamo-sglang-megakernel',
+    date: '2026-12-18',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-03',
+      after: '2026-12-14',
+      runs: { before: '47017275805', after: '49285399141' },
+    },
+    en: {
+      title: 'GLM-5.3 Flash FP4 on GB300 NVL72 Dynamo SGLang: up to 1.26x faster per user',
+      summary:
+        'With the NVIDIA megakernel on low-latency decodes and new SM103 kernels on DEP8 decodes, GB300 NVL72 Dynamo SGLang serves AgentX GLM-5.3 Flash up to 1.26x faster per user at the same concurrency, while total throughput per GPU holds or improves.',
+    },
+    zh: {
+      title: 'GLM-5.3 Flash FP4 在 GB300 NVL72 Dynamo SGLang 上单用户速度最高提升至 1.26 倍',
+      summary:
+        '低延迟 decode 启用 NVIDIA megakernel、DEP8 decode 启用新的 SM103 kernel 后，在 GLM-5.3 Flash 的 AgentX 测试中，GB300 NVL72 Dynamo SGLang 在相同并发下的单用户速度最高提升至原来的 1.26 倍，单卡总吞吐量持平或有所提升。',
+    },
+  },
 ];
