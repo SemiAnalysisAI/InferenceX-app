@@ -154,15 +154,21 @@ function githubFailure(response: Response, message: string): NextResponse {
   return errorJson(message, response.status, missing ? MISSING_RUN_CACHE_CONTROL : UNCACHED);
 }
 
-/** Normalize raw artifact rows into the BenchmarkRow shape the frontend expects. */
+/**
+ * Normalize raw artifact rows into the BenchmarkRow shape the frontend expects. Rows that are not
+ * JSON objects are skipped, as in ingest. `withheld` collects the points left out for failed
+ * required power, which still hold their point against an older aggregate copy.
+ */
 export function normalizeArtifactRows(
   rawRows: Record<string, unknown>[],
   date: string,
   runUrl: string | null = null,
+  withheld?: BenchmarkRow[],
 ): BenchmarkRow[] {
   const tracker = createSkipTracker();
   const results: BenchmarkRow[] = [];
   for (const raw of rawRows) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const params = mapBenchmarkRow(
       raw as Record<string, any>,
       tracker,
@@ -170,10 +176,11 @@ export function normalizeArtifactRows(
       artifactRunId(runUrl),
       { allowUnregistered: true },
     );
+    if (!params) continue;
     // A required point without valid power failed; ingest withholds it, so the overlay does too.
-    if (!params || requiredPowerFailure(raw, params)) continue;
+    const target = requiredPowerFailure(raw, params) ? withheld : results;
     const { config } = params;
-    results.push({
+    target?.push({
       // Synthetic id — overlay rows aren't persisted, so trace_replay lookups
       // (keyed on benchmark_results.id) will always miss, which is the
       // intended behaviour: overlays never have stored trace_replay blobs.
@@ -276,6 +283,33 @@ const configColumnsKey = (row: ConfigColumns): string =>
     row.num_prefill_gpu,
     row.num_decode_gpu,
   ].join('|');
+
+/** Identity of a benchmark point, matching `benchmarkPointKey` in the ingest ETL. */
+const benchmarkRowPointKey = (row: BenchmarkRow): string =>
+  JSON.stringify([
+    configColumnsKey(row),
+    row.is_multinode,
+    row.benchmark_type,
+    row.isl,
+    row.osl,
+    row.conc,
+    row.offload_mode,
+    row.recipe_fingerprint,
+  ]);
+
+/**
+ * Per-job rows first, then the rows of a legacy `results_bmk` aggregate whose point no per-job
+ * artifact holds, as ingest does. A per-job point that was withheld still holds its point.
+ */
+export function mergeAggregateRows(
+  perJob: readonly BenchmarkRow[],
+  perJobWithheld: readonly BenchmarkRow[],
+  aggregate: readonly BenchmarkRow[],
+): BenchmarkRow[] {
+  if (perJob.length + perJobWithheld.length === 0) return [...aggregate];
+  const held = new Set([...perJob, ...perJobWithheld].map(benchmarkRowPointKey));
+  return [...perJob, ...aggregate.filter((row) => !held.has(benchmarkRowPointKey(row)))];
+}
 
 export function withRunSpeculation(
   evaluations: EvalRow[],
@@ -496,26 +530,23 @@ async function processSingleRun(
     .filter((a) => a.name === 'changelog-metadata')
     .toSorted((a, b) => b.id - a.id)[0];
 
-  // Agentic-only sweeps never run the collect-results merge job (run-sweep.yml
-  // only triggers it for fixed-seq sweeps), so they upload per-config
-  // `bmk_agentic_<config>` artifacts with no merged `results_bmk`. Fall back to
-  // downloading those directly. When `results_bmk` exists it already contains
-  // every `bmk_*` row (the merge job downloads the `bmk_*` pattern), so the
-  // fallback must stay off in that case — running both would double-count.
+  // Each benchmark job uploads its own `bmk_<config>` artifact, and those are
+  // the source of truth: a run needs no merged `results_bmk`. Runs from before
+  // the collect-results job was removed also carry `results_bmk`, a copy of the
+  // same rows. It is read only to fill points that no per-job artifact holds
+  // (`mergeAggregateRows`), so a run with both never double-counts.
   // Same-name re-uploads keep only the newest (highest id), mirroring the
   // merged-artifact selection above.
-  const perConfigBmkArtifacts: GithubArtifact[] = bmkArtifact
-    ? []
-    : [
-        ...artifacts
-          .filter((a) => a.name.startsWith('bmk_'))
-          .reduce((byName, a) => {
-            const prev = byName.get(a.name);
-            if (!prev || a.id > prev.id) byName.set(a.name, a);
-            return byName;
-          }, new Map<string, GithubArtifact>())
-          .values(),
-      ];
+  const perConfigBmkArtifacts: GithubArtifact[] = [
+    ...artifacts
+      .filter((a) => a.name.startsWith('bmk_'))
+      .reduce((byName, a) => {
+        const prev = byName.get(a.name);
+        if (!prev || a.id > prev.id) byName.set(a.name, a);
+        return byName;
+      }, new Map<string, GithubArtifact>())
+      .values(),
+  ];
 
   if (!bmkArtifact && perConfigBmkArtifacts.length === 0 && !evalArtifact) {
     const code = missingResultsCode(run, listed);
@@ -535,15 +566,8 @@ async function processSingleRun(
   let evaluations: EvalRow[] = [];
   let nextEvalConfigIdOffset = evalConfigIdOffset;
 
-  if (bmkArtifact) {
-    const { rows, errorResponse } = await downloadArtifactRows(
-      bmkArtifact.archive_download_url,
-      githubToken,
-      runId,
-    );
-    if (errorResponse) return { errorResponse };
-    benchmarks = normalizeArtifactRows(rows, date, runUrl || null);
-  } else if (perConfigBmkArtifacts.length > 0) {
+  const perJobWithheld: BenchmarkRow[] = [];
+  if (perConfigBmkArtifacts.length > 0) {
     const rawRows: Record<string, unknown>[] = [];
     for (let i = 0; i < perConfigBmkArtifacts.length; i += PER_CONFIG_DOWNLOAD_BATCH_SIZE) {
       const batch = perConfigBmkArtifacts.slice(i, i + PER_CONFIG_DOWNLOAD_BATCH_SIZE);
@@ -555,7 +579,20 @@ async function processSingleRun(
         rawRows.push(...result.rows);
       }
     }
-    benchmarks = normalizeArtifactRows(rawRows, date, runUrl || null);
+    benchmarks = normalizeArtifactRows(rawRows, date, runUrl || null, perJobWithheld);
+  }
+  if (bmkArtifact) {
+    const { rows, errorResponse } = await downloadArtifactRows(
+      bmkArtifact.archive_download_url,
+      githubToken,
+      runId,
+    );
+    if (errorResponse) return { errorResponse };
+    benchmarks = mergeAggregateRows(
+      benchmarks,
+      perJobWithheld,
+      normalizeArtifactRows(rows, date, runUrl || null),
+    );
   }
 
   if (benchmarks.length > 0 && changelogArtifact) {

@@ -484,6 +484,28 @@ The cluster average is then a mean across those logical engines on the union of 
 
 Engines are ordered by role, then numeric rank, then worker — never by the composed display string, which would sort `"decode 10"` before `"decode 2"` and scramble DP ranks. The role is only shown when engines actually differ in role, so an aggregated deployment reads `DP 0…DP 3` rather than `decode 0…decode 3`.
 
+### Per-job benchmark measurements
+
+The benchmark mapper is shared by production, staging, manual ingest and the
+unofficial run overlay. Deploy it before switching the producer. New jobs upload
+point JSON under `bmk_*` instead of publishing a second, run-wide `results_bmk`
+file. Older rows without a version marker keep their existing derived values.
+
+- Fixed sequence: `fixed_throughput_version: 1` supplies measured token rates,
+  physical GPU counts and `fixed_latency_ms`. Divide output by decode GPUs and
+  input by prefill GPUs for split deployments. Normalize milliseconds to seconds
+  and invert positive TPOT values for interactivity.
+- AgentX: `request_signals.version: 1` supplies numeric latency columns in
+  milliseconds, output lengths aligned with end-to-end latency, completion
+  offsets and duration in nanoseconds. Compute rates and distributions before
+  flattening. Keep token counts and power validation with the point. Do not
+  write raw arrays into the metrics column.
+
+Check the raw point and its matching attempt before diagnosing missing metrics.
+Use the app's run comparison for deltas, not a benchmark-job comparison against
+the production database. An old reader cannot derive the new fields. Roll the
+producer back first and keep the reader available for already generated runs.
+
 ### AgentX headline counters at ingest
 
 Deploy the app reader before removing the InferenceX producer roll-up. The

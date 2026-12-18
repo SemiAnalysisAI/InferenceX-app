@@ -25,6 +25,7 @@ mock.module('@/lib/benchmarks/benchmark-query-cache.server', () => ({
 const {
   GET,
   githubRateLimitRetryAfter,
+  mergeAggregateRows,
   missingResultsCode,
   normalizeArtifactRows,
   normalizeEvalArtifactRows,
@@ -116,6 +117,47 @@ function rawEvalRow(overrides: Record<string, unknown> = {}): Record<string, unk
     ...overrides,
   };
 }
+
+const overlayRows = (...raw: Record<string, unknown>[]) => normalizeArtifactRows(raw, '2026-03-01');
+
+describe('mergeAggregateRows', () => {
+  it('returns a legacy aggregate unchanged when the run has no per-job rows', () => {
+    const aggregate = overlayRows(rawRow(), rawRow());
+    expect(mergeAggregateRows([], [], aggregate)).toEqual(aggregate);
+  });
+
+  it('keeps the per-job copy of a point and adds aggregate points no per-job row holds', () => {
+    const perJob = overlayRows(rawRow({ tput_per_gpu: 7 }));
+    const aggregate = overlayRows(
+      rawRow({ tput_per_gpu: 1 }),
+      rawRow({ conc: 256 }),
+      rawRow({ recipe_fingerprint: 'other-recipe' }),
+      rawAgenticRow({ users: 128 }),
+    );
+    const merged = mergeAggregateRows(perJob, [], aggregate);
+    expect(merged.map((row) => [row.benchmark_type, row.conc, row.metrics.tput_per_gpu])).toEqual([
+      ['single_turn', 128, 7],
+      ['single_turn', 256, 100.5],
+      ['single_turn', 128, 100.5],
+      ['agentic_traces', 128, 20000],
+    ]);
+  });
+
+  it('lets a withheld per-job point hold its point against the aggregate', () => {
+    const withheld: BenchmarkRow[] = [];
+    const perJob = normalizeArtifactRows(
+      [rawRow({ require_power: true }), rawRow({ conc: 64 })],
+      '2026-03-01',
+      null,
+      withheld,
+    );
+    expect(perJob.map((row) => row.conc)).toEqual([64]);
+    expect(withheld.map((row) => row.conc)).toEqual([128]);
+    expect(
+      mergeAggregateRows(perJob, withheld, overlayRows(rawRow())).map((row) => row.conc),
+    ).toEqual([64]);
+  });
+});
 
 describe('normalizeArtifactRows', () => {
   it('converts raw artifact row to BenchmarkRow shape', () => {
@@ -596,6 +638,36 @@ function mockRunWithBenchmarks(status: string | null) {
   ]);
 }
 
+/** Mocks run 888 with the listed artifacts; each download answers with the next zip's entries. */
+function mockRunArtifacts(
+  artifacts: { name: string; id: number; archive_download_url: string }[],
+  zips: Record<string, string>[],
+) {
+  mockFetch.mockResolvedValueOnce({
+    ok: true,
+    json: () =>
+      Promise.resolve({
+        id: 888,
+        head_branch: 'main',
+        html_url: 'http://github.com/run/888',
+        created_at: '2026-07-07T00:00:00Z',
+      }),
+  });
+  mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ artifacts }) });
+  for (const zip of zips) {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+    });
+    mockGetEntries.mockReturnValueOnce(
+      Object.entries(zip).map(([entryName, contents]) => ({
+        entryName,
+        getData: () => Buffer.from(contents),
+      })),
+    );
+  }
+}
+
 describe('githubRateLimitRetryAfter', () => {
   it('ignores failures that are not rate limits', () => {
     expect(githubRateLimitRetryAfter(response(404, {}))).toBeNull();
@@ -886,7 +958,7 @@ describe('GET /api/unofficial-run', () => {
     },
   );
 
-  it('falls back to per-config bmk_* artifacts when results_bmk is missing (agentic-only sweeps)', async () => {
+  it('reads per-config bmk_* artifacts when results_bmk is missing (agentic-only sweeps)', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: () =>
@@ -966,51 +1038,89 @@ describe('GET /api/unofficial-run', () => {
     expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 
-  it('does not download per-config bmk_* artifacts when results_bmk exists', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () =>
-        Promise.resolve({
-          id: 888,
-          head_branch: 'main',
-          html_url: 'http://github.com/run/888',
-          created_at: '2026-07-07T00:00:00Z',
-        }),
-    });
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () =>
-        Promise.resolve({
-          artifacts: [
-            {
-              name: 'results_bmk',
-              id: 40,
-              archive_download_url: 'http://dl-merged',
-            },
-            {
-              name: 'bmk_agentic_dsv4_conc72',
-              id: 41,
-              archive_download_url: 'http://dl-a',
-            },
-          ],
-        }),
-    });
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
-    });
-    mockGetEntries.mockReturnValueOnce([
-      {
-        entryName: 'agg_bmk.json',
-        getData: () => Buffer.from(JSON.stringify([rawRow(), rawAgenticRow()])),
-      },
-    ]);
+  it('reads a fixed-sequence run from per-job bmk_* artifacts with no results_bmk', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'bmk_dsr1_conc128_h200-nv_0', id: 40, archive_download_url: 'http://dl-a' },
+        { name: 'bmk_dsr1_conc256_h200-nv_1', id: 41, archive_download_url: 'http://dl-b' },
+        { name: 'server_logs_dsr1_conc128_h200-nv_0', id: 42, archive_download_url: 'http://log' },
+      ],
+      [
+        { 'dsr1_conc128.json': JSON.stringify(rawRow()) },
+        { 'dsr1_conc256.json': JSON.stringify(rawRow({ conc: 256 })) },
+      ],
+    );
 
     const res = await GET(makeRequest('runId=888'));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.benchmarks).toHaveLength(2);
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(
+      body.benchmarks.map((b: BenchmarkRow) => b.conc).toSorted((a: number, b: number) => a - b),
+    ).toEqual([128, 256]);
+    expect(mockFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('reads per-job bmk_* artifacts first and results_bmk only for points they lack', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'results_bmk', id: 40, archive_download_url: 'http://dl-merged' },
+        { name: 'bmk_agentic_dsv4_conc72', id: 41, archive_download_url: 'http://dl-a' },
+      ],
+      [
+        { 'dsv4_conc72.json': JSON.stringify(rawAgenticRow()) },
+        { 'agg_bmk.json': JSON.stringify([rawRow(), rawAgenticRow({ tput_per_gpu: 1 })]) },
+      ],
+    );
+
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(
+      body.benchmarks.map((b: BenchmarkRow) => [b.benchmark_type, b.metrics.tput_per_gpu]),
+    ).toEqual([
+      ['agentic_traces', 20000],
+      ['single_turn', 100.5],
+    ]);
+    expect(mockFetch.mock.calls.slice(2).map(([url]) => url)).toEqual([
+      'http://dl-a',
+      'http://dl-merged',
+    ]);
+  });
+
+  it('does not restore from results_bmk a point whose per-job copy failed required power', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'results_bmk', id: 40, archive_download_url: 'http://dl-merged' },
+        { name: 'bmk_dsr1_conc128_h200-nv_0', id: 41, archive_download_url: 'http://dl-a' },
+      ],
+      [
+        { 'dsr1_conc128.json': JSON.stringify(rawRow({ require_power: true })) },
+        { 'agg_bmk.json': JSON.stringify([rawRow(), rawRow({ conc: 256 })]) },
+      ],
+    );
+
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.benchmarks.map((b: BenchmarkRow) => b.conc)).toEqual([256]);
+  });
+
+  it('skips malformed per-job files and rows that are not objects', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'bmk_dsr1_conc128_h200-nv_0', id: 40, archive_download_url: 'http://dl-a' },
+        { name: 'bmk_dsr1_conc256_h200-nv_1', id: 41, archive_download_url: 'http://dl-b' },
+      ],
+      [
+        { 'truncated.json': '{"hw":', 'null.json': 'null', 'dsr1_conc128.json': '[1, null, []]' },
+        { 'dsr1_conc256.json': JSON.stringify([rawRow({ conc: 256 }), 'text']) },
+      ],
+    );
+
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.benchmarks.map((b: BenchmarkRow) => b.conc)).toEqual([256]);
   });
 
   it('keeps only the newest per-config artifact when names repeat', async () => {

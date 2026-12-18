@@ -48,7 +48,18 @@ beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-ci-run-pglite-'));
   writeJson('bmk_dsr1_1k1k_fp8_vllm_tp8-ep1-dpafalse_conc4-8_h200/results.json', [
     benchmarkRow(4, 1000),
-    benchmarkRow(8, 1800),
+    {
+      ...benchmarkRow(8, 0),
+      tput_per_gpu: undefined,
+      median_ttft: undefined,
+      mean_tpot: undefined,
+      fixed_throughput_version: 1,
+      is_multinode: false,
+      total_token_throughput: 14400,
+      output_throughput: 6400,
+      throughput_gpu_count: 8,
+      fixed_latency_ms: { median_ttft_ms: 50, mean_tpot_ms: 12 },
+    },
     // REQUIRE_POWER failed this point, so ingest withholds it.
     { ...benchmarkRow(32, 2400), require_power: true, power_valid: 0 },
   ]);
@@ -63,11 +74,21 @@ beforeAll(async () => {
       scenario_type: 'agentic-coding',
       users: 16,
       num_requests_successful: 2,
-      request_metrics: { tokens: { input: { total: 3000 } } },
+      num_gpus: 8,
+      request_metrics: { tokens: { input: { total: 3000 }, output_actual: { total: 200 } } },
+      request_signals: {
+        version: 1,
+        duration_ns: 800000000,
+        end_ns: [0, 400000000],
+        ttft_ms: [200, 200],
+        itl_ms: [15, 15],
+        full_response_itl_ms: [],
+        e2el_ms: [600, 400],
+        osl: [100, 100],
+      },
       server_metrics_metadata: { version: 1, endpoint_roles: { 'proxy:8000': 'router' } },
       tp: 8,
       ep: 1,
-      tput_per_gpu: 500,
     },
   ]);
   const traceDir = path.join(dir, `agentic_${TRACE_SUFFIX}`, 'trace_replay');
@@ -81,7 +102,7 @@ beforeAll(async () => {
           metrics: {
             input_sequence_length: { value: 1000 * turn },
             output_sequence_length: { value: 100 },
-            request_latency: { value: 2000 },
+            request_latency: { value: turn === 1 ? 600 : 400 },
             time_to_first_token: { value: 200 },
           },
         }),
