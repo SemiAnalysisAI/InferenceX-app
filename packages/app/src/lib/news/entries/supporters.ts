@@ -1,6 +1,58 @@
 import type { NewsEntry } from '../news';
 import { LOGO } from './logos';
 
+// The first 21 quotes predate the public repository. Red Hat was added
+// to the carousel when Michael Goin's existing quote was reattributed.
+const earlySupporters: readonly NewsEntry[] = [
+  {
+    id: '2026-02-07-supporter-first-quotes',
+    date: '2026-02-07',
+    tag: 'supporter',
+    logo: LOGO.semianalysis,
+    href: '/quotes',
+    en: {
+      title: 'InferenceMAX publishes its first 20 supporter quotes',
+      summary:
+        'The first quotes came from people at OpenAI, AMD, NVIDIA, Microsoft, Together AI, vLLM, the PyTorch Foundation, Oracle, CoreWeave, Nebius, Crusoe, Supermicro, TensorWave and Vultr.',
+    },
+    zh: {
+      title: 'InferenceMAX 发布首批 20 条支持者寄语',
+      summary:
+        '首批寄语来自 OpenAI、AMD、NVIDIA、Microsoft、Together AI、vLLM、PyTorch Foundation、Oracle、CoreWeave、Nebius、Crusoe、Supermicro、TensorWave 和 Vultr 的成员。',
+    },
+  },
+  {
+    id: '2026-03-03-supporter-gpu-mode',
+    date: '2026-03-03',
+    tag: 'supporter',
+    logo: '/logos/gpu-mode.png',
+    href: '/quotes#quote-gpu-mode',
+    en: {
+      title: 'GPU Mode founder Mark Saroufim joins the supporters page',
+      summary: 'Saroufim highlights the importance of open source benchmarks for inference.',
+    },
+    zh: {
+      title: '支持者页面新增 GPU Mode 创始人 Mark Saroufim 的寄语',
+      summary: 'Saroufim 强调了开源基准测试对推理性能评估的重要性。',
+    },
+  },
+  {
+    id: '2026-04-10-supporter-red-hat',
+    date: '2026-04-10', // #179
+    tag: 'supporter',
+    logo: '/logos/redhat.svg',
+    href: '/quotes#quote-red-hat',
+    en: {
+      title: 'Red Hat joins the supporter carousel',
+      summary: 'Michael Goin’s quote now lists his roles at Red Hat and as a vLLM core maintainer.',
+    },
+    zh: {
+      title: '支持者轮播栏新增 Red Hat',
+      summary: 'Michael Goin 的寄语署名现列出他在 Red Hat 的职务和 vLLM 核心维护者身份。',
+    },
+  },
+];
+
 // Dates are the UTC merge dates of the first PR publishing each quote.
 // Keep IDs independent of later edits to the quote or its attribution.
 const supporters = [
@@ -348,7 +400,7 @@ const supporters = [
   },
 ];
 
-export const NEWS_SUPPORTERS: readonly NewsEntry[] = supporters.map(
+const quoteAnnouncements: readonly NewsEntry[] = supporters.map(
   ({ date, slug, org, logo, contributor, en, zh }) => ({
     id: `${date}-supporter-${slug}`,
     date,
@@ -365,3 +417,5 @@ export const NEWS_SUPPORTERS: readonly NewsEntry[] = supporters.map(
     },
   }),
 );
+
+export const NEWS_SUPPORTERS: readonly NewsEntry[] = [...earlySupporters, ...quoteAnnouncements];
