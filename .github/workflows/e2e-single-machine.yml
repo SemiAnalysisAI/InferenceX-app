@@ -11,15 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  connect:
-    name: Hung connections, ${{ matrix.kernel }} timeouts (${{ matrix.rep }})
+  resolve:
+    name: Lookup against connect (${{ matrix.rep }})
     timeout-minutes: 12
     runs-on: modal-ubuntu-latest
     permissions: {}
     strategy:
       fail-fast: false
       matrix:
-        kernel: [default, short]
         rep:
           [
             1,
@@ -64,16 +63,22 @@ jobs:
             40,
           ]
     steps:
-      - name: Open sixty connections to github.com and let a hung one run its course
-        env:
-          KERNEL: ${{ matrix.kernel }}
+      - name: Time sixty lookups and sixty connections to a fixed address
         run: |
-          if [ "$KERNEL" = short ]; then
-            sudo sysctl -w net.ipv4.tcp_syn_retries=2 net.ipv4.tcp_retries2=5
-          fi
+          echo "CONF $(grep -v '^#' /etc/resolv.conf | tr '\n' ';')"
+          echo "CONF $(grep '^hosts' /etc/nsswitch.conf)"
+          ip=''
           for attempt in $(seq 60); do
+            start=$(date +%s%N)
             code=0
-            out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_total} %{remote_ip}' -m 330 https://github.com/ 2>&1) || code=$?
-            if [ "$code" != 0 ]; then echo "PROBE attempt=$attempt exit=$code ${out//$'\n'/ }"; fi
+            answer=$(timeout 30 getent ahostsv4 github.com | awk 'NR==1{print $1}') || code=$?
+            ms=$(( ($(date +%s%N) - start) / 1000000 ))
+            if [ -n "$answer" ]; then ip=$answer; fi
+            if [ "$ms" -gt 1000 ] || [ -z "$answer" ]; then echo "PROBE lookup attempt=$attempt ms=$ms answer=${answer:-none}"; fi
+            if [ -n "$ip" ]; then
+              code=0
+              out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_total}' --resolve "github.com:443:$ip" -m 30 https://github.com/ 2>&1) || code=$?
+              if [ "$code" != 0 ]; then echo "PROBE connect attempt=$attempt exit=$code ${out//$'\n'/ }"; fi
+            fi
           done
           echo "PROBE done"
