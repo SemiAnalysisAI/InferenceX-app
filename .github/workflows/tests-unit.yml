@@ -13,30 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed files
-    timeout-minutes: 10
-    runs-on: modal-ubuntu-latest
-    permissions:
-      pull-requests: read # List the pull request's changed files.
-    outputs:
-      run: ${{ steps.match.outputs.run }}
-    steps:
-      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
-      - id: match
-        uses: $/.github/actions/changed-files
-        with:
-          token: ${{ github.token }}
-          pattern: '^(\.github/workflows/tests-unit\.yml$|\.github/actions/|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
-
   unit:
     name: Unit tests (${{ matrix.name }})
-    needs: changes
-    if: ${{ needs.changes.outputs.run == 'true' && !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read # List the pull request's changed files.
     strategy:
       fail-fast: false
       matrix:
@@ -52,17 +36,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup-workspace
+      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
+      # The check is a step here because a job of its own delayed every run by its startup.
+      - id: changes
+        uses: ./.github/actions/changed-files
+        with:
+          token: ${{ github.token }}
+          pattern: '^(\.github/workflows/tests-unit\.yml$|\.github/actions/|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
+      - uses: ./.github/actions/setup-workspace
+        if: ${{ steps.changes.outputs.run == 'true' }}
         with:
           sticky-disks: 'false'
       - name: Unit tests
+        if: ${{ steps.changes.outputs.run == 'true' }}
         env:
           WORKSPACES: ${{ matrix.workspaces }}
         run: for dir in $WORKSPACES; do bun run --cwd "$dir" test:unit; done
 
   result:
     name: Unit tests
-    needs: [changes, unit]
+    needs: [unit]
     if: ${{ always() }}
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
