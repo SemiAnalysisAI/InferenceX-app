@@ -20,6 +20,26 @@ const agg: BenchmarkCurveInput = {
 };
 
 describe('benchmarkCurveScope', () => {
+  it('separates only the TokenSpeed methods assigned to distinct Kimi K3.1 graphs', () => {
+    const kimi = { ...agg, model: 'kimik3.1', framework: 'tokenspeed' };
+    const dspark = benchmarkCurveScope(kimi);
+    const dflash = benchmarkCurveScope({ ...kimi, spec_method: 'draft_model' });
+    expect(dspark).not.toBe(dflash);
+    expect(benchmarkCurveScope({ ...kimi, disagg: true, offload_mode: 'on' })).toBe(dspark);
+    const shared = benchmarkCurveScope({ ...kimi, spec_method: 'none' });
+    expect(shared).not.toBe(dspark);
+    expect(shared).not.toBe(dflash);
+    expect(benchmarkCurveScope({ ...kimi, spec_method: 'other' })).toBe(shared);
+    for (const row of [
+      { ...kimi, framework: 'vllm' },
+      { ...kimi, framework: 'dynamo-sglang' },
+      { ...kimi, model: 'kimik3' },
+    ]) {
+      expect(benchmarkCurveScope({ ...row, spec_method: 'draft_model' })).toBe(
+        benchmarkCurveScope(row),
+      );
+    }
+  });
   it('replaces AgentX curves across topology, speculative decoding and offload choices', () => {
     expect(benchmarkCurveScope(agg)).toBe(
       benchmarkCurveScope({

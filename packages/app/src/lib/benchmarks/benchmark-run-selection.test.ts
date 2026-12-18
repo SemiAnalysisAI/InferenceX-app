@@ -73,6 +73,14 @@ describe('PR #2939 AgentX replacement', () => {
   });
 });
 
+it('keeps the other TokenSpeed drafter when selecting the latest or pinning a Kimi run', () => {
+  const dspark = { ...old, model: 'kimik3.1', framework: 'tokenspeed' };
+  const dflash = { ...dspark, id: 2, spec_method: 'draft_model' };
+  const pd = { ...dflash, id: 3, disagg: true, date: '2026-09-11', workflow_run_id: 2437 };
+  expect(dedupeRowsToLatestPerConfig([dspark, dflash, pd])).toEqual([dspark, pd]);
+  expect(mergeRunScopedRows([pd], [dspark, dflash])).toEqual([pd, dspark]);
+});
+
 let nextId = 500000;
 /** One run's curve on the GB300 Dynamo TRT-LLM FP4 AgentX line unless `line` moves it. */
 function curve(

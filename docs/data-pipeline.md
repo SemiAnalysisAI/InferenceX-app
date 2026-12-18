@@ -134,9 +134,12 @@ metrics for those points.
 ### AgentX Curve Replacement Scope
 
 For `agentic_traces`, a curve is identified by model, hardware, framework, precision,
-and workload (benchmark type and sequence lengths). AGG/disagg, parallelism,
-speculative decoding, offload mode, and recipe fingerprint describe individual
-points within that curve; they do not start independently replaceable curves.
+and workload (benchmark type and sequence lengths). If a framework serves multiple
+drafter graphs for the same model, each graph has its own snapshot. For Kimi K3.1
+Pro on TokenSpeed, a DFlash (`draft_model`) sweep leaves DSpark (`mtp`) intact
+and vice versa. Unassigned methods share the original scope across both graphs.
+AGG/disagg, parallelism, other speculative decoding choices, offload mode and
+recipe fingerprint remain point attributes within each curve.
 A new normal sweep owns the complete curve, including which variants are absent.
 If one sweep contains both AGG and disagg points, both remain visible.
 Fixed-sequence workloads retain their existing separate spec-method, disagg, and
@@ -144,6 +147,10 @@ offload scopes. Models, hardware, frameworks and precisions always stay separate
 
 The client uses the same replacement scope when selecting official runs. An
 unofficial overlay remains a separate comparison; it does not replace official data.
+
+When adding method-specific `drafterVariants`, update `benchmark_curve_scope` in a
+new migration and refresh affected run lines as in migration 032. Apply the
+migration before deploying readers and invalidate the benchmark caches afterward.
 
 Eligible rows are the successful benchmark rows from the latest stored run
 attempt. Overall workflow status is not a completeness signal: accepted benchmarks

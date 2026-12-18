@@ -1,4 +1,9 @@
-import { INTERCHANGEABLE_RELEASE_MODEL } from './models';
+import {
+  DB_MODEL_TO_DISPLAY,
+  INTERCHANGEABLE_RELEASE_MODEL,
+  engineFamilyOf,
+  modelDrafterVariants,
+} from './models';
 
 export interface BenchmarkCurveInput {
   model?: string;
@@ -13,6 +18,21 @@ export interface BenchmarkCurveInput {
   offload_mode?: string | null;
 }
 
+// Only engines whose spec method selects a drafter graph need a narrower scope.
+// Primary engines already have distinct framework keys. Unassigned methods share
+// the original scope. Keep benchmark_curve_scope in sync (migration 032).
+function agenticDrafterScope({ model, framework, spec_method }: BenchmarkCurveInput): string {
+  if (!model) return '';
+  const variants = modelDrafterVariants(DB_MODEL_TO_DISPLAY[model] ?? model);
+  if (variants.length === 0) return '';
+  const family = engineFamilyOf(framework);
+  if (!family) return '';
+  const variant = variants.find(
+    (v) => v.drafterEngines?.includes(family) && v.drafterSpecMethods?.includes(spec_method),
+  );
+  return variant ? `drafter:${variant.id}` : '';
+}
+
 export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
   const agentic = row.benchmark_type === 'agentic_traces';
   return JSON.stringify([
@@ -23,7 +43,7 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     row.benchmark_type ?? 'single_turn',
     row.isl ?? null,
     row.osl ?? null,
-    agentic ? '' : row.spec_method,
+    agentic ? agenticDrafterScope(row) : row.spec_method,
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);
