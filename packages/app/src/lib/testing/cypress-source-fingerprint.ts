@@ -18,6 +18,9 @@ export function cypressSourceFingerprint(appRoot: string): string {
     ],
     { cwd: root },
   )
+    // `next build` writes the site search index here, and only the integration jobs build, so
+    // counting it gave them a fingerprint no other job or checkout could reproduce.
+    .filter((file) => !file.startsWith('packages/app/public/site-search/'))
     .filter((file) => statSync(resolve(root, file)).isFile())
     .sort();
   if (files.length === 0) throw new Error('No Cypress source files found');

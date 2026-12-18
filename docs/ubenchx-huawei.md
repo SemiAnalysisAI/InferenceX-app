@@ -66,7 +66,7 @@ The Chinese pages exist and are served. A string that has no Chinese copy yet ca
 2. The view component, rendering `<UbenchxHub hardware="huawei" current="<slug>" />`, and the two pages under `src/app/ubx/huawei/<slug>/` and `src/app/zh/ubx/huawei/<slug>/`.
 3. One line in `tests.ts`, the title in `UbenchxHub.tsx` (`huaweiTests`, both locales), one line in `results.ts`.
 4. The test's note in `src/lib/views-api/docs/ubenchx-huawei.ts` (English and Chinese), the digests in `api-route-catalog.ts`, and its section in the skills reference (`packages/skills/skills/inferencex-api/references/dashboard-views.md`, then `node packages/skills/scripts/update-integrity.mjs`).
-5. A suite in `packages/app/cypress/support/ubenchx-huawei/`, called from `cypress/e2e/ubenchx.cy.ts`.
+5. A suite in `packages/app/cypress/support/ubenchx-huawei/`, called from `cypress/e2e/ubenchx-huawei.cy.ts`.
 6. Route budgets for the two new routes, and a row in the table above.
 
 The switcher opens the first test of `tests.ts`. A view placed before `core-memory-profile` becomes the set's first page: the `/ubx/huawei` redirect in `next.config.ts`, its case in `next-config.test.ts` and the set's path in `UbenchxHub.test.ts` then name that view.

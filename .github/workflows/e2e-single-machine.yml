@@ -1,0 +1,112 @@
+name: 'CI experiment'
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    name: Through the relay (${{ matrix.rep }})
+    timeout-minutes: 15
+    runs-on: modal-ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        rep:
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+          ]
+    steps:
+      - name: Start the github.com relay
+        run: |
+          curl -fsS --connect-timeout 5 --max-time 20 --retry 5 --retry-all-errors -o "$RUNNER_TEMP/github-relay.py" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/.github/scripts/github-relay.py"
+          addresses=$(for lookup in 1 2 3 4 5; do getent ahostsv4 github.com | awk '{print $1}'; done | sort -u)
+          echo "INFO addresses $(echo $addresses)"
+          sudo nohup python3 "$RUNNER_TEMP/github-relay.py" $addresses > "$RUNNER_TEMP/github-relay.log" 2>&1 &
+          timeout 10 bash -c "until grep -q listening '$RUNNER_TEMP/github-relay.log'; do sleep 0.1; done"
+          echo '127.0.0.1 github.com' | sudo tee -a /etc/hosts > /dev/null
+      - name: Open 120 connections and 20 git requests through it
+        run: |
+          failed=0; slow=0
+          for attempt in $(seq 120); do
+            code=0
+            seconds=$(curl -sS -o /dev/null -w '%{time_total}' -m 40 https://github.com/ 2> /dev/null) || code=$?
+            if [ "$code" != 0 ]; then failed=$((failed + 1)); echo "FAIL curl attempt=$attempt exit=$code"; fi
+            if [ "${seconds%.*}" -ge 2 ]; then slow=$((slow + 1)); echo "SLOW curl attempt=$attempt seconds=$seconds"; fi
+          done
+          for attempt in $(seq 20); do
+            timeout 40 git ls-remote https://github.com/actions/checkout HEAD > /dev/null 2>&1 || { failed=$((failed + 1)); echo "FAIL git attempt=$attempt"; }
+          done
+          echo "RESULT failed=$failed slow=$slow repeated=$(grep -c 'repeating' "$RUNNER_TEMP/github-relay.log")"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          echo "RESULT checkout $(git log --oneline -1 | cut -c1-9) files=$(git ls-files | wc -l) repeated=$(grep -c 'repeating' "$RUNNER_TEMP/github-relay.log")"
+          grep -v 'repeating\|listening' "$RUNNER_TEMP/github-relay.log" | head -5 | sed 's/^/RELAYLOG /' || true
+
+  api:
+    name: Straight to api.github.com (${{ matrix.rep }})
+    timeout-minutes: 15
+    runs-on: modal-ubuntu-latest
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - name: Open 120 connections with a five second limit
+        run: |
+          hung=0
+          for attempt in $(seq 120); do
+            curl -sS -o /dev/null -m 5 https://api.github.com/zen 2> /dev/null || hung=$((hung + 1))
+          done
+          echo "RESULT api hung=$hung of 120"
