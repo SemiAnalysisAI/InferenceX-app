@@ -4,6 +4,47 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-18-fp4-fp8-rtx-pro-glm-53-flash',
+    date: '2026-12-18',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'rtx6000pro',
+    href: '/infx/inference/glm-5-3-flash?i_best=0&i_active=h100_sglang%2Ch200_sglang%2Crtx6000pro_vllm',
+    en: {
+      title: 'FP4 & FP8 RTX Pro Server Benchmarked on Popular GLM-5.3 Flash',
+      summary:
+        'Compare H100/H200 results with RTX Pro Server: FP8 vs FP8 (apples to apples) and FP4 RTX Pro vs FP8 H100/H200.',
+    },
+    zh: {
+      title: 'RTX Pro Server 在热门模型 GLM-5.3 Flash 上的 FP4 和 FP8 测试结果',
+      summary:
+        '先对比 H100、H200 和 RTX Pro Server 在 FP8 下的表现，再将 RTX Pro Server 的 FP4 结果与 H100 和 H200 的 FP8 结果对比。',
+    },
+  },
+  {
+    id: '2026-12-18-agentx-vera-rubin-qwen38-flash-next',
+    date: '2026-12-18',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'vr200',
+    snapshot: {
+      model: 'Qwen3.8-Flash-Next',
+      precision: 'fp4',
+      system: 'vr200_dynamo-sglang',
+      date: '2026-12-18',
+    },
+    en: {
+      title: 'Qwen3.8 Flash Next on Vera Rubin NVL72 is out of preview',
+      summary:
+        'The official AgentX submission replaces the FP4 preview results for Dynamo SGLang. GitHub Actions now runs CI jobs on VR200 runners.',
+    },
+    zh: {
+      title: 'Vera Rubin NVL72 上的 Qwen3.8 Flash Next 结果结束预览',
+      summary:
+        'AgentX 已用正式提交的测试结果替换了 Dynamo SGLang 的 FP4 预览数据。GitHub Actions 现已在 VR200 runner 上运行 CI 任务。',
+    },
+  },
+  {
     id: '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang',
     date: '2026-12-17',
     tag: 'results',
