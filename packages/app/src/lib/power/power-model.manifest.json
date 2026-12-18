@@ -1,7 +1,7 @@
 {
-  "modelRevision": "41ba4900cf5988d9013e252b1ffee3a2d83eed78",
-  "sourceTree": "b9147b8b36961a14fc849c3b29cd9eadcd53342f",
-  "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/tree/41ba4900cf5988d9013e252b1ffee3a2d83eed78/power_model",
+  "modelRevision": "e787f8fa87f92715390d919807d45a99b46ed1cd",
+  "sourceTree": "2bed03a3b03995265e4d4427e51cfc6653c8ec5f",
+  "sourceUrl": "https://github.com/SemiAnalysisAI/InferenceX/tree/e787f8fa87f92715390d919807d45a99b46ed1cd/power_model",
   "packagePath": "power_model/src/power_model",
   "pythonFiles": [
     "__init__.py",
@@ -19,6 +19,7 @@
     "models/advanced/components/bianca/gb200.py",
     "models/advanced/components/bianca/gb300.py",
     "models/advanced/components/blackwell_nvswitch.py",
+    "models/advanced/components/bluefield4.py",
     "models/advanced/components/compute_board.py",
     "models/advanced/components/dc_converter.py",
     "models/advanced/components/epyc3151.py",

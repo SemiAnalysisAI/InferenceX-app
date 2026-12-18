@@ -10,8 +10,10 @@ import {
   validate_instance,
   ValidationError,
 } from '../../../../base';
+import type { FixedPowerComponent } from '../../components/base';
 import { GB200BiancaBoard } from '../../components/bianca/gb200';
 import { GB300BiancaBoard } from '../../components/bianca/gb300';
+import { BlueField4DPU } from '../../components/bluefield4';
 import type { ComputeBoard } from '../../components/compute_board';
 import {
   compute_tray_converter,
@@ -61,6 +63,7 @@ export abstract class ComputeTray extends FrozenModel {
   static readonly board_count: number = 2;
   static readonly nic_count: number = 4;
   static readonly nvme_count: number = 8;
+  static readonly dpu_type: (new () => FixedPowerComponent) | null = null;
   readonly board: ComputeBoard;
   readonly fans: RackFanAssembly | null;
   readonly converter: DCConverterAssembly;
@@ -102,7 +105,8 @@ export abstract class ComputeTray extends FrozenModel {
       .scaled(tray.nic_count);
     const optics = new tray.optic_type().estimate_breakdown().scaled(tray.nic_count);
     const drives = new NVMeDrive().estimate_breakdown().scaled(tray.nvme_count);
-    const components = [board.scaled(tray.board_count), nics, optics, drives];
+    const dpus = tray.dpu_type === null ? [] : [new tray.dpu_type().estimate_breakdown()];
+    const components = [board.scaled(tray.board_count), nics, optics, drives, ...dpus];
     const load = sum_watts(components.map((component) => component.power_w));
     const fans: PowerComponentBreakdown[] = [];
     if (this.fans !== null) {
@@ -111,6 +115,7 @@ export abstract class ComputeTray extends FrozenModel {
         nics.power_w,
         optics.power_w,
         drives.power_w,
+        ...dpus.map((dpu) => dpu.power_w),
       ]);
       fans.push(solve_cooling(load, air, this.fans, (output) => this.converter.loss_w(output)));
     }
@@ -158,7 +163,7 @@ export class GB300ComputeTray extends ComputeTray {
 
 const VR200_COMPUTE_TRAY = new Provenance({
   profile_id: 'vr200-compute-tray',
-  version: '1',
+  version: '2',
   kind: 'estimated',
   source:
     'NVIDIA Vera Rubin NVL72 reference architecture and DGX VR user guide; NVIDIA Vera ' +
@@ -166,9 +171,8 @@ const VR200_COMPUTE_TRAY = new Provenance({
   input_boundary: 'One compute-tray 54 V bus input; excludes rack AC/DC and PUE',
   assumptions: [
     'Two Vera Rubin boards, eight ConnectX-9 SuperNICs with one 800G optic each, four ' +
-      'E1.S storage drives and one boot drive.',
+      'E1.S storage drives, one boot drive and one BlueField-4 DPU.',
     'No fans: compute trays are fanless and cold-plated.',
-    'The BlueField-4 DPU is not modeled: no public power figure.',
   ],
 });
 
@@ -179,6 +183,7 @@ export class VR200ComputeTray extends ComputeTray {
   static override readonly optic_type: SystemSideTransceiverType = SystemSide800GTransceiver;
   static override readonly nic_count: number = 8;
   static override readonly nvme_count: number = 5;
+  static override readonly dpu_type: (new () => FixedPowerComponent) | null = BlueField4DPU;
 
   constructor({
     board = new VeraRubinBoard(),

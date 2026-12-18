@@ -10,14 +10,14 @@ import { RackScaleSystem, type RackScaleSystemFields } from './rack_scale';
 
 const VR200_NVL72_RACK = new Provenance({
   profile_id: 'vr200-nvl72-rack',
-  version: '1',
+  version: '2',
   kind: 'estimated',
   source: 'NVIDIA Vera Rubin NVL72 reference architecture and DGX VR NVL72 user guide',
   input_boundary: 'Rack AC input including tray conversion and power shelves; excludes PUE',
   assumptions: [
     '18 compute trays, 9 NVLink 6 switch trays, 72 Rubin GPUs and 36 Vera CPUs.',
     'This is an estimated selected-inventory profile, not a complete measured OEM rack.',
-    'Rack management switches are outside scope.',
+    'The two management top-of-rack switches are outside scope, as on GB200 and GB300.',
     'Scale-out switch allocation is assumed equal to GB300 until measured.',
   ],
 });
