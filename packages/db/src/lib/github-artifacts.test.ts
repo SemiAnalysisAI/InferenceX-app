@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it, mock, spyOn } from 'bun:test';
+import AdmZip from 'adm-zip';
 
 import {
   RUNNER_SUFFIX_RE,
@@ -162,6 +163,76 @@ async function withStaging(run: (root: string, stagingDirs: string[]) => Promise
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
+
+function serve(zip: AdmZip) {
+  mockSpawn.mockReset();
+  mockSpawn.mockImplementation((command, _args, { stdio }) => {
+    expect(command).toBe('gh');
+    fs.writeSync(stdio[1], zip.toBuffer());
+    return {
+      once(event: string, callback: (code: number) => void) {
+        if (event === 'close') setImmediate(() => callback(0));
+      },
+    };
+  });
+}
+
+describe('benchmark-points-v1', () => {
+  const bundle = art('benchmark-points-v1', '2026-12-01T00:00:00Z');
+  it('materializes selected raw trees only, including samples and original file times', async () => {
+    const zip = new AdmZip();
+    zip.addFile('bmk_one/results.json', Buffer.from('[1]'));
+    zip.addFile('eval_two/meta_env.json', Buffer.from('{}'));
+    zip.addFile('eval_two/raw/samples.jsonl', Buffer.from('sample\n'));
+    zip.addFile('bmk_expired/results.json', Buffer.from('[3]'));
+    zip.addFile('server_logs_one/log.txt', Buffer.from('unrelated'));
+    const time = new Date('2026-12-01T02:00:00Z');
+    zip.getEntry('eval_two/meta_env.json')!.header.time = time;
+    serve(zip);
+    await withStaging(async (root) => {
+      await downloadArtifact(bundle, root, ['bmk_one', 'eval_two']);
+      expect(mockSpawn).toHaveBeenCalledTimes(1);
+      expect(fs.readdirSync(root).toSorted()).toEqual(['bmk_one', 'eval_two']);
+      expect(fs.readFileSync(path.join(root, 'bmk_one/results.json'), 'utf8')).toBe('[1]');
+      expect(fs.readFileSync(path.join(root, 'eval_two/raw/samples.jsonl'), 'utf8')).toBe(
+        'sample\n',
+      );
+      expect(fs.statSync(path.join(root, 'eval_two/meta_env.json')).mtimeMs).toBe(time.getTime());
+    });
+  });
+
+  it.each(['absent', 'samples only', 'traversal', 'symlink', 'collision'])(
+    'rejects %s without publishing partial points or changing existing files',
+    async (problem) => {
+      const zip = new AdmZip();
+      zip.addFile('bmk_one/results.json', Buffer.from('[]'));
+      if (problem === 'samples only') zip.addFile('eval_two/samples.jsonl', Buffer.from('{}'));
+      if (problem !== 'absent' && problem !== 'samples only') {
+        zip.addFile('eval_two/meta_env.json', Buffer.from('{}'));
+        const entry = zip.getEntry('eval_two/meta_env.json')!;
+        if (problem === 'traversal') entry.entryName = 'eval_two/../../escape.json';
+        if (problem === 'symlink') entry.attr = 0o120777 * 65536;
+      }
+      serve(zip);
+      await withStaging(async (root) => {
+        fs.mkdirSync(path.join(root, 'eval_two'));
+        const retained = path.join(root, 'eval_two/keep');
+        fs.writeFileSync(retained, 'preserved');
+        const reason =
+          problem === 'collision'
+            ? 'Point already exists'
+            : problem === 'traversal' || problem === 'symlink'
+              ? 'Unsafe point bundle entry'
+              : 'Missing point JSON';
+        await expect(downloadArtifact(bundle, root, ['bmk_one', 'eval_two'])).rejects.toThrow(
+          reason,
+        );
+        expect(fs.readdirSync(root)).toEqual(['eval_two']);
+        expect(fs.readFileSync(retained, 'utf8')).toBe('preserved');
+      });
+    },
+  );
+});
 
 describe('downloadArtifact tool failures and cleanup', () => {
   type Exit = { code: number } | { error: Error };

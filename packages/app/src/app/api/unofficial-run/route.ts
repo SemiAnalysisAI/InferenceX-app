@@ -12,6 +12,12 @@ import {
   requiredPowerFailure,
 } from '@semianalysisai/inferencex-db/etl/benchmark-mapper';
 import { mapAggEvalRow, type EvalParams } from '@semianalysisai/inferencex-db/etl/eval-mapper';
+import {
+  evalPointKey,
+  mapEvalArtifact,
+  newerEval,
+  type EvalArtifactRow,
+} from '@semianalysisai/inferencex-db/etl/eval-artifacts';
 import { createSkipTracker } from '@semianalysisai/inferencex-db/etl/skip-tracker';
 import {
   hasAppendOnlyFlag,
@@ -349,14 +355,25 @@ export function normalizeEvalArtifactRows(
   configIdOffset = 0,
 ): { rows: EvalRow[]; maxConfigId: number } {
   const tracker = createSkipTracker();
+  const params = rawRows.flatMap((raw) => {
+    const mapped = mapAggEvalRow(raw, tracker, artifactRunId(runUrl));
+    return mapped ? [mapped] : [];
+  });
+  return renderEvalRows(params, date, timestamp, runUrl, configIdOffset);
+}
+
+function renderEvalRows(
+  points: EvalParams[],
+  date: string,
+  timestamp: string,
+  runUrl: string,
+  configIdOffset: number,
+) {
   const configIds = new Map<string, number>();
   let nextLocalId = 1;
   const rows: EvalRow[] = [];
 
-  for (const raw of rawRows) {
-    const params = mapAggEvalRow(raw as Record<string, any>, tracker, artifactRunId(runUrl));
-    if (!params) continue;
-
+  for (const params of points) {
     const key = evalConfigKey(params.config);
     let localId = configIds.get(key);
     if (!localId) {
@@ -410,11 +427,16 @@ function extractJsonFromZip(buffer: Buffer): Record<string, unknown>[] {
   });
 }
 
-async function downloadArtifactRows(archiveUrl: string, githubToken: string, runId: string) {
+async function downloadRows<T>(
+  archiveUrl: string,
+  githubToken: string,
+  runId: string,
+  parse: (buffer: Buffer) => T[],
+) {
   const response = await downloadGithubArtifact(archiveUrl, githubToken);
   if (!response.ok) {
     return {
-      rows: [] as Record<string, unknown>[],
+      rows: [] as T[],
       errorResponse:
         response.status === 410
           ? unavailableJson('ARTIFACTS_EXPIRED', runId, MISSING_RUN_CACHE_CONTROL)
@@ -425,8 +447,57 @@ async function downloadArtifactRows(archiveUrl: string, githubToken: string, run
     };
   }
 
-  const rows = extractJsonFromZip(Buffer.from(await response.arrayBuffer()));
+  const rows = parse(Buffer.from(await response.arrayBuffer()));
   return { rows, errorResponse: null };
+}
+
+function downloadArtifactRows(archiveUrl: string, githubToken: string, runId: string) {
+  return downloadRows(archiveUrl, githubToken, runId, extractJsonFromZip);
+}
+
+// Keep files from different jobs separate. They all use the same metadata filename.
+function evalPoints(buffer: Buffer, runId: string): EvalArtifactRow[] {
+  const files = new Map(
+    extractZipEntries(buffer, '.json', (name, data) => [
+      [name.split('/').at(-1)!, JSON.parse(data) as unknown] as const,
+    ]),
+  );
+  return mapEvalArtifact(files, createSkipTracker(), runId);
+}
+
+function rawBundle(buffer: Buffer, runId: string) {
+  const jobs = new Map<string, Map<string, unknown>>();
+  const benchmarks: Record<string, unknown>[] = [];
+  const members = new Set<string>();
+  extractZipEntries(buffer, '.json', (path, data) => {
+    const [job, ...parts] = path.split('/');
+    if (!job || parts.length === 0 || parts.includes('..')) return [];
+    const name = parts.at(-1)!;
+    const parsed = JSON.parse(data);
+    if (job.startsWith('bmk_')) {
+      if (Array.isArray(parsed)) benchmarks.push(...parsed);
+      else benchmarks.push(parsed);
+    } else if (/^eval_(?!server_logs_|results_)/.test(job)) {
+      const files = jobs.get(job) ?? new Map<string, unknown>();
+      files.set(name, parsed);
+      jobs.set(job, files);
+    } else return [];
+    members.add(job);
+    return [];
+  });
+  const tracker = createSkipTracker();
+  const evaluations = [...jobs.values()].flatMap((files) => mapEvalArtifact(files, tracker, runId));
+  return { benchmarks, evaluations, members };
+}
+
+function latestEvals(rows: EvalArtifactRow[]) {
+  const points = new Map<string, EvalArtifactRow>();
+  for (const point of rows) {
+    const key = evalPointKey(point.params);
+    const previous = points.get(key);
+    if (!previous || newerEval(point, previous)) points.set(key, point);
+  }
+  return [...points.values()].map((point) => point.params);
 }
 
 /** Parse the runId query param into a list of unique numeric ids. */
@@ -520,12 +591,23 @@ async function processSingleRun(
     };
   }
   const artifacts = listed.filter((artifact) => !artifact.expired);
+  // A previous attempt's bundle must not hide new points while a rerun is live.
+  const bundle =
+    run.status === 'completed'
+      ? artifacts.filter((a) => a.name === 'benchmark-points-v1').toSorted((a, b) => b.id - a.id)[0]
+      : undefined;
   const bmkArtifact = artifacts
     .filter((a) => a.name === 'results_bmk')
     .toSorted((a, b) => b.id - a.id)[0];
   const evalArtifact = artifacts
     .filter((a) => a.name === 'eval_results_all')
     .toSorted((a, b) => b.id - a.id)[0];
+  // Legacy aggregates already resolve retries. For new runs read newest uploads first.
+  const evalJobs = evalArtifact
+    ? []
+    : artifacts
+        .filter((a) => /^eval_(?!server_logs_|results_)/.test(a.name))
+        .toSorted((a, b) => b.id - a.id);
   const changelogArtifact = artifacts
     .filter((a) => a.name === 'changelog-metadata')
     .toSorted((a, b) => b.id - a.id)[0];
@@ -548,7 +630,13 @@ async function processSingleRun(
       .values(),
   ];
 
-  if (!bmkArtifact && perConfigBmkArtifacts.length === 0 && !evalArtifact) {
+  if (
+    !bundle &&
+    !bmkArtifact &&
+    perConfigBmkArtifacts.length === 0 &&
+    !evalArtifact &&
+    evalJobs.length === 0
+  ) {
     const code = missingResultsCode(run, listed);
     return {
       errorResponse: unavailableJson(
@@ -567,7 +655,30 @@ async function processSingleRun(
   let nextEvalConfigIdOffset = evalConfigIdOffset;
 
   const perJobWithheld: BenchmarkRow[] = [];
-  if (perConfigBmkArtifacts.length > 0) {
+  let bundledEvals: EvalArtifactRow[] = [];
+  if (bundle) {
+    const result = await downloadRows(bundle.archive_download_url, githubToken, runId, (buffer) => [
+      rawBundle(buffer, runId),
+    ]);
+    if (result.errorResponse) return { errorResponse: result.errorResponse };
+    const [raw] = result.rows;
+    if (
+      raw.members.size === 0 ||
+      [...perConfigBmkArtifacts, ...evalJobs].some(
+        (job) => job.id > bundle.id || !raw.members.has(job.name),
+      )
+    ) {
+      return {
+        errorResponse: errorJson(
+          'Incomplete result bundle. Rebuild the bundle for this run.',
+          503,
+          UNCACHED,
+        ),
+      };
+    }
+    benchmarks = normalizeArtifactRows(raw.benchmarks, date, runUrl || null, perJobWithheld);
+    bundledEvals = raw.evaluations;
+  } else if (perConfigBmkArtifacts.length > 0) {
     const rawRows: Record<string, unknown>[] = [];
     for (let i = 0; i < perConfigBmkArtifacts.length; i += PER_CONFIG_DOWNLOAD_BATCH_SIZE) {
       const batch = perConfigBmkArtifacts.slice(i, i + PER_CONFIG_DOWNLOAD_BATCH_SIZE);
@@ -581,7 +692,7 @@ async function processSingleRun(
     }
     benchmarks = normalizeArtifactRows(rawRows, date, runUrl || null, perJobWithheld);
   }
-  if (bmkArtifact) {
+  if (!bundle && bmkArtifact) {
     const { rows, errorResponse } = await downloadArtifactRows(
       bmkArtifact.archive_download_url,
       githubToken,
@@ -613,7 +724,7 @@ async function processSingleRun(
     }
   }
 
-  if (evalArtifact) {
+  if (!bundle && evalArtifact) {
     const { rows, errorResponse } = await downloadArtifactRows(
       evalArtifact.archive_download_url,
       githubToken,
@@ -621,6 +732,32 @@ async function processSingleRun(
     );
     if (errorResponse) return { errorResponse };
     const normalized = normalizeEvalArtifactRows(rows, date, timestamp, runUrl, evalConfigIdOffset);
+    evaluations = withRunSpeculation(normalized.rows, benchmarks, runUrl || null);
+    nextEvalConfigIdOffset = normalized.maxConfigId;
+  } else if (bundle || evalJobs.length > 0) {
+    const points = bundledEvals;
+    const pendingJobs = bundle ? [] : evalJobs;
+    for (let i = 0; i < pendingJobs.length; i += PER_CONFIG_DOWNLOAD_BATCH_SIZE) {
+      const batch = pendingJobs.slice(i, i + PER_CONFIG_DOWNLOAD_BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map((job) =>
+          downloadRows(job.archive_download_url, githubToken, runId, (buffer) =>
+            evalPoints(buffer, runId),
+          ),
+        ),
+      );
+      for (const result of results) {
+        if (result.errorResponse) return { errorResponse: result.errorResponse };
+        points.push(...result.rows);
+      }
+    }
+    const normalized = renderEvalRows(
+      latestEvals(points),
+      date,
+      timestamp,
+      runUrl,
+      evalConfigIdOffset,
+    );
     evaluations = withRunSpeculation(normalized.rows, benchmarks, runUrl || null);
     nextEvalConfigIdOffset = normalized.maxConfigId;
   }

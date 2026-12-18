@@ -28,6 +28,9 @@ function column(signals: Row, key: string): number[] {
 
 function rounded(value: number): number {
   if (!Number.isFinite(value)) throw new TypeError('Non-finite AgentX request metric');
+  // Python round(x, 5) breaks exact ties toward even. The only binary-exact
+  // half steps at five decimal places are odd multiples of 1/64.
+  if (Math.abs(value * 64) % 4 === 1) return Math.trunc(value * 1e5) / 1e5;
   return Number(value.toFixed(5));
 }
 
@@ -113,6 +116,39 @@ function qps(ends: number[]) {
   };
 }
 
+function tokenStats(signals: Row, counts: Row): Row {
+  // Earlier v1 artifacts already contain the distributions.
+  if (!('tokens' in signals)) return counts;
+  const lengths = object(signals.tokens);
+  const result: Record<string, Stats> = {};
+  for (const key of ['input', 'output_actual', 'output_expected']) {
+    const values = lengths[key];
+    if (!Array.isArray(values) || !values.every((v) => Number.isSafeInteger(v) && v >= 0)) {
+      throw new Error(`Invalid AgentX request_signals.tokens.${key}`);
+    }
+    const total = values.reduce((sum, value) => sum + value, 0);
+    if (!Number.isSafeInteger(total)) throw new TypeError(`Unsafe AgentX ${key} total`);
+    const block: Stats = values.length > 0 ? { total, ...roundedStats(stats(values)) } : {};
+    if (key !== 'output_expected' && object(counts[key]).total !== block.total) {
+      throw new Error(`Inconsistent AgentX ${key} total`);
+    }
+    result[key] = block;
+  }
+  return result;
+}
+
+function cacheRate(signal: unknown): number | null {
+  if (signal === null) return null;
+  const { sum, count, avg, unit } = object(signal);
+  if (typeof sum === 'number' && typeof count === 'number' && Number.isFinite(count) && count > 0) {
+    return rounded(sum / count);
+  }
+  if (typeof avg === 'number' && (unit === '%' || unit === '')) {
+    return rounded(unit === '%' ? avg / 100 : avg);
+  }
+  throw new Error('Invalid AgentX theoretical_prefix_cache_hit');
+}
+
 function throughput(durationNs: unknown, tokens: Row, gpus: unknown) {
   if (durationNs === null) return {};
   if (typeof durationNs !== 'number' || !Number.isSafeInteger(durationNs) || durationNs <= 0) {
@@ -150,13 +186,18 @@ export function materializeAgentXRequestMetrics(row: Row): Row {
   const signals = object(request_signals);
   if (signals.version !== 1) throw new Error('Unsupported AgentX request_signals version');
   const metrics = object(row.request_metrics);
+  const tokens = tokenStats(signals, object(metrics.tokens));
   return {
     ...rest,
     request_metrics: {
       ...metrics,
+      tokens,
+      ...('theoretical_prefix_cache_hit' in signals
+        ? { cache: { theoretical_cache_hit_rate: cacheRate(signals.theoretical_prefix_cache_hit) } }
+        : {}),
       latency: latency(signals),
       qps: qps(column(signals, 'end_ns')),
-      throughput: throughput(signals.duration_ns, object(metrics.tokens), row.num_gpus),
+      throughput: throughput(signals.duration_ns, tokens, row.num_gpus),
     },
   };
 }

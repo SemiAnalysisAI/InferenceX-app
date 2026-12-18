@@ -642,12 +642,14 @@ function mockRunWithBenchmarks(status: string | null) {
 function mockRunArtifacts(
   artifacts: { name: string; id: number; archive_download_url: string }[],
   zips: Record<string, string>[],
+  status = 'completed',
 ) {
   mockFetch.mockResolvedValueOnce({
     ok: true,
     json: () =>
       Promise.resolve({
         id: 888,
+        status,
         head_branch: 'main',
         html_url: 'http://github.com/run/888',
         created_at: '2026-07-07T00:00:00Z',
@@ -1038,6 +1040,69 @@ describe('GET /api/unofficial-run', () => {
     expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 
+  it('downloads a single raw bundle for a completed run, preserving both eval jobs', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'bmk_point', id: 1, archive_download_url: 'http://bmk' },
+        { name: 'eval_first', id: 2, archive_download_url: 'http://eval' },
+        { name: 'eval_second', id: 3, archive_download_url: 'http://eval2' },
+        { name: 'benchmark-points-v1', id: 4, archive_download_url: 'http://bulk' },
+      ],
+      [
+        {
+          'bmk_point/point.json': JSON.stringify(rawRow()),
+          'eval_first/meta_env.json': JSON.stringify(rawEvalRow({ conc: 8 })),
+          'eval_first/results_0.json': JSON.stringify({
+            lm_eval_version: '0.4',
+            results: { gsm8k: { exact_match: 0.81 } },
+          }),
+          'eval_second/meta_env.json': JSON.stringify(rawEvalRow({ conc: 16 })),
+          'eval_second/results_0.json': JSON.stringify({
+            lm_eval_version: '0.4',
+            results: { gsm8k: { exact_match: 0.82 } },
+          }),
+        },
+      ],
+    );
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.benchmarks).toHaveLength(1);
+    expect(body.evaluations.map((row: EvalRow) => [row.conc, row.metrics.score])).toEqual([
+      [8, 0.81],
+      [16, 0.82],
+    ]);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockFetch.mock.calls[2][0]).toBe('http://bulk');
+  });
+
+  it('does not use an earlier bundle during a live rerun', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'benchmark-points-v1', id: 1, archive_download_url: 'http://old' },
+        { name: 'bmk_point', id: 2, archive_download_url: 'http://live' },
+      ],
+      [{ 'point.json': JSON.stringify(rawRow()) }],
+      'in_progress',
+    );
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    expect(mockFetch.mock.calls[2][0]).toBe('http://live');
+  });
+
+  it('does not cache or serve incomplete completed bundles', async () => {
+    mockRunArtifacts(
+      [
+        { name: 'bmk_missing', id: 1, archive_download_url: 'http://bmk' },
+        { name: 'benchmark-points-v1', id: 2, archive_download_url: 'http://bulk' },
+      ],
+      [{ 'bmk_other/point.json': JSON.stringify(rawRow()) }],
+    );
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('cache-control')).toContain('no-store');
+  });
+
   it('reads a fixed-sequence run from per-job bmk_* artifacts with no results_bmk', async () => {
     mockRunArtifacts(
       [
@@ -1169,6 +1234,35 @@ describe('GET /api/unofficial-run', () => {
     expect(body.benchmarks).toHaveLength(1);
     expect(mockFetch).toHaveBeenCalledTimes(3);
     expect(mockFetch.mock.calls[2][0]).toBe('http://dl-new');
+  });
+
+  it('reads per-job evals without an aggregate, skips logs and selects the latest result', async () => {
+    const metadata = JSON.stringify(rawEvalRow());
+    const job = (score: number, day: string) => ({
+      'meta_env.json': metadata,
+      [`results_2026-07-${day}T01-02-03.json`]: JSON.stringify({
+        lm_eval_version: '0.4',
+        results: { gsm8k: { 'exact_match,strict-match': score } },
+        'n-samples': { gsm8k: { effective: 100 } },
+      }),
+    });
+    mockRunArtifacts(
+      [
+        { name: 'eval_server_logs_x', id: 33, archive_download_url: 'http://logs' },
+        { name: 'eval_test_2', id: 32, archive_download_url: 'http://second' },
+        { name: 'eval_test_1', id: 31, archive_download_url: 'http://first' },
+      ],
+      [job(0.5, '01'), job(0.92, '02')],
+    );
+    const res = await GET(makeRequest('runId=888'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.evaluations).toHaveLength(1);
+    expect(body.evaluations[0]).toMatchObject({
+      task: 'gsm8k',
+      metrics: { score: 0.92, n_eff: 100 },
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(4);
   });
 
   it('returns evaluations for eval-only runs', async () => {

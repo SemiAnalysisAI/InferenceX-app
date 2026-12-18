@@ -154,10 +154,20 @@ describe('per-job artifacts at the shared reader boundary', () => {
         full_response_itl_ms: [],
         e2el_ms: [800, 900],
         osl: [20, 30],
+        tokens: { input: [40, 60], output_actual: [20, 30], output_expected: [23] },
+        theoretical_prefix_cache_hit: { sum: 2, count: 3 },
       },
     });
     const result = mapBenchmarkRow(point, createSkipTracker());
-    expect(result?.metrics).toMatchObject({ tput_per_gpu: 37.5, median_ttft: 0.2, p90_ttft: 0.28 });
+    expect(result?.metrics).toMatchObject({
+      tput_per_gpu: 37.5,
+      median_ttft: 0.2,
+      p90_ttft: 0.28,
+      median_input_tokens: 50,
+      p90_output_tokens_actual: 29,
+      mean_output_tokens_expected: 23,
+      theoretical_cache_hit_rate: 0.66667,
+    });
     expect(result?.metrics).not.toHaveProperty('request_signals');
     expect(point.request_signals.ttft_ms).toEqual([100, 300]);
     expect(() =>

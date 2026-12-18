@@ -85,6 +85,8 @@ beforeAll(async () => {
         full_response_itl_ms: [],
         e2el_ms: [600, 400],
         osl: [100, 100],
+        tokens: { input: [1000, 2000], output_actual: [100, 100], output_expected: [99, 101] },
+        theoretical_prefix_cache_hit: { sum: 3, count: 4 },
       },
       server_metrics_metadata: { version: 1, endpoint_roles: { 'proxy:8000': 'router' } },
       tp: 8,
@@ -119,7 +121,26 @@ beforeAll(async () => {
       'worker:6100,counter,vllm:generation_tokens,200,0',
     ].join('\n'),
   );
-  writeJson('run-stats/run_stats.json', { h200: { n_success: 2, total: 3 } });
+  writeJson('run-stats/run_stats.json', {
+    version: 2,
+    hardware: { h200: ['failure', 'success', 'skipped', 'success'] },
+  });
+  writeJson('eval_dsr1/meta_env.json', {
+    infmax_model_prefix: 'dsr1',
+    hw: 'h200-nv',
+    framework: 'vllm',
+    precision: 'fp8',
+    tp: 8,
+    ep: 1,
+    isl: 1024,
+    osl: 1024,
+    conc: 4,
+  });
+  writeJson('eval_dsr1/results_2026-09-05T12-00-00.json', {
+    lm_eval_version: '0.4',
+    results: { gpqa_diamond: { 'exact_match,strict-match': 0.75 } },
+    'n-samples': { gpqa_diamond: { effective: 100 } },
+  });
   writeJson('eval_results_all/agg.json', [
     {
       infmax_model_prefix: 'dsr1',
@@ -245,7 +266,7 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       status: 'succeeded',
       counts: {
         benchmark: { new: 3, duplicate: 0, skipped: 1, unmapped: 0, failed: 0 },
-        eval: { new: 1, duplicate: 0, failed: 0 },
+        eval: { new: 2, duplicate: 0, failed: 0 },
         trace: { new: 1, duplicate: 0, skipped: 0, failed: 0 },
       },
       withheldRequiredPower: [expect.stringMatching(/ conc 32: power_invalid_reasons /u)],
@@ -282,6 +303,12 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
   });
 
   it('writes one config and every benchmark point under it', async () => {
+    expect(
+      await rows(`SELECT (metrics->>'mean_input_tokens')::float AS input,
+      (metrics->>'median_output_tokens_expected')::float AS expected,
+      (metrics->>'theoretical_cache_hit_rate')::float AS hit
+      FROM benchmark_results WHERE conc = 16`),
+    ).toEqual([{ input: 1500, expected: 100, hit: 0.75 }]);
     expect(
       await rows(
         `SELECT hardware, framework, model, precision, spec_method, decode_tp FROM configs`,
@@ -359,8 +386,13 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       { hardware: 'h200', n_success: 2, total: 3 },
     ]);
     expect(
-      await rows(`SELECT task, isl, osl, (metrics->>'em_strict')::float AS em FROM eval_results`),
-    ).toEqual([{ task: 'gsm8k', isl: 1024, osl: 1024, em: 0.85 }]);
+      await rows(
+        `SELECT task, isl, osl, (metrics->>'em_strict')::float AS em FROM eval_results ORDER BY task`,
+      ),
+    ).toEqual([
+      { task: 'gpqa_diamond', isl: 1024, osl: 1024, em: 0.75 },
+      { task: 'gsm8k', isl: 1024, osl: 1024, em: 0.85 },
+    ]);
     expect(
       await rows(
         `SELECT base_ref, head_ref, config_keys, description, pr_link FROM changelog_entries`,

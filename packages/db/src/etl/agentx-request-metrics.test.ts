@@ -26,7 +26,63 @@ function metrics(overrides: Record<string, unknown> = {}) {
   }).request_metrics as Record<string, any>;
 }
 
+function rate(value: unknown) {
+  return metrics({ theoretical_prefix_cache_hit: value }).cache.theoretical_cache_hit_rate;
+}
+
 describe('AgentX request_signals v1', () => {
+  const tokens = {
+    input: [100, 180, 120, 200, 240],
+    output_actual: [50, 60, 40, 70, 55],
+    output_expected: [11, 29],
+  };
+
+  it('reconstructs the historical distributions using all lengths, not just paired OSL', () => {
+    const actual = metrics({ tokens, e2el_ms: [1000], osl: [50] });
+    expect(actual.tokens).toEqual({
+      input: { total: 840, mean: 168, p50: 180, p75: 200, p90: 224, p95: 232, std: 51.53639 },
+      output_actual: { total: 275, mean: 55, p50: 55, p75: 60, p90: 66, p95: 68, std: 10 },
+      output_expected: { total: 40, mean: 20, p50: 20, p75: 24.5, p90: 27.2, p95: 28.1, std: 9 },
+    });
+    expect(actual.throughput.output.tokens_per_second).toBe(67.07317);
+    expect(actual.latency.e2e_norm_intvty.mean).toBe(50);
+  });
+
+  it('distinguishes absent lengths from measured zeroes and skips unmatched traces', () => {
+    const result = materializeAgentXRequestMetrics({
+      request_signals: {
+        ...signals,
+        tokens: { input: [], output_actual: [0], output_expected: [] },
+      },
+      request_metrics: { tokens: { input: {}, output_actual: { total: 0 } } },
+    });
+    expect(result.request_metrics).toMatchObject({
+      tokens: {
+        input: {},
+        output_actual: { total: 0, mean: 0, p50: 0, p75: 0, p90: 0, p95: 0, std: 0 },
+        output_expected: {},
+      },
+    });
+  });
+
+  it('checks lengths against the same counts used by Klaud and power validation', () => {
+    for (const input of [[839], [-1, 841], [0.5, 839.5], [NaN], null]) {
+      expect(() => metrics({ tokens: { ...tokens, input } })).toThrow();
+    }
+    expect(() => metrics({ tokens: { ...tokens, output_actual: [] } })).toThrow();
+    expect(() => metrics({ tokens: { ...tokens, output_expected: [2 ** 53] } })).toThrow();
+  });
+
+  it('normalizes prefix cache measurements and rounds ties as the Python processor did', () => {
+    expect(rate({ sum: 2, count: 3 })).toBe(0.66667);
+    expect(rate({ sum: 1, count: 64 })).toBe(0.01562);
+    expect(rate({ sum: 3, count: 64 })).toBe(0.04688);
+    expect(rate({ avg: 93.45678, unit: '%' })).toBe(0.93457);
+    expect(rate({ avg: 0.93, unit: '' })).toBe(0.93);
+    expect(rate(null)).toBeNull();
+    expect(() => rate({ sum: 1, count: 0 })).toThrow();
+  });
+
   it('matches the Python processor fixture and removes only the raw columns', () => {
     const before = structuredClone(point);
     const result = materializeAgentXRequestMetrics(point);
