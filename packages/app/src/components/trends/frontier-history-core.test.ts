@@ -10,6 +10,7 @@ import {
   frontierArea,
   frontierChapters,
   frontierAreas,
+  frontierHistoryToCsv,
   frontierRegressions,
   frontierValueAt,
   historyFromFirstData,
@@ -25,8 +26,11 @@ import {
   leadMargins,
   pooledFrontier,
   seriesFrontiersAt,
+  shortImage,
   territoryShares,
   type BuildFrontierHistoryOptions,
+  type FrontierHistory,
+  type FrontierSeries,
   type FrontierVertex,
 } from './frontier-history-core';
 
@@ -577,5 +581,162 @@ describe('software gains', () => {
     const extent = softwareGainBarExtent(history, ['h200'], [20]);
     expect(extent.min).toBe(-2);
     expect(extent.max).toBe(1);
+  });
+});
+
+const historyOf = (series: FrontierSeries[]): FrontierHistory => ({
+  dates: [...new Set(series.flatMap((s) => s.changes.map((c) => c.date)))].toSorted(),
+  levels: [],
+  higherIsBetter: true,
+  series,
+  ownership: [],
+  overtakes: [],
+});
+
+describe('frontierHistoryToCsv', () => {
+  const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/20260319';
+  // Listed out of key order, so the rows must follow the history rather than a sort.
+  const history = historyOf([
+    {
+      key: 'mi355x_sglang',
+      hwKey: 'mi355x',
+      precision: 'fp8',
+      vendor: 'AMD',
+      firstDate: '2026-03-05',
+      changes: [
+        {
+          date: '2026-03-05',
+          vertices: [
+            { ...vertex(30, 700), config: 'mi355x_sglang', image: 'lmsysorg/sglang:v0.5.5.post2' },
+          ],
+        },
+      ],
+    },
+    {
+      key: 'h200_trt',
+      hwKey: 'h200',
+      precision: 'fp8',
+      vendor: 'NVIDIA',
+      firstDate: '2026-03-01',
+      changes: [
+        { date: '2026-03-01', vertices: [vertex(20, 400), vertex(50, 200)] },
+        {
+          date: '2026-03-20',
+          vertices: [
+            {
+              ...vertex(20, 600),
+              conc: 64,
+              measured: '2026-03-19',
+              runUrl: RUN_URL,
+              image: 'nvcr.io/nvidia/tensorrt-llm/release:1.2.0rc6',
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  const LABELS: Record<string, string> = {
+    mi355x_sglang: 'MI355X (SGLang)',
+    h200_trt: 'H200 (TRT)',
+  };
+  const labelOf = (key: string) => LABELS[key];
+
+  it('writes the eleven columns in a fixed order', () => {
+    expect(frontierHistoryToCsv(history, labelOf).headers).toEqual([
+      'series',
+      'label',
+      'date',
+      'interactivity',
+      'value',
+      'concurrency',
+      'precision',
+      'measured',
+      'runUrl',
+      'config',
+      'image',
+    ]);
+  });
+
+  it('writes one row per vertex of each change, in series, change and vertex order', () => {
+    expect(frontierHistoryToCsv(history, labelOf).rows).toEqual([
+      [
+        'mi355x_sglang',
+        'MI355X (SGLang)',
+        '2026-03-05',
+        30,
+        700,
+        1,
+        'fp8',
+        '2026-01-01',
+        '',
+        'mi355x_sglang',
+        'lmsysorg/sglang:v0.5.5.post2',
+      ],
+      ['h200_trt', 'H200 (TRT)', '2026-03-01', 20, 400, 1, 'fp8', '2026-01-01', '', 'h200_trt', ''],
+      ['h200_trt', 'H200 (TRT)', '2026-03-01', 50, 200, 1, 'fp8', '2026-01-01', '', 'h200_trt', ''],
+      [
+        'h200_trt',
+        'H200 (TRT)',
+        '2026-03-20',
+        20,
+        600,
+        64,
+        'fp8',
+        '2026-03-19',
+        RUN_URL,
+        'h200_trt',
+        'nvcr.io/nvidia/tensorrt-llm/release:1.2.0rc6',
+      ],
+    ]);
+  });
+
+  it('puts the labelOf label beside the raw series key', () => {
+    const { rows } = frontierHistoryToCsv(history, (key) => `label for ${key}`);
+    expect(rows.map(([series, label]) => [series, label])).toEqual([
+      ['mi355x_sglang', 'label for mi355x_sglang'],
+      ['h200_trt', 'label for h200_trt'],
+      ['h200_trt', 'label for h200_trt'],
+      ['h200_trt', 'label for h200_trt'],
+    ]);
+  });
+
+  it('writes an empty string for a missing run URL or image', () => {
+    const [, missing, , present] = frontierHistoryToCsv(history, labelOf).rows;
+    expect([missing[8], missing[10]]).toEqual(['', '']);
+    expect([present[8], present[10]]).toEqual([
+      RUN_URL,
+      'nvcr.io/nvidia/tensorrt-llm/release:1.2.0rc6',
+    ]);
+  });
+
+  it('returns the headers and no rows for an empty history', () => {
+    const csv = frontierHistoryToCsv(historyOf([]), labelOf);
+    expect(csv.headers).toHaveLength(11);
+    expect(csv.rows).toEqual([]);
+  });
+});
+
+describe('shortImage', () => {
+  it('shows the placeholder when the image is missing', () => {
+    expect(shortImage(null, 'unknown')).toBe('unknown');
+  });
+
+  it('keeps only the tag-bearing tail of a registry path', () => {
+    expect(shortImage('lmsysorg/sglang:v0.5.5.post2', 'unknown')).toBe('sglang:v0.5.5.post2');
+    expect(shortImage('nvcr.io/nvidia/tensorrt-llm/release:1.2.0rc6', 'unknown')).toBe(
+      'release:1.2.0rc6',
+    );
+    expect(shortImage('sglang:v0.5.5.post2', 'unknown')).toBe('sglang:v0.5.5.post2');
+  });
+
+  it('cuts a tail longer than 48 characters to 47 plus an ellipsis', () => {
+    // Exactly 48 characters: kept whole.
+    expect(shortImage('lmsysorg/sglang:v0.5.5.post2-rocm700-mi35x-srt-nightly-20', 'unknown')).toBe(
+      'sglang:v0.5.5.post2-rocm700-mi35x-srt-nightly-20',
+    );
+    // 49 characters: one over, so it is cut.
+    const cut = shortImage('lmsysorg/sglang:v0.5.5.post2-rocm700-mi35x-srt-nightly-202', 'unknown');
+    expect(cut).toBe('sglang:v0.5.5.post2-rocm700-mi35x-srt-nightly-2…');
+    expect(cut).toHaveLength(48);
   });
 });
