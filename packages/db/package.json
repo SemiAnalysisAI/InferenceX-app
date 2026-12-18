@@ -9,6 +9,7 @@
     "./connection": "./src/connection.ts",
     "./etl/*": "./src/etl/*.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./manual-htx301-ingest": "./src/manual-htx301-ingest.ts",
     "./migrate": "./src/migrate.ts",
     "./queries/*": "./src/queries/*.ts"
   },

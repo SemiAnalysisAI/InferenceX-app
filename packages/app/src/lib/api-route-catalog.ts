@@ -57,6 +57,17 @@ export const apiRouteCatalog = [
     sourceSha256: '28e6cee4d67396ee8ea2e5a7e18271c6ee86228c33f33a20bf573f3a601ba8ed',
   },
   {
+    source: 'src/app/api/internal/v1/htx301-ingests/route.ts',
+    path: '/api/internal/v1/htx301-ingests',
+    method: 'POST',
+    classification: 'admin',
+    exclusionReason: {
+      en: 'Authenticated HTX301 benchmark ingestion mutation for trusted runner hosts; it is not a public read API.',
+      zh: '供受信任 runner 主机使用的 HTX301 基准测试写入接口，需要身份验证；不属于公开只读 API。',
+    },
+    sourceSha256: 'c44f5c8c0abb0e698797d0bbef087185be14d19303367b5beae4c4866e60ef80',
+  },
+  {
     source: 'src/app/api/openapi.json/route.ts',
     path: '/api/openapi.json',
     method: 'GET',
