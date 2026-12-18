@@ -38,6 +38,14 @@ function profileWindow(successes: number, cancelled: number) {
   );
 }
 
+function rejectedResponse(id: string, isl: number) {
+  return JSON.stringify({
+    metadata: { x_request_id: id, benchmark_phase: 'profiling' },
+    error: { type: 'InvalidInferenceResultError', message: 'No content' },
+    metrics: { error_isl: { unit: 'tokens', value: isl } },
+  });
+}
+
 it('counts validated response errors only when normal finishes, sent and prompt tokens close', async () => {
   const csv = Buffer.from(`Endpoint,Type,Metric,total,finished_reason
 w,counter,vllm:prompt_tokens,1020,
@@ -84,6 +92,107 @@ w,histogram,vllm:request_generation_tokens,12,102`);
       await processAgentxProfile(point.metrics, second, profile, { csv: input, replay: true });
       expect(point.metrics.server_counter_pair_verified).toBe(1);
     } else expect(point.metrics.server_mixed_window).toBe(1);
+  }
+});
+
+it('binds rejected responses by exact prompt closure when the export has no finish reasons', async () => {
+  const completed = 10;
+  const success = Array.from({ length: completed }, (_, i) =>
+    JSON.stringify({
+      metadata: { x_request_id: String(i), benchmark_phase: 'profiling' },
+      metrics: { usage_prompt_tokens: 10000, usage_completion_tokens: 100 },
+    }),
+  );
+  const errorsOnly = { sent: 12, completed: 12, cancelled: 0, errors: 2 };
+  const withCancel = { sent: 12, completed: 11, cancelled: 1, errors: 1 };
+  const cases: [string, number, number, string[], typeof errorsOnly | undefined, boolean][] = [
+    [
+      'two rejected',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 100)],
+      errorsOnly,
+      true,
+    ],
+    [
+      'rejected input off',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 101)],
+      errorsOnly,
+      false,
+    ],
+    [
+      'no phase log',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 100)],
+      undefined,
+      false,
+    ],
+    [
+      'rejected and served cancel',
+      100600,
+      12,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      true,
+    ],
+    [
+      'served cancel without prompt',
+      100100,
+      12,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+    [
+      'unserved cancel with extra prompt',
+      100600,
+      11,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+    [
+      'more served than cancelled',
+      100600,
+      13,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+  ];
+  for (const [name, prompt, count, lines, logged, verified] of cases) {
+    const point = makePoint();
+    point.config.framework = 'dynamo-sglang';
+    Object.assign(point.metrics, { mean_input_tokens: 10000, mean_output_tokens_actual: 100 });
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
+f,counter,dynamo_frontend_output_tokens,1002,
+w,counter,sglang:prompt_tokens,${prompt},
+w,counter,sglang:generation_tokens,1002,
+w,counter,sglang:cached_tokens,60000,device
+w,counter,sglang:cached_tokens,30000,host
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,${count},${prompt}
+f,histogram,dynamo_frontend_output_sequence_tokens,${count},1002`);
+    const candidate = applyAgentxScrape(point, {}, csv);
+    expect(candidate?.pendingWindow?.finishReasons, name).toBe(false);
+    await processAgentxProfile(point.metrics, candidate, lines, { csv, logged });
+    if (verified && logged) {
+      expect(point.metrics, name).toMatchObject({
+        server_counter_pair_verified: 1,
+        server_phase_response_errors: logged.errors,
+        server_phase_cancellations: logged.cancelled,
+        total_prompt_tokens: prompt,
+        server_gpu_cache_hit_rate: 60000 / prompt,
+        server_cpu_cache_hit_rate: 30000 / prompt,
+      });
+      expect(point.metrics.server_cache_incomplete, name).toBeUndefined();
+    } else {
+      expect(point.metrics.server_mixed_window, name).toBe(1);
+      expect(point.metrics.server_gpu_cache_hit_rate, name).toBeUndefined();
+    }
   }
 });
 
