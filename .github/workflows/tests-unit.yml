@@ -38,9 +38,9 @@ jobs:
           persist-credentials: false
       # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
       # The check is a step here because a job of its own delayed every run by its startup. It
-      # repeats the changed-files action, and the steps after it repeat setup-workspace without
-      # its sticky disks. Referencing either action makes the runner download the whole
-      # repository again during job setup.
+      # repeats the changed-files action as a plain step, like the setup steps after it.
+      # Referencing an action of this repository makes the runner download the whole repository
+      # again during job setup.
       - name: Changed files
         id: changes
         env:
