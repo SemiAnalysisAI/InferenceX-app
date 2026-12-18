@@ -11,74 +11,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  resolve:
-    name: Lookup against connect (${{ matrix.rep }})
+  hang:
+    name: Socket state in a hang, ${{ matrix.kernel }} (${{ matrix.rep }})
     timeout-minutes: 12
     runs-on: modal-ubuntu-latest
     permissions: {}
     strategy:
       fail-fast: false
       matrix:
-        rep:
-          [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18,
-            19,
-            20,
-            21,
-            22,
-            23,
-            24,
-            25,
-            26,
-            27,
-            28,
-            29,
-            30,
-            31,
-            32,
-            33,
-            34,
-            35,
-            36,
-            37,
-            38,
-            39,
-            40,
-          ]
+        kernel: [default, short]
+        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
-      - name: Time sixty lookups and sixty connections to a fixed address
+      - name: Open sixty connections and inspect any that hangs
+        env:
+          KERNEL: ${{ matrix.kernel }}
         run: |
-          echo "CONF $(grep -v '^#' /etc/resolv.conf | tr '\n' ';')"
-          echo "CONF $(grep '^hosts' /etc/nsswitch.conf)"
-          ip=''
+          if [ "$KERNEL" = short ]; then sudo sysctl -w net.ipv4.tcp_syn_retries=2; fi
+          ip=$(getent ahostsv4 github.com | awk 'NR==1{print $1}')
+          ip -brief addr | sed 's/^/INFO addr /'
+          ip route | sed 's/^/INFO route /'
           for attempt in $(seq 60); do
-            start=$(date +%s%N)
-            code=0
-            answer=$(timeout 30 getent ahostsv4 github.com | awk 'NR==1{print $1}') || code=$?
-            ms=$(( ($(date +%s%N) - start) / 1000000 ))
-            if [ -n "$answer" ]; then ip=$answer; fi
-            if [ "$ms" -gt 1000 ] || [ -z "$answer" ]; then echo "PROBE lookup attempt=$attempt ms=$ms answer=${answer:-none}"; fi
-            if [ -n "$ip" ]; then
-              code=0
-              out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_total}' --resolve "github.com:443:$ip" -m 30 https://github.com/ 2>&1) || code=$?
-              if [ "$code" != 0 ]; then echo "PROBE connect attempt=$attempt exit=$code ${out//$'\n'/ }"; fi
+            curl -sS -o /dev/null --resolve "github.com:443:$ip" -m 25 https://github.com/ &
+            pid=$!
+            for tick in $(seq 50); do kill -0 "$pid" 2> /dev/null || break; sleep 0.1; done
+            if kill -0 "$pid" 2> /dev/null; then
+              echo "HANG attempt=$attempt ip=$ip syn_retries=$(cat /proc/sys/net/ipv4/tcp_syn_retries)"
+              ss -tanoiH dst "$ip" | tr '\n' ' ' | sed 's/^/HANG ss at 5s: /'; echo
+              ip neigh | head -3 | sed 's/^/HANG neigh /'
+              if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/443"; then echo 'HANG a second connection opened'; else echo 'HANG a second connection failed too'; fi
+              sleep 10
+              ss -tanoiH dst "$ip" | tr '\n' ' ' | sed 's/^/HANG ss at 15s: /'; echo
+              code=0; wait "$pid" || code=$?
+              echo "HANG curl exit=$code"
+            else
+              code=0; wait "$pid" || code=$?
+              if [ "$code" != 0 ]; then echo "FAIL attempt=$attempt exit=$code"; fi
             fi
           done
-          echo "PROBE done"
+          echo 'INFO done'
