@@ -560,85 +560,93 @@
     "shards": [
       {
         "shard": 1,
-        "duration": 20768,
+        "duration": 19388,
+        "specs": ["cypress/component/video-dashboard.cy.tsx"]
+      },
+      {
+        "shard": 2,
+        "duration": 15049,
+        "specs": ["cypress/component/scatter-graph.cy.tsx"]
+      },
+      {
+        "shard": 3,
+        "duration": 15092,
         "specs": [
-          "cypress/component/video-dashboard.cy.tsx",
-          "cypress/component/measured-metric-controls.cy.tsx",
-          "cypress/component/profit-estimator-chart.cy.tsx",
+          "cypress/component/video-compare.cy.tsx",
+          "cypress/component/multi-select.cy.tsx",
+          "cypress/component/gpu-graph.cy.tsx",
+          "cypress/component/inferencex-wordmark.cy.tsx",
+          "cypress/component/footer.cy.tsx",
           "cypress/component/autumn-leaves-gutter.cy.tsx"
         ]
       },
       {
-        "shard": 2,
-        "duration": 20742,
-        "specs": [
-          "cypress/component/scatter-graph.cy.tsx",
-          "cypress/component/video-quality-guide.cy.tsx",
-          "cypress/component/cost-tier-selector.cy.tsx",
-          "cypress/component/data-table.cy.tsx",
-          "cypress/component/footer.cy.tsx",
-          "cypress/component/scatter-label-overlap.cy.tsx"
-        ]
-      },
-      {
-        "shard": 3,
-        "duration": 20881,
-        "specs": [
-          "cypress/component/video-compare.cy.tsx",
-          "cypress/component/inference-chart-controls.cy.tsx",
-          "cypress/component/component-css.cy.tsx",
-          "cypress/component/tab-nav.cy.tsx",
-          "cypress/component/eval-chart-controls.cy.tsx",
-          "cypress/component/eval-bar-chart.cy.tsx",
-          "cypress/component/check-a11y.cy.tsx",
-          "cypress/component/run-detail-tables.cy.tsx"
-        ]
-      },
-      {
         "shard": 4,
-        "duration": 20868,
+        "duration": 15122,
         "specs": [
           "cypress/component/chart-selectors.cy.tsx",
-          "cypress/component/inference-tco-badges.cy.tsx",
           "cypress/component/quotes-content.cy.tsx",
-          "cypress/component/power-telemetry.cy.tsx",
-          "cypress/component/power-compare.cy.tsx",
-          "cypress/component/bottom-toast.cy.tsx",
+          "cypress/component/tab-nav.cy.tsx",
+          "cypress/component/powerx-point-details.cy.tsx",
           "cypress/component/powerx-facility-switch.cy.tsx",
           "cypress/component/dataset-list.cy.tsx"
         ]
       },
       {
         "shard": 5,
-        "duration": 20769,
+        "duration": 15098,
         "specs": [
           "cypress/component/powerx-tutorial-layout.cy.tsx",
-          "cypress/component/quick-filters-dialog.cy.tsx",
           "cypress/component/chart-buttons.cy.tsx",
-          "cypress/component/multi-select.cy.tsx",
-          "cypress/component/scale-up-topology.cy.tsx",
-          "cypress/component/inferencex-wordmark.cy.tsx",
+          "cypress/component/power-telemetry.cy.tsx",
+          "cypress/component/eval-chart-controls.cy.tsx",
+          "cypress/component/measured-metric-controls.cy.tsx",
+          "cypress/component/error-boundary.cy.tsx",
+          "cypress/component/run-detail-tables.cy.tsx"
+        ]
+      },
+      {
+        "shard": 6,
+        "duration": 15045,
+        "specs": [
+          "cypress/component/chart-legend.cy.tsx",
+          "cypress/component/power-timeline.cy.tsx",
+          "cypress/component/video-quality-guide.cy.tsx",
+          "cypress/component/power-compare.cy.tsx",
+          "cypress/component/bottom-toast.cy.tsx",
           "cypress/component/unofficial-banner.cy.tsx",
           "cypress/component/chart-point-details.cy.tsx"
         ]
       },
       {
-        "shard": 6,
-        "duration": 20738,
+        "shard": 7,
+        "duration": 14932,
         "specs": [
-          "cypress/component/chart-legend.cy.tsx",
           "cypress/component/date-picker.cy.tsx",
-          "cypress/component/power-timeline.cy.tsx",
+          "cypress/component/inference-chart-controls.cy.tsx",
+          "cypress/component/component-css.cy.tsx",
+          "cypress/component/scale-up-topology.cy.tsx",
+          "cypress/component/eval-bar-chart.cy.tsx",
+          "cypress/component/check-a11y.cy.tsx"
+        ]
+      },
+      {
+        "shard": 8,
+        "duration": 15040,
+        "specs": [
+          "cypress/component/quick-filters-dialog.cy.tsx",
+          "cypress/component/inference-tco-badges.cy.tsx",
           "cypress/component/header.cy.tsx",
-          "cypress/component/gpu-graph.cy.tsx",
-          "cypress/component/powerx-point-details.cy.tsx",
-          "cypress/component/error-boundary.cy.tsx"
+          "cypress/component/cost-tier-selector.cy.tsx",
+          "cypress/component/data-table.cy.tsx",
+          "cypress/component/profit-estimator-chart.cy.tsx",
+          "cypress/component/scatter-label-overlap.cy.tsx"
         ]
       }
     ],
     "output": "component-timings.json",
-    "lowerBound": 20794.333333333332,
-    "longest": 20881,
-    "overheadAboveLowerBound": 0.004167802125579101
+    "lowerBound": 19388,
+    "longest": 19388,
+    "overheadAboveLowerBound": 0
   }
 ]

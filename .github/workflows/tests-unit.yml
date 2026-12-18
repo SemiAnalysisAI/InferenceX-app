@@ -16,7 +16,7 @@ jobs:
   unit:
     name: Unit tests (${{ matrix.name }})
     if: ${{ !github.event.pull_request.draft }}
-    timeout-minutes: 10
+    timeout-minutes: 5
     runs-on: modal-ubuntu-latest
     permissions:
       contents: read
@@ -67,10 +67,8 @@ jobs:
         if: ${{ steps.changes.outputs.run == 'true' }}
         with:
           bun-version-file: package.json
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        if: ${{ steps.changes.outputs.run == 'true' }}
-        with:
-          node-version: '26'
+      # No setup-node: the unit tests run on Bun. Its download once stalled for six minutes and
+      # then held the job until it timed out.
       - name: Install dependencies
         if: ${{ steps.changes.outputs.run == 'true' }}
         run: bun install --frozen-lockfile

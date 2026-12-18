@@ -18,10 +18,10 @@ const observations = globSync('**/*.json', { cwd: resolve(input) }).map(
 const groups = [
   { kind: 'e2e', browser: 'chrome', shards: 32, output: 'timings.json' },
   { kind: 'e2e', browser: 'firefox', shards: 32, output: 'timings-firefox.json' },
-  { kind: 'component', browser: 'chrome', shards: 6, output: 'component-timings.json' },
+  { kind: 'component', browser: 'chrome', shards: 8, output: 'component-timings.json' },
 ] as const;
 if (observations.length !== groups.reduce((sum, group) => sum + group.shards, 0)) {
-  throw new Error('Expected exactly 70 observations from the full browser/component matrix');
+  throw new Error('Expected exactly 72 observations from the full browser/component matrix');
 }
 if (
   new Set(

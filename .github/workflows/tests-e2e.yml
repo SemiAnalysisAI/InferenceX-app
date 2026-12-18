@@ -44,12 +44,12 @@ jobs:
         run: bun install --frozen-lockfile && cd packages/app && bunx cypress install
       - name: Run component tests
         working-directory: packages/app
-        # All six cypress-split shards run at once on this runner, balanced by the committed
+        # All eight cypress-split shards run at once on this runner, balanced by the committed
         # component-timings.json.
-        run: ../../.github/scripts/run-cypress-shards.sh 1 6 --component --browser chrome
+        run: ../../.github/scripts/run-cypress-shards.sh 1 8 --component --browser chrome
         env:
           CI: true
-          SPLIT: 6
+          SPLIT: 8
           SPLIT_FILE: component-timings.json
       - name: Upload component timing observations
         if: ${{ !cancelled() }}
@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox"]') }}
+        browser: [chrome, firefox]
         # Each runner builds the app once and runs eight of the 32 cypress-split shards at once,
         # which takes Chrome no longer than four. Sixteen at once took Chrome half as long again
         # and Firefox past the timeout.
@@ -164,7 +164,7 @@ jobs:
   timings:
     name: Validate timings and shard balance
     needs: [component-tests, cypress]
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ always() }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
