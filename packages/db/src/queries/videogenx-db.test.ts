@@ -184,18 +184,29 @@ describe('visual checks', () => {
     expect(await visualPublications(sql, 'frames', 'from:1', null)).toEqual([]);
   });
 
+  it('includes both named runs when one alone fills a batch', async () => {
+    await insertVideoPublication(sql, [
+      ...Array.from({ length: 16 }, (_, i) => artifact(i + 1)),
+      { ...artifact(17), sourceRunId: '101' },
+    ]);
+    const batch = await visualPublications(sql, rev, '100,101', 2);
+    expect(new Set(batch.map((p) => p.runId))).toEqual(new Set(['100', '101']));
+    const coverage = await visualRunCoverage(sql, rev, null, ['100', '101', '102']);
+    expect(coverage.map((row) => row.undiscovered)).toEqual([16, 1, 0]);
+  });
+
   it('counts named-run enrollment and completion only through live v2 approval and index', async () => {
     await insertVideoPublication(sql, [artifact(1), { ...artifact(2), sourceRunId: '101' }]);
     const [first, second] = await visualPublications(sql, rev, '100,101', 5);
     const model = 'test-model';
     const result = { status: 'complete', revision: rev, model, items: [] };
     const coverage = () => visualRunCoverage(sql, rev, model, ['101', '100', '102', '101']);
-    const empty = { publications: 0, enrolled: 0, completed: 0 };
+    const empty = { undiscovered: 0, publications: 0, enrolled: 0, completed: 0 };
     await enrollVisual(sql, first.id, rev, [a, b], 5);
     await enrollVisual(sql, second.id, rev, [b, c], 5);
     expect(await coverage()).toEqual([
-      { runId: '100', publications: 1, enrolled: 2, completed: 0 },
-      { runId: '101', publications: 1, enrolled: 2, completed: 0 },
+      { runId: '100', ...empty, publications: 1, enrolled: 2 },
+      { runId: '101', ...empty, publications: 1, enrolled: 2 },
       { runId: '102', ...empty },
     ]);
     expect(await claimVisual(sql, first.id, rev, a, 5)).toBe(1);
@@ -214,8 +225,8 @@ describe('visual checks', () => {
     await sql`UPDATE vgx_visual_jobs SET status = 'withdrawn' WHERE input_sha256 = ${c}`;
     expect(await enrollVisual(sql, first.id, rev, [a, b], 5)).toEqual([]);
     expect(await coverage()).toEqual([
-      { runId: '100', publications: 1, enrolled: 2, completed: 1 },
-      { runId: '101', publications: 1, enrolled: 1, completed: 1 },
+      { runId: '100', ...empty, publications: 1, enrolled: 2, completed: 1 },
+      { runId: '101', ...empty, publications: 1, enrolled: 1, completed: 1 },
       { runId: '102', ...empty },
     ]);
   });

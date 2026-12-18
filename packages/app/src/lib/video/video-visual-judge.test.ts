@@ -87,8 +87,11 @@ it('withholds sequence claims with one frame and motion claims with identical im
     verdict: i === 2 ? 'partly' : i === 3 ? 'no' : 'yes',
     frames: i === 0 || i === 5 ? [0] : [0, 5],
   }));
-  post.mockResolvedValueOnce(Response.json(completion(items)));
-  const { items: checked } = await judge();
+  post.mockResolvedValueOnce(
+    Response.json({ ...completion(items), usage: { prompt_tokens: 0, completion_tokens: 0 } }),
+  );
+  const { items: checked, inputTokens, outputTokens } = await judge();
+  expect([inputTokens, outputTokens]).toEqual([0, 0]);
   expect(checked.map((item) => item.verdict)).toEqual([
     'yes',
     'uncertain',

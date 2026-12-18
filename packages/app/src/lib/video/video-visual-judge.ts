@@ -225,12 +225,11 @@ export async function judgeFrames(
     usage.requestId ??= requestId(at(data, 'id'), key);
     usage.inputTokens = tokens(at(data, 'usage', 'prompt_tokens'));
     usage.outputTokens = tokens(at(data, 'usage', 'completion_tokens'));
-    reconciled = Boolean(
+    reconciled =
       at(data, 'model') === VISUAL_MODEL &&
-      usage.requestId &&
-      usage.inputTokens &&
-      usage.outputTokens,
-    );
+      usage.requestId !== null &&
+      usage.inputTokens !== null &&
+      usage.outputTokens !== null;
     if (!reconciled) throw new Error('Unknown model or usage');
     return { items: readItems(data, expected, frames), ...usage };
   } catch {

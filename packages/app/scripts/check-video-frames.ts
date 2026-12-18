@@ -273,16 +273,10 @@ export async function checkVideoFrames(sql: Sql, config: Config) {
     work.set(pub.runId, queue);
   }
 
-  if (!scope.startsWith('from:')) {
-    const coverage = await visualRunCoverage(
-      sql,
-      revision,
-      scanOnly ? null : VISUAL_MODEL,
-      scope.split(','),
-    );
+  if (!scanOnly) {
+    const coverage = await visualRunCoverage(sql, revision, VISUAL_MODEL, scope.split(','));
     for (const row of coverage) console.log('named_run_enrollment', row);
-    if (coverage.some((row) => row.enrolled === 0))
-      throw new Error('Named run has no qualifying enrolled input');
+    if (coverage.some((row) => row.enrolled === 0)) return counts;
   }
 
   const { reserved } = scanOnly ? { reserved: 0 } : await visualSpending(sql);
@@ -415,7 +409,14 @@ if (import.meta.main) {
         config.scope.split(','),
       );
       for (const row of coverage) console.log('named_run_coverage', row);
-      if (coverage.some((row) => row.completed === 0)) process.exitCode = 1;
+      if (coverage.some((row) => row.enrolled === 0 && row.undiscovered === 0))
+        process.exitCode = 1;
+      if (
+        config.limit !== null &&
+        coverage.every((row) => row.enrolled > 0) &&
+        coverage.some((row) => row.completed === 0)
+      )
+        process.exitCode = 1;
     }
   } catch {
     console.error('VideoGenX visual checks stopped. Inspect the publication and job ledger.');

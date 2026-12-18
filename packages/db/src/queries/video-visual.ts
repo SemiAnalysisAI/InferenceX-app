@@ -83,8 +83,11 @@ export function visualPublications(
         AND (p.artifact IS NULL OR (${canWork} AND EXISTS (
           SELECT 1 FROM vgx_visual_jobs WHERE input_sha256 = ANY(p.inputs) AND ${ready(tx)}
         )))
-      ORDER BY (p.artifact IS NULL) DESC, CASE WHEN p.artifact IS NULL THEN a.published_at END DESC,
-        a.published_at, a.artifact_id
+      ORDER BY row_number() OVER (
+        PARTITION BY CASE WHEN ${floor === null} THEN a.source_run_id END
+        ORDER BY (p.artifact IS NULL) DESC, CASE WHEN p.artifact IS NULL THEN a.published_at END DESC,
+          a.published_at, a.artifact_id
+      ), (p.artifact IS NULL) DESC, a.artifact_id
       LIMIT 16
     `;
     return rows.map(publication);
@@ -105,10 +108,11 @@ export async function visualRunCoverage(
       JOIN vgx_documents approval ON approval.artifact = a.id AND approval.kind = 'approval'
         AND approval.doc->>'version' = '2'
       JOIN vgx_documents idx ON idx.artifact = a.id AND idx.kind = 'index'
-      JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
+      LEFT JOIN vgx_visual_publications p ON p.artifact = a.id AND p.revision = ${revision}
       WHERE a.receipt_version = 2 AND a.source_run_id = ANY(${runs}::bigint[])
     )
     SELECT e.run_id::text AS run_id,
+      count(q.source_run_id) FILTER (WHERE q.artifact IS NULL)::int AS undiscovered,
       count(DISTINCT q.artifact)::int AS publications,
       count(DISTINCT j.input_sha256)::int AS enrolled,
       count(DISTINCT j.input_sha256) FILTER (WHERE j.status = 'complete'
@@ -123,6 +127,7 @@ export async function visualRunCoverage(
   `;
   return rows.map((row) => ({
     runId: String(row.run_id),
+    undiscovered: Number(row.undiscovered),
     publications: Number(row.publications),
     enrolled: Number(row.enrolled),
     completed: Number(row.completed),
