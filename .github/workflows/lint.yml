@@ -58,3 +58,6 @@ jobs:
         run: bun run check:typography
       - name: Typecheck
         run: bun run typecheck
+      - name: Show what the github.com relay did
+        if: ${{ always() }}
+        run: cat "$RUNNER_TEMP/github-relay.log"

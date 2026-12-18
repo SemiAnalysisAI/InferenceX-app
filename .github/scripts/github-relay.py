@@ -12,6 +12,7 @@ once, when it starts.
 
 import asyncio
 import socket
+import time
 
 ADDRESSES = sorted(
     {
@@ -27,14 +28,17 @@ ATTEMPTS = 10
 
 
 async def copy(reader, writer):
+    copied = 0
     try:
         while data := await reader.read(65536):
             writer.write(data)
             await writer.drain()
+            copied += len(data)
         if writer.can_write_eof():
             writer.write_eof()
     except OSError:
         writer.close()
+    return copied
 
 
 async def answered(hello, attempt):
@@ -56,6 +60,7 @@ async def answered(hello, attempt):
 
 async def serve(client_reader, client_writer):
     upstream_writer = None
+    started = time.monotonic()
     try:
         header = await client_reader.readexactly(5)
         hello = header + await client_reader.readexactly(
@@ -71,9 +76,15 @@ async def serve(client_reader, client_writer):
                 print("no answer, repeating the hello", flush=True)
         else:
             return
+        answered_after = time.monotonic() - started
         client_writer.write(answer)
-        await asyncio.gather(
+        _, received = await asyncio.gather(
             copy(client_reader, upstream_writer), copy(upstream_reader, client_writer)
+        )
+        print(
+            f"answered after {answered_after:.1f}s and {attempt} repeats, "
+            f"{received >> 20} MB in {time.monotonic() - started:.1f}s",
+            flush=True,
         )
     except (OSError, asyncio.IncompleteReadError):
         pass

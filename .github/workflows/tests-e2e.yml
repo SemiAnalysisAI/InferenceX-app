@@ -70,6 +70,9 @@ jobs:
           path: /tmp/cypress-timings/
           if-no-files-found: error
           retention-days: 14
+      - name: Show what the github.com relay did
+        if: ${{ always() }}
+        run: cat "$RUNNER_TEMP/github-relay.log"
 
   cypress:
     name: E2E (${{ matrix.browser }}, shards ${{ matrix.shards }})
@@ -170,6 +173,9 @@ jobs:
           path: /tmp/cypress-timings/
           if-no-files-found: error
           retention-days: 14
+      - name: Show what the github.com relay did
+        if: ${{ always() }}
+        run: cat "$RUNNER_TEMP/github-relay.log"
 
   result:
     name: E2E tests

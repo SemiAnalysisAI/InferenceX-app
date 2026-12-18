@@ -89,6 +89,9 @@ jobs:
         env:
           WORKSPACES: ${{ matrix.workspaces }}
         run: for dir in $WORKSPACES; do bun run --cwd "$dir" test:unit; done
+      - name: Show what the github.com relay did
+        if: ${{ always() }}
+        run: cat "$RUNNER_TEMP/github-relay.log"
 
   result:
     name: Unit tests
