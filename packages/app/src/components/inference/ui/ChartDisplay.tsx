@@ -227,10 +227,13 @@ const ComparisonChangelog = dynamic(() => import('./ComparisonChangelog'));
 const PowerXRoleSplitBars = dynamic(
   () => import('@/components/inference/powerx/PowerXRoleSplitBars'),
 );
-const PowerXChartConfig = dynamic(() =>
-  import('@/components/inference/powerx/PowerXChartConfig').then(
-    (module) => module.PowerXChartConfig,
-  ),
+// Keep the chart mounted and fetching while the controls' chunk arrives.
+const PowerXChartConfig = dynamic(
+  () =>
+    import('@/components/inference/powerx/PowerXChartConfig').then(
+      (module) => module.PowerXChartConfig,
+    ),
+  { loading: () => <div aria-hidden="true" className="h-48 lg:h-32" /> },
 );
 type InferenceViewMode = 'chart' | 'table';
 
@@ -465,6 +468,11 @@ export default function ChartDisplay({
   };
   // URL-driven metric state differs between server and client; render PowerX chrome after mount.
   const [powerXMounted, setPowerXMounted] = useState(false);
+  // Only a reproduce link needs the drawer host. Chart actions load their own drawer.
+  const [linkedDrawer] = useState(
+    () =>
+      typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('reproduce'),
+  );
   // Breakdown's chart style (`i_pbview`): set in Chart Config on the PowerX layout, in the
   // drill-down elsewhere.
   const [powerXBreakdownView, setPowerXBreakdownView] = useState<PowerBreakdownView>(() =>
@@ -2235,7 +2243,7 @@ export default function ChartDisplay({
         </section>
       )}
       {!minimalChrome && <ActiveQuickFilters />}
-      {!embedded && <ReproduceLinkHost />}
+      {!embedded && (!powerXSurface || linkedDrawer) && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         id={powerXLayout && powerXMounted ? powerXPanelId : undefined}

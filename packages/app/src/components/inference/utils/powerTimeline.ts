@@ -28,7 +28,7 @@ export function telemetryArtifactForPoint(point: AuditedPoint): string | null {
   return name ? `${ARTIFACT_PREFIX}${name}` : null;
 }
 
-export function traceKeyForPoint(point: AuditedPoint & { run_url?: string }): string | null {
+export function traceKeyForPoint(point: AuditedPoint & { run_url?: string | null }): string | null {
   const runId = runIdFromUrl(point.run_url);
   const name = telemetryNameForPoint(point);
   return runId && name ? `${runId}:${name}` : null;
@@ -62,7 +62,7 @@ export interface PowerTimelineRequest {
 }
 
 export function planPowerTimelineRequests(
-  points: readonly InferenceData[],
+  points: readonly (AuditedPoint & { run_url?: string | null })[],
 ): PowerTimelineRequest[] {
   const byRun = new Map<string, Set<string>>();
   for (const point of points) {

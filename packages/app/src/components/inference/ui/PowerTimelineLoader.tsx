@@ -2,12 +2,13 @@
 
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { GpuPowerSeriesResponse } from '@/components/gpu-power/power-series';
 import { ChartViewSkeleton } from '@/components/ui/skeleton';
 import { useUrlState } from '@/hooks/useUrlState';
 import { ApiRequestError } from '@/lib/api/api-request-error';
+import { EARLY_FETCH_MAX_AGE_MS } from '@/lib/api/early-response';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 
 import { useInferenceFilters } from '../InferenceContext';
@@ -68,6 +69,52 @@ async function fetchPowerSeries(
     );
   }
   return body as GpuPowerSeriesResponse;
+}
+
+// A one-time handoff from the document to the first chart. Key by the entire
+// request so a different run, prefix or source list can never claim its response.
+let preparedPlot: Promise<typeof PowerTimeline> | undefined;
+let loadedPlot: typeof PowerTimeline | undefined;
+const firstReads = new Map<
+  string,
+  { controller: AbortController; result: Promise<GpuPowerSeriesResponse> }
+>();
+
+export function discardInitialReads() {
+  for (const { controller } of firstReads.values()) controller.abort();
+  firstReads.clear();
+}
+
+export function prepareTimeline(requests: PowerTimelineRequest[]) {
+  if (requests.length === 0) return;
+  preparedPlot = import('./PowerTimeline').then(
+    (module) => (loadedPlot = module.default),
+    () => PowerTimeline,
+  );
+  for (const request of requests) {
+    const controller = new AbortController();
+    const result = fetchPowerSeries(request, controller.signal);
+    void result.catch(() => {});
+    firstReads.set(JSON.stringify(request), { controller, result });
+  }
+  // Also cover a failed mount or a page restored from the back/forward cache.
+  window.addEventListener('pagehide', discardInitialReads, { once: true });
+  window.setTimeout(discardInitialReads, EARLY_FETCH_MAX_AGE_MS);
+}
+
+function readSeries(request: PowerTimelineRequest, signal: AbortSignal) {
+  if (firstReads.size === 0) return fetchPowerSeries(request, signal);
+  const key = JSON.stringify(request);
+  const first = firstReads.get(key);
+  if (!first) return fetchPowerSeries(request, signal);
+  firstReads.delete(key);
+  const abort = () => first.controller.abort();
+  if (signal.aborted) {
+    abort();
+    return Promise.reject(signal.reason);
+  }
+  signal.addEventListener('abort', abort, { once: true });
+  return first.result.finally(() => signal.removeEventListener('abort', abort));
 }
 
 function runIdsOf(points: readonly InferenceData[]): Set<string> {
@@ -187,7 +234,7 @@ function useTimelineRequests({ data, overlayData, comparison }: PowerTimelinePro
   const runs = useQueries({
     queries: fetchedRequests.map((request) => ({
       queryKey: ['power-timeline', request.runId, request.prefix, request.sources] as const,
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchPowerSeries(request, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => readSeries(request, signal),
       staleTime: 0,
       refetchOnWindowFocus: true,
       retry: 1,
@@ -223,5 +270,16 @@ export type PowerTimelineChartProps = Omit<PowerTimelineProps, 'data'> & {
 /** Subscribe to the selected runs while the timeline chart code downloads. */
 export default function PowerTimelineLoader(props: PowerTimelineProps) {
   const telemetry = useTimelineRequests(props);
-  return <PowerTimeline {...props} telemetry={telemetry} />;
+  // When startup already imports the plot, show it as soon as it arrives.
+  // A second lazy import can leave the Suspense fallback up for another 300 ms.
+  const [Plot, setPlot] = useState(() => loadedPlot ?? (preparedPlot ? null : PowerTimeline));
+  useEffect(() => {
+    if (!Plot) void preparedPlot?.then((ready) => setPlot(() => ready));
+  }, [Plot]);
+  // The first render may be empty. Wait until useQueries subscribes to the
+  // restored selection before canceling any unused reads.
+  useEffect(() => {
+    if (telemetry.fetchedRequests.length > 0) discardInitialReads();
+  }, [telemetry.fetchedRequests.length]);
+  return Plot ? <Plot {...props} telemetry={telemetry} /> : <ChartViewSkeleton />;
 }

@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'bun:test';
 
-import { fetchDashboardAvailability } from '@/lib/api/api';
+import { fetchBenchmarks, fetchDashboardAvailability } from '@/lib/api/api';
 import { benchmarkQueryOptions } from '@/hooks/api/use-benchmarks';
 import { type EarlyFetchRegistry } from '@/lib/api/early-response';
 import { Model } from '@/lib/catalog/data-mappings';
@@ -15,6 +15,7 @@ import {
   inferenceEarlyFetch,
   powerXEarlyFetch,
 } from './inference-early-fetch';
+import { initialPowerTimelineRequests } from './powerx-start';
 
 const AVAILABILITY = '/api/v1/availability/compact';
 const latest = (model: string) => `/api/v1/benchmarks?${new URLSearchParams({ model })}`;
@@ -140,6 +141,67 @@ describe('PowerX document requests', () => {
     });
     return fetch.mock.calls.map(([url]) => url);
   }
+
+  it('shares the decoded bodies but never reads a load from a superseded sweep', async () => {
+    const model = 'GLM-5.3-Flash';
+    const point = {
+      model: 'glm5.3flash',
+      hardware: 'h100',
+      framework: 'sglang',
+      precision: 'fp8',
+      benchmark_type: 'agentic_traces',
+      spec_method: 'mtp',
+      date: '2026-12-11',
+      conc: 8,
+      metrics: { avg_power_w: 120, power_valid: 1 },
+      run_url: 'https://github.com/org/repo/actions/runs/42',
+      power_audit: { source: 'power_validation_h100.json' },
+    };
+    const availability = {
+      dates: [point.date],
+      models: [point.model],
+      precisions: [point.precision],
+      hardware: [point.hardware],
+      frameworks: [point.framework],
+      specMethods: [point.spec_method],
+      benchmarkTypes: [point.benchmark_type],
+      lines: [[0, null, null, 0, 0, 0, 0, false, 0, [0, 1]]],
+    };
+    const location = {
+      pathname: '/pwx',
+      search: `?g_model=${model}&i_metric=y_measuredPowerTimeline&i_ptconc=8&i_seq=agentic-traces&i_prec=fp8&i_active=h100_sglang&i_best=0`,
+    };
+    const localStorage = { getItem: () => '1' };
+    stubGlobal('location', location);
+    stubGlobal('localStorage', localStorage);
+    for (const rows of [[point], [point, { ...point, date: '2026-12-12', conc: 16 }]]) {
+      const window: { __infxEarlyFetch?: EarlyFetchRegistry } = {};
+      const fetch = vi.fn((url: string) =>
+        Promise.resolve(Response.json(url === AVAILABILITY ? availability : rows)),
+      );
+      runInNewContext(script, {
+        window,
+        location,
+        localStorage,
+        performance,
+        URLSearchParams,
+        fetch,
+      });
+      stubGlobal('fetch', fetch);
+      stubGlobal('__infxEarlyFetch', window.__infxEarlyFetch);
+      await Promise.all([
+        fetchDashboardAvailability(),
+        window.__infxEarlyFetch?.[latest(model)]?.json,
+      ]);
+      expect(initialPowerTimelineRequests()).toEqual(
+        rows.length === 1
+          ? [{ runId: '42', prefix: 'h100', sources: [point.power_audit.source] }]
+          : [],
+      );
+      expect(await fetchBenchmarks(model)).toEqual(rows as never);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  });
 
   it('sends neither head preloads nor fetches to a locked visitor', () => {
     expect(preloads).toEqual([]);

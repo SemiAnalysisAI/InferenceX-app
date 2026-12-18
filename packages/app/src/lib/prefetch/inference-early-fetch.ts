@@ -1,5 +1,6 @@
 import { DISPLAY_MODEL_TO_DB } from '@semianalysisai/inferencex-constants';
 
+import { POWER_TIMELINE_METRIC_KEY } from '@/components/inference/utils/powerTimeline';
 import { benchmarksUrl, DASHBOARD_AVAILABILITY_URL } from '@/lib/api/api';
 import { EARLY_FETCH_GLOBAL } from '@/lib/api/early-response';
 import type { Model } from '@/lib/catalog/data-mappings';
@@ -86,7 +87,16 @@ function documentRequests(
       );
     }
     lines.push(
-      'if(m&&m!==c.model&&!q.has("g_rundate")&&!q.has("preset")&&Object.prototype.hasOwnProperty.call(c.latest,m))f(c.latest[m])',
+      'if(m&&m!==c.model&&!q.has("g_rundate")&&!q.has("preset")&&Object.prototype.hasOwnProperty.call(c.latest,m))f(c.latest[m]);',
+      // Availability can already be claimed by the shell when the page module starts.
+      // Both consumers await the same decoded bodies, even if the requests are still in flight.
+      ...(powerX
+        ? [
+            `if(q.get("i_metric")==="${POWER_TIMELINE_METRIC_KEY}"&&q.has("i_ptconc")&&r[c.latest[m]]){`,
+            'function decode(e){return e.json=e.response.then(function(x){if(x.ok)return x.json()})}',
+            'var b=r[c.latest[m]];Promise.all([decode(b),decode(r[c.preloads[0]])]).then(function(v){b.timeline=v},function(){})}',
+          ]
+        : []),
     );
   }
   lines.push(`}catch(e){}})(${config})`);
