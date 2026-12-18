@@ -105,6 +105,7 @@ export async function reviewAborts(
     const patch = observedFields(m);
     for (const key of [
       'server_cache_tiers_verified',
+      'server_cache_worker_excess_requests',
       'server_cache_hit_rate_source',
       'server_gpu_cache_hit_rate',
       'server_cpu_cache_hit_rate',
@@ -145,6 +146,7 @@ export async function reviewAborts(
   for (const key of [
     'server_counter_pair_verified',
     'server_cache_tiers_verified',
+    'server_cache_worker_excess_requests',
     'server_cache_hit_rate_source',
     'server_gpu_cache_hit_rate',
     'server_cpu_cache_hit_rate',

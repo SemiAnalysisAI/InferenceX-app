@@ -680,6 +680,7 @@ export function applyAgentxScrape(
   }
   // Worker cache counters then cover a few more requests than the frontend
   // pair. Publish the rates and record how many, never withhold them.
+  // Trace linking can fill the rates later, so record it without them too.
   if (useFrontend && (workerAborts || splitPopulation) && !metrics.server_cache_incomplete)
     metrics.server_cache_worker_excess_requests =
       Math.max(workerAborts || 0, splitPopulation) - completed;
