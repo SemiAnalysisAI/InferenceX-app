@@ -11,30 +11,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  syn:
-    name: Connect timeout (${{ matrix.retries }} SYN retries)
-    timeout-minutes: 8
+  connect:
+    name: Hung connections, ${{ matrix.kernel }} timeouts (${{ matrix.rep }})
+    timeout-minutes: 12
     runs-on: modal-ubuntu-latest
     permissions: {}
     strategy:
       fail-fast: false
       matrix:
-        retries: [default, 2]
+        kernel: [default, short]
+        rep:
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+          ]
     steps:
-      - name: Time a connection that is never answered
+      - name: Open sixty connections to github.com and let a hung one run its course
         env:
-          RETRIES: ${{ matrix.retries }}
+          KERNEL: ${{ matrix.kernel }}
         run: |
-          id -u; sudo -n true && echo 'sudo works' || echo 'no sudo'
-          cat /proc/sys/net/ipv4/tcp_syn_retries || true
-          uname -r; dmesg 2>/dev/null | head -3 || true
-          if [ "$RETRIES" != default ]; then
-            sudo sysctl -w "net.ipv4.tcp_syn_retries=$RETRIES" || echo 'sysctl refused'
-            cat /proc/sys/net/ipv4/tcp_syn_retries || true
+          if [ "$KERNEL" = short ]; then
+            sudo sysctl -w net.ipv4.tcp_syn_retries=2 net.ipv4.tcp_retries2=5
           fi
-          start=$SECONDS
-          curl -sS -o /dev/null -m 200 https://10.255.255.1/ 2>&1 || true
-          echo "RESULT curl gave up after $((SECONDS - start))s"
-          start=$SECONDS
-          timeout 200 git ls-remote https://10.255.255.1/x.git 2>&1 | tail -1 || true
-          echo "RESULT git gave up after $((SECONDS - start))s"
+          for attempt in $(seq 60); do
+            code=0
+            out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_total} %{remote_ip}' -m 330 https://github.com/ 2>&1) || code=$?
+            if [ "$code" != 0 ]; then echo "PROBE attempt=$attempt exit=$code ${out//$'\n'/ }"; fi
+          done
+          echo "PROBE done"
