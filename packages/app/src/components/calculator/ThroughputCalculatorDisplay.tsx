@@ -43,7 +43,7 @@ import { ExternalLinkIcon } from '@/components/ui/external-link-icon';
 import { LabelWithTooltip } from '@/components/ui/label-with-tooltip';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
@@ -610,9 +610,11 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     () => includesJalapenoResult(results.map((result) => result.hwKey)),
     [results],
   );
-  const showsVeraRubinPreview = useMemo(
-    () => includesVeraRubinResult(results.map((result) => result.hwKey)),
-    [results],
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    results,
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
   );
   const showsTpuv7Preview = useMemo(
     () => includesTpuv7Result(results.map((result) => result.hwKey)),

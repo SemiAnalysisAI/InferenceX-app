@@ -22,7 +22,7 @@ import {
   includesJalapenoResult,
   includesTpuv7Result,
   includesTrainium3Result,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   JalapenoOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
   Trainium3OfficialPreviewNotice,
@@ -677,7 +677,12 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
   ]);
 
   const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinResult(legendHwKeys);
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    [...Object.values(gpuGroupMeta), ...(isUnofficialRun ? Object.values(overlayGroupMeta) : [])],
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
   const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
 

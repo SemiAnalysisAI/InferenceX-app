@@ -3,6 +3,7 @@
 import { Info } from 'lucide-react';
 
 import { hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
+import { Model, Scenario } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 
 export const JALAPENO_PREVIEW_STRINGS = {
@@ -103,9 +104,31 @@ export const OFFICIAL_PREVIEW_SERIES = [
   },
 ] as const;
 
-export function isPreviewHardware(hwKey: string): boolean {
+interface PreviewPoint {
+  hwKey: unknown;
+  model?: string;
+  benchmark_type?: string;
+  precision?: string;
+  run_url?: string;
+}
+
+// InferenceX #5732 published just this AgentX series. Keep prior vendor runs
+// marked as previews when a dated chart shows them beside the public run.
+function isPublishedSeries(point: PreviewPoint): boolean {
+  return (
+    point.hwKey === 'vr200_dynamo-sglang' &&
+    point.model === Model.Qwen3_8_Flash_Next &&
+    point.benchmark_type === 'agentic_traces' &&
+    point.precision === 'fp4' &&
+    (!point.run_url ||
+      point.run_url.startsWith('https://github.com/SemiAnalysisAI/InferenceX/actions/runs/'))
+  );
+}
+
+export function isPreviewResult(point: PreviewPoint): boolean {
+  if (isPublishedSeries(point)) return false;
   return OFFICIAL_PREVIEW_SERIES.some(({ baseGpuKeys }) =>
-    hardwareKeyMatchesAnyBase(hwKey, baseGpuKeys),
+    hardwareKeyMatchesAnyBase(String(point.hwKey), baseGpuKeys),
   );
 }
 
@@ -123,8 +146,24 @@ export function includesJalapenoResult(hardwareKeys: Iterable<string>): boolean 
   return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[0].baseGpuKeys);
 }
 
-export function includesVeraRubinResult(hardwareKeys: Iterable<string>): boolean {
-  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[1].baseGpuKeys);
+export function includesVeraRubinPreview(
+  series: readonly { hwKey: string; precision?: string }[],
+  model: string,
+  scenario: string,
+  precisions: readonly string[],
+): boolean {
+  // Calculator groups omit precision when the filter selects only one.
+  const single = precisions.length === 1 ? precisions[0] : undefined;
+  return series.some(
+    ({ hwKey, precision }) =>
+      hardwareKeyMatchesAnyBase(hwKey, OFFICIAL_PREVIEW_SERIES[1].baseGpuKeys) &&
+      !isPublishedSeries({
+        hwKey,
+        model,
+        precision: precision ?? single,
+        benchmark_type: scenario === Scenario.AgenticTraces ? 'agentic_traces' : scenario,
+      }),
+  );
 }
 
 export function includesTpuv7Result(hardwareKeys: Iterable<string>): boolean {
@@ -140,14 +179,20 @@ export function includesTrainium3Result(hardwareKeys: Iterable<string>): boolean
  * key and only that series' points, so the arrow never lands on another
  * framework's curve of the same hardware (e.g. Dynamo SGLang vs TokenSpeed).
  */
-export function selectPreviewSeries<P extends { hwKey: unknown }>(
+export function selectPreviewSeries<P extends PreviewPoint>(
   points: readonly P[],
   baseGpuKeys: readonly string[],
 ): { hwKey: string; points: P[] } | null {
-  const first = points.find((point) => hardwareKeyMatchesAnyBase(String(point.hwKey), baseGpuKeys));
+  const first = points.find(
+    (point) =>
+      hardwareKeyMatchesAnyBase(String(point.hwKey), baseGpuKeys) && !isPublishedSeries(point),
+  );
   if (first === undefined) return null;
   const hwKey = String(first.hwKey);
-  return { hwKey, points: points.filter((point) => String(point.hwKey) === hwKey) };
+  return {
+    hwKey,
+    points: points.filter((point) => String(point.hwKey) === hwKey && !isPublishedSeries(point)),
+  };
 }
 
 interface OfficialPreviewNoticeProps {

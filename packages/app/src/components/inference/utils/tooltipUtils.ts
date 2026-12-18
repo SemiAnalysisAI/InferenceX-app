@@ -8,7 +8,7 @@ import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntr
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
-import { isPreviewHardware } from '@/components/ui/official-preview-notice';
+import { isPreviewResult } from '@/components/ui/official-preview-notice';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   ALL_IN_MEASURED_AGENTIC_NOTE,
@@ -1752,7 +1752,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     subtitle: [
       engines,
       d.precision.toUpperCase(),
-      powerX && !overlayData && isPreviewHardware(d.hwKey) && POWERX_VOCAB[locale].preview,
+      powerX && !overlayData && isPreviewResult(d) && POWERX_VOCAB[locale].preview,
     ]
       .filter(Boolean)
       .join(' · '),
