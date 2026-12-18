@@ -104,19 +104,22 @@ export const VERA_SOCKET_IDLE = new Provenance({
     'No separate DRAM line: no public SOCAMM LPDDR5X power coefficients exist.',
   ],
 });
-export const VERA_SOCKET_SPEC = new Provenance({
-  profile_id: 'vera-socket-spec',
+export const VERA_SOCKET_SERVING = new Provenance({
+  profile_id: 'vera-socket-serving',
   version: '1',
   kind: 'assumed',
   source:
-    'NVIDIA Vera CPU performance tuning guide: 350 W CPU power, OEM configurable 250-450 W ' +
-    '(https://docs.nvidia.com/dccpu/vera-perf-tuning-guide/vera-cpu-and-superchip.html)',
+    "Measured 184 W Vera idle socket total plus Grace's measured serving-minus-idle socket " +
+    'delta (grace-workload-baseline)',
   input_boundary: 'One Vera socket as its ACPI total input meter reports it',
   assumptions: [
-    '350 W per socket in every serving workload state until serving is measured; the guide ' +
-      'does not say whether the figure includes SOCAMM memory.',
-    'Likely high: Grace serving reads only 8-12 W above its idle socket total, and the Vera ' +
-      'idle total is 184 W.',
+    '194 W per socket in every serving workload state: 184 W idle plus 10 W, the midpoint ' +
+      "of the 8-12 W that load moves the Grace socket total. Assumed from Grace's serving " +
+      'delta until a Vera serving measurement.',
+    'Upper bound: the NVIDIA Vera CPU performance tuning guide lists 350 W CPU power, OEM ' +
+      'configurable 250-450 W ' +
+      '(https://docs.nvidia.com/dccpu/vera-perf-tuning-guide/vera-cpu-and-superchip.html); ' +
+      'it does not say whether the figure includes SOCAMM memory.',
   ],
 });
 export const VERA_SOCKET_INPUT = new Provenance({

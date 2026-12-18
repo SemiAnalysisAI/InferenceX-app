@@ -375,7 +375,7 @@ const SYSTEM_POWER_STRINGS = {
         measured:
           'Measured: GPU boards and whole Vera sockets (ACPI total input). Modeled: tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
         modeled:
-          'Measured: GPU boards. Modeled: Vera sockets at 350 W serving (NVIDIA spec) or 184 W idle (no validated Vera-socket telemetry for this run), tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
+          'Measured: GPU boards. Modeled: Vera sockets at 184 W idle or 194 W serving (idle plus the Grace serving delta) (no validated Vera-socket telemetry for this run), tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
       },
       normalization:
         'The measured trays fold into an 18-tray rack at their mean GPU power (and measured Vera power, when available); each tray takes 1/18 of the rack, divided by its four GPUs.',
@@ -453,7 +453,7 @@ const SYSTEM_POWER_STRINGS = {
         measured:
           '实测：GPU 板卡和整个 Vera socket（ACPI 总输入功耗）。建模：tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
         modeled:
-          '实测：GPU 板卡。建模：Vera socket 服务时按 NVIDIA 规格 350 W 计，空闲时按 184 W 计（该运行没有通过验证的 Vera socket 遥测），tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
+          '实测：GPU 板卡。建模：Vera socket 空闲时按 184 W 计，服务时按 194 W 计（空闲值加上 Grace 的服务增量）（该运行没有通过验证的 Vera socket 遥测），tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
       },
       normalization:
         '实测 tray 按 GPU 平均功耗（以及可用时的 Vera 实测功耗）合并为一个 18 tray 的机架；每个 tray 分摊机架的 1/18，再除以 tray 内 4 张 GPU。',

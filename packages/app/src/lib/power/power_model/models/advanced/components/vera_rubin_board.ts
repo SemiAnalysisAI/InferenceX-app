@@ -9,7 +9,7 @@ import {
   ValueError,
   WorkloadState,
 } from '../../../base';
-import { VERA_SOCKET_IDLE, VERA_SOCKET_INPUT, VERA_SOCKET_SPEC } from '../profiles';
+import { VERA_SOCKET_IDLE, VERA_SOCKET_INPUT, VERA_SOCKET_SERVING } from '../profiles';
 import {
   ComputeBoard,
   type ComputeBoardEstimateOptions,
@@ -49,7 +49,7 @@ export class VeraRubinBoard extends ComputeBoard {
     // nvidia-smi power limit default = max = 2300 W, measured on vr200-nv 2026-12-17.
     gpu_tdp_w = 2300,
     vera_idle_socket_power_w = 184,
-    vera_serving_socket_power_w = 350,
+    vera_serving_socket_power_w = 194,
     provenance = VERA_RUBIN_BOARD,
     ...fields
   }: VeraRubinBoardFields = {}) {
@@ -85,7 +85,7 @@ export class VeraRubinBoard extends ComputeBoard {
         ? new PowerComponentBreakdown({
             name: 'Vera socket',
             power_w: idle ? this.vera_idle_socket_power_w : this.vera_serving_socket_power_w,
-            provenance: idle ? VERA_SOCKET_IDLE : VERA_SOCKET_SPEC,
+            provenance: idle ? VERA_SOCKET_IDLE : VERA_SOCKET_SERVING,
           })
         : new PowerComponentBreakdown({
             name: 'Vera socket (measured)',
