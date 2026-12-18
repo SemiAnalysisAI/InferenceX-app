@@ -199,7 +199,6 @@ function measuredMoriRequests(leg: Scrape, role: string) {
 }
 
 interface ScrapeReview {
-  workerCacheMismatch?: boolean;
   coverageOnly?: boolean;
   prefillBootstrap?: number;
 }
@@ -248,6 +247,7 @@ function holdCache(metrics: Record<string, number>) {
   for (const key of CACHE_RATE_KEYS) delete metrics[key];
   delete metrics.server_cache_tiers_verified;
   delete metrics.server_cache_hit_rate_source;
+  delete metrics.server_cache_worker_excess_requests;
   metrics.server_cache_incomplete = 1;
 }
 
@@ -413,6 +413,7 @@ export function applyAgentxScrape(
   }
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
+  delete metrics.server_cache_worker_excess_requests;
   const coverage = clientCoverage(raw, metrics);
   const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, sglangLegs, useFrontend } =
     deriveAgentxMeasurement({
@@ -677,10 +678,12 @@ export function applyAgentxScrape(
       });
     }
   }
-  if (useFrontend && (workerAborts || splitPopulation)) {
-    holdCache(metrics);
-    if (review) review.workerCacheMismatch = true;
-  }
+  // Worker cache counters then cover a few more requests than the frontend
+  // pair. Publish the rates and record how many, never withhold them.
+  // Trace linking can fill the rates later, so record it without them too.
+  if (useFrontend && (workerAborts || splitPopulation) && !metrics.server_cache_incomplete)
+    metrics.server_cache_worker_excess_requests =
+      Math.max(workerAborts || 0, splitPopulation) - completed;
   // Ordinary drift merits a trace check. Only a corroborated longer window
   // or a measured abort invalidates a verified pair before that check.
   if (
@@ -700,6 +703,7 @@ export function applyAgentxScrape(
           'server_cache_tiers_verified',
           'server_cache_hit_rate_source',
           'server_cache_incomplete',
+          'server_cache_worker_excess_requests',
         ]
           .filter((key) => key in metrics)
           .map((key) => [key, metrics[key]!]),
