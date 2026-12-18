@@ -25,7 +25,8 @@ export function ingestEvalRow(
   return sql.begin(async (tx) => {
     await tx`select id from workflow_runs where id = ${workflowRunId} for update`;
     const [existing] = await tx<{ id: string }[]>`
-      update eval_results set metrics = ${tx.json(p.metrics)}
+      update eval_results set metrics = ${tx.json(p.metrics)},
+        lm_eval_version = coalesce(${p.lmEvalVersion}, lm_eval_version)
       where id = (
         select id from eval_results
         where workflow_run_id = ${workflowRunId} and config_id = ${configId}
@@ -60,7 +61,8 @@ async function insertEvalRow(
       ${sql.json(p.metrics)}
     )
     on conflict (workflow_run_id, config_id, task, isl, osl, conc)
-    do update set metrics = excluded.metrics
+    do update set metrics = excluded.metrics,
+      lm_eval_version = coalesce(excluded.lm_eval_version, eval_results.lm_eval_version)
     returning id, (xmax = 0) as inserted
   `;
   return { outcome: row.inserted ? 'new' : 'dup', id: Number(row.id) };

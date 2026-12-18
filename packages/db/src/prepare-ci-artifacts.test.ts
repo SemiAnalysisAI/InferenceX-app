@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 
 import { stubEnv, unstubAllEnvs } from './lib/test-helpers';
 import { selectAgentxAttempt } from './lib/agentx-attempts';
-import { buildArtifactPlan } from './lib/ci-artifact-preparation';
+import { buildArtifactPlan, POINT_BUNDLE, pointDownloadPlan } from './lib/ci-artifact-preparation';
 
 const upload = (id: number, name: string, day: number) => ({
   id,
@@ -154,9 +154,59 @@ describe('artifact downloads', () => {
     mock.clearAllMocks();
   });
 
+  const completed = { repo: 'org/repo', runId: '11', attempt: 2, status: 'completed' };
+
+  it('downloads points once, pairing logs and selecting the merge changelog before transport', () => {
+    const { artifacts } = buildArtifactPlan(
+      '11',
+      '22',
+      [
+        upload(1, 'bmk_one', 1),
+        upload(2, 'bmk_one', 1),
+        upload(3, 'eval_two', 1),
+        upload(4, 'server_logs_one', 1),
+        upload(5, 'server_logs_missing', 1),
+        upload(6, 'eval_server_logs_two', 1),
+        upload(7, 'eval_results_all', 1),
+        upload(8, 'results_bmk', 1),
+        { ...upload(9, 'bmk_expired', 1), expired: true },
+        upload(10, POINT_BUNDLE, 2),
+      ],
+      [upload(11, 'changelog-metadata', 3), upload(12, POINT_BUNDLE, 3)],
+    );
+    const { downloads, pointNames } = pointDownloadPlan(artifacts, completed);
+    expect(pointNames).toEqual(['bmk_one', 'eval_two']);
+    expect(downloads.map((a) => a.id)).toEqual([10, 11, 6, 4]);
+    expect(artifacts.find((a) => a.name === 'bmk_one')?.id).toBe(2);
+    expect(mocks.metadata).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on a missing completed bundle unless this attempt predates bundle-points', () => {
+    const points = [upload(1, 'bmk_job', 1)];
+    mocks.metadata.mockReturnValueOnce('bench\nbundle-points / bundle-points\n');
+    expect(() => pointDownloadPlan(points, completed)).toThrow('Missing benchmark-points-v1');
+    expect(mocks.metadata.mock.calls[0][1]).toContain(
+      'repos/org/repo/actions/runs/11/attempts/2/jobs?per_page=100',
+    );
+    mocks.metadata.mockReturnValueOnce('bench\n');
+    expect(pointDownloadPlan(points, completed).downloads).toEqual(points);
+  });
+
+  it('rejects stale completed bundles but ignores them during a live rerun', () => {
+    const point = upload(3, 'bmk_job', 2);
+    for (const day of [1, 2]) {
+      const artifacts = [upload(2, POINT_BUNDLE, day), point];
+      expect(() => pointDownloadPlan(artifacts, completed)).toThrow('Stale benchmark-points-v1');
+      expect(
+        pointDownloadPlan(artifacts, { ...completed, status: 'in_progress' }).downloads,
+      ).toEqual([point]);
+    }
+    expect(mocks.metadata).not.toHaveBeenCalled();
+  });
+
   it.each([
     { requested: '1', expected: [8983562945, 8983565236], attempt: 1 },
-    { requested: '', expected: [8983562945, 8983565236, 9012455535, 9012457399], attempt: 3 },
+    { requested: '', expected: [8983565236, 9012457399, 9012457400], attempt: 3 },
   ])(
     'scopes AgentX downloads and outputs to attempt $attempt',
     async ({ requested, expected, attempt }) => {
@@ -172,9 +222,16 @@ describe('artifact downloads', () => {
         stubEnv('GITHUB_OUTPUT', path.join(dir, 'outputs'));
         mocks.metadata.mockImplementation((_, args) => {
           const n = Number(args[1].split('/attempts/')[1] ?? 3);
-          return JSON.stringify({ run_attempt: n, run_started_at: `2026-08-0${n}T00:00:00Z` });
+          if (args[1].includes('/jobs?')) return 'bundle-points / bundle-points\n';
+          return JSON.stringify({
+            status: 'completed',
+            run_attempt: n,
+            run_started_at: `2026-08-0${n}T00:00:00Z`,
+          });
         });
         mocks.artifacts.mockReturnValue([
+          // The workflow overwrites earlier bundles. Never read attempt 3 on a pinned attempt 1.
+          upload(9012457400, POINT_BUNDLE, 3),
           upload(9012457399, 'agentic_hicache_b200-dgxc_05', 3),
           upload(9012455535, 'bmk_agentic_hicache_b200-dgxc_05', 3),
           upload(8983562945, 'bmk_agentic_hicache_b200-dgxc_04', 1),
@@ -188,6 +245,12 @@ describe('artifact downloads', () => {
         await runScript();
         expect(error).not.toHaveBeenCalled();
         expect(mocks.download.mock.calls.map(([a]) => a.id).toSorted()).toEqual(expected);
+        if (attempt === 3) {
+          expect(mocks.download.mock.calls.find(([a]) => a.name === POINT_BUNDLE)?.[2]).toEqual([
+            'bmk_agentic_hicache_b200-dgxc_04',
+            'bmk_agentic_hicache_b200-dgxc_05',
+          ]);
+        }
         const outputs = fs.readFileSync(path.join(dir, 'outputs'), 'utf8');
         expect(outputs).toContain(`source-run-attempt=${attempt}`);
         expect(outputs).toContain(`merge-run-attempt=${attempt}`);

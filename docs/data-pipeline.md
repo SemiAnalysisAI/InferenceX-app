@@ -484,6 +484,40 @@ The cluster average is then a mean across those logical engines on the union of 
 
 Engines are ordered by role, then numeric rank, then worker — never by the composed display string, which would sort `"decode 10"` before `"decode 2"` and scramble DP ranks. The role is only shown when engines actually differ in role, so an aggregated deployment reads `DP 0…DP 3` rather than `decode 0…decode 3`.
 
+### Per-job benchmark measurements
+
+The benchmark mapper is shared by production, staging, manual ingest and the
+unofficial run overlay. Deploy it before switching the producer. Completed
+sweeps package their `bmk_*` and `eval_*` directories in `benchmark-points-v1`.
+Read this archive once for point data, without also downloading the same jobs.
+The folder name associates each point with its sample files or server logs.
+Live previews read individual uploads until the sweep finishes. Historical
+runs can still contain `results_bmk` and `eval_results_all`. Older rows without
+a version marker keep their existing derived values.
+
+- Fixed sequence: `fixed_throughput_version: 1` supplies measured token rates,
+  physical GPU counts and `fixed_latency_ms`. Divide output by decode GPUs and
+  input by prefill GPUs for split deployments. Normalize milliseconds to seconds
+  and invert positive TPOT values for interactivity.
+- AgentX: `request_signals.version: 1` supplies numeric latency columns in
+  milliseconds, output lengths aligned with end-to-end latency, completion
+  offsets and duration in nanoseconds. Compute rates and distributions before
+  flattening. The `tokens` columns contain input, actual and trace-expected
+  output lengths. Derive token distributions from those columns, not the
+  latency subset. Compute the prefix hit rate from `theoretical_prefix_cache_hit`
+  (sum and count, or average and unit). Keep input and output totals for
+  local guards and power validation. Do not
+  write raw arrays into the metrics column.
+
+The `run-stats/run_stats.json` version 2 payload groups job conclusions by
+hardware across all attempts. Count every non-skipped job in the denominator
+and only successes in the numerator. Older payloads already contain the counts.
+
+Check the raw point and its matching attempt before diagnosing missing metrics.
+Use the app's run comparison for deltas, not a benchmark-job comparison against
+the production database. An old reader cannot derive the new fields. Roll the
+producer back first and keep the reader available for already generated runs.
+
 ### AgentX headline counters at ingest
 
 Deploy the app reader before removing the InferenceX producer roll-up. The
@@ -1186,7 +1220,7 @@ historical rows and newly ingested rows on one definition.
 
 ### Disaggregated Throughput Basis
 
-Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per_gpu` per decode chip, and `tput_per_gpu` per deployment chip. The fixed-sequence producer writes that basis directly. The AgentX producer divides all three by every chip, so `etl/disagg-throughput.ts` moves multinode agentic disaggregated rows to the per-pool basis at ingest and copies the producer's rates to `input_tput_per_total_gpu` / `output_tput_per_total_gpu`.
+Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per_gpu` per decode chip, and `tput_per_gpu` per deployment chip. The fixed-sequence mapper applies those denominators directly. The AgentX mapper first computes all three rates per deployment chip, as historical producers did. Then `etl/disagg-throughput.ts` converts multinode agentic disaggregated rows to the per-pool basis and preserves the original rates in `input_tput_per_total_gpu` and `output_tput_per_total_gpu`.
 
 `admin:db:backfill-agentic-disagg-throughput` applies the same change to stored rows, then refreshes `latest_benchmarks`; run `admin:cache:invalidate <origin> --immediate` afterwards. The benchmark queries apply it on read too, so the app is correct before the backfill and on public-DB copies, whose sync never updates existing rows. Raw SQL readers such as the MCP server see the per-pool basis only after the backfill. A row holding either per-total key is never rescaled twice. Legacy fixed-sequence Dynamo rows (2025-09-29 to 2025-12-05) carry `disagg: true` with no workers and the whole deployment in both pool fields. Most October 2025 rows store rates per deployment chip; later ones store them per pool with unrecorded pool sizes, which the app solves from the rates themselves (`exactPerTotalChipRates` in `lib/benchmarks/chip-basis.ts`). Their chips are counted once. Agentic rows are rescaled at ingest, by the backfill and on read only when they record a real split (workers, or unequal pool fields), the same rule the app uses.
 
@@ -1278,7 +1312,14 @@ original average power, including when checking an already-applied correction.
 
 ### Shared evaluation and performance topology
 
-Both individual eval artifacts and `agg_eval_all.json` use the same topology
+New runs upload one `eval_*` archive per job. Pair its `meta_env.json` with
+the latest completed result per concurrency and the matching sample file.
+Read GPQA scores from the result, not a second time from the report. The
+unofficial overlay uses the same task mapper when no legacy aggregate exists.
+Do not treat `eval_server_logs_*` as evaluations. Preserve the old aggregate
+reader for historical runs and backups.
+
+Both individual eval artifacts and legacy `agg_eval_all.json` use the same topology
 resolver as performance artifacts; their adapters only handle identity and metrics.
 For SGLang and Dynamo-SGLang AgentX artifacts with an explicit `is_multinode` marker,
 missing physical GPU counts are derived as TP × PP × PCP × workers; EP and DCP share TP devices. Explicit

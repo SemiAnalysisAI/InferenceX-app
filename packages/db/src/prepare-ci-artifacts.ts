@@ -7,11 +7,16 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { requireIngestRepo } from './cli-utils.js';
 import { selectAgentxAttempt } from './lib/agentx-attempts.js';
-import { buildArtifactPlan } from './lib/ci-artifact-preparation.js';
+import {
+  buildArtifactPlan,
+  POINT_BUNDLE,
+  pointDownloadPlan,
+} from './lib/ci-artifact-preparation.js';
 import { downloadArtifact, listRunArtifacts, type ArtifactMeta } from './lib/github-artifacts.js';
 import { describeRetryCopySelection, dropSupersededJobCopies } from './etl/retry-copies.js';
 
 interface GithubRunMetadata {
+  status?: string;
   head_sha?: string;
   html_url?: string;
   pull_requests?: { number?: number }[];
@@ -39,28 +44,31 @@ const DOWNLOAD_CONCURRENCY = 8;
 async function downloadWithRetries(
   artifact: ArtifactMeta,
   artifactsPath: string,
+  pointNames: readonly string[],
   attempt = 1,
 ): Promise<void> {
   const artifactPath = path.join(artifactsPath, artifact.name);
+  const bundled = artifact.name === POINT_BUNDLE;
   try {
-    fs.rmSync(artifactPath, { recursive: true, force: true });
-    await downloadArtifact(artifact, artifactsPath);
+    await downloadArtifact(artifact, artifactsPath, bundled ? pointNames : undefined);
   } catch (error) {
-    fs.rmSync(artifactPath, { recursive: true, force: true });
+    if (!bundled) fs.rmSync(artifactPath, { recursive: true, force: true });
     if (attempt >= 3) {
-      throw new Error(`Failed to download artifact ${artifact.name} after 3 attempts`, {
+      const detail = bundled && error instanceof Error ? `: ${error.message}` : '';
+      throw new Error(`Failed to download artifact ${artifact.name} after 3 attempts${detail}`, {
         cause: error,
       });
     }
     console.warn(`  ${artifact.name}: attempt ${attempt}/3 failed; retrying in ${attempt}s`);
     await sleep(attempt * 1000);
-    await downloadWithRetries(artifact, artifactsPath, attempt + 1);
+    await downloadWithRetries(artifact, artifactsPath, pointNames, attempt + 1);
   }
 }
 
 async function downloadAll(
   artifacts: readonly ArtifactMeta[],
   artifactsPath: string,
+  pointNames: readonly string[],
 ): Promise<void> {
   let next = 0;
   let failed = false;
@@ -69,7 +77,7 @@ async function downloadAll(
       const artifact = artifacts[next++];
       console.log(`Downloading artifact: ${artifact.name}`);
       try {
-        await downloadWithRetries(artifact, artifactsPath);
+        await downloadWithRetries(artifact, artifactsPath, pointNames);
       } catch (error) {
         failed = true;
         throw error;
@@ -145,12 +153,20 @@ async function main(): Promise<void> {
     process.env.SOURCE_RUN_ATTEMPT ||
       (sourceRunId === mergeRunId ? process.env.MERGE_RUN_ATTEMPT : undefined),
   );
+  const historical = attempt < (sourceMetadata.run_attempt ?? 1);
   if (Number.isFinite(attempt)) sourceMetadata.run_attempt = attempt;
   const mergeMetadata =
     mergeRunId === sourceRunId ? sourceMetadata : fetchRunMetadata(repo, mergeRunId);
   const mergeArtifacts =
     mergeRunId === sourceRunId ? sourceArtifacts : listRunArtifacts(repo, mergeRunId);
   const plan = buildArtifactPlan(sourceRunId, mergeRunId, sourceArtifacts, mergeArtifacts);
+  const { downloads, pointNames } = pointDownloadPlan(plan.artifacts, {
+    repo,
+    runId: sourceRunId,
+    attempt: sourceMetadata.run_attempt ?? 1,
+    status: sourceMetadata.status,
+    historical,
+  });
 
   console.log(`Source run: ${sourceRunId} (attempt ${sourceMetadata.run_attempt ?? 1})`);
   console.log(`Merge run:  ${mergeRunId} (attempt ${mergeMetadata.run_attempt ?? 1})`);
@@ -159,9 +175,11 @@ async function main(): Promise<void> {
       plan.reused ? ' plus the merge-run changelog' : ''
     }:`,
   );
-  for (const artifact of plan.artifacts) {
+  for (const artifact of downloads) {
     console.log(`  ${artifact.created_at}  ${artifact.id ?? '-'}  ${artifact.name}`);
   }
+  if (pointNames.length > 0)
+    console.log(`  ${pointNames.length} point directories via ${POINT_BUNDLE}`);
 
   writeOutputs({
     'source-run-id': sourceRunId,
@@ -180,7 +198,7 @@ async function main(): Promise<void> {
   if (fs.readdirSync(artifactsPath).length > 0) {
     throw new Error(`ARTIFACTS_PATH must be empty before preparation: ${artifactsPath}`);
   }
-  await downloadAll(plan.artifacts, artifactsPath);
+  await downloadAll(downloads, artifactsPath, pointNames);
   for (const line of describeRetryCopySelection(
     dropSupersededJobCopies(artifactsPath, plan.artifacts, sourceRunId),
   )) {
