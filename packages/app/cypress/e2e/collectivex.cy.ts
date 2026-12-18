@@ -54,7 +54,6 @@ function showSuite(label: 'EP' | 'swap_blocks') {
     label,
   );
 }
-
 describe('CollectiveX neutral run view', () => {
   beforeEach(() => {
     installRuns();

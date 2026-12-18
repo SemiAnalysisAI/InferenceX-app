@@ -1231,11 +1231,8 @@
           "attempts": 1
         },
         {
-          "title": [
-            "CollectiveX neutral run view",
-            "selects the EP16 series through the identity controls"
-          ],
-          "duration": 998,
+          "title": ["CollectiveX availability states", "reports a missing run list"],
+          "duration": 235,
           "attempts": 1
         },
         {
@@ -1263,11 +1260,8 @@
           "attempts": 1
         },
         {
-          "title": [
-            "CollectiveX neutral run view",
-            "draws the best library per token count for each SKU in the Best by SKU view"
-          ],
-          "duration": 980,
+          "title": ["CollectiveX source repository links", "links the recorded source repository"],
+          "duration": 145,
           "attempts": 1
         },
         {
