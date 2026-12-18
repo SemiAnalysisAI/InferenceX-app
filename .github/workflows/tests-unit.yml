@@ -13,30 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed files
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read # List the pull request's changed files.
-    outputs:
-      run: ${{ steps.match.outputs.run }}
-    steps:
-      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
-      - id: match
-        uses: $/.github/actions/changed-files
-        with:
-          token: ${{ github.token }}
-          pattern: '^(\.github/workflows/tests-unit\.yml$|\.github/actions/|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
-
   unit:
     name: Unit tests (${{ matrix.name }})
-    needs: changes
-    if: ${{ needs.changes.outputs.run == 'true' && !github.event.pull_request.draft }}
+    if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read # List the pull request's changed files.
     strategy:
       fail-fast: false
       matrix:
@@ -52,20 +36,58 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/setup-workspace
+        env:
+          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '10'
+      # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
+      # The check is a step here because a job of its own delayed every run by its startup. It
+      # repeats the changed-files action as a plain step, like the setup steps after it.
+      # Referencing an action of this repository makes the runner download the whole repository
+      # again during job setup.
+      - name: Changed files
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATTERN: '^(\.github/workflows/tests-unit\.yml$|package\.json$|packages/(app|constants|db|mcp|skills)/|bunfig\.toml$|bun\.lock$|patches/|scripts/run-workspace-script\.ts$|tsconfig(\.base)?\.json$)'
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          # The files API stops at 3000 entries, so a larger pull request runs everything.
+          if (( $(wc -l <<< "$files") >= 3000 )) || grep -qE "$PATTERN" <<< "$files"; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          else
+            echo run=false >> "$GITHUB_OUTPUT"
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: ${{ steps.changes.outputs.run == 'true' }}
         with:
-          sticky-disks: 'false'
+          bun-version-file: package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        with:
+          node-version: '26'
+      - name: Install dependencies
+        if: ${{ steps.changes.outputs.run == 'true' }}
+        run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
       - name: Unit tests
+        if: ${{ steps.changes.outputs.run == 'true' }}
         env:
           WORKSPACES: ${{ matrix.workspaces }}
         run: for dir in $WORKSPACES; do bun run --cwd "$dir" test:unit; done
 
   result:
     name: Unit tests
-    needs: [changes, unit]
+    needs: [unit]
     if: ${{ always() }}
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: modal-ubuntu-latest
     permissions: {}
     steps:
       - name: Fail when a unit test job failed or was cancelled

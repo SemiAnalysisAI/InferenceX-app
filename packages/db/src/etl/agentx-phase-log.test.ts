@@ -86,6 +86,33 @@ describe('AIPerf phase log identity', () => {
     expect(await readAgentxPhaseLog(profile, 1341)).toBeNull();
   });
 
+  it('binds failed requests to both PhaseRunner counts and to their own error records', async () => {
+    const failed = complete.replace('errors=0', 'errors=1');
+    const bound = stats
+      .replace('final_request_errors=0', 'final_request_errors=1')
+      .replace('success_records=10, error_records=0', 'success_records=9, error_records=1');
+    fs.writeFileSync(log, [sending, failed, bound].join('\n'));
+    expect(await readAgentxPhaseLog(profile, 9)).toEqual({
+      sent: 12,
+      completed: 10,
+      cancelled: 2,
+      errors: 1,
+      requestErrors: 1,
+    });
+    for (const events of [
+      [sending, failed],
+      [sending, failed, bound.replace('final_request_errors=1', 'final_request_errors=0')],
+      [
+        sending,
+        failed.replace('errors=1', 'errors=2'),
+        bound.replace('final_request_errors=1', 'final_request_errors=2'),
+      ],
+    ]) {
+      fs.writeFileSync(log, events.join('\n'));
+      expect(await readAgentxPhaseLog(profile, 9)).toBeNull();
+    }
+  });
+
   it('does not borrow another run or follow a log symlink', async () => {
     const other = path.join(root, 'logs', 'aiperf.log');
     fs.mkdirSync(path.dirname(other));

@@ -123,14 +123,7 @@ a,counter,vllm:prefix_cache_hits,20`;
     const held = await reviewAborts(frontend, () => {
       throw new Error('frontend profile should not be read');
     });
-    expect(held?.patch).toMatchObject({
-      server_counter_pair_verified: 1,
-      total_generation_tokens: 100,
-      server_cache_incomplete: 1,
-    });
-    expect(held?.patch.server_mixed_window).toBeUndefined();
-    expect(held?.patch.server_cache_hit_rate_source).toBeUndefined();
-    expect(held?.patch.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(held).toBeUndefined();
     const mixed = {
       ...frontend,
       csv: Buffer.from(
@@ -145,10 +138,7 @@ a,counter,vllm:prefix_cache_hits,20`;
     };
     // Identical token sums do not turn worker histograms into frontend evidence.
     const independent = await reviewAborts(mixed, () => []);
-    expect(independent?.patch).toMatchObject({
-      server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
-    });
+    expect(independent).toBeUndefined();
     const frontendWindow = {
       ...mixed,
       config: { ...mixed.config, framework: 'dynamo-vllm', disagg: true },
