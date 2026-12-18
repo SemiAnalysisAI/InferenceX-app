@@ -177,6 +177,9 @@ describe('selectPreviewSeries', () => {
     expect(show([published])).toBe(false);
     const historical = { ...published, sourceRow: { run_url: null } };
     expect(show([historical])).toBe(true);
+    const overlay = { ...keyOnly, precision: 'fp4', runIndex: 0 };
+    expect(show([published, overlay])).toBe(false);
+    expect(show([historical, overlay])).toBe(true);
     expect(show([{ ...published, sourceRow: published }])).toBe(false);
     expect(show([published, { ...published, precision: 'fp8' }])).toBe(true);
     expect(show([published, { ...published, hwKey: 'vr200_tokenspeed' }])).toBe(true);

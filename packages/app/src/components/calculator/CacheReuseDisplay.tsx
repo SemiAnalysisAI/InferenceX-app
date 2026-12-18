@@ -585,9 +585,10 @@ function CacheReuseInner() {
   const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
   const showsVeraRubinPreview = includesVeraRubinPreview(
     [
-      ...Object.values(gpuDataByGroupKey),
-      ...(isUnofficialRun ? Object.values(overlayGpuDataByGroupKey) : []),
-    ].flat(),
+      ...Object.values(gpuDataByGroupKey).flat(),
+      // A fork URL says nothing about the official series' publication status.
+      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
+    ],
     selectedModel,
     selectedScenario,
     selectedPrecisions,
