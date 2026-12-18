@@ -16,7 +16,7 @@ jobs:
   changes:
     name: Changed files
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: modal-ubuntu-latest
     permissions:
       pull-requests: read # List the pull request's changed files.
     outputs:
@@ -65,7 +65,7 @@ jobs:
     needs: [changes, unit]
     if: ${{ always() }}
     timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: modal-ubuntu-latest
     permissions: {}
     steps:
       - name: Fail when a unit test job failed or was cancelled
