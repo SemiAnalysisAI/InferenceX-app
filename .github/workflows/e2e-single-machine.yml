@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   connect:
-    name: Connections (${{ matrix.rep }})
+    name: Connections per address (${{ matrix.rep }})
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
     permissions: {}
@@ -51,35 +51,26 @@ jobs:
             28,
             29,
             30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
           ]
     steps:
-      - name: Open ten connections to each host
+      - name: Open six connections to each github.com address
         run: |
-          for url in https://github.com/ https://api.github.com/ https://nodejs.org/dist/index.json https://registry.npmjs.org/ https://download.cypress.io/; do
-            for attempt in $(seq 10); do
-              out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_total} %{remote_ip}' --connect-timeout 15 -m 20 "$url" 2>&1)
-              echo "PROBE $url exit=$? $out"
+          echo "DNS $(getent ahostsv4 github.com | awk '{print $1}' | sort -u | tr '\n' ' ')"
+          ips='140.82.112.3 140.82.112.4 140.82.113.3 140.82.113.4 140.82.114.3 140.82.114.4 40.121.125.128 40.121.125.192 40.121.125.208'
+          for round in 1 2 3 4 5 6; do
+            for ip in $ips; do
+              code=0
+              out=$(curl -sS -o /dev/null -w '%{time_connect} %{time_appconnect} %{time_total}' --resolve "github.com:443:$ip" --connect-timeout 10 -m 12 https://github.com/ 2>&1) || code=$?
+              echo "PROBE $ip round=$round exit=$code ${out//$'\n'/ }"
             done
           done
-
-  node:
-    name: Node from ${{ matrix.source }} (${{ matrix.rep }})
-    timeout-minutes: 5
-    runs-on: modal-ubuntu-latest
-    permissions: {}
-    strategy:
-      fail-fast: false
-      matrix:
-        source: [github, nodejs.org]
-        rep: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    steps:
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        id: node
-        timeout-minutes: 1
-        continue-on-error: true
-        with:
-          node-version: '26'
-          mirror: ${{ matrix.source == 'nodejs.org' && 'https://nodejs.org/dist' || '' }}
-      - env:
-          OUTCOME: ${{ steps.node.outcome }}
-        run: echo "NODE $OUTCOME $(node --version)"
