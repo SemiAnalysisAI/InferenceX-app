@@ -129,11 +129,8 @@ engine, whatever its speculative method. TokenSpeed serves both drafters, so its
 rows follow their spec method: `draft_model` rows plot on the SGLang graph and
 `mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
 TokenSpeed rows with any other spec method, appear on both graphs.
-
-For AgentX, TokenSpeed updates these two Kimi K3.1 Pro curves independently.
-A full DFlash PD sweep replaces earlier DFlash single-node and PD points and
-keeps the DSpark curve. A full DSpark sweep likewise leaves DFlash intact.
-The latest runs on the two graphs can therefore have different dates and IDs.
+AgentX updates the two TokenSpeed drafter curves independently. Within each
+drafter, a full sweep still replaces both single-node and disaggregated points.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`

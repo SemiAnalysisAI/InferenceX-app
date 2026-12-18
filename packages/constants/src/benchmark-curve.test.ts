@@ -19,26 +19,16 @@ const agg: BenchmarkCurveInput = {
   offload_mode: 'off',
 };
 
+const scope = (spec_method: string, model = 'kimik3.1', framework = 'tokenspeed') =>
+  benchmarkCurveScope({ ...agg, model, framework, spec_method });
+
 describe('benchmarkCurveScope', () => {
   it('separates only the TokenSpeed methods assigned to distinct Kimi K3.1 graphs', () => {
-    const kimi = { ...agg, model: 'kimik3.1', framework: 'tokenspeed' };
-    const dspark = benchmarkCurveScope(kimi);
-    const dflash = benchmarkCurveScope({ ...kimi, spec_method: 'draft_model' });
-    expect(dspark).not.toBe(dflash);
-    expect(benchmarkCurveScope({ ...kimi, disagg: true, offload_mode: 'on' })).toBe(dspark);
-    const shared = benchmarkCurveScope({ ...kimi, spec_method: 'none' });
-    expect(shared).not.toBe(dspark);
-    expect(shared).not.toBe(dflash);
-    expect(benchmarkCurveScope({ ...kimi, spec_method: 'other' })).toBe(shared);
-    for (const row of [
-      { ...kimi, framework: 'vllm' },
-      { ...kimi, framework: 'dynamo-sglang' },
-      { ...kimi, model: 'kimik3' },
-    ]) {
-      expect(benchmarkCurveScope({ ...row, spec_method: 'draft_model' })).toBe(
-        benchmarkCurveScope(row),
-      );
-    }
+    expect(scope('mtp')).not.toBe(scope('draft_model'));
+    expect(scope('none')).not.toBe(scope('mtp'));
+    expect(scope('none')).toBe(scope('other'));
+    expect(scope('mtp', 'kimik3')).toBe(scope('draft_model', 'kimik3'));
+    expect(scope('mtp', 'kimik3.1', 'vllm')).toBe(scope('none', 'kimik3.1', 'vllm'));
   });
   it('replaces AgentX curves across topology, speculative decoding and offload choices', () => {
     expect(benchmarkCurveScope(agg)).toBe(

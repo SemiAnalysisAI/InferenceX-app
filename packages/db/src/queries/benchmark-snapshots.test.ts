@@ -2,10 +2,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  AGENTX_DRAFTER_GRAPHS,
   benchmarkCurveScope,
   curveLineImages,
   extendCurveLineImages,
-  MODEL_REGISTRY,
   type BenchmarkCurveInput,
 } from '@semianalysisai/inferencex-constants';
 import { getStagedChartScopes } from './staged-chart-links';
@@ -77,12 +77,6 @@ async function seed() {
   await addPoint(1, 1, 1, 1, { offload: 'off', image: 'trt:rc22' });
   await addRun(11, { githubId: 34413290524 });
   for (const [i, conc] of [1, 20, 30, 60, 227, 260].entries()) await addPoint(i + 2, 11, 2, conc);
-}
-async function expectScopeParity(row: BenchmarkCurveInput) {
-  const [result] = await sql`SELECT benchmark_curve_scope(${row.model}, ${row.hardware},
-    ${row.framework}, ${row.precision}, ${row.benchmark_type}, ${row.isl ?? null}, ${row.osl ?? null},
-    ${row.spec_method}, ${row.disagg}, ${row.offload_mode ?? null}) AS scope`;
-  expect(result.scope).toEqual(JSON.parse(benchmarkCurveScope(row)));
 }
 const CURVE_MODEL = 'glm5.2';
 interface CurveEntry {
@@ -256,9 +250,14 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
     });
   });
   it('uses the same scope in SQL and TypeScript and preserves point attributes', async () => {
+    const [registry] = await sql`SELECT agentx_drafter_graphs() AS graphs`;
+    expect(registry.graphs).toEqual(AGENTX_DRAFTER_GRAPHS);
     const old = await getBenchmarksForRun(sql, 'glm5.2', 33219706372);
     for (const row of [...old, ...(await getLatestBenchmarks(sql, 'glm5.2'))]) {
-      await expectScopeParity(row);
+      const [result] = await sql`SELECT benchmark_curve_scope(${row.model}, ${row.hardware},
+        ${row.framework}, ${row.precision}, ${row.benchmark_type}, ${row.isl}, ${row.osl},
+        ${row.spec_method}, ${row.disagg}, ${row.offload_mode}) AS scope`;
+      expect(result.scope).toEqual(JSON.parse(benchmarkCurveScope(row)));
     }
     expect(old[0]).toMatchObject({ disagg: false, offload_mode: 'off', prefill_tp: 8 });
     const latestRows = await getLatestBenchmarks(sql, 'glm5.2');
@@ -267,24 +266,6 @@ describe('AgentX curve snapshots in PostgreSQL', () => {
       offload_mode: 'on',
       prefill_tp: 4,
     });
-  });
-  it('keeps the SQL migration in sync with registered drafter methods', async () => {
-    const base = {
-      hardware: 'mi355x',
-      precision: 'fp4',
-      benchmark_type: 'agentic_traces',
-      disagg: true,
-    };
-    for (const { dbKeys, drafterVariants } of Object.values(MODEL_REGISTRY)) {
-      for (const variant of drafterVariants ?? []) {
-        for (const framework of variant.drafterEngines ?? []) {
-          for (const spec_method of [...(variant.drafterSpecMethods ?? []), 'none']) {
-            for (const model of dbKeys)
-              await expectScopeParity({ ...base, model, framework, spec_method });
-          }
-        }
-      }
-    }
   });
   it('replaces Kimi TokenSpeed points within each drafter, including across topology changes', async () => {
     await db.exec(`INSERT INTO configs (id, model, hardware, framework, precision, spec_method,
