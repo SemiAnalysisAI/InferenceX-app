@@ -611,7 +611,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
     [results],
   );
   const showsVeraRubinPreview = includesVeraRubinPreview(
-    results,
+    results.flatMap((result) => result.nearestPoints),
     selectedModel,
     selectedScenario,
     selectedPrecisions,

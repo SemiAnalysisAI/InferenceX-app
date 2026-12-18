@@ -678,7 +678,10 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
 
   const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
   const showsVeraRubinPreview = includesVeraRubinPreview(
-    [...Object.values(gpuGroupMeta), ...(isUnofficialRun ? Object.values(overlayGroupMeta) : [])],
+    [
+      ...Object.values(gpuDataByGroupKey),
+      ...(isUnofficialRun ? Object.values(overlayGpuDataByGroupKey) : []),
+    ].flat(),
     selectedModel,
     selectedScenario,
     selectedPrecisions,

@@ -156,6 +156,8 @@ describe('selectPreviewSeries', () => {
       { precision: 'fp8' },
       { model: 'Kimi-K3.1-Pro' },
       { benchmark_type: 'fixed' },
+      { run_url: null },
+      { run_url: undefined },
       { run_url: 'https://github.com/vendor/preview/actions/runs/1' },
     ]) {
       const preview = { ...published, ...change };
@@ -165,12 +167,17 @@ describe('selectPreviewSeries', () => {
   });
 
   it('uses plotted precision rather than all selected precisions for summary banners', () => {
-    const show = (series: { hwKey: string; precision?: string }[], precisions = ['fp4', 'fp8']) =>
-      includesVeraRubinPreview(series, published.model, 'agentic-traces', precisions);
+    const show = (
+      series: Parameters<typeof includesVeraRubinPreview>[0],
+      precisions = ['fp4', 'fp8'],
+    ) => includesVeraRubinPreview(series, published.model, 'agentic-traces', precisions);
     const keyOnly = { hwKey: published.hwKey };
     expect(show([keyOnly], ['fp4'])).toBe(false);
     expect(show([keyOnly])).toBe(true);
     expect(show([published])).toBe(false);
+    const historical = { ...published, sourceRow: { run_url: null } };
+    expect(show([historical])).toBe(true);
+    expect(show([{ ...published, sourceRow: published }])).toBe(false);
     expect(show([published, { ...published, precision: 'fp8' }])).toBe(true);
     expect(show([published, { ...published, hwKey: 'vr200_tokenspeed' }])).toBe(true);
   });
