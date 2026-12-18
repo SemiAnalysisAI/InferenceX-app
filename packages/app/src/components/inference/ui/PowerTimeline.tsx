@@ -35,6 +35,7 @@ import { computeToggle } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { LayerConfig, RenderContext, ZoomContext } from '@/lib/d3-chart/D3Chart/types';
+import { ensureCanvasPointLayer } from '@/lib/d3-chart/layers/canvas-points';
 import { lttbDownsample } from '@/lib/d3-chart/downsample';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_FONT_SANS, CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -303,8 +304,9 @@ interface TimelineSample {
   pool?: { role: PowerPoolRole; gpuCount: number };
   /** Under a GPU role: the lane this per-GPU mean sample belongs to. */
   lane?: LaneInfo;
-  /** Y of the drawn (smoothed) line at this sample, so the hover dot sits on the line. */
-  drawnY?: number;
+  precision: string;
+  /** The Y coordinate can be smoothed. Report the measured value in the tooltip. */
+  watts: number;
 }
 
 interface TracePoint {
@@ -703,55 +705,65 @@ function sampleRows(
   lane?: LaneInfo,
 ): TimelineSample[] {
   const { series } = trace;
-  const samples: TimelineSample[] = [];
+  const columns: number[] = [];
+  const xs: number[] = [];
+  const watts: number[] = [];
   for (let column = 0; column < series.t.length; column++) {
     const x = powerTimelineSampleX(trace, column, xMode, windowOnly);
     if (x === null) continue;
     let sum = 0;
     let count = 0;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
     for (const row of rows) {
       const value = series.power[row]?.[column];
       if (value === null || value === undefined) continue;
       sum += value;
       count += 1;
-      if (value < min) min = value;
-      if (value > max) max = value;
     }
     if (count === 0 || (pool && count < rows.length)) continue;
+    columns.push(column);
+    xs.push(x);
+    watts.push(pool ? sum : sum / count);
+  }
+  const drawn = smoothY ? rollingMean(watts, smoothSpan(series)) : watts;
+  // Select from the same raw watts as the SVG plot. Only retained hover samples
+  // need a phase, timestamp and range across GPUs.
+  const retained = lttbDownsample(
+    columns.map((_, i) => i),
+    HIT_POINTS_PER_TRACE,
+    (i) => xs[i],
+    (i) => watts[i],
+  );
+  return retained.map((i) => {
+    const column = columns[i];
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    let gpuCount = 0;
+    for (const row of rows) {
+      const value = series.power[row]?.[column];
+      if (value === null || value === undefined) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+      gpuCount += 1;
+    }
     const timeMs = bucketTimeMs(series, column);
-    samples.push({
+    return {
       trace,
       color,
       overlayIndex,
       column,
       timeMs,
-      x,
-      y: pool ? sum : sum / count,
+      x: xs[i],
+      y: drawn[i] ?? watts[i],
+      watts: watts[i],
+      precision: trace.point.precision,
       min,
       max,
-      gpuCount: count,
+      gpuCount,
       phase: windowPhase(trace, timeMs),
       pool,
       lane,
-    });
-  }
-  if (smoothY) {
-    const smoothed = rollingMean(
-      samples.map((sample) => sample.y),
-      smoothSpan(series),
-    );
-    samples.forEach((sample, index) => {
-      sample.drawnY = smoothed[index] ?? sample.y;
-    });
-  }
-  return lttbDownsample(
-    samples,
-    HIT_POINTS_PER_TRACE,
-    (sample) => sample.x,
-    (sample) => sample.y,
-  );
+    };
+  });
 }
 
 type AnyContinuousScale = d3.ScaleLinear<number, number>;
@@ -1472,24 +1484,22 @@ export default function PowerTimeline({
         },
       },
       {
-        type: 'point',
+        type: 'scatter',
         key: 'power-hit-points',
         data: samples,
+        canvas: ensureCanvasPointLayer,
         config: {
-          getCx: () => 0,
-          getCy: () => 0,
-          getX: (sample) => sample.x,
-          getY: (sample) => sample.drawnY ?? sample.y,
           getColor: (sample) => sample.color,
-          getRadius: () => 2,
-          keyFn: (sample) =>
-            sample.lane
-              ? `${sample.trace.key}:${sample.lane.kind}:${sample.lane.role}:${sample.column}`
-              : sample.pool
-                ? `${sample.trace.key}:${sample.pool.role}:${sample.column}`
-                : `${sample.trace.key}:${sample.column}`,
-          maxPoints: Number.POSITIVE_INFINITY,
+          hideLabels: true,
+          getOpacity: () => 0,
+          hoverOnly: true,
         },
+        keyFn: (sample) =>
+          sample.lane
+            ? `${sample.trace.key}:${sample.lane.kind}:${sample.lane.role}:${sample.column}`
+            : sample.pool
+              ? `${sample.trace.key}:${sample.pool.role}:${sample.column}`
+              : `${sample.trace.key}:${sample.column}`,
       },
       {
         type: 'custom',
@@ -1550,7 +1560,7 @@ export default function PowerTimeline({
       const elapsed = formatElapsed((sample.timeMs - trace.series.startMs) / 1000);
       const clock = `${formatUtcClock(new Date(sample.timeMs))} UTC`;
       const validated = point.measuredAvgPower?.y;
-      const tdpShare = tdp > 0 ? (sample.y / (tdp * (pool ? pool.gpuCount : 1))) * 100 : null;
+      const tdpShare = tdp > 0 ? (sample.watts / (tdp * (pool ? pool.gpuCount : 1))) * 100 : null;
       return {
         title: seriesLabel(point),
         subtitle: traceConfigLabel(point),
@@ -1561,7 +1571,7 @@ export default function PowerTimeline({
             : xMode === 'wall'
               ? `${clock} · +${elapsed} ${t.sinceStart}`
               : `+${elapsed} · ${clock}`,
-        watts: pool ? formatWatts(sample.y) : sample.y.toFixed(1),
+        watts: pool ? formatWatts(sample.watts) : sample.watts.toFixed(1),
         wattsLabel: pool
           ? t.poolPower
           : lane
@@ -1578,7 +1588,7 @@ export default function PowerTimeline({
                   label: t.pool,
                   value: `${t.poolShort[pool.role]} · ${t.gpus(pool.gpuCount)}`,
                 },
-                { label: t.meanPerGpu, value: `${(sample.y / sample.gpuCount).toFixed(1)} W` },
+                { label: t.meanPerGpu, value: `${(sample.watts / sample.gpuCount).toFixed(1)} W` },
               ]
             : lane
               ? [
@@ -2004,7 +2014,7 @@ export default function PowerTimeline({
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-2 [&_circle.point]:[fill-opacity:0]',
+        'relative flex flex-col gap-2',
         // Nothing to draw yet: hide the placeholder axes, grid and watermark so the status panel
         // is the only thing in the plot area instead of text over a fake 0–100 W scale.
         blocked && "[&_svg[data-testid='d3-chart-svg']]:invisible",
@@ -2076,17 +2086,7 @@ export default function PowerTimeline({
           content: tooltipContent,
           details: tooltipDetails,
           getRulerX: (sample, xScale) => (xScale as AnyContinuousScale)(sample.x),
-          getRulerY: (sample, yScale) => yScale(sample.drawnY ?? sample.y),
-          onHoverStart: (selection) => {
-            selection
-              .attr('r', 5)
-              .attr('stroke', 'white')
-              .attr('stroke-width', 1)
-              .style('fill-opacity', 1);
-          },
-          onHoverEnd: (selection) => {
-            selection.attr('r', 2).attr('stroke', 'none').style('fill-opacity', null);
-          },
+          getRulerY: (sample, yScale) => yScale(sample.y),
           attachToLayer: 2,
         }}
         legendElement={legendElement}

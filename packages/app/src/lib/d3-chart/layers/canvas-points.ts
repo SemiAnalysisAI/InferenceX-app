@@ -1099,6 +1099,20 @@ export class CanvasPointLayer<T extends ScatterDatum> {
     const ratio = this.canvas.width / Math.max(1, this.width);
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (this.config?.hoverOnly) {
+      const index = this.indexBySlot.get(this.hoveredSlot) ?? this.indexBySlot.get(this.pinnedSlot);
+      if (index !== undefined) {
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        context.fillStyle = this.resolveColors()[this.colorIndex[index]];
+        context.strokeStyle = 'white';
+        context.lineWidth = 1;
+        context.beginPath();
+        context.arc(this.drawXs[index], this.drawYs[index], 5, 0, 2 * Math.PI);
+        context.fill();
+        context.stroke();
+      }
+      return;
+    }
     const colors = this.resolveColors();
     const frame: UnderlayFrame = {
       context,

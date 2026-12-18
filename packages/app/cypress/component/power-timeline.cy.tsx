@@ -17,6 +17,7 @@ import {
   createMockInferenceData,
   createMockUnofficialRunContext,
 } from '../support/mock-data';
+import { clickScatterPoint } from '../support/scatter-points';
 import { mountWithProviders } from '../support/test-utils';
 
 const RUN_ID = '34716669498';
@@ -274,6 +275,17 @@ describe('PowerTimeline', () => {
     });
     cy.wait('@series').its('request.body.sources').should('deep.equal', [b16.power_audit?.source]);
     svg().find('path.power-trace[data-segment="window"]').should('have.length', 1);
+    cy.scatterPoints('[data-testid="power-timeline-chart-svg"]')
+      .should('have.length', 61)
+      .then((points) => {
+        // At serving start the 30-second line averages the idle and loaded samples.
+        const start = points.find((p) => p.key.endsWith(':40'))!;
+        expect(start.datum.y).to.be.lessThan(705);
+        clickScatterPoint(start);
+      });
+    cy.get('[data-testid="point-details-panel"]').should('contain.text', '705.0');
+    cy.get('[data-testid="chart-pin-ring"]').should('exist');
+    cy.get('[data-testid="point-details-close"]').click();
     cy.get('[data-testid="power-timeline-concurrency"]').should('have.value', '16').select('All');
     cy.wait('@series')
       .its('request.body.sources')

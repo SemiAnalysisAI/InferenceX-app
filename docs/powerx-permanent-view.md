@@ -785,6 +785,13 @@ Up to `POWER_TIMELINE_MAX_RUNS` runs load per chart. The focused run comes first
 visible overlay runs and then visible official runs. Inference Performance also fills spare slots
 with hidden runs.
 
+### Inspecting a sample
+
+The timeline keeps its SVG lines and uses the shared canvas point layer to locate the nearest
+hover or tap target within 12 pixels. Each line keeps up to 200 targets chosen from the measured
+watts. Only the active marker is drawn. With smoothing on, the marker follows the curve and the
+details still show measured watts at that time. Raw samples and downloads are unchanged.
+
 ### Legend with overlays
 
 Once `?unofficialrun=` data is in, the chart reads `localOfficialOverride`. So the timeline legend
