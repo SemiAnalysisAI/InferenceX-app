@@ -1,4 +1,4 @@
-name: 'E2E single machine experiment'
+name: 'CI experiment'
 
 on:
   pull_request:
@@ -11,56 +11,175 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  single-machine:
-    name: Full suite on one runner (${{ matrix.procs }} Cypress processes)
-    timeout-minutes: 45
+  probe:
+    name: Probe runner
+    timeout-minutes: 6
+    runs-on: modal-ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Limits and tools
+        run: |
+          nproc
+          grep -E 'MemTotal|MemAvailable|SwapTotal' /proc/meminfo
+          cat /proc/self/cgroup
+          find /sys/fs/cgroup -maxdepth 3 \( -name 'memory.max' -o -name 'memory.limit_in_bytes' -o -name 'cpu.max' \) -print -exec cat {} \; 2>/dev/null | head -20
+          ulimit -a
+          df -h / /tmp "$HOME" 2>/dev/null
+          for tool in node bun docker google-chrome firefox Xvfb git python3 zstd; do
+            printf '%s: ' "$tool"; command -v "$tool" || echo none
+          done
+          node --version || true
+          ls "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}" 2>/dev/null || true
+          head -3 /etc/os-release
+          for name in ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_CACHE_SERVICE_V2; do
+            if [ -n "${!name:-}" ]; then echo "$name set"; else echo "$name unset"; fi
+          done
+      - name: Allocate memory until it fails
+        timeout-minutes: 4
+        run: |
+          python3 - <<'EOF' || true
+          blocks = []
+          for gb in range(1, 257):
+              block = bytearray(1 << 30)
+              block[::4096] = b'\x01' * (len(block) // 4096)
+              blocks.append(block)
+              print(gb, 'GB held', flush=True)
+          EOF
+
+  pickup:
+    name: Pickup on ${{ matrix.runner }}
+    needs: [probe]
+    timeout-minutes: 10
+    runs-on: ${{ matrix.runner }}
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [modal-ubuntu-latest, ubuntu-latest, ubuntu-slim, blacksmith-2vcpu-ubuntu-2404]
+    steps:
+      - run: 'true'
+
+  build:
+    name: Build (${{ matrix.variant }})
+    timeout-minutes: 10
     runs-on: modal-ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        # 1 would be the unsliced suite. These split it across processes on the same machine.
-        procs: [8, 16, 32]
-    env:
-      CI: true
-      E2E_FIXTURES: '1'
-      PROCS: ${{ matrix.procs }}
+        variant: [cold-fs-cache, no-fs-cache, restored-cache]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Describe machine
-        run: |
-          {
-            echo "vCPUs $(nproc)"
-            lscpu | grep -E 'Model name|Thread|Core|Socket' || true
-            free -g | sed -n '1,2p'
-            df -h . | tail -1
-            command -v google-chrome Xvfb || true
-            cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max || true
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: ./.github/actions/setup-workspace
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          sticky-disks: 'false'
-          cypress-binary: 'true'
+          bun-version-file: package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+      - name: Restore Next.js build cache
+        if: ${{ matrix.variant == 'restored-cache' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: packages/app/.next/cache
+          key: experiment-next-${{ github.sha }}
+          restore-keys: experiment-next-
       - name: Build app
-        run: bun run build
-      - name: Start app server and display
+        env:
+          E2E_FIXTURES: '1'
+          VARIANT: ${{ matrix.variant }}
         run: |
-          nohup Xvfb :99 -screen 0 1280x1024x24 > /tmp/xvfb.log 2>&1 &
-          echo 'DISPLAY=:99' >> "$GITHUB_ENV"
-          nohup bun run start > /tmp/next.log 2>&1 &
-          timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 1; done'
-      - name: Run component tests
-        working-directory: packages/app
+          du -sh packages/app/.next/cache 2>/dev/null || echo 'no cache before build'
+          if [ "$VARIANT" = no-fs-cache ]; then export GITHUB_ACTIONS=false; fi
+          time bun run build
+          du -sh packages/app/.next/cache packages/app/.next
+
+  layout:
+    name: ${{ matrix.browser }} split ${{ matrix.split }} shards ${{ matrix.shards }} (${{ matrix.rep }})
+    timeout-minutes: 12
+    runs-on: modal-ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [a, b]
+        layout:
+          - chrome 16 1-4
+          - chrome 16 1-8
+          - chrome 24 1-6
+          - chrome 32 1-4
+          - chrome 32 1-8
+          - firefox 16 1-4
+          - firefox 16 1-8
+          - firefox 32 1-8
+        include:
+          - { layout: chrome 16 1-4, browser: chrome, split: 16, shards: 1-4 }
+          - { layout: chrome 16 1-8, browser: chrome, split: 16, shards: 1-8 }
+          - { layout: chrome 24 1-6, browser: chrome, split: 24, shards: 1-6 }
+          - { layout: chrome 32 1-4, browser: chrome, split: 32, shards: 1-4 }
+          - { layout: chrome 32 1-8, browser: chrome, split: 32, shards: 1-8 }
+          - { layout: firefox 16 1-4, browser: firefox, split: 16, shards: 1-4 }
+          - { layout: firefox 16 1-8, browser: firefox, split: 16, shards: 1-8 }
+          - { layout: firefox 32 1-8, browser: firefox, split: 32, shards: 1-8 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
+        if: matrix.browser == 'firefox'
+        with:
+          firefox-version: latest
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
         env:
-          # Concurrent launches race for the component dev server's port.
-          STAGGER: '3'
-        run: ../../.github/scripts/cypress-on-one-machine.sh component component-timings.json --component
+          CYPRESS_INSTALL_BINARY: '0'
+      - name: Build app
+        run: |
+          (cd packages/app && bunx cypress install) &
+          bun run build
+          wait $!
+        env:
+          E2E_FIXTURES: '1'
+      - name: Start app server
+        env:
+          E2E_FIXTURES: '1'
+        run: |
+          nohup bun run start > /tmp/next-server.log 2>&1 &
+          timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 0.5; done'
       - name: Run integration tests
-        if: ${{ !cancelled() }}
         working-directory: packages/app
+        continue-on-error: true
+        run: |
+          (while sleep 3; do echo "$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo) $(cut -d' ' -f1 /proc/loadavg)"; done > /tmp/samples.txt) &
+          sampler=$!
+          start=$SECONDS
+          ../../.github/scripts/run-cypress-shards.sh "${SHARDS%-*}" "${SHARDS#*-}" --browser "$BROWSER" > /tmp/shards.log 2>&1
+          status=$?
+          kill "$sampler"
+          echo "RESULT exit=$status seconds=$((SECONDS - start))"
+          echo "RESULT min-available-gb=$(sort -n /tmp/samples.txt | head -1 | cut -d' ' -f1) peak-load=$(cut -d' ' -f2 /tmp/samples.txt | sort -n | tail -1)"
+          for file in /tmp/cypress-timings/*.json; do
+            jq -r '"RESULT shard=\(.shard) specs=\(.durations|length) spec-seconds=\([.durations[].duration]|add/1000|floor) retried=\([.durations[].tests[]?|select(.attempts>1)]|length)"' "$file"
+          done
+          grep -E '^::error|failing|Failed shards' /tmp/shards.log | head -20 || true
         env:
+          CI: true
+          E2E_FIXTURES: '1'
           CYPRESS_NO_COMMAND_LOG: '1'
-        run: ../../.github/scripts/cypress-on-one-machine.sh e2e timings.json
+          SHARDS: ${{ matrix.shards }}
+          BROWSER: ${{ matrix.browser }}
+          SPLIT: ${{ matrix.split }}
+          SPLIT_FILE: ${{ matrix.browser == 'firefox' && 'timings-firefox.json' || 'timings.json' }}
