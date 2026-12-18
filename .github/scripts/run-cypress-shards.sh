@@ -2,6 +2,7 @@
 # Usage: SPLIT=<shards> SPLIT_FILE=<timings> run-cypress-shards.sh <first> <last> [cypress args]
 # Runs cypress-split shards <first> to <last> of $SPLIT at once on this machine, from packages/app.
 # Each shard writes its timing observation to /tmp/cypress-timings/shard-<n>.json.
+# To rerun one shard by hand: SPLIT=16 SPLIT_INDEX1=<n> SPLIT_FILE=timings.json bunx cypress run
 set -uo pipefail
 
 first=$1
@@ -25,16 +26,23 @@ for shard in $(seq "$first" "$last"); do
   pids+=($!)
 done
 
-failed=0
+failed=()
 for shard in $(seq "$first" "$last"); do
-  status=0
-  wait "${pids[$((shard - first))]}" || status=$?
-  echo "::group::Shard $shard of $SPLIT (exit $status)"
-  cat "/tmp/cypress-shard-$shard.log"
-  echo '::endgroup::'
-  if ((status != 0)); then
-    failed=1
-    echo "::error::Cypress shard $shard of $SPLIT failed"
+  if wait "${pids[$((shard - first))]}"; then
+    echo "::group::Shard $shard of $SPLIT passed"
+    cat "/tmp/cypress-shard-$shard.log"
+    echo '::endgroup::'
+  else
+    failed+=("$shard")
   fi
 done
-exit "$failed"
+
+# Failed shards print last and unfolded, so the failure is the end of the step's log.
+for shard in "${failed[@]}"; do
+  echo "::error::Cypress shard $shard of $SPLIT failed"
+  cat "/tmp/cypress-shard-$shard.log"
+done
+if ((${#failed[@]} > 0)); then
+  echo "Failed shards: ${failed[*]}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  exit 1
+fi

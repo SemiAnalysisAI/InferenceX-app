@@ -36,6 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '10'
       # Pull requests skip the suite when nothing it covers changed; the merge queue always runs it.
       # The check is a step here because a job of its own delayed every run by its startup. It
       # repeats the changed-files action as a plain step, like the setup steps after it.

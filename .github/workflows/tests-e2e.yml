@@ -28,6 +28,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '10'
       # Plain steps rather than a shared action of this repository: referencing one makes the
       # runner download the whole repository again during job setup.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -57,7 +61,7 @@ jobs:
           retention-days: 14
 
   cypress:
-    name: E2E (${{ matrix.browser }}, four shards from ${{ matrix.first }})
+    name: E2E (${{ matrix.browser }})
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'schedule' || github.repository == 'SemiAnalysisAI/InferenceX-app') }}
     timeout-minutes: 10
     runs-on: modal-ubuntu-latest
@@ -66,13 +70,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome"]' || '["chrome", "firefox"]') }}
-        # Each runner builds the app once and runs four of the sixteen cypress-split shards at once.
-        first: [1, 5, 9, 13]
+        browser: [chrome, firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '10'
       - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
         if: matrix.browser == 'firefox'
         with:
@@ -83,19 +89,23 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '26'
-      - name: Install dependencies and the Cypress binary
-        run: bun install --frozen-lockfile && cd packages/app && bunx cypress install
-      # Each runner builds the app itself: that is faster than waiting for one build job and
-      # its artifact.
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
       - name: Build app
-        run: bun run build
+        # The Cypress binary downloads while the app builds.
+        run: |
+          (cd packages/app && bunx cypress install) &
+          bun run build
+          wait $!
         env:
           E2E_FIXTURES: '1'
       - name: Check client bundle
-        if: ${{ matrix.browser == 'chrome' && matrix.first == 1 }}
+        if: ${{ matrix.browser == 'chrome' }}
         run: bun run check:bundle
       - name: Check route bundle budgets
-        if: ${{ matrix.browser == 'chrome' && matrix.first == 1 }}
+        if: ${{ matrix.browser == 'chrome' }}
         run: bun run check:route-budgets
       - name: Start app server
         env:
@@ -105,23 +115,31 @@ jobs:
           timeout 60 bash -c 'until curl -sf http://localhost:3000 > /dev/null; do sleep 0.5; done'
       - name: Run integration tests
         working-directory: packages/app
-        run: ../../.github/scripts/run-cypress-shards.sh "$FIRST" "$((FIRST + 3))" --browser "$BROWSER"
+        # All sixteen cypress-split shards run at once on this runner, against one app server.
+        run: ../../.github/scripts/run-cypress-shards.sh 1 16 --browser "$BROWSER"
         env:
           CI: true
           E2E_FIXTURES: '1'
           CYPRESS_NO_COMMAND_LOG: '1'
-          FIRST: ${{ matrix.first }}
           BROWSER: ${{ matrix.browser }}
           # SPLIT_FILE seeds the balance from observed timings, and each browser uses its own
           # measurements. Raw per-test observations are uploaded separately; the plugin's merged
           # output is not evidence.
           SPLIT: 16
           SPLIT_FILE: ${{ matrix.browser == 'firefox' && 'timings-firefox.json' || 'timings.json' }}
+      - name: Upload failure screenshots
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: cypress-screenshots-${{ matrix.browser }}
+          path: packages/app/cypress/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload integration timing observations
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: cypress-timings-e2e-${{ matrix.browser }}-${{ matrix.first }}
+          name: cypress-timings-e2e-${{ matrix.browser }}
           path: /tmp/cypress-timings/
           if-no-files-found: error
           retention-days: 14
@@ -141,7 +159,7 @@ jobs:
   timings:
     name: Validate timings and shard balance
     needs: [component-tests, cypress]
-    if: ${{ github.event_name != 'pull_request' }}
+    if: ${{ always() }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -150,6 +168,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          # A fetch that stalls is cut off so the action retries it. One held a job for five minutes.
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '10'
       - name: Setup Bun
         id: setup-bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
