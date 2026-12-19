@@ -225,7 +225,10 @@ describe('Landing nudges — news feed', { testIsolation: true }, () => {
         expect(writes).to.have.length(2);
         expect(writes[0])
           .to.include(prompt)
-          .and.include('https://inferencex.semianalysis.com/news/feed.xml');
+          .and.include('https://inferencex.semianalysis.com/news/feed.xml')
+          .and.include('media:thumbnail')
+          .and.include(path === '/' ? 'in the same post' : '随正文一起发送')
+          .and.include(path === '/' ? 'send the text alone' : '只发送文字');
         expect(writes[1]).to.equal(writes[0]);
       });
     });

@@ -179,3 +179,10 @@ export function newsEntryUrl(entry: NewsEntry): string {
   if (!href) return newsAnchorUrl(entry.id);
   return href.startsWith('/') ? `${SITE_URL}${href}` : href;
 }
+
+/** Size of the RSS thumbnail at `/news/<id>/thumbnail.png`. */
+export const NEWS_THUMBNAIL_SIZE = { width: 1200, height: 630 } as const;
+
+export function newsThumbnailUrl(id: string): string {
+  return `${SITE_URL}/news/${id}/thumbnail.png`;
+}

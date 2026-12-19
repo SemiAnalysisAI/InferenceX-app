@@ -6,6 +6,8 @@ export interface RssItem {
   creator?: string;
   pubDate: string;
   categories?: readonly string[];
+  /** PNG thumbnail, sent as media:thumbnail, media:content and an enclosure. */
+  image?: { url: string; width: number; height: number };
 }
 
 export interface RssChannel {
@@ -35,12 +37,17 @@ function renderItem(item: RssItem): string {
   const categories = (item.categories ?? [])
     .map((category) => `\n      <category>${escapeXml(category)}</category>`)
     .join('');
+  const image = item.image
+    ? `\n      <media:thumbnail url="${escapeXml(item.image.url)}" width="${item.image.width}" height="${item.image.height}"/>` +
+      `\n      <media:content url="${escapeXml(item.image.url)}" medium="image" type="image/png" width="${item.image.width}" height="${item.image.height}"/>` +
+      `\n      <enclosure url="${escapeXml(item.image.url)}" length="0" type="image/png"/>`
+    : '';
   return `    <item>
       <title>${escapeXml(item.title)}</title>
       <link>${escapeXml(item.link)}</link>
       <guid isPermaLink="false">${escapeXml(item.guid)}</guid>
       <description>${escapeXml(item.description)}</description>${creator}
-      <pubDate>${item.pubDate}</pubDate>${categories}
+      <pubDate>${item.pubDate}</pubDate>${categories}${image}
     </item>`;
 }
 
@@ -49,6 +56,7 @@ export function rssResponse(channel: RssChannel): Response {
 <rss xmlns:dc="http://purl.org/dc/elements/1.1/"
      xmlns:content="http://purl.org/rss/1.0/modules/content/"
      xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:media="http://search.yahoo.com/mrss/"
      version="2.0">
   <channel>
     <title>${escapeXml(channel.title)}</title>
