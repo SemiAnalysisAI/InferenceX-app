@@ -179,28 +179,33 @@ export default function ChartLegend({
     const el = scrollRef.current;
     if (!el) return;
     const panel = el.parentElement;
+    let bottomPadding = 0;
     const updateScroll = () => {
       setIsOverflowing(el.scrollHeight > el.clientHeight - 0.5);
-      setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+      setHasMoreBelow(el.scrollHeight - bottomPadding - el.scrollTop - el.clientHeight > 1);
     };
     const update = () => {
+      // The overflow strip replaces this padding. Counting it can toggle the strip every frame.
+      bottomPadding = isSidebar ? Number.parseFloat(getComputedStyle(el).paddingBottom) : 0;
       updateScroll();
       if (!isSidebar || !panel || window.matchMedia(STRETCHED_LEGEND_QUERY).matches) {
         setStripHeight(null);
         return;
       }
       const strip = panel.querySelector<HTMLElement>('[data-testid="legend-overflow-strip"]');
-      const room = Math.min(
-        el.scrollHeight,
+      const room =
         Number.parseFloat(getComputedStyle(panel).maxHeight) -
-          (panel.offsetHeight - el.offsetHeight - (strip?.offsetHeight ?? 0)),
-      );
+        (panel.offsetHeight - el.offsetHeight - (strip?.offsetHeight ?? 0));
+      if (el.scrollHeight - bottomPadding <= room + 0.5) {
+        setStripHeight(null);
+        return;
+      }
       let lastRowBottom = 0;
       for (const row of el.querySelectorAll('li')) {
         const bottom = row.offsetTop + row.offsetHeight;
         if (bottom + OVERFLOW_STRIP_PX <= room) lastRowBottom = Math.max(lastRowBottom, bottom);
       }
-      setStripHeight(el.scrollHeight > room + 0.5 && lastRowBottom > 0 ? lastRowBottom : null);
+      setStripHeight(lastRowBottom || null);
     };
     // Measuring in the observer callback resizes the observed strip in the same frame,
     // which raises "ResizeObserver loop completed with undelivered notifications".
