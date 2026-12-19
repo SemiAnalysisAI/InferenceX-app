@@ -55,6 +55,14 @@ describe('reserveEngineLogos', () => {
     expect(text.textContent).toBe('B200 (vLLM)');
   });
 
+  it('keeps the slot on the baseline of a vertically centered label', () => {
+    const text = pillText('TPU7x (vLLM) · 2026-12-18');
+    text.setAttribute('dominant-baseline', 'central');
+    reserveEngineLogos(text);
+    const slot = text.querySelector<SVGTSpanElement>('tspan.engine-logo-slot');
+    expect(slot?.getAttribute('dominant-baseline')).toBe('central');
+  });
+
   it('leaves the SGLang name visible with a gap for its icon', () => {
     const text = pillText('B200', ' (Dynamo SGLang)');
     expect(reserveEngineLogos(text)).toBe(1);
