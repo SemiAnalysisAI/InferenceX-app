@@ -10,7 +10,8 @@ import { MODEL_REGISTRY, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { orgAnchorId, QUOTES } from '@/components/quotes/quotes-data';
 
 import { NEWS_TAGS, NEWS_THUMBNAIL_SIZE, type NewsDashboardView, type NewsEntry } from './news';
-import { newsLogoStack } from './news-facets';
+import { LOGO } from './entries/logos';
+import { newsFacets } from './news-facets';
 
 // RSS thumbnail: the title on the left 40%, the chart or quote on the right 60%.
 
@@ -73,11 +74,18 @@ function load(path: string): Promise<Buffer> {
   return data;
 }
 
-/** Logos as PNG data URLs, since the renderer reads neither WebP nor every SVG feature. */
+/**
+ * Logos as PNG data URLs, since the renderer reads neither WebP nor every SVG feature. They come
+ * from the public site so the function bundle does not trace the whole `public` directory.
+ */
 async function logoSrc(publicPath: string): Promise<string | null> {
   try {
-    const file = await load(join(process.cwd(), 'public', publicPath));
-    const png = await sharp(file, { density: 300 })
+    const response = await fetch(new URL(publicPath, SITE_URL), {
+      next: { revalidate: 86_400 },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const png = await sharp(Buffer.from(await response.arrayBuffer()), { density: 300 })
       .resize(96, 96, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
       .png()
       .toBuffer();
@@ -643,6 +651,45 @@ function supporterQuote(entry: NewsEntry) {
   if (entry.tag !== 'supporter' || !entry.href?.startsWith('/quotes#')) return null;
   const anchor = entry.href.slice('/quotes#'.length);
   return QUOTES.find((quote) => orgAnchorId(quote.org) === anchor) ?? null;
+}
+
+const MODEL_LOGO: readonly [RegExp, string][] = [
+  [/^qwen/iu, LOGO.qwen],
+  [/^deepseek/iu, LOGO.deepseek],
+  [/^kimi/iu, LOGO.kimi],
+  [/^glm/iu, LOGO.zai],
+  [/^minimax/iu, LOGO.minimax],
+  [/^(?:llama|muse)/iu, LOGO.meta],
+  [/^gpt-oss/iu, LOGO.openai],
+  [/^ergo/iu, LOGO.amazon],
+];
+
+const VENDOR_LOGO: Record<string, string> = {
+  NVIDIA: LOGO.nvidia,
+  AMD: LOGO.amd,
+  Google: LOGO.google,
+  AWS: LOGO.amazon,
+  OpenAI: LOGO.openai,
+};
+
+const ENGINE_LOGO: Record<string, string> = {
+  tokenspeed: LOGO.tokenspeed,
+  vllm: LOGO.vllm,
+  sglang: LOGO.sglang,
+  tilert: LOGO.tilert,
+};
+
+/** Model, entry, vendor and engine logos, without repeats. */
+export function newsLogoStack(entry: NewsEntry, max = 4): string[] {
+  const { engines, vendors } = newsFacets(entry);
+  const model = (entry.compare ?? entry.snapshot)?.model;
+  const logos = [
+    model && MODEL_LOGO.find(([pattern]) => pattern.test(model))?.[1],
+    entry.logo,
+    ...vendors.map((vendor) => VENDOR_LOGO[vendor]),
+    ...engines.map((engine) => ENGINE_LOGO[engine]),
+  ].filter((logo): logo is string => Boolean(logo));
+  return [...new Set(logos)].slice(0, max);
 }
 
 async function fontSet() {
