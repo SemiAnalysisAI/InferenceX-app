@@ -31,11 +31,13 @@ import { materializePowerSeriesForRun } from './queries/gpu-power-series';
 import {
   applyChangelogBackfills,
   applyRunFrameworkOverridesToChangelogs,
+  isBenchmarkPointPurged,
   isRunAttemptPurged,
   planBenchmarkPoint,
   validateRunBackfills,
 } from './etl/run-overrides';
 import { createSkipTracker } from './etl/skip-tracker';
+import { assertRetryCoverage } from './etl/retry-coverage';
 import {
   buildDatabaseWriteReceipt,
   buildPowerPublicationManifest,
@@ -318,7 +320,6 @@ async function main(): Promise<void> {
   }
 
   validateRunBackfills();
-  checkTelemetry = true;
   const configCache = createConfigCache(sql);
   const { getOrCreateConfig, preloadConfigs } = configCache;
   const { fetchGithubRun, getOrCreateWorkflowRun } = createWorkflowRunServices(sql, GITHUB_TOKEN, [
@@ -365,9 +366,6 @@ async function main(): Promise<void> {
       console.log(`  PR #${pr.number}:      ${pr.htmlUrl}`);
     }
   }
-
-  await preloadConfigs();
-  console.log(`  ${configCache.size} configs preloaded`);
 
   if (!fs.existsSync(artifactsDir)) {
     throw new Error(`Artifacts directory does not exist: ${artifactsDir}`);
@@ -435,6 +433,89 @@ async function main(): Promise<void> {
   report.prLinks = [
     ...new Set(changelogs.flatMap((c) => c.entries.flatMap((e) => (e.prLink ? [e.prLink] : [])))),
   ];
+
+  const benchmarkFiles = evalsOnly
+    ? []
+    : readBenchmarkArtifacts(artifactsDir, { runId: runIdStr, tracker });
+  report.detail.benchmarkFiles = benchmarkFiles.length;
+  const perJobPoints = perJobPointKeys(benchmarkFiles);
+  const withheldKeys = new Set<string>();
+  const dirsWithFiles = new Set(benchmarkFiles.map((file) => path.posix.dirname(file.path)));
+  let hasUnknownJob =
+    !evalsOnly &&
+    fs.existsSync(artifactsDir) &&
+    fs
+      .readdirSync(artifactsDir, { withFileTypes: true })
+      .some(
+        (dir) => dir.isDirectory() && dir.name.startsWith('bmk_') && !dirsWithFiles.has(dir.name),
+      );
+  const selection = benchmarkFiles.map((file) => {
+    const perJob = file.path.startsWith('bmk_');
+    if (file.unreadable !== undefined) report.detail.unreadableBenchmarkFiles++;
+    if (file.nonObjectRows > 0) telemetryExpectationsUnknown = true;
+    if (perJob && (file.rows.length === 0 || file.nonObjectRows > 0)) hasUnknownJob = true;
+    report.detail.rawBenchmarkRows += file.rows.length + file.nonObjectRows;
+    report.counts.benchmark.unmapped += file.nonObjectRows;
+    const rows: BenchmarkParams[] = [];
+    for (const { raw, mapped, failed, withheld } of file.rows) {
+      if (mapped && !perJob && perJobPoints.has(benchmarkPointKey(mapped))) {
+        report.counts.benchmark.skipped++;
+        report.detail.coveredByPerJobFiles++;
+      } else if (withheld) {
+        const point = `${file.path}: ${withheld}`;
+        report.counts.benchmark.skipped++;
+        if (mapped) withheldKeys.add(benchmarkPointKey(mapped));
+        console.log(`    withheld required-power point: ${point}`);
+        report.withheldRequiredPower.push(point);
+        powerPublicationWarnings.push(`Required-power point not published: ${point}`);
+      } else if (mapped) {
+        rows.push(mapped);
+      } else {
+        if (perJob) hasUnknownJob = true;
+        if (failed) {
+          report.counts.benchmark.skipped++;
+          report.detail.failedRunRows++;
+        } else {
+          telemetryExpectationsUnknown = true;
+          report.counts.benchmark.unmapped++;
+        }
+        const issue = unmappedPowerResultIssue(raw, failed, file.path);
+        if (issue) report.counts.power.unmapped++;
+        if (issue && 'error' in issue) powerPublicationErrors.push(issue.error);
+        else if (issue) powerPublicationWarnings.push(issue.warning);
+      }
+    }
+    return { path: file.path, file, rows };
+  });
+  writeUnmappedEntities([]);
+  await preloadConfigs();
+  const { findConfigId } = configCache;
+  if (tracker.skips.unmappedModel || tracker.skips.unmappedHw) {
+    const eligible = selection.some(({ rows }) =>
+      rows.some(
+        (row) =>
+          !isBenchmarkPointPurged(runId, runAttemptNum, {
+            ...row,
+            configId: findConfigId(row.config) ?? -1,
+          }),
+      ),
+    );
+    if (!eligible)
+      throw new Error(
+        'No eligible benchmark rows. Check unmapped names and withheld points. Nothing was written.',
+      );
+  }
+
+  await assertRetryCoverage(
+    sql,
+    { githubRunId: runId, runAttempt: runAttemptNum },
+    selection,
+    hasUnknownJob,
+    withheldKeys,
+    findConfigId,
+  );
+  checkTelemetry = true;
+  console.log(`  ${configCache.size} configs preloaded`);
 
   const workflowRunId = await getOrCreateWorkflowRun({
     githubRunId: runId,
@@ -515,73 +596,32 @@ async function main(): Promise<void> {
       );
     }
 
-    const files = readBenchmarkArtifacts(artifactsDir, { runId: runIdStr, tracker });
-    const expectedRunArtifacts = expectedRunTelemetryArtifacts(files, gpuMetricsArtifacts);
+    const expectedRunArtifacts = expectedRunTelemetryArtifacts(benchmarkFiles, gpuMetricsArtifacts);
     const seenPointIdentities = new Map<string, string>();
-    console.log(`  Found ${files.length} benchmark JSON file(s)`);
-    report.detail.benchmarkFiles = files.length;
-    const perJobPoints = perJobPointKeys(files);
+    console.log(`  Found ${selection.length} benchmark JSON file(s)`);
 
-    for (const [fileIndex, file] of files.entries()) {
+    for (const [fileIndex, { file, rows }] of selection.entries()) {
       const fileStart = Date.now();
       const relativeFile = file.path;
       console.log(
-        `  [${fileIndex + 1}/${files.length}] ${relativeFile} (${formatBytes(file.bytes)})`,
+        `  [${fileIndex + 1}/${selection.length}] ${relativeFile} (${formatBytes(file.bytes)})`,
       );
       if (file.unreadable !== undefined) {
         console.warn(`  [WARN] Failed to parse ${relativeFile}: ${file.unreadable}`);
         telemetryExpectationsUnknown = true;
         powerPublicationErrors.push(`Unreadable benchmark JSON: ${relativeFile}`);
-        report.detail.unreadableBenchmarkFiles++;
         console.log(`    skipped unreadable JSON (${elapsed(fileStart)})`);
         console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
         continue;
       }
       console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
-      report.detail.rawBenchmarkRows += file.rows.length + file.nonObjectRows;
-      report.counts.benchmark.unmapped += file.nonObjectRows;
 
       for (const { raw } of file.rows) {
         const datasetSlug = datasetSlugFromBenchmarkRow(raw);
         if (datasetSlug) datasetSlugs.add(datasetSlug);
       }
 
-      let fileExpectationsUnknown = file.nonObjectRows > 0;
-      const aggregateFile = !file.path.startsWith('bmk_');
-      let coveredRows = 0;
-      const rows = file.rows.flatMap(({ raw, mapped, failed, withheld }) => {
-        if (mapped && aggregateFile && perJobPoints.has(benchmarkPointKey(mapped))) {
-          coveredRows++;
-          return [];
-        }
-        if (withheld) {
-          const point = `${relativeFile}: ${withheld}`;
-          console.log(`    withheld required-power point: ${point}`);
-          report.counts.benchmark.skipped++;
-          report.withheldRequiredPower.push(point);
-          powerPublicationWarnings.push(`Required-power point not published: ${point}`);
-          return [];
-        }
-        if (mapped) return [mapped];
-        if (!failed) fileExpectationsUnknown = true;
-        if (failed) {
-          report.counts.benchmark.skipped++;
-          report.detail.failedRunRows++;
-        } else report.counts.benchmark.unmapped++;
-        const issue = unmappedPowerResultIssue(raw, failed, relativeFile);
-        if (issue) report.counts.power.unmapped++;
-        if (issue && 'error' in issue) powerPublicationErrors.push(issue.error);
-        else if (issue) powerPublicationWarnings.push(issue.warning);
-        return [];
-      });
-      if (fileExpectationsUnknown) telemetryExpectationsUnknown = true;
-
       console.log(`    mapped rows: ${rows.length}`);
-      report.counts.benchmark.skipped += coveredRows;
-      report.detail.coveredByPerJobFiles += coveredRows;
-      if (coveredRows > 0) {
-        console.log(`    skipped ${coveredRows} row(s) already held by per-job files`);
-      }
       if (rows.length === 0) {
         console.log(`    skipped; no mappable rows (${elapsed(fileStart)})`);
         continue;
@@ -1232,35 +1272,22 @@ async function main(): Promise<void> {
     includeUnmappedPrecisions: true,
   });
 
-  const { unmappedModels, unmappedHws, unmappedPrecisions } = tracker;
-  report.unmapped = {
-    models: [...unmappedModels].toSorted(),
-    hardware: [...unmappedHws].toSorted(),
-    precisions: [...unmappedPrecisions].toSorted(),
-    datasets: [...missingDatasets].toSorted(),
-  };
-
-  const unmappedOutPath = process.env.UNMAPPED_ENTITIES_OUTPUT;
-  if (
-    unmappedOutPath &&
-    (unmappedModels.size > 0 ||
-      unmappedHws.size > 0 ||
-      unmappedPrecisions.size > 0 ||
-      missingDatasets.size > 0)
-  ) {
-    fs.writeFileSync(
-      unmappedOutPath,
-      JSON.stringify({
-        models: [...unmappedModels],
-        hardware: [...unmappedHws],
-        precisions: [...unmappedPrecisions],
-        datasets: [...missingDatasets],
-      }),
-    );
-  }
-
+  writeUnmappedEntities([...missingDatasets]);
   console.log('\n=== ingest-ci-run complete ===');
   console.log('  Invalidate API cache: bun run admin:cache:invalidate');
+}
+
+function writeUnmappedEntities(datasets: string[]): void {
+  report.unmapped = {
+    models: [...tracker.unmappedModels].toSorted(),
+    hardware: [...tracker.unmappedHws].toSorted(),
+    precisions: [...tracker.unmappedPrecisions].toSorted(),
+    datasets: datasets.toSorted(),
+  };
+  const output = process.env.UNMAPPED_ENTITIES_OUTPUT;
+  if (output && Object.values(report.unmapped).some((names) => names.length > 0)) {
+    fs.writeFileSync(output, JSON.stringify(report.unmapped));
+  }
 }
 
 /** Write INGEST_REPORT_OUTPUT (JSON) and append Markdown to GITHUB_STEP_SUMMARY when set. */

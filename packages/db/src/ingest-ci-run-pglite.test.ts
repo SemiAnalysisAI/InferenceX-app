@@ -20,6 +20,7 @@ let endDriver: (() => Promise<void>) | undefined;
 let receipt: unknown;
 let report: Record<string, any>;
 let exitCode: typeof process.exitCode;
+let ended = Promise.withResolvers<void>();
 
 function writeJson(relative: string, value: unknown): void {
   const file = path.join(dir, relative);
@@ -48,7 +49,7 @@ beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-ci-run-pglite-'));
   writeJson('bmk_dsr1_1k1k_fp8_vllm_tp8-ep1-dpafalse_conc4-8_h200/results.json', [
     benchmarkRow(4, 1000),
-    benchmarkRow(8, 1800),
+    { ...benchmarkRow(8, 1800), power_valid: 1, avg_power_w: 500, p90_power_w: 525 },
     // REQUIRE_POWER failed this point, so ingest withholds it.
     { ...benchmarkRow(32, 2400), require_power: true, power_valid: 0 },
   ]);
@@ -128,9 +129,8 @@ beforeAll(async () => {
   const sql = await pgliteDriverSql(db);
   // The script ends its client when done. Keep the real end, which also stops the socket server.
   endDriver = sql.end;
-  const { promise: ended, resolve: end } = Promise.withResolvers<void>();
   mock.module('./etl/db-utils', () => ({
-    createAdminSql: () => Object.assign(sql, { end: () => Promise.resolve(end()) }),
+    createAdminSql: () => Object.assign(sql, { end: () => Promise.resolve(ended.resolve()) }),
   }));
   spyOn(globalThis, 'fetch').mockImplementation(((input: string | URL | Request) => {
     const url = String(input);
@@ -172,7 +172,7 @@ beforeAll(async () => {
   });
   // A static import would run the script before the env, mock and stub above exist.
   await import('./ingest-ci-run');
-  await ended;
+  await ended.promise;
   exitCode = process.exitCode;
   process.exitCode = undefined;
   receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
@@ -189,6 +189,27 @@ async function rows(query: string): Promise<Record<string, unknown>[]> {
   const result = await db.query<Record<string, unknown>>(query);
   return result.rows;
 }
+
+async function retry(name: string) {
+  process.env.INGEST_ARTIFACTS_PATH = path.join(dir, name);
+  process.env.INGEST_RUN_ATTEMPT = String(RUN_ATTEMPT + 1);
+  const previous = process.exitCode;
+  try {
+    ended = Promise.withResolvers<void>();
+    await import(`./ingest-ci-run?retry=${name}`);
+    await ended.promise;
+    return {
+      exit: process.exitCode ?? 0,
+      report: JSON.parse(fs.readFileSync(path.join(dir, 'ingest-report.json'), 'utf8')),
+    };
+  } finally {
+    process.exitCode = previous ?? 0;
+  }
+}
+
+const readLatest = () =>
+  rows(`select b.conc, (b.metrics->>'avg_power_w')::int as watts
+        from latest_benchmark_points p join benchmark_results b on b.id=p.id order by b.conc`);
 
 describe('ingest-ci-run writes a tiny bundle to the database', () => {
   it('uses the worker CSV and the client request count without a producer roll-up', async () => {
@@ -353,5 +374,62 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
         pr_link: 'https://github.com/SemiAnalysisAI/InferenceX/pull/1',
       },
     ]);
+  });
+
+  it('rejects an unknown job and a withheld point with a stale aggregate before writing', async () => {
+    writeJson('unmapped/bmk_job/results.json', [
+      { ...benchmarkRow(4, 1000), infmax_model_prefix: 'unregistered-model' },
+      { ...benchmarkRow(8, 1800), require_power: true, power_valid: 0 },
+    ]);
+    writeJson('unmapped/results_bmk/aggregate.json', [benchmarkRow(8, 1800)]);
+    fs.cpSync(path.join(dir, 'changelog-metadata'), path.join(dir, 'unmapped/changelog-metadata'), {
+      recursive: true,
+    });
+    const retryResult = await retry('unmapped');
+    expect(retryResult.exit).toBe(1);
+    expect(retryResult.report).toMatchObject({
+      status: 'failed',
+      counts: { benchmark: { new: 0, unmapped: 1, skipped: 2 } },
+      detail: { coveredByPerJobFiles: 1, changelogEntriesWritten: 0 },
+      withheldRequiredPower: [expect.stringContaining('conc 8')],
+      unmapped: { models: ['unregistered-model'] },
+    });
+    expect(await rows('SELECT run_attempt FROM workflow_runs')).toEqual([
+      { run_attempt: RUN_ATTEMPT },
+    ]);
+  });
+
+  it('preserves measured points until a higher attempt contains the whole set', async () => {
+    const measured = {
+      ...benchmarkRow(8, 1900),
+      power_valid: 1,
+      avg_power_w: 490,
+      p90_power_w: 510,
+    };
+    const agentic = `bmk_agentic_${TRACE_SUFFIX}`;
+    const old = await readLatest();
+    for (const [name, replacements] of [
+      ['sameCount', [benchmarkRow(64, 1900)]],
+      ['missingWatts', [measured, { ...measured, avg_power_w: undefined }]],
+      ['missingP90', [{ ...measured, p90_power_w: undefined }]],
+      ['emptyJob', []],
+      ['complete', [measured]],
+    ] as const) {
+      fs.cpSync(path.join(dir, agentic), path.join(dir, name, agentic), { recursive: true });
+      writeJson(`${name}/bmk_job/results.json`, [benchmarkRow(4, 1000), ...replacements]);
+      if (name === 'emptyJob') {
+        fs.mkdirSync(path.join(dir, name, 'bmk_missing'));
+        writeJson(`${name}/results_bmk/aggregate.json`, [measured]);
+      }
+      const result = await retry(name);
+      if (name === 'complete') {
+        expect(result.exit).toBe(0);
+        expect(await readLatest()).toEqual([old[0], { conc: 8, watts: 490 }, old[2]]);
+      } else {
+        expect(result.exit).toBe(1);
+        expect(result.report.error).toContain('would hide');
+        expect(await readLatest()).toEqual(old);
+      }
+    }
   });
 });

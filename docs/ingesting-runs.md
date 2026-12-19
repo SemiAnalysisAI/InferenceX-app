@@ -60,7 +60,8 @@ Things to check:
 - **Run attempt:** CI mode needs it as `INGEST_RUN_ATTEMPT`. Download mode reads it from the API.
 - **Framework and model:** Read them from the artifact names rather than assuming the requested framework produced the run.
 - **Server-log size:** Multinode `multinode_server_logs_*` artifacts can be large. Choose the download path below accordingly.
-- **Mappings:** Check `packages/constants/src/models.ts` and `gpu-keys.ts` for the model prefix and hardware in the artifact names. Unmapped rows are skipped; `UNMAPPED_ENTITIES_OUTPUT=<path>` writes a report for review.
+- **Mappings:** Check `packages/constants/src/models.ts` and `gpu-keys.ts` for the model prefix and hardware in the artifact names. If the model or hardware is unknown and no point is eligible, the importer stops before writing the run or changelog. Inspect `UNMAPPED_ENTITIES_OUTPUT`, failed jobs and required power in the report. Fix any missing mappings and retry the same inputs if the measurements remain valid.
+- **Higher attempts.** Retrying the same source run hides its old results. Restore the reported point, including valid GPU power, and retry the complete set. Registered overrides still apply. Different run IDs, concurrent writes and later failures can still change the leaderboard.
 - **Artifact availability:** Confirm that the selected artifacts have not expired.
 
 ## Ingest
