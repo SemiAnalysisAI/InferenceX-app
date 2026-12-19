@@ -111,8 +111,14 @@ export function legendLabel(label: string, panelHardware: string): string {
 
 /** The title's own multiplier (`58x`, `2.3×`). `MI355X` is a chip, not a multiplier. */
 export function titleMultiplier(title: string): string | null {
-  const match = /(?:^|[\s(])(?<value>\d+(?:\.\d+)?)[x×](?![\p{L}\d])/iu.exec(title);
-  return match?.groups ? `${match.groups.value}×` : null;
+  const match =
+    /(?:^|[\s(])(?<low>\d+(?:\.\d+)?)(?:[x×]?(?: to |-|–)(?<high>\d+(?:\.\d+)?))?[x×](?![\p{L}\d])/iu.exec(
+      title,
+    );
+  if (!match?.groups) return null;
+  const { low, high } = match.groups;
+  // Keep the whole range from "5x to 6x" so the number does not overstate or understate it.
+  return high ? `${low}–${high}×` : `${low}×`;
 }
 
 /** `Vera Rubin NVL72 (SMG TokenSpeed)` as `Vera Rubin NVL72 · SMG TokenSpeed`. */
@@ -161,11 +167,27 @@ function isSystem(hwKey: string, key: string): boolean {
   return hwKey === key || hwKey.startsWith(`${key}_`);
 }
 
-function sortedPoints(series: ViewSeries): ViewPoint[] {
-  return series.points
+/**
+ * The series' Pareto frontier, as the dashboard draws it: higher y is better, and higher
+ * interactivity or lower end-to-end latency is better.
+ */
+export function frontierPoints(points: readonly ViewPoint[], e2e: boolean): ViewPoint[] {
+  const valid = points
     .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
     .map(({ x, y }) => ({ x, y }))
+    .toSorted((a, b) => (e2e ? a.x - b.x : b.x - a.x) || b.y - a.y);
+  let best = -Infinity;
+  return valid
+    .filter((point) => {
+      if (point.y <= best) return false;
+      best = point.y;
+      return true;
+    })
     .toSorted((a, b) => a.x - b.x);
+}
+
+function sortedPoints(series: ViewSeries, view: InferenceView): ViewPoint[] {
+  return frontierPoints(series.points, view.xAxis.mode === 'e2e');
 }
 
 function axes(view: InferenceView): Pick<ThumbnailChart, 'yUnit' | 'xLabel' | 'better'> {
@@ -199,7 +221,7 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
     });
     const toRows = (data: InferenceView | null) =>
       (data?.series ?? [])
-        .map((series) => ({ series, points: sortedPoints(series) }))
+        .map((series) => ({ series, points: sortedPoints(series, data as InferenceView) }))
         .filter(({ points }) => points.length > 0);
     let rows = toRows(view);
     let focus = rows.find(({ series }) => isSystem(series.hwKey, snapshot.system));
@@ -255,7 +277,7 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
           label: `${prefix}${shortDate(compare.after)}`,
           color: PEN[index * 2],
           dashed: false,
-          points: sortedPoints(now),
+          points: sortedPoints(now, after),
         });
       }
       if (then) {
@@ -263,7 +285,7 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
           label: `${prefix}${shortDate(compare.before)}`,
           color: PEN[index * 2 + 1],
           dashed: true,
-          points: sortedPoints(then),
+          points: sortedPoints(then, before),
         });
       }
     });

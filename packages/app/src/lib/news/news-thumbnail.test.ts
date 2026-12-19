@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   compactNumber,
+  frontierPoints,
   legendLabel,
   legendRows,
   splitSystemLabel,
@@ -15,6 +16,8 @@ describe('news thumbnail helpers', () => {
     expect(titleMultiplier('Up to 2.3× faster')).toBe('2.3×');
     expect(titleMultiplier('MI355X results for Kimi')).toBeNull();
     expect(titleMultiplier('Trainium3 on TPU7x')).toBeNull();
+    expect(titleMultiplier('GLM-5.2 on TPU7x vLLM: 5x to 6x throughput')).toBe('5–6×');
+    expect(titleMultiplier('vLLM: 0.9x to 1.4x tokens per dollar')).toBe('0.9–1.4×');
   });
 
   it('drops the hardware name from legend labels when the left panel shows it', () => {
@@ -47,5 +50,28 @@ describe('news thumbnail helpers', () => {
         676,
       ),
     ).toBeGreaterThan(1);
+  });
+});
+
+describe('frontierPoints', () => {
+  const points = [
+    { x: 100, y: 50 },
+    { x: 150, y: 80 },
+    { x: 200, y: 40 },
+    { x: 250, y: 60 },
+    { x: 300, y: 20 },
+  ];
+  it('keeps the interactivity frontier', () => {
+    expect(frontierPoints(points, false)).toEqual([
+      { x: 150, y: 80 },
+      { x: 250, y: 60 },
+      { x: 300, y: 20 },
+    ]);
+  });
+  it('keeps the end-to-end latency frontier', () => {
+    expect(frontierPoints(points, true)).toEqual([
+      { x: 100, y: 50 },
+      { x: 150, y: 80 },
+    ]);
   });
 });
