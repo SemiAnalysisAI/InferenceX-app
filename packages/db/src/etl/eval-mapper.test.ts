@@ -238,7 +238,7 @@ describe('mapEvalRow', () => {
       const evs = mapEvalRow(makeMeta(), results, tracker);
 
       expect(evs).toHaveLength(1);
-      expect(evs[0].metrics).not.toHaveProperty('n_eff');
+      expect(evs[0].metrics).toEqual({ n_eff: 0, infrastructure_success: 0, integration_error: 1 });
     });
 
     it('defaults to empty string when precision absent and flags as unmapped', () => {

@@ -15,12 +15,83 @@ import {
   parseIslOsl,
 } from './normalizers';
 
-const EVAL_METRIC_RENAMES: Record<string, string> = {
-  'exact_match,strict-match': 'em_strict',
-  'exact_match_stderr,strict-match': 'em_strict_se',
-  'exact_match,flexible-extract': 'em_flexible',
-  'exact_match_stderr,flexible-extract': 'em_flexible_se',
-};
+type ScoreFamily = 'em_strict' | 'accuracy' | 'em_flexible';
+
+/** Mirror infx.results.evals.build_rows, including failed tasks without a usable score. */
+function taskMetrics(
+  data: Record<string, any>,
+  task: string,
+  raw: unknown,
+): Record<string, number> {
+  const failed = { infrastructure_success: 0, integration_error: 1, n_eff: 0 };
+  const count = data['n-samples']?.[task]?.effective;
+  if (
+    (data.integration_error !== undefined && data.integration_error !== null) ||
+    ('n-samples' in data && !(Number.isFinite(count) && count > 0)) ||
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw)
+  )
+    return failed;
+
+  const results = raw as Record<string, unknown>;
+  const metrics: Record<string, number> = {};
+  if (count !== undefined) metrics.n_eff = count;
+  const config = data.configs?.[task];
+  const base = config?.metric_list?.[0]?.metric ?? 'exact_match';
+  const scores = new Map<ScoreFamily, { value: unknown; se: unknown }>();
+  function set(family: ScoreFamily, metric: string, suffix = '') {
+    scores.set(family, {
+      value: results[metric + suffix],
+      se: results[`${metric}_stderr${suffix}`],
+    });
+  }
+  const filters = config?.filter_list;
+  if (Array.isArray(filters) && filters.length > 0) {
+    for (const filter of filters) {
+      const name = filter?.name;
+      if (typeof name !== 'string') continue;
+      if (name.includes('strict')) set('em_strict', base, `,${name}`);
+      else if (name.includes('flex') || name.includes('extract'))
+        set('em_flexible', base, `,${name}`);
+      else if (base === 'acc' && name === 'none') set('accuracy', base, ',none');
+    }
+  } else if ('acc' in results) {
+    set('accuracy', 'acc');
+  } else if (!config && !(base in results)) {
+    // Older lm-eval archives omitted configs but kept the canonical filter names.
+    set('em_strict', base, ',strict-match');
+    set('em_flexible', base, ',flexible-extract');
+  } else {
+    set('em_strict', base);
+  }
+  const primary = [scores.get('em_strict'), scores.get('accuracy'), scores.get('em_flexible')].find(
+    (entry) => entry?.value !== undefined && entry.value !== null,
+  );
+  const score = primary?.value;
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1) return failed;
+  for (const [family, { value, se }] of scores) {
+    if (family === 'accuracy') continue;
+    if (typeof value === 'number' && Number.isFinite(value)) metrics[family] = value;
+    if (typeof se === 'number' && Number.isFinite(se) && se >= 0) metrics[`${family}_se`] = se;
+  }
+  metrics.score = score;
+  const se = primary?.se;
+  if (typeof se === 'number' && Number.isFinite(se) && se >= 0) metrics.score_se = se;
+  // Keep the extra task-specific numeric fields exposed by individual evals.
+  for (const [key, value] of Object.entries(results)) {
+    if (
+      key === 'alias' ||
+      key === 'score_se' ||
+      key in metrics ||
+      /^exact_match(?:_stderr)?,(?:strict-match|flexible-extract)$/u.test(key)
+    )
+      continue;
+    const n = parseNum(value);
+    if (n !== undefined) metrics[key] = n;
+  }
+  return metrics;
+}
 
 export interface EvalParams {
   config: ConfigParams;
@@ -39,7 +110,15 @@ export function mapEvalRow(
   runId?: string | number | null,
 ): EvalParams[] {
   meta = normalizeLegacyTpuRow(meta, runId);
-  const modelKey = resolveModelKey(meta);
+  const tasksDict = results.results;
+  if (!tasksDict || typeof tasksDict !== 'object' || Array.isArray(tasksDict)) return [];
+  const taskEntries = Object.entries(tasksDict);
+  if (taskEntries.length === 0) return [];
+  const modelKey =
+    resolveModelKey(meta) ??
+    resolveModelKey({
+      model: results.model_name || results.configs?.[taskEntries[0][0]]?.metadata?.model,
+    });
   if (!modelKey) {
     tracker.skips.unmappedModel++;
     const raw = String(meta.infmax_model_prefix ?? meta.model ?? '');
@@ -54,11 +133,6 @@ export function mapEvalRow(
     if (raw) tracker.unmappedHws.add(raw);
     return [];
   }
-
-  const tasksDict = results.results;
-  if (!tasksDict || typeof tasksDict !== 'object') return [];
-  const taskEntries = Object.entries(tasksDict as Record<string, any>);
-  if (taskEntries.length === 0) return [];
 
   const { framework: declaredFramework, disagg: disaggFromFw } = normalizeFramework(
     String(meta.framework ?? ''),
@@ -80,23 +154,13 @@ export function mapEvalRow(
     ...resolveConfigTopology(meta, framework, disaggFromFw),
   };
 
-  const nSamples = results['n-samples'] as Record<string, any> | undefined;
   const isl = parseInt2(meta.isl) ?? null;
   const osl = parseInt2(meta.osl) ?? null;
 
   return taskEntries.map(([taskName, rawMetrics]) => {
-    const metrics: Record<string, number> = {};
-    if (rawMetrics && typeof rawMetrics === 'object') {
-      for (const [k, v] of Object.entries(rawMetrics as Record<string, any>)) {
-        if (k === 'alias') continue;
-        const n = parseNum(v);
-        if (n !== undefined) metrics[EVAL_METRIC_RENAMES[k] ?? k] = n;
-      }
-    }
+    const metrics = taskMetrics(results, taskName, rawMetrics);
     const dp = physicalChipCount(meta.dp);
     if (dp !== undefined) metrics.dp = dp;
-    const nEff = parseNum(nSamples?.[taskName]?.effective);
-    if (nEff !== undefined) metrics['n_eff'] = nEff;
 
     return {
       config,
@@ -177,6 +241,10 @@ export function mapAggEvalRow(
     osl: islOsl?.osl ?? null,
     conc: parseInt2(row.conc) ?? null,
     lmEvalVersion: null,
-    metrics,
+    metrics:
+      row.infrastructure_success === false ||
+      (row.integration_error !== null && row.integration_error !== undefined)
+        ? { infrastructure_success: 0, integration_error: 1, n_eff: 0 }
+        : metrics,
   };
 }

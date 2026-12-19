@@ -12,6 +12,8 @@ import {
   type ActiveTokenWeightSource,
 } from '@semianalysisai/inferencex-constants';
 import { flattenAgenticAggRow } from './agentic-v3-flatten';
+import { materializeAgentXRequestMetrics } from './agentx-request-metrics';
+import { materializeFixedThroughput } from './fixed-throughput';
 import { hasRealPoolSplit, perPoolThroughputPatch } from './disagg-throughput';
 import { preferFullResponseMetrics } from './full-response-interactivity';
 import {
@@ -58,6 +60,9 @@ const NON_METRIC_KEYS = new Set([
   'decode_dp_attention',
   'decode_num_workers',
   'num_gpus',
+  'fixed_throughput_version',
+  'fixed_latency_ms',
+  'throughput_gpu_count',
   'num_prefill_gpu',
   'num_decode_gpu',
   'num_aggregate_gpu',
@@ -210,6 +215,11 @@ export function mapBenchmarkRow(
   runId?: string | number | null,
   options: MapBenchmarkRowOptions = {},
 ): BenchmarkParams | null {
+  // All readers, including unofficial runs, must use the same units and denominators.
+  if ('request_signals' in row && 'fixed_throughput_version' in row) {
+    throw new Error('Benchmark row declares both AgentX and fixed-sequence measurements');
+  }
+  row = materializeFixedThroughput(materializeAgentXRequestMetrics(row));
   row = normalizeLegacyTpuRow(flattenAgenticAggRow(row), runId);
   if (row.benchmark_outcome?.status === 'failed') {
     tracker.skips.failedRun++;
@@ -373,6 +383,11 @@ function captureNumericMetrics(
   const metrics: Record<string, number> = {};
   for (const [rawKey, val] of Object.entries(row)) {
     if (NON_METRIC_KEYS.has(rawKey)) continue;
+    if (
+      row.fixed_throughput_version === 1 &&
+      (rawKey === 'total_token_throughput' || rawKey === 'output_throughput')
+    )
+      continue;
     const n = parseNum(val);
     if (n === undefined) continue;
     metrics[rawKey] = n;

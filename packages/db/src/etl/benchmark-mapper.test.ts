@@ -108,6 +108,74 @@ function dirtyPowerPayload(): Record<string, any> {
   };
 }
 
+describe('per-job artifacts at the shared reader boundary', () => {
+  it('maps a measured fixed point to the same published row as the legacy result', () => {
+    const base = makeV1Row();
+    const { tput_per_gpu, median_ttft, mean_tpot, ...identity } = base;
+    const tracker = createSkipTracker();
+    const measured = mapBenchmarkRow(
+      {
+        ...identity,
+        fixed_throughput_version: 1,
+        is_multinode: false,
+        throughput_gpu_count: 8,
+        total_token_throughput: tput_per_gpu * 8,
+        output_throughput: 8000,
+        fixed_latency_ms: { median_ttft_ms: median_ttft * 1000, mean_tpot_ms: mean_tpot * 1000 },
+      },
+      tracker,
+    );
+    expect(measured).not.toBeNull();
+    expect(measured).toEqual(
+      mapBenchmarkRow(
+        {
+          ...base,
+          is_multinode: false,
+          mean_intvty: 1 / mean_tpot,
+          input_tput_per_gpu: tput_per_gpu - 1000,
+          output_tput_per_gpu: 1000,
+        },
+        createSkipTracker(),
+      ),
+    );
+    expect(tracker.unexpectedMetrics.size).toBe(0);
+  });
+
+  it('derives AgentX metrics before flattening, without persisting signal arrays', () => {
+    const point = makeAgenticRow({
+      num_gpus: 2,
+      request_metrics: { tokens: { input: { total: 100 }, output_actual: { total: 50 } } },
+      request_signals: {
+        version: 1,
+        duration_ns: 2e9,
+        end_ns: [0, 1e9],
+        ttft_ms: [100, 300],
+        itl_ms: [10, 20],
+        full_response_itl_ms: [],
+        e2el_ms: [800, 900],
+        osl: [20, 30],
+        tokens: { input: [40, 60], output_actual: [20, 30], output_expected: [23] },
+        theoretical_prefix_cache_hit: { sum: 2, count: 3 },
+      },
+    });
+    const result = mapBenchmarkRow(point, createSkipTracker());
+    expect(result?.metrics).toMatchObject({
+      tput_per_gpu: 37.5,
+      median_ttft: 0.2,
+      p90_ttft: 0.28,
+      median_input_tokens: 50,
+      p90_output_tokens_actual: 29,
+      mean_output_tokens_expected: 23,
+      theoretical_cache_hit_rate: 0.66667,
+    });
+    expect(result?.metrics).not.toHaveProperty('request_signals');
+    expect(point.request_signals.ttft_ms).toEqual([100, 300]);
+    expect(() =>
+      mapBenchmarkRow({ ...point, fixed_throughput_version: 1 }, createSkipTracker()),
+    ).toThrow('both AgentX and fixed-sequence');
+  });
+});
+
 const CPU_SIDE_KEYS = [...CPU_SIDE_POWER_METRIC_KEYS];
 const GPU_SIDE_KEYS = [...MEASURED_POWER_METRIC_KEYS].filter(
   (key) => !CPU_SIDE_POWER_METRIC_KEYS.has(key),

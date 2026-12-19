@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import AdmZip from 'adm-zip';
+
 export interface ArtifactMeta {
   id?: number;
   name: string;
@@ -104,7 +106,57 @@ function isZipArchive(filePath: string): boolean {
   }
 }
 
-export async function downloadArtifact(artifact: ArtifactMeta, destRoot: string): Promise<string> {
+// Never use extractAllTo: a retained bundle can contain jobs outside this
+// selection. Stage on the destination filesystem and publish only complete jobs.
+function extractSelectedPoints(zipPath: string, root: string, names: readonly string[]): void {
+  const selected = new Set(names);
+  const missing = new Set(names);
+  const stage = fs.mkdtempSync(path.join(root, '.points-'));
+  const published: string[] = [];
+  try {
+    for (const entry of new AdmZip(zipPath).getEntries()) {
+      const parts = entry.entryName.split('/');
+      if (entry.isDirectory) parts.pop();
+      const kind = (entry.attr >>> 16) & 0o170000;
+      if (
+        parts.some((part) => !part || part === '.' || part === '..' || /[\\:\0]/u.test(part)) ||
+        (kind && kind !== (entry.isDirectory ? 0o040000 : 0o100000))
+      ) {
+        throw new Error(`Unsafe point bundle entry: ${entry.entryName}`);
+      }
+      const [name, file] = parts;
+      if (!selected.has(name) || entry.isDirectory) continue;
+      const output = path.join(stage, ...parts);
+      fs.mkdirSync(path.dirname(output), { recursive: true });
+      fs.writeFileSync(output, entry.getData(), { flag: 'wx' });
+      // Legacy eval filenames rely on archive time to order retries.
+      fs.utimesSync(output, entry.header.time, entry.header.time);
+      if (parts.length === 2 && file.endsWith('.json') && entry.header.size > 0)
+        missing.delete(name);
+    }
+    if (missing.size > 0) {
+      throw new Error(`Missing point JSON for ${[...missing].join(', ')}; rerun bundle-points`);
+    }
+    for (const name of selected) {
+      const dest = path.join(root, name);
+      if (fs.lstatSync(dest, { throwIfNoEntry: false }))
+        throw new Error(`Point already exists: ${name}`);
+      fs.renameSync(path.join(stage, name), dest);
+      published.push(dest);
+    }
+  } catch (error) {
+    for (const dest of published) fs.rmSync(dest, { recursive: true, force: true });
+    throw error;
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+export async function downloadArtifact(
+  artifact: ArtifactMeta,
+  destRoot: string,
+  pointNames?: readonly string[],
+): Promise<string> {
   const zipDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-artifact-'));
   const zipPath = path.join(zipDir, 'artifact.zip');
   const destDir = path.join(destRoot, artifact.name);
@@ -114,6 +166,10 @@ export async function downloadArtifact(artifact: ArtifactMeta, destRoot: string)
       await run('gh', ['api', artifact.archive_download_url], zip);
     } finally {
       fs.closeSync(zip);
+    }
+    if (pointNames) {
+      extractSelectedPoints(zipPath, destRoot, pointNames);
+      return destRoot;
     }
     fs.mkdirSync(destDir, { recursive: true });
     if (isZipArchive(zipPath)) {

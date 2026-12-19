@@ -48,7 +48,18 @@ beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-ci-run-pglite-'));
   writeJson('bmk_dsr1_1k1k_fp8_vllm_tp8-ep1-dpafalse_conc4-8_h200/results.json', [
     benchmarkRow(4, 1000),
-    benchmarkRow(8, 1800),
+    {
+      ...benchmarkRow(8, 0),
+      tput_per_gpu: undefined,
+      median_ttft: undefined,
+      mean_tpot: undefined,
+      fixed_throughput_version: 1,
+      is_multinode: false,
+      total_token_throughput: 14400,
+      output_throughput: 6400,
+      throughput_gpu_count: 8,
+      fixed_latency_ms: { median_ttft_ms: 50, mean_tpot_ms: 12 },
+    },
     // REQUIRE_POWER failed this point, so ingest withholds it.
     { ...benchmarkRow(32, 2400), require_power: true, power_valid: 0 },
   ]);
@@ -63,11 +74,23 @@ beforeAll(async () => {
       scenario_type: 'agentic-coding',
       users: 16,
       num_requests_successful: 2,
-      request_metrics: { tokens: { input: { total: 3000 } } },
+      num_gpus: 8,
+      request_metrics: { tokens: { input: { total: 3000 }, output_actual: { total: 200 } } },
+      request_signals: {
+        version: 1,
+        duration_ns: 800000000,
+        end_ns: [0, 400000000],
+        ttft_ms: [200, 200],
+        itl_ms: [15, 15],
+        full_response_itl_ms: [],
+        e2el_ms: [600, 400],
+        osl: [100, 100],
+        tokens: { input: [1000, 2000], output_actual: [100, 100], output_expected: [99, 101] },
+        theoretical_prefix_cache_hit: { sum: 3, count: 4 },
+      },
       server_metrics_metadata: { version: 1, endpoint_roles: { 'proxy:8000': 'router' } },
       tp: 8,
       ep: 1,
-      tput_per_gpu: 500,
     },
   ]);
   const traceDir = path.join(dir, `agentic_${TRACE_SUFFIX}`, 'trace_replay');
@@ -81,7 +104,7 @@ beforeAll(async () => {
           metrics: {
             input_sequence_length: { value: 1000 * turn },
             output_sequence_length: { value: 100 },
-            request_latency: { value: 2000 },
+            request_latency: { value: turn === 1 ? 600 : 400 },
             time_to_first_token: { value: 200 },
           },
         }),
@@ -98,7 +121,26 @@ beforeAll(async () => {
       'worker:6100,counter,vllm:generation_tokens,200,0',
     ].join('\n'),
   );
-  writeJson('run-stats/run_stats.json', { h200: { n_success: 2, total: 3 } });
+  writeJson('run-stats/run_stats.json', {
+    version: 2,
+    hardware: { h200: ['failure', 'success', 'skipped', 'success'] },
+  });
+  writeJson('eval_dsr1/meta_env.json', {
+    infmax_model_prefix: 'dsr1',
+    hw: 'h200-nv',
+    framework: 'vllm',
+    precision: 'fp8',
+    tp: 8,
+    ep: 1,
+    isl: 1024,
+    osl: 1024,
+    conc: 4,
+  });
+  writeJson('eval_dsr1/results_2026-09-05T12-00-00.json', {
+    lm_eval_version: '0.4',
+    results: { gpqa_diamond: { 'exact_match,strict-match': 0.75 } },
+    'n-samples': { gpqa_diamond: { effective: 100 } },
+  });
   writeJson('eval_results_all/agg.json', [
     {
       infmax_model_prefix: 'dsr1',
@@ -224,7 +266,7 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       status: 'succeeded',
       counts: {
         benchmark: { new: 3, duplicate: 0, skipped: 1, unmapped: 0, failed: 0 },
-        eval: { new: 1, duplicate: 0, failed: 0 },
+        eval: { new: 2, duplicate: 0, failed: 0 },
         trace: { new: 1, duplicate: 0, skipped: 0, failed: 0 },
       },
       withheldRequiredPower: [expect.stringMatching(/ conc 32: power_invalid_reasons /u)],
@@ -261,6 +303,12 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
   });
 
   it('writes one config and every benchmark point under it', async () => {
+    expect(
+      await rows(`SELECT (metrics->>'mean_input_tokens')::float AS input,
+      (metrics->>'median_output_tokens_expected')::float AS expected,
+      (metrics->>'theoretical_cache_hit_rate')::float AS hit
+      FROM benchmark_results WHERE conc = 16`),
+    ).toEqual([{ input: 1500, expected: 100, hit: 0.75 }]);
     expect(
       await rows(
         `SELECT hardware, framework, model, precision, spec_method, decode_tp FROM configs`,
@@ -338,8 +386,13 @@ describe('ingest-ci-run writes a tiny bundle to the database', () => {
       { hardware: 'h200', n_success: 2, total: 3 },
     ]);
     expect(
-      await rows(`SELECT task, isl, osl, (metrics->>'em_strict')::float AS em FROM eval_results`),
-    ).toEqual([{ task: 'gsm8k', isl: 1024, osl: 1024, em: 0.85 }]);
+      await rows(
+        `SELECT task, isl, osl, (metrics->>'em_strict')::float AS em FROM eval_results ORDER BY task`,
+      ),
+    ).toEqual([
+      { task: 'gpqa_diamond', isl: 1024, osl: 1024, em: 0.75 },
+      { task: 'gsm8k', isl: 1024, osl: 1024, em: 0.85 },
+    ]);
     expect(
       await rows(
         `SELECT base_ref, head_ref, config_keys, description, pr_link FROM changelog_entries`,

@@ -25,6 +25,7 @@ export function readZipText(zipPath: string, name: string): string | null {
 export interface ZipJsonAndText {
   jsonFiles: Map<string, unknown>;
   textFiles: Map<string, string>;
+  modifiedMs: Map<string, number>;
 }
 
 export function readZipJsonAndText(
@@ -35,11 +36,13 @@ export function readZipJsonAndText(
     const zip = new AdmZip(zipPath);
     const jsonFiles = new Map<string, unknown>();
     const textFiles = new Map<string, string>();
+    const modifiedMs = new Map<string, number>();
 
     for (const entry of zip.getEntries()) {
       if (entry.isDirectory) continue;
 
       if (entry.name.endsWith('.json')) {
+        if (entry.header?.time) modifiedMs.set(entry.name, entry.header.time.getTime());
         try {
           jsonFiles.set(entry.name, JSON.parse(entry.getData().toString('utf8')));
         } catch {
@@ -52,7 +55,7 @@ export function readZipJsonAndText(
       }
     }
 
-    return { jsonFiles, textFiles };
+    return { jsonFiles, textFiles, modifiedMs };
   } catch {
     return null;
   }

@@ -234,6 +234,29 @@ describe('perJobPointKeys', () => {
       false,
     ]);
   });
+
+  it('holds a withheld per-job point, so a legacy aggregate copy cannot restore it', () => {
+    const dir = tempRoot();
+    writeCopy(dir, 'conc48', requiredPowerRow(48, false));
+    fs.mkdirSync(path.join(dir, 'results_bmk'));
+    fs.writeFileSync(
+      path.join(dir, 'results_bmk', 'agg_bmk.json'),
+      JSON.stringify([requiredPowerRow(48, true)]),
+    );
+    const files = readBenchmarkArtifacts(dir, { runId: 1, tracker: createSkipTracker() });
+    const [perJob, aggregate] = files;
+    expect(perJob!.rows.map(({ withheld }) => withheld !== null)).toEqual([true]);
+    expect(perJobPointKeys(files).has(benchmarkPointKey(aggregate!.rows[0]!.mapped!))).toBe(true);
+  });
+
+  it('holds nothing for an aggregate-only legacy run, so every aggregate row is ingested', () => {
+    const dir = tempRoot();
+    fs.mkdirSync(path.join(dir, 'results_bmk'));
+    fs.writeFileSync(path.join(dir, 'results_bmk', 'agg_bmk.json'), JSON.stringify([goldenRow]));
+    const files = readBenchmarkArtifacts(dir, { runId: 1, tracker: createSkipTracker() });
+    expect(files.map((file) => file.path)).toEqual(['results_bmk/agg_bmk.json']);
+    expect(perJobPointKeys(files).size).toBe(0);
+  });
 });
 
 describe('dropPointsWithheldLater', () => {

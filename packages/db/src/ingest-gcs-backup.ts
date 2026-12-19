@@ -12,7 +12,8 @@ import {
 } from './etl/run-overrides';
 import { createSkipTracker, type Skips } from './etl/skip-tracker';
 import { printIngestSummaryFooter } from './etl/ingest-summary';
-import { GPU_KEYS, parseIslOsl } from './etl/normalizers';
+import { parseIslOsl } from './etl/normalizers';
+import { parseRunStats } from './etl/run-stats';
 import { createConfigCache } from './etl/config-cache';
 import { createWorkflowRunServices, type GithubRunInfo } from './etl/workflow-run';
 import {
@@ -26,7 +27,13 @@ import {
   bulkUpsertAvailability,
   insertServerLogFiles,
 } from './etl/benchmark-ingest';
-import { mapEvalRow, mapAggEvalRow, type EvalParams } from './etl/eval-mapper';
+import { mapAggEvalRow, type EvalParams } from './etl/eval-mapper';
+import {
+  mapEvalArtifact,
+  newerEval,
+  evalPointKey,
+  type EvalArtifactRow,
+} from './etl/eval-artifacts';
 import { ingestEvalRow } from './etl/eval-ingest';
 import { mapEvalSamples } from './etl/eval-samples-mapper';
 import { bulkIngestEvalSamples } from './etl/eval-samples-ingest';
@@ -289,18 +296,10 @@ async function mapWorkflowDir(
       warnings.push(`  [WARN] ${dateDir}/${zipFile}: bad/empty zip — skipped`);
       continue;
     }
-    for (const [hwKey, stats] of Object.entries(data as Record<string, any>)) {
-      if (!GPU_KEYS.has(hwKey)) continue;
-      if (typeof stats?.n_success !== 'number' || typeof stats?.total !== 'number') continue;
-      statsRows.push({
-        hardware: hwKey,
-        nSuccess: stats.n_success,
-        total: stats.total,
-      });
-    }
+    statsRows.push(...parseRunStats(data));
   }
 
-  const evalRows: WorkflowMapResult['evalRows'] = [];
+  const rawEvals = new Map<string, EvalArtifactRow & { samplesText: string | null }>();
   for (const zipFile of evalZips) {
     const zipPath = path.join(artifactsPath, zipFile);
     const contents = readZipJsonAndText(
@@ -314,24 +313,13 @@ async function mapWorkflowDir(
     }
     const { jsonFiles: files, textFiles: sampleTexts } = contents;
     const meta = files.get('meta_env.json') as Record<string, any> | undefined;
-    const resultsEntry = [...files.entries()].find(
-      ([k]) => k.startsWith('results_') && k.endsWith('.json'),
-    );
-    if (!meta || !resultsEntry) {
+    if (!meta) {
       local.skips.badZip++;
-      warnings.push(
-        `  [WARN] ${dateDir}/${zipFile}: missing meta_env.json or results_*.json — skipped`,
-      );
-      continue;
-    }
-    const results = resultsEntry[1] as Record<string, any> | null;
-    if (!results) {
-      local.skips.badZip++;
-      warnings.push(`  [WARN] ${dateDir}/${zipFile}: results JSON unparsable — skipped`);
+      warnings.push(`  [WARN] ${dateDir}/${zipFile}: missing meta_env.json`);
       continue;
     }
     const snap = local.snapshot();
-    const mapped = mapEvalRow(meta, results, local, githubRunId);
+    const mapped = mapEvalArtifact(files, local, githubRunId, contents.modifiedMs);
     if (mapped.length === 0) {
       const d = local.diff(snap);
       const parts: string[] = [];
@@ -344,19 +332,15 @@ async function mapWorkflowDir(
       continue;
     }
 
-    const samplesByTask = new Map<string, string>();
-    for (const [name, text] of sampleTexts) {
-      const m = name.match(/^samples_(?<task>.+?)_[^_]+\.jsonl$/u);
-      if (m) samplesByTask.set(m[1].toLowerCase(), text);
-    }
-
-    for (const params of mapped) {
-      evalRows.push({
-        params,
-        samplesText: samplesByTask.get(params.task) ?? null,
-      });
+    for (const row of mapped) {
+      const key = evalPointKey(row.params);
+      const previous = rawEvals.get(key);
+      if (!previous || newerEval(row, previous)) {
+        rawEvals.set(key, { ...row, samplesText: sampleTexts.get(row.samplesName) ?? null });
+      }
     }
   }
+  const evalRows: WorkflowMapResult['evalRows'] = [...rawEvals.values()];
 
   for (const zipFile of evalAggZips) {
     const contents = readZipJsonAndText(path.join(artifactsPath, zipFile));
@@ -386,7 +370,7 @@ async function mapWorkflowDir(
         );
         continue;
       }
-      evalRows.push({ params: mapped, samplesText: null });
+      if (!rawEvals.has(evalPointKey(mapped))) evalRows.push({ params: mapped, samplesText: null });
     }
   }
 

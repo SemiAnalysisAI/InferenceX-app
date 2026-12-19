@@ -12,21 +12,20 @@ import {
 import os from 'os';
 import path from 'path';
 
-import { GPU_KEYS } from '@semianalysisai/inferencex-constants';
-
 import { hasNoSslFlag, requireIngestRepo } from './cli-utils';
 import { selectAgentxAttempt } from './lib/agentx-attempts';
-import { buildArtifactPlan } from './lib/ci-artifact-preparation';
+import { buildArtifactPlan, POINT_BUNDLE, pointDownloadPlan } from './lib/ci-artifact-preparation';
 import {
   assertRequestedRunAttempt,
   dedupeArtifactsByLogicalName,
   downloadArtifact,
-  fetchRunAttempt,
+  fetchRunMeta,
   listRunArtifacts,
 } from './lib/github-artifacts';
 import { errorMessage } from './lib/error-message';
 import { pairServerLogArtifacts } from './lib/server-log-backfill';
 import { createAdminSql } from './etl/db-utils';
+import { parseRunStats } from './etl/run-stats';
 import { materializePowerSeriesForRun } from './queries/gpu-power-series';
 import {
   applyChangelogBackfills,
@@ -101,7 +100,13 @@ import {
 } from './etl/gpu-metrics-ingest';
 import { readTelemetryReceipt, type TelemetryObservation } from './etl/telemetry-receipt';
 import { datasetSlugFromBenchmarkRow } from './etl/dataset-provenance';
-import { mapAggEvalRow, mapEvalRow } from './etl/eval-mapper';
+import { mapAggEvalRow } from './etl/eval-mapper';
+import {
+  mapEvalArtifact,
+  newerEval,
+  evalPointKey,
+  type EvalArtifactRow,
+} from './etl/eval-artifacts';
 import { ingestEvalRow } from './etl/eval-ingest';
 import { mapEvalSamples } from './etl/eval-samples-mapper';
 import { bulkIngestEvalSamples } from './etl/eval-samples-ingest';
@@ -158,6 +163,7 @@ function downloadPlan(artifacts: ReturnType<typeof listRunArtifacts>, runId: str
   if (artifacts.some((a) => a.name.startsWith('bmk_agentic_'))) {
     return buildArtifactPlan(runId, runId, artifacts).artifacts;
   }
+  artifacts = artifacts.filter((a) => !a.expired);
   const byLogical = dedupeArtifactsByLogicalName(artifacts);
   for (const [key, artifact] of byLogical) {
     if (
@@ -202,11 +208,15 @@ if (isDownloadMode) {
     requireIngestRepo();
 
   const uploads = listRunArtifacts(REPO, runIdStr);
+  const run = fetchRunMeta(REPO, runIdStr);
+  if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+    throw new Error(`GitHub returned no valid run_attempt for ${REPO} run ${runIdStr}`);
+  }
   const { artifacts, attempt } = selectAgentxAttempt(
     REPO,
     runIdStr,
     uploads,
-    fetchRunAttempt(REPO, runIdStr),
+    run.run_attempt,
     input.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt,
   );
   runAttemptNum = attempt;
@@ -221,12 +231,23 @@ if (isDownloadMode) {
   console.log(`\n--- Downloading artifacts to ${artifactsDir} ---`);
 
   const selected = downloadPlan(artifacts, runIdStr);
-  for (const artifact of selected) {
+  const { downloads, pointNames } = pointDownloadPlan(selected, {
+    repo: REPO,
+    runId: runIdStr,
+    attempt,
+    status: run.status,
+    historical: attempt < run.run_attempt,
+  });
+  for (const artifact of downloads) {
     console.log(`  ${artifact.name}`);
-    await downloadArtifact(artifact, artifactsDir);
+    await downloadArtifact(
+      artifact,
+      artifactsDir,
+      artifact.name === POINT_BUNDLE ? pointNames : undefined,
+    );
   }
 
-  console.log(`\n  Downloaded ${selected.length} artifact(s)`);
+  console.log(`\n  Downloaded ${downloads.length} artifact(s)`);
   for (const line of describeRetryCopySelection(
     dropSupersededJobCopies(artifactsDir, selected, runIdStr),
   )) {
@@ -1053,17 +1074,7 @@ async function main(): Promise<void> {
 
     const statsRows: { hardware: string; nSuccess: number; total: number }[] = [];
     for (const file of statsFiles) {
-      const data = readJson(file) as Record<string, any> | null;
-      if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
-      for (const [hwKey, stats] of Object.entries(data)) {
-        if (!GPU_KEYS.has(hwKey)) continue;
-        if (typeof stats?.n_success !== 'number' || typeof stats?.total !== 'number') continue;
-        statsRows.push({
-          hardware: hwKey,
-          nSuccess: stats.n_success,
-          total: stats.total,
-        });
-      }
+      statsRows.push(...parseRunStats(readJson(file)));
     }
 
     if (statsRows.length > 0) {
@@ -1089,31 +1100,6 @@ async function main(): Promise<void> {
   const evalDir = path.join(artifactsDir, ARTIFACT_NAMES.evals);
   const evalFiles = findJsonFiles(evalDir);
 
-  for (const file of evalFiles) {
-    const data = readJson(file);
-    if (!Array.isArray(data)) continue;
-
-    for (const row of data) {
-      if (typeof row !== 'object' || row === null) continue;
-      const mapped = mapAggEvalRow(row as Record<string, any>, tracker, runIdStr);
-      if (!mapped) {
-        report.counts.eval.unmapped++;
-        continue;
-      }
-
-      try {
-        const configId = await getOrCreateConfig(mapped.config);
-        const { outcome } = await ingestEvalRow(sql, configId, mapped, workflowRunId, date);
-        if (outcome === 'new') totalEvals++;
-        report.counts.eval[outcome === 'new' ? 'new' : 'duplicate']++;
-      } catch (error) {
-        tracker.recordDbError('eval', `${path.basename(file)} ${mapped.task}`, error);
-        report.counts.eval.failed++;
-      }
-    }
-  }
-  console.log(`  Eval results (agg): +${totalEvals} new`);
-
   const perConfigEvalDirs = fs.existsSync(artifactsDir)
     ? fs
         .readdirSync(artifactsDir)
@@ -1130,66 +1116,83 @@ async function main(): Promise<void> {
     console.log(`  Found ${perConfigEvalDirs.length} per-config eval dir(s)`);
   }
 
+  // Select winners before loading samples: older retries can share doc IDs.
+  const rawEvals = new Map<string, EvalArtifactRow & { dir: string }>();
   for (const dir of perConfigEvalDirs) {
-    const files = fs.readdirSync(dir);
-    const metaPath = files.includes('meta_env.json') ? path.join(dir, 'meta_env.json') : null;
-    const resultsName = files.find((f) => f.startsWith('results_') && f.endsWith('.json'));
-    if (!metaPath || !resultsName) {
-      console.warn(`  [WARN] ${path.basename(dir)}: missing meta_env.json or results_*.json`);
+    const json = new Map<string, unknown>();
+    const modifiedMs = new Map<string, number>();
+    for (const name of fs.readdirSync(dir)) {
+      if (!name.endsWith('.json')) continue;
+      const file = path.join(dir, name);
+      json.set(name, readJson(file));
+      modifiedMs.set(name, fs.statSync(file).mtimeMs);
+    }
+    if (!json.get('meta_env.json')) {
       report.counts.eval.skipped++;
       continue;
     }
-    const meta = readJson(metaPath) as Record<string, any> | null;
-    const results = readJson(path.join(dir, resultsName)) as Record<string, any> | null;
-    if (!meta || !results) {
-      report.counts.eval.skipped++;
-      continue;
+    const rows = mapEvalArtifact(json, tracker, runIdStr, modifiedMs);
+    if (rows.length === 0) report.counts.eval.unmapped++;
+    for (const row of rows) {
+      const key = evalPointKey(row.params);
+      const previous = rawEvals.get(key);
+      if (!previous || newerEval(row, previous)) rawEvals.set(key, { ...row, dir });
     }
+  }
 
-    const evalParamsList = mapEvalRow(meta, results, tracker, runIdStr);
-    if (evalParamsList.length === 0) {
-      report.counts.eval.unmapped++;
-      continue;
-    }
+  for (const file of evalFiles) {
+    const data = readJson(file);
+    if (!Array.isArray(data)) continue;
 
-    const samplesByTask = new Map<string, string>();
-    for (const f of files) {
-      if (!f.startsWith('samples_') || !f.endsWith('.jsonl')) continue;
-      const m = f.match(/^samples_(?<task>.+?)_[^_]+\.jsonl$/u);
-      const task = m ? m[1].toLowerCase() : null;
-      if (!task) continue;
-      try {
-        samplesByTask.set(task, fs.readFileSync(path.join(dir, f), 'utf8'));
-      } catch (error) {
-        console.warn(`  [WARN] failed to read ${f}: ${errorMessage(error)}`);
+    for (const row of data) {
+      if (typeof row !== 'object' || row === null) continue;
+      const mapped = mapAggEvalRow(row as Record<string, any>, tracker, runIdStr);
+      if (!mapped) {
+        report.counts.eval.unmapped++;
+        continue;
       }
-    }
 
-    for (const params of evalParamsList) {
+      if (rawEvals.has(evalPointKey(mapped))) continue;
       try {
-        const configId = await getOrCreateConfig(params.config);
-        const { id: evalResultId, outcome } = await ingestEvalRow(
-          sql,
-          configId,
-          params,
-          workflowRunId,
-          date,
-        );
+        const configId = await getOrCreateConfig(mapped.config);
+        const { outcome } = await ingestEvalRow(sql, configId, mapped, workflowRunId, date);
+        if (outcome === 'new') totalEvals++;
         report.counts.eval[outcome === 'new' ? 'new' : 'duplicate']++;
-
-        const samplesText = samplesByTask.get(params.task);
-        if (!samplesText) continue;
-
-        const samples = mapEvalSamples(samplesText, tracker);
-        if (samples.length === 0) continue;
-
-        const { newCount } = await bulkIngestEvalSamples(sql, evalResultId, samples);
-        totalSamples += newCount;
-        totalSampleFiles++;
       } catch (error) {
-        tracker.recordDbError('eval', `${path.basename(dir)} ${params.task}`, error);
+        tracker.recordDbError('eval', `${path.basename(file)} ${mapped.task}`, error);
         report.counts.eval.failed++;
       }
+    }
+  }
+  console.log(`  Eval results (agg): +${totalEvals} new`);
+
+  for (const { params, samplesName, dir } of rawEvals.values()) {
+    try {
+      const configId = await getOrCreateConfig(params.config);
+      const { id: evalResultId, outcome } = await ingestEvalRow(
+        sql,
+        configId,
+        params,
+        workflowRunId,
+        date,
+      );
+      report.counts.eval[outcome === 'new' ? 'new' : 'duplicate']++;
+
+      if (outcome === 'new') totalEvals++;
+      if (path.basename(samplesName) !== samplesName) continue;
+      const samplesFile = path.join(dir, samplesName);
+      if (!fs.existsSync(samplesFile)) continue;
+      const samplesText = fs.readFileSync(samplesFile, 'utf8');
+
+      const samples = mapEvalSamples(samplesText, tracker);
+      if (samples.length === 0) continue;
+
+      const { newCount } = await bulkIngestEvalSamples(sql, evalResultId, samples);
+      totalSamples += newCount;
+      totalSampleFiles++;
+    } catch (error) {
+      tracker.recordDbError('eval', `${path.basename(dir)} ${params.task}`, error);
+      report.counts.eval.failed++;
     }
   }
   if (perConfigEvalDirs.length > 0) {
