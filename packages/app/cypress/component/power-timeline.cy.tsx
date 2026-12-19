@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import type { GpuPowerSeries, GpuPowerSeriesResponse } from '@/components/gpu-power/power-series';
 import { InferenceContextsProvider } from '@/components/inference/InferenceContext';
-import PowerTimeline from '@/components/inference/ui/PowerTimeline';
+import PowerTimeline from '@/components/inference/ui/PowerTimelineLoader';
 import { PowerXSurfaceProvider } from '@/components/inference/ui/powerx-surface-provider';
 import type { InferenceData } from '@/components/inference/types';
 import { traceKeyForPoint } from '@/components/inference/utils/powerTimeline';
@@ -17,6 +17,7 @@ import {
   createMockInferenceData,
   createMockUnofficialRunContext,
 } from '../support/mock-data';
+import { clickScatterPoint } from '../support/scatter-points';
 import { mountWithProviders } from '../support/test-utils';
 
 const RUN_ID = '34716669498';
@@ -262,6 +263,34 @@ describe('PowerTimeline', () => {
       );
       expect(shapeWarnings, JSON.stringify(shapeWarnings)).to.have.length(0);
     });
+  });
+
+  it('requests only the visible PowerX sources at the default load until All is selected', () => {
+    const b16 = measuredPoint('b200', 16, 700);
+    const b64 = measuredPoint('b200', 64, 900);
+    cy.intercept('POST', `/api/gpu-metrics?runId=${RUN_ID}*`, { body: response }).as('series');
+    mountTimeline([b16, b64, measuredPoint('h100', 16, 500)], {
+      activeHwTypes: ['b200'],
+      powerx: true,
+    });
+    cy.wait('@series').its('request.body.sources').should('deep.equal', [b16.power_audit?.source]);
+    svg().find('path.power-trace[data-segment="window"]').should('have.length', 1);
+    cy.scatterPoints('[data-testid="power-timeline-chart-svg"]')
+      .should('have.length', 61)
+      .then((points) => {
+        // At serving start the 30-second line averages the idle and loaded samples.
+        const start = points.find((p) => p.key.endsWith(':40'))!;
+        expect(start.datum.y).to.be.lessThan(705);
+        clickScatterPoint(start);
+      });
+    cy.get('[data-testid="point-details-panel"]').should('contain.text', '705.0');
+    cy.get('[data-testid="chart-pin-ring"]').should('exist');
+    cy.get('[data-testid="point-details-close"]').click();
+    cy.get('[data-testid="power-timeline-concurrency"]').should('have.value', '16').select('All');
+    cy.wait('@series')
+      .its('request.body.sources')
+      .should('deep.equal', [b16.power_audit?.source, b64.power_audit?.source]);
+    svg().find('path.power-trace[data-segment="window"]').should('have.length', 2);
   });
 
   it('marks overlay traces in the same-load summary with their run colour', () => {

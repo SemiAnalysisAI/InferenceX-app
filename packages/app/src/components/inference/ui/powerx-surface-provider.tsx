@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { initialPowerTimelineRequests } from '@/lib/prefetch/powerx-start';
 import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 
 import type { InferenceData } from '../types';
@@ -27,8 +28,19 @@ import {
   SetCompareTargetContext,
   SetIncludeFacilityContext,
 } from './powerx-surface';
+import { prepareTimeline, discardInitialReads } from './PowerTimelineLoader';
+
+// Page code arrives before hydration. If startup fails the mounted loader still fetches.
+if (typeof window !== 'undefined') {
+  try {
+    prepareTimeline(initialPowerTimelineRequests());
+  } catch {
+    // Inaccessible storage or unexpected data must not prevent normal startup.
+  }
+}
 
 export function PowerXSurfaceProvider({ children }: { children: ReactNode }) {
+  useEffect(() => discardInitialReads, []);
   const [stored, setStored] = useState(() => parsePowerXCompareAt(readUrlParams().i_at));
   const [storedVideo, setStoredVideo] = useState(() => Number(readUrlParams().i_vat) || null);
   const [published, setPublished] = useState<{

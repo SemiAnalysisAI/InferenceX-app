@@ -1700,7 +1700,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/gpu-power-series.ts',
-    sourceSha256: '39c55b49084d2c8a8414f62b6e0859f077e732d678ac726cde8adf5dc73a36d4',
+    sourceSha256: '4274993bb21954da1d4c78d6f9176e194bb645565ad335c242d5174258817450',
     reviewArea: {
       en: 'Precomputed PowerX timeline series: per-artifact rows keyed by series identity, linked point audits and transform version; any mismatch or incomplete artifact falls back to the stored samples.',
       zh: '预计算 PowerX 时间线序列：按产物存储，键值包含序列身份、关联数据点的功耗审计和转换版本；任一不匹配或产物不完整时回退到已存样本。',
@@ -2342,7 +2342,7 @@ export const apiContractSourceDigests = [
     source: 'src/lib/api/api.ts',
     // CollectiveX dataset and changelog reads use the documented v=2 cache
     // revision. A stale response triggers a reload that bypasses the early fetch.
-    sourceSha256: '8427cfa5cb55f330d6ba7b7c8c7633886d2ebb752220ac5a515095a86c5b4d07',
+    sourceSha256: '780a8389092b762a94dfea27546d8154965d80edb48c2fa3b3d3cd40c800406e',
     reviewArea: {
       en: 'Public API client parameter serialization and TypeScript response contracts.',
       zh: '公开 API 客户端的参数序列化和 TypeScript 响应契约。',

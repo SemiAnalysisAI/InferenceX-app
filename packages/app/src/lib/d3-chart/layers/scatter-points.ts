@@ -20,6 +20,8 @@ export interface ScatterPointConfig<T> {
   getOpacity?: (d: T) => number;
   getPointerEvents?: (d: T) => string;
   hideLabels?: boolean;
+  /** Canvas hit targets for a line plot. Draw only a hovered or pinned dot. */
+  hoverOnly?: boolean;
   getLabelText?: (d: T) => string;
   foreground?: string;
   dataAttrs?: Record<string, (d: T) => string | null>;

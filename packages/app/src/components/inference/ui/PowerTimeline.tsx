@@ -1,7 +1,6 @@
 'use client';
 
 import * as d3 from 'd3';
-import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { ChartNoAxesCombined, Loader2, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
@@ -15,7 +14,6 @@ import {
   type GpuPowerSeriesResponse,
 } from '@/components/gpu-power/power-series';
 import { useComparisonSeries } from '@/components/inference/hooks/useComparisonSeries';
-import { useRequestedPowerTraceFocus } from '@/components/inference/hooks/useRequestedPowerTraceFocus';
 import {
   comparisonEntryDate,
   comparisonEntryLabel,
@@ -27,18 +25,17 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { RetryableQueryError } from '@/components/ui/retryable-query-error';
 import { SegmentedToggle } from '@/components/ui/segmented-toggle';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
-import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
 import { useIsMobileViewport } from '@/hooks/useMediaQuery';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import { useUrlState } from '@/hooks/useUrlState';
 import { usePowerXSurface } from '@/components/inference/ui/powerx-surface';
 import { NVL72_GPUS_PER_RACK } from '@/lib/power/load-swing-stats';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
-import { ApiRequestError } from '@/lib/api/api-request-error';
 import { computeToggle } from '@/lib/shared/toggle-set';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { D3Chart } from '@/lib/d3-chart/D3Chart';
 import type { LayerConfig, RenderContext, ZoomContext } from '@/lib/d3-chart/D3Chart/types';
+import { ensureCanvasPointLayer } from '@/lib/d3-chart/layers/canvas-points';
 import { lttbDownsample } from '@/lib/d3-chart/downsample';
 import { chartHoverCard } from '@/lib/d3-chart/tooltip-shell';
 import { CHART_FONT_SANS, CHART_TYPE, px } from '@/lib/d3-chart/typography';
@@ -52,30 +49,26 @@ import {
   useInferenceDisplay,
   useInferenceFilters,
 } from '../InferenceContext';
-import type { InferenceData, OverlayData } from '../types';
+import type { InferenceData } from '../types';
 import type { PowerXRole } from '../powerx/powerx-role';
 import { POWERX_VOCAB } from '../powerx/powerx-strings';
 import { powerVariantDash } from '../utils/power-compare';
 import { PowerLoadSwings, PowerLoadSwingsCaveat } from '../powerx/PowerLoadSwings';
+import type { PowerTimelineChartProps } from './PowerTimelineLoader';
 import PowerTimelineSummary from './PowerTimelineSummary';
 import {
   allGpuPool,
   groupPoolsBySize,
   hasPowerTimelineWindow,
-  parsePowerTimelineParams,
   powerTimelineSampleX,
   joinPowerTimeline,
-  planPowerTimelineRequests,
-  prioritizeRun,
-  prioritizeRuns,
+  POWER_TIMELINE_MAX_RUNS,
   POWER_TIMELINE_SMOOTH_SECONDS,
   powerTimelineStatus,
   rollingMean,
   spreadLabelYs,
-  runIdFromUrl,
   traceConfigLabel,
   traceDistinctions,
-  traceKeyRunId,
   traceLanes,
   tracePools,
   windowPhase,
@@ -86,14 +79,11 @@ import {
   type PowerPoolRole,
   type PowerTimelineAxis,
   type PowerTimelineLines,
-  type PowerTimelineRequest,
   type PowerTimelineStatus,
   type PowerTimelineTrace,
   type WindowPhase,
-  mostCoveredConcurrency,
 } from '../utils/powerTimeline';
 
-export const POWER_TIMELINE_MAX_RUNS = 4;
 const HIT_POINTS_PER_TRACE = 200;
 const MAX_LABELED_TRACES = 40;
 const CHART_HEIGHT = 600;
@@ -314,8 +304,9 @@ interface TimelineSample {
   pool?: { role: PowerPoolRole; gpuCount: number };
   /** Under a GPU role: the lane this per-GPU mean sample belongs to. */
   lane?: LaneInfo;
-  /** Y of the drawn (smoothed) line at this sample, so the hover dot sits on the line. */
-  drawnY?: number;
+  precision: string;
+  /** The Y coordinate can be smoothed. Report the measured value in the tooltip. */
+  watts: number;
 }
 
 interface TracePoint {
@@ -365,20 +356,6 @@ interface TraceLabel {
 interface DrawModel {
   paths: TracePath[];
   labels: TraceLabel[];
-}
-
-export interface PowerTimelineProps {
-  chartId: string;
-  data: InferenceData[];
-  overlayData?: OverlayData;
-  caption?: React.ReactNode;
-  footer?: React.ReactNode;
-  comparison?: boolean;
-  runNumbering?: Map<string, number>;
-  /** PowerX GPU role: per-GPU mean lanes per worker pool instead of the all-GPU mean. */
-  role?: PowerXRole;
-  /** Chart height in px (the PowerX plot heights); 600 by default. */
-  height?: number;
 }
 
 type TimelineStrings = (typeof STRINGS)[keyof typeof STRINGS];
@@ -485,31 +462,6 @@ function PowerTimelineStatusPanel({
   );
 }
 
-async function fetchPowerSeries(
-  request: PowerTimelineRequest,
-  signal: AbortSignal,
-): Promise<GpuPowerSeriesResponse> {
-  const params = new URLSearchParams({ runId: request.runId, series: 'power' });
-  if (request.prefix) params.set('prefix', request.prefix);
-  const url = `/api/gpu-metrics?${params.toString()}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sources: request.sources }),
-    cache: 'no-store',
-    signal,
-  });
-  const body = (await response.json()) as GpuPowerSeriesResponse | { error: string };
-  if (!response.ok) {
-    throw new ApiRequestError(
-      'error' in body ? body.error : `HTTP ${response.status}`,
-      response.status,
-      url,
-    );
-  }
-  return body as GpuPowerSeriesResponse;
-}
-
 function formatElapsed(totalSeconds: number): string {
   const seconds = Math.max(0, Math.round(totalSeconds));
   const h = Math.floor(seconds / 3600);
@@ -527,14 +479,6 @@ const LABEL_CHAR_WIDTH = 6.5;
 
 function baseHardware(hwKey: string): string {
   return hwKey.split('_')[0];
-}
-
-function runIdsOf(points: readonly InferenceData[]): Set<string> {
-  return new Set(
-    points
-      .map((point) => runIdFromUrl(point.run_url))
-      .filter((runId): runId is string => runId !== null),
-  );
 }
 
 function drawnPools(series: GpuPowerSeries): PowerPool[] {
@@ -761,55 +705,65 @@ function sampleRows(
   lane?: LaneInfo,
 ): TimelineSample[] {
   const { series } = trace;
-  const samples: TimelineSample[] = [];
+  const columns: number[] = [];
+  const xs: number[] = [];
+  const watts: number[] = [];
   for (let column = 0; column < series.t.length; column++) {
     const x = powerTimelineSampleX(trace, column, xMode, windowOnly);
     if (x === null) continue;
     let sum = 0;
     let count = 0;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
     for (const row of rows) {
       const value = series.power[row]?.[column];
       if (value === null || value === undefined) continue;
       sum += value;
       count += 1;
-      if (value < min) min = value;
-      if (value > max) max = value;
     }
     if (count === 0 || (pool && count < rows.length)) continue;
+    columns.push(column);
+    xs.push(x);
+    watts.push(pool ? sum : sum / count);
+  }
+  const drawn = smoothY ? rollingMean(watts, smoothSpan(series)) : watts;
+  // Select from the same raw watts as the SVG plot. Only retained hover samples
+  // need a phase, timestamp and range across GPUs.
+  const retained = lttbDownsample(
+    columns.map((_, i) => i),
+    HIT_POINTS_PER_TRACE,
+    (i) => xs[i],
+    (i) => watts[i],
+  );
+  return retained.map((i) => {
+    const column = columns[i];
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    let gpuCount = 0;
+    for (const row of rows) {
+      const value = series.power[row]?.[column];
+      if (value === null || value === undefined) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+      gpuCount += 1;
+    }
     const timeMs = bucketTimeMs(series, column);
-    samples.push({
+    return {
       trace,
       color,
       overlayIndex,
       column,
       timeMs,
-      x,
-      y: pool ? sum : sum / count,
+      x: xs[i],
+      y: drawn[i] ?? watts[i],
+      watts: watts[i],
+      precision: trace.point.precision,
       min,
       max,
-      gpuCount: count,
+      gpuCount,
       phase: windowPhase(trace, timeMs),
       pool,
       lane,
-    });
-  }
-  if (smoothY) {
-    const smoothed = rollingMean(
-      samples.map((sample) => sample.y),
-      smoothSpan(series),
-    );
-    samples.forEach((sample, index) => {
-      sample.drawnY = smoothed[index] ?? sample.y;
-    });
-  }
-  return lttbDownsample(
-    samples,
-    HIT_POINTS_PER_TRACE,
-    (sample) => sample.x,
-    (sample) => sample.y,
-  );
+    };
+  });
 }
 
 type AnyContinuousScale = d3.ScaleLinear<number, number>;
@@ -1030,7 +984,7 @@ function toRackKw(watts: number): number {
 
 export default function PowerTimeline({
   chartId,
-  data,
+  telemetry,
   overlayData,
   caption,
   footer,
@@ -1038,36 +992,38 @@ export default function PowerTimeline({
   runNumbering: providedRunNumbering,
   role = 'all',
   height = CHART_HEIGHT,
-}: PowerTimelineProps) {
+}: PowerTimelineChartProps) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const { hardwareConfig, hwTypesWithData } = useInferenceData();
-  const { activeHwTypes, selectedPrecisions, quickFilters, activeDates, scopePickPending } =
-    useInferenceFilters();
+  const { activeHwTypes, activeDates, scopePickPending } = useInferenceFilters();
   const { isLegendExpanded, highContrast } = useInferenceDisplay();
   const { setBestPerSku, toggleHwType, selectAllHwTypes, setIsLegendExpanded, toggleActiveDate } =
     useInferenceActions();
   const { allGraphs: comparisonSeries, runNumbering } = useComparisonSeries(providedRunNumbering);
-  const {
-    unofficialRunInfos,
-    runIndexByUrl,
-    activeOverlayHwTypes,
-    localOfficialOverride,
-    setUnifiedOverlaySelection,
-  } = useUnofficialRun();
+  const { unofficialRunInfos, runIndexByUrl, activeOverlayHwTypes, setUnifiedOverlaySelection } =
+    useUnofficialRun();
 
-  const { getUrlParam, setUrlParams } = useUrlState();
-  const [initialView] = useState(() =>
-    parsePowerTimelineParams({
-      i_ptaxis: getUrlParam('i_ptaxis'),
-      i_ptlines: getUrlParam('i_ptlines'),
-      i_ptwindow: getUrlParam('i_ptwindow'),
-      i_ptfocus: getUrlParam('i_ptfocus'),
-      i_ptutility: getUrlParam('i_ptutility'),
-      i_ptconc: getUrlParam('i_ptconc'),
-      i_ptraw: getUrlParam('i_ptraw'),
-    }),
-  );
+  const { setUrlParams } = useUrlState();
+  const {
+    initialView,
+    focusKey,
+    setFocusKey,
+    requestedFocusRef,
+    concurrency,
+    setConcurrency,
+    measuredData,
+    overlayPoints,
+    overlayPointSet,
+    officialHwTypes,
+    comparisonSeriesOf,
+    isShown,
+    requestPoints,
+    fetchedRequests,
+    droppedRuns,
+    hasAnyArtifact,
+    runs: { loadingRuns, errors, resolved },
+  } = telemetry;
   const powerXSurface = usePowerXSurface();
   const isPhone = useIsMobileViewport();
   // On the PowerX tab, align runs at serving start unless the URL picks an axis.
@@ -1080,25 +1036,6 @@ export default function PowerTimeline({
   const [raw, setRaw] = useState(initialView.raw);
   const [rack, setRack] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [focusKey, setFocusKey] = useState<string | null>(initialView.focus);
-  const requestedFocusRef = useRequestedPowerTraceFocus();
-  const [concurrency, setConcurrency] = useState<number | null>(() =>
-    requestedFocusRef.current ? null : initialView.concurrency,
-  );
-
-  const plotsHere = useCallback(
-    (point: InferenceData) =>
-      point.measuredPowerTimeline !== undefined &&
-      selectedPrecisions.includes(point.precision) &&
-      matchesQuickFilters(point, quickFilters),
-    [selectedPrecisions, quickFilters],
-  );
-  const measuredData = useMemo(() => data.filter(plotsHere), [data, plotsHere]);
-  const overlayPoints = useMemo(
-    () => (overlayData?.data ?? []).filter(plotsHere),
-    [overlayData, plotsHere],
-  );
-  const overlayPointSet = useMemo(() => new Set<InferenceData>(overlayPoints), [overlayPoints]);
   const concurrencyOptions = useMemo(
     () =>
       [...new Set([...measuredData, ...overlayPoints].map((point) => point.conc))]
@@ -1106,27 +1043,6 @@ export default function PowerTimeline({
         .toSorted((a, b) => a - b),
     [measuredData, overlayPoints],
   );
-  // PowerX tab: first view compares chips at one shared load rather than every concurrency.
-  // A shared or requested focus keeps every load so the focused trace stays drawn.
-  const autoConcurrencyRef = useRef(
-    !powerXSurface ||
-      initialView.concurrency !== null ||
-      Boolean(initialView.focus) ||
-      Boolean(requestedFocusRef.current),
-  );
-  useEffect(() => {
-    if (autoConcurrencyRef.current || measuredData.length === 0) return;
-    autoConcurrencyRef.current = true;
-    setConcurrency(mostCoveredConcurrency(measuredData));
-  }, [measuredData]);
-  const allPoints = useMemo(
-    () =>
-      [...measuredData, ...overlayPoints].filter(
-        (point) => concurrency === null || point.conc === concurrency,
-      ),
-    [measuredData, overlayPoints, concurrency],
-  );
-
   const hwKeysInData = useMemo(
     () =>
       [...new Set(measuredData.map((point) => point.hwKey))].toSorted(
@@ -1143,66 +1059,12 @@ export default function PowerTimeline({
     hcKeys: stableHcKeys,
   });
 
-  const requests = useMemo(() => planPowerTimelineRequests(allPoints), [allPoints]);
-  const focusRun = traceKeyRunId(requestedFocusRef.current ?? focusKey);
-  const officialHwTypes = localOfficialOverride ?? activeHwTypes;
-  const comparisonSeriesOf = useCallback(
-    (point: InferenceData) =>
-      comparison && !overlayPointSet.has(point) ? `${point.date}_${point.hwKey}` : undefined,
-    [comparison, overlayPointSet],
-  );
-  const isShown = useCallback(
-    (point: InferenceData) => {
-      if (overlayPointSet.has(point)) return activeOverlayHwTypes.has(point.hwKey);
-      const series = comparisonSeriesOf(point);
-      return series ? activeDates.has(series) : officialHwTypes.has(point.hwKey);
-    },
-    [overlayPointSet, activeOverlayHwTypes, comparisonSeriesOf, activeDates, officialHwTypes],
-  );
-  const overlayRunIds = useMemo(() => runIdsOf(overlayPoints), [overlayPoints]);
-  const shownRunIds = useMemo(() => runIdsOf(allPoints.filter(isShown)), [allPoints, isShown]);
-  const fetchedRequests = useMemo(
-    () =>
-      prioritizeRun(
-        prioritizeRuns(prioritizeRuns(requests, overlayRunIds), shownRunIds),
-        focusRun,
-      ).slice(0, POWER_TIMELINE_MAX_RUNS),
-    [requests, overlayRunIds, shownRunIds, focusRun],
-  );
-  const droppedRuns = requests.length - fetchedRequests.length;
-  const combineQueries = useCallback(
-    (results: UseQueryResult<GpuPowerSeriesResponse, Error>[]) => ({
-      loadingRuns: results.filter((query) => query.isPending).length,
-      errors: fetchedRequests.flatMap((request, index) => {
-        const result = results[index];
-        return result?.error instanceof Error
-          ? [{ request, error: result.error, refetch: result.refetch }]
-          : [];
-      }),
-      resolved: fetchedRequests.flatMap((request, index) => {
-        const response = results[index]?.data;
-        return response ? [[request.runId, response] as const] : [];
-      }),
-    }),
-    [fetchedRequests],
-  );
-  const { loadingRuns, errors, resolved } = useQueries({
-    queries: fetchedRequests.map((request) => ({
-      queryKey: ['power-timeline', request.runId, request.prefix, request.sources] as const,
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchPowerSeries(request, signal),
-      staleTime: 0,
-      refetchOnWindowFocus: true,
-      retry: 1,
-    })),
-    combine: combineQueries,
-  });
   const responses = useMemo(() => new Map<string, GpuPowerSeriesResponse>(resolved), [resolved]);
 
   const { traces, missing } = useMemo(
-    () => joinPowerTimeline(allPoints, responses),
-    [allPoints, responses],
+    () => joinPowerTimeline(requestPoints, responses),
+    [requestPoints, responses],
   );
-  const hasAnyArtifact = requests.length > 0;
 
   useEffect(() => {
     const requested = requestedFocusRef.current;
@@ -1213,7 +1075,7 @@ export default function PowerTimeline({
     setFocusKey(trace.key);
     // Under a GPU role the lanes already split the pools; keep the role's view.
     if (role === 'all' && tracePools(trace.series).length > 0) setLineMode('pool');
-  }, [traces, role]);
+  }, [traces, role, requestedFocusRef, setFocusKey]);
 
   useEffect(() => {
     if (loadingRuns > 0 || responses.size === 0) return;
@@ -1622,24 +1484,22 @@ export default function PowerTimeline({
         },
       },
       {
-        type: 'point',
+        type: 'scatter',
         key: 'power-hit-points',
         data: samples,
+        canvas: ensureCanvasPointLayer,
         config: {
-          getCx: () => 0,
-          getCy: () => 0,
-          getX: (sample) => sample.x,
-          getY: (sample) => sample.drawnY ?? sample.y,
           getColor: (sample) => sample.color,
-          getRadius: () => 2,
-          keyFn: (sample) =>
-            sample.lane
-              ? `${sample.trace.key}:${sample.lane.kind}:${sample.lane.role}:${sample.column}`
-              : sample.pool
-                ? `${sample.trace.key}:${sample.pool.role}:${sample.column}`
-                : `${sample.trace.key}:${sample.column}`,
-          maxPoints: Number.POSITIVE_INFINITY,
+          hideLabels: true,
+          getOpacity: () => 0,
+          hoverOnly: true,
         },
+        keyFn: (sample) =>
+          sample.lane
+            ? `${sample.trace.key}:${sample.lane.kind}:${sample.lane.role}:${sample.column}`
+            : sample.pool
+              ? `${sample.trace.key}:${sample.pool.role}:${sample.column}`
+              : `${sample.trace.key}:${sample.column}`,
       },
       {
         type: 'custom',
@@ -1700,7 +1560,7 @@ export default function PowerTimeline({
       const elapsed = formatElapsed((sample.timeMs - trace.series.startMs) / 1000);
       const clock = `${formatUtcClock(new Date(sample.timeMs))} UTC`;
       const validated = point.measuredAvgPower?.y;
-      const tdpShare = tdp > 0 ? (sample.y / (tdp * (pool ? pool.gpuCount : 1))) * 100 : null;
+      const tdpShare = tdp > 0 ? (sample.watts / (tdp * (pool ? pool.gpuCount : 1))) * 100 : null;
       return {
         title: seriesLabel(point),
         subtitle: traceConfigLabel(point),
@@ -1711,7 +1571,7 @@ export default function PowerTimeline({
             : xMode === 'wall'
               ? `${clock} · +${elapsed} ${t.sinceStart}`
               : `+${elapsed} · ${clock}`,
-        watts: pool ? formatWatts(sample.y) : sample.y.toFixed(1),
+        watts: pool ? formatWatts(sample.watts) : sample.watts.toFixed(1),
         wattsLabel: pool
           ? t.poolPower
           : lane
@@ -1728,7 +1588,7 @@ export default function PowerTimeline({
                   label: t.pool,
                   value: `${t.poolShort[pool.role]} · ${t.gpus(pool.gpuCount)}`,
                 },
-                { label: t.meanPerGpu, value: `${(sample.y / sample.gpuCount).toFixed(1)} W` },
+                { label: t.meanPerGpu, value: `${(sample.watts / sample.gpuCount).toFixed(1)} W` },
               ]
             : lane
               ? [
@@ -2154,7 +2014,7 @@ export default function PowerTimeline({
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-2 [&_circle.point]:[fill-opacity:0]',
+        'relative flex flex-col gap-2',
         // Nothing to draw yet: hide the placeholder axes, grid and watermark so the status panel
         // is the only thing in the plot area instead of text over a fake 0–100 W scale.
         blocked && "[&_svg[data-testid='d3-chart-svg']]:invisible",
@@ -2226,17 +2086,8 @@ export default function PowerTimeline({
           content: tooltipContent,
           details: tooltipDetails,
           getRulerX: (sample, xScale) => (xScale as AnyContinuousScale)(sample.x),
-          getRulerY: (sample, yScale) => yScale(sample.drawnY ?? sample.y),
-          onHoverStart: (selection) => {
-            selection
-              .attr('r', 5)
-              .attr('stroke', 'white')
-              .attr('stroke-width', 1)
-              .style('fill-opacity', 1);
-          },
-          onHoverEnd: (selection) => {
-            selection.attr('r', 2).attr('stroke', 'none').style('fill-opacity', null);
-          },
+          getRulerY: (sample, yScale) => yScale(sample.y),
+          onHoverStart: (selection) => selection.attr('opacity', 1),
           attachToLayer: 2,
         }}
         legendElement={legendElement}

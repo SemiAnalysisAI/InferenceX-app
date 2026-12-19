@@ -89,8 +89,11 @@ export interface ReliabilityRow {
 }
 
 async function fetchJson<T>(url: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
+  const parsed = globalThis.__infxEarlyFetch?.[url]?.json;
   const early = cache ? undefined : takeEarlyResponse(url, signal);
-  const res = (early && (await early)) ?? (await fetch(url, { signal, cache }));
+  const claimed = early && (await early);
+  if (claimed && parsed) return parsed as Promise<T>;
+  const res = claimed ?? (await fetch(url, { signal, cache }));
   if (!res.ok)
     throw new ApiRequestError(`API error: ${res.status} ${res.statusText}`, res.status, url);
   return res.json();
