@@ -4,6 +4,50 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-19-rtx6000pro-vllm-deepseek-v41-flash',
+    date: '2026-12-19',
+    publishedAt: '2026-12-19T03:15:42Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'rtx6000pro_vllm',
+      pinned: ['h100_vllm', 'h200_vllm', 'a100_vllm'],
+      date: '2026-12-19',
+    },
+    en: {
+      title: 'vLLM DeepSeek V4.1 Flash RTX Pro Servers Join AgentX',
+      summary: 'RTX Pro 6000 Server Functionally Works for DeepSeek V4.1 Flash on vLLM.',
+    },
+    zh: {
+      title: '基于 vLLM 的 RTX Pro Server 加入 AgentX DeepSeek V4.1 Flash 测试',
+      summary: 'RTX Pro 6000 Server 可在 vLLM 上正常运行 DeepSeek V4.1 Flash。',
+    },
+  },
+  {
+    id: '2026-12-19-rtx6000pro-sglang-deepseek-v41-flash',
+    date: '2026-12-19',
+    publishedAt: '2026-12-19T03:15:42Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'rtx6000pro_sglang',
+      pinned: ['h100_sglang', 'h200_sglang'],
+      date: '2026-12-19',
+    },
+    en: {
+      title: 'SGLang DeepSeek V4.1 Flash RTX Pro Servers Join AgentX',
+      summary: 'RTX Pro 6000 Server Functionally Works for DeepSeek V4.1 Flash on SGLang.',
+    },
+    zh: {
+      title: '基于 SGLang 的 RTX Pro Server 加入 AgentX DeepSeek V4.1 Flash 测试',
+      summary: 'RTX Pro 6000 Server 可在 SGLang 上正常运行 DeepSeek V4.1 Flash。',
+    },
+  },
+  {
     id: '2026-12-18-tpu7x-vllm-glm-52-fp4-pd',
     date: '2026-12-18',
     publishedAt: '2026-12-18T17:09:35Z',
