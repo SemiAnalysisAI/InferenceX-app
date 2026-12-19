@@ -13,12 +13,16 @@ shift 2
 if [[ -z "${DISPLAY:-}" ]]; then
   Xvfb :99 -screen 0 1280x1024x24 > /dev/null 2>&1 &
   export DISPLAY=:99
+  timeout 10 bash -c 'until [[ -S /tmp/.X11-unix/X99 ]]; do sleep 0.1; done' || exit 1
 fi
 
 pids=()
 for shard in $(seq "$first" "$last"); do
   # Component dev servers each search for a free port from their base, so the bases stay apart.
+  # Each run empties its downloads and screenshots folders when it starts, so each has its own.
   SPLIT_INDEX1=$shard SPLIT_SUMMARY=false \
+    CYPRESS_DOWNLOADS_FOLDER=cypress/downloads/shard-$shard \
+    CYPRESS_SCREENSHOTS_FOLDER=cypress/screenshots/shard-$shard \
     SPLIT_OUTPUT_FILE=/tmp/cypress-split-out-$shard.json \
     CYPRESS_TIMING_OUTPUT=/tmp/cypress-timings/shard-$shard.json \
     WEBPACK_DEV_SERVER_BASE_PORT=$((8100 + 20 * shard)) \
