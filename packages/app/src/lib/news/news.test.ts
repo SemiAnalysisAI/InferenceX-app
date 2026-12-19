@@ -63,6 +63,19 @@ describe('news entries', () => {
     expect(malformed.map((entry) => entry.id)).toEqual([]);
   });
 
+  it('draws every pinned setup on the TPU7x DeepSeek dashboard links', () => {
+    for (const id of [
+      '2026-12-18-tpu7x-vllm-deepseek-v41-flash',
+      '2026-12-18-tpu7x-sglang-deepseek-v41-flash',
+    ]) {
+      const snapshot = entries.find((e) => e.id === id)?.snapshot;
+      if (!snapshot) throw new Error(id);
+      const query = new URLSearchParams(newsSnapshotHref(snapshot).split('?')[1]);
+      expect(query.get('i_best')).toBe('0');
+      expect(query.get('i_gpus')?.split(',')).toHaveLength(3);
+    }
+  });
+
   it('give every entry a UTC publishedAt on its date', () => {
     for (const entry of entries) {
       expect(entry.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);

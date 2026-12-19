@@ -218,6 +218,7 @@ export async function newsThumbnailChart(entry: NewsEntry): Promise<ThumbnailCha
     const view = await loadView(snapshot, {
       date: snapshot.date,
       ...(gpus ? { gpus: gpus.join(',') } : {}),
+      ...(snapshot.everySetup ? { best: 'false' } : {}),
     });
     const toRows = (data: InferenceView | null) =>
       (data?.series ?? [])

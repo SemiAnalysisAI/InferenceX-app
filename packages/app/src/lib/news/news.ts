@@ -59,6 +59,8 @@ export interface NewsSnapshot extends NewsDashboardView {
    * otherwise hide it. That other setup is left out, so no two engines share a chip.
    */
   pinned?: readonly string[];
+  /** Draw every listed setup, including several on one chip, instead of each chip's best (`i_best=0`). */
+  everySetup?: true;
 }
 
 export const NEWS_TAGS = {
@@ -143,7 +145,14 @@ function dashboardHref(
     dates,
     focus,
     focusDate,
-  }: { gpus?: readonly string[]; dates?: string; focus?: string; focusDate?: string } = {},
+    everySetup,
+  }: {
+    gpus?: readonly string[];
+    dates?: string;
+    focus?: string;
+    focusDate?: string;
+    everySetup?: boolean;
+  } = {},
 ): string {
   const query = new URLSearchParams({
     g_model: view.model,
@@ -159,6 +168,7 @@ function dashboardHref(
   if (view.spec) query.set('i_spec', view.spec);
   if (focus) query.set('i_focus', focus);
   if (focusDate) query.set('i_focus_date', focusDate);
+  if (everySetup) query.set('i_best', '0');
   return `${getDashboardRoute('inference').path}?${query}`;
 }
 
@@ -178,6 +188,7 @@ export function newsSnapshotHref(snapshot: NewsSnapshot): string {
   return dashboardHref(snapshot, snapshot.date, {
     gpus: snapshot.pinned && [snapshot.system, ...snapshot.pinned],
     focus: snapshot.system,
+    everySetup: snapshot.everySetup,
   });
 }
 
