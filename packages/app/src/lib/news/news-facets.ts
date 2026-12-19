@@ -91,3 +91,27 @@ export function newsFilterOptions(entries: readonly { facets: NewsFacets }[]) {
     .map((vendor) => ({ value: vendor.toLowerCase(), label: vendorDisplayName(vendor) }));
   return { engines, vendors };
 }
+
+const MODEL_LOGO: readonly [RegExp, string][] = [
+  [/^qwen/iu, LOGO.qwen],
+  [/^deepseek/iu, LOGO.deepseek],
+  [/^kimi/iu, LOGO.kimi],
+  [/^glm/iu, LOGO.zai],
+  [/^minimax/iu, LOGO.minimax],
+  [/^(?:llama|muse)/iu, LOGO.meta],
+  [/^gpt-oss/iu, LOGO.openai],
+  [/^ergo/iu, LOGO.amazon],
+];
+
+/** Model, entry, vendor and engine logos for an entry, without repeats. */
+export function newsLogoStack(entry: NewsEntry, max = 4): string[] {
+  const { engines, vendors } = newsFacets(entry);
+  const model = (entry.compare ?? entry.snapshot)?.model;
+  const logos = [
+    model && MODEL_LOGO.find(([pattern]) => pattern.test(model))?.[1],
+    entry.logo,
+    ...vendors.map((vendor) => VENDOR_LOGO[vendor]),
+    ...engines.map((engine) => ENGINE_LOGO[engine]),
+  ].filter((logo): logo is string => Boolean(logo));
+  return [...new Set(logos)].slice(0, max);
+}
