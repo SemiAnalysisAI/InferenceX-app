@@ -42,12 +42,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'First TPU7x results on DeepSeek V4.1 Flash with vLLM',
       summary:
-        'Google ran DeepSeek V4.1 Flash on four TPU7x chips with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 800 tok/s/user, TPU7x delivers 0.9x to 1.4x the tokens per dollar of GB300 NVL72 on vLLM, while GB300 NVL72 delivers up to 2.1x the throughput per chip.',
+        'Google ran DeepSeek V4.1 Flash on TPU7x with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 800 tok/s/user, TPU7x delivers 0.9x to 1.4x the tokens per dollar of GB300 NVL72 on vLLM, while GB300 NVL72 delivers up to 2.1x the throughput per chip.',
     },
     zh: {
       title: 'TPU7x 在 DeepSeek V4.1 Flash 上的首批 vLLM 结果',
       summary:
-        'Google 使用 vLLM-TorchTPU 在 4 颗 TPU7x 芯片上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 800 tok/s 之间时，TPU7x 每美元处理的 token 数为基于 vLLM 的 GB300 NVL72 的 0.9 至 1.4 倍，而 GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。',
+        'Google 使用 vLLM-TorchTPU 在 TPU7x 上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 800 tok/s 之间时，TPU7x 每美元处理的 token 数为基于 vLLM 的 GB300 NVL72 的 0.9 至 1.4 倍，而 GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。',
     },
   },
   {
