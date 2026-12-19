@@ -142,6 +142,7 @@ export function reserveEngineLogos(text: SVGTextElement): number {
   };
   collect(text);
   const fontSize = fontSizeOf(text);
+  const baseline = text.getAttribute('dominant-baseline');
   for (const node of textNodes) {
     const parts = splitMatches(node.data, true);
     if (parts.every((part) => typeof part === 'string')) continue;
@@ -156,6 +157,8 @@ export function reserveEngineLogos(text: SVGTextElement): number {
       const slot = doc.createElementNS('http://www.w3.org/2000/svg', 'tspan');
       slot.setAttribute('class', SLOT_CLASS);
       slot.dataset.engine = logo.id;
+      // WebKit does not inherit dominant-baseline into a tspan, which would lift the slot off the line.
+      if (baseline) slot.setAttribute('dominant-baseline', baseline);
       if (logo.leadingIcon) {
         // The name stays visible, shifted right to leave room for the icon.
         if (fontSize > 0) slot.setAttribute('dx', engineLogoWidth(logo, fontSize).toFixed(2));
