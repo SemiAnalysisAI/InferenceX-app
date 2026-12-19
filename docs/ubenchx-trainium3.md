@@ -61,7 +61,7 @@ Selectors on a Trainium3 page (scope, metric, comparison, legend) choose which o
 2. The view component with a component-local `STRINGS = { en, zh }`, and the two pages under `src/app/ubx/trainium3/<slug>/` and `src/app/zh/ubx/trainium3/<slug>/`.
 3. One line in `tests.ts`, the two titles in `UbenchxHub.tsx`, one line in `results.ts`.
 4. The test's note in `src/lib/views-api/docs/ubenchx-trainium3.ts` (English and Chinese), the digests in `api-route-catalog.ts`, and its section in the skills reference (`packages/skills/skills/inferencex-api/references/dashboard-views.md`, then `node packages/skills/scripts/update-integrity.mjs`).
-5. A suite in `packages/app/cypress/support/ubenchx-trainium3/`, called from `cypress/e2e/ubenchx.cy.ts`.
+5. A suite in `packages/app/cypress/support/ubenchx-trainium3/`, called from one of the `cypress/e2e/ubenchx-trainium3*.cy.ts` specs. The set is split across several so no single spec dominates a CI shard.
 6. Route budgets for the two new routes, and a page under `docs/ubenchx-trainium3/`.
 
 ## Adding a set
