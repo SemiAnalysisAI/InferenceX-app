@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { NewsEntry } from './news';
 import {
+  newsSlackPayload,
   newsSlackText,
   notifyNews,
   parseWebhookUrls,
@@ -131,5 +132,21 @@ describe('newsSlackText', () => {
       href: 'https://example.com/x',
     });
     expect(text).toBe(':newspaper: *<https://example.com/x|A &lt;b&gt; &amp; C>*\nid summary');
+  });
+});
+
+describe('newsSlackPayload', () => {
+  it('shows the RSS thumbnail under the linked title and summary', () => {
+    const item = { ...entry('2026-11-01-x', '2026-11-01', 'Title'), href: 'https://example.com/x' };
+    const payload = newsSlackPayload(item);
+    expect(payload.text).toBe(newsSlackText(item));
+    expect(payload.blocks).toEqual([
+      { type: 'section', text: { type: 'mrkdwn', text: payload.text } },
+      {
+        type: 'image',
+        image_url: 'https://inferencex.semianalysis.com/news/2026-11-01-x/thumbnail.png',
+        alt_text: 'Title',
+      },
+    ]);
   });
 });
