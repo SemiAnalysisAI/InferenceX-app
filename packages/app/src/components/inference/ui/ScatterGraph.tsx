@@ -36,13 +36,16 @@ import {
   pillObstacles,
   pillTextWidth,
   pillWidthBudget,
+  placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
   type LineLabelPlacement,
+  type GradientSegment,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
+import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import {
   labelOpacityForActiveState,
   labelOpacityForHover,
@@ -215,6 +218,7 @@ import {
 import {
   type ParetoPointLabel,
   getParetoLabel,
+  KV_OFFLOAD_LABEL_SUFFIX,
   computeParetoPointLabels,
   computeGradientStops,
   PARETO_LABEL_COLORS,
@@ -2832,6 +2836,7 @@ const ScatterGraph = React.memo(
         };
       };
 
+      const fitGradients = powerXEnergy && showGradientLabels;
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
@@ -2958,17 +2963,7 @@ const ScatterGraph = React.memo(
             .style('transition', 'opacity 150ms ease')
             .style('opacity', (d) => (d.visible ? 1 : 0));
 
-          interface LabelSeg {
-            segKey: string;
-            hw: string;
-            precision: string;
-            label: string;
-            color: string;
-            x: number;
-            y: number;
-            visible: boolean;
-          }
-          const labelSegments: LabelSeg[] = [];
+          const labelSegments: GradientSegment[] = [];
 
           if (showGradientLabels) {
             Object.entries(allPointLabelsByKey).forEach(([key, pointLabels]) => {
@@ -3002,13 +2997,15 @@ const ScatterGraph = React.memo(
               segments.forEach((seg, idx) => {
                 const midPt = seg.points[Math.floor(seg.points.length / 2)];
                 labelSegments.push({
-                  segKey: `${key}-${idx}`,
-                  hw,
+                  key: `${key}-${idx}`,
+                  curveKey: key,
+                  seriesId: hw,
                   precision,
                   label: seg.label,
                   color: seg.color,
-                  x: xScale(midPt.x),
-                  y: yScale(midPt.y) - 14,
+                  x: midPt.x,
+                  y: midPt.y,
+                  points: seg.points,
                   visible,
                 });
               });
@@ -3016,20 +3013,16 @@ const ScatterGraph = React.memo(
           }
 
           const plSel = zoomGroup
-            .selectAll<SVGGElement, LabelSeg>('.parallelism-label')
-            .data(labelSegments, (d) => d.segKey)
+            .selectAll<SVGGElement, GradientSegment>('.parallelism-label')
+            .data(labelSegments, (d) => d.key)
             .join(
               (enter) => {
                 const g = enter
                   .append('g')
                   .attr('class', 'parallelism-label')
-                  .style('pointer-events', 'none')
-                  .attr('transform', (d) => `translate(${d.x},${d.y})`);
-                g.append('rect')
-                  .attr('class', 'pl-bg')
-                  .attr('rx', 4)
-                  .attr('ry', 4)
-                  .attr('opacity', 0.9);
+                  .style('pointer-events', 'none');
+                g.append('line').attr('class', 'll-leader').attr('stroke-opacity', 0.5);
+                g.append('rect').attr('class', 'pl-bg').attr('rx', 4).attr('ry', 4);
                 g.append('text')
                   .attr('class', 'pl-text')
                   .attr('text-anchor', 'middle')
@@ -3042,18 +3035,24 @@ const ScatterGraph = React.memo(
               (update) => update,
               (exit) => exit.remove(),
             )
-            .attr('data-seg-key', (d) => d.segKey)
+            .attr('data-seg-key', (d) => d.key)
             .attr('data-curve-kind', showPowerEnvelope ? 'power-envelope' : 'pareto')
-            .attr('data-hw-key', (d) => d.hw)
+            .attr('data-hw-key', (d) => d.seriesId)
             .attr('data-precision', (d) => d.precision)
-            .attr('transform', (d) => `translate(${d.x},${d.y})`)
+            .attr('data-visible', null)
+            .attr('transform', (d) => `translate(${xScale(d.x)},${yScale(d.y) - 14})`)
             .style('transition', 'opacity 150ms ease')
-            .style('opacity', (d) => (d.visible ? 1 : 0));
+            .style('opacity', (d) => (d.visible && !fitGradients ? 1 : 0));
+          plSel.select('.ll-leader').attr('display', 'none');
 
           plSel.each(function (d) {
-            d3.select(this).select<SVGTextElement>(':scope > text.pl-text').text(d.label);
+            const text = d3.select(this).select<SVGTextElement>(':scope > text.pl-text');
+            if (fitGradients && d.label.endsWith(KV_OFFLOAD_LABEL_SUFFIX)) {
+              text.text(d.label.slice(0, -KV_OFFLOAD_LABEL_SUFFIX.length));
+              text.append('tspan').attr('x', 0).attr('dy', '1.2em').text(KV_OFFLOAD_LABEL_SUFFIX);
+            } else text.text(d.label);
           });
-          const plMeasured: { node: SVGGElement; d: LabelSeg; bbox: DOMRect }[] = [];
+          const plMeasured: { node: SVGGElement; d: GradientSegment; bbox: DOMRect }[] = [];
           plSel.each(function (d) {
             const bbox = svgBBox(this.querySelector(':scope > text.pl-text'));
             if (bbox) plMeasured.push({ node: this, d, bbox });
@@ -3067,7 +3066,8 @@ const ScatterGraph = React.memo(
               .attr('y', bbox.y - py)
               .attr('width', bbox.width + px * 2)
               .attr('height', bbox.height + py * 2)
-              .attr('fill', d.color);
+              .attr('opacity', fitGradients ? 1 : 0.9)
+              .attr('fill', fitGradients ? whiteTextFill(d.color) : d.color);
           }
 
           let lineLabels: LineLabelPlacement[] = [];
@@ -3201,13 +3201,15 @@ const ScatterGraph = React.memo(
             }
           }
 
-          const occluders = showLineLabels ? pillOccluders(xScale, yScale) : [];
+          const occluders = showLineLabels || fitGradients ? pillOccluders(xScale, yScale) : [];
           const widthBudget = pillWidthBudget(ctx.width);
           // The direction chip normally renders last. Measure it before placing compact labels.
-          if (compactPowerX && showLineLabels) betterCorner.render?.(zoomGroup, ctx);
+          if (compactPowerX && (showLineLabels || fitGradients))
+            betterCorner.render?.(zoomGroup, ctx);
+          const layout = pillLayout(ctx, occluders, videoChart || powerXEnergy);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            ...pillLayout(ctx, occluders, videoChart || powerXEnergy),
+            ...layout,
             iconFor:
               compactPowerX && Number.isFinite(widthBudget)
                 ? undefined
@@ -3320,6 +3322,7 @@ const ScatterGraph = React.memo(
                 });
             },
           });
+          if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
           applyParetoFadeRef.current(zoomGroup);
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
@@ -3375,35 +3378,18 @@ const ScatterGraph = React.memo(
                     .each(syncGradientStop);
                 }
               }
-
-              const segments: { points: InferenceData[] }[] = [];
-              let cur = { points: [pointLabels[0].point] };
-              for (let i = 1; i < pointLabels.length; i++) {
-                if (pointLabels[i].label === pointLabels[i - 1].label) {
-                  cur.points.push(pointLabels[i].point);
-                } else {
-                  segments.push(cur);
-                  cur = { points: [pointLabels[i].point] };
-                }
-              }
-              segments.push(cur);
-
-              segments.forEach((seg, idx) => {
-                const segKey = `${key}-${idx}`;
-                const labelGroup = zoomGroup.select<SVGGElement>(
-                  `.parallelism-label[data-seg-key="${segKey}"]`,
-                );
-                if (!labelGroup.empty()) {
-                  const midPt = seg.points[Math.floor(seg.points.length / 2)];
-                  labelGroup.attr(
-                    'transform',
-                    `translate(${newXScale(midPt.x)},${newYScale(midPt.y) - 14})`,
-                  );
-                }
-              });
             });
+            const labels = zoomGroup.selectAll<SVGGElement, GradientSegment>('.parallelism-label');
+            if (fitGradients) labels.style('opacity', 0);
+            else
+              labels.attr(
+                'transform',
+                (d) => `translate(${newXScale(d.x)},${newYScale(d.y) - 14})`,
+              );
           }
 
+          if (!showLineLabels && !fitGradients) return;
+          const layout = pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy);
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
@@ -3465,12 +3451,9 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(
-              zoomGroup,
-              zoomLabels,
-              pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy),
-            );
+            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
           }
+          if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },
       };
 
@@ -4848,7 +4831,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-parallelism-labels',
                     label: legendT.parallelismLabels,
-                    advanced: powerXEnergy,
                     checked: useAdvancedLabels,
                     onCheckedChange: (checked: boolean) => {
                       setUseAdvancedLabels(checked);
@@ -4874,7 +4856,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-gradient-labels',
                     label: legendT.gradientLabels,
-                    advanced: powerXEnergy,
                     checked: showGradientLabels,
                     onCheckedChange: (checked: boolean) => {
                       setShowGradientLabels(checked);

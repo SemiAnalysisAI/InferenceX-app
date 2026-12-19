@@ -276,6 +276,21 @@ describe('ChartLegend (sidebar variant)', () => {
     });
   });
 
+  it('keeps the last phone row visible when only the bottom padding overflows', () => {
+    cy.viewport(365, 854);
+    cy.mount(<ChartLegendWrapper inChart items={MOCK_ITEMS.slice(0, 3)} />);
+    cy.get('.sidebar-legend').then(([panel]) => {
+      panel.style.maxHeight = `${panel.offsetHeight - 4}px`;
+    });
+    cy.get('#optimal').click();
+    cy.get('.sidebar-legend ul').should(([list]) => {
+      expect(list.lastElementChild!.getBoundingClientRect().bottom).to.be.at.most(
+        list.getBoundingClientRect().bottom,
+      );
+      expect(list.style.maskImage).to.eq('');
+    });
+  });
+
   it('separates the label and points targets through the last row on a phone', () => {
     cy.viewport(375, 812);
     const onShowPoints = cy.stub().as('points');

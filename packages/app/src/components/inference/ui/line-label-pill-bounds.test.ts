@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
   fitPillSegments,
+  parallelismLabelBoxes,
   pillTextWidth,
   pillShiftIntoBounds,
   pillWidthBudget,
+  placeGradientLabels,
   rectsStrictlyOverlap,
   renderLineLabels,
   updateRenderedLineLabels,
@@ -490,6 +492,40 @@ describe('pills keep clear of other series', () => {
     });
 
     expect(pillBox(zoomGroup, 'b300').ty).toBe(136);
+  });
+
+  it('fits a caption across its own steep curve while keeping another precision clear', () => {
+    const { zoomGroup } = renderChart(true, { width: 240, height: 300 });
+    const curveKey = 'b300_fp4';
+    const points = [
+      { x: 118, y: 298 },
+      { x: 120, y: 150 },
+      { x: 122, y: 2 },
+    ];
+    addParallelismChip(zoomGroup, 120, 150, 140);
+    const caption = zoomGroup.select('.parallelism-label').datum({
+      ...placement(`${curveKey}-1`, 120, 150),
+      curveKey,
+      precision: 'fp4',
+      points: [points[1]],
+    });
+    placeGradientLabels(zoomGroup, Number, Number, {
+      obstacles: [{ left: 113, right: 127, top: 143, bottom: 157 }],
+      occluders: [
+        { key: curveKey, points },
+        {
+          key: 'b300_fp8',
+          points: [
+            { x: 10, y: 292 },
+            { x: 216, y: 181 },
+            { x: 236, y: 180 },
+          ],
+        },
+      ],
+    });
+    expect(caption.style('opacity')).toBe('1');
+    // The FP8 spline passes through (180, 188) below the FP4 point.
+    expect(parallelismLabelBoxes(zoomGroup.node())[0].y).toBeLessThan(150);
   });
 
   it('re-places on zoom with the projected lines', () => {
