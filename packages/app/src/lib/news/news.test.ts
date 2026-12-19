@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { getAllNews, newsComparisonHref, newsSnapshotHref } from './news';
+import { getAllNews, type NewsEntry, newsComparisonHref, newsSnapshotHref } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
@@ -18,6 +18,9 @@ function engineOf(key: string): string {
     .replace(/^(?:dynamo|llmd)-/u, '')
     .replace(/_mtp$/u, '');
 }
+
+const fakeEntry = (id: string, date: string, publishedAt?: string) =>
+  ({ id, date, ...(publishedAt ? { publishedAt } : {}) }) as NewsEntry;
 
 describe('news entries', () => {
   const entries = getAllNews();
@@ -58,6 +61,31 @@ describe('news entries', () => {
       (entry) => !/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.id),
     );
     expect(malformed.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('give publishedAt as a UTC timestamp', () => {
+    for (const entry of entries.filter((e) => e.publishedAt !== undefined)) {
+      expect(entry.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    }
+  });
+
+  it('sort by date, then newest publishedAt, then untimed entries by id', () => {
+    const sorted = getAllNews([
+      fakeEntry('2026-12-17-b', '2026-12-17'),
+      fakeEntry('2026-12-18-b', '2026-12-18'),
+      fakeEntry('2026-12-18-early', '2026-12-18', '2026-12-18T09:00:00Z'),
+      fakeEntry('2026-12-18-a', '2026-12-18'),
+      fakeEntry('2026-12-18-late', '2026-12-18', '2026-12-18T21:00:00Z'),
+      fakeEntry('2026-12-17-a', '2026-12-17'),
+    ]);
+    expect(sorted.map((e) => e.id)).toEqual([
+      '2026-12-18-late',
+      '2026-12-18-early',
+      '2026-12-18-a',
+      '2026-12-18-b',
+      '2026-12-17-a',
+      '2026-12-17-b',
+    ]);
   });
 
   it('link to models, articles and hardware pages that exist', () => {

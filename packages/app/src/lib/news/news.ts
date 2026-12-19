@@ -81,6 +81,11 @@ export interface NewsEntry {
    */
   id: string;
   date: string;
+  /**
+   * UTC time the result or update went public, as `YYYY-MM-DDTHH:MM:SSZ`. It orders entries that
+   * share a `date`, newest first. Entries without it come after timed entries on that date, by id.
+   */
+  publishedAt?: string;
   tag: NewsTag;
   /**
    * Public path of the logo shown next to the entry. An entry about one accelerator vendor shows
@@ -113,7 +118,16 @@ const NEWS_ENTRIES: readonly NewsEntry[] = [
 ];
 
 export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEntry[] {
-  return entries.toSorted((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  return entries.toSorted(compareNewsNewestFirst);
+}
+
+/** Newest date first, then newest `publishedAt`, then entries without one by id. */
+export function compareNewsNewestFirst(a: NewsEntry, b: NewsEntry): number {
+  return (
+    b.date.localeCompare(a.date) ||
+    (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 export function newsAnchorUrl(id: string, locale: Locale = 'en'): string {

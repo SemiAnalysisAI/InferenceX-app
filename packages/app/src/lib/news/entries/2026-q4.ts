@@ -4,8 +4,9 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
-    id: '2026-12-18-agentx-tpu7x-vllm-glm-52-fp4-pd',
+    id: '2026-12-18-tpu7x-vllm-glm-52-fp4-pd',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T16:03:38Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -28,8 +29,9 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
-    id: '2026-12-18-agentx-tpu7x-vllm-deepseek-v41-flash',
+    id: '2026-12-18-tpu7x-vllm-deepseek-v41-flash',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T19:47:45Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -51,8 +53,9 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     },
   },
   {
-    id: '2026-12-18-agentx-tpu7x-sglang-deepseek-v41-flash',
+    id: '2026-12-18-tpu7x-sglang-deepseek-v41-flash',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T21:09:07Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
