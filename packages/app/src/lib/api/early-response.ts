@@ -14,6 +14,9 @@ export interface EarlyFetch {
   /** `performance.now()` when the request started. */
   startedAt: number;
   response: Promise<Response>;
+  /** PowerX may start decoding the rows and their availability before the dashboard mounts. */
+  json?: Promise<unknown>;
+  timeline?: [rows: unknown, availability: unknown];
 }
 
 export type EarlyFetchRegistry = Partial<Record<string, EarlyFetch>>;

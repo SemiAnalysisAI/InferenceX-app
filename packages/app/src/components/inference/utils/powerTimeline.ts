@@ -8,6 +8,7 @@ import {
 import { powerXRolePools, type PowerXRole } from '@/components/inference/powerx/powerx-role';
 import type { InferenceData } from '@/components/inference/types';
 
+export const POWER_TIMELINE_MAX_RUNS = 4;
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
 const ARTIFACT_PREFIX = 'gpu_metrics_';
 const SOURCE_PATTERN = /^(?:.*\/)?power_validation_(?<name>.+)\.json$/u;
@@ -27,7 +28,7 @@ export function telemetryArtifactForPoint(point: AuditedPoint): string | null {
   return name ? `${ARTIFACT_PREFIX}${name}` : null;
 }
 
-export function traceKeyForPoint(point: AuditedPoint & { run_url?: string }): string | null {
+export function traceKeyForPoint(point: AuditedPoint & { run_url?: string | null }): string | null {
   const runId = runIdFromUrl(point.run_url);
   const name = telemetryNameForPoint(point);
   return runId && name ? `${runId}:${name}` : null;
@@ -61,7 +62,7 @@ export interface PowerTimelineRequest {
 }
 
 export function planPowerTimelineRequests(
-  points: readonly InferenceData[],
+  points: readonly (AuditedPoint & { run_url?: string | null })[],
 ): PowerTimelineRequest[] {
   const byRun = new Map<string, Set<string>>();
   for (const point of points) {

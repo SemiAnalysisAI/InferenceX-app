@@ -88,6 +88,31 @@ describe('precomputed PowerX series', () => {
     expect(scoped?.series.map((entry) => entry.artifact)).toEqual([A, B]);
   });
 
+  it('reads a requested multi-host bundle once, even when the prefix names a window', async () => {
+    const stem = 'dsr1_8k1k_fp4_sglang';
+    const result = `${stem}_conc32_b200`;
+    const start = Date.parse('2026-09-11T04:19:41Z') / 1000;
+    await db.exec(`UPDATE gpu_metric_series SET artifact_name = 'power_audit_${stem}',
+      file_name = id || '/gpu_metrics.csv', sidecars = '{}'
+      WHERE id IN (100, 101);
+      UPDATE benchmark_results SET power_audit = power_audit ||
+        '{"window_start_unix": ${start}, "window_end_unix": ${start + 2}}' WHERE id = 10;`);
+    await materializePowerSeriesForRun(sql, 1);
+    const rowsPerRead: number[] = [];
+    const stored = await getPrecomputedPowerSeries(
+      async (...args) => {
+        const rows = await sql(...args);
+        rowsPerRead.push(rows.length);
+        return rows;
+      },
+      RUN,
+      { prefix: result, sourceResults: [result] },
+    );
+    expect(stored?.series).toEqual(await fromSamples({ prefix: result }));
+    expect(stored?.series[0]?.devices).toHaveLength(2);
+    expect(rowsPerRead).toEqual([1]);
+  });
+
   it('recomputes only artifacts whose inputs changed', async () => {
     await materializePowerSeriesForRun(sql, 1);
     await db.exec(`UPDATE gpu_metric_series SET csv_sha256 = 'sha-new', ingested_at = now()
@@ -154,8 +179,10 @@ describe('precomputed PowerX series', () => {
     expect(rows.rows.map((row) => row.artifact_name)).toEqual([A, B]);
   });
 
-  it('returns null for runs without stored telemetry', async () => {
-    await db.exec('DELETE FROM gpu_metric_series');
+  it('returns null when only an older attempt has telemetry', async () => {
+    await materializePowerSeriesForRun(sql, 1);
+    await db.exec(`INSERT INTO workflow_runs (id, github_run_id, run_attempt, name, created_at, date)
+      SELECT 2, github_run_id, 2, name, created_at, date FROM workflow_runs WHERE id = 1`);
     expect(await getPrecomputedPowerSeries(sql, RUN)).toBeNull();
   });
 });

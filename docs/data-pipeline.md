@@ -1419,6 +1419,10 @@ every artifact in scope has a current one and otherwise buckets the samples per
 request, so a missing, stale or failed row is slower, never wrong. Incomplete
 artifacts get no row and keep returning `STORED_TELEMETRY_INCOMPLETE`.
 
+One query reads the latest run attempt, each selected artifact's current inputs
+and its compressed series in the same snapshot. Grouping the inputs by artifact
+avoids transferring a copy of the series for each host.
+
 Run `bun run admin:db:backfill-power-series --yes` once after migration 019, after
 bumping `POWER_SERIES_FORMAT_VERSION`, and after point overrides or telemetry
 backfills; it rewrites only missing or stale rows (`--run-id ID --force` for one
