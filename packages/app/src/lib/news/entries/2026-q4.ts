@@ -90,13 +90,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title:
         'DeepSeek V4.1 Flash: single-node TPU7x vLLM up to 1.4x better tokens per dollar than single-node GB300 NVL72',
       summary:
-        'Google ran DeepSeek V4.1 Flash on a single TPU7x node with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 600 tok/s/user, single-node TPU7x delivers 0.9x to 1.4x the tokens per dollar of single-node GB300 NVL72 on vLLM, and GB300 NVL72 has up to 2.1x the throughput per chip. Disaggregated rack-scale GB300 NVL72 on Dynamo vLLM is still better, at 2.2x to 5.0x the tokens per dollar of TPU7x from 150 to 400 tok/s/user.',
+        'On vLLM TPUv7 achieves up to 1.4x higher throughput per dollar than Single Node GB300 from 150 to 600 tok/s/user. Rack Scale GB300 NVL72 still beats TPUv7 single node.',
     },
     zh: {
       title:
         'DeepSeek V4.1 Flash：单节点 TPU7x vLLM 每美元 token 数最高为单节点 GB300 NVL72 的 1.4 倍',
       summary:
-        'Google 使用 vLLM-TorchTPU 在单个 TPU7x 节点上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 600 tok/s 之间时，单节点 TPU7x 每美元处理的 token 数为基于 vLLM 的单节点 GB300 NVL72 的 0.9 至 1.4 倍，GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。采用 Dynamo vLLM 预填充与解码分离部署的机架级 GB300 NVL72 仍然更好，单用户速度在 150 至 400 tok/s 之间时，每美元处理的 token 数为 TPU7x 的 2.2 至 5.0 倍。',
+        '在 vLLM 上，单用户速度在 150 至 600 tok/s 之间时，TPUv7 的每美元吞吐量最高为单节点 GB300 的 1.4 倍。机架级 GB300 NVL72 仍然优于单节点 TPUv7。',
     },
   },
   {
@@ -117,13 +117,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title:
         'DeepSeek V4.1 Flash: single-node TPU7x SGLang 2.2x to 3.8x better tokens per dollar than single-node GB300 NVL72',
       summary:
-        'On SGLang TPUv7 achieves 1.1x to 2.0x higher throughput per chip than Single Node GB300 from 100 to 300 tok/s/user. Rack Scale GB300 NVL72 still beats TPUv7 single node.',
+        'On SGLang TPUv7 achieves 2.2x to 3.8x higher throughput per dollar than Single Node GB300 from 100 to 300 tok/s/user. Rack Scale GB300 NVL72 still beats TPUv7 single node.',
     },
     zh: {
       title:
         'DeepSeek V4.1 Flash：单节点 TPU7x SGLang 每美元 token 数为单节点 GB300 NVL72 的 2.2 至 3.8 倍',
       summary:
-        '在 SGLang 上，单用户速度在 100 至 300 tok/s 之间时，TPUv7 的单芯片吞吐量为单节点 GB300 的 1.1 至 2.0 倍。机架级 GB300 NVL72 仍然优于单节点 TPUv7。',
+        '在 SGLang 上，单用户速度在 100 至 300 tok/s 之间时，TPUv7 的每美元吞吐量为单节点 GB300 的 2.2 至 3.8 倍。机架级 GB300 NVL72 仍然优于单节点 TPUv7。',
     },
   },
   {
