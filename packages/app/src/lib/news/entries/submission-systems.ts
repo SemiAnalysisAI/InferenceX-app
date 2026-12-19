@@ -29,6 +29,8 @@ export const SUBMISSION_ENGINES: Record<string, { en: string; zh: string }> = {
  */
 export interface Submission {
   date: string;
+  /** `NewsEntry.publishedAt` of the entry. */
+  publishedAt: string;
   hardware: keyof typeof SUBMISSION_HARDWARE;
   model: ModelName;
   /** Release that ran, as readers know it. */

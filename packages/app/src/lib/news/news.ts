@@ -82,10 +82,11 @@ export interface NewsEntry {
   id: string;
   date: string;
   /**
-   * UTC time the result or update went public, as `YYYY-MM-DDTHH:MM:SSZ`. It orders entries that
-   * share a `date`, newest first. Entries without it come after timed entries on that date, by id.
+   * UTC time the entry went public, as `YYYY-MM-DDTHH:MM:SSZ`, on `date` in UTC or US Eastern time.
+   * Use the production ingest time of the run the entry shows, else the post or merge time.
+   * `<date>T00:00:00Z` marks an unknown time. Entries that share a `date` sort newest first.
    */
-  publishedAt?: string;
+  publishedAt: string;
   tag: NewsTag;
   /**
    * Public path of the logo shown next to the entry. An entry about one accelerator vendor shows
@@ -121,11 +122,11 @@ export function getAllNews(entries: readonly NewsEntry[] = NEWS_ENTRIES): NewsEn
   return entries.toSorted(compareNewsNewestFirst);
 }
 
-/** Newest date first, then newest `publishedAt`, then entries without one by id. */
+/** Newest date first, then newest `publishedAt`, then id. */
 export function compareNewsNewestFirst(a: NewsEntry, b: NewsEntry): number {
   return (
     b.date.localeCompare(a.date) ||
-    (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') ||
+    b.publishedAt.localeCompare(a.publishedAt) ||
     a.id.localeCompare(b.id)
   );
 }

@@ -19,8 +19,8 @@ function engineOf(key: string): string {
     .replace(/_mtp$/u, '');
 }
 
-const fakeEntry = (id: string, date: string, publishedAt?: string) =>
-  ({ id, date, ...(publishedAt ? { publishedAt } : {}) }) as NewsEntry;
+const fakeEntry = (id: string, date: string, publishedAt = `${date}T00:00:00Z`) =>
+  ({ id, date, publishedAt }) as NewsEntry;
 
 describe('news entries', () => {
   const entries = getAllNews();
@@ -63,13 +63,16 @@ describe('news entries', () => {
     expect(malformed.map((entry) => entry.id)).toEqual([]);
   });
 
-  it('give publishedAt as a UTC timestamp', () => {
-    for (const entry of entries.filter((e) => e.publishedAt !== undefined)) {
+  it('give every entry a UTC publishedAt on its date', () => {
+    for (const entry of entries) {
       expect(entry.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+      const time = new Date(entry.publishedAt);
+      const eastern = time.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      expect([entry.publishedAt.slice(0, 10), eastern]).toContain(entry.date);
     }
   });
 
-  it('sort by date, then newest publishedAt, then untimed entries by id', () => {
+  it('sort by date, then newest publishedAt, then id', () => {
     const sorted = getAllNews([
       fakeEntry('2026-12-17-b', '2026-12-17'),
       fakeEntry('2026-12-18-b', '2026-12-18'),

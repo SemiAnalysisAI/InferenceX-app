@@ -7,6 +7,7 @@ import type { Submission } from './submission-systems';
 export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   {
     date: '2026-08-22',
+    publishedAt: '2026-08-22T00:00:00Z',
     previous: '2026-08-17',
     hardware: 'jalapeno',
     model: 'DeepSeek-R1-0528',
@@ -17,6 +18,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-08-22',
+    publishedAt: '2026-08-22T00:00:00Z',
     hardware: 'jalapeno',
     model: 'gpt-oss-120b',
     name: 'gpt-oss 120B',
@@ -28,6 +30,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-08-22',
+    publishedAt: '2026-08-22T00:00:00Z',
     hardware: 'jalapeno',
     model: 'Kimi-K2.5',
     name: 'Kimi K2.5',
@@ -39,6 +42,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-09-10',
+    publishedAt: '2026-09-10T21:45:55Z',
     previous: '2026-09-09',
     hardware: 'vr200',
     model: 'DeepSeek-V4-Pro',
@@ -48,6 +52,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-05',
+    publishedAt: '2026-10-05T20:27:55Z',
     previous: '2026-09-10',
     previousFramework: 'trt',
     hardware: 'vr200',
@@ -58,6 +63,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-08',
+    publishedAt: '2026-10-08T06:18:28Z',
     hardware: 'vr200',
     model: 'MiniMax-M3',
     name: 'MiniMax M3',
@@ -67,6 +73,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-09',
+    publishedAt: '2026-10-09T22:26:11Z',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -76,6 +83,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-12',
+    publishedAt: '2026-10-12T18:48:36Z',
     previous: '2026-08-26',
     hardware: 'tpuv7',
     model: 'Qwen-3.5-397B-A17B',
@@ -86,6 +94,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-13',
+    publishedAt: '2026-10-13T20:50:47Z',
     hardware: 'vr200',
     model: 'GLM-5.2',
     name: 'GLM-5.3',
@@ -95,6 +104,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-19',
+    publishedAt: '2026-10-19T20:18:21Z',
     previous: '2026-10-08',
     hardware: 'vr200',
     model: 'MiniMax-M3',
@@ -104,6 +114,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-20',
+    publishedAt: '2026-10-20T00:02:45Z',
     previous: '2026-10-09',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -113,6 +124,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-21',
+    publishedAt: '2026-10-21T00:39:27Z',
     previous: '2026-10-13',
     hardware: 'vr200',
     model: 'GLM-5.2',
@@ -122,6 +134,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-23',
+    publishedAt: '2026-10-23T22:39:07Z',
     hardware: 'vr200',
     model: 'Kimi-K3',
     name: 'Kimi K3',
@@ -131,6 +144,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-23',
+    publishedAt: '2026-10-23T20:14:53Z',
     hardware: 'vr200',
     model: 'MiniMax-M3',
     name: 'MiniMax M3',
@@ -139,6 +153,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-28',
+    publishedAt: '2026-10-28T18:21:47Z',
     previous: '2026-10-13',
     previousFramework: 'vllm',
     hardware: 'tpuv7',
@@ -149,6 +164,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-30',
+    publishedAt: '2026-10-30T04:08:02Z',
     previous: '2026-10-21',
     hardware: 'vr200',
     model: 'GLM-5.2',
@@ -158,6 +174,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-10-30',
+    publishedAt: '2026-10-30T01:34:18Z',
     previous: '2026-10-20',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -167,6 +184,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-02',
+    publishedAt: '2026-11-02T22:09:03Z',
     hardware: 'tpuv7',
     model: 'GLM-5.2',
     name: 'GLM-5.2',
@@ -177,6 +195,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-02',
+    publishedAt: '2026-11-02T03:38:35Z',
     hardware: 'tpuv7',
     model: 'Muse-Spark-Open',
     name: 'Muse Spark Open',
@@ -186,6 +205,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-03',
+    publishedAt: '2026-11-03T23:09:21Z',
     hardware: 'vr200',
     model: 'Muse-Spark-Open',
     name: 'Muse Spark Open',
@@ -195,6 +215,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-05',
+    publishedAt: '2026-11-05T21:23:59Z',
     previous: '2026-10-30',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -204,6 +225,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-10',
+    publishedAt: '2026-11-10T19:42:46Z',
     previous: '2026-11-05',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -213,6 +235,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-11',
+    publishedAt: '2026-11-11T01:28:12Z',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
@@ -222,6 +245,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-13',
+    publishedAt: '2026-11-13T06:47:28Z',
     hardware: 'tpuv7',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -232,6 +256,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-14',
+    publishedAt: '2026-11-14T17:52:01Z',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
     name: 'MiniMax M3.1 Flash',
@@ -240,6 +265,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-19',
+    publishedAt: '2026-11-19T19:28:07Z',
     previous: '2026-11-03',
     hardware: 'vr200',
     model: 'Muse-Spark-Open',
@@ -249,6 +275,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-20',
+    publishedAt: '2026-11-20T21:27:09Z',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
     name: 'Kimi K3.1 Pro',
@@ -259,6 +286,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-23',
+    publishedAt: '2026-11-23T19:55:09Z',
     previous: '2026-11-10',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -268,6 +296,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-25',
+    publishedAt: '2026-11-25T21:50:40Z',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
     name: 'Kimi K3.1 Pro',
@@ -277,6 +306,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-11-26',
+    publishedAt: '2026-11-26T06:17:57Z',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
     name: 'Qwen3.8 Flash Next',
@@ -286,6 +316,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-02',
+    publishedAt: '2026-12-02T06:43:45Z',
     previous: '2026-11-02',
     hardware: 'tpuv7',
     model: 'Muse-Spark-Open',
@@ -295,6 +326,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-03',
+    publishedAt: '2026-12-03T00:00:00Z',
     previous: '2026-11-23',
     hardware: 'vr200',
     model: 'Qwen3.8-Flash-Next',
@@ -304,6 +336,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-07',
+    publishedAt: '2026-12-07T19:07:14Z',
     previous: '2026-11-25',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
@@ -314,6 +347,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-09',
+    publishedAt: '2026-12-09T06:41:09Z',
     previous: '2026-11-14',
     hardware: 'vr200',
     model: 'MiniMax-M3.1-Flash',
@@ -323,6 +357,7 @@ export const PREVIEW_SUBMISSIONS: readonly Submission[] = [
   },
   {
     date: '2026-12-11',
+    publishedAt: '2026-12-11T23:14:27Z',
     previous: '2026-11-20',
     hardware: 'vr200',
     model: 'Kimi-K3.1-Pro',
