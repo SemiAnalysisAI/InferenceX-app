@@ -19,12 +19,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'GLM-5.2 on TPU7x vLLM: 5x to 6x throughput per chip vs November',
       summary:
-        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 on GLM-5.3 has higher throughput per chip below about 280 tok/s/user. Thanks to Wonpyo Park and Ming Liu for this submission.',
+        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 on GLM-5.3 has higher throughput per chip below about 280 tok/s/user. Thanks to the contributors behind this submission.',
     },
     zh: {
       title: 'GLM-5.2 在 TPU7x vLLM 上的单芯片吞吐量为 11 月结果的 5 至 6 倍',
       summary:
-        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度低于约 280 tok/s 时，运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量更高。感谢 Wonpyo Park 和 Ming Liu 提交这组结果。',
+        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度低于约 280 tok/s 时，运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量更高。感谢参与这组结果的贡献者。',
     },
   },
   {
@@ -42,12 +42,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'DeepSeek V4.1 Flash on TPU7x vLLM: 0.9x to 1.4x tokens per dollar vs GB300 NVL72',
       summary:
-        'Google ran DeepSeek V4.1 Flash on TPU7x with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 800 tok/s/user, TPU7x delivers 0.9x to 1.4x the tokens per dollar of GB300 NVL72 on vLLM. GB300 NVL72 has up to 2.1x the throughput per chip. Thanks to Jie Yang for this submission.',
+        'Google ran DeepSeek V4.1 Flash on TPU7x with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 800 tok/s/user, TPU7x delivers 0.9x to 1.4x the tokens per dollar of GB300 NVL72 on vLLM. GB300 NVL72 has up to 2.1x the throughput per chip. Thanks to the contributors behind this submission.',
     },
     zh: {
       title: 'DeepSeek V4.1 Flash 在 TPU7x vLLM 上每美元 token 数为 GB300 NVL72 的 0.9 至 1.4 倍',
       summary:
-        'Google 使用 vLLM-TorchTPU 在 TPU7x 上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 800 tok/s 之间时，TPU7x 每美元处理的 token 数为基于 vLLM 的 GB300 NVL72 的 0.9 至 1.4 倍。GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。感谢 Jie Yang 提交这组结果。',
+        'Google 使用 vLLM-TorchTPU 在 TPU7x 上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 800 tok/s 之间时，TPU7x 每美元处理的 token 数为基于 vLLM 的 GB300 NVL72 的 0.9 至 1.4 倍。GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。感谢参与这组结果的贡献者。',
     },
   },
   {
@@ -65,12 +65,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'DeepSeek V4.1 Flash on TPU7x SGLang: 1.2x to 2.0x throughput per chip vs GB300 NVL72',
       summary:
-        'With FP4 expert weights and a BF16 KV cache, TPU7x on SGLang has 1.2x to 2.0x the throughput per chip of GB300 NVL72 on SGLang from 100 to 300 tok/s/user, and 2.3x to 3.8x the tokens per dollar. GB300 NVL72 with Dynamo SGLang disaggregation has 2.3x to 4.0x the tokens per dollar of TPU7x from 140 to 350 tok/s/user. Thanks to Charles Chen for this submission.',
+        'With FP4 expert weights and a BF16 KV cache, TPU7x on SGLang has 1.2x to 2.0x the throughput per chip of GB300 NVL72 on SGLang from 100 to 300 tok/s/user, and 2.3x to 3.8x the tokens per dollar. GB300 NVL72 with Dynamo SGLang disaggregation has 2.3x to 4.0x the tokens per dollar of TPU7x from 140 to 350 tok/s/user. Thanks to the contributors behind this submission.',
     },
     zh: {
       title: 'DeepSeek V4.1 Flash 在 TPU7x SGLang 上的单芯片吞吐量为 GB300 NVL72 的 1.2 至 2.0 倍',
       summary:
-        '采用 FP4 专家权重和 BF16 KV cache 时，单用户速度在 100 至 300 tok/s 之间，基于 SGLang 的 TPU7x 单芯片吞吐量为基于 SGLang 的 GB300 NVL72 的 1.2 至 2.0 倍，每美元处理的 token 数为 2.3 至 3.8 倍。单用户速度在 140 至 350 tok/s 之间时，采用 Dynamo SGLang 预填充与解码分离部署的 GB300 NVL72 每美元处理的 token 数为 TPU7x 的 2.3 至 4.0 倍。感谢 Charles Chen 提交这组结果。',
+        '采用 FP4 专家权重和 BF16 KV cache 时，单用户速度在 100 至 300 tok/s 之间，基于 SGLang 的 TPU7x 单芯片吞吐量为基于 SGLang 的 GB300 NVL72 的 1.2 至 2.0 倍，每美元处理的 token 数为 2.3 至 3.8 倍。单用户速度在 140 至 350 tok/s 之间时，采用 Dynamo SGLang 预填充与解码分离部署的 GB300 NVL72 每美元处理的 token 数为 TPU7x 的 2.3 至 4.0 倍。感谢参与这组结果的贡献者。',
     },
   },
   {
