@@ -178,6 +178,7 @@ function submissionEntry(submission: Submission, kind: SubmissionKind): NewsEntr
   const entry: NewsEntry = {
     id: kind.id(submission, slugify(submission.name)),
     date: submission.date,
+    publishedAt: submission.publishedAt,
     tag: kind.tag,
     logo: kind.logo(submission),
     ...link,

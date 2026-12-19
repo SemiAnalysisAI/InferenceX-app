@@ -4,8 +4,82 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-18-tpu7x-vllm-glm-52-fp4-pd',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T17:09:35Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'GLM-5.2',
+      precision: 'fp4,fp8',
+      system: 'tpuv7_vllm',
+      pinned: ['gb300_dynamo-trt'],
+      date: '2026-12-18',
+      metric: 'y_tpPerGpu',
+    },
+    en: {
+      title: 'GLM-5.2 on TPU7x vLLM: 5x to 6x throughput per chip vs November',
+      summary:
+        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 running GLM-5.3 on Dynamo TRT-LLM has 1.6x to 3.8x the throughput per chip from 190 to 390 tok/s/user.',
+    },
+    zh: {
+      title: 'GLM-5.2 在 TPU7x vLLM 上的单芯片吞吐量为 11 月结果的 5 至 6 倍',
+      summary:
+        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度在 190 至 390 tok/s 之间时，基于 Dynamo TRT-LLM 运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量为 TPU7x 的 1.6 至 3.8 倍。',
+    },
+  },
+  {
+    id: '2026-12-18-tpu7x-vllm-deepseek-v41-flash',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T19:47:48Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'tpuv7_vllm',
+      pinned: ['gb300_vllm'],
+      date: '2026-12-18',
+    },
+    en: {
+      title: 'DeepSeek V4.1 Flash on TPU7x vLLM: 0.9x to 1.4x tokens per dollar vs GB300 NVL72',
+      summary:
+        'Google ran DeepSeek V4.1 Flash on TPU7x with vLLM-TorchTPU, using FP4 expert weights, 8-bit activations and an FP8 KV cache. A megakernel serves 4 to 16 concurrent requests and 8-way data parallelism serves the rest. From 150 to 600 tok/s/user, TPU7x delivers 0.9x to 1.4x the tokens per dollar of GB300 NVL72 on vLLM. GB300 NVL72 has up to 2.1x the throughput per chip.',
+    },
+    zh: {
+      title: 'DeepSeek V4.1 Flash 在 TPU7x vLLM 上每美元 token 数为 GB300 NVL72 的 0.9 至 1.4 倍',
+      summary:
+        'Google 使用 vLLM-TorchTPU 在 TPU7x 上运行 DeepSeek V4.1 Flash，专家权重为 FP4，激活值为 8 位，KV cache 为 FP8。4 至 16 个并发请求时使用 megakernel，其余并发使用 8 路数据并行。单用户速度在 150 至 600 tok/s 之间时，TPU7x 每美元处理的 token 数为基于 vLLM 的 GB300 NVL72 的 0.9 至 1.4 倍。GB300 NVL72 的单芯片吞吐量最高为 TPU7x 的 2.1 倍。',
+    },
+  },
+  {
+    id: '2026-12-18-tpu7x-sglang-deepseek-v41-flash',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T21:09:10Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'tpuv7_sglang',
+      pinned: ['gb300_sglang'],
+      date: '2026-12-18',
+    },
+    en: {
+      title: 'DeepSeek V4.1 Flash on TPU7x SGLang: 1.1x to 2.0x throughput per chip vs GB300 NVL72',
+      summary:
+        'With FP4 expert weights and a BF16 KV cache, TPU7x on SGLang has 1.1x to 2.0x the throughput per chip of GB300 NVL72 on SGLang from 100 to 300 tok/s/user, and 2.2x to 3.8x the tokens per dollar. GB300 NVL72 with Dynamo SGLang disaggregation has 2.3x to 3.7x the tokens per dollar of TPU7x from 140 to 350 tok/s/user.',
+    },
+    zh: {
+      title: 'DeepSeek V4.1 Flash 在 TPU7x SGLang 上的单芯片吞吐量为 GB300 NVL72 的 1.1 至 2.0 倍',
+      summary:
+        '采用 FP4 专家权重和 BF16 KV cache 时，单用户速度在 100 至 300 tok/s 之间，基于 SGLang 的 TPU7x 单芯片吞吐量为基于 SGLang 的 GB300 NVL72 的 1.1 至 2.0 倍，每美元处理的 token 数为 2.2 至 3.8 倍。单用户速度在 140 至 350 tok/s 之间时，采用 Dynamo SGLang 预填充与解码分离部署的 GB300 NVL72 每美元处理的 token 数为 TPU7x 的 2.3 至 3.7 倍。',
+    },
+  },
+  {
     id: '2026-12-18-fp4-fp8-rtx-pro-glm-53-flash',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T17:01:29Z',
     tag: 'results',
     logo: LOGO.nvidia,
     accelerator: 'rtx6000pro',
@@ -24,6 +98,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-18-agentx-vera-rubin-qwen38-flash-next',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T15:37:35Z',
     tag: 'results',
     logo: LOGO.nvidia,
     accelerator: 'vr200',
@@ -47,6 +122,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang',
     date: '2026-12-17',
+    publishedAt: '2026-12-17T06:18:33Z',
     tag: 'results',
     logo: LOGO.nvidia,
     accelerator: 'rtx6000pro',
@@ -63,6 +139,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-03-rocm-vllm-gating',
     date: '2026-10-03',
+    publishedAt: '2026-10-03T16:00:13Z',
     tag: 'article',
     logo: LOGO.amd,
     href: 'https://x.com/SemiAnalysis_/status/2106414027064693164',
@@ -80,6 +157,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-09-ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
+    publishedAt: '2026-10-09T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/ubx/mem-bw',
@@ -97,6 +175,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-12-agentx-quickstart',
     date: '2026-10-12',
+    publishedAt: '2026-10-12T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/agentx/quickstart',
@@ -114,6 +193,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-14-tpuv7-agentx',
     date: '2026-10-13',
+    publishedAt: '2026-10-13T17:34:37Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -136,6 +216,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-muse-spark-open',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T21:35:02Z',
     tag: 'new-model',
     logo: LOGO.meta,
     href: '/infx/inference/muse-spark-open',
@@ -153,6 +234,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-kimi-k3-vllm-megakernel',
     date: '2026-10-18',
+    publishedAt: '2026-10-18T00:41:26Z',
     tag: 'results',
     logo: LOGO.nvidia,
     href: '/infx/inference/kimi-k3',
@@ -170,6 +252,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-tpuv7-kimi-k3-preview',
     date: '2026-10-17',
+    publishedAt: '2026-10-17T03:09:55Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -192,6 +275,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-20-dsv41-flash-gb300-wide-ep',
     date: '2026-10-20',
+    publishedAt: '2026-10-20T19:02:14Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -215,6 +299,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-21-huawei-deepseek-article',
     date: '2026-10-21',
+    publishedAt: '2026-10-21T00:00:00Z',
     tag: 'article',
     logo: LOGO.huawei,
     href: '/blog/huawei-deepseek',
@@ -232,6 +317,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-amazons-trainium-training-article',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.amazon,
     href: '/blog/amazons-trainium-takes-a-strike-at',
@@ -249,6 +335,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-minimax-m31-flash-day-0',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T16:43:03Z',
     tag: 'new-model',
     logo: LOGO.minimax,
     href: '/infx/inference/minimax-m31-flash',
@@ -266,6 +353,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-22-hardware-results-pages',
     date: '2026-10-22',
+    publishedAt: '2026-10-22T00:00:00Z',
     tag: 'feature',
     logo: LOGO.nvidia,
     href: '/hardware/vera-rubin-nvl72-vs-gb300-nvl72-agentx-results',
@@ -283,6 +371,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-27-ascend-950pr-ubenchx',
     date: '2026-10-27',
+    publishedAt: '2026-10-27T00:00:00Z',
     tag: 'new-accelerator',
     logo: LOGO.huawei,
     href: '/ubx/huawei/core-memory-profile',
@@ -300,6 +389,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-31-mi355x-vs-b200-kimi-k3',
     date: '2026-10-31',
+    publishedAt: '2026-10-31T00:00:00Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -322,6 +412,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-05-tpu-strikes-the-king-article',
     date: '2026-11-05',
+    publishedAt: '2026-11-05T00:00:00Z',
     tag: 'article',
     logo: LOGO.google,
     href: '/blog/tpu-strikes-the-king',
@@ -339,6 +430,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-05-kimi-k31-pro',
     date: '2026-11-05',
+    publishedAt: '2026-11-05T17:41:17Z',
     tag: 'new-model',
     logo: LOGO.kimi,
     href: '/infx/inference/kimi-k31-pro',
@@ -356,6 +448,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-11-reproduce-drawer',
     date: '2026-11-11',
+    publishedAt: '2026-11-11T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/inference',
@@ -373,6 +466,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-16-vera-rubin-dsv41-flash',
     date: '2026-11-13',
+    publishedAt: '2026-11-13T22:01:54Z',
     tag: 'results',
     logo: LOGO.vllm,
     snapshot: {
@@ -395,6 +489,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-20-dsv41-flash-gb300-vllm',
     date: '2026-11-20',
+    publishedAt: '2026-11-20T03:20:55Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -418,6 +513,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-09-a100-results',
     date: '2026-12-09',
+    publishedAt: '2026-12-09T02:59:10Z',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     compare: {
@@ -442,6 +538,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-minimax-m31-flash-mi355x-flydsl',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T16:53:50Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -466,6 +563,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-minimax-m31-flash-mi355x-results',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T16:53:50Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -490,6 +588,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-muse-spark-open-mi355x-tokenspeed',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T06:11:05Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -512,6 +611,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-kimi-k31-pro-mi355x-tokenspeed',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T00:43:49Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -537,6 +637,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-qwen38-flash-next-mi355x-tokenspeed',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T08:06:19Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -561,6 +662,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-trainium3-results',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T17:24:39Z',
     tag: 'new-accelerator',
     logo: LOGO.amazon,
     snapshot: {
@@ -583,6 +685,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-glm-53-flash',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'new-model',
     logo: LOGO.zai,
     href: '/infx/inference/glm-5-3-flash',
@@ -599,6 +702,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-04-trainium3-glm-53',
     date: '2026-12-04',
+    publishedAt: '2026-12-04T01:37:35Z',
     tag: 'optimization',
     logo: LOGO.amazon,
     compare: {
@@ -622,6 +726,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-03-tpuv7-glm-53-flash-sglang',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T00:48:25Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -644,6 +749,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-06-tpuv7-kimi-k31-pro',
     date: '2026-12-04',
+    publishedAt: '2026-12-04T01:03:18Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -667,6 +773,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-07-tokenspeed-dsv41-flash-gb200',
     date: '2026-12-07',
+    publishedAt: '2026-12-07T02:52:28Z',
     tag: 'results',
     logo: LOGO.nvidia,
     snapshot: {
@@ -689,6 +796,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-08-vera-rubin-muse-spark',
     date: '2026-12-08',
+    publishedAt: '2026-12-08T19:59:35Z',
     tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
@@ -712,6 +820,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-11-amazon-ergo',
     date: '2026-12-11',
+    publishedAt: '2026-12-11T23:48:25Z',
     tag: 'new-model',
     logo: LOGO.amazon,
     accelerator: 'b200',
@@ -732,6 +841,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-14-dspark-dsv4-pro-gb200',
     date: '2026-10-14',
+    publishedAt: '2026-10-14T18:40:46Z',
     tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
@@ -755,6 +865,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-minimax-m31-flash-gb300',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T01:08:13Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -778,6 +889,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-27-vllm-kimi-k31-pro-gb200',
     date: '2026-11-27',
+    publishedAt: '2026-11-27T06:55:26Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -802,6 +914,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-08-sglang-1-0-glm-53-flash-mi325x',
     date: '2026-12-08',
+    publishedAt: '2026-12-08T16:40:30Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -825,6 +938,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-09-sglang-muse-spark-h200',
     date: '2026-12-09',
+    publishedAt: '2026-12-09T23:23:51Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -848,6 +962,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-07-vllm-deepseek-v41-flash',
     date: '2026-10-07',
+    publishedAt: '2026-10-07T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-07-deepseek-v41-flash',
@@ -865,6 +980,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-09-vllm-vera-rubin-preview',
     date: '2026-10-09',
+    publishedAt: '2026-10-09T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-09-vera-rubin-preview',
@@ -883,6 +999,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-15-lmsys-muse-spark-open',
     date: '2026-10-15',
+    publishedAt: '2026-10-15T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-15-meta-muse-spark-open/',
@@ -899,6 +1016,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-lmsys-beam',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-16-beam/',
@@ -916,6 +1034,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-kimi-k3-megakernel',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-megakernel',
@@ -933,6 +1052,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-kimi-k3-mi355x',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-mi355x',
@@ -952,6 +1072,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-reflection-beam',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-reflection-beam',
@@ -969,6 +1090,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-lmsys-low-latency-mode',
     date: '2026-10-18',
+    publishedAt: '2026-10-18T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-18-sglang-low-latency-mode/',
@@ -986,6 +1108,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-20-inferact-tpu-megakernels',
     date: '2026-10-20',
+    publishedAt: '2026-10-20T00:00:00Z',
     tag: 'article',
     logo: LOGO.inferact,
     href: 'https://inferact.ai/news/tpu-megakernels-vllm',
@@ -1003,6 +1126,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-deepseek-v41-flash-wide-ep',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-deepseek-v41-flash-pd-wide-ep',
@@ -1021,6 +1145,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-glm53-hisparse',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-glm53-part2-pcp-dcp-hisparse',
@@ -1039,6 +1164,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-minimax-m31-flash',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-minimax-m31-flash',
@@ -1056,6 +1182,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-04-vllm-kimi-k31-pro',
     date: '2026-11-04',
+    publishedAt: '2026-11-04T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-04-kimi-k31-pro',
@@ -1073,6 +1200,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-vllm-deepseek-v41-flash-rubin',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-12-deepseek-v41-flash-vera-rubin',
@@ -1092,6 +1220,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-18-vllm-flydsl-monokernels',
     date: '2026-11-18',
+    publishedAt: '2026-11-18T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-18-flydsl-monokernels',
@@ -1110,6 +1239,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-23-vllm-mori-nvme',
     date: '2026-11-23',
+    publishedAt: '2026-11-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-23-skip-the-dram-tier',
@@ -1126,6 +1256,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-arxiv-musmith',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.arxiv,
     href: 'https://arxiv.org/html/2612.02898',
@@ -1144,6 +1275,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-lmsys-amazon-ergo',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-12-01-amazon-ergo/',
@@ -1159,6 +1291,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-vllm-kimi-muse-speculative-decoding',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-12-01-inferact-redhat-speculative-decoding',
@@ -1178,6 +1311,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-10-vllm-kimi-k31-pro-rubin',
     date: '2026-12-10',
+    publishedAt: '2026-12-10T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin',
@@ -1196,6 +1330,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-12-mi355x-sglang-dp-attention',
     date: '2026-12-12',
+    publishedAt: '2026-12-12T04:55:50Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -1220,6 +1355,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-trainium3-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T18:54:29Z',
     tag: 'feature',
     logo: LOGO.amazon,
     href: '/ubx/trainium3',
@@ -1236,6 +1372,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-blackwell-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T20:03:49Z',
     tag: 'feature',
     logo: LOGO.nvidia,
     href: '/ubx/blackwell',
@@ -1252,6 +1389,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-huawei-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T20:26:16Z',
     tag: 'feature',
     logo: LOGO.huawei,
     href: '/ubx/huawei',
@@ -1268,6 +1406,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-qwen38-flash-next-b200-sglang',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T05:47:04Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -1294,6 +1433,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-glm-53-flash-mi355x-tokenspeed',
     date: '2026-12-11',
+    publishedAt: '2026-12-11T03:37:42Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -1318,6 +1458,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-kimi-k31-pro-mi355x-sglang',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T21:16:31Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -1344,6 +1485,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-agentx-jalapeno-muse-spark',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T19:01:43Z',
     tag: 'results',
     logo: LOGO.openai,
     snapshot: {
@@ -1369,6 +1511,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-15-qwen38-flash-next-tpuv7-vllm',
     date: '2026-12-15',
+    publishedAt: '2026-12-15T17:42:42Z',
     tag: 'optimization',
     logo: LOGO.google,
     compare: {
@@ -1393,6 +1536,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-16-amazon-ergo-mi355x-gb300-vllm',
     date: '2026-12-16',
+    publishedAt: '2026-12-16T00:59:17Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -1417,6 +1561,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-16-tpuv7-glm-53-flash-sglang-gb300-fp8',
     date: '2026-12-16',
+    publishedAt: '2026-12-16T20:25:12Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -1440,6 +1585,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-17-glm-53-flash-mi355x-tokenspeed-fp4',
     date: '2026-12-17',
+    publishedAt: '2026-12-17T21:08:27Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -1465,6 +1611,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-18-glm-53-flash-gb300-dynamo-sglang-megakernel',
     date: '2026-12-18',
+    publishedAt: '2026-12-18T00:28:04Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -1490,6 +1637,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-17-kimi-k31-pro-mi355x-tokenspeed-disagg',
     date: '2026-12-17',
+    publishedAt: '2026-12-17T00:49:49Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {

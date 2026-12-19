@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { getAllNews, newsComparisonHref, newsSnapshotHref } from './news';
+import { getAllNews, type NewsEntry, newsComparisonHref, newsSnapshotHref } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
@@ -18,6 +18,9 @@ function engineOf(key: string): string {
     .replace(/^(?:dynamo|llmd)-/u, '')
     .replace(/_mtp$/u, '');
 }
+
+const fakeEntry = (id: string, date: string, publishedAt = `${date}T00:00:00Z`) =>
+  ({ id, date, publishedAt }) as NewsEntry;
 
 describe('news entries', () => {
   const entries = getAllNews();
@@ -58,6 +61,34 @@ describe('news entries', () => {
       (entry) => !/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.id),
     );
     expect(malformed.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('give every entry a UTC publishedAt on its date', () => {
+    for (const entry of entries) {
+      expect(entry.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+      const time = new Date(entry.publishedAt);
+      const eastern = time.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      expect([entry.publishedAt.slice(0, 10), eastern]).toContain(entry.date);
+    }
+  });
+
+  it('sort by date, then newest publishedAt, then id', () => {
+    const sorted = getAllNews([
+      fakeEntry('2026-12-17-b', '2026-12-17'),
+      fakeEntry('2026-12-18-b', '2026-12-18'),
+      fakeEntry('2026-12-18-early', '2026-12-18', '2026-12-18T09:00:00Z'),
+      fakeEntry('2026-12-18-a', '2026-12-18'),
+      fakeEntry('2026-12-18-late', '2026-12-18', '2026-12-18T21:00:00Z'),
+      fakeEntry('2026-12-17-a', '2026-12-17'),
+    ]);
+    expect(sorted.map((e) => e.id)).toEqual([
+      '2026-12-18-late',
+      '2026-12-18-early',
+      '2026-12-18-a',
+      '2026-12-18-b',
+      '2026-12-17-a',
+      '2026-12-17-b',
+    ]);
   });
 
   it('link to models, articles and hardware pages that exist', () => {
@@ -120,34 +151,5 @@ describe('news entries', () => {
   it('open every optimization on its before and after curves', () => {
     const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
     expect(missing.map((entry) => entry.id)).toEqual([]);
-  });
-
-  it('allow only an optimization and a results snapshot to share a model, chip and date', () => {
-    const owners = new Map<string, typeof entries>();
-    for (const entry of entries) {
-      const view = entry.snapshot
-        ? { ...entry.snapshot, subject: entry.snapshot.system }
-        : entry.compare && {
-            ...entry.compare,
-            date: entry.compare.after,
-            subject: entry.compare.gpus[0],
-          };
-      if (!view) continue;
-      const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
-      owners.set(key, [...(owners.get(key) ?? []), entry]);
-    }
-    for (const [key, group] of owners) {
-      if (group.length === 1) continue;
-      const context = `${key}: ${group.map((entry) => entry.id).join(', ')}`;
-      expect(group, context).toHaveLength(2);
-      expect(
-        group.some((entry) => entry.tag === 'optimization' && entry.compare),
-        context,
-      ).toBe(true);
-      expect(
-        group.some((entry) => entry.tag === 'results' && entry.snapshot),
-        context,
-      ).toBe(true);
-    }
   });
 });

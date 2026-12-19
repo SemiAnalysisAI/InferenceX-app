@@ -13,6 +13,7 @@ function entry(id: string, date: string, title = id): NewsEntry {
   return {
     id,
     date,
+    publishedAt: `${date}T00:00:00Z`,
     tag: 'feature',
     logo: '/favicon-192.webp',
     en: { title, summary: `${id} summary` },

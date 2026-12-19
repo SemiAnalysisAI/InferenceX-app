@@ -8,6 +8,7 @@ import { newsFacets, newsLogos } from './news-facets';
 const BASE: NewsEntry = {
   id: '2026-12-07-example',
   date: '2026-12-07',
+  publishedAt: '2026-12-07T00:00:00Z',
   tag: 'results',
   logo: '/logos/nvidia-color.svg',
   en: { title: '', summary: '' },

@@ -7,6 +7,7 @@ const earlySupporters: readonly NewsEntry[] = [
   {
     id: '2026-02-07-supporter-first-quotes',
     date: '2026-02-07',
+    publishedAt: '2026-02-07T00:00:00Z',
     tag: 'supporter',
     logo: LOGO.semianalysis,
     href: '/quotes',
@@ -24,6 +25,7 @@ const earlySupporters: readonly NewsEntry[] = [
   {
     id: '2026-03-03-supporter-gpu-mode',
     date: '2026-03-03',
+    publishedAt: '2026-03-03T00:00:00Z',
     tag: 'supporter',
     logo: '/logos/gpu-mode.png',
     href: '/quotes#quote-gpu-mode',
@@ -39,6 +41,7 @@ const earlySupporters: readonly NewsEntry[] = [
   {
     id: '2026-04-10-supporter-red-hat',
     date: '2026-04-10', // #179
+    publishedAt: '2026-04-10T00:00:00Z',
     tag: 'supporter',
     logo: '/logos/redhat.svg',
     href: '/quotes#quote-red-hat',
@@ -58,6 +61,7 @@ const earlySupporters: readonly NewsEntry[] = [
 const supporters = [
   {
     date: '2026-03-20', // #38
+    publishedAt: '2026-03-20T00:00:00Z',
     slug: 'prime-intellect',
     org: 'Prime Intellect',
     logo: '/logos/prime-intellect.svg',
@@ -67,6 +71,7 @@ const supporters = [
   },
   {
     date: '2026-03-20', // #39
+    publishedAt: '2026-03-20T00:00:00Z',
     slug: 'firmus',
     org: 'Firmus',
     logo: '/logos/firmus.svg',
@@ -76,6 +81,7 @@ const supporters = [
   },
   {
     date: '2026-03-20', // #39
+    publishedAt: '2026-03-20T00:00:00Z',
     slug: 'datologyai',
     org: 'DatologyAI',
     logo: '/logos/datologyai.svg',
@@ -85,6 +91,7 @@ const supporters = [
   },
   {
     date: '2026-03-20', // #39
+    publishedAt: '2026-03-20T00:00:00Z',
     slug: 'stas-bekman',
     org: 'Stas Bekman',
     logo: LOGO.semianalysis,
@@ -94,6 +101,7 @@ const supporters = [
   },
   {
     date: '2026-03-20', // #40
+    publishedAt: '2026-03-20T00:00:00Z',
     slug: 'sglang',
     org: 'SGLang',
     logo: LOGO.sglang,
@@ -103,6 +111,7 @@ const supporters = [
   },
   {
     date: '2026-03-21', // #43
+    publishedAt: '2026-03-21T00:00:00Z',
     slug: 'adaptive-ml',
     org: 'Adaptive ML',
     logo: '/logos/adaptive-ml.svg',
@@ -112,6 +121,7 @@ const supporters = [
   },
   {
     date: '2026-03-21', // #47
+    publishedAt: '2026-03-21T00:00:00Z',
     slug: 'baseten',
     org: 'Baseten',
     logo: '/logos/baseten.svg',
@@ -121,6 +131,7 @@ const supporters = [
   },
   {
     date: '2026-03-21', // #53
+    publishedAt: '2026-03-21T00:00:00Z',
     slug: 'verda',
     org: 'Verda',
     logo: '/logos/verda.svg',
@@ -130,6 +141,7 @@ const supporters = [
   },
   {
     date: '2026-03-21', // #54
+    publishedAt: '2026-03-21T00:00:00Z',
     slug: 'weka',
     org: 'WEKA',
     logo: '/logos/weka.svg',
@@ -139,6 +151,7 @@ const supporters = [
   },
   {
     date: '2026-03-23', // #71
+    publishedAt: '2026-03-23T00:00:00Z',
     slug: 'voltage-park',
     org: 'Voltage Park',
     logo: '/logos/voltage-park.svg',
@@ -148,6 +161,7 @@ const supporters = [
   },
   {
     date: '2026-03-23', // #72
+    publishedAt: '2026-03-23T00:00:00Z',
     slug: 'periodic-labs',
     org: 'Periodic Labs',
     logo: '/logos/periodic-labs.png',
@@ -157,6 +171,7 @@ const supporters = [
   },
   {
     date: '2026-03-23', // #76
+    publishedAt: '2026-03-23T00:00:00Z',
     slug: 'stanford',
     org: 'Stanford',
     logo: '/logos/stanford.svg',
@@ -166,6 +181,7 @@ const supporters = [
   },
   {
     date: '2026-03-24', // #81
+    publishedAt: '2026-03-24T00:00:00Z',
     slug: 'core42',
     org: 'Core42',
     logo: '/logos/core42.webp',
@@ -175,6 +191,7 @@ const supporters = [
   },
   {
     date: '2026-03-24', // #82
+    publishedAt: '2026-03-24T00:00:00Z',
     slug: 'meta-superintelligence-labs',
     org: 'Meta Superintelligence Labs',
     logo: LOGO.meta,
@@ -184,6 +201,7 @@ const supporters = [
   },
   {
     date: '2026-03-24', // #87
+    publishedAt: '2026-03-24T00:00:00Z',
     slug: 'hugging-face',
     org: 'Hugging Face',
     logo: '/logos/huggingface.svg',
@@ -193,6 +211,7 @@ const supporters = [
   },
   {
     date: '2026-03-24', // #90
+    publishedAt: '2026-03-24T00:00:00Z',
     slug: 'uc-berkeley',
     org: 'UC Berkeley',
     logo: '/logos/sky-berkeley.webp',
@@ -202,6 +221,7 @@ const supporters = [
   },
   {
     date: '2026-03-26', // #110
+    publishedAt: '2026-03-26T00:00:00Z',
     slug: 'lambda',
     org: 'Lambda',
     logo: '/logos/lambda.svg',
@@ -211,6 +231,7 @@ const supporters = [
   },
   {
     date: '2026-03-30', // #127
+    publishedAt: '2026-03-30T00:00:00Z',
     slug: 'uc-san-diego',
     org: 'UC San Diego',
     logo: '/logos/uc-san-diego.svg',
@@ -220,6 +241,7 @@ const supporters = [
   },
   {
     date: '2026-04-21', // #217
+    publishedAt: '2026-04-21T00:00:00Z',
     slug: 'gmi-cloud',
     org: 'GMI Cloud',
     logo: '/logos/gmi-cloud.svg',
@@ -229,6 +251,7 @@ const supporters = [
   },
   {
     date: '2026-06-04', // #417
+    publishedAt: '2026-06-04T00:00:00Z',
     slug: 'embeddedllm',
     org: 'EmbeddedLLM',
     logo: '/logos/embeddedllm.webp',
@@ -238,6 +261,7 @@ const supporters = [
   },
   {
     date: '2026-06-26', // #501
+    publishedAt: '2026-06-26T00:00:00Z',
     slug: 'minimax',
     org: 'MiniMax',
     logo: LOGO.minimax,
@@ -247,6 +271,7 @@ const supporters = [
   },
   {
     date: '2026-06-29', // #508
+    publishedAt: '2026-06-29T00:00:00Z',
     slug: 'moonshot-ai',
     org: 'Moonshot AI',
     logo: '/logos/moonshot-ai.svg',
@@ -256,6 +281,7 @@ const supporters = [
   },
   {
     date: '2026-06-30', // #511
+    publishedAt: '2026-06-30T00:00:00Z',
     slug: 'alibaba-qwen',
     org: 'Alibaba Qwen',
     logo: LOGO.qwen,
@@ -265,6 +291,7 @@ const supporters = [
   },
   {
     date: '2026-07-07', // #536
+    publishedAt: '2026-07-07T00:00:00Z',
     slug: 'tensormesh',
     org: 'Tensormesh',
     logo: '/logos/tensormesh.svg',
@@ -274,6 +301,7 @@ const supporters = [
   },
   {
     date: '2026-07-07', // #536
+    publishedAt: '2026-07-07T00:00:00Z',
     slug: 'lmcache',
     org: 'LMCache',
     logo: '/logos/lmcache.webp',
@@ -283,6 +311,7 @@ const supporters = [
   },
   {
     date: '2026-07-19', // #592
+    publishedAt: '2026-07-19T00:00:00Z',
     slug: 'zhipu-glm',
     org: 'Zhipu GLM',
     logo: LOGO.zai,
@@ -292,6 +321,7 @@ const supporters = [
   },
   {
     date: '2026-07-30', // #652
+    publishedAt: '2026-07-30T00:00:00Z',
     slug: 'sambanova',
     org: 'SambaNova',
     logo: '/logos/sambanova.webp',
@@ -301,6 +331,7 @@ const supporters = [
   },
   {
     date: '2026-08-12', // #724
+    publishedAt: '2026-08-12T00:00:00Z',
     slug: 'tilert',
     org: 'TileRT',
     logo: LOGO.tilert,
@@ -310,6 +341,7 @@ const supporters = [
   },
   {
     date: '2026-08-14', // #737
+    publishedAt: '2026-08-14T00:00:00Z',
     slug: 'mooncake',
     org: 'Mooncake',
     logo: '/logos/kvcache-ai.svg',
@@ -319,6 +351,7 @@ const supporters = [
   },
   {
     date: '2026-09-22', // #1204
+    publishedAt: '2026-09-22T00:00:00Z',
     slug: 'anyscale',
     org: 'Anyscale',
     logo: '/logos/anyscale.svg',
@@ -328,6 +361,7 @@ const supporters = [
   },
   {
     date: '2026-11-03', // #1624
+    publishedAt: '2026-11-03T00:00:00Z',
     slug: 'google',
     org: 'Google',
     logo: LOGO.google,
@@ -337,6 +371,7 @@ const supporters = [
   },
   {
     date: '2026-11-03', // #1634
+    publishedAt: '2026-11-03T00:00:00Z',
     slug: 'morph',
     org: 'Morph',
     logo: '/logos/morph.svg',
@@ -346,6 +381,7 @@ const supporters = [
   },
   {
     date: '2026-11-03', // #1636
+    publishedAt: '2026-11-03T00:00:00Z',
     slug: 'doubleword',
     org: 'Doubleword',
     logo: '/logos/doubleword.png',
@@ -355,6 +391,7 @@ const supporters = [
   },
   {
     date: '2026-11-05', // #1670
+    publishedAt: '2026-11-05T00:00:00Z',
     slug: 'fireworks-ai',
     org: 'Fireworks AI',
     logo: '/logos/fireworks-purple.svg',
@@ -364,6 +401,7 @@ const supporters = [
   },
   {
     date: '2026-11-06', // #1695
+    publishedAt: '2026-11-06T00:00:00Z',
     slug: 'wafer',
     org: 'Wafer',
     logo: '/logos/wafer.svg',
@@ -373,6 +411,7 @@ const supporters = [
   },
   {
     date: '2026-11-25', // #1864
+    publishedAt: '2026-11-25T00:00:00Z',
     slug: 'amazon',
     org: 'Amazon',
     logo: LOGO.amazon,
@@ -382,6 +421,7 @@ const supporters = [
   },
   {
     date: '2026-12-07', // #1973
+    publishedAt: '2026-12-07T00:00:00Z',
     slug: 'tokenspeed',
     org: 'TokenSpeed',
     logo: '/logos/tokenspeed.svg',
@@ -391,6 +431,7 @@ const supporters = [
   },
   {
     date: '2026-12-17', // #2213
+    publishedAt: '2026-12-17T00:55:40Z',
     slug: 'perplexity',
     org: 'Perplexity',
     logo: '/logos/perplexity-mark.svg',
@@ -401,9 +442,10 @@ const supporters = [
 ];
 
 const quoteAnnouncements: readonly NewsEntry[] = supporters.map(
-  ({ date, slug, org, logo, contributor, en, zh }) => ({
+  ({ date, publishedAt, slug, org, logo, contributor, en, zh }) => ({
     id: `${date}-supporter-${slug}`,
     date,
+    publishedAt,
     tag: 'supporter',
     logo,
     href: `/quotes#quote-${slug}`,

@@ -6,6 +6,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-15-llama-70b-mi355x-vllm',
     date: '2025-10-15',
+    publishedAt: '2025-10-15T00:00:00Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -30,6 +31,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-22-gpt-oss-b200-trt',
     date: '2025-10-22',
+    publishedAt: '2025-10-22T00:00:00Z',
     tag: 'optimization',
     logo: LOGO.openai,
     compare: {
@@ -54,6 +56,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-28-gtc-dc-inferencemax',
     date: '2025-10-28',
+    publishedAt: '2025-10-28T19:09:07Z',
     tag: 'results',
     logo: LOGO.semianalysis,
     href: 'https://www.linkedin.com/posts/semianalysis_at-gtc-dc-today-jensen-huang-presented-semianalysiss-activity-7389015377114034177--UxC',
@@ -71,6 +74,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-11-02-custom-tco',
     date: '2025-11-02',
+    publishedAt: '2025-11-03T01:26:06Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: 'https://www.linkedin.com/posts/semianalysis_new-feature-drop-inferencemax-now-supports-activity-7390922187647512576-u4pH',
@@ -88,6 +92,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-09-inferencemax-v1-launch',
     date: '2025-10-09',
+    publishedAt: '2025-10-09T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/blog/inferencemax-open-source-inference-benchmarking',
@@ -105,6 +110,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-12-31-sglang-0-5-6-b200-dsr1',
     date: '2025-12-31',
+    publishedAt: '2025-12-31T15:18:00Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -129,6 +135,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-09-vllm-blackwell-inferencemax',
     date: '2025-10-09',
+    publishedAt: '2025-10-09T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2025-10-09-blackwell-inferencemax',
@@ -147,6 +154,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-10-14-lmsys-inference-max',
     date: '2025-10-14',
+    publishedAt: '2025-10-14T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2025-10-14-sa-inference-max/',
@@ -166,6 +174,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-12-02-lmsys-modelopt-quantization',
     date: '2025-12-02',
+    publishedAt: '2025-12-02T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2025-12-02-modelopt-quantization/',
@@ -184,6 +193,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-12-04-aws-trainium3-deep-dive-article',
     date: '2025-12-04',
+    publishedAt: '2025-12-04T00:00:00Z',
     tag: 'article',
     logo: LOGO.amazon,
     href: '/blog/aws-trainium3-deep-dive-a-potential',
@@ -201,6 +211,7 @@ export const NEWS_2025_Q4: readonly NewsEntry[] = [
   {
     id: '2025-12-17-vllm-deepseek-wide-ep',
     date: '2025-12-17',
+    publishedAt: '2025-12-17T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2025-12-17-large-scale-serving',
