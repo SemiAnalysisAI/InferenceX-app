@@ -20,7 +20,14 @@ import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel, isModelVisible } from '@/lib/catalog/data-mappings';
 import { toModel } from '@/lib/compare/compare-enum-coerce';
 import { enAlternates, isZhPathname, localePath, zhAlternates, type Locale } from '@/lib/i18n/i18n';
-import { getAllNews, newsEntryHref, NEWS_TAGS, type NewsEntry } from '@/lib/news/news';
+import {
+  getAllNews,
+  newsEntryHref,
+  NEWS_TAGS,
+  NEWS_THUMBNAIL_SIZE,
+  newsThumbnailUrl,
+  type NewsEntry,
+} from '@/lib/news/news';
 import { newsLogos } from '@/lib/news/news-facets';
 import {
   getDashboardRoute,
@@ -85,6 +92,8 @@ export function newsMetadata(slug: string, locale: Locale): Metadata {
       url: alternates.canonical,
       locale,
       type: 'article',
+      // Link previews use the same image as the RSS item and Slack post.
+      images: [{ url: newsThumbnailUrl(entry.id), ...NEWS_THUMBNAIL_SIZE, alt: title }],
     }),
   };
 }

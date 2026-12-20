@@ -38,6 +38,7 @@ import ComparisonChangelog from '@/components/inference/ui/ComparisonChangelog';
 import {
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
 } from '@/components/inference/utils/comparisonEntry';
 import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { Card } from '@/components/ui/card';
@@ -828,9 +829,7 @@ function ProfitEstimatorInner({
   const historyRunNumbering = useMemo(() => {
     const numbering = new Map<string, number>();
     for (const { date, runConfigs } of historyChangelogs.changelogs) {
-      dataRunsForDate(runConfigs, historyRunScope).forEach((run, i) => {
-        numbering.set(makeRunComparisonEntry(date, run.runId), i + 1);
-      });
+      numberDayRuns(date, dataRunsForDate(runConfigs, historyRunScope), numbering);
     }
     return numbering;
   }, [historyChangelogs.changelogs, historyRunScope]);

@@ -7,6 +7,8 @@ export interface DataRun {
   runStartedAt: string;
   runUrl?: string;
   headSha?: string;
+  /** Chart hardware keys (`<hardware>_<framework>`) this run covers in scope. */
+  hwKeys: string[];
 }
 
 export interface RunScope {
@@ -35,17 +37,19 @@ export function dataRunsForDate(runConfigs: RunConfigRow[], scope: RunScope): Da
   for (const rc of runConfigs) {
     if (!modelDbKeys.includes(rc.model)) continue;
     if (!precSet.has(rc.precision)) continue;
-    if (!gpuSet.has(runConfigHwKey(rc, benchmarkType))) continue;
+    const hwKey = runConfigHwKey(rc, benchmarkType);
+    if (!gpuSet.has(hwKey)) continue;
 
     const id = String(rc.github_run_id);
-    if (!byRun.has(id)) {
-      byRun.set(id, {
-        runId: id,
-        runStartedAt: rc.run_started_at ?? '',
-        runUrl: rc.html_url ?? undefined,
-        headSha: rc.head_sha ?? undefined,
-      });
-    }
+    const run = byRun.get(id) ?? {
+      runId: id,
+      runStartedAt: rc.run_started_at ?? '',
+      runUrl: rc.html_url ?? undefined,
+      headSha: rc.head_sha ?? undefined,
+      hwKeys: [],
+    };
+    if (!run.hwKeys.includes(hwKey)) run.hwKeys.push(hwKey);
+    byRun.set(id, run);
   }
 
   return [...byRun.values()].toSorted((a, b) => a.runStartedAt.localeCompare(b.runStartedAt));
