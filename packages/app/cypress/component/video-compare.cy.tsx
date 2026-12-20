@@ -1,3 +1,6 @@
+import VideoFileChecks from '@/components/video-benchmark/VideoFileChecks';
+import { fileCheckReport } from '@/components/video-benchmark/file-checks';
+
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useState } from 'react';
 import { parseStage, stagePointKey, writeStage } from '@/components/video-benchmark/clip-stage';
@@ -885,4 +888,59 @@ describe('Video results clip stage', () => {
     cy.get('[data-testid="video-results-sources"] summary').click();
     cy.get('[data-testid="video-results-sources"]').should('not.contain', 'web encode');
   });
+});
+
+describe('Video file checks', () => {
+  const report = fileCheckReport([
+    { name: 'media.decode', status: 'passed', expected: true, observed: true },
+    { name: 'video.frame_count', status: 'failed', expected: 1344, observed: 123 },
+    {
+      name: 'video.motion_presence',
+      status: 'passed',
+      expected: { greater_than: 0.0009765625 },
+      observed: 0.00456,
+    },
+    { name: 'audio.required', status: 'passed', expected: true, observed: true },
+    { name: 'audio.sample_rate_hz', status: 'passed', expected: 32000, observed: 32000 },
+    { name: 'video.present', status: 'passed' },
+    { name: 'video.picture_presence', status: 'failed' },
+  ]);
+
+  for (const locale of ['en', 'zh'] as const) {
+    it(`keeps the table and hidden failure readable on ${locale === 'zh' ? 'phone' : 'desktop'} (${locale})`, () => {
+      cy.viewport(locale === 'zh' ? 332 : 1280, 844);
+      cy.mount(
+        <div className="mx-auto max-w-2xl p-4">
+          <VideoFileChecks report={report} locale={locale} label="H200" />
+        </div>,
+      );
+      const title = locale === 'zh' ? '文件验收' : 'File checks';
+      const more = locale === 'zh' ? '更多检查 (2)' : 'More checks (2)';
+      cy.get('[data-testid="video-results-file-checks"]').should('not.have.attr', 'open');
+      cy.get('[data-testid="video-results-file-checks"] summary')
+        .first()
+        .should('contain.text', `${title} · H200`)
+        .click();
+      cy.get('[data-testid="video-results-file-checks"] thead')
+        .should('contain.text', locale === 'zh' ? '要求' : 'Expected')
+        .should('contain.text', locale === 'zh' ? '实测' : 'Observed');
+      cy.get('[data-testid="video-results-file-checks"] tbody')
+        .should('contain.text', '1344')
+        .should('contain.text', '32000');
+      cy.get('[data-testid="video-results-file-checks-more"]').should('not.have.attr', 'open');
+      cy.get('[data-testid="video-results-file-checks-more"] summary')
+        .should('contain.text', more)
+        .should('contain.text', locale === 'zh' ? '1 项未通过' : '1 failed');
+      cy.get('[data-testid="video-results-file-checks-more"] summary').click();
+      cy.get('[data-testid="video-results-file-checks-more"]').should(
+        'contain.text',
+        locale === 'zh' ? '存在非空白帧' : 'Nonblank frame',
+      );
+      cy.document().then((document) => {
+        expect(document.documentElement.scrollWidth).to.be.at.most(
+          document.documentElement.clientWidth,
+        );
+      });
+    });
+  }
 });

@@ -345,6 +345,7 @@ The address bar names each selection the way the rest of the site does; the API 
 - Two workloads never form a ratio.
 - Sources & original clips lists both shown sides' run, artifact, runtime and media source. It says when a rendition plays.
   - For the reference it adds update and sigma-point counts, Diffusers revision and media link.
+- Open **File checks** below the reference score to see the original clip’s recorded values. **More checks** lists additional results, including corrupt frames and audio continuity. Missing results stay unscored. These checks do not judge the requested action or lip sync.
 
 ## Quality
 
@@ -459,6 +460,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 | Clip subject, baseline (any listed deployment), Swap                  | Presentation; `v_clip`, `v_vs` (point key; old hardware keys resolve), `v_swap`                           |
 | Readout population, limits, scaling efficiency, speedup               | Presentation; `comparison.ts` over cell fields                                                            |
 | Failed-request list                                                   | Presentation; the side's published artifact                                                               |
+| Displayed clip file checks and expansion                              | Presentation from each side's published run record. The overview JSON is unchanged                        |
 | Config disclosure, All deployments, full screen, phone layout         | Presentation only                                                                                         |
 | Number format, readout lines, compact legend, phone label default     | Presentation; rounding of cell values                                                                     |
 | How we score quality, Show me, See what changes                       | Presentation; published media reads                                                                       |
@@ -475,7 +477,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - "Ignored" keys are still accepted, so old links and API calls keep working.
 - `format=csv` is overview-only; the other views return 400 with it.
 - Parity tests live in `packages/app/src/app/api/v1/views/video/route.test.ts`.
-- Video results controls, disclosures and the media link record `video_results_*` events. Shared `InfoHelp` keeps `selector_option_help_opened`.
+- Video results controls, disclosures and the media link record `video_results_*` events. File checks record `video_results_file_checks_toggled` with the expanded state. Shared `InfoHelp` keeps `selector_option_help_opened`.
 
 ## 中文说明
 
@@ -822,6 +824,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 两个工作负载之间不计算任何比值。
 - “数据来源与原始视频”列出两侧的运行、产物、runtime 和媒体来源，并注明是否在播放转码版本。
   - 对参考视频，另列更新次数和 sigma 点数、Diffusers 版本以及视频文件链接。
+- 点参考分下方的「文件验收」查看该原片的要求和实测值。「更多检查」列出损坏帧、音频连续性等结果。缺失项显示「未记录」。这些检查不判断动作是否完成或口型是否同步。
 
 ### 质量
 
@@ -930,6 +933,7 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 | 对比对象、基线（任一列出的部署）、互换两侧                 | 展示；`v_clip`、`v_vs`（数据点 key；旧硬件 key 可解析）、`v_swap`                                         |
 | 读数区样本总体、限制条件、扩展效率、加速比                 | 展示；`comparison.ts` 基于测量单元字段计算                                                                |
 | 失败请求列表                                               | 展示；该侧已发布的产物                                                                                    |
+| 已展示视频的文件验收与展开状态                             | 展示每侧已发布运行中的对应记录，overview JSON 不变                                                        |
 | 展开配置、全部部署、全屏、手机布局                         | 仅展示                                                                                                    |
 | 数字格式、读数区说明行、紧凑图例、手机标签默认值           | 展示；测量单元数值的取整                                                                                  |
 | 质量评分方法、播放示例、查看画面变化                       | 展示；已发布媒体读取                                                                                      |
@@ -946,4 +950,4 @@ AGENTS.md 要求每个视图和控件都有只读 API 覆盖。管理和发布 h
 - “被忽略”的参数仍会被接受，因此旧链接和 API 调用继续可用。
 - `format=csv` 只适用于 overview；其他视图传入时返回 400。
 - 一致性测试位于 `packages/app/src/app/api/v1/views/video/route.test.ts`。
-- 视频结果的控件、说明展开和视频文件链接都会记录 `video_results_*` 事件。共享的 `InfoHelp` 保留 `selector_option_help_opened` 事件。
+- 视频结果的控件、说明展开和视频文件链接都会记录 `video_results_*` 事件。文件验收展开记录 `video_results_file_checks_toggled` 及展开状态。共享的 `InfoHelp` 保留 `selector_option_help_opened` 事件。
