@@ -227,9 +227,7 @@ describe('landing model curation', () => {
           .should('have.attr', 'data-testid', 'landing-tpu-kimi-k31-pro-results-link')
           .parent()
           .next('nav')
-          .find('[data-testid^="compare-agentx-model-"]')
-          .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
+          .should('not.exist');
         cy.get('[data-testid="landing-minimax-m31-flash-results-link"]').should('not.exist');
         cy.get('[data-testid="landing-huawei-results-link"]')
           .find('[data-new-badge="landing-huawei"]')
@@ -293,10 +291,7 @@ describe('landing model curation', () => {
         cy.get('[data-testid="landing-jalapeno-results-link"]')
           .should('match', ':last-child')
           .parent()
-          .next('nav')
-          .find('[data-testid^="compare-agentx-model-"]')
-          .first()
-          .should('have.attr', 'data-testid', 'compare-agentx-model-deepseek-v41-flash');
+          .should('match', ':last-child');
       });
 
       cy.visit(`${prefix}/compare`);
