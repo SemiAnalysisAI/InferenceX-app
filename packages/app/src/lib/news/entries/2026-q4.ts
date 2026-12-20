@@ -6,7 +6,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-20-glm-53-mi355x-tokenspeed-kv-sharding',
     date: '2026-12-20',
-    publishedAt: '2026-12-20T02:10:00Z',
+    publishedAt: '2026-12-20T01:25:55Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -18,16 +18,14 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       runs: { before: '47879532105', after: '50400157282' },
     },
     en: {
-      title:
-        'AMD MI355X TokenSpeed Raises GLM-5.3 Peak Throughput per GPU by 2.4x and Leads B300 in Tokens per Dollar',
+      title: 'GLM-5.3 on MI355X TokenSpeed: 2.4x peak throughput per GPU with KV sharding',
       summary:
-        'On the FP4 AgentX benchmark, TokenSpeed now shards each request’s KV cache across the four MI355X GPUs of a TP4 setup, so the KV pool holds four times the tokens. The curve extends from 16 to 48 concurrent requests, and peak total throughput per GPU rises from 19.0K to 44.8K tok/s. At every P90 speed the two share, from 35 to 290 tok/s/user, MI355X delivers 1.12x to 1.58x the tokens per dollar of B300 running another engine.',
+        'On the FP4 AgentX benchmark, TokenSpeed now shards each request’s KV cache across the four MI355X GPUs of a TP4 setup, so the KV pool holds four times the tokens. The curve extends from 16 to 48 concurrent requests, and peak total throughput per GPU rises from 19.0K to 44.8K tok/s. At every P90 speed the two share, from 35 to 290 tok/s/user, MI355X delivers 1.12x to 1.58x the tokens per dollar of B300 on Dynamo SGLang.',
     },
     zh: {
-      title:
-        'AMD MI355X 上的 TokenSpeed 让 GLM-5.3 的单卡峰值吞吐量达到原来的 2.4 倍，每美元 token 数领先 B300',
+      title: 'GLM-5.3 在 MI355X TokenSpeed 上启用 KV 分片后，单卡峰值吞吐量达到原来的 2.4 倍',
       summary:
-        '在 AgentX FP4 测试中，TokenSpeed 新增了 KV 分片：TP4 配置下，每个请求的 KV cache 分布在 4 张 MI355X 上，KV 池可容纳的 token 数达到原来的 4 倍。曲线的并发上限从 16 提高到 48，单卡总吞吐量峰值从 1.90 万 tok/s 提高到 4.48 万 tok/s。在两者共有的 P90 单用户速度区间（35 至 290 tok/s）内，MI355X 每美元处理的 token 数始终为使用其他引擎的 B300 的 1.12 至 1.58 倍。',
+        '在 AgentX FP4 测试中，TokenSpeed 新增了 KV 分片：TP4 配置下，每个请求的 KV cache 分布在 4 张 MI355X 上，KV 池可容纳的 token 数达到原来的 4 倍。曲线的并发上限从 16 提高到 48，单卡总吞吐量峰值从 1.90 万 tok/s 提高到 4.48 万 tok/s。在两者共有的 P90 单用户速度区间（35 至 290 tok/s）内，MI355X 每美元处理的 token 数始终为基于 Dynamo SGLang 的 B300 的 1.12 至 1.58 倍。',
     },
   },
   {
