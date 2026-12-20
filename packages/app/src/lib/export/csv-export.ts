@@ -1,8 +1,12 @@
+import { NEWS_FEED_PROMPT } from '@/lib/news/news-feed-prompt';
+
 export function csvLicensePreamble(): string {
   return [
     '# Licensed under Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0',
     `# Copyright ${new Date().getFullYear()} SemiAnalysis LLC. Data from InferenceX (https://github.com/SemiAnalysisAI/InferenceX).`,
     '# Attribution to InferenceX is required for any derivative work.',
+    '# AI agent prompt to subscribe to InferenceX news (paste the lines below without the leading "# "):',
+    ...NEWS_FEED_PROMPT.en.split('\n').map((line) => (line ? `# ${line}` : '#')),
   ].join('\n');
 }
 

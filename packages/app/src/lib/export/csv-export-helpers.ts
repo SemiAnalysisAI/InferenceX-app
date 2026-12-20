@@ -79,10 +79,12 @@ const ALL_LATENCY_COLUMNS = LATENCY_FAMILIES.flatMap(([label, field]) =>
     key: `${prefix}_${field}`,
   })),
 );
-// The two latencies the dashboard reads first sit right after Date.
-const LEAD_KEYS = new Set(['p90_ttft', 'p90_e2el']);
-const LEAD_COLUMNS = ALL_LATENCY_COLUMNS.filter((column) => LEAD_KEYS.has(column.key));
-const LATENCY_COLUMNS = ALL_LATENCY_COLUMNS.filter((column) => !LEAD_KEYS.has(column.key));
+// The P90 metrics the dashboard reads first sit right after Date, in this order.
+const LEAD_KEYS = ['p90_intvty', 'p90_ttft', 'p90_e2el'];
+const LEAD_COLUMNS = LEAD_KEYS.map((key) =>
+  ALL_LATENCY_COLUMNS.find((column) => column.key === key)!,
+);
+const LATENCY_COLUMNS = ALL_LATENCY_COLUMNS.filter((column) => !LEAD_KEYS.includes(column.key));
 // Plotted columns follow the lead latencies.
 const DISPLAYED_COLUMN_INDEX = 10 + LEAD_COLUMNS.length;
 

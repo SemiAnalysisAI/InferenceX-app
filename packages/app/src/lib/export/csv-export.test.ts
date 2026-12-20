@@ -16,6 +16,15 @@ describe('buildCsv', () => {
     expect(result.startsWith(csvLicensePreamble())).toBe(true);
   });
 
+  it('writes the news feed subscribe prompt as comment lines before the header', () => {
+    const result = buildCsv(['A'], [['1']]);
+    const lines = result.split('\n');
+    const headerIndex = lines.indexOf('A');
+    expect(lines.slice(0, headerIndex).every((line) => line.startsWith('#'))).toBe(true);
+    expect(lines).toContain('# Subscribe me to InferenceX news.');
+    expect(result).toContain('/news/feed.xml');
+  });
+
   it('generates correct CSV from headers and rows', () => {
     const headers = ['Name', 'Value', 'Active'];
     const rows = [

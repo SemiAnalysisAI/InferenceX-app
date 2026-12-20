@@ -788,7 +788,7 @@ describe('inferenceChartToCsv GPU role columns', () => {
 });
 
 describe('inferenceChartToCsv P90 latencies and run metadata', () => {
-  it('puts P90 TTFT and P90 E2E latency right after Date and P90 first in each family', () => {
+  it('puts P90 interactivity, P90 TTFT and P90 E2E latency right after Date and P90 first in each family', () => {
     const { headers, rows } = inferenceChartToCsv(
       [
         makePoint({
@@ -808,7 +808,12 @@ describe('inferenceChartToCsv P90 latencies and run metadata', () => {
       'agentic-traces',
     );
     const date = headers.indexOf('Date');
-    expect(headers.slice(date + 1, date + 3)).toEqual(['P90 TTFT (s)', 'P90 E2E Latency (s)']);
+    expect(headers.slice(date + 1, date + 4)).toEqual([
+      'P90 Interactivity (tok/s/user)',
+      'P90 TTFT (s)',
+      'P90 E2E Latency (s)',
+    ]);
+    expect(headers.indexOf('Mean Interactivity (tok/s/user)')).toBeGreaterThan(date + 4);
     expect(headers.indexOf('P90 TPOT (s)')).toBe(headers.indexOf('Mean TPOT (s)') - 1);
     expect(headers.filter((header) => header === 'P90 TTFT (s)')).toHaveLength(1);
     const cell = (header: string) => rows[0][headers.indexOf(header)];
