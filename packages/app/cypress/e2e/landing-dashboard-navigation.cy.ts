@@ -185,11 +185,7 @@ describe('landing model curation', () => {
       cy.visit(prefix || '/');
       cy.get('[data-testid="compare-agentx-primary"]').within(() => {
         cy.get('h1').should('have.text', heading);
-        cy.get('[data-testid^="compare-agentx-model-"]').should(($links) => {
-          expect([...$links].map((link) => link.getAttribute('href'))).to.deep.eq([
-            `${prefix}/infx/inference/deepseek-v41-flash`,
-          ]);
-        });
+        cy.get('[data-testid^="compare-agentx-model-"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-kimi-k31-pro"]').should('not.exist');
         cy.get('[data-new-badge="agentx-ledger"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-muse-spark-open"]').should('not.exist');

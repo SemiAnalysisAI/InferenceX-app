@@ -483,6 +483,8 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   'minimax-m3',
   'kimi-k3',
   'glm-5-3',
+  // Removed from the landing hero on request; still listed on /compare.
+  'deepseek-v41-flash',
 ]);
 
 const LANDING_HARDWARE_RESULTS = [
@@ -667,7 +669,9 @@ export function AgentXCompareHero({
 
           <div className="border-t border-border/30 bg-muted/20 lg:border-t-0 lg:border-l">
             {surface === 'landing' && (
-              <div className="divide-y divide-border/20 border-b border-border/20">
+              <div
+                className={`divide-y divide-border/20${ledgerModels.length > 0 ? ' border-b border-border/20' : ''}`}
+              >
                 {LANDING_HARDWARE_RESULTS.map((result) => {
                   const mark =
                     result.vendor === AMAZON_RESULT_MARK.name
@@ -727,53 +731,55 @@ export function AgentXCompareHero({
                 })}
               </div>
             )}
-            <nav aria-label={t.ledgerTitle} className="divide-y divide-border/20">
-              {ledgerModels.map((model) => (
-                <CompareIndexTrackedLink
-                  key={model.slug}
-                  data-testid={`compare-agentx-model-${model.slug}`}
-                  href={agentxDashboardHref(locale, model)}
-                  analyticsEvent="compare_agentx_model_clicked"
-                  analyticsTarget={model.slug}
-                  analyticsSurface={surface}
-                  appNavigation
-                  className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    {MODEL_LOGOS[model.slug] && (
-                      <img
-                        src={MODEL_LOGOS[model.slug]}
-                        alt=""
-                        aria-hidden="true"
-                        width={32}
-                        height={32}
-                        loading="lazy"
-                        className="size-8 shrink-0 object-contain"
-                      />
-                    )}
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
-                        {ledgerTitle(model.label)}
-                        {isNewAgentxModel(model) && (
-                          <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
-                        )}
-                      </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {ledgerSubtitle(model.label, locale)}
+            {ledgerModels.length > 0 && (
+              <nav aria-label={t.ledgerTitle} className="divide-y divide-border/20">
+                {ledgerModels.map((model) => (
+                  <CompareIndexTrackedLink
+                    key={model.slug}
+                    data-testid={`compare-agentx-model-${model.slug}`}
+                    href={agentxDashboardHref(locale, model)}
+                    analyticsEvent="compare_agentx_model_clicked"
+                    analyticsTarget={model.slug}
+                    analyticsSurface={surface}
+                    appNavigation
+                    className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      {MODEL_LOGOS[model.slug] && (
+                        <img
+                          src={MODEL_LOGOS[model.slug]}
+                          alt=""
+                          aria-hidden="true"
+                          width={32}
+                          height={32}
+                          loading="lazy"
+                          className="size-8 shrink-0 object-contain"
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
+                          {ledgerTitle(model.label)}
+                          {isNewAgentxModel(model) && (
+                            <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
+                          )}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {ledgerSubtitle(model.label, locale)}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-brand">
-                    <span className="max-sm:sr-only">{t.modelAction}</span>
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="size-3.5 max-sm:hidden motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
-                    />
-                    <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
-                  </span>
-                </CompareIndexTrackedLink>
-              ))}
-            </nav>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-brand">
+                      <span className="max-sm:sr-only">{t.modelAction}</span>
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="size-3.5 max-sm:hidden motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
+                      />
+                      <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
+                    </span>
+                  </CompareIndexTrackedLink>
+                ))}
+              </nav>
+            )}
           </div>
         </div>
       </Card>
