@@ -374,7 +374,7 @@ The address bar names each selection the way the rest of the site does; the API 
 
 The player and overview API show the same `visual` scan of all original frames. It counts near-black frames, low-change spans lasting at least 0.5 seconds and bursts of rapid brightness changes. Select the first occurrence to pause there.
 
-If the optional scan read times out, the published artifact marks `visualUnavailable: true` rather than presenting an empty scan as a result. The player retries only the compact `format=visual` read, which returns current approved scans without media or PSNR. An empty successful read can gain scans later; a withdrawn scan disappears on the next read.
+When the optional scan cannot be read, the published artifact includes `visualUnavailable: true`. The player requests only the latest approved scans with `format=visual`. On HTTP 503 it waits 1, 3 and 9 seconds between attempts, then offers Retry. A successful empty response clears the scan. The next refresh can pick up a newly approved result.
 
 These patterns can be intentional. The scan does not judge prompt fidelity or audio, assign a quality score or change rankings. NeuroSpark answers stay private.
 
@@ -847,7 +847,7 @@ AGENTS.md requires read-only API coverage for every view and control. Admin and 
 - 每个配对都是 `unjudged`，且 `releaseQualified: false`：PSNR 没有阈值，不得用它做门槛。
 - JSON 使用与 UI 相同的所选产物和匹配函数，因此两者不会不一致。修改时两边一起改。
 - 播放器和 API 显示相同的逐帧检查结果 `visual`。它统计接近全黑的帧、变化很小且持续至少半秒的片段和亮度快速交替的片段。点击首次出现的时间可暂停在对应画面。
-- 可选逐帧检查读取超时时，已发布产物标记 `visualUnavailable: true`，不会把空列表当作检查结果。播放器只重试不含媒体或 PSNR 的 `format=visual` 精简读取，并重新核对当前批准状态。成功读取的空列表日后仍可能新增检查；已撤回的检查会在下一次读取时消失。
+- 逐帧结果暂时无法读取时，发布记录带有 `visualUnavailable: true`。播放器用 `format=visual` 单独读取最新获准公开的结果。遇到 HTTP 503 会依次等 1、3、9 秒后重试，仍失败才显示“重试”按钮。成功读取空列表会清除旧结果，下次刷新可以显示新获准公开的结果。
 - 这些现象可能是有意的镜头效果。检查不判断提示词匹配度，不评音频，不打总分，也不影响排名。NeuroSpark 的回答仅供内部试验。
 - JSON 在 `clipQuality` 中返回每一组，其 `status` 按读取成功的所选侧数量取 `ready`、`partial` 或 `unavailable`。
 - CSV 没有 PSNR 列。
