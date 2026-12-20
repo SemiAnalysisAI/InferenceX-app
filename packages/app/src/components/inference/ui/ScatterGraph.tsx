@@ -2468,6 +2468,8 @@ const ScatterGraph = React.memo(
           color: 'var(--primary)',
           halo: 'var(--background)',
           caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
         });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',

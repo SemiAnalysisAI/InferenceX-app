@@ -615,7 +615,7 @@ export function computeMaxXRulerGeometry(
 export function renderMaxXRulers(
   group: GroupSelection,
   entries: MaxXRulerGeometry[],
-  opts: PerfRulerRenderOptions & { caption?: string },
+  opts: PerfRulerRenderOptions & { caption?: string; chartWidth?: number; chartHeight?: number },
 ): void {
   const selection = group
     .selectAll<SVGGElement, MaxXRulerGeometry>('.perf-ruler-maxx')
@@ -647,6 +647,13 @@ export function renderMaxXRulers(
   const merged = entered.merge(selection).style('pointer-events', 'none');
   const cap = opts.capHalfWidth ?? 6;
   const fontSize = opts.labelFontSize ?? 24;
+  const narrow = (opts.chartWidth ?? Infinity) < 500;
+  // Label under the line when it fits above the x axis, else left of the line start.
+  const below = (e: MaxXRulerGeometry) =>
+    opts.chartHeight === undefined || e.y + 6 + fontSize * 1.05 <= opts.chartHeight;
+  const labelY = (e: MaxXRulerGeometry) =>
+    below(e) ? e.y + 6 + fontSize * 0.8 : e.y + fontSize * 0.35;
+  const labelX = (e: MaxXRulerGeometry) => (below(e) ? (e.x1 + e.x2) / 2 : e.x1 - 8);
   merged
     .select('.prh-line')
     .attr('x1', (e) => e.x1)
@@ -679,8 +686,8 @@ export function renderMaxXRulers(
     .attr('fill', opts.color);
   merged
     .select('.prh-text')
-    .attr('x', (e) => (e.x1 + e.x2) / 2)
-    .attr('y', (e) => e.y + 6 + fontSize * 0.8)
+    .attr('x', labelX)
+    .attr('y', labelY)
     .attr('font-size', `${fontSize}px`)
     .attr('fill', opts.color)
     .attr('stroke', opts.halo ?? 'var(--background)')
@@ -688,11 +695,11 @@ export function renderMaxXRulers(
     .text((e) => e.ratioLabel);
   merged
     .select('.prh-caption')
-    .attr('x', (e) => (e.x1 + e.x2) / 2 + 6)
-    .attr('y', (e) => e.y + 6 + fontSize * 0.8)
+    .attr('x', (e) => labelX(e) + 6)
+    .attr('y', labelY)
     .attr('font-size', px(CHART_TYPE.axisLabel))
     .attr('fill', opts.color)
     .attr('stroke', opts.halo ?? 'var(--background)')
     .attr('stroke-width', 4)
-    .text(opts.caption ?? '');
+    .text((e) => (narrow || !below(e) ? '' : (opts.caption ?? '')));
 }

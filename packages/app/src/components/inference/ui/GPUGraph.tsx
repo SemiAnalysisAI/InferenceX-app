@@ -1068,6 +1068,7 @@ const GPUGraph = React.memo(
             chartWidth: width,
             chartHeight: height,
             obstacles: pillObstacles(zoomGroup),
+            fontSize: width < 500 ? 22 : undefined,
           });
           for (const [index, ruler] of state.rulers.entries()) {
             const geometry = geometries[index];
@@ -1095,10 +1096,13 @@ const GPUGraph = React.memo(
           color: 'var(--primary)',
           halo: 'var(--background)',
           caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
         });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
+          labelFontSize: width < 500 ? 22 : undefined,
           onDelete: (id) => {
             track('gpu_timeseries_perf_ruler_deleted');
             setPerfRulerState((prev) => deletePerfRuler(prev, id));
