@@ -3,6 +3,7 @@ import type { CaseRecord } from './compare';
 import { videoHistoryEntry, type VideoHistoryPage } from './history';
 import { namedRunPoints } from './points';
 import {
+  matchedVisualChecks,
   publishedResultsSide,
   resultsClipEvidence,
   resultsClipGroups,
@@ -142,6 +143,21 @@ describe('results clip matching', () => {
       visual: assessment,
     });
     expect(resultsClipEvidence([show('f'.repeat(64))])[0].clips[0]).not.toHaveProperty('visual');
+    const scan = { cell: c.cell_id, slot: c.slot_id, mediaSha: c.media_sha256, assessment };
+    expect(matchedVisualChecks([scan, scan], c.cell_id, assessed).size).toBe(0);
+    expect(
+      matchedVisualChecks([scan], c.cell_id, { ...assessed, mediaShaByPath: new Map() }).size,
+    ).toBe(0);
+    expect(
+      publishedResultsSide(
+        {
+          ...f.stored,
+          sources: [...f.stored.sources, { ...f.stored.sources[0], kind: 'fidelity' }],
+          visual: [scan],
+        },
+        point,
+      ).visual,
+    ).toBeUndefined();
   });
   it('groups exact seeds and workloads by recorded take without shifting missing records', () => {
     const later = record({ slotId: 'measurement-r002-c001', seconds: 121 });

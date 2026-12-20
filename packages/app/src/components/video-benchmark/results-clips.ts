@@ -45,8 +45,28 @@ export interface ResultsClipSide extends CompareSide {
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
   visual?: ReadonlyMap<string, VisualAssessment>;
+  mediaShaByPath?: ReadonlyMap<string, string>;
   /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
   cfg?: number | null;
+}
+
+export function matchedVisualChecks(
+  scans: readonly VisualClip[],
+  cellId: string | null,
+  side: Pick<ResultsClipSide, 'records' | 'media' | 'mediaShaByPath'>,
+): Map<string, VisualAssessment> {
+  const visual = new Map<string, VisualAssessment>();
+  for (const record of side.records) {
+    const path = record.mediaPath;
+    if (!path || !side.media.has(path)) continue;
+    const sha = side.mediaShaByPath?.get(path);
+    if (!sha) continue;
+    const matches = scans.filter(
+      (scan) => scan.cell === cellId && scan.slot === record.slotId && scan.mediaSha === sha,
+    );
+    if (matches.length === 1) visual.set(record.slotId, matches[0].assessment);
+  }
+  return visual;
 }
 
 export function publishedResultsSide(
@@ -98,23 +118,15 @@ export function publishedResultsSide(
     else if (saved.qualityUnreadable)
       unscored.set(record.slotId, { reason: 'unreadable', fields: [] });
   }
-  const visual = saved.visual && new Map<string, VisualAssessment>();
-  if (visual && saved.sources.length === 1) {
-    const hashes = new Map(sources[0].checksums);
-    for (const record of side.records) {
-      if (!record.mediaPath || !side.media.has(record.mediaPath)) continue;
-      const matches = saved.visual!.filter(
-        (v) =>
-          v.cell === cell.id &&
-          v.slot === record.slotId &&
-          v.mediaSha === hashes.get(record.mediaPath!),
-      );
-      if (matches.length === 1) visual.set(record.slotId, matches[0].assessment);
-    }
-  }
+  const mediaShaByPath = new Map(sources[0].checksums);
+  const visual =
+    saved.visual && saved.sources.length === 1
+      ? matchedVisualChecks(saved.visual, cell.id, { ...side, mediaShaByPath })
+      : undefined;
   return {
     ...side,
     ...(visual && { visual }),
+    mediaShaByPath,
     pointId: point.id,
     hardwareKey: point.hardwareKey ?? '',
     generationKey: identified ? (point.workloadKey ?? '') : '',

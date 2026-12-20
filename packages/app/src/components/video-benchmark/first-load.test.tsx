@@ -132,7 +132,8 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
       },
     ],
   ]);
-  const fetch = vi.fn(() => Promise.resolve(Response.json(stored)));
+  const refresh = Promise.withResolvers<Response>();
+  const fetch = vi.fn(() => refresh.promise);
   stubGlobal('fetch', fetch);
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   const client = new QueryClient();
@@ -169,8 +170,74 @@ it('seeks the cited frame without PSNR and removes withdrawn checks on refocus w
   });
   await eventually(() => expect(panel.isConnected).toBe(false));
   expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('format=visual'), expect.anything());
+  await act(async () => {
+    refresh.resolve(Response.json({ visual: [] }));
+    await refresh.promise;
+  });
+  expect(panel.isConnected).toBe(false);
   expect(video.isConnected).toBe(true);
   expect(video.currentTime).toBeCloseTo(1.25 + 0.5 / 24);
+});
+
+it('recovers a cold Frame scan with a bounded compact retry', async () => {
+  const { stored, attachment } = referenceQualityFixture(20);
+  const candidate = attachment.pairs[0].candidate;
+  stored.sources[0].assets = [[candidate.media_path, { url: '/a.mp4', downloadUrl: '/a.mp4' }]];
+  const point = namedRunPoints(
+    [{ schemaVersion: 1, entries: [videoHistoryEntry(stored, null)], nextPage: null }],
+    stored.runId,
+  ).find((p) => p.cell === 'c1')!;
+  const side = publishedResultsSide({ ...stored, visual: [] }, point);
+  const assessment = {
+    status: 'complete' as const,
+    frameCount: 124,
+    revision: 'vgx-frames-v1',
+    checkedAt: '2026-12-17',
+    darkFrames: null,
+    stillSpans: { count: 1, first: 1.25 },
+    brightnessAlternation: null,
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ visual: [] }))
+    .mockResolvedValueOnce(Response.json({ error: 'Frame scan read unavailable' }, { status: 503 }))
+    .mockResolvedValueOnce(
+      Response.json({
+        visual: [
+          {
+            cell: candidate.cell_id,
+            slot: candidate.slot_id,
+            mediaSha: candidate.media_sha256,
+            assessment,
+          },
+        ],
+      }),
+    );
+  stubGlobal('fetch', fetch);
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  const open = (initialSide: typeof side) =>
+    mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <VideoResultsClips
+          points={[point]}
+          initialSides={{ [videoClipSourceKey(point)]: initialSide }}
+          colorFor={() => 'black'}
+          against="reference"
+          onAgainstChange={() => {}}
+          onSubjectChange={() => {}}
+          onShow={() => {}}
+          reveal={0}
+        />
+      </QueryClientProvider>,
+    );
+  open(side);
+  await eventually(() => expect(fetch).toHaveBeenCalledTimes(1));
+  open(side);
+  expect(document.querySelector('button[aria-label$="at 1.25 s"]')).toBeNull();
+  await eventually(() => get('button[aria-label$="at 1.25 s"]'));
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('format=visual'), expect.anything());
 });
 
 it('defers distant phone posters until their tiles approach the strip without changing the stage', async () => {

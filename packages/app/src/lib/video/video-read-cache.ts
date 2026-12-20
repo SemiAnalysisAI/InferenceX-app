@@ -1,4 +1,5 @@
 import type { StoredArtifact } from '@/components/video-benchmark/stored';
+import type { VisualClip } from '@/components/video-benchmark/visual-checks';
 import { cachedQuery, videoCacheTag } from '@/lib/cache/api-cache';
 import { databasePublishedArtifact, databaseVideoHistory } from './video-db-read';
 import { publishedVideoHistory } from './video-history-store';
@@ -104,23 +105,12 @@ const cachedDerivedMediaListing = cachedQuery(
 
 let stalledReads = 0;
 
-export async function cachedPublishedArtifact(runId: string, artifactId: string) {
-  const [saved, media] = await Promise.all([
-    cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
-    // A missing listing only costs download size and posters; the sealed originals still play.
-    cachedDerivedMediaListing().then(
-      (entries) => new Map(entries),
-      () => new Map<string, DerivedMedia>(),
-    ),
-  ]);
-  if (!saved) return null;
-  const published = withDerivedMedia(saved, media);
-  if (process.env.VGX_VISUAL_PUBLIC !== '1') return published;
+type VisualRead = { status: 'available'; visual: VisualClip[] } | { status: 'unavailable' };
+
+async function readVisual(saved: StoredArtifact): Promise<VisualRead> {
   // A timeout doesn't cancel the query. Keep other reads off the pool until it drains.
-  if (stalledReads) return { ...published, visual: [] };
-  const checks = import('./video-visual').then(({ withVisualChecks }) =>
-    withVisualChecks(published),
-  );
+  if (stalledReads) return { status: 'unavailable' };
+  const checks = import('./video-visual').then(({ withVisualChecks }) => withVisualChecks(saved));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -133,11 +123,36 @@ export async function cachedPublishedArtifact(runId: string, artifactId: string)
     }, 500);
   });
   try {
-    return await Promise.race([checks, timeout]);
+    const { visual } = await Promise.race([checks, timeout]);
+    return { status: 'available', visual };
   } catch {
     console.warn('VideoGenX visual checks unavailable');
-    return { ...published, visual: [] };
+    return { status: 'unavailable' };
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function cachedPublishedVisual(runId: string, artifactId: string) {
+  if (process.env.VGX_VISUAL_PUBLIC !== '1') return { status: 'absent' as const };
+  const saved = await cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId);
+  return saved ? readVisual(saved) : { status: 'absent' as const };
+}
+
+export async function cachedPublishedArtifact(runId: string, artifactId: string) {
+  const [saved, media] = await Promise.all([
+    cachedStoredArtifact(videoReadsFromDatabase(), runId, artifactId),
+    // A missing listing only costs download size and posters; the sealed originals still play.
+    cachedDerivedMediaListing().then(
+      (entries) => new Map(entries),
+      () => new Map<string, DerivedMedia>(),
+    ),
+  ]);
+  if (!saved) return null;
+  const published = withDerivedMedia(saved, media);
+  if (process.env.VGX_VISUAL_PUBLIC !== '1') return published;
+  const read = await readVisual(published);
+  return read.status === 'available'
+    ? { ...published, visual: read.visual }
+    : { ...published, visual: [], visualUnavailable: true as const };
 }

@@ -5,10 +5,12 @@ import { ChevronRight } from 'lucide-react';
 import { track } from '@/lib/analytics/analytics';
 import { videoClipSourceKey } from './initial-data';
 import type { VideoPoint } from './metrics';
-import { readPointArtifact } from './point-artifact';
-import { publishedResultsSide, type ResultsClip } from './results-clips';
+import { matchedVisualChecks, type ResultsClip } from './results-clips';
+import type { VisualAssessment, VisualClip } from './visual-checks';
 
 const patterns = ['darkFrames', 'stillSpans', 'brightnessAlternation'] as const;
+
+const transientVisualRead = new Error('Frame scan read unavailable');
 
 const STRINGS = {
   en: {
@@ -54,22 +56,28 @@ export default function VideoFrameScan({
   locale: 'en' | 'zh';
   onSeek: (seconds: number) => void;
 }) {
-  // The publication is immutable, but its checks can arrive late or be withdrawn.
-  // Share one read across slots and leave the media and PSNR caches alone.
+  // Checks can arrive late or be withdrawn. Share one compact read across slots.
   const checks = useQuery({
     queryKey: ['vgx-visual', videoClipSourceKey(point)],
-    // A timed-out read also returns an empty list. Recheck it once on mount.
     initialData: clip.side.visual?.size ? clip.side.visual : undefined,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    retry: false,
+    retry: (failures, error) => failures < 3 && error === transientVisualRead,
+    retryDelay: (attempt) => 1_000 * 2 ** attempt,
     queryFn: async ({ signal }) => {
-      const saved = await readPointArtifact(point, null, signal);
-      return saved ? (publishedResultsSide(saved, point).visual ?? null) : null;
+      const response = await fetch(
+        `/api/video-runs?run=${encodeURIComponent(point.runId)}&artifact=${encodeURIComponent(String(point.artifactId))}&format=visual`,
+        { signal },
+      );
+      if (response.status === 204) return new Map<string, VisualAssessment>();
+      if (response.status === 503) throw transientVisualRead;
+      if (!response.ok) throw new Error('Frame scan read failed');
+      const data = (await response.json()) as { visual: VisualClip[] };
+      return matchedVisualChecks(data.visual, point.cell, clip.side);
     },
   });
   const check = checks.data?.get(clip.record.slotId);
-  if (!check || checks.isError) return null;
+  if (!check || checks.isFetching || checks.isError) return null;
   const s = STRINGS[locale];
   const heading = (
     <span className="font-semibold">
