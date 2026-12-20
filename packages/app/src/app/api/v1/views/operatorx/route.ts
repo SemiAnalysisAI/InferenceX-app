@@ -1,13 +1,29 @@
 import { rooflineBound } from '@/components/operatorx/compare/roofline-bound';
 import { sizeBin } from '@/components/operatorx/model-view/OpBars';
+import {
+  hardwareLabel,
+  measuredHardware,
+  peakBandwidthTBs,
+  peakTflops,
+  scaleUpTBs,
+} from '@/components/operatorx/compare/hardware';
+import { METRICS, type MetricId } from '@/components/operatorx/compare/metrics';
 import type { NextRequest } from 'next/server';
 
 import { cachedJson, operatorXCacheTag } from '@/lib/cache/api-cache';
-import { getComparison, isPartialComparison } from '@/lib/operatorx/service';
+import { distributionView } from '@/lib/operatorx/distribution-view';
+import { rooflineSummary } from '@/lib/operatorx/roofline-summary';
+import {
+  getComparison,
+  getTimelines,
+  isPartialComparison,
+  listRuns,
+} from '@/lib/operatorx/service';
 import { operatorXCategoryPath } from '@/lib/routing/operatorx-category';
 import { csvResponse } from '@/lib/views-api/csv';
 import { runViewsRoute, ViewsApiParamError, ViewsUpstreamError } from '@/lib/views-api/errors';
 import {
+  parseBoolParam,
   parseEnumParam,
   parseFormatParam,
   parseFreeListParam,
@@ -16,11 +32,13 @@ import {
 } from '@/lib/views-api/params';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
 import {
+  type Comparison,
   comparisonModels,
   type ComparisonOp,
   comparisonView,
   type ComparisonView,
 } from '@semianalysisai/inferencex-db/operatorx/compare';
+import { KERNEL_CATEGORIES } from '@semianalysisai/inferencex-db/operatorx/timeline';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -37,6 +55,43 @@ interface CaseFilter {
 }
 const NO_FILTER: CaseFilter = { precision: null, bin: null };
 const PAGE_SIZE = 100;
+const VIEWS = ['rows', 'compare', 'timeline'] as const;
+type ViewKind = (typeof VIEWS)[number];
+/** Parameters each view reads; any other allowlisted parameter is rejected for that view. */
+const VIEW_PARAMS: Record<ViewKind, readonly string[]> = {
+  rows: [
+    'view',
+    'op',
+    'workload',
+    'model',
+    'parallel',
+    'hardware',
+    'status',
+    'precision',
+    'bin',
+    'page',
+    'format',
+  ],
+  compare: [
+    'view',
+    'op',
+    'workload',
+    'model',
+    'parallel',
+    'hardware',
+    'metric',
+    'matchedOnly',
+    'normalized',
+    'summaryPrecision',
+    'summaryNormalized',
+    'summarySharedOnly',
+    'format',
+  ],
+  timeline: ['view', 'op', 'run', 'index', 'revision', 'format'],
+};
+const METRIC_IDS = METRICS.map((m) => m.id);
+/** Run ids and revisions as the page-owned timelines route accepts them. */
+const REF_PART = /^[\w.-]{1,128}$/;
 /** The `parallel` value for one device, which has the empty split key. */
 const ONE_DEVICE = '1';
 
@@ -127,6 +182,190 @@ function pageUrl(
   return `${operatorXCategoryPath(view.model ? 'model' : op)}?${q}`;
 }
 
+/** The selectable workloads, models, splits and GPUs of a comparison. */
+function viewOptions(comparison: Comparison, view: ComparisonView, models: string[]) {
+  return {
+    ops: OPS,
+    workloads: comparison.workloads.map((w) => ({
+      id: w.id,
+      label: w.label,
+      cases: w.cases,
+      hardware: w.hardware,
+    })),
+    models,
+    parallel: view.parallelOptions.map((o) => ({
+      key: o.key || ONE_DEVICE,
+      label: o.label,
+      cases: o.cases,
+    })),
+    hardware: view.hardware.map((h) => ({ id: h.id, runner: h.runner, runs: h.runs })),
+  };
+}
+
+/** Peak references the page normalizes against; null where no reference is documented. */
+function hardwareReference(h: ComparisonView['hardware'][number]) {
+  return {
+    id: h.id,
+    label: hardwareLabel(h.id),
+    runner: h.runner,
+    peakTflops: {
+      bf16: peakTflops(h.id, 'bf16'),
+      fp8: peakTflops(h.id, 'fp8'),
+      fp4: peakTflops(h.id, 'fp4'),
+    },
+    memoryBandwidthTBs: peakBandwidthTBs(h.id),
+    scaleUpTBs: scaleUpTBs(h.id),
+    reference: h.reference
+      ? {
+          memoryBandwidthAssumed: h.reference.memoryBandwidthAssumed,
+          source: h.reference.source,
+          qualification: h.reference.qualification,
+        }
+      : null,
+  };
+}
+
+interface CompareSelection {
+  op: ComparisonOp;
+  comparison: Comparison;
+  view: ComparisonView;
+  models: string[];
+  picked: string[];
+}
+
+/**
+ * `view=compare`: the /opx comparison panels. Box quantiles come from the same
+ * distributionView and the median/best roofline bars from the same rooflineSummary the
+ * page and its page-owned compare route use; caseIndices index the returned `cases`.
+ */
+function compareResponse(
+  request: NextRequest,
+  s: URLSearchParams,
+  { op, comparison, view, models, picked }: CompareSelection,
+) {
+  const metric = parseEnumParam(s.get('metric'), 'metric', METRIC_IDS, 'tflops') as MetricId;
+  const matchedOnly = parseBoolParam(s.get('matchedOnly'), 'matchedOnly', true);
+  const normalized = parseBoolParam(s.get('normalized'), 'normalized', false);
+  const summaryPrecision = s.has('summaryPrecision')
+    ? parseEnumParam(s.get('summaryPrecision'), 'summaryPrecision', PRECISIONS, 'bf16')
+    : view.defaults.rooflinePrecision;
+  const summaryNormalized = parseBoolParam(
+    s.get('summaryNormalized'),
+    'summaryNormalized',
+    view.defaults.rooflineNormalized,
+  );
+  const summarySharedOnly = parseBoolParam(s.get('summarySharedOnly'), 'summarySharedOnly', true);
+  // The page charts GPUs with at least one successful result, narrowed by its GPU picks.
+  const measured = measuredHardware([view]);
+  const hardware = picked.length > 0 ? measured.filter((h) => picked.includes(h)) : measured;
+  const distribution = distributionView(view, { metric, hardware, matchedOnly, normalized });
+  const roofline = rooflineSummary(view, {
+    precision: summaryPrecision,
+    hardware,
+    normalized: summaryNormalized,
+    sharedOnly: summarySharedOnly,
+  });
+  const q = new URLSearchParams(
+    view.model ? { model: view.model } : { workload: view.workload ?? '' },
+  );
+  if (view.parallel) q.set('parallel', view.parallel);
+  if (picked.length > 0) q.set('hardware', picked.join(','));
+  if (s.has('metric')) q.set('metric', metric);
+  if (s.has('summaryPrecision') && summaryPrecision) q.set('summaryPrecision', summaryPrecision);
+  if (s.has('summaryNormalized')) q.set('summaryNormalized', String(summaryNormalized));
+  if (s.has('summarySharedOnly')) q.set('summarySharedOnly', String(summarySharedOnly));
+  const cache = isPartialComparison(comparison)
+    ? { cacheControl: 'no-store' }
+    : { tag: operatorXCacheTag() };
+  return cachedJson(
+    request,
+    {
+      view: 'operatorx',
+      apiVersion: 'v1',
+      params: {
+        view: 'compare',
+        op,
+        workload: view.workload,
+        model: view.model,
+        parallel: view.parallel || ONE_DEVICE,
+        hardware,
+        metric,
+        matchedOnly,
+        normalized,
+        summaryPrecision,
+        summaryNormalized,
+        summarySharedOnly,
+        format: 'json',
+      },
+      options: viewOptions(comparison, view, models),
+      url: `${operatorXCategoryPath(view.model ? 'model' : op)}?${q}`,
+      hardware: view.hardware.map(hardwareReference),
+      cases: view.cases.map((c) => ({
+        case_key: c.key,
+        op_type: c.opType,
+        shape: c.shape,
+        precision: c.precision,
+        compute_precision: c.computePrecision,
+        x: c.x,
+        flops: c.flops,
+        bytes: c.bytes,
+      })),
+      distribution,
+      rooflineSummary: roofline,
+    },
+    cache,
+  );
+}
+
+/**
+ * `view=timeline`: the kernel timeline CaseDetail draws for one stored result, read
+ * through the same getTimelines as the page. `revision` defaults to the run's current
+ * revision; a result that is gone, replaced or of another op family is a 404.
+ */
+async function timelineResponse(request: NextRequest, s: URLSearchParams, op: ComparisonOp) {
+  const run = s.get('run');
+  if (!run) throw new ViewsApiParamError('run', 'view=timeline needs run');
+  if (!REF_PART.test(run)) throw new ViewsApiParamError('run', `Invalid run: ${run}`);
+  if (!s.has('index')) throw new ViewsApiParamError('index', 'view=timeline needs index');
+  const index = parseNumberParam(s.get('index'), 'index', 0, { min: 0, integer: true });
+  let revision = s.get('revision');
+  if (revision !== null && !REF_PART.test(revision))
+    throw new ViewsApiParamError('revision', `Invalid revision: ${revision}`);
+  let result;
+  try {
+    if (revision === null) {
+      const runs = await listRuns();
+      const ref = runs.find((r) => r.run_id === run);
+      if (!ref) throw new ViewsUpstreamError(404, `Unknown run: ${run}`, 'run_not_found');
+      revision = ref.revision ?? String(ref.run_attempt);
+    }
+    result = await getTimelines(op, [`${run}:${index}:${revision}`]);
+  } catch (error) {
+    if (error instanceof ViewsUpstreamError) throw error;
+    console.error('OperatorX timeline view', error);
+    throw new ViewsUpstreamError(503);
+  }
+  const ref = `${run}:${index}:${revision}`;
+  if (!result.known)
+    throw new ViewsUpstreamError(
+      404,
+      `No ${op} result ${index} at revision ${revision} of run ${run}`,
+      'result_not_found',
+    );
+  return cachedJson(
+    request,
+    {
+      view: 'operatorx',
+      apiVersion: 'v1',
+      params: { view: 'timeline', op, run, index, revision, format: 'json' },
+      ref,
+      categories: KERNEL_CATEGORIES,
+      timeline: result.timelines[ref] ?? null,
+    },
+    { tag: operatorXCacheTag() },
+  );
+}
+
 /**
  * GET /api/v1/views/operatorx
  *
@@ -138,8 +377,19 @@ export function GET(request: NextRequest) {
   return runViewsRoute('operatorx', async () => {
     const s = request.nextUrl.searchParams;
     validateParams(s, VIEW_QUERY_PARAMS.operatorx);
+    const kind = parseEnumParam(s.get('view'), 'view', VIEWS, 'rows');
+    for (const key of s.keys())
+      if (!VIEW_PARAMS[kind].includes(key))
+        throw new ViewsApiParamError(
+          key,
+          `Parameter ${key} does not apply to view=${kind}`,
+          VIEW_PARAMS[kind],
+        );
     const format = parseFormatParam(s.get('format'));
+    if (kind !== 'rows' && format !== 'json')
+      throw new ViewsApiParamError('format', `view=${kind} is JSON only`, ['json']);
     const op = parseEnumParam(s.get('op'), 'op', OPS, 'gemm');
+    if (kind === 'timeline') return timelineResponse(request, s, op);
     const status = parseEnumParam(s.get('status'), 'status', STATUSES, 'ok');
     if (s.has('workload') && s.has('model'))
       throw new ViewsApiParamError('model', 'Pass workload or model, not both');
@@ -179,6 +429,8 @@ export function GET(request: NextRequest) {
     const unknown = picked.find((h) => !available.includes(h));
     if (unknown)
       throw new ViewsApiParamError('hardware', `Unknown hardware: ${unknown}`, available);
+    if (kind === 'compare')
+      return compareResponse(request, s, { op, comparison, view, models, picked });
     const hardware = picked.length > 0 ? picked : available;
     const filter: CaseFilter = {
       precision: s.has('precision')
@@ -220,22 +472,7 @@ export function GET(request: NextRequest) {
           page,
           format,
         },
-        options: {
-          ops: OPS,
-          workloads: comparison.workloads.map((w) => ({
-            id: w.id,
-            label: w.label,
-            cases: w.cases,
-            hardware: w.hardware,
-          })),
-          models,
-          parallel: view.parallelOptions.map((o) => ({
-            key: o.key || ONE_DEVICE,
-            label: o.label,
-            cases: o.cases,
-          })),
-          hardware: view.hardware.map((h) => ({ id: h.id, runner: h.runner, runs: h.runs })),
-        },
+        options: viewOptions(comparison, view, models),
         url: pageUrl(op, view, picked, filter),
         total,
         pageSize: PAGE_SIZE,

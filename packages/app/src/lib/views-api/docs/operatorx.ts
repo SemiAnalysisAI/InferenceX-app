@@ -7,6 +7,7 @@ import type {
 import { API_BASE_URL } from '@/lib/api/api-documentation-base';
 import {
   text,
+  booleanSchema,
   stringSchema,
   numberSchema,
   integerSchema,
@@ -112,6 +113,80 @@ const parameters: readonly ApiParameter[] = [
     { type: 'string', enum: ['json', 'csv'], default: 'json' },
     'json',
   ),
+  query(
+    'view',
+    'rows (default) returns the flat case rows. Beta, while the /opx UI is redesigned: compare returns the comparison panels (hardware peak references, per-GPU quantile boxes, median and best roofline bars); timeline returns one stored result’s kernel timeline as the case detail draws it. compare and timeline are JSON only, and each view rejects the other views’ parameters.',
+    'rows（默认）返回平面用例行。以下为 Beta，/opx 界面重新设计期间可能变化：compare 返回对比面板（硬件峰值参考、各 GPU 分位数箱线统计、roofline 中位数与最佳柱）；timeline 返回单个存储结果的内核时间线，与用例详情绘制的一致。compare 与 timeline 仅支持 JSON，各视图拒绝其他视图的参数。',
+    { type: 'string', enum: ['rows', 'compare', 'timeline'], default: 'rows' },
+    'compare',
+  ),
+  query(
+    'metric',
+    'view=compare: distribution metric (latency, tflops, bandwidth, computeUtil, bandwidthUtil, rooflineUtil), the page URL metric. Default tflops.',
+    'view=compare：分布指标（latency、tflops、bandwidth、computeUtil、bandwidthUtil、rooflineUtil），对应页面 URL 参数 metric。默认 tflops。',
+    {
+      type: 'string',
+      enum: ['latency', 'tflops', 'bandwidth', 'computeUtil', 'bandwidthUtil', 'rooflineUtil'],
+      default: 'tflops',
+    },
+    'tflops',
+  ),
+  query(
+    'matchedOnly',
+    'view=compare: true (default) keeps only cases measured on every selected GPU in the quantile boxes.',
+    'view=compare：true（默认）时分位数箱线只统计所有所选 GPU 都有测量值的用例。',
+    { type: 'string', enum: ['true', 'false'], default: 'true' },
+    'true',
+  ),
+  query(
+    'normalized',
+    'view=compare: true divides tflops by the case precision’s peak TFLOPS and bandwidth by peak TB/s (1 = 100%); latency and share metrics stay unnormalized. Default false.',
+    'view=compare：true 时 tflops 除以该用例精度的峰值 TFLOPS，带宽除以峰值 TB/s（1 = 100%）；延迟与占比类指标不归一化。默认 false。',
+    { type: 'string', enum: ['true', 'false'], default: 'false' },
+    'false',
+  ),
+  query(
+    'summaryPrecision',
+    'view=compare: compute precision of the median and best roofline bars (bf16, fp8 or fp4), the page URL summaryPrecision. Defaults to the workload’s roofline precision.',
+    'view=compare：roofline 中位数与最佳柱的计算精度（bf16、fp8 或 fp4），对应页面 URL 参数 summaryPrecision。默认取该工作负载的 roofline 精度。',
+    { type: 'string', enum: ['bf16', 'fp8', 'fp4'] },
+    'bf16',
+  ),
+  query(
+    'summaryNormalized',
+    'view=compare: true (default) reports the bars as a fraction of peak TFLOPS; false in TFLOPS. Page URL summaryNormalized.',
+    'view=compare：true（默认）时柱值为峰值 TFLOPS 的比例；false 时为 TFLOPS。对应页面 URL 参数 summaryNormalized。',
+    { type: 'string', enum: ['true', 'false'], default: 'true' },
+    'true',
+  ),
+  query(
+    'summarySharedOnly',
+    'view=compare: true (default) uses only cases measured and compute-bound on every selected GPU; false gives each GPU its own compute-bound cases. Page URL summarySharedOnly.',
+    'view=compare：true（默认）时只使用所有所选 GPU 都有测量且均为算力受限的用例；false 时每个 GPU 使用各自的算力受限用例。对应页面 URL 参数 summarySharedOnly。',
+    { type: 'string', enum: ['true', 'false'], default: 'true' },
+    'true',
+  ),
+  query(
+    'run',
+    'view=timeline: run_id of a row. Required for view=timeline.',
+    'view=timeline：行中的 run_id。view=timeline 必填。',
+    stringSchema,
+    '36372535030',
+  ),
+  query(
+    'index',
+    'view=timeline: result_index of the row, zero-based. Required for view=timeline.',
+    'view=timeline：行中的 result_index，从 0 开始。view=timeline 必填。',
+    { type: 'integer', minimum: 0 },
+    '66',
+  ),
+  query(
+    'revision',
+    'view=timeline: revision of the row. Defaults to the run’s current revision; a result replaced by a re-ingest answers 404.',
+    'view=timeline：行中的 revision。默认取该运行的当前修订；被重新入库替换的结果返回 404。',
+    stringSchema,
+    '63',
+  ),
 ];
 
 const rowSchema = objectSchema({
@@ -144,7 +219,7 @@ const rowSchema = objectSchema({
   revision: nullableStringSchema,
 });
 
-const responseSchema = objectSchema(
+const rowsSchema = objectSchema(
   {
     view: { type: 'string', enum: ['operatorx'] },
     apiVersion: { type: 'string', enum: ['v1'] },
@@ -189,6 +264,180 @@ const responseSchema = objectSchema(
   },
   ['view', 'apiVersion', 'params', 'options', 'url', 'total', 'pageSize', 'rows'],
 );
+
+const optionsSchema = rowsSchema.properties!.options;
+
+const boxSchema = objectSchema({
+  hardware: stringSchema,
+  caseIndices: arraySchema(integerSchema),
+  n: integerSchema,
+  p5: numberSchema,
+  p25: numberSchema,
+  p50: numberSchema,
+  p75: numberSchema,
+  p95: numberSchema,
+});
+
+const barSchema = objectSchema({
+  hardware: stringSchema,
+  n: integerSchema,
+  caseIndices: arraySchema(integerSchema),
+  median: numberSchema,
+  best: numberSchema,
+  medianTflops: numberSchema,
+  bestTflops: numberSchema,
+  bestCaseIndex: integerSchema,
+});
+
+const compareSchema = objectSchema(
+  {
+    view: { type: 'string', enum: ['operatorx'] },
+    apiVersion: { type: 'string', enum: ['v1'] },
+    params: objectSchema({
+      view: { type: 'string', enum: ['compare'] },
+      op: stringSchema,
+      workload: nullableStringSchema,
+      model: nullableStringSchema,
+      parallel: stringSchema,
+      hardware: arraySchema(stringSchema),
+      metric: stringSchema,
+      matchedOnly: booleanSchema,
+      normalized: booleanSchema,
+      summaryPrecision: nullableStringSchema,
+      summaryNormalized: booleanSchema,
+      summarySharedOnly: booleanSchema,
+      format: { type: 'string', enum: ['json'] },
+    }),
+    options: optionsSchema,
+    url: stringSchema,
+    hardware: arraySchema(
+      objectSchema({
+        id: stringSchema,
+        label: stringSchema,
+        runner: stringSchema,
+        peakTflops: objectSchema({
+          bf16: nullableNumberSchema,
+          fp8: nullableNumberSchema,
+          fp4: nullableNumberSchema,
+        }),
+        memoryBandwidthTBs: nullableNumberSchema,
+        scaleUpTBs: nullableNumberSchema,
+        reference: {
+          oneOf: [
+            { type: 'null' },
+            objectSchema({
+              memoryBandwidthAssumed: booleanSchema,
+              source: stringSchema,
+              qualification: stringSchema,
+            }),
+          ],
+        },
+      }),
+    ),
+    cases: arraySchema(
+      objectSchema({
+        case_key: stringSchema,
+        op_type: stringSchema,
+        shape: stringSchema,
+        precision: stringSchema,
+        compute_precision: { type: 'string', enum: ['fp4', 'fp8', 'bf16', 'other'] },
+        x: nullableNumberSchema,
+        flops: nullableNumberSchema,
+        bytes: nullableNumberSchema,
+      }),
+    ),
+    distribution: objectSchema({
+      requestedMetric: stringSchema,
+      metric: stringSchema,
+      hardware: arraySchema(stringSchema),
+      matchedOnly: booleanSchema,
+      matchedCases: integerSchema,
+      normalized: booleanSchema,
+      boxes: arraySchema(boxSchema),
+    }),
+    rooflineSummary: objectSchema({
+      precision: nullableStringSchema,
+      hardware: arraySchema(stringSchema),
+      normalized: booleanSchema,
+      sharedOnly: booleanSchema,
+      cohort: { type: 'string', enum: ['shared-compute-bound', 'per-hardware-compute-bound'] },
+      matchedCases: integerSchema,
+      caseIndices: arraySchema(integerSchema),
+      missingReferences: arraySchema(stringSchema),
+      bars: arraySchema(barSchema),
+    }),
+  },
+  [
+    'view',
+    'apiVersion',
+    'params',
+    'options',
+    'url',
+    'hardware',
+    'cases',
+    'distribution',
+    'rooflineSummary',
+  ],
+);
+
+const timelineSchema = objectSchema(
+  {
+    view: { type: 'string', enum: ['operatorx'] },
+    apiVersion: { type: 'string', enum: ['v1'] },
+    params: objectSchema({
+      view: { type: 'string', enum: ['timeline'] },
+      op: stringSchema,
+      run: stringSchema,
+      index: integerSchema,
+      revision: stringSchema,
+      format: { type: 'string', enum: ['json'] },
+    }),
+    ref: stringSchema,
+    categories: arraySchema(objectSchema({ id: stringSchema, label: stringSchema })),
+    timeline: {
+      oneOf: [
+        { type: 'null' },
+        objectSchema({
+          spanUs: numberSchema,
+          busyUs: numberSchema,
+          gapUs: numberSchema,
+          overlapUs: numberSchema,
+          lanes: arraySchema(stringSchema),
+          names: arraySchema(stringSchema),
+          categories: arraySchema(stringSchema),
+          events: arraySchema(arraySchema(numberSchema)),
+          kernels: arraySchema(
+            objectSchema({
+              name: integerSchema,
+              usPerCall: numberSchema,
+              countPerCall: numberSchema,
+              grid: { type: ['array', 'null'], items: integerSchema },
+              block: { type: ['array', 'null'], items: integerSchema },
+              regs: { type: ['integer', 'null'] },
+              smemBytes: { type: ['integer', 'null'] },
+              occupancyPct: nullableNumberSchema,
+            }),
+          ),
+          truncated: booleanSchema,
+          ranks: {
+            oneOf: [
+              { type: 'null' },
+              objectSchema({
+                world: integerSchema,
+                latencyUsMin: nullableNumberSchema,
+                skewUs: nullableNumberSchema,
+                latencyUs: arraySchema(nullableNumberSchema),
+              }),
+            ],
+          },
+        }),
+      ],
+    },
+  },
+  ['view', 'apiVersion', 'params', 'ref', 'categories', 'timeline'],
+);
+
+const responseSchema: ApiSchema = { oneOf: [rowsSchema, compareSchema, timelineSchema] };
 
 const exampleRow = {
   case_key: '{"batch":{"groups":[{"count":1,"ctx":1024,"q":1}]},...}|vllm',
@@ -292,6 +541,16 @@ const responses: readonly ApiResponse[] = [
     mediaType: 'application/json',
   },
   {
+    status: '404',
+    description: text(
+      'view=timeline only: the run is unknown, or the result is gone, replaced by a re-ingest, or of another op family. Not cached.',
+      '仅 view=timeline：运行未知，或结果已不存在、已被重新入库替换、或属于其他算子类别。不缓存。',
+    ),
+    schema: errorSchema,
+    example: { error: 'Unknown run: 123', code: 'run_not_found' },
+    mediaType: 'application/json',
+  },
+  {
     status: '503',
     description: text(
       'The OperatorX database could not be read. Not cached.',
@@ -318,8 +577,8 @@ export const operations: ApiOperation[] = [
     path: '/api/v1/views/operatorx',
     summary: text('Get the OperatorX view', '获取 OperatorX 视图'),
     description: text(
-      'OperatorX kernel-level measurements behind the /opx page: GEMM, MoE and attention ops timed on each GPU, aligned by case across hardware. One row per case and GPU, from that GPU’s newest stored run. Cases come from one workload source or from every case one model contributes, at one device split (parallel). flops and bytes are useful work per GPU (each data-parallel group’s work divided by tp), so tflops and tb_s compare across splits; they are null where the op has no defined count. roofline_us is the least time the case can take on that GPU: each stage (projection, attention core, experts, router, ...) bound by compute at the peak for its precision or by memory bandwidth, plus its collectives over the scale-up link; roofline_share is roofline_us over latency_us. run_id and result_index identify the stored result. url opens the /opx page on this selection, with the hardware list when narrowed and, for a model, modelPrecision and modelBin when filtered. Cached until new results are ingested; a response missing an unreadable run is not cached.',
-      '/opx 页面背后的 OperatorX 算子级实测数据：在各 GPU 上计时的 GEMM、MoE 与注意力算子，按用例跨硬件对齐。每个用例与 GPU 一行，取该 GPU 最新存储的运行结果。用例来自一个工作负载，或某个模型贡献的全部用例，并限定在一种设备切分（parallel）下。flops 与 bytes 为每 GPU 的有效工作量（每个数据并行组的工作量除以 tp），因此 tflops 与 tb_s 可跨切分比较；算子未定义计数时为 null。roofline_us 为该用例在该 GPU 上的最短可能时间：每个阶段（投影、注意力核心、专家、路由等）按其自身精度的峰值算力或内存带宽取较慢者，再加上经 scale-up 链路的集合通信；roofline_share 为 roofline_us 与 latency_us 之比。run_id 与 result_index 标识存储的结果。url 指向展示该选择的 /opx 页面：限定了 GPU 时附带 hardware 列表；按模型查询并做了筛选时附带 modelPrecision 和 modelBin。在新结果入库前保持缓存；缺少无法读取的运行时不缓存。',
+      'OperatorX kernel-level measurements behind the /opx page: GEMM, MoE and attention ops timed on each GPU, aligned by case across hardware. One row per case and GPU, from that GPU’s newest stored run. Cases come from one workload source or from every case one model contributes, at one device split (parallel). flops and bytes are useful work per GPU (each data-parallel group’s work divided by tp), so tflops and tb_s compare across splits; they are null where the op has no defined count. roofline_us is the least time the case can take on that GPU: each stage (projection, attention core, experts, router, ...) bound by compute at the peak for its precision or by memory bandwidth, plus its collectives over the scale-up link; roofline_share is roofline_us over latency_us. run_id and result_index identify the stored result. url opens the /opx page on this selection, with the hardware list when narrowed and, for a model, modelPrecision and modelBin when filtered. Cached until new results are ingested; a response missing an unreadable run is not cached. Beta while the /opx UI is redesigned: view=compare returns the comparison panels with the same quantile boxes (distribution) and median and best roofline bars (rooflineSummary) the page computes, per-GPU peak references (peakTflops, memoryBandwidthTBs, scaleUpTBs) and the cases their caseIndices and bestCaseIndex point into; its GPUs default to those with at least one ok result, as on the page. view=timeline with run, index and optional revision from a row returns that result’s kernel timeline (lanes, events as [name, lane, startUs, durationUs], kernels and per-rank timing) as the case detail draws it, or null when the result stored no trace.',
+      '/opx 页面背后的 OperatorX 算子级实测数据：在各 GPU 上计时的 GEMM、MoE 与注意力算子，按用例跨硬件对齐。每个用例与 GPU 一行，取该 GPU 最新存储的运行结果。用例来自一个工作负载，或某个模型贡献的全部用例，并限定在一种设备切分（parallel）下。flops 与 bytes 为每 GPU 的有效工作量（每个数据并行组的工作量除以 tp），因此 tflops 与 tb_s 可跨切分比较；算子未定义计数时为 null。roofline_us 为该用例在该 GPU 上的最短可能时间：每个阶段（投影、注意力核心、专家、路由等）按其自身精度的峰值算力或内存带宽取较慢者，再加上经 scale-up 链路的集合通信；roofline_share 为 roofline_us 与 latency_us 之比。run_id 与 result_index 标识存储的结果。url 指向展示该选择的 /opx 页面：限定了 GPU 时附带 hardware 列表；按模型查询并做了筛选时附带 modelPrecision 和 modelBin。在新结果入库前保持缓存；缺少无法读取的运行时不缓存。以下为 Beta，/opx 界面重新设计期间可能变化：view=compare 返回对比面板，包括与页面计算一致的分位数箱线统计（distribution）和 roofline 中位数与最佳柱（rooflineSummary）、各 GPU 峰值参考（peakTflops、memoryBandwidthTBs、scaleUpTBs），以及 caseIndices 与 bestCaseIndex 所指向的 cases；GPU 默认取至少有一个 ok 结果的 GPU，与页面一致。view=timeline 使用行中的 run、index 及可选的 revision，返回该结果的内核时间线（lanes、按 [name, lane, startUs, durationUs] 排列的 events、kernels 及各 rank 计时），与用例详情绘制的一致；结果未存储追踪时为 null。',
     ),
     audience: 'public',
     stability: 'beta',

@@ -269,7 +269,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-operatorx-view',
-    sourceSha256: 'f66f930fdbe5df99b73463f7875eaa6a6c405f9750d45e1e0377c9c67d4fe526',
+    sourceSha256: '23d8027324c4b52b7391d0cdc69e51142ac2aef2250e9569cacf0cf03dbaf1c8',
   },
   // Agentic Workload Explorer page backend (frozen ProxyTrace snapshot).
   {
@@ -2243,7 +2243,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'd06f6187f28e8eb7dda0addaac8d105a3a438064441509d65601e78d2b055b6a',
+    sourceSha256: '01882fd9853077b6d7c64872720aeb8bd9eb1c6fbffb950ee99fcb0910edf83c',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
