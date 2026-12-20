@@ -229,8 +229,16 @@ describe('exportToCsv', () => {
 
 describe('buildCsv spreadsheet safety', () => {
   it('neutralizes formula text but keeps negative numbers and multi-line notes as comments', () => {
-    const csv = buildCsv(['a', 'b'], [['=1+1', '-3']], ['first\nsecond']);
-    expect(csv).toContain("'=1+1,-3");
+    const csv = buildCsv(
+      ['a', 'b', 'c'],
+      [
+        ['=1+1', '-3', '+12%'],
+        ['-', '@cmd', '-A1'],
+      ],
+      ['first\nsecond'],
+    );
+    expect(csv).toContain("'=1+1,-3,+12%");
+    expect(csv).toContain("-,'@cmd,'-A1");
     expect(csv).toContain('# first\n# second');
   });
 });

@@ -791,7 +791,8 @@ describe('inferenceChartToCsv P90 latencies and run metadata', () => {
     expect(cell('P90 E2E Latency (s)')).toBe(9.68545);
     expect(cell('Scenario')).toBe('agentic-traces');
     expect(cell('Benchmark ID')).toBe(449884);
-    expect(cell('Run ID')).toBe('50182987012');
+    expect(cell('GitHub Run ID')).toBe('50182987012');
+    expect(cell('Run Attempt')).toBe('2');
     expect(cell('Image')).toBe('lmsysorg/sglang:v1');
     expect(cell('Offload Mode')).toBe('on');
     expect(cell('Decode Workers')).toBe(0);

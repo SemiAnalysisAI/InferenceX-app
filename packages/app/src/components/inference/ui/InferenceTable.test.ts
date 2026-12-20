@@ -216,7 +216,7 @@ describe('InferenceTable P90 latency columns', () => {
       'P90 E2E Latency (s)',
     );
     expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'zh').p90Ttft).toBe(
-      'P90 首 token 时延 (s)',
+      'P90 首 token 延迟 (s)',
     );
     const row = { p90_ttft: 0.86, p90_e2el: 0, rawMetricKeys: ['p90_e2el'] } as never;
     expect(p90LatencySeconds(row, 'p90_ttft')).toBeNull();

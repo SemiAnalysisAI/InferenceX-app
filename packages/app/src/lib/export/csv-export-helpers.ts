@@ -21,6 +21,8 @@ import type { SubmissionVolumeRow } from '@/lib/submissions/submissions-types';
 
 import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
+import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
+import { getDisplayLabel } from '@/lib/shared/utils';
 
 interface CsvData {
   headers: string[];
@@ -84,6 +86,8 @@ const DISPLAYED_COLUMN_INDEX = 10 + LEAD_COLUMNS.length;
 
 const runIdFromUrl = (url: string | undefined): string =>
   url?.match(/\/runs\/(?<runId>\d+)/u)?.groups?.runId ?? '';
+const runAttemptFromUrl = (url: string | undefined): string =>
+  url?.match(/\/attempts\/(?<attempt>\d+)/u)?.groups?.attempt ?? '';
 
 export function inferenceChartToCsv(
   data: InferenceData[],
@@ -132,12 +136,19 @@ export function inferenceChartToCsv(
     'Scenario',
     'Benchmark ID',
     'Run Date',
-    'Run ID',
+    'GitHub Run ID',
+    'Run Attempt',
     'Benchmark Type',
     'Image',
     'Offload Mode',
     'Prefill Workers',
     'Decode Workers',
+    'KV Offloading',
+    'Spec Algorithm',
+    'Spec Draft Model',
+    'PP',
+    'Recipe Fingerprint',
+    'Configuration',
     ...(showPowerSeries ? ['Power Series'] : []),
     ...(showRoleGpus ? ['Prefill GPUs', 'Decode GPUs'] : []),
     ...(showAllInMeasured ? ['Measured GPU Power (W/chip)', 'All-in Estimate Status'] : []),
@@ -201,11 +212,18 @@ export function inferenceChartToCsv(
         d.id ?? '',
         d.actualDate ?? d.date,
         runIdFromUrl(d.run_url),
+        runAttemptFromUrl(d.run_url),
         d.benchmark_type ?? '',
         d.image ?? '',
         d.offload_mode ?? '',
         d.prefill_num_workers ?? '',
         d.decode_num_workers ?? '',
+        d.kv_offloading ?? '',
+        d.spec_algorithm ?? '',
+        d.spec_draft_model ?? '',
+        d.pp ?? '',
+        d.recipe_fingerprint ?? '',
+        getDisplayLabel(getInferenceHardwareConfig(d.hwKey, d.model, [d])),
         ...(showPowerSeries ? [powerSeriesLabel(d, plottedMetric, powerCompare, 'en')] : []),
         ...(showRoleGpus ? [roleGpuCsvValue(d, 'prefill'), roleGpuCsvValue(d, 'decode')] : []),
         ...(showAllInMeasured

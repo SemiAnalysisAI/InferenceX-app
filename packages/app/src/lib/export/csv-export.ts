@@ -10,7 +10,8 @@ export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
   let str = typeof value === 'string' ? value : String(value);
   // A text cell that opens with a formula character runs as a formula in spreadsheets.
-  if (typeof value === 'string' && /^[=+\-@\t\r]/u.test(str) && !Number.isFinite(Number(str))) {
+  // Leave numbers, signed percentages and a bare dash alone.
+  if (typeof value === 'string' && /^(?:[=@\t\r]|[+-][^\d.\s%])/u.test(str)) {
     str = `'${str}`;
   }
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
