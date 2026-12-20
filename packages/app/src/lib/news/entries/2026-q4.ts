@@ -4,6 +4,32 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-20-glm-53-flash-b200-sglang-v1',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T22:45:19Z',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['b200_sglang'],
+      before: '2026-11-06',
+      after: '2026-12-20',
+      runs: { before: '42051031914', after: '50568710463' },
+    },
+    en: {
+      title: 'GLM-5.3 Flash FP4 on B200 SGLang v1.0.1: up to 1.5x faster per user',
+      summary:
+        'Moving the AgentX B200 SGLang recipe to the v1.0.1 image raises P90 speed per user by 1.2x to 1.5x at every concurrency from 1 to 48, while total throughput per GPU also rises, from 40.3K to 43.1K tok/s at the peak.',
+    },
+    zh: {
+      title: 'GLM-5.3 Flash FP4 在 B200 SGLang v1.0.1 上单用户速度最高提升至 1.5 倍',
+      summary:
+        'AgentX B200 SGLang 配置升级到 v1.0.1 镜像后，在 1 至 48 的各个并发下，P90 单用户速度提升至原来的 1.2 至 1.5 倍，单卡总吞吐量也同步提高，峰值从 4.03 万 tok/s 提高到 4.31 万 tok/s。',
+    },
+  },
+  {
     id: '2026-12-20-glm-53-mi355x-tokenspeed-kv-sharding',
     date: '2026-12-20',
     publishedAt: '2026-12-20T01:25:55Z',
