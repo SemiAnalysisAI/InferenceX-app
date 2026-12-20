@@ -221,15 +221,6 @@
   .minecraft header.vt-site-header [data-testid='header-brand'] .inferencex-wave-wordmark {
     min-inline-size: 104px;
   }
-  /* The Home action stays available at the stock touch size without
-     letting its long label widen the document on the smallest phones. */
-  .minecraft main [data-testid='landing-submissions-link'] ~ a[href*='/actions?'] {
-    block-size: auto;
-    min-block-size: 44px;
-    max-inline-size: 100%;
-    white-space: normal;
-    text-align: center;
-  }
 }
 .minecraft header.vt-site-header [data-mc-header-audio] {
   display: flex;
