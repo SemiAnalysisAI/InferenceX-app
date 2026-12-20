@@ -80,6 +80,7 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { exportToCsv } from '@/lib/export/csv-export';
 import {
@@ -1028,10 +1029,15 @@ function ProfitEstimatorInner({
     const pricedResults = applyTheoreticalCacheHitRate(results);
     const estimated = estimateProfitByPower(
       pricedResults,
-      (hwKey) => ({
-        powerKwPerGpu: getGpuSpecs(hwKey).power,
-        costPerGpuHour: costPerGpuHourFor(hwKey),
-      }),
+      (hwKey, result) => {
+        // A typed-in cost is the user's rate for the whole deployment.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, tcoBasis));
+        return {
+          powerKwPerGpu: specs.power,
+          costPerGpuHour:
+            costProvider === 'custom' ? costPerGpuHourFor(hwKey) : specs[costProvider],
+        };
+      },
       pricing,
       assumptions,
       powerBasis,
@@ -1056,6 +1062,8 @@ function ProfitEstimatorInner({
     chartTarget,
     mode,
     interpolationCostProvider,
+    costProvider,
+    tcoBasis,
     costPerGpuHourFor,
     assumptions,
     historyActive,

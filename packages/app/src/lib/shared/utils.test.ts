@@ -217,6 +217,57 @@ describe('calculatePowerForGpus', () => {
   });
 });
 
+describe('custom values on a row whose pools run on different chips', () => {
+  const mixed = {
+    hw: 'sn50',
+    hwKey: 'sn50' as any,
+    disagg: true,
+    num_prefill_gpu: 192,
+    num_decode_gpu: 128,
+    prefill_num_workers: 12,
+    decode_num_workers: 1,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+  };
+
+  it('weights the entered cost of each chip by its pool size', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { sn50: 4, b200: 1 });
+    // (192 × $1 + 128 × $4) ÷ 320 = $2.20 per chip-hour over 3.6M tokens per hour.
+    expect(point.costUser?.y).toBeCloseTo(2.2 / 3.6, 3);
+  });
+
+  it('keeps the published rate for a pool chip with no entry', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { sn50: 4 });
+    expect(point.costUser?.y).toBeCloseTo((192 * 2.8 + 128 * 4) / 320 / 3.6, 3);
+  });
+
+  it('applies an entry for the other pool chip alone', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { b200: 1 });
+    expect(point.costUser?.y).toBeCloseTo((192 * 1 + 128 * 2.8) / 320 / 3.6, 3);
+    const [powered] = calculatePowerForGpus([pt(mixed)], { b200: 350 });
+    expect(powered.powerUser?.y).toBeCloseTo((50 / 700) * ((192 * 350 + 128 * 700) / 320), 3);
+  });
+
+  it('leaves the row alone when neither pool chip has an entry', () => {
+    const item = pt(mixed);
+    expect(calculateCostsForGpus([item], { h100: 1 })[0]).toBe(item);
+    expect(calculatePowerForGpus([item], { h100: 1 })[0]).toBe(item);
+  });
+
+  it('weights the entered power the same way', () => {
+    const [point] = calculatePowerForGpus([pt(mixed)], { sn50: 350, b200: 700 });
+    expect(point.powerUser?.y).toBeCloseTo((50 / 700) * ((192 * 700 + 128 * 350) / 320), 3);
+  });
+
+  it('leaves a row on one chip type on its own entry', () => {
+    const single = pt({ ...mixed, prefill_hw: undefined, decode_hw: undefined });
+    expect(calculateCostsForGpus([single], { sn50: 4, b200: 1 })[0].costUser?.y).toBeCloseTo(
+      4 / 3.6,
+      3,
+    );
+  });
+});
+
 describe('computeOutputCostFields', () => {
   it('skips computation when all output cost fields already exist', () => {
     const existing = {

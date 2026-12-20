@@ -5,6 +5,7 @@ import type { AggDataEntry, InferenceData, RunInfo } from '@/components/inferenc
 import { FRAMEWORK_LABELS } from '@semianalysisai/inferencex-constants';
 
 import { DEFAULT_TCO_BASIS, getGpuSpecs, type TcoBasis } from '../catalog/constants';
+import { mixedPoolHardware, poolGpuSpecs } from '../catalog/pool-specs';
 
 const twMerge = extendTailwindMerge({
   extend: {
@@ -44,6 +45,32 @@ export function formatNumber(tickItem: number) {
   return new Intl.NumberFormat('en-US').format(tickItem);
 }
 
+/**
+ * A user-entered per-chip value for a row. Values are entered per chip type, so a row
+ * whose prefill and decode pools run on different chips takes the chip-count-weighted
+ * average of the two entries; a chip with no entry keeps its published figure.
+ */
+function mixedPoolValue(
+  item: InferenceData,
+  ownValue: number | undefined,
+  userValues: Record<string, number | undefined>,
+  field: 'costh' | 'power',
+): number | undefined {
+  const mixed = mixedPoolHardware(item);
+  if (!mixed) return ownValue;
+  const entered = (hw: string) => (hw === item.hw ? (ownValue ?? userValues[hw]) : userValues[hw]);
+  // No entry for either pool's chip: the row keeps its published metric.
+  if (entered(mixed.prefillHw) === undefined && entered(mixed.decodeHw) === undefined) {
+    return undefined;
+  }
+  const valueFor = (hw: string) => entered(hw) ?? getGpuSpecs(hw)[field];
+  return (
+    (valueFor(mixed.prefillHw) * mixed.prefillChips +
+      valueFor(mixed.decodeHw) * mixed.decodeChips) /
+    (mixed.prefillChips + mixed.decodeChips)
+  );
+}
+
 export function calculateCostsForGpus(
   data: InferenceData[],
   userCosts: Record<string, number | undefined>,
@@ -55,6 +82,7 @@ export function calculateCostsForGpus(
     if (userCostPerHour === undefined && item.hwKey !== baseGpuKey) {
       userCostPerHour = userCosts[baseGpuKey];
     }
+    userCostPerHour = mixedPoolValue(item, userCostPerHour, userCosts, 'costh');
     if (userCostPerHour !== undefined) {
       const tputPerGpu = item.tpPerGpu.y;
       const millionTokensPerHour = (tputPerGpu * 3600) / 1_000_000;
@@ -93,8 +121,10 @@ export function calculatePowerForGpus(
     if (userPowerPerHour === undefined && item.hwKey !== baseGpuKey) {
       userPowerPerHour = userPowers[baseGpuKey];
     }
-    const basePower = getGpuSpecs(baseGpuKey).power;
+    // The power `tpPerMw` was derived with: the chip-weighted average on a mixed-hardware row.
+    const basePower = poolGpuSpecs(item, getGpuSpecs(baseGpuKey)).total.power;
     if (!(basePower > 0) || !item.tpPerMw) return item;
+    userPowerPerHour = mixedPoolValue(item, userPowerPerHour, userPowers, 'power');
     if (userPowerPerHour !== undefined) {
       const powerRounded = parseFloat(((item.tpPerMw.y / basePower) * userPowerPerHour).toFixed(3));
 
@@ -161,7 +191,7 @@ export function computeOutputCostFields(
       return item;
     }
 
-    const specs = getGpuSpecs(item.hwKey, tcoBasis);
+    const specs = poolGpuSpecs(item, getGpuSpecs(item.hwKey, tcoBasis), tcoBasis).output;
 
     const outputTputPerGpu = item.outputTputPerGpu?.y ?? item.tpPerGpu.y * 0.875;
     const outputTokensPerHour = outputTputPerGpu * 3600;
@@ -248,8 +278,10 @@ export function computeEnergyFields(data: InferenceData[]): InferenceData[] {
       return item;
     }
 
-    const specs = getGpuSpecs(item.hwKey);
-    const hardwarePower = specs.power;
+    const pools = poolGpuSpecs(item, getGpuSpecs(item.hwKey));
+    const hardwarePower = pools.total.power;
+    const outputPower = pools.output.power;
+    const inputPower = pools.input.power;
     if (!(hardwarePower > 0)) return item;
 
     const tputPerGpu = item.tpPerGpu.y;
@@ -265,14 +297,14 @@ export function computeEnergyFields(data: InferenceData[]): InferenceData[] {
 
     if (outputTputPerGpu) {
       result.jOutput = {
-        y: hardwarePower && outputTputPerGpu ? (hardwarePower * 1000) / outputTputPerGpu : 0,
+        y: outputPower && outputTputPerGpu ? (outputPower * 1000) / outputTputPerGpu : 0,
         roof: false,
       };
     }
 
     if (inputTputPerGpu) {
       result.jInput = {
-        y: hardwarePower && inputTputPerGpu ? (hardwarePower * 1000) / inputTputPerGpu : 0,
+        y: inputPower && inputTputPerGpu ? (inputPower * 1000) / inputTputPerGpu : 0,
         roof: false,
       };
     }
@@ -290,7 +322,7 @@ export function computeInputCostFields(
       return item;
     }
 
-    const specs = getGpuSpecs(item.hwKey, tcoBasis);
+    const specs = poolGpuSpecs(item, getGpuSpecs(item.hwKey, tcoBasis), tcoBasis).input;
 
     const inputTputPerGpu = item.inputTputPerGpu?.y ?? item.tpPerGpu.y * 0.125;
     const inputTokensPerHour = inputTputPerGpu * 3600;

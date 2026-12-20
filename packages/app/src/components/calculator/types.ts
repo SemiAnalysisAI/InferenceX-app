@@ -38,6 +38,11 @@ export interface GPUDataPoint {
   tpPerMw: number;
   inputTpPerMw: number;
   outputTpPerMw: number;
+  /**
+   * All-in power and cost of the average chip, set only on a row whose prefill and
+   * decode pools run on different chips. Absent rows use their hardware's own figures.
+   */
+  deploymentSpecs?: { power: number; costh: number; costr: number };
 }
 
 export interface InterpolatedResult {

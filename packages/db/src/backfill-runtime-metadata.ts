@@ -19,6 +19,8 @@ const RUNTIME_KEYS = [
   'kv_p2p_transfer',
   'router_name',
   'router_version',
+  'prefill_hw',
+  'decode_hw',
 ] as const;
 
 const sql = createAdminSql({ noSsl: hasNoSslFlag(), max: 2, onnotice: () => {} });

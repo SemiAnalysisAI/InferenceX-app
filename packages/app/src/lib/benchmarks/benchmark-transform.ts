@@ -450,6 +450,8 @@ export function rowToAggDataEntry(
     router_version: stringMetric('router_version'),
     spec_algorithm: stringMetric('spec_algorithm'),
     spec_draft_model: stringMetric('spec_draft_model'),
+    prefill_hw: stringMetric('prefill_hw'),
+    decode_hw: stringMetric('decode_hw'),
     server_gpu_cache_hit_rate: cacheBlocked ? undefined : m.server_gpu_cache_hit_rate,
     server_external_cache_hit_rate: cacheBlocked ? undefined : m.server_external_cache_hit_rate,
     server_cpu_cache_hit_rate: cacheBlocked ? undefined : m.server_cpu_cache_hit_rate,
@@ -665,7 +667,15 @@ export function transformBenchmarkRows(
       charts = axes.map(() => Array.of<InferenceData>());
       pointsByHw[hwKey] = charts;
     }
-    const point = createChartDataPoint(entry.date, entry, axes[0].xKey, axes[0].yKey, hwKey, specs);
+    const point = createChartDataPoint(
+      entry.date,
+      entry,
+      axes[0].xKey,
+      axes[0].yKey,
+      hwKey,
+      specs,
+      tcoBasis,
+    );
     charts[0].push(point);
     for (let chart = 1; chart < axes.length; chart++) {
       const { xKey, yKey } = axes[chart];
@@ -730,7 +740,7 @@ export function transformChartRowsForPrecisions(
     // Same rule as transformBenchmarkRows: an entry that cannot be rescaled is dropped.
     if (tokenBasis === 'uncached' && !applyUncachedTokenBasis(entry)) continue;
     entry.hwKey = hwKey;
-    points.push(createChartDataPoint(entry.date, entry, xKey, yKey, hwKey, specs));
+    points.push(createChartDataPoint(entry.date, entry, xKey, yKey, hwKey, specs, tcoBasis));
   }
   return Object.values(pointsByHw).flat();
 }

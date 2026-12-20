@@ -247,6 +247,11 @@ describe('getHardwareConfig', () => {
     expect(HW_REGISTRY.a100).toMatchObject({ power: null, costh: 0.78, costr: null });
   });
 
+  it('registers the pure-SN50 owned rate and all-in power with no rental rate', () => {
+    expect(HW_REGISTRY.sn50).toMatchObject({ tdp: 1250, power: 1.33, costh: 2.78, costr: null });
+    expect(getGpuSpecs('sn50')).toMatchObject({ power: 1.33, costh: 2.78, costr: 0 });
+  });
+
   it('uses the July 2026 TCO rates for modeled datacenter GPUs', () => {
     const expectedRates = {
       h100: [1.17, 2],

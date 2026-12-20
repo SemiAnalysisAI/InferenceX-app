@@ -28,8 +28,12 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { sizeFleetForResult } from '@/components/calculator/fleet';
-import { interpolateForGPU, maxInteractivityAtCost } from '@/components/calculator/interpolation';
+import { deploymentSpecsFor, sizeFleetForResult } from '@/components/calculator/fleet';
+import {
+  costEligiblePoints,
+  interpolateForGPU,
+  maxInteractivityAtCost,
+} from '@/components/calculator/interpolation';
 import { getThroughputForType } from '@/components/calculator/power-ranking';
 import {
   buildGpuGroups,
@@ -112,7 +116,7 @@ interface HardwareResult {
   value: number;
   inputThroughput: number;
   outputThroughput: number;
-  cost: { total: number; input: number; output: number };
+  cost: { total: number | null; input: number | null; output: number | null };
   tpPerMw: number;
   inputTpPerMw: number;
   outputTpPerMw: number;
@@ -295,7 +299,11 @@ export function GET(request: NextRequest): Promise<Response> {
         value: result.value,
         inputThroughput: result.inputTputValue,
         outputThroughput: result.outputTputValue,
-        cost: { total: result.cost, input: result.costInput, output: result.costOutput },
+        // No published rate for the selected tier: the cost is unavailable, never $0.
+        cost:
+          deploymentSpecsFor(result, getGpuSpecs(meta.hwKey, tcoBasis))[costProvider] > 0
+            ? { total: result.cost, input: result.costInput, output: result.costOutput }
+            : { total: null, input: null, output: null },
         tpPerMw: result.tpPerMw,
         inputTpPerMw: result.inputTpPerMw,
         outputTpPerMw: result.outputTpPerMw,
@@ -316,9 +324,10 @@ export function GET(request: NextRequest): Promise<Response> {
     let costCapResults: CostCapRow[] | undefined;
     if (costcap !== undefined) {
       costCapResults = [];
-      for (const [groupKey, points] of Object.entries(grouped)) {
+      for (const [groupKey, groupPoints] of Object.entries(grouped)) {
         const meta = groupMeta[groupKey];
         if (!matchesHardware(meta.hwKey, gpus)) continue;
+        const points = costEligiblePoints(groupPoints, costProvider);
         const maxIv = maxInteractivityAtCost(points, costcap, costProvider, costType);
         if (maxIv === null) {
           costCapResults.push({
@@ -398,9 +407,9 @@ export function GET(request: NextRequest): Promise<Response> {
           value: entry.value,
           inputThroughput: entry.inputThroughput,
           outputThroughput: entry.outputThroughput,
-          costTotal: entry.cost.total,
-          costInput: entry.cost.input,
-          costOutput: entry.cost.output,
+          costTotal: entry.cost.total ?? '',
+          costInput: entry.cost.input ?? '',
+          costOutput: entry.cost.output ?? '',
           tpPerMw: entry.tpPerMw,
           concurrency: entry.concurrency,
           clamped: entry.clamped,

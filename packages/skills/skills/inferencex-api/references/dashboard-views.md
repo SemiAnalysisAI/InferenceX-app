@@ -123,23 +123,26 @@ parameter and changes no defaults, returned values or visibility rules.
 Kimi-K3.1-Pro's vLLM results (Inferact's DSpark drafter) and SGLang results
 (RadixArk's DFlash drafter) have different golden acceptance lengths, so the
 dashboard lists the model once per engine and never plots them on one graph.
-SGLang is the default. A vLLM or SGLang row belongs to its framework's engine
-family, with wrappers such as `dynamo-`, `llmd-` and `-disagg` counting as their
-engine, whatever its speculative method. TokenSpeed serves both drafters, so its
+SGLang is the default. An SGLang row belongs to the SGLang graph whatever its
+speculative method, and a vLLM row to the vLLM graph unless its spec method is
+`draft_model` (see CSplash below). Wrappers such as `dynamo-`, `llmd-` and
+`-disagg` count as their engine. TokenSpeed serves both drafters, so its
 rows follow their spec method: `draft_model` rows plot on the SGLang graph and
-`mtp` rows on the vLLM graph. Rows from other engines (ATOM, TRT-LLM), and
-TokenSpeed rows with any other spec method, appear on both graphs.
+`mtp` rows on the vLLM graph. vLLM also serves the Celeris CSplash draft as a
+separate draft model: those rows report `draft_model` and plot only on a third
+graph, `csplash`, never on the vLLM graph. Rows from other engines (ATOM,
+TRT-LLM), and TokenSpeed rows with any other spec method, appear on every graph.
 AgentX updates the two TokenSpeed drafter curves independently. Within each
 drafter, a full sweep still replaces both single-node and disaggregated points.
 
 The `inference`, `calculator`, `cache-reuse`, `first-token`, `profit-estimator`,
 `profit-estimator-per-gigawatt`, `fleet` and `historical` views take `engine`
-(`sglang` or `vllm`),
+(`sglang`, `vllm` or `csplash`),
 default to `sglang` as the dashboard does, apply it to unofficial-run overlays
 too, and echo the resolved `params.engine` (`null` for other models, which
 reject the parameter). `/api/v1/benchmarks` and `/api/v1/pareto` accept the same
 `engine` but return every row when it is omitted. The dashboard stores the
-choice as `g_engine=vllm` in share URLs.
+choice as `g_engine=vllm` or `g_engine=csplash` in share URLs.
 
 On every other model's official data, the dashboard never shows vLLM and
 SGLang configurations of the same SKU together; selecting one engine removes the

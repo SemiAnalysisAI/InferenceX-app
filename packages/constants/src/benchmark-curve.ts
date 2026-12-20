@@ -1,4 +1,4 @@
-import { INTERCHANGEABLE_RELEASE_MODEL, MODEL_REGISTRY } from './models';
+import { engineFamilyOf, INTERCHANGEABLE_RELEASE_MODEL, MODEL_REGISTRY } from './models';
 
 export interface BenchmarkCurveInput {
   model?: string;
@@ -13,8 +13,9 @@ export interface BenchmarkCurveInput {
   offload_mode?: string | null;
 }
 
-// Only a spec method that selects a registered graph splits an AgentX curve.
-// Migration 032 freezes this projection for PostgreSQL. The snapshot test checks parity.
+// Only a spec method that selects a registered graph splits an AgentX curve. Graphs are keyed
+// by engine family, so a wrapped engine (`llmd-vllm`, `dynamo-vllm`) splits as its engine does.
+// Migration 033 freezes this projection for PostgreSQL. The snapshot test checks parity.
 export const AGENTX_DRAFTER_GRAPHS = Object.fromEntries(
   Object.values(MODEL_REGISTRY).flatMap(({ dbKeys, drafterVariants }) => {
     const graphs: Record<string, Record<string, string>> = {};
@@ -40,7 +41,9 @@ export function benchmarkCurveScope(row: BenchmarkCurveInput): string {
     row.benchmark_type ?? 'single_turn',
     row.isl ?? null,
     row.osl ?? null,
-    agentic ? (graphs?.[row.framework.toLowerCase()]?.[row.spec_method] ?? '') : row.spec_method,
+    agentic
+      ? (graphs?.[engineFamilyOf(row.framework) ?? '']?.[row.spec_method] ?? '')
+      : row.spec_method,
     agentic ? false : row.disagg,
     agentic ? '' : (row.offload_mode ?? 'off'),
   ]);

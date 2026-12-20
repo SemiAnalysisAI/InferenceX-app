@@ -216,6 +216,22 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: null,
     costr: null,
   },
+  // SambaNova SN50 (RDU) decode sockets. No vendor TDP or price is published.
+  // tdp is the 20 kW average rack draw over its 16 RDUs. power and costh are the AI Cloud TCO
+  // model's pure-SN50 figures on the Hyperscaler basis: a 16-chip rack at a $1.45M placeholder rack
+  // price, with all-in power counting the rack, network and storage; the B200 prefill chips that
+  // SN50 runs pair with are priced separately. No SN50 rental price exists, so costr is null.
+  // tdp, power and costh are placeholders until vendor figures are available.
+  sn50: {
+    vendor: 'SambaNova',
+    arch: 'RDU',
+    label: 'SN50',
+    sort: 14,
+    tdp: 1250,
+    power: 1.33,
+    costh: 2.78,
+    costr: null,
+  },
 };
 
 export const GPU_KEYS = new Set(Object.keys(HW_REGISTRY));

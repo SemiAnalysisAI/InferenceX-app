@@ -2,7 +2,7 @@ import type { GpuSpecs } from '@/lib/catalog/constants';
 
 import { MS_PER_MONTH, outputTokPerChip, splitTokenStreams } from './lifecycle';
 import { getThroughputForType } from './power-ranking';
-import type { CostProvider, CostType, InterpolatedResult } from './types';
+import type { CostProvider, CostType, GPUDataPoint, InterpolatedResult } from './types';
 
 export const HOURS_PER_MONTH = 730;
 
@@ -26,6 +26,8 @@ export interface FleetInputs {
 export function computeFleetStats(inputs: FleetInputs): FleetStats | null {
   const { mw, powerKwPerGpu, costPerGpuHour, tputPerGpu, outputTputPerGpu, interactivity } = inputs;
   if (!(mw > 0) || !(powerKwPerGpu > 0)) return null;
+  // No published rate for the selected tier reads as 0; such a fleet is unpriced, not free.
+  if (!(costPerGpuHour > 0)) return null;
 
   const gpus = Math.floor((mw * 1000) / powerKwPerGpu);
   if (gpus < 1) return null;
@@ -44,6 +46,35 @@ export function computeFleetStats(inputs: FleetInputs): FleetStats | null {
   };
 }
 
+type DeploymentSpecs = Pick<GpuSpecs, 'power' | 'costh' | 'costr'>;
+
+/**
+ * All-in power and cost per chip for a result. `specs` are its hardware's own
+ * figures and come back untouched unless a point behind the result mixes two chip
+ * types across its pools. Such points differ in their average chip, so the figures
+ * follow the result between the two points it sits between, by its output
+ * throughput: a result on a measured point gets that point's own figures. A figure
+ * is unavailable (0) when a point the result draws on lacks it.
+ */
+export function deploymentSpecsFor<T extends DeploymentSpecs>(
+  result: { outputTputValue?: number; nearestPoints?: readonly GPUDataPoint[] },
+  specs: T,
+): T | DeploymentSpecs {
+  const points = result.nearestPoints ?? [];
+  if (!points.some((point) => point.deploymentSpecs)) return specs;
+  const lower = points[0].deploymentSpecs ?? specs;
+  const upper = points.at(-1)!.deploymentSpecs ?? specs;
+  const span = points.at(-1)!.outputThroughput - points[0].outputThroughput;
+  const offset =
+    (result.outputTputValue ?? points[0].outputThroughput) - points[0].outputThroughput;
+  const share = points.length > 1 && span !== 0 ? Math.max(0, Math.min(1, offset / span)) : 0;
+  const at = (key: keyof DeploymentSpecs) => {
+    if ((share < 1 && !(lower[key] > 0)) || (share > 0 && !(upper[key] > 0))) return 0;
+    return share === 0 ? lower[key] : lower[key] + (upper[key] - lower[key]) * share;
+  };
+  return { power: at('power'), costh: at('costh'), costr: at('costr') };
+}
+
 export interface FleetSizingOptions {
   mw: number;
   specs: Pick<GpuSpecs, 'power' | 'costh' | 'costr'>;
@@ -58,10 +89,11 @@ export function sizeFleetForResult(
   options: FleetSizingOptions,
 ): FleetStats | null {
   const total = options.totalThroughput ?? result.value;
+  const specs = deploymentSpecsFor(result, options.specs);
   return computeFleetStats({
     mw: options.mw,
-    powerKwPerGpu: options.specs.power,
-    costPerGpuHour: options.specs[options.costProvider],
+    powerKwPerGpu: specs.power,
+    costPerGpuHour: specs[options.costProvider],
     tputPerGpu:
       options.costType === 'total' ? total : getThroughputForType(result, options.costType),
     outputTputPerGpu: outputTokPerChip(total, result.inputTokenShare, result.outputTputValue),
@@ -91,7 +123,7 @@ export function buildFleetSchedule(
   return {
     gpus: opening.gpus,
     costPerHour: opening.costPerHour,
-    provisionedMw: (opening.gpus * options.specs.power) / 1000,
+    provisionedMw: (opening.gpus * deploymentSpecsFor(first.result, options.specs).power) / 1000,
     concurrentUsersNow: latest.concurrentUsers,
     steps: progression.map(({ date, result }) => ({
       month: (Date.parse(`${date}T00:00:00Z`) - options.anchorMs) / MS_PER_MONTH,

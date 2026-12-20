@@ -21,8 +21,8 @@ import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { computeFleetStats, formatCompact } from './fleet';
-import { interpolateForGPU, maxInteractivityAtCost } from './interpolation';
+import { computeFleetStats, deploymentSpecsFor, formatCompact } from './fleet';
+import { costEligiblePoints, interpolateForGPU, maxInteractivityAtCost } from './interpolation';
 import { outputTokPerChip } from './lifecycle';
 import { getCostProviderLabel, getThroughputForType } from './ThroughputBarChart';
 import type { CostProvider, CostType, GPUDataPoint } from './types';
@@ -180,8 +180,9 @@ export default function CostTargetPanel({
   const costCapRows = useMemo<CostCapRow[]>(() => {
     if (!costCap) return [];
     const rows: CostCapRow[] = [];
-    for (const [groupKey, points] of Object.entries(gpuDataByGroupKey)) {
+    for (const [groupKey, groupPoints] of Object.entries(gpuDataByGroupKey)) {
       if (!visibleGroupKeys.has(groupKey)) continue;
+      const points = costEligiblePoints(groupPoints, costProvider);
       const hwKey = groupKey.includes('__') ? groupKey.split('__')[0] : groupKey;
       const precision = groupKey.includes('__') ? groupKey.split('__')[1] : undefined;
 
@@ -199,7 +200,8 @@ export default function CostTargetPanel({
       }
 
       const atIv = interpolateForGPU(points, maxIv, 'interactivity_to_throughput', costProvider);
-      const specs = getGpuSpecs(hwKey, tcoBasis);
+      const baseSpecs = getGpuSpecs(hwKey, tcoBasis);
+      const specs = atIv ? deploymentSpecsFor(atIv, baseSpecs) : baseSpecs;
       const stats =
         atIv && mw
           ? computeFleetStats({

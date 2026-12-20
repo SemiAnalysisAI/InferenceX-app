@@ -4,6 +4,7 @@ import {
   getCostField,
   hermiteInterpolate,
   interpolateForGPU,
+  costEligiblePoints,
   maxInteractivityAtCost,
   monotoneSlopes,
   paretoFrontUpperLeft,
@@ -497,6 +498,15 @@ describe('maxInteractivityAtCost', () => {
     expect(maxInteractivityAtCost(slow, 5, 'costh', 'total')).toBeCloseTo(0.256, 9);
   });
 
+  it('admits no cost cap for hardware with no rate on the selected tier', () => {
+    const unpriced = POINTS.map((p) => ({ ...p, costr: 0, costri: 0, costrOutput: 0 }));
+    for (const type of ['total', 'input', 'output'] as const) {
+      expect(maxInteractivityAtCost(unpriced, 1000, 'costr', type)).toBeNull();
+    }
+    expect(maxInteractivityAtCost([unpriced[0]], 1000, 'costr', 'total')).toBeNull();
+    expect(maxInteractivityAtCost(unpriced, 5, 'costh', 'total')).toBeCloseTo(25.6, 9);
+  });
+
   it('needs points and a positive target', () => {
     expect(maxInteractivityAtCost([], 5, 'costh', 'total')).toBeNull();
     const free = gpuPoint(20, 200, 80, { costh: 0 });
@@ -510,5 +520,82 @@ describe('maxInteractivityAtCost', () => {
     expect(maxInteractivityAtCost([cheap], 0.49, 'costh', 'total')).toBeNull();
     expect(maxInteractivityAtCost([cheap], 3, 'costr', 'output')).toBe(20);
     expect(maxInteractivityAtCost([cheap], 2.9, 'costr', 'output')).toBeNull();
+  });
+});
+
+function mixedPoint(interactivity: number, throughput: number, costh: number, unpriced = false) {
+  return {
+    interactivity,
+    throughput,
+    outputThroughput: throughput,
+    inputThroughput: 0,
+    costh,
+    costr: 0,
+    ...(unpriced ? { deploymentSpecs: { power: 1.5, costh: 0, costr: 0 } } : {}),
+  } as GPUDataPoint;
+}
+
+describe('cost caps over mixed-hardware points with an unpriced pool', () => {
+  it('drops only mixed points that lack the selected rate', () => {
+    const priced = [mixedPoint(10, 100, 1), mixedPoint(20, 80, 2)];
+    expect(costEligiblePoints(priced, 'costh')).toBe(priced);
+    const withUnpriced = [...priced, mixedPoint(30, 120, 0, true)];
+    expect(costEligiblePoints(withUnpriced, 'costh')).toEqual(priced);
+  });
+
+  it('neither selects an unpriced point as free nor lets it shadow a priced one', () => {
+    // The unpriced point beats the priced one on both axes.
+    const points = [mixedPoint(10, 100, 1), mixedPoint(30, 120, 0, true)];
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'total')).toBeNull();
+    expect(maxInteractivityAtCost(points, 5, 'costh', 'total')).toBe(10);
+  });
+
+  it('finds a measured point that is the only affordable spot between two samples', () => {
+    // Different hourly rates per point, so cost dips at the middle point only.
+    const points = [
+      { ...mixedPoint(10, 300, 2), costhOutput: 2 },
+      { ...mixedPoint(41, 200, 1), costhOutput: 1 },
+      { ...mixedPoint(110, 100, 3), costhOutput: 3 },
+    ];
+    const found = maxInteractivityAtCost(points, 1, 'costh', 'total');
+    expect(found).not.toBeNull();
+    expect(found!).toBeGreaterThanOrEqual(41);
+    expect(found!).toBeLessThan(41.2);
+  });
+});
+
+// One chip mix throughout: $2.15/h behind total, $1.73/h input, $2.78/h output.
+function mixedCurvePoint(interactivity: number, throughput: number): GPUDataPoint {
+  return {
+    hwKey: 'sn50',
+    interactivity,
+    throughput,
+    inputThroughput: throughput * 1.5,
+    outputThroughput: throughput / 10,
+    concurrency: 1,
+    costh: 2.15 / ((throughput * 3600) / 1e6),
+    costhi: 1.73 / ((throughput * 1.5 * 3600) / 1e6),
+    costhOutput: 2.78 / (((throughput / 10) * 3600) / 1e6),
+    costr: 0,
+    costri: 0,
+    costrOutput: 0,
+    tpPerMw: 1,
+    inputTpPerMw: 1,
+    outputTpPerMw: 1,
+    deploymentSpecs: { power: 1.558, costh: 2.15, costr: 0 },
+  } as GPUDataPoint;
+}
+
+describe('interpolated cost on a mixed-hardware curve', () => {
+  it('keeps each token type on its own hourly rate between points', () => {
+    const result = interpolateForGPU(
+      [mixedCurvePoint(10, 2000), mixedCurvePoint(30, 1000)],
+      20,
+      'interactivity_to_throughput',
+      'costh',
+    )!;
+    expect(result.cost * ((result.value * 3600) / 1e6)).toBeCloseTo(2.15, 6);
+    expect(result.costInput * ((result.inputTputValue * 3600) / 1e6)).toBeCloseTo(1.73, 6);
+    expect(result.costOutput * ((result.outputTputValue * 3600) / 1e6)).toBeCloseTo(2.78, 6);
   });
 });

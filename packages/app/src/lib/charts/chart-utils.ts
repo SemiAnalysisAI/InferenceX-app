@@ -18,6 +18,7 @@ import {
   type GpuSpecs,
   type TcoBasis,
 } from '@/lib/catalog/constants';
+import { poolGpuSpecs, type PoolHardware } from '@/lib/catalog/pool-specs';
 import type { Locale } from '@/lib/i18n/i18n';
 import { POWER_BASIS_FIELD_KEYS, writePowerBasisChartFields } from '@/lib/power/power-basis';
 import { reconstructedRoleEnergy } from '@/components/inference/utils/role-energy';
@@ -155,6 +156,7 @@ export function buildDerivedChartFields(
     entry,
     requestedMetrics && derivedMetricRequest(requestedMetrics),
     specs,
+    tcoBasis,
   );
   return fields;
 }
@@ -164,8 +166,11 @@ export function writeDerivedChartFields(
   entry: AggDataEntry,
   request: DerivedMetricRequest | undefined,
   specs: GpuSpecs,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
 ): void {
-  writeThroughputChartFields(fields, entry, request, specs);
+  // Whole-deployment power figures use the average chip of a mixed-hardware row.
+  const deployment = poolGpuSpecs(entry, specs, tcoBasis).total;
+  writeThroughputChartFields(fields, entry, request, specs, tcoBasis);
   let wantsMeasured = request === undefined;
   let wantsPowerBasis = request === undefined;
   if (request) {
@@ -174,14 +179,15 @@ export function writeDerivedChartFields(
       else if (Object.hasOwn(POWER_BASIS_FIELD_KEYS, key)) wantsPowerBasis = true;
     }
   }
-  if (wantsMeasured) writeMeasuredPowerChartFields(fields, entry, specs.tdp, request);
-  if (wantsPowerBasis) writePowerBasisChartFields(fields, entry, specs, request);
+  if (wantsMeasured) writeMeasuredPowerChartFields(fields, entry, deployment.tdp, request);
+  if (wantsPowerBasis) writePowerBasisChartFields(fields, entry, deployment, request);
 }
 
 export type ThroughputChartInput = Pick<
   AggDataEntry,
   'tput_per_gpu' | 'output_tput_per_gpu' | 'input_tput_per_gpu'
->;
+> &
+  PoolHardware;
 
 export function requestsPowerChartFields(requestedMetrics: readonly DerivedMetricKey[]): boolean {
   return requestedMetrics.some(
@@ -194,10 +200,20 @@ export function writeThroughputChartFields(
   fields: Partial<DerivedChartFields>,
   entry: ThroughputChartInput,
   request: DerivedMetricRequest | undefined,
-  specs: GpuSpecs,
+  baseSpecs: GpuSpecs,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
 ): void {
   const all = request === undefined;
+  // One chip type: all three are `baseSpecs`. Mixed prefill and decode chips: the
+  // total uses their chip-weighted average, input the prefill chip, output the decode chip.
+  const {
+    total: specs,
+    input: inputSpecs,
+    output: outputSpecs,
+  } = poolGpuSpecs(entry, baseSpecs, tcoBasis);
   const hardwarePower = specs.power;
+  const inputPower = inputSpecs.power;
+  const outputPower = outputSpecs.power;
   const tputPerGpu = entry.tput_per_gpu ?? 0;
   const outputTputPerGpu = entry.output_tput_per_gpu ?? 0;
   const inputTputPerGpu = entry.input_tput_per_gpu ?? 0;
@@ -220,15 +236,11 @@ export function writeThroughputChartFields(
   }
   if (hardwarePower > 0 && (all || request.tpPerMw))
     fields.tpPerMw = chartMetric((tputPerGpu * 1000) / hardwarePower);
-  if (hardwarePower > 0 && (all || request.inputTputPerMw) && inputTputPerGpu) {
-    fields.inputTputPerMw = chartMetric(
-      hardwarePower ? (inputTputPerGpu * 1000) / hardwarePower : 0,
-    );
+  if (inputPower > 0 && (all || request.inputTputPerMw) && inputTputPerGpu) {
+    fields.inputTputPerMw = chartMetric(inputPower ? (inputTputPerGpu * 1000) / inputPower : 0);
   }
-  if (hardwarePower > 0 && (all || request.outputTputPerMw) && outputTputPerGpu) {
-    fields.outputTputPerMw = chartMetric(
-      hardwarePower ? (outputTputPerGpu * 1000) / hardwarePower : 0,
-    );
+  if (outputPower > 0 && (all || request.outputTputPerMw) && outputTputPerGpu) {
+    fields.outputTputPerMw = chartMetric(outputPower ? (outputTputPerGpu * 1000) / outputPower : 0);
   }
 
   if (specs.costh > 0 && (all || request.costh)) {
@@ -237,24 +249,24 @@ export function writeThroughputChartFields(
   if (specs.costr > 0 && (all || request.costr)) {
     fields.costr = chartMetric(millionTokensPerHour ? specs.costr / millionTokensPerHour : 0);
   }
-  if (specs.costh > 0 && (all || request.costhOutput)) {
+  if (outputSpecs.costh > 0 && (all || request.costhOutput)) {
     fields.costhOutput = chartMetric(
-      millionOutputTokensPerHour ? specs.costh / millionOutputTokensPerHour : 0,
+      millionOutputTokensPerHour ? outputSpecs.costh / millionOutputTokensPerHour : 0,
     );
   }
-  if (specs.costr > 0 && (all || request.costrOutput)) {
+  if (outputSpecs.costr > 0 && (all || request.costrOutput)) {
     fields.costrOutput = chartMetric(
-      millionOutputTokensPerHour ? specs.costr / millionOutputTokensPerHour : 0,
+      millionOutputTokensPerHour ? outputSpecs.costr / millionOutputTokensPerHour : 0,
     );
   }
-  if (specs.costh > 0 && (all || request.costhi)) {
+  if (inputSpecs.costh > 0 && (all || request.costhi)) {
     fields.costhi = chartMetric(
-      millionInputTokensPerHour ? specs.costh / millionInputTokensPerHour : 0,
+      millionInputTokensPerHour ? inputSpecs.costh / millionInputTokensPerHour : 0,
     );
   }
-  if (specs.costr > 0 && (all || request.costri)) {
+  if (inputSpecs.costr > 0 && (all || request.costri)) {
     fields.costri = chartMetric(
-      millionInputTokensPerHour ? specs.costr / millionInputTokensPerHour : 0,
+      millionInputTokensPerHour ? inputSpecs.costr / millionInputTokensPerHour : 0,
     );
   }
   if (specs.costh > 0 && (all || request.tokensPerDollarH)) {
@@ -263,21 +275,25 @@ export function writeThroughputChartFields(
   if (specs.costr > 0 && (all || request.tokensPerDollarR)) {
     fields.tokensPerDollarR = chartMetric(specs.costr ? tokensPerHour / specs.costr : 0);
   }
-  if (specs.costh > 0 && (all || request.outputTokensPerDollarH)) {
+  if (outputSpecs.costh > 0 && (all || request.outputTokensPerDollarH)) {
     fields.outputTokensPerDollarH = chartMetric(
-      specs.costh ? outputTokensPerHour / specs.costh : 0,
+      outputSpecs.costh ? outputTokensPerHour / outputSpecs.costh : 0,
     );
   }
-  if (specs.costr > 0 && (all || request.outputTokensPerDollarR)) {
+  if (outputSpecs.costr > 0 && (all || request.outputTokensPerDollarR)) {
     fields.outputTokensPerDollarR = chartMetric(
-      specs.costr ? outputTokensPerHour / specs.costr : 0,
+      outputSpecs.costr ? outputTokensPerHour / outputSpecs.costr : 0,
     );
   }
-  if (specs.costh > 0 && (all || request.inputTokensPerDollarH)) {
-    fields.inputTokensPerDollarH = chartMetric(specs.costh ? inputTokensPerHour / specs.costh : 0);
+  if (inputSpecs.costh > 0 && (all || request.inputTokensPerDollarH)) {
+    fields.inputTokensPerDollarH = chartMetric(
+      inputSpecs.costh ? inputTokensPerHour / inputSpecs.costh : 0,
+    );
   }
-  if (specs.costr > 0 && (all || request.inputTokensPerDollarR)) {
-    fields.inputTokensPerDollarR = chartMetric(specs.costr ? inputTokensPerHour / specs.costr : 0);
+  if (inputSpecs.costr > 0 && (all || request.inputTokensPerDollarR)) {
+    fields.inputTokensPerDollarR = chartMetric(
+      inputSpecs.costr ? inputTokensPerHour / inputSpecs.costr : 0,
+    );
   }
 
   if (hardwarePower > 0 && (all || request.jTotal)) {
@@ -285,11 +301,11 @@ export function writeThroughputChartFields(
       hardwarePower && tputPerGpu ? (hardwarePower * 1000) / tputPerGpu : 0,
     );
   }
-  if (hardwarePower > 0 && (all || request.jOutput) && outputTputPerGpu) {
-    fields.jOutput = chartMetric(hardwarePower ? (hardwarePower * 1000) / outputTputPerGpu : 0);
+  if (outputPower > 0 && (all || request.jOutput) && outputTputPerGpu) {
+    fields.jOutput = chartMetric(outputPower ? (outputPower * 1000) / outputTputPerGpu : 0);
   }
-  if (hardwarePower > 0 && (all || request.jInput) && inputTputPerGpu) {
-    fields.jInput = chartMetric(hardwarePower ? (hardwarePower * 1000) / inputTputPerGpu : 0);
+  if (inputPower > 0 && (all || request.jInput) && inputTputPerGpu) {
+    fields.jInput = chartMetric(inputPower ? (inputPower * 1000) / inputTputPerGpu : 0);
   }
 }
 
@@ -330,6 +346,7 @@ export function createChartDataPoint(
   yKey: keyof AggDataEntry,
   currentHwKey: string,
   specs: GpuSpecs = getGpuSpecs(currentHwKey),
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
 ): InferenceData {
   const physicalChips = deploymentChipCount(entry, currentHwKey);
   const point: Omit<InferenceData, keyof DerivedChartFields> & Partial<DerivedChartFields> = {
@@ -361,7 +378,7 @@ export function createChartDataPoint(
     num_prefill_gpu: entry.disagg ? entry.num_prefill_gpu : undefined,
     num_decode_gpu: entry.disagg ? entry.num_decode_gpu : undefined,
   };
-  writeDerivedChartFields(point, entry, undefined, specs);
+  writeDerivedChartFields(point, entry, undefined, specs, tcoBasis);
   return point as InferenceData;
 }
 

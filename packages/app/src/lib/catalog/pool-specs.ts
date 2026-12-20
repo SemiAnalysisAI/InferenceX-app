@@ -1,0 +1,119 @@
+import type { BenchmarkRow } from '@/lib/api/api';
+import { hasPoolSplit, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+
+import { DEFAULT_TCO_BASIS, getGpuSpecs, type GpuSpecs, type TcoBasis } from './constants';
+
+/**
+ * What a row must carry for its prefill and decode pools to be priced apart.
+ * `prefill_hw` and `decode_hw` are chip keys, stored only when the two differ.
+ */
+export interface PoolHardware {
+  hw?: string;
+  disagg?: boolean;
+  chip_basis?: ChipBasis;
+  num_prefill_gpu?: number;
+  num_decode_gpu?: number;
+  prefill_num_workers?: number;
+  decode_num_workers?: number;
+  prefill_hw?: string;
+  decode_hw?: string;
+}
+
+/**
+ * The chip rates behind each token rate of one row.
+ *
+ * `total` prices `tput_per_gpu`, which is per chip across the deployment. `input`
+ * and `output` price `input_tput_per_gpu` and `output_tput_per_gpu`, which are per
+ * prefill chip and per decode chip on the pool basis.
+ */
+export interface PoolGpuSpecs {
+  total: GpuSpecs;
+  input: GpuSpecs;
+  output: GpuSpecs;
+}
+
+/** Both pools' chip keys and sizes when a row's pools run on different chips, or null. */
+export function mixedPoolHardware(
+  row: PoolHardware,
+): { prefillHw: string; decodeHw: string; prefillChips: number; decodeChips: number } | null {
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row;
+  if (!prefillHw || !decodeHw || prefillHw === decodeHw || !hasPoolSplit(row)) return null;
+  return {
+    prefillHw,
+    decodeHw,
+    prefillChips: row.num_prefill_gpu!,
+    decodeChips: row.num_decode_gpu!,
+  };
+}
+
+/**
+ * Chip rates for a row whose prefill and decode pools may run on different chips.
+ *
+ * Rows with one chip type get `specs` back for all three, so nothing about them
+ * changes. A mixed row prices input at the prefill chip's rates, output at the
+ * decode chip's, and the total at the chip-count-weighted average; once the rates
+ * are rescaled to every deployment chip (`chip_basis: 'total'`) all three use that
+ * average. `specs` are the rates of the row's own `hw` and are kept for whichever
+ * pool runs on it, so a caller's repriced rates survive; the other pool reads the
+ * registry on `tcoBasis`.
+ *
+ * A power or cost tier that either chip lacks is unavailable (0) for the whole row,
+ * and a TDP either chip lacks is null: half a deployment cannot be priced.
+ */
+export function poolGpuSpecs(
+  row: PoolHardware,
+  specs: GpuSpecs,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
+): PoolGpuSpecs {
+  const mixed = mixedPoolHardware(row);
+  if (!mixed) return { total: specs, input: specs, output: specs };
+
+  const { prefillHw, decodeHw, prefillChips, decodeChips } = mixed;
+  const prefill = row.hw === prefillHw ? specs : getGpuSpecs(prefillHw, tcoBasis);
+  const decode = row.hw === decodeHw ? specs : getGpuSpecs(decodeHw, tcoBasis);
+  const chips = prefillChips + decodeChips;
+  const known = (key: 'power' | 'costh' | 'costr') => prefill[key] > 0 && decode[key] > 0;
+  const average = (key: 'power' | 'costh' | 'costr') =>
+    known(key) ? (prefill[key] * prefillChips + decode[key] * decodeChips) / chips : 0;
+  const pool = (side: GpuSpecs): GpuSpecs => ({
+    tdp: prefill.tdp === null || decode.tdp === null ? null : side.tdp,
+    power: known('power') ? side.power : 0,
+    costh: known('costh') ? side.costh : 0,
+    costr: known('costr') ? side.costr : 0,
+  });
+
+  const total: GpuSpecs = {
+    tdp:
+      prefill.tdp === null || decode.tdp === null
+        ? null
+        : (prefill.tdp * prefillChips + decode.tdp * decodeChips) / chips,
+    power: average('power'),
+    costh: average('costh'),
+    costr: average('costr'),
+  };
+  return row.chip_basis === 'total'
+    ? { total, input: total, output: total }
+    : { total, input: pool(prefill), output: pool(decode) };
+}
+
+function chipKey(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** The pool hardware fields of a stored benchmark row. */
+export function benchmarkRowPoolHardware(
+  row: BenchmarkRow & { chip_basis?: ChipBasis },
+): PoolHardware {
+  const metrics = row.metrics as Record<string, unknown>;
+  return {
+    hw: row.hardware,
+    disagg: row.disagg,
+    chip_basis: row.chip_basis,
+    num_prefill_gpu: row.num_prefill_gpu,
+    num_decode_gpu: row.num_decode_gpu,
+    prefill_num_workers: row.prefill_num_workers,
+    decode_num_workers: row.decode_num_workers,
+    prefill_hw: chipKey(metrics.prefill_hw),
+    decode_hw: chipKey(metrics.decode_hw),
+  };
+}

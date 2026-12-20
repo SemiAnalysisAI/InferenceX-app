@@ -351,11 +351,21 @@ const benchmarkMetricsSchema: ApiSchema = {
   type: 'object',
   additionalProperties: numberSchema,
   description:
-    'Scalar metric map. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
+    'Scalar metric map. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Time metrics, including p99_itl and p99_tpot, are in seconds. p99_itl measures inter-token latency; p99_tpot measures per-request time per output token. Use the actual p99_itl field for an inter-token latency requirement, not the reciprocal of p99_intvty. Throughput metrics use tokens per second per GPU unless their name states otherwise; output_tput_per_gpu counts output tokens. On disaggregated rows tput_per_gpu divides by every chip, input_tput_per_gpu by prefill chips and output_tput_per_gpu by decode chips, for fixed-sequence and agentic runs alike. Agentic disaggregated rows also keep the original per-total-chip rates from the producer as input_tput_per_total_gpu and output_tput_per_total_gpu. A disaggregated row whose pools run on different chips also carries the string keys prefill_hw and decode_hw, the chip key of each pool; both are absent when the two pools use the same chip. Keys evolve independently; measured power / energy / GPU-telemetry keys are typed below.',
   properties: {
     ...agentxEvidenceProperties,
     total_prompt_tokens: numberSchema,
     total_generation_tokens: numberSchema,
+    prefill_hw: {
+      type: 'string',
+      description:
+        'Chip key of the prefill pool. Present only on a disaggregated row whose pools run on different chips.',
+    },
+    decode_hw: {
+      type: 'string',
+      description:
+        'Chip key of the decode pool. Present only on a disaggregated row whose pools run on different chips.',
+    },
     server_gpu_cache_hit_rate: numberSchema,
     server_cpu_cache_hit_rate: numberSchema,
     server_external_cache_hit_rate: numberSchema,
@@ -1398,9 +1408,9 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'Kimi-K3.1-Pro only: sglang or vllm. Keeps that engine’s rows plus rows from engines other than vLLM and SGLang before selection and counting, so the boundary matches the dashboard’s graph for that engine. Omit it to use every row; other models reject any value.',
-        '仅适用于 Kimi-K3.1-Pro：sglang 或 vllm。在选择和计数前仅保留该引擎的数据行以及 vLLM、SGLang 之外引擎的数据行，使边界与仪表板中该引擎的图表一致。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
-        { type: 'string', enum: ['sglang', 'vllm'] },
+        'Kimi-K3.1-Pro only: sglang, vllm or csplash. Keeps that graph’s rows plus rows from engines other than vLLM and SGLang before selection and counting, so the boundary matches the dashboard’s graph for that drafter. csplash keeps the vLLM rows served with the Celeris CSplash draft model, which vllm leaves out. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：sglang、vllm 或 csplash。在选择和计数前仅保留该图表的数据行以及 vLLM、SGLang 之外引擎的数据行，使边界与仪表板中该 drafter 的图表一致。csplash 保留使用 Celeris CSplash draft model 的 vLLM 数据行，vllm 不包含这些数据行。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        { type: 'string', enum: ['sglang', 'vllm', 'csplash'] },
         'sglang',
       ),
     ],
@@ -1591,9 +1601,9 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows (wrappers such as dynamo-, llmd- and -disagg count as their engine), and both keep rows from other engines, the rows the dashboard plots on that engine’s graph. TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with both. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
-        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），两者都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行两者都保留。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
-        { type: 'string', enum: ['sglang', 'vllm'] },
+        'For Kimi-K3.1-Pro, whose vLLM results (Inferact DSpark drafter) and SGLang results (RadixArk DFlash drafter) have different golden acceptance lengths: sglang keeps SGLang rows, vllm keeps vLLM rows other than CSplash ones (wrappers such as dynamo-, llmd- and -disagg count as their engine), and every value keeps rows from other engines, the rows the dashboard plots on that engine’s graph. TokenSpeed serves both drafters, so its rows follow their spec_method: draft_model rows go with sglang, mtp rows with vllm, and any other TokenSpeed row with every value. csplash keeps the vLLM rows whose spec_method is draft_model, the Celeris CSplash draft, which vllm leaves out. Omit it to return every row. A value the model does not offer, including any value for other models, yields 400 Unknown engine for this model with param: "engine" and the allowed ids.',
+        '适用于 Kimi-K3.1-Pro：其 vLLM 结果（Inferact DSpark drafter）与 SGLang 结果（RadixArk DFlash drafter）的 golden acceptance length 不同。sglang 保留 SGLang 数据行，vllm 保留 CSplash 之外的 vLLM 数据行（dynamo-、llmd-、-disagg 等封装按其底层引擎计），所有取值都保留其他引擎的数据行，与仪表板在该引擎图表中绘制的数据一致。TokenSpeed 同时支持这两种 drafter，因此其数据行按 spec_method 划分：draft_model 归入 sglang，mtp 归入 vllm，其他 TokenSpeed 数据行所有取值都保留。csplash 保留 spec_method 为 draft_model 的 vLLM 数据行（Celeris CSplash draft），vllm 不包含这些数据行。省略则返回全部数据行。模型不提供的取值（包括其他模型传入的任何取值）返回 400 Unknown engine for this model，并附带 param: "engine" 和允许的取值。',
+        { type: 'string', enum: ['sglang', 'vllm', 'csplash'] },
         'sglang',
       ),
     ],

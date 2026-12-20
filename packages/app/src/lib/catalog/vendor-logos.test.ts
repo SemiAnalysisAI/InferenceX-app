@@ -87,6 +87,8 @@ describe('vendor logo icons', () => {
       if (vendor === 'OpenAI') continue;
       // Ascend 950PR (Huawei) has VideoGenX results only, and /vgx draws no vendor mark.
       if (vendor === 'Huawei') continue;
+      // SN50 (SambaNova) is registered on the private app only, which ships no SambaNova mark.
+      if (vendor === 'SambaNova') continue;
       expect(getHwVendorLogo(vendor), vendor).toBeDefined();
       expect(VENDOR_MARK_HREFS[vendor], vendor).toBeDefined();
       expect(VENDOR_LOGO_ICONS[vendor], vendor).toBeDefined();

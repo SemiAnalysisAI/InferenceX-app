@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
-import type { InterpolatedResult } from './types';
+import type { GPUDataPoint, InterpolatedResult } from './types';
 import {
   buildFleetSchedule,
   computeFleetStats,
+  deploymentSpecsFor,
   formatCompact,
   HOURS_PER_MONTH,
   sizeFleetForResult,
@@ -39,6 +40,11 @@ describe('computeFleetStats', () => {
     expect(computeFleetStats({ ...base, mw: -5 })).toBeNull();
     expect(computeFleetStats({ ...base, powerKwPerGpu: 0 })).toBeNull();
     expect(computeFleetStats({ ...base, mw: NaN })).toBeNull();
+  });
+
+  it('returns null instead of a free fleet when the rate is unpublished (0)', () => {
+    expect(computeFleetStats({ ...base, costPerGpuHour: 0 })).toBeNull();
+    expect(computeFleetStats({ ...base, costPerGpuHour: NaN })).toBeNull();
   });
 
   it('returns null when the budget cannot power a single GPU', () => {
@@ -179,7 +185,78 @@ describe('buildFleetSchedule', () => {
       buildFleetSchedule(progression, { ...options, specs: { ...options.specs, power: 0 } }),
     ).toBeNull();
     expect(buildFleetSchedule(progression, { ...options, mw: 0.001 })).toBeNull();
+    // An unpublished rental rate reads as 0: unplottable on that tier, still sized when owned.
+    const unpriced = { ...options.specs, costr: 0 };
+    expect(
+      buildFleetSchedule(progression, { ...options, specs: unpriced, costProvider: 'costr' }),
+    ).toBeNull();
+    expect(
+      buildFleetSchedule(progression, { ...options, specs: unpriced, costProvider: 'costh' }),
+    ).not.toBeNull();
     expect(buildFleetSchedule(progression, { ...options, anchorMs: NaN })).toBeNull();
     expect(buildFleetSchedule([], options)).toBeNull();
+  });
+});
+
+function point(deploymentSpecs?: { power: number; costh: number; costr: number }) {
+  return { deploymentSpecs } as GPUDataPoint;
+}
+
+describe('deploymentSpecsFor', () => {
+  const own = { power: 1.3, costh: 3, costr: 0 };
+
+  it("returns the hardware's own specs when no point mixes chip types", () => {
+    expect(deploymentSpecsFor({}, own)).toBe(own);
+    expect(deploymentSpecsFor({ nearestPoints: [] }, own)).toBe(own);
+    expect(deploymentSpecsFor({ nearestPoints: [point(), point()] }, own)).toBe(own);
+  });
+
+  it('follows the result between the two points it sits between', () => {
+    const lower = { ...point({ power: 1.5, costh: 2, costr: 0 }), outputThroughput: 100 };
+    const upper = { ...point({ power: 1.7, costh: 4, costr: 0 }), outputThroughput: 200 };
+    const nearestPoints = [lower, upper];
+
+    // On a measured point: that point's own figures, not a blend with its neighbour.
+    expect(deploymentSpecsFor({ outputTputValue: 100, nearestPoints }, own).costh).toBe(2);
+    expect(deploymentSpecsFor({ outputTputValue: 200, nearestPoints }, own).costh).toBe(4);
+    const between = deploymentSpecsFor({ outputTputValue: 125, nearestPoints }, own);
+    expect(between.costh).toBeCloseTo(2.5, 10);
+    expect(between.power).toBeCloseTo(1.55, 10);
+    // Neither point has a rental rate, so the deployment has none.
+    expect(between.costr).toBe(0);
+  });
+
+  it('keeps a priced point priced when only its neighbour lacks a rate', () => {
+    const lower = { ...point({ power: 1.5, costh: 2, costr: 5 }), outputThroughput: 100 };
+    const upper = { ...point({ power: 1.7, costh: 4, costr: 0 }), outputThroughput: 200 };
+    const nearestPoints = [lower, upper];
+    expect(deploymentSpecsFor({ outputTputValue: 100, nearestPoints }, own).costr).toBe(5);
+    expect(deploymentSpecsFor({ outputTputValue: 150, nearestPoints }, own).costr).toBe(0);
+  });
+
+  it("uses the hardware's own figures for a neighbour on one chip type", () => {
+    const lower = { ...point(), outputThroughput: 100 };
+    const upper = { ...point({ power: 1.7, costh: 4, costr: 0 }), outputThroughput: 200 };
+    const specs = deploymentSpecsFor({ outputTputValue: 100, nearestPoints: [lower, upper] }, own);
+    expect(specs.costh).toBe(own.costh);
+    expect(specs.power).toBe(own.power);
+  });
+
+  it('sizes a fleet on the average chip, not the decode chip alone', () => {
+    const result = {
+      value: 1000,
+      outputTputValue: 100,
+      inputTputValue: 900,
+      nearestPoints: [point({ power: 1.6, costh: 2, costr: 0 })],
+    } as unknown as InterpolatedResult;
+    const stats = sizeFleetForResult(result, {
+      mw: 1,
+      specs: { ...own, costr: 0 },
+      costProvider: 'costh',
+      costType: 'total',
+      interactivity: 10,
+    });
+    expect(stats?.gpus).toBe(625);
+    expect(stats?.costPerHour).toBe(1250);
   });
 });

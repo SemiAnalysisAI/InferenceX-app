@@ -29,7 +29,7 @@ import { modelRoutesForTab } from '@/lib/routing/model-routes';
 import type { ProfitRouteTab } from '@/lib/routing/profit-estimator-routes';
 
 import type { ProfitPowerSource } from './profit-power';
-import type { InterpolatedResult } from './types';
+import type { GPUDataPoint, InterpolatedResult } from './types';
 
 /** Calendar hours in a year (365 x 24). */
 export const HOURS_PER_YEAR = 8_760;
@@ -356,16 +356,30 @@ export function isProfitEstimatorRow(
  * line: a high-revenue chip with a heavier TCO can sit to the right of a
  * cheaper one that clears more after costs.
  */
+/**
+ * Looks up a result's per-chip power and cost. The result is passed so a caller can
+ * use the average chip of a deployment whose pools run on different chips.
+ */
+export type ProfitSpecsLookup = (
+  hwKey: string,
+  result: { hwKey: string; nearestPoints?: readonly GPUDataPoint[] },
+) => ProfitEstimatorSpecs;
+
 export function estimateProfitRows(
   results: readonly Parameters<typeof estimateSkuProfit>[0][],
-  specsFor: (hwKey: string) => ProfitEstimatorSpecs,
+  specsFor: ProfitSpecsLookup,
   pricing: TokenRevenuePricing,
   assumptions: ProfitEstimatorAssumptions,
 ): ProfitEstimatorOutput {
   const rows: ProfitEstimatorRow[] = [];
   const skipped: ProfitEstimatorSkipped[] = [];
   for (const result of results) {
-    const estimate = estimateSkuProfit(result, specsFor(result.hwKey), pricing, assumptions);
+    const estimate = estimateSkuProfit(
+      result,
+      specsFor(result.hwKey, result),
+      pricing,
+      assumptions,
+    );
     if (isProfitEstimatorRow(estimate)) rows.push(estimate);
     else skipped.push(estimate);
   }

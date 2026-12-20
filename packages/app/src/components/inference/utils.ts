@@ -1,4 +1,5 @@
 import { getGpuSpecs, hardwareKeyMatchesAnyBase, type TcoBasis } from '@/lib/catalog/constants';
+import { poolGpuSpecs } from '@/lib/catalog/pool-specs';
 
 import chartDefinitions, { isAllInMeasuredConfigKey } from '@/components/inference/metric-registry';
 import { allInMeasuredTableData } from '@/components/inference/utils/inference-table-data';
@@ -195,28 +196,31 @@ export function processOverlayChartDataWithClipping(
   const sourceData =
     options?.tcoBasis === 'internal'
       ? data.map((point) => {
-          const external = getGpuSpecs(point.hwKey, 'external');
-          const internal = getGpuSpecs(point.hwKey, 'internal');
+          // Each token type is repriced by its own pool's chip, which differ on mixed-hardware rows.
+          const external = poolGpuSpecs(point, getGpuSpecs(point.hwKey, 'external'), 'external');
+          const internal = poolGpuSpecs(point, getGpuSpecs(point.hwKey, 'internal'), 'internal');
           const repriced = { ...point };
           for (const [provider, suffix] of [
             ['costh', 'H'],
             ['costr', 'R'],
           ] as const) {
-            if (external[provider] <= 0 || internal[provider] <= 0) continue;
-            const ratio = internal[provider] / external[provider];
-            const costs = [provider, `${provider}i`, `${provider}Output`] as const;
-            const purchasingPower = [
-              `tokensPerDollar${suffix}`,
-              `inputTokensPerDollar${suffix}`,
-              `outputTokensPerDollar${suffix}`,
-            ] as const;
-            for (const key of [...costs, ...purchasingPower]) {
-              const value = point[key];
-              if (value)
-                repriced[key] = {
-                  ...value,
-                  y: value.y * (key.startsWith('cost') ? ratio : 1 / ratio),
-                };
+            for (const [role, cost, purchasingPower] of [
+              ['total', provider, `tokensPerDollar${suffix}`],
+              ['input', `${provider}i`, `inputTokensPerDollar${suffix}`],
+              ['output', `${provider}Output`, `outputTokensPerDollar${suffix}`],
+            ] as const) {
+              const from = external[role][provider];
+              const to = internal[role][provider];
+              if (from <= 0 || to <= 0) continue;
+              const ratio = to / from;
+              for (const key of [cost, purchasingPower] as const) {
+                const value = point[key];
+                if (value)
+                  repriced[key] = {
+                    ...value,
+                    y: value.y * (key.startsWith('cost') ? ratio : 1 / ratio),
+                  };
+              }
             }
           }
           return repriced;

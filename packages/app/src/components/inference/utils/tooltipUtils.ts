@@ -1,3 +1,5 @@
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import {
@@ -1315,6 +1317,8 @@ const PARALLELISM_STRINGS = {
     disaggregated: 'Disaggregated',
     singleNodeDisagg: 'Single-node disaggregated',
     multiNodeDisagg: 'Multi-node disaggregated',
+    heterogeneous: (deployment: string) =>
+      `Heterogeneous ${deployment.charAt(0).toLowerCase()}${deployment.slice(1)}`,
     prefill: 'Prefill',
     decode: 'Decode',
     gpusUnit: 'Chips',
@@ -1336,6 +1340,7 @@ const PARALLELISM_STRINGS = {
     disaggregated: '分离式',
     singleNodeDisagg: '单节点分离式',
     multiNodeDisagg: '多节点分离式',
+    heterogeneous: (deployment: string) => `异构${deployment}`,
     prefill: '预填充',
     decode: '解码',
     gpusUnit: '个芯片',
@@ -1412,6 +1417,8 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
   return `<div data-pinned-config class="pinned-facts">${facts.filter(Boolean).join(' · ')}</div>`;
 };
 
+const poolChip = (hw: string) => escapeHtml(HW_REGISTRY[hw]?.label ?? hw);
+
 const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
   if (
@@ -1425,8 +1432,14 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const bool = (v: boolean | string | undefined) =>
     v === undefined ? '?' : asBool(v) ? t.yes : t.no;
   type Cell = string | number | undefined;
+  // A heterogeneous deployment names the chip each pool runs on.
+  const mixed = mixedPoolHardware(d);
+  const roleLabel = (prefill: boolean) => {
+    const label = prefill ? t.prefill : t.decode;
+    return mixed ? `${label} · ${poolChip(prefill ? mixed.prefillHw : mixed.decodeHw)}` : label;
+  };
   const role = (prefill: boolean): Record<string, Cell> => ({
-    role: prefill ? t.prefill : t.decode,
+    role: roleLabel(prefill),
     chips: prefill ? d.num_prefill_gpu : d.num_decode_gpu,
     TP: (prefill ? d.prefill_tp : d.decode_tp) ?? d.tp,
     PP: (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp,
@@ -1453,7 +1466,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
             d.prefill_dwdp_size && d.prefill_dwdp_size > 1 ? d.prefill_num_workers : undefined,
         },
       ];
-  const deployment = d.disagg
+  const topology = d.disagg
     ? d.is_multinode === undefined
       ? t.disaggregated
       : d.is_multinode
@@ -1462,6 +1475,8 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
     : d.is_multinode
       ? t.multiNode
       : t.singleNode;
+  // Prefill and decode pools on different chip types.
+  const deployment = mixed ? t.heterogeneous(topology) : topology;
   const compact = (r: Record<string, Cell>) => {
     if (r.DPA === '?') return `TP${r.TP}${typeof r.EP === 'number' ? ` / EP${r.EP}` : ''}`;
     return configSegmentLabel(

@@ -35,10 +35,12 @@ const hardwareResultSchema: ApiSchema = {
     outputThroughput: { type: 'number' },
     cost: {
       type: 'object',
+      description:
+        '$/M tokens on the selected costProvider. Every field is null when the hardware has no published rate for that tier; such hardware also gets a null fleet and a null costCap row.',
       properties: {
-        total: { type: 'number' },
-        input: { type: 'number' },
-        output: { type: 'number' },
+        total: { type: ['number', 'null'] },
+        input: { type: ['number', 'null'] },
+        output: { type: ['number', 'null'] },
       },
       required: ['total', 'input', 'output'],
       additionalProperties: false,
@@ -60,7 +62,8 @@ const hardwareResultSchema: ApiSchema = {
     },
     fleet: {
       type: ['object', 'null'],
-      description: 'Present only when mw is set.',
+      description:
+        'Present only when mw is set. null when the fleet cannot be sized or the hardware has no published rate for the selected costProvider.',
       properties: {
         chips: { type: 'number' },
         totalTokPerSec: { type: 'number' },

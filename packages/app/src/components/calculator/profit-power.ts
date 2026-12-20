@@ -8,7 +8,7 @@ import {
   type ProfitEstimatorAssumptions,
   type ProfitEstimatorOutput,
   type ProfitEstimatorSkipReason,
-  type ProfitEstimatorSpecs,
+  type ProfitSpecsLookup,
 } from './profit-estimator';
 import { interpolateForGPU, paretoFrontUpperLeft } from './interpolation';
 import type { CalculatorMode, CostProvider, GPUDataPoint, InterpolatedResult } from './types';
@@ -197,7 +197,7 @@ export function modeledPowerAtTarget(result: InterpolatedResult, target: number)
 
 export function estimateProfitByPower(
   results: readonly (InterpolatedResult & { date?: string })[],
-  specsFor: (hwKey: string) => ProfitEstimatorSpecs,
+  specsFor: ProfitSpecsLookup,
   pricing: TokenRevenuePricing,
   assumptions: ProfitEstimatorAssumptions,
   powerBasis: ProfitPowerBasis,
@@ -209,7 +209,7 @@ export function estimateProfitByPower(
   }
   const output: ProfitEstimatorOutput = { rows: [], skipped: [] };
   for (const result of results) {
-    const specs = specsFor(result.hwKey);
+    const specs = specsFor(result.hwKey, result);
     const baseline = estimateSkuProfit(result, specs, pricing, assumptions);
     if (!isProfitEstimatorRow(baseline)) {
       output.skipped.push(baseline);

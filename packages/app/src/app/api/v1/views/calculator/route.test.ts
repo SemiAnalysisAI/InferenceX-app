@@ -126,6 +126,33 @@ const engineHardwareFor = async (query: string) => {
   };
 };
 
+interface PricedBar {
+  hwKey: string;
+  value: number;
+  cost: { total: number | null; input: number | null; output: number | null };
+  fleet: { costPerHour: number } | null;
+}
+interface CapRow {
+  hwKey: string;
+  maxInteractivity: number | null;
+}
+const pickByBase = <T extends { hwKey: string }>(rows: T[], base: string) =>
+  rows.find((row) => row.hwKey.startsWith(base))!;
+const pricedEntriesFor = async (costProvider: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/calculator?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&costcap=1000&costProvider=${costProvider}`,
+    ),
+  );
+  const body = await response.json();
+  return {
+    sn50: pickByBase<PricedBar>(body.hardware, 'sn50'),
+    b300: pickByBase<PricedBar>(body.hardware, 'b300'),
+    sn50Cap: pickByBase<CapRow>(body.costCap, 'sn50'),
+    b300Cap: pickByBase<CapRow>(body.costCap, 'b300'),
+  };
+};
+
 describe('GET /api/v1/views/calculator', () => {
   it('rejects an unknown mode with the allowed values', async () => {
     const response = await GET(
@@ -420,6 +447,30 @@ describe('GET /api/v1/views/calculator', () => {
     expect(entry.fleet.chips).toBeGreaterThan(0);
     expect(entry.fleet.totalTokPerSec).toBeCloseTo(entry.fleet.chips * entry.value, 6);
     expect(entry.fleet.concurrentUsers).toBeGreaterThan(0);
+  });
+
+  it('reports hardware with no rental rate as unpriced, never $0 or cap-eligible', async () => {
+    mockGetLatestBenchmarks.mockResolvedValue([
+      ...FIXTURE_ROWS,
+      ...FIXTURE_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await pricedEntriesFor('costr');
+    expect(rented.sn50.value).toBeGreaterThan(0);
+    expect(rented.sn50.cost).toEqual({ total: null, input: null, output: null });
+    expect(rented.sn50.fleet).toBeNull();
+    expect(rented.sn50Cap).toMatchObject({
+      maxInteractivity: null,
+      throughput: null,
+      concurrentUsers: null,
+    });
+    expect(rented.b300.cost.total ?? 0).toBeGreaterThan(0);
+    expect(rented.b300.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(rented.b300Cap.maxInteractivity).toBe(50);
+
+    const owned = await pricedEntriesFor('costh');
+    expect(owned.sn50.cost.total ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50.fleet?.costPerHour ?? 0).toBeGreaterThan(0);
+    expect(owned.sn50Cap.maxInteractivity).toBe(50);
   });
 
   it('supports throughput-to-interactivity mode', async () => {

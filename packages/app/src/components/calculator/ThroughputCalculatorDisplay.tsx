@@ -1,5 +1,6 @@
 'use client';
 
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { chipBasisCsvNote, withTotalChipQualifier } from '@/lib/benchmarks/chip-basis';
 import { ControlPanel } from '@/components/ui/control-panel';
 import { MobileControlSection } from '@/components/ui/mobile-control-section';
@@ -600,8 +601,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   const barResults = useMemo(
     () =>
       [...results, ...overlayResults].filter((result) => {
-        if (barMetric === 'power') return getGpuSpecs(result.hwKey).power > 0;
-        if (barMetric === 'cost') return getGpuSpecs(result.hwKey, tcoBasis)[costProvider] > 0;
+        // The deployment's own figures: a mixed-hardware result needs both of its chips.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(result.hwKey, tcoBasis));
+        if (barMetric === 'power') return specs.power > 0;
+        if (barMetric === 'cost') return specs[costProvider] > 0;
         return true;
       }),
     [results, overlayResults, barMetric, costProvider, tcoBasis],

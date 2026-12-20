@@ -175,6 +175,8 @@ export function getMetricLabel(
 const fixed = (value: number, digits: number) =>
   value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+// A cost of 0 means the selected tier has no published rate for this hardware.
+const dollars = (value: number) => (value > 0 ? `$${value.toFixed(3)}` : '—');
 const formatSig3 = d3.format('.3r');
 const formatSig3Si = d3.format('.3s');
 const compact = (value: number) =>
@@ -359,7 +361,7 @@ export function getThroughputPointDetails(
     label: mode === 'interactivity_to_throughput' ? 'tok/s/chip' : 'tok/s/user',
   };
   const cost = {
-    value: `$${getCostForType(d, costType).toFixed(3)}`,
+    value: dollars(getCostForType(d, costType)),
     label: costLabel,
   };
   const power = {
@@ -388,7 +390,7 @@ export function getThroughputPointDetails(
       },
       {
         label: t.inputOutputCost,
-        value: `$${d.costInput.toFixed(3)} · $${d.costOutput.toFixed(3)}`,
+        value: `${dollars(d.costInput)} · ${dollars(d.costOutput)}`,
       },
       {
         label: t.inputOutputPower,

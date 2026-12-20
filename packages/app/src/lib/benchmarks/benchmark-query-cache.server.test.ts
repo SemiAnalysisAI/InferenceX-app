@@ -27,7 +27,7 @@ describe('benchmark-query-cache.server', () => {
       'benchmark-history',
       'benchmark-history-agentic-curve-scope-v7',
       'benchmarks-agentic-curve-scope-v7',
-      'benchmarks-calculator-agentic-curve-scope-v7',
+      'benchmarks-calculator-agentic-curve-scope-v8',
       'benchmarks-run-agentic-curve-scope-v7',
     ]);
     expect(new Set(keys).size).toBe(keys.length);

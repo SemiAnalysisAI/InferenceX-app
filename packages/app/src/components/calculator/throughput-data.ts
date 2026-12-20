@@ -19,6 +19,11 @@ import {
   getHardwareConfig,
   type TcoBasis,
 } from '@/lib/catalog/constants';
+import {
+  benchmarkRowPoolHardware,
+  mixedPoolHardware,
+  poolGpuSpecs,
+} from '@/lib/catalog/pool-specs';
 import { Percentile, Scenario } from '@/lib/catalog/data-mappings';
 import { supportsTokenMetric } from '@/lib/benchmarks/token-metric-support';
 
@@ -271,8 +276,10 @@ export function buildGpuGroups<M extends GroupMeta>(
         ? Math.max(0, Math.min(1, m.theoretical_cache_hit_rate))
         : null;
     const tokenShare = inputTokenShare(ratedRow);
-    const specs = getGpuSpecs(hwKey, tcoBasis);
-    const power = specs.power;
+    // Mixed prefill and decode chips price each token type by its own pool.
+    const poolHardware = benchmarkRowPoolHardware(ratedRow);
+    const pools = poolGpuSpecs(poolHardware, getGpuSpecs(hwKey, tcoBasis), tcoBasis);
+    const power = pools.total.power;
 
     if (!grouped[groupKey]) grouped[groupKey] = [];
     groupMeta[groupKey] = meta;
@@ -307,15 +314,16 @@ export function buildGpuGroups<M extends GroupMeta>(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      costh: computeGpuCost(pools.total.costh, tput),
+      costr: computeGpuCost(pools.total.costr, tput),
+      costhi: computeGpuCost(pools.input.costh, inputTput),
+      costri: computeGpuCost(pools.input.costr, inputTput),
+      costhOutput: computeGpuCost(pools.output.costh, outputTput),
+      costrOutput: computeGpuCost(pools.output.costr, outputTput),
+      tpPerMw: power > 0 ? (tput * 1000) / power : 0,
+      inputTpPerMw: pools.input.power > 0 ? (inputTput * 1000) / pools.input.power : 0,
+      outputTpPerMw: pools.output.power > 0 ? (outputTput * 1000) / pools.output.power : 0,
+      ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: pools.total } : {}),
     });
   }
 

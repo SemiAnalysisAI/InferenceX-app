@@ -128,6 +128,21 @@ export function hermiteInterpolate(
   return h00 * ys[lo] + h10 * hh * m[lo] + h01 * ys[hi] + h11 * hh * m[hi];
 }
 
+/**
+ * The points a cost cap may select from. A mixed-hardware point with a pool that has no
+ * published rate stores its cost as 0; it has no cost to fit under a cap, so it must
+ * neither count as free nor shadow a priced point on the frontier. Callers size the
+ * capped result from these same points. Returns `points` itself when none is dropped.
+ */
+export function costEligiblePoints(
+  points: GPUDataPoint[],
+  costProvider: CostProvider,
+): GPUDataPoint[] {
+  const unpriced = (p: GPUDataPoint) =>
+    p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+  return points.some(unpriced) ? points.filter((p) => !unpriced(p)) : points;
+}
+
 export function getCostField(
   p: GPUDataPoint,
   costProvider: CostProvider,
@@ -171,6 +186,31 @@ export function reciprocalMetricAt(numerator: number | null, throughput: number)
   return numerator / throughput;
 }
 
+const TYPE_THROUGHPUT = {
+  total: (p: GPUDataPoint) => p.throughput,
+  input: (p: GPUDataPoint) => p.inputThroughput,
+  output: (p: GPUDataPoint) => p.outputThroughput,
+} as const;
+
+/**
+ * The hourly rate behind one token type's cost. Rows on one chip type share a single
+ * rate across all three types, recovered jointly as before. A mixed-hardware curve has
+ * a different rate per type (prefill chip, decode chip, their average), so when no
+ * single rate fits, each type recovers its own.
+ */
+function recoverCostRateFor(
+  sorted: readonly GPUDataPoint[],
+  costProvider: CostProvider,
+  costType: 'total' | 'input' | 'output',
+): number | null {
+  const joint = recoverCostRate(sorted, costProvider);
+  if (joint !== null || !sorted.some((p) => p.deploymentSpecs)) return joint;
+  return recoverReciprocalNumerator(
+    sorted.map((p) => getCostField(p, costProvider, costType)),
+    sorted.map(TYPE_THROUGHPUT[costType]),
+  );
+}
+
 function recoverCostRate(
   sorted: readonly GPUDataPoint[],
   costProvider: CostProvider,
@@ -198,14 +238,18 @@ export function maxInteractivityAtCost(
   if (points.length === 0 || targetCost <= 0) return null;
 
   const frontier = paretoFrontUpperLeft(
-    points,
+    costEligiblePoints(points, costProvider),
     (p) => p.interactivity,
     (p) => p.throughput,
   );
   if (frontier.length === 0) return null;
 
-  const sorted = [...frontier].toSorted((a, b) => a.interactivity - b.interactivity);
   const getCost = (p: GPUDataPoint) => getCostField(p, costProvider, costType);
+  const sorted = [...frontier].toSorted((a, b) => a.interactivity - b.interactivity);
+
+  // Hardware with no published rate for this tier stores every cost as 0; it has no cost to
+  // fit under the cap, so it is not eligible at any target.
+  if (!sorted.some((p) => getCost(p) > 0)) return null;
 
   if (sorted.length === 1) {
     return getCost(sorted[0]) <= targetCost ? sorted[0].interactivity : null;
@@ -220,7 +264,7 @@ export function maxInteractivityAtCost(
         : p.throughput;
   const tputs = sorted.map(getTput);
   const costs = sorted.map(getCost);
-  const rate = recoverCostRate(sorted, costProvider);
+  const rate = recoverCostRateFor(sorted, costProvider, costType);
   const ys = rate === null ? costs : tputs;
   const slopes = monotoneSlopes(xs, ys);
   const lo = Math.min(...ys);
@@ -244,6 +288,10 @@ export function maxInteractivityAtCost(
       break;
     }
   }
+  // Cost need not fall steadily along the curve (mixed-hardware points differ in their
+  // hourly rate), so a measured point can be the only affordable spot and sit between
+  // two samples. Fall back to the measured points before giving up.
+  if (below < 0) below = xs.findLast((x) => costAt(x) <= targetCost) ?? -1;
   if (below < 0) return null;
 
   let loX = below;
@@ -329,19 +377,15 @@ export function interpolateForGPU(
   const inputTputValue = buildMetric((p) => p.inputThroughput);
 
   const totalTputAtTarget = mode === 'interactivity_to_throughput' ? value : clampedTarget;
-  const rate = recoverCostRate(sorted, costProvider);
-  const cost =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'total'))
-      : reciprocalMetricAt(rate, totalTputAtTarget);
-  const costInput =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'input'))
-      : reciprocalMetricAt(rate, inputTputValue);
-  const costOutput =
-    rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, 'output'))
-      : reciprocalMetricAt(rate, outputTputValue);
+  const costAt = (costType: 'total' | 'input' | 'output', throughput: number) => {
+    const rate = recoverCostRateFor(sorted, costProvider, costType);
+    return rate === null
+      ? buildMetric((p) => getCostField(p, costProvider, costType))
+      : reciprocalMetricAt(rate, throughput);
+  };
+  const cost = costAt('total', totalTputAtTarget);
+  const costInput = costAt('input', inputTputValue);
+  const costOutput = costAt('output', outputTputValue);
 
   const tpPerMw = buildMetric((p) => p.tpPerMw);
   const inputTpPerMw = buildMetric((p) => p.inputTpPerMw);

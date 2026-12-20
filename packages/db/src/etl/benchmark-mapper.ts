@@ -72,6 +72,8 @@ const NON_METRIC_KEYS = new Set([
   'router',
   'spec_algorithm',
   'spec_draft_model',
+  'prefill_hw',
+  'decode_hw',
   'request_metrics',
   'server_metrics',
   'server_metrics_metadata',

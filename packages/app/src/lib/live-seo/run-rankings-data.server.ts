@@ -11,6 +11,7 @@ import { buildDbKeyToSlugMap, getCachedAvailability } from '@/lib/compare/compar
 import {
   OVERVIEW_TIERS,
   overviewHardwareTierReader,
+  overviewReadCostPerGpuHour,
   overviewHeadlineScenarioForModel,
   type OverviewScenario,
   type OverviewTier,
@@ -155,12 +156,16 @@ function buildRunPageData(entry: RunPageEntry, rows: BenchmarkRow[]): RunPageDat
   const primaryTier = 50;
   const primaryRead = tierLadder.find((read) => read.tier === primaryTier);
   const hw = getChipHw(entry.chip);
+  // A read backed by mixed-hardware points is priced at their average chip, like the ladder.
+  const { read: primary } = readAt(hwKey, primaryTier);
+  const rateAt = (tier: 'costh' | 'costr') =>
+    overviewReadCostPerGpuHour(primary.config, primary.evidenceTopologies, tier) ?? hw[tier];
   const costTiers: RunCostTier[] =
     primaryRead?.throughputPerGpu && primaryRead.throughputPerGpu > 0
       ? (
           [
-            ['hyperscaler', hw.costh],
-            ['retail', hw.costr],
+            ['hyperscaler', rateAt('costh')],
+            ['retail', rateAt('costr')],
           ] as const
         )
           .filter(([, costPerGpuHour]) => costPerGpuHour > 0)

@@ -65,13 +65,17 @@ export interface DrafterVariant {
   /** Selector suffix, e.g. `RadixArk DFlash`. */
   label: string;
   labelZh: string;
-  /** Engine family of this variant's rows, as `engineFamilyOf` returns it. */
-  engineFamily: string;
+  /**
+   * Engine family of this variant's rows, as `engineFamilyOf` returns it. Unset for a drafter
+   * served only by engines that also serve another variant's.
+   */
+  engineFamily?: string;
   /** Other engine families that serve with this variant's drafter, so plot only on its graph. */
   drafterEngines?: readonly string[];
   /**
    * Spec methods that `drafterEngines` rows report when they run this variant's drafter. Set it
-   * for an engine that serves more than one variant's drafter, so its rows follow their drafter.
+   * for an engine that serves more than one variant's drafter, so its rows follow their drafter:
+   * a row naming one of these methods leaves its engine family's own variant.
    */
   drafterSpecMethods?: readonly string[];
 }
@@ -164,7 +168,9 @@ const MODELS = {
     openRouterModelId: 'moonshotai/kimi-k3.1-pro',
     // Its vLLM results (Inferact's DSpark drafter) and SGLang results (RadixArk's DFlash drafter)
     // never share a graph. SGLang is the default. TokenSpeed serves both drafters, so each of its
-    // rows goes to the graph of the drafter its spec method names.
+    // rows goes to the graph of the drafter its spec method names. vLLM also serves the Celeris
+    // CSplash draft (Celeris-AI/Kimi-K3.1-Pro-CSplash) as a separate draft model: those rows
+    // report `draft_model` where vLLM's DSpark rows report `mtp`, and get a graph of their own.
     drafterVariants: [
       {
         id: 'sglang',
@@ -181,6 +187,13 @@ const MODELS = {
         engineFamily: 'vllm',
         drafterEngines: ['tokenspeed'],
         drafterSpecMethods: ['mtp'],
+      },
+      {
+        id: 'csplash',
+        label: 'Celeris CSplash',
+        labelZh: 'Celeris CSplash',
+        drafterEngines: ['vllm'],
+        drafterSpecMethods: ['draft_model'],
       },
     ],
   },
@@ -580,9 +593,15 @@ export function engineFamilyOf(framework: string | null | undefined): string | n
   return normalized;
 }
 
+function namesDrafterRow(variant: DrafterVariant, family: string, specMethod: string): boolean {
+  if (!variant.drafterEngines?.includes(family)) return false;
+  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod);
+}
+
 /**
- * Whether a row plots on the variant's graph only: a row of its `engineFamily` whatever its spec
- * method, or a row of its `drafterEngines` that reports one of its `drafterSpecMethods`, when set.
+ * Whether a row plots on the variant's graph only: a row of its `drafterEngines` that reports one
+ * of its `drafterSpecMethods`, when set, or a row of its `engineFamily` unless another variant of
+ * the same model names that engine and the row's spec method.
  */
 export function drafterVariantClaims(
   variant: DrafterVariant,
@@ -591,9 +610,17 @@ export function drafterVariantClaims(
 ): boolean {
   const family = engineFamilyOf(framework);
   if (family === null) return false;
-  if (family === variant.engineFamily) return true;
-  if (!variant.drafterEngines?.includes(family)) return false;
-  return !variant.drafterSpecMethods || variant.drafterSpecMethods.includes(specMethod ?? '');
+  const method = specMethod ?? '';
+  if (namesDrafterRow(variant, family, method)) return true;
+  if (family !== variant.engineFamily) return false;
+  const siblings =
+    Object.values(MODEL_REGISTRY as Record<string, ModelEntry>)
+      .map((entry) => entry.drafterVariants)
+      .find((variants) => variants?.includes(variant)) ?? [];
+  return !siblings.some(
+    (other) =>
+      other !== variant && other.drafterSpecMethods && namesDrafterRow(other, family, method),
+  );
 }
 
 /**

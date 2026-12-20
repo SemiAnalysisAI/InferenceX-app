@@ -32,6 +32,11 @@ import {
   fmtTput,
 } from '@/lib/compare/compare-table-view';
 import { getHardwareConfig, getGpuSpecs } from '@/lib/catalog/constants';
+import {
+  benchmarkRowPoolHardware,
+  mixedPoolHardware,
+  poolGpuSpecs,
+} from '@/lib/catalog/pool-specs';
 import { datasetJsonLd } from '@/lib/seo/dataset-jsonld';
 import { clampMetaDescription, META_DESCRIPTION_MAX } from '@/lib/seo/meta-text';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -119,8 +124,9 @@ export function buildGpuDataPoints(
     if (!(tput > 0 && interactivity > 0)) continue;
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
-    const specs = getGpuSpecs(hwKey);
-    const power = specs.power;
+    const poolHardware = benchmarkRowPoolHardware(row);
+    const pools = poolGpuSpecs(poolHardware, getGpuSpecs(hwKey));
+    const power = pools.total.power;
 
     points.push({
       hwKey,
@@ -134,15 +140,16 @@ export function buildGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      costh: computeGpuCost(pools.total.costh, tput),
+      costr: computeGpuCost(pools.total.costr, tput),
+      costhi: computeGpuCost(pools.input.costh, inputTput),
+      costri: computeGpuCost(pools.input.costr, inputTput),
+      costhOutput: computeGpuCost(pools.output.costh, outputTput),
+      costrOutput: computeGpuCost(pools.output.costr, outputTput),
+      tpPerMw: power > 0 ? (tput * 1000) / power : 0,
+      inputTpPerMw: pools.input.power > 0 ? (inputTput * 1000) / pools.input.power : 0,
+      outputTpPerMw: pools.output.power > 0 ? (outputTput * 1000) / pools.output.power : 0,
+      ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: pools.total } : {}),
     });
   }
   return points;
@@ -172,8 +179,9 @@ function buildAgenticGpuDataPoints(
     if (!(tput > 0)) continue;
     const outputTput = entry.output_tput_per_gpu || tput;
     const inputTput = entry.input_tput_per_gpu;
-    const specs = getGpuSpecs(hwKey);
-    const power = specs.power;
+    const poolHardware = benchmarkRowPoolHardware(row);
+    const pools = poolGpuSpecs(poolHardware, getGpuSpecs(hwKey));
+    const power = pools.total.power;
 
     points.push({
       hwKey,
@@ -187,15 +195,16 @@ function buildAgenticGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(specs.costh, tput),
-      costr: computeGpuCost(specs.costr, tput),
-      costhi: computeGpuCost(specs.costh, inputTput),
-      costri: computeGpuCost(specs.costr, inputTput),
-      costhOutput: computeGpuCost(specs.costh, outputTput),
-      costrOutput: computeGpuCost(specs.costr, outputTput),
-      tpPerMw: power && power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: power && power > 0 ? (inputTput * 1000) / power : 0,
-      outputTpPerMw: power && power > 0 ? (outputTput * 1000) / power : 0,
+      costh: computeGpuCost(pools.total.costh, tput),
+      costr: computeGpuCost(pools.total.costr, tput),
+      costhi: computeGpuCost(pools.input.costh, inputTput),
+      costri: computeGpuCost(pools.input.costr, inputTput),
+      costhOutput: computeGpuCost(pools.output.costh, outputTput),
+      costrOutput: computeGpuCost(pools.output.costr, outputTput),
+      tpPerMw: power > 0 ? (tput * 1000) / power : 0,
+      inputTpPerMw: pools.input.power > 0 ? (inputTput * 1000) / pools.input.power : 0,
+      outputTpPerMw: pools.output.power > 0 ? (outputTput * 1000) / pools.output.power : 0,
+      ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: pools.total } : {}),
     });
   }
   return points;

@@ -570,6 +570,17 @@ describe('getThroughputPointDetails', () => {
     expect(generateTooltipHTML(d, 'red')).not.toContain('Unofficial run');
   });
 
+  it('shows a dash, not $0, when the selected tier has no published rate', () => {
+    const priced = throughputDetails(makeResult({ hwKey: 'b300' }), officialRunUrl);
+    expect(priced.rows[0].value).toContain('$1.500');
+    const unpriced = throughputDetails(
+      makeResult({ hwKey: 'sn50', cost: 0, costInput: 0, costOutput: 0 }),
+      officialRunUrl,
+    );
+    expect(unpriced.rows[0].value.startsWith('—')).toBe(true);
+    expect(unpriced.rows.map((row) => row.value).join(' ')).not.toContain('$0');
+  });
+
   it('adds the branch notice and overlay run link for overlay bars', () => {
     const d = throughputDetails(
       makeResult({
