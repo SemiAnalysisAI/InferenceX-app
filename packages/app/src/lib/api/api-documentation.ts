@@ -551,11 +551,141 @@ const benchmarkRowSchema = objectSchemaWithOptional(
   ],
 );
 const benchmarkRowsSchema = arraySchema(benchmarkRowSchema);
+const nullableIntegerSchema: ApiSchema = { type: ['integer', 'null'] };
+const benchmarkApiHeadlineSchema: ApiSchema = {
+  ...objectSchema({
+    stat: { type: 'string', enum: ['p90'] },
+    intvty: {
+      ...nullableNumberSchema,
+      description:
+        'P90 interactivity in tok/s/user, 1 / P90 full-response ITL, the value the AgentX chart plots.',
+    },
+    ttft: { ...nullableNumberSchema, description: 'P90 time to first token, seconds.' },
+    e2el: {
+      ...nullableNumberSchema,
+      description: 'P90 end-to-end latency, seconds (P90 TTLT on rows without p90_e2el).',
+    },
+  }),
+  type: ['object', 'null'],
+  description:
+    'AgentX (agentic_traces) rows only, null on fixed-sequence rows: the P90 stats the dashboard plots by default for AgentX. Null members mean the producer did not record that metric.',
+};
+/**
+ * `/api/v1/benchmarks` and Pareto observation rows: the stored row plus the
+ * additive dashboard fields from lib/benchmarks/benchmark-api-row.ts.
+ */
+const benchmarkApiRowSchema: ApiSchema = {
+  ...benchmarkRowSchema,
+  properties: {
+    ...benchmarkRowSchema.properties,
+    metrics: {
+      ...benchmarkMetricsSchema,
+      description: `${benchmarkMetricsSchema.description} On agentic_traces rows the keys are ordered p90_intvty, p90_ttft, p90_e2el, then the other p90_* keys, then the rest; JSON key order is a convenience, not a contract.`,
+    },
+    scenario: {
+      ...nullableStringSchema,
+      description:
+        'Workload scenario key for the row (one of the scenario parameter values, e.g. agentic-traces or 8k/1k), as the CSV Scenario column; null when ISL/OSL match no scenario.',
+    },
+    github_run_id: {
+      ...nullableStringSchema,
+      description:
+        'GitHub Actions run ID parsed from run_url, as a string. workflow_run_id is the separate InferenceX ingest ID. Null without a GitHub run URL.',
+    },
+    github_run_attempt: {
+      ...nullableIntegerSchema,
+      description:
+        'GitHub Actions run attempt parsed from run_url; null when the URL has no attempt.',
+    },
+    configuration: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard configuration (legend) label, as in the CSV Configuration column. Configuration, parallelism, topology and the hoisted parallelism fields are null only for a row the dashboard transform cannot read.',
+    },
+    parallelism: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard parallelism label, as in the inference table and CSV Parallelism column (e.g. TP8, DEP8, 1xTEP4+2xDEP8).',
+    },
+    topology: {
+      ...nullableStringSchema,
+      description:
+        'Dashboard topology label in English, as in the CSV Topology column (e.g. Single-node · GPU 8 · TP 8 · EP 1 · PP 1 · …).',
+    },
+    physical_chips: {
+      ...nullableIntegerSchema,
+      description: 'Physical chips the deployment occupies, as the CSV Physical Chips column.',
+    },
+    pp: {
+      ...nullableIntegerSchema,
+      description:
+        'Pipeline-parallel size: the value the chart uses, else metrics.pp; null when not recorded.',
+    },
+    dp: {
+      ...nullableIntegerSchema,
+      description: 'Attention data-parallel size; null when not recorded.',
+    },
+    ...Object.fromEntries(
+      [
+        ['prefill_pp', 'Prefill pipeline-parallel size (aggregate rows fall back to metrics.pp)'],
+        ['decode_pp', 'Decode pipeline-parallel size (aggregate rows fall back to metrics.pp)'],
+        ['prefill_dcp_size', 'Prefill decode-context-parallel size'],
+        ['decode_dcp_size', 'Decode decode-context-parallel size'],
+        ['prefill_pcp_size', 'Prefill prefill-context-parallel size'],
+        ['decode_pcp_size', 'Decode prefill-context-parallel size'],
+        ['prefill_dwdp_size', 'Prefill DWDP size'],
+      ].map(([key, label]): [string, ApiSchema] => [
+        key,
+        {
+          ...nullableIntegerSchema,
+          description: `${label}, hoisted from metrics the way the dashboard reads it; null when not recorded.`,
+        },
+      ]),
+    ),
+    kv_offloading: {
+      ...nullableStringSchema,
+      description: 'KV offloading mode, hoisted from metrics.',
+    },
+    spec_algorithm: {
+      ...nullableStringSchema,
+      description: 'Speculative algorithm, hoisted from metrics.',
+    },
+    spec_draft_model: {
+      ...nullableStringSchema,
+      description: 'Draft model, hoisted from metrics.',
+    },
+    headline: benchmarkApiHeadlineSchema,
+  },
+  required: [
+    ...(benchmarkRowSchema.required ?? []),
+    'scenario',
+    'github_run_id',
+    'github_run_attempt',
+    'configuration',
+    'parallelism',
+    'topology',
+    'physical_chips',
+    'pp',
+    'dp',
+    'prefill_pp',
+    'decode_pp',
+    'prefill_dcp_size',
+    'decode_dcp_size',
+    'prefill_pcp_size',
+    'decode_pcp_size',
+    'prefill_dwdp_size',
+    'kv_offloading',
+    'spec_algorithm',
+    'spec_draft_model',
+    'headline',
+  ],
+};
+const benchmarkApiRowsSchema = arraySchema(benchmarkApiRowSchema);
 const paretoBoundarySchema = arraySchema(
   objectSchema({
     x: numberSchema,
     y: numberSchema,
-    observations: benchmarkRowsSchema,
+    observations: benchmarkApiRowsSchema,
   }),
 );
 const paretoResponseSchema = objectSchema({
@@ -643,6 +773,26 @@ const benchmarkExample = [
     },
     date: '2026-08-08',
     run_url: 'https://github.com/semianalysis/inference-benchmarks/actions/runs/123456789',
+    scenario: '1k/1k',
+    github_run_id: '123456789',
+    github_run_attempt: null,
+    configuration: 'H200 (vLLM)',
+    parallelism: 'TP8',
+    topology: 'Single-node · GPU 8 · TP 8 · EP 1 · offload off',
+    physical_chips: 8,
+    pp: null,
+    dp: null,
+    prefill_pp: null,
+    decode_pp: null,
+    prefill_dcp_size: null,
+    decode_dcp_size: null,
+    prefill_pcp_size: null,
+    decode_pcp_size: null,
+    prefill_dwdp_size: null,
+    kv_offloading: null,
+    spec_algorithm: null,
+    spec_draft_model: null,
+    headline: null,
   },
 ];
 
@@ -1046,8 +1196,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/pareto',
     summary: text('Read Pareto frontier and hinterland', '读取 Pareto 前沿和最差边界'),
     description: text(
-      'Computes both global boundaries over stored benchmark observations using the chart’s dominance algorithm. Frontier uses the requested axis preferences; hinterland reverses both. Coordinates are raw metrics (no display-unit conversion), ordered by ascending x; observations preserves all ties and producer/snapshot fields. No interpolation, shaded geometry or scenery is returned. Missing/non-finite axes are excluded and counted; zero and negative finite values remain valid. The selected workload and raw model are required. This is not a reproduction of browser-only Optimal Only, quick filters, hidden series, log-axis exclusions or unofficial artifact overlays. Power axes require powerValid=strictV2. Empty selections return 200 with empty boundaries. Chart Advanced has a separate Pareto Frontier control: i_frontier=1 means plain green shading, 2 means scenic background; omit to disable. Retired i_hinterland share params are ignored by the dashboard and rejected here. Do not pass chart UI parameters to this endpoint.',
-      '使用图表共用的支配关系算法，计算已存储基准测试观测值的两条全局边界。前沿遵循请求指定的坐标轴优劣方向；最差边界将两个方向同时反转。坐标直接使用原始指标，不转换显示单位，并按 x 升序排列；observations 保留同坐标的全部观测值及其来源、快照字段。不返回插值、填充区域或背景图。缺失或非有限的坐标会被排除并计数；有限的零值和负值仍有效。必须指定工作负载和原始模型。此接口不复现浏览器中的 Optimal Only、快捷筛选、隐藏系列、对数轴排除规则或非官方产物叠加。功率或能耗坐标轴必须指定 powerValid=strictV2。空选择返回 200 和空边界。图表 Advanced 另有独立的 Pareto Frontier 控件：i_frontier=1 表示绿色填充，2 表示场景背景，省略则关闭。已停用的 i_hinterland 分享参数会被仪表板忽略，并被此接口拒绝。不要向此端点传入图表界面参数。',
+      'Computes both global boundaries over stored benchmark observations using the chart’s dominance algorithm. Frontier uses the requested axis preferences; hinterland reverses both. Coordinates are raw metrics (no display-unit conversion), ordered by ascending x; observations preserves all ties and producer/snapshot fields. No interpolation, shaded geometry or scenery is returned. Missing/non-finite axes are excluded and counted; zero and negative finite values remain valid. The selected workload and raw model are required. Axes are required for fixed-sequence scenarios; for agentic-traces an omitted xMetric defaults to p90_intvty (max) and an omitted yMetric to tput_per_gpu (max). Observations carry the same additive dashboard fields as /api/v1/benchmarks rows. This is not a reproduction of browser-only Optimal Only, quick filters, hidden series, log-axis exclusions or unofficial artifact overlays. Power axes require powerValid=strictV2. Empty selections return 200 with empty boundaries. Chart Advanced has a separate Pareto Frontier control: i_frontier=1 means plain green shading, 2 means scenic background; omit to disable. Retired i_hinterland share params are ignored by the dashboard and rejected here. Do not pass chart UI parameters to this endpoint.',
+      '使用图表共用的支配关系算法，计算已存储基准测试观测值的两条全局边界。前沿遵循请求指定的坐标轴优劣方向；最差边界将两个方向同时反转。坐标直接使用原始指标，不转换显示单位，并按 x 升序排列；observations 保留同坐标的全部观测值及其来源、快照字段。不返回插值、填充区域或背景图。缺失或非有限的坐标会被排除并计数；有限的零值和负值仍有效。必须指定工作负载和原始模型。固定长度场景必须指定两个坐标轴；agentic-traces 省略 xMetric 时默认为 p90_intvty（max），省略 yMetric 时默认为 tput_per_gpu（max）。observations 与 /api/v1/benchmarks 数据行带有相同的新增仪表板字段。此接口不复现浏览器中的 Optimal Only、快捷筛选、隐藏系列、对数轴排除规则或非官方产物叠加。功率或能耗坐标轴必须指定 powerValid=strictV2。空选择返回 200 和空边界。图表 Advanced 另有独立的 Pareto Frontier 控件：i_frontier=1 表示绿色填充，2 表示场景背景，省略则关闭。已停用的 i_hinterland 分享参数会被仪表板忽略，并被此接口拒绝。不要向此端点传入图表界面参数。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -1096,10 +1246,10 @@ export const apiOperations: readonly ApiOperation[] = [
         parameter(
           key,
           'query',
-          true,
+          false,
           'string',
-          'Raw metrics object key, not a chart label. Unknown or absent keys produce no eligible observations. Units follow BenchmarkRow.metrics.',
-          '原始 metrics 对象中的键，不是图表标签。未知或缺失的键不会产生有效观测值。单位遵循 BenchmarkRow.metrics。',
+          `Raw metrics object key, not a chart label. Unknown or absent keys produce no eligible observations. Units follow BenchmarkRow.metrics. Required for fixed-sequence scenarios. For scenario=agentic-traces it defaults to ${key === 'xMetric' ? 'p90_intvty (P90, as the AgentX chart plots)' : 'tput_per_gpu'}.`,
+          `原始 metrics 对象中的键，不是图表标签。未知或缺失的键不会产生有效观测值。单位遵循 BenchmarkRow.metrics。固定长度场景必填。scenario=agentic-traces 时默认为 ${key === 'xMetric' ? 'p90_intvty（P90，与 AgentX 图表一致）' : 'tput_per_gpu'}。`,
           { type: 'string', pattern: '^[a-z][a-z0-9_.]{0,99}$' },
           key === 'xMetric' ? 'median_intvty' : 'output_tput_per_gpu',
         ),
@@ -1108,10 +1258,10 @@ export const apiOperations: readonly ApiOperation[] = [
         parameter(
           key,
           'query',
-          true,
+          false,
           'enum',
-          'Explicit preference: max for higher-is-better, min for lower-is-better.',
-          '显式指定优劣方向：max 表示越高越好，min 表示越低越好。',
+          'Explicit preference: max for higher-is-better, min for lower-is-better. Required whenever its metric is sent; defaults to max only when an agentic-traces metric is defaulted.',
+          '显式指定优劣方向：max 表示越高越好，min 表示越低越好。传入对应指标时必填；仅当 agentic-traces 的指标使用默认值时默认为 max。',
           { type: 'string', enum: PARETO_DIRECTIONS },
           'max',
         ),
@@ -1275,8 +1425,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/benchmarks',
     summary: text('Read benchmark results', '读取基准结果'),
     description: text(
-      'Returns benchmark rows for a display model. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. AgentX groups curves by model, hardware, framework, precision and workload. When the speculative method selects a registered drafter graph, each graph updates independently. A normal run replaces all previous topology, speculative decoding and offload variants within each curve it updates. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity.',
-      '返回指定展示模型的基准测试数据行。对 agentic_traces，只有 metrics.server_counter_status 为 verified 时才返回 total_prompt_tokens 和 total_generation_tokens。server_cache_available 为 false 时省略服务端 cache 命中率。过滤仅作用于响应，不修改存储值。server_trace_identity_mismatch 为 1 表示关联的 trace 与该数据点不匹配。server_profile_invalid 为 1 表示已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。两种情况下均不返回服务计数器、响应计量或 trace 采样值。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线。如果推测解码方法决定数据点归属哪张 drafter 图，各图的曲线独立更新。常规运行会整体替换所更新曲线上此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。',
+      'Returns benchmark rows for a display model. For agentic_traces, metrics.server_counter_status must be verified for total_prompt_tokens and total_generation_tokens to appear. When server_cache_available is false, server cache hit rates are omitted. This read filter leaves stored measurements unchanged. If server_trace_identity_mismatch is 1, the attached trace does not belong to this point. If server_profile_invalid is 1, the completed request count or the mean input or output token count is missing or invalid. Either flag withholds service counters, response usage and trace gauges. The optional server_response_prompt_tokens, server_response_generation_tokens and server_response_requests report usage from successful profiling responses. They can appear together despite a token-count mismatch, but never for a mismatched trace, an invalid profile or as substitute service counters. Use date for an as-of snapshot, exact=true for that exact date, runId to constrain the latest lookup, or exactRun=true with a numeric runId for that run’s logical snapshot. AgentX groups curves by model, hardware, framework, precision and workload. When the speculative method selects a registered drafter graph, each graph updates independently. A normal run replaces all previous topology, speculative decoding and offload variants within each curve it updates. Each point release of a grouped model (for example glm5.2 and glm5.3 under GLM-5.2) keeps its own curve here; where a model marks its releases interchangeable (interchangeableReleases in /api/v1/views/options, today only GLM-5.2), the dashboard and /api/v1/views/* draw only the release that ran last on a hardware, framework, and precision line that more than one has run. Explicit append-only runs may include the preceding same-image snapshot; producer IDs and URLs are preserved. TPU tooltips and point-detail headers omit GitHub run links; API run_url remains the original producer URL. Official preview results published outside CI carry their source page as run_url, or null. Historical snapshots remain accessible. view=calculator returns a trimmed page-owned projection (measured power metrics and workers are removed; its allowlist may change). powerValid=strictV2 selects validated schema-v2 power measurements and cannot be combined with view=calculator. Omit powerValid to keep general benchmark results regardless of power validity. Every row except view=calculator also carries the dashboard fields the inference table and CSV export show: scenario, github_run_id and github_run_attempt (from run_url), configuration, parallelism, topology, physical_chips, and pp, dp, prefill/decode pp, dcp_size and pcp_size, prefill_dwdp_size, kv_offloading, spec_algorithm and spec_draft_model hoisted from metrics (null when not recorded). AgentX (agentic_traces) rows default to P90, as the dashboard does: headline holds P90 interactivity (tok/s/user), TTFT (s) and E2E latency (s), and metrics lists p90_intvty, p90_ttft and p90_e2el first, then the other p90_* keys. Fixed-sequence rows have headline null and their metrics in stored order. These fields are additive; no stored field changes.',
+      '返回指定展示模型的基准测试数据行。对 agentic_traces，只有 metrics.server_counter_status 为 verified 时才返回 total_prompt_tokens 和 total_generation_tokens。server_cache_available 为 false 时省略服务端 cache 命中率。过滤仅作用于响应，不修改存储值。server_trace_identity_mismatch 为 1 表示关联的 trace 与该数据点不匹配。server_profile_invalid 为 1 表示已完成请求数、平均输入或平均输出 token 数中至少有一项缺失或无效。两种情况下均不返回服务计数器、响应计量或 trace 采样值。可选字段 server_response_prompt_tokens、server_response_generation_tokens 和 server_response_requests 同时返回，分别统计 profiling 阶段成功响应中的输入 token、输出 token 和请求数。token 计数不一致时仍可返回这三项，但 trace 不匹配或 profiling 数据无效时不返回，也不能用它们代替服务计数器。使用 date 可获取截至指定日期的快照；exact=true 仅返回该日期的数据；runId 用于限定最新结果的查询范围；将 exactRun=true 与数值型 runId 搭配使用，可获取该次运行对应的逻辑快照。AgentX 按模型、硬件、框架、精度和工作负载划分曲线。如果推测解码方法决定数据点归属哪张 drafter 图，各图的曲线独立更新。常规运行会整体替换所更新曲线上此前的所有拓扑、推测解码和 offload 变体。归入同一展示模型的各个小版本（point release，例如 GLM-5.2 下的 glm5.2 和 glm5.3）在本接口中各自保留自己的曲线；如果模型把小版本标记为可互换（/api/v1/views/options 中的 interchangeableReleases，目前只有 GLM-5.2），且多个小版本在同一硬件、框架和精度下都有数据，仪表板和 /api/v1/views/* 只绘制最近一次运行的那个小版本。显式标记为 append-only 的运行可继承此前使用相同镜像的快照，并保留各数据点来源运行的 ID 和 URL。TPU 提示框和数据点详情页头部不显示 GitHub 运行链接，API 的 run_url 仍保留来源运行的原始 URL。非 CI 发布的官方预览结果以其来源页面作为 run_url，或为 null。历史快照仍可查询。view=calculator 返回页面专用的裁剪投影（会移除实测功率指标和 workers，其允许列表可能变化）。powerValid=strictV2 仅返回采用 schema v2 且功率测量通过验证的数据行，不能与 view=calculator 组合使用。省略 powerValid 则保留常规基准测试结果，不按功率有效性筛选。除 view=calculator 外，每行还包含推理表格和 CSV 导出显示的仪表板字段：scenario、从 run_url 解析的 github_run_id 和 github_run_attempt、configuration、parallelism、topology、physical_chips，以及从 metrics 提升到顶层的 pp、dp、prefill/decode 的 pp、dcp_size、pcp_size、prefill_dwdp_size、kv_offloading、spec_algorithm 和 spec_draft_model（未记录时为 null）。AgentX（agentic_traces）数据行与仪表板一致默认使用 P90：headline 给出 P90 交互性（tok/s/user）、TTFT（秒）和端到端时延（秒），metrics 依次以 p90_intvty、p90_ttft、p90_e2el 开头，随后是其他 p90_* 键。固定长度数据行的 headline 为 null，metrics 保持存储顺序。这些字段均为新增，不改变任何已有字段。',
     ),
     audience: 'public',
     stability: 'stable',
@@ -1384,9 +1534,9 @@ export const apiOperations: readonly ApiOperation[] = [
     ],
     responses: [
       success(
-        'Benchmark rows with scalar metrics in the metrics object.',
-        '基准行，标量指标位于 metrics 对象中。',
-        benchmarkRowsSchema,
+        'Benchmark rows with scalar metrics in the metrics object, plus the additive dashboard fields (null headline on fixed-sequence rows).',
+        '基准行，标量指标位于 metrics 对象中，并附带新增的仪表板字段（固定长度数据行的 headline 为 null）。',
+        benchmarkApiRowsSchema,
         benchmarkExample,
       ),
       errorResponse(

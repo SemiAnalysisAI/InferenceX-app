@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: '7180d5ba56fccfec6a9aab5fff308a235d87e9e9efa13948fd8d54a6c3558162',
+    sourceSha256: 'f9ab6c83ee9cb82c83d34aa14b12fff2eae44617714062f43a459ea5f4c13fd3',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -2212,7 +2212,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/api/pareto-api.ts',
-    sourceSha256: '0e11d88d355f0415da87c7d6d45ca0f92ed44ad544807c3b4a0d0ff1b3f3c143',
+    sourceSha256: 'ad6b4991e8851344111dfac537acef75b27ddb0e15f7152bc71949d58892d8e3',
     reviewArea: {
       en: 'Pareto selectors, validation, source scope, missing-axis counts and boundary observations.',
       zh: 'Pareto 选择条件、验证、来源范围、缺失坐标计数和边界观测值。',
@@ -2252,10 +2252,18 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmarks-endpoint.server.ts',
-    sourceSha256: '3fe1abb2bddd62e8ac31587d72dbfbda1859524669eae64bce1d190167e9cb00',
+    sourceSha256: '5e76f7fbacb84cee059c79ba1042cc878608161434f17aacce20a9042ddced33',
     reviewArea: {
       en: 'Benchmarks endpoint parameter validation, date/run/view selection, calculator trimming, power validity filtering and cache keys shared by the route, views and pareto.',
       zh: '基准端点的参数校验、日期/运行/视图选择、计算器裁剪、功耗有效性过滤，以及路由、视图和 pareto 共用的缓存键。',
+    },
+  },
+  {
+    source: 'src/lib/benchmarks/benchmark-api-row.ts',
+    sourceSha256: 'c31bba21949f57f8e0ad45c5b326af6f501b47d02d7188771f623a891b3d0eeb',
+    reviewArea: {
+      en: 'Additive /api/v1/benchmarks and Pareto row fields: P90 headline, AgentX metric order, run metadata, parallelism and topology labels.',
+      zh: '/api/v1/benchmarks 与 Pareto 数据行的新增字段：P90 headline、AgentX 指标顺序、运行元数据、并行与拓扑标签。',
     },
   },
   {

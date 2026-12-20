@@ -33,6 +33,18 @@ mock.module('@/lib/cache/api-cache', () => ({
 
 import { GET } from './route';
 import { NextRequest } from 'next/server';
+import { BENCHMARK_API_EXTRA_KEYS } from '@/lib/benchmarks/benchmark-api-row';
+
+/** The stored fields of each response row, without the additive dashboard fields. */
+async function storedRows(res: Response): Promise<unknown> {
+  const body: unknown = await res.json();
+  if (!Array.isArray(body)) return body;
+  return body.map((row: Record<string, unknown>) => {
+    const rest = { ...row };
+    for (const key of BENCHMARK_API_EXTRA_KEYS) delete rest[key];
+    return rest;
+  });
+}
 
 function req(url: string): NextRequest {
   return new NextRequest(new URL(url, 'http://localhost'));
@@ -103,8 +115,7 @@ describe('GET /api/v1/benchmarks', () => {
 
     const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528'));
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual(mockRows);
+    expect(await storedRows(res)).toEqual(mockRows);
     expect(mockGetLatestBenchmarks).toHaveBeenCalledWith(
       'mock-sql',
       ['dsr1'],
@@ -132,7 +143,7 @@ describe('GET /api/v1/benchmarks', () => {
     ]);
 
     const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528'));
-    expect(await res.json()).toEqual([{ id: 1, benchmark_type: 'single_turn' }]);
+    expect(await storedRows(res)).toEqual([{ id: 1, benchmark_type: 'single_turn' }]);
   });
 
   it('keeps run-selection metadata on agentic rows', async () => {
@@ -146,7 +157,7 @@ describe('GET /api/v1/benchmarks', () => {
     ]);
 
     const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528'));
-    expect(await res.json()).toEqual([
+    expect(await storedRows(res)).toEqual([
       {
         id: 1,
         benchmark_type: 'agentic_traces',
@@ -192,7 +203,7 @@ describe('GET /api/v1/benchmarks', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual([
+    expect(await storedRows(res)).toEqual([
       {
         benchmark_type: 'single_turn',
         isl: 1024,
@@ -305,7 +316,7 @@ describe('GET /api/v1/benchmarks', () => {
       req('/api/v1/benchmarks?model=DeepSeek-R1-0528&runId=27489075807&exactRun=true'),
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(runRows);
+    expect(await storedRows(res)).toEqual(runRows);
     expect(mockGetBenchmarksForRun).toHaveBeenCalledWith('mock-sql', ['dsr1'], '27489075807');
     expect(mockGetLatestBenchmarks).not.toHaveBeenCalled();
   });
@@ -362,14 +373,14 @@ describe('GET /api/v1/benchmarks', () => {
 
       const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528&powerValid=strictV2'));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual([validatedV2]);
+      expect(await storedRows(res)).toEqual([validatedV2]);
     });
 
     it('keeps every general benchmark row when powerValid is omitted', async () => {
       mockGetLatestBenchmarks.mockResolvedValueOnce(powerRows);
       const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528'));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual(powerRows);
+      expect(await storedRows(res)).toEqual(powerRows);
     });
 
     it.each(['1', '0', 'any', 'certified', 'garbage', '', 'strictv2'])(
@@ -412,7 +423,7 @@ describe('GET /api/v1/benchmarks', () => {
       );
 
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual([
+      expect(await storedRows(res)).toEqual([
         { benchmark_type: 'single_turn', isl: 1024, osl: 1024, metrics: { tput_per_gpu: 100 } },
       ]);
     });
@@ -443,7 +454,7 @@ describe('GET /api/v1/benchmarks', () => {
       ]);
 
       const res = await GET(req('/api/v1/benchmarks?model=DeepSeek-R1-0528&powerValid=strictV2'));
-      expect(await res.json()).toEqual([
+      expect(await storedRows(res)).toEqual([
         {
           id: 1,
           benchmark_type: 'agentic_traces',
