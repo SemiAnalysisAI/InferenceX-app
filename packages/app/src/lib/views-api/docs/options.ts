@@ -129,8 +129,28 @@ const responseSchema = objectSchema(
       vendors: arraySchema(stringSchema),
       frameworkFamilies: arraySchema(stringSchema),
       deployments: arraySchema(stringSchema),
+      deploymentAliases: {
+        type: 'object',
+        additionalProperties: arraySchema(stringSchema),
+        description:
+          'deployment values that expand to several modes: agg selects single-node and multi-node.',
+      },
       specModes: arraySchema(stringSchema),
+      powerTiers: {
+        ...arraySchema(stringSchema),
+        description: 'power values (measured-power data tier): certified and legacy.',
+      },
+      topologies: {
+        type: 'object',
+        additionalProperties: true,
+        description:
+          'Topology keys depend on the model, scenario and precisions, so none are listed here; views/inference returns them as availableTopologies.',
+      },
     }),
+    memoryBases: {
+      ...arraySchema(stringSchema),
+      description: 'views/inference memoryBasis values (dashboard i_mem).',
+    },
     reliabilityRanges: arraySchema(stringSchema),
     overview: { type: 'object', additionalProperties: true },
     calculator: { type: 'object', additionalProperties: true },
@@ -173,8 +193,8 @@ const responses: readonly ApiResponse[] = [
   {
     status: '200',
     description: text(
-      'Every option domain the views endpoints accept, plus dashboard-parity defaults. primaryYAxisMetrics lists the first five Y-axis choices on the inference dashboard in order. News detail charts offer only those five. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 is deprecated, including AgentX; explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence.',
-      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。primaryYAxisMetrics 按显示顺序列出推理仪表盘 Y 轴菜单的前五项。新闻详情页的图表仅提供这五项。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 已弃用（包括 AgentX）；仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。',
+      'Every option domain the views endpoints accept, plus dashboard-parity defaults. primaryYAxisMetrics lists the first five Y-axis choices on the inference dashboard in order. News detail charts offer only those five. Each model includes deprecatedScenarios, combining global and model-specific scenario retirements. Qwen3.5 is deprecated, including AgentX; explicit historical selections remain available. scenarios, deprecatedScenarios and defaults.scenario are also returned under their older names sequences, deprecatedSequences and defaults.sequence. quickFilters also lists powerTiers and the agg deployment alias; topology keys depend on the selection and come from views/inference availableTopologies. memoryBases lists the views/inference memoryBasis values.',
+      '各 views 端点接受的全部选项域，以及与仪表盘一致的默认值。primaryYAxisMetrics 按显示顺序列出推理仪表盘 Y 轴菜单的前五项。新闻详情页的图表仅提供这五项。每个模型的 deprecatedScenarios 包含全局弃用和该模型单独弃用的场景。Qwen3.5 已弃用（包括 AgentX）；仍可显式选择历史结果。scenarios、deprecatedScenarios 和 defaults.scenario 同时以旧名称 sequences、deprecatedSequences 和 defaults.sequence 返回。quickFilters 还列出 powerTiers 和 agg 部署别名；拓扑键取决于所选范围，由 views/inference 的 availableTopologies 返回。memoryBases 列出 views/inference 的 memoryBasis 取值。',
     ),
     schema: responseSchema,
     example: responseExample,

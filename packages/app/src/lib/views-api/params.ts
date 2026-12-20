@@ -15,6 +15,7 @@ import {
 } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import { DEFAULT_MEMORY_BASIS, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   Percentile,
   PRECISION_OPTIONS,
@@ -287,6 +288,16 @@ export function parseTcoBasisParam(value: string | null, param = 'tcoBasis'): Tc
 /** Which chips divide disaggregated input/output throughput; see `ChipBasis`. */
 export function parseChipBasisParam(value: string | null, param = 'chipBasis'): ChipBasis {
   return parseEnumParam(value, param, CHIP_BASIS_VALUES, DEFAULT_CHIP_BASIS);
+}
+
+export const MEMORY_BASIS_VALUES = [
+  'provisioned',
+  'by-use',
+] as const satisfies readonly MemoryBasis[];
+
+/** Host memory the owning cost prices (dashboard `i_mem`); see `MemoryBasis`. */
+export function parseMemoryBasisParam(value: string | null, param = 'memoryBasis'): MemoryBasis {
+  return parseEnumParam(value, param, MEMORY_BASIS_VALUES, DEFAULT_MEMORY_BASIS);
 }
 
 export function parseCostProviderParam(value: string | null, param = 'costProvider'): CostProvider {
