@@ -21,6 +21,7 @@ import {
   querySplitLabel,
 } from '@/components/inference/utils/inference-table-data';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
+import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
 import { sortRowsByYMetric } from '@/components/inference/ui/inference-table-sort';
 import { type Precision, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
@@ -86,6 +87,8 @@ export function inferenceTableHeaderLabels(
     yMetric: metricLabel(chartDefinition, selectedYAxisMetric, locale),
     xMetric: xAxisLabel(chartDefinition, locale),
     throughput: locale === 'zh' ? '单芯片吞吐量 (tok/s)' : 'Throughput/Chip (tok/s)',
+    p90Ttft: locale === 'zh' ? 'P90 首 token 时延 (s)' : 'P90 TTFT (s)',
+    p90E2el: locale === 'zh' ? 'P90 端到端时延 (s)' : 'P90 E2E Latency (s)',
     measuredGpuPower: locale === 'zh' ? 'GPU 实测功耗 (W/芯片)' : 'Measured GPU Power (W/chip)',
     estimateStatus: locale === 'zh' ? '整体估算状态' : 'All-in Estimate Status',
     totalTokenEnergy: locale === 'zh' ? 'J/总 token' : 'J/total token',
@@ -100,6 +103,13 @@ export function inferenceTableHeaderLabels(
         Object.entries(labels).map(([key, label]) => [key, surfaceMetricText(label, true, locale)]),
       ) as typeof labels)
     : labels;
+}
+
+/** A recorded P90 latency in seconds, or null when the run did not report it. */
+export function p90LatencySeconds(row: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number | null {
+  if (row.rawMetricKeys && !row.rawMetricKeys.includes(key)) return null;
+  const value = row[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 export default function InferenceTable({
@@ -298,6 +308,20 @@ export default function InferenceTable({
         className: 'tabular-nums',
         importance: 'key',
       },
+      ...(['p90_ttft', 'p90_e2el'] as const)
+        .filter(
+          (key) =>
+            canonicalLatencyHeader(xAxisLabel(chartDefinition, 'en')) !==
+            (key === 'p90_ttft' ? 'P90 TTFT (s)' : 'P90 E2E Latency (s)'),
+        )
+        .map((key) => ({
+          header: key === 'p90_ttft' ? headers.p90Ttft : headers.p90E2el,
+          align: 'right' as const,
+          cell: (row: InferenceData) => formatInferenceTableNumber(p90LatencySeconds(row, key), 3),
+          sortValue: (row: InferenceData) => p90LatencySeconds(row, key) ?? '',
+          className: 'tabular-nums',
+          importance: 'key' as const,
+        })),
       {
         header: headers.reproduce,
         align: 'right',
@@ -320,6 +344,7 @@ export default function InferenceTable({
     [
       yPath,
       headers,
+      chartDefinition,
       showAllInMeasured,
       showActiveToken,
       showQuerySplit,

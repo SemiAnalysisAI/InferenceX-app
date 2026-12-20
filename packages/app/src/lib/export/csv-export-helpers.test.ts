@@ -761,3 +761,52 @@ describe('inferenceChartToCsv GPU role columns', () => {
     expect(csv('all').headers).not.toContain('Prefill GPUs');
   });
 });
+
+describe('inferenceChartToCsv P90 latencies and run metadata', () => {
+  it('puts P90 TTFT and P90 E2E latency right after Date and P90 first in each family', () => {
+    const { headers, rows } = inferenceChartToCsv(
+      [
+        makePoint({
+          p90_ttft: 0.86211,
+          p90_e2el: 9.68545,
+          p90_tpot: 0.004,
+          id: 449884,
+          image: 'lmsysorg/sglang:v1',
+          offload_mode: 'on',
+          prefill_num_workers: 2,
+          decode_num_workers: 0,
+          run_url:
+            'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/50182987012/attempts/2',
+        }),
+      ],
+      'Qwen3.8-Flash-Next',
+      'agentic-traces',
+    );
+    const date = headers.indexOf('Date');
+    expect(headers.slice(date + 1, date + 3)).toEqual(['P90 TTFT (s)', 'P90 E2E Latency (s)']);
+    expect(headers.indexOf('P90 TPOT (s)')).toBe(headers.indexOf('Mean TPOT (s)') - 1);
+    expect(headers.filter((header) => header === 'P90 TTFT (s)')).toHaveLength(1);
+    const cell = (header: string) => rows[0][headers.indexOf(header)];
+    expect(cell('P90 TTFT (s)')).toBe(0.86211);
+    expect(cell('P90 E2E Latency (s)')).toBe(9.68545);
+    expect(cell('Scenario')).toBe('agentic-traces');
+    expect(cell('Benchmark ID')).toBe(449884);
+    expect(cell('Run ID')).toBe('50182987012');
+    expect(cell('Image')).toBe('lmsysorg/sglang:v1');
+    expect(cell('Offload Mode')).toBe('on');
+    expect(cell('Decode Workers')).toBe(0);
+  });
+
+  it('blanks a P90 the run did not report and does not repeat a plotted P90 axis', () => {
+    const { headers, rows } = inferenceChartToCsv(
+      [makePoint({ x: 9.7, p90_e2el: 9.7, rawMetricKeys: ['p90_e2el'] })],
+      'llama-3.1-405b',
+      '1k/1k',
+      [],
+      { yHeader: 'Throughput', yPath: 'tput_per_gpu', xHeader: 'P90 End-to-end Latency (s)' },
+    );
+    expect(headers).not.toContain('P90 End-to-end Latency (s)');
+    expect(rows[0][headers.indexOf('P90 TTFT (s)')]).toBe('');
+    expect(rows[0][headers.indexOf('P90 E2E Latency (s)')]).toBe(9.7);
+  });
+});

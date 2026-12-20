@@ -226,3 +226,11 @@ describe('exportToCsv', () => {
     expect(mockLink.download).toBe('data.csv');
   });
 });
+
+describe('buildCsv spreadsheet safety', () => {
+  it('neutralizes formula text but keeps negative numbers and multi-line notes as comments', () => {
+    const csv = buildCsv(['a', 'b'], [['=1+1', '-3']], ['first\nsecond']);
+    expect(csv).toContain("'=1+1,-3");
+    expect(csv).toContain('# first\n# second');
+  });
+});

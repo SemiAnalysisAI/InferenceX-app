@@ -1351,6 +1351,8 @@ export default function ChartDisplay({
             // The fixed input/output throughput columns follow the chip basis on
             // every metric, not just the plotted one.
             [
+              // Scope of this file: what the reader would need to rebuild the same view.
+              `Scope: ${graph.sequence}, precisions ${selectedPrecisions.join('|') || 'all'}, ${getViewMode(graphIndex)} view, optimal only ${hideNonOptimal ? 'on' : 'off'}, ${rows.length} rows (${roleRows(visibleOverlayRowsForExport).length} unofficial)`,
               ...issueNotes,
               chipBasisCsvNote(chipBasis, locale),
               ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)

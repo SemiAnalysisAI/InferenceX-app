@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ChartDefinition, InferenceData } from '@/components/inference/types';
 import InferenceTable, {
   formatInferenceTableNumber,
+  inferenceTableHeaderLabels,
+  p90LatencySeconds,
 } from '@/components/inference/ui/InferenceTable';
 import { expandPowerCompareSeries } from '../utils/power-compare';
 
@@ -203,5 +205,21 @@ describe('formatInferenceTableNumber', () => {
     expect(formatInferenceTableNumber(12.34)).toBe('12.3');
     expect(formatInferenceTableNumber(0.1234)).toBe('0.123');
     expect(formatInferenceTableNumber(0.00123)).toBe('0.0012');
+  });
+});
+
+describe('InferenceTable P90 latency columns', () => {
+  it('labels P90 TTFT and P90 E2E latency in both locales and blanks unreported values', () => {
+    const chart = CHART_DEF;
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'en').p90Ttft).toBe('P90 TTFT (s)');
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'en').p90E2el).toBe(
+      'P90 E2E Latency (s)',
+    );
+    expect(inferenceTableHeaderLabels(chart, 'y_tpPerGpu', 'zh').p90Ttft).toBe(
+      'P90 首 token 时延 (s)',
+    );
+    const row = { p90_ttft: 0.86, p90_e2el: 0, rawMetricKeys: ['p90_e2el'] } as never;
+    expect(p90LatencySeconds(row, 'p90_ttft')).toBeNull();
+    expect(p90LatencySeconds(row, 'p90_e2el')).toBe(0);
   });
 });
