@@ -1533,9 +1533,10 @@ describe('GET /api/v1/views/inference', () => {
       )) as string;
       const [header, ...lines] = csv.trim().split(/\r?\n/u);
       const columns = header.split(',');
-      const cells = (key: string) => lines.find((line) => line.startsWith(key))!.split(',');
-      expect(cells('gb200')[columns.indexOf('prefillHw')]).toBe('b200');
-      expect(cells('gb200')[columns.indexOf('decodeHw')]).toBe('gb200');
+      // Every CSV row leads with its source column, so match on the hardware key inside it.
+      const cells = (key: string) => lines.find((line) => line.includes(`,${key}`))!.split(',');
+      expect(cells('gb200_')[columns.indexOf('prefillHw')]).toBe('b200');
+      expect(cells('gb200_')[columns.indexOf('decodeHw')]).toBe('gb200');
       expect(cells('h200_trt')[columns.indexOf('prefillHw')]).toBe('');
     });
 

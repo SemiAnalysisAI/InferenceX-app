@@ -46,6 +46,8 @@ async function backfillRawRow(githubRunId: number, rawRow: Record<string, unknow
   );
   if (Object.keys(metadata).length === 0) return 'empty' as const;
 
+  // Results of one run can differ only by recipe fingerprint, so match on it. Rows stored
+  // before the fingerprint column existed keep NULL and still match their artifact row.
   const c = mapped.config;
   const updated = await sql<{ id: number }[]>`
     update benchmark_results br
