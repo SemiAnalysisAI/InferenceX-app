@@ -24,6 +24,8 @@ const BLOCKED_PATTERN =
   /\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|EXEC|SET|RESET|PREPARE|EXECUTE|DO)\b/iu;
 
 const QUERY_TIMEOUT_MS = 5_000;
+// PostgreSQL's query_canceled SQLSTATE, raised when statement_timeout fires.
+const QUERY_CANCELED = '57014';
 
 const HW_ENUM = [...GPU_KEYS].toSorted() as [string, ...string[]];
 const MODEL_ENUM = Object.keys(DB_MODEL_TO_DISPLAY).toSorted() as [string, ...string[]];
@@ -380,14 +382,12 @@ export function createServer(): McpServer {
       }
 
       try {
-        const rows = (await Promise.race([
-          db.unsafe(query),
-          new Promise<never>((_, reject) => {
-            setTimeout(() => {
-              reject(new Error('Query timed out'));
-            }, QUERY_TIMEOUT_MS);
-          }),
-        ])) as Record<string, unknown>[];
+        // PostgreSQL cancels the query at the timeout, which frees its pooled connection.
+        // `simple: false` allows one statement, so the query cannot end this transaction early.
+        const rows = (await db.begin('read only', async (tx) => {
+          await tx.unsafe(`SET LOCAL statement_timeout = ${QUERY_TIMEOUT_MS}`);
+          return tx.unsafe(query, { simple: false });
+        })) as Record<string, unknown>[];
         const truncated = rows.length > MAX_ROWS;
         const result = truncated ? rows.slice(0, MAX_ROWS) : rows;
         return {
@@ -399,11 +399,13 @@ export function createServer(): McpServer {
           ],
         };
       } catch (error) {
+        const timedOut = (error as { code?: unknown } | null)?.code === QUERY_CANCELED;
+        const message = error instanceof Error ? error.message : String(error);
         return {
           content: [
             {
               type: 'text' as const,
-              text: `SQL error: ${error instanceof Error ? error.message : String(error)}`,
+              text: `SQL error: ${timedOut ? 'Query timed out' : message}`,
             },
           ],
           isError: true,

@@ -2,14 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
+interface MockTx {
+  unsafe: (query: string, options?: unknown) => Promise<unknown>;
+}
+
 const mockState = {
   dbRows: [] as Record<string, unknown>[],
   queryError: null as Error | null,
+  transactions: [] as { options: string; queries: [string, unknown][] }[],
 };
 const mockDb = Object.assign(() => Promise.resolve(mockState.dbRows), {
   unsafe: () => {
     if (mockState.queryError) return Promise.reject(mockState.queryError);
     return Promise.resolve(mockState.dbRows);
+  },
+  begin: (options: string, run: (tx: MockTx) => Promise<unknown>) => {
+    const transaction = { options, queries: [] as [string, unknown][] };
+    mockState.transactions.push(transaction);
+    return run({
+      unsafe: (query, queryOptions) => {
+        transaction.queries.push([query, queryOptions]);
+        return query.startsWith('SET LOCAL') ? Promise.resolve([]) : mockDb.unsafe();
+      },
+    });
   },
 });
 
@@ -55,6 +70,7 @@ function parseText(result: Awaited<ReturnType<typeof callTool>>): unknown {
 beforeEach(async () => {
   mockState.dbRows = [];
   mockState.queryError = null;
+  mockState.transactions = [];
   await setup();
 });
 
@@ -295,5 +311,29 @@ describe('query_sql', () => {
     expect(result.isError).toBe(true);
     const content = result.content as { type: string; text: string }[];
     expect(content[0].text).toContain('relation "foo" does not exist');
+  });
+
+  it('runs the query alone in a read-only transaction that PostgreSQL times out', async () => {
+    await callTool('query_sql', { sql: 'SELECT hardware FROM configs' });
+    expect(mockState.transactions).toEqual([
+      {
+        options: 'read only',
+        queries: [
+          ['SET LOCAL statement_timeout = 5000', undefined],
+          ['SELECT hardware FROM configs', { simple: false }],
+        ],
+      },
+    ]);
+  });
+
+  it('reports a query PostgreSQL cancelled at the timeout as timed out', async () => {
+    mockState.queryError = Object.assign(
+      new Error('canceling statement due to statement timeout'),
+      { code: '57014' },
+    );
+    const result = await callTool('query_sql', { sql: 'SELECT pg_sleep(30)' });
+    expect(result.isError).toBe(true);
+    const content = result.content as { type: string; text: string }[];
+    expect(content[0].text).toBe('SQL error: Query timed out');
   });
 });
