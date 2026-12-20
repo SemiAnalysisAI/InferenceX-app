@@ -227,6 +227,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'pool (default) or total. Chips that divide disaggregated input and output throughput and every metric derived from them: pool uses prefill chips for input and decode chips for output; total uses every chip in the deployment, the basis aggregated configs and tput_per_gpu always use. Aggregated rows are identical under both.',
     'pool（默认）或 total，指定分离式配置的输入、输出吞吐量及其派生指标所除的芯片数：pool 下输入按预填充芯片、输出按解码芯片计；total 按部署中的芯片总数计，与聚合配置及 tput_per_gpu 口径一致。聚合配置在两种口径下结果相同。',
   ],
+  tokenBasis: [
+    'total (default) or uncached, the dashboard token basis (i_tokens). uncached drops each AgentX trace’s theoretically cacheable prompt prefix from token-rate metrics (throughput, cost and energy per token) and omits points without a theoretical cache hit rate or input throughput. Metrics that count no input tokens and fixed-sequence rows are identical under both; params.tokenBasis returns the basis the metric uses.',
+    'total（默认）或 uncached，对应仪表板的 token 口径（i_tokens）。uncached 从 token 速率类指标（吞吐量、每 token 成本和能耗）中去掉每条 AgentX trace 理论上可缓存的提示前缀，缺少理论缓存命中率或输入吞吐量的数据点会被省略。不计输入 token 的指标及固定序列数据在两种口径下相同；params.tokenBasis 返回该指标实际使用的口径。',
+  ],
   memoryBasis: [
     'provisioned (default) or by-use, the dashboard host memory basis (i_mem). by-use reprices owning-cost metrics for the host DRAM and NVMe each AgentX point used (16 GB DRAM per GPU plus its declared KV-offload pools) instead of the DRAM its SKU provisions; points whose pools or SKU provisioning are unknown lose those metrics. Other scenarios always use provisioned, and params.memoryBasis returns the basis applied.',
     'provisioned（默认）或 by-use，对应仪表板的主机内存口径（i_mem）。by-use 按每个 AgentX 数据点实际使用的主机 DRAM 和 NVMe（每 GPU 16 GB DRAM 加上声明的 KV offload 池）重新计算自有成本类指标，而不按 SKU 预配的 DRAM 计算；内存池或 SKU 预配量未知的数据点不返回这些指标。其他场景始终使用 provisioned，params.memoryBasis 返回实际采用的口径。',

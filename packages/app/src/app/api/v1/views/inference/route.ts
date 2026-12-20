@@ -75,11 +75,14 @@ import {
   parseTcoBasisParam,
   parseChipBasisParam,
   parseMemoryBasisParam,
+  parseTokenBasisParam,
   parseVendorsParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { resolvePowerRoleParams, type PowerRoleSelection } from '@/lib/views-api/power-role';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
+import { tokenBasisForMetric } from '@/components/inference/metric-registry';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   comparisonSelections,
@@ -169,6 +172,7 @@ interface InferenceViewParams {
   readonly best: boolean;
   readonly tcoBasis: TcoBasis;
   readonly chipBasis: ChipBasis;
+  readonly tokenBasis: TokenBasis;
   readonly memoryBasis: MemoryBasis;
   readonly power: readonly ('certified' | 'legacy')[];
   readonly topologies: readonly string[];
@@ -239,6 +243,7 @@ function buildView(
     best: params.best,
     tcoBasis: params.tcoBasis,
     chipBasis: params.chipBasis,
+    tokenBasis: params.tokenBasis,
     memoryBasis: params.memoryBasis,
     allPoints: params.allPoints,
     userCosts: params.userCosts,
@@ -461,6 +466,7 @@ export function GET(request: NextRequest) {
       );
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
+    const tokenBasis = parseTokenBasisParam(search.get('tokenBasis'));
     // Only AgentX points declare their offload pools, so the page applies by-use there alone.
     const requestedMemoryBasis = parseMemoryBasisParam(search.get('memoryBasis'));
     const memoryBasis: MemoryBasis =
@@ -526,6 +532,7 @@ export function GET(request: NextRequest) {
       best,
       tcoBasis,
       chipBasis,
+      tokenBasis,
       memoryBasis,
       power,
       topologies,
@@ -782,6 +789,7 @@ export function GET(request: NextRequest) {
       format,
       tcoBasis,
       chipBasis,
+      tokenBasis: tokenBasisForMetric(data.result.metric.configKey, tokenBasis),
       memoryBasis,
       power,
       allPoints,

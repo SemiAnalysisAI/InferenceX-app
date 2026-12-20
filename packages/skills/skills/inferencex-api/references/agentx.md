@@ -222,6 +222,17 @@ If no exported result advertises a trace, retain that outcome without scanning
 other points. These diagnostics describe replay serving performance, not answer
 quality, and do not create a new benchmark run.
 
+### Pooled sequence lengths for a set of points
+
+`/api/v1/sequence-lengths?ids=<id,id,...>` (up to 1000 AgentX result IDs) returns
+the completed-request ISL and OSL percentiles (`p50`, `p75`, `p90`, `p95`, `p99`,
+`n`) pooled over those points: the line the inference chart prints under its
+legend. Each point's stored sketch is merged before the percentiles are read, so
+do not average per-point percentiles instead. Sketch bins are 1/256 octave wide;
+treat the values as approximate to about 0.3%. `coveredPoints` counts IDs with a
+usable sketch, and the chart prints the line only when `complete` is true. To match
+the chart, pass the IDs of the points it draws.
+
 ## Export AgentX summaries
 
 `inferencex agentx export` reads the complete benchmark response, selects AgentX

@@ -23,6 +23,7 @@ import chartDefinitions, {
   isAllInMeasuredConfigKey,
   isQueryPercentileConfigKey,
   METRIC_REGISTRY,
+  tokenBasisForMetric,
   tokenMetricTypeForConfigKey,
   type MetricConfigKey,
   type MetricKey,
@@ -56,7 +57,10 @@ import {
 } from '@/components/inference/utils/resolveXAxisField';
 import type { DerivedAgenticMetricMap } from '@/hooks/api/use-derived-agentic-metrics';
 import type { BenchmarkRow } from '@/lib/api/api';
-import { transformChartRowsForPrecisions } from '@/lib/benchmarks/benchmark-transform';
+import {
+  transformChartRowsForPrecisions,
+  type TokenBasis,
+} from '@/lib/benchmarks/benchmark-transform';
 import { modelSystemPower } from '@/lib/power/modeled-system-power';
 import {
   isFrontierEligible,
@@ -116,6 +120,11 @@ export interface InferenceSeriesOptions {
   readonly tcoBasis?: TcoBasis;
   /** Which chips divide disaggregated input/output throughput. Defaults to per pool. */
   readonly chipBasis?: ChipBasis;
+  /**
+   * Which input tokens token-rate metrics count, like the dashboard's `i_tokens`. Metrics that
+   * count no input tokens always use `total` (`tokenBasisForMetric`). Defaults to `total`.
+   */
+  readonly tokenBasis?: TokenBasis;
   /** Host memory the owning cost prices, like the dashboard's `i_mem`. Defaults to provisioned. */
   readonly memoryBasis?: MemoryBasis;
   readonly allPoints?: boolean;
@@ -409,6 +418,7 @@ function buildSeries(
     options.tcoBasis,
     options.chipBasis,
     modelSystemPower,
+    tokenBasisForMetric(metricConfigKey, options.tokenBasis ?? 'total'),
   );
   const availableTopologies = [...new Set(precisionScoped.map(pointTopologyKey))].toSorted();
   const matchedHwKeys = [
