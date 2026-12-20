@@ -30,22 +30,46 @@ export function comparisonEntrySortValue(raw: string): [number, number] {
   return [Number.isNaN(t) ? 0 : t, runId ? Number(runId) : 0];
 }
 
+/**
+ * Number one day's runs in the given order, only when some chart system (hardware and engine) ran
+ * more than once that day. A lone run gets no number, since `#1` would suggest other runs to tell
+ * it apart from. Runs without `hwKeys` count as sharing one system.
+ */
+export function numberDayRuns(
+  date: string,
+  runs: readonly { runId: string; hwKeys?: readonly string[] }[],
+  numbering: Map<string, number>,
+): void {
+  const seen = new Set<string>();
+  const repeated = runs.some(({ hwKeys = [''] }) =>
+    hwKeys.some((key) => {
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    }),
+  );
+  if (!repeated) return;
+  runs.forEach(({ runId }, index) => {
+    numbering.set(makeRunComparisonEntry(date, runId), index + 1);
+  });
+}
+
 export function buildRunNumbering(entries: string[]): Map<string, number> {
-  const byDate = new Map<string, ParsedComparisonEntry[]>();
+  const byDate = new Map<string, string[]>();
   for (const raw of entries) {
     const parsed = parseComparisonEntry(raw);
     if (!parsed.runId) continue;
     const list = byDate.get(parsed.date) ?? [];
-    list.push(parsed);
+    list.push(parsed.runId);
     byDate.set(parsed.date, list);
   }
   const numbering = new Map<string, number>();
-  for (const list of byDate.values()) {
-    list
-      .toSorted((a, b) => Number(a.runId) - Number(b.runId))
-      .forEach((e, i) => {
-        numbering.set(e.raw, i + 1);
-      });
+  for (const [date, runIds] of byDate) {
+    numberDayRuns(
+      date,
+      runIds.toSorted((a, b) => Number(a) - Number(b)).map((runId) => ({ runId })),
+      numbering,
+    );
   }
   return numbering;
 }
