@@ -240,3 +240,41 @@ describe('buildHeadroomRows', () => {
     });
   });
 });
+
+describe('buildHeadroomRows with mixed-hardware rows', () => {
+  // 192 B200 prefill chips and 128 SN50 decode chips: 1100 W per chip on average.
+  const pools = {
+    disagg: true,
+    num_prefill_gpu: 192,
+    num_decode_gpu: 128,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+  };
+  const mixed = [
+    point('sn50_vllm', 20, 4000, 900, 990, pools),
+    point('sn50_vllm', 320, 500, 500, 550, pools),
+  ];
+
+  it('rates the line by the deployment average', () => {
+    const [row] = buildHeadroomRows(mixed, undefined, [100]);
+    expect(row.tdpWatts).toBeCloseTo(1100, 9);
+    const cell = row.cells[0]!;
+    expect(cell.percentTdpP90).toBeCloseTo((cell.p90Watts / 1100) * 100, 9);
+    expect(cell.headroomPercent).toBeCloseTo(100 - (cell.p90Watts / 1100) * 100, 9);
+    expect(row.rating.maxP90Percent).toBeCloseTo(90, 9);
+    // The same points on SN50 alone are read against SN50's 1250 W.
+    const [single] = buildHeadroomRows(
+      mixed.map((entry) => ({ ...entry, prefill_hw: undefined, decode_hw: undefined })),
+      undefined,
+      [100],
+    );
+    expect(single.tdpWatts).toBe(1250);
+    expect(single.cells[0]!.percentTdpP90).toBeCloseTo((cell.p90Watts / 1250) * 100, 9);
+    expect(single.rating.maxP90Percent).toBeCloseTo(79.2, 9);
+  });
+
+  it('drops a line whose rows mix the chips in different proportions', () => {
+    const uneven = [mixed[0], { ...mixed[1], num_prefill_gpu: 64 }];
+    expect(buildHeadroomRows(uneven, undefined, [100])).toEqual([]);
+  });
+});

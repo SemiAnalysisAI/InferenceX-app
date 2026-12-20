@@ -1,4 +1,4 @@
-import { AUTHOR_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { AUTHOR_NAME, publishedTdp, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { QUOTES } from '@/components/quotes/quotes-data';
 import { getAllPosts, getPostBySlug } from '@/lib/blog/blog';
 import {
@@ -110,7 +110,7 @@ function chips(locale: Locale): Entry[] {
         hwKey: profile.slug,
         vendor: profile.hw.vendor,
         arch: profile.hw.arch,
-        tdp: profile.hw.tdp,
+        tdp: publishedTdp(profile.hw),
         relatedBenchmarks: relatedChipBenchmarks(profile, locale),
       }),
     })),

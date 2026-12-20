@@ -13,6 +13,7 @@ import {
   getChartTitle,
   getMetricLabel,
   getMetricValue,
+  getCostLabel,
   getSortedResults,
   getThroughputForType,
   getComparableTpPerMwForType,
@@ -251,6 +252,15 @@ describe('getValueLabel', () => {
     );
   });
 
+  it('shows a dash, not $0.000, for hardware the selected tier does not price', () => {
+    const unpriced = makeResult({ cost: 0, costInput: 0, costOutput: 0 });
+    for (const costType of ['total', 'input', 'output'] as const) {
+      expect(getValueLabel(unpriced, 'cost', 'interactivity_to_throughput', costType)).toBe('—');
+      expect(getCostLabel(unpriced, costType)).toBe('—');
+    }
+    expect(getCostLabel(makeResult({ costOutput: 2.2 }), 'output')).toBe('$2.200/M output tok');
+  });
+
   it('formats cost metric value with input type', () => {
     const result = makeResult({ costInput: 0.823 });
     expect(getValueLabel(result, 'cost', 'interactivity_to_throughput', 'input')).toBe(
@@ -387,6 +397,27 @@ describe('getChartTitle', () => {
     expect(title).toBe(
       'Cost per Million Total Tokens (Owning at Large Hyperscaler Volume) at 500 tok/s/chip Throughput',
     );
+  });
+});
+
+describe('getSortedResults with unpriced hardware', () => {
+  it('sorts an unpriced result after every priced one, never as the cheapest', () => {
+    const sorted = getSortedResults(
+      [
+        makeResult({ hwKey: 'unpriced', cost: 0 }),
+        makeResult({ hwKey: 'dear', cost: 3 }),
+        makeResult({ hwKey: 'cheap', cost: 1 }),
+        makeResult({ hwKey: 'unpriced-too', cost: 0 }),
+      ],
+      'cost',
+      'total',
+    );
+    expect(sorted.map((result) => result.hwKey)).toEqual([
+      'cheap',
+      'dear',
+      'unpriced',
+      'unpriced-too',
+    ]);
   });
 });
 

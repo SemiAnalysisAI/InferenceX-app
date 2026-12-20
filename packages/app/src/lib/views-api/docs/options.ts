@@ -71,6 +71,13 @@ const responseSchema = objectSchema(
             ...arraySchema(stringSchema),
             description: 'Older name of deprecatedScenarios, kept for existing clients.',
           },
+          engines: {
+            ...arraySchema(
+              objectSchema({ id: stringSchema, label: stringSchema, labelZh: stringSchema }),
+            ),
+            description:
+              'The drafter graphs of a model that is plotted once per drafter, default first: id is the value the engine parameter accepts (Kimi-K3.1-Pro: sglang, vllm, csplash). Empty for every other model, which rejects engine.',
+          },
         }),
       ),
       description:

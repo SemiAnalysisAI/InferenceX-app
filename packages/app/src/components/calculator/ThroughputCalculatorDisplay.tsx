@@ -31,7 +31,11 @@ import { Card } from '@/components/ui/card';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { ChartButtons } from '@/components/ui/chart-buttons';
 import ChartLegend from '@/components/ui/chart-legend';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import { DashboardSectionHeader } from '@/components/ui/dashboard-section-header';
 import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import {
@@ -1271,6 +1275,9 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                     barResults.map((r) => r.hwKey),
                     (base) => base in HW_REGISTRY,
                   );
+                  const barHasMixedPools = barResults.some((r) =>
+                    r.nearestPoints?.some((point) => point.deploymentSpecs),
+                  );
                   const priceTable =
                     plottedBases.length > 0 && barMetric !== 'throughput' ? (
                       <TcoPriceTable
@@ -1312,19 +1319,25 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           )} · ${getScenarioLabel(selectedScenario, locale)} · SemiAnalysis InferenceX™`}
                         metaEnd={
                           barMetric === 'cost' && plottedBases.length > 0 ? (
-                            <PricesSourceLink />
+                            <>
+                              <PricesSourceLink />
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : barMetric === 'power' && plottedBases.length > 0 ? (
-                            <span>
-                              {t.source}
-                              <Link
-                                target="_blank"
-                                className="text-brand hover:underline"
-                                href="https://semianalysis.com/datacenter-industry-model/"
-                              >
-                                SemiAnalysis Datacenter Industry Model
-                                <ExternalLinkIcon />
-                              </Link>
-                            </span>
+                            <>
+                              <span>
+                                {t.source}
+                                <Link
+                                  target="_blank"
+                                  className="text-brand hover:underline"
+                                  href="https://semianalysis.com/datacenter-industry-model/"
+                                >
+                                  SemiAnalysis Datacenter Industry Model
+                                  <ExternalLinkIcon />
+                                </Link>
+                              </span>
+                              {barHasMixedPools && <MixedPoolRatesNote />}
+                            </>
                           ) : undefined
                         }
                       />

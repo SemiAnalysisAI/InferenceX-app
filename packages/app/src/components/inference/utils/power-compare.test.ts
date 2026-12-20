@@ -147,3 +147,61 @@ describe('power variant labels on PowerX', () => {
     );
   });
 });
+
+// 192 B200 prefill chips (1000 W TDP) and 128 SN50 decode chips (1250 W TDP), keyed `sn50`.
+const mixedPoint = (overrides: Partial<InferenceData> = {}) =>
+  ({
+    hwKey: 'sn50_vllm',
+    hw: 'sn50',
+    x: 50,
+    y: 900,
+    disagg: true,
+    num_prefill_gpu: 192,
+    num_decode_gpu: 128,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+    ...overrides,
+  }) as InferenceData;
+const wattsMetric = (y: number) => ({ y, roof: false });
+
+describe('rated references of a row whose pools run on different chips', () => {
+  it('draws the deployment average, not the row key\u2019s chip', () => {
+    const lines = rated([mixedPoint()], 'y_measuredAvgPower', 'provisioned');
+    expect(lines.map(([, id]) => id)).toEqual(['gpu-provisioned', 'utility-provisioned']);
+    expect(lines[0][2]).toBeCloseTo(1100, 9);
+    expect(lines[1][2]).toBeCloseTo(1558, 6);
+    // The same row on SN50 alone keeps the SN50 figures.
+    const single = mixedPoint({ prefill_hw: undefined, decode_hw: undefined });
+    const singleLines = rated([single], 'y_measuredAvgPower', 'provisioned');
+    expect(singleLines[0][2]).toBe(1250);
+    expect(singleLines[1][2]).toBeCloseTo(1330, 6);
+  });
+
+  it('reads each pool\u2019s % of TDP against that pool\u2019s chip', () => {
+    // 880 W per chip over all 320 chips is 80% of the 1100 W average.
+    const point = mixedPoint({
+      measuredAvgPower: wattsMetric(880),
+      measuredPowerPercentTdp: wattsMetric(80),
+      measuredPrefillAvgPower: wattsMetric(800),
+      measuredDecodeAvgPower: wattsMetric(1000),
+    });
+    const roles = Object.fromEntries(
+      powerCompareVariants('y_measuredPowerPercentTdp', 'roles').map((series) => [
+        series.variant.id,
+        series.value(point)?.y,
+      ]),
+    );
+    expect(roles.prefill).toBeCloseTo(80, 9); // 800 W of B200's 1000 W
+    expect(roles.decode).toBeCloseTo(80, 9); // 1000 W of SN50's 1250 W
+    // On one chip type the pool share is still the row's % scaled by the pool's watts.
+    const single = { ...point, prefill_hw: undefined, decode_hw: undefined };
+    const singleRoles = Object.fromEntries(
+      powerCompareVariants('y_measuredPowerPercentTdp', 'roles').map((series) => [
+        series.variant.id,
+        series.value(single)?.y,
+      ]),
+    );
+    expect(singleRoles.prefill).toBe((80 * 800) / 880);
+    expect(singleRoles.decode).toBe((80 * 1000) / 880);
+  });
+});

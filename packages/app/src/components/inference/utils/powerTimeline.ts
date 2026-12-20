@@ -7,6 +7,9 @@ import {
 } from '@/components/gpu-power/power-series';
 import { powerXRolePools, type PowerXRole } from '@/components/inference/powerx/powerx-role';
 import type { InferenceData } from '@/components/inference/types';
+import { mixedPoolRatings, type PoolHardware, type PoolRating } from '@/lib/catalog/pool-specs';
+
+import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 export const POWER_TIMELINE_MAX_RUNS = 4;
 export const POWER_TIMELINE_METRIC_KEY = 'y_measuredPowerTimeline';
@@ -606,4 +609,113 @@ export function powerTimelineStatus(input: PowerTimelineStatusInput): PowerTimel
     };
   }
   return { kind: 'empty', reason: 'noTraces', blocking: true };
+}
+
+/** One rated reference line of a trace whose pools run on different chips. */
+export interface MixedReferenceLine {
+  kind: 'tdp' | 'utility';
+  /** Whose rating the line draws; `all` is the deployment's chip-count-weighted average. */
+  role: PowerPoolRole;
+  /** The pool's size for a pool-total line, or null for a per-GPU line. */
+  size: number | null;
+  watts: number;
+}
+
+/**
+ * Rated reference lines for a mixed-hardware trace: each pool against its own chip,
+ * every GPU together against the deployment average. `pools` are the pool totals drawn
+ * (one line per pool, scaled by its size); `roles` are the per-GPU lines drawn. A rating
+ * the registry lacks draws no line.
+ */
+export function mixedReferenceLines(
+  ratings: Record<PowerPoolRole, PoolRating>,
+  drawn:
+    | { pools: readonly Pick<PowerPool, 'role' | 'rows'>[] }
+    | { roles: readonly PowerPoolRole[] },
+  showUtility: boolean,
+): MixedReferenceLine[] {
+  const entries =
+    'pools' in drawn
+      ? drawn.pools.map((pool) => ({ role: pool.role, size: pool.rows.length as number | null }))
+      : drawn.roles.map((role) => ({ role, size: null }));
+  const { prefill, decode, all } = ratings;
+  // Every chip together is the two pool totals added up, scaled to the GPUs drawn: the
+  // weighted per-chip average is not rounded and multiplied back, which loses watts.
+  const deploymentTotal = (size: number, perChip: (pool: PoolRating) => number | null) => {
+    const a = perChip(prefill);
+    const b = perChip(decode);
+    if (a === null || b === null) return null;
+    return ((a * prefill.chips + b * decode.chips) * size) / all.chips;
+  };
+  return entries.flatMap(({ role, size }) => {
+    const { tdpWatts, allInWatts } = ratings[role];
+    const lines: MixedReferenceLine[] = [];
+    const whole = role === 'all' && size !== null;
+    const tdp = whole
+      ? deploymentTotal(size, (pool) => pool.tdpWatts)
+      : tdpWatts === null
+        ? null
+        : tdpWatts * (size ?? 1);
+    if (tdp !== null) lines.push({ kind: 'tdp', role, size, watts: tdp });
+    if (!showUtility) return lines;
+    // A pool total rounds the chip's watts first, as single-chip pool lines do.
+    const utility = whole
+      ? deploymentTotal(size, (pool) =>
+          pool.allInWatts === null ? null : Math.round(pool.allInWatts),
+        )
+      : allInWatts === null
+        ? null
+        : size === null
+          ? allInWatts
+          : Math.round(allInWatts) * size;
+    if (utility !== null) lines.push({ kind: 'utility', role, size, watts: utility });
+    return lines;
+  });
+}
+
+/**
+ * The rated TDP a timeline figure is read against, in W: a pool total (`gpuCount` set)
+ * or one GPU. Rows on one chip type use that chip; a mixed row uses the chip of the
+ * pool in question. 0 when unknown, which callers show as no figure.
+ */
+export function timelineTdpWatts(
+  point: PoolHardware & { hwKey: string },
+  role: PowerPoolRole,
+  gpuCount = 1,
+): number {
+  const ratings = mixedPoolRatings(point);
+  const tdp = ratings ? ratings[role].tdpWatts : HW_REGISTRY[point.hwKey.split('_')[0]]?.tdp;
+  return (tdp ?? 0) * gpuCount;
+}
+
+/**
+ * Trace label texts with no two alike where a label can say more. A mixed-hardware trace
+ * is labelled by the chip of the pool it measures, so two deployments sharing that chip
+ * (or one sharing it with a single-chip trace) can read the same; those that carry
+ * `own`, the row's own hardware label, add it in brackets. Labels without `own`, which
+ * is every single-chip trace, are returned as they are.
+ */
+export function distinctTraceLabelTexts(
+  labels: readonly { text: string; own?: string | null }[],
+): string[] {
+  const counts = new Map<string, number>();
+  for (const { text } of labels) counts.set(text, (counts.get(text) ?? 0) + 1);
+  return labels.map(({ text, own }) => (own && counts.get(text)! > 1 ? `${text} (${own})` : text));
+}
+
+/**
+ * Reference lines without repeats: a later line of the same kind, label and whole watts
+ * as an earlier one is dropped, so a chip shared by a single-chip trace and one pool of a
+ * mixed trace is drawn once. The first line wins and keeps its id.
+ */
+export function uniqueReferenceLines<T extends { kind: string; label: string; watts: number }>(
+  lines: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return lines.filter((line) => {
+    const key = `${line.kind}\u0000${line.label}\u0000${Math.round(line.watts)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

@@ -88,3 +88,45 @@ describe('rows whose prefill and decode pools run on different chips', () => {
     expect(named).toEqual(sameChip);
   });
 });
+
+describe('equal-sized pools on different chips with no worker counts', () => {
+  const equal = {
+    hw: 'sn50',
+    disagg: true,
+    num_prefill_gpu: 8,
+    num_decode_gpu: 8,
+    prefill_num_workers: 0,
+    decode_num_workers: 0,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+  };
+  const b200 = getGpuSpecs('b200');
+  const sn50 = getGpuSpecs('sn50');
+
+  it('prices input at the prefill chip and the total at the average of the two', () => {
+    const fields = buildDerivedChartFields(entry(equal), 'sn50');
+    expect(fields.costhi.y).toBeCloseTo(b200.costh / ((1400 * 3600) / 1_000_000), 10);
+    expect(fields.costhOutput!.y).toBeCloseTo(sn50.costh / ((60 * 3600) / 1_000_000), 10);
+    expect(fields.costh.y).toBeCloseTo(
+      (b200.costh + sn50.costh) / 2 / ((900 * 3600) / 1_000_000),
+      10,
+    );
+  });
+
+  it('prices the same counts on one chip type as before', () => {
+    const single = { ...equal, prefill_hw: undefined, decode_hw: undefined };
+    const fields = buildDerivedChartFields(entry(single), 'sn50');
+    expect(fields.costhi.y).toBeCloseTo(sn50.costh / ((1400 * 3600) / 1_000_000), 10);
+    expect(fields.costh.y).toBeCloseTo(sn50.costh / ((900 * 3600) / 1_000_000), 10);
+  });
+});
+
+describe('input cost with no input throughput', () => {
+  it('leaves cost per input token off instead of reporting $0', () => {
+    const fields = buildDerivedChartFields(entry({ hw: 'h100', input_tput_per_gpu: 0 }), 'h100');
+    expect(fields.costhi).toBeUndefined();
+    expect(fields.costri).toBeUndefined();
+    expect(fields.costh.y).toBeGreaterThan(0);
+    expect(fields.costhOutput!.y).toBeGreaterThan(0);
+  });
+});

@@ -107,6 +107,7 @@ import { Heading, HeadingQualifier } from '@/components/ui/heading';
 import { type SegmentedToggleOption, SegmentedToggle } from '@/components/ui/segmented-toggle';
 import {
   MetricAssumptionNotes,
+  MixedPoolRatesNote,
   PricesSourceLink,
   metricCostAssumptions,
 } from '@/components/ui/chart-display-helpers';
@@ -148,6 +149,7 @@ import {
 } from '@/hooks/api/use-derived-agentic-metrics';
 import { useResidentSequenceLengths } from '@/hooks/api/use-resident-sequence-lengths';
 import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -1558,6 +1560,11 @@ export default function ChartDisplay({
                     base in costAssumptions.values || costAssumptions.blankedBases.includes(base),
                 )
               : [];
+            const footerHasMixedPools =
+              footerCostBases.length > 0 &&
+              [...selectedFooterRows.officialRows, ...selectedFooterRows.overlayRows].some(
+                (point) => mixedPoolHardware(point),
+              );
             // Breakdown's chip comparison and parts from the plotted rows (official and overlay),
             // drawn in place of the chart (powerXBreakdownOnly) or under it.
             const renderBreakdownPanels = () => {
@@ -1840,7 +1847,10 @@ export default function ChartDisplay({
                             markers={hasOffloadHalo ? <OffloadHaloLegendKey /> : undefined}
                             metaEnd={
                               costAssumptions && !costAssumptions.custom ? (
-                                <PricesSourceLink />
+                                <>
+                                  <PricesSourceLink />
+                                  {footerHasMixedPools && <MixedPoolRatesNote />}
+                                </>
                               ) : undefined
                             }
                           />

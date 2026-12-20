@@ -289,9 +289,10 @@ export function maxInteractivityAtCost(
     }
   }
   // Cost need not fall steadily along the curve (mixed-hardware points differ in their
-  // hourly rate), so a measured point can be the only affordable spot and sit between
-  // two samples. Fall back to the measured points before giving up.
-  if (below < 0) below = xs.findLast((x) => costAt(x) <= targetCost) ?? -1;
+  // hourly rate), so a measured point can be affordable on its own and sit between two
+  // samples, above every affordable sample. Always check the measured points and keep
+  // whichever is further along.
+  below = Math.max(below, xs.findLast((x) => costAt(x) <= targetCost) ?? -1);
   if (below < 0) return null;
 
   let loX = below;

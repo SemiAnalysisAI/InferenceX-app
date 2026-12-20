@@ -10,6 +10,7 @@ import {
   querySplitLabel,
 } from '@/components/inference/utils/inference-table-data';
 import type { InferenceData, TrendDataPoint } from '@/components/inference/types';
+import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
 import type { PowerXRole } from '@/components/inference/powerx/powerx-role';
 import {
@@ -111,6 +112,8 @@ export function inferenceChartToCsv(
   const showAllInMeasured = isAllInMeasuredConfigKey(plottedMetric);
   const showActiveToken = plottedMetric === ACTIVE_TOKEN_ENERGY_CONFIG_KEY;
   const showQuerySplit = isQueryPercentileConfigKey(plottedMetric);
+  // Only an export holding a row whose pools run on different chips names each pool's chip.
+  const showPoolHardware = allPoints.some((d) => !d.hidden && mixedPoolHardware(d));
   const headers = [
     'Model',
     'ISL',
@@ -175,6 +178,7 @@ export function inferenceChartToCsv(
       ? ['Measured J per Total Token (J/tok)', 'Cached Prompt Share', 'Cached Share Source']
       : []),
     ...(showQuerySplit ? ['Per-Query Split', 'Per-Query Requests'] : []),
+    ...(showPoolHardware ? ['Prefill Hardware Key', 'Decode Hardware Key'] : []),
   ];
 
   const displayedColumns = displayedMetrics
@@ -265,6 +269,11 @@ export function inferenceChartToCsv(
           : []),
         ...(showActiveToken ? activeTokenCsvValues(d) : []),
         ...(showQuerySplit ? [querySplitLabel(d, 'en'), d.query_energy?.requestCount ?? ''] : []),
+        ...(showPoolHardware
+          ? mixedPoolHardware(d)
+            ? [d.prefill_hw ?? '', d.decode_hw ?? '']
+            : ['', '']
+          : []),
       ];
       row.splice(DISPLAYED_COLUMN_INDEX, 0, ...displayedColumns.map((column) => column.value(d)));
       return row;
@@ -351,6 +360,10 @@ export function evaluationChartToCsv(
   return { headers, rows };
 }
 
+/** A calculator cost of 0 means the tier publishes no rate: an empty cell, never 0. */
+const pricedCost = (cost: number | undefined): number | string =>
+  cost !== undefined && cost > 0 ? cost : '';
+
 export function calculatorChartToCsv(
   results: {
     resultKey: string;
@@ -394,9 +407,9 @@ export function calculatorChartToCsv(
     r.value,
     r.outputTputValue ?? '',
     r.inputTputValue ?? '',
-    r.cost ?? '',
-    r.costInput ?? '',
-    r.costOutput ?? '',
+    pricedCost(r.cost),
+    pricedCost(r.costInput),
+    pricedCost(r.costOutput),
     r.tpPerMw ?? '',
     r.inputTpPerMw ?? '',
     r.outputTpPerMw ?? '',

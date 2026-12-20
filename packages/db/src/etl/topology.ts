@@ -1,5 +1,6 @@
 import type { ConfigParams } from './config-cache';
 import { parseBool, parseInt2, parseOptionalBool } from './normalizers';
+import { extractRuntimeMetadata } from './runtime-metadata';
 import { physicalChipCount, roleChipCount } from './tpu-normalization';
 
 export type ConfigTopology = Omit<
@@ -7,11 +8,18 @@ export type ConfigTopology = Omit<
   'hardware' | 'framework' | 'model' | 'precision' | 'specMethod'
 >;
 
+/**
+ * `frameworkDisagg` is the framework's own disaggregation marker. A row that names
+ * two different registered chips for its prefill and decode pools is disaggregated
+ * whatever the framework says: two chip types cannot be one aggregated pool, so its
+ * pool sizes are kept apart instead of being mirrored.
+ */
 export function resolveConfigTopology(
   src: Record<string, any>,
   framework: string,
-  disaggFromFw: boolean,
+  frameworkDisagg: boolean,
 ): ConfigTopology {
+  const disaggFromFw = frameworkDisagg || extractRuntimeMetadata(src).prefill_hw !== undefined;
   const topologyMarker = parseOptionalBool(src.is_multinode);
   const isMultinode = topologyMarker === true;
   const agentxTopology =

@@ -8,6 +8,12 @@ export interface HwEntry {
   sort: number;
   /** Rated watts per chip; null until a vendor figure is verified. */
   tdp: number | null;
+  /**
+   * Set when `tdp` is a modeling assumption instead of a published vendor rating. Power
+   * maths still uses it; pages and rating comparisons must not present it as the chip TDP
+   * (see `publishedTdp`).
+   */
+  tdpAssumed?: true;
   /** All-in kW per GPU; null when no modeled value is published. */
   power: number | null;
   /** $/GPU/hr owning at hyperscaler volume; null when unpublished. */
@@ -228,6 +234,7 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     label: 'SN50',
     sort: 14,
     tdp: 1250,
+    tdpAssumed: true,
     power: 1.33,
     costh: 2.78,
     costr: null,
@@ -235,6 +242,18 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
 };
 
 export const GPU_KEYS = new Set(Object.keys(HW_REGISTRY));
+
+/** The chip TDP a page may state as a vendor rating: null when unverified or only assumed. */
+export function publishedTdp(entry: HwEntry): number | null {
+  return entry.tdpAssumed ? null : entry.tdp;
+}
+
+/**
+ * Registered chips with no published benchmark results yet. They are in the registry so
+ * rows that pair them with another chip can be priced, but lists of benchmarked hardware
+ * leave them out. Remove a key once its results are published.
+ */
+export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set(['sn50']);
 
 /**
  * Runner names that differ from their canonical GPU key. Benchmark artifacts and

@@ -36,7 +36,7 @@ const hardwareResultSchema: ApiSchema = {
     cost: {
       type: 'object',
       description:
-        '$/M tokens on the selected costProvider. Every field is null when the hardware has no published rate for that tier; such hardware also gets a null fleet and a null costCap row.',
+        '$/M tokens on the selected costProvider. Every field is null when the hardware has no published rate for that tier; such hardware also gets a null fleet, and its costCap row keeps hwKey, resultKey and label with maxInteractivity, throughput and concurrentUsers all null.',
       properties: {
         total: { type: ['number', 'null'] },
         input: { type: ['number', 'null'] },

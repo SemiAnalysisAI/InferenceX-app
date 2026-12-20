@@ -76,6 +76,10 @@ async function backfillRawRow(githubRunId: number, rawRow: Record<string, unknow
       and br.osl is not distinct from ${mapped.osl}
       and br.conc = ${mapped.conc}
       and br.offload_mode = ${mapped.offloadMode}
+      and (
+        br.recipe_fingerprint is not distinct from ${mapped.recipeFingerprint}
+        or br.recipe_fingerprint is null
+      )
     returning br.id
   `;
   return updated.length > 0 ? ('updated' as const) : ('missing' as const);

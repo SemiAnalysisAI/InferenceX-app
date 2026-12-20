@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: 'babbd716f8b49deb786f4019db0f1a315b0e3eb610edc3af0fbb949a57db7f83',
+    sourceSha256: 'fb83e144daf441f19f820dcdaf0f8d5f2d975a1b26403e1494dee9c0e6b35e47',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -760,7 +760,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'list-benchmarks',
-    sourceSha256: 'f9ab6c83ee9cb82c83d34aa14b12fff2eae44617714062f43a459ea5f4c13fd3',
+    sourceSha256: 'da297ce49ad5609766280af1715ec8bb51c1bf22964730ddcec10b16119fd6d4',
   },
   {
     source: 'src/app/api/v1/benchmarks/history/route.ts',
@@ -1401,7 +1401,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-content.ts',
-    sourceSha256: 'cfdc1e7a7249ad5586f10b3d650cb5d0310840dba620b9307b6c67a2680cd13b',
+    sourceSha256: '829cc8b1fa5e7e1627714e61432c33bdeefc4d5fb4123a5f92d07386721838b8',
     reviewArea: {
       en: 'Public content fields, selectors and visibility.',
       zh: '公开内容的字段、筛选参数和可见范围。',
@@ -1797,7 +1797,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-fit.ts',
-    sourceSha256: 'e2a2ac73954895d5af800633d989cc83ca46909e238e93cc353b1c36f44fda1a',
+    sourceSha256: '6f9809ba6471a727730a86e69704c749417939d8671654be3523845882f0012e',
     reviewArea: {
       en: 'Per-source least-squares power fit on output per allocated GPU: intercept, marginal J/token, R², fitted range and registry TDP.',
       zh: '按来源对每个已分配 GPU 的输出做最小二乘功耗拟合：截距、边际 J/token、R²、拟合范围与注册表 TDP。',
@@ -1805,7 +1805,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/inference/utils/power-breakdown.ts',
-    sourceSha256: '7d11d74606e07c7dcc9b2ee987d16871818f9501466fed52fbb2d6a694233add',
+    sourceSha256: 'a0a4677ea12c20ed08f7c813b32901a106a2e8cee47945ce4899b6a2d2e9ebbd',
     reviewArea: {
       en: 'Per-point system power breakdown: measured GPU and CPU-socket parts, then the modeled CPU, memory, NIC, NVSwitch, storage, PCIe/misc, fan, PSU-loss, scale-out network and PUE overhead parts, summing to All in Measured W/GPU; the IT (no PUE) boundary is the same stack without the facility part.',
       zh: '逐点系统功耗构成：实测 GPU 与 CPU 插槽部分，以及建模的 CPU、内存、网卡、NVSwitch、存储、PCIe 及其他、风扇、电源损耗、横向扩展网络与 PUE 开销部分，合计等于 All in Measured W/GPU；IT（不含 PUE）边界即去掉数据中心开销后的同一堆叠。',
@@ -2173,7 +2173,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: 'cd922d238169d2e20b77c0ebc56ae8c3fdd05c043fdd169f9a05a6ac395ecb8e',
+    sourceSha256: '94684d8112324f5a7d5579c8078c3a8c822f228f17aabeeacd85c665d15fd99a',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2218,7 +2218,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '08144c9e4120cd06e53284bcb86b893128738c0f835d614edbe457d5c0963f6b',
+    sourceSha256: '6a83bc7bde075cffd049ef3ee568aaa2636c63600a3dd190a3a5b335ad98f318',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2492,7 +2492,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: 'c6bed9db04721c0690eeacee52ee2ce03d9c41e4ca3dcd748b45d58d15eea68e',
+    sourceSha256: '85181c3e375188dc868fc29c8682b9c2d27491906c838dca08b956d543c806b3',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

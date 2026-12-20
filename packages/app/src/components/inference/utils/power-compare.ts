@@ -1,4 +1,5 @@
 import { getGpuSpecs } from '@/lib/catalog/constants';
+import { mixedPoolRatings } from '@/lib/catalog/pool-specs';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   CLIP_BASIS_FIELDS,
@@ -69,6 +70,24 @@ function poolPercentTdp(
   const all = point.measuredAvgPower?.y;
   if (!poolWatts || !Number.isFinite(pct) || !Number.isFinite(all) || !all) return undefined;
   return { y: (pct! * poolWatts.y) / all!, roof: poolWatts.roof };
+}
+
+/**
+ * The same for a row whose pools run on different chips: the row's % of TDP is against
+ * the deployment's average chip, so a pool's share is rescaled to its own chip's TDP.
+ * Undefined when either rating is unknown.
+ */
+function rolePercentTdp(
+  point: InferenceData,
+  role: PowerRole,
+): { y: number; roof: boolean } | undefined {
+  const value = poolPercentTdp(point, point[ROLE_WATT_FIELDS[role]]);
+  const ratings = mixedPoolRatings(point);
+  if (!value || !ratings || role === 'all') return value;
+  const deployment = ratings.all.tdpWatts;
+  const pool = ratings[role].tdpWatts;
+  if (deployment === null || pool === null) return undefined;
+  return { y: (value.y * deployment) / pool, roof: value.roof };
 }
 
 const ROLES = ['all', 'prefill', 'decode'] as const satisfies readonly PowerRole[];
@@ -178,9 +197,15 @@ function defaultCompareBases(mode: PowerCompare, watts: boolean): readonly Power
  * chart reads them from the hardware registry, as the Breakdown view's reference lines do.
  * A chip without a verified TDP draws no TDP line.
  */
-const RATED_WATTS: Partial<Record<PowerBasis, (hwKey: string) => number | null>> = {
-  'gpu-provisioned': (hwKey) => getGpuSpecs(hwKey).tdp,
-  'utility-provisioned': (hwKey) => getGpuSpecs(hwKey).power * 1000,
+const RATED_WATTS: Partial<Record<PowerBasis, (point: InferenceData) => number | null>> = {
+  'gpu-provisioned': (point) => {
+    const ratings = mixedPoolRatings(point);
+    return ratings ? ratings.all.tdpWatts : getGpuSpecs(point.hwKey).tdp;
+  },
+  'utility-provisioned': (point) => {
+    const ratings = mixedPoolRatings(point);
+    return ratings ? ratings.all.allInWatts : getGpuSpecs(point.hwKey).power * 1000;
+  },
 };
 
 function ratedWattsSeries(basis: PowerBasis): PowerCompareSeries[] {
@@ -191,7 +216,7 @@ function ratedWattsSeries(basis: PowerBasis): PowerCompareSeries[] {
       variant: { kind: 'basis', id: basis },
       field: null,
       value: (point) => {
-        const watts = rated(point.hwKey);
+        const watts = rated(point);
         return isPositive(watts) ? { y: watts, roof: false } : undefined;
       },
     },
@@ -219,7 +244,7 @@ export function powerCompareVariants(metric: string, mode: PowerCompare): PowerC
     return others.map((role) => ({
       variant: { kind: 'role', id: role },
       field: null,
-      value: (point: InferenceData) => poolPercentTdp(point, point[ROLE_WATT_FIELDS[role]]),
+      value: (point: InferenceData) => rolePercentTdp(point, role),
     }));
   }
   if (config.family === 'energy' && config.denominator === 'input') {

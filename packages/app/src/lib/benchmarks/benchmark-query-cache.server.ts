@@ -22,7 +22,7 @@ const getCachedLatestBenchmarks = cachedQuery(
       exact || undefined,
       runId ?? undefined,
     ),
-  'benchmarks-agentic-curve-scope-v7',
+  'benchmarks-agentic-curve-scope-v8',
   { blobOnly: true },
 );
 
@@ -44,7 +44,7 @@ export function getCachedBenchmarks(
 export const getCachedBenchmarksForRun = cachedQuery(
   async (dbModelKeys: string[], runId: string) =>
     getBenchmarksForRun(await getRunDb(Number(runId)), dbModelKeys, runId),
-  'benchmarks-run-agentic-curve-scope-v7',
+  'benchmarks-run-agentic-curve-scope-v8',
   { blobOnly: true },
 );
 
@@ -69,6 +69,6 @@ export const getCachedAgenticBenchmarkHistory = cachedQuery(
     readEachDb((sql) =>
       getAllBenchmarksForHistory(sql, modelKeys, null, null, 'agentic_traces'),
     ).then(mergeBenchmarkHistory),
-  'benchmark-history-agentic-curve-scope-v7',
+  'benchmark-history-agentic-curve-scope-v8',
   { blobOnly: true },
 );

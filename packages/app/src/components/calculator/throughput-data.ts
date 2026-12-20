@@ -3,6 +3,7 @@ import { DB_MODEL_TO_DISPLAY, rowToScenario } from '@semianalysisai/inferencex-c
 import {
   DEFAULT_CHIP_BASIS,
   measuredInputShare,
+  storedPoolChips,
   withChipBasis,
   type ChipBasis,
   type ChipBasisRow,
@@ -164,6 +165,7 @@ function inputTokenShare(row: ChipBasisRow): number | null {
       num_decode_gpu: row.num_decode_gpu,
       prefill_num_workers: row.prefill_num_workers,
       decode_num_workers: row.decode_num_workers,
+      ...storedPoolChips(m),
       isl: row.isl,
       osl: row.osl,
       tput_per_gpu: m.tput_per_gpu,

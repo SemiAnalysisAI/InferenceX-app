@@ -1,5 +1,3 @@
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
-import { mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { getPointHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import {
@@ -9,6 +7,7 @@ import {
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { chipLabel, mixedPoolHardware, mixedPoolLabel } from '@/lib/catalog/pool-specs';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
 import { isPreviewResult } from '@/components/ui/official-preview-notice';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -889,13 +888,30 @@ const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   return chip + rolePowerTableHTML(d, locale);
 };
 
+/** `Prefill · B200` when the pools run on different chips; the pool name alone otherwise. */
+const poolNameWithChip = (d: InferenceData, name: string, pool: 'prefill' | 'decode'): string => {
+  const mixed = mixedPoolHardware(d);
+  if (!mixed) return name;
+  return `${name} · ${chipLabel(pool === 'prefill' ? mixed.prefillHw : mixed.decodeHw)}`;
+};
+
 const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const m = MEASURED_TABLE_STRINGS[locale];
   const energy = reconstructedRoleEnergy(d);
   const roles = (
     [
-      [m.prefill, d.num_prefill_gpu, d.prefill_avg_power_w, energy?.prefillShare],
-      [m.decode, d.num_decode_gpu, d.decode_avg_power_w, energy && 100 - energy.prefillShare],
+      [
+        poolNameWithChip(d, m.prefill, 'prefill'),
+        d.num_prefill_gpu,
+        d.prefill_avg_power_w,
+        energy?.prefillShare,
+      ],
+      [
+        poolNameWithChip(d, m.decode, 'decode'),
+        d.num_decode_gpu,
+        d.decode_avg_power_w,
+        energy && 100 - energy.prefillShare,
+      ],
     ] as const
   ).filter((entry) => isRate(entry[2]));
   if (roles.length === 0) return '';
@@ -1417,8 +1433,6 @@ const pinnedFactsHTML = (d: InferenceData, locale: Locale, deployment: string, c
   return `<div data-pinned-config class="pinned-facts">${facts.filter(Boolean).join(' · ')}</div>`;
 };
 
-const poolChip = (hw: string) => escapeHtml(HW_REGISTRY[hw]?.label ?? hw);
-
 const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const t = PARALLELISM_STRINGS[locale];
   if (
@@ -1434,12 +1448,10 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
   type Cell = string | number | undefined;
   // A heterogeneous deployment names the chip each pool runs on.
   const mixed = mixedPoolHardware(d);
-  const roleLabel = (prefill: boolean) => {
-    const label = prefill ? t.prefill : t.decode;
-    return mixed ? `${label} · ${poolChip(prefill ? mixed.prefillHw : mixed.decodeHw)}` : label;
-  };
   const role = (prefill: boolean): Record<string, Cell> => ({
-    role: roleLabel(prefill),
+    role: prefill
+      ? poolNameWithChip(d, t.prefill, 'prefill')
+      : poolNameWithChip(d, t.decode, 'decode'),
     chips: prefill ? d.num_prefill_gpu : d.num_decode_gpu,
     TP: (prefill ? d.prefill_tp : d.decode_tp) ?? d.tp,
     PP: (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp,
@@ -1496,7 +1508,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
       d.disagg
         ? `${pinnedFactsHTML(d, locale, deployment)}<div class="pinned-table-scroll"><table class="pinned-topology pinned-compact-topology" aria-label="${t.configuration}">
       <thead><tr><th></th><th>${t.gpusUnit}</th><th>${t.configuration}</th><th>${t.workers}</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${r.role}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
+      <tbody>${rows.map((r) => `<tr><td>${escapeHtml(String(r.role))}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
     </table></div>`
         : pinnedFactsHTML(d, locale, deployment, `<strong>${compact(rows[0])}</strong>`)
     }
@@ -1746,7 +1758,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
     html: powerX
-      ? `<div class="pinned-facts">${escapeHtml(POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
+      ? `<div class="pinned-facts">${escapeHtml(mixedPoolLabel(d, HOVER_STRINGS[locale].pools) ?? POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
         ${metrics}${note ? `<p class="pinned-note">${escapeHtml(note)}</p>` : ''}
         ${power}
         <details data-run-config class="pinned-power-details">
@@ -1772,10 +1784,12 @@ const HOVER_STRINGS = {
   en: {
     conc: (n: number | string) => `conc ${n}`,
     chips: (n: number) => `${n} ${n === 1 ? 'chip' : 'chips'}`,
+    pools: { prefill: 'prefill', decode: 'decode' },
   },
   zh: {
     conc: (n: number | string) => `并发 ${n}`,
     chips: (n: number) => `${n} 芯片`,
+    pools: { prefill: '预填充', decode: '解码' },
   },
 } as const;
 
@@ -1834,7 +1848,7 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const hwEntry = (overlayData?.hardwareConfig ?? config.hardwareConfig)[d.hwKey];
   const system = hwEntry ? getDisplayLabel(getPointHardwareConfig(d, hwEntry)) : String(d.hwKey);
   const setup = [
-    t.chips(d.physicalChips ?? d.tp),
+    mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
     getPointLabel(d) || `TP${d.tp}`,
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);

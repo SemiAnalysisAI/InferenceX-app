@@ -30,7 +30,11 @@ import {
 } from '@/components/ui/official-preview-notice';
 import { Card } from '@/components/ui/card';
 import { ChartButtons } from '@/components/ui/chart-buttons';
-import { ChartShareActions, PricesSourceLink } from '@/components/ui/chart-display-helpers';
+import {
+  ChartShareActions,
+  MixedPoolRatesNote,
+  PricesSourceLink,
+} from '@/components/ui/chart-display-helpers';
 import ChartLegend from '@/components/ui/chart-legend';
 import {
   ModelSelector,
@@ -739,7 +743,16 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
         }
         date={selectedRunDate}
         source={isUnofficialRun ? t.sourceWithOverlays : t.captionSource}
-        metaEnd={plottedBases.length > 0 ? <PricesSourceLink /> : undefined}
+        metaEnd={
+          plottedBases.length > 0 ? (
+            <>
+              <PricesSourceLink />
+              {result.cells.some((cell) => cell.winner?.point.deploymentSpecs) && (
+                <MixedPoolRatesNote />
+              )}
+            </>
+          ) : undefined
+        }
       />
       <ChipBasisNote
         visible={costType !== 'total'}

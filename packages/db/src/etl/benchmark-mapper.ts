@@ -271,6 +271,7 @@ export function mapBenchmarkRow(
   }
   const specMethod = normalizeSpecMethod(row.spec_decoding);
 
+  const runtimeMetadata = extractRuntimeMetadata(row);
   const topology = resolveConfigTopology(row, framework, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);
@@ -283,6 +284,7 @@ export function mapBenchmarkRow(
       num_decode_gpu: topology.numDecodeGpu,
       prefill_num_workers: topology.prefillNumWorkers,
       decode_num_workers: topology.decodeNumWorkers,
+      metrics: { ...runtimeMetadata },
     })
   ) {
     const perPool = perPoolThroughputPatch(metrics, topology.numPrefillGpu, topology.numDecodeGpu);
@@ -297,7 +299,7 @@ export function mapBenchmarkRow(
   if (isAgentic) {
     (metrics as Record<string, unknown>).offload_mode = offloadModeRaw;
   }
-  Object.assign(metrics, extractRuntimeMetadata(row));
+  Object.assign(metrics, runtimeMetadata);
 
   if (isAgentic) {
     for (const k of ['mean', 'median', 'p75', 'p90', 'p95', 'p99', 'p99.9']) {

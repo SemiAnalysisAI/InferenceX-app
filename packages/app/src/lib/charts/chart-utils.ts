@@ -259,15 +259,13 @@ export function writeThroughputChartFields(
       millionOutputTokensPerHour ? outputSpecs.costr / millionOutputTokensPerHour : 0,
     );
   }
-  if (inputSpecs.costh > 0 && (all || request.costhi)) {
-    fields.costhi = chartMetric(
-      millionInputTokensPerHour ? inputSpecs.costh / millionInputTokensPerHour : 0,
-    );
+  // No input throughput (a fully cached prompt on the uncached basis) has no cost per
+  // input token: the metric is left off, never $0.
+  if (inputSpecs.costh > 0 && millionInputTokensPerHour > 0 && (all || request.costhi)) {
+    fields.costhi = chartMetric(inputSpecs.costh / millionInputTokensPerHour);
   }
-  if (inputSpecs.costr > 0 && (all || request.costri)) {
-    fields.costri = chartMetric(
-      millionInputTokensPerHour ? inputSpecs.costr / millionInputTokensPerHour : 0,
-    );
+  if (inputSpecs.costr > 0 && millionInputTokensPerHour > 0 && (all || request.costri)) {
+    fields.costri = chartMetric(inputSpecs.costr / millionInputTokensPerHour);
   }
   if (specs.costh > 0 && (all || request.tokensPerDollarH)) {
     fields.tokensPerDollarH = chartMetric(specs.costh ? tokensPerHour / specs.costh : 0);

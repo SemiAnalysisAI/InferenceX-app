@@ -134,6 +134,25 @@ describe('GET /api/v1/views/options', () => {
     expect(nonFlash.deprecatedSequences).not.toContain('8k/1k');
   });
 
+  it('lists the drafter graphs of a model plotted once per drafter, default first', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    const engines = (name: string) =>
+      body.models
+        .find((model: { name: string }) => model.name === name)
+        .engines.map((engine: { id: string }) => engine.id);
+    expect(engines('Kimi-K3.1-Pro')).toEqual(['sglang', 'vllm', 'csplash']);
+    expect(engines('DeepSeek-V4-Pro')).toEqual([]);
+    const csplash = body.models
+      .find((model: { name: string }) => model.name === 'Kimi-K3.1-Pro')
+      .engines.at(-1);
+    expect(csplash).toEqual({
+      id: 'csplash',
+      label: expect.stringContaining('CSplash'),
+      labelZh: expect.stringContaining('CSplash'),
+    });
+  });
+
   it('returns default models in selector order without changing the selected default', async () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();

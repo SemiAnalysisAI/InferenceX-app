@@ -1363,11 +1363,12 @@ describe('createChartDataPoint output cost edge cases', () => {
     expect(point.costrOutput!.y).toBe(0);
   });
 
-  it('sets input cost fields to 0 when input_tput_per_gpu is 0', () => {
+  it('leaves input cost fields off when input_tput_per_gpu is 0', () => {
+    // No input throughput has no cost per input token; $0 would read as free.
     const e = entry({ input_tput_per_gpu: 0 });
     const point = createChartDataPoint('2025-01-01', e, 'median_e2el', 'tput_per_gpu', 'h100');
-    expect(point.costhi.y).toBe(0);
-    expect(point.costri.y).toBe(0);
+    expect(point.costhi).toBeUndefined();
+    expect(point.costri).toBeUndefined();
   });
 
   it('computes infrastructure total, input, and output tokens-per-dollar fields', () => {

@@ -178,6 +178,39 @@ describe('shared benchmark and eval topology', () => {
       expected: { disagg: false, numPrefillGpu: 4, numDecodeGpu: 4 },
     },
     {
+      name: 'different pool chips keep explicit pool sizes apart without a disagg marker',
+      input: {
+        framework: 'vllm',
+        prefill_hw: 'b200',
+        decode_hw: 'sn50',
+        num_prefill_gpu: 8,
+        num_decode_gpu: 16,
+      },
+      expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 },
+    },
+    {
+      name: 'equal pool sizes on different chips are still two pools',
+      input: {
+        framework: 'vllm',
+        prefill_hw: 'b200',
+        decode_hw: 'sn50',
+        num_prefill_gpu: 8,
+        num_decode_gpu: 8,
+      },
+      expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 8 },
+    },
+    {
+      name: 'the same chip named for both pools stays aggregated',
+      input: {
+        framework: 'vllm',
+        prefill_hw: 'b200',
+        decode_hw: 'b200',
+        num_prefill_gpu: 8,
+        num_decode_gpu: 16,
+      },
+      expected: { disagg: false, numPrefillGpu: 16, numDecodeGpu: 16 },
+    },
+    {
       name: 'legacy role fallback includes worker replicas',
       input: {
         framework: 'vllm',

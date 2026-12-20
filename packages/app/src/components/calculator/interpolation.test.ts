@@ -562,6 +562,20 @@ describe('cost caps over mixed-hardware points with an unpriced pool', () => {
     expect(found!).toBeGreaterThanOrEqual(41);
     expect(found!).toBeLessThan(41.2);
   });
+
+  it('returns a later affordable measured point over an earlier affordable stretch', () => {
+    // Affordable below about 12 and again only at 41: the true maximum is 41.
+    const points = [
+      { ...mixedPoint(10, 400, 0.8), costhOutput: 0.8 },
+      { ...mixedPoint(30, 300, 2), costhOutput: 2 },
+      { ...mixedPoint(41, 200, 1), costhOutput: 1 },
+      { ...mixedPoint(110, 100, 3), costhOutput: 3 },
+    ];
+    const found = maxInteractivityAtCost(points, 1, 'costh', 'total');
+    expect(found).not.toBeNull();
+    expect(found!).toBeGreaterThanOrEqual(41);
+    expect(found!).toBeLessThan(41.2);
+  });
 });
 
 // One chip mix throughout: $2.15/h behind total, $1.73/h input, $2.78/h output.

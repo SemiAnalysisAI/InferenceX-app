@@ -305,6 +305,8 @@ function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>)
       decodeGpus: point.decodeGpus ?? '',
       p90TtftS: point.p90TtftS ?? '',
       p90E2elS: point.p90E2elS ?? '',
+      prefillHw: point.prefillHw ?? '',
+      decodeHw: point.decodeHw ?? '',
       ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),

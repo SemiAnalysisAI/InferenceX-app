@@ -2,6 +2,7 @@ import {
   DB_MODEL_RELEASE_NAMES,
   FRAMEWORK_LABELS,
   GPU_KEYS,
+  GPU_KEYS_WITHOUT_RESULTS,
   GPU_VENDORS,
   HW_REGISTRY,
   MODEL_REGISTRY,
@@ -24,7 +25,9 @@ export interface FaqItem {
   readonly list?: readonly string[];
 }
 
-const gpusByVendor = [...GPU_KEYS].reduce<Record<string, string[]>>((groups, key) => {
+// Chips registered ahead of their first published results are not benchmarked hardware yet.
+const benchmarkedGpuKeys = [...GPU_KEYS].filter((key) => !GPU_KEYS_WITHOUT_RESULTS.has(key));
+const gpusByVendor = benchmarkedGpuKeys.reduce<Record<string, string[]>>((groups, key) => {
   const vendor = GPU_VENDORS[key] ?? 'Other';
   (groups[vendor] ??= []).push(HW_REGISTRY[key]?.label ?? key.toUpperCase());
   return groups;

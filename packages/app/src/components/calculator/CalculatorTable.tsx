@@ -31,6 +31,21 @@ function getCost(r: InterpolatedResult, costType: CostType): number {
   return r.cost;
 }
 
+/** `$0.520`, or a dash when the selected tier publishes no rate for the hardware (cost 0). */
+export function formatCalculatorTableCost(r: InterpolatedResult, costType: CostType): string {
+  const cost = getCost(r, costType);
+  return cost > 0 ? `$${cost.toFixed(3)}` : '—';
+}
+
+/** Sort key for the cost column: unpriced rows are null, which the table always puts last. */
+export function calculatorTableCostSortValue(
+  r: InterpolatedResult,
+  costType: CostType,
+): number | null {
+  const cost = getCost(r, costType);
+  return cost > 0 ? cost : null;
+}
+
 const STRINGS = {
   en: {
     chip: 'Chip',
@@ -112,8 +127,8 @@ export default function CalculatorTable({
       {
         header: `${s.costPrefix}${costLabel}${s.costSuffix}`,
         align: 'right',
-        cell: (r) => `$${getCost(r, costType).toFixed(3)}`,
-        sortValue: (r) => getCost(r, costType),
+        cell: (r) => formatCalculatorTableCost(r, costType),
+        sortValue: (r) => calculatorTableCostSortValue(r, costType),
         className: 'tabular-nums',
         importance: 'key',
       },

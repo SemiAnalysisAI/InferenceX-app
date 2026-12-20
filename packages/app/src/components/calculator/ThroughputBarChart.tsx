@@ -197,7 +197,7 @@ export function getValueLabel(
       return `${compact(getTpPerMwForType(d, costType))} tok/s/MW`;
     }
     case 'cost': {
-      return `$${getCostForType(d, costType).toFixed(3)}${getCostTypeLabel(costType)}`;
+      return getCostLabel(d, costType);
     }
     default: {
       return mode === 'interactivity_to_throughput'
@@ -287,7 +287,16 @@ export function getSortedResults(
       return sorted;
     }
     case 'cost': {
-      sorted.sort((a, b) => getCostForType(a, costType) - getCostForType(b, costType));
+      // Unpriced hardware (cost 0) is not the cheapest: it goes after every priced result.
+      const rank = (d: InterpolatedResult) => {
+        const cost = getCostForType(d, costType);
+        return cost > 0 ? cost : Number.POSITIVE_INFINITY;
+      };
+      sorted.sort((a, b) => {
+        const ra = rank(a);
+        const rb = rank(b);
+        return ra === rb ? 0 : ra - rb;
+      });
       return sorted;
     }
     default: {
@@ -301,6 +310,15 @@ export function getCostForType(d: InterpolatedResult, costType: CostType): numbe
   if (costType === 'input') return d.costInput;
   if (costType === 'output') return d.costOutput;
   return d.cost;
+}
+
+/**
+ * `$0.520/M tok` for a priced result. A cost of 0 means the selected tier publishes no
+ * rate for this hardware, so the label is a dash, never `$0.000`.
+ */
+export function getCostLabel(d: InterpolatedResult, costType: CostType): string {
+  const cost = getCostForType(d, costType);
+  return cost > 0 ? `$${cost.toFixed(3)}${getCostTypeLabel(costType)}` : '—';
 }
 
 export function getCostTypeLabel(costType: CostType): string {
@@ -687,8 +705,7 @@ export default function ThroughputBarChart({
                 ? `${compact(getThroughputForType(d, costType))} tok/s/chip`
                 : `${compact(getThroughputForType(d, costType))} tok/s/user`;
             }
-            const costLbl = getCostTypeLabel(costType);
-            return `$${getCostForType(d, costType).toFixed(3)}${costLbl}`;
+            return getCostLabel(d, costType);
           });
         positionLabelPairs(zoomGroup, xScale, ctx.width, barMetric, costType, resolveBarColor);
         renderTopAxis(

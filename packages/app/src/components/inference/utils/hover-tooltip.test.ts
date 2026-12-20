@@ -314,3 +314,30 @@ describe('generateHoverTooltipContent', () => {
     expect(html).not.toContain('<img src=x>');
   });
 });
+
+describe('hover tooltip of a row whose pools run on different chips', () => {
+  const pools = {
+    disagg: true,
+    num_prefill_gpu: 192,
+    num_decode_gpu: 128,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+    physicalChips: 320,
+  };
+
+  it('names each pool chip in place of the chip count', () => {
+    const { text } = hover(config(agenticPoint(pools)));
+    expect(text).toContain('192 × B200 prefill + 128 × SN50 decode');
+    expect(text).not.toContain('320 chips');
+    expect(hover(config(agenticPoint(pools), { locale: 'zh' })).text).toContain(
+      '192 × B200 预填充 + 128 × SN50 解码',
+    );
+  });
+
+  it('keeps the chip count for a row on one chip type', () => {
+    const single = { ...pools, prefill_hw: undefined, decode_hw: undefined };
+    const { text } = hover(config(agenticPoint(single)));
+    expect(text).toContain('320 chips');
+    expect(text).not.toContain('B200 prefill');
+  });
+});

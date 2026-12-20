@@ -48,7 +48,9 @@ export function formatNumber(tickItem: number) {
 /**
  * A user-entered per-chip value for a row. Values are entered per chip type, so a row
  * whose prefill and decode pools run on different chips takes the chip-count-weighted
- * average of the two entries; a chip with no entry keeps its published figure.
+ * average of the two entries; a chip with no entry keeps its published figure. When
+ * that chip publishes no figure either, half the deployment is unpriced and so is the
+ * row: undefined, never an average that counts the missing pool as 0.
  */
 function mixedPoolValue(
   item: InferenceData,
@@ -64,6 +66,8 @@ function mixedPoolValue(
     return undefined;
   }
   const valueFor = (hw: string) => entered(hw) ?? getGpuSpecs(hw)[field];
+  const published = (hw: string) => entered(hw) !== undefined || getGpuSpecs(hw)[field] > 0;
+  if (!published(mixed.prefillHw) || !published(mixed.decodeHw)) return undefined;
   return (
     (valueFor(mixed.prefillHw) * mixed.prefillChips +
       valueFor(mixed.decodeHw) * mixed.decodeChips) /
@@ -110,6 +114,14 @@ export function calculateCostsForGpus(
   return result;
 }
 
+/**
+ * Total token throughput per MW at the user-entered all-in power per chip (kW).
+ *
+ * `tpPerMw` is tok/s per chip divided by the published kW per chip, so the entered
+ * power replaces that divisor: `tpPerMw × published kW ÷ entered kW`. Doubling the
+ * entered power halves the throughput per MW. An entered power of 0 has no
+ * throughput per MW, so the row is left without the custom metric.
+ */
 export function calculatePowerForGpus(
   data: InferenceData[],
   userPowers: Record<string, number | undefined>,
@@ -125,8 +137,8 @@ export function calculatePowerForGpus(
     const basePower = poolGpuSpecs(item, getGpuSpecs(baseGpuKey)).total.power;
     if (!(basePower > 0) || !item.tpPerMw) return item;
     userPowerPerHour = mixedPoolValue(item, userPowerPerHour, userPowers, 'power');
-    if (userPowerPerHour !== undefined) {
-      const powerRounded = parseFloat(((item.tpPerMw.y / basePower) * userPowerPerHour).toFixed(3));
+    if (userPowerPerHour !== undefined && userPowerPerHour > 0) {
+      const powerRounded = parseFloat(((item.tpPerMw.y * basePower) / userPowerPerHour).toFixed(3));
 
       return {
         ...item,
@@ -327,8 +339,11 @@ export function computeInputCostFields(
     const inputTputPerGpu = item.inputTputPerGpu?.y ?? item.tpPerGpu.y * 0.125;
     const inputTokensPerHour = inputTputPerGpu * 3600;
     const millionInputTokensPerHour = inputTokensPerHour / 1_000_000;
-    const costhi = millionInputTokensPerHour > 0 ? specs.costh / millionInputTokensPerHour : 0;
-    const costri = millionInputTokensPerHour > 0 ? specs.costr / millionInputTokensPerHour : 0;
+    // No input throughput (a fully cached prompt on the uncached basis) has no cost per
+    // input token; leave the metrics off instead of plotting $0.
+    if (!(millionInputTokensPerHour > 0)) return item;
+    const costhi = specs.costh / millionInputTokensPerHour;
+    const costri = specs.costr / millionInputTokensPerHour;
 
     return {
       ...item,

@@ -4,7 +4,12 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { getGpuSpecs, type GpuSpecs } from '@/lib/catalog/constants';
 import {
   benchmarkRowPoolHardware,
+  chipLabel,
+  groupRating,
+  mixedChipsLabel,
   mixedPoolHardware,
+  mixedPoolLabel,
+  mixedPoolRatings,
   poolGpuSpecs,
   type PoolHardware,
 } from '@/lib/catalog/pool-specs';
@@ -43,6 +48,41 @@ describe('mixedPoolHardware', () => {
     expect(mixedPoolHardware(mixedRow({ prefill_hw: 'sn50' }))).toBeNull();
     expect(mixedPoolHardware(mixedRow({ disagg: false }))).toBeNull();
     expect(mixedPoolHardware(mixedRow({ num_decode_gpu: 0 }))).toBeNull();
+  });
+});
+
+describe('mixedPoolHardware with equal-sized pools', () => {
+  // Eight chips in each pool and no worker counts: the legacy mirrored shape, except
+  // that the two pools are named as different chips.
+  const equal = mixedRow({
+    num_prefill_gpu: 8,
+    num_decode_gpu: 8,
+    prefill_num_workers: 0,
+    decode_num_workers: 0,
+  });
+
+  it('treats two different chips as two pools', () => {
+    expect(mixedPoolHardware(equal)).toEqual({
+      prefillHw: 'b200',
+      decodeHw: 'sn50',
+      prefillChips: 8,
+      decodeChips: 8,
+    });
+    expect(mixedPoolHardware({ ...equal, prefill_num_workers: undefined })).not.toBeNull();
+  });
+
+  it('prices the pools apart and the total at their average', () => {
+    const b200 = getGpuSpecs('b200');
+    const sn50 = getGpuSpecs('sn50');
+    const pools = poolGpuSpecs(equal, sn50);
+    expect(pools.input.costh).toBe(b200.costh);
+    expect(pools.output.costh).toBe(sn50.costh);
+    expect(pools.total.costh).toBeCloseTo((b200.costh + sn50.costh) / 2, 10);
+    expect(pools.total.tdp).toBeCloseTo((b200.tdp! + sn50.tdp!) / 2, 10);
+  });
+
+  it('leaves the same shape on one chip type unsplit', () => {
+    expect(mixedPoolHardware({ ...equal, prefill_hw: undefined, decode_hw: undefined })).toBeNull();
   });
 });
 
@@ -157,5 +197,98 @@ describe('benchmarkRowPoolHardware', () => {
     expect(pools.chip_basis).toBe('total');
     expect(pools.prefill_hw).toBeUndefined();
     expect(pools.decode_hw).toBeUndefined();
+  });
+});
+
+describe('mixedPoolRatings', () => {
+  it('rates each pool by its own chip and every chip by the weighted average', () => {
+    const ratings = mixedPoolRatings(mixedRow())!;
+    expect(ratings.prefill).toMatchObject({ chips: 192, tdpWatts: 1000 });
+    expect(ratings.decode).toMatchObject({ chips: 128, tdpWatts: 1250 });
+    expect(ratings.all).toMatchObject({ chips: 320, tdpWatts: 1100 });
+    expect(ratings.prefill.allInWatts).toBeCloseTo(1710, 6);
+    expect(ratings.decode.allInWatts).toBeCloseTo(1330, 6);
+    expect(ratings.all.allInWatts).toBeCloseTo(1558, 6);
+    // Whole pools: 192 kW, 160 kW and 352 kW of TDP; 498.56 kW provisioned.
+    expect(ratings.prefill.tdpWatts! * ratings.prefill.chips).toBe(192_000);
+    expect(ratings.decode.tdpWatts! * ratings.decode.chips).toBe(160_000);
+    expect(ratings.all.tdpWatts! * ratings.all.chips).toBe(352_000);
+    expect(ratings.all.allInWatts! * ratings.all.chips).toBeCloseTo(498_560, 3);
+  });
+
+  it('keeps the physical pools on their own chips when rates are per deployment chip', () => {
+    const ratings = mixedPoolRatings(mixedRow({ chip_basis: 'total' }))!;
+    expect(ratings.prefill.tdpWatts).toBe(1000);
+    expect(ratings.decode.tdpWatts).toBe(1250);
+    expect(ratings.all.tdpWatts).toBe(1100);
+  });
+
+  it('is null for a row on one chip type', () => {
+    expect(mixedPoolRatings(mixedRow({ prefill_hw: undefined, decode_hw: undefined }))).toBeNull();
+    expect(mixedPoolRatings({ hw: 'b200' })).toBeNull();
+  });
+
+  it('leaves a figure unknown when a chip is not in the registry', () => {
+    const ratings = mixedPoolRatings(mixedRow({ prefill_hw: 'not-a-chip' }))!;
+    expect(ratings.prefill).toEqual({ chips: 192, tdpWatts: null, allInWatts: null });
+    expect(ratings.all).toEqual({ chips: 320, tdpWatts: null, allInWatts: null });
+    expect(ratings.decode.tdpWatts).toBe(1250);
+  });
+});
+
+const keyedMixedRow = (overrides: Partial<PoolHardware> = {}) => ({
+  ...mixedRow(overrides),
+  hwKey: 'sn50_vllm',
+});
+
+describe('groupRating', () => {
+  it('reads the registry for the first row when no row mixes chips', () => {
+    const b200 = getGpuSpecs('b200');
+    expect(groupRating([{ hwKey: 'b200_sglang' }, { hwKey: 'b200_sglang' }])).toEqual({
+      tdpWatts: b200.tdp,
+      allInWatts: b200.power * 1000,
+    });
+    expect(groupRating([])).toEqual({ tdpWatts: null, allInWatts: null });
+  });
+
+  it('uses the deployment average when every row has the same chip mix', () => {
+    const rating = groupRating([
+      keyedMixedRow(),
+      keyedMixedRow({ num_prefill_gpu: 96, num_decode_gpu: 64 }),
+      keyedMixedRow({ num_prefill_gpu: 3, num_decode_gpu: 2 }),
+    ]);
+    expect(rating.tdpWatts).toBeCloseTo(1100, 9);
+    expect(rating.allInWatts).toBeCloseTo(1558, 6);
+  });
+
+  it('has no rating when the rows mix chips in different proportions', () => {
+    expect(groupRating([keyedMixedRow(), keyedMixedRow({ num_prefill_gpu: 64 })])).toEqual({
+      tdpWatts: null,
+      allInWatts: null,
+    });
+    // A row on SN50 alone beside a mixed one: 1250 W and 1100 W do not agree either.
+    expect(groupRating([keyedMixedRow(), { hwKey: 'sn50_vllm' }])).toEqual({
+      tdpWatts: null,
+      allInWatts: null,
+    });
+  });
+});
+
+describe('mixed pool labels', () => {
+  const words = { prefill: 'prefill', decode: 'decode' };
+
+  it('names each pool by its registry label', () => {
+    expect(mixedPoolLabel(mixedRow(), words)).toBe('192 × B200 prefill + 128 × SN50 decode');
+    expect(mixedPoolLabel(mixedRow(), { prefill: '预填充', decode: '解码' })).toBe(
+      '192 × B200 预填充 + 128 × SN50 解码',
+    );
+    expect(mixedChipsLabel(mixedRow())).toBe('B200 + SN50');
+    expect(chipLabel('b200_sglang')).toBe('B200');
+    expect(chipLabel('not-a-chip')).toBe('NOT');
+  });
+
+  it('is null for a row on one chip type', () => {
+    expect(mixedPoolLabel({ hw: 'b200' }, words)).toBeNull();
+    expect(mixedChipsLabel({ hw: 'b200' })).toBeNull();
   });
 });
