@@ -106,6 +106,9 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerMeasurement,
@@ -2137,6 +2140,9 @@ const ScatterGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    const maxXRulersRef = useRef(persistedRulers?.maxX ?? []);
+    maxXRulersRef.current = persistedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     const perfRulerStateRef = useRef(perfRulerState);
     perfRulerStateRef.current = perfRulerState;
     const perfRulerLiveIsoXRef = useRef(new Map<number, number>());
@@ -2442,6 +2448,27 @@ const ScatterGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+        });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
@@ -2455,7 +2482,7 @@ const ScatterGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag],
+      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 

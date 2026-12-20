@@ -17,6 +17,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       before: '2026-11-06',
       after: '2026-12-20',
       runs: { before: '42051031914', after: '50568710463' },
+      rulers: { at: [200, 300, 400], edge: true },
     },
     en: {
       title: 'SGLang v1.0 increases GLM-5.3 Flash FP4 on B200 perf by up to 1.5x',
