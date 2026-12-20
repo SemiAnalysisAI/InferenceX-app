@@ -118,6 +118,31 @@ describe('inferenceChartToCsv', () => {
     expect(rows[0]).toHaveLength(headers.length);
   });
 
+  it('exports per-side parallelism for disaggregated points', () => {
+    const data = [
+      makePoint({
+        disagg: true,
+        prefill_tp: 4,
+        prefill_ep: 4,
+        prefill_dp_attention: true,
+        decode_tp: 8,
+        decode_ep: 16,
+        decode_dp_attention: false,
+      } as Partial<InferenceData>),
+    ];
+    const { headers, rows } = inferenceChartToCsv(data, 'llama-3.1-405b', '1k/1k');
+    const row = rows[0];
+    for (const h of ['Parallelism', 'Topology', 'Prefill TP', 'Decode EP', 'Decode PCP']) {
+      expect(headers).toContain(h);
+    }
+    expect(row[headers.indexOf('Prefill TP')]).toBe(4);
+    expect(row[headers.indexOf('Decode TP')]).toBe(8);
+    expect(row[headers.indexOf('Decode EP')]).toBe(16);
+    expect(row[headers.indexOf('Prefill DP Attention')]).toBe(true);
+    expect(String(row[headers.indexOf('Parallelism')])).not.toBe('');
+    expect(row).toHaveLength(headers.length);
+  });
+
   it('includes Model, ISL, and OSL columns from model and sequence', () => {
     const data = [makePoint()];
     const { headers, rows } = inferenceChartToCsv(data, 'llama-3.1-405b', '1k/8k');

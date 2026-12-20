@@ -22,6 +22,7 @@ import {
 } from '@/components/inference/utils/inference-table-data';
 import { inferPowerCompare, powerSeriesLabel } from '@/components/inference/utils/power-compare';
 import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
 import { sortRowsByYMetric } from '@/components/inference/ui/inference-table-sort';
 import { type Precision, getPrecisionLabel } from '@/lib/catalog/data-mappings';
 import { getDisplayLabel } from '@/lib/shared/utils';
@@ -79,6 +80,7 @@ export function inferenceTableHeaderLabels(
     chip: locale === 'zh' ? '芯片' : 'Chip',
     precision: locale === 'zh' ? '精度' : 'Precision',
     tensorParallelism: 'TP',
+    parallelism: locale === 'zh' ? '并行配置' : 'Parallelism',
     physicalChips: locale === 'zh' ? '物理芯片数' : 'Physical Chips',
     concurrency: locale === 'zh' ? '并发数' : 'Conc',
     series: locale === 'zh' ? '系列' : 'Series',
@@ -172,6 +174,13 @@ export default function InferenceTable({
               importance: 'key' as const,
             },
           ]),
+      {
+        header: headers.parallelism,
+        cell: (row) => pointParallelismLabel(row),
+        sortValue: (row) => pointParallelismLabel(row),
+        className: 'whitespace-nowrap',
+        importance: 'key',
+      },
       {
         header: headers.tensorParallelism,
         align: 'right',

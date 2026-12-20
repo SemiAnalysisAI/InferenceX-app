@@ -79,7 +79,7 @@ describe('InferenceTable sorting logic', () => {
           (cell) => cell.groups!.cell,
         ),
       );
-      expect(cells.map((row) => [row[2], row[3]])).toEqual(
+      expect(cells.map((row) => [row[2], row[4]])).toEqual(
         mode === 'roles'
           ? [
               ['Decode GPUs', '691'],

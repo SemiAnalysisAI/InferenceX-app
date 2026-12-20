@@ -23,6 +23,8 @@ import { scenarioToIslOsl } from '@semianalysisai/inferencex-constants';
 import { canonicalLatencyHeader } from '@/lib/export/latency-headers';
 import { getInferenceHardwareConfig } from '@/lib/benchmarks/inference-labels';
 import { getDisplayLabel } from '@/lib/shared/utils';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
+import { pointTopologyKey, topologyLabel } from '@/components/inference/utils/topology-filter';
 
 interface CsvData {
   headers: string[];
@@ -149,6 +151,21 @@ export function inferenceChartToCsv(
     'PP',
     'Recipe Fingerprint',
     'Configuration',
+    'Parallelism',
+    'Topology',
+    'Prefill TP',
+    'Prefill EP',
+    'Prefill PP',
+    'Prefill DP Attention',
+    'Prefill DCP',
+    'Prefill PCP',
+    'Prefill DWDP',
+    'Decode TP',
+    'Decode EP',
+    'Decode PP',
+    'Decode DP Attention',
+    'Decode DCP',
+    'Decode PCP',
     ...(showPowerSeries ? ['Power Series'] : []),
     ...(showRoleGpus ? ['Prefill GPUs', 'Decode GPUs'] : []),
     ...(showAllInMeasured ? ['Measured GPU Power (W/chip)', 'All-in Estimate Status'] : []),
@@ -224,6 +241,21 @@ export function inferenceChartToCsv(
         d.pp ?? '',
         d.recipe_fingerprint ?? '',
         getDisplayLabel(getInferenceHardwareConfig(d.hwKey, d.model, [d])),
+        pointParallelismLabel(d),
+        topologyLabel(pointTopologyKey(d), 'en'),
+        d.prefill_tp ?? '',
+        d.prefill_ep ?? '',
+        d.prefill_pp ?? '',
+        d.prefill_dp_attention ?? '',
+        d.prefill_dcp_size ?? '',
+        d.prefill_pcp_size ?? '',
+        d.prefill_dwdp_size ?? '',
+        d.decode_tp ?? '',
+        d.decode_ep ?? '',
+        d.decode_pp ?? '',
+        d.decode_dp_attention ?? '',
+        d.decode_dcp_size ?? '',
+        d.decode_pcp_size ?? '',
         ...(showPowerSeries ? [powerSeriesLabel(d, plottedMetric, powerCompare, 'en')] : []),
         ...(showRoleGpus ? [roleGpuCsvValue(d, 'prefill'), roleGpuCsvValue(d, 'decode')] : []),
         ...(showAllInMeasured
