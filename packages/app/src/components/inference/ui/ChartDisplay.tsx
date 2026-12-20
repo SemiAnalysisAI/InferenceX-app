@@ -151,6 +151,7 @@ import { getHardwareConfig, isKnownGpu } from '@/lib/catalog/constants';
 import { plottedChipBases } from '@/components/ui/editable-tco-badges';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
 import { useLocale } from '@/lib/i18n/use-locale';
+import type { Locale } from '@/lib/i18n/i18n';
 
 import { ATOM_FOOTNOTE_MARKER, AtomEngineFootnote } from '@/components/ui/atom-engine-footnote';
 import { OffloadHaloLegendKey } from '@/components/inference/ui/OffloadHaloLegendKey';
@@ -552,13 +553,13 @@ export default function ChartDisplay({
     powerXSurface &&
     selectedScenario === Scenario.AgenticTraces &&
     tokenBasisForMetric(selectedYAxisMetric, tokenBasis) === 'uncached';
-  const yMetricLabel = (chartDefinition: ChartDefinition) => {
-    const label = metricLabel(chartDefinition, selectedYAxisMetric, locale);
-    if (!uncachedEnergy) return surfaceMetricText(label, powerXSurface, locale);
+  const yMetricLabel = (chartDefinition: ChartDefinition, labelLocale: Locale = locale) => {
+    const label = metricLabel(chartDefinition, selectedYAxisMetric, labelLocale);
+    if (!uncachedEnergy) return surfaceMetricText(label, powerXSurface, labelLocale);
     const { name, suffix } = powerXChartHeading(
       selectedYAxisMetric,
       label,
-      locale,
+      labelLocale,
       powerCompare === 'none',
       true,
     );
@@ -1266,7 +1267,6 @@ export default function ChartDisplay({
   };
 
   const renderChartButtons = (graph: (typeof renderableGraphs)[number], graphIndex: number) => {
-    const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
     const isTimelineMode = Boolean(
       selectedDateRange.startDate && selectedDateRange.endDate && selectedGPUs.length > 0,
     );
@@ -1332,9 +1332,10 @@ export default function ChartDisplay({
             graph.sequence,
             roleRows(visibleOverlayRowsForExport),
             {
-              yHeader: yMetricLabel(graph.chartDefinition),
+              // CSV headers stay English so one schema serves every locale.
+              yHeader: yMetricLabel(graph.chartDefinition, 'en'),
               yPath: (graph.chartDefinition as ChartDefinition)[selectedYAxisMetric] as string,
-              xHeader: resolvedXLabel,
+              xHeader: xAxisLabel(graph.chartDefinition, 'en'),
             },
             powerRole,
           );
@@ -1345,12 +1346,14 @@ export default function ChartDisplay({
             knownIssueCsvNote(issue, getDisplayLabel(getHardwareConfig(issue.hwKey))),
           );
           exportToCsv(
-            `InferenceX_${selectedModel}_${graph.chartDefinition.chartType}`,
+            `InferenceX_${selectedModel}_${graph.sequence}_${graph.chartDefinition.chartType}`,
             headers,
             rows,
             // The fixed input/output throughput columns follow the chip basis on
             // every metric, not just the plotted one.
             [
+              // Scope of this file: what the reader would need to rebuild the same view.
+              `Scope: ${graph.sequence}, precisions ${selectedPrecisions.join('|') || 'all'}, ${getViewMode(graphIndex)} view, optimal only ${hideNonOptimal ? 'on' : 'off'}, ${rows.length} rows (${roleRows(visibleOverlayRowsForExport).length} unofficial)`,
               ...issueNotes,
               chipBasisCsvNote(chipBasis, locale),
               ...(utilization < UTILIZATION_DEFAULT && utilizationAppliesTo(selectedYAxisMetric)

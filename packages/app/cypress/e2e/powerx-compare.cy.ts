@@ -230,7 +230,7 @@ describe('AgentX All in Measured chart and table', () => {
         ).to.deep.equal([8, 8, 16, 32, 32]);
         const missing = values.filter((row) => row[columns.indexOf('Hardware')] === 'gb200');
         for (const row of missing) {
-          expect(row[10]).to.equal('');
+          expect(row[12]).to.equal('');
           expect(row[columns.indexOf('Measured GPU Power (W/chip)')]).to.equal('450');
           expect(row[columns.indexOf('All-in Estimate Status')]).to.equal('Unsupported topology');
         }

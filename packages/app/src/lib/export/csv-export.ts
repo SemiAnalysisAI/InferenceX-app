@@ -8,7 +8,12 @@ export function csvLicensePreamble(): string {
 
 export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
-  const str = typeof value === 'string' ? value : String(value);
+  let str = typeof value === 'string' ? value : String(value);
+  // A text cell that opens with a formula character runs as a formula in spreadsheets.
+  // Leave numbers, signed percentages and a bare dash alone.
+  if (typeof value === 'string' && /^(?:[=@\t\r]|[+-][^\d.\s%])/u.test(str)) {
+    str = `'${str}`;
+  }
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replaceAll('"', '""')}"`;
   }
@@ -20,7 +25,8 @@ export function buildCsv(
   rows: (string | number | boolean | null | undefined)[][],
   notes: string[] = [],
 ): string {
-  const noteLines = notes.map((note) => `# ${note}`);
+  // Keep every note line a comment, even when a note spans lines.
+  const noteLines = notes.flatMap((note) => note.split(/\r?\n/u).map((line) => `# ${line}`));
   const headerLine = headers.map(escapeCsvCell).join(',');
   const dataLines = rows.map((row) => row.map(escapeCsvCell).join(','));
   return [csvLicensePreamble(), ...noteLines, headerLine, ...dataLines].join('\n');

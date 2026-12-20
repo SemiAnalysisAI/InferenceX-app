@@ -60,7 +60,7 @@ import { reconstructedRoleEnergy } from '@/components/inference/utils/role-energ
 import {
   configSegmentLabel,
   meaningfulParallelismSize,
-  parallelismLabel,
+  pointParallelismLabel,
 } from '@/components/inference/utils/parallelism-label';
 import {
   cacheImplementationLabel,
@@ -93,37 +93,7 @@ export interface TooltipConfig {
 const asBool = (v: boolean | string | undefined): boolean | undefined =>
   typeof v === 'string' ? v === 'true' : v;
 
-export const getPointLabel = (d: InferenceData): string => {
-  const aggregateDcp = meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size);
-  const aggregatePcp = meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size);
-  const label = parallelismLabel({
-    tp: d.decode_tp ?? d.tp,
-    dp: d.dp,
-    ep: d.ep,
-    pp: d.pp,
-    dcp: d.disagg ? (d.decode_dcp_size ?? d.prefill_dcp_size) : aggregateDcp,
-    pcp: d.disagg ? (d.decode_pcp_size ?? d.prefill_pcp_size) : aggregatePcp,
-    dpAttention: asBool(d.dp_attention),
-    disagg: d.disagg,
-    isMultinode: d.is_multinode,
-    prefillTp: d.prefill_tp,
-    prefillEp: d.prefill_ep,
-    prefillPp: d.prefill_pp,
-    prefillDcp: d.prefill_dcp_size,
-    prefillPcp: d.prefill_pcp_size,
-    prefillDwdp: d.prefill_dwdp_size,
-    prefillDpAttention: asBool(d.prefill_dp_attention),
-    prefillNumWorkers: d.prefill_num_workers,
-    decodeTp: d.decode_tp,
-    decodeEp: d.decode_ep,
-    decodePp: d.decode_pp,
-    decodeDcp: d.decode_dcp_size,
-    decodePcp: d.decode_pcp_size,
-    decodeDpAttention: asBool(d.decode_dp_attention),
-    decodeNumWorkers: d.decode_num_workers,
-  });
-  return label;
-};
+export const getPointLabel = (d: InferenceData): string => pointParallelismLabel(d);
 
 const labelColon = (label: string) => (/[\u4E00-\u9FFF]/u.test(label) ? '：' : ':');
 
