@@ -1119,6 +1119,46 @@ const tokenLengthPercentileSchema: ApiSchema = {
 const idListSchema: ApiSchema = { type: 'string', pattern: String.raw`^\d+(,\d+)*$` };
 const positiveIdSchema: ApiSchema = { type: 'integer', minimum: 1 };
 const safePositiveIdSchema: ApiSchema = { ...positiveIdSchema, maximum: Number.MAX_SAFE_INTEGER };
+const nullableBooleanSchema: ApiSchema = { type: ['boolean', 'null'] };
+const loadSwingTraceSchema = objectSchema({
+  unit: { type: 'string', enum: ['W per GPU'] },
+  startUnixMs: numberSchema,
+  bucketSeconds: numberSchema,
+  servingWindow: {
+    oneOf: [objectSchema({ startUnixMs: numberSchema, endUnixMs: numberSchema }), { type: 'null' }],
+  },
+  t: arraySchema(numberSchema),
+  gpus: arraySchema(integerSchema),
+  devices: {
+    oneOf: [
+      arraySchema(
+        objectSchema({
+          id: stringSchema,
+          role: { oneOf: [{ type: 'string', enum: ['prefill', 'decode'] }, { type: 'null' }] },
+        }),
+      ),
+      { type: 'null' },
+    ],
+  },
+  power: arraySchema(arraySchema(nullableNumberSchema)),
+  meanWatts: arraySchema(nullableNumberSchema),
+});
+const evalSampleSchema = objectSchema({
+  docId: integerSchema,
+  prompt: nullableStringSchema,
+  target: nullableStringSchema,
+  response: nullableStringSchema,
+  rawResponse: nullableStringSchema,
+  demonstrations: {
+    oneOf: [
+      arraySchema(objectSchema({ question: stringSchema, answer: stringSchema })),
+      { type: 'null' },
+    ],
+  },
+  passed: nullableBooleanSchema,
+  score: nullableNumberSchema,
+  metrics: metricMapSchema,
+});
 
 export const apiDocumentationGroups: readonly ApiDocumentationGroup[] = [
   {
@@ -1890,6 +1930,135 @@ export const apiOperations: readonly ApiOperation[] = [
     ],
     responseShapeName: 'EvaluationRows',
     curlUrl: `${API_BASE_URL}/api/v1/evaluations`,
+  },
+  {
+    id: 'list-evaluation-samples',
+    group: 'core',
+    method: 'GET',
+    path: '/api/v1/evaluations/{evalResultId}/samples',
+    summary: text('List evaluation samples', '列出评估样本'),
+    description: text(
+      'Per-question drill-down for one stored evaluation result (the id of /api/v1/evaluations): prompt, target, parsed response, raw model response, few-shot demonstrations, pass/fail verdict, score and per-sample metrics, ordered by docId and paginated. total counts the samples matching filter; passedTotal and failedTotal count the whole result (samples without a verdict are in neither). nextOffset is null on the last page. docId returns the page of limit samples that contains it, unfiltered. Only stored samples are served: unofficial runs read from live workflow artifacts are not published. Unknown parameters return 400.',
+      '某条已存储评估结果（/api/v1/evaluations 中的 id）的逐题下钻：提示词、目标答案、解析后的回答、模型原始回答、少样本示例、通过/未通过判定、得分及每样本指标，按 docId 排序并分页。total 为符合 filter 的样本数；passedTotal 与 failedTotal 统计整条结果（没有判定的样本不计入两者）。最后一页的 nextOffset 为 null。docId 返回包含该样本、不经过滤、大小为 limit 的那一页。只提供已存储的样本：从实时工作流产物读取的非官方运行不公开。未知参数返回 400。',
+    ),
+    audience: 'public',
+    stability: 'beta',
+    parameters: [
+      parameter(
+        'evalResultId',
+        'path',
+        true,
+        'integer',
+        'Evaluation result id, the id field of /api/v1/evaluations rows. Digits only.',
+        '评估结果 ID，即 /api/v1/evaluations 数据行的 id 字段。仅限数字。',
+        safePositiveIdSchema,
+        72,
+      ),
+      parameter(
+        'filter',
+        'query',
+        false,
+        'enum',
+        'all, passed (verdict true) or failed (verdict false). Cannot be combined with docId.',
+        'all、passed（判定为 true）或 failed（判定为 false）。不能与 docId 同时使用。',
+        { type: 'string', enum: ['all', 'passed', 'failed'], default: 'all' },
+        'failed',
+      ),
+      parameter(
+        'offset',
+        'query',
+        false,
+        'integer',
+        'Zero-based sample offset within the filtered, docId-ordered list. Cannot be combined with docId.',
+        '在已过滤、按 docId 排序的列表中从 0 开始的样本偏移。不能与 docId 同时使用。',
+        { type: 'integer', minimum: 0, default: 0 },
+        0,
+      ),
+      parameter(
+        'limit',
+        'query',
+        false,
+        'integer',
+        'Page size, 1 through 500. Out-of-range values return 400.',
+        '每页数量，1 到 500。超出范围返回 400。',
+        { type: 'integer', minimum: 1, maximum: 500, default: 100 },
+        100,
+      ),
+      parameter(
+        'docId',
+        'query',
+        false,
+        'integer',
+        'Return the unfiltered page that contains this sample; offset in the response is that page start. 404 when the result has no such sample.',
+        '返回包含该样本的未过滤页面；响应中的 offset 为该页起点。结果中没有该样本时返回 404。',
+        { type: 'integer', minimum: 0 },
+        12,
+      ),
+    ],
+    responses: [
+      success(
+        'One page of stored samples with totals.',
+        '一页已存储样本及其计数。',
+        objectSchema({
+          apiVersion: { type: 'string', enum: ['v1'] },
+          evalResultId: safePositiveIdSchema,
+          filter: { type: 'string', enum: ['all', 'passed', 'failed'] },
+          docId: nullableIntegerSchema,
+          offset: integerSchema,
+          limit: integerSchema,
+          total: integerSchema,
+          passedTotal: integerSchema,
+          failedTotal: integerSchema,
+          nextOffset: nullableIntegerSchema,
+          samples: arraySchema(evalSampleSchema),
+        }),
+        {
+          apiVersion: 'v1',
+          evalResultId: 72,
+          filter: 'all',
+          docId: null,
+          offset: 0,
+          limit: 100,
+          total: 198,
+          passedTotal: 155,
+          failedTotal: 43,
+          nextOffset: 100,
+          samples: [
+            {
+              docId: 0,
+              prompt: 'What is the oxidation state of Mn in KMnO4? ...',
+              target: '(B)',
+              response: '(B)',
+              rawResponse: 'Potassium is +1 and each oxygen is -2, so Mn is +7. The answer is (B).',
+              demonstrations: null,
+              passed: true,
+              score: 1,
+              metrics: { exact_match: 1 },
+            },
+          ],
+        },
+      ),
+      errorResponse(
+        '400',
+        'evalResultId is not a positive integer, filter / offset / limit / docId is invalid, docId is combined with offset or filter, or the query has an unknown parameter.',
+        'evalResultId 不是正整数，filter / offset / limit / docId 无效，docId 与 offset 或 filter 同时使用，或查询包含未知参数。',
+        'evalResultId must be a positive integer',
+      ),
+      errorResponse(
+        '404',
+        'The evaluation result has no stored samples, or docId is not one of them.',
+        '该评估结果没有已存储的样本，或 docId 不在其中。',
+        PUBLIC_API_ERRORS.notFound,
+      ),
+      errorResponse(
+        '500',
+        'The sample query failed.',
+        '样本查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'EvaluationSamplesPage',
+    curlUrl: `${API_BASE_URL}/api/v1/evaluations/72/samples?filter=failed&limit=50`,
   },
   {
     id: 'list-reliability',
@@ -3761,8 +3930,8 @@ export const apiOperations: readonly ApiOperation[] = [
     path: '/api/v1/gpu-metrics-point/stats',
     summary: text('Read power load-swing statistics', '读取功耗负载波动统计'),
     description: text(
-      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. Responses are no-store.',
-      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。响应为 no-store。',
+      'Load-swing statistics of one benchmark point’s power trace, from stored per-GPU one-second means: peak, min, pre-window P5, window mean, P5/P95, largest 1 s and 5 s change, ramp rates, volatility and skipped telemetry gaps. One entry per power series. scale=nvl72 gives kW per rack as an upper bound; format=csv returns the per-second trace. series=1 (JSON only) adds a trace object to each entry: the per-GPU one-second buckets the Power Timeline draws (t, gpus, devices with worker role, power rows in W per GPU, meanWatts) plus the serving window in unix ms. Responses are no-store.',
+      '某基准测试点的功耗负载波动统计，基于每 GPU 一秒均值：峰值、最小值、窗口前 P5、窗口均值、P5/P95、最大 1 秒与 5 秒变化、升降速率、波动率及遥测间断数。每个功耗序列一条。scale=nvl72 为每机架 kW 上限；format=csv 返回逐秒曲线。series=1（仅 JSON）为每条记录增加 trace 对象：功耗时间线绘制所用的每 GPU 一秒数据桶（t、gpus、带工作角色的 devices、以每 GPU 瓦数计的 power 行、meanWatts），以及以 unix 毫秒表示的服务窗口。响应为 no-store。',
     ),
     audience: 'public',
     stability: 'beta',
@@ -3807,6 +3976,16 @@ export const apiOperations: readonly ApiOperation[] = [
         { type: 'string', enum: ['all', 'prefill', 'decode', 'split'], default: 'all' },
         'decode',
       ),
+      parameter(
+        'series',
+        'query',
+        false,
+        'enum',
+        '1 adds series[].trace: the entry’s per-GPU one-second buckets (t in seconds from startUnixMs, gpus, devices[].role, power rows in W per GPU whatever scale is, meanWatts as the per-GPU mean the statistics read) and servingWindow in unix ms from the power audit. Under role=prefill|decode|split each trace holds only that pool’s GPU rows. JSON only: series=1 with format=csv returns 400.',
+        '1 增加 series[].trace：该记录的每 GPU 一秒数据桶（t 为距 startUnixMs 的秒数、gpus、devices[].role、power 行，无论 scale 为何均为每 GPU 瓦数、meanWatts 即统计所读的每 GPU 均值），以及来自功耗审计、以 unix 毫秒表示的 servingWindow。role=prefill|decode|split 时每条 trace 只含该池的 GPU 行。仅限 JSON：series=1 与 format=csv 同时使用返回 400。',
+        { type: 'string', enum: ['0', '1'], default: '0' },
+        '1',
+      ),
     ],
     responses: [
       success(
@@ -3822,37 +4001,41 @@ export const apiOperations: readonly ApiOperation[] = [
           definitions: mapSchema(stringSchema),
           caveats: arraySchema(stringSchema),
           series: arraySchema(
-            objectSchema({
-              artifact: stringSchema,
-              role: { type: 'string', enum: ['all', 'prefill', 'decode'] },
-              source: nullableStringSchema,
-              gpuCount: integerSchema,
-              window: {
-                oneOf: [
-                  objectSchema({ startSeconds: numberSchema, endSeconds: numberSchema }),
-                  { type: 'null' },
-                ],
+            objectSchemaWithOptional(
+              {
+                artifact: stringSchema,
+                role: { type: 'string', enum: ['all', 'prefill', 'decode'] },
+                source: nullableStringSchema,
+                gpuCount: integerSchema,
+                window: {
+                  oneOf: [
+                    objectSchema({ startSeconds: numberSchema, endSeconds: numberSchema }),
+                    { type: 'null' },
+                  ],
+                },
+                trace: loadSwingTraceSchema,
+                stats: objectSchema({
+                  unit: stringSchema,
+                  sampleIntervalSeconds: numberSchema,
+                  sampleCount: integerSchema,
+                  windowSampleCount: integerSchema,
+                  preServingSampleCount: integerSchema,
+                  gapCount: integerSchema,
+                  peak: numberSchema,
+                  min: numberSchema,
+                  preWindowP5: nullableNumberSchema,
+                  mean: nullableNumberSchema,
+                  p5: nullableNumberSchema,
+                  p95: nullableNumberSchema,
+                  maxDelta1s: numberSchema,
+                  maxDelta5s: numberSchema,
+                  rampUpPerSecond: numberSchema,
+                  rampDownPerSecond: numberSchema,
+                  volatility: nullableNumberSchema,
+                }),
               },
-              stats: objectSchema({
-                unit: stringSchema,
-                sampleIntervalSeconds: numberSchema,
-                sampleCount: integerSchema,
-                windowSampleCount: integerSchema,
-                preServingSampleCount: integerSchema,
-                gapCount: integerSchema,
-                peak: numberSchema,
-                min: numberSchema,
-                preWindowP5: nullableNumberSchema,
-                mean: nullableNumberSchema,
-                p5: nullableNumberSchema,
-                p95: nullableNumberSchema,
-                maxDelta1s: numberSchema,
-                maxDelta5s: numberSchema,
-                rampUpPerSecond: numberSchema,
-                rampDownPerSecond: numberSchema,
-                volatility: nullableNumberSchema,
-              }),
-            }),
+              ['trace'],
+            ),
           ),
         }),
         {
@@ -3917,8 +4100,8 @@ export const apiOperations: readonly ApiOperation[] = [
       ),
       errorResponse(
         '400',
-        'id is missing or not a positive safe integer, or format / scale / role is not an allowed value.',
-        'id 缺失或不是正安全整数，或 format / scale / role 不是允许的值。',
+        'id is missing or not a positive safe integer, or format / scale / role / series is not an allowed value (series=1 needs format=json).',
+        'id 缺失或不是正安全整数，或 format / scale / role / series 不是允许的值（series=1 需要 format=json）。',
         PUBLIC_API_ERRORS.idRequired,
       ),
       errorResponse(

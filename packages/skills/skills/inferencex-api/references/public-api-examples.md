@@ -260,6 +260,12 @@ meaning and comparable scope. These are existing observations; no new evaluation
 or benchmark runs occur. For a full export, retain `matching` instead of claiming
 the five-row sample contains every match.
 
+For per-question detail on one row, read
+`/api/v1/evaluations/{id}/samples?filter=failed&limit=50` with that row's `id`, and
+follow `nextOffset` until it is `null`. `passed` can be `null` (no verdict); keep it
+distinct from `false`. A 404 means the result has no stored samples, not that every
+sample passed.
+
 ## Dataset discovery and conversation inspection
 
 Example request: "List available datasets, choose the first slug alphabetically,

@@ -884,6 +884,14 @@ export const apiRouteCatalog = [
     sourceSha256: 'c32ce9994910ad42b41babc60660ace8002d65ca24cc32f5bd399a37de889605',
   },
   {
+    source: 'src/app/api/v1/evaluations/[evalResultId]/samples/route.ts',
+    path: '/api/v1/evaluations/{evalResultId}/samples',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'list-evaluation-samples',
+    sourceSha256: '818f5c8e09255effffad7efb04f8567706acc597f32c40cb7668bfccad1a2239',
+  },
+  {
     source: 'src/app/api/v1/evaluations/compact/route.ts',
     path: '/api/v1/evaluations/compact',
     method: 'GET',
@@ -1031,7 +1039,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-gpu-metrics-point-stats',
-    sourceSha256: 'ff61906b836a012014c61a7443eba4bedf3b3f3ebe673d0a5dd152109ef1e592',
+    sourceSha256: '5807c40f3f876a1075df036baa4b39a9bbae24dd738360df7ed07c2461ca6ec7',
   },
   {
     source: 'src/app/api/v1/reproduce/route.ts',
@@ -1377,7 +1385,7 @@ export interface ApiContractSourceDigest {
 export const apiContractSourceDigests = [
   {
     source: 'src/lib/api/public-pages.ts',
-    sourceSha256: 'e464b0fcadcd0c156c5871f562dbe6855b932ee9b99012cfed5f044388e7ab95',
+    sourceSha256: '9bc54c06bee5b1608d2fd70081af7cf646337ac708ce90ed2b1578483aac14e7',
     reviewArea: {
       en: 'Page patterns and their published GET paths.',
       zh: '页面路径模板及其对应的公开 GET 接口。',
@@ -2591,6 +2599,14 @@ export const apiContractSourceDigests = [
     reviewArea: {
       en: 'Evaluation aggregate result fields, provenance, metrics, and latest-attempt selection.',
       zh: '评测汇总结果字段、来源、指标和最新尝试选择。',
+    },
+  },
+  {
+    source: '../db/src/queries/eval-samples.ts',
+    sourceSha256: 'e782fe5c1e6786767e1ec20985b0435616e24d719eddd19ffc9019e6afb5de9c',
+    reviewArea: {
+      en: 'Evaluation sample page fields, docId ordering, filter counts and docId offset lookup.',
+      zh: '评估样本分页字段、按 docId 排序、过滤计数以及 docId 偏移查找。',
     },
   },
   {

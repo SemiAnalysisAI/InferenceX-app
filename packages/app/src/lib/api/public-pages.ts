@@ -96,7 +96,8 @@ export const publicPages = [
     if (key.startsWith('profit-estimator')) paths.push(`${path}/[model]/[...filters]`);
     if (key === 'operatorx') paths.push(`${path}/[category]`);
     if (key === 'powerx') reads.push(view('powerx-rating'), view('video'));
-    if (key === 'evaluation') reads.push(api('evaluations'));
+    if (key === 'evaluation')
+      reads.push(api('evaluations'), api('evaluations/{evalResultId}/samples'));
     if (key === 'inference') reads.push(view('options'), api('benchmarks'), api('reproduce'));
     return paths.map((pattern) => page(pattern, ...reads));
   }),
