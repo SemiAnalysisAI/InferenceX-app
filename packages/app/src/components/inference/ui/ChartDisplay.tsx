@@ -69,6 +69,7 @@ import {
   comparisonEntryDate,
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
 } from '@/components/inference/utils/comparisonEntry';
 import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { matchesQuickFilters } from '@/components/inference/utils/quickFilters';
@@ -604,14 +605,13 @@ export default function ChartDisplay({
   const runNumbering = useMemo(() => {
     const map = new Map<string, number>();
     for (const c of changelogs) {
-      dataRunsForDate(c.runConfigs, {
+      const runs = dataRunsForDate(c.runConfigs, {
         modelDbKeys,
         selectedGPUs,
         selectedPrecisions,
         benchmarkType: selectedBenchmarkType,
-      }).forEach((run, idx) => {
-        map.set(makeRunComparisonEntry(c.date, run.runId), idx + 1);
       });
+      numberDayRuns(c.date, runs, map);
     }
     return map;
   }, [changelogs, modelDbKeys, selectedGPUs, selectedPrecisions, selectedBenchmarkType]);
