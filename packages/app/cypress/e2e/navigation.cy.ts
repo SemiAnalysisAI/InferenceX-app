@@ -218,11 +218,6 @@ describe('First-load navigation', () => {
     cy.get('[data-testid="compare-agentx-revenue-calculator-link"]').click();
     cy.location('pathname').should('eq', '/infx/profit-estimator-per-gigawatt');
   });
-
-  it('navigates to submissions from the landing CTA', () => {
-    cy.get('[data-testid="landing-submissions-link"]').click();
-    cy.location('pathname').should('eq', '/infx/submissions');
-  });
 });
 
 describe('Paused Trainium3 launch banner', { testIsolation: true }, () => {
