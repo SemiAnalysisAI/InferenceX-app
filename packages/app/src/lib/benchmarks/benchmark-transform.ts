@@ -700,6 +700,7 @@ export function transformChartRowsForPrecisions(
   tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
   chipBasis: ChipBasis = DEFAULT_CHIP_BASIS,
   modelSystemPower?: SystemPowerModeler,
+  tokenBasis: TokenBasis = 'total',
 ): InferenceData[] {
   const chartDef = (chartDefinitions as ChartDefinition[])[chartIndex];
   const xKey = withPercentile(chartDef.x, percentile) as keyof AggDataEntry;
@@ -726,6 +727,8 @@ export function transformChartRowsForPrecisions(
       specsByHw.set(hwKey, specs);
     }
     const entry = rowToAggDataEntry(withChipBasis(row, chipBasis), { modelSystemPower });
+    // Same rule as transformBenchmarkRows: an entry that cannot be rescaled is dropped.
+    if (tokenBasis === 'uncached' && !applyUncachedTokenBasis(entry)) continue;
     entry.hwKey = hwKey;
     points.push(createChartDataPoint(entry.date, entry, xKey, yKey, hwKey, specs));
   }

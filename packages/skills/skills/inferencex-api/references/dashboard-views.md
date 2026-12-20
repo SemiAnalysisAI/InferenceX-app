@@ -164,15 +164,22 @@ axis labels add "(All Chips)". It applies to unofficial-run overlays and to ever
 page that embeds the inference chart (PowerX and the comparison pages). The
 `compare` view and comparison-page tables stay on the stored per-pool basis.
 
-## Host memory basis
+## Token basis and host memory basis
 
-`memoryBasis` is an `inference`-view parameter that matches the dashboard
-`i_mem` control. `provisioned` (the default) prices the host DRAM each SKU
-provisions; `by-use` reprices owning-cost metrics for the host DRAM and NVMe an
-AgentX point used (16 GB DRAM per GPU plus its declared KV-offload pools), and
-points whose pools are unknown lose those metrics. Other scenarios always report
-`params.memoryBasis=provisioned`. `/api/v1/views/options` lists the values as
-`memoryBases`, with the default in `defaults.memoryBasis`.
+`tokenBasis` and `memoryBasis` are `inference`-view parameters that match two
+dashboard controls. `tokenBasis=total` (the default) or `uncached` follows
+`i_tokens`: `uncached` removes each AgentX trace's theoretically cacheable
+prompt prefix from token-rate metrics (throughput, cost and energy per token)
+and drops points with no theoretical cache hit rate or input throughput.
+Metrics that count no input tokens, such as output tok/s/chip, stay on `total`,
+and `params.tokenBasis` reports the basis the metric actually used. Fixed-sequence
+rows are the same under both. `memoryBasis=provisioned` (the default) or
+`by-use` follows `i_mem`: `by-use` reprices owning-cost metrics for the host
+DRAM and NVMe an AgentX point used (16 GB DRAM per GPU plus its declared
+KV-offload pools) instead of what the SKU provisions, and points whose pools are
+unknown lose those metrics. Other scenarios always report
+`params.memoryBasis=provisioned`. `/api/v1/views/options` lists both domains as
+`tokenBases` and `memoryBases`, with their defaults in `defaults`.
 
 Each `inference` point, and each `format=csv` row, also carries the inference
 table columns: `parallelism` (e.g. `TP8`, `4xTP1+1xDEP8`), `dp`,

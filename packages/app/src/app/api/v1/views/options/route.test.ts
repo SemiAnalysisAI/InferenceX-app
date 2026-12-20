@@ -230,10 +230,9 @@ describe('GET /api/v1/views/options', () => {
       source: '/api/v1/views/inference',
       field: 'availableTopologies',
     });
+    expect(body.tokenBases).toEqual(['total', 'uncached']);
     expect(body.memoryBases).toEqual(['provisioned', 'by-use']);
-    expect(body.defaults).toMatchObject({ memoryBasis: 'provisioned' });
-    expect(body).not.toHaveProperty('tokenBases');
-    expect(body.defaults).not.toHaveProperty('tokenBasis');
+    expect(body.defaults).toMatchObject({ tokenBasis: 'total', memoryBasis: 'provisioned' });
     expect(body.fleet.defaults).toEqual({
       rampMonths: LIFECYCLE_DEFAULTS.rampMonths,
       cachedInputPricePercent: LIFECYCLE_DEFAULTS.cachedInputPct,

@@ -160,6 +160,7 @@ export const VIEW_QUERY_PARAMS = {
     'engine',
     'chipBasis',
     'memoryBasis',
+    'tokenBasis',
     'topologies',
     'allPoints',
     'best',

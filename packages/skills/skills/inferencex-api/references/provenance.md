@@ -137,6 +137,14 @@ only the key that ran there last. An explicit `runId` still returns that run, an
 history keeps a run until a later run of the other key takes the line. Other grouped
 models keep every key's latest curve.
 
+For changelog markers across a date range, request
+`/api/v1/workflow-info/changelogs?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>` once instead
+of one `workflow-info` call per date. It returns `{from, to, dates}`; each entry in
+`dates` is a date with at least one changelog entry, in ascending order, with that
+date's `runs`, `changelogs` and `runConfigs` (the `workflow-info` row types, without
+`configs`). `benchmarkType=agentic_traces` scopes `runConfigs` as on `workflow-info`.
+A `from` after `to` returns 400.
+
 `workflow-info` lists **latest attempts only**. A conflicting run attempt, date,
 run URL, or producer start time fails the collection instead of silently
 replacing the producer. Start times are compared at second precision because

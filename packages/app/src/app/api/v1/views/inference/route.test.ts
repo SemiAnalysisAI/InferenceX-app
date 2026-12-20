@@ -175,8 +175,12 @@ const agenticRow = (overrides: Partial<BenchmarkRow['metrics']> = {}) =>
     },
   });
 /** The page's points: transformBenchmarkRows, then the by-use repricing ChartDisplay applies. */
-const pagePoint = (rows: BenchmarkRow[], memoryBasis: 'provisioned' | 'by-use' = 'provisioned') => {
-  const points = transformBenchmarkRows(rows, 'p90', 'external').chartData[0];
+const pagePoint = (
+  rows: BenchmarkRow[],
+  tokenBasis: 'total' | 'uncached',
+  memoryBasis: 'provisioned' | 'by-use' = 'provisioned',
+) => {
+  const points = transformBenchmarkRows(rows, 'p90', 'external', tokenBasis).chartData[0];
   return memoryBasis === 'by-use' ? applyByUseMemoryCost(points, 'external') : points;
 };
 
@@ -1368,11 +1372,36 @@ describe('GET /api/v1/views/inference', () => {
     expect(lines).toHaveLength(3);
   });
 
-  describe('dashboard parity: memory basis, table columns, topologies', () => {
-    it('keeps tokenBasis an unknown parameter (the dashboard gates i_tokens)', async () => {
-      const response = await GET(request(agenticUrl('metric=tpPerGpu&tokenBasis=uncached')));
-      expect(response.status).toBe(400);
-      expect(await response.json()).toMatchObject({ param: 'tokenBasis' });
+  describe('dashboard parity: token basis, memory basis, table columns, topologies', () => {
+    it('applies tokenBasis like i_tokens and echoes the basis the metric uses', async () => {
+      const kept = agenticRow();
+      const noRate = {
+        ...agenticRow({ theoretical_cache_hit_rate: undefined, tput_per_gpu: 900 }),
+        conc: 56,
+      };
+      mockGetLatestBenchmarks.mockResolvedValue([kept, noRate]);
+      const total = await getResponse(agenticUrl('metric=tpPerGpu'));
+      expect(total.params.tokenBasis).toBe('total');
+      expect(drawnY(total).toSorted((a, b) => Number(a) - Number(b))).toEqual([900, 1200]);
+
+      const uncached = await getResponse(agenticUrl('metric=tpPerGpu&tokenBasis=uncached'));
+      expect(uncached.params.tokenBasis).toBe('uncached');
+      const page = pagePoint([kept, noRate], 'uncached');
+      expect(page).toHaveLength(1);
+      expect(drawnY(uncached)).toEqual([page[0].tpPerGpu.y]);
+      expect(drawnY(uncached)[0]).toBeCloseTo(1200 - 1000 * 0.6, 9);
+
+      // Output-token metrics count no input tokens, so the page keeps the total basis.
+      const output = await getResponse(agenticUrl('metric=outputTputPerGpu&tokenBasis=uncached'));
+      expect(output.params.tokenBasis).toBe('total');
+      expect(drawnY(output).toSorted()).toEqual([200, 200]);
+
+      const invalid = await GET(request(agenticUrl('tokenBasis=cached')));
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({
+        param: 'tokenBasis',
+        allowed: ['total', 'uncached'],
+      });
     });
 
     it('prices owning cost by host memory use like i_mem=by-use, on AgentX only', async () => {
@@ -1380,11 +1409,14 @@ describe('GET /api/v1/views/inference', () => {
       mockGetLatestBenchmarks.mockResolvedValue([row]);
       const provisioned = await getResponse(agenticUrl('metric=tokensPerDollarH'));
       expect(provisioned.params.memoryBasis).toBe('provisioned');
-      expect(drawnY(provisioned)[0]).toBeCloseTo(pagePoint([row])[0].tokensPerDollarH!.y, 6);
+      expect(drawnY(provisioned)[0]).toBeCloseTo(
+        pagePoint([row], 'total')[0].tokensPerDollarH!.y,
+        6,
+      );
 
       const byUse = await getResponse(agenticUrl('metric=tokensPerDollarH&memoryBasis=by-use'));
       expect(byUse.params.memoryBasis).toBe('by-use');
-      const page = pagePoint([row], 'by-use')[0].tokensPerDollarH!.y;
+      const page = pagePoint([row], 'total', 'by-use')[0].tokensPerDollarH!.y;
       expect(drawnY(byUse)[0]).toBeCloseTo(page, 6);
       // H200 provisions 256 GB host DRAM per GPU; the point used the 16 GB server baseline.
       expect(Number(drawnY(byUse)[0])).toBeGreaterThan(Number(drawnY(provisioned)[0]));

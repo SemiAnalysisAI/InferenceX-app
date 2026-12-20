@@ -15,6 +15,7 @@ import {
 } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { DEFAULT_CHIP_BASIS, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import type { TokenBasis } from '@/lib/benchmarks/benchmark-transform';
 import { DEFAULT_MEMORY_BASIS, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   Percentile,
@@ -288,6 +289,14 @@ export function parseTcoBasisParam(value: string | null, param = 'tcoBasis'): Tc
 /** Which chips divide disaggregated input/output throughput; see `ChipBasis`. */
 export function parseChipBasisParam(value: string | null, param = 'chipBasis'): ChipBasis {
   return parseEnumParam(value, param, CHIP_BASIS_VALUES, DEFAULT_CHIP_BASIS);
+}
+
+export const TOKEN_BASIS_VALUES = ['total', 'uncached'] as const satisfies readonly TokenBasis[];
+export const DEFAULT_TOKEN_BASIS: TokenBasis = 'total';
+
+/** Which input tokens token-rate metrics count (dashboard `i_tokens`); see `TokenBasis`. */
+export function parseTokenBasisParam(value: string | null, param = 'tokenBasis'): TokenBasis {
+  return parseEnumParam(value, param, TOKEN_BASIS_VALUES, DEFAULT_TOKEN_BASIS);
 }
 
 export const MEMORY_BASIS_VALUES = [

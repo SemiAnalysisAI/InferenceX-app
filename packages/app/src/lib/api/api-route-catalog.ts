@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '6d402d0f06faf58e8cc9f639e92450d7c88334be4ec5082e7bf89c079556d5e8',
+    sourceSha256: 'babbd716f8b49deb786f4019db0f1a315b0e3eb610edc3af0fbb949a57db7f83',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -1069,7 +1069,15 @@ export const apiRouteCatalog = [
       en: 'UI-only mergeable sequence-length sketches for the resident inference-chart point set.',
       zh: '仅供界面合并当前推理图表数据点的序列长度 sketch。',
     },
-    sourceSha256: '0392e945354ce21493b7365587aaa6849dc84ab55022f3209b51e8179bb44bff',
+    sourceSha256: 'bd27eafd045fc5fca7946f62257271d18578407db963568aef7fe29a01cf384f',
+  },
+  {
+    source: 'src/app/api/v1/sequence-lengths/route.ts',
+    path: '/api/v1/sequence-lengths',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'get-sequence-lengths',
+    sourceSha256: '8f7f377457c1b9db52de89046a99624dbb07382e1ca955473a1939e2454560eb',
   },
   {
     source: 'src/app/api/v1/server-log-files/route.ts',
@@ -1155,7 +1163,7 @@ export const apiRouteCatalog = [
       en: 'Page-owned BFF that batches the comparison changelog dates for a date range into one response shaped for the GPU comparison UI.',
       zh: '由页面拥有的 BFF；将日期范围内的比较变更日志合并为一个响应，其结构与 GPU 比较界面耦合。',
     },
-    sourceSha256: 'f753ecc7345a5387372c1e3cbee055c57624c3b4b27b108c77dcd64729065a54',
+    sourceSha256: 'c6285e73096c3dd0eb50d5bfd1015e028e7867c0dc24cc2cd8833cc64a8a5cda',
   },
   {
     source: 'src/app/api/v1/workflow-info/route.ts',
@@ -1164,6 +1172,14 @@ export const apiRouteCatalog = [
     classification: 'published-read',
     operationId: 'get-workflow-info',
     sourceSha256: 'd533533a73ab02fe86f6e33bc1b3b11d4dc555f561e01e7c2652d3dac6de50ae',
+  },
+  {
+    source: 'src/app/api/v1/workflow-info/changelogs/route.ts',
+    path: '/api/v1/workflow-info/changelogs',
+    method: 'GET',
+    classification: 'published-read',
+    operationId: 'list-workflow-changelogs',
+    sourceSha256: '478b813b3fc536a6538be261ade6d3bdf30b5510fd7c034c137dc87a992c7e59',
   },
 ] as const satisfies readonly ApiRouteCatalogEntry[];
 
@@ -1231,6 +1247,15 @@ export const stablePublicApiContracts = [
     cachePolicy: 'public-db-day',
     errorExamples: ['Invalid date format (YYYY-MM-DD required)', 'Internal server error'],
     responseShapeName: 'WorkflowInfo',
+  },
+  {
+    operationId: 'list-workflow-changelogs',
+    parameters: ['from', 'to', 'benchmarkType'],
+    statuses: ['200', '400', '500'],
+    auth: 'none',
+    cachePolicy: 'public-db-day',
+    errorExamples: ['Invalid date format (YYYY-MM-DD required)', 'Internal server error'],
+    responseShapeName: 'WorkflowChangelogRange',
   },
   {
     operationId: 'list-evaluations',
@@ -1788,7 +1813,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '771907179fca9986eb7c4c59357c37a2eae1a3a25dca916b72c93e51714ecd66',
+    sourceSha256: 'f482e3413cbfd93697af1e5aabf682e672cc0aad879ade195600a763eff5a0e7',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -2185,10 +2210,18 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '97bb6ac5234d5428b2a161baf533094b9bb442358a903de431076e3dc73b333d',
+    sourceSha256: '08144c9e4120cd06e53284bcb86b893128738c0f835d614edbe457d5c0963f6b',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
+    },
+  },
+  {
+    source: 'src/lib/api/workflow-changelog-range.ts',
+    sourceSha256: '30ee2a63c1b3c3888c7599e44b0053a2183f3b11feea4a5fd8b3fd1de2a8e6c6',
+    reviewArea: {
+      en: 'Workflow changelog date range shared by the comparison markers and workflow-info/changelogs.',
+      zh: '比较图表变更标记与 workflow-info/changelogs 共用的工作流变更记录日期范围读取。',
     },
   },
   {
@@ -2202,7 +2235,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: 'bc50e95bc8fa3ec170e825ac943a0b3ceeb9993fa5cbc7a423e99bf174059cd2',
+    sourceSha256: 'd06f6187f28e8eb7dda0addaac8d105a3a438064441509d65601e78d2b055b6a',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2211,7 +2244,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '3b7fc389ea5c586765a451559ca3d12d9fc4720facdc91e9d6622fa90de94a9f',
+    sourceSha256: 'f0785bfc027acbe5f9c141f240f72a19add6960a0ab111c6b7123ec2e51c5f68',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2292,7 +2325,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/api/public-api-errors.ts',
-    sourceSha256: '104141572445304cbe7d6d6532ae4e098d208e6ce90c7f155ddb2d68fdbbe59a',
+    sourceSha256: 'd21e0deefcaf439c660a808e9bf5c57d44b7ebfddd9d3f3d756e0c66bba8e04c',
     reviewArea: {
       en: 'Canonical public JSON error strings shared by handlers and OpenAPI examples.',
       zh: '处理程序与 OpenAPI 示例共享的规范公开 JSON 错误字符串。',
@@ -2451,7 +2484,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: 'f0d6c91522cb85dade6d95c2ba33abcaa85250102cb44d6b596a25d6862315ea',
+    sourceSha256: 'c6bed9db04721c0690eeacee52ee2ce03d9c41e4ca3dcd748b45d58d15eea68e',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

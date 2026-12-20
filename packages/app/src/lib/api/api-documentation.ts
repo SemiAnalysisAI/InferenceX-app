@@ -873,6 +873,18 @@ const workflowInfoSchema = objectSchema({
   configs: arraySchema(anyObjectSchema),
   runConfigs: arraySchema(anyObjectSchema),
 });
+const workflowChangelogRangeSchema = objectSchema({
+  from: { type: 'string', format: 'date' },
+  to: { type: 'string', format: 'date' },
+  dates: arraySchema(
+    objectSchema({
+      date: { type: 'string', format: 'date' },
+      runs: workflowInfoSchema.properties!.runs!,
+      changelogs: arraySchema(anyObjectSchema),
+      runConfigs: arraySchema(anyObjectSchema),
+    }),
+  ),
+});
 const reliabilitySchema = arraySchema(
   objectSchema({
     hardware: stringSchema,
@@ -1091,6 +1103,19 @@ const percentileSchema = objectSchema({
   n: integerSchema,
 });
 const nullablePercentileSchema: ApiSchema = { oneOf: [percentileSchema, { type: 'null' }] };
+const tokenLengthPercentileSchema: ApiSchema = {
+  oneOf: [
+    objectSchema({
+      p50: numberSchema,
+      p75: numberSchema,
+      p90: numberSchema,
+      p95: numberSchema,
+      p99: numberSchema,
+      n: integerSchema,
+    }),
+    { type: 'null' },
+  ],
+};
 const idListSchema: ApiSchema = { type: 'string', pattern: String.raw`^\d+(,\d+)*$` };
 const positiveIdSchema: ApiSchema = { type: 'integer', minimum: 1 };
 const safePositiveIdSchema: ApiSchema = { ...positiveIdSchema, maximum: Number.MAX_SAFE_INTEGER };
@@ -1710,6 +1735,106 @@ export const apiOperations: readonly ApiOperation[] = [
     ],
     responseShapeName: 'WorkflowInfo',
     curlUrl: `${API_BASE_URL}/api/v1/workflow-info?date=2026-08-08`,
+  },
+  {
+    id: 'list-workflow-changelogs',
+    group: 'core',
+    method: 'GET',
+    path: '/api/v1/workflow-info/changelogs',
+    summary: text('List workflow changelogs in a date range', '列出日期范围内的工作流变更记录'),
+    description: text(
+      'Returns every date from from to to (inclusive) that has at least one changelog entry, in ascending order, with that date’s workflow runs, changelogs and per-run configuration coverage. These are the changelog markers the comparison and historical charts draw, in one request instead of one workflow-info call per date. Rows have the workflow-info row types; the per-date configs list is not included. Dates without a changelog are omitted.',
+      '返回 from 到 to（含首尾）之间至少有一条变更记录的每个日期，按升序排列，并附带该日期的工作流运行、变更记录和各次运行涵盖的配置。即比较图表和历史图表绘制的变更标记，一次请求即可获取，无需逐日调用 workflow-info。各行与 workflow-info 的行类型相同，但不含按日期列出的 configs。没有变更记录的日期不会返回。',
+    ),
+    audience: 'public',
+    stability: 'stable',
+    parameters: [
+      parameter(
+        'from',
+        'query',
+        true,
+        'date',
+        'Required YYYY-MM-DD start date, inclusive.',
+        '必填的 YYYY-MM-DD 起始日期（含）。',
+        { type: 'string', format: 'date' },
+        '2026-08-01',
+      ),
+      parameter(
+        'to',
+        'query',
+        true,
+        'date',
+        'Required YYYY-MM-DD end date, inclusive, on or after from.',
+        '必填的 YYYY-MM-DD 结束日期（含），不得早于 from。',
+        { type: 'string', format: 'date' },
+        '2026-08-31',
+      ),
+      parameter(
+        'benchmarkType',
+        'query',
+        false,
+        'string',
+        'Set to agentic_traces to scope per-run configuration coverage to Agentic Traces.',
+        '设为 agentic_traces 可将每次运行的配置覆盖限定为 Agentic Traces。',
+        { type: 'string', enum: ['agentic_traces'] },
+        'agentic_traces',
+      ),
+    ],
+    responses: [
+      success(
+        'The range and its changelog dates.',
+        '日期范围及其中有变更记录的日期。',
+        workflowChangelogRangeSchema,
+        {
+          from: '2026-08-01',
+          to: '2026-08-31',
+          dates: [
+            {
+              date: '2026-08-08',
+              runs: [
+                {
+                  github_run_id: 123456789,
+                  name: 'nightly-h200',
+                  conclusion: 'success',
+                  run_attempt: 1,
+                  html_url:
+                    'https://github.com/semianalysis/inference-benchmarks/actions/runs/123456789',
+                  created_at: '2026-08-08T03:00:00Z',
+                  date: '2026-08-08',
+                },
+              ],
+              changelogs: [
+                {
+                  workflow_run_id: 123456789,
+                  date: '2026-08-08',
+                  base_ref: 'main',
+                  head_ref: 'update-h200-sglang',
+                  config_keys: ['dsr1-fp8-h200-sglang'],
+                  description: 'Bump SGLang image',
+                  pr_link: 'https://github.com/semianalysis/inference-benchmarks/pull/1',
+                  append_only: false,
+                },
+              ],
+              runConfigs: [],
+            },
+          ],
+        },
+      ),
+      errorResponse(
+        '400',
+        'from or to is missing or not YYYY-MM-DD, or from is after to.',
+        '缺少 from 或 to，或其格式不是 YYYY-MM-DD，或 from 晚于 to。',
+        PUBLIC_API_ERRORS.invalidDate,
+      ),
+      errorResponse(
+        '500',
+        'The workflow query failed.',
+        '工作流查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'WorkflowChangelogRange',
+    curlUrl: `${API_BASE_URL}/api/v1/workflow-info/changelogs?from=2026-08-01&to=2026-08-31`,
   },
   {
     id: 'list-evaluations',
@@ -2779,6 +2904,65 @@ export const apiOperations: readonly ApiOperation[] = [
     ],
     responseShapeName: 'AgenticAggregateMap',
     curlUrl: `${API_BASE_URL}/api/v1/agentic-aggregates?ids=421,422`,
+  },
+  {
+    id: 'get-sequence-lengths',
+    group: 'diagnostics',
+    method: 'GET',
+    path: '/api/v1/sequence-lengths',
+    summary: text('Read pooled ISL and OSL percentiles', '读取合并后的 ISL 与 OSL 百分位'),
+    description: text(
+      'Returns completed-request input (ISL) and output (OSL) token-length percentiles pooled over the given AgentX benchmark result IDs: the line the inference chart prints under its legend for the points it draws. Each point’s stored sketch is merged before percentiles are read, so the result is not an average of per-point percentiles. Sketch bins are 1/256 octave wide, so percentiles are approximate to about 0.3%. coveredPoints counts IDs with a usable sketch; the chart prints the line only when complete is true. isl and osl are null when no ID has a sketch. IDs are deduplicated and at most 1000 are accepted.',
+      '返回给定 AgentX 基准结果 ID 合并后的已完成请求输入（ISL）与输出（OSL）token 长度百分位，即推理图表在图例下方为所绘数据点显示的一行。先合并各数据点存储的 sketch，再读取百分位，因此结果并非各点百分位的平均值。sketch 分箱宽度为 1/256 倍频程，百分位误差约 0.3%。coveredPoints 为具有可用 sketch 的 ID 数；仅当 complete 为 true 时图表才显示该行。所有 ID 均无 sketch 时 isl 和 osl 为 null。ID 会去重，最多接受 1000 个。',
+    ),
+    audience: 'public',
+    stability: 'beta',
+    parameters: [
+      parameter(
+        'ids',
+        'query',
+        true,
+        'comma-separated integers',
+        'One to 1000 positive AgentX benchmark result IDs.',
+        '1 到 1000 个正整数 AgentX 基准结果 ID。',
+        idListSchema,
+        '421,422',
+      ),
+    ],
+    responses: [
+      success(
+        'Pooled ISL and OSL percentiles with sketch coverage.',
+        '合并后的 ISL 与 OSL 百分位及 sketch 覆盖情况。',
+        objectSchema({
+          isl: tokenLengthPercentileSchema,
+          osl: tokenLengthPercentileSchema,
+          coveredPoints: integerSchema,
+          requestedPoints: integerSchema,
+          complete: booleanSchema,
+        }),
+        {
+          isl: { p50: 16440, p75: 20110, p90: 24880, p95: 27940, p99: 31900, n: 1024 },
+          osl: { p50: 412, p75: 655, p90: 1010, p95: 1290, p99: 2050, n: 1024 },
+          coveredPoints: 2,
+          requestedPoints: 2,
+          complete: true,
+        },
+      ),
+      errorResponse(
+        '400',
+        'ids is missing, malformed, or exceeds 1000 unique IDs.',
+        'ids 缺失、格式错误或超过 1000 个唯一 ID。',
+        PUBLIC_API_ERRORS.idsRequired,
+      ),
+      errorResponse(
+        '500',
+        'The sketch query failed.',
+        'sketch 查询失败。',
+        PUBLIC_API_ERRORS.internal,
+      ),
+    ],
+    responseShapeName: 'SequenceLengthPercentiles',
+    curlUrl: `${API_BASE_URL}/api/v1/sequence-lengths?ids=421,422`,
   },
   {
     id: 'get-benchmark-siblings',
