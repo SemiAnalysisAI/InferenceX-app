@@ -227,6 +227,10 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     'pool (default) or total. Chips that divide disaggregated input and output throughput and every metric derived from them: pool uses prefill chips for input and decode chips for output; total uses every chip in the deployment, the basis aggregated configs and tput_per_gpu always use. Aggregated rows are identical under both.',
     'pool（默认）或 total，指定分离式配置的输入、输出吞吐量及其派生指标所除的芯片数：pool 下输入按预填充芯片、输出按解码芯片计；total 按部署中的芯片总数计，与聚合配置及 tput_per_gpu 口径一致。聚合配置在两种口径下结果相同。',
   ],
+  memoryBasis: [
+    'provisioned (default) or by-use, the dashboard host memory basis (i_mem). by-use reprices owning-cost metrics for the host DRAM and NVMe each AgentX point used (16 GB DRAM per GPU plus its declared KV-offload pools) instead of the DRAM its SKU provisions; points whose pools or SKU provisioning are unknown lose those metrics. Other scenarios always use provisioned, and params.memoryBasis returns the basis applied.',
+    'provisioned（默认）或 by-use，对应仪表板的主机内存口径（i_mem）。by-use 按每个 AgentX 数据点实际使用的主机 DRAM 和 NVMe（每 GPU 16 GB DRAM 加上声明的 KV offload 池）重新计算自有成本类指标，而不按 SKU 预配的 DRAM 计算；内存池或 SKU 预配量未知的数据点不返回这些指标。其他场景始终使用 provisioned，params.memoryBasis 返回实际采用的口径。',
+  ],
   unofficialrun: [
     'Up to eight comma-separated public CI run IDs. Surrounding whitespace and duplicates are removed; run indices follow the remaining order. Overlay sources remain separate from official data. Rows marked require_power without valid power are omitted, as ingest omits them.',
     '最多八个公开 CI 运行 ID，以逗号分隔。去除各项首尾空白和重复 ID 后，按剩余顺序分配运行索引。叠加结果与官方数据分开。带 require_power 标记但没有有效功耗数据的数据行会被省略，与入库规则一致。',
@@ -324,8 +328,8 @@ const PARAMETER_NOTES: Record<string, [string, string]> = {
     '以逗号分隔的 certified、legacy 功率数据等级。省略时选择全部等级。',
   ],
   topologies: [
-    'Comma-separated exact topology keys from the Dashboard topology selector or view point topologyKey. Filters allocation and parallelism without filtering concurrency; omitted means all. Preserve the keys verbatim. Unknown keys return no matching points.',
-    '逗号分隔的精确拓扑键，取自仪表板拓扑选择器或数据点的 topologyKey。按 GPU 分配和并行配置筛选，保留全部已测并发；省略时不限制拓扑。原样使用这些键，未知键不会匹配数据点。',
+    'Comma-separated exact topology keys from the Dashboard topology selector, view point topologyKey or the response availableTopologies. Filters allocation and parallelism without filtering concurrency; omitted means all. Preserve the keys verbatim. A key absent from availableTopologies for the selected model, scenario and precisions returns 400 with that list as allowed.',
+    '逗号分隔的精确拓扑键，取自仪表板拓扑选择器、数据点的 topologyKey 或响应中的 availableTopologies。按 GPU 分配和并行配置筛选，保留全部已测并发；省略时不限制拓扑。原样使用这些键。所选模型、场景和精度的 availableTopologies 中没有的键返回 400，allowed 列出该列表。',
   ],
   allPoints: [
     'Boolean, default false. Include points clipped by dashboard limits; optimal and best still apply independently.',

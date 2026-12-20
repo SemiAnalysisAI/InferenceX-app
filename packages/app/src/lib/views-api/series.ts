@@ -5,6 +5,8 @@ import {
 } from '@semianalysisai/inferencex-constants';
 
 import type { ChipBasis } from '@/lib/benchmarks/chip-basis';
+import { applyByUseMemoryCost, type MemoryBasis } from '@/lib/benchmarks/memory-basis';
+import { pointParallelismLabel } from '@/components/inference/utils/parallelism-label';
 import {
   applyAgenticPercentileToXLabel,
   applyScopeFilters,
@@ -65,6 +67,7 @@ import {
 } from '@/lib/charts/chart-utils';
 import {
   type TcoBasis,
+  DEFAULT_TCO_BASIS,
   GPU_ALIAS_TO_CANONICAL,
   getModelSortIndex,
   hardwareKeyMatchesBase,
@@ -113,6 +116,8 @@ export interface InferenceSeriesOptions {
   readonly tcoBasis?: TcoBasis;
   /** Which chips divide disaggregated input/output throughput. Defaults to per pool. */
   readonly chipBasis?: ChipBasis;
+  /** Host memory the owning cost prices, like the dashboard's `i_mem`. Defaults to provisioned. */
+  readonly memoryBasis?: MemoryBasis;
   readonly allPoints?: boolean;
   readonly userCosts?: Record<string, number>;
   readonly userPowers?: Record<string, number>;
@@ -138,6 +143,18 @@ export interface InferenceSeriesPoint {
   readonly runId?: number;
   readonly frontier: boolean;
   readonly bestPerSku: boolean;
+  /** Dashboard table parallelism label, e.g. `TP8`, `TEP4` or `4xTP1+1xDEP8`. */
+  readonly parallelism: string;
+  /** Attention data-parallel size; null when not recorded. */
+  readonly dp: number | null;
+  /** Physical chips the deployment occupies (the CSV falls back to TP). */
+  readonly physicalChips: number;
+  /** Prefill and decode pool GPUs of a disaggregated point; null when aggregated. */
+  readonly prefillGpus: number | null;
+  readonly decodeGpus: number | null;
+  /** P90 time to first token and end-to-end latency in seconds; null when not recorded. */
+  readonly p90TtftS: number | null;
+  readonly p90E2elS: number | null;
   readonly metrics: Readonly<Record<string, number>>;
   /** Median and P90 per query: how the request split counted cached tokens (per_request is Measured). */
   readonly queryWeightSource?: ActiveTokenWeightSource;
@@ -213,6 +230,11 @@ export interface InferenceSeriesResult {
   readonly roleSplit: boolean;
   readonly count: number;
   readonly hiddenByUtilization?: number;
+  /**
+   * Topology keys of the scoped precisions before quick filters, sorted (the page's
+   * available topology pills). Used to validate `topologies`; not in the payload.
+   */
+  readonly availableTopologies: readonly string[];
 }
 
 /** GitHub Actions run id parsed from a point's run_url, when present. */
@@ -220,6 +242,29 @@ function runIdFromUrl(runUrl: string | undefined): number | undefined {
   if (!runUrl) return undefined;
   const match = /\/runs\/(?<runId>\d+)/u.exec(runUrl);
   return match?.groups?.runId === undefined ? undefined : Number(match.groups.runId);
+}
+
+const finiteOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/** A latency the CSV export reads: absent when the source row did not record the key. */
+function rawLatency(point: InferenceData, key: 'p90_ttft' | 'p90_e2el'): number | null {
+  if (point.rawMetricKeys && !point.rawMetricKeys.includes(key)) return null;
+  const value = finiteOrNull(point[key]);
+  return value !== null && value > 0 ? value : null;
+}
+
+/** The inference table and CSV columns a point carries beyond its x/y. */
+function pointTableFields(point: InferenceData) {
+  return {
+    parallelism: pointParallelismLabel(point),
+    dp: finiteOrNull(point.dp),
+    physicalChips: finiteOrNull(point.physicalChips) ?? point.tp ?? 0,
+    prefillGpus: point.disagg ? finiteOrNull(point.num_prefill_gpu) : null,
+    decodeGpus: point.disagg ? finiteOrNull(point.num_decode_gpu) : null,
+    p90TtftS: rawLatency(point, 'p90_ttft'),
+    p90E2elS: rawLatency(point, 'p90_e2el'),
+  };
 }
 
 function extractMetricValue(point: InferenceData, metricKey: string): number | undefined {
@@ -365,6 +410,7 @@ function buildSeries(
     options.chipBasis,
     modelSystemPower,
   );
+  const availableTopologies = [...new Set(precisionScoped.map(pointTopologyKey))].toSorted();
   const matchedHwKeys = [
     ...new Set(
       precisionScoped
@@ -381,6 +427,9 @@ function buildSeries(
   const expandedGpus =
     gpus.length === 0 ? [] : matchedHwKeys.length > 0 ? matchedHwKeys : [...gpus];
   let scoped = applyScopeFilters(precisionScoped, expandedGpus, quickFilters);
+  // The page reprices owning cost before user costs, user powers and token-sale pricing.
+  if (options.memoryBasis === 'by-use')
+    scoped = applyByUseMemoryCost(scoped, options.tcoBasis ?? DEFAULT_TCO_BASIS);
   if (options.userCosts && (metricKey === 'costUser' || metricKey === 'tokensPerDollarUser'))
     scoped = calculateCostsForGpus(scoped, options.userCosts);
   if (options.userPowers && metricKey === 'powerUser')
@@ -557,6 +606,7 @@ function buildSeries(
             ...(runId === undefined ? {} : { runId }),
             frontier: frontierPoints.has(point),
             bestPerSku: seriesIsBest,
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
           };
@@ -614,6 +664,7 @@ function buildSeries(
               : { runId: runIdFromUrl(point.run_url) }),
             frontier: unavailableReason === null && frontierMetrics.has(point[metricKey]),
             bestPerSku: bestHwKeys.has(point.hwKey),
+            ...pointTableFields(point),
             metrics: pointMetrics(point, metricKey),
             ...queryWeightSource(point, metricKey),
             measuredGpuWatts: point.measuredAvgPower!.y,
@@ -670,6 +721,7 @@ function buildSeries(
     observedPoints: observedMeasured,
     roleSplit: scoped.some(hasPowerRoleData),
     count,
+    availableTopologies,
     ...(utilization === UTILIZATION_DEFAULT
       ? {}
       : { hiddenByUtilization: hiddenInViewAt100(rows, options, measured, utilized.points) }),

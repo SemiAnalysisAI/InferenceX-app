@@ -74,11 +74,13 @@ import {
   parseScenarioParam,
   parseTcoBasisParam,
   parseChipBasisParam,
+  parseMemoryBasisParam,
   parseVendorsParam,
   resolveModelParam,
 } from '@/lib/views-api/params';
 import { resolvePowerRoleParams, type PowerRoleSelection } from '@/lib/views-api/power-role';
 import { VIEW_QUERY_PARAMS } from '@/lib/views-api/registry';
+import type { MemoryBasis } from '@/lib/benchmarks/memory-basis';
 import {
   comparisonSelections,
   readResponse,
@@ -167,6 +169,7 @@ interface InferenceViewParams {
   readonly best: boolean;
   readonly tcoBasis: TcoBasis;
   readonly chipBasis: ChipBasis;
+  readonly memoryBasis: MemoryBasis;
   readonly power: readonly ('certified' | 'legacy')[];
   readonly topologies: readonly string[];
   readonly allPoints: boolean;
@@ -236,6 +239,7 @@ function buildView(
     best: params.best,
     tcoBasis: params.tcoBasis,
     chipBasis: params.chipBasis,
+    memoryBasis: params.memoryBasis,
     allPoints: params.allPoints,
     userCosts: params.userCosts,
     userPowers: params.userPowers,
@@ -289,6 +293,13 @@ function rowsForCsv(result: Pick<InferenceSeriesResult, 'series' | 'tableRows'>)
       runId: point.runId ?? '',
       frontier: point.frontier,
       bestPerSku: point.bestPerSku,
+      parallelism: point.parallelism,
+      dp: point.dp ?? '',
+      physicalChips: point.physicalChips,
+      prefillGpus: point.prefillGpus ?? '',
+      decodeGpus: point.decodeGpus ?? '',
+      p90TtftS: point.p90TtftS ?? '',
+      p90E2elS: point.p90E2elS ?? '',
       ...(point.queryWeightSource ? { queryWeightSource: point.queryWeightSource } : {}),
       ...Object.fromEntries(
         Object.entries(point.metrics).map(([key, value]) => [`metric_${key}`, value]),
@@ -359,6 +370,7 @@ function publicMatchedConcurrency(table: MatchedConcurrencyTable) {
 function publicScope<T extends InferenceSeriesResult>({
   observedPoints: _observedPoints,
   roleSplit: _roleSplit,
+  availableTopologies: _availableTopologies,
   ...scope
 }: T) {
   return scope;
@@ -449,8 +461,13 @@ export function GET(request: NextRequest) {
       );
     const tcoBasis = parseTcoBasisParam(search.get('tcoBasis'));
     const chipBasis = parseChipBasisParam(search.get('chipBasis'));
+    // Only AgentX points declare their offload pools, so the page applies by-use there alone.
+    const requestedMemoryBasis = parseMemoryBasisParam(search.get('memoryBasis'));
+    const memoryBasis: MemoryBasis =
+      scenario === Scenario.AgenticTraces ? requestedMemoryBasis : 'provisioned';
     const power = parseListParam(search.get('power'), 'power', POWER_TIER_ORDER);
-    // Topology keys are opaque values returned by this view, not case-folded names.
+    // Topology keys are opaque values returned by this view, not case-folded names;
+    // they are checked against the selection's keys once its rows are built.
     const topologies = [
       ...new Set(
         (search.get('topologies') ?? '')
@@ -509,6 +526,7 @@ export function GET(request: NextRequest) {
       best,
       tcoBasis,
       chipBasis,
+      memoryBasis,
       power,
       topologies,
       allPoints,
@@ -611,6 +629,21 @@ export function GET(request: NextRequest) {
       });
     }
     const { data } = built;
+    // Like other enums, an unknown topology is a 400 rather than an empty chart.
+    const availableTopologies = [
+      ...new Set(
+        [data.result, ...built.comparisons, ...built.overlays].flatMap(
+          (scope) => scope.availableTopologies,
+        ),
+      ),
+    ].toSorted();
+    const unknownTopologies = topologies.filter((key) => !availableTopologies.includes(key));
+    if (unknownTopologies.length > 0)
+      throw new ViewsApiParamError(
+        'topologies',
+        `Unknown topologies: ${unknownTopologies.join(',')}`,
+        availableTopologies,
+      );
     // Service/role panels pool every scope's observed points; the payload omits them.
     const observedPoints = [data.result, ...built.comparisons, ...built.overlays].flatMap(
       (scope) => scope.observedPoints,
@@ -749,6 +782,7 @@ export function GET(request: NextRequest) {
       format,
       tcoBasis,
       chipBasis,
+      memoryBasis,
       power,
       allPoints,
       userCosts,
@@ -805,6 +839,7 @@ export function GET(request: NextRequest) {
         ? {}
         : { queryEnergyOmitted: data.result.queryEnergyOmitted }),
       count: data.result.count,
+      availableTopologies,
       ...(data.result.hiddenByUtilization === undefined
         ? {}
         : { hiddenByUtilization: data.result.hiddenByUtilization }),

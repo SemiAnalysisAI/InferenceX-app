@@ -195,7 +195,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-inference-view',
-    sourceSha256: '8d10ce3cf2ca712cd12c61643b144b367b79d4e9df16f13761e5f45011e60619',
+    sourceSha256: '6d402d0f06faf58e8cc9f639e92450d7c88334be4ec5082e7bf89c079556d5e8',
   },
   {
     source: 'src/app/api/v1/views/options/route.ts',
@@ -2185,16 +2185,24 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '617f3130f77d9870ad448a716c266d5550468eeef9a50e177cfc323b1203f542',
+    sourceSha256: '97bb6ac5234d5428b2a161baf533094b9bb442358a903de431076e3dc73b333d',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
     },
   },
+  {
+    source: 'src/lib/benchmarks/memory-basis.ts',
+    sourceSha256: 'd159fb07913d50de72737a6dfa65c6a64f8c4201be930f8ac5a6add6bde27c84',
+    reviewArea: {
+      en: 'Host memory basis (provisioned or by-use) owning-cost repricing shared by the inference chart and views/inference.',
+      zh: '推理图表与 views/inference 共用的主机内存口径（provisioned 或 by-use）自有成本重新计价。',
+    },
+  },
 
   {
     source: 'src/lib/views-api/registry.ts',
-    sourceSha256: '1151a850ba5e9ce143ca06e2543a97dc83963a6658d6911506a2bbf0abc75767',
+    sourceSha256: 'bc50e95bc8fa3ec170e825ac943a0b3ceeb9993fa5cbc7a423e99bf174059cd2',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2203,7 +2211,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/params.ts',
-    sourceSha256: '297279e6d12ffdbd2edcb3b776148cb745135d3f0d483930a819c12e9a4b0c8b',
+    sourceSha256: '3b7fc389ea5c586765a451559ca3d12d9fc4720facdc91e9d6622fa90de94a9f',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2443,7 +2451,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '03ab6ab563612643f5604a8159cf77fbe5999e844f3805a088b0ed36dd9d2097',
+    sourceSha256: 'f0d6c91522cb85dade6d95c2ba33abcaa85250102cb44d6b596a25d6862315ea',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',

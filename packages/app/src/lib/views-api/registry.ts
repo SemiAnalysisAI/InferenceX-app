@@ -159,6 +159,7 @@ export const VIEW_QUERY_PARAMS = {
   inference: [
     'engine',
     'chipBasis',
+    'memoryBasis',
     'topologies',
     'allPoints',
     'best',

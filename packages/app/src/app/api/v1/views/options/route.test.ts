@@ -223,6 +223,17 @@ describe('GET /api/v1/views/options', () => {
     });
     expect(body.quickFilters.vendors).toEqual(VENDOR_ORDER);
     expect(body.quickFilters.deployments).toEqual(['single-node', 'multi-node', 'disagg']);
+    expect(body.quickFilters.deploymentAliases).toEqual({ agg: ['single-node', 'multi-node'] });
+    expect(body.quickFilters.powerTiers).toEqual(['certified', 'legacy']);
+    expect(body.quickFilters.topologies).toEqual({
+      dynamic: true,
+      source: '/api/v1/views/inference',
+      field: 'availableTopologies',
+    });
+    expect(body.memoryBases).toEqual(['provisioned', 'by-use']);
+    expect(body.defaults).toMatchObject({ memoryBasis: 'provisioned' });
+    expect(body).not.toHaveProperty('tokenBases');
+    expect(body.defaults).not.toHaveProperty('tokenBasis');
     expect(body.fleet.defaults).toEqual({
       rampMonths: LIFECYCLE_DEFAULTS.rampMonths,
       cachedInputPricePercent: LIFECYCLE_DEFAULTS.cachedInputPct,

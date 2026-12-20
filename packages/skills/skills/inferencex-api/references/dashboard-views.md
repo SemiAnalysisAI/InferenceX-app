@@ -163,6 +163,21 @@ stores it in the share URL as `g_chips=total`; on the total basis, chart titles 
 axis labels add "(All Chips)". It applies to unofficial-run overlays and to every
 page that embeds the inference chart (PowerX and the comparison pages). The
 `compare` view and comparison-page tables stay on the stored per-pool basis.
+
+## Host memory basis
+
+`memoryBasis` is an `inference`-view parameter that matches the dashboard
+`i_mem` control. `provisioned` (the default) prices the host DRAM each SKU
+provisions; `by-use` reprices owning-cost metrics for the host DRAM and NVMe an
+AgentX point used (16 GB DRAM per GPU plus its declared KV-offload pools), and
+points whose pools are unknown lose those metrics. Other scenarios always report
+`params.memoryBasis=provisioned`. `/api/v1/views/options` lists the values as
+`memoryBases`, with the default in `defaults.memoryBasis`.
+
+Each `inference` point, and each `format=csv` row, also carries the inference
+table columns: `parallelism` (e.g. `TP8`, `4xTP1+1xDEP8`), `dp`,
+`physicalChips`, `prefillGpus` and `decodeGpus` (null on aggregated points),
+`p90TtftS` and `p90E2elS` (seconds; null when the row did not record them).
 Token revenue and the measured input/output token mix are identical under both
 bases.
 
@@ -1092,7 +1107,9 @@ These analytical results (`serviceCompare`, `roleShare`, `powerFit`, `powerBreak
 Concurrency is not an `xmode`: GPU count varies across configurations, so
 concurrency alone is not comparable between them. Each point still reports its
 `concurrency`. Filter `topologies` with one or more exact `point.topologyKey`
-values from a first response (encode with `URLSearchParams`). This selects the same GPU count,
+values from a first response, or from its `availableTopologies` list (encode with
+`URLSearchParams`). A key missing from `availableTopologies` returns 400 with
+that list as `allowed`. This selects the same GPU count,
 parallelism, role-pool split and offload mode across hardware without removing
 loads. Unknown metadata stays unknown, not equivalent to an explicit setting.
 Keep hardware, precision, recipe, run/date and software provenance separate;
