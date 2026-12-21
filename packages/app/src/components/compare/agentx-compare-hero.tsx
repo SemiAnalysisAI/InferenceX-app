@@ -570,6 +570,8 @@ const STRINGS = {
     title: 'Accelerator System Performance',
     description:
       'Long-Context, Multi-Turn Inference Performance on Amazon Trainium3 UltraServer PDS, Google TPUv7 Ironwood, OpenAI Jalapeño, Rubin NVL72, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i, SambaNova SN50, and MI455X UALoE72 are next.',
+    landingDescription:
+      'InferenceX is the open standard for Accelerator System Benchmarking that is endorsed by almost all major buyers & renters of compute globally. We compare accelerator systems on agentic inference workloads as well as on networking, cycle-level microarchitecture, agentic tool calls, kernels, etc.',
     revenueCalculator: 'Token Revenue Calculator',
     dashboard: 'Dashboard',
     ledgerTitle: 'Models with AgentX Results',
@@ -580,6 +582,8 @@ const STRINGS = {
     title: '加速器系统性能',
     description:
       '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Amazon Trainium3 UltraServer PDS、Google TPUv7 Ironwood、OpenAI Jalapeño、Rubin NVL72、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i、SambaNova SN50 与 MI455X UALoE72。',
+    landingDescription:
+      'InferenceX 是加速器系统基准测试的开放标准，获得全球几乎所有主要算力买家和租用方的认可。我们在智能体推理工作负载上比较加速器系统，也覆盖网络、周期级微架构、智能体工具调用、内核等方面。',
     revenueCalculator: 'Token 收入计算器',
     dashboard: '仪表板',
     ledgerTitle: '已发布 AgentX 结果的模型',
@@ -617,7 +621,7 @@ export function AgentXCompareHero({
               {surface === 'landing' && <MinecraftSplash />}
             </div>
             <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground">
-              {t.description}
+              {surface === 'landing' ? t.landingDescription : t.description}
             </p>
             {surface !== 'landing' && (
               <div
