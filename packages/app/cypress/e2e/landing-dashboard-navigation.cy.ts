@@ -195,8 +195,19 @@ describe('landing model curation', () => {
         cy.get('[data-testid="compare-agentx-model-qwen-3-8-flash-next"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-qwen-3-5"]').should('not.exist');
         cy.get('[data-testid="compare-agentx-model-minimax-m3"]').should('not.exist');
-        cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]')
+        cy.get('[data-testid="landing-mi355x-ergo-results-link"]')
           .should('match', ':first-child')
+          .and('have.attr', 'href', `${prefix}/infx/inference/amazon-ergo`)
+          .and('contain.text', 'AMD MI355X')
+          .and(
+            'contain.text',
+            prefix ? 'Ergo · 1.1 万亿参数 · AgentX' : 'Ergo · 1.1T Parameters · AgentX',
+          );
+        cy.get('[data-testid="landing-mi355x-ergo-amd-logo"]').should('exist');
+        cy.get('[data-testid="landing-trainium-glm-5-2-results-link"]')
+          .prev()
+          .should('have.attr', 'data-testid', 'landing-mi355x-ergo-results-link')
+          .next()
           .and('have.attr', 'href', `${prefix}/infx/inference/glm-5-3`)
           .and('contain.text', 'Amazon Trainium3')
           .and(

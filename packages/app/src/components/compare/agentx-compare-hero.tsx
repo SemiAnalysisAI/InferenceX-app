@@ -489,6 +489,18 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
 
 const LANDING_HARDWARE_RESULTS = [
   {
+    id: 'mi355x-ergo',
+    vendor: 'AMD',
+    title: 'AMD MI355X',
+    titleZh: 'AMD MI355X',
+    subtitle: 'Ergo · 1.1T Parameters · AgentX',
+    subtitleZh: 'Ergo · 1.1 万亿参数 · AgentX',
+    href: `${getDashboardRoute('inference').path}/amazon-ergo`,
+    model: 'amazon-ergo',
+    analyticsEvent: 'landing_mi355x_ergo_results_clicked',
+    isNew: true,
+  },
+  {
     id: 'trainium-glm-5-2',
     vendor: 'Amazon',
     title: 'Amazon Trainium3',
