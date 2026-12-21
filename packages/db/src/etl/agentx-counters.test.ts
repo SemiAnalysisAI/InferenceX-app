@@ -37,6 +37,22 @@ p:1,histogram,vllm:request_decode_time_seconds,10,0
 d:1,histogram,vllm:request_decode_time_seconds,20,70`;
 
 describe('AgentX worker identity and P/D coverage', () => {
+  it('reads TileRT decode counters as the decode leg of a vLLM prefill', () => {
+    const csv = `Endpoint,Type,Metric,total
+p:1,counter,vllm:prompt_tokens,500
+p:1,counter,vllm:generation_tokens,10
+d:1,counter,tilert:prompt_tokens_total,500
+d:1,counter,tilert:generation_tokens_total,150`;
+    expect(
+      derive(csv, {
+        framework: 'tilert',
+        disagg: true,
+        clientPromptTokens: 500,
+        clientGenerationTokens: 150,
+      }),
+    ).toMatchObject({ total_prompt_tokens: 500, total_generation_tokens: 150 });
+  });
+
   const fixture = readFileSync(new URL('fixtures/agentx-5603/449600.csv', import.meta.url), 'utf8');
   const split = {
     disagg: true,
