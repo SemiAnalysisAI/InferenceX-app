@@ -68,7 +68,10 @@ export const RUN_SUMMARY_COUNTS = [
   'run_datasets',
 ] as const satisfies readonly (keyof RunSummary)[];
 
-export function runKey(run: Pick<RunSummary, 'github_run_id' | 'run_attempt'>): string {
+/** The identity of a run attempt in either database. */
+export type RunId = Pick<RunSummary, 'github_run_id' | 'run_attempt'>;
+
+export function runKey(run: RunId): string {
   return `${run.github_run_id}#${run.run_attempt}`;
 }
 
@@ -128,16 +131,16 @@ export function parseRunSelectors(value: string): RunSelector[] {
   });
 }
 
-function selects(selector: RunSelector, run: Pick<RunSummary, 'github_run_id' | 'run_attempt'>) {
+function selects(selector: RunSelector, run: RunId) {
   return (
     run.github_run_id === selector.githubRunId &&
     (selector.runAttempt === null || run.run_attempt === selector.runAttempt)
   );
 }
 
-export interface RunSelection {
+export interface RunSelection<T extends RunId = RunSummary> {
   /** Every source run a selector matches, whether or not it needs syncing. */
-  runs: RunSummary[];
+  runs: T[];
   plans: RunSyncPlan[];
   /** Selectors that match no source run. */
   unknown: RunSelector[];
@@ -146,11 +149,11 @@ export interface RunSelection {
 }
 
 /** Restrict a sync plan to the selected runs; every attempt matches when none is given. */
-export function selectRuns(
-  source: readonly RunSummary[],
+export function selectRuns<T extends RunId>(
+  source: readonly T[],
   plans: readonly RunSyncPlan[],
   selectors: readonly RunSelector[],
-): RunSelection {
+): RunSelection<T> {
   const selected = source.filter((run) => selectors.some((selector) => selects(selector, run)));
   const planned = plans.filter((plan) =>
     selectors.some((selector) => selects(selector, plan.summary)),

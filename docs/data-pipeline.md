@@ -384,14 +384,15 @@ and samples; run stats; changelog entries; run datasets; configs; datasets; and 
 
 `--run-id <id>[#<attempt>][,…]` restricts the sync to those runs; without an attempt every
 attempt of the run is copied. An id the public database lacks fails the command, and a run the
-target already holds in full is reported and skipped. In this mode the global `availability`
-table is not copied, because it could advertise dates whose runs were not synced. Instead the
-sync inserts the availability rows implied by the selected runs' benchmark rows, exactly as
-ingest does. Configs and datasets are limited the same way: only the ones the selected runs
-reference are copied, so nothing of another run reaches the target. `--dry-run` lists the
-plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips individual log
-and blob values above `n` bytes for a target compute that cannot hold them; a later uncapped
-run fills what was skipped.
+target already holds in full is reported and skipped. A run whose first ingest has not finished
+in the public database (a `pending_run_ingests` row) is left out until it has. In this mode the
+global `availability` table is not copied, because it could advertise dates whose runs were not
+synced. Instead the sync inserts the availability rows implied by the selected runs' benchmark
+rows, exactly as ingest does. Configs and datasets are limited the same way: only the ones the
+selected runs reference are copied, so nothing of another run reaches the target. `--dry-run`
+lists the plan, `--limit <n>` caps the number of runs, and `--max-value-bytes <n>` skips
+individual log and blob values above `n` bytes for a target compute that cannot hold them; a
+later uncapped run fills what was skipped.
 
 The `Sync Runs From Public Database` workflow (`sync-run-from-public-db.yml`) runs the sync for
 the dispatched `run-ids`, migrates the target first, then invalidates and warms `APP_URL`. It
@@ -427,13 +428,22 @@ Setup is in [Deployment configuration](./deployment-configuration.md#showing-pub
 `Promote Runs To Public Database` (`promote-to-public.yml`) publishes downstream runs. It runs
 `bun run admin:db:promote-to-public --run-id <ids>` in the `public-promotion` environment,
 which copies the selected runs, including their GPU telemetry, into the public database with
-only the configs and datasets they reference, re-counts each run in public, and only then
-deletes them from the downstream database. A run short in public is not deleted and the job
-fails; rerunning finishes it. The command refuses when the public schema lacks a column the
-downstream one has. Promoted points take new public ids, so links to their downstream ids stop
-resolving. The command only inserts into the public database, but its publication triggers
-rewrite derived tables, so the role needs the public ingest role's privileges. The job then
-invalidates and warms both sites. It does not run in `SemiAnalysisAI/InferenceX-app`.
+only the configs and datasets they reference, compares each run's rows in the two databases by
+content, and only then deletes them from the downstream database. A run short in public is not
+deleted and the job fails, and rerunning finishes it. A run whose rows differ, for example one
+re-ingested or overridden downstream after an earlier attempt copied it, is not deleted either.
+The copy never replaces public rows, so that job fails until the public copy is fixed by hand.
+The delete locks the run's rows and checks that they did not change since the comparison, so a
+downstream write that lands during a promotion also fails the job with nothing deleted.
+The delete records each run in `promoted_runs` (migration 037). Rerunning a promotion whose
+delete already committed reports those runs as already promoted and succeeds, so the cache steps
+run, while any other run missing from the downstream database still fails the job. A run whose
+first ingest has not finished (a `pending_run_ingests` row) is refused. The command refuses when
+the public schema lacks a column the downstream one has. Promoted points take new public ids, so
+links to their downstream ids stop resolving. The command only inserts into the public database,
+but its publication triggers rewrite derived tables, so the role needs the public ingest role's
+privileges. The job then invalidates and warms both sites. It does not run in
+`SemiAnalysisAI/InferenceX-app`.
 
 ### Connection drivers and policy
 
