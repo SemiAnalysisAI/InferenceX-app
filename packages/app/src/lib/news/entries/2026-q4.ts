@@ -10,7 +10,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     tag: 'preview',
     logo: LOGO.sambanova,
     accelerator: 'sn50',
-    href: '/infx/inference/kimi-k31-pro?g_engine=csplash',
+    href: '/infx/inference/kimi-k31-pro?g_engine=csplash&i_active=sn50_vllm%2Cb300_vllm%2Cb200_dynamo-vllm',
     en: {
       title: 'SambaNova SN50 Submits to AgentX',
       summary:
