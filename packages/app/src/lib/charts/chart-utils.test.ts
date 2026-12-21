@@ -1442,7 +1442,7 @@ describe('createChartDataPoint output cost edge cases', () => {
     expect(fields.jTotal).toBeUndefined();
   });
 
-  it('treats missing throughputs as zero and omits the output and input series', () => {
+  it('treats missing throughputs as zero and omits cost and the output and input series', () => {
     const e = entry({
       tput_per_gpu: undefined,
       output_tput_per_gpu: undefined,
@@ -1458,7 +1458,7 @@ describe('createChartDataPoint output cost edge cases', () => {
       ]),
     ).toEqual({
       tpPerGpu: { y: 0, roof: false },
-      costh: { y: 0, roof: false },
+      // No throughput has no cost per token: the requested cost is left off, not $0.
       jTotal: { y: 0, roof: false },
     });
     expect(createChartDataPoint('2025-01-01', e, 'median_e2el', 'tput_per_gpu', 'h100').y).toBe(0);
