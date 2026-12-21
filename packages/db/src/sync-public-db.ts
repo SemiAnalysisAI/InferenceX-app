@@ -1173,12 +1173,12 @@ async function readRunContent(tx: Db, runId: string | null): Promise<RunContent>
   const logs = await tx.unsafe<LogRow[]>(
     `with logs as materialized (
         select l.id, row(${compared('server_logs', 'l', ['server_log']).join(', ')})::text as meta,
-          md5(l.server_log) as hash
+          encode(sha256(convert_to(l.server_log, 'UTF8')), 'hex') as hash
         from server_logs l where l.id in (${RUN_LOG_IDS})
       ), files as materialized (
         select f.server_log_id as id, f.file_name,
           row(${compared('server_log_files', 'f', ['log_text']).join(', ')})::text as meta,
-          md5(f.log_text) as hash
+          encode(sha256(convert_to(f.log_text, 'UTF8')), 'hex') as hash
         from server_log_files f where f.server_log_id in (${RUN_LOG_IDS})
       )
       select 'server_logs' as log_table, x.id::text as id, null::text as file_name,
@@ -1237,7 +1237,7 @@ async function differingTables(
                 where server_log_id = ${row.id} and file_name = ${row.file_name}
               `;
         hashes = redactions.map((repositories) =>
-          createHash('md5').update(sanitizeLogText(log!.text, repositories)).digest('hex'),
+          createHash('sha256').update(sanitizeLogText(log!.text, repositories)).digest('hex'),
         );
         sanitized.set(textKey, hashes);
       }
