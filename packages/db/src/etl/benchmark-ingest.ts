@@ -495,6 +495,38 @@ export async function bulkIngestRunStats(
   return { newCount, dupCount: deduped.length - newCount };
 }
 
+/**
+ * Keeps a run attempt out of the published benchmark state until `publishRunIngest`, when no
+ * benchmark row of it exists yet. A re-ingest of an attempt that already has rows stays published.
+ */
+export async function holdRunIngest(
+  sql: Sql,
+  githubRunId: number,
+  runAttempt: number,
+): Promise<void> {
+  await sql`
+    insert into pending_run_ingests (github_run_id, run_attempt)
+    select ${githubRunId}, ${runAttempt}
+    where not exists (
+      select 1 from workflow_runs wr
+      join benchmark_results br on br.workflow_run_id = wr.id
+      where wr.github_run_id = ${githubRunId} and wr.run_attempt = ${runAttempt}
+    )
+    on conflict do nothing
+  `;
+}
+
+export async function publishRunIngest(
+  sql: Sql,
+  githubRunId: number,
+  runAttempt: number,
+): Promise<void> {
+  await sql`
+    delete from pending_run_ingests
+    where github_run_id = ${githubRunId} and run_attempt = ${runAttempt}
+  `;
+}
+
 export async function bulkUpsertAvailability(
   sql: Sql,
   rows: {

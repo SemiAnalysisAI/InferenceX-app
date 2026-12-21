@@ -69,7 +69,9 @@ import {
   bulkIngestBenchmarkRows,
   bulkIngestRunStats,
   bulkUpsertAvailability,
+  holdRunIngest,
   insertServerLogFilePaths,
+  publishRunIngest,
 } from './etl/benchmark-ingest';
 import { findUnlinkedTraceReplayIds, persistPreparedTraceReplay } from './etl/trace-replay-ingest';
 import {
@@ -436,6 +438,7 @@ async function main(): Promise<void> {
     ...new Set(changelogs.flatMap((c) => c.entries.flatMap((e) => (e.prLink ? [e.prLink] : [])))),
   ];
 
+  if (!evalsOnly) await holdRunIngest(sql, runId, runAttemptNum);
   const workflowRunId = await getOrCreateWorkflowRun({
     githubRunId: runId,
     runAttempt: runAttemptNum,
@@ -447,6 +450,8 @@ async function main(): Promise<void> {
     createdAt: workflowGhInfo?.createdAt || triggerGhInfo?.createdAt || new Date().toISOString(),
     appendOnly,
     ghInfo: workflowGhInfo,
+    // Staging can ingest a run before it concludes, since stage-results does not wait for it.
+    requireConclusion: process.env.INGEST_DATABASE_TARGET !== 'staging',
   });
   if (workflowRunId === null) {
     console.log(
@@ -522,474 +527,484 @@ async function main(): Promise<void> {
     report.detail.benchmarkFiles = files.length;
     const perJobPoints = perJobPointKeys(files);
 
-    for (const [fileIndex, file] of files.entries()) {
-      const fileStart = Date.now();
-      const relativeFile = file.path;
-      console.log(
-        `  [${fileIndex + 1}/${files.length}] ${relativeFile} (${formatBytes(file.bytes)})`,
-      );
-      if (file.unreadable !== undefined) {
-        console.warn(`  [WARN] Failed to parse ${relativeFile}: ${file.unreadable}`);
-        telemetryExpectationsUnknown = true;
-        powerPublicationErrors.push(`Unreadable benchmark JSON: ${relativeFile}`);
-        report.detail.unreadableBenchmarkFiles++;
-        console.log(`    skipped unreadable JSON (${elapsed(fileStart)})`);
-        console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
-        continue;
-      }
-      console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
-      report.detail.rawBenchmarkRows += file.rows.length + file.nonObjectRows;
-      report.counts.benchmark.unmapped += file.nonObjectRows;
-
-      for (const { raw } of file.rows) {
-        const datasetSlug = datasetSlugFromBenchmarkRow(raw);
-        if (datasetSlug) datasetSlugs.add(datasetSlug);
-      }
-
-      let fileExpectationsUnknown = file.nonObjectRows > 0;
-      const aggregateFile = !file.path.startsWith('bmk_');
-      let coveredRows = 0;
-      const rows = file.rows.flatMap(({ raw, mapped, failed, withheld }) => {
-        if (mapped && aggregateFile && perJobPoints.has(benchmarkPointKey(mapped))) {
-          coveredRows++;
-          return [];
-        }
-        if (withheld) {
-          const point = `${relativeFile}: ${withheld}`;
-          console.log(`    withheld required-power point: ${point}`);
-          report.counts.benchmark.skipped++;
-          report.withheldRequiredPower.push(point);
-          powerPublicationWarnings.push(`Required-power point not published: ${point}`);
-          return [];
-        }
-        if (mapped) return [mapped];
-        if (!failed) fileExpectationsUnknown = true;
-        if (failed) {
-          report.counts.benchmark.skipped++;
-          report.detail.failedRunRows++;
-        } else report.counts.benchmark.unmapped++;
-        const issue = unmappedPowerResultIssue(raw, failed, relativeFile);
-        if (issue) report.counts.power.unmapped++;
-        if (issue && 'error' in issue) powerPublicationErrors.push(issue.error);
-        else if (issue) powerPublicationWarnings.push(issue.warning);
-        return [];
-      });
-      if (fileExpectationsUnknown) telemetryExpectationsUnknown = true;
-
-      console.log(`    mapped rows: ${rows.length}`);
-      report.counts.benchmark.skipped += coveredRows;
-      report.detail.coveredByPerJobFiles += coveredRows;
-      if (coveredRows > 0) {
-        console.log(`    skipped ${coveredRows} row(s) already held by per-job files`);
-      }
-      if (rows.length === 0) {
-        console.log(`    skipped; no mappable rows (${elapsed(fileStart)})`);
-        continue;
-      }
-
-      const parentDir = path.posix.basename(path.posix.dirname(file.path));
-      const configKey = parentDir.replace(/^bmk_/u, '');
-      const suffix = stripBmkAndAgenticPrefix(parentDir);
-      const isAgentx = parentDir.startsWith('bmk_agentic_');
-      const conc = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u)?.groups?.conc;
-      const trace = isAgentx
-        ? ((conc ? traceReplayPaths.get(`${suffix}|${conc}`) : undefined) ??
-          traceReplayPaths.get(suffix))
-        : undefined;
-      // The CSV contains profiling summaries. Do not decompress the JSON time
-      // series on the main thread, including when replaying an already-linked run.
-      const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
-      const jsonOnly = !csv?.length && Boolean(trace?.serverMetricsJson);
-      if (jsonOnly) {
-        tracker.recordDbWarning(
-          'trace_replay',
-          relativeFile,
-          'Server metrics JSON has no profiling CSV. Server token totals and cache rates absent from the producer result will remain unset.',
+    // A file that throws must not end the run while earlier files' link tasks still write.
+    try {
+      for (const [fileIndex, file] of files.entries()) {
+        const fileStart = Date.now();
+        const relativeFile = file.path;
+        console.log(
+          `  [${fileIndex + 1}/${files.length}] ${relativeFile} (${formatBytes(file.bytes)})`,
         );
-      }
-      if (csv || jsonOnly || trace?.profileJsonl) {
-        for (const { mapped, raw } of file.rows) {
-          if (!mapped || !rows.includes(mapped) || mapped.benchmarkType !== 'agentic_traces')
-            continue;
-          const candidate = csv || jsonOnly ? applyAgentxScrape(mapped, raw, csv) : undefined;
-          if (
-            trace?.profileJsonl &&
-            (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
-          ) {
-            const directory = path.dirname(trace.profileJsonl);
-            const sameExport =
-              csv &&
-              trace.serverMetricsCsv &&
-              path.dirname(trace.serverMetricsCsv) === directory &&
-              (!trace.serverMetricsJson || path.dirname(trace.serverMetricsJson) === directory);
-            const phase =
-              candidate?.pendingWindow && sameExport && csv
-                ? {
-                    csv,
-                    logged: await readAgentxPhaseLog(trace.profileJsonl, candidate.completed),
-                  }
-                : undefined;
-            // readline starts consuming immediately. Resolve the log before opening it.
-            const input = fs.createReadStream(trace.profileJsonl);
-            const lines = createInterface({ input, crlfDelay: Infinity });
-            try {
-              await processAgentxProfile(mapped.metrics, candidate, lines, phase);
-            } catch {
+        if (file.unreadable !== undefined) {
+          console.warn(`  [WARN] Failed to parse ${relativeFile}: ${file.unreadable}`);
+          telemetryExpectationsUnknown = true;
+          powerPublicationErrors.push(`Unreadable benchmark JSON: ${relativeFile}`);
+          report.detail.unreadableBenchmarkFiles++;
+          console.log(`    skipped unreadable JSON (${elapsed(fileStart)})`);
+          console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
+          continue;
+        }
+        console.log(`    raw rows: ${file.rows.length + file.nonObjectRows}`);
+        report.detail.rawBenchmarkRows += file.rows.length + file.nonObjectRows;
+        report.counts.benchmark.unmapped += file.nonObjectRows;
+
+        for (const { raw } of file.rows) {
+          const datasetSlug = datasetSlugFromBenchmarkRow(raw);
+          if (datasetSlug) datasetSlugs.add(datasetSlug);
+        }
+
+        let fileExpectationsUnknown = file.nonObjectRows > 0;
+        const aggregateFile = !file.path.startsWith('bmk_');
+        let coveredRows = 0;
+        const rows = file.rows.flatMap(({ raw, mapped, failed, withheld }) => {
+          if (mapped && aggregateFile && perJobPoints.has(benchmarkPointKey(mapped))) {
+            coveredRows++;
+            return [];
+          }
+          if (withheld) {
+            const point = `${relativeFile}: ${withheld}`;
+            console.log(`    withheld required-power point: ${point}`);
+            report.counts.benchmark.skipped++;
+            report.withheldRequiredPower.push(point);
+            powerPublicationWarnings.push(`Required-power point not published: ${point}`);
+            return [];
+          }
+          if (mapped) return [mapped];
+          if (!failed) fileExpectationsUnknown = true;
+          if (failed) {
+            report.counts.benchmark.skipped++;
+            report.detail.failedRunRows++;
+          } else report.counts.benchmark.unmapped++;
+          const issue = unmappedPowerResultIssue(raw, failed, relativeFile);
+          if (issue) report.counts.power.unmapped++;
+          if (issue && 'error' in issue) powerPublicationErrors.push(issue.error);
+          else if (issue) powerPublicationWarnings.push(issue.warning);
+          return [];
+        });
+        if (fileExpectationsUnknown) telemetryExpectationsUnknown = true;
+
+        console.log(`    mapped rows: ${rows.length}`);
+        report.counts.benchmark.skipped += coveredRows;
+        report.detail.coveredByPerJobFiles += coveredRows;
+        if (coveredRows > 0) {
+          console.log(`    skipped ${coveredRows} row(s) already held by per-job files`);
+        }
+        if (rows.length === 0) {
+          console.log(`    skipped; no mappable rows (${elapsed(fileStart)})`);
+          continue;
+        }
+
+        const parentDir = path.posix.basename(path.posix.dirname(file.path));
+        const configKey = parentDir.replace(/^bmk_/u, '');
+        const suffix = stripBmkAndAgenticPrefix(parentDir);
+        const isAgentx = parentDir.startsWith('bmk_agentic_');
+        const conc = path.posix.basename(file.path).match(/_conc(?<conc>\d+)\.json$/u)
+          ?.groups?.conc;
+        const trace = isAgentx
+          ? ((conc ? traceReplayPaths.get(`${suffix}|${conc}`) : undefined) ??
+            traceReplayPaths.get(suffix))
+          : undefined;
+        // The CSV contains profiling summaries. Do not decompress the JSON time
+        // series on the main thread, including when replaying an already-linked run.
+        const csv = trace?.serverMetricsCsv ? fs.readFileSync(trace.serverMetricsCsv) : null;
+        const jsonOnly = !csv?.length && Boolean(trace?.serverMetricsJson);
+        if (jsonOnly) {
+          tracker.recordDbWarning(
+            'trace_replay',
+            relativeFile,
+            'Server metrics JSON has no profiling CSV. Server token totals and cache rates absent from the producer result will remain unset.',
+          );
+        }
+        if (csv || jsonOnly || trace?.profileJsonl) {
+          for (const { mapped, raw } of file.rows) {
+            if (!mapped || !rows.includes(mapped) || mapped.benchmarkType !== 'agentic_traces')
+              continue;
+            const candidate = csv || jsonOnly ? applyAgentxScrape(mapped, raw, csv) : undefined;
+            if (
+              trace?.profileJsonl &&
+              (candidate || agentxEvidence(mapped.metrics).status !== 'verified')
+            ) {
+              const directory = path.dirname(trace.profileJsonl);
+              const sameExport =
+                csv &&
+                trace.serverMetricsCsv &&
+                path.dirname(trace.serverMetricsCsv) === directory &&
+                (!trace.serverMetricsJson || path.dirname(trace.serverMetricsJson) === directory);
+              const phase =
+                candidate?.pendingWindow && sameExport && csv
+                  ? {
+                      csv,
+                      logged: await readAgentxPhaseLog(trace.profileJsonl, candidate.completed),
+                    }
+                  : undefined;
+              // readline starts consuming immediately. Resolve the log before opening it.
+              const input = fs.createReadStream(trace.profileJsonl);
+              const lines = createInterface({ input, crlfDelay: Infinity });
+              try {
+                await processAgentxProfile(mapped.metrics, candidate, lines, phase);
+              } catch {
+                tracker.recordDbWarning(
+                  'trace_replay',
+                  relativeFile,
+                  'Could not verify profiling response usage; retaining token coverage warning.',
+                );
+              } finally {
+                lines.close();
+                input.destroy();
+              }
+            }
+            if (!jsonOnly && mapped.metrics.server_cache_incomplete) {
               tracker.recordDbWarning(
                 'trace_replay',
                 relativeFile,
-                'Could not verify profiling response usage; retaining token coverage warning.',
+                'Incomplete or ambiguous prefill counters; withholding server cache rates.',
               );
-            } finally {
-              lines.close();
-              input.destroy();
             }
           }
-          if (!jsonOnly && mapped.metrics.server_cache_incomplete) {
-            tracker.recordDbWarning(
-              'trace_replay',
-              relativeFile,
-              'Incomplete or ambiguous prefill counters; withholding server cache rates.',
+        }
+        const gpuMetricsArtifact =
+          gpuMetricsArtifacts.get(configKey) ?? gpuMetricsArtifacts.get(suffix);
+        let windows: AgentxWindowPlan = new Map();
+        if (parentDir.startsWith('bmk_agentic_') && gpuMetricsArtifact) {
+          try {
+            windows = agentxWindowPlan(
+              readPowerAuditValidations(
+                gpuMetricsArtifact.artifactDir,
+                gpuMetricsArtifact.artifactName,
+              ),
+            );
+          } catch (error) {
+            tracker.recordTelemetryError(`power audit for ${configKey}`, error);
+          }
+        }
+        const resolved: (BenchmarkParams & { configId: number })[] = [];
+        for (const row of rows) {
+          let configId: number;
+          try {
+            configId = await getOrCreateConfig(row.config);
+          } catch (error) {
+            telemetryExpectationsUnknown = true;
+            tracker.recordDbError('config', path.posix.basename(file.path), error);
+            report.counts.benchmark.failed++;
+            const publicationError = configWriteFailurePublicationError(row, relativeFile);
+            if (publicationError) powerPublicationErrors.push(publicationError);
+            continue;
+          }
+          const plan = planBenchmarkPoint(
+            { githubRunId: runIdNum, runAttempt: runAttemptNum },
+            { ...row, configId },
+            seenPointIdentities,
+          );
+          if (plan.kind === 'purged') {
+            console.log(
+              `    skipped purged benchmark point: config ${configId}, ${row.benchmarkType}, ` +
+                `isl ${row.isl}, osl ${row.osl}, conc ${row.conc}, offload ${row.offloadMode}, ` +
+                `recipe ${row.recipeFingerprint ?? 'legacy'}`,
+            );
+            report.counts.benchmark.skipped++;
+            report.detail.purgedPoints++;
+            continue;
+          }
+          if (plan.backfillId) {
+            console.log(
+              `    applied benchmark point backfill ${plan.backfillId}: ` +
+                `config ${configId}, conc ${row.conc}`,
             );
           }
+          resolved.push(
+            plan.point.config === row.config
+              ? plan.point
+              : { ...plan.point, configId: await getOrCreateConfig(plan.point.config) },
+          );
         }
-      }
-      const gpuMetricsArtifact =
-        gpuMetricsArtifacts.get(configKey) ?? gpuMetricsArtifacts.get(suffix);
-      let windows: AgentxWindowPlan = new Map();
-      if (parentDir.startsWith('bmk_agentic_') && gpuMetricsArtifact) {
-        try {
-          windows = agentxWindowPlan(
-            readPowerAuditValidations(
-              gpuMetricsArtifact.artifactDir,
-              gpuMetricsArtifact.artifactName,
+        const attached = attachAgentxAudits(
+          windows,
+          resolved,
+          (point) =>
+            `conc ${point.conc}, offload ${point.offloadMode}, recipe ${point.recipeFingerprint ?? 'legacy'}`,
+        );
+        for (const refusal of attached.refused) {
+          tracker.recordTelemetryError(
+            `power audit for ${configKey}`,
+            new Error(
+              `retained window at concurrency ${refusal.concurrency} covers ` +
+                `${refusal.points.length} points (${refusal.points.join('; ')}); provenance withheld`,
             ),
           );
-        } catch (error) {
-          tracker.recordTelemetryError(`power audit for ${configKey}`, error);
         }
-      }
-      const resolved: (BenchmarkParams & { configId: number })[] = [];
-      for (const row of rows) {
-        let configId: number;
-        try {
-          configId = await getOrCreateConfig(row.config);
-        } catch (error) {
-          telemetryExpectationsUnknown = true;
-          tracker.recordDbError('config', path.posix.basename(file.path), error);
-          report.counts.benchmark.failed++;
-          const publicationError = configWriteFailurePublicationError(row, relativeFile);
-          if (publicationError) powerPublicationErrors.push(publicationError);
-          continue;
-        }
-        const plan = planBenchmarkPoint(
-          { githubRunId: runIdNum, runAttempt: runAttemptNum },
-          { ...row, configId },
-          seenPointIdentities,
-        );
-        if (plan.kind === 'purged') {
-          console.log(
-            `    skipped purged benchmark point: config ${configId}, ${row.benchmarkType}, ` +
-              `isl ${row.isl}, osl ${row.osl}, conc ${row.conc}, offload ${row.offloadMode}, ` +
-              `recipe ${row.recipeFingerprint ?? 'legacy'}`,
+        const toInsert = attached.points;
+        for (const point of toInsert) {
+          const publication = powerPublicationPoint(
+            point,
+            `https://github.com/${REPO}/actions/runs/${runIdNum}/attempts/${runAttemptNum}`,
+            { path: relativeFile, sha256: file.sha256 },
           );
-          report.counts.benchmark.skipped++;
-          report.detail.purgedPoints++;
-          continue;
-        }
-        if (plan.backfillId) {
-          console.log(
-            `    applied benchmark point backfill ${plan.backfillId}: ` +
-              `config ${configId}, conc ${row.conc}`,
-          );
-        }
-        resolved.push(
-          plan.point.config === row.config
-            ? plan.point
-            : { ...plan.point, configId: await getOrCreateConfig(plan.point.config) },
-        );
-      }
-      const attached = attachAgentxAudits(
-        windows,
-        resolved,
-        (point) =>
-          `conc ${point.conc}, offload ${point.offloadMode}, recipe ${point.recipeFingerprint ?? 'legacy'}`,
-      );
-      for (const refusal of attached.refused) {
-        tracker.recordTelemetryError(
-          `power audit for ${configKey}`,
-          new Error(
-            `retained window at concurrency ${refusal.concurrency} covers ` +
-              `${refusal.points.length} points (${refusal.points.join('; ')}); provenance withheld`,
-          ),
-        );
-      }
-      const toInsert = attached.points;
-      for (const point of toInsert) {
-        const publication = powerPublicationPoint(
-          point,
-          `https://github.com/${REPO}/actions/runs/${runIdNum}/attempts/${runAttemptNum}`,
-          { path: relativeFile, sha256: file.sha256 },
-        );
-        const identity = benchmarkPublicationIdentity(point);
-        const key = stablePowerPointIdentity(identity);
-        const sibling = parentDir.startsWith('bmk_');
-        if (publication) {
-          const id = publicationIdentity(publication.identity);
-          if (sibling || !powerPublicationPoints.has(id))
-            powerPublicationPoints.set(id, publication);
-        }
-        if (sibling || !telemetryObservations.has(key)) {
-          telemetryObservations.set(key, {
-            identity,
-            artifactNames: gpuMetricsArtifact
-              ? [gpuMetricsArtifact.artifactName]
-              : parentDir.startsWith('bmk_')
-                ? expectedTelemetryArtifactNames(suffix)
-                : [],
-            produced: parentDir.startsWith('bmk_') ? Boolean(gpuMetricsArtifact) : null,
-          });
-        }
-      }
-      console.log(`    rows with resolved configs: ${toInsert.length}`);
-
-      if (toInsert.length > 0) {
-        try {
-          const insertStart = Date.now();
-          const { newCount, dupCount, insertedIds } = await bulkIngestBenchmarkRows(
-            sql,
-            toInsert,
-            workflowRunId,
-            date,
-            { hasAgentxProfile: Boolean(trace?.profileJsonl) },
-          );
-          console.log(
-            `    benchmark rows: +${newCount} new, ${dupCount} dup, ` +
-              `${insertedIds.length} id(s) (${elapsed(insertStart)})`,
-          );
-          totalNewBmk += newCount;
-          totalDupBmk += dupCount;
-          report.counts.benchmark.new += newCount;
-          report.counts.benchmark.duplicate += dupCount;
-
-          for (const r of toInsert) {
-            availRows.push({
-              model: r.config.model,
-              isl: r.isl,
-              osl: r.osl,
-              precision: r.config.precision,
-              hardware: r.config.hardware,
-              framework: r.config.framework,
-              specMethod: r.config.specMethod,
-              disagg: r.config.disagg,
-              benchmarkType: r.benchmarkType,
+          const identity = benchmarkPublicationIdentity(point);
+          const key = stablePowerPointIdentity(identity);
+          const sibling = parentDir.startsWith('bmk_');
+          if (publication) {
+            const id = publicationIdentity(publication.identity);
+            if (sibling || !powerPublicationPoints.has(id))
+              powerPublicationPoints.set(id, publication);
+          }
+          if (sibling || !telemetryObservations.has(key)) {
+            telemetryObservations.set(key, {
+              identity,
+              artifactNames: gpuMetricsArtifact
+                ? [gpuMetricsArtifact.artifactName]
+                : parentDir.startsWith('bmk_')
+                  ? expectedTelemetryArtifactNames(suffix)
+                  : [],
+              produced: parentDir.startsWith('bmk_') ? Boolean(gpuMetricsArtifact) : null,
             });
           }
+        }
+        console.log(`    rows with resolved configs: ${toInsert.length}`);
 
-          let serverLogLinked: Promise<void> | undefined;
-          if (parentDir.startsWith('bmk_') && insertedIds.length > 0) {
-            if (gpuMetricsArtifact && !gpuMetricsArtifactHoldsTelemetry(gpuMetricsArtifact)) {
-              telemetryNotCollectedArtifacts.add(gpuMetricsArtifact.artifactName);
-              report.counts.power.skipped++;
-              console.log(
-                `    gpu_metrics ${gpuMetricsArtifact.artifactName} held no telemetry; not collected`,
-              );
-              for (const row of toInsert) {
-                const point = telemetryObservations.get(
-                  stablePowerPointIdentity(benchmarkPublicationIdentity(row)),
-                );
-                if (point) point.notCollected = true;
-              }
-            } else if (gpuMetricsArtifact) {
-              try {
-                const gpuMetricsStart = Date.now();
-                const ingested = await withTransientDbRetry(`gpu_metrics for ${configKey}`, () =>
-                  ingestGpuMetricsArtifact(sql, {
-                    workflowRunId,
-                    artifact: gpuMetricsArtifact,
-                    benchmarkResultIds: insertedIds,
-                    expectedRunArtifacts,
-                    replacePointLinks: true,
-                  }),
-                );
-                if (ingested.seriesIds.length === 0)
-                  throw new Error(
-                    `No parseable telemetry series in ${gpuMetricsArtifact.artifactName}`,
-                  );
-                report.counts.power.new += ingested.seriesIds.length - ingested.seriesSkipped;
-                report.counts.power.duplicate += ingested.seriesSkipped;
-                report.detail.gpuMetricSamplesNew += ingested.samplesInserted;
+        if (toInsert.length > 0) {
+          try {
+            const insertStart = Date.now();
+            const { newCount, dupCount, insertedIds } = await bulkIngestBenchmarkRows(
+              sql,
+              toInsert,
+              workflowRunId,
+              date,
+              { hasAgentxProfile: Boolean(trace?.profileJsonl) },
+            );
+            console.log(
+              `    benchmark rows: +${newCount} new, ${dupCount} dup, ` +
+                `${insertedIds.length} id(s) (${elapsed(insertStart)})`,
+            );
+            totalNewBmk += newCount;
+            totalDupBmk += dupCount;
+            report.counts.benchmark.new += newCount;
+            report.counts.benchmark.duplicate += dupCount;
+
+            for (const r of toInsert) {
+              availRows.push({
+                model: r.config.model,
+                isl: r.isl,
+                osl: r.osl,
+                precision: r.config.precision,
+                hardware: r.config.hardware,
+                framework: r.config.framework,
+                specMethod: r.config.specMethod,
+                disagg: r.config.disagg,
+                benchmarkType: r.benchmarkType,
+              });
+            }
+
+            let serverLogLinked: Promise<void> | undefined;
+            if (parentDir.startsWith('bmk_') && insertedIds.length > 0) {
+              if (gpuMetricsArtifact && !gpuMetricsArtifactHoldsTelemetry(gpuMetricsArtifact)) {
+                telemetryNotCollectedArtifacts.add(gpuMetricsArtifact.artifactName);
+                report.counts.power.skipped++;
                 console.log(
-                  `    gpu_metrics ${ingested.seriesIds.length} series, ` +
-                    `+${ingested.samplesInserted} sample(s), ` +
-                    `${ingested.seriesSkipped} unchanged (${elapsed(gpuMetricsStart)})`,
+                  `    gpu_metrics ${gpuMetricsArtifact.artifactName} held no telemetry; not collected`,
                 );
-              } catch (error) {
-                tracker.recordTelemetryError(`gpu_metrics for ${configKey}`, error);
-                report.counts.power.failed++;
                 for (const row of toInsert) {
                   const point = telemetryObservations.get(
                     stablePowerPointIdentity(benchmarkPublicationIdentity(row)),
                   );
-                  if (point) point.error = errorMessage(error);
+                  if (point) point.notCollected = true;
                 }
-              }
-            }
-            const logArtifact =
-              serverLogArtifacts.get(configKey) ??
-              serverLogArtifacts.get(stripBmkAndAgenticPrefix(parentDir));
-            if (logArtifact) {
-              // Queued after gpu_metrics so the two never lock this config's rows at once.
-              serverLogLinked = serverLogLimiter
-                .run(async () => {
-                  const serverLogStart = Date.now();
-                  const logRoot = await serverLogArtifactRoot(
-                    logArtifact.artifactDir,
-                    logArtifact.artifactName,
+              } else if (gpuMetricsArtifact) {
+                try {
+                  const gpuMetricsStart = Date.now();
+                  const ingested = await withTransientDbRetry(`gpu_metrics for ${configKey}`, () =>
+                    ingestGpuMetricsArtifact(sql, {
+                      workflowRunId,
+                      artifact: gpuMetricsArtifact,
+                      benchmarkResultIds: insertedIds,
+                      expectedRunArtifacts,
+                      replacePointLinks: true,
+                    }),
                   );
-                  const logFiles = logRoot ? listServerLogFilePaths(logRoot) : [];
-                  const totalBytes = logFiles.reduce(
-                    (bytes, logFile) => bytes + fs.statSync(logFile.path).size,
-                    0,
-                  );
+                  if (ingested.seriesIds.length === 0)
+                    throw new Error(
+                      `No parseable telemetry series in ${gpuMetricsArtifact.artifactName}`,
+                    );
+                  report.counts.power.new += ingested.seriesIds.length - ingested.seriesSkipped;
+                  report.counts.power.duplicate += ingested.seriesSkipped;
+                  report.detail.gpuMetricSamplesNew += ingested.samplesInserted;
                   console.log(
-                    `    server_logs ${configKey}: ${logFiles.length} log/launch file(s) (${formatBytes(totalBytes)})`,
+                    `    gpu_metrics ${ingested.seriesIds.length} series, ` +
+                      `+${ingested.samplesInserted} sample(s), ` +
+                      `${ingested.seriesSkipped} unchanged (${elapsed(gpuMetricsStart)})`,
                   );
-                  await withTransientDbRetry(`server_logs for ${configKey}`, () =>
-                    insertServerLogFilePaths(sql, insertedIds, logFiles),
-                  );
-                  if (isAgentx) {
-                    await withTransientDbRetry(`AgentX KV capacity for ${configKey}`, async () => {
-                      const pools = await readAgentxKvCapacity(sql, insertedIds, {
-                        scrapeCsv: csv,
-                        endpointRoles: endpointRoles(file.rows[0]?.raw ?? {}),
-                      });
-                      for (const [id, patch] of pools) {
-                        if (Object.keys(patch).length > 0) {
-                          await sql`update benchmark_results set metrics = metrics || ${sql.json(patch)} where id = ${id}`;
-                        }
-                      }
-                    });
+                } catch (error) {
+                  tracker.recordTelemetryError(`gpu_metrics for ${configKey}`, error);
+                  report.counts.power.failed++;
+                  for (const row of toInsert) {
+                    const point = telemetryObservations.get(
+                      stablePowerPointIdentity(benchmarkPublicationIdentity(row)),
+                    );
+                    if (point) point.error = errorMessage(error);
                   }
-                  console.log(`    server_logs ${configKey}: linked (${elapsed(serverLogStart)})`);
-                })
-                .catch((error: unknown) => {
-                  tracker.recordDbError('server_logs', configKey, error);
-                });
-              serverLogTasks.push(serverLogLinked);
-            }
-          }
-
-          if (parentDir.startsWith('bmk_agentic_') && insertedIds.length > 0) {
-            const traceSubject = conc ? `${suffix} conc ${conc}` : suffix;
-            if (trace) {
-              try {
-                const traceStart = Date.now();
-                console.log(
-                  `    trace_replay ${suffix}: ` +
-                    `profile=${formatBytes(fileSize(trace.profileJsonl))}, ` +
-                    `server_csv=${formatBytes(fileSize(trace.serverMetricsCsv))}, ` +
-                    `server_json=${formatBytes(fileSize(trace.serverMetricsJson))}`,
-                );
-                const linkStart = Date.now();
-                console.log(
-                  `    trace_replay ${suffix}: checking ${insertedIds.length} benchmark row(s) for existing links`,
-                );
-                const unlinkedIds = await withTransientDbRetry(
-                  `trace_replay link check for ${suffix}`,
-                  () => findUnlinkedTraceReplayIds(sql, insertedIds),
-                );
-                console.log(
-                  `    trace_replay ${suffix}: found ${unlinkedIds.length} unlinked row(s) (${elapsed(linkStart)})`,
-                );
-                report.counts.trace.duplicate += insertedIds.length - unlinkedIds.length;
-                if (unlinkedIds.length === 0) {
-                  console.log(
-                    `    trace_replay ${suffix}: skipping blob insert; all benchmark rows already linked`,
-                  );
-                  console.log(`    trace_replay ${suffix}: done (${elapsed(traceStart)})`);
-                } else {
-                  console.log(`    trace_replay ${suffix}: queued for worker preparation`);
-                  const task = traceWorkerPool
-                    .run(
-                      {
-                        profileExportJsonl: trace.profileJsonl,
-                        serverMetricsCsv: trace.serverMetricsCsv,
-                        serverMetricsJson: trace.serverMetricsJson,
-                        metricsContext: {
-                          ...clientCoverage(
-                            file.rows.find(({ mapped }) => mapped === rows[0])?.raw ?? {},
-                            toInsert[0]?.metrics ?? {},
-                          ),
-                          framework: toInsert[0]?.config.framework,
-                          disagg: toInsert[0]?.config.disagg,
-                        },
-                      },
-                      // oxlint-disable-next-line no-loop-func -- each callback closes over this iteration's block-scoped trace metadata
-                      async (prepared) => {
-                        for (const warning of prepared.warnings) {
-                          tracker.recordDbWarning('trace_replay', traceSubject, warning);
-                        }
-                        console.log(
-                          `    trace_replay ${suffix}: compressed ` +
-                            `profile=${formatBytes(prepared.profileSize)} -> ${formatBytes(prepared.profileGz?.length)}, ` +
-                            `server_csv=${formatBytes(prepared.serverMetricsCsvSize)}, ` +
-                            `server_json=${formatBytes(prepared.serverMetricsJsonSize)} -> ` +
-                            `${formatBytes(prepared.serverMetricsJsonGz?.length)} ` +
-                            `(${(prepared.compressionMs / 1000).toFixed(1)}s)`,
-                        );
-                        console.log(
-                          `    trace_replay ${suffix}: computed derived JSON: ` +
-                            `chart_windows=${prepared.chartWindows}, ` +
-                            `timeline_requests=${prepared.timelineRequests} ` +
-                            `(${(prepared.computeMs / 1000).toFixed(1)}s)`,
-                        );
-                        // ATOM kv capacity and kv_cache_pool_tokens read the linked server log.
-                        await serverLogLinked;
-                        const linked = await traceUploadLimiter.run(() =>
-                          withTransientDbRetry(`trace_replay for ${suffix}`, () =>
-                            persistPreparedTraceReplay(sql, unlinkedIds, prepared, {
-                              progressLabel: suffix,
-                            }),
-                          ),
-                        );
-                        totalTraceReplayLinked += linked;
-                        report.counts.trace.new += linked;
-                        console.log(`    trace_replay ${suffix}: done (${elapsed(traceStart)})`);
-                      },
-                    )
-                    .catch((error: unknown) => {
-                      tracker.recordDbError('trace_replay', traceSubject, error);
-                      report.counts.trace.failed += unlinkedIds.length;
-                    });
-                  traceTasks.push(task);
                 }
-              } catch (error) {
-                tracker.recordDbError('trace_replay', traceSubject, error);
-                report.counts.trace.failed += insertedIds.length;
               }
-            } else {
-              console.log(`    trace_replay ${suffix}: missing sibling artifact`);
-              tracker.skips.traceReplayMissing++;
-              report.counts.trace.skipped += insertedIds.length;
+              const logArtifact =
+                serverLogArtifacts.get(configKey) ??
+                serverLogArtifacts.get(stripBmkAndAgenticPrefix(parentDir));
+              if (logArtifact) {
+                // Queued after gpu_metrics so the two never lock this config's rows at once.
+                serverLogLinked = serverLogLimiter
+                  .run(async () => {
+                    const serverLogStart = Date.now();
+                    const logRoot = await serverLogArtifactRoot(
+                      logArtifact.artifactDir,
+                      logArtifact.artifactName,
+                    );
+                    const logFiles = logRoot ? listServerLogFilePaths(logRoot) : [];
+                    const totalBytes = logFiles.reduce(
+                      (bytes, logFile) => bytes + fs.statSync(logFile.path).size,
+                      0,
+                    );
+                    console.log(
+                      `    server_logs ${configKey}: ${logFiles.length} log/launch file(s) (${formatBytes(totalBytes)})`,
+                    );
+                    await withTransientDbRetry(`server_logs for ${configKey}`, () =>
+                      insertServerLogFilePaths(sql, insertedIds, logFiles),
+                    );
+                    if (isAgentx) {
+                      await withTransientDbRetry(
+                        `AgentX KV capacity for ${configKey}`,
+                        async () => {
+                          const pools = await readAgentxKvCapacity(sql, insertedIds, {
+                            scrapeCsv: csv,
+                            endpointRoles: endpointRoles(file.rows[0]?.raw ?? {}),
+                          });
+                          for (const [id, patch] of pools) {
+                            if (Object.keys(patch).length > 0) {
+                              await sql`update benchmark_results set metrics = metrics || ${sql.json(patch)} where id = ${id}`;
+                            }
+                          }
+                        },
+                      );
+                    }
+                    console.log(
+                      `    server_logs ${configKey}: linked (${elapsed(serverLogStart)})`,
+                    );
+                  })
+                  .catch((error: unknown) => {
+                    tracker.recordDbError('server_logs', configKey, error);
+                  });
+                serverLogTasks.push(serverLogLinked);
+              }
             }
+
+            if (parentDir.startsWith('bmk_agentic_') && insertedIds.length > 0) {
+              const traceSubject = conc ? `${suffix} conc ${conc}` : suffix;
+              if (trace) {
+                try {
+                  const traceStart = Date.now();
+                  console.log(
+                    `    trace_replay ${suffix}: ` +
+                      `profile=${formatBytes(fileSize(trace.profileJsonl))}, ` +
+                      `server_csv=${formatBytes(fileSize(trace.serverMetricsCsv))}, ` +
+                      `server_json=${formatBytes(fileSize(trace.serverMetricsJson))}`,
+                  );
+                  const linkStart = Date.now();
+                  console.log(
+                    `    trace_replay ${suffix}: checking ${insertedIds.length} benchmark row(s) for existing links`,
+                  );
+                  const unlinkedIds = await withTransientDbRetry(
+                    `trace_replay link check for ${suffix}`,
+                    () => findUnlinkedTraceReplayIds(sql, insertedIds),
+                  );
+                  console.log(
+                    `    trace_replay ${suffix}: found ${unlinkedIds.length} unlinked row(s) (${elapsed(linkStart)})`,
+                  );
+                  report.counts.trace.duplicate += insertedIds.length - unlinkedIds.length;
+                  if (unlinkedIds.length === 0) {
+                    console.log(
+                      `    trace_replay ${suffix}: skipping blob insert; all benchmark rows already linked`,
+                    );
+                    console.log(`    trace_replay ${suffix}: done (${elapsed(traceStart)})`);
+                  } else {
+                    console.log(`    trace_replay ${suffix}: queued for worker preparation`);
+                    const task = traceWorkerPool
+                      .run(
+                        {
+                          profileExportJsonl: trace.profileJsonl,
+                          serverMetricsCsv: trace.serverMetricsCsv,
+                          serverMetricsJson: trace.serverMetricsJson,
+                          metricsContext: {
+                            ...clientCoverage(
+                              file.rows.find(({ mapped }) => mapped === rows[0])?.raw ?? {},
+                              toInsert[0]?.metrics ?? {},
+                            ),
+                            framework: toInsert[0]?.config.framework,
+                            disagg: toInsert[0]?.config.disagg,
+                          },
+                        },
+                        // oxlint-disable-next-line no-loop-func -- each callback closes over this iteration's block-scoped trace metadata
+                        async (prepared) => {
+                          for (const warning of prepared.warnings) {
+                            tracker.recordDbWarning('trace_replay', traceSubject, warning);
+                          }
+                          console.log(
+                            `    trace_replay ${suffix}: compressed ` +
+                              `profile=${formatBytes(prepared.profileSize)} -> ${formatBytes(prepared.profileGz?.length)}, ` +
+                              `server_csv=${formatBytes(prepared.serverMetricsCsvSize)}, ` +
+                              `server_json=${formatBytes(prepared.serverMetricsJsonSize)} -> ` +
+                              `${formatBytes(prepared.serverMetricsJsonGz?.length)} ` +
+                              `(${(prepared.compressionMs / 1000).toFixed(1)}s)`,
+                          );
+                          console.log(
+                            `    trace_replay ${suffix}: computed derived JSON: ` +
+                              `chart_windows=${prepared.chartWindows}, ` +
+                              `timeline_requests=${prepared.timelineRequests} ` +
+                              `(${(prepared.computeMs / 1000).toFixed(1)}s)`,
+                          );
+                          // ATOM kv capacity and kv_cache_pool_tokens read the linked server log.
+                          await serverLogLinked;
+                          const linked = await traceUploadLimiter.run(() =>
+                            withTransientDbRetry(`trace_replay for ${suffix}`, () =>
+                              persistPreparedTraceReplay(sql, unlinkedIds, prepared, {
+                                progressLabel: suffix,
+                              }),
+                            ),
+                          );
+                          totalTraceReplayLinked += linked;
+                          report.counts.trace.new += linked;
+                          console.log(`    trace_replay ${suffix}: done (${elapsed(traceStart)})`);
+                        },
+                      )
+                      .catch((error: unknown) => {
+                        tracker.recordDbError('trace_replay', traceSubject, error);
+                        report.counts.trace.failed += unlinkedIds.length;
+                      });
+                    traceTasks.push(task);
+                  }
+                } catch (error) {
+                  tracker.recordDbError('trace_replay', traceSubject, error);
+                  report.counts.trace.failed += insertedIds.length;
+                }
+              } else {
+                console.log(`    trace_replay ${suffix}: missing sibling artifact`);
+                tracker.skips.traceReplayMissing++;
+                report.counts.trace.skipped += insertedIds.length;
+              }
+            }
+          } catch (error) {
+            tracker.recordDbError('benchmark', path.posix.basename(file.path), error);
+            report.counts.benchmark.failed += toInsert.length;
           }
-        } catch (error) {
-          tracker.recordDbError('benchmark', path.posix.basename(file.path), error);
-          report.counts.benchmark.failed += toInsert.length;
         }
+        console.log(`    finished ${relativeFile} (${elapsed(fileStart)})`);
       }
-      console.log(`    finished ${relativeFile} (${elapsed(fileStart)})`);
+    } finally {
+      if (serverLogTasks.length > 0) {
+        console.log(`  Waiting for ${serverLogTasks.length} queued server log task(s)`);
+        await Promise.all(serverLogTasks);
+      }
+      if (traceTasks.length > 0) {
+        console.log(`  Waiting for ${traceTasks.length} queued trace replay task(s)`);
+        await Promise.all(traceTasks);
+      }
+      await traceWorkerPool.close();
     }
-    if (serverLogTasks.length > 0) {
-      console.log(`  Waiting for ${serverLogTasks.length} queued server log task(s)`);
-      await Promise.all(serverLogTasks);
-    }
-    if (traceTasks.length > 0) {
-      console.log(`  Waiting for ${traceTasks.length} queued trace replay task(s)`);
-      await Promise.all(traceTasks);
-    }
-    await traceWorkerPool.close();
     console.log(`  Benchmarks: +${totalNewBmk} new, ${totalDupBmk} dup`);
     if (totalTraceReplayLinked > 0 || tracker.skips.traceReplayMissing > 0) {
       console.log(
@@ -1017,6 +1032,15 @@ async function main(): Promise<void> {
       } catch (error) {
         tracker.recordDbError('availability', `${availRows.length} row(s)`, error);
       }
+    }
+    // A run whose points or availability did not all land stays unpublished until a rerun.
+    if (
+      report.detail.unreadableBenchmarkFiles === 0 &&
+      !tracker.dbWriteErrors.some(
+        ({ kind }) => kind === 'config' || kind === 'benchmark' || kind === 'availability',
+      )
+    ) {
+      await publishRunIngest(sql, runId, runAttemptNum);
     }
 
     if (datasetSlugs.size > 1) {

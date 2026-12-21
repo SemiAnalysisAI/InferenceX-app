@@ -59,6 +59,21 @@ refresh step: every writer, manual SQL included, leaves both exact when it commi
 A run ingest publishes in about 20 ms of database time where
 `REFRESH MATERIALIZED VIEW CONCURRENTLY` took about half a second.
 
+A CI run ingest commits each benchmark file on its own, so the published state must
+not follow those commits while the run is still landing (migration 035). Before it
+creates the run row, the ingest adds the run attempt to `pending_run_ingests` when the
+attempt has no results yet. Both refreshes rank runs through `published_workflow_runs`,
+the newest attempt of each GitHub run that is not pending, so the previous attempt or
+run stays published. Once every point and availability row has been written, the
+ingest deletes the row, which queues every line of the GitHub run and publishes the
+whole run at that commit. If a point, config or availability write fails, a benchmark
+file is unreadable, or the ingest stops, the attempt stays pending and a rerun of the
+ingest publishes it. A re-ingest of an attempt that already has results is not held.
+To publish what a stopped ingest wrote without a rerun, delete its row from
+`pending_run_ingests`. Truncating the table republishes every stored line. Two
+overlapping ingests of the same run attempt are not supported, because whichever
+finishes first publishes the run while the other is still writing.
+
 To check the maintained points against a full recompute, compare
 `latest_benchmark_points` before and after
 `select refresh_latest_benchmark_points(array(select distinct curve_scope from benchmark_curve_run_lines))`
@@ -113,7 +128,7 @@ which rebuilds every run.
 Every INSERT uses `ON CONFLICT DO UPDATE` or `DO NOTHING`. This means:
 
 - **Re-running ingest is safe**: Same CI run ingested twice produces identical results.
-- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off.
+- **Partial failures recover**: If ingest crashes mid-batch, re-running picks up where it left off. A first ingest that did not finish stays unpublished until then.
 - **No cleanup needed**: No "delete old data first" step that could leave the DB empty on failure.
 
 The unique constraints match natural keys (for benchmarks, workflow/config/scenario,
