@@ -7,6 +7,7 @@ import {
   EditableTcoBadges,
   TcoPriceTable,
   TcoPriceTableSlotsProvider,
+  tcoSliderMax,
 } from '@/components/ui/editable-tco-badges';
 
 let container: HTMLDivElement;
@@ -163,5 +164,47 @@ describe('TcoPriceTable', () => {
     expect(container.querySelector('[data-testid="reset"]')?.classList.contains('no-export')).toBe(
       true,
     );
+  });
+});
+
+describe('TCO cost slider', () => {
+  it('opens a slider for the focused chip and sends each step through onChange', () => {
+    const onChange = vi.fn();
+    act(() =>
+      root.render(
+        <TcoPriceTable
+          items={ITEMS}
+          editable
+          onChange={onChange}
+          testId="table"
+          cellTestId="cell"
+          inputIdPrefix="cost-input"
+        />,
+      ),
+    );
+    const input = container.querySelector<HTMLInputElement>('[data-testid="cost-input-gb300"]');
+    if (!input) throw new Error('missing input');
+    expect(document.querySelector('[data-testid="cost-input-gb300-slider"]')).toBeNull();
+    act(() => input.focus());
+    const slider = document.querySelector<HTMLInputElement>(
+      '[data-testid="cost-input-gb300-slider"]',
+    );
+    if (!slider) throw new Error('missing slider');
+    expect(slider.type).toBe('range');
+    expect(slider.max).toBe('7');
+    expect(slider.value).toBe('2.31');
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(slider, '4.5');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith('gb300', '4.50');
+  });
+
+  it('scales the slider to three times the first value, at least $2/hr', () => {
+    expect(tcoSliderMax('1.27')).toBe(4);
+    expect(tcoSliderMax('0.3')).toBe(2);
+    expect(tcoSliderMax('')).toBe(3);
+    expect(tcoSliderMax('10')).toBe(30);
   });
 });

@@ -1,6 +1,16 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { useLocale } from '@/lib/i18n/use-locale';
@@ -18,7 +28,7 @@ function twoDecimalValue(value: string): string {
   return value.trim() !== '' && Number.isFinite(parsed) ? parsed.toFixed(2) : value;
 }
 
-function TcoCostInput({
+function TcoCostField({
   id,
   testId,
   ariaLabel,
@@ -78,6 +88,136 @@ function TcoCostInput({
         {shown}
       </span>
     </>
+  );
+}
+
+const SLIDER_STRINGS = {
+  en: { hint: 'Drag to change $/chip/hr', slider: (label: string) => `${label} slider` },
+  zh: { hint: '拖动以调整 $/芯片/小时', slider: (label: string) => `${label} 滑块` },
+} as const;
+
+/**
+ * Upper end of the slider: three times the chip's first value, at least $2/hr. It stays put
+ * across reopenings unless a typed value goes past it.
+ */
+export function tcoSliderMax(value: string): number {
+  const parsed = Number(value);
+  const start = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return Math.max(2, Math.ceil(start * 3));
+}
+
+const CLOSE_DELAY_MS = 200;
+
+/**
+ * The inline cost input plus a hover popover with a slider, so a reader can drag a
+ * chip's $/chip/hr and watch every perf-per-TCO curve move as the value changes.
+ * Each slider step goes through the same onChange as typing in the input.
+ */
+function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
+  const { id, testId, ariaLabel, value, overridden, onChange, onCommit } = props;
+  const t = SLIDER_STRINGS[useLocale()];
+  const [open, setOpen] = useState(false);
+  const [max, setMax] = useState(() => tcoSliderMax(value));
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragging = useRef(false);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  useEffect(
+    () => () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+
+  const cancelClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const show = () => {
+    cancelClose();
+    if (!open) {
+      const current = Number(value);
+      setMax((prev) => (Number.isFinite(current) && current > prev ? tcoSliderMax(value) : prev));
+      setOpen(true);
+    }
+  };
+  const hideSoon = () => {
+    cancelClose();
+    if (dragging.current) return;
+    closeTimer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
+  };
+  const parsed = Number(value);
+  const sliderValue = value.trim() !== '' && Number.isFinite(parsed) ? Math.min(parsed, max) : 0;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <span
+          ref={anchorRef}
+          className="inline-flex items-baseline"
+          data-testid={`${testId}-hover`}
+          onPointerEnter={(event) => {
+            if (event.pointerType === 'mouse') show();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === 'mouse') hideSoon();
+          }}
+          onFocus={show}
+        >
+          <TcoCostField {...props} />
+        </span>
+      </PopoverAnchor>
+      <PopoverContent
+        side="bottom"
+        sideOffset={6}
+        className="no-export w-56 p-3"
+        data-testid={`${testId}-popover`}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if (anchorRef.current?.contains(event.target as Node)) event.preventDefault();
+        }}
+        onPointerEnter={cancelClose}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') hideSoon();
+        }}
+      >
+        <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+          <span>{t.hint}</span>
+          <span
+            className={cn(
+              'font-semibold tabular-nums',
+              overridden ? 'text-brand' : 'text-foreground',
+            )}
+          >
+            ${twoDecimalValue(value || '0')}
+          </span>
+        </div>
+        <input
+          type="range"
+          data-testid={`${testId}-slider`}
+          aria-label={t.slider(ariaLabel)}
+          aria-controls={id}
+          min={0}
+          max={max}
+          step={0.01}
+          value={sliderValue}
+          onPointerDown={() => {
+            dragging.current = true;
+          }}
+          onPointerUp={(event) => {
+            dragging.current = false;
+            onCommit?.(event.currentTarget.value);
+          }}
+          onKeyUp={(event) => onCommit?.(event.currentTarget.value)}
+          onChange={(event) => onChange(Number(event.target.value).toFixed(2))}
+          className="h-6 w-full cursor-pointer accent-brand"
+        />
+        <div className="flex justify-between text-2xs text-muted-foreground tabular-nums">
+          <span>$0</span>
+          <span>${max}</span>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
