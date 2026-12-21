@@ -1338,6 +1338,25 @@ describe('URL state ordering, debounce and route sync', () => {
     expect(new URL(buildShareUrl()).searchParams.get('g_model')).toBe('GLM-5.2');
   });
 
+  it('settles a debounced write on the page being left before a prepared navigation', async () => {
+    const { history, location } = setupWindow('', '/infx/profit-estimator/kimi-k3');
+    const { currentChartSearch, prepareNavigationUrlParams, writeUrlParams } =
+      await importUrlState();
+
+    writeUrlParams({ g_tco: 'internal' });
+    // The tab click reads the live chart state to build its href, then prepares the navigation.
+    currentChartSearch();
+    prepareNavigationUrlParams('/infx/inference?g_model=Kimi-K3&g_tco=internal');
+    // The router commits the destination before the debounce would have fired.
+    location.pathname = '/infx/inference';
+    location.search = '?g_model=Kimi-K3&g_tco=internal';
+    await advanceTimersByTimeAsync(150);
+
+    expect(history.replaceState.mock.calls.map((call) => call[2])).toEqual([
+      '/infx/profit-estimator/kimi-k3/tco-basis/internal',
+    ]);
+  });
+
   it('previews a navigation without applying it, dropping values a profit route omits', async () => {
     setupWindow('?c_mw=20', '/infx/calculator');
     const { peekNavigationUrlParams, readUrlParams } = await importUrlState();
