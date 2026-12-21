@@ -36,6 +36,7 @@ import {
   getInferenceNavigationModel,
   subscribeInferenceNavigationModel,
 } from '@/lib/routing/inference-navigation-state';
+import { useUiv } from '@/lib/redesign/use-uiv';
 import { cn } from '@/lib/shared/utils';
 
 // Keep the quotes catalog out of the other dashboard tabs' initial JavaScript.
@@ -43,7 +44,7 @@ const SupportersBar = dynamic(() =>
   import('@/components/quotes/supporters-bar').then((module) => module.SupportersBar),
 );
 
-const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
+export const TAB_LABELS_EN: Record<DashboardRouteKey, string> = {
   inference: 'Inference Performance',
   powerx: 'PowerX',
   evaluation: 'Accuracy Evals',
@@ -148,6 +149,7 @@ function useTabIndicator(current: DashboardRouteKey, gateUnlocked: boolean) {
 }
 
 export function TabNav({ footer }: { footer?: ReactNode }) {
+  const uiv = useUiv();
   const pathname = usePathname();
   const featureGateUnlocked = useFeatureGate();
   const locale = pathname === '/zh' || pathname.startsWith('/zh/') ? 'zh' : 'en';
@@ -210,6 +212,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
     }
     return href;
   };
+
+  // A redesign variant moves these sections into the header's task nav and More menu.
+  if (uiv !== 0) return footer ?? null;
 
   return (
     <div className="mb-1 lg:mb-2">

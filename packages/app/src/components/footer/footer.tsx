@@ -14,7 +14,7 @@ import { useLocale } from '@/lib/i18n/use-locale';
 import { StarButton } from './footer-star-cta';
 import { AGENTX_ROUTE, getDashboardRoute } from '@/lib/routing/dashboard-routes';
 
-const STRINGS = {
+export const FOOTER_STRINGS = {
   en: {
     description:
       'Continuous open-source AI accelerator system benchmarking. Real-world, reproducible, auditable performance data trusted by trillion dollar AI infrastructure operators like OpenAI, Meta, Oracle, Microsoft, etc.',
@@ -108,11 +108,11 @@ const FOOTER_EVENT_PROPERTIES = { placement: 'footer' } as const;
 const LINK_CLASS =
   'inline-flex min-h-11 items-center rounded-md py-1 text-sm leading-snug text-muted-foreground transition-colors hover:text-foreground hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-8';
 
-type FooterStringKey = keyof (typeof STRINGS)['en'];
+type FooterStringKey = keyof (typeof FOOTER_STRINGS)['en'];
 
 type FooterLink = readonly [id: string, href: string, label: FooterStringKey, event?: string];
 
-const LINK_GROUPS: readonly {
+export const FOOTER_LINK_GROUPS: readonly {
   heading: FooterStringKey;
   links: readonly FooterLink[];
 }[] = [
@@ -202,7 +202,7 @@ const LINK_GROUPS: readonly {
 export const Footer = () => {
   const locale = useLocale();
   const pathname = usePathname();
-  const t = STRINGS[locale];
+  const t = FOOTER_STRINGS[locale];
   const prefix = locale === 'zh' ? '/zh' : '';
   if (isEmbedPathname(pathname)) return null;
   return (
@@ -241,7 +241,7 @@ export const Footer = () => {
             data-testid="footer-links"
             className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-6 break-words sm:grid-cols-3 xl:grid-cols-5"
           >
-            {LINK_GROUPS.map((group) => (
+            {FOOTER_LINK_GROUPS.map((group) => (
               <div
                 key={group.heading}
                 data-testid={`footer-links-${group.heading}`}

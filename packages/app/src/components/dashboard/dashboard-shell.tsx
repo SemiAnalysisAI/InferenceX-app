@@ -8,6 +8,8 @@ import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 
+import { useUiv } from '@/lib/redesign/use-uiv';
+
 // No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
 // the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
 // to load renders nothing rather than replacing the dashboard with the error page.
@@ -32,6 +34,8 @@ const ClosedSubmissionModal = dynamic(
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  // A redesign variant keeps the first screen for the chart: no timed nudges over it.
+  const uiv = useUiv();
   const {
     providers: providerCapabilities,
     dashboardNudge,
@@ -64,7 +68,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {dashboardNudge && <NudgeEngine scope="dashboard" />}
+      {dashboardNudge && uiv === 0 && <NudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
         <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>

@@ -234,6 +234,8 @@ interface ChartControlsProps {
   drafterHelp?: ReactNode;
   /** Extra details on each model's row in the model dropdown, e.g. its benchmark history. */
   modelDetails?: ReadonlyMap<string, ReactNode>;
+  /** `bar` renders only the model and precision selects, for a redesign variant's filter row. */
+  layout?: 'bar';
 }
 
 export default function ChartControls({
@@ -246,6 +248,7 @@ export default function ChartControls({
   powerXControls,
   drafterHelp,
   modelDetails,
+  layout,
 }: ChartControlsProps) {
   const chipConfigId = useId();
   const locale = useLocale();
@@ -335,7 +338,11 @@ export default function ChartControls({
   const handleModelDrafterChange = (value: Model, drafter: string | null) => {
     setSelectedModelDrafter?.(value, drafter);
     if (value === selectedModel) {
-      track('inference_drafter_selected', { ...analyticsContext, model: value, drafter });
+      track('inference_drafter_selected', {
+        ...analyticsContext,
+        model: value,
+        drafter,
+      });
       return;
     }
     handleModelChange(value);
@@ -604,6 +611,17 @@ export default function ChartControls({
       )}
     </>
   );
+
+  if (layout === 'bar') {
+    return (
+      <TooltipProvider>
+        <div className="oq-bar-selects" data-testid="question-filter-selects">
+          <div className="min-w-0">{modelSelector}</div>
+          {availablePrecisions.length > 0 && <div className="min-w-0">{precisionSelector}</div>}
+        </div>
+      </TooltipProvider>
+    );
+  }
 
   if (powerXSurface) {
     return (
