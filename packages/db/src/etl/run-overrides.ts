@@ -612,6 +612,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
       appendOnly: true,
     },
   },
+  {
+    id: 'run-50716574460-restore-append-only',
+    reason:
+      'Audited exception: PR #5856 reran the three DeepSeek-V4.1-Flash GB300 TileRT DEP32 points on tilert 0.2.1.post1 for decode metrics, and PR #5855 reran the TP8 and TP24 points of the same curve on 0.1.8.post1 in run 50716565768. The curve was one run before; split across two config keys and two PRs, the DEP32 run was ingested as a full replacement and hid the two TP points. Those points were measured the same day and carry forward.',
+    githubRunId: 50716574460,
+    runAttempt: 1,
+    baseRef: '0d5f4b1d61eabb7a426e3c5756e8f14a711a2ce5',
+    headRef: 'd39319ebf919c811b9bd7f19065b039b324e9b6d',
+    set: {
+      appendOnly: true,
+    },
+  },
 ];
 
 export type JsonValue =
