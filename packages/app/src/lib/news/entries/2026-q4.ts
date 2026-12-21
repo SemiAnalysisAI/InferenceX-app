@@ -4,6 +4,35 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-kimi-k31-pro-gpt-ada-mi355x-gb300',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'results',
+    logo: LOGO.openai,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'gb300_dynamo-gpt-ada',
+      pinned: ['mi355x_gpt-ada', 'vr200_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_gpt-ada', 'gb300_dynamo-gpt-ada'],
+    },
+    en: {
+      title:
+        'OpenAI GPT-Ada Kimi K3.1 Pro results on MI355X and GB300 NVL72 join InferenceX as an Official Preview',
+      summary:
+        'SemiAnalysis benchmarked and validated OpenAI’s Kimi K3.1 Pro results on AgentX 1.0. GPT-Ada rewrote the GPU kernels and changed how they are scheduled across GPUs. On MI355X it raises peak P90 speed from 336 to 571 tok/s/user and delivers up to 2.09x the tokens per dollar of the best public GB300 NVL72 implementation. On GB300 NVL72 at 500 tok/s/user it delivers 4.64x the throughput per GPU of the best public GB300 NVL72 implementation and 2.14x the tokens per dollar of the best public Vera Rubin NVL72 stack.',
+    },
+    zh: {
+      title:
+        'OpenAI GPT-Ada 在 MI355X 和 GB300 NVL72 上的 Kimi K3.1 Pro 结果以官方预览形式加入 InferenceX',
+      summary:
+        'SemiAnalysis 在 AgentX 1.0 上对 OpenAI 的 Kimi K3.1 Pro 结果进行了基准测试和验证。GPT-Ada 重写了 GPU kernel，并调整了它们在多块 GPU 之间的调度方式。在 MI355X 上，P90 单用户峰值速度从 336 提高到 571 tok/s/user，每美元 token 数最高达到 GB300 NVL72 最佳公开实现的 2.09 倍。在 GB300 NVL72 上，500 tok/s/user 时的单卡吞吐量达到 GB300 NVL72 最佳公开实现的 4.64 倍，每美元 token 数达到 Vera Rubin NVL72 最佳公开方案的 2.14 倍。',
+    },
+  },
+  {
     id: '2026-12-21-kimi-k31-pro-gb300-tokenspeed',
     date: '2026-12-21',
     publishedAt: '2026-12-21T07:04:35Z',
