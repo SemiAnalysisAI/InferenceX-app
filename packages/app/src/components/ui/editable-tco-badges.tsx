@@ -92,11 +92,16 @@ function TcoCostField({
 }
 
 /**
- * Upper end of the slider: three times the chip's first value, at least $2/hr. It stays put
- * across reopenings unless a typed value goes past it.
+ * Upper end of the slider: three times the chip's first value, at least $2/hr (or finer
+ * bounds for non-two-decimal rates like $/kWh). Stays put across reopenings unless a typed
+ * value goes past it.
  */
-export function tcoSliderMax(value: string): number {
+export function tcoSliderMax(value: string, twoDecimals = true): number {
   const parsed = Number(value);
+  if (!twoDecimals) {
+    const start = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 0.1;
+    return Math.max(0.5, Math.ceil(start * 4 * 100) / 100);
+  }
   const start = value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
   return Math.max(2, Math.ceil(start * 3));
 }
@@ -112,12 +117,23 @@ const CLOSE_DELAY_MS = 200;
  * same onChange as typing, so every perf-per-TCO curve fed by this price moves while the
  * reader drags.
  */
-function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
-  const { id, testId, ariaLabel, value, overridden, onChange, onCommit } = props;
+function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: string }) {
+  const {
+    id,
+    testId,
+    ariaLabel,
+    value,
+    overridden,
+    twoDecimals = true,
+    unit,
+    onChange,
+    onCommit,
+  } = props;
   const [open, setOpen] = useState(false);
-  const [max, setMax] = useState(() => tcoSliderMax(value));
+  const [max, setMax] = useState(() => tcoSliderMax(value, twoDecimals));
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragging = useRef(false);
+  const pointerInside = useRef(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   useEffect(
     () => () => {
@@ -134,13 +150,17 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
     cancelClose();
     if (open) return;
     const current = Number(value);
-    setMax((prev) => (Number.isFinite(current) && current > prev ? tcoSliderMax(value) : prev));
+    setMax((prev) =>
+      Number.isFinite(current) && current > prev ? tcoSliderMax(value, twoDecimals) : prev,
+    );
     setOpen(true);
   };
   const hideSoon = () => {
     cancelClose();
     if (dragging.current) return;
-    closeTimer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
+    closeTimer.current = setTimeout(() => {
+      if (!pointerInside.current && !dragging.current) setOpen(false);
+    }, CLOSE_DELAY_MS);
   };
 
   return (
@@ -149,10 +169,16 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
       className="inline-flex items-baseline"
       data-testid={`${testId}-hover`}
       onPointerEnter={(event) => {
-        if (event.pointerType === 'mouse') show();
+        if (event.pointerType === 'mouse') {
+          pointerInside.current = true;
+          show();
+        }
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse') hideSoon();
+        if (event.pointerType === 'mouse') {
+          pointerInside.current = false;
+          hideSoon();
+        }
       }}
       onPointerDown={(event) => {
         if (event.pointerType === 'touch' || event.pointerType === 'pen') show();
@@ -176,13 +202,22 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
             ariaLabel={ariaLabel}
             value={value}
             overridden={overridden}
+            twoDecimals={twoDecimals}
+            unit={unit}
             max={max}
             onChange={onChange}
             onCommit={onCommit}
-            onPointerEnter={cancelClose}
-            onPointerLeave={hideSoon}
+            onPointerEnter={() => {
+              pointerInside.current = true;
+              cancelClose();
+            }}
+            onPointerLeave={() => {
+              pointerInside.current = false;
+              hideSoon();
+            }}
             onDragChange={(active) => {
               dragging.current = active;
+              if (!active && !pointerInside.current) hideSoon();
             }}
           />
         </Suspense>
@@ -413,6 +448,7 @@ export function TcoPriceTable({
                       value={value}
                       overridden={overridden}
                       twoDecimals={twoDecimals}
+                      unit={header}
                       className="text-right font-semibold"
                       onChange={(raw) => onChange?.(base, raw)}
                       onCommit={onCommit ? (raw) => onCommit(base, raw) : undefined}
