@@ -95,6 +95,8 @@ export function useWipe(enabled: boolean, touch: boolean, locked: boolean) {
     };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
+    // A page scrollbar coming or going moves the centred stage without resizing it or the window.
+    observer.observe(document.documentElement);
     window.addEventListener('resize', resize);
     // Only the original finger continues after pan-y cancels the pointer.
     const follow = (event: TouchEvent) => {

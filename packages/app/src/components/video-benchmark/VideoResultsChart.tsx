@@ -364,7 +364,10 @@ function pointPosition(node: Element): { x: number; y: number } | null {
   return match?.groups ? { x: Number(match.groups.x), y: Number(match.groups.y) } : null;
 }
 
-/** Measuring a text forces a layout and the marks redraw every frame, so each width is measured once per font load. */
+/**
+ * Measuring a text forces a layout and the marks redraw every frame, so each width is measured
+ * once per font load and theme, whose root class sets the font.
+ */
 const measuredWidths = new Map<string, number>();
 if (typeof document !== 'undefined')
   document.fonts?.addEventListener('loadingdone', () => measuredWidths.clear());
@@ -372,7 +375,7 @@ if (typeof document !== 'undefined')
 /** Rendered text width, with a character estimate where layout is unavailable. */
 function textWidth(node: SVGTextElement, size: number, estimate = 0.6): number {
   const text = node.textContent ?? '';
-  const key = `${size}\n${node.getAttribute('font-weight') ?? ''}\n${text}`;
+  const key = `${document.documentElement.className}\n${size}\n${node.getAttribute('font-weight') ?? ''}\n${text}`;
   const kept = measuredWidths.get(key);
   if (kept !== undefined) return kept;
   const width = node.getComputedTextLength();

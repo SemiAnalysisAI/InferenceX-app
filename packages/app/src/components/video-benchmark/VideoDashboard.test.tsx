@@ -119,6 +119,8 @@ const legendReset = () => get<HTMLButtonElement>('[data-testid="video-results-le
 const offStage = (hardware: string) =>
   hardwarePoints(hardware).filter((point) => !Object.hasOwn(point.dataset, 'clipRole'));
 const playing = () => points('[data-clip-role="playing"]');
+const playingBadgeWidth = () =>
+  Number(get('[data-clip-badge="playing"] rect').getAttribute('width'));
 const clipVideo = () => $('[data-testid="video-results-clip"][data-hardware="b200"] video');
 const previousRun = () =>
   get('[data-testid="results-run-context"] button[aria-label="Previous run"]');
@@ -1935,6 +1937,59 @@ describe('VideoGenX Results', () => {
     click(await eventually(() => get('label[for="video-results-high-contrast"]')));
     await eventually(() => expect(fillOf('b200')).not.toBe(standard));
     expect(searchParam('i_hc')).toBe('1');
+  });
+
+  it('takes a double click on the detail’s Back to the overview, not past it', async () => {
+    await mount();
+    const traversals = vi.spyOn(window.history, 'back');
+    const overview = window.location.href;
+    for (const _visit of [1, 2]) {
+      await openPoint('b200');
+      const back = await eventually(() => get('[data-testid="results-detail-back"]'));
+      // Both clicks land before the first traversal's popstate, as when they queue behind a long task.
+      click(back);
+      click(back);
+      await eventually(() => expect($('[data-testid="video-results-detail"]')).toBeNull());
+      expect(window.location.href).toBe(overview);
+    }
+    expect(traversals).toHaveBeenCalledTimes(2);
+    traversals.mockRestore();
+  });
+
+  it('closes the detail again after a back/forward cache restore', async () => {
+    await mount();
+    await openPoint('b200');
+    // After a reload Back leaves the document, so no popstate comes back to this page.
+    const traversals = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    const back = await eventually(() => get('[data-testid="results-detail-back"]'));
+    click(back);
+    // Forward restores the page from the back/forward cache, which fires pageshow, not popstate.
+    dispatch(window, new PageTransitionEvent('pageshow', { persisted: true }));
+    click(back);
+    expect(traversals).toHaveBeenCalledTimes(2);
+    traversals.mockRestore();
+  });
+
+  it('sizes the Playing badge to its label measured under the current theme', async () => {
+    // A theme can set its own font. Here labels measure wider under the dark theme's root class.
+    const measure = vi
+      .spyOn(
+        SVGElement.prototype as unknown as { getComputedTextLength: () => number },
+        'getComputedTextLength',
+      )
+      .mockImplementation(function (this: SVGElement) {
+        const glyph = document.documentElement.classList.contains('dark') ? 9 : 7;
+        return (this.textContent?.length ?? 0) * glyph;
+      });
+    await mount({ theme: 'light' });
+    // "Playing" is 7 glyphs, plus 8 px of play icon and 12 px of padding.
+    await eventually(() => expect(playingBadgeWidth()).toBe(7 * 7 + 20));
+    dispatch(window, new StorageEvent('storage', { key: 'theme', newValue: 'dark' }));
+    await eventually(() => expect(document.documentElement.classList.contains('dark')).toBe(true));
+    await eventually(() => expect(playingBadgeWidth()).toBe(7 * 9 + 20));
+    measure.mockRestore();
+    localStorage.removeItem('theme');
+    document.documentElement.classList.remove('dark');
   });
 
   it('hides every pill from the inference Line Labels switch', async () => {

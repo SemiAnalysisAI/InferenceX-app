@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, vi } from 'bun:test';
 
 import type { NewsEntry } from './news';
 import {
@@ -33,6 +33,16 @@ function memoryStore(initial: Record<string, string[]> = {}) {
   const store: SentStore = {
     sentIds: (key) => Promise.resolve(sent.has(key) ? new Set(sent.get(key)) : null),
     markSent,
+    claim: (key, id) => {
+      const set = sent.get(key) ?? new Set<string>();
+      if (set.has(id)) return Promise.resolve(false);
+      sent.set(key, set.add(id));
+      return Promise.resolve(true);
+    },
+    release: (key, id) => {
+      sent.get(key)?.delete(id);
+      return Promise.resolve();
+    },
     seed: markSent,
   };
   return { store, sent };
@@ -82,7 +92,8 @@ describe('notifyNews', () => {
     expect(posts.filter(([url]) => url === B)).toHaveLength(1);
   });
 
-  it('stops at a failed post, keeps earlier marks, and leaves other webhooks unaffected', async () => {
+  it('stops at a failed post, which stays marked, and leaves other webhooks unaffected', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { store, sent } = memoryStore({ [webhookKey(A)]: ['old'], [webhookKey(B)]: ['old'] });
     const results = await notifyNews({
       entries: [entry('old', '2026-10-01'), entry('x', '2026-11-01'), entry('y', '2026-11-02')],
@@ -101,7 +112,10 @@ describe('notifyNews', () => {
       error: 'HTTP 500',
     });
     expect(results[1].posted).toEqual(['x', 'y']);
-    expect(sent.get(webhookKey(A))).toEqual(new Set(['old', 'x']));
+    // Slack may have accepted y before the failure, so no later run posts it again.
+    expect(sent.get(webhookKey(A))).toEqual(new Set(['old', 'x', 'y']));
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 
   it('marks backdated entries sent without posting them', async () => {

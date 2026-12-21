@@ -8,6 +8,7 @@ import {
   MoveHorizontal,
   PanelLeftDashed,
 } from 'lucide-react';
+import { group as groupBy } from 'd3';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { InfoHelp } from '@/components/ui/option-info';
@@ -291,7 +292,7 @@ function pickerLabels(points: readonly VideoPoint[], locale: 'en' | 'zh', unoffi
   const names = new Map(points.map((p) => [stagePointKey(p), identity(p)]));
   const label = (p: VideoPoint) => names.get(stagePointKey(p)) ?? identity(p);
   const distinguish = (detail: (p: VideoPoint) => string | null | undefined) => {
-    for (const [name, peers] of Map.groupBy(points, label)) {
+    for (const [name, peers] of groupBy(points, label)) {
       if (peers.length < 2 || new Set(peers.map(detail)).size < 2) continue;
       for (const p of peers) names.set(stagePointKey(p), `${name} · ${detail(p) ?? '—'}`);
     }
@@ -365,9 +366,17 @@ export default function VideoResultsClips({
   const [failedKeys, setFailedKeys] = useState<ReadonlySet<string>>(new Set());
   const failed = failedKeys.size > 0;
   const [retry, setRetry] = useState(0);
+  /**
+   * A named run's point is read live when it has no published copy, so its read is kept apart
+   * from published reads, except a published side, which holds whether or not the run is named.
+   */
+  const sideKey = (point: VideoPoint) => {
+    const key = sourceKey(point);
+    return point.runId === unofficialRun && !cache.current.get(key) ? `${key}\nlive` : key;
+  };
   /** Undefined while its read is in flight; null when there is none. */
   const sideOf = (point: VideoPoint) => {
-    const key = sourceKey(point);
+    const key = sideKey(point);
     if (cache.current.has(key)) return cache.current.get(key) ?? null;
     return failedKeys.has(key) ? null : undefined;
   };
@@ -549,13 +558,16 @@ export default function VideoResultsClips({
   const loading = wanted.some((point) => sideOf(point) === undefined);
   useEffect(() => {
     const controller = new AbortController();
-    const missing = wanted.filter((point) => !cache.current.has(sourceKey(point)));
+    const missing = wanted.flatMap((point) => {
+      const key = sideKey(point);
+      return cache.current.has(key) ? [] : [{ point, key }];
+    });
     setFailedKeys((previous) => (previous.size > 0 ? new Set() : previous));
     void Promise.allSettled(
-      missing.map(async (point) => {
+      missing.map(async ({ point, key }) => {
         const side = await readSide(point, unofficialRun, controller.signal);
         if (controller.signal.aborted) return null;
-        cache.current.set(sourceKey(point), side);
+        cache.current.set(key, side);
         setRevision((n) => n + 1);
         return side;
       }),
@@ -563,9 +575,7 @@ export default function VideoResultsClips({
       if (controller.signal.aborted) return;
       setFailedKeys(
         new Set(
-          missing
-            .filter((_, index) => results[index].status === 'rejected')
-            .map((point) => sourceKey(point)),
+          missing.filter((_, index) => results[index].status === 'rejected').map(({ key }) => key),
         ),
       );
     });
@@ -580,8 +590,8 @@ export default function VideoResultsClips({
   );
   useEffect(() => {
     if (!peeked) return undefined;
-    const key = sourceKey(peeked);
-    if (cache.current.has(key) || wanted.some((p) => sourceKey(p) === key)) return undefined;
+    const key = sideKey(peeked);
+    if (cache.current.has(key) || wanted.some((p) => sideKey(p) === key)) return undefined;
     const controller = new AbortController();
     readSide(peeked, unofficialRun, controller.signal)
       .then((side) => {
@@ -618,7 +628,7 @@ export default function VideoResultsClips({
         [...new Set([...wanted, ...drawn])].flatMap((p) => {
           const side = sideOf(p);
           if (side === undefined)
-            return failedPeeks.has(sourceKey(p)) ? [[stagePointKey(p), null, null]] : [];
+            return failedPeeks.has(sideKey(p)) ? [[stagePointKey(p), null, null]] : [];
           const found = side
             ? pairedGroup(resultsClipGroups([side]), group)?.clips.get(side.hardwareKey)
             : undefined;
