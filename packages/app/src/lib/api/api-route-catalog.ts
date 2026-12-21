@@ -2471,7 +2471,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: '3d93776ba4d37f3b5481308ed01450361244c439d0c671834286a597864690f4',
+    sourceSha256: '6bd2065ef8679b9d201d8511d3e9fc88ffc91e0afcd115187ebe6c3d0821af66',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
