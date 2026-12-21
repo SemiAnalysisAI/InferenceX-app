@@ -4,6 +4,34 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-kimi-k31-pro-gb300-tokenspeed',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T07:04:35Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_tokenspeed'],
+      before: '2026-12-15',
+      after: '2026-12-21',
+      runs: { before: '49196020839', after: '50494313748' },
+      rulers: { at: [100, 150] },
+    },
+    en: {
+      title: 'TokenSpeed raises peak Kimi K3.1 Pro throughput per GPU by 18% on GB300 NVL72',
+      summary:
+        'Three new FP4 AgentX configurations with DSpark lift TokenSpeed’s measured peak from 61,029 to 71,992 tok/s/GPU. Against TokenSpeed’s December 15 curve, throughput per GPU is 1.54x higher at a P90 speed of 100 tok/s/user and 1.32x higher at 150 tok/s/user. At 100 tok/s/user, TokenSpeed on GB300 NVL72 is now SOTA.',
+    },
+    zh: {
+      title: '在 GB300 NVL72 上，TokenSpeed 将 Kimi K3.1 Pro 的单卡峰值吞吐量提高了 18%',
+      summary:
+        '在采用 DSpark 的 FP4 AgentX 测试中，TokenSpeed 新增了三种配置，实测单卡峰值吞吐量从 61,029 提高到 71,992 tok/s/GPU。与 TokenSpeed 12 月 15 日的曲线相比，P90 单用户速度为 100 tok/s/user 时单卡吞吐量提升至 1.54 倍，150 tok/s/user 时提升至 1.32 倍。在 100 tok/s/user 下，GB300 NVL72 上的 TokenSpeed 目前达到 SOTA 水平。',
+    },
+  },
+  {
     id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
     date: '2026-12-21',
     publishedAt: '2026-12-21T02:43:42Z',
