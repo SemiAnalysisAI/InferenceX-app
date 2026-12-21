@@ -1,0 +1,1881 @@
+/*
+ * Site redesign, round 2: "One Screen, One Question". Every rule is scoped to `html[data-uiv]`,
+ * which only the `infx-uiv` cookie sets, so the production design is untouched. The markup is in
+ * `src/components/redesign/one-question`; the three variants share it and differ here.
+ */
+
+/* The production header, landing page and news chrome give way to the variant's own. */
+html[data-uiv] [data-uiv-default] {
+  display: none !important;
+}
+
+html[data-uiv] .autumn-leaves {
+  display: none;
+}
+
+/* ---------- Tokens ---------- */
+
+html[data-uiv] {
+  /* Chrome: header, ticker, tab bar. */
+  --oq-chrome: var(--card);
+  --oq-chrome-fg: var(--foreground);
+  --oq-chrome-muted: color-mix(in oklab, var(--foreground) 62%, transparent);
+  --oq-chrome-rule: color-mix(in oklab, var(--border) 30%, transparent);
+  --oq-tape: color-mix(in oklab, var(--brand) 9%, var(--card));
+  --oq-tape-fg: var(--foreground);
+  /* The featured series, its number and the active control. */
+  --oq-accent: var(--brand-fill);
+  --oq-accent-fg: #ffffff;
+  --oq-mark: color-mix(in oklab, var(--brand) 16%, transparent);
+  --oq-rule: color-mix(in oklab, var(--border) 30%, transparent);
+  --oq-rule-strong: color-mix(in oklab, var(--border) 55%, transparent);
+  --oq-soft: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --oq-dim: color-mix(in oklab, var(--foreground) 64%, transparent);
+  --oq-radius: 0.625rem;
+  --oq-num-font: inherit;
+  --oq-headline-weight: 500;
+  --oq-headline-size: clamp(1.3rem, 0.95rem + 1.25vw, 2rem);
+}
+
+html.dark[data-uiv] {
+  --oq-accent-fg: #131416;
+  --oq-mark: color-mix(in oklab, var(--brand) 22%, transparent);
+}
+
+/* 1 · Answer Sheet: light editorial. Paper ground, hairlines, a marker stroke under numbers. */
+html[data-uiv='1'] {
+  --radius: 0.5rem;
+  --oq-radius: 0.5rem;
+}
+
+html.light[data-uiv='1'] {
+  --background: #f6f4ef;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --accent: #efece5;
+  --muted: #c9c5bb;
+  --muted-foreground: #3b3a36;
+  --border: #6b675e;
+  --brand: #0a6fad;
+  --brand-fill: #0a5f95;
+  --oq-tape: #ebe7de;
+}
+
+html.dark[data-uiv='1'] {
+  --background: #121314;
+  --card: #1a1b1d;
+  --popover: #1a1b1d;
+  --oq-tape: #202225;
+}
+
+/* 2 · Night Desk: the chrome and the answer band are always dark; content follows the theme. */
+html[data-uiv='2'] {
+  --radius: 0.75rem;
+  --oq-radius: 0.75rem;
+  --oq-chrome: #0b1014;
+  --oq-chrome-fg: #f2f4f5;
+  --oq-chrome-muted: #a9b3ba;
+  --oq-chrome-rule: #25313a;
+  --oq-tape: #121b22;
+  --oq-tape-fg: #f2f4f5;
+  --oq-headline-weight: 600;
+}
+
+html.light[data-uiv='2'] {
+  --background: #e9edf0;
+  --card: #ffffff;
+  --border: #55616b;
+  --brand-fill: #0a5f95;
+}
+
+html.dark[data-uiv='2'] {
+  --background: #0b1014;
+  --card: #121a21;
+  --popover: #121a21;
+  --accent: #172028;
+  --muted: #26313a;
+}
+
+/* 3 · Ticker Tape: high contrast. Pure ground, solid rules, square corners, mono numerals. */
+html[data-uiv='3'] {
+  --radius: 0rem;
+  --oq-radius: 0rem;
+  --oq-num-font: var(--font-uiv-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --oq-headline-weight: 700;
+  --oq-rule: var(--foreground);
+  --oq-rule-strong: var(--foreground);
+  --oq-chrome: var(--foreground);
+  --oq-chrome-fg: var(--background);
+  --oq-chrome-muted: color-mix(in oklab, var(--background) 78%, transparent);
+  --oq-chrome-rule: color-mix(in oklab, var(--background) 30%, transparent);
+  --oq-tape: #ffd60a;
+  --oq-tape-fg: #000000;
+  --oq-mark: #ffd60a;
+  --oq-dim: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+
+html.light[data-uiv='3'] {
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --muted: #d4d4d4;
+  --muted-foreground: #1a1a1a;
+  --accent: #f1f1f1;
+  --border: #000000;
+  --input: #000000;
+  --ring: #000000;
+  --brand: #0047c2;
+  --brand-fill: #0047c2;
+  --oq-accent: #0047c2;
+}
+
+html.dark[data-uiv='3'] {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --popover: #0a0a0a;
+  --popover-foreground: #ffffff;
+  --muted: #333333;
+  --muted-foreground: #e6e6e6;
+  --accent: #1a1a1a;
+  --border: #ffffff;
+  --input: #ffffff;
+  --ring: #ffffff;
+  --brand: #ffd60a;
+  --brand-fill: #ffd60a;
+  --oq-accent: #ffd60a;
+  --oq-accent-fg: #000000;
+  --oq-mark: color-mix(in oklab, #ffd60a 30%, transparent);
+}
+
+html[data-uiv='3'] [data-slot='card'] {
+  border: 2px solid var(--foreground);
+  box-shadow: none;
+}
+
+/* ---------- Header, ticker, tab bar ---------- */
+
+html[data-uiv] .oq-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  margin-bottom: 1rem;
+  background: var(--oq-chrome);
+  color: var(--oq-chrome-fg);
+  border-bottom: 1px solid var(--oq-chrome-rule);
+}
+
+html[data-uiv] .oq-header-row {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  height: 3.5rem;
+}
+
+html[data-uiv] .oq-brand {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+}
+
+html[data-uiv] .oq-nav {
+  display: none;
+  min-width: 0;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+html[data-uiv] .oq-nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 3.5rem;
+  padding: 0 0.7rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--oq-chrome-muted);
+  cursor: pointer;
+  transition: color 120ms;
+}
+
+html[data-uiv] .oq-nav-item:hover,
+html[data-uiv] .oq-nav-item[aria-current='page'],
+html[data-uiv] .oq-nav-item[data-active],
+html[data-uiv] .oq-nav-item[aria-expanded='true'] {
+  color: var(--oq-chrome-fg);
+}
+
+html[data-uiv] .oq-nav-item[aria-current='page']::after,
+html[data-uiv] .oq-nav-item[data-active]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.7rem 0 0.7rem;
+  height: 3px;
+  background: var(--oq-chrome-fg);
+}
+
+html[data-uiv] .oq-nav-item:focus-visible,
+html[data-uiv] .oq-tabbar-item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+html[data-uiv] .oq-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+html[data-uiv='2'] .oq-header-actions :is(a, button),
+html[data-uiv='3'] .oq-header-actions :is(a, button) {
+  color: var(--oq-chrome-fg);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-uiv='2'] .oq-header-actions :is(a, button):hover,
+html[data-uiv='3'] .oq-header-actions :is(a, button):hover {
+  background: color-mix(in oklab, var(--oq-chrome-fg) 14%, transparent);
+}
+
+html[data-uiv='2'] .oq-brand,
+html[data-uiv='3'] .oq-brand {
+  color: var(--oq-chrome-fg);
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv] .oq-nav {
+    display: flex;
+  }
+}
+
+@media (max-width: 1359px) {
+  html[data-uiv] .oq-nav-item[data-wide] {
+    display: none;
+  }
+}
+
+html[data-uiv] .oq-ticker {
+  background: var(--oq-tape);
+  color: var(--oq-tape-fg);
+  border-top: 1px solid var(--oq-chrome-rule);
+  font-size: 0.8125rem;
+}
+
+html[data-uiv] .oq-ticker-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2rem;
+  white-space: nowrap;
+}
+
+html[data-uiv] .oq-ticker-label {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html[data-uiv] .oq-ticker-item {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+html[data-uiv] .oq-ticker-item time {
+  flex-shrink: 0;
+  font-family: var(--oq-num-font);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+html[data-uiv] .oq-ticker-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-uiv] .oq-ticker-item:hover .oq-ticker-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+html[data-uiv] .oq-ticker-steps,
+html[data-uiv] .oq-ticker-all {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+
+html[data-uiv] .oq-ticker-steps button {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: var(--oq-radius);
+}
+
+html[data-uiv] .oq-ticker-steps button:hover {
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+
+html[data-uiv] .oq-ticker-all {
+  font-weight: 600;
+}
+
+html[data-uiv] .oq-ticker-all:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 768px) {
+  html[data-uiv] .oq-ticker-steps,
+  html[data-uiv] .oq-ticker-all {
+    display: inline-flex;
+  }
+}
+
+html[data-uiv] .oq-delta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0.05rem 0.4rem;
+  border-radius: calc(var(--oq-radius) * 0.6);
+  background: var(--oq-accent);
+  color: var(--oq-accent-fg);
+  font-family: var(--oq-num-font);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+html[data-uiv] .oq-delta[data-empty] {
+  background: transparent;
+  color: var(--oq-dim);
+  font-family: inherit;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--oq-rule-strong);
+}
+
+html[data-uiv='3'] .oq-ticker .oq-delta {
+  background: #000000;
+  color: #ffd60a;
+}
+
+html[data-uiv] .oq-tabbar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--oq-chrome);
+  color: var(--oq-chrome-muted);
+  border-top: 1px solid var(--oq-chrome-rule);
+}
+
+html[data-uiv] .oq-tabbar-item {
+  display: flex;
+  min-width: 0;
+  height: 3.5rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+html[data-uiv] .oq-tabbar-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-uiv] .oq-tabbar-item[aria-current='page'],
+html[data-uiv] .oq-tabbar-item[data-active],
+html[data-uiv] .oq-tabbar-item[data-state='open'] {
+  color: var(--oq-chrome-fg);
+  box-shadow: inset 0 3px 0 var(--oq-chrome-fg);
+}
+
+@media (max-width: 1023px) {
+  html[data-uiv] body {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+
+  html[data-uiv] [data-uiv-picker] {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+    left: auto;
+    right: 0.75rem;
+    translate: none;
+    transform: none;
+    align-items: flex-end;
+  }
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv] .oq-tabbar {
+    display: none;
+  }
+}
+
+/* The More menu: every footer link and dashboard tab. */
+html[data-uiv] .oq-more-popover {
+  width: min(60rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--oq-radius);
+}
+
+html[data-uiv] .oq-alltools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1.5rem;
+}
+
+@media (min-width: 768px) {
+  html[data-uiv] .oq-alltools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv] .oq-alltools {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+html[data-uiv] .oq-alltools h3 {
+  margin-bottom: 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-alltools a {
+  display: block;
+  padding: 0.3rem 0;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+html[data-uiv] .oq-alltools a:hover,
+html[data-uiv] .oq-alltools a[aria-current='page'] {
+  color: var(--oq-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Sheets: Settings drawer, Filters sheet, More sheet ---------- */
+
+html[data-uiv] .oq-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 0.35);
+}
+
+html[data-uiv] .oq-sheet {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
+}
+
+html[data-uiv] .oq-sheet:focus {
+  outline: none;
+}
+
+html[data-uiv] .oq-sheet[data-side='right'] {
+  inset: 0 0 0 auto;
+  width: min(44rem, 100vw);
+  border-left: 1px solid var(--oq-rule-strong);
+  animation: oq-slide-left 180ms ease-out;
+}
+
+html[data-uiv] .oq-sheet[data-side='bottom'] {
+  inset: auto 0 0 0;
+  max-height: 86dvh;
+  border-top: 1px solid var(--oq-rule-strong);
+  border-radius: calc(var(--oq-radius) * 1.6) calc(var(--oq-radius) * 1.6) 0 0;
+  animation: oq-slide-up 200ms ease-out;
+}
+
+html[data-uiv] .oq-sheet[data-side='bottom']::before {
+  content: '';
+  align-self: center;
+  width: 2.5rem;
+  height: 0.25rem;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--oq-rule-strong);
+}
+
+/* An open sheet owns the screen: the preview picker steps aside. */
+html[data-uiv]:has(.oq-sheet) [data-uiv-picker] {
+  display: none;
+}
+
+html[data-uiv] .oq-answer {
+  scroll-margin-top: 6.5rem;
+}
+
+@keyframes oq-slide-left {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes oq-slide-up {
+  from {
+    transform: translateY(2rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-uiv] .oq-sheet {
+    animation: none !important;
+  }
+}
+
+html[data-uiv] .oq-sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem 0.75rem;
+  border-bottom: 1px solid var(--oq-rule);
+}
+
+html[data-uiv] .oq-sheet-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+html[data-uiv] .oq-sheet-hint {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
+
+html[data-uiv] .oq-sheet-body [data-slot='card'] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+html[data-uiv] .oq-sheet-footer {
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--oq-rule);
+}
+
+html[data-uiv] .oq-sheet-footer .oq-primary-button {
+  width: 100%;
+}
+
+html[data-uiv] .oq-sheet-tasks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+html[data-uiv] .oq-sheet-tasks a {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--oq-rule-strong);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+html[data-uiv] .oq-sheet-tasks a[aria-current='page'] {
+  border-color: var(--oq-accent);
+  color: var(--oq-accent);
+}
+
+/* ---------- Buttons and links ---------- */
+
+html[data-uiv] :is(.oq-settings-button, .oq-filter-button, .oq-chip-button, .oq-primary-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: var(--oq-radius);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+html[data-uiv] .oq-settings-button,
+html[data-uiv] .oq-filter-button {
+  height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--oq-rule-strong);
+  background: var(--card);
+  font-size: 0.875rem;
+}
+
+html[data-uiv] .oq-filter-button {
+  width: 100%;
+  height: 2.75rem;
+  justify-content: flex-start;
+}
+
+html[data-uiv] .oq-filter-summary {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-weight: 500;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-chip-button {
+  height: 1.875rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--oq-rule-strong);
+  background: transparent;
+  font-size: 0.8125rem;
+}
+
+html[data-uiv] :is(.oq-settings-button, .oq-filter-button, .oq-chip-button):hover {
+  background: var(--oq-soft);
+  border-color: var(--foreground);
+}
+
+html[data-uiv] .oq-primary-button {
+  height: 2.5rem;
+  padding: 0 1rem;
+  background: var(--oq-accent);
+  color: var(--oq-accent-fg);
+  font-size: 0.9375rem;
+}
+
+html[data-uiv] .oq-primary-button:hover {
+  filter: brightness(1.1);
+}
+
+html[data-uiv] .oq-icon-button {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--oq-radius);
+  cursor: pointer;
+}
+
+html[data-uiv] .oq-icon-button:hover {
+  background: var(--oq-soft);
+}
+
+html[data-uiv] .oq-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: var(--oq-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+html[data-uiv] .oq-link:hover {
+  text-decoration-color: currentColor;
+}
+
+html[data-uiv]
+  :is(
+    .oq-settings-button,
+    .oq-filter-button,
+    .oq-chip-button,
+    .oq-primary-button,
+    .oq-icon-button,
+    .oq-link,
+    .oq-tab,
+    .oq-card,
+    .oq-ledger-row,
+    .oq-tool,
+    .oq-change-row
+  ):focus-visible {
+  outline: 2px solid var(--oq-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The stated result ---------- */
+
+html[data-uiv] .oq-question {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+html[data-uiv] .oq-kicker {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oq-accent);
+}
+
+html[data-uiv] .oq-headline {
+  max-width: 62rem;
+  font-size: var(--oq-headline-size);
+  font-weight: var(--oq-headline-weight);
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* Chinese breaks at punctuation and spaces first, so a unit such as 美元 stays whole. */
+html[data-uiv] .oq-headline:lang(zh) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+html[data-uiv] .oq-headline[data-state='loading'],
+html[data-uiv] .oq-headline[data-state='empty'] {
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-headline b {
+  font-weight: 700;
+}
+
+html[data-uiv] .oq-num {
+  font-family: var(--oq-num-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+html[data-uiv] .oq-headline .oq-num {
+  padding: 0 0.12em;
+  background: linear-gradient(transparent 58%, var(--oq-mark) 58%);
+}
+
+html[data-uiv] .oq-headline .oq-featured {
+  color: var(--oq-accent);
+}
+
+html[data-uiv] .oq-fineprint {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-count {
+  font-family: var(--oq-num-font);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+/* ---------- Filter bar and metric tabs ---------- */
+
+html[data-uiv] .oq-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.25rem;
+}
+
+html[data-uiv] .oq-filterbar > .oq-settings-button {
+  margin-left: auto;
+}
+
+html[data-uiv] .oq-bar-selects {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+html[data-uiv] .oq-bar-selects > div:first-child {
+  width: 17rem;
+}
+
+html[data-uiv] .oq-bar-selects > div:nth-child(2) {
+  width: 8.5rem;
+}
+
+/* One row: the select's own label is read by screen readers only. */
+html[data-uiv] .oq-bar-selects div:has(> label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-uiv] .oq-tabs {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--oq-rule-strong);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+}
+
+html[data-uiv] .oq-tab {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  border-radius: calc(var(--oq-radius) * 0.7);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--oq-dim);
+  cursor: pointer;
+}
+
+html[data-uiv] .oq-tab:hover {
+  color: var(--foreground);
+  background: var(--oq-soft);
+}
+
+html[data-uiv] .oq-tab[aria-selected='true'],
+html[data-uiv] .oq-tab[aria-pressed='true'] {
+  background: var(--oq-accent);
+  color: var(--oq-accent-fg);
+}
+
+html[data-uiv] .oq-tab-short {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* Four tabs share one row on a phone, under their short names. */
+  html[data-uiv] .oq-filterbar .oq-tabs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  html[data-uiv] .oq-filterbar .oq-tab {
+    min-height: 2.25rem;
+    justify-content: center;
+    padding: 0 0.25rem;
+  }
+
+  html[data-uiv] .oq-filterbar .oq-tab-long {
+    display: none;
+  }
+
+  html[data-uiv] .oq-filterbar .oq-tab-short {
+    display: inline;
+  }
+
+  html[data-uiv] .oq-filterbar .oq-open-full,
+  html[data-uiv] main:not(.oq-landing, .oq-log) .oq-question .oq-fineprint {
+    display: none;
+  }
+
+  html[data-uiv] .oq-kicker {
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+  }
+
+  html[data-uiv] .oq-bar-selects {
+    width: 100%;
+  }
+
+  html[data-uiv] .oq-bar-selects > div:first-child {
+    width: auto;
+    flex: 1;
+  }
+}
+
+/* 2 · the rail takes the width the button would need; the provenance row carries the link. */
+html[data-uiv='2'] .oq-filterbar .oq-open-full {
+  display: none;
+}
+
+/* ---------- Provenance row ---------- */
+
+html[data-uiv] .oq-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--oq-rule);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+  font-size: 0.8125rem;
+}
+
+html[data-uiv] .oq-provenance-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.1rem;
+}
+
+html[data-uiv] .oq-provenance-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+html[data-uiv] .oq-provenance-facts dt {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-provenance-facts dd {
+  font-family: var(--oq-num-font);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-uiv] .oq-provenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+html[data-uiv] .oq-provenance-note {
+  display: flex;
+  flex-basis: 100%;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--oq-rule);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-provenance-note b {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* The small mark a preview series carries in place of a callout box on the plot. */
+html[data-uiv] .oq-preview-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 0.35rem;
+  border: 1px solid #c98a12;
+  border-radius: calc(var(--oq-radius) * 0.5);
+  color: #9a6400;
+  font-family: var(--font-sans);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+html.dark[data-uiv] .oq-preview-mark {
+  border-color: #f7b041;
+  color: #f7b041;
+}
+
+html[data-uiv] .oq-headline .oq-preview-mark {
+  margin: 0 0.1em 0 0.15em;
+  font-size: 0.6875rem;
+  vertical-align: 0.45em;
+}
+
+/* Night Desk sets the sentence on a dark band in both themes. */
+html[data-uiv='2'] .oq-headline .oq-preview-mark {
+  border-color: #f7b041;
+  color: #f7b041;
+}
+
+html[data-uiv] .oq-ledger-name .oq-preview-mark {
+  margin-left: 0.5rem;
+  vertical-align: 0.1em;
+}
+
+/* ---------- Ledger ---------- */
+
+html[data-uiv] .oq-ledger {
+  margin-top: 0.5rem;
+  border: 1px solid var(--oq-rule);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+}
+
+html[data-uiv] .oq-ledger-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--oq-rule);
+}
+
+html[data-uiv] .oq-section-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html[data-uiv] .oq-ledger-rows > li + li {
+  border-top: 1px solid var(--oq-rule);
+}
+
+html[data-uiv] .oq-ledger-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1.75rem minmax(0, 1.4fr) minmax(0, 1fr) 5.5rem 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem;
+  text-align: left;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+html[data-uiv] .oq-ledger-row:hover {
+  background: var(--oq-soft);
+}
+
+html[data-uiv] .oq-ledger-rank,
+html[data-uiv] .oq-ledger-value,
+html[data-uiv] .oq-ledger-share {
+  font-family: var(--oq-num-font);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-uiv] .oq-ledger-rank {
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-ledger-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+html[data-uiv] .oq-ledger-bar {
+  height: 0.5rem;
+  background: var(--oq-soft);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+html[data-uiv] .oq-ledger-bar > span {
+  display: block;
+  height: 100%;
+  background: color-mix(in oklab, var(--foreground) 38%, transparent);
+  border-radius: inherit;
+}
+
+html[data-uiv] .oq-ledger-value {
+  text-align: right;
+  font-weight: 700;
+}
+
+html[data-uiv] .oq-ledger-share {
+  text-align: right;
+  font-size: 0.8125rem;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-ledger-row[aria-pressed='true'] {
+  background: var(--oq-mark);
+}
+
+html[data-uiv] .oq-ledger-row[aria-pressed='true'] .oq-ledger-name {
+  font-weight: 700;
+  color: var(--oq-accent);
+}
+
+html[data-uiv] .oq-ledger-row[aria-pressed='true'] .oq-ledger-bar > span {
+  background: var(--oq-accent);
+}
+
+html[data-uiv='3'] .oq-ledger-row[aria-pressed='true'] .oq-ledger-name {
+  color: var(--foreground);
+}
+
+html[data-uiv='3'] :is(.oq-ledger, .oq-provenance, .oq-tabs, .oq-card, .oq-tool) {
+  border-width: 2px;
+}
+
+html[data-uiv='3'] .oq-ledger-bar,
+html[data-uiv='3'] .oq-ledger-bar > span {
+  border-radius: 0;
+}
+
+@media (max-width: 639px) {
+  html[data-uiv] .oq-ledger-row {
+    grid-template-columns: 1.25rem minmax(0, 1fr) 4.75rem 3.25rem;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+  }
+
+  html[data-uiv] .oq-ledger-bar {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    height: 0.25rem;
+  }
+
+  html[data-uiv] .oq-ledger-header {
+    padding: 0.75rem;
+  }
+}
+
+/* ---------- Home ---------- */
+
+html[data-uiv] .oq-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'head' 'controls' 'chart' 'cards' 'ledger';
+  gap: 0.75rem;
+}
+
+html[data-uiv] .oq-answer-head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+html[data-uiv] .oq-answer-controls {
+  grid-area: controls;
+  margin-top: 0;
+}
+
+html[data-uiv] .oq-answer-chart {
+  grid-area: chart;
+  min-width: 0;
+}
+
+html[data-uiv] .oq-cards {
+  grid-area: cards;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+html[data-uiv] .oq-answer-ledger {
+  grid-area: ledger;
+  display: none;
+}
+
+html[data-uiv] .oq-bignum {
+  display: none;
+}
+
+html[data-uiv] .oq-card {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 6.5rem;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--oq-rule);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms;
+}
+
+html[data-uiv] .oq-card:hover {
+  border-color: var(--foreground);
+}
+
+html[data-uiv] .oq-card[aria-pressed='true'] {
+  border-color: var(--oq-accent);
+  box-shadow: inset 0 0 0 1px var(--oq-accent);
+}
+
+html[data-uiv] .oq-card-question {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-card[aria-pressed='true'] .oq-card-question {
+  color: var(--oq-accent);
+}
+
+html[data-uiv] .oq-card-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.4rem;
+  margin-top: auto;
+  font-family: var(--oq-num-font);
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+html[data-uiv] .oq-card-value small {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-card-answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+html[data-uiv] .oq-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (min-width: 768px) {
+  html[data-uiv] .oq-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  /* 1 · sentence across the top, chart full width, six cards in a row below. */
+  html[data-uiv='1'] .oq-cards {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  /* 2 · the question rail sits beside the chart. */
+  html[data-uiv='2'] .oq-answer {
+    grid-template-columns: 19rem minmax(0, 1fr);
+    grid-template-areas: 'head head' 'cards controls' 'cards chart';
+    column-gap: 1rem;
+  }
+
+  html[data-uiv='2'] .oq-cards {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  html[data-uiv='2'] .oq-card {
+    min-height: 0;
+  }
+
+  html[data-uiv='2'] .oq-card-value {
+    margin-top: 0;
+  }
+
+  /* 3 · the number first, the chart beside it, then the ledger. */
+  html[data-uiv='3'] .oq-answer {
+    grid-template-columns: 24rem minmax(0, 1fr);
+    grid-template-areas: 'controls controls' 'head chart' 'ledger ledger' 'cards cards';
+    column-gap: 1.5rem;
+  }
+
+  html[data-uiv='3'] .oq-cards {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  html[data-uiv='3'] .oq-answer-head .oq-headline {
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+}
+
+/* 2 · the answer sits in a dark band that continues the chrome. */
+html[data-uiv='2'] .oq-answer-head,
+html[data-uiv='2'] main:not(.oq-landing) .oq-question {
+  margin-top: -1rem;
+  padding: 1.25rem max(1rem, calc((100vw - 100%) / 2)) 1.25rem;
+  margin-inline: calc((100% - 100vw) / 2);
+  background: var(--oq-chrome);
+  color: var(--oq-chrome-fg);
+  --oq-dim: var(--oq-chrome-muted);
+  --oq-accent: #f7b041;
+  --oq-accent-fg: #131416;
+  --oq-mark: rgb(247 176 65 / 0.24);
+  --oq-rule-strong: #3a4853;
+  --oq-soft: rgb(255 255 255 / 0.08);
+  --card: #121b22;
+  --foreground: #f2f4f5;
+}
+
+/* 3 · number first. */
+html[data-uiv='3'] .oq-bignum {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.35rem;
+  border-bottom: 2px solid var(--foreground);
+}
+
+html[data-uiv='3'] .oq-bignum[data-state='loading'] {
+  min-height: 7.5rem;
+}
+
+html[data-uiv='3'] .oq-bignum-value {
+  font-family: var(--oq-num-font);
+  font-size: clamp(3.25rem, 2rem + 5vw, 5.5rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+
+html[data-uiv='3'] .oq-bignum-unit {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html[data-uiv='3'] .oq-bignum-name {
+  align-self: flex-start;
+  margin-top: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  background: var(--oq-mark);
+  color: #000000;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+html.dark[data-uiv='3'] .oq-bignum-name {
+  background: #ffd60a;
+}
+
+html[data-uiv='3'] .oq-answer-ledger {
+  display: block;
+}
+
+@media (max-width: 1023px) {
+  /* On a phone the number, its unit and its chip share one row so the chart stays in view. */
+  html[data-uiv='3'] .oq-bignum {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    padding-bottom: 0.5rem;
+  }
+
+  html[data-uiv='3'] .oq-bignum-value {
+    grid-row: 1 / span 2;
+    font-size: 3rem;
+  }
+
+  html[data-uiv='3'] .oq-bignum-unit {
+    align-self: end;
+    font-size: 0.75rem;
+  }
+
+  html[data-uiv='3'] .oq-bignum-name {
+    align-self: start;
+    justify-self: start;
+    margin-top: 0;
+  }
+
+  html[data-uiv='3'] .oq-answer-head .oq-headline {
+    font-size: 1.0625rem;
+    line-height: 1.3;
+  }
+
+  html[data-uiv='3'] .oq-answer-head .oq-fineprint {
+    display: none;
+  }
+}
+
+/* Proof masthead: the news banner, compact. */
+html[data-uiv] .oq-proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.875rem 2rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--oq-radius);
+  background:
+    linear-gradient(90deg, #0b1014 0%, rgb(11 16 20 / 0.92) 55%, rgb(11 16 20 / 0.55) 100%),
+    url('/brand/social/home.jpg') right center / cover no-repeat,
+    #0b1014;
+  color: #ffffff;
+}
+
+html[data-uiv] .oq-proof-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+html[data-uiv] .oq-proof-endorsers {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+html[data-uiv] .oq-proof-endorsers ul {
+  display: flex;
+  flex-shrink: 0;
+}
+
+html[data-uiv] .oq-proof-endorsers li {
+  display: flex;
+  width: 1.625rem;
+  height: 1.625rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px #0b1014;
+}
+
+html[data-uiv] .oq-proof-endorsers li + li {
+  margin-left: -0.4rem;
+}
+
+html[data-uiv] .oq-proof-endorsers img {
+  max-height: 100%;
+  width: auto;
+}
+
+html[data-uiv] .oq-proof-endorsers p {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: rgb(255 255 255 / 0.82);
+}
+
+html[data-uiv] .oq-proof-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+html[data-uiv] .oq-proof-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+html[data-uiv='3'] .oq-proof-facts > div {
+  border-radius: 0;
+}
+
+html[data-uiv] .oq-proof-facts dt {
+  font-family: var(--oq-num-font);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-uiv] .oq-proof-facts dd {
+  font-size: 0.75rem;
+  color: rgb(255 255 255 / 0.78);
+}
+
+html[data-uiv] .oq-proof-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv] .oq-proof {
+    grid-template-columns: minmax(0, 1.2fr) auto auto;
+  }
+}
+
+html[data-uiv] .oq-below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  html[data-uiv] .oq-below {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 2rem;
+  }
+}
+
+html[data-uiv] .oq-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8125rem;
+}
+
+html[data-uiv] .oq-change-rows {
+  margin-top: 0.5rem;
+  border-top: 1px solid var(--oq-rule-strong);
+}
+
+html[data-uiv] .oq-change-rows > li {
+  border-bottom: 1px solid var(--oq-rule);
+}
+
+html[data-uiv] .oq-change-row {
+  display: grid;
+  grid-template-columns: 3.75rem 5.25rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.6rem 0;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+html[data-uiv] .oq-change-row time {
+  font-family: var(--oq-num-font);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-change-row .oq-delta {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-uiv] .oq-change-title {
+  font-weight: 500;
+}
+
+html[data-uiv] .oq-change-row:hover .oq-change-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+html[data-uiv] .oq-tools ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+html[data-uiv] .oq-tool {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--oq-rule);
+  border-radius: var(--oq-radius);
+  background: var(--card);
+}
+
+html[data-uiv] .oq-tool:hover {
+  border-color: var(--foreground);
+}
+
+html[data-uiv] .oq-tool-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+html[data-uiv] .oq-tool-note {
+  font-size: 0.8125rem;
+  color: var(--oq-dim);
+}
+
+/* ---------- News: changelog and story top ---------- */
+
+html[data-uiv] .oq-log {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+html[data-uiv] .oq-log-tags {
+  align-self: flex-start;
+  margin-top: 0.35rem;
+}
+
+html[data-uiv] .oq-log-month-title {
+  position: sticky;
+  top: 5.5rem;
+  z-index: 10;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.4rem 0;
+  border-bottom: 2px solid var(--foreground);
+  background: var(--background);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+html[data-uiv] .oq-log-row {
+  display: grid;
+  grid-template-columns: 4rem 5.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem 1rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--oq-rule);
+  scroll-margin-top: 8rem;
+}
+
+html[data-uiv] .oq-log-date {
+  padding-top: 0.15rem;
+  font-family: var(--oq-num-font);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-log-delta {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  padding: 0.1rem 0.5rem;
+}
+
+html[data-uiv] .oq-log-delta[data-empty] {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.4rem;
+}
+
+html[data-uiv] .oq-log-title {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+html[data-uiv] .oq-log-title a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+html[data-uiv] .oq-log-summary {
+  display: -webkit-box;
+  margin-top: 0.2rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+}
+
+html[data-uiv] .oq-fact {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--oq-rule-strong);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+html[data-uiv='3'] .oq-fact {
+  border-radius: 0;
+}
+
+html[data-uiv] .oq-log-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.375rem;
+}
+
+@media (max-width: 767px) {
+  html[data-uiv] .oq-log-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.35rem 0.6rem;
+  }
+
+  html[data-uiv] .oq-log-date {
+    order: 2;
+    padding-top: 0.2rem;
+  }
+
+  html[data-uiv] .oq-log-delta {
+    order: 1;
+  }
+
+  html[data-uiv] .oq-log-body,
+  html[data-uiv] .oq-log-actions {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  html[data-uiv] .oq-log-actions {
+    flex-direction: row;
+  }
+
+  html[data-uiv] .oq-log-month-title {
+    top: 5.5rem;
+  }
+}
+
+html[data-uiv] .oq-story {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--oq-rule-strong);
+}
+
+html[data-uiv] .oq-story-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--oq-dim);
+}
+
+html[data-uiv] .oq-story-crumbs time {
+  font-family: var(--oq-num-font);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-uiv] .oq-story-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+html[data-uiv] .oq-story-delta {
+  flex-shrink: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--oq-radius);
+  background: var(--oq-accent);
+  color: var(--oq-accent-fg);
+  font-family: var(--oq-num-font);
+  font-size: clamp(1.5rem, 1rem + 2vw, 2.25rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+html[data-uiv] .oq-story-title {
+  font-size: clamp(1.25rem, 1rem + 1.1vw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+html[data-uiv] .oq-story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+html[data-uiv] .oq-story-steps {
+  display: inline-flex;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+@media (max-width: 639px) {
+  html[data-uiv] .oq-story-head {
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  html[data-uiv] .oq-story-actions .oq-primary-button {
+    flex: 1 1 100%;
+  }
+}

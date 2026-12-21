@@ -33,6 +33,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
+import { UivSlot } from '@/components/redesign/uiv-slot';
 import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
@@ -127,7 +128,8 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       data-testid="news-detail"
     >
       <article className="flex min-w-0 flex-col gap-3">
-        <header className="flex flex-col gap-2">
+        <UivSlot slot="newsDetailTop" locale={locale} slug={entry.id} />
+        <header className="flex flex-col gap-2" data-uiv-default>
           <div
             className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
             data-testid="news-topic"
@@ -174,7 +176,9 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
               <ArrowUpRight aria-hidden />
             </a>
           ))}
-        <NewsAbout locale={locale} />
+        <UivSlot slot="proof" locale={locale}>
+          <NewsAbout locale={locale} />
+        </UivSlot>
       </article>
     </NewsClickTracking>
   );

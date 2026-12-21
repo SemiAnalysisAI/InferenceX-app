@@ -10,6 +10,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { BarChart3, Sparkles, Table2 } from 'lucide-react';
 import { BottomToast } from '@/components/ui/bottom-toast';
+import {
+  QuestionControlsFrame,
+  QuestionHeader,
+  QuestionLedger,
+  QuestionProvenance,
+} from '@/components/redesign/one-question/chart-question';
+import { QuestionProvider } from '@/components/redesign/one-question/question-context';
+import { useUiv } from '@/lib/redesign/use-uiv';
 import { isDismissed, markShown } from '@/lib/nudges/persistence';
 
 import chartDefinitions, {
@@ -389,11 +397,24 @@ export function formatTokenLength(value: number): string {
   return `${(rounded / 1_000_000).toFixed(2).replace(/\.0+$/u, '')}m`;
 }
 
+interface ChartDisplayProps {
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+}
+
+/** A redesign variant leads with the stated result and the chart; the controls move to a drawer. */
+function useQuestionLayout(): boolean {
+  const { minimalChrome } = useInferenceFilters();
+  const powerXSurface = usePowerXSurface();
+  return useUiv() !== 0 && !powerXSurface && !minimalChrome;
+}
+
 export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+}: ChartDisplayProps = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
@@ -466,6 +487,8 @@ export default function ChartDisplay({
     setUtilization,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
+  const questionLayout = useQuestionLayout();
+  const [questionSettingsOpen, setQuestionSettingsOpen] = useState(false);
   const [showNeonTip, setShowNeonTip] = useState(false);
   useEffect(() => {
     if (neonEnabled || !neonAvailable) setShowNeonTip(false);
@@ -2122,6 +2145,7 @@ export default function ChartDisplay({
                       />
                     )}
                   </Card>
+                  {questionLayout && <QuestionProvenance embedded={embedded} />}
                 </figure>
               </section>
             );
@@ -2135,7 +2159,7 @@ export default function ChartDisplay({
   });
 
   const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
-  return (
+  const display = (
     <div
       ref={chartRootRef}
       data-block-nudge-toasts={neonTipVisible ? '' : undefined}
@@ -2163,8 +2187,16 @@ export default function ChartDisplay({
           }}
         />
       )}
+      {questionLayout && !embedded && (
+        <QuestionHeader onOpenSettings={() => setQuestionSettingsOpen(true)} />
+      )}
       {!minimalChrome && (
-        <section className="relative z-20">
+        <QuestionControlsFrame
+          question={questionLayout}
+          embedded={embedded}
+          open={questionSettingsOpen}
+          onOpenChange={setQuestionSettingsOpen}
+        >
           <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
               {!embedded && (
@@ -2265,7 +2297,7 @@ export default function ChartDisplay({
               )}
             </div>
           </Card>
-        </section>
+        </QuestionControlsFrame>
       )}
 
       {!minimalChrome && selectedYAxisMetric === 'y_powerUser' && (
@@ -2303,6 +2335,8 @@ export default function ChartDisplay({
           />
         )}
       </div>
+      {questionLayout && !embedded && <QuestionLedger />}
     </div>
   );
+  return <QuestionProvider enabled={questionLayout}>{display}</QuestionProvider>;
 }

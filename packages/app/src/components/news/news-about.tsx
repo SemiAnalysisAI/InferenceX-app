@@ -11,7 +11,7 @@ import { NewsAboutStars } from './news-about-stars';
 
 const REPO_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`;
 /** The landing page states the same weekly floor. */
-const WEEKLY_DATAPOINTS = 1000;
+export const WEEKLY_DATAPOINTS = 1000;
 
 /** Counts come from the registries the dashboard and About FAQ already render. */
 export const NEWS_ABOUT_FACTS = {
@@ -28,7 +28,8 @@ export const NEWS_ABOUT_ENDORSERS = [
   { name: 'Amazon', logo: 'amazon.svg' },
 ] as const;
 
-const copy = {
+/** Shared with the compact proof masthead of the redesign variants. */
+export const NEWS_ABOUT_COPY = {
   en: {
     title: 'The Industry Standard for Accelerator System Benchmarking',
     intro:
@@ -57,7 +58,7 @@ const fmt = (value: number, locale: Locale) =>
 
 /** The banner under each news chart that explains InferenceX and who relies on it. */
 export function NewsAbout({ locale }: { locale: Locale }) {
-  const t = copy[locale];
+  const t = NEWS_ABOUT_COPY[locale];
   const stats = [
     [fmt(NEWS_ABOUT_FACTS.chips, locale), t.chips],
     [fmt(NEWS_ABOUT_FACTS.models, locale), t.models],

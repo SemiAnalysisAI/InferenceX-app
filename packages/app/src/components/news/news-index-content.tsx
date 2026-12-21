@@ -2,6 +2,7 @@ import { NewsClickTracking } from '@/components/news/news-click-tracking';
 import { NewsFeedPromptButton } from '@/components/news/news-feed-prompt-button';
 import { NewsFilters } from '@/components/news/news-filters';
 import { NewsRow } from '@/components/news/news-row';
+import { UivSlot } from '@/components/redesign/uiv-slot';
 import { SupportersBar } from '@/components/quotes/supporters-bar';
 import { Heading } from '@/components/ui/heading';
 import { READING_LINK_CLASS, READING_PAGE_CLASS } from '@/components/ui/reading-layout';
@@ -31,6 +32,14 @@ const STRINGS = {
 } as const;
 
 export function NewsIndexContent({ locale }: { locale: Locale }) {
+  return (
+    <UivSlot slot="newsIndex" locale={locale}>
+      <NewsIndexDefault locale={locale} />
+    </UivSlot>
+  );
+}
+
+function NewsIndexDefault({ locale }: { locale: Locale }) {
   const t = STRINGS[locale];
   const entries = getAllNews();
   const range = newsMonthRange(entries.map((entry) => entry.date));
@@ -41,6 +50,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
       {...analyticsPlacement('news_index')}
       className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
       data-testid="news-index-page"
+      data-uiv-default
     >
       <SupportersBar locale={locale} placement="news_index" />
       <header className="grid items-center gap-2 sm:grid-cols-[1fr_auto] sm:gap-y-1">

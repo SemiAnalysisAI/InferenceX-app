@@ -53,6 +53,7 @@ import {
 import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import {
+  isPreviewResult,
   OFFICIAL_PREVIEW_SERIES,
   selectPreviewSeries,
 } from '@/components/ui/official-preview-notice';
@@ -135,6 +136,7 @@ import {
   logTickFormat,
   getShapeKeyForPrecision,
 } from '@/lib/charts/chart-rendering';
+import { useChartFocus, useCompactPreview } from '@/lib/redesign/chart-focus';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import {
   isFrontierEligible,
@@ -1015,12 +1017,27 @@ const ScatterGraph = React.memo(
       [effectiveOfficialHwTypes],
     );
     const stableHcKeys = useMemo(() => [...hwTypesWithData], [hwTypesWithData]);
-    const { resolveColor, getCssColor } = useThemeColors({
+    const { resolveColor: resolveSeriesColor, getCssColor } = useThemeColors({
       highContrast,
       identifiers: activeHwKeys,
       activeKeys: activeOfficialKeys,
       hcKeys: stableHcKeys,
     });
+    // A redesign variant features one series: it keeps its colour and the others turn grey.
+    const chartFocus = useChartFocus();
+    // It also moves preview notices off the plot: a mark on the line label replaces the callout.
+    const compactPreview = useCompactPreview();
+    const previewMarkRef = useRef('');
+    previewMarkRef.current = compactPreview ? (locale === 'zh' ? ' · 预览' : ' · Preview') : '';
+    // A narrow plot wraps its pills onto three budgeted lines, with no room left for the mark.
+    const narrowPlotRef = useRef(false);
+    const resolveColor = useCallback(
+      (identifier: string, hardwareKey?: string): string =>
+        chartFocus && (hardwareKey ?? identifier) !== chartFocus.featured
+          ? chartFocus.muted
+          : resolveSeriesColor(identifier, hardwareKey),
+      [chartFocus, resolveSeriesColor],
+    );
 
     const legendChangelogs = useMemo(
       () =>
@@ -1277,6 +1294,7 @@ const ScatterGraph = React.memo(
           .map((p) => ({ x: p.x, y: p.y })),
       }));
       for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
+        if (compactPreview) break;
         const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
         if (previewSeries === null) continue;
 
@@ -1303,6 +1321,7 @@ const ScatterGraph = React.memo(
       resolveColor,
       getCssColor,
       locale,
+      compactPreview,
     ]);
 
     const overlayGroups = useMemo(
@@ -2779,7 +2798,7 @@ const ScatterGraph = React.memo(
             !identity.isBase && wattsAxis && identity.variant?.kind === 'basis'
               ? flatSeriesValue(points.map((point) => point.y))
               : null,
-        });
+        }) + (!narrowPlotRef.current && points.some(isPreviewResult) ? previewMarkRef.current : '');
 
       // A rated reference line labels its value at the right end, where the line reads as flat.
       const anchorEnd = (points: readonly InferenceData[]) =>
@@ -2873,8 +2892,9 @@ const ScatterGraph = React.memo(
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
-        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}:${compactPowerX}`,
+        displayIdentity: `${showGradientLabels}:${showLineLabels}:${showFrameworkLabel}:${compactPowerX}:${compactPreview}`,
         render: (zoomGroup, ctx) => {
+          narrowPlotRef.current = Number.isFinite(pillWidthBudget(ctx.width));
           const ir = interactionRef.current;
           const xScale = ctx.xScale as ContinuousScale;
           const yScale = ctx.yScale as ContinuousScale;
@@ -4148,6 +4168,7 @@ const ScatterGraph = React.memo(
       powerRole,
       powerXSurface,
       compactPowerX,
+      compactPreview,
       powerXEnergy,
       headroomShading,
       groupedData,
