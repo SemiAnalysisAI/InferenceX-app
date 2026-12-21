@@ -5,6 +5,7 @@ import {
   buildFleetSchedule,
   computeFleetStats,
   deploymentSpecsFor,
+  fleetTokPerChip,
   formatCompact,
   HOURS_PER_MONTH,
   sizeFleetForResult,
@@ -258,5 +259,104 @@ describe('deploymentSpecsFor', () => {
     });
     expect(stats?.gpus).toBe(625);
     expect(stats?.costPerHour).toBe(1250);
+  });
+});
+
+describe('fleetTokPerChip', () => {
+  // 100 chips, half prefill and half decode: 900 input tok/s per prefill chip and
+  // 100 output tok/s per decode chip are 450 and 50 per chip of the deployment.
+  const disagg = {
+    value: 500,
+    inputTputValue: 900,
+    outputTputValue: 100,
+    inputTokenShare: 0.9,
+    nearestPoints: [{ disagg: true } as GPUDataPoint],
+  } as unknown as InterpolatedResult;
+
+  it('rebases a disaggregated pool rate to every chip of the deployment', () => {
+    expect(fleetTokPerChip(disagg, 'total', 500)).toBe(500);
+    expect(fleetTokPerChip(disagg, 'output', 500)).toBeCloseTo(50, 9);
+    expect(fleetTokPerChip(disagg, 'input', 500)).toBeCloseTo(450, 9);
+  });
+
+  it('gives a fleet only the output its decode chips can serve', () => {
+    const stats = sizeFleetForResult(disagg, {
+      mw: 0.2,
+      specs: { power: 2, costh: 2.5, costr: 3 },
+      costProvider: 'costh',
+      costType: 'output',
+      interactivity: 50,
+    })!;
+    expect(stats.gpus).toBe(100);
+    // 50 decode chips at 100 tok/s, not 100 chips at 100 tok/s.
+    expect(stats.fleetTokPerSec).toBeCloseTo(5000, 6);
+    expect(stats.concurrentUsers).toBe(100);
+  });
+
+  it('keeps the reported rate for aggregated results and for an unknown token mix', () => {
+    const aggregated = { ...disagg, nearestPoints: [{ disagg: false } as GPUDataPoint] };
+    expect(fleetTokPerChip(aggregated, 'output', 500)).toBe(100);
+    expect(fleetTokPerChip(aggregated, 'input', 500)).toBe(900);
+    const unknownMix = { ...disagg, inputTokenShare: undefined };
+    expect(fleetTokPerChip(unknownMix, 'output', 500)).toBe(100);
+    const noPoints = { ...disagg, nearestPoints: undefined } as unknown as InterpolatedResult;
+    expect(fleetTokPerChip(noPoints, 'output', 500)).toBe(100);
+  });
+});
+
+const step = (
+  date: string,
+  value: number,
+  deploymentSpecs: { power: number; costh: number; costr: number },
+) => ({
+  date,
+  result: {
+    value,
+    outputTputValue: value / 10,
+    inputTokenShare: 0.9,
+    cacheHitRate: 0,
+    nearestPoints: [{ deploymentSpecs, outputThroughput: value / 10 } as GPUDataPoint],
+  } as unknown as InterpolatedResult,
+});
+
+describe('buildFleetSchedule over mixed-hardware steps with different pool ratios', () => {
+  // 1:1 B200:SN50, then 1:3: a different average chip.
+  const even = { power: 1.52, costh: 2.255, costr: 0 };
+  const decodeHeavy = { power: 1.425, costh: 2.5175, costr: 0 };
+  const options = {
+    mw: 1,
+    specs: { power: 1.33, costh: 2.78, costr: 0 },
+    costProvider: 'costh' as const,
+    costType: 'total' as const,
+    interactivity: 50,
+    anchorMs: Date.parse('2026-06-01T00:00:00Z'),
+    cacheReadRatio: 1,
+  };
+
+  it('keeps every figure on the opening deployment', () => {
+    const schedule = buildFleetSchedule(
+      [
+        step('2026-06-01', 1000, even),
+        step('2026-07-01', 1200, even),
+        step('2026-08-01', 1500, decodeHeavy),
+      ],
+      options,
+    )!;
+    expect(schedule.gpus).toBe(657);
+    expect(schedule.costPerHour).toBeCloseTo(657 * 2.255, 6);
+    expect(schedule.provisionedMw).toBeCloseTo((657 * 1.52) / 1000, 9);
+    // The 1:3 step is another set of chips: the fleet stays on its last 1:1 step.
+    expect(schedule.steps).toHaveLength(2);
+    expect(schedule.steps.at(-1)!.outputTokPerSec).toBeCloseTo(657 * 1200 * 0.1, 6);
+    expect(schedule.concurrentUsersNow).toBe(Math.floor((657 * 1200 * 0.1) / 50));
+  });
+
+  it('uses every step when the pool ratio never changes', () => {
+    const schedule = buildFleetSchedule(
+      [step('2026-06-01', 1000, even), step('2026-08-01', 1500, even)],
+      options,
+    )!;
+    expect(schedule.steps).toHaveLength(2);
+    expect(schedule.concurrentUsersNow).toBe(Math.floor((657 * 1500 * 0.1) / 50));
   });
 });

@@ -143,6 +143,38 @@ export function costEligiblePoints(
   return points.some(unpriced) ? points.filter((p) => !unpriced(p)) : points;
 }
 
+/**
+ * The points a cost cap is solved and sized on.
+ *
+ * Normally every cost-eligible point: one hourly rate lies behind the whole curve, so
+ * cost falls as throughput rises and the throughput frontier is also the cost frontier.
+ * Mixed-hardware points whose pools are in different ratios have different hourly rates,
+ * so a point can be dominated on throughput and still be the only one under the cap, and
+ * there is no deployment between two of them to interpolate to. For such a group the
+ * candidates are the measured points that fit the cap themselves, which makes the answer
+ * the furthest affordable measured configuration. Callers must size the capped result
+ * from the returned points.
+ */
+export function costCapPoints(
+  points: GPUDataPoint[],
+  targetCost: number,
+  costProvider: CostProvider,
+  costType: 'total' | 'input' | 'output',
+): GPUDataPoint[] {
+  const eligible = costEligiblePoints(points, costProvider);
+  const rates = eligible.map((p) => p.deploymentSpecs?.[costProvider]);
+  const sameRate = rates.every((rate) =>
+    rate === undefined || rates[0] === undefined
+      ? rate === rates[0]
+      : Math.abs(rate - rates[0]) <= 1e-9 * Math.max(rate, rates[0]),
+  );
+  if (sameRate) return eligible;
+  return eligible.filter((p) => {
+    const cost = getCostField(p, costProvider, costType);
+    return cost > 0 && cost <= targetCost;
+  });
+}
+
 export function getCostField(
   p: GPUDataPoint,
   costProvider: CostProvider,
@@ -238,7 +270,7 @@ export function maxInteractivityAtCost(
   if (points.length === 0 || targetCost <= 0) return null;
 
   const frontier = paretoFrontUpperLeft(
-    costEligiblePoints(points, costProvider),
+    costCapPoints(points, targetCost, costProvider, costType),
     (p) => p.interactivity,
     (p) => p.throughput,
   );

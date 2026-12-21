@@ -451,9 +451,9 @@ function buildSeries(
   if (options.memoryBasis === 'by-use')
     scoped = applyByUseMemoryCost(scoped, options.tcoBasis ?? DEFAULT_TCO_BASIS);
   if (options.userCosts && (metricKey === 'costUser' || metricKey === 'tokensPerDollarUser'))
-    scoped = calculateCostsForGpus(scoped, options.userCosts);
+    scoped = calculateCostsForGpus(scoped, options.userCosts, options.tcoBasis);
   if (options.userPowers && metricKey === 'powerUser')
-    scoped = calculatePowerForGpus(scoped, options.userPowers);
+    scoped = calculatePowerForGpus(scoped, options.userPowers, options.tcoBasis);
   if (usesTokenSalePricing(metricConfigKey))
     scoped = applyTokenRevenuePricing(scoped, options.pricing ?? null);
   const utilization = options.utilization ?? UTILIZATION_DEFAULT;

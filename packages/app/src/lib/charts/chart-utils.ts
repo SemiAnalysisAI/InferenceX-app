@@ -317,11 +317,13 @@ export function deploymentChipCount(
     | 'decode_num_workers'
     | 'tp'
     | 'pp'
-  >,
+  > &
+    Pick<Partial<AggDataEntry>, 'prefill_hw' | 'decode_hw'>,
   currentHwKey: string,
 ): number {
   // Legacy unsplit disaggregated rows record the whole deployment in both pool
-  // fields, so only a real prefill/decode split adds the two pools.
+  // fields, so only a real prefill/decode split adds the two pools. Pass the pool chip
+  // keys: two different chips are two pools even when the pool sizes are equal.
   return hasPoolSplit(entry)
     ? entry.num_prefill_gpu + entry.num_decode_gpu
     : Math.max(

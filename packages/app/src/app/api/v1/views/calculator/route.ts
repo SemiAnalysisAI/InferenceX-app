@@ -30,7 +30,7 @@ import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchma
 
 import { deploymentSpecsFor, sizeFleetForResult } from '@/components/calculator/fleet';
 import {
-  costEligiblePoints,
+  costCapPoints,
   interpolateForGPU,
   maxInteractivityAtCost,
 } from '@/components/calculator/interpolation';
@@ -327,7 +327,7 @@ export function GET(request: NextRequest): Promise<Response> {
       for (const [groupKey, groupPoints] of Object.entries(grouped)) {
         const meta = groupMeta[groupKey];
         if (!matchesHardware(meta.hwKey, gpus)) continue;
-        const points = costEligiblePoints(groupPoints, costProvider);
+        const points = costCapPoints(groupPoints, costcap, costProvider, costType);
         const maxIv = maxInteractivityAtCost(points, costcap, costProvider, costType);
         if (maxIv === null) {
           costCapResults.push({

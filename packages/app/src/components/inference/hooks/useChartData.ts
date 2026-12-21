@@ -675,10 +675,10 @@ export function useChartData(
       (selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser') &&
       userCosts
     ) {
-      dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts));
+      dataSource = chartData.map((d) => calculateCostsForGpus(d, userCosts, tcoBasis));
     }
     if (selectedYAxisMetric === 'y_powerUser' && userPowers) {
-      dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers));
+      dataSource = chartData.map((d) => calculatePowerForGpus(d, userPowers, tcoBasis));
     }
     if (usesTokenSalePricing(selectedYAxisMetric)) {
       dataSource = chartData.map((d) => applyTokenRevenuePricing(d, tokenRevenuePricing));

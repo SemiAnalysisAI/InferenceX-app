@@ -57,6 +57,7 @@ function mixedPoolValue(
   ownValue: number | undefined,
   userValues: Record<string, number | undefined>,
   field: 'costh' | 'power',
+  tcoBasis: TcoBasis,
 ): number | undefined {
   const mixed = mixedPoolHardware(item);
   if (!mixed) return ownValue;
@@ -65,8 +66,10 @@ function mixedPoolValue(
   if (entered(mixed.prefillHw) === undefined && entered(mixed.decodeHw) === undefined) {
     return undefined;
   }
-  const valueFor = (hw: string) => entered(hw) ?? getGpuSpecs(hw)[field];
-  const published = (hw: string) => entered(hw) !== undefined || getGpuSpecs(hw)[field] > 0;
+  // A chip with no entry keeps the figure of the selected TCO basis.
+  const registry = (hw: string) => getGpuSpecs(hw, tcoBasis)[field];
+  const valueFor = (hw: string) => entered(hw) ?? registry(hw);
+  const published = (hw: string) => entered(hw) !== undefined || registry(hw) > 0;
   if (!published(mixed.prefillHw) || !published(mixed.decodeHw)) return undefined;
   return (
     (valueFor(mixed.prefillHw) * mixed.prefillChips +
@@ -78,6 +81,7 @@ function mixedPoolValue(
 export function calculateCostsForGpus(
   data: InferenceData[],
   userCosts: Record<string, number | undefined>,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
 ): InferenceData[] {
   const result = data.map((item) => {
     const baseGpuKey = item.hwKey.toString().split('_')[0];
@@ -86,7 +90,7 @@ export function calculateCostsForGpus(
     if (userCostPerHour === undefined && item.hwKey !== baseGpuKey) {
       userCostPerHour = userCosts[baseGpuKey];
     }
-    userCostPerHour = mixedPoolValue(item, userCostPerHour, userCosts, 'costh');
+    userCostPerHour = mixedPoolValue(item, userCostPerHour, userCosts, 'costh', tcoBasis);
     if (userCostPerHour !== undefined) {
       const tputPerGpu = item.tpPerGpu.y;
       const millionTokensPerHour = (tputPerGpu * 3600) / 1_000_000;
@@ -125,6 +129,7 @@ export function calculateCostsForGpus(
 export function calculatePowerForGpus(
   data: InferenceData[],
   userPowers: Record<string, number | undefined>,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
 ): InferenceData[] {
   const result = data.map((item) => {
     const baseGpuKey = item.hwKey.toString().split('_')[0];
@@ -134,9 +139,9 @@ export function calculatePowerForGpus(
       userPowerPerHour = userPowers[baseGpuKey];
     }
     // The power `tpPerMw` was derived with: the chip-weighted average on a mixed-hardware row.
-    const basePower = poolGpuSpecs(item, getGpuSpecs(baseGpuKey)).total.power;
+    const basePower = poolGpuSpecs(item, getGpuSpecs(baseGpuKey, tcoBasis), tcoBasis).total.power;
     if (!(basePower > 0) || !item.tpPerMw) return item;
-    userPowerPerHour = mixedPoolValue(item, userPowerPerHour, userPowers, 'power');
+    userPowerPerHour = mixedPoolValue(item, userPowerPerHour, userPowers, 'power', tcoBasis);
     if (userPowerPerHour !== undefined && userPowerPerHour > 0) {
       const powerRounded = parseFloat(((item.tpPerMw.y * basePower) / userPowerPerHour).toFixed(3));
 

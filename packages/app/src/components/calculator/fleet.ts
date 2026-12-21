@@ -84,6 +84,30 @@ export interface FleetSizingOptions {
   totalThroughput?: number;
 }
 
+/**
+ * Tokens of one type per second per chip of the whole deployment, the rate a fleet of
+ * `gpus` chips multiplies.
+ *
+ * A disaggregated result reports input per prefill chip and output per decode chip, so
+ * multiplying either by every chip counts capacity the fleet does not have. Those are
+ * rebased to the deployment through the measured token mix, as concurrent-user sizing
+ * already does for output. Aggregated results, and results with no recovered mix, keep
+ * their reported rate.
+ */
+export function fleetTokPerChip(
+  result: InterpolatedResult,
+  costType: CostType,
+  total: number,
+): number {
+  if (costType === 'total') return total;
+  const reported = getThroughputForType(result, costType);
+  const share = result.inputTokenShare;
+  const disagg = (result.nearestPoints ?? []).some((point) => point.disagg);
+  if (!disagg || typeof share !== 'number' || !Number.isFinite(share)) return reported;
+  const output = outputTokPerChip(total, share, result.outputTputValue);
+  return costType === 'output' ? output : Math.max(0, total - output);
+}
+
 export function sizeFleetForResult(
   result: InterpolatedResult,
   options: FleetSizingOptions,
@@ -94,20 +118,45 @@ export function sizeFleetForResult(
     mw: options.mw,
     powerKwPerGpu: specs.power,
     costPerGpuHour: specs[options.costProvider],
-    tputPerGpu:
-      options.costType === 'total' ? total : getThroughputForType(result, options.costType),
+    tputPerGpu: fleetTokPerChip(result, options.costType, total),
     outputTputPerGpu: outputTokPerChip(total, result.inputTokenShare, result.outputTputValue),
     interactivity: options.interactivity,
   });
 }
 
+const close = (x: number, y: number) =>
+  Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+
+/** Whether two results run on the same average chip: equal all-in power and hourly rate. */
+function sameDeployment(
+  a: DeploymentSpecs,
+  b: DeploymentSpecs,
+  costProvider: CostProvider,
+): boolean {
+  return close(a.power, b.power) && close(a[costProvider], b[costProvider]);
+}
+
+/**
+ * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
+ * hourly expense and every later step describe the same chips.
+ *
+ * Steps on one chip type always do. A mixed-hardware step whose prefill and decode pools
+ * are in a different ratio from the opening step is a different set of chips; the opening
+ * fleet cannot run it, so such steps are left out and the fleet keeps its last step that
+ * it can run. The schedule never combines one deployment's chip count with another's
+ * rates or expense.
+ */
 export function buildFleetSchedule(
-  progression: readonly { date: string; result: InterpolatedResult }[],
+  allSteps: readonly { date: string; result: InterpolatedResult }[],
   options: Omit<FleetSizingOptions, 'totalThroughput'> & {
     anchorMs: number;
     cacheReadRatio: number;
   },
 ) {
+  const openingSpecs = allSteps[0] && deploymentSpecsFor(allSteps[0].result, options.specs);
+  const progression = allSteps.filter(({ result }) =>
+    sameDeployment(deploymentSpecsFor(result, options.specs), openingSpecs!, options.costProvider),
+  );
   const first = progression[0];
   const last = progression.at(-1);
   if (!first || !last || !Number.isFinite(options.anchorMs)) return null;
@@ -123,7 +172,7 @@ export function buildFleetSchedule(
   return {
     gpus: opening.gpus,
     costPerHour: opening.costPerHour,
-    provisionedMw: (opening.gpus * deploymentSpecsFor(first.result, options.specs).power) / 1000,
+    provisionedMw: (opening.gpus * openingSpecs!.power) / 1000,
     concurrentUsersNow: latest.concurrentUsers,
     steps: progression.map(({ date, result }) => ({
       month: (Date.parse(`${date}T00:00:00Z`) - options.anchorMs) / MS_PER_MONTH,

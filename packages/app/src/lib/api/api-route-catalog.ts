@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'c549a7268adf0c3a735540f990ae3df8a83b186e7cdcd977a5ea7ab85cebab69',
+    sourceSha256: 'f54f242ce99acd443d05517fe5dfc126011f7fafe4b466c45336f611d9fd3547',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -1821,7 +1821,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/benchmarks/benchmark-transform.ts',
-    sourceSha256: '0bda589296aac0753e3bcc74589da533bc8e95f16d93f74ddd49852184bad273',
+    sourceSha256: '2c9bf624de731607710ea09c5b2f1ada1d8688fd374cb07a165e6838a2364af7',
     reviewArea: {
       en: 'Raw benchmark means and derived reciprocal mean-TPOT interactivity used by Dashboard and read-only views.',
       zh: '仪表板和只读视图共用的原始 benchmark 均值与 mean TPOT 倒数形式的 interactivity。',
@@ -2218,7 +2218,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/lib/views-api/series.ts',
-    sourceSha256: '6a83bc7bde075cffd049ef3ee568aaa2636c63600a3dd190a3a5b335ad98f318',
+    sourceSha256: '302cc141a1eb4bf5b93f7397b87581f04de170cad56afd0a3b247129e5ae99e7',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',

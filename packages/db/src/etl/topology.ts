@@ -9,17 +9,33 @@ export type ConfigTopology = Omit<
 >;
 
 /**
- * `frameworkDisagg` is the framework's own disaggregation marker. A row that names
- * two different registered chips for its prefill and decode pools is disaggregated
- * whatever the framework says: two chip types cannot be one aggregated pool, so its
- * pool sizes are kept apart instead of being mirrored.
+ * Whether a row names two different registered chips for its pools and also says how
+ * many chips each pool has: explicit positive role counts, or a per-role topology the
+ * counts follow from. A row with only a deployment total (`num_gpus`) does not say how
+ * the chips divide between the two types, so it is not mixed-pool evidence: mirroring the
+ * total into both pools would invent a 50:50 mix and double the deployment.
+ */
+export function hasKnownMixedPools(src: Record<string, any>): boolean {
+  if (extractRuntimeMetadata(src).prefill_hw === undefined) return false;
+  return (
+    ((roleChipCount(src.num_prefill_gpu) ?? 0) > 0 &&
+      (roleChipCount(src.num_decode_gpu) ?? 0) > 0) ||
+    ('prefill_tp' in src && 'decode_tp' in src)
+  );
+}
+
+/**
+ * `frameworkDisagg` is the framework's own disaggregation marker. A row with known
+ * mixed pools (`hasKnownMixedPools`) is disaggregated whatever the framework says: two
+ * chip types cannot be one aggregated pool, so its pool sizes are kept apart instead of
+ * being mirrored.
  */
 export function resolveConfigTopology(
   src: Record<string, any>,
   framework: string,
   frameworkDisagg: boolean,
 ): ConfigTopology {
-  const disaggFromFw = frameworkDisagg || extractRuntimeMetadata(src).prefill_hw !== undefined;
+  const disaggFromFw = frameworkDisagg || hasKnownMixedPools(src);
   const topologyMarker = parseOptionalBool(src.is_multinode);
   const isMultinode = topologyMarker === true;
   const agentxTopology =

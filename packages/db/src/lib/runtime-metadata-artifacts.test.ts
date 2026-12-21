@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import type { ArtifactMeta } from './github-artifacts';
 import {
+  backfillTarget,
   repositoryFromRunUrl,
   selectBenchmarkArtifacts,
   storedRunRepository,
@@ -75,5 +76,36 @@ describe('selectBenchmarkArtifacts', () => {
         artifact('server_logs_config_a'),
       ]).map((entry) => entry.name),
     ).toEqual(['bmk_agentic_config_a_runner_02']);
+  });
+});
+
+describe('backfillTarget', () => {
+  it('picks the result with the same recipe fingerprint', () => {
+    const candidates = [
+      { id: 1, recipe_fingerprint: null },
+      { id: 2, recipe_fingerprint: 'a' },
+      { id: 3, recipe_fingerprint: 'b' },
+    ];
+    expect(backfillTarget(candidates, 'a')).toBe(2);
+    expect(backfillTarget(candidates, null)).toBe(1);
+  });
+
+  it('falls back to a NULL-fingerprint result only when it is the sole candidate', () => {
+    expect(backfillTarget([{ id: 1, recipe_fingerprint: null }], 'a')).toBe(1);
+    expect(
+      backfillTarget(
+        [
+          { id: 1, recipe_fingerprint: null },
+          { id: 3, recipe_fingerprint: 'b' },
+        ],
+        'a',
+      ),
+    ).toBe('ambiguous');
+  });
+
+  it('reports nothing to update when no candidate can be the artifact row', () => {
+    expect(backfillTarget([], 'a')).toBeNull();
+    expect(backfillTarget([{ id: 3, recipe_fingerprint: 'b' }], 'a')).toBeNull();
+    expect(backfillTarget([{ id: 3, recipe_fingerprint: 'b' }], null)).toBeNull();
   });
 });

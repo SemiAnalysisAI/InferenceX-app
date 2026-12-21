@@ -116,7 +116,12 @@ import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
 import { metricChartTitle, metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
-import { getDisplayLabel, getFrameworkLabel } from '@/lib/shared/utils';
+import {
+  calculateCostsForGpus,
+  calculatePowerForGpus,
+  getDisplayLabel,
+  getFrameworkLabel,
+} from '@/lib/shared/utils';
 import { ChartCardSkeleton, ChartViewSkeleton } from '@/components/ui/skeleton';
 import {
   useOverlayScopeReconciliation,
@@ -417,6 +422,7 @@ export default function ChartDisplay({
     quickFilters,
     minimalChrome,
     userCosts,
+    userPowers,
   } = useInferenceFilters();
   const {
     selectedYAxisMetric,
@@ -786,9 +792,19 @@ export default function ChartDisplay({
       );
       const memoryPricedData =
         memoryBasis === 'by-use' ? applyByUseMemoryCost(drafterData, tcoBasis) : drafterData;
+      // The same custom cost and power entries official points get, so the overlay stays
+      // on the chart under the custom-value metrics.
+      const customCost =
+        selectedYAxisMetric === 'y_costUser' || selectedYAxisMetric === 'y_tokensPerDollarUser';
+      const customData =
+        customCost && userCosts
+          ? calculateCostsForGpus(memoryPricedData, userCosts, tcoBasis)
+          : selectedYAxisMetric === 'y_powerUser' && userPowers
+            ? calculatePowerForGpus(memoryPricedData, userPowers, tcoBasis)
+            : memoryPricedData;
       const pricedData = usesTokenSalePricing(selectedYAxisMetric)
-        ? applyTokenRevenuePricing(memoryPricedData, tokenRevenuePricing)
-        : memoryPricedData;
+        ? applyTokenRevenuePricing(customData, tokenRevenuePricing)
+        : customData;
       const overlay = overlayChartData(
         pricedData.filter((point) => supportsPointTokenMetric(point, tokenType)),
         rawData.hardwareConfig,
@@ -844,6 +860,8 @@ export default function ChartDisplay({
     powerCompare,
     selectedXAxisMode,
     tokenRevenuePricing,
+    userCosts,
+    userPowers,
     tcoBasis,
     tokenBasis,
     memoryBasis,

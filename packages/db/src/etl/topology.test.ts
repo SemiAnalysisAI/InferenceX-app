@@ -200,6 +200,24 @@ describe('shared benchmark and eval topology', () => {
       expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 8 },
     },
     {
+      name: 'different pool chips with only a deployment total are not split 50:50',
+      input: { framework: 'vllm', prefill_hw: 'b200', decode_hw: 'sn50', num_gpus: 24 },
+      expected: { disagg: false, numPrefillGpu: 24, numDecodeGpu: 24 },
+    },
+    {
+      name: 'different pool chips with per-role topology take their counts from it',
+      input: {
+        framework: 'vllm',
+        prefill_hw: 'b200',
+        decode_hw: 'sn50',
+        prefill_tp: 8,
+        prefill_num_workers: 2,
+        decode_tp: 8,
+        decode_num_workers: 0,
+      },
+      expected: { disagg: true, numPrefillGpu: 16, numDecodeGpu: 8 },
+    },
+    {
       name: 'the same chip named for both pools stays aggregated',
       input: {
         framework: 'vllm',
@@ -232,5 +250,40 @@ describe('shared benchmark and eval topology', () => {
     expect(benchmark.metrics.tput_per_gpu).toBe(100);
     expect(collected.metrics.em_strict).toBe(0.968);
     expect(individual.metrics.em_strict).toBe(0.968);
+  });
+});
+
+describe('pool chips on a row that does not say how many chips each pool has', () => {
+  const base = {
+    infmax_model_prefix: 'dsv41flash',
+    hw: 'cluster:b300-dsxe',
+    precision: 'fp4',
+    spec_decoding: 'mtp',
+    isl: 0,
+    osl: 0,
+    conc: 192,
+    scenario_type: 'agentic-coding',
+    tput_per_gpu: 100,
+    prefill_hw: 'b200',
+    decode_hw: 'sn50',
+  };
+
+  it('are not stored, so a mirrored total is never read as two pools', () => {
+    for (const framework of ['vllm', 'dynamo-vllm']) {
+      const mapped = mapBenchmarkRow({ ...base, framework, num_gpus: 24 }, createSkipTracker())!;
+      expect(mapped.config.numPrefillGpu).toBe(24);
+      expect(mapped.config.numDecodeGpu).toBe(24);
+      expect(mapped.metrics.prefill_hw).toBeUndefined();
+      expect(mapped.metrics.decode_hw).toBeUndefined();
+    }
+  });
+
+  it('are stored once both pool sizes are explicit', () => {
+    const mapped = mapBenchmarkRow(
+      { ...base, framework: 'vllm', num_prefill_gpu: 8, num_decode_gpu: 16 },
+      createSkipTracker(),
+    )!;
+    expect(mapped.config).toMatchObject({ disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 });
+    expect(mapped.metrics).toMatchObject({ prefill_hw: 'b200', decode_hw: 'sn50' });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 
 import {
+  costCapPoints,
   getCostField,
   hermiteInterpolate,
   interpolateForGPU,
@@ -611,5 +612,48 @@ describe('interpolated cost on a mixed-hardware curve', () => {
     expect(result.cost * ((result.value * 3600) / 1e6)).toBeCloseTo(2.15, 6);
     expect(result.costInput * ((result.inputTputValue * 3600) / 1e6)).toBeCloseTo(1.73, 6);
     expect(result.costOutput * ((result.outputTputValue * 3600) / 1e6)).toBeCloseTo(2.78, 6);
+  });
+});
+
+const ratioPoint = (interactivity: number, throughput: number, rate: number) =>
+  ({
+    interactivity,
+    throughput,
+    outputThroughput: throughput / 10,
+    inputThroughput: throughput,
+    costh: rate / ((throughput * 3600) / 1e6),
+    costr: 0,
+    deploymentSpecs: { power: 1.5, costh: rate, costr: 0 },
+  }) as GPUDataPoint;
+
+describe('cost caps over mixed-hardware points with different pool ratios', () => {
+  // B200:SN50 at 1:1 ($2.255/h) and 1:3 ($2.5175/h): the second point is ahead on both
+  // axes and costs more per token.
+  const points = [ratioPoint(20, 1000, 2.255), ratioPoint(30, 1010, 2.5175)];
+
+  it('keeps an affordable point that a dearer one dominates on throughput', () => {
+    expect(points[0].costh).toBeCloseTo(0.6264, 4);
+    expect(points[1].costh).toBeCloseTo(0.6924, 4);
+    expect(maxInteractivityAtCost(points, 0.65, 'costh', 'total')).toBe(20);
+    expect(costCapPoints(points, 0.65, 'costh', 'total')).toEqual([points[0]]);
+  });
+
+  it('still returns the furthest point once the cap covers it, and nothing below every point', () => {
+    expect(maxInteractivityAtCost(points, 1, 'costh', 'total')).toBe(30);
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'total')).toBeNull();
+    expect(costCapPoints(points, 0.5, 'costh', 'total')).toEqual([]);
+  });
+
+  it('leaves a curve on one hourly rate to the usual frontier search', () => {
+    const sameMix = [ratioPoint(20, 1000, 2.255), ratioPoint(30, 800, 2.255)];
+    expect(costCapPoints(sameMix, 0.65, 'costh', 'total')).toBe(sameMix);
+    const singleChip = sameMix.map(
+      ({ deploymentSpecs: _specs, ...point }) => point as GPUDataPoint,
+    );
+    expect(costCapPoints(singleChip, 0.65, 'costh', 'total')).toBe(singleChip);
+    expect(maxInteractivityAtCost(singleChip, 0.65, 'costh', 'total')!).toBeCloseTo(
+      maxInteractivityAtCost(sameMix, 0.65, 'costh', 'total')!,
+      6,
+    );
   });
 });

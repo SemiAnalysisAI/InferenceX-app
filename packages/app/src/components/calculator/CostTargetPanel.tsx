@@ -21,8 +21,8 @@ import { readUrlParams, writeUrlParams } from '@/lib/routing/url-state';
 import { getDisplayLabel } from '@/lib/shared/utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 
-import { computeFleetStats, deploymentSpecsFor, formatCompact } from './fleet';
-import { costEligiblePoints, interpolateForGPU, maxInteractivityAtCost } from './interpolation';
+import { computeFleetStats, deploymentSpecsFor, fleetTokPerChip, formatCompact } from './fleet';
+import { costCapPoints, interpolateForGPU, maxInteractivityAtCost } from './interpolation';
 import { outputTokPerChip } from './lifecycle';
 import { getCostProviderLabel, getThroughputForType } from './ThroughputBarChart';
 import type { CostProvider, CostType, GPUDataPoint } from './types';
@@ -182,7 +182,7 @@ export default function CostTargetPanel({
     const rows: CostCapRow[] = [];
     for (const [groupKey, groupPoints] of Object.entries(gpuDataByGroupKey)) {
       if (!visibleGroupKeys.has(groupKey)) continue;
-      const points = costEligiblePoints(groupPoints, costProvider);
+      const points = costCapPoints(groupPoints, costCap, costProvider, costType);
       const hwKey = groupKey.includes('__') ? groupKey.split('__')[0] : groupKey;
       const precision = groupKey.includes('__') ? groupKey.split('__')[1] : undefined;
 
@@ -208,7 +208,7 @@ export default function CostTargetPanel({
               mw,
               powerKwPerGpu: specs.power,
               costPerGpuHour: specs[costProvider],
-              tputPerGpu: getThroughputForType(atIv, costType),
+              tputPerGpu: fleetTokPerChip(atIv, costType, atIv.value),
               outputTputPerGpu: outputTokPerChip(
                 atIv.value,
                 atIv.inputTokenShare,

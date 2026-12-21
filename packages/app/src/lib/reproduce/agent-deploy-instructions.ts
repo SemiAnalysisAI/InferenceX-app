@@ -1,5 +1,6 @@
 import type { InferenceData } from '@/components/inference/types';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { hasDistinctPoolChips } from '@/lib/benchmarks/chip-basis';
 
 import type { LaunchCommand } from './launch-command';
 import { buildReproduceConfig, type ReproduceConfig } from './reproduce-config';
@@ -83,7 +84,15 @@ function deployConfig(point: InferenceData): DeployConfig {
   const { topology } = config;
   if ('prefill' in topology) {
     const { prefill, decode } = topology;
-    if (!prefill.workers && !decode.workers && prefill.gpus && prefill.gpus === decode.gpus) {
+    // Equal pool sizes with no worker counts are the legacy mirrored shape, unless the pools
+    // are named as different chips: those are two real pools and keep their topology.
+    if (
+      !prefill.workers &&
+      !decode.workers &&
+      prefill.gpus &&
+      prefill.gpus === decode.gpus &&
+      !hasDistinctPoolChips(point)
+    ) {
       config.topology = {} as ReproduceConfig['topology'];
       notes.push(
         `This run did not record its prefill/decode split (the stored roles each repeat the whole deployment), so the per-role topology is omitted: take it from the recipe.${config.physical_chips ? ` \`physical_chips\` (${config.physical_chips}) is the total across all prefill and decode workers.` : ''}`,

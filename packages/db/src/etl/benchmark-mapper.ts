@@ -1,6 +1,6 @@
 import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
-import { resolveConfigTopology } from './topology';
+import { hasKnownMixedPools, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
@@ -272,6 +272,12 @@ export function mapBenchmarkRow(
   const specMethod = normalizeSpecMethod(row.spec_decoding);
 
   const runtimeMetadata = extractRuntimeMetadata(row);
+  // Pool chips without pool sizes cannot be priced apart: the row keeps its own `hw` for
+  // every chip instead of a mix read off a deployment total mirrored into both pools.
+  if (!hasKnownMixedPools(row)) {
+    delete runtimeMetadata.prefill_hw;
+    delete runtimeMetadata.decode_hw;
+  }
   const topology = resolveConfigTopology(row, framework, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);

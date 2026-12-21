@@ -289,6 +289,22 @@ describe('custom values on a row whose pools run on different chips', () => {
     }
   });
 
+  it('reads the chip with no entry on the selected TCO basis', () => {
+    getGpuSpecs.mockImplementation(((hw: string, basis?: string) => ({
+      power: 700,
+      costh: hw === 'b200' && basis === 'internal' ? 1.4 : 2.8,
+      costr: 0.7,
+    })) as never);
+    try {
+      const [external] = calculateCostsForGpus([pt(mixed)], { sn50: 4 }, 'external');
+      const [internal] = calculateCostsForGpus([pt(mixed)], { sn50: 4 }, 'internal');
+      expect(external.costUser?.y).toBeCloseTo((192 * 2.8 + 128 * 4) / 320 / 3.6, 3);
+      expect(internal.costUser?.y).toBeCloseTo((192 * 1.4 + 128 * 4) / 320 / 3.6, 3);
+    } finally {
+      getGpuSpecs.mockImplementation(() => ({ power: 700, costh: 2.8, costr: 0.7 }));
+    }
+  });
+
   it('leaves a row on one chip type on its own entry', () => {
     const single = pt({ ...mixed, prefill_hw: undefined, decode_hw: undefined });
     expect(calculateCostsForGpus([single], { sn50: 4, b200: 1 })[0].costUser?.y).toBeCloseTo(

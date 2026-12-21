@@ -66,7 +66,11 @@ const hardwareResultSchema: ApiSchema = {
         'Present only when mw is set. null when the fleet cannot be sized or the hardware has no published rate for the selected costProvider.',
       properties: {
         chips: { type: 'number' },
-        totalTokPerSec: { type: 'number' },
+        totalTokPerSec: {
+          type: 'number',
+          description:
+            'Fleet tokens per second of the selected costType. For costType input or output on a disaggregated result the per-pool rate is rebased to every chip of the deployment through the measured token mix, so only the prefill or decode chips are counted.',
+        },
         concurrentUsers: { type: 'number' },
         costPerHour: { type: 'number' },
         costPerMonth: { type: 'number' },
