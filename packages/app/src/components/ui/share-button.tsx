@@ -55,6 +55,8 @@ export function ShareButton({ className }: { className?: string } = {}) {
   const [url, setUrl] = useState('');
   const video = url ? socialVideoPath(new URL(url).pathname, locale) : undefined;
   const inputRef = useRef<HTMLInputElement>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
   const socialAnalyticsProperties = { ...modelProperties, placement: 'share_popover' };
 
   useEffect(() => {
@@ -84,7 +86,8 @@ export function ShareButton({ className }: { className?: string } = {}) {
     }
 
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
     window.dispatchEvent(new CustomEvent('inferencex:action'));
   }, [url, modelProperties]);
 

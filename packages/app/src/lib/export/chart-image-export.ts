@@ -243,13 +243,14 @@ export async function exportChartImage(
     }
   }
 
+  let exportElement: HTMLElement | null = null;
   try {
     const htmlToImagePromise = import('@jpinsonneau/html-to-image');
 
     const element = document.querySelector(`#${chartId}`);
     if (!element) throw new Error('Chart element not found');
 
-    const exportElement = document.querySelector<HTMLElement>(`#${chartId}-export`);
+    exportElement = document.querySelector<HTMLElement>(`#${chartId}-export`);
     if (!exportElement) throw new Error('Export container not found');
 
     const clone = element.cloneNode(true) as HTMLElement;
@@ -529,7 +530,6 @@ export async function exportChartImage(
     alert(failureMessage);
     if (wasClosed && setIsLegendExpanded) setIsLegendExpanded(false);
   } finally {
-    const exportElement = document.querySelector<HTMLElement>(`#${chartId}-export`);
     if (exportElement) {
       exportElement.innerHTML = '';
       exportElement.style.removeProperty('height');

@@ -1,5 +1,7 @@
 // @test-environment jsdom
-import { describe, expect, it, vi } from 'bun:test';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
+
+import { stubGlobal, unstubAllGlobals, waitFor } from '@/test/helpers';
 
 import { extractSections, parseLlmsTxt } from './extract';
 import { SiteSearchEngine } from './site-search-engine';
@@ -75,6 +77,10 @@ async function settle(engine: SiteSearchEngine): Promise<void> {
 }
 
 const INDEX_URL = '/site-search/en.json';
+
+afterEach(() => {
+  unstubAllGlobals();
+});
 
 describe('SiteSearchEngine without a prebuilt index', () => {
   it('serves seed results immediately, then replaces them with fetched page content', async () => {
@@ -238,7 +244,99 @@ describe('SiteSearchEngine without a prebuilt index', () => {
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(engine.search('okapi')[0].url).toBe('/ubx/mem-bw#sweep');
   });
+
+  it('keeps the live page when its crawl was already in flight', async () => {
+    const { fetchMock, release, b200Fetches } = heldB200Crawl();
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    await engine.seed();
+    engine.start();
+    await waitFor(() => expect(b200Fetches()).toBe(1), { interval: 5 });
+    indexLiveB200(engine);
+    release();
+    await settle(engine);
+    expect(engine.search('narwhal')[0]?.url).toBe('/chips/b200#power');
+    expect(engine.search('aardvark')).toEqual([]);
+  });
+
+  it('does not fetch the live page again after a pause aborts its crawl', async () => {
+    const { fetchMock, release, b200Fetches } = heldB200Crawl();
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    await engine.seed();
+    engine.start();
+    await waitFor(() => expect(b200Fetches()).toBe(1), { interval: 5 });
+    indexLiveB200(engine);
+    engine.stop();
+    await settle(engine);
+    release();
+    engine.start();
+    await settle(engine);
+    expect(b200Fetches()).toBe(1);
+    expect(engine.search('narwhal')[0]?.url).toBe('/chips/b200#power');
+  });
+
+  it('keeps the live page when an alias crawl that redirects to it was in flight', async () => {
+    const idleCallbacks: (() => void)[] = [];
+    stubGlobal('requestIdleCallback', (callback: () => void) => idleCallbacks.push(callback));
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === INDEX_URL) return Promise.resolve(new Response('', { status: 404 }));
+      if (path === '/llms.txt') return Promise.resolve(response(LLMS_TXT, 'text/plain'));
+      if (path === '/chips/b200') {
+        const res = response(html('B200', '<h2 id="power">Power</h2><p>Fetched aardvark.</p>'));
+        Object.defineProperty(res, 'redirected', { value: true });
+        Object.defineProperty(res, 'url', { value: `${window.location.origin}/gpus/b200` });
+        return Promise.resolve(res);
+      }
+      return Promise.resolve(new Response('missing', { status: 404 }));
+    });
+    const engine = new SiteSearchEngine('en', fetchMock as typeof fetch);
+    await engine.seed();
+    engine.start();
+    await waitFor(() => expect(idleCallbacks).toHaveLength(1), { interval: 5 });
+
+    const doc = new DOMParser().parseFromString(
+      html('B200', '<h2 id="power">Power</h2><p>Live narwhal.</p>'),
+      'text/html',
+    );
+    engine.indexLiveDocument('/gpus/b200', doc);
+    idleCallbacks[0]!();
+    await settle(engine);
+
+    expect(engine.search('narwhal')[0]?.url).toBe('/gpus/b200#power');
+    expect(engine.search('aardvark')).toEqual([]);
+  });
 });
+
+function heldB200Crawl() {
+  const held = Promise.withResolvers<void>();
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    if (path === INDEX_URL) return Promise.resolve(new Response('', { status: 404 }));
+    if (path === '/llms.txt') return Promise.resolve(response(LLMS_TXT, 'text/plain'));
+    if (path === '/chips/b200') {
+      const { promise, resolve, reject } = Promise.withResolvers<Response>();
+      init?.signal?.addEventListener('abort', () =>
+        reject(new DOMException('Aborted', 'AbortError')),
+      );
+      void held.promise.then(() =>
+        resolve(response(html('B200', '<h2 id="power">Power</h2><p>Fetched aardvark.</p>'))),
+      );
+      return promise;
+    }
+    return Promise.resolve(new Response('missing', { status: 404 }));
+  });
+  const b200Fetches = () =>
+    fetchMock.mock.calls.filter(([input]) => String(input) === '/chips/b200').length;
+  return { fetchMock, release: () => held.resolve(), b200Fetches };
+}
+
+function indexLiveB200(engine: SiteSearchEngine) {
+  const doc = new DOMParser().parseFromString(
+    html('B200', '<h2 id="power">Power</h2><p>Live narwhal.</p>'),
+    'text/html',
+  );
+  engine.indexLiveDocument('/chips/b200', doc);
+}
 
 const prebuilt = (locale: 'en' | 'zh', version = 1) =>
   response(
