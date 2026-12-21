@@ -586,7 +586,7 @@ function projectScope(
         };
   }
   const scopedAtom = serviceSource === 'workers' && /atom/i.test(meta.framework);
-  if (!complete || (!scopedAtom && !/vllm|sglang|trt/i.test(meta.framework))) {
+  if (!complete || (!scopedAtom && !/vllm|sglang|trt|tilert/i.test(meta.framework))) {
     return { ...base, scope: 'pooled' };
   }
   if (scopedPair) {

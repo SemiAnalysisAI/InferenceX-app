@@ -73,10 +73,15 @@ const responseSchema = objectSchema(
           },
           engines: {
             ...arraySchema(
-              objectSchema({ id: stringSchema, label: stringSchema, labelZh: stringSchema }),
+              objectSchema({
+                id: stringSchema,
+                label: stringSchema,
+                labelZh: stringSchema,
+                nonStandardized: booleanSchema,
+              }),
             ),
             description:
-              'The drafter graphs of a model that is plotted once per drafter, default first: id is the value the engine parameter accepts (Kimi-K3.1-Pro: sglang, vllm, csplash). Empty for every other model, which rejects engine.',
+              'The drafter graphs of a model that is plotted once per drafter, default first: id is the value the engine parameter accepts (Kimi-K3.1-Pro: sglang, vllm, csplash). nonStandardized is true for a graph served outside the standard InferenceX recipe (csplash), which the dashboard lists under Non-Standardized. Empty for every other model, which rejects engine.',
           },
         }),
       ),
