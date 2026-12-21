@@ -4,6 +4,35 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T02:43:42Z',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['mi355x_vllm'],
+      before: '2026-12-03',
+      after: '2026-12-21',
+      runs: { before: '45218564620', after: '50246232215' },
+      rulers: { at: [100, 200], edge: true },
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash on MI355X vLLM: 2.4x speed per user at 1,024 sessions, peak throughput up 1.3x',
+      summary:
+        'The December 21 AgentX run uses an official vLLM main nightly instead of a custom branch image, with dynamic expert load balancing (EPLB) and the cross-DP prefill hold. At 1,024 concurrent sessions, P90 speed per user rises from 33 to 78 tok/s/user (2.4x) and throughput per GPU by 21%, while P90 time to first token rises from 5.6 s to 7.3 s. A new 1,280-session point reaches 672k tok/s/GPU at 57 tok/s/user: 1.3x the throughput and 1.75x the speed per user of the previous peak point (516k at 33). At one session, P90 speed per user rises from 787 to 943 tok/s/user (1.2x).',
+    },
+    zh: {
+      title:
+        'MI355X 上的 vLLM 运行 DeepSeek V4.1 Flash：1,024 个并发会话下单用户速度提升至 2.4 倍，峰值吞吐量提升至 1.3 倍',
+      summary:
+        '12 月 21 日的 AgentX 测试使用 vLLM 官方 main nightly 镜像（不再使用定制分支镜像），并启用动态专家负载均衡（EPLB）和跨 DP prefill hold。在 1,024 个并发会话下，P90 单用户速度从 33 tok/s 提高到 78 tok/s（2.4 倍），单卡吞吐量提高 21%，同时 P90 首 token 延迟从 5.6 秒升至 7.3 秒。新增的 1,280 会话测试点达到 672k tok/s/GPU、57 tok/s/user，吞吐量为此前峰值点（516k，33 tok/s/user）的 1.3 倍，单用户速度为其 1.75 倍。单会话下，P90 单用户速度从 787 tok/s 提高到 943 tok/s（1.2 倍）。',
+    },
+  },
+  {
     id: '2026-12-20-glm-53-flash-b200-sglang-v1',
     date: '2026-12-20',
     publishedAt: '2026-12-20T22:45:19Z',
