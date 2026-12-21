@@ -4,6 +4,25 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-sambanova-sn50-agentx',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T22:10:00Z',
+    tag: 'preview',
+    logo: LOGO.sambanova,
+    accelerator: 'sn50',
+    href: '/infx/inference/kimi-k31-pro?g_engine=csplash&i_active=sn50_vllm%2Cb300_vllm%2Cb200_dynamo-vllm',
+    en: {
+      title: 'SambaNova SN50 Submits to AgentX',
+      summary:
+        'Great Work on SN50 software bring up & perf for decoding side per watt! Looking forward for yall to optimize the KVCache Transfer between prefill gpus and SN50 decode chips such that the end to end performance is improved also!',
+    },
+    zh: {
+      title: 'SambaNova SN50 提交 AgentX 结果',
+      summary:
+        'SN50 的软件适配和 decode 端每瓦性能做得很棒！期待你们优化 prefill GPU 与 SN50 decode 芯片之间的 KVCache 传输，让端到端性能也得到提升！',
+    },
+  },
+  {
     id: '2026-12-21-kimi-k31-pro-gb300-gpt-ada',
     date: '2026-12-21',
     publishedAt: '2026-12-21T16:36:00Z',
