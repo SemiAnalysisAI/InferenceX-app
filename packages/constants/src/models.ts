@@ -193,8 +193,8 @@ const MODELS = {
       },
       {
         id: 'csplash',
-        label: 'Celeris CSplash',
-        labelZh: 'Celeris CSplash',
+        label: 'CSplash',
+        labelZh: 'CSplash',
         drafterEngines: ['vllm'],
         drafterSpecMethods: ['draft_model'],
         nonStandardized: true,
