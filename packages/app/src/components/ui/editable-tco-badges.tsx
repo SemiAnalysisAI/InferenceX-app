@@ -117,8 +117,11 @@ const CLOSE_DELAY_MS = 200;
  * same onChange as typing, so every perf-per-TCO curve fed by this price moves while the
  * reader drags.
  */
-function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: string }) {
+function TcoCostInput(
+  props: Parameters<typeof TcoCostField>[0] & { unit?: string; base?: string },
+) {
   const {
+    base,
     id,
     testId,
     ariaLabel,
@@ -196,6 +199,7 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: strin
         <Suspense fallback={null}>
           <TcoCostSlider
             anchorRef={anchorRef}
+            base={base}
             onOpenChange={setOpen}
             id={id}
             testId={testId}
@@ -274,6 +278,7 @@ export function EditableTcoBadges({
               {chipLabel}
             </label>
             <TcoCostInput
+              base={base}
               id={id}
               testId={`${inputTestIdPrefix}-${base}`}
               ariaLabel={inputLabel(chipLabel)}
@@ -442,6 +447,7 @@ export function TcoPriceTable({
                 >
                   {editable ? (
                     <TcoCostInput
+                      base={base}
                       id={`${inputIdPrefix}-${base}`}
                       testId={`${inputTestIdPrefix}-${base}`}
                       ariaLabel={(inputLabel ?? t.input)(label)}

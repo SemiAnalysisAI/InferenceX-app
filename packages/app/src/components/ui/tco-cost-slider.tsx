@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 
 import { rangeProgressStyle } from '@/components/ui/control-styles';
 import { twoDecimalValue } from '@/components/ui/editable-tco-badges';
@@ -25,9 +32,29 @@ function formatRate(value: number, twoDecimals: boolean): string {
   return twoDecimals ? value.toFixed(2) : Number(value.toFixed(4)).toString();
 }
 
+/**
+ * Colour of the plotted curve for a chip, read from the chart next to the price table, so the
+ * slider matches the line it moves. Returns null when no solid-coloured curve for the chip is
+ * found (for example gradient strokes, or a table with no line chart).
+ */
+export function lineColourFor(anchor: Element | null, base: string | undefined): string | null {
+  if (!anchor || !base) return null;
+  const key = CSS.escape(base);
+  const selector = `.roofline-path[data-hw-key="${key}"], .roofline-path[data-hw-key^="${key}_"]`;
+  for (let el = anchor.parentElement; el; el = el.parentElement) {
+    if (!el.querySelector('.roofline-path')) continue;
+    const paths = [...el.querySelectorAll<SVGPathElement>(selector)];
+    const path = paths.find((candidate) => candidate.style.opacity !== '0') ?? paths[0];
+    const stroke = path?.getAttribute('stroke');
+    return stroke && !stroke.startsWith('url(') ? stroke : null;
+  }
+  return null;
+}
+
 /** The slider popover for one TCO price. Mounted only while open. */
 export default function TcoCostSlider({
   anchorRef,
+  base,
   onOpenChange,
   id,
   testId,
@@ -44,6 +71,8 @@ export default function TcoCostSlider({
   onDragChange,
 }: {
   anchorRef: RefObject<HTMLSpanElement | null>;
+  /** Chip key used to find the matching curve colour. */
+  base?: string;
   onOpenChange: (open: boolean) => void;
   id: string;
   testId: string;
@@ -60,6 +89,7 @@ export default function TcoCostSlider({
   onDragChange: (dragging: boolean) => void;
 }) {
   const t = STRINGS[useLocale()];
+  const [lineColour] = useState(() => lineColourFor(anchorRef.current, base));
   const min = twoDecimals ? 0.1 : 0.01;
   const step = twoDecimals ? 0.01 : 0.005;
   const parsed = Number(value);
@@ -124,10 +154,12 @@ export default function TcoCostSlider({
         <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{t.hint(unit ?? t.defaultUnit)}</span>
           <span
+            data-testid={`${testId}-price`}
             className={cn(
               'shrink-0 font-semibold tabular-nums',
-              overridden ? 'text-brand' : 'text-foreground',
+              lineColour ? null : overridden ? 'text-brand' : 'text-foreground',
             )}
+            style={lineColour ? { color: lineColour } : undefined}
           >
             ${shownPrice}
           </span>
@@ -165,7 +197,10 @@ export default function TcoCostSlider({
             onChange(formatted);
           }}
           className="range-slider block h-6 w-full"
-          style={rangeProgressStyle(sliderValue, min, max)}
+          style={{
+            ...rangeProgressStyle(sliderValue, min, max),
+            ...(lineColour ? ({ '--range-fill': lineColour } as CSSProperties) : null),
+          }}
         />
         <div className="mt-0.5 flex justify-between text-2xs text-muted-foreground tabular-nums">
           <span>${formatRate(min, twoDecimals)}</span>
