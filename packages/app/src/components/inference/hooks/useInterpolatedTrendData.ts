@@ -109,13 +109,10 @@ export function useInterpolatedTrendData({
     [dateGroupedData, trendMetricKey, tokenRevenuePricing],
   );
 
+  const today = new Date().toISOString().slice(0, 10);
   const { trendLines, hwKeysWithData } = useMemo(
-    () =>
-      evaluateTrendCurves(trendCurves, {
-        targetInteractivity,
-        extendToDate: new Date().toISOString().slice(0, 10),
-      }),
-    [trendCurves, targetInteractivity],
+    () => evaluateTrendCurves(trendCurves, { targetInteractivity, extendToDate: today }),
+    [trendCurves, targetInteractivity, today],
   );
 
   const [progress, setProgress] = useState(0);

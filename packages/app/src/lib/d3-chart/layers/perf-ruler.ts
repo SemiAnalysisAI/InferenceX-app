@@ -432,7 +432,13 @@ export function renderPerfRulers(
     .selectAll<SVGGElement, PerfRulerRenderEntry>('.perf-ruler')
     .data(entries, (entry) => String(entry.id));
 
-  selection.exit().remove();
+  selection
+    .exit()
+    .each(function () {
+      clearTimeout(hideTimers.get(this as Element));
+      hideTimers.delete(this as Element);
+    })
+    .remove();
 
   const entered = selection.enter().append('g').attr('class', 'perf-ruler');
   entered
