@@ -54,15 +54,16 @@ export async function ingestChangelogEntries(
   entries: ChangelogEntry[],
 ): Promise<number> {
   let written = 0;
-  for (const e of entries) {
+  for (const [entryIndex, e] of entries.entries()) {
     const [row] = await sql`
       insert into changelog_entries (
-        workflow_run_id, date, base_ref, head_ref, config_keys, description, pr_link, append_only
+        workflow_run_id, date, base_ref, head_ref, entry_index,
+        config_keys, description, pr_link, append_only
       ) values (
-        ${workflowRunId}, ${date}, ${baseRef}, ${headRef},
+        ${workflowRunId}, ${date}, ${baseRef}, ${headRef}, ${entryIndex},
         ${e.configKeys}, ${e.description}, ${e.prLink}, ${e.appendOnly}
       )
-      on conflict (workflow_run_id, base_ref, head_ref)
+      on conflict (workflow_run_id, base_ref, head_ref, entry_index)
       do update set
         date = excluded.date,
         config_keys = excluded.config_keys,
@@ -73,5 +74,10 @@ export async function ingestChangelogEntries(
     `;
     if (row) written++;
   }
+  await sql`
+    delete from changelog_entries
+    where workflow_run_id = ${workflowRunId} and base_ref = ${baseRef} and head_ref = ${headRef}
+      and entry_index >= ${entries.length}
+  `;
   return written;
 }
