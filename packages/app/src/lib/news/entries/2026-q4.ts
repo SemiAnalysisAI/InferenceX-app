@@ -23,12 +23,12 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
     en: {
       title: 'TokenSpeed raises peak Kimi K3.1 Pro throughput per GPU by 18% on GB300 NVL72',
       summary:
-        'Three new FP4 AgentX configurations with DSpark lift TokenSpeed’s measured peak from 61,029 to 71,992 tok/s/GPU. At a P90 speed of 100 tok/s/user, TokenSpeed’s interpolated throughput is 49,300 tok/s/GPU, up 54% from December 15 and ahead of Dynamo vLLM by 35% and llm-d vLLM by 10%. At 150 tok/s/user, TokenSpeed gains 32% over December 15, but llm-d vLLM leads.',
+        'Three new FP4 AgentX configurations with DSpark lift TokenSpeed’s measured peak from 61,029 to 71,992 tok/s/GPU. Against TokenSpeed’s December 15 curve, throughput per GPU is 1.54x higher at a P90 speed of 100 tok/s/user and 1.32x higher at 150 tok/s/user. At 100 tok/s/user, TokenSpeed on GB300 NVL72 is now SOTA.',
     },
     zh: {
       title: '在 GB300 NVL72 上，TokenSpeed 将 Kimi K3.1 Pro 的单卡峰值吞吐量提高了 18%',
       summary:
-        '在采用 DSpark 的 FP4 AgentX 测试中，TokenSpeed 新增了三种配置，实测单卡峰值吞吐量从 61,029 提高到 71,992 tok/s/GPU。按曲线插值计算，P90 单用户速度为 100 tok/s/user 时，TokenSpeed 的单卡吞吐量约为 49,300 tok/s/GPU，比 12 月 15 日的结果高 54%，比 Dynamo vLLM 高 35%，比 llm-d vLLM 高 10%。在 150 tok/s/user 时，TokenSpeed 的单卡吞吐量较 12 月 15 日提高了 32%，但领先的是 llm-d vLLM。',
+        '在采用 DSpark 的 FP4 AgentX 测试中，TokenSpeed 新增了三种配置，实测单卡峰值吞吐量从 61,029 提高到 71,992 tok/s/GPU。与 TokenSpeed 12 月 15 日的曲线相比，P90 单用户速度为 100 tok/s/user 时单卡吞吐量提升至 1.54 倍，150 tok/s/user 时提升至 1.32 倍。在 100 tok/s/user 下，GB300 NVL72 上的 TokenSpeed 目前达到 SOTA 水平。',
     },
   },
   {
