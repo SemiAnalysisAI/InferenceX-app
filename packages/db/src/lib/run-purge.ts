@@ -19,25 +19,22 @@ export async function purgeRuns(tx: Sql, wrIds: number[]): Promise<void> {
 export async function purgeBenchmarkResults(tx: Sql, resultIds: number[]): Promise<void> {
   if (resultIds.length === 0) return;
 
-  const availKeys = await tx`
-    SELECT DISTINCT c.model, br.isl, br.osl, c.precision, c.hardware,
-           c.framework, c.spec_method, c.disagg, br.date::text AS date
-    FROM benchmark_results br
-    JOIN configs c ON c.id = br.config_id
-    WHERE br.id = ANY(${resultIds})
-  `;
-  const logRows = await tx`
-    SELECT DISTINCT server_log_id AS id FROM benchmark_results
-    WHERE id = ANY(${resultIds}) AND server_log_id IS NOT NULL
-  `;
-  const traceRows = await tx`
-    SELECT DISTINCT trace_replay_id AS id FROM benchmark_results
-    WHERE id = ANY(${resultIds}) AND trace_replay_id IS NOT NULL
+  // Read what the deleted rows held from the delete itself, so a log or trace linked after an
+  // earlier read is not left behind.
+  const deleted = await tx`
+    WITH deleted AS (
+      DELETE FROM benchmark_results WHERE id = ANY(${resultIds})
+      RETURNING config_id, isl, osl, date, server_log_id, trace_replay_id
+    )
+    SELECT c.model, d.isl, d.osl, c.precision, c.hardware, c.framework, c.spec_method, c.disagg,
+           d.date::text AS date, d.server_log_id, d.trace_replay_id
+    FROM deleted d
+    JOIN configs c ON c.id = d.config_id
   `;
 
-  await tx`DELETE FROM benchmark_results WHERE id = ANY(${resultIds})`;
-
-  const sIds = logRows.map((r) => r.id as number);
+  const sIds = [
+    ...new Set(deleted.flatMap((r) => (r.server_log_id === null ? [] : [r.server_log_id]))),
+  ] as number[];
   if (sIds.length > 0) {
     await tx`
       DELETE FROM server_logs
@@ -48,7 +45,9 @@ export async function purgeBenchmarkResults(tx: Sql, resultIds: number[]): Promi
     `;
   }
 
-  const trIds = traceRows.map((r) => r.id as number);
+  const trIds = [
+    ...new Set(deleted.flatMap((r) => (r.trace_replay_id === null ? [] : [r.trace_replay_id]))),
+  ] as number[];
   if (trIds.length > 0) {
     await tx`
       DELETE FROM agentic_trace_replay
@@ -59,7 +58,7 @@ export async function purgeBenchmarkResults(tx: Sql, resultIds: number[]): Promi
     `;
   }
 
-  await deleteStaleAvailability(tx, availKeys);
+  await deleteStaleAvailability(tx, deleted);
 }
 
 export async function deleteStaleAvailability(
