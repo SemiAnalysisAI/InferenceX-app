@@ -11,6 +11,7 @@ import { ThemeProvider } from '@/components/ui/theme-provider';
 import { generateVendorColors, whiteTextFill } from '@/lib/charts/dynamic-colors';
 import { overlayRunColor } from '@/lib/charts/overlay-run-style';
 import {
+  FEATURE_GATE_KEY,
   FEATURE_GATE_LOCKED_EVENT,
   FEATURE_GATE_UNLOCKED_EVENT,
 } from '@/lib/runtime/use-feature-gate';
@@ -356,14 +357,20 @@ describe('VideoGenX Results', () => {
       const powerX = '[data-testid="results-power-trace-powerx"]';
       cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get(powerX).should('not.exist');
-      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT)));
+      cy.window().then((win) => {
+        win.localStorage.setItem(FEATURE_GATE_KEY, '1');
+        win.dispatchEvent(new win.Event(FEATURE_GATE_UNLOCKED_EVENT));
+      });
       searchParam('v_point').then((point) => {
         cy.get<HTMLAnchorElement>(powerX).should(([link]) => {
           expect(link.pathname).to.equal('/pwx');
           expect(new URLSearchParams(link.search).get('i_vpoint')).to.equal(point);
         });
       });
-      cy.window().then((win) => win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT)));
+      cy.window().then((win) => {
+        win.localStorage.removeItem(FEATURE_GATE_KEY);
+        win.dispatchEvent(new win.Event(FEATURE_GATE_LOCKED_EVENT));
+      });
       cy.get(powerX).should('not.exist');
       cy.get('[data-testid="gpu-metrics-chart-svg"]').should('be.visible');
       cy.get('[data-testid="power-telemetry-sample-count"]').should('have.text', '1,204');

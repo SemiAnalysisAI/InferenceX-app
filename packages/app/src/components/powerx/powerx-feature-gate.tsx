@@ -35,9 +35,11 @@ export function PowerXFeatureGate({ locale, children }: { locale: Locale; childr
     sync();
     window.addEventListener(FEATURE_GATE_LOCKED_EVENT, sync);
     window.addEventListener(FEATURE_GATE_UNLOCKED_EVENT, sync);
+    window.addEventListener('storage', sync);
     return () => {
       window.removeEventListener(FEATURE_GATE_LOCKED_EVENT, sync);
       window.removeEventListener(FEATURE_GATE_UNLOCKED_EVENT, sync);
+      window.removeEventListener('storage', sync);
     };
   }, [locale, router]);
 

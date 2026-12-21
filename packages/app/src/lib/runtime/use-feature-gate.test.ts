@@ -101,6 +101,31 @@ describe('useFeatureGate', () => {
     unmount();
   });
 
+  it('renders unlocked from the first render when a later mount finds the stored unlock', () => {
+    localStorage.setItem(FEATURE_GATE_KEY, '1');
+    const renders: boolean[] = [];
+    const { unmount } = renderHook(() => {
+      const unlocked = useFeatureGate();
+      renders.push(unlocked);
+      return unlocked;
+    });
+    expect(renders[0]).toBe(true);
+    unmount();
+  });
+
+  it('locks when another tab removes the stored unlock', () => {
+    localStorage.setItem(FEATURE_GATE_KEY, '1');
+    const { result, unmount } = renderHook(() => useFeatureGate());
+    act(() => {
+      localStorage.removeItem(FEATURE_GATE_KEY);
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: FEATURE_GATE_KEY, oldValue: '1', newValue: null }),
+      );
+    });
+    expect(result.current).toBe(false);
+    unmount();
+  });
+
   it('rejects and removes the legacy saved unlock', () => {
     localStorage.setItem('inferencex-feature-gate', '1');
     const { result, unmount } = renderHook(() => useFeatureGate());
@@ -217,6 +242,7 @@ describe('useFeatureGate', () => {
     const { result, unmount } = renderHook(() => useFeatureGate());
     expect(result.current).toBe(false);
     act(() => {
+      localStorage.setItem(FEATURE_GATE_KEY, '1');
       window.dispatchEvent(new Event(FEATURE_GATE_UNLOCKED_EVENT));
     });
     expect(result.current).toBe(true);
