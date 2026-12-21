@@ -3,10 +3,8 @@ import { describe, expect, it, mock } from 'bun:test';
 
 import { eventually, render } from '@/test/dom';
 
-let fail = true;
 mock.module('./video-powerx', () => {
-  if (fail) throw new Error('chunk load failed');
-  return { videoPowerXAvailability: () => [] };
+  throw new Error('chunk load failed');
 });
 
 import { useVideoPowerXModule } from './use-video-powerx-module';
@@ -25,7 +23,7 @@ describe('useVideoPowerXModule', () => {
     const view = render(<Probe enabled />);
     await eventually(() => expect(latest?.error?.message).toBe('chunk load failed'));
 
-    fail = false;
+    mock.module('./video-powerx', () => ({ videoPowerXAvailability: () => [] }));
     view.rerender(<Probe enabled={false} />);
     view.rerender(<Probe enabled />);
     expect(latest).toEqual({ module: undefined, error: null });
