@@ -18,4 +18,5 @@ export const LOGO = {
   openai: '/logos/openai.svg',
   tilert: '/logos/tilert-mark.webp',
   tokenspeed: '/logos/tokenspeed-mark.svg',
+  sambanova: '/logos/sambanova.webp',
 } as const;
