@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import {
   bucketTimeMs,
   sumPowerAt,
@@ -279,17 +280,11 @@ const distinct = <T>(items: readonly TraceIdentity[], valueOf: (item: TraceIdent
  */
 export function traceDistinctions(traces: readonly TraceIdentity[]): Map<string, TraceDistinction> {
   const result = new Map<string, TraceDistinction>();
-  for (const sameLabel of Map.groupBy(
-    traces,
-    (trace) => `${trace.gpu}\u0000${trace.group}`,
-  ).values()) {
+  for (const sameLabel of groupBy(traces, (trace) => `${trace.gpu}\u0000${trace.group}`).values()) {
     const framework = distinct(sameLabel, (trace) => trace.framework);
-    for (const sameFramework of Map.groupBy(sameLabel, (trace) => trace.framework).values()) {
+    for (const sameFramework of groupBy(sameLabel, (trace) => trace.framework).values()) {
       const parallelism = distinct(sameFramework, (trace) => trace.parallelism);
-      for (const sameParallelism of Map.groupBy(
-        sameFramework,
-        (trace) => trace.parallelism,
-      ).values()) {
+      for (const sameParallelism of groupBy(sameFramework, (trace) => trace.parallelism).values()) {
         const gpus = distinct(sameParallelism, (trace) => trace.gpus);
         for (const trace of sameParallelism) {
           result.set(trace.key, {

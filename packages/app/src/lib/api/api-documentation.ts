@@ -1140,6 +1140,16 @@ const tokenLengthPercentileSchema: ApiSchema = {
 const idListSchema: ApiSchema = { type: 'string', pattern: String.raw`^\d+(,\d+)*$` };
 const positiveIdSchema: ApiSchema = { type: 'integer', minimum: 1 };
 const safePositiveIdSchema: ApiSchema = { ...positiveIdSchema, maximum: Number.MAX_SAFE_INTEGER };
+const contentBlobRedirectParameter = parameter(
+  'redirect',
+  'query',
+  false,
+  'enum',
+  'Send 0 to receive the body from this route instead of a 307 redirect to the CDN copy, for clients that cannot reach the CDN host.',
+  '传入 0 时由本接口直接返回响应体，不再 307 重定向到 CDN 副本，适用于无法访问 CDN 主机的客户端。',
+  { type: 'string', enum: ['0'] },
+  '0',
+);
 const nullableBooleanSchema: ApiSchema = { type: ['boolean', 'null'] };
 const loadSwingTraceSchema = objectSchema({
   unit: { type: 'string', enum: ['W per GPU'] },
@@ -3326,6 +3336,7 @@ export const apiOperations: readonly ApiOperation[] = [
         safePositiveIdSchema,
         421,
       ),
+      contentBlobRedirectParameter,
     ],
     responses: [
       success(
@@ -4165,6 +4176,7 @@ export const apiOperations: readonly ApiOperation[] = [
         idListSchema,
         '421,422',
       ),
+      contentBlobRedirectParameter,
     ],
     responses: [
       success(

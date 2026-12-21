@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 
 import { bucketPowerSeries, bucketTimeMs } from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
@@ -287,6 +288,11 @@ describe('traceDistinctions', () => {
       { c16: [false, null, null], c32: [false, null, null] },
     ],
   ];
+  it('tells traces apart in browsers without Map.groupBy', () => {
+    const [, traces] = rows[3];
+    expect(withoutMapGroupBy(() => traceDistinctions(traces))).toEqual(traceDistinctions(traces));
+  });
+
   it.each(rows)('adds %s', (_, traces, expected) => {
     const parts = traceDistinctions(traces);
     for (const [key, [framework, parallelism, gpus]] of Object.entries(expected)) {

@@ -2,7 +2,7 @@ import { OperatorXSourceError, type OperatorXSource } from './source';
 import type * as Service from './service';
 import { normalizeBundle } from '@semianalysisai/inferencex-db/operatorx/normalize';
 import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from '@/test/helpers';
+import { stubEnv, unstubAllEnvs, waitFor } from '@/test/helpers';
 
 import {
   planFromManifest,
@@ -531,4 +531,32 @@ it('answers precomputed timeline refs without loading raw bundles, falling back 
   expect(result.timelines['1:9:1']).toBeNull();
   expect(result.timelines['2:0:1']).toMatchObject({ names: ['gemm_kernel'] });
   expect(result.known).toBe(false);
+});
+
+describe('OperatorX dataset cache', () => {
+  it('keeps a newer load of a run when an older evicted load of it fails', async () => {
+    const ids = ['x', ...Array.from({ length: 32 }, (_, i) => `r${i}`)];
+    const { getBundle } = source(ids.map((id) => bundle(id, ['vllm'])));
+    const real = getBundle.getMockImplementation()!;
+    const pending: PromiseWithResolvers<OperatorXRawBundle>[] = [];
+    getBundle.mockImplementation((id: string) => {
+      if (id !== 'x' || pending.length === 2) return real(id);
+      pending.push(Promise.withResolvers<OperatorXRawBundle>());
+      return pending.at(-1)!.promise;
+    });
+    const { getDataset } = await freshService();
+
+    const first = getDataset('x');
+    await waitFor(() => expect(pending).toHaveLength(1));
+    for (let i = 0; i < 32; i++) await getDataset(`r${i}`);
+    const second = getDataset('x');
+    await waitFor(() => expect(pending).toHaveLength(2));
+    pending[0].reject(new Error('database unavailable'));
+    await expect(first).rejects.toThrow('database unavailable');
+    pending[1].resolve(bundle('x', ['vllm']));
+    await second;
+
+    await expect(getDataset('x')).resolves.toMatchObject({ run: { runId: 'x' } });
+    expect(getBundle.mock.calls.filter(([id]) => id === 'x')).toHaveLength(2);
+  });
 });

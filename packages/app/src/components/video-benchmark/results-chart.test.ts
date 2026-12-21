@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { withoutMapGroupBy } from '@/test/helpers';
 import fixture from '../../../cypress/fixtures/api/video-history.json';
 import type { VideoHistoryPage } from './history';
 import type { VideoPoint } from './metrics';
@@ -100,6 +101,14 @@ describe('resultsChartSeries', () => {
     expect(overlay.points[0].key).toBe('200:named:c1');
     const hidden = resultsChartSeries(deployments, selection({ hidden: ['h200'] }));
     expect(hidden.map((s) => s.key)).toEqual(['b200:na']);
+  });
+
+  it('draws the same series in browsers without Map.groupBy', () => {
+    const b200 = deployment('b200', 4, 40, 300, 150, { hardwareKey: 'b200' });
+    const deployments = cells([fast, mid, slow, b200]);
+    expect(withoutMapGroupBy(() => resultsChartSeries(deployments, selection()))).toEqual(
+      resultsChartSeries(deployments, selection()),
+    );
   });
 
   it('never draws two engines on one GPU: BF16 picks the engine and FP8 follows it', () => {

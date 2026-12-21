@@ -28,9 +28,13 @@ interface ByIdOptions {
   structuralSharing?: (previous: unknown, next: unknown) => unknown;
 }
 
-function byIdOptions(revalidate: boolean): ByIdOptions {
+function byIdOptions(
+  revalidate: boolean,
+  endpoint = 'gpu-metrics-point',
+  blobRedirect = false,
+): ByIdOptions {
   function Harness() {
-    useByIdQuery('gpu-metrics-point', 7, true, undefined, revalidate);
+    useByIdQuery(endpoint, 7, true, undefined, revalidate, blobRedirect);
     return null;
   }
   const root = createRoot(document.createElement('div'));
@@ -121,6 +125,37 @@ describe('useByIdQuery revalidation', () => {
       signal,
       headers: { 'If-None-Match': '"c"' },
     });
+  });
+
+  it('asks the API for the body itself when the redirected download fails', async () => {
+    const options = byIdOptions(false, 'request-chart-data', true);
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    fetchMock.mockResolvedValueOnce(Response.json({ v: 1 }));
+    expect(await options.queryFn({ signal, client, queryKey: options.queryKey })).toEqual({ v: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/request-chart-data?id=7&redirect=0', {
+      signal,
+    });
+  });
+
+  it('fetches an endpoint that never redirects once when the network fails', async () => {
+    const options = byIdOptions(false);
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(options.queryFn({ signal, client, queryKey: options.queryKey })).rejects.toThrow(
+      'Failed to fetch',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refetch a cancelled query', async () => {
+    const options = byIdOptions(false, 'request-chart-data', true);
+    const controller = new AbortController();
+    controller.abort();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(
+      options.queryFn({ signal: controller.signal, client, queryKey: options.queryKey }),
+    ).rejects.toThrow('Failed to fetch');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps unconditional five-minute reuse for other by-id queries', async () => {

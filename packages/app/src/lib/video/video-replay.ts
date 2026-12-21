@@ -139,7 +139,10 @@ function snapshot(): Promise<Snapshot[]> {
           });
         }
         return snapshots;
-      })(),
+      })().catch((error: unknown) => {
+        cached = null;
+        throw error;
+      }),
     };
   }
   return cached.value;

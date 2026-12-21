@@ -4,6 +4,8 @@ import { gzip } from 'node:zlib';
 
 import { after } from 'next/server';
 
+import { REDIRECT_PARAM } from '@/lib/api/gzip-json-response';
+
 import { cachedJsonBytes, cdnHeaders, negotiateEncoding } from './api-cache';
 import { contentBlobUrl, putContentBlob } from './blob-cache';
 
@@ -25,7 +27,7 @@ function warnStoreFailure(key: string, error: unknown): void {
 
 export async function contentBlobRedirect(request: Request, key: string): Promise<Response | null> {
   const url = contentBlobUrl(key);
-  if (!url) return null;
+  if (!url || new URL(request.url).searchParams.get(REDIRECT_PARAM) === '0') return null;
   if (negotiateEncoding(request.headers.get('Accept-Encoding'), ['gzip', 'identity']) !== 'gzip') {
     return null;
   }

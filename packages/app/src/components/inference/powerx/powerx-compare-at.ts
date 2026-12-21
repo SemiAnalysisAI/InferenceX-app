@@ -1,3 +1,4 @@
+import { group as groupBy } from 'd3';
 import type { InferenceData } from '@/components/inference/types';
 import { powerBreakdownInteractivity } from '@/components/inference/utils/power-breakdown';
 import { isPositive } from '@/lib/power/power-basis';
@@ -51,7 +52,7 @@ export function powerXCoveredRangeOfRows(
 ): readonly [number, number] | null {
   const { value } = powerBreakdownInteractivity(xField);
   return powerXCoveredRange(
-    [...Map.groupBy(rows, (row) => row.hwKey).values()].map((gpuRows) => gpuRows.map(value)),
+    [...groupBy(rows, (row) => row.hwKey).values()].map((gpuRows) => gpuRows.map(value)),
   );
 }
 

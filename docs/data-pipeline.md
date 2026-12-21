@@ -1542,7 +1542,11 @@ The redirect target holds the same body bytes (the stored gzip, or gzip of the
 same JSON) but is served as `Content-Type: application/gzip` without
 `Content-Encoding`, with no ETag. `useByIdQuery` decodes such bodies with
 `DecompressionStream` (`lib/api/gzip-json-response.ts`). Clients whose
-Accept-Encoding excludes gzip are never redirected. A results purge keeps the
+Accept-Encoding excludes gzip are never redirected, and neither is a request
+with `redirect=0`. `useByIdQuery` repeats a `request-chart-data` or
+`request-timeline` request once with `redirect=0` when it fails at the network
+level, so a reader who cannot reach the Blob host still gets the body from the
+route. A results purge keeps the
 `content/` subtree because its keys change with the data, and an immediate purge
 deletes it too.
 

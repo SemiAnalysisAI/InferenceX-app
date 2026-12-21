@@ -197,6 +197,18 @@ describe('original-artifact development replay', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('reads the replay again after a failed read', async () => {
+    await configure();
+    const manifest = process.env.E2E_VIDEO_REPLAY_MANIFEST!;
+    const content = await readFile(manifest, 'utf8');
+    await rm(manifest);
+    const failed = await GET(new NextRequest(assetUrl));
+    expect(failed.status).toBe(503);
+    await writeFile(manifest, content);
+    const recovered = await GET(new NextRequest(assetUrl));
+    expect(recovered.status).toBe(200);
+  });
+
   it('requires development fixture mode and fails closed on an unreadable replay manifest', async () => {
     await configure();
     stubEnv('NODE_ENV', 'production');

@@ -72,6 +72,19 @@ describe('ScatterGraph toggle decoration', () => {
     unmount();
   });
 
+  it('draws a clipped frontier continuation where SVG paths cannot measure their length', () => {
+    expect('getTotalLength' in SVGElement.prototype).toBe(false);
+    const { container, unmount } = mountChart({
+      clippedData: [{ point: point('h100', 'fp8', 200, 2000, 8), reasons: ['cost'] }],
+    });
+
+    expect(
+      container.querySelector('[data-testid="official-overflow-continuation"]'),
+    ).not.toBeNull();
+    expect(scatterPoints(container)).toHaveLength(POINTS.length);
+    unmount();
+  });
+
   it('requests presence only when a persisted point is shown, fixed-sequence included', () => {
     const unpersisted = mountChart();
     expect(presenceState.enabled).toBe(false);

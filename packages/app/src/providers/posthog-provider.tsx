@@ -22,6 +22,7 @@ import {
   isPageviewPathnameChange,
 } from '@/lib/routing/client-navigation';
 import { installChunkLoadRecovery } from '@/lib/runtime/chunk-load-recovery';
+import { installTranslationDomGuard } from '@/lib/runtime/translation-dom-guard';
 
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 // First-party reverse proxy (rewrites in next.config.ts) so blocklists that match *.posthog.com do not drop events.
@@ -33,6 +34,7 @@ const disabledAnalyticsClient = { capture: () => undefined };
 export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     installChunkLoadRecovery();
+    installTranslationDomGuard();
     if (!POSTHOG_KEY || process.env.NODE_ENV !== 'production' || isBotBrowser()) {
       registerAnalyticsClient(disabledAnalyticsClient);
       return;
