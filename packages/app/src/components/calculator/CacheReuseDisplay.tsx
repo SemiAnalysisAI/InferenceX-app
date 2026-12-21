@@ -13,10 +13,12 @@ import {
 import {
   includesJalapenoResult,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   JalapenoOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
@@ -583,9 +585,19 @@ function CacheReuseInner() {
     [availableHwKeys, overlayAvailableHwKeys, isUnofficialRun],
   );
   const showsJalapenoPreview = includesJalapenoResult(legendHwKeys);
-  const showsVeraRubinPreview = includesVeraRubinResult(legendHwKeys);
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    [
+      ...Object.values(gpuDataByGroupKey).flat(),
+      // A fork URL says nothing about the official series' publication status.
+      ...(isUnofficialRun ? Object.values(overlayGroupMeta) : []),
+    ],
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
   const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
+  const showsSn50Preview = includesSn50Result(legendHwKeys);
 
   const caption = (
     <>
@@ -611,6 +623,7 @@ function CacheReuseInner() {
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 

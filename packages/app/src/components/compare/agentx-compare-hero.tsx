@@ -483,19 +483,21 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   'minimax-m3',
   'kimi-k3',
   'glm-5-3',
+  // Removed from the landing hero on request; still listed on /compare.
+  'deepseek-v41-flash',
 ]);
 
 const LANDING_HARDWARE_RESULTS = [
   {
-    id: 'trainium-glm-5-2',
-    vendor: 'Amazon',
-    title: 'Amazon Trainium3',
-    titleZh: 'Amazon Trainium3',
-    subtitle: 'GLM 5.2 · 744B Parameters · AgentX',
-    subtitleZh: 'GLM 5.2 · 7440 亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/glm-5-3`,
-    model: 'glm-5-3',
-    analyticsEvent: 'landing_trainium_results_clicked',
+    id: 'jalapeno',
+    vendor: 'OpenAI',
+    title: 'OpenAI Jalapeño',
+    titleZh: 'OpenAI Jalapeño',
+    subtitle: 'Muse Spark Open · 816B Parameters · AgentX',
+    subtitleZh: 'Muse Spark Open · 8160 亿参数 · AgentX',
+    href: `${getDashboardRoute('inference').path}/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
+    model: 'muse-spark-open',
+    analyticsEvent: 'landing_jalapeno_results_clicked',
     isNew: true,
   },
   {
@@ -508,6 +510,18 @@ const LANDING_HARDWARE_RESULTS = [
     href: '/ubx/huawei/core-memory-profile',
     model: 'ascend950pr',
     analyticsEvent: 'landing_huawei_results_clicked',
+    isNew: true,
+  },
+  {
+    id: 'trainium-glm-5-2',
+    vendor: 'Amazon',
+    title: 'Amazon Trainium3',
+    titleZh: 'Amazon Trainium3',
+    subtitle: 'GLM 5.2 · 744B Parameters · AgentX',
+    subtitleZh: 'GLM 5.2 · 7440 亿参数 · AgentX',
+    href: `${getDashboardRoute('inference').path}/glm-5-3`,
+    model: 'glm-5-3',
+    analyticsEvent: 'landing_trainium_results_clicked',
     isNew: true,
   },
   {
@@ -535,15 +549,15 @@ const LANDING_HARDWARE_RESULTS = [
     analyticsEvent: 'landing_rubin_results_clicked',
   },
   {
-    id: 'jalapeno',
-    vendor: 'OpenAI',
-    title: 'OpenAI Jalapeño',
-    titleZh: 'OpenAI Jalapeño',
-    subtitle: 'Muse Spark Open · 816B Parameters · AgentX',
-    subtitleZh: 'Muse Spark Open · 8160 亿参数 · AgentX',
-    href: `${getDashboardRoute('inference').path}/muse-spark-open?i_seq=agentic-traces&i_prec=fp4&i_xmode=e2e`,
-    model: 'muse-spark-open',
-    analyticsEvent: 'landing_jalapeno_results_clicked',
+    id: 'mi355x-ergo',
+    vendor: 'AMD',
+    title: 'AMD MI355X',
+    titleZh: 'AMD MI355X',
+    subtitle: 'Ergo · 1.1T Parameters · AgentX',
+    subtitleZh: 'Ergo · 1.1 万亿参数 · AgentX',
+    href: `${getDashboardRoute('inference').path}/amazon-ergo`,
+    model: 'amazon-ergo',
+    analyticsEvent: 'landing_mi355x_ergo_results_clicked',
     isNew: true,
   },
 ] as const;
@@ -568,6 +582,8 @@ const STRINGS = {
     title: 'Accelerator System Performance',
     description:
       'Long-Context, Multi-Turn Inference Performance on Amazon Trainium3 UltraServer PDS, Google TPUv7 Ironwood, OpenAI Jalapeño, Rubin NVL72, MI355X, GB300 NVL72, GB200 NVL72, B200, H200, H100 and RTX Pro. TPUv8i, SambaNova SN50, and MI455X UALoE72 are next.',
+    landingDescription:
+      'InferenceX is the open standard for Accelerator System Benchmarking that is endorsed by almost all major buyers & renters of compute globally. We compare accelerator systems on agentic inference workloads as well as on networking, cycle-level microarchitecture, agentic tool calls, kernels, etc.',
     revenueCalculator: 'Token Revenue Calculator',
     dashboard: 'Dashboard',
     ledgerTitle: 'Models with AgentX Results',
@@ -578,6 +594,8 @@ const STRINGS = {
     title: '加速器系统性能',
     description:
       '比较不同硬件平台在长上下文、多轮智能体工作负载下的推理性能，覆盖 Amazon Trainium3 UltraServer PDS、Google TPUv7 Ironwood、OpenAI Jalapeño、Rubin NVL72、MI355X、GB300 NVL72、GB200 NVL72、B200、H200、H100 和 RTX Pro，即将支持 TPUv8i、SambaNova SN50 与 MI455X UALoE72。',
+    landingDescription:
+      'InferenceX 是加速器系统基准测试的开放标准，获得全球几乎所有主要算力买家和租用方的认可。我们在智能体推理工作负载上比较加速器系统，也覆盖网络、周期级微架构、智能体工具调用、内核等方面。',
     revenueCalculator: 'Token 收入计算器',
     dashboard: '仪表板',
     ledgerTitle: '已发布 AgentX 结果的模型',
@@ -615,23 +633,23 @@ export function AgentXCompareHero({
               {surface === 'landing' && <MinecraftSplash />}
             </div>
             <p className="mt-4 max-w-3xl text-base leading-7 text-muted-foreground">
-              {t.description}
+              {surface === 'landing' ? t.landingDescription : t.description}
             </p>
-            <div
-              aria-hidden="true"
-              data-testid="compare-agentx-vendor-marks"
-              className={`mt-6 grid items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2 ${surface === 'landing' ? 'grid-cols-4' : 'grid-cols-3'}`}
-            >
-              {VENDOR_MARKS.filter((mark) => surface === 'landing' || mark.name !== 'Huawei').map(
-                (mark) => (
+            {surface !== 'landing' && (
+              <div
+                aria-hidden="true"
+                data-testid="compare-agentx-vendor-marks"
+                className="mt-6 grid grid-cols-3 items-center gap-x-4 gap-y-4 text-foreground sm:flex sm:flex-wrap sm:gap-x-6 sm:gap-y-2"
+              >
+                {VENDOR_MARKS.filter((mark) => mark.name !== 'Huawei').map((mark) => (
                   <VendorMark
                     key={mark.name}
                     mark={mark}
-                    className={`h-auto max-w-full shrink-0 justify-self-center ${surface === 'landing' && mark.width > 60 ? 'col-span-2' : ''}`}
+                    className="h-auto max-w-full shrink-0 justify-self-center"
                   />
-                ),
-              )}
-            </div>
+                ))}
+              </div>
+            )}
             <div className="mt-6 flex flex-wrap gap-3">
               <CompareIndexTrackedLink
                 data-testid="compare-agentx-revenue-calculator-link"
@@ -667,7 +685,9 @@ export function AgentXCompareHero({
 
           <div className="border-t border-border/30 bg-muted/20 lg:border-t-0 lg:border-l">
             {surface === 'landing' && (
-              <div className="divide-y divide-border/20 border-b border-border/20">
+              <div
+                className={`divide-y divide-border/20${ledgerModels.length > 0 ? ' border-b border-border/20' : ''}`}
+              >
                 {LANDING_HARDWARE_RESULTS.map((result) => {
                   const mark =
                     result.vendor === AMAZON_RESULT_MARK.name
@@ -727,53 +747,55 @@ export function AgentXCompareHero({
                 })}
               </div>
             )}
-            <nav aria-label={t.ledgerTitle} className="divide-y divide-border/20">
-              {ledgerModels.map((model) => (
-                <CompareIndexTrackedLink
-                  key={model.slug}
-                  data-testid={`compare-agentx-model-${model.slug}`}
-                  href={agentxDashboardHref(locale, model)}
-                  analyticsEvent="compare_agentx_model_clicked"
-                  analyticsTarget={model.slug}
-                  analyticsSurface={surface}
-                  appNavigation
-                  className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
-                >
-                  <span className="flex min-w-0 items-center gap-3">
-                    {MODEL_LOGOS[model.slug] && (
-                      <img
-                        src={MODEL_LOGOS[model.slug]}
-                        alt=""
-                        aria-hidden="true"
-                        width={32}
-                        height={32}
-                        loading="lazy"
-                        className="size-8 shrink-0 object-contain"
-                      />
-                    )}
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
-                        {ledgerTitle(model.label)}
-                        {isNewAgentxModel(model) && (
-                          <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
-                        )}
-                      </span>
-                      <span className="mt-1 block text-xs text-muted-foreground">
-                        {ledgerSubtitle(model.label, locale)}
+            {ledgerModels.length > 0 && (
+              <nav aria-label={t.ledgerTitle} className="divide-y divide-border/20">
+                {ledgerModels.map((model) => (
+                  <CompareIndexTrackedLink
+                    key={model.slug}
+                    data-testid={`compare-agentx-model-${model.slug}`}
+                    href={agentxDashboardHref(locale, model)}
+                    analyticsEvent="compare_agentx_model_clicked"
+                    analyticsTarget={model.slug}
+                    analyticsSurface={surface}
+                    appNavigation
+                    className="group flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      {MODEL_LOGOS[model.slug] && (
+                        <img
+                          src={MODEL_LOGOS[model.slug]}
+                          alt=""
+                          aria-hidden="true"
+                          width={32}
+                          height={32}
+                          loading="lazy"
+                          className="size-8 shrink-0 object-contain"
+                        />
+                      )}
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 text-sm font-medium leading-tight text-foreground">
+                          {ledgerTitle(model.label)}
+                          {isNewAgentxModel(model) && (
+                            <NewBadge data-new-badge="agentx-ledger">{t.newModel}</NewBadge>
+                          )}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {ledgerSubtitle(model.label, locale)}
+                        </span>
                       </span>
                     </span>
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-brand">
-                    <span className="max-sm:sr-only">{t.modelAction}</span>
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="size-3.5 max-sm:hidden motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
-                    />
-                    <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
-                  </span>
-                </CompareIndexTrackedLink>
-              ))}
-            </nav>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-brand">
+                      <span className="max-sm:sr-only">{t.modelAction}</span>
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="size-3.5 max-sm:hidden motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5"
+                      />
+                      <ChevronRight aria-hidden="true" className="size-5 sm:hidden" />
+                    </span>
+                  </CompareIndexTrackedLink>
+                ))}
+              </nav>
+            )}
           </div>
         </div>
       </Card>

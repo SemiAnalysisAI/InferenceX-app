@@ -1,3 +1,5 @@
+import type { InferenceData } from '@/components/inference/types';
+
 export const meaningfulParallelismSize = (
   ...values: (number | null | undefined)[]
 ): number | undefined => {
@@ -107,4 +109,40 @@ export const parallelismLabel = (f: ParallelismFields): string => {
   return f.prefillDwdp && f.prefillDwdp > 1 && f.prefillNumWorkers && f.prefillNumWorkers > 1
     ? `${f.prefillNumWorkers}x${segment}`
     : segment;
+};
+
+const asBool = (v: boolean | string | undefined): boolean | undefined =>
+  typeof v === 'string' ? v === 'true' : v;
+
+/** The chart's parallelism label for one point, e.g. TP8 EP8 DPA or 1P TP4 / 2D TP8. */
+export const pointParallelismLabel = (d: InferenceData): string => {
+  const aggregateDcp = meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size);
+  const aggregatePcp = meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size);
+  const label = parallelismLabel({
+    tp: d.decode_tp ?? d.tp,
+    dp: d.dp,
+    ep: d.ep,
+    pp: d.pp,
+    dcp: d.disagg ? (d.decode_dcp_size ?? d.prefill_dcp_size) : aggregateDcp,
+    pcp: d.disagg ? (d.decode_pcp_size ?? d.prefill_pcp_size) : aggregatePcp,
+    dpAttention: asBool(d.dp_attention),
+    disagg: d.disagg,
+    isMultinode: d.is_multinode,
+    prefillTp: d.prefill_tp,
+    prefillEp: d.prefill_ep,
+    prefillPp: d.prefill_pp,
+    prefillDcp: d.prefill_dcp_size,
+    prefillPcp: d.prefill_pcp_size,
+    prefillDwdp: d.prefill_dwdp_size,
+    prefillDpAttention: asBool(d.prefill_dp_attention),
+    prefillNumWorkers: d.prefill_num_workers,
+    decodeTp: d.decode_tp,
+    decodeEp: d.decode_ep,
+    decodePp: d.decode_pp,
+    decodeDcp: d.decode_dcp_size,
+    decodePcp: d.decode_pcp_size,
+    decodeDpAttention: asBool(d.decode_dp_attention),
+    decodeNumWorkers: d.decode_num_workers,
+  });
+  return label;
 };

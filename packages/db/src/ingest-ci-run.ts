@@ -478,8 +478,6 @@ async function main(): Promise<void> {
   let totalSampleFiles = 0;
   let totalChangelogs = 0;
   let totalTraceReplayLinked = 0;
-  let totalGpuMetricSeries = 0;
-  let totalGpuMetricSamples = 0;
   const datasetSlugs = new Set<string>();
   const missingDatasets = new Set<string>();
 
@@ -818,8 +816,6 @@ async function main(): Promise<void> {
                   throw new Error(
                     `No parseable telemetry series in ${gpuMetricsArtifact.artifactName}`,
                   );
-                totalGpuMetricSeries += ingested.seriesIds.length;
-                totalGpuMetricSamples += ingested.samplesInserted;
                 report.counts.power.new += ingested.seriesIds.length - ingested.seriesSkipped;
                 report.counts.power.duplicate += ingested.seriesSkipped;
                 report.detail.gpuMetricSamplesNew += ingested.samplesInserted;

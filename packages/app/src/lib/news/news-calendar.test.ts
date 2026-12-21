@@ -7,6 +7,7 @@ function entry(id: string, date: string): NewsEntry {
   return {
     id,
     date,
+    publishedAt: `${date}T00:00:00Z`,
     tag: 'feature',
     logo: '/x.svg',
     en: { title: `${id} en`, summary: '' },

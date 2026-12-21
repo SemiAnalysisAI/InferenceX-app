@@ -165,6 +165,10 @@ const STRINGS = {
       'Draws two lines per GPU: measured GPU power (solid) and the all-in provisioned bound (dashed), nothing else.',
     provisionedOff: 'Off',
     provisionedOn: 'All-in provisioned',
+    ratedPower: 'Rated Power',
+    ratedPowerHelp:
+      'Adds two flat reference lines per GPU, labeled at the right: rated TDP and all-in provisioned W per GPU (the GPU’s share of provisioned rack power, PUE included).',
+    ratedPowerOn: 'TDP & all-in',
     compareAt: POWERX_VOCAB.en.compareAt,
     compareAtHelp:
       'The interactivity Breakdown reads at: each GPU’s bar uses its point nearest this value.',
@@ -186,11 +190,12 @@ const STRINGS = {
       perPrefill:
         'Prefill GPUs: Output is reconstructed so it adds up with decode; Input is role-local.',
       rated: 'Provisioned Bound is off: the all-in provisioned bound is per deployment.',
+      ratedPower: 'Rated Power is off: a GPU role draws one line per GPU pool.',
       statistic:
         'Statistic is Avg: P75 and P90 are time-weighted percentiles of the whole fleet, so they need All GPUs.',
       headroom:
         '% of TDP per pool is the pool’s average draw over its rated TDP. Headroom shading is off: it needs a P90 per GPU pool, which runs do not publish yet.',
-    } satisfies Record<PowerXPinnedControl | 'perPrefill', string>,
+    } satisfies Record<PowerXPinnedControl | 'perPrefill' | 'ratedPower', string>,
     pinnedWhat: {
       count: `${POWERX_VOCAB.en.boundary} ${POWERX_VOCAB.en.boundaries.gpu}`,
       per: `${POWERX_VOCAB.en.energyPer} ${POWERX_VOCAB.en.pers.output}`,
@@ -273,6 +278,10 @@ const STRINGS = {
     provisionedHelp: '每块 GPU 仅绘制两条线：GPU 实测功耗（实线）与整体预配上限（虚线）。',
     provisionedOff: '关闭',
     provisionedOn: '整体预配',
+    ratedPower: '额定功耗',
+    ratedPowerHelp:
+      '为每块 GPU 叠加两条水平参考线，数值标在右侧：额定 TDP，以及每 GPU 整体预配功耗（该 GPU 分摊的机架预配功耗，含 PUE）。',
+    ratedPowerOn: 'TDP 与整体预配',
     compareAt: POWERX_VOCAB.zh.compareAt,
     compareAtHelp: '功耗构成读取的交互性：每块 GPU 的条形取最接近该值的数据点。',
     compareAtVideoHelp:
@@ -291,10 +300,11 @@ const STRINGS = {
       per: '能耗计量为输出：这是预填充与解码共用的唯一分母。',
       perPrefill: '预填充 GPU：输出按重构值计算，可与解码相加；输入仅统计本角色。',
       rated: '预配上限已关闭：整体预配上限按整个部署计算。',
+      ratedPower: '额定功耗已关闭：GPU 角色按 GPU 池分别绘制曲线。',
       statistic: '统计量为平均：P75 与 P90 是整个集群按时间加权的百分位，需选择“全部 GPU”。',
       headroom:
         '按池计算的 TDP 占比为该池平均功耗相对额定 TDP 的比例。不显示余量阴影：它需要按 GPU 池统计的 P90，目前运行结果尚未提供。',
-    } satisfies Record<PowerXPinnedControl | 'perPrefill', string>,
+    } satisfies Record<PowerXPinnedControl | 'perPrefill' | 'ratedPower', string>,
     pinnedWhat: {
       count: `${POWERX_VOCAB.zh.boundary}为 ${POWERX_VOCAB.zh.boundaries.gpu}`,
       per: `${POWERX_VOCAB.zh.energyPer}为${POWERX_VOCAB.zh.pers.output}`,
@@ -349,7 +359,8 @@ export function powerXPinFor(
     what.push(t.pinnedWhat.statistic);
     reasons.push(t.reasons.statistic);
   }
-  if (pinned.includes('rated')) reasons.push(t.reasons.rated);
+  if (pinned.includes('rated'))
+    reasons.push(view === 'power' ? t.reasons.ratedPower : t.reasons.rated);
   if (pinned.includes('headroom') && powerXShowAsFor(selection.metric) === 'tdp')
     reasons.push(t.reasons.headroom);
   return { by: t.roleBy[role], what: what.join(locale === 'zh' ? '，' : ', '), reasons };
@@ -826,6 +837,41 @@ export function PowerXChartConfig({
         />
       </Field>,
     );
+    // The rated toggle: the provisioned bound on Energy, rated TDP and all-in provisioned
+    // reference lines on Power draw. One shared control, so both views read the same way.
+    const pushRatedCell = () => {
+      const ratedPinned = pinned.includes('rated');
+      if (!ratedPinned && !powerXRatedAvailable(selection.metric)) return;
+      const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
+      const power = view === 'power';
+      const label = power ? t.ratedPower : t.provisioned;
+      const help = power ? t.ratedPowerHelp : t.provisionedHelp;
+      advancedCells.push(
+        <Field key="provisioned" label={label} tooltip={help}>
+          <SegmentedToggle<'none' | 'provisioned'>
+            {...toggle}
+            value={ratedOn ? 'provisioned' : 'none'}
+            ariaLabel={label}
+            testId="powerx-compare-boundaries"
+            onValueChange={(mode) => {
+              if (mode === (ratedOn ? 'provisioned' : 'none')) return;
+              track('inference_power_compare_changed', { mode, family: 'powerx' });
+              onSelectionChange(selectPowerXRated(mode === 'provisioned', selection));
+            }}
+            options={[
+              { value: 'none', label: t.provisionedOff, testId: 'powerx-compare-boundaries-off' },
+              {
+                value: 'provisioned',
+                label: power ? t.ratedPowerOn : t.provisionedOn,
+                title: ratedPinned ? (power ? t.reasons.ratedPower : t.reasons.rated) : help,
+                disabled: ratedPinned,
+                testId: 'powerx-compare-boundaries-provisioned',
+              },
+            ]}
+          />
+        </Field>,
+      );
+    };
     if (view === 'energy') {
       // A video clip is the only unit, which the tab and axis already name: no one-option toggle.
       if (!video) {
@@ -903,35 +949,7 @@ export function PowerXChartConfig({
           </Field>,
         );
       }
-      const ratedPinned = pinned.includes('rated');
-      if (ratedPinned || powerXRatedAvailable(selection.metric)) {
-        const ratedOn = !ratedPinned && powerXRatedOn(selection.compare);
-        advancedCells.push(
-          <Field key="provisioned" label={t.provisioned} tooltip={t.provisionedHelp}>
-            <SegmentedToggle<'none' | 'provisioned'>
-              {...toggle}
-              value={ratedOn ? 'provisioned' : 'none'}
-              ariaLabel={t.provisioned}
-              testId="powerx-compare-boundaries"
-              onValueChange={(mode) => {
-                if (mode === (ratedOn ? 'provisioned' : 'none')) return;
-                track('inference_power_compare_changed', { mode, family: 'powerx' });
-                onSelectionChange(selectPowerXRated(mode === 'provisioned', selection));
-              }}
-              options={[
-                { value: 'none', label: t.provisionedOff, testId: 'powerx-compare-boundaries-off' },
-                {
-                  value: 'provisioned',
-                  label: t.provisionedOn,
-                  title: ratedPinned ? t.reasons.rated : t.provisionedHelp,
-                  disabled: ratedPinned,
-                  testId: 'powerx-compare-boundaries-provisioned',
-                },
-              ]}
-            />
-          </Field>,
-        );
-      }
+      pushRatedCell();
     } else {
       const showAs = powerXShowAsFor(effective.metric);
       cells.push(
@@ -1001,6 +1019,8 @@ export function PowerXChartConfig({
           </Field>,
         );
       }
+      // % of TDP has no rated pair: TDP is the axis itself.
+      if (showAs === 'watts') pushRatedCell();
     }
   }
   if (view === 'breakdown' && breakdown) {
@@ -1133,9 +1153,9 @@ export function PowerXChartConfig({
             className="min-w-0 text-xs text-muted-foreground"
             data-testid="powerx-advanced-provisioned"
           >
-            {t.provisioned}
+            {view === 'power' ? t.ratedPower : t.provisioned}
             {locale === 'zh' ? '：' : ': '}
-            {t.provisionedOn}
+            {view === 'power' ? t.ratedPowerOn : t.provisionedOn}
           </span>
         )}
       </div>

@@ -52,7 +52,12 @@ function stubTouchPrimary(matches: boolean) {
   );
 }
 
-function renderWrapper(instructions?: string, zoomEnabled = true) {
+function renderWrapper(
+  instructions?: string,
+  zoomEnabled = true,
+  caption?: string,
+  figureLayout?: boolean,
+) {
   const svgRef = createRef<SVGSVGElement>();
   const tooltipRef = createRef<HTMLDivElement>();
 
@@ -69,6 +74,8 @@ function renderWrapper(instructions?: string, zoomEnabled = true) {
         dismissTooltip={() => {}}
         hideTooltipElements={() => {}}
         legendElement={null}
+        caption={caption}
+        figureLayout={figureLayout}
         instructions={instructions}
         zoomEnabled={zoomEnabled}
       />,
@@ -89,6 +96,16 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   unstubAllGlobals();
+});
+
+it('keeps the default chart mounted across caption changes and opts into figure markup', () => {
+  const svg = renderWrapper().current;
+  expect(renderWrapper(undefined, true, 'Caption').current).toBe(svg);
+  expect(container.firstElementChild?.tagName).toBe('DIV');
+  expect(container.querySelector('[data-slot="chart-plot"]')).toBeNull();
+  renderWrapper(undefined, true, 'Caption', true);
+  expect(container.querySelector('figure > figcaption')?.textContent).toBe('Caption');
+  expect(container.querySelector('[data-slot="chart-plot"] svg')).toBeTruthy();
 });
 
 describe('D3ChartWrapper default interaction guidance', () => {

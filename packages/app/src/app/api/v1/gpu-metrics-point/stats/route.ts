@@ -11,7 +11,11 @@ import {
   StoredTelemetryIncompleteError,
 } from '@semianalysisai/inferencex-db/power-series/stored-power-series';
 
-import type { GpuPowerRole, GpuPowerSeries } from '@/components/gpu-power/power-series';
+import {
+  meanPowerAt,
+  type GpuPowerRole,
+  type GpuPowerSeries,
+} from '@/components/gpu-power/power-series';
 import {
   POWERX_ROLES,
   powerXRolePools,
@@ -36,6 +40,8 @@ export const dynamic = 'force-dynamic';
 export const LOAD_SWING_SCALES = ['gpu', 'nvl72'] as const;
 export type LoadSwingScale = (typeof LOAD_SWING_SCALES)[number];
 const FORMATS = ['json', 'csv'] as const;
+const SERIES_FLAGS = ['0', '1'] as const;
+export const LOAD_SWING_SERIES_ERROR = 'series must be 0 or 1, and series=1 needs format=json';
 /** Returned as 404 when no trace of the point has the requested worker pool. */
 const LOAD_SWING_NO_ROLE_POOLS =
   'No prefill/decode GPU pools in this trace (aggregated serving: every GPU does both)';
@@ -79,6 +85,29 @@ export interface LoadSwingSeriesEntry {
   /** Serving window as seconds from the first bucket, or null when none is recorded. */
   window: { startSeconds: number; endSeconds: number } | null;
   stats: LoadSwingStats;
+  /** Present only with `series=1`: the per-GPU one-second trace these statistics read. */
+  trace?: LoadSwingTrace;
+}
+
+/**
+ * The per-GPU one-second buckets of one series entry, as the Over time Power Timeline draws
+ * them. Always W per GPU, whatever `scale` is; rows follow `gpus` (and `devices`).
+ */
+export interface LoadSwingTrace {
+  unit: 'W per GPU';
+  /** Unix ms of the first bucket; `t` is seconds from it. */
+  startUnixMs: number;
+  bucketSeconds: number;
+  /** Validated serving window in unix ms, or null when none is recorded. */
+  servingWindow: { startUnixMs: number; endUnixMs: number } | null;
+  t: number[];
+  gpus: number[];
+  /** Device id and worker role per row; null on single-node traces with no device list. */
+  devices: { id: string; role: GpuPowerRole | null }[] | null;
+  /** Watts per GPU row per bucket; null where that GPU reported nothing in the bucket. */
+  power: (number | null)[][];
+  /** Mean over this entry's GPU rows per bucket: the lane line and the statistics input. */
+  meanWatts: (number | null)[];
 }
 
 export interface LoadSwingResponse {
@@ -136,11 +165,33 @@ export function windowForSeries(
   return startMs !== null && endMs !== null && endMs > startMs ? { startMs, endMs } : null;
 }
 
+function round2(value: number | null): number | null {
+  return value === null ? null : Math.round(value * 100) / 100;
+}
+
+export function loadSwingTrace(
+  entry: GpuPowerSeries,
+  window: { startMs: number; endMs: number } | null,
+): LoadSwingTrace {
+  return {
+    unit: 'W per GPU',
+    startUnixMs: entry.startMs,
+    bucketSeconds: entry.bucketSeconds,
+    servingWindow: window ? { startUnixMs: window.startMs, endUnixMs: window.endMs } : null,
+    t: entry.t,
+    gpus: entry.gpus,
+    devices: entry.devices?.map((device) => ({ id: device.id, role: device.role ?? null })) ?? null,
+    power: entry.power,
+    meanWatts: entry.t.map((_, column) => round2(meanPowerAt(entry, column))),
+  };
+}
+
 export function buildLoadSwingResponse(
   id: number,
   payload: GpuMetricsPointPayload,
   scale: LoadSwingScale,
   role: PowerXRole,
+  includeSeries = false,
 ): LoadSwingResponse | null {
   const series = storedPowerSeries(payload.series);
   const entries: LoadSwingSeriesEntry[] = [];
@@ -162,6 +213,7 @@ export function buildLoadSwingResponse(
             }
           : null,
         stats: scale === 'nvl72' ? scaleLoadSwingStatsToRack(stats) : stats,
+        ...(includeSeries ? { trace: loadSwingTrace(entry, window) } : {}),
       });
     }
   }
@@ -200,7 +252,7 @@ export function buildLoadSwingCsv(
 }
 
 /**
- * GET /api/v1/gpu-metrics-point/stats?id=N[&format=json|csv][&scale=gpu|nvl72][&role=all|prefill|decode|split]
+ * GET /api/v1/gpu-metrics-point/stats?id=N[&format=json|csv][&scale=gpu|nvl72][&role=all|prefill|decode|split][&series=0|1]
  *
  * Load-swing statistics of the PowerX power trace recorded while one benchmark
  * point ran, computed from the same stored one-second buckets the Over time
@@ -208,7 +260,9 @@ export function buildLoadSwingCsv(
  * dashboard and the API cannot diverge. `format=csv` returns the per-second
  * trace (per-GPU mean) instead. `role=prefill|decode` computes the same statistics over only
  * that worker pool's GPU rows (the Over time lane of the GPU role control); `split` returns
- * one row per pool. 404 when the point has no linked telemetry, its stored telemetry is
+ * one row per pool. `series=1` (JSON only) adds each entry's per-GPU one-second trace, device
+ * roles and serving-window bounds in unix ms, the data the Power Timeline draws. 404 when the
+ * point has no linked telemetry, its stored telemetry is
  * incomplete, or no trace carries the requested pool (aggregated serving).
  */
 export async function GET(request: NextRequest): Promise<Response> {
@@ -236,6 +290,13 @@ async function handle(request: NextRequest): Promise<Response> {
   if (!POWERX_ROLES.includes(role as PowerXRole)) {
     return publicApiError('role must be all, prefill, decode or split', 400);
   }
+  const seriesFlag = params.get('series') ?? '0';
+  if (
+    !SERIES_FLAGS.includes(seriesFlag as (typeof SERIES_FLAGS)[number]) ||
+    (seriesFlag === '1' && format !== 'json')
+  ) {
+    return publicApiError(LOAD_SWING_SERIES_ERROR, 400);
+  }
   const notFound = () =>
     publicApiError(role === 'all' ? PUBLIC_API_ERRORS.notFound : LOAD_SWING_NO_ROLE_POOLS, 404);
   try {
@@ -247,7 +308,13 @@ async function handle(request: NextRequest): Promise<Response> {
       if (rows.length === 0) return notFound();
       return csvResponse(rows);
     }
-    const body = buildLoadSwingResponse(id, payload, scale as LoadSwingScale, role as PowerXRole);
+    const body = buildLoadSwingResponse(
+      id,
+      payload,
+      scale as LoadSwingScale,
+      role as PowerXRole,
+      seriesFlag === '1',
+    );
     if (!body) return notFound();
     return cachedJson(request, body);
   } catch (error) {

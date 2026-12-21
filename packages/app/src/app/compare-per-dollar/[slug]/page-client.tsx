@@ -17,6 +17,7 @@ import {
 } from '@/providers/GlobalFilterContext';
 import { Card } from '@/components/ui/card';
 import { track, trackOncePerPageview } from '@/lib/analytics/analytics';
+import { benchmarkRowPoolHardware, mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import type { BenchmarkRow } from '@/lib/api/api';
 import { toCalculatorBenchmarkRows } from '@/lib/benchmarks/benchmark-api-view';
 import { toModel, toPrecisions, toScenario } from '@/lib/compare/compare-enum-coerce';
@@ -53,6 +54,8 @@ const STRINGS = {
     caveatPrecFallback: 'precision',
     pricingLabel: 'Chip pricing (owning hyperscaler):',
     pricingSource: 'Source:',
+    pricingMixed:
+      'These are each chip’s own rates. A result that runs prefill and decode on different chips is priced by both chips, weighted by chip count.',
     emptyState:
       'No interpolated cost-per-token data available for the default model on this chip pair. Use the chart controls below to select a model and precision with benchmark data for both chips.',
   },
@@ -65,6 +68,8 @@ const STRINGS = {
     caveatPrecFallback: '精度',
     pricingLabel: '芯片价格（Hyperscaler 自有设备口径）：',
     pricingSource: '来源：',
+    pricingMixed:
+      '以上为各芯片单独的费率。预填充与解码使用不同芯片的结果，按两种芯片的数量加权计价。',
     emptyState:
       '默认模型在这组芯片上暂时没有可用于插值的每 token 成本数据。请在下方图表控件中选择一个在两款芯片上都有基准测试数据的模型和精度。',
   },
@@ -248,6 +253,9 @@ export default function ComparePerDollarPageClient({
                   {TCO_SOURCE_TITLE}
                 </a>
                 .
+                {initialBenchmarkRows?.some(
+                  (row) => row.metrics && mixedPoolHardware(benchmarkRowPoolHardware(row)),
+                ) && <span data-testid="compare-per-dollar-pricing-mixed"> {t.pricingMixed}</span>}
               </p>
             )}
             <p className="mt-2 text-sm">

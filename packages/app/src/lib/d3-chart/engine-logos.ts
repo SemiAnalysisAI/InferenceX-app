@@ -26,6 +26,7 @@ export interface EngineLogo {
 }
 
 const LOGO_BY_TOKEN = new Map(ENGINE_LOGO_LIST.map((logo) => [logo.token, logo]));
+const LOGO_BY_ID = new Map(ENGINE_LOGO_LIST.map((logo) => [logo.id, logo]));
 /** Engine names as whole words; tokens are letters, digits and hyphens, so none need escaping. */
 const TOKEN_PATTERN = new RegExp(
   String.raw`(?<![\w-])(?:${[...LOGO_BY_TOKEN.keys()].toSorted((a, b) => b.length - a.length).join('|')})(?![\w-])`,
@@ -53,29 +54,70 @@ export function engineLogoWidth(logo: EngineLogo, fontSize: number): number {
   return ((logo.heightEm * width) / height + margins) * fontSize;
 }
 
-/** Splits a label into text and the engine logos that replace engine names in it. */
-export function splitEngineLogos(label: string): (string | EngineLogo)[] {
-  const parts: (string | EngineLogo)[] = [];
+/** A cut-off word, as a chart pill shortens it: at least three characters and an ellipsis. */
+const TRUNCATED_PATTERN = /(?<![\w-])[\w-]{3,}…/gu;
+
+interface LogoMatch {
+  logo: EngineLogo;
+  /** The label text the logo stands for: the engine name, or the start of it and an ellipsis. */
+  text: string;
+  index: number;
+}
+
+/**
+ * Engine names in `label`. With `truncated`, a leading icon also marks the start of its name cut
+ * off with an ellipsis, such as "TokenSp…", so a shortened pill keeps the icon.
+ */
+function matchEngineLogos(label: string, truncated: boolean): LogoMatch[] {
+  const matches: LogoMatch[] = [];
+  for (const match of label.matchAll(TOKEN_PATTERN))
+    matches.push({ logo: LOGO_BY_TOKEN.get(match[0])!, text: match[0], index: match.index });
+  if (truncated) {
+    for (const match of label.matchAll(TRUNCATED_PATTERN)) {
+      const prefix = match[0].slice(0, -1);
+      const logo = ENGINE_LOGO_LIST.find(
+        (candidate) =>
+          candidate.leadingIcon === true &&
+          candidate.token.length > prefix.length &&
+          candidate.token.startsWith(prefix),
+      );
+      if (logo) matches.push({ logo, text: match[0], index: match.index });
+    }
+  }
+  return matches.toSorted((a, b) => a.index - b.index);
+}
+
+function splitMatches(label: string, truncated: boolean): (string | LogoMatch)[] {
+  const parts: (string | LogoMatch)[] = [];
   let last = 0;
-  for (const match of label.matchAll(TOKEN_PATTERN)) {
+  for (const match of matchEngineLogos(label, truncated)) {
     if (match.index > last) parts.push(label.slice(last, match.index));
-    parts.push(LOGO_BY_TOKEN.get(match[0])!);
-    last = match.index + match[0].length;
+    parts.push(match);
+    last = match.index + match.text.length;
   }
   if (last < label.length) parts.push(label.slice(last));
   return parts;
 }
 
-/** Width a label gains once its engine names are drawn as logos. */
+/** Splits a label into text and the engine logos that replace engine names in it. */
+export function splitEngineLogos(label: string): (string | EngineLogo)[] {
+  return splitMatches(label, false).map((part) => (typeof part === 'string' ? part : part.logo));
+}
+
+/**
+ * Width a label gains once its engine names are drawn as logos, counting a leading icon before a
+ * name cut off with an ellipsis.
+ */
 export function engineLogoWidthDelta(
   label: string,
   fontSize: number,
   measure: (text: string) => number,
 ): number {
   let delta = 0;
-  for (const part of splitEngineLogos(label)) {
+  for (const part of splitMatches(label, true)) {
     if (typeof part !== 'string')
-      delta += engineLogoWidth(part, fontSize) - (part.leadingIcon ? 0 : measure(part.token));
+      delta +=
+        engineLogoWidth(part.logo, fontSize) - (part.logo.leadingIcon ? 0 : measure(part.text));
   }
   return delta;
 }
@@ -100,8 +142,9 @@ export function reserveEngineLogos(text: SVGTextElement): number {
   };
   collect(text);
   const fontSize = fontSizeOf(text);
+  const baseline = text.getAttribute('dominant-baseline');
   for (const node of textNodes) {
-    const parts = splitEngineLogos(node.data);
+    const parts = splitMatches(node.data, true);
     if (parts.every((part) => typeof part === 'string')) continue;
     const doc = node.ownerDocument;
     const fragment = doc.createDocumentFragment();
@@ -110,20 +153,23 @@ export function reserveEngineLogos(text: SVGTextElement): number {
         fragment.append(doc.createTextNode(part));
         continue;
       }
+      const { logo } = part;
       const slot = doc.createElementNS('http://www.w3.org/2000/svg', 'tspan');
       slot.setAttribute('class', SLOT_CLASS);
-      slot.dataset.engine = part.id;
-      if (part.leadingIcon) {
+      slot.dataset.engine = logo.id;
+      // WebKit does not inherit dominant-baseline into a tspan, which would lift the slot off the line.
+      if (baseline) slot.setAttribute('dominant-baseline', baseline);
+      if (logo.leadingIcon) {
         // The name stays visible, shifted right to leave room for the icon.
-        if (fontSize > 0) slot.setAttribute('dx', engineLogoWidth(part, fontSize).toFixed(2));
+        if (fontSize > 0) slot.setAttribute('dx', engineLogoWidth(logo, fontSize).toFixed(2));
       } else {
         slot.setAttribute('fill-opacity', '0');
         if (fontSize > 0) {
-          slot.setAttribute('textLength', engineLogoWidth(part, fontSize).toFixed(2));
+          slot.setAttribute('textLength', engineLogoWidth(logo, fontSize).toFixed(2));
           slot.setAttribute('lengthAdjust', 'spacingAndGlyphs');
         }
       }
-      slot.textContent = part.token;
+      slot.textContent = part.text;
       fragment.append(slot);
       count += 1;
     }
@@ -150,7 +196,7 @@ function slotBoxes(text: SVGTextElement): LogoBox[] {
       return;
     }
     if (node instanceof Element && node.classList.contains(SLOT_CLASS)) {
-      const logo = LOGO_BY_TOKEN.get(node.textContent ?? '');
+      const logo = LOGO_BY_ID.get((node as SVGElement).dataset.engine ?? '');
       try {
         const first = text.getExtentOfChar(offset);
         if (logo) {

@@ -6,6 +6,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-01-07-gpt-oss-gb200-disagg',
     date: '2026-01-07',
+    publishedAt: '2026-01-07T15:36:44Z',
     tag: 'results',
     logo: LOGO.openai,
     snapshot: {
@@ -29,6 +30,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-01-08-dsr1-mi355x-mori-sglang',
     date: '2026-01-08',
+    publishedAt: '2026-01-08T21:32:45Z',
     tag: 'results',
     logo: LOGO.sglang,
     snapshot: {
@@ -52,6 +54,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-21-gb200-dynamo-trt-wide-ep',
     date: '2026-02-21',
+    publishedAt: '2026-02-21T00:00:00Z',
     tag: 'optimization',
     logo: LOGO.deepseek,
     compare: {
@@ -76,6 +79,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-21-mori-mi355x-dsr1',
     date: '2026-02-21',
+    publishedAt: '2026-02-21T00:00:00Z',
     tag: 'results',
     logo: LOGO.sglang,
     href: 'https://x.com/SemiAnalysis_/status/2028953697388994787',
@@ -93,6 +97,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-02-dsr1-b200-fp4',
     date: '2026-03-02',
+    publishedAt: '2026-03-02T00:00:00Z',
     tag: 'results',
     logo: LOGO.deepseek,
     href: 'https://www.linkedin.com/posts/semianalysis_nvidia-moat-alert-the-performance-of-blackwell-activity-7438343428247257088-b3bv',
@@ -110,6 +115,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-16-gtc-inference-sweep',
     date: '2026-03-16',
+    publishedAt: '2026-03-16T00:00:00Z',
     tag: 'results',
     logo: LOGO.semianalysis,
     href: 'https://www.nvidia.com/gtc/keynote/transcript.md',
@@ -127,6 +133,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-18-mi355x-b200-dsr1-fp8',
     date: '2026-03-18',
+    publishedAt: '2026-03-18T18:57:15Z',
     tag: 'results',
     logo: LOGO.deepseek,
     href: 'https://x.com/SemiAnalysis_/status/2034343392503583021',
@@ -144,6 +151,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-23-dashboard-open-source',
     date: '2026-03-23',
+    publishedAt: '2026-03-23T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: 'https://github.com/SemiAnalysisAI/InferenceX-app',
@@ -161,6 +169,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-01-28-b300-results',
     date: '2026-01-28',
+    publishedAt: '2026-01-28T16:27:02Z',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     snapshot: {
@@ -184,6 +193,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-03-gb300-nvl72-results',
     date: '2026-02-03',
+    publishedAt: '2026-02-03T17:15:06Z',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     snapshot: {
@@ -207,6 +217,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-16-inferencex-v2-launch',
     date: '2026-02-16',
+    publishedAt: '2026-02-16T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/blog/inferencex-v2-nvidia-blackwell-vs-amd-vs-hopper',
@@ -224,6 +235,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-17-qwen35-day-0',
     date: '2026-02-17',
+    publishedAt: '2026-02-17T05:02:16Z',
     tag: 'new-model',
     logo: LOGO.qwen,
     href: '/infx/inference/qwen-3-5',
@@ -241,6 +253,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-07-kimi-k25-glm5-minimax-m25',
     date: '2026-03-07',
+    publishedAt: '2026-03-07T00:00:00Z',
     tag: 'new-model',
     logo: LOGO.semianalysis,
     accelerator: 'mi355x',
@@ -259,6 +272,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-26-mi355x-kimi-k25-vllm',
     date: '2026-03-26',
+    publishedAt: '2026-03-26T19:44:32Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -283,6 +297,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-03-31-dissecting-blackwell',
     date: '2026-03-31',
+    publishedAt: '2026-03-31T00:00:00Z',
     tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/dissecting-nvidia-blackwell-tensor',
@@ -300,6 +315,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-01-14-trt-llm-mtp-dsr1-b200-h200',
     date: '2026-01-14',
+    publishedAt: '2026-01-14T22:26:21Z',
     tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
@@ -324,6 +340,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-11-atom-mtp-dsr1-mi355x',
     date: '2026-02-11',
+    publishedAt: '2026-02-11T00:30:02Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -348,6 +365,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-01-vllm-gpt-oss-blackwell',
     date: '2026-02-01',
+    publishedAt: '2026-02-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-02-01-gpt-oss-optimizations',
@@ -366,6 +384,7 @@ export const NEWS_2026_Q1: readonly NewsEntry[] = [
   {
     id: '2026-02-20-lmsys-gb300-inferencex',
     date: '2026-02-20',
+    publishedAt: '2026-02-20T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-02-20-gb300-inferencex/',

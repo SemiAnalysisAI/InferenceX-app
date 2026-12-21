@@ -486,7 +486,10 @@ function PointDetail({ id }: Props) {
           <PowerTelemetryView
             id={id}
             enabled
-            hardware={siblingsData?.sku.hardware}
+            // A mixed-hardware run lists its decode chip, which is not the prefill traces' chip.
+            hardware={
+              siblingsData?.sku.mixed_pool_hardware ? undefined : siblingsData?.sku.hardware
+            }
             serverMetricsEnabled={!traceBlocked}
           />
         ) : renderedView === 'aggregates' ? (

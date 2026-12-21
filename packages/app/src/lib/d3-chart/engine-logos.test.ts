@@ -34,12 +34,14 @@ describe('splitEngineLogos', () => {
     expect(ids('GB300 NVL72 (Dynamo SGLang)')).toEqual(['GB300 NVL72 (Dynamo ', '<sglang>', ')']);
     expect(ids('MI355X (MoRI SGLang)')).toEqual(['MI355X (MoRI ', '<sglang>', ')']);
     expect(ids('B200 (vLLM)')).toEqual(['B200 (', '<vllm>', ')']);
+    expect(ids('B200 (SMG TokenSpeed)')).toEqual(['B200 (SMG ', '<tokenspeed>', ')']);
+    expect(ids('MI355X (GPT-Ada)')).toEqual(['MI355X (', '<gpt-ada>', ')']);
+    expect(ids('GB300 NVL72 (Dynamo GPT-Ada)')).toEqual(['GB300 NVL72 (Dynamo ', '<gpt-ada>', ')']);
   });
 
   it('keeps other engines and partial words as text', () => {
     expect(ids('GB200 NVL72 (Dynamo TRTLLM)')).toEqual(['GB200 NVL72 (Dynamo TRTLLM)']);
     expect(ids('MI355X (ATOM¹)')).toEqual(['MI355X (ATOM¹)']);
-    expect(ids('B200 (SMG TokenSpeed)')).toEqual(['B200 (SMG TokenSpeed)']);
     expect(ids('vLLMx SGLang-dev')).toEqual(['vLLMx SGLang-dev']);
   });
 });
@@ -55,6 +57,14 @@ describe('reserveEngineLogos', () => {
     expect(text.textContent).toBe('B200 (vLLM)');
   });
 
+  it('keeps the slot on the baseline of a vertically centered label', () => {
+    const text = pillText('TPU7x (vLLM) · 2026-12-18');
+    text.setAttribute('dominant-baseline', 'central');
+    reserveEngineLogos(text);
+    const slot = text.querySelector<SVGTSpanElement>('tspan.engine-logo-slot');
+    expect(slot?.getAttribute('dominant-baseline')).toBe('central');
+  });
+
   it('leaves the SGLang name visible with a gap for its icon', () => {
     const text = pillText('B200', ' (Dynamo SGLang)');
     expect(reserveEngineLogos(text)).toBe(1);
@@ -63,6 +73,21 @@ describe('reserveEngineLogos', () => {
     expect(slot?.hasAttribute('fill-opacity')).toBe(false);
     expect(Number(slot?.getAttribute('dx'))).toBeGreaterThan(10);
     expect(text.textContent).toBe('B200 (Dynamo SGLang)');
+  });
+
+  it('keeps the icon before a TokenSpeed name cut off with an ellipsis', () => {
+    const text = pillText('MI355X FP4', ' (TokenSp…)');
+    expect(reserveEngineLogos(text)).toBe(1);
+    const slot = text.querySelector<SVGTSpanElement>('tspan.engine-logo-slot');
+    expect(slot?.dataset.engine).toBe('tokenspeed');
+    expect(slot?.textContent).toBe('TokenSp…');
+    expect(Number(slot?.getAttribute('dx'))).toBeGreaterThan(10);
+    expect(text.textContent).toBe('MI355X FP4 (TokenSp…)');
+  });
+
+  it('does not take a short or unrelated cut-off word for an engine', () => {
+    for (const label of ['B200 (To…)', 'B200 (TRT…)', 'B200 (vL…)', 'B200 (TokenSpeedy…)'])
+      expect(reserveEngineLogos(pillText(label))).toBe(0);
   });
 
   it('counts existing slots without nesting them again', () => {
@@ -155,6 +180,16 @@ describe('drawEngineLogos', () => {
     expect(backgrounds.length).toBeGreaterThan(5);
     for (const background of [...backgrounds, SGLANG_LIGHT_FILL]) {
       expect(contrast(outline, background)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('draws the TokenSpeed T in the text color and its S at 3:1 on every theme', () => {
+    const { parent, text } = laidOutPill('GB200 (TokenSpeed)');
+    drawEngineLogos(parent, text, 'white');
+    const [t, s] = drawnFills(parent) as string[];
+    expect(t).toBe('white');
+    for (const background of themeBackgrounds()) {
+      expect(contrast(s, background)).toBeGreaterThanOrEqual(3);
     }
   });
 

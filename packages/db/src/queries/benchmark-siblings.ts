@@ -56,6 +56,8 @@ export interface BenchmarkSku {
   date: string;
   /** Slug of the source dataset this run replayed (run_datasets), or null. */
   dataset_slug: string | null;
+  /** Whether the prefill and decode pools run on different chips (`hardware` is the decode chip). */
+  mixed_pool_hardware: boolean;
 }
 
 export interface BenchmarkSiblings {
@@ -72,7 +74,8 @@ export async function getBenchmarkSiblings(
     select
       c.hardware, c.framework, c.model, c.precision, c.spec_method,
       br.benchmark_type, br.workflow_run_id, br.date::text,
-      wr.github_run_id, rd.dataset_slug
+      wr.github_run_id, rd.dataset_slug,
+      br.metrics->>'prefill_hw' is not null as mixed_pool_hardware
     from benchmark_results br
     join configs c on c.id = br.config_id
     join workflow_runs wr on wr.id = br.workflow_run_id
@@ -89,6 +92,7 @@ export async function getBenchmarkSiblings(
     date: string;
     github_run_id: number;
     dataset_slug: string | null;
+    mixed_pool_hardware: boolean;
   }[];
   const root = seed[0];
   if (!root) return null;
@@ -214,6 +218,7 @@ export async function getBenchmarkSiblings(
       github_run_id: Number(root.github_run_id),
       date: root.date,
       dataset_slug: root.dataset_slug ?? null,
+      mixed_pool_hardware: root.mixed_pool_hardware === true,
     },
     siblings,
   };

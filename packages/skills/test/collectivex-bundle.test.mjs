@@ -90,6 +90,20 @@ async function collectDatasets(
   return JSON.parse(collected.bytes);
 }
 
+test('dashboard instructions distinguish individual swap curves from groups in both languages', () => {
+  const guide = readFileSync(
+    new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
+    'utf8',
+  )
+    .split('### Match a dashboard selection')[1]
+    .split('\n#')[0];
+  assert.match(
+    guide,
+    /`params.swapSeedSeries` for individual curves.*`params.swapSeries` for entire groups/u,
+  );
+  assert.match(guide, /单条曲线.*`params.swapSeedSeries`.*整组曲线.*`params.swapSeries`/u);
+});
+
 function cookbookCounts(dataset, selection) {
   const cookbook = readFileSync(
     new URL('../skills/inferencex-api/references/collectivex.md', import.meta.url),
@@ -283,6 +297,31 @@ test('keeps old evidence replayable without treating fresh unidentified series a
   assert.equal(current.selection.workload, 'unknown');
   assert.equal(current.summary.matched, 0);
   assert.equal(current.summary.incomparable, 4);
+});
+
+test('matches EP across measurement revisions but distinguishes replay and kernel generation', async () => {
+  const pair = COLLECTIVEX_IDS.map((id) => collectivexDataset(id));
+  for (const body of pair) {
+    const series = body.series[0];
+    Object.assign(series, {
+      source_sha: `measurement-${body.run.run_id}`,
+      kernel_generation: 'v2',
+      cuda_graph_replay: false,
+    });
+    series.points[0].components.pair_period = {
+      origin: 'chain',
+      trials: { count: 3, multimodal: true, level_range_fraction: 0.3, tail_excluded_count: 1 },
+    };
+  }
+  const baseline = await collectDatasets(...pair);
+  assert.equal(baseline.summary.matched, 1);
+  pair[1].series[0].cuda_graph_replay = true;
+  const replay = await collectDatasets(...pair);
+  assert.equal(replay.summary.matched, 0);
+  pair[1].series[0].cuda_graph_replay = false;
+  pair[1].series[0].kernel_generation = 'v3';
+  const kernel = await collectDatasets(...pair);
+  assert.equal(kernel.summary.matched, 0);
 });
 
 test('never compares two incomplete EP identities as known matches', async () => {

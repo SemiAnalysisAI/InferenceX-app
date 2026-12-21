@@ -119,6 +119,14 @@ test('offline commands reject network controls and missing global values', () =>
   }
 });
 
+test('CollectiveX workload help pairs the default model with its exact key', () => {
+  const option = commandDescription(['collectivex', 'compare']).options.find(
+    ({ name }) => name === '--workload',
+  );
+  assert.ok(option.description.includes('Kimi K3.1 Pro (kimi-k3.1-pro)'));
+  assert.ok(option.description.includes('Kimi K3.1 Pro（kimi-k3.1-pro）'));
+});
+
 test('describe metadata is detached from the immutable registry', () => {
   const description = commandDescription(['powerx', 'export']);
   assert.equal(description.command, 'powerx export');

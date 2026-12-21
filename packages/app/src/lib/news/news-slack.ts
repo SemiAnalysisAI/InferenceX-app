@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { list, put } from '@vercel/blob';
 
-import { type NewsEntry, newsEntryUrl } from './news';
+import { type NewsEntry, newsEntryUrl, newsThumbnailUrl } from './news';
 
 const BLOB_PREFIX = 'news-slack/v2';
 const POST_TIMEOUT_MS = 10_000;
@@ -17,7 +17,13 @@ export interface SentStore {
   seed: (webhookKey: string, ids: readonly string[]) => Promise<void>;
 }
 
-export type PostToWebhook = (url: string, payload: { text: string }) => Promise<void>;
+export interface SlackPayload {
+  /** Fallback for notifications and clients without blocks. */
+  text: string;
+  blocks: readonly Record<string, unknown>[];
+}
+
+export type PostToWebhook = (url: string, payload: SlackPayload) => Promise<void>;
 
 export interface WebhookResult {
   webhook: string;
@@ -41,6 +47,18 @@ function escapeSlack(text: string): string {
 
 export function newsSlackText(entry: NewsEntry): string {
   return `:newspaper: *<${newsEntryUrl(entry)}|${escapeSlack(entry.en.title)}>*\n${escapeSlack(entry.en.summary)}`;
+}
+
+/** The linked title and summary, then the RSS thumbnail as an image block. */
+export function newsSlackPayload(entry: NewsEntry): SlackPayload {
+  const text = newsSlackText(entry);
+  return {
+    text,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text } },
+      { type: 'image', image_url: newsThumbnailUrl(entry.id), alt_text: entry.en.title },
+    ],
+  };
 }
 
 function announceCutoff(today: string): string {
@@ -90,7 +108,7 @@ export function notifyNews({
         if (backfill.length > 0) await store.markSent(key, backfill);
         for (const entry of unseen) {
           if (entry.date < cutoff) continue;
-          await post(url, { text: newsSlackText(entry) });
+          await post(url, newsSlackPayload(entry));
           await store.markSent(key, [entry.id]);
           result.posted.push(entry.id);
         }

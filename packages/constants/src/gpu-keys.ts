@@ -8,6 +8,12 @@ export interface HwEntry {
   sort: number;
   /** Rated watts per chip; null until a vendor figure is verified. */
   tdp: number | null;
+  /**
+   * Set when `tdp` is a modeling assumption instead of a published vendor rating. Power
+   * maths still uses it; pages and rating comparisons must not present it as the chip TDP
+   * (see `publishedTdp`).
+   */
+  tdpAssumed?: true;
   /** All-in kW per GPU; null when no modeled value is published. */
   power: number | null;
   /** $/GPU/hr owning at hyperscaler volume; null when unpublished. */
@@ -34,7 +40,7 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     arch: 'Vera Rubin',
     label: 'Vera Rubin NVL72',
     sort: -1,
-    tdp: 1800,
+    tdp: 2300,
     power: 3.3,
     costh: 3.61,
     costr: 8.5,
@@ -216,9 +222,40 @@ export const HW_REGISTRY: Record<string, HwEntry> = {
     costh: null,
     costr: null,
   },
+  // SambaNova SN50 (RDU) decode sockets. No vendor TDP or price is published.
+  // tdp is the 20 kW average rack draw over its 16 RDUs. power and costh are the AI Cloud TCO
+  // model's pure-SN50 figures on the Hyperscaler basis: a 16-chip rack at a $1.45M placeholder rack
+  // price, with all-in power counting the rack, network and storage; the B200 prefill chips that
+  // SN50 runs pair with are priced separately. No SN50 rental price exists, so costr is null.
+  // tdp, power and costh are placeholders until vendor figures are available.
+  sn50: {
+    vendor: 'SambaNova',
+    arch: 'RDU',
+    label: 'SN50',
+    sort: 14,
+    tdp: 1250,
+    tdpAssumed: true,
+    power: 1.33,
+    costh: 2.78,
+    costr: null,
+  },
 };
 
 export const GPU_KEYS = new Set(Object.keys(HW_REGISTRY));
+
+/** The chip TDP a page may state as a vendor rating: null when unverified or only assumed. */
+export function publishedTdp(entry: HwEntry): number | null {
+  return entry.tdpAssumed ? null : entry.tdp;
+}
+
+/**
+ * Registered chips with no published benchmark results yet. They are in the registry so
+ * rows that pair them with another chip can be priced, but lists of benchmarked hardware
+ * leave them out. Remove a key once its results are published. This is separate from the
+ * dashboard's preview notice, which marks SN50 results as a non-standard preview once
+ * they exist and stays after the key is removed here.
+ */
+export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set(['sn50']);
 
 /**
  * Runner names that differ from their canonical GPU key. Benchmark artifacts and
@@ -282,3 +319,20 @@ export const VENDOR_HSL_ZONES: Record<string, { start: number; span: number }[]>
   google: [{ start: 205, span: 30 }],
   unknown: [{ start: 180, span: 25 }],
 };
+
+/**
+ * Whether a row, or a stored row's metrics, names a different chip for its prefill and
+ * decode pools. Ingest stores the two keys only for such rows with known pool sizes.
+ */
+export function hasDistinctPoolChips(
+  row: { prefill_hw?: unknown; decode_hw?: unknown } | null | undefined,
+): boolean {
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row ?? {};
+  return (
+    typeof prefillHw === 'string' &&
+    typeof decodeHw === 'string' &&
+    prefillHw !== '' &&
+    decodeHw !== '' &&
+    prefillHw !== decodeHw
+  );
+}

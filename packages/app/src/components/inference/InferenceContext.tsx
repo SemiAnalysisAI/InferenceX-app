@@ -74,8 +74,8 @@ import {
   useChartDataFilter,
   useUrlStateSync,
 } from '@/hooks/useChartContext';
-import { useUrlState } from '@/hooks/useUrlState';
-import { serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
+import { SavedUrlStateContext, useUrlState } from '@/hooks/useUrlState';
+import { serializeMaxXRulers, serializePerfRulers } from '@/lib/d3-chart/layers/perf-ruler';
 import type { FixedSequenceStatistic } from '@/components/inference/utils/resolveXAxisField';
 import { parsePowerCompare } from '@/components/inference/utils/power-compare';
 import {
@@ -764,7 +764,9 @@ export function InferenceProvider({
   const [showPointLabels, setShowPointLabels] = useState(initialLabelState.showPointLabels);
   const [logScale, setLogScale] = useState(() => getUrlParam('i_log') === '1');
   // A null selection means off; an empty selection is armed for the first click.
-  const neonAvailable = isNeonAvailable(pathname);
+  // A saved chart, such as a news item's, carries its own neon selection.
+  const savedChart = useContext(SavedUrlStateContext) !== null;
+  const neonAvailable = savedChart || isNeonAvailable(pathname);
   const [neonSelection, setNeonSelection] = useState<string[] | null>(() =>
     neonAvailable && getUrlParam('i_neon') === '1'
       ? splitUrlList(getUrlParam('i_neon_keys'))
@@ -1222,6 +1224,7 @@ export function InferenceProvider({
     PERSISTED_PERF_RULER_CHART_ID,
     getUrlParam('i_rulers'),
     persistedPerfRulerAxisKey(graphs, selectedXAxisMode, selectedYAxisMetric),
+    getUrlParam('i_hrulers'),
   );
   const iRulersStr = useMemo(
     () => serializePerfRulers(perfRulerStore.state),
@@ -1919,6 +1922,7 @@ export function InferenceProvider({
       i_power: quickFilterPower.join(','),
       i_topology: quickFilterTopologies.join(','),
       i_rulers: iRulersStr,
+      i_hrulers: serializeMaxXRulers(perfRulerStore.maxX),
       i_pcompare: storedPowerCompare === 'none' ? '' : storedPowerCompare,
       i_role: storedPowerRole === 'all' ? '' : storedPowerRole,
     },
@@ -1969,6 +1973,7 @@ export function InferenceProvider({
       quickFilterPower,
       quickFilterTopologies,
       iRulersStr,
+      perfRulerStore.maxX,
       storedPowerCompare,
     ],
   );

@@ -340,6 +340,8 @@ describe('PowerX tabs and share links', () => {
     cy.get('[data-run-config] summary').click();
     cy.get('[data-run-config] [data-pinned-parallelism]').should('be.visible');
     control('point-details-close').click();
+    cy.get('#scatter-parallelism-labels').should('be.visible');
+    cy.get('#scatter-gradient-labels').should('be.visible');
     const pointsButton = 'button[aria-label$=" data points"]';
     const overlay = `Unofficial run #${OVERLAY_RUN_ID}`;
     control('chart-legend')
@@ -701,6 +703,27 @@ const LINKS: PinnedLink[] = [
     optimalOnly: false,
     updated: 'Nov 21, 2026',
     share: { i_gpus: 'b200_vllm,mi355x_vllm', i_optimal: '0', g_rundate: '2026-11-21' },
+    also: () => {
+      cy.viewport(365, 854);
+      cy.get('#scatter-gradient-labels').click();
+      // Both GPUs have the same segment midpoints.
+      cy.get('.parallelism-label, .line-label').should(($groups) => {
+        const labels = [...$groups].filter((group) => group.style.opacity !== '0');
+        expect(
+          labels.some((group) => group.matches('.parallelism-label')),
+          'visible caption',
+        ).to.eq(true);
+        const boxes = labels.map((group) => group.querySelector('rect')!.getBoundingClientRect());
+        for (const [index, a] of boxes.entries()) {
+          for (const b of boxes.slice(index + 1)) {
+            expect(
+              a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+              'separate labels',
+            ).to.eq(true);
+          }
+        }
+      });
+    },
   },
   {
     opens: 'prefill and decode power per GPU on Power Draw for a disaggregated series',

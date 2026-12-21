@@ -14,6 +14,7 @@ import {
 } from '@/components/inference/utils/equal-service-comparison';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
 import { transformBenchmarkRows } from '@/lib/benchmarks/benchmark-transform';
+import { applyByUseMemoryCost } from '@/lib/benchmarks/memory-basis';
 import { remapInferencePoint } from '@/lib/charts/chart-utils';
 import { buildInferenceSeries } from '@/lib/views-api/series';
 import { Scenario } from '@/lib/catalog/data-mappings';
@@ -55,6 +56,7 @@ mock.module('@/lib/cache/api-cache', () => ({
 }));
 
 import { GET } from './route';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
@@ -150,6 +152,38 @@ const kimiRow = (framework: string, spec_method: string, hardware: string) =>
 
 const seriesHardware = (series: { hwKey: string }[]) =>
   series.map((s) => s.hwKey.split('_')[0]).toSorted();
+
+const agenticUrl = (params: string) =>
+  `/api/v1/views/inference?model=DeepSeek-V4.1-Flash&sequence=agentic-traces&optimal=false&${params}`;
+const agenticRow = (overrides: Partial<BenchmarkRow['metrics']> = {}) =>
+  makeRow({
+    model: 'dsv41flash',
+    precision: 'fp4',
+    benchmark_type: 'agentic_traces',
+    isl: null,
+    osl: null,
+    conc: 28,
+    metrics: {
+      tput_per_gpu: 1200,
+      output_tput_per_gpu: 200,
+      input_tput_per_gpu: 1000,
+      theoretical_cache_hit_rate: 0.6,
+      median_full_response_itl: 0.00775,
+      p90_full_response_itl: 0.01509,
+      p90_ttft: 1.25,
+      p90_e2el: 18.5,
+      ...overrides,
+    },
+  });
+/** The page's points: transformBenchmarkRows, then the by-use repricing ChartDisplay applies. */
+const pagePoint = (
+  rows: BenchmarkRow[],
+  tokenBasis: 'total' | 'uncached',
+  memoryBasis: 'provisioned' | 'by-use' = 'provisioned',
+) => {
+  const points = transformBenchmarkRows(rows, 'p90', 'external', tokenBasis).chartData[0];
+  return memoryBasis === 'by-use' ? applyByUseMemoryCost(points, 'external') : points;
+};
 
 describe('GET /api/v1/views/inference', () => {
   it('includes TPU7x on Qwen3.8 Flash Next unless the link selects FP4 alone', async () => {
@@ -1337,5 +1371,190 @@ describe('GET /api/v1/views/inference', () => {
     expect(header).toContain('x');
     expect(header).toContain('y');
     expect(lines).toHaveLength(3);
+  });
+
+  describe('dashboard parity: token basis, memory basis, table columns, topologies', () => {
+    it('applies tokenBasis like i_tokens and echoes the basis the metric uses', async () => {
+      const kept = agenticRow();
+      const noRate = {
+        ...agenticRow({ theoretical_cache_hit_rate: undefined, tput_per_gpu: 900 }),
+        conc: 56,
+      };
+      mockGetLatestBenchmarks.mockResolvedValue([kept, noRate]);
+      const total = await getResponse(agenticUrl('metric=tpPerGpu'));
+      expect(total.params.tokenBasis).toBe('total');
+      expect(drawnY(total).toSorted((a, b) => Number(a) - Number(b))).toEqual([900, 1200]);
+
+      const uncached = await getResponse(agenticUrl('metric=tpPerGpu&tokenBasis=uncached'));
+      expect(uncached.params.tokenBasis).toBe('uncached');
+      const page = pagePoint([kept, noRate], 'uncached');
+      expect(page).toHaveLength(1);
+      expect(drawnY(uncached)).toEqual([page[0].tpPerGpu.y]);
+      expect(drawnY(uncached)[0]).toBeCloseTo(1200 - 1000 * 0.6, 9);
+
+      // Output-token metrics count no input tokens, so the page keeps the total basis.
+      const output = await getResponse(agenticUrl('metric=outputTputPerGpu&tokenBasis=uncached'));
+      expect(output.params.tokenBasis).toBe('total');
+      expect(drawnY(output).toSorted()).toEqual([200, 200]);
+
+      const invalid = await GET(request(agenticUrl('tokenBasis=cached')));
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toMatchObject({
+        param: 'tokenBasis',
+        allowed: ['total', 'uncached'],
+      });
+    });
+
+    it('prices owning cost by host memory use like i_mem=by-use, on AgentX only', async () => {
+      const row = agenticRow();
+      mockGetLatestBenchmarks.mockResolvedValue([row]);
+      const provisioned = await getResponse(agenticUrl('metric=tokensPerDollarH'));
+      expect(provisioned.params.memoryBasis).toBe('provisioned');
+      expect(drawnY(provisioned)[0]).toBeCloseTo(
+        pagePoint([row], 'total')[0].tokensPerDollarH!.y,
+        6,
+      );
+
+      const byUse = await getResponse(agenticUrl('metric=tokensPerDollarH&memoryBasis=by-use'));
+      expect(byUse.params.memoryBasis).toBe('by-use');
+      const page = pagePoint([row], 'total', 'by-use')[0].tokensPerDollarH!.y;
+      expect(drawnY(byUse)[0]).toBeCloseTo(page, 6);
+      // H200 provisions 256 GB host DRAM per GPU; the point used the 16 GB server baseline.
+      expect(Number(drawnY(byUse)[0])).toBeGreaterThan(Number(drawnY(provisioned)[0]));
+
+      // Fixed-sequence points declare no offload pools: the page stays on provisioned.
+      const fixed = await getResponse(viewsUrl('metric=tokensPerDollarH&memoryBasis=by-use'));
+      const fixedDefault = await getResponse(viewsUrl('metric=tokensPerDollarH'));
+      expect(fixed.params.memoryBasis).toBe('provisioned');
+      expect(drawnY(fixed)).toEqual(drawnY(fixedDefault));
+
+      const invalid = await GET(request(agenticUrl('memoryBasis=used')));
+      expect(invalid.status).toBe(400);
+      const invalidBody = await invalid.json();
+      expect(invalidBody.allowed).toEqual(['provisioned', 'by-use']);
+    });
+
+    it('carries the table columns on points and CSV rows', async () => {
+      const disagg = makeRow({
+        hardware: 'gb200',
+        framework: 'trt',
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 12,
+        prefill_num_workers: 1,
+        decode_num_workers: 1,
+        metrics: { ...makeRow().metrics, p90_e2el: 2.9 },
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([makeRow(), disagg]);
+      const body = await getResponse(viewsUrl('metric=tpPerGpu&optimal=false'));
+      const byHw = Object.fromEntries(
+        body.series.map((entry: { hwKey: string; points: unknown[] }) => [
+          entry.hwKey,
+          entry.points[0],
+        ]),
+      );
+      expect(byHw.h200_trt).toMatchObject({
+        parallelism: 'TP8',
+        dp: null,
+        physicalChips: 8,
+        prefillGpus: null,
+        decodeGpus: null,
+        p90TtftS: 0.3,
+        p90E2elS: null,
+      });
+      const gb200 = Object.entries(byHw).find(([key]) => key.startsWith('gb200'))![1];
+      expect(gb200).toMatchObject({
+        physicalChips: 16,
+        prefillGpus: 4,
+        decodeGpus: 12,
+        prefillHw: null,
+        decodeHw: null,
+        p90TtftS: 0.3,
+        p90E2elS: 2.9,
+      });
+
+      const csv = (await getResponse(
+        viewsUrl('metric=tpPerGpu&optimal=false&format=csv'),
+        'text',
+      )) as string;
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      const columns = header.split(',');
+      for (const column of [
+        'parallelism',
+        'dp',
+        'physicalChips',
+        'prefillGpus',
+        'decodeGpus',
+        'p90TtftS',
+        'p90E2elS',
+      ])
+        expect(columns).toContain(column);
+      const h200 = lines.find((line) => line.includes('h200_trt'))!.split(',');
+      expect(h200[columns.indexOf('parallelism')]).toBe('TP8');
+      expect(h200[columns.indexOf('p90TtftS')]).toBe('0.3');
+      expect(h200[columns.indexOf('p90E2elS')]).toBe('');
+    });
+
+    it('names both chips of a point whose pools run on different hardware', async () => {
+      const mixed = makeRow({
+        hardware: 'gb200',
+        framework: 'trt',
+        ...EQUAL_POOL_COUNTS,
+        is_multinode: true,
+        metrics: {
+          ...makeRow().metrics,
+          prefill_hw: 'b200',
+          decode_hw: 'gb200',
+        } as unknown as ReturnType<typeof makeRow>['metrics'],
+      });
+      mockGetLatestBenchmarks.mockResolvedValue([makeRow(), mixed]);
+      const body = await getResponse(viewsUrl('metric=tpPerGpu&optimal=false'));
+      const firstPoint = (match: (hwKey: string) => boolean) =>
+        body.series.find((entry: { hwKey: string }) => match(entry.hwKey)).points[0];
+      expect(firstPoint((hwKey) => hwKey.startsWith('gb200'))).toMatchObject({
+        physicalChips: 16,
+        prefillGpus: 8,
+        decodeGpus: 8,
+        prefillHw: 'b200',
+        decodeHw: 'gb200',
+      });
+      expect(firstPoint((hwKey) => hwKey === 'h200_trt')).toMatchObject({
+        prefillHw: null,
+        decodeHw: null,
+      });
+
+      const csv = (await getResponse(
+        viewsUrl('metric=tpPerGpu&optimal=false&format=csv'),
+        'text',
+      )) as string;
+      const [header, ...lines] = csv.trim().split(/\r?\n/u);
+      const columns = header.split(',');
+      // Every CSV row leads with its source column, so match on the hardware key inside it.
+      const cells = (key: string) => lines.find((line) => line.includes(`,${key}`))!.split(',');
+      expect(cells('gb200_')[columns.indexOf('prefillHw')]).toBe('b200');
+      expect(cells('gb200_')[columns.indexOf('decodeHw')]).toBe('gb200');
+      expect(cells('h200_trt')[columns.indexOf('prefillHw')]).toBe('');
+    });
+
+    it('lists the topology keys and rejects unknown ones with a 400', async () => {
+      const body = await getResponse(viewsUrl('metric=tpPerGpu'));
+      expect(body.availableTopologies.length).toBeGreaterThan(0);
+      const known = body.availableTopologies[0] as string;
+      const filtered = await GET(
+        request(viewsUrl(`metric=tpPerGpu&topologies=${encodeURIComponent(known)}`)),
+      );
+      expect(filtered.status).toBe(200);
+      const filteredBody = await filtered.json();
+      expect(filteredBody.params.topologies).toEqual([known]);
+
+      const invalid = await GET(request(viewsUrl(`metric=tpPerGpu&topologies=${known},zzz`)));
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toEqual({
+        error: 'Unknown topologies: zzz',
+        param: 'topologies',
+        allowed: body.availableTopologies,
+      });
+    });
   });
 });

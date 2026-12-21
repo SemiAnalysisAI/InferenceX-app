@@ -15,6 +15,9 @@ const CALCULATOR_METRIC_KEYS = new Set([
   'server_cache_tiers_verified',
   'server_metrics_ingest_version',
   'kv_offloading',
+  // Pool chip keys of a mixed-hardware row; without them it is priced as one chip.
+  'prefill_hw',
+  'decode_hw',
   'server_external_cache_hit_rate',
   'server_cpu_cache_hit_rate',
   'theoretical_cache_hit_rate',

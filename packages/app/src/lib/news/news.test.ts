@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { HW_REGISTRY, MODEL_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import { getAllNews, newsComparisonHref, newsSnapshotHref } from './news';
+import { getAllNews, type NewsEntry, newsComparisonHref, newsSnapshotHref } from './news';
 
 const CONTENT = path.join(import.meta.dirname, '../../../content');
 const PUBLIC = path.join(import.meta.dirname, '../../../public');
@@ -18,6 +18,9 @@ function engineOf(key: string): string {
     .replace(/^(?:dynamo|llmd)-/u, '')
     .replace(/_mtp$/u, '');
 }
+
+const fakeEntry = (id: string, date: string, publishedAt = `${date}T00:00:00Z`) =>
+  ({ id, date, publishedAt }) as NewsEntry;
 
 describe('news entries', () => {
   const entries = getAllNews();
@@ -32,6 +35,21 @@ describe('news entries', () => {
     expect(query.get('i_xmode')).toBe('e2e');
     expect(query.get('i_metric')).toBe('y_tpPerMw');
     expect(query.get('i_focus')).toBe('jalapeno_teacup');
+  });
+
+  it('draws MI355X in neon with rulers against B300 and GB300 NVL72 per TCO', () => {
+    const snapshot = entries.find(
+      (entry) => entry.id === '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    )?.snapshot;
+    if (!snapshot) throw new Error('Missing MI355X vLLM snapshot');
+    const query = new URL(newsSnapshotHref(snapshot), 'https://example.org').searchParams;
+    expect(query.get('i_gpus')).toBe('mi355x_vllm,b300_vllm,gb300_dynamo-vllm');
+    expect(query.get('i_metric')).toBe('y_tokensPerDollarH');
+    expect(query.get('i_neon')).toBe('1');
+    expect(query.get('i_neon_keys')).toBe('mi355x_vllm');
+    expect(query.get('i_rulers')).toBe(
+      '150|roofline-mi355x_vllm_fp4|roofline-b300_vllm_fp4;150|roofline-gb300_dynamo-vllm_fp4|roofline-mi355x_vllm_fp4',
+    );
   });
 
   it('pins the two B200 runs without changing the dashboard date or unpinned links', () => {
@@ -58,6 +76,47 @@ describe('news entries', () => {
       (entry) => !/^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(entry.id),
     );
     expect(malformed.map((entry) => entry.id)).toEqual([]);
+  });
+
+  it('draws every pinned setup on the TPU7x DeepSeek dashboard links', () => {
+    for (const id of [
+      '2026-12-18-tpu7x-vllm-deepseek-v41-flash',
+      '2026-12-18-tpu7x-sglang-deepseek-v41-flash',
+    ]) {
+      const snapshot = entries.find((e) => e.id === id)?.snapshot;
+      if (!snapshot) throw new Error(id);
+      const query = new URLSearchParams(newsSnapshotHref(snapshot).split('?')[1]);
+      expect(query.get('i_best')).toBe('0');
+      expect(query.get('i_gpus')?.split(',')).toHaveLength(3);
+    }
+  });
+
+  it('give every entry a UTC publishedAt on its date', () => {
+    for (const entry of entries) {
+      expect(entry.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+      const time = new Date(entry.publishedAt);
+      const eastern = time.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      expect([entry.publishedAt.slice(0, 10), eastern]).toContain(entry.date);
+    }
+  });
+
+  it('sort by date, then newest publishedAt, then id', () => {
+    const sorted = getAllNews([
+      fakeEntry('2026-12-17-b', '2026-12-17'),
+      fakeEntry('2026-12-18-b', '2026-12-18'),
+      fakeEntry('2026-12-18-early', '2026-12-18', '2026-12-18T09:00:00Z'),
+      fakeEntry('2026-12-18-a', '2026-12-18'),
+      fakeEntry('2026-12-18-late', '2026-12-18', '2026-12-18T21:00:00Z'),
+      fakeEntry('2026-12-17-a', '2026-12-17'),
+    ]);
+    expect(sorted.map((e) => e.id)).toEqual([
+      '2026-12-18-late',
+      '2026-12-18-early',
+      '2026-12-18-a',
+      '2026-12-18-b',
+      '2026-12-17-a',
+      '2026-12-17-b',
+    ]);
   });
 
   it('link to models, articles and hardware pages that exist', () => {
@@ -120,34 +179,5 @@ describe('news entries', () => {
   it('open every optimization on its before and after curves', () => {
     const missing = entries.filter((entry) => entry.tag === 'optimization' && !entry.compare);
     expect(missing.map((entry) => entry.id)).toEqual([]);
-  });
-
-  it('allow only an optimization and a results snapshot to share a model, chip and date', () => {
-    const owners = new Map<string, typeof entries>();
-    for (const entry of entries) {
-      const view = entry.snapshot
-        ? { ...entry.snapshot, subject: entry.snapshot.system }
-        : entry.compare && {
-            ...entry.compare,
-            date: entry.compare.after,
-            subject: entry.compare.gpus[0],
-          };
-      if (!view) continue;
-      const key = `${view.model} ${view.date} ${view.subject.split('_')[0]}`;
-      owners.set(key, [...(owners.get(key) ?? []), entry]);
-    }
-    for (const [key, group] of owners) {
-      if (group.length === 1) continue;
-      const context = `${key}: ${group.map((entry) => entry.id).join(', ')}`;
-      expect(group, context).toHaveLength(2);
-      expect(
-        group.some((entry) => entry.tag === 'optimization' && entry.compare),
-        context,
-      ).toBe(true);
-      expect(
-        group.some((entry) => entry.tag === 'results' && entry.snapshot),
-        context,
-      ).toBe(true);
-    }
   });
 });

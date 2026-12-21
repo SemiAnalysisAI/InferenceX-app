@@ -2,6 +2,9 @@ import { notFound } from 'next/navigation';
 
 import { contentType, renderSocialCard, size } from '@/lib/seo/og-image-render';
 import { getModelPage, getModelPageSlugs } from '@/lib/catalog/model-pages';
+import { toModel } from '@/lib/compare/compare-enum-coerce';
+import { isModelVisible } from '@/lib/catalog/data-mappings';
+import { modelCard } from '@/lib/seo/catalog-cards';
 
 export const alt = 'InferenceX Model Architecture Deep-Dive';
 export { contentType, size };
@@ -14,11 +17,6 @@ export default async function OgImage({ params }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const page = getModelPage(slug);
 
-  if (!page) notFound();
-  return renderSocialCard({
-    art: 'model',
-    title: page.meta.title,
-    caption: 'Architecture and evaluations',
-    locale: 'en',
-  });
+  if (!page || !isModelVisible(page.entry.displayName)) notFound();
+  return renderSocialCard(modelCard(page.meta.title, toModel(page.entry.displayName), 'en'));
 }

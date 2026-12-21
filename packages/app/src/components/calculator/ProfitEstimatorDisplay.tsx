@@ -38,6 +38,7 @@ import ComparisonChangelog from '@/components/inference/ui/ComparisonChangelog';
 import {
   isRunComparisonEntry,
   makeRunComparisonEntry,
+  numberDayRuns,
 } from '@/components/inference/utils/comparisonEntry';
 import { dataRunsForDate } from '@/components/inference/utils/runEnumeration';
 import { Card } from '@/components/ui/card';
@@ -80,6 +81,7 @@ import { useUrlState } from '@/hooks/useUrlState';
 import { useDraftNumberInput } from '@/hooks/useDraftNumberInput';
 import { track } from '@/lib/analytics/analytics';
 import { selectionAnalyticsContext } from '@/lib/analytics/selection-context';
+import { deploymentSpecsFor } from '@/components/calculator/fleet';
 import { getGpuSpecs, getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import { exportToCsv } from '@/lib/export/csv-export';
 import {
@@ -827,9 +829,7 @@ function ProfitEstimatorInner({
   const historyRunNumbering = useMemo(() => {
     const numbering = new Map<string, number>();
     for (const { date, runConfigs } of historyChangelogs.changelogs) {
-      dataRunsForDate(runConfigs, historyRunScope).forEach((run, i) => {
-        numbering.set(makeRunComparisonEntry(date, run.runId), i + 1);
-      });
+      numberDayRuns(date, dataRunsForDate(runConfigs, historyRunScope), numbering);
     }
     return numbering;
   }, [historyChangelogs.changelogs, historyRunScope]);
@@ -1028,10 +1028,15 @@ function ProfitEstimatorInner({
     const pricedResults = applyTheoreticalCacheHitRate(results);
     const estimated = estimateProfitByPower(
       pricedResults,
-      (hwKey) => ({
-        powerKwPerGpu: getGpuSpecs(hwKey).power,
-        costPerGpuHour: costPerGpuHourFor(hwKey),
-      }),
+      (hwKey, result) => {
+        // A typed-in cost is the user's rate for the whole deployment.
+        const specs = deploymentSpecsFor(result, getGpuSpecs(hwKey, tcoBasis));
+        return {
+          powerKwPerGpu: specs.power,
+          costPerGpuHour:
+            costProvider === 'custom' ? costPerGpuHourFor(hwKey) : specs[costProvider],
+        };
+      },
       pricing,
       assumptions,
       powerBasis,
@@ -1056,6 +1061,8 @@ function ProfitEstimatorInner({
     chartTarget,
     mode,
     interpolationCostProvider,
+    costProvider,
+    tcoBasis,
     costPerGpuHourFor,
     assumptions,
     historyActive,
@@ -1503,7 +1510,7 @@ function ProfitEstimatorInner({
     const basisColumns = (row: ProfitEstimatorRow) => {
       const source = row.powerSource;
       if (!source) return [t.powerBarLabels.provisioned, ''];
-      return [powerBasisLabel(source, locale), source.modelRevision];
+      return [powerBasisLabel(source, locale, row.hwKey), source.modelRevision];
     };
     const rows = estimate.rows.map((row) => [
       rowLabel({ ...row, date: undefined }, hardwareConfig),

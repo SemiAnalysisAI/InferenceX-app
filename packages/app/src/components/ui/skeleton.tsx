@@ -21,4 +21,8 @@ function ChartCardSkeleton({ plotHeight }: { plotHeight?: number }) {
   );
 }
 
-export { ChartCardSkeleton, Skeleton };
+function ChartViewSkeleton() {
+  return <Skeleton className="h-[600px] w-full" />;
+}
+
+export { ChartCardSkeleton, ChartViewSkeleton, Skeleton };

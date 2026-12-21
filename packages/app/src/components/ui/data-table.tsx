@@ -26,7 +26,8 @@ export interface DataTableColumn<T> {
   headerContent?: React.ReactNode;
   align?: 'left' | 'right' | 'center';
   cell: (row: T, index: number) => React.ReactNode;
-  sortValue?: (row: T) => number | string;
+  /** A null value sorts after every other row in both directions. */
+  sortValue?: (row: T) => number | string | null;
   colSpan?: (row: T) => number;
   className?: string;
   importance?: 'key' | 'secondary';

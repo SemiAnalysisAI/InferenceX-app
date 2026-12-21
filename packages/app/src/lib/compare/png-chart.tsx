@@ -64,6 +64,10 @@ const SHARED_COPY = {
   },
 } as const;
 
+/** A chip with no published rate reads as cost 0: unavailable, never a free point. */
+const pricedCost = (result: { cost: number } | null | undefined): number | null =>
+  result && result.cost > 0 ? result.cost : null;
+
 export function money(value: number): string {
   if (value >= 10) return `$${value.toFixed(1)}`;
   if (value >= 1) return `$${value.toFixed(2)}`;
@@ -167,8 +171,8 @@ export async function renderComparePngChart({
   const copy = SHARED_COPY[lang];
   const fonts = lang === 'zh' ? await getCjkFonts() : [];
   const costs = curveRows
-    .flatMap((row) => [row.a?.cost, row.b?.cost])
-    .filter((cost): cost is number => typeof cost === 'number' && Number.isFinite(cost));
+    .flatMap((row) => [pricedCost(row.a), pricedCost(row.b)])
+    .filter((cost): cost is number => cost !== null && Number.isFinite(cost));
   const costMin = costs.length > 0 ? Math.min(...costs) : 0;
   const costMax = costs.length > 0 ? Math.max(...costs) : 1;
   const yAxis = niceAxis(Math.min(0, costMin), costMax);
@@ -188,20 +192,20 @@ export async function renderComparePngChart({
       ? CHART.height / 2
       : ((value - yAxis.min) / (yAxis.max - yAxis.min)) * CHART.height);
   const aSeries = splitByMatchRange(
-    buildSeriesPoints(curveRows, (row) => row.a?.cost ?? null, scaleX, scaleY),
+    buildSeriesPoints(curveRows, (row) => pricedCost(row.a), scaleX, scaleY),
     matchedMin,
     matchedMax,
   );
   const bSeries = splitByMatchRange(
-    buildSeriesPoints(curveRows, (row) => row.b?.cost ?? null, scaleX, scaleY),
+    buildSeriesPoints(curveRows, (row) => pricedCost(row.b), scaleX, scaleY),
     matchedMin,
     matchedMax,
   );
   const aHighlightPoints = plottedRows
-    .filter((row) => row.a)
+    .filter((row) => pricedCost(row.a) !== null)
     .map((row) => ({ x: scaleX(row.target), y: scaleY(row.a!.cost) }));
   const bHighlightPoints = plottedRows
-    .filter((row) => row.b)
+    .filter((row) => pricedCost(row.b) !== null)
     .map((row) => ({ x: scaleX(row.target), y: scaleY(row.b!.cost) }));
   const svgWidth = 760 * R;
   const svgHeight = 406 * R;
@@ -507,10 +511,10 @@ export async function renderComparePngChart({
                 </div>
                 <div style={{ display: 'flex', gap: 15 * R, fontSize: 19 * R, fontWeight: 700 }}>
                   <span style={{ display: 'flex', color: COLORS.a }}>
-                    {row.a ? money(row.a.cost) : 'N/A'}
+                    {pricedCost(row.a) === null ? 'N/A' : money(row.a!.cost)}
                   </span>
                   <span style={{ display: 'flex', color: COLORS.b }}>
-                    {row.b ? money(row.b.cost) : 'N/A'}
+                    {pricedCost(row.b) === null ? 'N/A' : money(row.b!.cost)}
                   </span>
                 </div>
               </div>

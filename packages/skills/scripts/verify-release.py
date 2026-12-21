@@ -30,7 +30,7 @@ PACKAGE = '@semianalysisai/inferencex-skills'
 TASK_ENTRIES = ('inferencex', 'inferencex-to-chart', 'inferencex-to-table',
                 'inferencex-pr-improvements')
 REGISTRY = 'https://registry.npmjs.org'
-COLLECTIVEX_POSITIVE_RUN_IDS = ('33378604574', '33412478973')
+COLLECTIVEX_RUN_ID_LIMIT = 10**10  # cx_runs check in 005_remove_lazy_ingest_runs.sql
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
 # Only the exact-version npm ETARGET propagation symptom is retryable. No HTTP,
 # publication, data-validation, or candidate-install retries.
@@ -406,7 +406,6 @@ def agentx_map(value, requested_ids, operation):
 
 
 def contract_one_commands(args, result_id):
-    collective_left, collective_right = COLLECTIVEX_POSITIVE_RUN_IDS
     power_flags = ['--model', args.model, '--isl', str(args.isl), '--osl', str(args.osl)]
     if args.date:
         power_flags += ['--date', args.date]
@@ -429,8 +428,8 @@ def contract_one_commands(args, result_id):
                      'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/26694739752/attempts/1',
                      '--after-run-url',
                      'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/28571158239/attempts/1'],
-        'collectivex': ['collectivex', 'compare', '--left', collective_left,
-                        '--right', collective_right],
+        # The collector records one run list and resolves its latest measured pair.
+        'collectivex': ['collectivex', 'compare'],
     }
 
 
@@ -594,7 +593,7 @@ def _collective_source(bodies, requests, references, run_id, legacy=False):
         point = series['points'][int(ep[2])]
         component = value if type(value) is dict else {}
         identity = {'suite': 'ep',
-                    'configuration': {key: item for key, item in series.items() if key != 'points'},
+                    'configuration': {key: item for key, item in series.items() if key not in ('points', 'source_sha')},
                     'operation': ep[3],
                     **{key: item for key, item in point.items() if key not in {
                         'components', 'roundtrip_token_rate_at_latency_percentile'}},
@@ -687,6 +686,7 @@ def _collective_expected(manifest, requests, bodies, result):
             'CollectiveX saved scope differs')
     explicit = options['left'] is not None or options['right'] is not None
     expected_requests = [('openapi', '/api/openapi.json', {})]
+    discovery = None
     if explicit:
         run_ids = [options['left'], options['right']]
         require(all(type(value) is str and re.fullmatch(r'[1-9]\d*', value) for value in run_ids) and
@@ -694,9 +694,20 @@ def _collective_expected(manifest, requests, bodies, result):
     else:
         require(len(bodies) >= 2 and type(bodies[1].get('runs')) is list,
                 'CollectiveX discovery scope differs')
+        require(type(bodies[1].get('discovery_complete')) is bool,
+                'CollectiveX discovery completeness differs')
+        discovery = {
+            'response_index': 1,
+            'response_id': requests[1]['response']['id'],
+            'returned_runs': len(bodies[1]['runs']),
+            'discovery_complete': bodies[1]['discovery_complete'],
+            'history_complete': False,
+        }
         run_ids = sorted([run['run_id'] for run in bodies[1]['runs'] if run['measured_cases'] > 0],
                          key=int)[-2:]
         expected_requests.append(('collectivex-runs', '/api/v1/collectivex/runs', {'version': ['1']}))
+    require(same_json(result.get('discovery'), discovery),
+            'CollectiveX discovery metadata differs from saved run list')
     dataset_start = len(expected_requests)
     legacy = 'workload' not in options
     query = {'version': ['1']} if legacy else {'version': ['1'], 'v': ['2']}
@@ -1605,6 +1616,15 @@ def check_bundle(directory, version, expected_kind=None):
                    {} if hardware_name is None else {hardware_name: comparable}, comparable)
     elif kind == 'collectivex':
         derived = _collective_expected(manifest, requests, bodies, result)
+        # The current release task uses retained uploads. Generic replay still
+        # accepts older archives with GitHub run IDs and exact large ID strings.
+        if expected_kind == 'collectivex':
+            selection = result['selection']
+            ids = selection['run_ids']
+            require(selection['mode'] == 'newest_two_measured_from_one_list' and
+                    len(ids) == 2 and 0 < int(ids[0]) < int(ids[1]) < COLLECTIVEX_RUN_ID_LIMIT,
+                    'CollectiveX release scope requires two distinct retained upload IDs')
+            require(derived[1] > 0, 'CollectiveX release requires at least one comparable pair')
 
     selected_records, comparable, derived_hardware, eligible_records = derived
     require(coverage['selected_records'] == selected_records,

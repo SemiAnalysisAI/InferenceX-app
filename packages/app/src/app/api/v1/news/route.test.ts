@@ -8,6 +8,23 @@ import { GET } from './route';
 const read = (query = '') => GET(new Request(`https://example.org/api/v1/news${query}`));
 
 describe('public news', () => {
+  it('keeps the headline-only RTX result and both live SGLang curves in each locale', async () => {
+    const id = '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang';
+    for (const locale of ['en', 'zh']) {
+      const response = await read(`?id=${id}&locale=${locale}&vendor=nvidia&engine=sglang`);
+      const { entries } = await response.json();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        id,
+        summary: '',
+        accelerator: 'rtx6000pro',
+        engines: ['sglang'],
+        vendors: ['nvidia'],
+        url: `${SITE_URL}${locale === 'zh' ? '/zh' : ''}/infx/inference/muse-spark-open?i_best=0&i_active=h200_sglang%2Crtx6000pro_sglang`,
+      });
+    }
+  });
+
   it('keeps vendor=aws links scoped to Amazon hardware with the Amazon mark', async () => {
     for (const locale of ['en', 'zh']) {
       const response = await read(`?vendor=aws&locale=${locale}`);
@@ -25,7 +42,7 @@ describe('public news', () => {
     }
   });
 
-  it('links each supporter announcement to a distinct localized quote', async () => {
+  it('links the initial collection and each later supporter to their localized pages', async () => {
     for (const locale of ['en', 'zh']) {
       const response = await read(`?tag=supporter&locale=${locale}`);
       const { entries } = await response.json();
@@ -36,10 +53,18 @@ describe('public news', () => {
       const seen = new Set<string>();
       for (const entry of entries) {
         expect(entry.tag).toBe('supporter');
+        if (entry.id === '2026-02-07-supporter-first-quotes') {
+          expect(entry.url).toBe(`${SITE_URL}${prefix}/quotes`);
+          expect(entry.title).toContain('20');
+          continue;
+        }
         expect(targets.has(entry.url)).toBe(true);
         expect(seen.has(entry.url)).toBe(false);
         seen.add(entry.url);
       }
+      expect(entries.at(-1).id).toBe('2026-02-07-supporter-first-quotes');
+      expect(seen.has(`${SITE_URL}${prefix}/quotes#quote-gpu-mode`)).toBe(true);
+      expect(seen.has(`${SITE_URL}${prefix}/quotes#quote-red-hat`)).toBe(true);
       expect(entries).toContainEqual(
         expect.objectContaining({
           date: '2026-12-07',

@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { track } from '@/lib/analytics/analytics';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   addMonths,
@@ -114,6 +115,10 @@ function MonthGrid({
                       <a
                         href={`#${cell.items[0].id}`}
                         onClick={(event) => {
+                          track('news_calendar_day_selected', {
+                            date: cell.date,
+                            entry_count: count,
+                          });
                           if (
                             !event.metaKey &&
                             !event.ctrlKey &&
@@ -171,10 +176,13 @@ export function NewsCalendar({
   const t = STRINGS[locale];
   const [end, setEnd] = useState(last);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  function moveMonth(delta: -1 | 1) {
-    setEnd((month) => {
-      const next = addMonths(month, delta);
-      return next < first || next > last ? month : next;
+  function moveMonth(delta: -1 | 1, method: 'button' | 'swipe') {
+    const next = addMonths(end, delta);
+    if (next < first || next > last) return;
+    setEnd(next);
+    track('news_calendar_month_changed', {
+      direction: delta < 0 ? 'previous' : 'next',
+      method,
     });
   }
   const months = [addMonths(end, -2), addMonths(end, -1), end];
@@ -213,7 +221,7 @@ export function NewsCalendar({
         if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
         // A swipe that starts on a date must not also follow its link.
         if (event.cancelable) event.preventDefault();
-        moveMonth(dx < 0 ? 1 : -1);
+        moveMonth(dx < 0 ? 1 : -1, 'swipe');
       }}
     >
       <Button
@@ -222,7 +230,7 @@ export function NewsCalendar({
         aria-label={t.previous}
         className="max-sm:absolute max-sm:top-2 max-sm:left-2"
         disabled={end <= first}
-        onClick={() => moveMonth(-1)}
+        onClick={() => moveMonth(-1, 'button')}
         data-testid="news-calendar-previous"
       >
         <ChevronLeft aria-hidden="true" className="size-4" />
@@ -238,7 +246,7 @@ export function NewsCalendar({
         aria-label={t.next}
         className="max-sm:absolute max-sm:top-2 max-sm:right-2"
         disabled={end >= last}
-        onClick={() => moveMonth(1)}
+        onClick={() => moveMonth(1, 'button')}
         data-testid="news-calendar-next"
       >
         <ChevronRight aria-hidden="true" className="size-4" />

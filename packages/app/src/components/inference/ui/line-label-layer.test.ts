@@ -101,6 +101,21 @@ describe('line-label placement', () => {
     expect(labels[1]).toMatchObject({ x: 100, y: 100, visible: true });
   });
 
+  it('anchors a flat reference line at its right end', () => {
+    const flat = [0, 25, 50, 75, 100].map((x) => ({ x, y: 40 }));
+    const [label] = placeLineLabels(
+      [{ ...series('tdp', flat), anchorEnd: true }],
+      identity,
+      identity,
+      { collisionWidth: 20 },
+    );
+    expect(label).toMatchObject({ x: 100, y: 40, visible: true });
+    const [unanchored] = placeLineLabels([series('tdp', flat)], identity, identity, {
+      collisionWidth: 20,
+    });
+    expect(unanchored.x).toBeLessThan(100);
+  });
+
   it('uses later candidates when the preferred anchor collides', () => {
     const labels = placeLineLabels(
       [

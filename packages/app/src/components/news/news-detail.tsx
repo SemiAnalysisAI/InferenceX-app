@@ -1,4 +1,4 @@
-import { GITHUB_OWNER, GITHUB_REPO, SITE_NAME } from '@semianalysisai/inferencex-constants';
+import { SITE_NAME } from '@semianalysisai/inferencex-constants';
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -7,32 +7,35 @@ import { notFound } from 'next/navigation';
 import { buttonVariants } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import {
-  ARTICLE_H2_CLASS,
   READING_BACK_LINK_CLASS,
   READING_DEK_CLASS,
-  READING_LINK_CLASS,
   READING_PAGE_CLASS,
-  READING_TEXT_CLASS,
 } from '@/components/ui/reading-layout';
+import { analyticsPlacement } from '@/lib/analytics/placement';
 import { formatBlogDate } from '@/lib/blog/blog';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel, isModelVisible } from '@/lib/catalog/data-mappings';
 import { toModel } from '@/lib/compare/compare-enum-coerce';
 import { enAlternates, isZhPathname, localePath, zhAlternates, type Locale } from '@/lib/i18n/i18n';
-import { getAllNews, newsEntryHref, NEWS_TAGS, type NewsEntry } from '@/lib/news/news';
-import { newsLogos } from '@/lib/news/news-facets';
 import {
-  getDashboardRoute,
-  AGENTX_ROUTE,
-  DEFAULT_INFERENCE_MODEL_SLUG,
-} from '@/lib/routing/dashboard-routes';
+  getAllNews,
+  newsEntryHref,
+  NEWS_TAGS,
+  NEWS_THUMBNAIL_SIZE,
+  newsThumbnailUrl,
+  type NewsEntry,
+} from '@/lib/news/news';
+import { newsLogos } from '@/lib/news/news-facets';
+import { getDashboardRoute, DEFAULT_INFERENCE_MODEL_SLUG } from '@/lib/routing/dashboard-routes';
 import {
   getInferenceModelBySlug,
   inferenceModelForPathname,
 } from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
+import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
+import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
 
@@ -43,27 +46,15 @@ const entries = new Map(getAllNews().map((entry) => [entry.id, entry]));
 const copy = {
   en: {
     back: 'All news',
-    intro:
-      'InferenceX is an open-source benchmark from SemiAnalysis. It compares the speed and cost of running AI models on different chips.',
     open: 'View original',
     article: 'Read the article',
     supporters: 'See the endorsement',
-    method: 'How we test',
-    body: 'We run the same workload on different systems and record how response time and throughput change as more requests arrive.',
-    methodology: 'AgentX methodology',
-    github: 'Benchmark code on GitHub',
   },
   zh: {
     back: '全部动态',
-    intro:
-      'InferenceX 是 SemiAnalysis 开源的推理基准测试平台，用于比较不同芯片运行 AI 模型的速度和成本。',
     open: '查看原文',
     article: '阅读文章',
     supporters: '查看支持者寄语',
-    method: '测试方法',
-    body: '我们在不同系统上运行相同的工作负载，逐步增加并发请求数，记录响应时间和吞吐量的变化。',
-    methodology: 'AgentX 测试方法',
-    github: '在 GitHub 上查看基准测试代码',
   },
 };
 
@@ -83,6 +74,8 @@ export function newsMetadata(slug: string, locale: Locale): Metadata {
       url: alternates.canonical,
       locale,
       type: 'article',
+      // Link previews use the same image as the RSS item and Slack post.
+      images: [{ url: newsThumbnailUrl(entry.id), ...NEWS_THUMBNAIL_SIZE, alt: title }],
     }),
   };
 }
@@ -126,7 +119,13 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       : inferenceModelForPathname(target);
   const chartModel = href && model && isModelVisible(model) ? model : null;
   return (
-    <main className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')} data-testid="news-detail">
+    <NewsClickTracking
+      as="main"
+      {...analyticsPlacement('news_detail')}
+      data-news-entry={entry.id}
+      className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')}
+      data-testid="news-detail"
+    >
       <article className="flex min-w-0 flex-col gap-3">
         <header className="flex flex-col gap-2">
           <div
@@ -135,6 +134,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           >
             <Link
               href={`${localePath('/news', locale)}#${entry.id}`}
+              data-news-event="news_back_clicked"
               className={READING_BACK_LINK_CLASS}
             >
               <ArrowLeft className="size-4" aria-hidden />
@@ -164,6 +164,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
             <a
               className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
               href={href}
+              data-news-event="news_cta_clicked"
             >
               {entry.tag === 'article'
                 ? t.article
@@ -173,26 +174,8 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
               <ArrowUpRight aria-hidden />
             </a>
           ))}
-        <section className="max-w-measure space-y-4 sm:pt-2">
-          <h2 className={ARTICLE_H2_CLASS}>{t.method}</h2>
-          <p className={READING_TEXT_CLASS}>{t.intro}</p>
-          <p className={READING_TEXT_CLASS}>{t.body}</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            <Link
-              href={localePath(`${AGENTX_ROUTE.path}/methodology`, locale)}
-              className={READING_LINK_CLASS}
-            >
-              {t.methodology}
-            </Link>
-            <a
-              href={`https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`}
-              className={READING_LINK_CLASS}
-            >
-              {t.github}
-            </a>
-          </div>
-        </section>
+        <NewsAbout locale={locale} />
       </article>
-    </main>
+    </NewsClickTracking>
   );
 }

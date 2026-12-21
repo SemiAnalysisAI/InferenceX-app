@@ -96,7 +96,12 @@ const responseSchema: ApiSchema = {
     },
     params: { type: 'object', additionalProperties: true },
     assumptions: { type: 'object', additionalProperties: true },
-    series: { type: 'array', items: seriesSchema },
+    series: {
+      type: 'array',
+      description:
+        'Chips that cannot be sized, or that have no published rate for the selected costProvider, are omitted and never seed the break-even price.',
+      items: seriesSchema,
+    },
     count: { type: 'integer' },
   },
   required: ['view', 'apiVersion', 'generatedAt', 'params', 'assumptions', 'series', 'count'],

@@ -2,10 +2,10 @@
 
 import { Download } from 'lucide-react';
 import { useMemo } from 'react';
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
 import {
   poolSubsetSeries,
+  timelineTdpWatts,
   traceLanes,
   type PowerLaneKind,
   type PowerPoolRole,
@@ -168,7 +168,8 @@ export function PowerLoadSwings({
                   ? undefined
                   : { role: lane.role, kind: lane.kind, gpuCount: lane.rows.length },
               stats,
-              tdpWatts: HW_REGISTRY[trace.point.hwKey.split('_')[0]]?.tdp ?? 0,
+              // Per GPU: the lane's own chip for a mixed-hardware trace.
+              tdpWatts: timelineTdpWatts(trace.point, lane.role),
               color: colorOf(trace),
               label: labelOf(trace),
             },
@@ -308,13 +309,17 @@ export function PowerLoadSwings({
     volatility: (stats) => stats.volatility,
   };
   // Headers come from the same stat list as the cells, so their order cannot drift.
-  const statColumns = statCells(rows[0]).map((head, index): DataTableColumn<LoadSwingTraceRow> => ({
-    header: head.label,
-    align: 'right',
-    className: 'align-top whitespace-nowrap',
-    cell: (row) => statCells(row)[index].value,
-    sortValue: (row) => statSort[head.key](row.stats) ?? Number.NEGATIVE_INFINITY,
-  }));
+  // Each desktop column reads one cell. Format the full row just once.
+  const cells = new Map(rows.map((row) => [row, statCells(row)]));
+  const statColumns = cells
+    .get(rows[0])!
+    .map((head, index): DataTableColumn<LoadSwingTraceRow> => ({
+      header: head.label,
+      align: 'right',
+      className: 'align-top whitespace-nowrap',
+      cell: (row) => cells.get(row)![index].value,
+      sortValue: (row) => statSort[head.key](row.stats) ?? Number.NEGATIVE_INFINITY,
+    }));
   const columns: DataTableColumn<LoadSwingTraceRow>[] = [
     {
       header: t.trace,
@@ -362,7 +367,7 @@ export function PowerLoadSwings({
             >
               <p className="text-sm">{traceName(row)}</p>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                {statCells(row).map((cell) => (
+                {cells.get(row)!.map((cell) => (
                   <Stat
                     key={cell.key}
                     data-stat={cell.key}

@@ -57,6 +57,7 @@ import {
   type GpuSpecs,
   type TcoBasis,
 } from '@/lib/catalog/constants';
+import { benchmarkRowPoolHardware } from '@/lib/catalog/pool-specs';
 import {
   supportedTokenMetrics,
   supportsTokenMetric,
@@ -110,6 +111,8 @@ type TrendPointBase = Pick<
   | 'prefill_num_workers'
   | 'decode_num_workers'
   | 'chip_basis'
+  | 'prefill_hw'
+  | 'decode_hw'
   | 'isl'
   | 'osl'
   | 'total_prompt_tokens'
@@ -228,6 +231,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
     // Output-only sources store no total; their output rate orders the frontier.
     const tputPerGpu = metrics.tput_per_gpu ?? metrics.output_tput_per_gpu ?? 0;
     const inputTputPerGpu = metrics.input_tput_per_gpu ?? 0;
+    const poolHardware = benchmarkRowPoolHardware(row);
     return {
       row,
       hwKey,
@@ -255,6 +259,8 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         prefill_num_workers: row.prefill_num_workers,
         decode_num_workers: row.decode_num_workers,
         chip_basis: row.chip_basis,
+        prefill_hw: poolHardware.prefill_hw,
+        decode_hw: poolHardware.decode_hw,
         isl: row.isl,
         osl: row.osl,
         total_prompt_tokens: (agenticEntry ?? metrics).total_prompt_tokens,
@@ -269,6 +275,7 @@ function createTrendRowPreparer(): (row: ChipBasisRow) => TrendRow | null {
         theoretical_cache_hit_rate: metrics.theoretical_cache_hit_rate,
       },
       derivedThroughput: {
+        ...poolHardware,
         tput_per_gpu: tputPerGpu,
         output_tput_per_gpu: metrics.output_tput_per_gpu ?? tputPerGpu,
         input_tput_per_gpu: inputTputPerGpu,
@@ -325,9 +332,9 @@ function trendPoint(
       trendRow.row,
       rowToAggDataEntry(trendRow.row, { modelSystemPower }),
     );
-    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs);
+    writeDerivedChartFields(point, trendRow.derivedEntry, request, specs, tcoBasis);
   } else {
-    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs);
+    writeThroughputChartFields(point, trendRow.derivedThroughput, request, specs, tcoBasis);
   }
   if (priceRevenue && tokenRevenuePricing) {
     const revenue = tokenRevenuePerGpuHour(point, tokenRevenuePricing);

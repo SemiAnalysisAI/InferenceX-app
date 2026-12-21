@@ -221,6 +221,34 @@ describe('tooltip parallelism — multinode disagg', () => {
     expect(html).toContain('Decode 24 DPAEP32 3');
   });
 
+  it('marks a deployment whose prefill and decode pools run on different chips', () => {
+    const html = detailsText(
+      tooltipConfig({
+        data: pt({
+          tp: 8,
+          ep: 4,
+          is_multinode: true,
+          disagg: true,
+          prefill_tp: 4,
+          prefill_ep: 4,
+          prefill_dp_attention: false,
+          decode_tp: 8,
+          decode_ep: 32,
+          decode_dp_attention: true,
+          prefill_num_workers: 2,
+          decode_num_workers: 3,
+          num_prefill_gpu: 16,
+          num_decode_gpu: 24,
+          prefill_hw: 'b200',
+          decode_hw: 'sn50',
+        }),
+      }),
+    );
+    expect(html).toContain('Heterogeneous multi-node disaggregated ·');
+    expect(html).toContain('Prefill · B200 16 TEP4 2');
+    expect(html).toContain('Decode · SN50 24 DPAEP32 3');
+  });
+
   it('falls back to shared values and keeps missing role fields unknown', () => {
     const html = detailsText(
       tooltipConfig({

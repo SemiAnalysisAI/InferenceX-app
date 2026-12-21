@@ -614,9 +614,10 @@ selection. Append per figure:
 - 1, measured power over the benchmark job: `&i_metric=y_measuredPowerTimeline`
   (Display → Timeline, see below).
 - 2, H200 W/GPU, GPU / IT / Facility + rated lines:
-  `&i_metric=y_measuredAvgPower&i_pcompare=boundaries` draws GPU Level Measured and All in
-  Measured; the rated lines are on the timeline (`&i_metric=y_measuredPowerTimeline`, all-in
-  switch `&i_ptutility=1`).
+  `&i_metric=y_measuredAvgPower&i_pcompare=all` draws GPU Level Measured, IT and All in
+  Measured plus two flat reference lines per GPU, rated TDP and All in Provisioned W/GPU
+  (Advanced → Rated Power; `&i_pcompare=boundaries` leaves them out). The timeline also draws
+  them (`&i_metric=y_measuredPowerTimeline`, all-in switch `&i_ptutility=1`).
 - 3, H200 J/output token, all four boundaries:
   `&i_metric=y_measuredJPerOutputToken&i_pcompare=all` (single boundary: the matching
   `…JPerOutputToken` key).
@@ -765,9 +766,10 @@ publish the telemetry behind it (`utils/powerTimeline.ts`):
 
 ### Fetch
 
-One request goes per workflow run in the visible points (`planPowerTimelineRequests`, at most
-`POWER_TIMELINE_MAX_RUNS`), narrowed with `prefix=` to the common RESULT_FILENAME prefix so a
-nightly sweep's other models are not downloaded.
+Over Time chooses the shared concurrency before the first request. `PowerTimelineLoader` requests
+telemetry while the chart code loads. Each workflow run gets one request with a sorted list of
+sources and their common filename prefix. PowerX includes visible points and any requested focus.
+Selecting **All** includes every load for those GPUs. The legend keeps the other GPUs available.
 
 - `/api/gpu-metrics?series=power` first uses persisted telemetry and returns one-second per-GPU
   buckets (`components/gpu-power/power-series.ts`, ~1 MB for a 25-config run instead of ~27 MB of
@@ -780,12 +782,14 @@ nightly sweep's other models are not downloaded.
 - Runner timestamps are UTC wall clock and are parsed as such (`parseTelemetryTimestampUtc`);
   `new Date('2026/09/12 20:19:57')` would read browser local time and misplace the audit window.
 
-Runs go in this order (`prioritizeRun` / `prioritizeRuns`), so an overlay the user asked for, or a
-pair left visible for comparison, is never the run that gets dropped:
+Up to `POWER_TIMELINE_MAX_RUNS` runs load per chart. The focused run comes first, followed by
+visible overlay runs and then visible official runs. Inference Performance also fills spare slots
+with hidden runs.
 
-1. a deep-linked trace's run;
-2. runs holding a point the legend shows (`?unofficialrun=` overlay runs before official ones);
-3. runs whose points are all hidden.
+### Inspecting a sample
+
+Hover or tap selects the nearest sample within 12 pixels, from up to 200 targets per line.
+A single dot follows the smoothed curve. Details and downloads retain the measured watts.
 
 ### Legend with overlays
 

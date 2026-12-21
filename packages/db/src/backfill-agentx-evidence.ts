@@ -52,6 +52,7 @@ import {
 const evidenceKeys = [
   'server_phase_cancellations',
   'server_phase_response_errors',
+  'server_phase_request_errors',
   'server_phase_fingerprint',
   ...responseKeys,
   ...CACHE_RATE_KEYS,
@@ -70,6 +71,7 @@ const evidenceKeys = [
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
   'server_request_histogram_verified',
+  'server_cache_worker_excess_requests',
 ];
 
 function integer(text: string, min: number, max = Number.MAX_SAFE_INTEGER) {

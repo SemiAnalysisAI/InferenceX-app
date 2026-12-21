@@ -160,6 +160,10 @@ export interface AggDataEntry {
   router_version?: string;
   spec_algorithm?: string;
   spec_draft_model?: string;
+  /** Chip key of the prefill pool; set only when it differs from the decode pool's. */
+  prefill_hw?: string;
+  /** Chip key of the decode pool; set only when it differs from the prefill pool's. */
+  decode_hw?: string;
   server_gpu_cache_hit_rate?: number;
   server_cache_incomplete?: number;
   server_counter_status?: ServerCounterStatus;

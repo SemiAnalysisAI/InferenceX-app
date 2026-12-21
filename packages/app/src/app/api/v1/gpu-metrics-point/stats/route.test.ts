@@ -187,6 +187,75 @@ describe('GET /api/v1/gpu-metrics-point/stats', () => {
     expect(rackLines[1]).toBe('power_audit_sweep,power_validation_point.json,0,-7,0,6.48');
   });
 
+  it('adds the per-GPU trace and serving window only with series=1', async () => {
+    readRevision.mockResolvedValue('rev-1');
+    readCached.mockResolvedValue(payload);
+    const plain = await getBody('id=7');
+    expect(plain.series[0]).not.toHaveProperty('trace');
+    expect(await getBody('id=7&series=0')).toEqual(plain);
+
+    const response = await GET(request('id=7&series=1&scale=nvl72'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const body = await response.json();
+    // The statistics are unchanged by series=1; the trace stays W per GPU under nvl72.
+    const rack = await getBody('id=7&scale=nvl72');
+    expect(body.series[0].stats).toEqual(rack.series[0].stats);
+    expect(body.series[0].trace).toEqual({
+      unit: 'W per GPU',
+      startUnixMs: startMs,
+      bucketSeconds: 1,
+      servingWindow: { startUnixMs: startMs + 7000, endUnixMs: startMs + 16000 },
+      t: series.t,
+      gpus: [0, 1],
+      devices: null,
+      power: series.power,
+      meanWatts: samples.map((v) => v - 10),
+    });
+  });
+
+  it('splits the trace rows by worker pool with series=1', async () => {
+    readRevision.mockResolvedValue('rev-1');
+    readCached.mockResolvedValue(payload);
+    stored.mockReturnValue([
+      {
+        ...series,
+        power: [samples, samples.map((v) => v + 40)],
+        devices: [
+          { id: 'prefill/0', role: 'prefill' },
+          { id: 'decode/0', role: 'decode' },
+        ],
+      },
+    ]);
+    const all = await getBody('id=7&series=1');
+    expect(all.series[0].trace.devices).toEqual([
+      { id: 'prefill/0', role: 'prefill' },
+      { id: 'decode/0', role: 'decode' },
+    ]);
+    const split = await getBody('id=7&role=split&series=1');
+    expect(split.series.map((entry: { role: string }) => entry.role)).toEqual([
+      'prefill',
+      'decode',
+    ]);
+    expect(split.series[1].trace).toMatchObject({
+      gpus: [1],
+      devices: [{ id: 'decode/0', role: 'decode' }],
+      power: [samples.map((v) => v + 40)],
+      meanWatts: samples.map((v) => v + 40),
+    });
+  });
+
+  it('rejects bad series flags and series=1 with CSV', async () => {
+    for (const query of ['id=7&series=true', 'id=7&series=2', 'id=7&series=1&format=csv']) {
+      const response = await GET(request(query));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'series must be 0 or 1, and series=1 needs format=json',
+      });
+    }
+    expect(readRevision).not.toHaveBeenCalled();
+  });
+
   it('rejects bad ids, formats and scales without touching the database', async () => {
     for (const query of ['id=0', 'id=1.5', 'id=7&format=xml', 'id=7&scale=rack']) {
       const response = await GET(request(query));

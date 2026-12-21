@@ -8,13 +8,12 @@ import {
   updateRepoUrl,
   calculateCostsForGpus,
   calculatePowerForGpus,
-  computeOutputCostFields,
-  computeInputCostFields,
   filterRunsByModel,
   getFrameworkLabel,
   getHardwareLabel,
   getDisplayLabel,
 } from '@/lib/shared/utils';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 describe('cn merging of custom typography tokens', () => {
   it('resolves conflicts between named tracking tokens and built-ins (last wins)', () => {
@@ -187,6 +186,13 @@ describe('calculateCostsForGpus', () => {
   });
 });
 
+describe('calculateCostsForGpus without throughput', () => {
+  it('leaves the custom cost off instead of reporting $0', () => {
+    const item = pt({ tpPerGpu: { y: 0, roof: false } });
+    expect(calculateCostsForGpus([item], { h100: 3 })[0]).toBe(item);
+  });
+});
+
 describe('calculatePowerForGpus', () => {
   it('computes power correctly: tpPerMw=50, basePower=700, userPower=700 → 50.0', () => {
     const data = [pt({ hwKey: 'h100' as any, tpPerMw: { y: 50, roof: false } })];
@@ -196,11 +202,21 @@ describe('calculatePowerForGpus', () => {
     expect(result[0].powerUser?.roof).toBe(false);
   });
 
-  it('computes power correctly: tpPerMw=50, basePower=700, userPower=350 → 25.0', () => {
+  it('halving the entered power doubles throughput per MW: userPower=350 → 100', () => {
     const data = [pt({ hwKey: 'h100' as any, tpPerMw: { y: 50, roof: false } })];
     const result = calculatePowerForGpus(data, { h100: 350 });
-    expect(result[0].powerUser?.y).toBe(25);
-    expect(result[0].y).toBe(25);
+    expect(result[0].powerUser?.y).toBe(100);
+    expect(result[0].y).toBe(100);
+  });
+
+  it('doubling the entered power halves throughput per MW: userPower=1400 → 25', () => {
+    const data = [pt({ hwKey: 'h100' as any, tpPerMw: { y: 50, roof: false } })];
+    expect(calculatePowerForGpus(data, { h100: 1400 })[0].powerUser?.y).toBe(25);
+  });
+
+  it('leaves the row without the custom metric when the entered power is 0', () => {
+    const item = pt({ hwKey: 'h100' as any, tpPerMw: { y: 50, roof: false } });
+    expect(calculatePowerForGpus([item], { h100: 0 })[0]).toBe(item);
   });
 
   it('returns item unchanged when no user power is provided for that GPU', () => {
@@ -217,109 +233,86 @@ describe('calculatePowerForGpus', () => {
   });
 });
 
-describe('computeOutputCostFields', () => {
-  it('skips computation when all output cost fields already exist', () => {
-    const existing = {
-      costhOutput: { y: 99, roof: false },
-      costrOutput: { y: 99, roof: false },
-    };
-    const item = pt(existing);
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(99);
-    expect(result[0].costrOutput?.y).toBe(99);
+describe('custom values on a row whose pools run on different chips', () => {
+  const mixed = {
+    hw: 'sn50',
+    hwKey: 'sn50' as any,
+    ...MIXED_POOLS,
+    prefill_num_workers: 12,
+    decode_num_workers: 1,
+  };
+
+  it('weights the entered cost of each chip by its pool size', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { sn50: 4, b200: 1 });
+    // (192 × $1 + 128 × $4) ÷ 320 = $2.20 per chip-hour over 3.6M tokens per hour.
+    expect(point.costUser?.y).toBeCloseTo(2.2 / 3.6, 3);
   });
 
-  it('computes both output cost and output tokens per dollar', () => {
-    const item = pt({
-      outputTputPerGpu: { y: 1000, roof: false },
-    });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(0.778);
-    expect(result[0].costrOutput?.y).toBe(0.194);
-    expect(result[0].outputTokensPerDollarH?.y).toBeCloseTo(1_285_714.286, 3);
-    expect(result[0].costhOutput?.roof).toBe(false);
+  it('keeps the published rate for a pool chip with no entry', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { sn50: 4 });
+    expect(point.costUser?.y).toBeCloseTo((192 * 2.8 + 128 * 4) / 320 / 3.6, 3);
   });
 
-  it('falls back to tpPerGpu * 0.875 when outputTputPerGpu is absent: tpPerGpu=1000', () => {
-    const item = pt({ tpPerGpu: { y: 1000, roof: false } });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(0.889);
-    expect(result[0].costrOutput?.y).toBe(0.222);
-    expect(result[0].outputTokensPerDollarH?.y).toBeCloseTo(1_125_000, 3);
+  it('applies an entry for the other pool chip alone', () => {
+    const [point] = calculateCostsForGpus([pt(mixed)], { b200: 1 });
+    expect(point.costUser?.y).toBeCloseTo((192 * 1 + 128 * 2.8) / 320 / 3.6, 3);
+    const [powered] = calculatePowerForGpus([pt(mixed)], { b200: 350 });
+    expect(powered.powerUser?.y).toBeCloseTo((50 * 700) / ((192 * 350 + 128 * 700) / 320), 3);
   });
 
-  it('does not overwrite an existing costhOutput field (partial override)', () => {
-    const item = pt({
-      costhOutput: { y: 42, roof: false },
-    });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(42);
-    expect(result[0].costrOutput?.y).toBe(0.222);
+  it('leaves the row alone when neither pool chip has an entry', () => {
+    const item = pt(mixed);
+    expect(calculateCostsForGpus([item], { h100: 1 })[0]).toBe(item);
+    expect(calculatePowerForGpus([item], { h100: 1 })[0]).toBe(item);
   });
 
-  it('leaves rental fields out for hardware without a published rental rate', () => {
-    getGpuSpecs.mockReturnValueOnce({ power: 0, costh: 0.78, costr: 0 });
-    const [result] = computeOutputCostFields([
-      pt({ hwKey: 'a100', outputTputPerGpu: { y: 1000, roof: false } }),
-    ]);
-    expect(result.costhOutput?.y).toBeGreaterThan(0);
-    expect(result.costrOutput).toBeUndefined();
-    expect(result.outputTokensPerDollarR).toBeUndefined();
+  it('weights the entered power the same way', () => {
+    const [point] = calculatePowerForGpus([pt(mixed)], { sn50: 350, b200: 700 });
+    expect(point.powerUser?.y).toBeCloseTo((50 * 700) / ((192 * 700 + 128 * 350) / 320), 3);
   });
 
-  it('returns an empty array for empty input', () => {
-    expect(computeOutputCostFields([])).toEqual([]);
-  });
-});
-
-describe('computeInputCostFields', () => {
-  it('skips computation when all input cost fields already exist', () => {
-    const item = pt({
-      costhi: { y: 99, roof: false },
-      costri: { y: 99, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(99);
-    expect(result[0].costri?.y).toBe(99);
-  });
-
-  it('computes both input cost and input tokens per dollar', () => {
-    const item = pt({
-      costhi: undefined as any,
-      costri: undefined as any,
-      inputTputPerGpu: { y: 200, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(3.889);
-    expect(result[0].costri?.y).toBe(0.972);
-    expect(result[0].inputTokensPerDollarH?.y).toBeCloseTo(257_142.857, 3);
-    expect(result[0].costhi?.roof).toBe(false);
+  it('leaves the row unpriced when the pool chip with no entry publishes no rate', () => {
+    getGpuSpecs.mockImplementation(((hw: string) =>
+      hw === 'sn50'
+        ? { power: 0, costh: 0, costr: 0 }
+        : { power: 700, costh: 2.8, costr: 0.7 }) as never);
+    try {
+      const item = pt({ ...mixed, tpPerMw: { y: 50, roof: false } });
+      // Only the B200 pool has a value; the SN50 pool is unpriced, so the row is too.
+      expect(calculateCostsForGpus([item], { b200: 2 })[0]).toBe(item);
+      expect(calculatePowerForGpus([item], { b200: 350 })[0]).toBe(item);
+      // Entering the missing chip prices the whole deployment.
+      expect(calculateCostsForGpus([item], { b200: 2, sn50: 4 })[0].costUser?.y).toBeCloseTo(
+        (192 * 2 + 128 * 4) / 320 / 3.6,
+        3,
+      );
+    } finally {
+      getGpuSpecs.mockImplementation(() => ({ power: 700, costh: 2.8, costr: 0.7 }));
+    }
   });
 
-  it('falls back to tpPerGpu * 0.125 when inputTputPerGpu is absent: tpPerGpu=1000', () => {
-    const item = pt({
-      costhi: undefined as any,
-      costri: undefined as any,
-      tpPerGpu: { y: 1000, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(6.222);
-    expect(result[0].costri?.y).toBe(1.556);
-    expect(result[0].inputTokensPerDollarH?.y).toBeCloseTo(160_714.286, 3);
+  it('reads the chip with no entry on the selected TCO basis', () => {
+    getGpuSpecs.mockImplementation(((hw: string, basis?: string) => ({
+      power: 700,
+      costh: hw === 'b200' && basis === 'internal' ? 1.4 : 2.8,
+      costr: 0.7,
+    })) as never);
+    try {
+      const [external] = calculateCostsForGpus([pt(mixed)], { sn50: 4 }, 'external');
+      const [internal] = calculateCostsForGpus([pt(mixed)], { sn50: 4 }, 'internal');
+      expect(external.costUser?.y).toBeCloseTo((192 * 2.8 + 128 * 4) / 320 / 3.6, 3);
+      expect(internal.costUser?.y).toBeCloseTo((192 * 1.4 + 128 * 4) / 320 / 3.6, 3);
+    } finally {
+      getGpuSpecs.mockImplementation(() => ({ power: 700, costh: 2.8, costr: 0.7 }));
+    }
   });
 
-  it('does not overwrite an existing costhi field (partial override)', () => {
-    const item = pt({
-      costhi: { y: 77, roof: false },
-      costri: undefined as any,
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(77);
-    expect(result[0].costri?.y).toBe(1.556);
-  });
-
-  it('returns an empty array for empty input', () => {
-    expect(computeInputCostFields([])).toEqual([]);
+  it('leaves a row on one chip type on its own entry', () => {
+    const single = pt({ ...mixed, prefill_hw: undefined, decode_hw: undefined });
+    expect(calculateCostsForGpus([single], { sn50: 4, b200: 1 })[0].costUser?.y).toBeCloseTo(
+      4 / 3.6,
+      3,
+    );
   });
 });
 

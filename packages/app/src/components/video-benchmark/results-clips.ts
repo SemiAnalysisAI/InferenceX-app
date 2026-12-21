@@ -6,6 +6,7 @@ import { RESULTS_HARDWARE } from './points';
 import type { ResultCell } from './results';
 import { deploymentSettings, gpuLayout } from './settings';
 import { manifestSources, type StoredArtifact } from './stored';
+import type { VisualAssessment, VisualClip } from './visual-checks';
 import type { ClipQuality, UnscoredClip } from './reference-quality';
 
 /**
@@ -43,11 +44,15 @@ export interface ResultsClipSide extends CompareSide {
   generationKey: string;
   quality: Map<string, ClipQuality>;
   unscored: Map<string, ClipUnscored>;
+  visual?: ReadonlyMap<string, VisualAssessment>;
   /** The CFG-parallel factor the cell's artifact records; null when unrecorded. */
   cfg?: number | null;
 }
 
-export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): ResultsClipSide {
+export function publishedResultsSide(
+  saved: StoredArtifact & { visual?: VisualClip[] },
+  point: VideoPoint,
+): ResultsClipSide {
   const manifestSha = point.id.split(':')[0];
   const sources = manifestSources(saved, manifestSha);
   if (sources.length !== 1) throw new Error('Selected observation is not published');
@@ -93,8 +98,23 @@ export function publishedResultsSide(saved: StoredArtifact, point: VideoPoint): 
     else if (saved.qualityUnreadable)
       unscored.set(record.slotId, { reason: 'unreadable', fields: [] });
   }
+  const visual = saved.visual && new Map<string, VisualAssessment>();
+  if (visual && saved.sources.length === 1) {
+    const hashes = new Map(sources[0].checksums);
+    for (const record of side.records) {
+      if (!record.mediaPath || !side.media.has(record.mediaPath)) continue;
+      const matches = saved.visual!.filter(
+        (v) =>
+          v.cell === cell.id &&
+          v.slot === record.slotId &&
+          v.mediaSha === hashes.get(record.mediaPath!),
+      );
+      if (matches.length === 1) visual.set(record.slotId, matches[0].assessment);
+    }
+  }
   return {
     ...side,
+    ...(visual && { visual }),
     pointId: point.id,
     hardwareKey: point.hardwareKey ?? '',
     generationKey: identified ? (point.workloadKey ?? '') : '',
@@ -115,6 +135,7 @@ export interface ResultsClip {
   posterUrl?: string;
   quality: ClipQuality | null;
   unscored?: ClipUnscored;
+  visual?: VisualAssessment;
 }
 export interface ResultsClipGroup {
   key: string;
@@ -170,6 +191,7 @@ function buildClipGroups(sides: ResultsClipSide[]): ResultsClipGroup[] {
       group.clips.set(side.hardwareKey, {
         side,
         record,
+        visual: side.visual?.get(record.slotId),
         url: media?.url ?? '',
         previewUrl: media?.previewUrl,
         posterUrl: media?.posterUrl,
@@ -217,6 +239,7 @@ export function resultsClipEvidence(sides: ResultsClipSide[]) {
       mediaPath: clip.record.mediaPath,
       quality: clip.quality,
       unscored: clip.unscored ?? null,
+      ...(clip.visual && { visual: clip.visual }),
     })),
   }));
 }

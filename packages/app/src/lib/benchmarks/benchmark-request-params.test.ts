@@ -126,7 +126,7 @@ describe('parseBenchmarkRequest', () => {
     expect(parse('model=Kimi-K3.1-Pro&engine=trt')).toEqual({
       ok: false,
       error: BENCHMARK_REQUEST_ERRORS.unknownDrafter,
-      detail: { param: 'engine', allowed: ['sglang', 'vllm'] },
+      detail: { param: 'engine', allowed: ['sglang', 'vllm', 'csplash'] },
     });
     expect(parse('model=Kimi-K3&engine=vllm')).toEqual({
       ok: false,

@@ -108,12 +108,10 @@ export class PSUEfficiencyModel extends FrozenModel {
     }
     this.efficiency_curve = efficiency_curve;
     this.provenance = provenance;
-    if (
-      !(
-        this.n_redundant_capacity_psu <= this.n_load_sharing_psu &&
-        this.n_load_sharing_psu <= this.n_installed_psu
-      )
-    ) {
+    if (!(
+      this.n_redundant_capacity_psu <= this.n_load_sharing_psu &&
+      this.n_load_sharing_psu <= this.n_installed_psu
+    )) {
       throw new ValidationError('PSU counts must satisfy redundant <= load-sharing <= installed');
     }
     if (

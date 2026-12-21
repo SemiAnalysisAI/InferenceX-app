@@ -4,8 +4,404 @@ import { LOGO } from './logos';
 
 export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
+    id: '2026-12-21-kimi-k31-pro-gb300-gpt-ada',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'preview',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'gb300_dynamo-gpt-ada',
+      pinned: ['vr200_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['gb300_dynamo-gpt-ada'],
+      rulers: {
+        at: [
+          { x: 400, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+          { x: 500, pair: ['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm'] },
+        ],
+        edge: [['gb300_dynamo-gpt-ada', 'vr200_dynamo-vllm']],
+      },
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro OpenAI GPT-Ada: GB300 NVL72 2.10x higher perf per TCO than Vera Rubin NVL72 at 500 tok/s/user interactivity',
+      summary:
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts GB300 NVL72 at 1.98x higher perf per TCO than the best public Vera Rubin NVL72 implementation at 400 tok/s/user interactivity, and 2.10x higher at 500 tok/s/user.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 500 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 的 2.10 倍',
+      summary:
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 400 tok/s/user 交互速度下，GB300 NVL72 的单位 TCO 性能为 Vera Rubin NVL72 最佳公开实现的 1.98 倍，在 500 tok/s/user 下为 2.10 倍。',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-mi355x-gpt-ada',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T16:36:00Z',
+    tag: 'preview',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_gpt-ada',
+      pinned: ['gb300_llmd-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_gpt-ada'],
+      rulers: {
+        at: [
+          { x: 500, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+          { x: 571, pair: ['mi355x_gpt-ada', 'gb300_llmd-vllm'] },
+        ],
+      },
+    },
+    en: {
+      title:
+        'Kimi K3.1 Pro OpenAI GPT-Ada: MI355X 2.09x higher perf per TCO than GB300 NVL72 at 571 tok/s/user interactivity',
+      summary:
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts AMD MI355X at 2.09x higher perf per TCO than the best public GB300 NVL72 implementation at 571 tok/s/user interactivity, and 1.99x higher than the best public MI355X implementation at 150 tok/s/user.',
+    },
+    zh: {
+      title:
+        'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 571 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 GB300 NVL72 的 2.09 倍',
+      summary:
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 571 tok/s/user 交互速度下，AMD MI355X 的单位 TCO 性能为 GB300 NVL72 最佳公开实现的 2.09 倍；在 150 tok/s/user 下为 MI355X 最佳公开实现的 1.99 倍。',
+    },
+  },
+  {
+    id: '2026-12-21-kimi-k31-pro-gb300-tokenspeed',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T07:04:35Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_tokenspeed'],
+      before: '2026-12-15',
+      after: '2026-12-21',
+      runs: { before: '49196020839', after: '50494313748' },
+      rulers: { at: [100, 150] },
+    },
+    en: {
+      title: 'TokenSpeed raises peak Kimi K3.1 Pro throughput per GPU by 18% on GB300 NVL72',
+      summary:
+        'Three new FP4 AgentX configurations with DSpark lift TokenSpeed’s measured peak from 61,029 to 71,992 tok/s/GPU. Against TokenSpeed’s December 15 curve, throughput per GPU is 1.54x higher at a P90 speed of 100 tok/s/user and 1.32x higher at 150 tok/s/user. At 100 tok/s/user, TokenSpeed on GB300 NVL72 is now SOTA.',
+    },
+    zh: {
+      title: '在 GB300 NVL72 上，TokenSpeed 将 Kimi K3.1 Pro 的单卡峰值吞吐量提高了 18%',
+      summary:
+        '在采用 DSpark 的 FP4 AgentX 测试中，TokenSpeed 新增了三种配置，实测单卡峰值吞吐量从 61,029 提高到 71,992 tok/s/GPU。与 TokenSpeed 12 月 15 日的曲线相比，P90 单用户速度为 100 tok/s/user 时单卡吞吐量提升至 1.54 倍，150 tok/s/user 时提升至 1.32 倍。在 100 tok/s/user 下，GB300 NVL72 上的 TokenSpeed 目前达到 SOTA 水平。',
+    },
+  },
+  {
+    id: '2026-12-21-dsv41-flash-mi355x-vllm-dynamic-eplb',
+    date: '2026-12-21',
+    publishedAt: '2026-12-21T02:43:42Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tokensPerDollarH',
+      system: 'mi355x_vllm',
+      pinned: ['b300_vllm', 'gb300_dynamo-vllm'],
+      date: '2026-12-21',
+      neon: ['mi355x_vllm'],
+      rulers: {
+        at: [
+          { x: 150, pair: ['mi355x_vllm', 'b300_vllm'] },
+          { x: 150, pair: ['gb300_dynamo-vllm', 'mi355x_vllm'] },
+        ],
+      },
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash vLLM: MI355X 1.40x higher perf per TCO than B300 at 150 tok/s/user interactivity',
+      summary:
+        'AMD MI355X December 21 AgentX run enables dynamic expert load balancing (EPLB) along with other optimizations, leading to 1.40x higher perf per TCO at 150 tok/s/user interactivity. Though GB300 NVL72 still maintains the lead by 2.06x higher perf per TCO compared to MI355X at that interactivity.',
+    },
+    zh: {
+      title:
+        'DeepSeek V4.1 Flash（vLLM）：在 150 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 B300 的 1.40 倍',
+      summary:
+        'AMD MI355X 在 12 月 21 日的 AgentX 测试中启用了动态专家负载均衡（EPLB）及其他优化，在 150 tok/s/user 交互速度下，单位 TCO 性能达到 B300 的 1.40 倍。不过在同一交互速度下，GB300 NVL72 仍保持领先，单位 TCO 性能为 MI355X 的 2.06 倍。',
+    },
+  },
+  {
+    id: '2026-12-20-glm-53-flash-b200-sglang-v1',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T22:45:19Z',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['b200_sglang'],
+      before: '2026-11-06',
+      after: '2026-12-20',
+      runs: { before: '42051031914', after: '50568710463' },
+      rulers: { at: [200, 300, 400], edge: true },
+    },
+    en: {
+      title: 'SGLang v1.0 increases GLM-5.3 Flash FP4 on B200 perf by up to 1.5x',
+      summary:
+        'AgentX B200 SGLang v1.0.1 image raises P90 speed per user by 1.2x to 1.5x at every concurrency # of sessions from 1 to 48',
+    },
+    zh: {
+      title: 'SGLang v1.0 将 GLM-5.3 Flash FP4 在 B200 上的性能最高提升至 1.5 倍',
+      summary:
+        'AgentX B200 SGLang v1.0.1 镜像在 1 至 48 的各个并发会话数下，将 P90 单用户速度提升至原来的 1.2 至 1.5 倍。',
+    },
+  },
+  {
+    id: '2026-12-20-dsv41-flash-gb300-sglang-nightly-min-latency',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T17:10:03Z',
+    tag: 'optimization',
+    logo: LOGO.nvidia,
+    compare: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-01',
+      after: '2026-12-20',
+      runs: { before: '46147871534', after: '50381209779' },
+      rulers: { at: [400, 600], edge: true },
+    },
+    en: {
+      title: 'DeepSeek V4.1 Flash on GB300 NVL72 reaches 1,370 tok/s/user on SGLang nightly',
+      summary:
+        'NVIDIA’s new AgentX submission runs official SGLang nightly images built from main, not a side branch. At one session, a two-node TP8+EP2 setup raises P90 speed per user from 962 to 1,370 tok/s/user (1.42x) and cuts P90 end-to-end latency from 5.0 s to 3.3 s. The DeepSeek V4 and DSpark optimizations behind it, including PDL triggers, fused attention metadata, and CUDA graph capture and copy savings, are merged into SGLang main and on by default, alongside the NVIDIA megakernel. New and retuned points also raise throughput per GPU 2.6x at 400 tok/s/user and 2.3x at 600 tok/s/user.',
+    },
+    zh: {
+      title: 'DeepSeek V4.1 Flash 在 GB300 NVL72 上基于 SGLang nightly 达到 1,370 tok/s/user',
+      summary:
+        'NVIDIA 最新的 AgentX 提交使用基于 main 构建的官方 SGLang nightly 镜像，而不是非主线分支。单会话下，双节点 TP8+EP2 配置将 P90 单用户速度从 962 tok/s 提高到 1,370 tok/s（1.42 倍），P90 端到端延迟从 5.0 s 降至 3.3 s。背后的 DeepSeek V4 与 DSpark 优化（包括 PDL 触发、attention 元数据融合，以及 CUDA Graph 捕获与拷贝的精简）均已合入 SGLang main 并默认开启，同时配合 NVIDIA megakernel。新增和重新调优的点位还让 400 tok/s/user 时的单卡吞吐量提升至 2.6 倍，600 tok/s/user 时提升至 2.3 倍。',
+    },
+  },
+  {
+    id: '2026-12-20-glm-53-mi355x-tokenspeed-kv-sharding',
+    date: '2026-12-20',
+    publishedAt: '2026-12-20T01:25:55Z',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'GLM-5.2',
+      precision: 'fp4',
+      gpus: ['mi355x_tokenspeed'],
+      before: '2026-12-08',
+      after: '2026-12-20',
+      runs: { before: '47879532105', after: '50400157282' },
+    },
+    en: {
+      title: 'GLM-5.3 on MI355X TokenSpeed: 2.4x peak throughput per GPU with KV sharding',
+      summary:
+        'On the FP4 AgentX benchmark, TokenSpeed now shards each request’s KV cache across the four MI355X GPUs of a TP4 setup, so the KV pool holds four times the tokens. The curve extends from 16 to 48 concurrent requests, and peak total throughput per GPU rises from 19.0K to 44.8K tok/s. At every P90 speed the two share, from 35 to 290 tok/s/user, MI355X delivers 1.12x to 1.58x the tokens per dollar of B300 on Dynamo SGLang.',
+    },
+    zh: {
+      title: 'GLM-5.3 在 MI355X TokenSpeed 上启用 KV 分片后，单卡峰值吞吐量达到原来的 2.4 倍',
+      summary:
+        '在 AgentX FP4 测试中，TokenSpeed 新增了 KV 分片：TP4 配置下，每个请求的 KV cache 分布在 4 张 MI355X 上，KV 池可容纳的 token 数达到原来的 4 倍。曲线的并发上限从 16 提高到 48，单卡总吞吐量峰值从 1.90 万 tok/s 提高到 4.48 万 tok/s。在两者共有的 P90 单用户速度区间（35 至 290 tok/s）内，MI355X 每美元处理的 token 数始终为基于 Dynamo SGLang 的 B300 的 1.12 至 1.58 倍。',
+    },
+  },
+  {
+    id: '2026-12-19-rtx6000pro-vllm-deepseek-v41-flash',
+    date: '2026-12-19',
+    publishedAt: '2026-12-19T03:15:42Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'rtx6000pro_vllm',
+      pinned: ['h100_vllm', 'h200_vllm', 'a100_vllm'],
+      date: '2026-12-19',
+    },
+    en: {
+      title: 'vLLM DeepSeek V4.1 Flash RTX Pro Servers Join AgentX',
+      summary: 'RTX Pro 6000 Server Functionally Works for DeepSeek V4.1 Flash on vLLM.',
+    },
+    zh: {
+      title: '基于 vLLM 的 RTX Pro Server 加入 AgentX DeepSeek V4.1 Flash 测试',
+      summary: 'RTX Pro 6000 Server 可在 vLLM 上正常运行 DeepSeek V4.1 Flash。',
+    },
+  },
+  {
+    id: '2026-12-19-rtx6000pro-sglang-deepseek-v41-flash',
+    date: '2026-12-19',
+    publishedAt: '2026-12-19T03:15:42Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'rtx6000pro_sglang',
+      pinned: ['h100_sglang', 'h200_sglang'],
+      date: '2026-12-19',
+    },
+    en: {
+      title: 'SGLang DeepSeek V4.1 Flash RTX Pro Servers Join AgentX',
+      summary: 'RTX Pro 6000 Server Functionally Works for DeepSeek V4.1 Flash on SGLang.',
+    },
+    zh: {
+      title: '基于 SGLang 的 RTX Pro Server 加入 AgentX DeepSeek V4.1 Flash 测试',
+      summary: 'RTX Pro 6000 Server 可在 SGLang 上正常运行 DeepSeek V4.1 Flash。',
+    },
+  },
+  {
+    id: '2026-12-18-tpu7x-vllm-glm-52-fp4-pd',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T17:09:35Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'GLM-5.2',
+      precision: 'fp4,fp8',
+      system: 'tpuv7_vllm',
+      pinned: ['gb300_dynamo-trt'],
+      date: '2026-12-18',
+      metric: 'y_tpPerGpu',
+    },
+    en: {
+      title: 'GLM-5.2 on TPU7x vLLM: 5x to 6x throughput per chip vs November',
+      summary:
+        'vLLM-TorchTPU splits prefill and decode across TPU7x chips and stores the routed expert weights in FP4. Compute and the KV cache stay in FP8. From 95 to 320 tok/s/user, throughput per chip is 5x to 6x the November FP8 result. GB300 NVL72 running GLM-5.3 on Dynamo TRT-LLM has 1.6x to 3.8x the throughput per chip from 190 to 390 tok/s/user.',
+    },
+    zh: {
+      title: 'GLM-5.2 在 TPU7x vLLM 上的单芯片吞吐量为 11 月结果的 5 至 6 倍',
+      summary:
+        'vLLM-TorchTPU 将预填充和解码分配到不同的 TPU7x 芯片上，并以 FP4 存储路由专家权重，计算和 KV cache 仍为 FP8。单用户速度在 95 至 320 tok/s 之间时，单芯片吞吐量为 11 月 FP8 结果的 5 至 6 倍。单用户速度在 190 至 390 tok/s 之间时，基于 Dynamo TRT-LLM 运行 GLM-5.3 的 GB300 NVL72 单芯片吞吐量为 TPU7x 的 1.6 至 3.8 倍。',
+    },
+  },
+  {
+    id: '2026-12-18-tpu7x-vllm-deepseek-v41-flash',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T19:47:48Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'tpuv7_vllm',
+      pinned: ['gb300_vllm', 'gb300_dynamo-vllm'],
+      everySetup: true,
+      date: '2026-12-18',
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash: single-node TPU7x vLLM up to 1.4x better tokens per dollar than single-node GB300 NVL72',
+      summary:
+        'On vLLM TPUv7 achieves up to 1.4x higher throughput per dollar than Single Node GB300 from 150 to 600 tok/s/user. Rack Scale GB300 NVL72 still beats TPUv7 single node.',
+    },
+    zh: {
+      title:
+        'DeepSeek V4.1 Flash：单节点 TPU7x vLLM 每美元 token 数最高为单节点 GB300 NVL72 的 1.4 倍',
+      summary:
+        '在 vLLM 上，单用户速度在 150 至 600 tok/s 之间时，TPUv7 的每美元吞吐量最高为单节点 GB300 的 1.4 倍。机架级 GB300 NVL72 仍然优于单节点 TPUv7。',
+    },
+  },
+  {
+    id: '2026-12-18-tpu7x-sglang-deepseek-v41-flash',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T21:09:10Z',
+    tag: 'results',
+    logo: LOGO.google,
+    snapshot: {
+      model: 'DeepSeek-V4.1-Flash',
+      precision: 'fp4',
+      system: 'tpuv7_sglang',
+      pinned: ['gb300_sglang', 'gb300_dynamo-sglang'],
+      everySetup: true,
+      date: '2026-12-18',
+    },
+    en: {
+      title:
+        'DeepSeek V4.1 Flash: single-node TPU7x SGLang 2.2x to 3.8x better tokens per dollar than single-node GB300 NVL72',
+      summary:
+        'On SGLang TPUv7 achieves 2.2x to 3.8x higher throughput per dollar than Single Node GB300 from 100 to 300 tok/s/user. Rack Scale GB300 NVL72 still beats TPUv7 single node.',
+    },
+    zh: {
+      title:
+        'DeepSeek V4.1 Flash：单节点 TPU7x SGLang 每美元 token 数为单节点 GB300 NVL72 的 2.2 至 3.8 倍',
+      summary:
+        '在 SGLang 上，单用户速度在 100 至 300 tok/s 之间时，TPUv7 的每美元吞吐量为单节点 GB300 的 2.2 至 3.8 倍。机架级 GB300 NVL72 仍然优于单节点 TPUv7。',
+    },
+  },
+  {
+    id: '2026-12-18-fp4-fp8-rtx-pro-glm-53-flash',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T17:01:29Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'rtx6000pro',
+    href: '/infx/inference/glm-5-3-flash?i_best=0&i_active=h100_sglang%2Ch200_sglang%2Crtx6000pro_vllm',
+    en: {
+      title: 'FP4 & FP8 RTX Pro Server Benchmarked on Popular GLM-5.3 Flash',
+      summary:
+        'Compare H100/H200 results with RTX Pro Server: FP8 vs FP8 (apples to apples) and FP4 RTX Pro vs FP8 H100/H200.',
+    },
+    zh: {
+      title: 'RTX Pro Server 在热门模型 GLM-5.3 Flash 上的 FP4 和 FP8 测试结果',
+      summary:
+        '先对比 H100、H200 和 RTX Pro Server 在 FP8 下的表现，再将 RTX Pro Server 的 FP4 结果与 H100 和 H200 的 FP8 结果对比。',
+    },
+  },
+  {
+    id: '2026-12-18-agentx-vera-rubin-qwen38-flash-next',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T15:37:35Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'vr200',
+    snapshot: {
+      model: 'Qwen3.8-Flash-Next',
+      precision: 'fp4',
+      system: 'vr200_dynamo-sglang',
+      date: '2026-12-18',
+    },
+    en: {
+      title: 'Qwen3.8 Flash Next on Vera Rubin NVL72 is out of preview',
+      summary:
+        'The official AgentX submission replaces the FP4 preview results for Dynamo SGLang. GitHub Actions now runs CI jobs on VR200 runners.',
+    },
+    zh: {
+      title: 'Vera Rubin NVL72 上的 Qwen3.8 Flash Next 结果结束预览',
+      summary:
+        'AgentX 已用正式提交的测试结果替换了 Dynamo SGLang 的 FP4 预览数据。GitHub Actions 现已在 VR200 runner 上运行 CI 任务。',
+    },
+  },
+  {
+    id: '2026-12-17-agentx-rtx6000pro-muse-spark-open-sglang',
+    date: '2026-12-17',
+    publishedAt: '2026-12-17T06:18:33Z',
+    tag: 'results',
+    logo: LOGO.nvidia,
+    accelerator: 'rtx6000pro',
+    href: '/infx/inference/muse-spark-open?i_best=0&i_active=h200_sglang%2Crtx6000pro_sglang',
+    en: {
+      title: 'AgentX adds RTX Pro 6000 Server (Muse Spark Open SGLang)',
+      summary: '',
+    },
+    zh: {
+      title: 'AgentX 新增 RTX Pro 6000 Server（Muse Spark Open，SGLang）',
+      summary: '',
+    },
+  },
+  {
     id: '2026-10-03-rocm-vllm-gating',
     date: '2026-10-03',
+    publishedAt: '2026-10-03T16:00:13Z',
     tag: 'article',
     logo: LOGO.amd,
     href: 'https://x.com/SemiAnalysis_/status/2106414027064693164',
@@ -23,6 +419,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-09-ubenchx-bandwidth-tpc-skyline',
     date: '2026-10-09',
+    publishedAt: '2026-10-09T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/ubx/mem-bw',
@@ -40,6 +437,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-12-agentx-quickstart',
     date: '2026-10-12',
+    publishedAt: '2026-10-12T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/agentx/quickstart',
@@ -57,6 +455,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-14-tpuv7-agentx',
     date: '2026-10-13',
+    publishedAt: '2026-10-13T17:34:37Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -79,6 +478,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-muse-spark-open',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T21:35:02Z',
     tag: 'new-model',
     logo: LOGO.meta,
     href: '/infx/inference/muse-spark-open',
@@ -96,6 +496,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-kimi-k3-vllm-megakernel',
     date: '2026-10-18',
+    publishedAt: '2026-10-18T00:41:26Z',
     tag: 'results',
     logo: LOGO.nvidia,
     href: '/infx/inference/kimi-k3',
@@ -113,6 +514,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-tpuv7-kimi-k3-preview',
     date: '2026-10-17',
+    publishedAt: '2026-10-17T03:09:55Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -135,6 +537,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-20-dsv41-flash-gb300-wide-ep',
     date: '2026-10-20',
+    publishedAt: '2026-10-20T19:02:14Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -158,6 +561,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-21-huawei-deepseek-article',
     date: '2026-10-21',
+    publishedAt: '2026-10-21T00:00:00Z',
     tag: 'article',
     logo: LOGO.huawei,
     href: '/blog/huawei-deepseek',
@@ -175,6 +579,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-amazons-trainium-training-article',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.amazon,
     href: '/blog/amazons-trainium-takes-a-strike-at',
@@ -192,6 +597,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-minimax-m31-flash-day-0',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T16:43:03Z',
     tag: 'new-model',
     logo: LOGO.minimax,
     href: '/infx/inference/minimax-m31-flash',
@@ -209,6 +615,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-22-hardware-results-pages',
     date: '2026-10-22',
+    publishedAt: '2026-10-22T00:00:00Z',
     tag: 'feature',
     logo: LOGO.nvidia,
     href: '/hardware/vera-rubin-nvl72-vs-gb300-nvl72-agentx-results',
@@ -226,6 +633,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-27-ascend-950pr-ubenchx',
     date: '2026-10-27',
+    publishedAt: '2026-10-27T00:00:00Z',
     tag: 'new-accelerator',
     logo: LOGO.huawei,
     href: '/ubx/huawei/core-memory-profile',
@@ -243,6 +651,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-31-mi355x-vs-b200-kimi-k3',
     date: '2026-10-31',
+    publishedAt: '2026-10-31T00:00:00Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -265,6 +674,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-05-tpu-strikes-the-king-article',
     date: '2026-11-05',
+    publishedAt: '2026-11-05T00:00:00Z',
     tag: 'article',
     logo: LOGO.google,
     href: '/blog/tpu-strikes-the-king',
@@ -282,6 +692,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-05-kimi-k31-pro',
     date: '2026-11-05',
+    publishedAt: '2026-11-05T17:41:17Z',
     tag: 'new-model',
     logo: LOGO.kimi,
     href: '/infx/inference/kimi-k31-pro',
@@ -299,6 +710,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-11-reproduce-drawer',
     date: '2026-11-11',
+    publishedAt: '2026-11-11T00:00:00Z',
     tag: 'feature',
     logo: LOGO.semianalysis,
     href: '/infx/inference',
@@ -316,6 +728,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-16-vera-rubin-dsv41-flash',
     date: '2026-11-13',
+    publishedAt: '2026-11-13T22:01:54Z',
     tag: 'results',
     logo: LOGO.vllm,
     snapshot: {
@@ -338,6 +751,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-20-dsv41-flash-gb300-vllm',
     date: '2026-11-20',
+    publishedAt: '2026-11-20T03:20:55Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -361,6 +775,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-09-a100-results',
     date: '2026-12-09',
+    publishedAt: '2026-12-09T02:59:10Z',
     tag: 'new-accelerator',
     logo: LOGO.nvidia,
     compare: {
@@ -385,6 +800,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-minimax-m31-flash-mi355x-flydsl',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T16:53:50Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -409,6 +825,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-minimax-m31-flash-mi355x-results',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T16:53:50Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -433,6 +850,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-muse-spark-open-mi355x-tokenspeed',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T06:11:05Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -455,6 +873,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-kimi-k31-pro-mi355x-tokenspeed',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T00:43:49Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -480,6 +899,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-qwen38-flash-next-mi355x-tokenspeed',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T08:06:19Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -504,6 +924,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-trainium3-results',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T17:24:39Z',
     tag: 'new-accelerator',
     logo: LOGO.amazon,
     snapshot: {
@@ -526,6 +947,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-glm-53-flash',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'new-model',
     logo: LOGO.zai,
     href: '/infx/inference/glm-5-3-flash',
@@ -542,6 +964,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-04-trainium3-glm-53',
     date: '2026-12-04',
+    publishedAt: '2026-12-04T01:37:35Z',
     tag: 'optimization',
     logo: LOGO.amazon,
     compare: {
@@ -565,6 +988,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-03-tpuv7-glm-53-flash-sglang',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T00:48:25Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -587,6 +1011,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-06-tpuv7-kimi-k31-pro',
     date: '2026-12-04',
+    publishedAt: '2026-12-04T01:03:18Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -610,6 +1035,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-07-tokenspeed-dsv41-flash-gb200',
     date: '2026-12-07',
+    publishedAt: '2026-12-07T02:52:28Z',
     tag: 'results',
     logo: LOGO.nvidia,
     snapshot: {
@@ -632,6 +1058,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-08-vera-rubin-muse-spark',
     date: '2026-12-08',
+    publishedAt: '2026-12-08T19:59:35Z',
     tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
@@ -655,6 +1082,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-11-amazon-ergo',
     date: '2026-12-11',
+    publishedAt: '2026-12-11T23:48:25Z',
     tag: 'new-model',
     logo: LOGO.amazon,
     accelerator: 'b200',
@@ -675,6 +1103,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-14-dspark-dsv4-pro-gb200',
     date: '2026-10-14',
+    publishedAt: '2026-10-14T18:40:46Z',
     tag: 'optimization',
     logo: LOGO.nvidia,
     compare: {
@@ -698,6 +1127,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-25-minimax-m31-flash-gb300',
     date: '2026-11-25',
+    publishedAt: '2026-11-25T01:08:13Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -721,6 +1151,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-27-vllm-kimi-k31-pro-gb200',
     date: '2026-11-27',
+    publishedAt: '2026-11-27T06:55:26Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -745,6 +1176,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-08-sglang-1-0-glm-53-flash-mi325x',
     date: '2026-12-08',
+    publishedAt: '2026-12-08T16:40:30Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -768,6 +1200,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-09-sglang-muse-spark-h200',
     date: '2026-12-09',
+    publishedAt: '2026-12-09T23:23:51Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -791,6 +1224,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-07-vllm-deepseek-v41-flash',
     date: '2026-10-07',
+    publishedAt: '2026-10-07T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-07-deepseek-v41-flash',
@@ -808,6 +1242,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-09-vllm-vera-rubin-preview',
     date: '2026-10-09',
+    publishedAt: '2026-10-09T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-09-vera-rubin-preview',
@@ -826,6 +1261,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-15-lmsys-muse-spark-open',
     date: '2026-10-15',
+    publishedAt: '2026-10-15T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-15-meta-muse-spark-open/',
@@ -842,6 +1278,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-lmsys-beam',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-16-beam/',
@@ -859,6 +1296,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-kimi-k3-megakernel',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-megakernel',
@@ -876,6 +1314,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-kimi-k3-mi355x',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-kimi-k3-mi355x',
@@ -895,6 +1334,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-16-vllm-reflection-beam',
     date: '2026-10-16',
+    publishedAt: '2026-10-16T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-16-reflection-beam',
@@ -912,6 +1352,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-18-lmsys-low-latency-mode',
     date: '2026-10-18',
+    publishedAt: '2026-10-18T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-10-18-sglang-low-latency-mode/',
@@ -929,6 +1370,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-20-inferact-tpu-megakernels',
     date: '2026-10-20',
+    publishedAt: '2026-10-20T00:00:00Z',
     tag: 'article',
     logo: LOGO.inferact,
     href: 'https://inferact.ai/news/tpu-megakernels-vllm',
@@ -946,6 +1388,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-deepseek-v41-flash-wide-ep',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-deepseek-v41-flash-pd-wide-ep',
@@ -964,6 +1407,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-glm53-hisparse',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-glm53-part2-pcp-dcp-hisparse',
@@ -982,6 +1426,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-10-23-vllm-minimax-m31-flash',
     date: '2026-10-23',
+    publishedAt: '2026-10-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-10-23-minimax-m31-flash',
@@ -999,6 +1444,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-04-vllm-kimi-k31-pro',
     date: '2026-11-04',
+    publishedAt: '2026-11-04T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-04-kimi-k31-pro',
@@ -1016,6 +1462,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-12-vllm-deepseek-v41-flash-rubin',
     date: '2026-11-12',
+    publishedAt: '2026-11-12T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-12-deepseek-v41-flash-vera-rubin',
@@ -1035,6 +1482,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-18-vllm-flydsl-monokernels',
     date: '2026-11-18',
+    publishedAt: '2026-11-18T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-18-flydsl-monokernels',
@@ -1053,6 +1501,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-11-23-vllm-mori-nvme',
     date: '2026-11-23',
+    publishedAt: '2026-11-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-11-23-skip-the-dram-tier',
@@ -1069,6 +1518,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-arxiv-musmith',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.arxiv,
     href: 'https://arxiv.org/html/2612.02898',
@@ -1087,6 +1537,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-lmsys-amazon-ergo',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-12-01-amazon-ergo/',
@@ -1102,6 +1553,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-01-vllm-kimi-muse-speculative-decoding',
     date: '2026-12-01',
+    publishedAt: '2026-12-01T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-12-01-inferact-redhat-speculative-decoding',
@@ -1121,6 +1573,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-10-vllm-kimi-k31-pro-rubin',
     date: '2026-12-10',
+    publishedAt: '2026-12-10T00:00:00Z',
     tag: 'article',
     logo: LOGO.vllm,
     href: 'https://vllm.ai/blog/2026-12-10-kimi-k31-pro-vera-rubin',
@@ -1139,6 +1592,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-12-mi355x-sglang-dp-attention',
     date: '2026-12-12',
+    publishedAt: '2026-12-12T04:55:50Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -1163,6 +1617,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-trainium3-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T18:54:29Z',
     tag: 'feature',
     logo: LOGO.amazon,
     href: '/ubx/trainium3',
@@ -1179,6 +1634,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-blackwell-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T20:03:49Z',
     tag: 'feature',
     logo: LOGO.nvidia,
     href: '/ubx/blackwell',
@@ -1195,6 +1651,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-13-huawei-ubenchx',
     date: '2026-12-13',
+    publishedAt: '2026-12-13T20:26:16Z',
     tag: 'feature',
     logo: LOGO.huawei,
     href: '/ubx/huawei',
@@ -1211,6 +1668,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-qwen38-flash-next-b200-sglang',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T05:47:04Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -1237,6 +1695,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-glm-53-flash-mi355x-tokenspeed',
     date: '2026-12-11',
+    publishedAt: '2026-12-11T03:37:42Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -1261,6 +1720,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-kimi-k31-pro-mi355x-sglang',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T21:16:31Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -1287,6 +1747,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-14-agentx-jalapeno-muse-spark',
     date: '2026-12-14',
+    publishedAt: '2026-12-14T19:01:43Z',
     tag: 'results',
     logo: LOGO.openai,
     snapshot: {
@@ -1312,6 +1773,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-15-qwen38-flash-next-tpuv7-vllm',
     date: '2026-12-15',
+    publishedAt: '2026-12-15T17:42:42Z',
     tag: 'optimization',
     logo: LOGO.google,
     compare: {
@@ -1336,6 +1798,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-16-amazon-ergo-mi355x-gb300-vllm',
     date: '2026-12-16',
+    publishedAt: '2026-12-16T00:59:17Z',
     tag: 'results',
     logo: LOGO.amd,
     snapshot: {
@@ -1360,6 +1823,7 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
   {
     id: '2026-12-16-tpuv7-glm-53-flash-sglang-gb300-fp8',
     date: '2026-12-16',
+    publishedAt: '2026-12-16T20:25:12Z',
     tag: 'results',
     logo: LOGO.google,
     snapshot: {
@@ -1378,6 +1842,84 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title: '基于 SGLang 的 TPU7x 在 GLM-5.3 Flash 上领先 GB300 NVL72 FP8',
       summary:
         '在 GLM-5.3 Flash 的 AgentX 测试中，同为 FP8 精度时，基于 SGLang 的 TPU7x 新结果领先 GB300 NVL72。单用户速度在 110 至 310 tok/s 之间时，TPU7x 的单芯片总 token 吞吐量为后者的 1.2 至 1.6 倍，每美元处理的 token 数为 2.3 至 3.0 倍。不过在 FP4 精度下，采用 Dynamo SGLang 的 GB300 NVL72 仍然领先，每美元处理的 token 数为 TPU7x 的 1.2 至 2.2 倍。',
+    },
+  },
+  {
+    id: '2026-12-17-glm-53-flash-mi355x-tokenspeed-fp4',
+    date: '2026-12-17',
+    publishedAt: '2026-12-17T21:08:27Z',
+    tag: 'results',
+    logo: LOGO.amd,
+    snapshot: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4,fp8',
+      system: 'mi355x_tokenspeed',
+      date: '2026-12-17',
+      xmode: 'e2e',
+    },
+    en: {
+      title:
+        'GLM-5.3 Flash: TokenSpeed MI355X FP4 leads in tokens per dollar from 7.5 to 15.5 s end-to-end latency',
+      summary:
+        'On the AgentX GLM-5.3 Flash, TokenSpeed MI355X with MXFP4 delivers 1.2x to 1.7x the tokens per dollar of the next best FP4 or FP8 system at P90 end-to-end latencies from 7.5 to 15.5 seconds.',
+    },
+    zh: {
+      title:
+        'GLM-5.3 Flash：在 7.5 至 15.5 秒端到端延迟区间内，MI355X 上的 TokenSpeed FP4 每美元 token 数领先',
+      summary:
+        '在 GLM-5.3 Flash 的 AgentX 测试中，P90 端到端延迟为 7.5 至 15.5 秒时，采用 MXFP4 的 MI355X TokenSpeed 每美元处理的 token 数为排名第二的 FP4 或 FP8 系统的 1.2 至 1.7 倍。',
+    },
+  },
+  {
+    id: '2026-12-18-glm-53-flash-gb300-dynamo-sglang-megakernel',
+    date: '2026-12-18',
+    publishedAt: '2026-12-18T00:28:04Z',
+    tag: 'optimization',
+    logo: LOGO.sglang,
+    compare: {
+      model: 'GLM-5.3-Flash',
+      precision: 'fp4',
+      metric: 'y_tpPerGpu',
+      gpus: ['gb300_dynamo-sglang'],
+      before: '2026-12-03',
+      after: '2026-12-14',
+      runs: { before: '47017275805', after: '49285399141' },
+    },
+    en: {
+      title: 'GLM-5.3 Flash FP4 on GB300 NVL72 Dynamo SGLang: up to 1.26x faster per user',
+      summary:
+        'With the NVIDIA megakernel on low-latency decodes and new SM103 kernels on DEP8 decodes, GB300 NVL72 Dynamo SGLang serves AgentX GLM-5.3 Flash up to 1.26x faster per user at the same concurrency, while total throughput per GPU holds or improves.',
+    },
+    zh: {
+      title: 'GLM-5.3 Flash FP4 在 GB300 NVL72 Dynamo SGLang 上单用户速度最高提升至 1.26 倍',
+      summary:
+        '低延迟 decode 启用 NVIDIA megakernel、DEP8 decode 启用新的 SM103 kernel 后，在 GLM-5.3 Flash 的 AgentX 测试中，GB300 NVL72 Dynamo SGLang 在相同并发下的单用户速度最高提升至原来的 1.26 倍，单卡总吞吐量持平或有所提升。',
+    },
+  },
+  {
+    id: '2026-12-17-kimi-k31-pro-mi355x-tokenspeed-disagg',
+    date: '2026-12-17',
+    publishedAt: '2026-12-17T00:49:49Z',
+    tag: 'optimization',
+    logo: LOGO.amd,
+    compare: {
+      model: 'Kimi-K3.1-Pro',
+      precision: 'fp4',
+      engine: 'vllm',
+      gpus: ['mi355x_tokenspeed'],
+      before: '2026-12-05',
+      after: '2026-12-17',
+      runs: { before: '47467230529', after: '49383464951' },
+    },
+    en: {
+      title: 'AMD MI355X TokenSpeed Improves Kimi K3.1 Pro Tokens per Dollar by up to 1.67x',
+      summary:
+        'On the FP4 AgentX benchmark with Inferact’s DSpark draft model, TokenSpeed now runs prefill and decode on separate MI355X nodes. At the same P90 speed of 243 tok/s/user, the disaggregated setup delivers 1.67x the tokens per dollar of TokenSpeed’s single-node setup.',
+    },
+    zh: {
+      title: 'AMD MI355X 上的 TokenSpeed 让 Kimi K3.1 Pro 的每美元 token 数最高达到原来的 1.67 倍',
+      summary:
+        '在使用 Inferact DSpark 草稿模型的 AgentX FP4 测试中，TokenSpeed 新增了在不同 MI355X 节点上分别运行 prefill 和 decode 的分离式部署。P90 单用户速度同为 243 tok/s 时，分离式部署的每美元 token 数达到单节点部署的 1.67 倍。',
     },
   },
 ];

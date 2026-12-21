@@ -2,6 +2,7 @@ import { readSwapResults } from './swap-reader';
 
 import type {
   CollectiveXComponent,
+  CollectiveXTrials,
   CollectiveXCoverage,
   CollectiveXCoveragePoint,
   CollectiveXDataset,
@@ -37,11 +38,13 @@ interface RawCase extends Partial<CollectiveXEpWorkload> {
 }
 
 interface RawComponent {
+  origin?: string;
   availability: string;
   percentiles_us: CollectiveXTailPercentiles | null;
 }
 
 interface RawRow {
+  chain_health?: { trials?: CollectiveXTrials | null };
   tokens_per_rank: number;
   global_tokens: number;
   token_rate_at_latency_percentile: CollectiveXTailPercentiles;
@@ -71,6 +74,8 @@ interface RawKvRow {
 }
 
 interface RawShard {
+  provenance?: { source_sha?: string };
+  workload?: { ladder_cap?: number | null; ladder_dropped?: number[] };
   version: number | string;
   record_type: 'case-attempt';
   identity: {
@@ -80,6 +85,8 @@ interface RawShard {
   implementation: {
     name: string;
     library_version?: unknown;
+    kernel_generation?: string;
+    cuda_graph_replay?: boolean;
     maturity?: unknown;
     transport?: unknown;
   };
@@ -190,7 +197,10 @@ function mapComponent(
 }
 
 function mapPoint(row: RawRow, ep: number): CollectiveXPoint {
+  const trials = row.chain_health?.trials;
+  const period = row.components.pair_period;
   const provenance = row.wire_byte_provenance ?? row.byte_provenance;
+  const pair = mapComponent(period, provenance.roundtrip, ep);
   const component = (name: string) => mapComponent(row.components[name], provenance[name], ep);
   return {
     tokens_per_rank: row.tokens_per_rank,
@@ -198,7 +208,18 @@ function mapPoint(row: RawRow, ep: number): CollectiveXPoint {
     components: {
       // The methodology's headline: the steady-state period of back-to-back pairs, which moves
       // the round trip's bytes. Absent from results older than the chained family.
-      pair_period: mapComponent(row.components.pair_period, provenance.roundtrip, ep),
+      pair_period: pair && {
+        ...pair,
+        origin: textOf(period?.origin),
+        trials: trials
+          ? {
+              count: trials.count,
+              multimodal: trials.multimodal,
+              level_range_fraction: trials.level_range_fraction ?? null,
+              tail_excluded_count: trials.tail_excluded_count,
+            }
+          : null,
+      },
       dispatch: component('dispatch'),
       stage: component('stage'),
       combine: component('combine'),
@@ -265,6 +286,12 @@ function buildSeries({ shard, vendor }: SupportedShard): CollectiveXSeries {
     precision: toPrecision(kase.precision),
     backend: shard.implementation.name,
     library_version: libraryVersionOf(shard),
+    source_sha: textOf(shard.provenance?.source_sha),
+    kernel_generation: textOf(shard.implementation.kernel_generation),
+    cuda_graph_replay:
+      typeof shard.implementation.cuda_graph_replay === 'boolean'
+        ? shard.implementation.cuda_graph_replay
+        : null,
     system: {
       ...topologyOf(kase),
       sku: shard.identity.case_factors.sku,
@@ -295,6 +322,10 @@ function reasonId(value: string): string {
 
 function measuredPoints(shard: RawShard, kase: RawCase): CollectiveXCoveragePoint[] {
   const rows = new Map(shard.measurement.rows.map((row) => [row.tokens_per_rank, row]));
+  const cap = dimension(shard.workload?.ladder_cap);
+  const dropped = shard.workload?.ladder_dropped;
+  // Documents older than the ladder record carry neither field; keep inferring their cap.
+  const unrecorded = shard.workload?.ladder_cap === undefined && dropped === undefined;
   const largestMeasured = rows.size > 0 ? Math.max(...rows.keys()) : null;
   return ladderTokens(kase).map((tokens) => {
     const row = rows.get(tokens);
@@ -306,7 +337,10 @@ function measuredPoints(shard: RawShard, kase: RawCase): CollectiveXCoveragePoin
         reason: null,
       };
     }
-    const beyondCapacity = largestMeasured !== null && tokens > largestMeasured;
+    const beyondCapacity =
+      (Array.isArray(dropped) && dropped.includes(tokens)) ||
+      (cap !== null && tokens > cap) ||
+      (unrecorded && largestMeasured !== null && tokens > largestMeasured);
     return {
       tokens_per_rank: tokens,
       global_tokens: tokens * kase.ep,

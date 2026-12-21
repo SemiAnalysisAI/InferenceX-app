@@ -1,4 +1,4 @@
-import { AUTHOR_NAME, SITE_URL } from '@semianalysisai/inferencex-constants';
+import { AUTHOR_NAME, publishedTdp, SITE_URL } from '@semianalysisai/inferencex-constants';
 import { QUOTES } from '@/components/quotes/quotes-data';
 import { getAllPosts, getPostBySlug } from '@/lib/blog/blog';
 import {
@@ -16,6 +16,12 @@ import {
   getZhChipTranslation,
   localizeVsHighlightValueZh,
 } from '@/lib/catalog/chip-pages-zh';
+import {
+  basicChipProfiles,
+  basicChipSummary,
+  chipProfile,
+  relatedChipBenchmarks,
+} from '@/lib/catalog/chip-profiles';
 import { getModelPageSlugs } from '@/lib/catalog/model-pages';
 import { getLocalizedModelPage } from '@/lib/catalog/model-pages-zh';
 import { getAllGlossaryEntries, GLOSSARY_CATEGORIES } from '@/lib/content/glossary';
@@ -96,6 +102,18 @@ function chips(locale: Locale): Entry[] {
         },
       };
     }),
+    ...basicChipProfiles().map((profile) => ({
+      path: `/chips/${profile.slug}`,
+      title: profile.title,
+      summary: basicChipSummary(profile, locale),
+      detail: () => ({
+        hwKey: profile.slug,
+        vendor: profile.hw.vendor,
+        arch: profile.hw.arch,
+        tdp: publishedTdp(profile.hw),
+        relatedBenchmarks: relatedChipBenchmarks(profile, locale),
+      }),
+    })),
     ...getAllChipVsPages().map((pair) => ({
       path: `/chips/${pair.slug}`,
       title: chipVsMetaTitle(pair, locale),
@@ -252,7 +270,10 @@ function sectionEntries(section: Section, { locale, tag, category, letter, q }: 
 }
 
 export async function publicContent(params: Params) {
-  const { section, path, locale } = params;
+  const { section, locale } = params;
+  const chip =
+    params.path?.startsWith('/chips/') && chipProfile(params.path.slice('/chips/'.length));
+  const path = chip ? `/chips/${chip.slug}` : params.path;
   const entries = [];
   for (const key of SECTIONS) {
     if (section && key !== section) continue;

@@ -1,6 +1,6 @@
 import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
-import { resolveConfigTopology } from './topology';
+import { knownMixedPoolChips, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
@@ -46,6 +46,7 @@ const NON_METRIC_KEYS = new Set([
   'disagg',
   'is_multinode',
   'spec_decoding',
+  'spec_method',
   'tp',
   'ep',
   'dp_attention',
@@ -72,12 +73,15 @@ const NON_METRIC_KEYS = new Set([
   'router',
   'spec_algorithm',
   'spec_draft_model',
+  'prefill_hw',
+  'decode_hw',
   'request_metrics',
   'server_metrics',
   'server_metrics_metadata',
   'server_metrics_ingest_version',
   'server_phase_cancellations',
   'server_phase_response_errors',
+  'server_phase_request_errors',
   'server_phase_fingerprint',
   'server_counter_pair_verified',
   'server_mixed_window',
@@ -87,6 +91,7 @@ const NON_METRIC_KEYS = new Set([
   'server_cache_tiers_verified',
   'server_token_coverage_mismatch',
   'server_warmup_requests_excluded',
+  'server_cache_worker_excess_requests',
   'server_request_histogram_verified',
   ...responseKeys,
   'dataset',
@@ -139,6 +144,7 @@ export interface PowerAudit {
 export const POWER_AUDIT_CPU_SENSOR_KINDS = [
   'module',
   'grace_socket',
+  'vera_socket',
   'dcgm_cpu_rail',
   'rapl_package',
 ] as const;
@@ -264,8 +270,17 @@ export function mapBenchmarkRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(row.spec_decoding);
+  // Producers write `spec_decoding`; a row that only has the stored name is read by it.
+  const specMethod = normalizeSpecMethod(row.spec_decoding ?? row.spec_method);
 
+  // Pool chips without pool sizes cannot be priced apart: the row keeps its own `hw` for
+  // every chip instead of a mix read off a deployment total mirrored into both pools.
+  const {
+    prefill_hw: _prefillHw,
+    decode_hw: _decodeHw,
+    ...otherMetadata
+  } = extractRuntimeMetadata(row);
+  const runtimeMetadata = { ...otherMetadata, ...knownMixedPoolChips(row) };
   const topology = resolveConfigTopology(row, framework, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);
@@ -278,6 +293,7 @@ export function mapBenchmarkRow(
       num_decode_gpu: topology.numDecodeGpu,
       prefill_num_workers: topology.prefillNumWorkers,
       decode_num_workers: topology.decodeNumWorkers,
+      metrics: { ...runtimeMetadata },
     })
   ) {
     const perPool = perPoolThroughputPatch(metrics, topology.numPrefillGpu, topology.numDecodeGpu);
@@ -292,7 +308,7 @@ export function mapBenchmarkRow(
   if (isAgentic) {
     (metrics as Record<string, unknown>).offload_mode = offloadModeRaw;
   }
-  Object.assign(metrics, extractRuntimeMetadata(row));
+  Object.assign(metrics, runtimeMetadata);
 
   if (isAgentic) {
     for (const k of ['mean', 'median', 'p75', 'p90', 'p95', 'p99', 'p99.9']) {

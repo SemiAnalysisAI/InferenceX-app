@@ -134,6 +134,25 @@ describe('GET /api/v1/views/options', () => {
     expect(nonFlash.deprecatedSequences).not.toContain('8k/1k');
   });
 
+  it('lists the drafter graphs of a model plotted once per drafter, default first', async () => {
+    const res = await GET(request('/api/v1/views/options'));
+    const body = await res.json();
+    const engines = (name: string) =>
+      body.models
+        .find((model: { name: string }) => model.name === name)
+        .engines.map((engine: { id: string }) => engine.id);
+    expect(engines('Kimi-K3.1-Pro')).toEqual(['sglang', 'vllm', 'csplash']);
+    expect(engines('DeepSeek-V4-Pro')).toEqual([]);
+    const csplash = body.models
+      .find((model: { name: string }) => model.name === 'Kimi-K3.1-Pro')
+      .engines.at(-1);
+    expect(csplash).toEqual({
+      id: 'csplash',
+      label: expect.stringContaining('CSplash'),
+      labelZh: expect.stringContaining('CSplash'),
+    });
+  });
+
   it('returns default models in selector order without changing the selected default', async () => {
     const res = await GET(request('/api/v1/views/options'));
     const body = await res.json();
@@ -223,6 +242,16 @@ describe('GET /api/v1/views/options', () => {
     });
     expect(body.quickFilters.vendors).toEqual(VENDOR_ORDER);
     expect(body.quickFilters.deployments).toEqual(['single-node', 'multi-node', 'disagg']);
+    expect(body.quickFilters.deploymentAliases).toEqual({ agg: ['single-node', 'multi-node'] });
+    expect(body.quickFilters.powerTiers).toEqual(['certified', 'legacy']);
+    expect(body.quickFilters.topologies).toEqual({
+      dynamic: true,
+      source: '/api/v1/views/inference',
+      field: 'availableTopologies',
+    });
+    expect(body.tokenBases).toEqual(['total', 'uncached']);
+    expect(body.memoryBases).toEqual(['provisioned', 'by-use']);
+    expect(body.defaults).toMatchObject({ tokenBasis: 'total', memoryBasis: 'provisioned' });
     expect(body.fleet.defaults).toEqual({
       rampMonths: LIFECYCLE_DEFAULTS.rampMonths,
       cachedInputPricePercent: LIFECYCLE_DEFAULTS.cachedInputPct,

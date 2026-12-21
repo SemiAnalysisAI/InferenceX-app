@@ -36,13 +36,16 @@ import {
   pillObstacles,
   pillTextWidth,
   pillWidthBudget,
+  placeGradientLabels,
   placeLineLabels,
   updateRenderedLineLabels,
   renderLineLabels,
   type LineLabelPlacement,
+  type GradientSegment,
   type LineLabelSeries,
   type PillOccluder,
 } from '@/components/inference/ui/line-label-layer';
+import { whiteTextFill } from '@/lib/charts/dynamic-colors';
 import {
   labelOpacityForActiveState,
   labelOpacityForHover,
@@ -103,6 +106,9 @@ import {
   perfRulerCurveSet,
   prunePerfRulers,
   renderPerfRulers,
+  renderMaxXRulers,
+  computeMaxXRulerGeometry,
+  type MaxXRulerGeometry,
   type PerfRulerEndInput,
   type PerfRulerGeometry,
   type PerfRulerMeasurement,
@@ -180,6 +186,7 @@ import {
 import {
   flatSeriesValue,
   inferPowerCompare,
+  isRatedWattsPoint,
   lineLabelHardwareKey,
   lineLabelSeriesId,
   metricPlotsWatts,
@@ -214,6 +221,7 @@ import {
 import {
   type ParetoPointLabel,
   getParetoLabel,
+  KV_OFFLOAD_LABEL_SUFFIX,
   computeParetoPointLabels,
   computeGradientStops,
   PARETO_LABEL_COLORS,
@@ -2108,12 +2116,14 @@ const ScatterGraph = React.memo(
 
     const canUseNeon = neonAvailable && !powerXSurface && !minimalChrome;
     const neon = canUseNeon && neonEnabled;
+    // Minimal charts (e.g. a news item's) still draw a saved neon selection but cannot edit it.
+    const neonDrawn = neonAvailable && !powerXSurface && neonEnabled;
     const toggleNeon = (key: string) => {
       toggleNeonKey(key);
       track('inference_neon_curve_toggled', { gpu: key, enabled: !neonKeys.includes(key) });
     };
-    const neonRef = useRef({ neon, neonKeys, toggleNeon, unofficialRunInfos });
-    neonRef.current = { neon, neonKeys, toggleNeon, unofficialRunInfos };
+    const neonRef = useRef({ neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos });
+    neonRef.current = { neon, neonDrawn, neonKeys, toggleNeon, unofficialRunInfos };
 
     const perfRulerStore = usePerfRulerStore();
     const persistedRulers = perfRulerStore?.chartId === chartId ? perfRulerStore : undefined;
@@ -2132,6 +2142,9 @@ const ScatterGraph = React.memo(
     );
     const perfRulerModeRef = useRef(perfRulerMode);
     perfRulerModeRef.current = perfRulerMode;
+    const maxXRulersRef = useRef(persistedRulers?.maxX ?? []);
+    maxXRulersRef.current = persistedRulers?.maxX ?? [];
+    const maxXRulerPickMax = chartDefinition.chartType === 'interactivity';
     const perfRulerStateRef = useRef(perfRulerState);
     perfRulerStateRef.current = perfRulerState;
     const perfRulerLiveIsoXRef = useRef(new Map<number, number>());
@@ -2261,7 +2274,7 @@ const ScatterGraph = React.memo(
         const rooflinesLayerNode = zoomGroup.select<SVGGElement>('.rooflines-layer').node();
         const ruler = perfRulerModeRef.current;
         const glow = neonRef.current;
-        if ((!ruler && !glow.neon) || !rooflinesLayerNode) {
+        if ((!ruler && !glow.neonDrawn) || !rooflinesLayerNode) {
           if (hitLayer.empty()) return;
           rooflinesLayerNode
             ?.querySelectorAll<SVGPathElement>('path[data-neon]')
@@ -2292,7 +2305,7 @@ const ScatterGraph = React.memo(
             const run = runIndex === undefined ? undefined : glow.unofficialRunInfos[runIndex];
             const key = run ? `overlay-run-${run.id}` : this.dataset.hwKey;
             const ir = interactionRef.current;
-            const selected = Boolean(glow.neon && key && glow.neonKeys.includes(key));
+            const selected = Boolean(glow.neonDrawn && key && glow.neonKeys.includes(key));
             setCurveNeon(
               this,
               selected,
@@ -2307,6 +2320,8 @@ const ScatterGraph = React.memo(
             );
             const d = this.getAttribute('d');
             if (!curve || !d || !isPerfRulerCurveVisible(this.style.opacity)) return;
+            // Draw-only neon keeps clicks on the chart, so it adds no hit targets.
+            if (!ruler && !glow.neon) return;
             entries.push({ curve, d, key });
           });
         const selected = perfRulerCurveSet(perfRulerStateRef.current);
@@ -2437,6 +2452,29 @@ const ScatterGraph = React.memo(
             if (geometry && layout) entries.push({ id: ruler.id, geometry, layout });
           }
         }
+        const maxXEntries: MaxXRulerGeometry[] = [];
+        for (const ruler of maxXRulersRef.current) {
+          const ends: { px: number; py: number; rawX: number }[] = [];
+          for (const cls of [ruler.curveA, ruler.curveB]) {
+            const node = zoomGroup.select<SVGPathElement>(`.${CSS.escape(cls)}`).node();
+            if (!node || typeof node.getPointAtLength !== 'function') break;
+            if (!isPerfRulerCurveVisible(node.style.opacity)) break;
+            const p0 = node.getPointAtLength(0);
+            const p1 = node.getPointAtLength(node.getTotalLength());
+            const end = p1.x >= p0.x === maxXRulerPickMax ? p1 : p0;
+            ends.push({ px: end.x, py: end.y, rawX: Number(xScale.invert(end.x)) });
+          }
+          if (ends.length !== 2) continue;
+          const geometry = computeMaxXRulerGeometry(ends[0], ends[1]);
+          if (geometry) maxXEntries.push(geometry);
+        }
+        renderMaxXRulers(zoomGroup, maxXEntries, {
+          color: 'var(--primary)',
+          halo: 'var(--background)',
+          caption: maxXRulerPickMax ? 'max interactivity' : 'min latency',
+          chartWidth: width,
+          chartHeight: height,
+        });
         renderPerfRulers(zoomGroup, entries, {
           color: 'var(--primary)',
           halo: 'var(--background)',
@@ -2450,7 +2488,7 @@ const ScatterGraph = React.memo(
         );
         if (!dragHandles.empty()) dragHandles.call(perfRulerDrag);
       },
-      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag],
+      [syncCurveHitPaths, commitPendingPerfRulers, perfRulerDrag, maxXRulerPickMax],
     );
     drawPerfRulerRef.current = drawPerfRuler;
 
@@ -2743,6 +2781,10 @@ const ScatterGraph = React.memo(
               : null,
         });
 
+      // A rated reference line labels its value at the right end, where the line reads as flat.
+      const anchorEnd = (points: readonly InferenceData[]) =>
+        points[0] !== undefined && isRatedWattsPoint(points[0], selectedYAxisMetric);
+
       // Comparison lines carry no label pill (the legend's line styles name them) unless they
       // are flat references whose value is the point of the pill, e.g. "TDP 1 kW".
       const showsLinePill = (hw: string, points: readonly InferenceData[]) => {
@@ -2759,7 +2801,8 @@ const ScatterGraph = React.memo(
         const ir = interactionRef.current;
         const project = (points: readonly InferenceData[]) =>
           points.map((point) => ({ x: xScale(point.x), y: yScale(point.y) }));
-        const occluders: PillOccluder[] = [];
+        // Rated reference lines draw no markers, so pills may sit over their points.
+        const occluders: (PillOccluder & { markers: boolean })[] = [];
         for (const [key, points] of Object.entries(displayedRooflines)) {
           const { hw, precision, variant } = parseScatterSeriesKey(key);
           if (
@@ -2774,21 +2817,30 @@ const ScatterGraph = React.memo(
             occluders.push({
               key: byDate.size === 1 ? key : `${key}__${encodeURIComponent(date)}`,
               points: project(datePoints),
+              markers: !anchorEnd(datePoints),
             });
           }
         }
         for (const [overlayKey, group] of Object.entries(displayedOverlayRooflines)) {
           if (!ir.activeOverlayHwTypes.has(group.hwKey)) continue;
-          occluders.push({ key: `overlay-${overlayKey}`, points: project(group.points) });
+          occluders.push({
+            key: `overlay-${overlayKey}`,
+            points: project(group.points),
+            markers: true,
+          });
         }
         return occluders;
       };
 
-      const pillLayout = (ctx: RenderContext, occluders: PillOccluder[], avoidPoints: boolean) => {
+      const pillLayout = (
+        ctx: RenderContext,
+        occluders: ReturnType<typeof pillOccluders>,
+        avoidPoints: boolean,
+      ) => {
         const obstacles =
           compactPowerX || avoidPoints
-            ? occluders.flatMap(({ points }) =>
-                points.map(({ x, y }) => ({
+            ? occluders.flatMap(({ points, markers }) =>
+                (markers ? points : []).map(({ x, y }) => ({
                   left: x - MARK_REACH,
                   right: x + MARK_REACH,
                   top: y - MARK_REACH,
@@ -2817,6 +2869,7 @@ const ScatterGraph = React.memo(
         };
       };
 
+      const fitGradients = powerXEnergy && showGradientLabels;
       const rooflineLayer: CustomLayerConfig = {
         type: 'custom',
         key: 'rooflines',
@@ -2943,17 +2996,7 @@ const ScatterGraph = React.memo(
             .style('transition', 'opacity 150ms ease')
             .style('opacity', (d) => (d.visible ? 1 : 0));
 
-          interface LabelSeg {
-            segKey: string;
-            hw: string;
-            precision: string;
-            label: string;
-            color: string;
-            x: number;
-            y: number;
-            visible: boolean;
-          }
-          const labelSegments: LabelSeg[] = [];
+          const labelSegments: GradientSegment[] = [];
 
           if (showGradientLabels) {
             Object.entries(allPointLabelsByKey).forEach(([key, pointLabels]) => {
@@ -2987,13 +3030,15 @@ const ScatterGraph = React.memo(
               segments.forEach((seg, idx) => {
                 const midPt = seg.points[Math.floor(seg.points.length / 2)];
                 labelSegments.push({
-                  segKey: `${key}-${idx}`,
-                  hw,
+                  key: `${key}-${idx}`,
+                  curveKey: key,
+                  seriesId: hw,
                   precision,
                   label: seg.label,
                   color: seg.color,
-                  x: xScale(midPt.x),
-                  y: yScale(midPt.y) - 14,
+                  x: midPt.x,
+                  y: midPt.y,
+                  points: seg.points,
                   visible,
                 });
               });
@@ -3001,20 +3046,16 @@ const ScatterGraph = React.memo(
           }
 
           const plSel = zoomGroup
-            .selectAll<SVGGElement, LabelSeg>('.parallelism-label')
-            .data(labelSegments, (d) => d.segKey)
+            .selectAll<SVGGElement, GradientSegment>('.parallelism-label')
+            .data(labelSegments, (d) => d.key)
             .join(
               (enter) => {
                 const g = enter
                   .append('g')
                   .attr('class', 'parallelism-label')
-                  .style('pointer-events', 'none')
-                  .attr('transform', (d) => `translate(${d.x},${d.y})`);
-                g.append('rect')
-                  .attr('class', 'pl-bg')
-                  .attr('rx', 4)
-                  .attr('ry', 4)
-                  .attr('opacity', 0.9);
+                  .style('pointer-events', 'none');
+                g.append('line').attr('class', 'll-leader').attr('stroke-opacity', 0.5);
+                g.append('rect').attr('class', 'pl-bg').attr('rx', 4).attr('ry', 4);
                 g.append('text')
                   .attr('class', 'pl-text')
                   .attr('text-anchor', 'middle')
@@ -3027,18 +3068,24 @@ const ScatterGraph = React.memo(
               (update) => update,
               (exit) => exit.remove(),
             )
-            .attr('data-seg-key', (d) => d.segKey)
+            .attr('data-seg-key', (d) => d.key)
             .attr('data-curve-kind', showPowerEnvelope ? 'power-envelope' : 'pareto')
-            .attr('data-hw-key', (d) => d.hw)
+            .attr('data-hw-key', (d) => d.seriesId)
             .attr('data-precision', (d) => d.precision)
-            .attr('transform', (d) => `translate(${d.x},${d.y})`)
+            .attr('data-visible', null)
+            .attr('transform', (d) => `translate(${xScale(d.x)},${yScale(d.y) - 14})`)
             .style('transition', 'opacity 150ms ease')
-            .style('opacity', (d) => (d.visible ? 1 : 0));
+            .style('opacity', (d) => (d.visible && !fitGradients ? 1 : 0));
+          plSel.select('.ll-leader').attr('display', 'none');
 
           plSel.each(function (d) {
-            d3.select(this).select<SVGTextElement>(':scope > text.pl-text').text(d.label);
+            const text = d3.select(this).select<SVGTextElement>(':scope > text.pl-text');
+            if (fitGradients && d.label.endsWith(KV_OFFLOAD_LABEL_SUFFIX)) {
+              text.text(d.label.slice(0, -KV_OFFLOAD_LABEL_SUFFIX.length));
+              text.append('tspan').attr('x', 0).attr('dy', '1.2em').text(KV_OFFLOAD_LABEL_SUFFIX);
+            } else text.text(d.label);
           });
-          const plMeasured: { node: SVGGElement; d: LabelSeg; bbox: DOMRect }[] = [];
+          const plMeasured: { node: SVGGElement; d: GradientSegment; bbox: DOMRect }[] = [];
           plSel.each(function (d) {
             const bbox = svgBBox(this.querySelector(':scope > text.pl-text'));
             if (bbox) plMeasured.push({ node: this, d, bbox });
@@ -3052,7 +3099,8 @@ const ScatterGraph = React.memo(
               .attr('y', bbox.y - py)
               .attr('width', bbox.width + px * 2)
               .attr('height', bbox.height + py * 2)
-              .attr('fill', d.color);
+              .attr('opacity', fitGradients ? 1 : 0.9)
+              .attr('fill', fitGradients ? whiteTextFill(d.color) : d.color);
           }
 
           let lineLabels: LineLabelPlacement[] = [];
@@ -3091,6 +3139,7 @@ const ScatterGraph = React.memo(
                   )}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
+                  anchorEnd: anchorEnd(entry.points),
                 };
               });
             const overlayRunsByHw = new Map<string, Set<number>>();
@@ -3129,6 +3178,7 @@ const ScatterGraph = React.memo(
                   label: `${label}${suffix}`,
                   color: overlayRunColor(group.runIndex),
                   points: group.points,
+                  anchorEnd: anchorEnd(group.points),
                 },
               ];
             });
@@ -3184,13 +3234,15 @@ const ScatterGraph = React.memo(
             }
           }
 
-          const occluders = showLineLabels ? pillOccluders(xScale, yScale) : [];
+          const occluders = showLineLabels || fitGradients ? pillOccluders(xScale, yScale) : [];
           const widthBudget = pillWidthBudget(ctx.width);
           // The direction chip normally renders last. Measure it before placing compact labels.
-          if (compactPowerX && showLineLabels) betterCorner.render?.(zoomGroup, ctx);
+          if (compactPowerX && (showLineLabels || fitGradients))
+            betterCorner.render?.(zoomGroup, ctx);
+          const layout = pillLayout(ctx, occluders, videoChart || powerXEnergy);
           renderLineLabels(zoomGroup, lineLabels, {
             seriesAttribute: 'data-series-id',
-            ...pillLayout(ctx, occluders, videoChart || powerXEnergy),
+            ...layout,
             iconFor:
               compactPowerX && Number.isFinite(widthBudget)
                 ? undefined
@@ -3303,6 +3355,7 @@ const ScatterGraph = React.memo(
                 });
             },
           });
+          if (fitGradients) placeGradientLabels(zoomGroup, xScale, yScale, layout);
           applyParetoFadeRef.current(zoomGroup);
         },
         onDisplayUpdate: (zoomGroup, ctx) => {
@@ -3358,35 +3411,18 @@ const ScatterGraph = React.memo(
                     .each(syncGradientStop);
                 }
               }
-
-              const segments: { points: InferenceData[] }[] = [];
-              let cur = { points: [pointLabels[0].point] };
-              for (let i = 1; i < pointLabels.length; i++) {
-                if (pointLabels[i].label === pointLabels[i - 1].label) {
-                  cur.points.push(pointLabels[i].point);
-                } else {
-                  segments.push(cur);
-                  cur = { points: [pointLabels[i].point] };
-                }
-              }
-              segments.push(cur);
-
-              segments.forEach((seg, idx) => {
-                const segKey = `${key}-${idx}`;
-                const labelGroup = zoomGroup.select<SVGGElement>(
-                  `.parallelism-label[data-seg-key="${segKey}"]`,
-                );
-                if (!labelGroup.empty()) {
-                  const midPt = seg.points[Math.floor(seg.points.length / 2)];
-                  labelGroup.attr(
-                    'transform',
-                    `translate(${newXScale(midPt.x)},${newYScale(midPt.y) - 14})`,
-                  );
-                }
-              });
             });
+            const labels = zoomGroup.selectAll<SVGGElement, GradientSegment>('.parallelism-label');
+            if (fitGradients) labels.style('opacity', 0);
+            else
+              labels.attr(
+                'transform',
+                (d) => `translate(${newXScale(d.x)},${newYScale(d.y) - 14})`,
+              );
           }
 
+          if (!showLineLabels && !fitGradients) return;
+          const layout = pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy);
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const bestByGroup = new Map<
@@ -3422,6 +3458,7 @@ const ScatterGraph = React.memo(
                 ...entry,
                 label: '',
                 color: '',
+                anchorEnd: anchorEnd(entry.points),
               }),
             );
             const overlaySeries: LineLabelSeries<InferenceData>[] = Object.entries(
@@ -3435,6 +3472,7 @@ const ScatterGraph = React.memo(
                       label: '',
                       color: '',
                       points: group.points,
+                      anchorEnd: anchorEnd(group.points),
                     },
                   ]
                 : [],
@@ -3446,19 +3484,17 @@ const ScatterGraph = React.memo(
               pinAnchors: pinLineLabels,
               obstacles: parallelismLabelBoxes(zoomGroup.node()),
             });
-            updateRenderedLineLabels(
-              zoomGroup,
-              zoomLabels,
-              pillLayout(ctx, pillOccluders(newXScale, newYScale), powerXEnergy),
-            );
+            updateRenderedLineLabels(zoomGroup, zoomLabels, layout);
           }
+          if (fitGradients) placeGradientLabels(zoomGroup, newXScale, newYScale, layout);
         },
       };
 
       const scatterLayer: LayerConfig<InferenceData> = {
         type: 'scatter',
         key: 'points',
-        data: drawnPointsData,
+        // Rated reference lines are one constant per chip: the line and its pill, no markers.
+        data: drawnPointsData.filter((d) => !isRatedWattsPoint(d, selectedYAxisMetric)),
         config: {
           getColor: (d) =>
             (showGradientLabels && gradientColorByPoint.get(d)) ||
@@ -4024,7 +4060,8 @@ const ScatterGraph = React.memo(
         const g = zoomGroup
           .selectAll<SVGGElement, (typeof headroomSeries)[number]>('g.headroom-band')
           .data(headroomSeries, (d) => d.key)
-          .join('g')
+          // A restored band must stay behind the curves already on the chart.
+          .join((enter) => enter.append('g').lower())
           .attr('class', 'headroom-band')
           .attr('data-testid', 'headroom-band')
           .attr('data-run-index', (d) => (d.runIndex === null ? null : d.runIndex))
@@ -4048,6 +4085,16 @@ const ScatterGraph = React.memo(
           .attr('d', (d) => line(d.band));
       };
       const headroomLayer = zoomRedrawLayer('powerx-headroom', drawHeadroom);
+      // A legend click can leave both the data and scale domains unchanged.
+      // Rejoin just the bands on that display-only update, preserving the user's zoom.
+      headroomLayer.displayIdentity = JSON.stringify([
+        hideNonOptimal,
+        headroomSeries.map(({ key, color }) => [key, color]),
+      ]);
+      headroomLayer.onDisplayUpdate = (group, ctx) => {
+        const zoom = currentZoomRenderContext(ctx.layout.svg.node()!, ctx);
+        drawHeadroom(group, zoom.xScale as ContinuousScale, zoom.yScale as ContinuousScale);
+      };
 
       const result: LayerConfig<InferenceData>[] = headroomShading
         ? [headroomLayer, rooflineLayer, scatterLayer]
@@ -4432,6 +4479,7 @@ const ScatterGraph = React.memo(
       perfRulerMode,
       perfRulerState,
       neon,
+      neonDrawn,
       neonKeys,
       getCssColor,
       resolveColor,
@@ -4817,7 +4865,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-parallelism-labels',
                     label: legendT.parallelismLabels,
-                    advanced: powerXEnergy,
                     checked: useAdvancedLabels,
                     onCheckedChange: (checked: boolean) => {
                       setUseAdvancedLabels(checked);
@@ -4843,7 +4890,6 @@ const ScatterGraph = React.memo(
                   {
                     id: 'scatter-gradient-labels',
                     label: legendT.gradientLabels,
-                    advanced: powerXEnergy,
                     checked: showGradientLabels,
                     onCheckedChange: (checked: boolean) => {
                       setShowGradientLabels(checked);

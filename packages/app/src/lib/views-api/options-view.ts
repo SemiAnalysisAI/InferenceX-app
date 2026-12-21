@@ -4,6 +4,8 @@ import {
   GPU_VENDOR_KEYS,
   HW_REGISTRY,
   INTERCHANGEABLE_RELEASE_MODEL,
+  modelDrafterVariants,
+  publishedTdp,
   scenarioToIslOsl,
   SPEC_METHOD_KEYS,
 } from '@semianalysisai/inferencex-constants';
@@ -17,7 +19,7 @@ import {
   type MetricKey,
 } from '@/components/inference/metric-registry';
 import { LIFECYCLE_DEFAULTS, LIFECYCLE_METRICS } from '@/components/calculator/lifecycle';
-import { FRAMEWORK_FAMILIES } from '@/components/inference/utils/quickFilters';
+import { FRAMEWORK_FAMILIES, POWER_TIER_ORDER } from '@/components/inference/utils/quickFilters';
 import { DEFAULT_RELIABILITY_RANGE, RELIABILITY_RANGES } from '@/components/reliability/aggregate';
 import { segmentForScenario } from '@/lib/compare/compare-scenario-route';
 import { COMPARE_MODEL_SLUGS } from '@/lib/compare/compare-slug';
@@ -35,6 +37,7 @@ import {
   scenarioKind,
 } from '@/lib/catalog/data-mappings';
 import { frameworkFamily } from '@/lib/catalog/framework-family';
+import { DEFAULT_MEMORY_BASIS } from '@/lib/benchmarks/memory-basis';
 import {
   OVERVIEW_ENGINE_SCOPES,
   OVERVIEW_HARDWARE,
@@ -50,7 +53,10 @@ import {
   COST_TYPE_VALUES,
   DEFAULT_COST_PROVIDER,
   DEFAULT_COST_TYPE,
+  DEFAULT_TOKEN_BASIS,
   DEPLOYMENT_MODES,
+  MEMORY_BASIS_VALUES,
+  TOKEN_BASIS_VALUES,
   resolveModelParam,
   SPEC_MODES,
   VENDOR_VALUES,
@@ -95,6 +101,12 @@ export function buildOptionsPayload() {
       compareSlug: COMPARE_SLUG_BY_DISPLAY.get(model) ?? null,
       deprecatedScenarios,
       deprecatedSequences: deprecatedScenarios,
+      // The model's drafter graphs, default first: the values `engine` accepts for it.
+      engines: modelDrafterVariants(model).map(({ id, label, labelZh }) => ({
+        id,
+        label,
+        labelZh,
+      })),
     };
   });
 
@@ -117,7 +129,8 @@ export function buildOptionsPayload() {
     label: entry.label,
     vendor: GPU_VENDOR_KEYS[key],
     arch: entry.arch,
-    tdpW: entry.tdp,
+    // Null for an unverified TDP and for one that is only a modeling assumption.
+    tdpW: publishedTdp(entry),
     costPerHour: { h: entry.costh, r: entry.costr },
   }));
 
@@ -160,8 +173,19 @@ export function buildOptionsPayload() {
       vendors: VENDOR_VALUES,
       frameworkFamilies: FRAMEWORK_FAMILIES.map((family) => family.key),
       deployments: DEPLOYMENT_MODES,
+      // `deployment=agg` selects both aggregated modes, like the page's Agg pill.
+      deploymentAliases: { agg: ['single-node', 'multi-node'] },
       specModes: SPEC_MODES,
+      powerTiers: POWER_TIER_ORDER,
+      // Topology keys depend on the model and scenario; views/inference lists them.
+      topologies: {
+        dynamic: true,
+        source: '/api/v1/views/inference',
+        field: 'availableTopologies',
+      },
     },
+    tokenBases: TOKEN_BASIS_VALUES,
+    memoryBases: MEMORY_BASIS_VALUES,
     reliabilityRanges: RELIABILITY_RANGES,
     overview: {
       tiers: OVERVIEW_TIERS,
@@ -199,6 +223,8 @@ export function buildOptionsPayload() {
       powerFit: false,
       powerBreakdown: false,
       xmetric: 'p90_ttft',
+      tokenBasis: DEFAULT_TOKEN_BASIS,
+      memoryBasis: DEFAULT_MEMORY_BASIS,
       scale: 'auto',
       precisions: 'auto',
       target: CALCULATOR_DEFAULT_TARGET,

@@ -220,6 +220,14 @@ export async function addWatermark(
   return canvas.toDataURL('image/png');
 }
 
+// Restore standalone names on the clone, including rows shortened for a narrow viewport.
+export function restoreLegendLabelsForExport(legend: HTMLElement) {
+  for (const span of legend.querySelectorAll<HTMLElement>('[data-export-label]')) {
+    span.textContent = span.dataset.exportLabel!;
+    span.style.flex = 'none';
+  }
+}
+
 export async function exportChartImage(
   { chartId, setIsLegendExpanded, hideLegend = false, exportFileName }: ChartImageExportOptions,
   ratio: PngAspectRatio,
@@ -348,6 +356,7 @@ export async function exportChartImage(
         paddingRight: '8px',
       });
 
+      restoreLegendLabelsForExport(legendContainer);
       legendContainer.querySelectorAll('label').forEach((label) => {
         applyStyles(label, { width: '100%', whiteSpace: 'nowrap' });
       });

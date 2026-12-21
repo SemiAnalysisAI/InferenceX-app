@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { track } from '@/lib/analytics/analytics';
 
-// A new key deliberately invalidates every unlock granted by the old four-arrow code.
-export const FEATURE_GATE_KEY = 'inferencex-feature-gate-konami-v1';
+import { FEATURE_GATE_KEY } from './feature-gate-key';
+
+export { FEATURE_GATE_KEY };
 export const FEATURE_GATE_UNLOCKED_EVENT = 'inferencex:feature-gate:unlocked';
 export const FEATURE_GATE_LOCKED_EVENT = 'inferencex:feature-gate:locked';
 

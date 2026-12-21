@@ -153,6 +153,15 @@ function uiFleetChips(engine: string): string[] {
   ].toSorted();
 }
 
+const fleetFor = async (costProvider: string) => {
+  const response = await GET(
+    request(
+      `/api/v1/views/fleet?model=DeepSeek-V4-Pro&sequence=1k/1k&mw=100&ramp=0&costProvider=${costProvider}`,
+    ),
+  );
+  return response.json();
+};
+
 describe('GET /api/v1/views/fleet', () => {
   it('requires mw', async () => {
     const response = await GET(request('/api/v1/views/fleet?model=DeepSeek-V4-Pro'));
@@ -227,6 +236,24 @@ describe('GET /api/v1/views/fleet', () => {
 
     const lastPoint = body.series[0].points.at(-1);
     expect(Math.abs(lastPoint.margin)).toBeLessThan(lastPoint.cost * 1e-9);
+  });
+
+  it('leaves a chip with no rental rate out of the rented fleets and the price seed', async () => {
+    mockGetAllBenchmarksForHistory.mockResolvedValue([
+      ...HISTORY_ROWS,
+      ...HISTORY_ROWS.map((row) => ({ ...row, hardware: 'sn50' })),
+    ]);
+    const rented = await fleetFor('costr');
+    expect(rented.series.map((series: { hwKey: string }) => series.hwKey)).toEqual(['b300']);
+    expect(rented.assumptions.breakEvenPricePerMTok).toBeGreaterThan(0);
+    expect(rented.params.price).toBeGreaterThan(0);
+    expect(rented.series[0].points.at(-1).cost).toBeGreaterThan(0);
+
+    const owned = await fleetFor('costh');
+    expect(owned.series.map((series: { hwKey: string }) => series.hwKey).toSorted()).toEqual([
+      'b300',
+      'sn50',
+    ]);
   });
 
   it('defaults ramp, cache, MTBI, and recovery to the dashboard lifecycle panel', async () => {

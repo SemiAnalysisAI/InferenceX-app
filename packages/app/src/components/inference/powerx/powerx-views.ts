@@ -222,22 +222,30 @@ export function powerXCountFor(metric: string, compare: PowerCompare): PowerXCou
 export function selectPowerXCount(next: PowerXCount, current: PowerXSelection): PowerXSelection {
   const view = powerXViewFor(current.metric, current.compare);
   if (next === 'both') {
+    if (view === 'power') {
+      return {
+        metric: VIEW_METRICS.power.gpu,
+        compare: powerXRatedOn(current.compare) ? 'all' : 'boundaries',
+      };
+    }
     return {
-      metric:
-        view === 'power'
-          ? VIEW_METRICS.power.gpu
-          : energyMetric(boundaryEnergyPer(current.metric), 'gpu', current.metric),
+      metric: energyMetric(boundaryEnergyPer(current.metric), 'gpu', current.metric),
       compare: 'boundaries',
     };
   }
-  if (view === 'power') return { metric: VIEW_METRICS.power[next], compare: 'none' };
+  if (view === 'power') {
+    // The rated pair stays on across a boundary switch: it overlays any boundary.
+    const rated = powerXRatedOn(current.compare);
+    return { metric: VIEW_METRICS.power[next], compare: rated ? 'provisioned' : 'none' };
+  }
   const per = next === 'gpu' ? energyPerFor(current.metric) : boundaryEnergyPer(current.metric);
   return { metric: energyMetric(per, next, current.metric), compare: 'none' };
 }
 
 /**
- * True when the all-in provisioned line exists for the metric: it is a J per output or
- * total token series, so W per GPU has no rated pair to draw.
+ * True when the all-in provisioned line exists for the metric: a J per output or total
+ * token series, or average W per GPU at any boundary, where the rated pair is drawn as flat
+ * reference lines. Percentiles, % of TDP and per-query energy have none.
  */
 export function powerXRatedAvailable(metric: string): boolean {
   return powerCompareVariants(metric, 'provisioned').some(
@@ -251,22 +259,22 @@ export function powerXRatedOn(compare: PowerCompare): boolean {
 }
 
 /**
- * The Provisioned bound toggle in Chart Config. On draws exactly two lines per GPU config,
- * measured GPU power (solid) and the all-in provisioned bound (dashed), on the view's
- * GPU-only metric (`i_pcompare=provisioned`); the five-line `all` stays reachable from
- * share links only. Off returns to the single GPU-only series, or to the three
- * boundaries when a share link's `all` is turned off.
+ * The rated toggle in Chart Config. On the Energy view it draws exactly two lines per GPU
+ * config, measured GPU energy (solid) and the all-in provisioned bound (dashed), on the
+ * GPU-only metric (`i_pcompare=provisioned`). On the Power draw view it keeps the boundary
+ * and adds rated TDP and all-in provisioned W per GPU as flat reference lines: one boundary
+ * plus the pair (`provisioned`), or Boundary All plus the pair (`all`, five lines). Off
+ * returns to the boundary or boundaries the chart drew before.
  */
 export function selectPowerXRated(on: boolean, current: PowerXSelection): PowerXSelection {
   if (on) {
     const view = powerXViewFor(current.metric, current.compare);
-    return {
-      metric:
-        view === 'power'
-          ? VIEW_METRICS.power.gpu
-          : ENERGY_METRICS[ratedEnergyPer(current.metric)].gpu,
-      compare: 'provisioned',
-    };
+    if (view === 'power') {
+      return current.compare === 'boundaries' || current.compare === 'all'
+        ? { metric: VIEW_METRICS.power.gpu, compare: 'all' }
+        : { metric: current.metric, compare: 'provisioned' };
+    }
+    return { metric: ENERGY_METRICS[ratedEnergyPer(current.metric)].gpu, compare: 'provisioned' };
   }
   if (current.compare === 'all') return { metric: current.metric, compare: 'boundaries' };
   return {

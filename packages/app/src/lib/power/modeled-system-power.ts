@@ -1,5 +1,6 @@
 import type { BenchmarkRow } from '@/lib/api/api';
 import { isKvOffloadEnabled } from '@/lib/benchmarks/kv-offload';
+import { benchmarkRowPoolHardware, mixedPoolHardware } from '@/lib/catalog/pool-specs';
 import { idleGpuWatts, matchingWatts } from '@/lib/power/measured-gpu-watts';
 import {
   emptySystemPowerBreakdown,
@@ -9,6 +10,7 @@ import {
   type SystemPowerBreakdown,
 } from '@/lib/power/system-power-categories';
 import {
+  cpuSocketSensorKind,
   estimateChassisPower,
   estimateRackPower,
   isRackPowerHardware,
@@ -24,7 +26,7 @@ import {
 const CHASSIS_GPU_COUNT = 8;
 const CHASSIS_CPU_SOCKETS = 2;
 const TRAY_GPU_COUNT = 4;
-const TRAY_GRACE_SOCKETS = 2;
+const TRAY_CPU_SOCKETS = 2;
 
 export const isNvl72Hardware = (hardware: string): boolean =>
   isRackPowerHardware(hardware.toLowerCase());
@@ -63,7 +65,7 @@ interface SupportedSystemPower {
   chassisBasis: 'full' | 'extrapolated';
   /**
    * `measured` when validated same-window socket telemetry replaces the
-   * modeled CPUs: whole Grace sockets on NVL72 trays, RAPL packages (no DRAM)
+   * modeled CPUs: whole Grace or Vera sockets on NVL72 trays, RAPL packages (no DRAM)
    * on x86 chassis.
    */
   cpuBasis: 'measured' | 'modeled';
@@ -175,6 +177,10 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
   const hardware = row.hardware.toLowerCase();
   const system = powerSystem(hardware);
   if (!system) return unavailable('hardware');
+  // Two chip types across the pools are two systems; one chassis model fits neither whole.
+  if (row.metrics && mixedPoolHardware(benchmarkRowPoolHardware(row))) {
+    return unavailable('hardware');
+  }
   const rack = system.unit === 'nvl72-tray';
   const unitGpuCount = rack ? TRAY_GPU_COUNT : CHASSIS_GPU_COUNT;
   const unitShare = (n: unknown): n is number => count(n) && n <= unitGpuCount;
@@ -204,13 +210,13 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
     return unavailable('gpu-count');
   }
 
-  // Each unit's model takes one kind of socket reading: the whole Grace socket
-  // on a tray, the RAPL package (which has no DRAM domain) on an x86 chassis.
+  // Each unit's model takes one kind of socket reading: the whole Grace or Vera
+  // socket on a tray, the RAPL package (which has no DRAM domain) on an x86 chassis.
   const cpuAudit = row.power_audit?.cpu;
   const socketWatts = m.avg_cpu_socket_power_w;
   let measuredSockets =
     m.cpu_power_valid === 1 &&
-    cpuAudit?.sensor_kind === (rack ? 'grace_socket' : 'rapl_package') &&
+    cpuAudit?.sensor_kind === cpuSocketSensorKind(system.hardware) &&
     count(cpuAudit.expected_sockets) &&
     cpuAudit.observed_sockets === cpuAudit.expected_sockets &&
     positive(m.avg_total_cpu_power_w) &&
@@ -347,7 +353,7 @@ export function modelSystemPower(row: BenchmarkRow): SystemPowerEstimate {
   // allocation did not measure, so only a whole x86 chassis takes them.
   measuredSockets &&=
     cpuAudit?.observed_sockets ===
-      chassis.length * (rack ? TRAY_GRACE_SOCKETS : CHASSIS_CPU_SOCKETS) &&
+      chassis.length * (rack ? TRAY_CPU_SOCKETS : CHASSIS_CPU_SOCKETS) &&
     (rack || !extrapolated);
   const socketInput = measuredSockets ? socketWatts! : null;
   const state = operatingState(

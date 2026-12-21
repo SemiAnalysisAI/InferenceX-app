@@ -200,7 +200,7 @@ const readPng = (src: string) =>
     image.src = src;
   });
 
-export function topologyTests() {
+export function topologySelectionTests() {
   describe('Trainium3 UltraServer topology', () => {
     // One case lifts the browser's reduced-motion setting; no later case may inherit that.
     afterEach(() => {
@@ -819,6 +819,15 @@ export function topologyTests() {
             cy.get(RETURN_VIEW).should('be.disabled');
           });
       });
+    });
+  });
+}
+
+export function topologyRenderingTests() {
+  describe('Trainium3 UltraServer topology', () => {
+    // One case lifts the browser's reduced-motion setting; no later case may inherit that.
+    afterEach(() => {
+      if (Cypress.browser.family === 'chromium') emulateReducedMotion('');
     });
 
     it('draws the node over a selection see-through in the 3D model', () => {

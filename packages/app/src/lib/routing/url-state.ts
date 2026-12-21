@@ -82,6 +82,7 @@ const URL_STATE_KEYS = [
   'i_ptraw',
   'i_ptconc',
   'i_rulers',
+  'i_hrulers',
   'i_pcompare',
   'i_role',
   'i_at',
@@ -192,6 +193,7 @@ export const PARAM_DEFAULTS: Record<UrlStateKey, string> = {
   i_ptraw: '',
   i_ptconc: '',
   i_rulers: '',
+  i_hrulers: '',
   i_pcompare: '',
   i_role: '',
   i_at: '',
@@ -347,6 +349,11 @@ let lastRefreshedPathname: string | null = null;
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
   const url = new URL(href, window.location.origin);
+  // A write still waiting for its debounce belongs to the page being left.
+  if (writeTimer !== null) {
+    clearTimeout(writeTimer);
+    settlePendingWrite();
+  }
   applyNavigationUrlParams(url.pathname, url.search);
   lastRefreshedPathname = url.pathname;
 }
@@ -388,11 +395,14 @@ export function writeUrlParams(params: UrlStateParams): void {
     clearTimeout(writeTimer);
   }
 
-  writeTimer = setTimeout(() => {
-    flushPendingParams();
-    if (liveAddressBar) rememberChartStateInUrl();
-    else syncProfitRoute();
-  }, 150);
+  writeTimer = setTimeout(settlePendingWrite, 150);
+}
+
+function settlePendingWrite(): void {
+  writeTimer = null;
+  flushPendingParams();
+  if (liveAddressBar) rememberChartStateInUrl();
+  else syncProfitRoute();
 }
 
 function syncProfitRoute(): void {
@@ -439,7 +449,6 @@ function flushPendingParams(): void {
   }
 
   pendingParams = {};
-  writeTimer = null;
 }
 
 function collectTabParams(): URLSearchParams {
@@ -503,9 +512,10 @@ function copyLiveParams(live: URLSearchParams, target: URLSearchParams, keys: re
     // same validation error instead of silently running a broader query.
     if (key.startsWith('cx_') && live.has(key)) {
       target.delete(key);
-      for (const value of live.getAll(key)) {
+      const values = live.getAll(key);
+      for (const value of values) {
         // A pre-selector cache hit could leave this placeholder in a live link.
-        if (key === 'cx_workload' && value === 'unknown') continue;
+        if (key === 'cx_workload' && values.length === 1 && value === 'unknown') continue;
         target.append(key, value);
       }
     } else {

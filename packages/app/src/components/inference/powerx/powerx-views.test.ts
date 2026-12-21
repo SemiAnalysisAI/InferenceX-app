@@ -5,6 +5,7 @@ import {
   POWERX_DEFAULT_METRIC,
   powerXBoundaryFor,
   powerXCountFor,
+  powerXRatedAvailable,
   powerXRatedOn,
   powerXViewFor,
   resolvePowerXScenarioKind,
@@ -133,6 +134,35 @@ describe('Boundary, Energy per and Show as', () => {
     expect(selectPowerXCount('it', { ...single, compare: 'provisioned' })).toEqual({
       metric: 'y_itModeledJPerTotalToken',
       compare: 'none',
+    });
+  });
+
+  it('overlays the rated pair on Power draw without changing the boundary', () => {
+    expect(powerXRatedAvailable('y_measuredAvgPower')).toBe(true);
+    expect(powerXRatedAvailable('y_itModeledWatts')).toBe(true);
+    expect(powerXRatedAvailable('y_measuredPowerPercentTdp')).toBe(false);
+    expect(powerXRatedAvailable('y_measuredP90Power')).toBe(false);
+    const itDraw = { metric: 'y_itModeledWatts', compare: 'none' as const };
+    const all = { metric: 'y_measuredAvgPower', compare: 'boundaries' as const };
+    // One boundary keeps its line and gains the two references.
+    expect(selectPowerXRated(true, itDraw)).toEqual({ ...itDraw, compare: 'provisioned' });
+    expect(selectPowerXRated(false, { ...itDraw, compare: 'provisioned' })).toEqual(itDraw);
+    // Boundary All becomes the five-line `all`, and turns back into the three boundaries.
+    expect(selectPowerXRated(true, all)).toEqual({ ...all, compare: 'all' });
+    expect(selectPowerXRated(false, { ...all, compare: 'all' })).toEqual(all);
+    expect(powerXCountFor('y_itModeledWatts', 'provisioned')).toBe('it');
+    // Switching Boundary keeps the references on.
+    expect(selectPowerXCount('system', { ...itDraw, compare: 'provisioned' })).toEqual({
+      metric: 'y_utilityModeledWatts',
+      compare: 'provisioned',
+    });
+    expect(selectPowerXCount('both', { ...itDraw, compare: 'provisioned' })).toEqual({
+      metric: 'y_measuredAvgPower',
+      compare: 'all',
+    });
+    expect(selectPowerXCount('gpu', { ...all, compare: 'all' })).toEqual({
+      metric: 'y_measuredAvgPower',
+      compare: 'provisioned',
     });
   });
 

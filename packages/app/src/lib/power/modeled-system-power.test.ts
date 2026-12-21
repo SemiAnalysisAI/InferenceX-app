@@ -992,6 +992,15 @@ describe('x86 RAPL CPU telemetry gate', () => {
 const modeledGraceTray = () =>
   estimateRackPower('gb200', 900.25, null, { workload: 'fixed-seq-len', scaleOut: false })!;
 
+const socketRow = (hardware: string, sensor_kind: 'grace_socket' | 'vera_socket') =>
+  nvl72Row(
+    {},
+    {
+      hardware,
+      power_audit: { cpu: { sensor_kind, expected_sockets: 2, observed_sockets: 2 } },
+    },
+  );
+
 describe('NVL72 Grace-socket telemetry gate', () => {
   it.each([
     [
@@ -1063,6 +1072,20 @@ describe('NVL72 Grace-socket telemetry gate', () => {
     })!;
     expect(result.itWatts).toBeCloseTo(measured.itWatts / 18, 9);
     expect(result.itWatts).toBeGreaterThan(modeledGraceTray().itWatts / 18);
+  });
+
+  it('reads the socket kind of each rack: vera_socket on Vera Rubin, grace_socket on Grace', () => {
+    expect(modelSystemPower(socketRow('vr200', 'vera_socket'))).toMatchObject({
+      status: 'supported',
+      cpuBasis: 'measured',
+      measuredCpuSocketWatts: 250.5,
+    });
+    expect(modelSystemPower(socketRow('vr200', 'grace_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
+    expect(modelSystemPower(socketRow('gb200', 'vera_socket'))).toMatchObject({
+      cpuBasis: 'modeled',
+    });
   });
 
   it('requires schema-v2 GPU telemetry before reading the Grace side', () => {
@@ -1408,5 +1431,41 @@ describe('idle estimate from the window before the first request', () => {
     expect(rowToAggDataEntry(source).idle_avg_power_w).toBe(140);
     const invalidServing = { ...source, metrics: { ...source.metrics, power_valid: 0 } };
     expect(rowToAggDataEntry(invalidServing).idle_avg_power_w).toBeUndefined();
+  });
+});
+
+describe('modelSystemPower with mixed-hardware pools', () => {
+  it('does not model two chip types as one chassis', () => {
+    const metrics = {
+      power_valid: 1,
+      power_metric_schema_version: 2,
+      avg_power_w: (300 * 4 + 700 * 8) / 12,
+      avg_total_gpu_power_w: 300 * 4 + 700 * 8,
+      prefill_avg_power_w: 300,
+      decode_avg_power_w: 700,
+    };
+    const source = (extra: Record<string, string>) =>
+      row({
+        disagg: true,
+        is_multinode: true,
+        num_prefill_gpu: 4,
+        num_decode_gpu: 8,
+        workers: [
+          {
+            role: 'prefill',
+            worker_idx: 0,
+            num_gpus: 4,
+            hosts: ['prefill-node'],
+            avg_power_w: 300,
+          },
+          { role: 'decode', worker_idx: 0, num_gpus: 8, hosts: ['decode-node'], avg_power_w: 700 },
+        ],
+        metrics: { ...metrics, ...extra } as BenchmarkRow['metrics'],
+      });
+    expect(modelSystemPower(source({}))).toMatchObject({ status: 'supported' });
+    expect(modelSystemPower(source({ prefill_hw: 'h200', decode_hw: 'b200' }))).toMatchObject({
+      status: 'unsupported',
+      reason: 'hardware',
+    });
   });
 });

@@ -1,5 +1,6 @@
 import type { ConfigParams } from './config-cache';
 import { parseBool, parseInt2, parseOptionalBool } from './normalizers';
+import { extractRuntimeMetadata, type RuntimeMetadata } from './runtime-metadata';
 import { physicalChipCount, roleChipCount } from './tpu-normalization';
 
 export type ConfigTopology = Omit<
@@ -7,11 +8,45 @@ export type ConfigTopology = Omit<
   'hardware' | 'framework' | 'model' | 'precision' | 'specMethod'
 >;
 
+/**
+ * The pool chip keys of a row that names two different registered chips and says how many
+ * chips each pool has, or `{}`. Each pool needs its own evidence: an explicit positive
+ * count, or a per-role TP with a positive worker count to derive it from. A deployment
+ * total (`num_gpus`) alone does not say how the chips divide between the two types, and
+ * mirroring it into both pools would invent a 50:50 mix and double the deployment.
+ */
+export function knownMixedPoolChips(
+  src: Record<string, any>,
+): Pick<RuntimeMetadata, 'prefill_hw' | 'decode_hw'> {
+  const { prefill_hw, decode_hw } = extractRuntimeMetadata(src);
+  const sized = (role: 'prefill' | 'decode') => {
+    const explicit = roleChipCount(src[`num_${role}_gpu`]);
+    return explicit === undefined
+      ? `${role}_tp` in src && (parseInt2(src[`${role}_num_workers`]) ?? 0) > 0
+      : explicit > 0;
+  };
+  return prefill_hw && decode_hw && sized('prefill') && sized('decode')
+    ? { prefill_hw, decode_hw }
+    : {};
+}
+
+/**
+ * `frameworkDisagg` is the framework's own disaggregation marker. A row with known
+ * mixed pools (`knownMixedPoolChips`) is disaggregated whatever the framework says: two
+ * chip types cannot be one aggregated pool, so its pool sizes are kept apart instead of
+ * being mirrored.
+ */
 export function resolveConfigTopology(
   src: Record<string, any>,
   framework: string,
-  disaggFromFw: boolean,
+  frameworkDisagg: boolean,
 ): ConfigTopology {
+  // Known mixed pools take the per-role path below, which sizes each pool from the same
+  // evidence `knownMixedPoolChips` accepts: its explicit count, else its TP times workers.
+  const mixedPools = knownMixedPoolChips(src).prefill_hw !== undefined;
+  const disaggFromFw = frameworkDisagg || mixedPools;
+  const roleTp = (role: 'prefill' | 'decode') =>
+    parseInt2(src[`${role}_tp`]) ?? (mixedPools ? parseInt2(src.tp) : undefined) ?? 1;
   const topologyMarker = parseOptionalBool(src.is_multinode);
   const isMultinode = topologyMarker === true;
   const agentxTopology =
@@ -64,12 +99,12 @@ export function resolveConfigTopology(
   let decodeTp: number, decodeEp: number, decodeDpAttn: boolean, decodeNumWorkers: number;
   let numPrefillGpu: number, numDecodeGpu: number;
 
-  if ('prefill_tp' in src && !mirroredAggregate) {
-    prefillTp = parseInt2(src.prefill_tp) ?? 1;
+  if (('prefill_tp' in src || mixedPools) && !mirroredAggregate) {
+    prefillTp = roleTp('prefill');
     prefillEp = parseInt2(src.prefill_ep) ?? 1;
     prefillDpAttn = parseBool(src.prefill_dp_attention);
     prefillNumWorkers = parseInt2(src.prefill_num_workers) ?? 0;
-    decodeTp = parseInt2(src.decode_tp) ?? 1;
+    decodeTp = roleTp('decode');
     decodeEp = parseInt2(src.decode_ep) ?? 1;
     decodeDpAttn = parseBool(src.decode_dp_attention);
     decodeNumWorkers = parseInt2(src.decode_num_workers) ?? 0;

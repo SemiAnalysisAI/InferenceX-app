@@ -385,6 +385,25 @@ Responses are cached until new results are ingested. A response built without an
 unreadable run is not cached. The other `/api/v1/operatorx/*` routes serve the
 page and may change with it.
 
+Two more views on the same path are beta while the /opx UI is redesigned:
+
+- `view=compare` takes the same `op`, `workload` or `model`, `parallel` and
+  `hardware`, plus `metric`, `matchedOnly`, `normalized` (quantile boxes) and
+  `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` (median and best
+  bars, the page's share-link keys). It returns per-GPU peak references
+  (`peakTflops` by precision, `memoryBandwidthTBs`, `scaleUpTBs`, and the 950PR
+  `reference` note), the `cases` that `caseIndices` and `bestCaseIndex` point into,
+  `distribution` from `distributionView` and `rooflineSummary` from
+  `rooflineSummary`, the functions the page and the compare route call. GPUs default
+  to those with at least one ok result, as on the page.
+- `view=timeline&run=<run_id>&index=<result_index>[&revision=]` returns the kernel
+  timeline the case detail draws, read through the same `getTimelines`. `revision`
+  defaults to the run's current revision. An unknown run or a result that is gone,
+  replaced or of another `op` is a 404; a result without a stored trace returns
+  `timeline: null`.
+
+Both are JSON only and reject parameters of the other views.
+
 中文：`GET /api/v1/views/operatorx` 是公开的只读 OperatorX 数据接口，列于 API 参考与
 OpenAPI 文档中。每个用例与 GPU 返回一行，取该 GPU 最新存储的结果，包含用例键、算子类型、
 设备切分、testlist、所属模型与层、形状与精度标签、维度、每 GPU 有效 FLOPs 与字节数、
@@ -392,6 +411,18 @@ OpenAPI 文档中。每个用例与 GPU 返回一行，取该 GPU 最新存储�
 `op`、`workload` 或 `model`、`parallel`（`1` 表示单卡）、`hardware`、`status`、`page`、
 `format=csv`。未知或重复的参数及不在可选项中的取值返回 400。在新结果入库前保持缓存；
 缺少无法读取的运行时不缓存。其余 `/api/v1/operatorx/*` 接口服务于页面，可能随页面变化。
+
+同一路径下另有两个 Beta 视图，/opx 界面重新设计期间可能变化。`view=compare` 接受相同的
+`op`、`workload` 或 `model`、`parallel` 和 `hardware`，以及箱线统计参数 `metric`、
+`matchedOnly`、`normalized` 和中位数/最佳柱参数 `summaryPrecision`、`summaryNormalized`、
+`summarySharedOnly`（即页面分享链接的参数名）。它返回各 GPU 峰值参考（按精度的
+`peakTflops`、`memoryBandwidthTBs`、`scaleUpTBs` 以及 950PR 的 `reference` 说明）、
+`caseIndices` 与 `bestCaseIndex` 所指向的 `cases`、由 `distributionView` 计算的
+`distribution` 和由 `rooflineSummary` 计算的 `rooflineSummary`，与页面及对比接口调用同一函数。
+GPU 默认取至少有一个 ok 结果的 GPU，与页面一致。`view=timeline&run=<run_id>&index=<result_index>`
+（可选 `revision`）通过同一个 `getTimelines` 返回用例详情绘制的内核时间线；`revision` 默认取该运行的
+当前修订。运行未知，或结果已不存在、被替换或属于其他 `op` 时返回 404；结果未存储追踪时
+`timeline` 为 null。两者仅支持 JSON，并拒绝其他视图的参数。
 
 ## Persistence and deployment
 
@@ -563,7 +594,7 @@ never collide with the compare API's `roofline*` summary selectors.
 | Model precision                   | `modelPrecision=fp4\|fp8\|bf16`                              | `/api/v1/views/operatorx?precision=` (filters `compute_precision`)                                                      |
 | Model token size                  | `modelBin=<integer>`                                         | `/api/v1/views/operatorx?bin=`, the same `sizeBin` half-octave function (`round(log2(x) * 2)`)                          |
 | Model all sizes                   | `modelSweep=true\|false`                                     | Omit `bin`                                                                                                              |
-| Summary precision / norm / cohort | `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` | Compare API `rooflinePrecision`, `rooflineNormalized`, `rooflineSharedOnly`, with the GPU picks as `rooflineHardware`   |
+| Summary precision / norm / cohort | `summaryPrecision`, `summaryNormalized`, `summarySharedOnly` | View API `view=compare` with the same keys; compare API `rooflinePrecision`, `rooflineNormalized`, `rooflineSharedOnly` |
 | Scatter precision / norm          | `scatterPrecision`, `scatterNormalized`                      | View API `precision=` returns the plotted cases; normalization divides by the hardware peaks in the comparison response |
 | Scatter log scale, baseline       | `scatterLog`, `baseline`                                     | Presentation only; returned rows do not change                                                                          |
 
@@ -579,6 +610,6 @@ presentation-only and are not persisted.
 和 `bin`（与 UI 共用 `sizeBin`，即 `round(log2(x) * 2)`）；`modelSweep=true` 对应不传 `bin`。
 汇总图的 `summaryPrecision`、`summaryNormalized`、`summarySharedOnly` 对应对比 API 的
 `rooflinePrecision`、`rooflineNormalized`、`rooflineSharedOnly`，GPU 选择对应
-`rooflineHardware`。`scatterLog` 和 `baseline` 仅影响展示，不改变返回的数据行。
+`rooflineHardware`；只读 API `view=compare` 直接使用同名参数。`scatterLog` 和 `baseline` 仅影响展示，不改变返回的数据行。
 UI 遇到无效值时沿用默认设置，API 则返回 400。图例展开、详情弹窗和模型结构折叠仅影响展示，
 不写入分享链接。

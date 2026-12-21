@@ -353,6 +353,89 @@ describe('published API documentation invariants', () => {
     }
   });
 
+  it('keeps shared percentile and precision descriptions on other dashboards', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const operations = getApiDocumentation(locale).groups.flatMap((group) => group.operations);
+      const note = (view: string, name: string) =>
+        operations
+          .find((o) => o.id === `get-${view}-view`)!
+          .parameters.find((p) => p.name === name)!.description;
+      for (const view of [
+        'first-token',
+        'cache-reuse',
+        'profit-estimator',
+        'profit-estimator-per-gigawatt',
+      ]) {
+        const description = note(view, 'percentile');
+        expect(description).toMatch(/AgentX.*p75.*p90.*CollectiveX.*p50.*p90.*p95.*p99/u);
+        if (locale === 'zh') expect(description).toContain('延迟分位点');
+      }
+      expect(note('current-inferencex-image', 'precision')).toMatch(/fp8.*bf16.*all/u);
+    }
+  });
+
+  it('documents CollectiveX display names separately from the stable wire schema and selector keys', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const op = getApiDocumentation(locale)
+        .groups.flatMap((group) => group.operations)
+        .find((o) => o.id === 'get-collectivex-view')!;
+      expect(op.responseShapeName).toBe('CollectiveXView');
+      expect(op.description).toContain(
+        locale === 'zh' ? '只读 CollectiveX EP' : 'Read-only CollectiveX EP',
+      );
+      const note = (name: string) => op.parameters.find((p) => p.name === name)!.description;
+      for (const name of [
+        'DeepEP V2',
+        'DeepEP V2.6',
+        'NCCL EP',
+        'FlashInfer EP',
+        'UCCL-EP',
+        'MoRI',
+      ])
+        expect(note('backend')).toContain(name);
+      expect(note('sku')).toContain('b200-nscale');
+      expect(note('yAxis')).toContain('roundtrip');
+      expect(note('swapSeries')).toContain('params.swapSeries');
+      expect(note('swapSeries')).toContain('params.swapSeedSeries');
+      for (const field of ['runs', 'workload', 'backend'])
+        expect(note(field)).toContain('Kimi K3.1 Pro');
+      expect(note('precision')).toContain(locale === 'zh' ? '仍使用 FP8' : 'keeps FP8');
+      expect(note('phase')).toContain(locale === 'zh' ? '仍使用解码' : 'keeps Decode');
+      expect(note('precision')).not.toMatch(/\ball\b/u);
+      expect(note('percentile')).toContain('p50');
+      expect(note('percentile')).not.toMatch(/AgentX|p75/u);
+      const fields = op.responses.find((r) => r.status === '200')!.schema.properties!;
+      const ep = fields.ep.properties!;
+      const swap = fields.swap.properties!;
+      const member =
+        swap.ranges.items!.properties!.points.items!.properties!.members.items!.properties!;
+      for (const field of [member, swap.points.items!.properties!]) {
+        expect(field.seed.type).toBe('integer');
+        expect(field.seedSeriesId.type).toBe('string');
+      }
+      for (const key of ['seriesId', 'colorKey', 'seedColorKey', 'seriesLabel'])
+        expect(swap.points.items!.properties![key].type).toBe('string');
+      expect(swap.ranges.items!.properties!.label.type).toBe('string');
+      expect(fields).not.toHaveProperty('knownSupportAvailable');
+      expect(fields.params.properties!.swapSeedSeries.items!.type).toBe('string');
+      expect(fields.coverage.items!.properties!.coverage.items!.properties!.displayLabel.type).toBe(
+        'string',
+      );
+      for (const key of ['skus', 'backends'])
+        expect(fields.options.properties![key].items!.type).toBe('string');
+      const lang = locale === 'zh' ? 'x-description-zh' : 'description';
+      expect(ep.points.items!.properties!.seriesLabel).toHaveProperty(
+        lang,
+        expect.stringContaining('seriesId'),
+      );
+      expect(ep.ranges).toHaveProperty(
+        lang,
+        expect.stringContaining(locale === 'zh' ? '并列最佳' : 'tied'),
+      );
+    }
+    expect(buildOpenApiDocument().components.schemas).toHaveProperty('CollectivexView');
+  });
+
   it('publishes a separate reader cache revision on all model-aware CollectiveX examples', () => {
     for (const id of [
       'get-collectivex-latest',
@@ -378,6 +461,11 @@ describe('published API documentation invariants', () => {
       const view = id === 'get-collectivex-view';
       const series = view ? fields.ep.properties!.series : fields.series;
       const coverage = view ? fields.coverage.items!.properties!.coverage : fields.coverage;
+      const fieldsBySeries = series.items!.properties!;
+      for (const key of ['source_sha', 'kernel_generation', 'cuda_graph_replay'])
+        expect(fieldsBySeries[key].type).toContain('null');
+      const pair = fieldsBySeries.points.items!.properties!.components.properties!.pair_period;
+      expect(pair.properties!.trials.properties!.multimodal.type).toBe('boolean');
       for (const rows of [series, coverage]) {
         expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
       }

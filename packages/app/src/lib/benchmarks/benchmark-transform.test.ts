@@ -380,6 +380,28 @@ describe('rowToAggDataEntry', () => {
     expect(rowToAggDataEntry(row).physicalChips).toBe(8);
   });
 
+  it('counts both pools of equal-sized pools on two chip types with no worker counts', () => {
+    const pools = {
+      disagg: true,
+      prefill_tp: 8,
+      decode_tp: 8,
+      prefill_num_workers: 0,
+      decode_num_workers: 0,
+      num_prefill_gpu: 128,
+      num_decode_gpu: 128,
+    };
+    const mixed = makeRow({
+      ...pools,
+      metrics: { ...makeRow().metrics, prefill_hw: 'b200', decode_hw: 'sn50' } as never,
+    });
+    expect(benchmarkRowPhysicalChips(mixed)).toBe(256);
+    expect(rowToAggDataEntry(mixed).physicalChips).toBe(256);
+    // The same counts on one chip type are the legacy mirrored shape: one deployment.
+    const mirrored = makeRow(pools);
+    expect(benchmarkRowPhysicalChips(mirrored)).toBe(128);
+    expect(rowToAggDataEntry(mirrored).physicalChips).toBe(128);
+  });
+
   it('surfaces pipeline parallelism from the metrics JSONB', () => {
     const base = makeRow();
     const entry = rowToAggDataEntry(

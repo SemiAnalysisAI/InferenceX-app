@@ -1,23 +1,30 @@
 # Site Search
 
 The header magnifying glass (also `Cmd/Ctrl+K` or `/`) opens a client-only search over the
-site's pages. There is no search backend, API route, or build-time index.
+site's pages. There is no search backend or API route; the index is a static file built with the
+site.
 
 ## How results are produced
 
-1. **Live page.** When the dialog opens, the page on screen is split into heading-delimited
-   sections from the live DOM and indexed immediately.
-2. **Seeds.** `/llms.txt` lists every curated page with a title and summary. Each entry becomes
-   a `seed` doc, so the whole site is searchable at the metadata level within one request.
-3. **Progressive crawl.** While the dialog stays open, primary dashboard tabs, core pages and
-   the llms.txt pages are fetched and parsed with an inert `DOMParser` during idle time. Each
-   page's sections replace its seed doc. Pages whose seed metadata matches the current query
-   are fetched first.
+1. **Build-time index.** After `next build`, `scripts/build-site-search-index.ts` reads the
+   prerendered HTML of every page in the corpus (primary dashboard tabs, core pages and the
+   `/llms.txt` pages), splits it into heading-delimited sections with the same `extract.ts` rules
+   the browser uses, and writes `public/site-search/en.json` and `public/site-search/zh.json`.
+   Pages without prerendered HTML, or over 2.5 MB of HTML, keep their llms.txt title and summary
+   as a `seed` doc. Redirects in the routes manifest are followed so results link to the final
+   path. If fewer than half the pages have prerendered HTML, no file is written and the browser
+   uses the fallback below. The files are gitignored build output.
+2. **Live page.** When the dialog opens, the page on screen is split into sections from the live
+   DOM. It replaces that page's build-time copy, so revalidated pages show current text.
+3. **Fallback.** If the index file is missing or has another `version` or `locale` (for example
+   in `next dev`, which does not run the build step), search seeds from `/llms.txt` and fetches
+   pages one by one while the dialog stays open, parsing each with an inert `DOMParser` during
+   idle time. Pages whose seed metadata matches the current query are fetched first.
 
-The index is in memory for the tab's lifetime, one per locale. Pages are queued and seeded by
-their English path, which always exists. `/zh` sessions try the `/zh` sibling first and link it
-only after it loads; `hasZhSibling` is a route-family check, so untranslated members such as
-some blog posts fall back to the English page instead of linking a 404.
+The index is in memory for the tab's lifetime, one per locale. Pages are listed by their English
+path, which always exists. The `/zh` index uses the `/zh` sibling when it was prerendered;
+`hasZhSibling` is a route-family check, so untranslated members such as some blog posts fall back
+to the English page instead of linking a 404.
 
 ## Ranking
 
@@ -32,8 +39,11 @@ lexical top results rather than embedding every section.
 - The header ships only the button and a keydown listener. The dialog, index and extractor are
   a separate chunk, loaded on first open and warmed on hover or focus.
   `site-search-imports.test.ts` guards this.
-- Nothing is fetched until the user opens search. Crawling pauses (in-flight requests abort)
-  when the dialog closes, stops at 160 pages, and is disabled when Data Saver is on.
+- Nothing is fetched until the user shows intent. Hovering or focusing the search button loads
+  the dialog chunk and the locale's index file (skipped when Data Saver is on); opening search
+  loads them if they are not loaded yet. Visitors who never reach for search download neither.
+- The fallback crawl pauses (in-flight requests abort) when the dialog closes, stops at 160
+  pages, and is disabled when Data Saver is on.
 - Crawled HTML is parsed into an inert document: no scripts run, no subresources load, no
   analytics fire.
 - The server-rendered HTML gains one `<button>` with an `aria-label`. No links, routes, or

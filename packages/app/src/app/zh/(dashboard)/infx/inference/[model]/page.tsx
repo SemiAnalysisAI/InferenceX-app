@@ -15,6 +15,8 @@ import {
   inferenceModelPath,
 } from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
+import { catalogImage, inferenceCard } from '@/lib/seo/catalog-cards';
+import { isModelVisible } from '@/lib/catalog/data-mappings';
 
 interface Props {
   params: Promise<{ model: string }>;
@@ -27,15 +29,22 @@ export function generateStaticParams(): { model: string }[] {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { model } = await params;
   const entry = getInferenceModelBySlug(model);
-  if (!entry) return {};
+  if (!entry || !isModelVisible(entry.model)) return {};
   const { title, description } = inferenceModelMetaZh(entry);
   const enPath = inferenceModelPath(entry.slug);
+  const card = inferenceCard(entry, 'zh');
   const url = `${SITE_URL}${zhPath(enPath)}`;
   return {
     title: { absolute: `${title} | ${SITE_NAME}` },
     description,
     alternates: zhAlternates(enPath),
-    ...socialMetadata({ title: `${title} | ${SITE_NAME}`, description, url, locale: 'zh' }),
+    ...socialMetadata({
+      title: `${title} | ${SITE_NAME}`,
+      description: card.intro,
+      url,
+      locale: 'zh',
+      images: [catalogImage(enPath, card)],
+    }),
   };
 }
 

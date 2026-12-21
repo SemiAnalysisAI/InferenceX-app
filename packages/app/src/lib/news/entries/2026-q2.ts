@@ -6,6 +6,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-21-glm-51-mi355x',
     date: '2026-04-21',
+    publishedAt: '2026-04-21T04:27:33Z',
     tag: 'new-model',
     logo: LOGO.zai,
     accelerator: 'mi355x',
@@ -24,6 +25,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-26-dsv4-b300-sglang-mtp',
     date: '2026-04-26',
+    publishedAt: '2026-04-26T00:00:00Z',
     tag: 'results',
     logo: LOGO.sglang,
     href: 'https://www.linkedin.com/posts/semianalysis_palisades-tahoe-april-26-2026-inferencex-activity-7454531867971747842-FR_d',
@@ -41,6 +43,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-27-dsv4-b300-h200-vllm',
     date: '2026-04-27',
+    publishedAt: '2026-04-28T02:49:14Z',
     tag: 'results',
     logo: LOGO.vllm,
     href: 'https://www.linkedin.com/posts/semianalysis_8x-vllm-cuda-moat-alert-inferencex-has-added-activity-7454723372690616320-Mv6d',
@@ -58,6 +61,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-29-dsv4-gb200-megamoe',
     date: '2026-04-29',
+    publishedAt: '2026-04-29T04:41:58Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -82,6 +86,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-29-dsv4-gb300-b200-sglang',
     date: '2026-04-29',
+    publishedAt: '2026-04-29T00:00:00Z',
     tag: 'results',
     logo: LOGO.sglang,
     href: 'https://www.linkedin.com/posts/semianalysis_gb300-nvl72-rack-scale-dynamo-sglang-disaggregation-activity-7455523281790730240-_Qlt',
@@ -99,6 +104,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-07-dsv4-gb300-sglang',
     date: '2026-05-07',
+    publishedAt: '2026-05-07T17:48:39Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -122,6 +128,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-10-dsv4-b200-multinode',
     date: '2026-05-10',
+    publishedAt: '2026-05-10T00:00:00Z',
     tag: 'results',
     logo: LOGO.vllm,
     href: 'https://www.linkedin.com/posts/semianalysis_the-more-u-buy-the-more-u-save-by-ganging-activity-7460010939279474688-5Q1S',
@@ -139,6 +146,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-27-mi355x-vllm-disagg',
     date: '2026-05-27',
+    publishedAt: '2026-05-27T21:29:50Z',
     tag: 'results',
     logo: LOGO.vllm,
     snapshot: {
@@ -162,6 +170,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-12-dsv4-mi355x-atom-disagg',
     date: '2026-06-12',
+    publishedAt: '2026-06-12T00:00:00Z',
     tag: 'results',
     logo: LOGO.deepseek,
     snapshot: {
@@ -185,6 +194,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-17-minimax-m3-vllm-eagle3',
     date: '2026-06-17',
+    publishedAt: '2026-06-17T21:57:39Z',
     tag: 'results',
     logo: LOGO.minimax,
     href: 'https://x.com/SemiAnalysis_/status/2067366088266915991',
@@ -202,6 +212,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-21-kimi-k25-gb200-cute-dsl',
     date: '2026-06-21',
+    publishedAt: '2026-06-21T00:00:00Z',
     tag: 'optimization',
     logo: LOGO.kimi,
     compare: {
@@ -226,6 +237,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-25-minimax-m3-mi355x-mooncake-atom',
     date: '2026-06-25',
+    publishedAt: '2026-06-25T01:01:45Z',
     tag: 'results',
     logo: LOGO.minimax,
     snapshot: {
@@ -249,6 +261,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-23-gb200-nvl72-kimi-k25-wide-ep',
     date: '2026-04-23',
+    publishedAt: '2026-04-24T00:50:34Z',
     tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb200-nvl72-kimi-k2-5-vllm-wide-ep-3x-vs-b200',
@@ -266,6 +279,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-04-24-dsv4-pro-day-0',
     date: '2026-04-24',
+    publishedAt: '2026-04-24T22:18:44Z',
     tag: 'new-model',
     logo: LOGO.deepseek,
     accelerator: 'b200',
@@ -284,6 +298,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-19-mi355x-qwen35-sglang',
     date: '2026-05-19',
+    publishedAt: '2026-05-19T03:37:36Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -308,6 +323,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-21-mi355x-dsv4-pro-sglang',
     date: '2026-05-21',
+    publishedAt: '2026-05-21T14:53:15Z',
     tag: 'optimization',
     logo: LOGO.amd,
     compare: {
@@ -332,6 +348,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-23-gb200-nvl72-vs-b200-dsr1-disagg',
     date: '2026-05-23',
+    publishedAt: '2026-05-23T00:00:00Z',
     tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb200-nvl72-vs-b200-disagg-deepseek-r1-fp4-dynamo-trt',
@@ -349,6 +366,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-25-mi355x-vs-b200-glm5',
     date: '2026-05-25',
+    publishedAt: '2026-05-25T23:21:55Z',
     tag: 'article',
     logo: LOGO.amd,
     href: '/blog/mi355x-glm5-fp8-sglang-40-cheaper-than-b200',
@@ -366,6 +384,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-26-b200-nvfp4-perf-per-dollar',
     date: '2026-05-26',
+    publishedAt: '2026-05-26T03:42:38Z',
     tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/b200-minimax-m2-5-vllm-nvfp4-vs-h100-fp8-perf-per-dollar',
@@ -383,6 +402,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-27-gb300-vs-gb200-dsv4-pro',
     date: '2026-05-27',
+    publishedAt: '2026-05-27T01:32:30Z',
     tag: 'article',
     logo: LOGO.nvidia,
     href: '/blog/gb300-nvl72-vs-gb200-nvl72-dsv4-pro-vllm-fp4',
@@ -400,6 +420,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-09-dsv4-day-0-to-day-43',
     date: '2026-06-09',
+    publishedAt: '2026-06-09T00:00:00Z',
     tag: 'article',
     logo: LOGO.deepseek,
     href: '/blog/deepseekv4-16t-day-0-to-day-43-performance',
@@ -417,6 +438,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-06-12-minimax-m3-day-0',
     date: '2026-06-12',
+    publishedAt: '2026-06-12T23:45:45Z',
     tag: 'new-model',
     logo: LOGO.minimax,
     accelerator: 'b300',
@@ -435,6 +457,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-17-sglang-0-5-12-dsr1-b300',
     date: '2026-05-17',
+    publishedAt: '2026-05-17T05:40:51Z',
     tag: 'optimization',
     logo: LOGO.sglang,
     compare: {
@@ -459,6 +482,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-18-vllm-0-21-kimi-k25-mi325x',
     date: '2026-05-18',
+    publishedAt: '2026-05-18T04:39:53Z',
     tag: 'optimization',
     logo: LOGO.vllm,
     compare: {
@@ -483,6 +507,7 @@ export const NEWS_2026_Q2: readonly NewsEntry[] = [
   {
     id: '2026-05-28-lmsys-mori',
     date: '2026-05-28',
+    publishedAt: '2026-05-28T00:00:00Z',
     tag: 'article',
     logo: LOGO.sglang,
     href: 'https://www.lmsys.org/blog/2026-05-28-mori/',

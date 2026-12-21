@@ -336,7 +336,9 @@ describe('history projection version', () => {
       // Trainium's vendor display name changed, but recorded entries do not store the vendor.
       // The native GPU token filter excludes jalapeno, so its label cannot change video entries.
       // Web previews are attached at read time and do not enter History snapshots.
-      sources: '2f83bb5b32e1f9801ac175c7c5ae12fe59da6b68c38d5150b45324ef0fdc47ed',
+      // The VR200 TDP changed, but recorded entries use hardware names, not rated watts.
+      // SN50 joined the shared hardware registry; no video entry names it.
+      sources: 'a9b6a1a481b28d2f17b71b201d29462a1b89e278ce561fa09f11cd25451a5b28',
     });
   });
 });

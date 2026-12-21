@@ -218,6 +218,8 @@ export type PowerNormalizationInput = Partial<
     | 'num_decode_gpu'
     | 'prefill_num_workers'
     | 'decode_num_workers'
+    | 'prefill_hw'
+    | 'decode_hw'
     | 'isl'
     | 'osl'
   >

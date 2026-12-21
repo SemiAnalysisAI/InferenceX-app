@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { bucketPowerSeries, bucketTimeMs } from '@/components/gpu-power/power-series';
 import type { InferenceData } from '@/components/inference/types';
+import { mixedPoolRatings } from '@/lib/catalog/pool-specs';
 
 import {
   powerTimelineStatus,
@@ -14,7 +15,12 @@ import {
   type TraceIdentity,
   type PowerTimelineTrace,
   mostCoveredConcurrency,
+  distinctTraceLabelTexts,
+  mixedReferenceLines,
+  uniqueReferenceLines,
+  timelineTdpWatts,
 } from './powerTimeline';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/34716669498';
 const NAME_B =
@@ -286,5 +292,135 @@ describe('traceDistinctions', () => {
     for (const [key, [framework, parallelism, gpus]] of Object.entries(expected)) {
       expect(parts.get(key)).toEqual({ framework, parallelism, gpus });
     }
+  });
+});
+
+const poolRows = (count: number) => Array.from({ length: count }, (_, row) => row);
+
+describe('mixed-hardware rated references', () => {
+  // 192 B200 prefill chips and 128 SN50 decode chips; the row itself is keyed `sn50`.
+  const mixed = { hwKey: 'sn50_vllm', hw: 'sn50', ...MIXED_POOLS };
+
+  it('draws each pool total against its own chip and all chips against the average', () => {
+    const lines = mixedReferenceLines(
+      mixedPoolRatings(mixed)!,
+      {
+        pools: [
+          { role: 'prefill', rows: poolRows(192) },
+          { role: 'decode', rows: poolRows(128) },
+          { role: 'all', rows: poolRows(320) },
+        ],
+      },
+      true,
+    );
+    expect(lines.map((line) => [line.role, line.kind, line.size, line.watts])).toEqual([
+      ['prefill', 'tdp', 192, 192_000],
+      ['prefill', 'utility', 192, 328_320],
+      ['decode', 'tdp', 128, 160_000],
+      ['decode', 'utility', 128, 170_240],
+      ['all', 'tdp', 320, 352_000],
+      ['all', 'utility', 320, 498_560],
+    ]);
+  });
+
+  it('adds up the pool totals for every chip of an uneven deployment', () => {
+    // 8 B200 + 4 SN50: 8 x 1710 + 4 x 1330 = 19,000 W, not 12 x round(1583.33) = 18,996 W.
+    const uneven = { ...mixed, num_prefill_gpu: 8, num_decode_gpu: 4 };
+    const lines = mixedReferenceLines(
+      mixedPoolRatings(uneven)!,
+      { pools: [{ role: 'all', rows: poolRows(12) }] },
+      true,
+    );
+    expect(lines.map((line) => [line.kind, line.watts])).toEqual([
+      ['tdp', 13_000],
+      ['utility', 19_000],
+    ]);
+  });
+
+  it('draws per-GPU lines per chip, and no utility line unless asked', () => {
+    const lines = mixedReferenceLines(
+      mixedPoolRatings(mixed)!,
+      { roles: ['prefill', 'decode', 'all'] },
+      false,
+    );
+    expect(lines.map((line) => [line.role, line.kind, line.size, line.watts])).toEqual([
+      ['prefill', 'tdp', null, 1000],
+      ['decode', 'tdp', null, 1250],
+      ['all', 'tdp', null, 1100],
+    ]);
+  });
+
+  it('reads a pool against its own chip and a single-chip row against its key', () => {
+    expect(timelineTdpWatts(mixed, 'prefill', 192)).toBe(192_000);
+    expect(timelineTdpWatts(mixed, 'decode', 128)).toBe(160_000);
+    expect(timelineTdpWatts(mixed, 'all', 320)).toBe(352_000);
+    expect(timelineTdpWatts(mixed, 'prefill')).toBe(1000);
+    expect(timelineTdpWatts(mixed, 'all')).toBe(1100);
+    // One chip type: every pool is the row's own chip, as before.
+    const single = { ...mixed, prefill_hw: undefined, decode_hw: undefined };
+    expect(timelineTdpWatts(single, 'prefill', 192)).toBe(240_000);
+    expect(timelineTdpWatts(single, 'all')).toBe(1250);
+    expect(timelineTdpWatts({ hwKey: 'b200_sglang' }, 'decode', 4)).toBe(4000);
+    expect(timelineTdpWatts({ hwKey: 'not-a-chip' }, 'all')).toBe(0);
+  });
+});
+
+describe('distinctTraceLabelTexts', () => {
+  it('adds the row\u2019s own hardware to mixed-hardware labels that read the same', () => {
+    // Two deployments with B200 prefill pools and different decode chips, same concurrency.
+    expect(
+      distinctTraceLabelTexts([
+        { text: 'B200 c32 · Prefill', own: 'SN50 (vLLM)' },
+        { text: 'B200 c32 · Prefill', own: 'GB200 NVL72 (Dynamo)' },
+        { text: 'SN50 c32 · Decode', own: 'SN50 (vLLM)' },
+      ]),
+    ).toEqual([
+      'B200 c32 · Prefill (SN50 (vLLM))',
+      'B200 c32 · Prefill (GB200 NVL72 (Dynamo))',
+      'SN50 c32 · Decode',
+    ]);
+  });
+
+  it('leaves single-chip labels as they are, also beside a mixed one that matches', () => {
+    expect(
+      distinctTraceLabelTexts([
+        { text: 'B200 c32 · Prefill', own: null },
+        { text: 'B200 c32 · Prefill', own: 'SN50 (vLLM)' },
+        { text: 'c8' },
+        { text: 'c8' },
+      ]),
+    ).toEqual(['B200 c32 · Prefill', 'B200 c32 · Prefill (SN50 (vLLM))', 'c8', 'c8']);
+  });
+});
+
+describe('uniqueReferenceLines', () => {
+  it('draws a chip shared by a single-chip and a mixed trace once, keeping the first id', () => {
+    const lines = [
+      { id: 'tdp:b200', kind: 'tdp', label: 'B200 TDP 1000 W', watts: 1000 },
+      { id: 'utility:b200', kind: 'utility', label: 'B200 all-in 1710 W', watts: 1.71 * 1000 },
+      { id: 'tdp:mixed:B200:prefill:gpu:1000', kind: 'tdp', label: 'B200 TDP 1000 W', watts: 1000 },
+      {
+        id: 'utility:mixed:B200:prefill:gpu:1710',
+        kind: 'utility',
+        label: 'B200 all-in 1710 W',
+        watts: 1710,
+      },
+      { id: 'tdp:mixed:SN50:decode:gpu:1250', kind: 'tdp', label: 'SN50 TDP 1250 W', watts: 1250 },
+    ];
+    expect(uniqueReferenceLines(lines).map((line) => line.id)).toEqual([
+      'tdp:b200',
+      'utility:b200',
+      'tdp:mixed:SN50:decode:gpu:1250',
+    ]);
+  });
+
+  it('keeps lines that differ in kind, label or watts', () => {
+    const lines = [
+      { kind: 'tdp', label: 'B200 TDP 1000 W', watts: 1000 },
+      { kind: 'utility', label: 'B200 TDP 1000 W', watts: 1000 },
+      { kind: 'tdp', label: 'B200 prefill ×4 TDP 4000 W', watts: 4000 },
+      { kind: 'tdp', label: 'B200 TDP 1000 W', watts: 1100 },
+    ];
+    expect(uniqueReferenceLines(lines)).toEqual(lines);
   });
 });

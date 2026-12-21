@@ -38,6 +38,14 @@ function profileWindow(successes: number, cancelled: number) {
   );
 }
 
+function rejectedResponse(id: string, isl: number) {
+  return JSON.stringify({
+    metadata: { x_request_id: id, benchmark_phase: 'profiling' },
+    error: { type: 'InvalidInferenceResultError', message: 'No content' },
+    metrics: { error_isl: { unit: 'tokens', value: isl } },
+  });
+}
+
 it('counts validated response errors only when normal finishes, sent and prompt tokens close', async () => {
   const csv = Buffer.from(`Endpoint,Type,Metric,total,finished_reason
 w,counter,vllm:prompt_tokens,1020,
@@ -58,13 +66,23 @@ w,histogram,vllm:request_generation_tokens,12,102`);
     }),
   );
   const proof = { sent: 12, completed: 12, cancelled: 0, errors: 2 };
-  for (const variant of ['bound', 'no_log', 'short', 'wrong_input', 'wrong_finish', 'duplicate']) {
+  for (const variant of [
+    'bound',
+    'no_log',
+    'short',
+    'wrong_input',
+    'wrong_finish',
+    'no_finish',
+    'duplicate',
+  ]) {
     const point = makePoint();
     Object.assign(point.metrics, { mean_input_tokens: 100, mean_output_tokens_actual: 10 });
     const input =
       variant === 'wrong_finish'
         ? Buffer.from(csv.toString().replace('12,length', '12,abort'))
-        : csv;
+        : variant === 'no_finish'
+          ? Buffer.from(csv.toString().replace('w,counter,vllm:request_success,12,length\n', ''))
+          : csv;
     const candidate = applyAgentxScrape(point, {}, input);
     const profile = [...lines];
     if (variant === 'duplicate') profile[11] = profile[10]!;
@@ -84,6 +102,107 @@ w,histogram,vllm:request_generation_tokens,12,102`);
       await processAgentxProfile(point.metrics, second, profile, { csv: input, replay: true });
       expect(point.metrics.server_counter_pair_verified).toBe(1);
     } else expect(point.metrics.server_mixed_window).toBe(1);
+  }
+});
+
+it('binds rejected responses by exact prompt closure when the export has no finish reasons', async () => {
+  const completed = 10;
+  const success = Array.from({ length: completed }, (_, i) =>
+    JSON.stringify({
+      metadata: { x_request_id: String(i), benchmark_phase: 'profiling' },
+      metrics: { usage_prompt_tokens: 10000, usage_completion_tokens: 100 },
+    }),
+  );
+  const errorsOnly = { sent: 12, completed: 12, cancelled: 0, errors: 2 };
+  const withCancel = { sent: 12, completed: 11, cancelled: 1, errors: 1 };
+  const cases: [string, number, number, string[], typeof errorsOnly | undefined, boolean][] = [
+    [
+      'two rejected',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 100)],
+      errorsOnly,
+      true,
+    ],
+    [
+      'rejected input off',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 101)],
+      errorsOnly,
+      false,
+    ],
+    [
+      'no phase log',
+      100200,
+      12,
+      [...success, rejectedResponse('a', 100), rejectedResponse('b', 100)],
+      undefined,
+      false,
+    ],
+    [
+      'rejected and served cancel',
+      100600,
+      12,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      true,
+    ],
+    [
+      'served cancel without prompt',
+      100100,
+      12,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+    [
+      'unserved cancel with extra prompt',
+      100600,
+      11,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+    [
+      'more served than cancelled',
+      100600,
+      13,
+      [...success, rejectedResponse('a', 100)],
+      withCancel,
+      false,
+    ],
+  ];
+  for (const [name, prompt, count, lines, logged, verified] of cases) {
+    const point = makePoint();
+    point.config.framework = 'dynamo-sglang';
+    Object.assign(point.metrics, { mean_input_tokens: 10000, mean_output_tokens_actual: 100 });
+    const csv = Buffer.from(`Endpoint,Type,Metric,total,cache_source
+f,counter,dynamo_frontend_output_tokens,1002,
+w,counter,sglang:prompt_tokens,${prompt},
+w,counter,sglang:generation_tokens,1002,
+w,counter,sglang:cached_tokens,60000,device
+w,counter,sglang:cached_tokens,30000,host
+Endpoint,Type,Metric,count,sum
+f,histogram,dynamo_frontend_input_sequence_tokens,${count},${prompt}
+f,histogram,dynamo_frontend_output_sequence_tokens,${count},1002`);
+    const candidate = applyAgentxScrape(point, {}, csv);
+    expect(candidate?.pendingWindow?.finishReasons, name).toBe(false);
+    await processAgentxProfile(point.metrics, candidate, lines, { csv, logged });
+    if (verified && logged) {
+      expect(point.metrics, name).toMatchObject({
+        server_counter_pair_verified: 1,
+        server_phase_response_errors: logged.errors,
+        server_phase_cancellations: logged.cancelled,
+        total_prompt_tokens: prompt,
+        server_gpu_cache_hit_rate: 60000 / prompt,
+        server_cpu_cache_hit_rate: 30000 / prompt,
+      });
+      expect(point.metrics.server_cache_incomplete, name).toBeUndefined();
+    } else {
+      expect(point.metrics.server_mixed_window, name).toBe(1);
+      expect(point.metrics.server_gpu_cache_hit_rate, name).toBeUndefined();
+    }
   }
 });
 
@@ -405,9 +524,10 @@ d,histogram,sglang:e2e_request_latency_seconds,11,1,decode`;
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 0.75,
+      server_cache_worker_excess_requests: 1,
     });
-    expect(retained.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(retained.server_cache_incomplete).toBeUndefined();
     expect(retained.server_warmup_requests_excluded).toBeUndefined();
   });
   it('binds mismatched SGLang legs to their own sums or matching MORI event counts', async () => {
@@ -474,8 +594,10 @@ d,histogram,vllm:request_generation_tokens,10,100,decode`;
     );
     expect(independent.metrics).toMatchObject({
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 800 / 1003,
+      server_cache_worker_excess_requests: 1,
     });
+    expect(independent.metrics.server_cache_incomplete).toBeUndefined();
   });
   const csv = `Endpoint,Type,Metric,total,engine_type,finished_reason
 p,counter,vllm:prompt_tokens,1000,prefill
@@ -544,7 +666,58 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
     );
     expect(metrics.server_mixed_window).toBe(1);
   });
-  it('keeps verified frontend totals but not reuse from an aborted worker window', () => {
+  it('keeps the cancellation budget beside a failed request but grants the failure no allowance', async () => {
+    const input = Buffer.from(combined);
+    const failure = JSON.stringify({
+      metadata: { benchmark_phase: 'profiling', x_request_id: 'failed', was_cancelled: false },
+      error: { type: 'ClientOSError', message: 'Cannot write to closing transport' },
+    });
+    const rejected = JSON.stringify({
+      metadata: { benchmark_phase: 'profiling', x_request_id: 'rejected' },
+      error: { type: 'InvalidInferenceResultError', message: 'No content' },
+      metrics: { error_isl: { unit: 'tokens', value: 10 } },
+    });
+    const proof = { sent: 13, completed: 11, cancelled: 2, errors: 1, requestErrors: 1 };
+    const ingest = async (
+      lines: string[],
+      phase: Parameters<typeof processAgentxProfile>[3],
+      stored: Record<string, number> = {},
+    ) => {
+      const point = makePoint();
+      Object.assign(
+        point.metrics,
+        { mean_input_tokens: 100, mean_output_tokens_actual: 10 },
+        stored,
+      );
+      const candidate = applyAgentxScrape(point, {}, input);
+      await processAgentxProfile(point.metrics, candidate, lines, phase);
+      return point.metrics;
+    };
+    const requests = [...profileWindow(10, 0), failure];
+    const bound = await ingest(requests, { csv: input, logged: proof });
+    expect(bound).toMatchObject({
+      server_counter_pair_verified: 1,
+      server_phase_cancellations: 2,
+      server_phase_request_errors: 1,
+    });
+    expect(bound).not.toHaveProperty('server_phase_response_errors');
+    const cases: [string[], typeof proof][] = [
+      [requests, { ...proof, sent: 12, cancelled: 1 }],
+      [profileWindow(10, 0), proof],
+      [[...requests, rejected], { ...proof, sent: 14, completed: 12, errors: 2 }],
+    ];
+    for (const [lines, logged] of cases) {
+      const withheld = await ingest(lines, { csv: input, logged });
+      expect(withheld.server_mixed_window).toBe(1);
+    }
+    const replay = await ingest(requests, { csv: input, replay: true }, bound);
+    expect(replay.server_counter_pair_verified).toBe(1);
+    const unbound = { ...bound };
+    delete unbound.server_phase_request_errors;
+    const stale = await ingest(requests, { csv: input, replay: true }, unbound);
+    expect(stale.server_mixed_window).toBe(1);
+  });
+  it('keeps verified frontend totals and flags reuse from an aborted worker window', () => {
     const frontend = csv.replace(
       'Endpoint,Type,Metric,count,sum,engine_type',
       'f,counter,dynamo_frontend_input_sequence_tokens,1000,\nf,counter,dynamo_frontend_output_tokens,100,\nEndpoint,Type,Metric,count,sum,engine_type',
@@ -554,13 +727,22 @@ d,histogram,vllm:request_generation_tokens,12,101,decode`;
       total_prompt_tokens: 1000,
       total_generation_tokens: 100,
       server_counter_pair_verified: 1,
-      server_cache_incomplete: 1,
+      server_gpu_cache_hit_rate: 0.8,
+      server_cache_worker_excess_requests: 2,
     });
-    expect(metrics.server_gpu_cache_hit_rate).toBeUndefined();
+    expect(metrics.server_cache_incomplete).toBeUndefined();
     expect(metrics.server_mixed_window).toBeUndefined();
-    expect(
-      check(frontend.replace('decode,abort', 'decode,stop')).metrics.server_gpu_cache_hit_rate,
-    ).toBe(0.8);
+    const clean = check(frontend.replace('decode,abort', 'decode,stop')).metrics;
+    expect(clean.server_gpu_cache_hit_rate).toBe(0.8);
+    expect(clean.server_cache_worker_excess_requests).toBeUndefined();
+    const overlong = check(
+      `${frontend.replace(
+        'f,counter,dynamo_frontend_input_sequence_tokens,1000,',
+        'f,counter,dynamo_frontend_requests_started,11,',
+      )}\nf,histogram,dynamo_frontend_input_sequence_tokens,11,1010,`,
+    ).metrics;
+    expect(overlong).toMatchObject({ server_mixed_window: 1, server_cache_incomplete: 1 });
+    expect(overlong.server_cache_worker_excess_requests).toBeUndefined();
   });
   it('does not use a mismatched count, sum, engine, reason or insufficient normal finishes', () => {
     for (const data of [

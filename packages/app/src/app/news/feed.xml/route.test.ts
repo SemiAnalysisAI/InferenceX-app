@@ -13,6 +13,10 @@ describe('GET /news/feed.xml', () => {
     for (const [index, { id }] of entries.entries()) {
       expect(items[index]).toContain(`<link>${SITE_URL}/news/${id}</link>`);
       expect(items[index]).toContain(`<guid isPermaLink="false">${SITE_URL}/news#${id}</guid>`);
+      const image = `${SITE_URL}/news/${id}/thumbnail.png`;
+      expect(items[index]).toContain(`<media:thumbnail url="${image}" width="1200" height="630"/>`);
+      expect(items[index]).toContain(`<enclosure url="${image}" length="0" type="image/png"/>`);
     }
+    expect(xml).toContain('xmlns:media="http://search.yahoo.com/mrss/"');
   });
 });

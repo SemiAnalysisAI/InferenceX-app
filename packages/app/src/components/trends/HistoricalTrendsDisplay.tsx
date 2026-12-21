@@ -60,12 +60,14 @@ import { cn, getDisplayLabel } from '@/lib/shared/utils';
 import { useThemeColors } from '@/hooks/useThemeColors';
 import {
   includesJalapenoResult,
-  includesVeraRubinResult,
+  includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { metricChartTitle, metricLabel } from '@/lib/charts/chart-utils';
@@ -462,9 +464,15 @@ export default function HistoricalTrendsDisplay() {
   );
 
   const showsJalapenoPreview = includesJalapenoResult(lineConfigs.map((config) => config.hwKey));
-  const showsVeraRubinPreview = includesVeraRubinResult(lineConfigs.map((config) => config.hwKey));
+  const showsVeraRubinPreview = includesVeraRubinPreview(
+    lineConfigs,
+    selectedModel,
+    selectedScenario,
+    selectedPrecisions,
+  );
   const showsTpuv7Preview = includesTpuv7Result(lineConfigs.map((config) => config.hwKey));
   const showsTrainium3Preview = includesTrainium3Result(lineConfigs.map((config) => config.hwKey));
+  const showsSn50Preview = includesSn50Result(lineConfigs.map((config) => config.hwKey));
 
   // Chart heading: model, workload and the view's title, with the result's preview notices.
   const caption = (title: string, qualifier: string | null) => (
@@ -484,6 +492,7 @@ export default function HistoricalTrendsDisplay() {
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 

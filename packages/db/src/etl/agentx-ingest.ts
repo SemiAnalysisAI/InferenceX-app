@@ -34,6 +34,8 @@ interface HistogramEvidence {
 interface ProfileCandidate {
   pendingWindow?: {
     normalFinishes?: number;
+    /** vLLM exports finish reasons, even when reconciliation drops them or they cannot bind this window. */
+    finishReasons: boolean;
     excess: number;
     prompt: number;
     generation: number;
@@ -199,7 +201,6 @@ function measuredMoriRequests(leg: Scrape, role: string) {
 }
 
 interface ScrapeReview {
-  workerCacheMismatch?: boolean;
   coverageOnly?: boolean;
   prefillBootstrap?: number;
 }
@@ -248,6 +249,7 @@ function holdCache(metrics: Record<string, number>) {
   for (const key of CACHE_RATE_KEYS) delete metrics[key];
   delete metrics.server_cache_tiers_verified;
   delete metrics.server_cache_hit_rate_source;
+  delete metrics.server_cache_worker_excess_requests;
   metrics.server_cache_incomplete = 1;
 }
 
@@ -413,6 +415,7 @@ export function applyAgentxScrape(
   }
   delete metrics.server_counter_pair_verified;
   delete metrics.server_mixed_window;
+  delete metrics.server_cache_worker_excess_requests;
   const coverage = clientCoverage(raw, metrics);
   const { values, scrape, histogramConflict, vllmDecode, vllmPrefill, sglangLegs, useFrontend } =
     deriveAgentxMeasurement({
@@ -677,10 +680,12 @@ export function applyAgentxScrape(
       });
     }
   }
-  if (useFrontend && (workerAborts || splitPopulation)) {
-    holdCache(metrics);
-    if (review) review.workerCacheMismatch = true;
-  }
+  // Worker cache counters then cover a few more requests than the frontend
+  // pair. Publish the rates and record how many, never withhold them.
+  // Trace linking can fill the rates later, so record it without them too.
+  if (useFrontend && (workerAborts || splitPopulation) && !metrics.server_cache_incomplete)
+    metrics.server_cache_worker_excess_requests =
+      Math.max(workerAborts || 0, splitPopulation) - completed;
   // Ordinary drift merits a trace check. Only a corroborated longer window
   // or a measured abort invalidates a verified pair before that check.
   if (
@@ -700,12 +705,14 @@ export function applyAgentxScrape(
           'server_cache_tiers_verified',
           'server_cache_hit_rate_source',
           'server_cache_incomplete',
+          'server_cache_worker_excess_requests',
         ]
           .filter((key) => key in metrics)
           .map((key) => [key, metrics[key]!]),
       );
       candidate.pendingWindow = {
         normalFinishes: !useFrontend && !config.disagg && finishes ? finishes.normal : undefined,
+        finishReasons: [...scrape.keys()].some((name) => name.startsWith('vllm:')),
         excess: population - completed,
         prompt: metrics.total_prompt_tokens,
         generation: metrics.total_generation_tokens,
@@ -821,6 +828,8 @@ export async function processAgentxProfile(
   const previous = phase?.replay ? metrics.server_phase_cancellations : undefined;
   const priorErrors = phase?.replay ? (metrics.server_phase_response_errors ?? 0) : 0;
   delete metrics.server_phase_response_errors;
+  const priorFailed = phase?.replay ? (metrics.server_phase_request_errors ?? 0) : 0;
+  delete metrics.server_phase_request_errors;
   const priorHash: unknown = phase?.replay ? metrics.server_phase_fingerprint : undefined;
   delete metrics.server_phase_cancellations;
   delete metrics.server_phase_fingerprint;
@@ -841,7 +850,8 @@ export async function processAgentxProfile(
         ? null
         : undefined;
   const count = phase?.replay ? previous : observedCount;
-  const errors = phase?.replay ? priorErrors : (proof?.errors ?? 0);
+  const failed = phase?.replay ? priorFailed : (proof?.requestErrors ?? 0);
+  const errors = phase?.replay ? priorErrors + priorFailed : (proof?.errors ?? 0);
   // Archive replays have no log file. Bind its original observation to both
   // inputs, the completed population and the logged count, not just a run ID.
   const fingerprint =
@@ -853,6 +863,7 @@ export async function processAgentxProfile(
               count,
               phase.csv.length,
               ...(errors ? [errors] : []),
+              ...(failed ? [failed] : []),
             ]),
           )
           .update(phase.csv)
@@ -882,7 +893,9 @@ export async function processAgentxProfile(
   const conflictingLog =
     phase?.replay &&
     phase.logged !== undefined &&
-    (observedCount !== previous || (proof?.errors ?? 0) !== priorErrors);
+    (observedCount !== previous ||
+      (proof?.errors ?? 0) !== errors ||
+      (proof?.requestErrors ?? 0) !== failed);
   const replayed =
     errors && candidate && typeof count === 'number'
       ? {
@@ -890,6 +903,7 @@ export async function processAgentxProfile(
           completed: candidate.completed + errors,
           cancelled: count,
           errors,
+          requestErrors: failed,
         }
       : count;
   const logged = conflictingLog
@@ -898,21 +912,41 @@ export async function processAgentxProfile(
       ? undefined
       : (proof ?? replayed);
   // A response validator can reject output the engine completed. Require
-  // exact normal finishes and prompt closure, not just an error count.
+  // exact prompt closure over the rejected requests, not just an error count.
   const successful = usage.result();
   const errorInput = cancellations?.errorInputs();
+  // Prompt tokens the server counted beyond the successful and rejected requests.
+  const unexplained =
+    pending && successful && typeof errorInput === 'number'
+      ? pending.prompt - successful.server_response_prompt_tokens - errorInput
+      : null;
+  // Extra server requests that are not rejected responses: cancellations the engine saw.
+  const servedCancellations = pending ? pending.excess - errors : -1;
+  // A failed request has no response usage to close on. It leaves the
+  // cancellation count intact but earns no allowance of its own.
   const errorsBound =
     !errors ||
     (pending &&
       logged &&
       typeof logged === 'object' &&
-      logged.cancelled === 0 &&
-      logged.sent === pending.normalFinishes &&
-      pending.excess === errors &&
-      successful &&
-      typeof errorInput === 'number' &&
-      pending.prompt === successful.server_response_prompt_tokens + errorInput &&
-      pending.generation >= successful.server_response_generation_tokens);
+      (failed
+        ? failed === errors && pending.excess <= logged.cancelled
+        : successful &&
+          unexplained !== null &&
+          pending.generation >= successful.server_response_generation_tokens &&
+          (pending.finishReasons
+            ? logged.cancelled === 0 &&
+              logged.sent === pending.normalFinishes &&
+              pending.excess === errors &&
+              unexplained === 0
+            : // Without finish reasons (SGLang), the exact closure binds the rejected requests.
+              // JSONL omits a cancelled request's prompt, so each one the engine counted can
+              // only add tokens, and the log must account for it.
+              servedCancellations >= 0 &&
+              servedCancellations <= logged.cancelled &&
+              (servedCancellations === 0
+                ? unexplained === 0
+                : unexplained >= servedCancellations))));
   // Recovery is provisional until EOF. Invalid records, duplicate requests
   // or stream failures cannot turn a partial cancellation count into credit.
   if (
@@ -936,7 +970,8 @@ export async function processAgentxProfile(
       if (logged && digest && typeof count === 'number')
         Object.assign(metrics, {
           server_phase_cancellations: count,
-          ...(errors ? { server_phase_response_errors: errors } : {}),
+          ...(errors > failed ? { server_phase_response_errors: errors - failed } : {}),
+          ...(failed ? { server_phase_request_errors: failed } : {}),
           server_phase_fingerprint: digest,
         });
     }

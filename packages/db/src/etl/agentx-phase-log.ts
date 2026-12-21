@@ -8,7 +8,7 @@ const runner =
 const sending =
   /^sending complete \| sent=(?<sent>[\d,]+), completed=(?<done>[\d,]+), in_flight=(?<active>[\d,]+)(?: \| sessions: sent=[\d,]+, completed=[\d,]+)?(?: \| timeout_triggered=(?:True|False))?$/u;
 const complete =
-  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), errors=0(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
+  /^complete \| completed=(?<done>[\d,]+), cancelled=(?<cancelled>[\d,]+), errors=(?<failed>[\d,]+)(?: \| sessions: completed=[\d,]+, cancelled=[\d,]+)? \| elapsed=[\d,]+(?:\.\d+)?s(?: \| grace_period_timeout=(?:True|False))?$/u;
 
 function requestCount(value: string | undefined) {
   if (!value || !/^(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/u.test(value)) return NaN;
@@ -21,6 +21,8 @@ export interface AgentxPhaseProof {
   completed: number;
   cancelled: number;
   errors: number;
+  /** Error records PhaseRunner counted as failed requests, with no response to validate. */
+  requestErrors?: number;
 }
 
 export async function phaseCount(
@@ -33,6 +35,7 @@ export async function phaseCount(
   let atSend = 0;
   let finalCompleted: number | undefined;
   let cancelled: number | undefined;
+  let failed = 0;
   let errors: number | undefined;
   for await (const line of lines) {
     if (line.includes('PhaseRecordsStats(phase=CreditPhase.PROFILING')) {
@@ -58,7 +61,7 @@ export async function phaseCount(
         fields.get('final_requests_completed') !== String(finalCompleted) ||
         fields.get('final_requests_cancelled') !== String(cancelled) ||
         !['None', String(sent)].includes(fields.get('final_requests_sent') ?? '') ||
-        fields.get('final_request_errors') !== '0' ||
+        fields.get('final_request_errors') !== String(failed) ||
         fields.get('was_cancelled') !== 'False'
       )
         return null;
@@ -89,16 +92,29 @@ export async function phaseCount(
     if (!final || cancelled !== undefined || sent === undefined) return null;
     finalCompleted = requestCount(final.done);
     cancelled = requestCount(final.cancelled);
-    if (atSend > finalCompleted || finalCompleted + cancelled !== sent) return null;
+    failed = requestCount(final.failed);
+    if (
+      !Number.isSafeInteger(failed) ||
+      atSend > finalCompleted ||
+      finalCompleted + cancelled !== sent
+    )
+      return null;
   }
   if (
     sent === undefined ||
     finalCompleted === undefined ||
     cancelled === undefined ||
+    failed > (errors ?? 0) ||
     finalCompleted - completed !== (errors ?? 0)
   )
     return null;
-  return { sent, completed: finalCompleted, cancelled, errors: errors ?? 0 };
+  return {
+    sent,
+    completed: finalCompleted,
+    cancelled,
+    errors: errors ?? 0,
+    ...(failed ? { requestErrors: failed } : {}),
+  };
 }
 
 // Never borrow a log from a parent run, sibling concurrency or rotated file.

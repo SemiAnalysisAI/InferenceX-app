@@ -7,8 +7,9 @@ import {
 import { comparisonEntryDate } from '@/components/inference/utils/comparisonEntry';
 import { agenticDetailHref } from '@/lib/agentx/agentic-detail-link';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
+import { chipLabel, mixedPoolHardware, mixedPoolLabel } from '@/lib/catalog/pool-specs';
 import { canReproduce } from '@/lib/reproduce/gpu-vendor';
-import { isPreviewHardware } from '@/components/ui/official-preview-notice';
+import { isPreviewResult } from '@/components/ui/official-preview-notice';
 import type { Locale } from '@/lib/i18n/i18n';
 import {
   ALL_IN_MEASURED_AGENTIC_NOTE,
@@ -37,6 +38,7 @@ import type {
   SystemPowerUnsupportedReason,
 } from '@/lib/power/modeled-system-power';
 import { SYSTEM_POWER_MODEL_SOURCE_URL } from '@/lib/power/system-power-categories';
+import { isVeraRack } from '@/lib/power/rack-sockets';
 import type { SystemPowerWorkload } from '@/lib/power/system-power-model';
 
 import type { HardwareConfig, InferenceData, OverlayData } from '@/components/inference/types';
@@ -59,7 +61,7 @@ import { reconstructedRoleEnergy } from '@/components/inference/utils/role-energ
 import {
   configSegmentLabel,
   meaningfulParallelismSize,
-  parallelismLabel,
+  pointParallelismLabel,
 } from '@/components/inference/utils/parallelism-label';
 import {
   cacheImplementationLabel,
@@ -92,37 +94,7 @@ export interface TooltipConfig {
 const asBool = (v: boolean | string | undefined): boolean | undefined =>
   typeof v === 'string' ? v === 'true' : v;
 
-export const getPointLabel = (d: InferenceData): string => {
-  const aggregateDcp = meaningfulParallelismSize(d.prefill_dcp_size, d.decode_dcp_size);
-  const aggregatePcp = meaningfulParallelismSize(d.prefill_pcp_size, d.decode_pcp_size);
-  const label = parallelismLabel({
-    tp: d.decode_tp ?? d.tp,
-    dp: d.dp,
-    ep: d.ep,
-    pp: d.pp,
-    dcp: d.disagg ? (d.decode_dcp_size ?? d.prefill_dcp_size) : aggregateDcp,
-    pcp: d.disagg ? (d.decode_pcp_size ?? d.prefill_pcp_size) : aggregatePcp,
-    dpAttention: asBool(d.dp_attention),
-    disagg: d.disagg,
-    isMultinode: d.is_multinode,
-    prefillTp: d.prefill_tp,
-    prefillEp: d.prefill_ep,
-    prefillPp: d.prefill_pp,
-    prefillDcp: d.prefill_dcp_size,
-    prefillPcp: d.prefill_pcp_size,
-    prefillDwdp: d.prefill_dwdp_size,
-    prefillDpAttention: asBool(d.prefill_dp_attention),
-    prefillNumWorkers: d.prefill_num_workers,
-    decodeTp: d.decode_tp,
-    decodeEp: d.decode_ep,
-    decodePp: d.decode_pp,
-    decodeDcp: d.decode_dcp_size,
-    decodePcp: d.decode_pcp_size,
-    decodeDpAttention: asBool(d.decode_dp_attention),
-    decodeNumWorkers: d.decode_num_workers,
-  });
-  return label;
-};
+export const getPointLabel = (d: InferenceData): string => pointParallelismLabel(d);
 
 const labelColon = (label: string) => (/[\u4E00-\u9FFF]/u.test(label) ? '：' : ':');
 
@@ -367,6 +339,19 @@ const SYSTEM_POWER_STRINGS = {
           'Includes the trays’ Grace CPUs; excludes separate CPU-only frontend/router hosts.',
       },
     } satisfies Record<SystemPowerUnit, unknown>,
+    /** Replaces the Grace tray lines on a Vera Rubin rack, whose fanless trays have no other module line. */
+    veraTray: {
+      cpuSocket: 'Measured Vera socket power',
+      assumptions: {
+        measured:
+          'Measured: GPU boards and whole Vera sockets (ACPI total input). Modeled: tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
+        modeled:
+          'Measured: GPU boards. Modeled: Vera sockets at 184 W idle or 194 W serving (idle plus the Grace serving delta) (no validated Vera-socket telemetry for this run), tray NICs, optics, drives, BlueField-4 DPU and 54 V conversion; NVSwitch trays and power shelves. Trays are fanless.',
+      },
+      normalization:
+        'The measured trays fold into an 18-tray rack at their mean GPU power (and measured Vera power, when available); each tray takes 1/18 of the rack, divided by its four GPUs.',
+      boundary: 'Includes the trays’ Vera CPUs; excludes separate CPU-only frontend/router hosts.',
+    },
     model: 'Power model source',
     unavailable: 'System-power estimate unavailable',
     reasons: {
@@ -433,6 +418,18 @@ const SYSTEM_POWER_STRINGS = {
         boundary: '计入 tray 内的 Grace CPU；不计入独立的纯 CPU 前端或路由主机。',
       },
     } satisfies Record<SystemPowerUnit, unknown>,
+    veraTray: {
+      cpuSocket: 'Vera socket 实测功耗',
+      assumptions: {
+        measured:
+          '实测：GPU 板卡和整个 Vera socket（ACPI 总输入功耗）。建模：tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
+        modeled:
+          '实测：GPU 板卡。建模：Vera socket 空闲时按 184 W 计，服务时按 194 W 计（空闲值加上 Grace 的服务增量）（该运行没有通过验证的 Vera socket 遥测），tray 内的网卡、光模块、硬盘、BlueField-4 DPU 和 54 V 转换损耗，以及 NVSwitch tray 和电源架。tray 无风扇。',
+      },
+      normalization:
+        '实测 tray 按 GPU 平均功耗（以及可用时的 Vera 实测功耗）合并为一个 18 tray 的机架；每个 tray 分摊机架的 1/18，再除以 tray 内 4 张 GPU。',
+      boundary: '计入 tray 内的 Vera CPU；不计入独立的纯 CPU 前端或路由主机。',
+    },
     model: '功耗模型来源',
     unavailable: '无法估算系统功耗',
     reasons: {
@@ -474,7 +471,10 @@ const modeledSystemPowerHTML = (estimate: SystemPowerEstimate, locale: Locale): 
       ? ''
       : tooltipLine(t.unavailable, t.reasons[estimate.reason]);
   }
-  const u = t.units[estimate.unit];
+  const u =
+    estimate.unit === 'nvl72-tray' && isVeraRack(estimate.hardware)
+      ? { ...t.units['nvl72-tray'], ...t.veraTray }
+      : t.units[estimate.unit];
   const cpuSocket =
     estimate.measuredCpuSocketWatts === null
       ? ''
@@ -888,13 +888,30 @@ const chipPowerTableHTML = (d: InferenceData, locale: Locale): string => {
   return chip + rolePowerTableHTML(d, locale);
 };
 
+/** `Prefill · B200` when the pools run on different chips; the pool name alone otherwise. */
+const poolNameWithChip = (d: InferenceData, name: string, pool: 'prefill' | 'decode'): string => {
+  const mixed = mixedPoolHardware(d);
+  if (!mixed) return name;
+  return `${name} · ${chipLabel(pool === 'prefill' ? mixed.prefillHw : mixed.decodeHw)}`;
+};
+
 const rolePowerTableHTML = (d: InferenceData, locale: Locale): string => {
   const m = MEASURED_TABLE_STRINGS[locale];
   const energy = reconstructedRoleEnergy(d);
   const roles = (
     [
-      [m.prefill, d.num_prefill_gpu, d.prefill_avg_power_w, energy?.prefillShare],
-      [m.decode, d.num_decode_gpu, d.decode_avg_power_w, energy && 100 - energy.prefillShare],
+      [
+        poolNameWithChip(d, m.prefill, 'prefill'),
+        d.num_prefill_gpu,
+        d.prefill_avg_power_w,
+        energy?.prefillShare,
+      ],
+      [
+        poolNameWithChip(d, m.decode, 'decode'),
+        d.num_decode_gpu,
+        d.decode_avg_power_w,
+        energy && 100 - energy.prefillShare,
+      ],
     ] as const
   ).filter((entry) => isRate(entry[2]));
   if (roles.length === 0) return '';
@@ -1316,6 +1333,8 @@ const PARALLELISM_STRINGS = {
     disaggregated: 'Disaggregated',
     singleNodeDisagg: 'Single-node disaggregated',
     multiNodeDisagg: 'Multi-node disaggregated',
+    heterogeneous: (deployment: string) =>
+      `Heterogeneous ${deployment.charAt(0).toLowerCase()}${deployment.slice(1)}`,
     prefill: 'Prefill',
     decode: 'Decode',
     gpusUnit: 'Chips',
@@ -1337,6 +1356,7 @@ const PARALLELISM_STRINGS = {
     disaggregated: '分离式',
     singleNodeDisagg: '单节点分离式',
     multiNodeDisagg: '多节点分离式',
+    heterogeneous: (deployment: string) => `异构${deployment}`,
     prefill: '预填充',
     decode: '解码',
     gpusUnit: '个芯片',
@@ -1426,8 +1446,12 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
   const bool = (v: boolean | string | undefined) =>
     v === undefined ? '?' : asBool(v) ? t.yes : t.no;
   type Cell = string | number | undefined;
+  // A heterogeneous deployment names the chip each pool runs on.
+  const mixed = mixedPoolHardware(d);
   const role = (prefill: boolean): Record<string, Cell> => ({
-    role: prefill ? t.prefill : t.decode,
+    role: prefill
+      ? poolNameWithChip(d, t.prefill, 'prefill')
+      : poolNameWithChip(d, t.decode, 'decode'),
     chips: prefill ? d.num_prefill_gpu : d.num_decode_gpu,
     TP: (prefill ? d.prefill_tp : d.decode_tp) ?? d.tp,
     PP: (prefill ? d.prefill_pp : d.decode_pp) ?? d.pp,
@@ -1454,7 +1478,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
             d.prefill_dwdp_size && d.prefill_dwdp_size > 1 ? d.prefill_num_workers : undefined,
         },
       ];
-  const deployment = d.disagg
+  const topology = d.disagg
     ? d.is_multinode === undefined
       ? t.disaggregated
       : d.is_multinode
@@ -1463,6 +1487,8 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
     : d.is_multinode
       ? t.multiNode
       : t.singleNode;
+  // Prefill and decode pools on different chip types.
+  const deployment = mixed ? t.heterogeneous(topology) : topology;
   const compact = (r: Record<string, Cell>) => {
     if (r.DPA === '?') return `TP${r.TP}${typeof r.EP === 'number' ? ` / EP${r.EP}` : ''}`;
     return configSegmentLabel(
@@ -1482,7 +1508,7 @@ const topologyHTML = (d: InferenceData, locale: Locale): string => {
       d.disagg
         ? `${pinnedFactsHTML(d, locale, deployment)}<div class="pinned-table-scroll"><table class="pinned-topology pinned-compact-topology" aria-label="${t.configuration}">
       <thead><tr><th></th><th>${t.gpusUnit}</th><th>${t.configuration}</th><th>${t.workers}</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${r.role}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
+      <tbody>${rows.map((r) => `<tr><td>${escapeHtml(String(r.role))}</td><td>${r.chips ?? '?'}</td><td><strong>${compact(r)}</strong></td><td>${r.workers ?? '?'}</td></tr>`).join(' ')}</tbody>
     </table></div>`
         : pinnedFactsHTML(d, locale, deployment, `<strong>${compact(rows[0])}</strong>`)
     }
@@ -1723,7 +1749,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
     subtitle: [
       engines,
       d.precision.toUpperCase(),
-      powerX && !overlayData && isPreviewHardware(d.hwKey) && POWERX_VOCAB[locale].preview,
+      powerX && !overlayData && isPreviewResult(d) && POWERX_VOCAB[locale].preview,
     ]
       .filter(Boolean)
       .join(' · '),
@@ -1732,7 +1758,7 @@ export const buildPointDetails = (config: TooltipConfig): PointDetails => {
       ? `${comparisonDate}${d.actualDate && d.actualDate !== entryDate ? ` ${t.dataFrom(ownDate)}` : ''}`
       : (config.comparisonLabel ?? ownDate),
     html: powerX
-      ? `<div class="pinned-facts">${escapeHtml(POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
+      ? `<div class="pinned-facts">${escapeHtml(mixedPoolLabel(d, HOVER_STRINGS[locale].pools) ?? POWERX_VOCAB[locale].gpus(d.physicalChips ?? d.tp))} · ${escapeHtml(t.concurrent(d.conc))}</div>
         ${metrics}${note ? `<p class="pinned-note">${escapeHtml(note)}</p>` : ''}
         ${power}
         <details data-run-config class="pinned-power-details">
@@ -1758,10 +1784,12 @@ const HOVER_STRINGS = {
   en: {
     conc: (n: number | string) => `conc ${n}`,
     chips: (n: number) => `${n} ${n === 1 ? 'chip' : 'chips'}`,
+    pools: { prefill: 'prefill', decode: 'decode' },
   },
   zh: {
     conc: (n: number | string) => `并发 ${n}`,
     chips: (n: number) => `${n} 芯片`,
+    pools: { prefill: '预填充', decode: '解码' },
   },
 } as const;
 
@@ -1820,7 +1848,7 @@ export const generateHoverTooltipContent = (config: HoverTooltipConfig): string 
   const hwEntry = (overlayData?.hardwareConfig ?? config.hardwareConfig)[d.hwKey];
   const system = hwEntry ? getDisplayLabel(getPointHardwareConfig(d, hwEntry)) : String(d.hwKey);
   const setup = [
-    t.chips(d.physicalChips ?? d.tp),
+    mixedPoolLabel(d, t.pools) ?? t.chips(d.physicalChips ?? d.tp),
     getPointLabel(d) || `TP${d.tp}`,
     speculativeDecodingName({ method: d.spec_decoding, algorithm: d.spec_algorithm }, d.model),
   ].filter(Boolean);

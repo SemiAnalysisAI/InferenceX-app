@@ -25,6 +25,8 @@ export interface LineLabelSeries<TPoint extends CartesianPoint> {
   label: string;
   color: string;
   points: readonly TPoint[];
+  /** Anchor at the rightmost point first, as a flat reference line labels its value. */
+  anchorEnd?: boolean;
 }
 
 export interface LineLabelPlacement {
@@ -35,6 +37,8 @@ export interface LineLabelPlacement {
   x: number;
   y: number;
   visible: boolean;
+  /** A flat reference line, labeled at its right end and always named: its pill is the value. */
+  anchorEnd?: boolean;
 }
 
 export interface RectBounds {
@@ -88,7 +92,7 @@ export function pillShiftIntoBounds(rect: RectBounds, bounds: RectBounds): Carte
 }
 
 function pillLocalBox(node: SVGGElement): RectBounds | null {
-  const background = node.querySelector<SVGRectElement>('.ll-bg');
+  const background = node.querySelector<SVGRectElement>('.ll-bg, .pl-bg');
   if (!background) return null;
   const x = Number(background.getAttribute('x'));
   const y = Number(background.getAttribute('y'));
@@ -111,6 +115,7 @@ function pillBoxAt(local: RectBounds, tx: number, ty: number): RectBounds {
 interface PillLayoutItem {
   node: SVGGElement;
   label: LineLabelPlacement;
+  anchors?: CartesianPoint[];
 }
 
 export interface PillOccluder {
@@ -189,7 +194,7 @@ export function fitPillSegments<
       if (!placed) {
         // A line is free here but not even its first word fits: shorten that word alone and
         // carry on with the next line, or shorten everything left on the last line.
-        const word = canWrap ? (/^\s*\S+/u.exec(text)?.[0] ?? text) : text;
+        const word = canWrap ? (/^\s*(?:\S|\u00A0)+/u.exec(text)?.[0] ?? text) : text;
         placed = shortenText(word, room, segment.weight, measure);
         // A word cut to a single letter mid-label reads as noise; drop the rest instead.
         if (word.length < text.length && (placed.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < 2)
@@ -216,6 +221,9 @@ export function fitPillSegments<
   return fitted;
 }
 
+// The end of each word a pill may wrap after; a no-break space joins its neighbours.
+const BREAK_AFTER = /(?:\S|\u00A0)(?=[^\S\u00A0])/gu;
+
 const hasWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 /** The longest run of whole words from the start of `text` that fits in `room`. */
@@ -225,7 +233,7 @@ function wordPrefix(
   weight: string,
   measure: (text: string, weight: string) => number,
 ): string {
-  const ends = [...text.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const ends = [...text.matchAll(BREAK_AFTER)].map((match) => match.index + 1).toReversed();
   for (const end of ends) {
     const head = text.slice(0, end);
     if (hasWord(head) && measure(head, weight) <= room) return head;
@@ -243,7 +251,7 @@ function shortenText(
   const lead = /^\s*\(/u.exec(text)?.[0] ?? '';
   const close = text.endsWith(')') ? ')' : '';
   const body = text.slice(lead.length, text.length - close.length);
-  const wordEnds = [...body.matchAll(/\S(?=\s)/gu)].map((match) => match.index + 1).toReversed();
+  const wordEnds = [...body.matchAll(BREAK_AFTER)].map((match) => match.index + 1).toReversed();
   const charEnds = Array.from({ length: body.length - 1 }, (_, index) => body.length - 1 - index);
   for (const length of [...wordEnds, ...charEnds]) {
     const prefix = body.slice(0, length).trimEnd();
@@ -294,17 +302,26 @@ function boundOccluder(occluder: PillOccluder): BoundedOccluder {
   return { ...occluder, bounds };
 }
 
-function coversOtherPath(
+function coversPath(
   box: RectBounds,
-  key: string,
-  occluders: readonly BoundedOccluder[],
+  { points, bounds }: BoundedOccluder,
+  allowForBend = false,
 ): boolean {
-  for (const { key: occluderKey, points, bounds } of occluders) {
-    if (occluderKey === key || !rectsOverlap(box, bounds)) continue;
-    if (points.length === 1) return true;
-    for (let i = 1; i < points.length; i++) {
-      if (segmentHitsRect(points[i - 1], points[i], box)) return true;
-    }
+  if (!rectsOverlap(box, bounds)) return false;
+  if (points.length === 1) return true;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    // A monotone spline stays inside the rectangle between consecutive points.
+    if (allowForBend && points.length > 2) {
+      const span = {
+        left: Math.min(a.x, b.x),
+        right: Math.max(a.x, b.x),
+        top: Math.min(a.y, b.y),
+        bottom: Math.max(a.y, b.y),
+      };
+      if (rectsOverlap(box, span)) return true;
+    } else if (segmentHitsRect(a, b, box)) return true;
   }
   return false;
 }
@@ -383,18 +400,16 @@ function alternateAnchors(
   primary: CartesianPoint,
   lines: readonly BoundedOccluder[],
   bounds: RectBounds,
+  points = lines.filter((line) => line.key === key).flatMap((line) => line.points),
 ): CartesianPoint[] {
-  const inside = lines
-    .filter((line) => line.key === key)
-    .flatMap((line) => line.points)
-    .filter(
-      (point) =>
-        point.x >= bounds.left &&
-        point.x <= bounds.right &&
-        point.y >= bounds.top &&
-        point.y <= bounds.bottom &&
-        (point.x !== primary.x || point.y !== primary.y),
-    );
+  const inside = points.filter(
+    (point) =>
+      point.x >= bounds.left &&
+      point.x <= bounds.right &&
+      point.y >= bounds.top &&
+      point.y <= bounds.bottom &&
+      (point.x !== primary.x || point.y !== primary.y),
+  );
   const step = Math.max(1, inside.length / ALTERNATE_ANCHORS);
   const picked: CartesianPoint[] = [];
   for (let index = step / 2; index < inside.length; index += step) {
@@ -423,7 +438,7 @@ function layoutPills(
   const lines = occluders.filter((occluder) => occluder.points.length > 0).map(boundOccluder);
   let shown = 0;
 
-  for (const { node, label } of items) {
+  for (const { node, label, anchors } of items) {
     const primary = { x: label.x, y: label.y };
     const tx0 = label.x + offsetX;
     const ty0 = label.y + offsetY;
@@ -441,6 +456,8 @@ function layoutPills(
       const ty = cy + shift.y;
       return { tx, ty, box: pillBoxAt(local, tx, ty) };
     };
+    const ownCurve = anchors && lines.find((line) => line.key === label.key);
+    let acrossOwnCurve: ReturnType<typeof placeNear>;
     const placeNear = (anchor: CartesianPoint, avoidLines = true, reach = maxLeader) => {
       const ax = anchor.x + offsetX;
       const ay = anchor.y + offsetY;
@@ -496,7 +513,13 @@ function layoutPills(
           const length = Math.hypot(end.x - anchor.x, end.y - anchor.y);
           if (length > reach) continue;
           if (placed.some((other) => rectsStrictlyOverlap(box, other))) continue;
-          if (avoidLines && coversOtherPath(box, label.key, lines)) continue;
+          const crossesOwn = ownCurve && coversPath(box, ownCurve);
+          if (
+            avoidLines &&
+            lines.some((line) => line.key !== label.key && coversPath(box, line, crossesOwn))
+          ) {
+            continue;
+          }
           const moved = Math.hypot(candidate.tx - ax, candidate.ty - ay) > LEADER_MIN_SHIFT;
           if (
             avoidLines &&
@@ -504,6 +527,11 @@ function layoutPills(
             length >= LEADER_MIN_GAP &&
             leaderCrossesOtherPath(anchor, end, label.key, lines)
           ) {
+            continue;
+          }
+          // A caption may cover its own curve as a last resort.
+          if (crossesOwn) {
+            acrossOwnCurve ??= { ...candidate, anchor, moved };
             continue;
           }
           return { ...candidate, anchor, moved };
@@ -515,11 +543,12 @@ function layoutPills(
 
     let chosen = shown < limit ? placeNear(primary) : undefined;
     if (shown < limit && !chosen) {
-      for (const anchor of alternateAnchors(label.key, primary, lines, bounds)) {
+      for (const anchor of alternateAnchors(label.key, primary, lines, bounds, anchors)) {
         chosen = placeNear(anchor);
         if (chosen) break;
       }
     }
+    chosen ??= acrossOwnCurve;
     // Naming every curve: reach anywhere in the plot on a leader line, then let the
     // pill cross other lines, and only as a last resort overlap another pill. Curves
     // anchored outside the plot (zoomed out of view) are left unlabeled.
@@ -528,7 +557,7 @@ function layoutPills(
       primary.x <= bounds.right &&
       primary.y >= bounds.top &&
       primary.y <= bounds.bottom;
-    if (shown < limit && !chosen && labelEverySeries && primaryInside) {
+    if (shown < limit && !chosen && (labelEverySeries || label.anchorEnd) && primaryInside) {
       const plotReach = bounds.right - bounds.left + bounds.bottom - bounds.top;
       chosen = placeNear(primary, true, plotReach);
       for (const anchor of [primary, ...alternateAnchors(label.key, primary, lines, bounds)]) {
@@ -565,6 +594,48 @@ export function plotAreaBounds(
   const node = zoomGroup.node();
   const size = node ? plotClipSize(node) : null;
   return size ? { left: 0, top: 0, right: size.width, bottom: size.height } : null;
+}
+
+export interface GradientSegment extends LineLabelPlacement {
+  curveKey: string;
+  precision: string;
+  points: readonly CartesianPoint[];
+}
+
+/** Keep GPU names in place and anchor each caption to its own configuration segment. */
+export function placeGradientLabels(
+  group: d3.Selection<SVGGElement, unknown, null, undefined>,
+  xScale: (value: number) => number,
+  yScale: (value: number) => number,
+  { obstacles, occluders }: { obstacles: RectBounds[]; occluders: PillOccluder[] },
+): void {
+  const bounds = plotAreaBounds(group);
+  const items: PillLayoutItem[] = [];
+  group.selectAll<SVGGElement, GradientSegment>('.parallelism-label').each(function (segment) {
+    const anchors = segment.points
+      .map(({ x, y }) => ({ x: xScale(x), y: yScale(y) }))
+      .filter(
+        ({ x, y }) => !bounds || (x >= 0 && x <= bounds.right && y >= 0 && y <= bounds.bottom),
+      );
+    const local = pillLocalBox(this);
+    const middle = anchors[Math.floor(anchors.length / 2)];
+    const fits =
+      segment.visible && middle && (!bounds || (local && local.right - local.left <= bounds.right));
+    this.dataset.visible = fits ? '1' : '0';
+    this.style.opacity = fits ? '1' : '0';
+    if (fits)
+      items.push({ node: this, label: { ...segment, key: segment.curveKey, ...middle }, anchors });
+  });
+  layoutPills(
+    items,
+    0,
+    14,
+    bounds,
+    [...pillObstacles(group, '.line-label'), ...obstacles],
+    occluders,
+    false,
+    Infinity,
+  );
 }
 
 export interface PlacedBox {
@@ -620,9 +691,14 @@ const ANCHOR_SLOTS = [0.25, 0.5, 0.75, 1] as const;
 function lineCandidates<TPoint extends CartesianPoint>(
   points: readonly TPoint[],
   seriesIndex: number,
+  anchorEnd = false,
 ): TPoint[] {
   const last = points.length - 1;
   if (last <= 0) return [points[0]];
+  if (anchorEnd) {
+    const end = points.reduce((right, point) => (point.x > right.x ? point : right));
+    return [end, ...lineCandidates(points, seriesIndex).filter((point) => point !== end)];
+  }
   const at = (fraction: number) => points[Math.max(1, Math.min(last, Math.round(fraction * last)))];
   const candidates: TPoint[] = [];
   for (let slot = 0; slot < ANCHOR_SLOTS.length; slot++) {
@@ -677,6 +753,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
       x,
       y,
       visible: true,
+      ...(entry.anchorEnd ? { anchorEnd: true } : {}),
     });
   };
 
@@ -684,7 +761,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
 
   for (const [seriesIndex, entry] of sorted.entries()) {
     if (entry.points.length === 0) continue;
-    const candidates = lineCandidates(entry.points, seriesIndex);
+    const candidates = lineCandidates(entry.points, seriesIndex, entry.anchorEnd);
 
     if (options.pinAnchors && options.anchors) {
       let anchorX = options.anchors.get(entry.key);
@@ -705,6 +782,7 @@ export function placeLineLabels<TPoint extends CartesianPoint>(
         x,
         y,
         visible: true,
+        ...(entry.anchorEnd ? { anchorEnd: true } : {}),
       });
       continue;
     }

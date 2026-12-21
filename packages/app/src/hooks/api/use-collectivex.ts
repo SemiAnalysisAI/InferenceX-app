@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   fetchCollectiveXChangelog,
@@ -31,6 +31,10 @@ export function useCollectiveXRunDatasets(version: CollectiveXVersion, runIds: r
 
 const changelogKey = (version: CollectiveXVersion) =>
   ['collectivex-changelog', COLLECTIVEX_READER_VERSION, version] as const;
+
+export function useCollectiveXChangelogFetching(version: CollectiveXVersion) {
+  return useIsFetching({ queryKey: changelogKey(version) }) > 0;
+}
 
 export function useCollectiveXChangelog(version: CollectiveXVersion) {
   return useQuery({
