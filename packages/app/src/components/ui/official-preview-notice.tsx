@@ -76,6 +76,28 @@ export const ASCEND_950PR_PREVIEW_STRINGS = {
   },
 } as const;
 
+/**
+ * SN50 is a non-standard preview: its results do not follow the standard precision rules
+ * for the model, so the notice warns about numerical accuracy instead of pending validation.
+ * It keys on the row's listed hardware, so it also covers rows that pair SN50 decode chips
+ * with another prefill chip.
+ */
+export const SN50_PREVIEW_STRINGS = {
+  en: {
+    title: 'InferenceX Official Non-Standard Preview',
+    description:
+      'SN50 results are an InferenceX official non-standard preview. They do not follow the standard precision rules for this model, so they may have numerical accuracy issues.',
+    chartDetail:
+      'Does not follow the standard precision rules for this model, so it may have numerical accuracy issues.',
+  },
+  zh: {
+    title: 'InferenceX 官方非标准预览',
+    description:
+      'SN50 结果为 InferenceX 官方非标准预览，未遵循该模型的标准精度规则，数值准确性可能存在问题。',
+    chartDetail: '未遵循该模型的标准精度规则，数值准确性可能存在问题。',
+  },
+} as const;
+
 export const OFFICIAL_PREVIEW_SERIES = [
   {
     id: 'jalapeno-official-preview',
@@ -101,6 +123,11 @@ export const OFFICIAL_PREVIEW_SERIES = [
     id: 'ascend950pr-official-preview',
     baseGpuKeys: ['ascend950pr'],
     strings: ASCEND_950PR_PREVIEW_STRINGS,
+  },
+  {
+    id: 'sn50-official-non-standard-preview',
+    baseGpuKeys: ['sn50'],
+    strings: SN50_PREVIEW_STRINGS,
   },
 ] as const;
 
@@ -180,6 +207,10 @@ export function includesTrainium3Result(hardwareKeys: Iterable<string>): boolean
   return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[3].baseGpuKeys);
 }
 
+export function includesSn50Result(hardwareKeys: Iterable<string>): boolean {
+  return includesHardwareResult(hardwareKeys, OFFICIAL_PREVIEW_SERIES[5].baseGpuKeys);
+}
+
 /**
  * The series a chart preview callout describes: the first matching hardware
  * key and only that series' points, so the arrow never lands on another
@@ -206,7 +237,8 @@ interface OfficialPreviewNoticeProps {
     | typeof JALAPENO_PREVIEW_STRINGS
     | typeof VERA_RUBIN_PREVIEW_STRINGS
     | typeof TPUV7_PREVIEW_STRINGS
-    | typeof TRAINIUM3_PREVIEW_STRINGS;
+    | typeof TRAINIUM3_PREVIEW_STRINGS
+    | typeof SN50_PREVIEW_STRINGS;
   testId: string;
   variant?: OfficialPreviewNoticeVariant;
 }
@@ -295,6 +327,18 @@ export function Trainium3OfficialPreviewNotice({
     <OfficialPreviewNotice
       strings={TRAINIUM3_PREVIEW_STRINGS}
       testId="trainium3-official-preview-notice"
+      variant={variant}
+    />
+  );
+}
+
+export function Sn50NonStandardPreviewNotice({
+  variant,
+}: { variant?: OfficialPreviewNoticeVariant } = {}) {
+  return (
+    <OfficialPreviewNotice
+      strings={SN50_PREVIEW_STRINGS}
+      testId="sn50-official-non-standard-preview-notice"
       variant={variant}
     />
   );

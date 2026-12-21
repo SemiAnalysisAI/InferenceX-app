@@ -21,10 +21,12 @@ import {
 import {
   includesJalapenoResult,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   includesVeraRubinPreview,
   JalapenoOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
@@ -693,6 +695,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
   );
   const showsTpuv7Preview = includesTpuv7Result(legendHwKeys);
   const showsTrainium3Preview = includesTrainium3Result(legendHwKeys);
+  const showsSn50Preview = includesSn50Result(legendHwKeys);
 
   const caption = (
     <>
@@ -711,6 +714,7 @@ function FirstTokenLimitsInner({ initialPercentile }: { initialPercentile: Perce
       {showsVeraRubinPreview && <VeraRubinOfficialPreviewNotice />}
       {showsTpuv7Preview && <Tpuv7OfficialPreviewNotice />}
       {showsTrainium3Preview && <Trainium3OfficialPreviewNotice />}
+      {showsSn50Preview && <Sn50NonStandardPreviewNotice />}
     </>
   );
 

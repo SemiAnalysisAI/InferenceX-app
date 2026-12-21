@@ -251,7 +251,9 @@ export function publishedTdp(entry: HwEntry): number | null {
 /**
  * Registered chips with no published benchmark results yet. They are in the registry so
  * rows that pair them with another chip can be priced, but lists of benchmarked hardware
- * leave them out. Remove a key once its results are published.
+ * leave them out. Remove a key once its results are published. This is separate from the
+ * dashboard's preview notice, which marks SN50 results as a non-standard preview once
+ * they exist and stays after the key is removed here.
  */
 export const GPU_KEYS_WITHOUT_RESULTS: ReadonlySet<string> = new Set(['sn50']);
 

@@ -50,10 +50,12 @@ import {
   includesJalapenoResult,
   includesVeraRubinPreview,
   includesTpuv7Result,
+  includesSn50Result,
   includesTrainium3Result,
   JalapenoOfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
   Tpuv7OfficialPreviewNotice,
+  Sn50NonStandardPreviewNotice,
   Trainium3OfficialPreviewNotice,
 } from '@/components/ui/official-preview-notice';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
@@ -629,6 +631,10 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
   );
   const showsTrainium3Preview = useMemo(
     () => includesTrainium3Result(results.map((result) => result.hwKey)),
+    [results],
+  );
+  const showsSn50Preview = useMemo(
+    () => includesSn50Result(results.map((result) => result.hwKey)),
     [results],
   );
   const barResultsKey = useMemo(
@@ -1255,7 +1261,8 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                       {(showsJalapenoPreview ||
                         showsVeraRubinPreview ||
                         showsTpuv7Preview ||
-                        showsTrainium3Preview) && (
+                        showsTrainium3Preview ||
+                        showsSn50Preview) && (
                         <div className="mt-3 space-y-1">
                           {showsJalapenoPreview && (
                             <JalapenoOfficialPreviewNotice variant="inline" />
@@ -1267,6 +1274,7 @@ function ThroughputCalculatorInner({ initialPercentile }: { initialPercentile: P
                           {showsTrainium3Preview && (
                             <Trainium3OfficialPreviewNotice variant="inline" />
                           )}
+                          {showsSn50Preview && <Sn50NonStandardPreviewNotice variant="inline" />}
                         </div>
                       )}
                     </>

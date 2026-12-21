@@ -45,7 +45,12 @@ rental rate (`costPerHour.r=null` in `/api/v1/views/options`), so rental metrics
 are unavailable for SN50 rows and for rows that pair SN50 with another chip. Its
 registry power figure is a modeling assumption, not a vendor TDP:
 `options.hardware[].tdpW` is null for it and the cross-model rating view lists
-it under `excludedGpus` once it has measured points.
+it under `excludedGpus` once it has measured points. The dashboard marks
+SN50 results, including rows whose decode chip is SN50, as an "InferenceX
+Official Non-Standard Preview": they do not follow the standard precision rules
+for the model and may have numerical accuracy issues. The notice is a dashboard
+label keyed on hardware `sn50`; no API or CSV field carries it, so say so when
+reporting SN50 numbers.
 
 分离式部署的预填充池与解码池可以使用不同芯片。此类数据行仍只有一个
 `hardware`/`hwKey`（解码芯片），并同时给出两种芯片：原始数据行带有
@@ -65,7 +70,10 @@ null）。计价按池进行：输入 token 成本使用预填充芯片的小时
 费率和全口径功率，但没有租赁费率（`/api/v1/views/options` 中 `costPerHour.r=null`），
 因此 SN50 数据行以及 SN50 与其他芯片搭配的数据行没有租赁指标。其注册表功率为建模
 假设而非厂商 TDP：`options.hardware[].tdpW` 对它返回 null，跨模型额定值视图在它有实测
-数据点后将其列入 `excludedGpus`。
+数据点后将其列入 `excludedGpus`。仪表板将 SN50 结果（包括解码芯片为 SN50 的数据行）
+标为“InferenceX 官方非标准预览”：这些结果未遵循该模型的标准精度规则，数值准确性可能存在
+问题。该提示按硬件 `sn50` 显示，仅为仪表板标注，API 和 CSV 没有对应字段；引用 SN50 数据时
+请一并说明。
 
 The Chip reliability dashboard page has been retired in English and Chinese.
 Use `/api/v1/views/reliability` for aggregated run success rates or

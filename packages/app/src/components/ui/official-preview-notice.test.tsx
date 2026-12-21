@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 
 import {
   includesJalapenoResult,
+  includesSn50Result,
   includesTpuv7Result,
   includesTrainium3Result,
   includesVeraRubinPreview,
   isPreviewResult,
   JalapenoOfficialPreviewNotice,
+  OFFICIAL_PREVIEW_SERIES,
   selectPreviewSeries,
+  Sn50NonStandardPreviewNotice,
   Tpuv7OfficialPreviewNotice,
   Trainium3OfficialPreviewNotice,
   VeraRubinOfficialPreviewNotice,
@@ -78,6 +81,48 @@ describe('official preview notices', () => {
     localeState.pathname = '/zh/infx/inference';
     const zhNotice = renderNotice(<Tpuv7OfficialPreviewNotice />, 'tpuv7-official-preview-notice');
     expect(zhNotice?.textContent).toContain('TPU7x 结果为官方预览');
+  });
+
+  it('marks SN50 data, alone or as the decode chip of a mixed row, as a non-standard preview', () => {
+    expect(includesSn50Result(['b200_vllm', 'sn50_vllm'])).toBe(true);
+    expect(includesSn50Result(['sn50'])).toBe(true);
+    expect(includesSn50Result(['b200_vllm', 'trn3_vllm'])).toBe(false);
+    // A mixed row is listed under its decode chip, so B200 prefill + SN50 decode is covered.
+    const mixed = { hwKey: 'sn50_vllm', prefill_hw: 'b200', decode_hw: 'sn50' };
+    expect(isPreviewResult(mixed)).toBe(true);
+    expect(isPreviewResult({ hwKey: 'b200_vllm' })).toBe(false);
+    expect(selectPreviewSeries([{ hwKey: 'b200_vllm' }, mixed], ['sn50'])?.points).toEqual([mixed]);
+    const series = OFFICIAL_PREVIEW_SERIES.find(({ baseGpuKeys }) =>
+      (baseGpuKeys as readonly string[]).includes('sn50'),
+    )!;
+    expect(series.strings.en.title).toBe('InferenceX Official Non-Standard Preview');
+    expect(series.strings.en.chartDetail).toContain('numerical accuracy issues');
+    expect(series.strings.zh.title).toBe('InferenceX 官方非标准预览');
+
+    const notice = renderNotice(
+      <Sn50NonStandardPreviewNotice />,
+      'sn50-official-non-standard-preview-notice',
+    );
+    expect(notice?.getAttribute('role')).toBe('note');
+    expect(notice?.getAttribute('aria-label')).toBe('InferenceX Official Non-Standard Preview');
+    expect(notice?.textContent).toContain('official non-standard preview');
+    expect(notice?.textContent).toContain('may have numerical accuracy issues');
+
+    localeState.pathname = '/zh/infx/inference';
+    const zhNotice = renderNotice(
+      <Sn50NonStandardPreviewNotice />,
+      'sn50-official-non-standard-preview-notice',
+    );
+    expect(zhNotice?.getAttribute('aria-label')).toBe('InferenceX 官方非标准预览');
+    expect(zhNotice?.textContent).toContain('数值准确性可能存在问题');
+  });
+
+  it('keeps the wording of the existing previews', () => {
+    for (const { id, strings } of OFFICIAL_PREVIEW_SERIES) {
+      if (id.startsWith('sn50')) continue;
+      expect(strings.en.title).toBe('InferenceX Official Preview');
+      expect(strings.zh.title).toBe('InferenceX 官方预览');
+    }
   });
 
   it('identifies Trainium3 data as an official preview in both locales', () => {
