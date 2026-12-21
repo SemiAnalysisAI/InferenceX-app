@@ -33,6 +33,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
+import { ReplayNewsDetailAction } from '@/components/redesign-r2/replay-news';
 import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
@@ -153,13 +154,16 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
         </header>
         {href &&
           (chartModel ? (
-            <NewsChart
-              href={href}
-              model={chartModel}
-              locale={locale}
-              summary={summary}
-              caption={chartCaption(entry, locale)}
-            />
+            <>
+              <ReplayNewsDetailAction item={{ entry, comparisonHref: href }} locale={locale} />
+              <NewsChart
+                href={href}
+                model={chartModel}
+                locale={locale}
+                summary={summary}
+                caption={chartCaption(entry, locale)}
+              />
+            </>
           ) : (
             <a
               className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}

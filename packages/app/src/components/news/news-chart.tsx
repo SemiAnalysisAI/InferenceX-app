@@ -18,6 +18,24 @@ import { cn } from '@/lib/shared/utils';
 import { GlobalFilterProvider } from '@/providers/GlobalFilterContext';
 import { UnofficialRunProvider } from '@/providers/unofficial-run-provider';
 import { NewsAxes } from './news-axes';
+import {
+  ReplayEvidencePanel,
+  ReplayProvenance,
+  ReplayResultStatement,
+} from '@/components/redesign-r2/replay-evidence';
+import { useReplayVariant } from '@/components/redesign-r2/variant';
+
+function ReplayChartEvidence({ phase, href }: { phase: 'result' | 'provenance'; href: string }) {
+  const variant = useReplayVariant();
+  if (!variant) return null;
+  if (phase === 'result') return <ReplayResultStatement />;
+  return (
+    <>
+      <ReplayEvidencePanel />
+      <ReplayProvenance sharePath={href} />
+    </>
+  );
+}
 
 interface ChartProps {
   href: string;
@@ -61,7 +79,12 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
       <UnofficialRunProvider showBanner={false}>
         <GlobalFilterProvider initialModel={model}>
           <InferenceProvider activeTab="inference" minimalChrome quietEngineResolution>
-            <figure className="min-w-0 space-y-3" data-testid="news-chart">
+            <figure
+              className="min-w-0 space-y-3"
+              data-testid="news-chart"
+              data-replay-provenance-root
+            >
+              <ReplayChartEvidence phase="result" href={href} />
               <InferenceChartDisplay embedded headerLevel="card" />
               <NewsAxes />
               <figcaption className="flow-root">
@@ -73,6 +96,7 @@ export function NewsChart({ href, locale, caption, summary, model }: ChartProps)
                 )}
                 <p className={cn(READING_CAPTION_CLASS, 'mt-2')}>{caption}</p>
               </figcaption>
+              <ReplayChartEvidence phase="provenance" href={href} />
             </figure>
           </InferenceProvider>
         </GlobalFilterProvider>

@@ -7,5 +7,9 @@ export async function generateMetadata({ params }: NewsPageProps) {
 
 export default async function NewsPage({ params }: NewsPageProps) {
   const { slug } = await params;
-  return <NewsDetail slug={slug} locale="en" />;
+  return (
+    <div className="r2-news-detail-gate">
+      <NewsDetail slug={slug} locale="en" />
+    </div>
+  );
 }

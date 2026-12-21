@@ -179,6 +179,8 @@ import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelLogo } from '@/components/ui/model-logo';
+import { ReplayDashboardHeader, ReplayProvenance } from '@/components/redesign-r2/replay-evidence';
+import { useReplayVariant } from '@/components/redesign-r2/variant';
 
 import ChartNotices from './ChartNotices';
 import { MetricExplanation } from './metric-explanation-lazy';
@@ -396,8 +398,14 @@ export default function ChartDisplay({
 }: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const replayVariant = useReplayVariant();
+  const [replaySettingsOpen, setReplaySettingsOpen] = useState(false);
+  const replaySettingsRef = useRef<HTMLElement>(null);
   const chartRootRef = useRef<HTMLDivElement>(null);
   useFirstChartRenderTiming(chartRootRef);
+  useEffect(() => {
+    if (replaySettingsOpen) replaySettingsRef.current?.focus();
+  }, [replaySettingsOpen]);
   // An agentic detail page opened from this chart can then return with history.
   useEffect(() => {
     noteInferenceChartShown();
@@ -2142,8 +2150,32 @@ export default function ChartDisplay({
       data-testid="inference-chart-display"
       // PowerX phones: globals.css enlarges shared chart chrome under this marker.
       data-powerx-surface={powerXLayout ? '' : undefined}
-      className="flex flex-col gap-4"
+      data-replay-provenance-root
+      data-r2-settings={replayVariant ? (replaySettingsOpen ? 'open' : 'closed') : undefined}
+      onKeyDown={
+        replayVariant
+          ? (event) => {
+              if (event.key === 'Escape') {
+                setReplaySettingsOpen(false);
+                event.currentTarget
+                  .querySelector<HTMLButtonElement>('.r2-settings-button')
+                  ?.focus();
+              }
+            }
+          : undefined
+      }
+      className={
+        replayVariant && !embedded && !powerXSurface
+          ? 'flex flex-col gap-4 r2-dashboard-chart'
+          : 'flex flex-col gap-4'
+      }
     >
+      {replayVariant && !embedded && !powerXSurface ? (
+        <ReplayDashboardHeader
+          settingsOpen={replaySettingsOpen}
+          onSettingsChange={setReplaySettingsOpen}
+        />
+      ) : null}
       <FocusCurveGlow />
       {neonTipVisible && (
         <BottomToast
@@ -2164,7 +2196,36 @@ export default function ChartDisplay({
         />
       )}
       {!minimalChrome && (
-        <section className="relative z-20">
+        <section
+          ref={replaySettingsRef}
+          tabIndex={replayVariant && !embedded && !powerXSurface ? -1 : undefined}
+          role={
+            replayVariant && !embedded && !powerXSurface && replaySettingsOpen
+              ? 'dialog'
+              : undefined
+          }
+          aria-label={
+            replayVariant && !embedded && !powerXSurface
+              ? locale === 'zh'
+                ? '图表设置'
+                : 'Chart settings'
+              : undefined
+          }
+          className={
+            replayVariant && !embedded && !powerXSurface
+              ? 'relative z-20 r2-chart-settings'
+              : 'relative z-20'
+          }
+          id={replayVariant && !embedded && !powerXSurface ? 'r2-chart-settings' : undefined}
+        >
+          {replayVariant && !embedded && !powerXSurface ? (
+            <header className="r2-drawer-heading">
+              <strong>{locale === 'zh' ? '图表设置' : 'Chart settings'}</strong>
+              <button type="button" onClick={() => setReplaySettingsOpen(false)}>
+                {locale === 'zh' ? '关闭' : 'Close'}
+              </button>
+            </header>
+          ) : null}
           <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
               {!embedded && (
@@ -2303,6 +2364,7 @@ export default function ChartDisplay({
           />
         )}
       </div>
+      {replayVariant && !embedded && !powerXSurface ? <ReplayProvenance /> : null}
     </div>
   );
 }
