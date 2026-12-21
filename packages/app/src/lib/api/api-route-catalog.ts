@@ -1521,7 +1521,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/components/collectivex/known-support.ts',
-    sourceSha256: '518769f6913e440e1de16037cd9846479dde20ffdccc8ce4b1d50976f6502577',
+    sourceSha256: '470e3b59b491f633963e28b8b3e76839999665601bd1cf1cdf5913bf98a134b8',
     reviewArea: {
       en: 'CollectiveX curated EP models and kernel support tables.',
       zh: 'CollectiveX 支持矩阵的可选 EP 模型及各项 Kernel 的支持情况。',
