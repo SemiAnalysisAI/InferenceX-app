@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import {
@@ -11,12 +12,14 @@ import {
 
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { after } from 'next/server';
+import { workAsyncStorage } from 'next/dist/server/app-render/work-async-storage.external';
 import {
   willConsumerServerCache,
   workUnitAsyncStorage,
 } from 'next/dist/server/app-render/work-unit-async-storage.external';
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import {
+  BlobPurgeTimeLimitError,
   CONTENT_BLOB_KEY_PREFIX,
   blobEnabled,
   blobGet,
@@ -260,11 +263,72 @@ function lastDecodedEntryUnpacker<T>(): (args: unknown[], entry: CachedEntry<T>)
   };
 }
 
-let blobGeneration: (() => Promise<string>) | undefined;
+/**
+ * Route handlers need an expired entry to refetch before they answer, or the
+ * CDN's background refresh would cache stale data for another day. ISR page
+ * renders refetch stale entries themselves, so they read a separately keyed
+ * entry under the stale-while-revalidate page tag.
+ */
+function serverCached<T, Args extends unknown[]>(
+  fn: (...args: Args) => Promise<T>,
+  keyPrefix: string,
+  fnSource: string,
+): (...args: Args) => Promise<T> {
+  const routeCached = unstable_cache(fn, [cacheKey(keyPrefix), fnSource], {
+    tags: [cacheTag()],
+  });
+  const pageCached = unstable_cache(fn, [cacheKey(`page:${keyPrefix}`), fnSource], {
+    tags: [pageCacheTag()],
+  });
+  return (...args: Args) =>
+    willConsumerServerCache(workUnitAsyncStorage.getStore())
+      ? pageCached(...args)
+      : routeCached(...args);
+}
 
-function currentBlobGeneration(): Promise<string> {
-  blobGeneration ??= cachedQuery(() => Promise.resolve(randomUUID()), 'blob-generation');
-  return blobGeneration();
+/** The generation a read was keyed under, for the cached reads nested inside it. */
+const readGeneration = new AsyncLocalStorage<string>();
+
+const mintGeneration = () => Promise.resolve(packCachedEntry(randomUUID()));
+let generationEntry: (() => Promise<CachedEntry<string>>) | undefined;
+type GenerationVariant = 'route' | 'page';
+const generationLookups: Partial<Record<GenerationVariant, Promise<string>>> = {};
+const requestGenerations = new WeakMap<object, Partial<Record<GenerationVariant, string>>>();
+
+/**
+ * The id of the data between two purges. A purge expires it, so a read that
+ * started before the purge stores its result under the old id, where no later
+ * read looks. Reads nested in a cached read use the outer read's id. Next skips
+ * cache lookups inside an unstable_cache callback, so reading the entry there
+ * would mint and store a new id on every call.
+ *
+ * Concurrent lookups in this process share one, so the reads that miss right
+ * after a purge mint one id between them instead of each storing their own. A
+ * request keeps the id it first read, so all its reads use one generation and
+ * look it up once.
+ */
+function currentGeneration(): Promise<string> {
+  const outer = readGeneration.getStore();
+  if (outer !== undefined) return Promise.resolve(outer);
+  const variant = willConsumerServerCache(workUnitAsyncStorage.getStore()) ? 'page' : 'route';
+  const request = workAsyncStorage.getStore();
+  const held = request && requestGenerations.get(request)?.[variant];
+  if (held) return Promise.resolve(held);
+  generationEntry ??= serverCached(mintGeneration, 'blob-generation', mintGeneration.toString());
+  let lookup = generationLookups[variant];
+  if (!lookup) {
+    lookup = generationEntry()
+      .then(unpackCachedEntry)
+      .finally(() => {
+        generationLookups[variant] = undefined;
+      });
+    generationLookups[variant] = lookup;
+  }
+  if (!request) return lookup;
+  return lookup.then((id) => {
+    requestGenerations.set(request, { ...requestGenerations.get(request), [variant]: id });
+    return id;
+  });
 }
 
 /**
@@ -305,7 +369,7 @@ export function cachedQuery<T, Args extends unknown[]>(
       if (!blobEnabled()) return fn(...args);
       const path = options.revisioned
         ? blobKey
-        : `generation/${await currentBlobGeneration()}/${blobKey}`;
+        : `generation/${await currentGeneration()}/${blobKey}`;
       const pending = inflight.get(path);
       if (pending) {
         const { json } = await pending;
@@ -322,13 +386,13 @@ export function cachedQuery<T, Args extends unknown[]>(
     };
   }
 
-  const packed = (...args: Args): Promise<CachedEntry<T>> => fn(...args).then(packCachedEntry);
   const fnSource = fn.toString();
   const unpack = options?.shareDecodedResult
     ? lastDecodedEntryUnpacker<T>()
     : (_args: Args, entry: CachedEntry<T>) => unpackCachedEntry(entry);
 
   if (options?.tag) {
+    const packed = (...args: Args): Promise<CachedEntry<T>> => fn(...args).then(packCachedEntry);
     const tagged = unstable_cache(packed, [cacheKey(keyPrefix), fnSource], {
       tags: [options.tag],
       revalidate: options.revalidate,
@@ -336,23 +400,14 @@ export function cachedQuery<T, Args extends unknown[]>(
     return async (...args: Args): Promise<T> => unpack(args, await tagged(...args));
   }
 
-  // Route handlers need an expired entry to refetch before they answer, or the
-  // CDN's background refresh would cache stale data for another day. ISR page
-  // renders refetch stale entries themselves, so they read a separately keyed
-  // entry under the stale-while-revalidate page tag.
-  const routeCached = unstable_cache(packed, [cacheKey(keyPrefix), fnSource], {
-    tags: [cacheTag()],
-  });
-  const pageCached = unstable_cache(packed, [cacheKey(`page:${keyPrefix}`), fnSource], {
-    tags: [pageCacheTag()],
-  });
+  const cached = serverCached(
+    (generation: string, ...args: Args): Promise<CachedEntry<T>> =>
+      readGeneration.run(generation, fn, ...args).then(packCachedEntry),
+    keyPrefix,
+    fnSource,
+  );
   return async (...args: Args): Promise<T> =>
-    unpack(
-      args,
-      await (willConsumerServerCache(workUnitAsyncStorage.getStore())
-        ? pageCached(...args)
-        : routeCached(...args)),
-    );
+    unpack(args, await cached(await currentGeneration(), ...args));
 }
 
 /**
@@ -373,6 +428,9 @@ export function cachedDerivedData<T, Args extends unknown[]>(
 
 // Also absorbs clock skew between this function and Blob's upload timestamps.
 const STRAY_BLOB_MARGIN_MS = 60_000;
+// The function is stopped at 300 s, after() included. The rest is room for the
+// Blob call in flight when the time runs out.
+const BLOB_PURGE_TIME_MS = 240_000;
 
 /**
  * Purge the dashboard and CollectiveX caches and the configured Blob prefix.
@@ -387,14 +445,15 @@ const STRAY_BLOB_MARGIN_MS = 60_000;
  *
  * Reads use generation-scoped Blob paths keyed by the `db` tag, so expiring the
  * tags is enough. Blob deletion is garbage collection that runs after the
- * response and only logs failures. It removes the generation that was current
- * before the tags expired, then sweeps leftovers outside it (an interrupted
- * purge, a late write to an old path, content-addressed blobs on an immediate
- * purge) that are older than `STRAY_BLOB_MARGIN_MS`. The new generation, which
- * warmup and visitors fill meanwhile, is never touched.
+ * response. It sweeps every generation's blobs that are older than
+ * `STRAY_BLOB_MARGIN_MS`, which covers the generation the purge retired and any
+ * an earlier sweep left behind, and on an immediate purge the content-addressed
+ * blobs too. The new generation, which warmup and visitors fill meanwhile, is
+ * never touched. Deletion stops after `BLOB_PURGE_TIME_MS` and warns with what
+ * it left, which the next purge's sweep removes first.
  */
-export async function purgeAll({ immediate = false }: { immediate?: boolean } = {}): Promise<void> {
-  const oldGeneration = blobEnabled() ? await currentBlobGeneration() : null;
+export function purgeAll({ immediate = false }: { immediate?: boolean } = {}): void {
+  const deadline = Date.now() + BLOB_PURGE_TIME_MS;
   const strayCutoff = new Date(Date.now() - STRAY_BLOB_MARGIN_MS);
   const stale = immediate ? { expire: 0 } : 'max';
   revalidateTag(cacheTag(), { expire: 0 });
@@ -404,19 +463,17 @@ export async function purgeAll({ immediate = false }: { immediate?: boolean } = 
   // CollectiveX responses are cached only under their own tag (no blobs), so
   // a full purge must drop that tag explicitly.
   purgeCollectiveX({ immediate });
-  if (oldGeneration === null) return;
+  if (!blobEnabled()) return;
   after(async () => {
     try {
-      await blobPurge(`generation/${oldGeneration}/`);
-      await blobPurge(
-        '',
-        immediate
-          ? [`${OPERATORX_CACHE_SCOPE}/`]
-          : [`${OPERATORX_CACHE_SCOPE}/`, CONTENT_BLOB_KEY_PREFIX],
-        strayCutoff,
-      );
+      await blobPurge('generation/', strayCutoff, deadline);
+      if (immediate) await blobPurge(CONTENT_BLOB_KEY_PREFIX, strayCutoff, deadline);
     } catch (error) {
-      console.error('[api-cache] blob purge failed', error);
+      if (error instanceof BlobPurgeTimeLimitError) {
+        console.warn('[api-cache] blob purge', error.message);
+      } else {
+        console.error('[api-cache] blob purge failed', error);
+      }
     }
   });
 }
@@ -791,7 +848,7 @@ export function cachedJsonResponse<Args extends unknown[]>(
   };
   return async (request: Request, ...args: Args): Promise<Response> => {
     if (!blobEnabled()) return cachedJson(request, await load(...args), options);
-    const path = `generation/${await currentBlobGeneration()}/${blobKeyForArgs(keyPrefix, args)}.${suffix}`;
+    const path = `generation/${await currentGeneration()}/${blobKeyForArgs(keyPrefix, args)}.${suffix}`;
     let flight = inflight.get(path);
     if (!flight) {
       flight = fill(path, args).finally(() => inflight.delete(path));

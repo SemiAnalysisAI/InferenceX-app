@@ -68,6 +68,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ invalidated: true, scope, immediate: true });
   }
 
-  await purgeAll({ immediate });
+  purgeAll({ immediate });
   return NextResponse.json({ invalidated: true, blobPurge: 'scheduled', immediate });
 }
