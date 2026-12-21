@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 
 import { rangeProgressStyle } from '@/components/ui/control-styles';
-import { twoDecimalValue } from '@/components/ui/editable-tco-badges';
+import { lineTextColour, twoDecimalValue } from '@/components/ui/editable-tco-badges';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
@@ -28,6 +28,7 @@ function formatRate(value: number, twoDecimals: boolean): string {
 /** The slider popover for one TCO price. Mounted only while open. */
 export default function TcoCostSlider({
   anchorRef,
+  lineColour = null,
   onOpenChange,
   id,
   testId,
@@ -44,6 +45,8 @@ export default function TcoCostSlider({
   onDragChange,
 }: {
   anchorRef: RefObject<HTMLSpanElement | null>;
+  /** Stroke of the curve this price moves; null falls back to the brand colour. */
+  lineColour?: string | null;
   onOpenChange: (open: boolean) => void;
   id: string;
   testId: string;
@@ -124,10 +127,12 @@ export default function TcoCostSlider({
         <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
           <span className="truncate">{t.hint(unit ?? t.defaultUnit)}</span>
           <span
+            data-testid={`${testId}-price`}
             className={cn(
               'shrink-0 font-semibold tabular-nums',
-              overridden ? 'text-brand' : 'text-foreground',
+              lineColour ? null : overridden ? 'text-brand' : 'text-foreground',
             )}
+            style={lineColour ? { color: lineTextColour(lineColour) } : undefined}
           >
             ${shownPrice}
           </span>
@@ -165,7 +170,10 @@ export default function TcoCostSlider({
             onChange(formatted);
           }}
           className="range-slider block h-6 w-full"
-          style={rangeProgressStyle(sliderValue, min, max)}
+          style={{
+            ...rangeProgressStyle(sliderValue, min, max),
+            ...(lineColour ? ({ '--range-fill': lineColour } as CSSProperties) : null),
+          }}
         />
         <div className="mt-0.5 flex justify-between text-2xs text-muted-foreground tabular-nums">
           <span>${formatRate(min, twoDecimals)}</span>

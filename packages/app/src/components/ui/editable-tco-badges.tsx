@@ -28,6 +28,33 @@ export function twoDecimalValue(value: string): string {
   return value.trim() !== '' && Number.isFinite(parsed) ? parsed.toFixed(2) : value;
 }
 
+/**
+ * Colour of the plotted curve for a chip, read from the chart next to the price table, so the
+ * slider matches the line it moves. Returns null when no solid-coloured curve for the chip is
+ * found (for example gradient strokes, or a table with no line chart).
+ */
+export function lineColourFor(anchor: Element | null, base: string | undefined): string | null {
+  if (!anchor || !base) return null;
+  const key = CSS.escape(base);
+  const selector = `.roofline-path[data-hw-key="${key}"], .roofline-path[data-hw-key^="${key}_"]`;
+  for (let el = anchor.parentElement; el; el = el.parentElement) {
+    if (!el.querySelector('.roofline-path')) continue;
+    const paths = [...el.querySelectorAll<SVGPathElement>(selector)];
+    const path = paths.find((candidate) => candidate.style.opacity !== '0') ?? paths[0];
+    const stroke = path?.getAttribute('stroke');
+    return stroke && !stroke.startsWith('url(') ? stroke : null;
+  }
+  return null;
+}
+
+/**
+ * Text version of a curve colour: 70% of the stroke mixed with the foreground, so thin price
+ * digits keep at least 4.5:1 contrast in light and dark themes while keeping the line's hue.
+ */
+export function lineTextColour(stroke: string): string {
+  return `color-mix(in oklab, ${stroke} 70%, var(--foreground))`;
+}
+
 function TcoCostField({
   id,
   testId,
@@ -35,6 +62,7 @@ function TcoCostField({
   value,
   overridden = false,
   twoDecimals = true,
+  lineColour = null,
   className,
   onChange,
   onCommit,
@@ -45,10 +73,13 @@ function TcoCostField({
   value: string;
   overridden?: boolean;
   twoDecimals?: boolean;
+  /** Stroke of the curve this price moves. Custom prices take it so they match the line. */
+  lineColour?: string | null;
   className?: string;
   onChange: (raw: string) => void;
   onCommit?: (raw: string) => void;
 }) {
+  const customColour = overridden && lineColour ? lineTextColour(lineColour) : null;
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? (twoDecimals ? twoDecimalValue(value) : value);
   return (
@@ -72,18 +103,22 @@ function TcoCostField({
           onCommit?.(event.target.value);
         }}
         onWheel={(event) => event.currentTarget.blur()}
-        style={{ width: `${Math.max(shown.length, 1) + 1.5}ch` }}
+        style={{
+          width: `${Math.max(shown.length, 1) + 1.5}ch`,
+          ...(customColour ? { color: customColour } : null),
+        }}
         className={cn(
           'no-export h-11 min-w-11 rounded-xs border-b border-dashed border-muted-foreground/50 bg-transparent px-0.5 text-base font-medium tabular-nums outline-none transition-colors hover:border-foreground/60 focus-visible:border-solid focus-visible:border-ring sm:h-5 sm:min-w-0 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
-          overridden ? 'text-brand' : 'text-foreground',
+          customColour ? null : overridden ? 'text-brand' : 'text-foreground',
           className,
         )}
       />
       <span
         className={cn(
           'export-only hidden font-medium',
-          overridden ? 'text-brand' : 'text-foreground',
+          customColour ? null : overridden ? 'text-brand' : 'text-foreground',
         )}
+        style={customColour ? { color: customColour } : undefined}
       >
         {shown}
       </span>
@@ -117,8 +152,11 @@ const CLOSE_DELAY_MS = 200;
  * same onChange as typing, so every perf-per-TCO curve fed by this price moves while the
  * reader drags.
  */
-function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: string }) {
+function TcoCostInput(
+  props: Parameters<typeof TcoCostField>[0] & { unit?: string; base?: string },
+) {
   const {
+    base,
     id,
     testId,
     ariaLabel,
@@ -135,6 +173,12 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: strin
   const dragging = useRef(false);
   const pointerInside = useRef(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
+  const [lineColour, setLineColour] = useState<string | null>(null);
+  // The chart can redraw after the table, so look the colour up after every render.
+  useEffect(() => {
+    const next = lineColourFor(anchorRef.current, base);
+    setLineColour((prev) => (prev === next ? prev : next));
+  });
   useEffect(
     () => () => {
       if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -191,11 +235,12 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0] & { unit?: strin
         }
       }}
     >
-      <TcoCostField {...props} />
+      <TcoCostField {...props} lineColour={lineColour} />
       {open && (
         <Suspense fallback={null}>
           <TcoCostSlider
             anchorRef={anchorRef}
+            lineColour={lineColour}
             onOpenChange={setOpen}
             id={id}
             testId={testId}
@@ -274,6 +319,7 @@ export function EditableTcoBadges({
               {chipLabel}
             </label>
             <TcoCostInput
+              base={base}
               id={id}
               testId={`${inputTestIdPrefix}-${base}`}
               ariaLabel={inputLabel(chipLabel)}
@@ -442,6 +488,7 @@ export function TcoPriceTable({
                 >
                   {editable ? (
                     <TcoCostInput
+                      base={base}
                       id={`${inputIdPrefix}-${base}`}
                       testId={`${inputTestIdPrefix}-${base}`}
                       ariaLabel={(inputLabel ?? t.input)(label)}
