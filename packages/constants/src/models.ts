@@ -171,6 +171,7 @@ const MODELS = {
     // rows goes to the graph of the drafter its spec method names. vLLM also serves the Celeris
     // CSplash draft (Celeris-AI/Kimi-K3.1-Pro-CSplash) as a separate draft model: those rows
     // report `draft_model` where vLLM's DSpark rows report `mtp`, and get a graph of their own.
+    // OpenAI's GPT-Ada rows ran with DSpark, so they plot on its graph only.
     drafterVariants: [
       {
         id: 'sglang',
@@ -185,7 +186,7 @@ const MODELS = {
         label: 'Inferact DSpark',
         labelZh: 'Inferact DSpark',
         engineFamily: 'vllm',
-        drafterEngines: ['tokenspeed'],
+        drafterEngines: ['tokenspeed', 'gpt-ada', 'dynamo-gpt-ada'],
         drafterSpecMethods: ['mtp'],
       },
       {
