@@ -3,6 +3,7 @@ import type { DbClient } from '../connection.js';
 import type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 import { withStoredPerPoolBasis } from '../etl/disagg-throughput';
 import { publicServerEvidence } from '../agentx-evidence';
+import type { RunIdentity } from './across-dbs.js';
 export type { PowerAudit, WorkerPower } from '../etl/benchmark-mapper.js';
 
 /**
@@ -139,6 +140,7 @@ interface RecursiveBenchmarkPlan {
   pointOrder: SqlPiece;
   metricsExpression: SqlPiece;
   resultOrder: SqlPiece;
+  snapshotRunColumns?: SqlPiece;
 }
 
 // An AgentX curve spans AGG/disagg and offload lines that may run different images, so
@@ -242,6 +244,7 @@ function executeRecursiveBenchmarkQuery(
       sp.snapshot_date::text AS curve_date,
       sp.snapshot_workflow_run_id AS curve_workflow_run_id,
       snapshot_wr.run_started_at::text AS curve_run_started_at
+      ${plan.snapshotRunColumns ?? sqlPiece``}
     FROM selected_points sp
     JOIN benchmark_results br ON br.id = sp.id
     JOIN configs c ON c.id = br.config_id
@@ -357,6 +360,7 @@ function queryRecursiveBenchmarks(
         metricsExpression: sqlPiece`br.metrics - '{std_ttft,std_tpot,std_e2el,std_intvty,std_itl,mean_ttft,mean_tpot,mean_e2el,mean_intvty,mean_itl}'::text[] AS metrics`,
         resultOrder: sqlPiece`sp.snapshot_date, c.id, br.conc, sp.snapshot_workflow_run_id,
           br.benchmark_type, br.isl, br.osl, br.offload_mode, br.recipe_fingerprint`,
+        snapshotRunColumns: sqlPiece`, snapshot_wr.github_run_id, snapshot_wr.run_attempt`,
       });
     }
   }
@@ -481,14 +485,14 @@ export async function getBenchmarksForRun(
   return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
 }
 
-/** Fetch every logical curve snapshot across time for historical views. */
+/** Fetch every logical curve snapshot across time for historical views, with its run. */
 export async function getAllBenchmarksForHistory(
   sql: DbClient,
   modelKey: string | string[],
   isl: number | null,
   osl: number | null,
   benchmarkType?: string,
-): Promise<BenchmarkRow[]> {
+): Promise<(BenchmarkRow & RunIdentity)[]> {
   const modelKeys = Array.isArray(modelKey) ? modelKey : [modelKey];
   const rows = await queryRecursiveBenchmarks(sql, modelKeys, {
     kind: 'history',
@@ -496,5 +500,7 @@ export async function getAllBenchmarksForHistory(
     osl,
     benchmarkType,
   });
-  return withStoredPerPoolBasis(rows as unknown as BenchmarkRow[]).map(publicServerEvidence);
+  return withStoredPerPoolBasis(rows as unknown as (BenchmarkRow & RunIdentity)[]).map(
+    publicServerEvidence,
+  );
 }
