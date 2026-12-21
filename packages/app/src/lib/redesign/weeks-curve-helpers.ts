@@ -1,4 +1,8 @@
 import type { InferenceData } from '@/components/inference/types';
+import {
+  OFFICIAL_PREVIEW_SERIES,
+  selectPreviewSeries,
+} from '@/components/ui/official-preview-notice';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel, type Model } from '@/lib/catalog/data-mappings';
 import type { Locale } from '@/lib/i18n/i18n';
@@ -377,4 +381,69 @@ export function buildChartCitation(args: {
   howpublished = {\\url{${args.url}}}
 }`;
   return { plain, bibtex };
+}
+
+export interface PreviewFootnoteSummary {
+  labels: string[];
+  text: string;
+}
+
+/**
+ * Collapses all active Official Preview series in the current chart view into a single
+ * compact provenance footnote line so preview callout boxes do not cover plot curves.
+ */
+export function buildPreviewFootnote(
+  points: readonly InferenceData[],
+  activeHwTypes: ReadonlySet<string>,
+  modelLabel: string,
+  locale: 'en' | 'zh',
+): PreviewFootnoteSummary | null {
+  if (points.length === 0) return null;
+  const visiblePoints =
+    activeHwTypes.size > 0
+      ? points.filter((point) => activeHwTypes.has(String(point.hwKey)))
+      : points;
+  if (visiblePoints.length === 0) return null;
+
+  const standardLabels: string[] = [];
+  const nonStandardLabels: string[] = [];
+  const seen = new Set<string>();
+
+  for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
+    const matched = selectPreviewSeries(visiblePoints, previewConfig.baseGpuKeys);
+    if (matched === null) continue;
+    const gpuLabel = getHardwareConfig(matched.hwKey, modelLabel).label;
+    if (seen.has(gpuLabel)) continue;
+    seen.add(gpuLabel);
+    if (previewConfig.id === 'sn50-official-non-standard-preview') {
+      nonStandardLabels.push(gpuLabel);
+    } else {
+      standardLabels.push(gpuLabel);
+    }
+  }
+
+  const allLabels = [...standardLabels, ...nonStandardLabels];
+  if (allLabels.length === 0) return null;
+
+  const sep = locale === 'zh' ? '、' : ', ';
+  const parts: string[] = [];
+  if (standardLabels.length > 0) {
+    parts.push(
+      locale === 'zh'
+        ? `${standardLabels.join(sep)} 为 InferenceX 官方预览，结果可能随验证和发布推进调整。`
+        : `${standardLabels.join(sep)} — InferenceX Official Preview; results may change as validation and publication continue.`,
+    );
+  }
+  if (nonStandardLabels.length > 0) {
+    parts.push(
+      locale === 'zh'
+        ? `${nonStandardLabels.join(sep)} 为非标准预览（未遵循标准精度规则，数值准确性可能存在问题）。`
+        : `${nonStandardLabels.join(sep)} — non-standard preview (does not follow standard precision rules; numerical accuracy may differ).`,
+    );
+  }
+
+  return {
+    labels: allLabels,
+    text: parts.join(' '),
+  };
 }

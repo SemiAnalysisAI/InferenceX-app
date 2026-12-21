@@ -12,6 +12,7 @@ import {
 import {
   buildChartCitation,
   buildChartCsv,
+  buildPreviewFootnote,
   computeStatedResult,
   extractNewsDelta,
   groupNewsByWeek,
@@ -154,5 +155,41 @@ describe('weeks-curve-helpers', () => {
     });
     expect(cite.plain).toContain('2026-12-19');
     expect(cite.bibtex).toContain('@misc{inferencex_deepseek_v4_1_flash_2026');
+  });
+
+  it('builds a single preview footnote line scoped to active preview hardware (EN and ZH)', () => {
+    const previewPoints = [
+      makePoint({ hwKey: 'vr200_dynamo-vllm', x: 181, y: 2_980_000_000 }),
+      makePoint({ hwKey: 'gb300-trt', x: 150, y: 2_100_000_000 }),
+      makePoint({ hwKey: 'tpuv7_sglang', x: 120, y: 1_500_000_000 }),
+    ];
+
+    const enAll = buildPreviewFootnote(
+      previewPoints,
+      new Set(['vr200_dynamo-vllm', 'gb300-trt', 'tpuv7_sglang']),
+      'DeepSeek V4.1 Flash 552B',
+      'en',
+    );
+    expect(enAll).not.toBeNull();
+    expect(enAll?.labels).toEqual(['Vera Rubin NVL72', 'TPU7x']);
+    expect(enAll?.text).toContain('Vera Rubin NVL72, TPU7x');
+    expect(enAll?.text).toContain('InferenceX Official Preview');
+
+    const zhAll = buildPreviewFootnote(
+      previewPoints,
+      new Set(['vr200_dynamo-vllm', 'tpuv7_sglang']),
+      'DeepSeek V4.1 Flash 552B',
+      'zh',
+    );
+    expect(zhAll?.text).toContain('Vera Rubin NVL72、TPU7x');
+    expect(zhAll?.text).toContain('InferenceX 官方预览');
+
+    const noPreviewActive = buildPreviewFootnote(
+      previewPoints,
+      new Set(['gb300-trt']),
+      'DeepSeek V4.1 Flash 552B',
+      'en',
+    );
+    expect(noPreviewActive).toBeNull();
   });
 });

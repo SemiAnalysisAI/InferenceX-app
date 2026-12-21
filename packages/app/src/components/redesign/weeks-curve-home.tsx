@@ -13,6 +13,7 @@ import {
 } from '@/components/inference/InferenceContext';
 import InferenceChartDisplay from '@/components/inference/ui/ChartDisplay';
 import { NEWS_ABOUT_FACTS } from '@/components/news/news-about';
+import { isPreviewResult } from '@/components/ui/official-preview-notice';
 import { SavedUrlStateContext } from '@/hooks/useUrlState';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getModelLabel, getPrecisionLabel, type Precision } from '@/lib/catalog/data-mappings';
@@ -67,6 +68,14 @@ function LiveHomeCurveStage({ locale }: { locale: Locale }) {
     appliedInitialFilterRef.current = signature;
     setHwFilter(curation.keys);
   }, [curatedMode, curation.keys, selectedModel, selectedYAxisMetric, setHwFilter]);
+
+  const previewHwKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const point of points) {
+      if (isPreviewResult(point)) keys.add(String(point.hwKey));
+    }
+    return keys;
+  }, [points]);
 
   const activeFeatured =
     pickedFeatured && curation.keys.includes(pickedFeatured)
@@ -171,6 +180,7 @@ function LiveHomeCurveStage({ locale }: { locale: Locale }) {
               {curation.keys.map((hwKey) => {
                 const isFeatured = curatedMode && hwKey === activeFeatured;
                 const label = getHardwareConfig(hwKey, selectedModel).label;
+                const isPreview = previewHwKeys.has(hwKey);
                 return (
                   <button
                     key={hwKey}
@@ -197,6 +207,11 @@ function LiveHomeCurveStage({ locale }: { locale: Locale }) {
                       aria-hidden
                     />
                     {label}
+                    {isPreview && (
+                      <span className="uiv-mono rounded bg-muted/80 px-1 text-2xs font-medium text-muted-foreground">
+                        {locale === 'zh' ? '预览' : 'Preview'}
+                      </span>
+                    )}
                   </button>
                 );
               })}

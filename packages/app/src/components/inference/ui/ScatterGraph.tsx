@@ -53,6 +53,7 @@ import {
 import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import {
+  isPreviewResult,
   OFFICIAL_PREVIEW_SERIES,
   selectPreviewSeries,
 } from '@/components/ui/official-preview-notice';
@@ -1294,22 +1295,24 @@ const ScatterGraph = React.memo(
           .filter((p) => pointMatchesIssue(issue, p))
           .map((p) => ({ x: p.x, y: p.y })),
       }));
-      for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
-        if (previewSeries === null) continue;
+      if (!uiVariant) {
+        for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
+          const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
+          if (previewSeries === null) continue;
 
-        const { hwKey, points: previewPoints } = previewSeries;
-        const previewCopy = previewConfig.strings[locale];
-        annotations.push({
-          preview: {
-            id: previewConfig.id,
-            summary: previewCopy.title,
-            detail: previewCopy.chartDetail,
-          },
-          label: getDisplayLabel(getHardwareConfig(hwKey, modelLabel)),
-          color: getCssColor(resolveColor(hwKey)),
-          points: previewPoints.map((point) => ({ x: point.x, y: point.y })),
-        });
+          const { hwKey, points: previewPoints } = previewSeries;
+          const previewCopy = previewConfig.strings[locale];
+          annotations.push({
+            preview: {
+              id: previewConfig.id,
+              summary: previewCopy.title,
+              detail: previewCopy.chartDetail,
+            },
+            label: getDisplayLabel(getHardwareConfig(hwKey, modelLabel)),
+            color: getCssColor(resolveColor(hwKey)),
+            points: previewPoints.map((point) => ({ x: point.x, y: point.y })),
+          });
+        }
       }
       return annotations.filter((annotation) => !dismissedNotices.has(chartNoticeKey(annotation)));
     }, [
@@ -1321,7 +1324,17 @@ const ScatterGraph = React.memo(
       resolveColor,
       getCssColor,
       locale,
+      uiVariant,
     ]);
+
+    const previewHwKeys = useMemo(() => {
+      const keys = new Set<string>();
+      if (!uiVariant) return keys;
+      for (const point of data) {
+        if (isPreviewResult(point)) keys.add(String(point.hwKey));
+      }
+      return keys;
+    }, [data, uiVariant]);
 
     const overlayGroups = useMemo(
       () => groupOverlayRuns(drawnOverlayData, runIndexByUrl),
@@ -3121,8 +3134,9 @@ const ScatterGraph = React.memo(
           const sharedGpuNames = new Set<string>();
           const lineLabelMeta = new Map<
             string,
-            { variantId: string; suffix: string; runTag: string }
+            { variantId: string; suffix: string; runTag: string; previewTag: string }
           >();
+          const previewSeriesTag = locale === 'zh' ? ' · 预览' : ' · Preview';
           if (showLineLabels) {
             const multiPrecision = ir.selectedPrecisions.length > 1;
             const officialByGroup = new Map<string, (typeof entries)[number]>();
@@ -3140,7 +3154,14 @@ const ScatterGraph = React.memo(
               .map((entry) => {
                 const identity = lineLabelIdentity(entry.hw, entry.points);
                 const suffix = lineLabelSuffix(identity, entry.points);
-                lineLabelMeta.set(entry.key, { variantId: identity.variantId, suffix, runTag: '' });
+                const previewTag =
+                  uiVariant && entry.points.some(isPreviewResult) ? previewSeriesTag : '';
+                lineLabelMeta.set(entry.key, {
+                  variantId: identity.variantId,
+                  suffix,
+                  runTag: '',
+                  previewTag,
+                });
                 return {
                   key: entry.key,
                   seriesId: identity.seriesId,
@@ -3150,7 +3171,7 @@ const ScatterGraph = React.memo(
                     multiPrecision,
                     modelLabel,
                     entry.points,
-                  )}${suffix}`,
+                  )}${previewTag}${suffix}`,
                   color: ir.getCssColor(ir.resolveColor(entry.hw)),
                   points: entry.points,
                   anchorEnd: anchorEnd(entry.points),
@@ -3184,7 +3205,12 @@ const ScatterGraph = React.memo(
               const identity = lineLabelIdentity(group.hwKey, group.points);
               const suffix = lineLabelSuffix(identity, group.points);
               const key = `overlay-${overlayKey}`;
-              lineLabelMeta.set(key, { variantId: identity.variantId, suffix, runTag });
+              lineLabelMeta.set(key, {
+                variantId: identity.variantId,
+                suffix,
+                runTag,
+                previewTag: '',
+              });
               return [
                 {
                   key,
@@ -3222,7 +3248,14 @@ const ScatterGraph = React.memo(
               if (labeledKeys.has(entry.key)) continue;
               const identity = lineLabelIdentity(entry.hw, entry.points);
               const suffix = lineLabelSuffix(identity, entry.points);
-              lineLabelMeta.set(entry.key, { variantId: identity.variantId, suffix, runTag: '' });
+              const previewTag =
+                uiVariant && entry.points.some(isPreviewResult) ? previewSeriesTag : '';
+              lineLabelMeta.set(entry.key, {
+                variantId: identity.variantId,
+                suffix,
+                runTag: '',
+                previewTag,
+              });
               lineLabels.push({
                 key: entry.key,
                 seriesId: identity.seriesId,
@@ -3232,7 +3265,7 @@ const ScatterGraph = React.memo(
                   multiPrecision,
                   modelLabel,
                   entry.points,
-                )}${suffix}`,
+                )}${previewTag}${suffix}`,
                 color: ir.getCssColor(ir.resolveColor(entry.hw)),
                 x: xScale(entry.points[0].x),
                 y: yScale(entry.points[0].y),
@@ -3274,7 +3307,11 @@ const ScatterGraph = React.memo(
               const meta = lineLabelMeta.get(label.key);
               const suffix = meta?.suffix ?? '';
               const runTag = meta?.runTag ?? '';
+              const previewTag = meta?.previewTag ?? '';
               let coreLabel = suffix ? label.label.slice(0, -suffix.length) : label.label;
+              if (previewTag && coreLabel.endsWith(previewTag)) {
+                coreLabel = coreLabel.slice(0, -previewTag.length);
+              }
               if (runTag) coreLabel = coreLabel.slice(0, -runTag.length);
               const hardwareLabel = getDisplayLabel(config);
               const isHardwareLabel =
@@ -3289,6 +3326,16 @@ const ScatterGraph = React.memo(
                   : remainingLabel;
               const runSegments = runTag
                 ? [{ className: 'll-run', text: runTag, fill: 'white', weight: '400' }]
+                : [];
+              const previewSegments = previewTag
+                ? [
+                    {
+                      className: 'll-preview',
+                      text: previewTag,
+                      fill: 'rgba(255,255,255,0.88)',
+                      weight: '500',
+                    },
+                  ]
                 : [];
               const variantSegments = suffix
                 ? [{ className: 'll-variant', text: suffix, fill: 'white', weight: '500' }]
@@ -3325,6 +3372,7 @@ const ScatterGraph = React.memo(
                         ]
                       : []),
                     ...runSegments,
+                    ...previewSegments,
                     ...variantSegments,
                   ]
                 : [
@@ -3335,10 +3383,19 @@ const ScatterGraph = React.memo(
                       weight: '600',
                     },
                     ...runSegments,
+                    ...previewSegments,
                     ...variantSegments,
                   ];
               const textX = Number(text.attr('x') ?? 0);
-              const fitted = fitPillSegments(segments, widthBudget - textX - 10, measurePillText);
+              const basePillMaxWidth = widthBudget - textX - 10;
+              const pillMaxWidth =
+                uiVariant && previewTag && Number.isFinite(widthBudget) && segments.length > 0
+                  ? Math.max(
+                      basePillMaxWidth,
+                      pillTextWidth(segments[0].text, segments[0].weight, measurePillText),
+                    )
+                  : basePillMaxWidth;
+              const fitted = fitPillSegments(segments, pillMaxWidth, measurePillText);
               // Translators can insert tspans without bound data; those match no key and exit.
               text
                 .selectAll<SVGTSpanElement, (typeof fitted)[number] | undefined>('tspan')
@@ -4179,6 +4236,7 @@ const ScatterGraph = React.memo(
       powerLabelStyle,
       drawPerfRuler,
       hoverCard,
+      uiVariant,
     ]);
 
     const layersRef = useRef(layers);
@@ -4756,11 +4814,14 @@ const ScatterGraph = React.memo(
                         !aggregated &&
                         (showAllHardwareTypes ? true : effectiveOfficialHwTypes.has(key));
                       const blocked = isActive ? undefined : blockedHwToggles.get(key);
+                      const isPreviewSeries = Boolean(uiVariant) && previewHwKeys.has(key);
+                      const previewMarker = locale === 'zh' ? '预览' : 'Preview';
+                      const baseLabel = aggregated
+                        ? `${getDisplayLabel(hwConfig)} · ${legendT.aggregatedTag}`
+                        : getDisplayLabel(hwConfig);
                       return {
                         name: hwConfig.name,
-                        label: aggregated
-                          ? `${getDisplayLabel(hwConfig)} · ${legendT.aggregatedTag}`
-                          : getDisplayLabel(hwConfig),
+                        label: isPreviewSeries ? `${baseLabel} · ${previewMarker}` : baseLabel,
                         color: resolveColor(key),
                         lineDasharray:
                           powerCompareMode === 'none' ? frameworkDasharray(key) : undefined,

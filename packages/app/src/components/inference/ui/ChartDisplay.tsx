@@ -2278,7 +2278,7 @@ export default function ChartDisplay({
           {dashStatedResult && (
             <p
               data-testid="uiv-dash-stated-result"
-              className="uiv-editorial-title truncate px-1 text-sm text-foreground sm:text-base"
+              className="uiv-editorial-title px-1 text-sm leading-snug text-pretty text-foreground sm:text-base"
             >
               {dashStatedResult.headline}
             </p>

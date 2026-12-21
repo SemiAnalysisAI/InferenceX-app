@@ -11,7 +11,11 @@ import {
 import { isMetricKey, metricOptionTitle } from '@/components/inference/metric-registry';
 import { getModelLabel } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
-import { buildChartCitation, buildChartCsv } from '@/lib/redesign/weeks-curve-helpers';
+import {
+  buildChartCitation,
+  buildChartCsv,
+  buildPreviewFootnote,
+} from '@/lib/redesign/weeks-curve-helpers';
 import { cn, updateRepoUrl } from '@/lib/shared/utils';
 import { useGlobalFilterRun, useGlobalFilterWorkflow } from '@/providers/GlobalFilterContext';
 
@@ -24,7 +28,7 @@ export function ChartProvenanceRow({
 }) {
   const locale = useLocale();
   const { graphs } = useInferenceData();
-  const { selectedModel } = useInferenceFilters();
+  const { activeHwTypes, selectedModel } = useInferenceFilters();
   const { selectedYAxisMetric } = useInferenceDisplay();
   const { effectiveRunDate, selectedRunDate, selectedRunId } = useGlobalFilterRun();
   const { availableRuns } = useGlobalFilterWorkflow();
@@ -41,6 +45,11 @@ export function ChartProvenanceRow({
     : selectedYAxisMetric;
 
   const dataDate = effectiveRunDate || selectedRunDate || points[0]?.date || '—';
+
+  const previewFootnote = useMemo(
+    () => buildPreviewFootnote(points, activeHwTypes, modelLabel, locale),
+    [activeHwTypes, locale, modelLabel, points],
+  );
 
   const runMeta = useMemo(() => {
     const matched = selectedRunId ? availableRuns?.[selectedRunId] : undefined;
@@ -103,80 +112,94 @@ export function ChartProvenanceRow({
     <div
       data-testid="uiv-provenance-row"
       className={cn(
-        'relative flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground',
+        'relative flex flex-col gap-1.5 border-t border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground',
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="uiv-mono font-medium text-foreground">
-          {locale === 'zh' ? `数据日期 ${dataDate}` : `Data ${dataDate}`}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="uiv-mono font-medium text-foreground">
+            {locale === 'zh' ? `数据日期 ${dataDate}` : `Data ${dataDate}`}
+          </span>
 
-        {runMeta.url ? (
-          <a
-            href={runMeta.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="uiv-mono inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
-          >
-            <span>
-              {runMeta.id
-                ? locale === 'zh'
-                  ? `运行 #${runMeta.id}`
-                  : `Run #${runMeta.id}`
-                : locale === 'zh'
-                  ? '查看 CI 运行'
-                  : 'GitHub CI run'}
-            </span>
-            <ExternalLink className="size-3" aria-hidden />
-          </a>
-        ) : (
-          <span className="uiv-mono">SemiAnalysis InferenceX CI</span>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          disabled={points.length === 0}
-          className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-45"
-        >
-          <Download className="size-3" aria-hidden />
-          {locale === 'zh' ? '导出 CSV' : 'CSV'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCiteOpen((open) => !open)}
-          aria-expanded={citeOpen}
-          className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          <Quote className="size-3" aria-hidden />
-          {locale === 'zh' ? '引用' : 'Cite'}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-        >
-          {copiedLink ? (
-            <Check className="size-3 text-primary" aria-hidden />
+          {runMeta.url ? (
+            <a
+              href={runMeta.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="uiv-mono inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
+            >
+              <span>
+                {runMeta.id
+                  ? locale === 'zh'
+                    ? `运行 #${runMeta.id}`
+                    : `Run #${runMeta.id}`
+                  : locale === 'zh'
+                    ? '查看 CI 运行'
+                    : 'GitHub CI run'}
+              </span>
+              <ExternalLink className="size-3" aria-hidden />
+            </a>
           ) : (
-            <Copy className="size-3" aria-hidden />
+            <span className="uiv-mono">SemiAnalysis InferenceX CI</span>
           )}
-          {copiedLink
-            ? locale === 'zh'
-              ? '已复制'
-              : 'Copied'
-            : locale === 'zh'
-              ? '复制链接'
-              : 'Copy link'}
-        </button>
+        </div>
 
-        {trailingAction}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={points.length === 0}
+            className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-45"
+          >
+            <Download className="size-3" aria-hidden />
+            {locale === 'zh' ? '导出 CSV' : 'CSV'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCiteOpen((open) => !open)}
+            aria-expanded={citeOpen}
+            className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <Quote className="size-3" aria-hidden />
+            {locale === 'zh' ? '引用' : 'Cite'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="inline-flex h-7 items-center gap-1 rounded border border-border bg-background px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {copiedLink ? (
+              <Check className="size-3 text-primary" aria-hidden />
+            ) : (
+              <Copy className="size-3" aria-hidden />
+            )}
+            {copiedLink
+              ? locale === 'zh'
+                ? '已复制'
+                : 'Copied'
+              : locale === 'zh'
+                ? '复制链接'
+                : 'Copy link'}
+          </button>
+
+          {trailingAction}
+        </div>
       </div>
+
+      {previewFootnote && (
+        <p
+          data-testid="uiv-preview-footnote"
+          className="border-t border-border/60 pt-1.5 text-xs leading-snug text-muted-foreground"
+        >
+          <span className="uiv-mono mr-1.5 inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 text-2xs font-medium text-foreground">
+            {locale === 'zh' ? '预览' : 'Preview'}
+          </span>
+          {previewFootnote.text}
+        </p>
+      )}
 
       {citeOpen && (
         <div
