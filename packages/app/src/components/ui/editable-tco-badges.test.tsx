@@ -168,7 +168,7 @@ describe('TcoPriceTable', () => {
 });
 
 describe('TCO cost slider', () => {
-  it('opens a slider for the focused chip and sends each step through onChange', () => {
+  it('opens a slider on tap and sends each step through onChange', async () => {
     const onChange = vi.fn();
     act(() =>
       root.render(
@@ -186,6 +186,24 @@ describe('TCO cost slider', () => {
     if (!input) throw new Error('missing input');
     expect(document.querySelector('[data-testid="cost-input-gb300-slider"]')).toBeNull();
     act(() => input.focus());
+    expect(document.querySelector('[data-testid="cost-input-gb300-slider"]')).toBeNull();
+    const tap = new MouseEvent('pointerdown', { bubbles: true });
+    Object.defineProperty(tap, 'pointerType', { value: 'touch' });
+    act(() => {
+      input.dispatchEvent(tap);
+    });
+    for (
+      let i = 0;
+      i < 50 && !document.querySelector('[data-testid="cost-input-gb300-slider"]');
+      i++
+    ) {
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            setTimeout(resolve, 20);
+          }),
+      );
+    }
     const slider = document.querySelector<HTMLInputElement>(
       '[data-testid="cost-input-gb300-slider"]',
     );
