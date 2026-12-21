@@ -1,0 +1,478 @@
+/*
+ * Command Workbench redesign variants. Every rule is scoped by html[data-uiv], which only the
+ * `?uiv=` preview cookie sets, so visitors without it get the current site unchanged.
+ */
+
+/* ---------- Shared tokens ---------- */
+html[data-uiv] {
+  --wb-rail-w: 14.5rem;
+  --wb-tabbar-h: 3.5rem;
+  --wb-canvas: var(--background);
+  --wb-panel: var(--card);
+  --wb-line: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --wb-text: var(--foreground);
+  --wb-dim: color-mix(in oklab, var(--foreground) 64%, transparent);
+  --wb-accent: var(--brand);
+  --wb-accent-ink: var(--primary-foreground);
+  --wb-rail-bg: var(--card);
+  --wb-rail-text: var(--foreground);
+  --wb-rail-dim: color-mix(in oklab, var(--foreground) 62%, transparent);
+  --wb-rail-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --wb-series-muted: color-mix(in oklab, var(--foreground) 30%, var(--card));
+  --wb-delta-bg: color-mix(in oklab, var(--wb-accent) 18%, transparent);
+  --wb-delta-ink: var(--foreground);
+}
+
+/* ---------- v1 Night Console: dark first ---------- */
+html[data-uiv='1'].dark {
+  --background: #0b0d10;
+  --card: #13161b;
+  --popover: #13161b;
+  --accent: #1a1e24;
+  --muted: #1f242b;
+  --border-alt: #232830;
+  --chart-grid: #1d2229;
+  --wb-accent: #f7b041;
+  --wb-rail-bg: #0e1014;
+}
+html[data-uiv='1']:not(.dark) {
+  --background: #f3f4f6;
+  --wb-accent: #b86e00;
+  --wb-rail-bg: #0e1014;
+  --wb-rail-text: #e8eaed;
+  --wb-rail-dim: #9aa3ad;
+  --wb-rail-active: #1f242b;
+}
+html[data-uiv='1'] {
+  --wb-rail-w: 14.5rem;
+}
+
+/* ---------- v2 Daylight Ledger: light editorial ---------- */
+html[data-uiv='2']:not(.dark) {
+  --background: #f7f5f0;
+  --card: #fffdf8;
+  --popover: #fffdf8;
+  --border-alt: #e2ddd2;
+  --chart-grid: #ebe6db;
+  --wb-accent: #0b5f8f;
+  --wb-line: #e2ddd2;
+  --wb-rail-bg: #f1eee6;
+  --wb-delta-bg: #e5eef4;
+  --wb-delta-ink: #0b4a70;
+}
+html[data-uiv='2'].dark {
+  --background: #15171a;
+  --card: #1b1e22;
+  --wb-accent: #7cc4ef;
+  --wb-rail-bg: #181a1e;
+}
+html[data-uiv='2'] {
+  --wb-rail-w: 13rem;
+}
+html[data-uiv='2'] .wb-lead {
+  font-family: Georgia, 'Times New Roman', 'Songti SC', serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- v3 Signal Contrast: high contrast ---------- */
+html[data-uiv='3']:not(.dark) {
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --muted-foreground: #1a1a1a;
+  --border-alt: #000000;
+  --wb-line: #000000;
+  --wb-dim: #2b2b2b;
+  --wb-accent: #000000;
+  --wb-rail-bg: #000000;
+  --wb-rail-text: #ffffff;
+  --wb-rail-dim: #d0d0d0;
+  --wb-rail-active: #ffd400;
+  --wb-delta-bg: #ffd400;
+  --wb-delta-ink: #000000;
+  --wb-series-muted: #b5b5b5;
+}
+html[data-uiv='3'].dark {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-foreground: #ffffff;
+  --muted-foreground: #e6e6e6;
+  --border-alt: #ffffff;
+  --wb-line: #ffffff;
+  --wb-dim: #d9d9d9;
+  --wb-accent: #ffd400;
+  --wb-rail-bg: #000000;
+  --wb-rail-active: #ffd400;
+  --wb-delta-bg: #ffd400;
+  --wb-delta-ink: #000000;
+  --wb-series-muted: #5c5c5c;
+}
+html[data-uiv='3'] {
+  --wb-rail-w: 14rem;
+}
+html[data-uiv='3'] .wb-panel,
+html[data-uiv='3'] .wb-tabs,
+html[data-uiv='3'] .wb-ask {
+  border-width: 2px;
+}
+html[data-uiv='3'] .wb-rail-link[data-active] {
+  color: #000;
+  font-weight: 700;
+}
+html[data-uiv='3'] .wb-tab[data-active] {
+  box-shadow: inset 0 3px 0 #ffd400;
+}
+
+/* ---------- Shell ---------- */
+html[data-uiv] [data-wb='header-nav'],
+html[data-uiv] [data-wb='header-menu'],
+html[data-uiv] [data-wb='landing-legacy'],
+html[data-uiv] [data-testid='landing-banner'] {
+  display: none !important;
+}
+html[data-uiv] [data-testid='header'] {
+  margin-bottom: 0;
+  background: color-mix(in oklab, var(--background) 94%, transparent);
+  border-bottom-color: var(--wb-line);
+}
+html[data-uiv] body {
+  background: var(--background);
+}
+@media (max-width: 1023.98px) {
+  html[data-uiv] body {
+    padding-bottom: calc(var(--wb-tabbar-h) + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 1024px) {
+  html[data-uiv] body {
+    padding-left: var(--wb-rail-w);
+  }
+  html[data-uiv] [data-wb='header-brand'] {
+    display: none;
+  }
+}
+html[data-uiv] .wb-muted {
+  color: var(--wb-dim);
+}
+html[data-uiv] .wb-link {
+  color: var(--wb-accent);
+}
+html[data-uiv='3']:not(.dark) .wb-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html[data-uiv] .wb-link:hover {
+  text-decoration: underline;
+}
+html[data-uiv] .wb-panel {
+  background: var(--card);
+  border-color: var(--wb-line);
+}
+
+/* Ticker */
+html[data-uiv] .wb-ticker {
+  border-color: var(--wb-line);
+  background: var(--background);
+  color: var(--wb-text);
+}
+html[data-uiv] .wb-ticker-list > li:nth-child(n + 4) {
+  display: none;
+}
+@media (max-width: 1279.98px) {
+  html[data-uiv] .wb-ticker-list > li:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 767.98px) {
+  html[data-uiv] .wb-ticker-list > li:nth-child(n + 2) {
+    display: none;
+  }
+}
+html[data-uiv] .wb-ticker-label {
+  color: var(--wb-accent);
+}
+html[data-uiv] .wb-delta {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 0 0.35rem;
+  background: var(--wb-delta-bg);
+  color: var(--wb-delta-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Rail */
+html[data-uiv] .wb-rail {
+  width: var(--wb-rail-w);
+  background: var(--wb-rail-bg);
+  color: var(--wb-rail-text);
+  border-right: 1px solid var(--wb-line);
+}
+html[data-uiv] .wb-rail-brand {
+  border-bottom: 1px solid var(--wb-line);
+}
+html[data-uiv] .wb-rail-heading {
+  color: var(--wb-rail-dim);
+}
+html[data-uiv] .wb-rail-link {
+  color: var(--wb-rail-text);
+}
+html[data-uiv] .wb-rail-link:hover {
+  background: var(--wb-rail-active);
+}
+html[data-uiv] .wb-rail-link[data-active] {
+  background: var(--wb-rail-active);
+  box-shadow: inset 2px 0 0 var(--wb-accent);
+  font-weight: 600;
+}
+html[data-uiv='1']:not(.dark) .wb-rail .text-foreground,
+html[data-uiv='3']:not(.dark) .wb-rail .text-foreground {
+  color: #fff;
+}
+html[data-uiv='1']:not(.dark) .wb-rail-link[data-active] {
+  box-shadow: inset 2px 0 0 #f7b041;
+}
+
+/* Phone tab bar and More sheet */
+html[data-uiv] .wb-tabbar {
+  background: color-mix(in oklab, var(--card) 96%, transparent);
+  border-color: var(--wb-line);
+  backdrop-filter: blur(12px);
+}
+html[data-uiv] .wb-tab {
+  color: var(--wb-dim);
+}
+html[data-uiv] .wb-tab[data-active] {
+  color: var(--wb-accent);
+}
+html[data-uiv='3']:not(.dark) .wb-tab[data-active] {
+  color: #000;
+  font-weight: 700;
+}
+html[data-uiv] .wb-sheet {
+  background: var(--card);
+  border-color: var(--wb-line);
+  color: var(--foreground);
+}
+html[data-uiv] .wb-sheet-link {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-icon-button:hover {
+  background: var(--accent);
+}
+
+/* Header command box */
+html[data-uiv] .wb-ask {
+  border-color: var(--wb-line);
+  background: var(--card);
+  color: var(--wb-dim);
+}
+html[data-uiv] .wb-ask:hover {
+  color: var(--foreground);
+}
+html[data-uiv] .wb-kbd {
+  border-color: var(--wb-line);
+}
+
+/* ---------- Home ---------- */
+html[data-uiv] .wb-home {
+  padding-top: 1rem;
+}
+html[data-uiv] .wb-tabs {
+  border-color: var(--wb-line);
+  background: var(--card);
+}
+html[data-uiv] .wb-tab-button {
+  color: var(--wb-dim);
+}
+html[data-uiv] .wb-tab-button[data-active] {
+  background: var(--foreground);
+  color: var(--background);
+}
+html[data-uiv='3'] .wb-tab-button[data-active] {
+  background: #ffd400;
+  color: #000;
+}
+html[data-uiv] .wb-live {
+  color: var(--wb-accent);
+  background: color-mix(in oklab, var(--wb-accent) 12%, transparent);
+}
+html[data-uiv] .wb-live-dot {
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 25%, transparent);
+}
+html[data-uiv] .wb-ranked-row:hover,
+html[data-uiv] .wb-ranked-row[data-active] {
+  background: var(--accent);
+}
+html[data-uiv='3'] .wb-ranked-row[data-active] {
+  outline: 2px solid var(--foreground);
+}
+@media (min-width: 1024px) {
+  html[data-uiv='1'] .wb-home-grid,
+  html[data-uiv='3'] .wb-home-grid {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+  /* Ledger: the chart runs full width with the ranked table and proof as a row beneath it. */
+  html[data-uiv='2'] .wb-home-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+html[data-uiv] .wb-changelog {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-changelog > * {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-tag {
+  color: var(--wb-dim);
+}
+
+/* The ranked list beside the home chart replaces the chart's own sidebar legend. */
+html[data-uiv] [data-wb='home-chart'] [data-slot='chart-legend-wrapper']:has(.sidebar-legend) {
+  display: none;
+}
+
+/* ---------- Dashboard ---------- */
+html[data-uiv] [data-wb='dash-supporters'] {
+  display: none;
+}
+html[data-uiv] main:has([data-wb='filter-bar']) {
+  padding-top: 0.5rem;
+}
+@media (max-width: 1023.98px) {
+  /* The tab bar's More sheet lists these tools; no clipped scroller on phones. */
+  html[data-uiv] [data-testid='mobile-chart-select'] {
+    display: none;
+  }
+}
+html[data-uiv] .wb-filter-bar {
+  background: var(--card);
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-pill {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+html[data-uiv] .wb-pill:hover {
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+}
+html[data-uiv] .wb-settings-button {
+  background: var(--foreground);
+  color: var(--background);
+}
+html[data-uiv='3'] .wb-settings-button {
+  background: #ffd400;
+  color: #000;
+}
+html[data-uiv] .wb-drawer {
+  background: var(--card);
+  color: var(--foreground);
+  border-color: var(--wb-line);
+  visibility: hidden;
+  transition:
+    transform 0.22s ease,
+    visibility 0s linear 0.22s;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+}
+html[data-uiv] .wb-drawer[data-open] {
+  visibility: visible;
+  transform: none;
+  transition: transform 0.22s ease;
+}
+html[data-uiv] .wb-drawer-head {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-drawer-grip {
+  background: var(--wb-line);
+}
+html[data-uiv] .wb-drawer-body > section > div {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+@media (min-width: 1024px) {
+  html[data-uiv] .wb-drawer {
+    top: 3.5rem;
+    right: 0;
+    bottom: 0;
+    width: min(46rem, calc(100vw - var(--wb-rail-w)));
+    border-left-width: 1px;
+    transform: translateX(100%);
+  }
+}
+@media (max-width: 1023.98px) {
+  html[data-uiv] .wb-drawer {
+    left: 0;
+    right: 0;
+    bottom: calc(var(--wb-tabbar-h) + env(safe-area-inset-bottom));
+    height: min(78dvh, calc(100dvh - 3.5rem - var(--wb-tabbar-h)));
+    border-top-width: 1px;
+    border-radius: 1rem 1rem 0 0;
+    transform: translateY(105%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-uiv] .wb-drawer,
+  html[data-uiv] .wb-drawer[data-open] {
+    transition: none;
+  }
+}
+html[data-uiv] .wb-provenance {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-prov-action {
+  color: var(--foreground);
+  border: 1px solid var(--wb-line);
+}
+html[data-uiv] .wb-prov-action:hover {
+  background: var(--accent);
+}
+html[data-uiv] .wb-slideover {
+  background: var(--card);
+  color: var(--foreground);
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-slideover li {
+  border-color: var(--wb-line);
+}
+html[data-uiv] .wb-code {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+/* ---------- News ---------- */
+html[data-uiv] [data-wb='news-legacy'],
+html[data-uiv] [data-testid='news-index-page'] > [data-testid='supporters-bar'],
+html[data-uiv] [data-testid='news-detail'] [data-testid='news-topic'],
+html[data-uiv] [data-testid='news-detail'] [data-testid='news-supporters'] {
+  display: none !important;
+}
+html[data-uiv] .wb-chip {
+  border-color: var(--wb-line);
+  color: var(--wb-dim);
+}
+html[data-uiv] .wb-chip[data-active] {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}
+html[data-uiv='3'] .wb-chip[data-active] {
+  background: #ffd400;
+  color: #000;
+  border-color: #000;
+}
+html[data-uiv] .wb-month {
+  background: var(--card);
+  border-color: var(--wb-line);
+  color: var(--wb-dim);
+  top: calc(3.5rem);
+}
+html[data-uiv='2'] [data-testid='wb-rail'] a {
+  letter-spacing: -0.01em;
+  font-size: 0.8125rem;
+}

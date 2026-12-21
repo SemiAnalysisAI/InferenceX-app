@@ -30,6 +30,7 @@ import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 import { CoachMark } from '@/components/ui/coach-mark';
 import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
+import { UIV_ATTRIBUTE } from '@/lib/redesign/uiv';
 
 function trackNudgeEvent(def: NudgeDefinition, event: 'shown' | 'dismissed' | 'action'): void {
   const name = def.analytics?.[event] ?? `${def.id}_${event}`;
@@ -40,6 +41,8 @@ function isEligible(
   def: NudgeDefinition,
   { requireAnchor = true, requireConditions = true } = {},
 ): boolean {
+  // Redesign previews replace first-visit modals and toasts with the change ticker.
+  if (document.documentElement.hasAttribute(UIV_ATTRIBUTE)) return false;
   if (requireAnchor && def.type === 'coach-mark' && !def.content.anchor?.resolve()) return false;
   if (requireAnchor && def.type === 'inline' && !isNudgeSlotMounted(def.content.slot ?? ''))
     return false;

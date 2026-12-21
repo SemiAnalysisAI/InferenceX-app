@@ -1,5 +1,6 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/workbench/workbench.css';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -26,6 +27,11 @@ import {
   SITE_URL,
 } from '@semianalysisai/inferencex-constants';
 import { QueryProvider } from '@/providers/query-provider';
+import { VariantPicker } from '@/components/workbench/variant-picker';
+import { WorkbenchChrome } from '@/components/workbench/workbench-chrome';
+import { WorkbenchProvider } from '@/components/workbench/workbench-context';
+import { getWorkbenchContent } from '@/lib/redesign/site-content';
+import { uivPrepaintScript } from '@/lib/redesign/uiv';
 import { PostHogProvider, PostHogPageView } from '@/providers/posthog-provider';
 import {
   landingBannerPrepaintScript as buildLandingBannerPrepaintScript,
@@ -203,6 +209,11 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
         />
         <script
+          id="uiv-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: uivPrepaintScript() }}
+        />
+        <script
           id="theme-prepaint"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
@@ -219,15 +230,19 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <PostHogPageView />
-              <Header />
-              <UnofficialDomainNotice />
-              <EasterEggThemeLazy />
-              <div className="grow flex flex-col">
-                <ModelFeatureBoundary>
-                  <RouteTransition>{children}</RouteTransition>
-                </ModelFeatureBoundary>
-              </div>
-              <Footer />
+              <WorkbenchProvider content={getWorkbenchContent()}>
+                <Header />
+                <WorkbenchChrome />
+                <UnofficialDomainNotice />
+                <EasterEggThemeLazy />
+                <div className="grow flex flex-col">
+                  <ModelFeatureBoundary>
+                    <RouteTransition>{children}</RouteTransition>
+                  </ModelFeatureBoundary>
+                </div>
+                <Footer />
+                <VariantPicker />
+              </WorkbenchProvider>
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}

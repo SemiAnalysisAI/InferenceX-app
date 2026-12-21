@@ -7,6 +7,7 @@ import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
+import { WorkbenchHome } from '@/components/workbench/workbench-home';
 import type { Locale } from '@/lib/i18n/i18n';
 
 const STRINGS = {
@@ -32,13 +33,16 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
       />
       <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
-        <SupportersBar locale={locale} placement="landing_section" />
+        <WorkbenchHome locale={locale} />
+        <div data-wb="landing-legacy" className="contents">
+          <SupportersBar locale={locale} placement="landing_section" />
 
-        <div className="contents" {...analyticsPlacement('landing_hero')}>
-          <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
+          <div className="contents" {...analyticsPlacement('landing_hero')}>
+            <AgentXCompareHero locale={locale} headingLevel="h1" surface="landing" />
+          </div>
+
+          <LatestNews locale={locale} />
         </div>
-
-        <LatestNews locale={locale} />
 
         {SHOW_QUICK_COMPARISONS && (
           <section className="flex flex-col gap-6" {...analyticsPlacement('landing_section')}>

@@ -28,6 +28,7 @@ import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
 import { useLanguageHref } from './use-language-href';
+import { WorkbenchHeaderAsk } from '@/components/workbench/workbench-chrome';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -189,6 +190,7 @@ export const Header = () => {
             href={isZh ? '/zh' : '/'}
             prefetch={false}
             data-testid="header-brand"
+            data-wb="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
             <InferenceXWordmark christmas />
@@ -204,7 +206,10 @@ export const Header = () => {
             </span>
           </Link>
 
+          <WorkbenchHeaderAsk />
+
           <nav
+            data-wb="header-nav"
             className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
             {...analyticsPlacement('header_desktop')}
           >
@@ -246,7 +251,7 @@ export const Header = () => {
             </span>
             <ModeToggle />
 
-            <div ref={menuRef} className="relative min-[1120px]:hidden">
+            <div ref={menuRef} data-wb="header-menu" className="relative min-[1120px]:hidden">
               <button
                 ref={toggleRef}
                 type="button"

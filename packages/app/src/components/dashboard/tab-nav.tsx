@@ -214,7 +214,9 @@ export function TabNav({ footer }: { footer?: ReactNode }) {
   return (
     <div className="mb-1 lg:mb-2">
       {isInferenceDashboardPath(pathname) && (
-        <SupportersBar locale={locale} placement="inference_dashboard" />
+        <div data-wb="dash-supporters">
+          <SupportersBar locale={locale} placement="inference_dashboard" />
+        </div>
       )}
       <div className="vt-dashboard-tabs" data-slot="dashboard-navigation">
         <MobileTabStrip

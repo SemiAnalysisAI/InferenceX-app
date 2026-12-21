@@ -114,6 +114,9 @@ import {
 } from '@/components/ui/chart-display-helpers';
 import { ChipBasisCaption } from '@/components/ui/chip-basis-toggle';
 import { metricChartTitle, metricLabel, xAxisLabel } from '@/lib/charts/chart-utils';
+import { useUiv } from '@/components/workbench/use-uiv';
+import { WorkbenchControls } from '@/components/workbench/workbench-controls';
+import { WorkbenchProvenance } from '@/components/workbench/workbench-provenance';
 import { exportToCsv } from '@/lib/export/csv-export';
 import { knownIssueCsvNote, matchKnownConfigIssues } from '@/lib/benchmarks/known-issues';
 import {
@@ -389,6 +392,17 @@ export function formatTokenLength(value: number): string {
   return `${(rounded / 1_000_000).toFixed(2).replace(/\.0+$/u, '')}m`;
 }
 
+/** The redesign preview moves the control card into a drawer; otherwise it renders in place. */
+function MaybeWorkbenchControls({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: React.ReactNode;
+}) {
+  return enabled ? <WorkbenchControls>{children}</WorkbenchControls> : children;
+}
+
 export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
@@ -552,6 +566,9 @@ export default function ChartDisplay({
   const powerXTab = powerXViewFor(selectedYAxisMetric, powerCompare);
   // PowerX v2 owns the page frame; embeds and minimal chrome keep the shared layout.
   const powerXLayout = powerXSurface && !embedded && !minimalChrome;
+  // Redesign preview: compact filter bar with the full controls in a Settings drawer.
+  const uiv = useUiv();
+  const workbenchControls = uiv > 0 && !embedded && !minimalChrome && !powerXSurface;
   // The tab strip follows the stored selection, even when a GPU role changes the plotted metric.
   const powerXPanelId = useId();
   const activeView =
@@ -2110,6 +2127,7 @@ export default function ChartDisplay({
                       getViewMode(graphIndex) !== 'table' &&
                       renderBreakdownPanels()}
                     <ChartNotices chartId={`chart-${graphIndex}`} notices={footerNotices} />
+                    {uiv > 0 && <WorkbenchProvenance graph={graph} metric={selectedYAxisMetric} />}
                     {replayAvailable && !minimalChrome && (
                       <ReplayLauncher
                         ref={(handle) => {
@@ -2128,7 +2146,7 @@ export default function ChartDisplay({
           });
 
   useCenterOnEnter(chartRootRef, '[data-testid="chart-figure"]', {
-    enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface,
+    enabled: centerOnEnter && !embedded && !minimalChrome && !powerXSurface && !workbenchControls,
     ready: !isFirstLoad && !isDerivedXAxisLoading && renderableGraphs.length > 0,
     // Half the gap-4 between the controls card and the chart.
     topPadding: 8,
@@ -2164,108 +2182,110 @@ export default function ChartDisplay({
         />
       )}
       {!minimalChrome && (
-        <section className="relative z-20">
-          <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
-            <div className="flex flex-col gap-4">
-              {!embedded && (
-                <>
-                  {powerXLayout ? (
-                    <DashboardSectionHeader
-                      headingAs="h1"
-                      title={POWERX_VOCAB[locale].title}
-                      className="sr-only"
+        <MaybeWorkbenchControls enabled={workbenchControls}>
+          <section className="relative z-20">
+            <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
+              <div className="flex flex-col gap-4">
+                {!embedded && (
+                  <>
+                    {powerXLayout ? (
+                      <DashboardSectionHeader
+                        headingAs="h1"
+                        title={POWERX_VOCAB[locale].title}
+                        className="sr-only"
+                      />
+                    ) : (
+                      <DashboardSectionHeader
+                        title={t.inferencePerformance}
+                        level={headerLevel}
+                        description={t.inferencePerformanceDesc}
+                        actions={<ShareButton />}
+                      />
+                    )}
+                    <ChartControls
+                      scenarioInFooter={!powerXSurface}
+                      drafterHelp={drafterHelp}
+                      showXAxisMode
+                      // Run date and Compare history pick benchmark runs; the video scenario reads
+                      // VideoGenX History, so neither applies to it.
+                      runContext={
+                        video === null && selectedGPUs.length === 0 ? (
+                          <WorkflowInfoDisplay />
+                        ) : undefined
+                      }
+                      hideGpuComparison={video !== null}
+                      powerXControls={
+                        powerXLayout && powerXMounted
+                          ? (slots) => (
+                              <PowerXChartConfig
+                                panelId={powerXPanelId}
+                                actions={
+                                  <ShareButton className="max-md:border-transparent max-md:shadow-none dark:max-md:border-transparent dark:max-md:bg-transparent" />
+                                }
+                                selection={powerXSelection}
+                                onSelectionChange={setPowerXSelection}
+                                role={storedPowerRole}
+                                roleSplit={powerRoleSplit}
+                                onRoleChange={handlePowerRoleChange}
+                                agenticTokenBasis={isAgenticScenario ? tokenBasis : undefined}
+                                queryEnergyOmitted={queryEnergyOmitted}
+                                utilization={{
+                                  value: utilization,
+                                  onChange: setUtilization,
+                                  idleWindow: selectionHasIdleWindow,
+                                }}
+                                slots={slots}
+                                video={video !== null}
+                                breakdown={{
+                                  view: powerXBreakdownView,
+                                  onViewChange: changePowerXBreakdownView,
+                                  pues: powerXBreakdownPues,
+                                }}
+                              />
+                            )
+                          : undefined
+                      }
                     />
-                  ) : (
-                    <DashboardSectionHeader
-                      title={t.inferencePerformance}
-                      level={headerLevel}
-                      description={t.inferencePerformanceDesc}
-                      actions={<ShareButton />}
-                    />
-                  )}
-                  <ChartControls
-                    scenarioInFooter={!powerXSurface}
-                    drafterHelp={drafterHelp}
-                    showXAxisMode
-                    // Run date and Compare history pick benchmark runs; the video scenario reads
-                    // VideoGenX History, so neither applies to it.
-                    runContext={
-                      video === null && selectedGPUs.length === 0 ? (
-                        <WorkflowInfoDisplay />
-                      ) : undefined
-                    }
-                    hideGpuComparison={video !== null}
-                    powerXControls={
-                      powerXLayout && powerXMounted
-                        ? (slots) => (
-                            <PowerXChartConfig
-                              panelId={powerXPanelId}
-                              actions={
-                                <ShareButton className="max-md:border-transparent max-md:shadow-none dark:max-md:border-transparent dark:max-md:bg-transparent" />
-                              }
-                              selection={powerXSelection}
-                              onSelectionChange={setPowerXSelection}
-                              role={storedPowerRole}
-                              roleSplit={powerRoleSplit}
-                              onRoleChange={handlePowerRoleChange}
-                              agenticTokenBasis={isAgenticScenario ? tokenBasis : undefined}
-                              queryEnergyOmitted={queryEnergyOmitted}
-                              utilization={{
-                                value: utilization,
-                                onChange: setUtilization,
-                                idleWindow: selectionHasIdleWindow,
-                              }}
-                              slots={slots}
-                              video={video !== null}
-                              breakdown={{
-                                view: powerXBreakdownView,
-                                onViewChange: changePowerXBreakdownView,
-                                pues: powerXBreakdownPues,
-                              }}
-                            />
-                          )
-                        : undefined
-                    }
+                  </>
+                )}
+                {embedded && (
+                  <div className="w-full max-w-sm">
+                    <XAxisModeSelector />
+                  </div>
+                )}
+                {embedded && selectedGPUs.length === 0 && <WorkflowInfoDisplay />}
+                {selectedGPUs.length > 0 && (
+                  <ComparisonChangelog
+                    changelogs={changelogs}
+                    selectedGPUs={selectedGPUs}
+                    selectedPrecisions={selectedPrecisions}
+                    modelDbKeys={modelDbKeys}
+                    selectedScenario={selectedScenario}
+                    defaultExpanded={!embedded}
+                    loading={changelogsLoading}
+                    deferred={!changelogsEnabled}
+                    onExpandedChange={(expanded) => {
+                      if (expanded) setChangelogOpened(true);
+                    }}
+                    totalDatesQueried={totalDatesQueried}
+                    selectedDates={selectedDates}
+                    selectedDateRange={selectedDateRange}
+                    onAddDate={(date) => {
+                      setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
+                    }}
+                    onRemoveDate={(date) => {
+                      setSelectedDates((prev) => prev.filter((d) => d !== date));
+                    }}
+                    onAddAllDates={(dates) => {
+                      setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
+                    }}
+                    firstAvailableDate={dateRangeAvailableDates[0]}
                   />
-                </>
-              )}
-              {embedded && (
-                <div className="w-full max-w-sm">
-                  <XAxisModeSelector />
-                </div>
-              )}
-              {embedded && selectedGPUs.length === 0 && <WorkflowInfoDisplay />}
-              {selectedGPUs.length > 0 && (
-                <ComparisonChangelog
-                  changelogs={changelogs}
-                  selectedGPUs={selectedGPUs}
-                  selectedPrecisions={selectedPrecisions}
-                  modelDbKeys={modelDbKeys}
-                  selectedScenario={selectedScenario}
-                  defaultExpanded={!embedded}
-                  loading={changelogsLoading}
-                  deferred={!changelogsEnabled}
-                  onExpandedChange={(expanded) => {
-                    if (expanded) setChangelogOpened(true);
-                  }}
-                  totalDatesQueried={totalDatesQueried}
-                  selectedDates={selectedDates}
-                  selectedDateRange={selectedDateRange}
-                  onAddDate={(date) => {
-                    setSelectedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
-                  }}
-                  onRemoveDate={(date) => {
-                    setSelectedDates((prev) => prev.filter((d) => d !== date));
-                  }}
-                  onAddAllDates={(dates) => {
-                    setSelectedDates((prev) => [...new Set([...prev, ...dates])]);
-                  }}
-                  firstAvailableDate={dateRangeAvailableDates[0]}
-                />
-              )}
-            </div>
-          </Card>
-        </section>
+                )}
+              </div>
+            </Card>
+          </section>
+        </MaybeWorkbenchControls>
       )}
 
       {!minimalChrome && selectedYAxisMetric === 'y_powerUser' && (

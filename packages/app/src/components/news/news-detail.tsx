@@ -38,11 +38,14 @@ import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
+import { workbenchNewsItem } from '@/lib/redesign/site-content';
+import { WorkbenchNewsBar } from '@/components/workbench/workbench-news';
 
 export interface NewsPageProps {
   params: Promise<{ slug: string }>;
 }
 const entries = new Map(getAllNews().map((entry) => [entry.id, entry]));
+const order = getAllNews().map((entry) => entry.id);
 const copy = {
   en: {
     back: 'All news',
@@ -103,6 +106,12 @@ function chartCaption({ compare, snapshot }: NewsEntry, locale: Locale) {
     : `The curves compare ${label} results from ${before} and ${after}.`;
 }
 
+function neighbor(index: number, locale: Locale) {
+  const id = order[index];
+  const entry = id ? entries.get(id) : undefined;
+  return entry ? workbenchNewsItem(entry, locale) : null;
+}
+
 export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
   const entry = entries.get(slug);
   if (!entry) notFound();
@@ -127,6 +136,12 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       data-testid="news-detail"
     >
       <article className="flex min-w-0 flex-col gap-3">
+        <WorkbenchNewsBar
+          item={workbenchNewsItem(entry, locale)}
+          backHref={localePath('/news', locale)}
+          newer={neighbor(order.indexOf(entry.id) - 1, locale)}
+          older={neighbor(order.indexOf(entry.id) + 1, locale)}
+        />
         <header className="flex flex-col gap-2">
           <div
             className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
