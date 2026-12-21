@@ -65,13 +65,13 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
       title:
         'Kimi K3.1 Pro OpenAI GPT-Ada: MI355X 2.09x higher perf per TCO than GB300 NVL72 at 571 tok/s/user interactivity',
       summary:
-        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts AMD MI355X at 2.09x higher perf per TCO than GB300 NVL72 on llm-d vLLM, the best public GB300 NVL72 implementation, at 571 tok/s/user interactivity. Compared to TokenSpeed on MI355X, GPT-Ada delivers 1.99x higher perf per TCO at 150 tok/s/user.',
+        'Official InferenceX Preview AgentX run with GPU kernels written by OpenAI GPT-Ada puts AMD MI355X at 2.09x higher perf per TCO than the best public GB300 NVL72 implementation at 571 tok/s/user interactivity, and 1.99x higher than the best public MI355X implementation at 150 tok/s/user.',
     },
     zh: {
       title:
         'Kimi K3.1 Pro（OpenAI GPT-Ada）：在 571 tok/s/user 交互速度下，MI355X 的单位 TCO 性能为 GB300 NVL72 的 2.09 倍',
       summary:
-        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 571 tok/s/user 交互速度下，AMD MI355X 的单位 TCO 性能为 GB300 NVL72 最佳公开实现（llm-d vLLM）的 2.09 倍。与 MI355X 上的 TokenSpeed 相比，GPT-Ada 在 150 tok/s/user 下的单位 TCO 性能为其 1.99 倍。',
+        '这是 InferenceX 官方预览的 AgentX 测试，GPU kernel 由 OpenAI GPT-Ada 编写。在 571 tok/s/user 交互速度下，AMD MI355X 的单位 TCO 性能为 GB300 NVL72 最佳公开实现的 2.09 倍；在 150 tok/s/user 下为 MI355X 最佳公开实现的 1.99 倍。',
     },
   },
   {
