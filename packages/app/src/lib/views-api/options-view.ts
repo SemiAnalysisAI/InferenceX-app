@@ -102,10 +102,11 @@ export function buildOptionsPayload() {
       deprecatedScenarios,
       deprecatedSequences: deprecatedScenarios,
       // The model's drafter graphs, default first: the values `engine` accepts for it.
-      engines: modelDrafterVariants(model).map(({ id, label, labelZh }) => ({
+      engines: modelDrafterVariants(model).map(({ id, label, labelZh, nonStandardized }) => ({
         id,
         label,
         labelZh,
+        nonStandardized: nonStandardized === true,
       })),
     };
   });
