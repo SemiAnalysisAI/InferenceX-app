@@ -12,6 +12,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { operatorXCategoryRedirectUrl } from '@/lib/routing/operatorx-category';
 import { legacyDashboardRedirectUrl } from '@/lib/routing/legacy-dashboard-redirect';
+import { uiVariantRedirect } from '@/lib/redesign/ui-variant-redirect';
 
 const EMBED_CSP = 'frame-ancestors *';
 
@@ -31,6 +32,9 @@ const EMBED_CSP = 'frame-ancestors *';
 // other pages and static assets.
 export const config: ProxyConfig = {
   matcher: [
+    // `?uiv=<n>` sets the redesign-variant cookie on any page; the helper returns at once for
+    // every other request, so this entry only matches links that carry the parameter.
+    { source: '/:path*', has: [{ type: 'query', key: 'uiv' }] },
     {
       source: '/api/:path*',
       has: [{ type: 'header', key: 'user-agent', value: 'inferencex-(?:cli|skill)/.*' }],
@@ -72,6 +76,8 @@ export const config: ProxyConfig = {
 };
 
 export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUntil'>) {
+  const uiVariant = uiVariantRedirect(request.nextUrl);
+  if (uiVariant) return uiVariant;
   const capture = captureClientRequest(request);
   if (capture) event.waitUntil(capture);
   const legacy = legacyDashboardRedirectUrl(request.nextUrl);

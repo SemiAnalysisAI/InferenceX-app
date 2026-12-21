@@ -1,6 +1,7 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
 
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
 
@@ -12,6 +13,13 @@ import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
 import { AutumnLeaves } from '@/components/effects/autumn-leaves';
 import { UnofficialDomainNotice } from '@/components/ui/unofficial-domain-notice';
+import { VariantBand } from '@/components/redesign/variant-band';
+import { VariantFooter } from '@/components/redesign/variant-footer';
+import { VariantHeader } from '@/components/redesign/variant-header';
+import { VariantPicker } from '@/components/redesign/variant-picker';
+import { UiVariantProvider } from '@/components/redesign/variant-provider';
+import { readUiVariant } from '@/lib/redesign/read-variant';
+import { uiVariantDataAttribute } from '@/lib/redesign/ui-variant';
 import { EasterEggThemeLazy } from '@/components/effects/easter-egg-theme-lazy';
 import { APP_THEMES } from '@/lib/themes/themes';
 import { ThemeProvider } from '@/components/ui/theme-provider';
@@ -176,13 +184,14 @@ const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const uiVariant = await readUiVariant();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning {...uiVariantDataAttribute(uiVariant)}>
       <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
         {LANDING_BANNER_ENABLED && (
           <>
@@ -219,15 +228,23 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <PostHogPageView />
-              <Header />
-              <UnofficialDomainNotice />
-              <EasterEggThemeLazy />
-              <div className="grow flex flex-col">
-                <ModelFeatureBoundary>
-                  <RouteTransition>{children}</RouteTransition>
-                </ModelFeatureBoundary>
-              </div>
-              <Footer />
+              <UiVariantProvider variant={uiVariant}>
+                {uiVariant ? <VariantHeader variant={uiVariant} /> : <Header />}
+                <UnofficialDomainNotice />
+                <EasterEggThemeLazy />
+                <div className="uiv-page grow flex flex-col">
+                  {uiVariant ? <VariantBand variant={uiVariant} /> : null}
+                  <ModelFeatureBoundary>
+                    <RouteTransition>{children}</RouteTransition>
+                  </ModelFeatureBoundary>
+                </div>
+                {uiVariant ? <VariantFooter variant={uiVariant} /> : <Footer />}
+                {uiVariant ? (
+                  <Suspense fallback={null}>
+                    <VariantPicker variant={uiVariant} />
+                  </Suspense>
+                ) : null}
+              </UiVariantProvider>
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}
