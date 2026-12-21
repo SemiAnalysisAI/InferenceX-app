@@ -38,6 +38,7 @@ export function useInfiniteScroll({
 }
 
 interface UseInfiniteListOptions<T> {
+  queryKey: string;
   fetchMore: (loaded: number) => Promise<{ items: T[]; hasMore: boolean }>;
   getKey?: (item: T) => string;
   rootMargin?: string;
@@ -52,6 +53,7 @@ interface UseInfiniteListResult<T> {
 }
 
 export function useInfiniteList<T>({
+  queryKey,
   fetchMore,
   getKey,
   rootMargin,
@@ -65,11 +67,20 @@ export function useInfiniteList<T>({
   const getKeyRef = useRef(getKey);
   getKeyRef.current = getKey;
   const apiOffsetRef = useRef(0);
+  const generationRef = useRef(0);
+  const [loadedKey, setLoadedKey] = useState(queryKey);
+  if (loadedKey !== queryKey) {
+    setLoadedKey(queryKey);
+    setHasMore(false);
+    generationRef.current++;
+  }
 
   const loadMore = useCallback(async () => {
+    const generation = generationRef.current;
     setLoadingMore(true);
     try {
       const { items: newItems, hasMore: more } = await fetchMoreRef.current(apiOffsetRef.current);
+      if (generation !== generationRef.current) return;
       setHasMore(more);
       apiOffsetRef.current += newItems.length;
       if (newItems.length > 0) {

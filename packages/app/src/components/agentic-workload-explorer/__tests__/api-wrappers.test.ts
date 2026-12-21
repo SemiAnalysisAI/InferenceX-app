@@ -9,11 +9,12 @@ import {
   withExplorerRoute,
 } from '@/lib/agentic-workload-explorer/api';
 
-function makeRequest(): NextRequest {
+function makeRequest(signal = new AbortController().signal): NextRequest {
   return {
     method: 'GET',
     headers: new Headers(),
     url: 'http://localhost:3000/api/v1/agentic-workload-explorer/test',
+    signal,
   } as unknown as NextRequest;
 }
 
@@ -70,6 +71,20 @@ describe('withExplorerRoute', () => {
     useRealTimers();
     expect(res.status).toBe(200);
     expect(flaky).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops retrying replica conflicts once the caller has gone', async () => {
+    useFakeTimers();
+    const conflict = Object.assign(new Error('conflict with recovery'), { code: '40001' });
+    const handler = vi.fn(() => Promise.reject(conflict));
+    const caller = new AbortController();
+    const pending = withExplorerRoute(handler)(makeRequest(caller.signal));
+    caller.abort();
+    await runAllTimersAsync();
+    const res = await pending;
+    useRealTimers();
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(500);
   });
 
   it('does not retry other errors', async () => {

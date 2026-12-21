@@ -303,7 +303,8 @@ function D3Tree({
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const gRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const layoutRef = useRef<d3.HierarchyPointNode<D3TreeNode> | null>(null);
-  const [rendered, setRendered] = useState(false);
+  const [drawCount, setDrawCount] = useState(0);
+  const rendered = drawCount > 0;
   const [tooltip, setTooltip] = useState<{ x: number; y: number; data: D3TreeNode } | null>(null);
 
   const isReplay = visibleCount !== undefined;
@@ -412,11 +413,11 @@ function D3Tree({
       const ty = (viewHeight - bounds.height * scale) / 2 - bounds.y * scale;
       d3.select(svg).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
     }
-    setRendered(true);
+    setDrawCount((n) => n + 1);
   }, [d3Data, compact]);
 
   useEffect(() => {
-    setRendered(false);
+    setDrawCount(0);
     const frame = requestAnimationFrame(() => render());
     const observer = new ResizeObserver(() => render());
     if (containerRef.current) observer.observe(containerRef.current);
@@ -472,7 +473,7 @@ function D3Tree({
           .call(zoom.transform as never, d3.zoomIdentity.translate(tx, ty).scale(scale));
       }
     }
-  }, [visibleCount, isReplay]);
+  }, [visibleCount, isReplay, drawCount]);
 
   return (
     <div ref={containerRef} className="overflow-hidden relative" style={{ height: 500 }}>
