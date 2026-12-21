@@ -21,11 +21,11 @@ export const NEWS_ABOUT_FACTS = {
 
 /** Companies whose compute capacity planning teams endorse InferenceX, in the order the copy names them. */
 export const NEWS_ABOUT_ENDORSERS = [
-  { name: 'OpenAI', logo: 'openai.svg', className: 'h-5' },
-  { name: 'Microsoft', logo: 'microsoft.svg', className: 'h-4' },
-  { name: 'Oracle', logo: 'oracle.svg', className: 'h-3' },
-  { name: 'Meta', logo: 'meta.svg', className: 'h-3.5' },
-  { name: 'Amazon', logo: 'amazon.svg', className: 'h-4 translate-y-0.5' },
+  { name: 'OpenAI', logo: 'openai.svg' },
+  { name: 'Microsoft', logo: 'microsoft.svg' },
+  { name: 'Oracle', logo: 'oracle.svg' },
+  { name: 'Meta', logo: 'meta-color.svg' },
+  { name: 'Amazon', logo: 'amazon.svg' },
 ] as const;
 
 const copy = {
@@ -86,15 +86,14 @@ export function NewsAbout({ locale }: { locale: Locale }) {
             </div>
           ))}
         </dl>
-        <div className="flex flex-col gap-2" data-testid="news-about-endorsers">
-          <ul className="flex flex-wrap items-center gap-1.5" aria-hidden>
+        <div className="flex items-center gap-3" data-testid="news-about-endorsers">
+          <ul className="flex shrink-0 -space-x-1.5" aria-hidden>
             {NEWS_ABOUT_ENDORSERS.map((company) => (
-              <li key={company.name} className="flex h-8 items-center rounded-full bg-white px-3">
-                <img
-                  src={`/logos/${company.logo}`}
-                  alt=""
-                  className={cn('w-auto', company.className)}
-                />
+              <li
+                key={company.name}
+                className="flex size-8 items-center justify-center rounded-full bg-white p-1.5 ring-2 ring-[#0b1014]"
+              >
+                <img src={`/logos/${company.logo}`} alt="" className="max-h-full w-auto" />
               </li>
             ))}
           </ul>
