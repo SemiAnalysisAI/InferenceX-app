@@ -27,6 +27,7 @@ import {
   OFFICIAL_PREVIEW_SERIES,
   selectPreviewSeries,
 } from '@/components/ui/official-preview-notice';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import { getHardwareConfig } from '@/lib/catalog/constants';
 import { getInferenceHardwareConfig, getOverlayLineLabel } from '@/lib/benchmarks/inference-labels';
@@ -504,6 +505,7 @@ const GPUGraph = React.memo(
     useDialogCloseTracking(fixedLogPointId !== null, 'gpu_timeseries_logs_closed');
     useDialogCloseTracking(powerTelemetryPoint !== null, 'inference_power_telemetry_closed');
 
+    const uiVariant = useUiVariant();
     const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
     const knownIssueAnnotations = useMemo((): KnownIssueAnnotation[] => {
       const annotations: KnownIssueAnnotation[] = matchKnownConfigIssues(
@@ -523,25 +525,27 @@ const GPUGraph = React.memo(
             .map((p) => ({ x: p.x, y: p.y })),
         };
       });
-      for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
-        const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
-        if (previewSeries === null) continue;
+      if (!uiVariant) {
+        for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
+          const previewSeries = selectPreviewSeries(officialPoints, previewConfig.baseGpuKeys);
+          if (previewSeries === null) continue;
 
-        const { hwKey, points: previewPoints } = previewSeries;
-        const colorEntry = allGraphs.find(
-          (entry) => entry.hwKey === hwKey && activeDates.has(entry.id),
-        );
-        const previewCopy = previewConfig.strings[locale];
-        annotations.push({
-          preview: {
-            id: previewConfig.id,
-            summary: previewCopy.title,
-            detail: previewCopy.chartDetail,
-          },
-          label: getDisplayLabel(getHardwareConfig(hwKey, modelLabel)),
-          color: getCssColor(colorEntry?.color ?? resolveColor(hwKey)),
-          points: previewPoints.map((point) => ({ x: point.x, y: point.y })),
-        });
+          const { hwKey, points: previewPoints } = previewSeries;
+          const colorEntry = allGraphs.find(
+            (entry) => entry.hwKey === hwKey && activeDates.has(entry.id),
+          );
+          const previewCopy = previewConfig.strings[locale];
+          annotations.push({
+            preview: {
+              id: previewConfig.id,
+              summary: previewCopy.title,
+              detail: previewCopy.chartDetail,
+            },
+            label: getDisplayLabel(getHardwareConfig(hwKey, modelLabel)),
+            color: getCssColor(colorEntry?.color ?? resolveColor(hwKey)),
+            points: previewPoints.map((point) => ({ x: point.x, y: point.y })),
+          });
+        }
       }
       return annotations.filter((annotation) => !dismissedNotices.has(chartNoticeKey(annotation)));
     }, [
@@ -554,6 +558,7 @@ const GPUGraph = React.memo(
       resolveColor,
       getCssColor,
       locale,
+      uiVariant,
     ]);
 
     const knownIssueLayer = useMemo(

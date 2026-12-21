@@ -38,6 +38,8 @@ import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
 import { NewsLogo } from './news-logo';
 import { NewsSupporters } from './news-supporters';
+import { VariantSlot } from '@/components/redesign/variant-slot';
+import { WeeksCurveNewsDetail } from '@/components/redesign/weeks-curve-news-detail';
 
 export interface NewsPageProps {
   params: Promise<{ slug: string }>;
@@ -118,7 +120,19 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       ? getInferenceModelBySlug(DEFAULT_INFERENCE_MODEL_SLUG)?.model
       : inferenceModelForPathname(target);
   const chartModel = href && model && isModelVisible(model) ? model : null;
-  return (
+  const caption = chartCaption(entry, locale);
+  const chartNode =
+    href && chartModel ? (
+      <NewsChart
+        href={href}
+        model={chartModel}
+        locale={locale}
+        summary={summary}
+        caption={caption}
+      />
+    ) : null;
+
+  const defaultDetail = (
     <NewsClickTracking
       as="main"
       {...analyticsPlacement('news_detail')}
@@ -152,15 +166,7 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
           {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
         </header>
         {href &&
-          (chartModel ? (
-            <NewsChart
-              href={href}
-              model={chartModel}
-              locale={locale}
-              summary={summary}
-              caption={chartCaption(entry, locale)}
-            />
-          ) : (
+          (chartNode ?? (
             <a
               className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
               href={href}
@@ -177,5 +183,20 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
         <NewsAbout locale={locale} />
       </article>
     </NewsClickTracking>
+  );
+
+  return (
+    <VariantSlot
+      fallback={defaultDetail}
+      redesigned={
+        <WeeksCurveNewsDetail
+          entry={entry}
+          locale={locale}
+          href={href}
+          caption={caption}
+          chartNode={chartNode}
+        />
+      }
+    />
   );
 }

@@ -8,6 +8,8 @@ import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
+import { VariantSlot } from '@/components/redesign/variant-slot';
+import { WeeksCurveHome } from '@/components/redesign/weeks-curve-home';
 
 const STRINGS = {
   en: {
@@ -24,7 +26,7 @@ const SHOW_QUICK_COMPARISONS = false;
 
 export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
   const t = STRINGS[locale];
-  return (
+  const defaultLanding = (
     <main className="relative">
       <LandingPageAnalytics />
       <NudgeEngine
@@ -57,5 +59,17 @@ export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
         )}
       </div>
     </main>
+  );
+
+  return (
+    <VariantSlot
+      fallback={defaultLanding}
+      redesigned={
+        <>
+          <LandingPageAnalytics />
+          <WeeksCurveHome locale={locale} />
+        </>
+      }
+    />
   );
 }

@@ -30,6 +30,7 @@ import { trackBottomRightToast } from '@/lib/ui/bottom-right-toast-stack';
 import { CoachMark } from '@/components/ui/coach-mark';
 import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
 
 function trackNudgeEvent(def: NudgeDefinition, event: 'shown' | 'dismissed' | 'action'): void {
   const name = def.analytics?.[event] ?? `${def.id}_${event}`;
@@ -57,7 +58,13 @@ interface NudgeEngineProps {
   modalBodies?: Record<string, ReactNode>;
 }
 
-export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
+export function NudgeEngine(props: NudgeEngineProps) {
+  const uiVariant = useUiVariant();
+  if (uiVariant) return null;
+  return <NudgeEngineInner {...props} />;
+}
+
+function NudgeEngineInner({ scope, onlyId, modalBodies }: NudgeEngineProps) {
   const scopeNudges = useMemo(
     () => ACTIVE_NUDGES.filter((n) => n.scope === scope && (!onlyId || n.id === onlyId)),
     [scope, onlyId],

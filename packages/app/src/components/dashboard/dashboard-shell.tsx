@@ -7,6 +7,8 @@ import { dashboardShellCapabilitiesForPathname } from '@/lib/routing/dashboard-r
 import { inferenceModelForPathname } from '@/lib/routing/inference-model-slug';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
+import { cn } from '@/lib/shared/utils';
 
 // No dashboard nudge renders on first load. Each waits for a timer, a scroll or an app event, so
 // the engine and its registry load after hydration. Nudges are optional, so a chunk that fails
@@ -31,6 +33,7 @@ const ClosedSubmissionModal = dynamic(
 );
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
+  const uiVariant = useUiVariant();
   const pathname = usePathname();
   const {
     providers: providerCapabilities,
@@ -46,7 +49,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </GlobalFilterProvider>
     );
   }
-  if (tabNav) {
+  if (tabNav && !uiVariant) {
     content = (
       <>
         <TabNav
@@ -54,6 +57,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             providerCapabilities.unofficialRuns ? <UnofficialRunBanner attached /> : undefined
           }
         />
+        {content}
+      </>
+    );
+  } else if (uiVariant && providerCapabilities.unofficialRuns) {
+    content = (
+      <>
+        <UnofficialRunBanner attached />
         {content}
       </>
     );
@@ -67,7 +77,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {dashboardNudge && <NudgeEngine scope="dashboard" />}
       {providerCapabilities.unofficialRuns && <ClosedSubmissionModal />}
       <main className="relative">
-        <div className="container mx-auto px-4 lg:px-8 flex flex-col gap-4">{content}</div>
+        <div
+          className={cn(
+            'container mx-auto flex flex-col gap-4 px-4 lg:px-8',
+            uiVariant && 'uiv-dashboard-main px-3 lg:px-8',
+          )}
+        >
+          {content}
+        </div>
       </main>
     </>
   );
