@@ -15,7 +15,7 @@ export interface BenchmarkCurveInput {
 
 // Only a spec method that selects a registered graph splits an AgentX curve. Graphs are keyed
 // by engine family, so a wrapped engine (`llmd-vllm`, `dynamo-vllm`) splits as its engine does.
-// Migration 033 freezes this projection for PostgreSQL. The snapshot test checks parity.
+// Migration 034 freezes this projection for PostgreSQL. The snapshot test checks parity.
 export const AGENTX_DRAFTER_GRAPHS = Object.fromEntries(
   Object.values(MODEL_REGISTRY).flatMap(({ dbKeys, drafterVariants }) => {
     const graphs: Record<string, Record<string, string>> = {};
