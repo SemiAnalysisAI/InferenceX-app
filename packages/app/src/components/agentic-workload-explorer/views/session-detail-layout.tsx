@@ -112,6 +112,8 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
   const [reversed, setReversed] = useState(false);
   const [loadDir, setLoadDir] = useState<'asc' | 'desc'>('asc');
   const chunkSizeRef = useRef(PAGE_SIZE);
+  const generationRef = useRef(0);
+  const loadingMoreRef = useRef(false);
   const hasMore = data ? data.requests.length < data.total : false;
   const relativePath = explorerRelativePath(pathname) ?? '';
   const tab = relativePath.slice(`/sessions/${id}/`.length).split('/')[0] ?? '';
@@ -138,72 +140,62 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
     [id, loadDir, withHashIds],
   );
 
-  const mergeMore = useCallback((more: SessionDetail) => {
-    setData((prev) =>
-      prev
-        ? {
+  async function loadNextPage(limit: number) {
+    if (!data || loadingMoreRef.current) return;
+    const nextOffset = data.requests.length;
+    if (nextOffset >= data.total) return;
+    const generation = generationRef.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const more = await fetchPage(nextOffset, limit);
+      if (generation !== generationRef.current) return;
+      setData(
+        (prev) =>
+          prev && {
             ...prev,
             requests: [...prev.requests, ...more.requests],
             total: more.total,
             offset: more.offset,
             limit: more.limit,
-          }
-        : more,
-    );
-  }, []);
-
-  const loadMoreCb = useCallback(() => {
-    if (!data || loadingMore) return;
-    const nextOffset = data.requests.length;
-    if (nextOffset >= data.total) return;
-    setLoadingMore(true);
-    fetchPage(nextOffset, chunkSizeRef.current)
-      .then(mergeMore)
-      .catch(console.error)
-      .finally(() => setLoadingMore(false));
-  }, [data, loadingMore, fetchPage, mergeMore]);
+          },
+      );
+    } finally {
+      if (generation === generationRef.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   const sentinelRef = useInfiniteScroll({
     hasMore,
     loading: loadingMore,
-    onLoadMore: loadMoreCb,
+    onLoadMore: () => void loadNextPage(chunkSizeRef.current).catch(console.error),
   });
 
   useEffect(() => {
-    let stale = false;
+    const generation = ++generationRef.current;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
     setData(null);
     chunkSizeRef.current = PAGE_SIZE;
     fetchPage(0, PAGE_SIZE)
       .then((d) => {
-        if (!stale) setData(d);
+        if (generation === generationRef.current) setData(d);
       })
       .catch(() => {
-        if (!stale) setData(null);
+        if (generation === generationRef.current) setData(null);
       })
       .finally(() => {
-        if (!stale) setLoading(false);
+        if (generation === generationRef.current) setLoading(false);
       });
-    return () => {
-      stale = true;
-    };
   }, [fetchPage]);
 
   async function loadUntil(requestIndex: number) {
-    if (!data) return;
-    if (data.requests.length >= requestIndex) return;
-    const nextOffset = data.requests.length;
-    if (nextOffset >= data.total) return;
-    const needed = requestIndex - data.requests.length;
-    setLoadingMore(true);
-    try {
-      const more = await fetchPage(nextOffset, Math.min(needed, chunkSizeRef.current));
-      mergeMore(more);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingMore(false);
-    }
+    if (!data || data.requests.length >= requestIndex) return;
+    await loadNextPage(Math.min(requestIndex - data.requests.length, chunkSizeRef.current));
   }
 
   if (loading) {
@@ -233,11 +225,12 @@ export default function SessionLayout({ children }: { children: React.ReactNode 
 
   function selectReversed(next: boolean) {
     setReversed(next);
-    if (data && data.requests.length >= data.total) return;
+    const nextDir = next ? 'desc' : 'asc';
+    if (nextDir === loadDir || (data && data.requests.length >= data.total)) return;
     setData(null);
     setLoading(true);
     chunkSizeRef.current = PAGE_SIZE;
-    setLoadDir(next ? 'desc' : 'asc');
+    setLoadDir(nextDir);
   }
 
   const displayReversed = reversed !== (loadDir === 'desc');

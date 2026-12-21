@@ -468,7 +468,7 @@ export const apiRouteCatalog = [
       en: 'Agentic Workload Explorer page backend over a frozen, anonymized ProxyTrace snapshot; response shapes follow the feature-gated pages and are not a stable public contract.',
       zh: 'Agentic Workload Explorer 页面后端，读取冻结的匿名 ProxyTrace 快照；响应结构跟随受功能开关控制的页面，不是稳定的公开契约。',
     },
-    sourceSha256: '7f8a78150b2e45a1bd12c1f811cd3cd3e5cb8d92e9614bad633f054fcdd547c5',
+    sourceSha256: '0d2dcbacc094f0af572bb62cbc75adc27d76f11f9238ee179a90aa75c2669fd6',
   },
   {
     source: 'src/app/api/v1/agentic-workload-explorer/sessions/[id]/hash-stats/route.ts',

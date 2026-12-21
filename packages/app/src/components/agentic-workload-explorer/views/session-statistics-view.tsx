@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useParams } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -142,22 +142,34 @@ interface StatsEntry {
   output: number;
 }
 
-function scrollToRow(turn: number) {
+interface RowRing {
+  el: Element;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+function scrollToRow(turn: number, ring: RefObject<RowRing | null>) {
   const el = document.querySelector(`#turn-${turn}`);
   if (el) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (ring.current) {
+      clearTimeout(ring.current.timer);
+      ring.current.el.classList.remove('ring-2', 'ring-primary');
+    }
     el.classList.add('ring-2', 'ring-primary');
-    setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 2000);
+    ring.current = {
+      el,
+      timer: setTimeout(() => el.classList.remove('ring-2', 'ring-primary'), 2000),
+    };
   }
 }
 
 export default function StatisticsPage() {
   const locale = useLocale();
   const t = STRINGS[locale];
-  const { requests, loadUntil } = useSession();
+  const { requests, total, loadUntil } = useSession();
   const params = useParams();
   const id = params.id as string;
-  const rows = buildStatRows(requests);
+  const rows = useMemo(() => buildStatRows(requests), [requests]);
   const [expandedGroups, setExpandedGroups] = useState<Set<number>>(new Set());
   const [statsEntries, setStatsEntries] = useState<StatsEntry[]>([]);
   const [selectedBucket, setSelectedBucket] = useState<{
@@ -167,6 +179,7 @@ export default function StatisticsPage() {
   } | null>(null);
   const [loadingRequest, setLoadingRequest] = useState<number | null>(null);
   const pendingScrollRef = useRef<HistogramEntry | null>(null);
+  const ringRef = useRef<RowRing | null>(null);
   const [rowLimit, setRowLimit, showMoreRows] = useRowLimit();
 
   useEffect(() => {
@@ -185,9 +198,17 @@ export default function StatisticsPage() {
       setLoadingRequest(null);
       revealTurn(info);
     } else {
-      void loadUntil(target.request);
+      // /stats numbers requests oldest first, which is not the row order when sorted newest first.
+      loadUntil(total).catch((error) => abandonJump(target, error));
     }
-  }, [requests.length, rows]);
+  }, [requests.length]);
+
+  function abandonJump(target: HistogramEntry, error: unknown) {
+    console.error(error);
+    if (pendingScrollRef.current !== target) return;
+    pendingScrollRef.current = null;
+    setLoadingRequest(null);
+  }
 
   function revealTurn(info: TurnInfo) {
     const rowIndex = rows.findIndex((r) => r.turn === info.turn);
@@ -195,18 +216,20 @@ export default function StatisticsPage() {
     if (info.kind === 'subagent_group') {
       setExpandedGroups((prev) => new Set(prev).add(info.turn));
     }
-    requestAnimationFrame(() => scrollToRow(info.turn));
+    requestAnimationFrame(() => scrollToRow(info.turn, ringRef));
   }
 
   async function navigateToRequest(entry: HistogramEntry) {
     const info = findTurn(entry.requestId, rows);
     if (info) {
+      pendingScrollRef.current = null;
+      setLoadingRequest(null);
       revealTurn(info);
       return;
     }
     setLoadingRequest(entry.request);
     pendingScrollRef.current = entry;
-    await loadUntil(entry.request);
+    await loadUntil(total).catch((error) => abandonJump(entry, error));
   }
 
   function toggleGroup(turn: number) {
