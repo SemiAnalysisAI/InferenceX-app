@@ -6,6 +6,8 @@ import { CuratedViewCard } from '@/components/landing/curated-view-card';
 import { LandingNewsFeed, LatestNews } from '@/components/landing/latest-news';
 import { NudgeEngine } from '@/components/nudges/nudge-engine';
 import { FAVORITE_PRESETS } from '@/components/favorites/favorite-presets';
+import { RedesignLandingHero } from '@/components/redesign/landing-hero';
+import { getUiVariant } from '@/components/redesign/server';
 import { analyticsPlacement } from '@/lib/analytics/placement';
 import type { Locale } from '@/lib/i18n/i18n';
 
@@ -22,8 +24,29 @@ const STRINGS = {
 
 const SHOW_QUICK_COMPARISONS = false;
 
-export function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
+export async function LandingPage({ locale = 'en' }: { locale?: Locale } = {}) {
   const t = STRINGS[locale];
+  const variant = await getUiVariant();
+
+  if (variant) {
+    return (
+      <main className="relative redesign-landing">
+        <LandingPageAnalytics />
+        <NudgeEngine
+          scope="landing"
+          modalBodies={{ 'landing-news-modal': <LandingNewsFeed locale={locale} /> }}
+        />
+        <div className="container mx-auto flex flex-col gap-6 px-4 lg:px-8">
+          <div {...analyticsPlacement('landing_hero')}>
+            <RedesignLandingHero locale={locale} variant={variant} />
+          </div>
+          <LatestNews locale={locale} />
+          <SupportersBar locale={locale} placement="landing_section" />
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative">
       <LandingPageAnalytics />

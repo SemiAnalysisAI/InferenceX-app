@@ -12,6 +12,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { operatorXCategoryRedirectUrl } from '@/lib/routing/operatorx-category';
 import { legacyDashboardRedirectUrl } from '@/lib/routing/legacy-dashboard-redirect';
+import { parseUiVariant, UIV_COOKIE } from '@/components/redesign/registry';
 
 const EMBED_CSP = 'frame-ancestors *';
 
@@ -31,6 +32,7 @@ const EMBED_CSP = 'frame-ancestors *';
 // other pages and static assets.
 export const config: ProxyConfig = {
   matcher: [
+    { source: '/:path*', has: [{ type: 'query', key: 'uiv' }] },
     {
       source: '/api/:path*',
       has: [{ type: 'header', key: 'user-agent', value: 'inferencex-(?:cli|skill)/.*' }],
@@ -72,6 +74,24 @@ export const config: ProxyConfig = {
 };
 
 export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUntil'>) {
+  const requestedVariant = request.nextUrl.searchParams.get('uiv');
+  if (requestedVariant !== null) {
+    const destination = new URL(request.nextUrl);
+    destination.searchParams.delete('uiv');
+    const response = NextResponse.redirect(destination, 307);
+    const variant = parseUiVariant(requestedVariant);
+    if (requestedVariant === '0') {
+      response.cookies.set(UIV_COOKIE, '', { path: '/', maxAge: 0 });
+    } else if (variant) {
+      response.cookies.set(UIV_COOKIE, String(variant), {
+        path: '/',
+        maxAge: 60 * 60 * 24 * 30,
+        sameSite: 'lax',
+      });
+    }
+    return response;
+  }
+
   const capture = captureClientRequest(request);
   if (capture) event.waitUntil(capture);
   const legacy = legacyDashboardRedirectUrl(request.nextUrl);
