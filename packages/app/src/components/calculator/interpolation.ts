@@ -416,9 +416,33 @@ export function interpolateForGPU(
       ? buildMetric((p) => getCostField(p, costProvider, costType))
       : reciprocalMetricAt(rate, throughput);
   };
-  const cost = costAt('total', totalTputAtTarget);
-  const costInput = costAt('input', inputTputValue);
-  const costOutput = costAt('output', outputTputValue);
+
+  let nearestPoints: GPUDataPoint[];
+  let nearestShare = 0;
+  if (clampedTarget <= minInput) {
+    nearestPoints = [sorted[0]];
+  } else if (clampedTarget >= maxInput) {
+    nearestPoints = [sorted.at(-1)!];
+  } else {
+    let lowerIdx = 0;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      if (getInputValue(sorted[i]) <= clampedTarget) lowerIdx = i;
+    }
+    nearestPoints = [sorted[lowerIdx], sorted[lowerIdx + 1]];
+    const from = getInputValue(nearestPoints[0]);
+    const span = getInputValue(nearestPoints[1]) - from;
+    nearestShare = span > 0 ? (clampedTarget - from) / span : 0;
+  }
+  // A mixed-hardware point whose tier is unpublished has no cost, and neither does a
+  // result that draws on it: a priced neighbour's rate must not price it.
+  const unpriced = (p: GPUDataPoint) =>
+    p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+  const priced =
+    !(nearestShare < 1 && unpriced(nearestPoints[0])) &&
+    !(nearestShare > 0 && unpriced(nearestPoints.at(-1)!));
+  const cost = priced ? costAt('total', totalTputAtTarget) : 0;
+  const costInput = priced ? costAt('input', inputTputValue) : 0;
+  const costOutput = priced ? costAt('output', outputTputValue) : 0;
 
   const tpPerMw = buildMetric((p) => p.tpPerMw);
   const inputTpPerMw = buildMetric((p) => p.inputTpPerMw);
@@ -436,20 +460,6 @@ export function interpolateForGPU(
   const inputTokenShare = sorted.every((p) => typeof p.inputTokenShare === 'number')
     ? buildMetric((p) => p.inputTokenShare!)
     : undefined;
-
-  let nearestPoints: GPUDataPoint[];
-  if (clampedTarget <= minInput) {
-    nearestPoints = [sorted[0]];
-  } else if (clampedTarget >= maxInput) {
-    nearestPoints = [sorted.at(-1)!];
-  } else {
-    let lowerIdx = 0;
-    for (let i = 0; i < sorted.length - 1; i++) {
-      if (getInputValue(sorted[i]) <= clampedTarget) lowerIdx = i;
-    }
-    const upperIdx = lowerIdx + 1;
-    nearestPoints = [sorted[lowerIdx], sorted[upperIdx]];
-  }
 
   return {
     hwKey,
@@ -469,6 +479,7 @@ export function interpolateForGPU(
     inputTokenShare,
     concurrency,
     nearestPoints,
+    nearestShare,
     clamped,
     clampedAbove,
     clampedBelow,

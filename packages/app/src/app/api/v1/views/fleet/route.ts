@@ -27,7 +27,7 @@ import {
 import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { buildFleetSchedule, fleetProgression } from '@/components/calculator/fleet';
+import { buildFleetSchedule } from '@/components/calculator/fleet';
 import {
   bestSoFarProgression,
   groupHistoryByHwKeyAndDate,
@@ -202,13 +202,10 @@ export function GET(request: NextRequest): Promise<Response> {
     const isAgentic = scenario === Scenario.AgenticTraces;
     const cacheReadRatio = isAgentic ? Math.min(1, cache / 100) : 1;
 
-    const fleets = chips.flatMap((allSteps) => {
-      const specs = getGpuSpecs(allSteps.baseGpu, tcoBasis);
-      // Labels and figures both come from the steps one fleet can run.
-      const chip = fleetProgression(allSteps, specs, costProvider);
+    const fleets = chips.flatMap((chip) => {
       const fleet = buildFleetSchedule(chip.steps, {
         mw,
-        specs,
+        specs: getGpuSpecs(chip.baseGpu, tcoBasis),
         costProvider,
         costType,
         interactivity: target,

@@ -641,3 +641,36 @@ describe('agentic traces', () => {
     expect(progressions[0]!.steps.map((s) => s.date)).toEqual(['2026-08-07', '2026-08-14']);
   });
 });
+
+describe('mergeProgressionsByChip over mixed-hardware steps', () => {
+  // Deployment A, then B with a different pool ratio, then A again and better than before.
+  const mixA = { power: 1.52, costh: 2.255, costr: 0 };
+  const mixB = { power: 1.425, costh: 2.5175, costr: 0 };
+  const step = (date: string, rankValue: number, deploymentSpecs: typeof mixA) => ({
+    date,
+    runUrls: [],
+    rankValue,
+    factorOverFirst: 1,
+    result: {
+      hwKey: 'sn50_vllm',
+      nearestPoints: [{ deploymentSpecs, outputThroughput: 100 }],
+    } as unknown as InterpolatedResult,
+  });
+
+  it('keeps a later improvement of the opening deployment that another mix would have hidden', () => {
+    const [chip] = mergeProgressionsByChip([
+      {
+        hwKey: 'sn50_vllm',
+        datesMeasured: 3,
+        datesConsidered: 3,
+        steps: [
+          step('2026-06-01', 100, mixA),
+          step('2026-07-01', 150, mixB),
+          step('2026-08-01', 130, mixA),
+        ],
+      },
+    ]);
+    expect(chip!.steps.map(({ date }) => date)).toEqual(['2026-06-01', '2026-08-01']);
+    expect(chip!.steps.at(-1)!.factorOverFirst).toBeCloseTo(1.3, 9);
+  });
+});

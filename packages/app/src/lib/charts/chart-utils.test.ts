@@ -705,11 +705,11 @@ describe('createChartDataPoint', () => {
     expect(point.tokensPerDollarR!.y).toBeCloseTo(3_600_000 / 0.7, 5);
   });
 
-  it('sets cost fields to 0 when throughput is 0', () => {
+  it('leaves cost fields off when throughput is 0', () => {
     const e = entry({ tput_per_gpu: 0 });
     const point = createChartDataPoint('2025-01-01', e, 'median_e2el', 'tput_per_gpu', 'h100');
-    expect(point.costh.y).toBe(0);
-    expect(point.costr.y).toBe(0);
+    expect(point.costh).toBeUndefined();
+    expect(point.costr).toBeUndefined();
   });
 
   it('adds output tokens-per-dollar fields without replacing output cost fields', () => {
@@ -1356,11 +1356,26 @@ describe('createChartDataPoint boolean narrowing', () => {
 });
 
 describe('createChartDataPoint output cost edge cases', () => {
-  it('sets output cost fields to 0 when output_tput_per_gpu is 0', () => {
-    const e = entry({ output_tput_per_gpu: 0 });
-    const point = createChartDataPoint('2025-01-01', e, 'median_e2el', 'tput_per_gpu', 'h100');
-    expect(point.costhOutput!.y).toBe(0);
-    expect(point.costrOutput!.y).toBe(0);
+  it('leaves output and total cost fields off when their throughput is 0', () => {
+    const noOutput = createChartDataPoint(
+      '2025-01-01',
+      entry({ output_tput_per_gpu: 0 }),
+      'median_e2el',
+      'tput_per_gpu',
+      'h100',
+    );
+    expect(noOutput.costhOutput).toBeUndefined();
+    expect(noOutput.costrOutput).toBeUndefined();
+    expect(noOutput.costh.y).toBeGreaterThan(0);
+    const noTotal = createChartDataPoint(
+      '2025-01-01',
+      entry({ tput_per_gpu: 0 }),
+      'median_e2el',
+      'tput_per_gpu',
+      'h100',
+    );
+    expect(noTotal.costh).toBeUndefined();
+    expect(noTotal.costr).toBeUndefined();
   });
 
   it('leaves input cost fields off when input_tput_per_gpu is 0', () => {

@@ -1,6 +1,6 @@
 import { responseKeys } from '../agentx-evidence';
 import type { ConfigParams } from './config-cache';
-import { hasKnownMixedPools, resolveConfigTopology } from './topology';
+import { knownMixedPoolChips, resolveConfigTopology } from './topology';
 import type { SkipTracker } from './skip-tracker';
 import {
   CPU_SIDE_POWER_METRIC_KEYS,
@@ -46,6 +46,7 @@ const NON_METRIC_KEYS = new Set([
   'disagg',
   'is_multinode',
   'spec_decoding',
+  'spec_method',
   'tp',
   'ep',
   'dp_attention',
@@ -269,15 +270,17 @@ export function mapBenchmarkRow(
   if (!PRECISION_KEYS.has(precision)) {
     tracker.unmappedPrecisions.add(precision);
   }
-  const specMethod = normalizeSpecMethod(row.spec_decoding);
+  // Producers write `spec_decoding`; a row that only has the stored name is read by it.
+  const specMethod = normalizeSpecMethod(row.spec_decoding ?? row.spec_method);
 
-  const runtimeMetadata = extractRuntimeMetadata(row);
   // Pool chips without pool sizes cannot be priced apart: the row keeps its own `hw` for
   // every chip instead of a mix read off a deployment total mirrored into both pools.
-  if (!hasKnownMixedPools(row)) {
-    delete runtimeMetadata.prefill_hw;
-    delete runtimeMetadata.decode_hw;
-  }
+  const {
+    prefill_hw: _prefillHw,
+    decode_hw: _decodeHw,
+    ...otherMetadata
+  } = extractRuntimeMetadata(row);
+  const runtimeMetadata = { ...otherMetadata, ...knownMixedPoolChips(row) };
   const topology = resolveConfigTopology(row, framework, frameworkDisagg);
   let metrics = captureNumericMetrics(row, tracker);
   normalizePowerContractMetrics(row, metrics);

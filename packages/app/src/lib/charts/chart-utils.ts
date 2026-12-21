@@ -243,24 +243,20 @@ export function writeThroughputChartFields(
     fields.outputTputPerMw = chartMetric(outputPower ? (outputTputPerGpu * 1000) / outputPower : 0);
   }
 
-  if (specs.costh > 0 && (all || request.costh)) {
-    fields.costh = chartMetric(millionTokensPerHour ? specs.costh / millionTokensPerHour : 0);
+  // No throughput of a token type (not measured, or input fully cached on the uncached
+  // basis) has no cost per token of that type: the metric is left off, never $0.
+  if (specs.costh > 0 && millionTokensPerHour > 0 && (all || request.costh)) {
+    fields.costh = chartMetric(specs.costh / millionTokensPerHour);
   }
-  if (specs.costr > 0 && (all || request.costr)) {
-    fields.costr = chartMetric(millionTokensPerHour ? specs.costr / millionTokensPerHour : 0);
+  if (specs.costr > 0 && millionTokensPerHour > 0 && (all || request.costr)) {
+    fields.costr = chartMetric(specs.costr / millionTokensPerHour);
   }
-  if (outputSpecs.costh > 0 && (all || request.costhOutput)) {
-    fields.costhOutput = chartMetric(
-      millionOutputTokensPerHour ? outputSpecs.costh / millionOutputTokensPerHour : 0,
-    );
+  if (outputSpecs.costh > 0 && millionOutputTokensPerHour > 0 && (all || request.costhOutput)) {
+    fields.costhOutput = chartMetric(outputSpecs.costh / millionOutputTokensPerHour);
   }
-  if (outputSpecs.costr > 0 && (all || request.costrOutput)) {
-    fields.costrOutput = chartMetric(
-      millionOutputTokensPerHour ? outputSpecs.costr / millionOutputTokensPerHour : 0,
-    );
+  if (outputSpecs.costr > 0 && millionOutputTokensPerHour > 0 && (all || request.costrOutput)) {
+    fields.costrOutput = chartMetric(outputSpecs.costr / millionOutputTokensPerHour);
   }
-  // No input throughput (a fully cached prompt on the uncached basis) has no cost per
-  // input token: the metric is left off, never $0.
   if (inputSpecs.costh > 0 && millionInputTokensPerHour > 0 && (all || request.costhi)) {
     fields.costhi = chartMetric(inputSpecs.costh / millionInputTokensPerHour);
   }

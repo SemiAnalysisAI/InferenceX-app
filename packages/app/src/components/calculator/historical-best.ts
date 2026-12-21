@@ -2,6 +2,7 @@ import type { BenchmarkRow } from '@/lib/api/api';
 import { DEFAULT_TCO_BASIS, type TcoBasis } from '@/lib/catalog/constants';
 import { Percentile, type Scenario } from '@/lib/catalog/data-mappings';
 
+import { sameDeployment } from './fleet';
 import { interpolateForGPU, paretoFrontUpperLeft } from './interpolation';
 import { buildGpuGroups, type GroupMeta } from './throughput-data';
 import type {
@@ -240,6 +241,9 @@ export function bestSoFarProgression(
       if (!Number.isFinite(rankValue) || rankValue <= 0) continue;
 
       datesMeasured += 1;
+      // A fleet keeps the chips it opened with: a sweep on another mix of chips is not a
+      // step of this progression, and must not hide a later one on the opening mix.
+      if (steps[0] && !sameDeployment(result, steps[0].result)) continue;
       if (rankValue <= best) continue;
       best = rankValue;
       steps.push({
@@ -305,6 +309,7 @@ export function mergeProgressionsByChip(
     const hwKeysUsed: string[] = [];
     let best = -Infinity;
     for (const candidate of candidates) {
+      if (steps[0] && !sameDeployment(candidate.result, steps[0].result)) continue;
       if (candidate.rankValue <= best) continue;
       best = candidate.rankValue;
       steps.push(candidate);

@@ -1,6 +1,6 @@
 import type { ConfigParams } from './config-cache';
 import { parseBool, parseInt2, parseOptionalBool } from './normalizers';
-import { extractRuntimeMetadata } from './runtime-metadata';
+import { extractRuntimeMetadata, type RuntimeMetadata } from './runtime-metadata';
 import { physicalChipCount, roleChipCount } from './tpu-normalization';
 
 export type ConfigTopology = Omit<
@@ -9,27 +9,27 @@ export type ConfigTopology = Omit<
 >;
 
 /**
- * Whether a row names two different registered chips for its pools and also says how
- * many chips each pool has: explicit positive role counts, or a per-role topology with
- * worker counts that the pool sizes follow from. A row with only a deployment total (`num_gpus`) does not say how
- * the chips divide between the two types, so it is not mixed-pool evidence: mirroring the
- * total into both pools would invent a 50:50 mix and double the deployment.
+ * The pool chip keys of a row that names two different registered chips and says how many
+ * chips each pool has, or `{}`. Each pool needs its own evidence: an explicit positive
+ * count, or a per-role TP with a positive worker count to derive it from. A deployment
+ * total (`num_gpus`) alone does not say how the chips divide between the two types, and
+ * mirroring it into both pools would invent a 50:50 mix and double the deployment.
  */
-export function hasKnownMixedPools(src: Record<string, any>): boolean {
-  if (extractRuntimeMetadata(src).prefill_hw === undefined) return false;
-  return (
-    ((roleChipCount(src.num_prefill_gpu) ?? 0) > 0 &&
-      (roleChipCount(src.num_decode_gpu) ?? 0) > 0) ||
-    ('prefill_tp' in src &&
-      'decode_tp' in src &&
-      (parseInt2(src.prefill_num_workers) ?? 0) > 0 &&
-      (parseInt2(src.decode_num_workers) ?? 0) > 0)
-  );
+export function knownMixedPoolChips(
+  src: Record<string, any>,
+): Pick<RuntimeMetadata, 'prefill_hw' | 'decode_hw'> {
+  const { prefill_hw, decode_hw } = extractRuntimeMetadata(src);
+  const sized = (role: 'prefill' | 'decode') =>
+    (roleChipCount(src[`num_${role}_gpu`]) ?? 0) > 0 ||
+    (`${role}_tp` in src && (parseInt2(src[`${role}_num_workers`]) ?? 0) > 0);
+  return prefill_hw && decode_hw && sized('prefill') && sized('decode')
+    ? { prefill_hw, decode_hw }
+    : {};
 }
 
 /**
  * `frameworkDisagg` is the framework's own disaggregation marker. A row with known
- * mixed pools (`hasKnownMixedPools`) is disaggregated whatever the framework says: two
+ * mixed pools (`knownMixedPoolChips`) is disaggregated whatever the framework says: two
  * chip types cannot be one aggregated pool, so its pool sizes are kept apart instead of
  * being mirrored.
  */
@@ -38,7 +38,7 @@ export function resolveConfigTopology(
   framework: string,
   frameworkDisagg: boolean,
 ): ConfigTopology {
-  const disaggFromFw = frameworkDisagg || hasKnownMixedPools(src);
+  const disaggFromFw = frameworkDisagg || knownMixedPoolChips(src).prefill_hw !== undefined;
   const topologyMarker = parseOptionalBool(src.is_multinode);
   const isMultinode = topologyMarker === true;
   const agentxTopology =

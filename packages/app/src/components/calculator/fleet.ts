@@ -49,30 +49,56 @@ export function computeFleetStats(inputs: FleetInputs): FleetStats | null {
 type DeploymentSpecs = Pick<GpuSpecs, 'power' | 'costh' | 'costr'>;
 
 /**
- * All-in power and cost per chip for a result. `specs` are its hardware's own
- * figures and come back untouched unless a point behind the result mixes two chip
- * types across its pools. Such points differ in their average chip, so the figures
- * follow the result between the two points it sits between, by its output
- * throughput: a result on a measured point gets that point's own figures. A figure
- * is unavailable (0) when a point the result draws on lacks it.
+ * All-in power and cost per chip for a result. `specs` are its hardware's own figures
+ * and come back untouched unless a point behind the result mixes two chip types. Such
+ * points differ in their average chip, so the figures follow the result between its two
+ * neighbours by `nearestShare`, its position on the axis it was interpolated on (by
+ * output throughput for a result built without one). A figure is unavailable (0) when a
+ * point the result draws on lacks it.
  */
-export function deploymentSpecsFor<T extends DeploymentSpecs>(
-  result: { outputTputValue?: number; nearestPoints?: readonly GPUDataPoint[] },
-  specs: T,
-): T | DeploymentSpecs {
+export function deploymentSpecsFor(
+  result: {
+    outputTputValue?: number;
+    nearestPoints?: readonly GPUDataPoint[];
+    nearestShare?: number;
+  },
+  specs: DeploymentSpecs,
+): DeploymentSpecs {
   const points = result.nearestPoints ?? [];
   if (!points.some((point) => point.deploymentSpecs)) return specs;
-  const lower = points[0].deploymentSpecs ?? specs;
-  const upper = points.at(-1)!.deploymentSpecs ?? specs;
-  const span = points.at(-1)!.outputThroughput - points[0].outputThroughput;
-  const offset =
-    (result.outputTputValue ?? points[0].outputThroughput) - points[0].outputThroughput;
-  const share = points.length > 1 && span !== 0 ? Math.max(0, Math.min(1, offset / span)) : 0;
+  const first = points[0];
+  const last = points.at(-1)!;
+  const lower = first.deploymentSpecs ?? specs;
+  const upper = last.deploymentSpecs ?? specs;
+  const span = last.outputThroughput - first.outputThroughput;
+  const byOutput =
+    span === 0
+      ? 0
+      : ((result.outputTputValue ?? first.outputThroughput) - first.outputThroughput) / span;
+  const share = points.length > 1 ? Math.max(0, Math.min(1, result.nearestShare ?? byOutput)) : 0;
   const at = (key: keyof DeploymentSpecs) => {
     if ((share < 1 && !(lower[key] > 0)) || (share > 0 && !(upper[key] > 0))) return 0;
     return share === 0 ? lower[key] : lower[key] + (upper[key] - lower[key]) * share;
   };
   return { power: at('power'), costh: at('costh'), costr: at('costr') };
+}
+
+const NO_SPECS: DeploymentSpecs = { power: 0, costh: 0, costr: 0 };
+const close = (x: number, y: number) =>
+  Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
+
+/**
+ * Whether two results run on the same chips. Results on one chip type always do; a
+ * mixed-hardware result whose pools are in a different ratio has a different average chip,
+ * which a fleet bought for the other cannot become.
+ */
+export function sameDeployment(
+  a: Parameters<typeof deploymentSpecsFor>[0],
+  b: Parameters<typeof deploymentSpecsFor>[0],
+): boolean {
+  const x = deploymentSpecsFor(a, NO_SPECS);
+  const y = deploymentSpecsFor(b, NO_SPECS);
+  return close(x.power, y.power) && close(x.costh, y.costh) && close(x.costr, y.costr);
 }
 
 export interface FleetSizingOptions {
@@ -124,56 +150,11 @@ export function sizeFleetForResult(
   });
 }
 
-const close = (x: number, y: number) =>
-  Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y));
-
-/** Whether two results run on the same average chip: equal all-in power and hourly rate. */
-function sameDeployment(
-  a: DeploymentSpecs,
-  b: DeploymentSpecs,
-  costProvider: CostProvider,
-): boolean {
-  return close(a.power, b.power) && close(a[costProvider], b[costProvider]);
-}
-
-/**
- * The steps of a chip's progression that one fleet, bought at the opening step, can run.
- *
- * Steps on one chip type all can. A mixed-hardware step whose prefill and decode pools
- * are in a different ratio from the opening step is a different set of chips, so it is
- * left out and the fleet keeps its last step that it can run. Returns the progression
- * itself when nothing is left out, with `hwKeysUsed` narrowed to the kept steps otherwise.
- * Callers label and size a fleet from the returned progression, so labels, chip count,
- * rates and expense all describe one deployment.
- */
-export function fleetProgression<
-  T extends {
-    steps: readonly { date: string; result: InterpolatedResult }[];
-    hwKeysUsed?: string[];
-  },
->(progression: T, specs: DeploymentSpecs, costProvider: CostProvider): T {
-  const opening = progression.steps[0];
-  if (!opening) return progression;
-  const openingSpecs = deploymentSpecsFor(opening.result, specs);
-  const steps = progression.steps.filter(({ result }) =>
-    sameDeployment(deploymentSpecsFor(result, specs), openingSpecs, costProvider),
-  );
-  if (steps.length === progression.steps.length) return progression;
-  const kept = new Set(steps.map(({ result }) => result.hwKey));
-  return {
-    ...progression,
-    steps,
-    ...(progression.hwKeysUsed
-      ? { hwKeysUsed: progression.hwKeysUsed.filter((hwKey) => kept.has(hwKey)) }
-      : {}),
-  };
-}
-
 /**
  * The lifecycle of one fleet: bought at the opening step and kept, so its chip count,
- * hourly expense and every later step describe the same chips. Steps the opening fleet
- * cannot run (`fleetProgression`) are left out, so the schedule never combines one
- * deployment's chip count with another's rates or expense.
+ * hourly expense and every later step describe the same chips. The progressions it is
+ * given already hold only steps the opening deployment can run (`sameDeployment`); any
+ * other step is skipped, so one deployment's chip count never meets another's rates.
  */
 export function buildFleetSchedule(
   allSteps: readonly { date: string; result: InterpolatedResult }[],
@@ -182,11 +163,7 @@ export function buildFleetSchedule(
     cacheReadRatio: number;
   },
 ) {
-  const progression = fleetProgression(
-    { steps: allSteps },
-    options.specs,
-    options.costProvider,
-  ).steps;
+  const progression = allSteps.filter(({ result }) => sameDeployment(result, allSteps[0].result));
   const first = progression[0];
   const last = progression.at(-1);
   if (!first || !last || !Number.isFinite(options.anchorMs)) return null;

@@ -5,10 +5,10 @@ import {
   buildFleetSchedule,
   computeFleetStats,
   deploymentSpecsFor,
-  fleetProgression,
   fleetTokPerChip,
   formatCompact,
   HOURS_PER_MONTH,
+  sameDeployment,
   sizeFleetForResult,
 } from './fleet';
 
@@ -236,6 +236,20 @@ describe('deploymentSpecsFor', () => {
     expect(deploymentSpecsFor({ outputTputValue: 150, nearestPoints }, own).costr).toBe(0);
   });
 
+  it('follows the interpolation position when the two points have equal output throughput', () => {
+    // Same output per decode chip, different pool ratios: output throughput cannot place
+    // the result between them, the axis it was interpolated on can.
+    const lower = { ...point({ power: 1.5, costh: 2, costr: 0 }), outputThroughput: 100 };
+    const upper = { ...point({ power: 1.7, costh: 4, costr: 0 }), outputThroughput: 100 };
+    const nearestPoints = [lower, upper];
+    const at = (nearestShare: number) =>
+      deploymentSpecsFor({ outputTputValue: 100, nearestPoints, nearestShare }, own);
+    expect(at(0).costh).toBe(2);
+    expect(at(0.75).costh).toBeCloseTo(3.5, 10);
+    expect(at(0.75).power).toBeCloseTo(1.65, 10);
+    expect(at(1).costh).toBe(4);
+  });
+
   it("uses the hardware's own figures for a neighbour on one chip type", () => {
     const lower = { ...point(), outputThroughput: 100 };
     const upper = { ...point({ power: 1.7, costh: 4, costr: 0 }), outputThroughput: 200 };
@@ -353,25 +367,13 @@ describe('buildFleetSchedule over mixed-hardware steps with different pool ratio
     expect(schedule.concurrentUsersNow).toBe(1971);
   });
 
-  it('narrows the progression its labels come from to the same steps', () => {
-    const all = {
-      baseGpu: 'sn50',
-      hwKeysUsed: ['sn50_even', 'sn50_decode_heavy'],
-      steps: [
-        step('2026-06-01', 1000, even),
-        step('2026-07-01', 1200, even),
-        step('2026-08-01', 1500, decodeHeavy),
-      ],
-    };
-    const kept = fleetProgression(all, options.specs, 'costh');
-    expect(kept.steps.map(({ date }) => date)).toEqual(['2026-06-01', '2026-07-01']);
-    expect(kept.hwKeysUsed).toEqual(['sn50_even']);
-    expect(kept.baseGpu).toBe('sn50');
-    // Nothing to leave out: the progression itself comes back.
-    const sameMix = { ...all, steps: all.steps.slice(0, 2) };
-    expect(fleetProgression(sameMix, options.specs, 'costh')).toBe(sameMix);
-    const singleChip = { steps: [{ date: '2026-06-01', result: {} as InterpolatedResult }] };
-    expect(fleetProgression(singleChip, options.specs, 'costh')).toBe(singleChip);
+  it('tells one chip mix from another, and treats results on one chip type as the same', () => {
+    const at = (specs?: typeof even) => step('2026-06-01', 1000, specs ?? even).result;
+    expect(sameDeployment(at(even), at(even))).toBe(true);
+    expect(sameDeployment(at(even), at(decodeHeavy))).toBe(false);
+    const singleChip = {} as InterpolatedResult;
+    expect(sameDeployment(singleChip, { nearestPoints: [] })).toBe(true);
+    expect(sameDeployment(singleChip, at(even))).toBe(false);
   });
 
   it('uses every step when the pool ratio never changes', () => {

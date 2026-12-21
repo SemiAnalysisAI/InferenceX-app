@@ -66,6 +66,8 @@ export interface InterpolatedResult {
   inputTokenShare?: number;
   concurrency: number;
   nearestPoints: GPUDataPoint[];
+  /** Position of the result between its two `nearestPoints`, 0 at the first and 1 at the second. */
+  nearestShare?: number;
   clamped?: boolean;
   clampedAbove?: boolean;
   clampedBelow?: boolean;

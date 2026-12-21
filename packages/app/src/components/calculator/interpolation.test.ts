@@ -657,3 +657,59 @@ describe('cost caps over mixed-hardware points with different pool ratios', () =
     );
   });
 });
+
+describe('a group mixing a priced and an unpriced configuration', () => {
+  // A B200-only point with a rental rate and a mixed point whose other chip has none.
+  const pricedPoint = {
+    hwKey: 'b200',
+    interactivity: 10,
+    throughput: 2000,
+    inputThroughput: 3000,
+    outputThroughput: 200,
+    concurrency: 1,
+    costr: 6 / ((2000 * 3600) / 1e6),
+    costri: 6 / ((3000 * 3600) / 1e6),
+    costrOutput: 6 / ((200 * 3600) / 1e6),
+    tpPerMw: 1,
+    inputTpPerMw: 1,
+    outputTpPerMw: 1,
+  } as GPUDataPoint;
+  const unpricedPoint = {
+    ...pricedPoint,
+    interactivity: 30,
+    throughput: 1000,
+    inputThroughput: 1500,
+    outputThroughput: 100,
+    costr: 0,
+    costri: 0,
+    costrOutput: 0,
+    deploymentSpecs: { power: 1.5, costh: 2, costr: 0 },
+  } as GPUDataPoint;
+  const at = (interactivity: number) =>
+    interpolateForGPU(
+      [pricedPoint, unpricedPoint],
+      interactivity,
+      'interactivity_to_throughput',
+      'costr',
+    )!;
+
+  it('never gives the unpriced configuration the priced one’s rate', () => {
+    for (const interactivity of [30, 20, 10.5]) {
+      const result = at(interactivity);
+      expect([result.cost, result.costInput, result.costOutput]).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('keeps the priced measured point priced', () => {
+    const result = at(10);
+    expect(result.cost).toBeCloseTo(pricedPoint.costr, 9);
+    expect(result.costOutput).toBeCloseTo(pricedPoint.costrOutput, 9);
+  });
+
+  it('records where the result sits between its two measured points', () => {
+    expect(at(10).nearestShare).toBe(0);
+    expect(at(25).nearestShare).toBeCloseTo(0.75, 12);
+    expect(at(30).nearestShare).toBe(0);
+    expect(at(30).nearestPoints).toEqual([unpricedPoint]);
+  });
+});

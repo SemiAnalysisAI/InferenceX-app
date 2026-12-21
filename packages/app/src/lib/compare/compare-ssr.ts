@@ -4,6 +4,7 @@ import {
   HW_REGISTRY,
   PRECISION_ALIASES,
   PRECISION_KEYS,
+  publishedTdp,
   rowToScenario,
   SITE_NAME,
   SITE_URL,
@@ -285,7 +286,8 @@ export function jsonLdEntryFor(key: string, summary: PairSummary, position: numb
     props.push(
       { name: 'Vendor', value: meta.vendor },
       { name: 'Architecture', value: meta.arch },
-      ...(meta.tdp === null ? [] : [{ name: 'TDP (W)', value: meta.tdp }]),
+      // An assumed power figure is not published as the chip TDP.
+      ...(publishedTdp(meta) === null ? [] : [{ name: 'TDP (W)', value: meta.tdp! }]),
     );
   }
   if (summary.bestThroughputPerGpu !== null) {
@@ -878,7 +880,10 @@ export function buildJsonLd(
       if (row.a) {
         metrics.push(
           { name: `${aLabel} Throughput (tok/s/chip)`, value: row.a.value.toFixed(1) },
-          { name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.a.cost > 0
+            ? [{ name: `${aLabel} Cost ($/M tok)`, value: row.a.cost.toFixed(3) }]
+            : []),
           { name: `${aLabel} tok/s/MW`, value: row.a.tpPerMw.toFixed(0) },
           { name: `${aLabel} Concurrency`, value: String(Math.round(row.a.concurrency)) },
         );
@@ -886,7 +891,10 @@ export function buildJsonLd(
       if (row.b) {
         metrics.push(
           { name: `${bLabel} Throughput (tok/s/chip)`, value: row.b.value.toFixed(1) },
-          { name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toFixed(3) },
+          // No published rate reads as cost 0: left out, never 0.000.
+          ...(row.b.cost > 0
+            ? [{ name: `${bLabel} Cost ($/M tok)`, value: row.b.cost.toFixed(3) }]
+            : []),
           { name: `${bLabel} tok/s/MW`, value: row.b.tpPerMw.toFixed(0) },
           { name: `${bLabel} Concurrency`, value: String(Math.round(row.b.concurrency)) },
         );
