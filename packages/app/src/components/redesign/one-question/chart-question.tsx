@@ -77,9 +77,12 @@ export function QuestionHeadline({
     <>
       <b className="oq-featured">{question.label(featured.hwKey)}</b>
       {question.previewKeys.has(featured.hwKey) && (
-        <span className="oq-preview-mark" data-testid="question-preview-mark">
-          {t.preview}
-        </span>
+        <>
+          {' '}
+          <span className="oq-preview-mark" data-testid="question-preview-mark">
+            {t.preview}
+          </span>
+        </>
       )}
     </>
   );
