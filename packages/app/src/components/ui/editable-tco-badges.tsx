@@ -108,8 +108,9 @@ const CLOSE_DELAY_MS = 200;
 
 /**
  * The inline cost input plus a slider popover. It opens on mouse hover, or on tap for touch
- * and pen. Each slider step goes through the same onChange as typing, so every
- * perf-per-TCO curve fed by this price moves while the reader drags.
+ * and pen, and hides once the reader types in the field. Each slider step goes through the
+ * same onChange as typing, so every perf-per-TCO curve fed by this price moves while the
+ * reader drags.
  */
 function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
   const { id, testId, ariaLabel, value, overridden, onChange, onCommit } = props;
@@ -154,7 +155,14 @@ function TcoCostInput(props: Parameters<typeof TcoCostField>[0]) {
         if (event.pointerType === 'mouse') hideSoon();
       }}
       onPointerDown={(event) => {
-        if (event.pointerType !== 'mouse') show();
+        if (event.pointerType === 'touch' || event.pointerType === 'pen') show();
+      }}
+      onKeyDown={(event) => {
+        // Typing in the field hides the slider so it never covers the next field.
+        if ((event.target as HTMLInputElement).type !== 'range') {
+          cancelClose();
+          setOpen(false);
+        }
       }}
     >
       <TcoCostField {...props} />
