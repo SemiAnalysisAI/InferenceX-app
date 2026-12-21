@@ -20,6 +20,8 @@ import { metricLabel } from '@/lib/charts/chart-utils';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
 
+import { CuratedSeriesToggle, DashboardFeature, useCuratedSeries } from './workbench-curation';
+
 const BAR_METRICS = ['y_tokensPerDollarH', 'y_tpPerGpu', 'y_tpPerMw'] as const;
 
 const STRINGS = {
@@ -65,6 +67,7 @@ export function WorkbenchControls({ children }: { children: ReactNode }) {
   const { selectedYAxisMetric } = useInferenceDisplay();
   const { setSelectedYAxisMetric } = useInferenceActions();
   const [open, setOpen] = useState(false);
+  const curated = useCuratedSeries();
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -99,6 +102,7 @@ export function WorkbenchControls({ children }: { children: ReactNode }) {
 
   return (
     <>
+      <DashboardFeature hwKey={curated.featured} />
       <section
         data-wb="filter-bar"
         data-testid="wb-filter-bar"
@@ -117,7 +121,7 @@ export function WorkbenchControls({ children }: { children: ReactNode }) {
                 index > 1 && 'max-xl:hidden',
               )}
             >
-              <span className="wb-muted shrink-0 text-2xs">{label}</span>
+              <span className="wb-muted shrink-0 text-2xs max-sm:hidden">{label}</span>
               <span className="truncate font-medium">{value}</span>
             </button>
           ))}
@@ -152,6 +156,7 @@ export function WorkbenchControls({ children }: { children: ReactNode }) {
             </span>
           )}
         </div>
+        <CuratedSeriesToggle curated={curated} />
         <button
           ref={triggerRef}
           type="button"

@@ -476,3 +476,7 @@ html[data-uiv='2'] [data-testid='wb-rail'] a {
   letter-spacing: -0.01em;
   font-size: 0.8125rem;
 }
+html[data-uiv] .wb-preview-mark {
+  background: color-mix(in oklab, #f5a524 22%, transparent);
+  color: var(--foreground);
+}

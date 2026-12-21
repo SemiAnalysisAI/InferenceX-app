@@ -158,6 +158,7 @@ export function baseInferenceState() {
     hidePointLabels: false,
     setHidePointLabels: noop,
     selectAllHwTypes: noop,
+    selectHwTypes: noop,
     highContrast: false,
     setHighContrast: noop,
     logScale: false,

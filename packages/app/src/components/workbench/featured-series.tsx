@@ -19,10 +19,11 @@ export function useFeaturedSeries(rootRef: RefObject<HTMLElement | null>, hwKey:
     let frame = 0;
     const apply = () => {
       frame = 0;
-      const svg = root.querySelector('svg');
-      canvasPointLayerOf<InferenceData>(svg)?.setFade(
-        hwKey ? (d) => String(d.hwKey) !== hwKey : null,
-      );
+      // Icons are SVGs too; use the chart SVG that owns a canvas point layer.
+      const layer = [...root.querySelectorAll('svg')]
+        .map((svg) => canvasPointLayerOf<InferenceData>(svg))
+        .find(Boolean);
+      layer?.setFade(hwKey ? (d) => String(d.hwKey) !== hwKey : null);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(apply);

@@ -18,6 +18,8 @@ import { localePath } from '@/lib/i18n/i18n';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
 import { updateRepoUrl } from '@/lib/shared/utils';
+import { hardwareKeyMatchesAnyBase } from '@/lib/catalog/constants';
+import { OFFICIAL_PREVIEW_SERIES, isPreviewResult } from '@/components/ui/official-preview-notice';
 
 import { latestRun, rankSeries } from './series-ranking';
 
@@ -27,6 +29,7 @@ const STRINGS = {
     run: 'Run log',
     noRun: 'Run log unavailable',
     points: (n: number, systems: number) => `${n} points · ${systems} systems`,
+    preview: 'Preview',
     csv: 'CSV',
     cite: 'Cite',
     copyLink: 'Copy link',
@@ -44,6 +47,7 @@ const STRINGS = {
     run: '运行日志',
     noRun: '暂无运行日志',
     points: (n: number, systems: number) => `${n} 个数据点 · ${systems} 个系统`,
+    preview: '预览',
     csv: 'CSV',
     cite: '引用',
     copyLink: '复制链接',
@@ -94,6 +98,30 @@ export function WorkbenchProvenance({ graph, metric }: { graph: RenderableGraph;
   const { date, runUrl } = latestRun(visible);
   const run = runUrl ? updateRepoUrl(runUrl) : null;
   const systems = rankSeries(visible, graph.model);
+  // Preview series carry a "Preview" mark on their line label; one footnote line says what it means.
+  const previewGroups = new Map<string, string[]>();
+  for (const config of OFFICIAL_PREVIEW_SERIES) {
+    const keys = new Set(
+      visible
+        .filter(
+          (point) =>
+            isPreviewResult(point) &&
+            hardwareKeyMatchesAnyBase(String(point.hwKey), config.baseGpuKeys),
+        )
+        .map((point) => String(point.hwKey)),
+    );
+    if (keys.size === 0) continue;
+    const copy = config.strings[locale];
+    const note =
+      locale === 'zh' ? `${copy.title}：${copy.chartDetail}` : `${copy.title}. ${copy.chartDetail}`;
+    const labels = systems.filter((s) => keys.has(s.hwKey)).map((s) => s.label);
+    previewGroups.set(note, [...(previewGroups.get(note) ?? []), ...labels]);
+  }
+  const previewNote = [...previewGroups]
+    .map(([note, labels]) =>
+      locale === 'zh' ? `${labels.join('、')}：${note}` : `${labels.join(', ')}: ${note}`,
+    )
+    .join(' ');
 
   useEffect(() => {
     if (!copied) return;
@@ -209,6 +237,14 @@ export function WorkbenchProvenance({ graph, metric }: { graph: RenderableGraph;
           {t.details}
         </button>
       </span>
+      {previewNote && (
+        <p data-testid="wb-preview-note" className="wb-muted w-full text-2xs">
+          <span className="wb-preview-mark mr-1.5 rounded px-1 py-px font-semibold">
+            {t.preview}
+          </span>
+          {previewNote}
+        </p>
+      )}
       {open && (
         <div className="fixed inset-0 z-[72]" data-testid="wb-run-details">
           <button
