@@ -58,10 +58,21 @@ export interface CollectiveXComponent {
   payload_bytes: number | null;
 }
 
+export interface CollectiveXTrials {
+  count: number;
+  multimodal: boolean;
+  level_range_fraction: number | null;
+  tail_excluded_count: number;
+}
+
 export interface CollectiveXPoint {
   tokens_per_rank: number;
   global_tokens: number;
-  components: Record<CollectiveXOperation, CollectiveXComponent | null>;
+  components: Record<CollectiveXOperation, CollectiveXComponent | null> & {
+    pair_period:
+      | (CollectiveXComponent & { origin?: string | null; trials?: CollectiveXTrials | null })
+      | null;
+  };
   roundtrip_token_rate_at_latency_percentile: CollectiveXTailPercentiles;
 }
 
@@ -92,6 +103,9 @@ export interface CollectiveXSeries extends CollectiveXEpWorkload {
   backend: string;
   /** The backend build the case ran (`implementation.library_version`), when recorded. */
   library_version?: string | null;
+  source_sha?: string | null;
+  kernel_generation?: string | null;
+  cuda_graph_replay?: boolean | null;
   system: CollectiveXTopology & {
     sku: string;
     vendor: 'nvidia' | 'amd';

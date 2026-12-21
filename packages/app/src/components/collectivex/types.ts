@@ -54,7 +54,7 @@ export interface CollectiveXChartPoint {
     lo: number;
     hi: number;
     libraries: number;
-    members: { label: string; y: number }[];
+    members: { label: string; y: number; seriesId: string; point: CollectiveXPoint }[];
   };
 }
 

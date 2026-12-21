@@ -154,8 +154,11 @@ const STRINGS = {
     phaseAria: 'CollectiveX phase',
     modeControl: 'Kernel mode',
     modeAria: 'CollectiveX kernel mode',
-    precisionControl: 'Precision',
-    precisionAria: 'CollectiveX precision',
+    precisionControl: 'Dispatch precision',
+    precisionNote: 'Combine always uses BF16. Pair period excludes the FP8 stage.',
+    rateNote:
+      'Byte rates include each library’s copies and padding. Higher GB/s can mean more bytes moved. Rank workloads by lower pair-period latency.',
+    precisionAria: 'CollectiveX dispatch precision',
     latencyPercentile: 'Latency percentile',
     percentileAria: 'CollectiveX latency percentile',
     sku: 'SKU',
@@ -224,8 +227,11 @@ const STRINGS = {
     operationControl: '操作',
     phaseControl: '阶段',
     phaseAria: 'CollectiveX 阶段',
-    precisionControl: '精度',
-    precisionAria: 'CollectiveX 精度',
+    precisionControl: '分发精度',
+    precisionNote: '合并始终使用 BF16。成对周期不计入 FP8 中间处理阶段。',
+    rateNote:
+      '字节速率计入各通信库的复制和填充开销。GB/s 更高可能只是因为传输的字节更多。请按成对周期延迟从低到高排名。',
+    precisionAria: 'CollectiveX 分发精度',
     latencyPercentile: '延迟分位点',
     percentileAria: 'CollectiveX 延迟分位点',
     sku: 'SKU',
@@ -1010,18 +1016,21 @@ export default function CollectiveXDisplay() {
                 searchable={false}
               />
             </ControlGroup>
-            <ToggleControl
-              label={t.precisionControl}
-              value={precision}
-              options={precisionOptions}
-              onValueChange={(next) => {
-                updateEpControl('cx_precision', next);
-                track('collectivex_precision_changed', { precision: next });
-              }}
-              ariaLabel={t.precisionAria}
-              className="grid w-full grid-cols-2"
-              testId="collectivex-precision-toggle"
-            />
+            <div className="space-y-1">
+              <ToggleControl
+                label={t.precisionControl}
+                value={precision}
+                options={precisionOptions}
+                onValueChange={(next) => {
+                  updateEpControl('cx_precision', next);
+                  track('collectivex_precision_changed', { precision: next });
+                }}
+                ariaLabel={t.precisionAria}
+                className="grid w-full grid-cols-2"
+                testId="collectivex-precision-toggle"
+              />
+              <p className="text-xs text-muted-foreground">{t.precisionNote}</p>
+            </div>
             <ToggleControl
               label={t.latencyPercentile}
               value={percentile}
@@ -1111,7 +1120,7 @@ export default function CollectiveXDisplay() {
                 unavailableReason={unavailableReason}
                 chartId="collectivex-explorer"
                 testId="collectivex-explorer-chart"
-                series={activeSeries}
+                series={rangeView ? drawable : activeSeries}
                 matchedSeries={phaseSeries}
                 coverage={coverage}
                 variants={variants}
@@ -1189,6 +1198,10 @@ export default function CollectiveXDisplay() {
                     {t.candidateNote}
                   </p>
                 )}
+                {drawable.length > 0 &&
+                  (yAxis === 'activation-rate' || yAxis === 'payload-rate') && (
+                    <p className="mt-2 text-xs text-muted-foreground">{t.rateNote}</p>
+                  )}
                 {drawable.length > 0 && yAxis === 'activation-rate' && (
                   <p className="mt-2 text-xs text-muted-foreground">{t.payloadNote}</p>
                 )}

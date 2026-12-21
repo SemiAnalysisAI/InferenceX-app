@@ -79,6 +79,9 @@ const STRINGS = {
     rangeHeading: 'Range Across Libraries',
     rangeMedian: 'Median',
     rangeCount: (n: number) => `${n} librar${n === 1 ? 'y' : 'ies'} at this point`,
+    eager: 'Eager',
+    graph: 'CUDA graph replay',
+    unstable: 'unstable level: trials disagree',
     best: 'Best',
     aria: 'CollectiveX expert-parallel performance chart',
   },
@@ -101,6 +104,9 @@ const STRINGS = {
     rangeHeading: '各集合通信库的范围',
     rangeMedian: '中位数',
     rangeCount: (n: number) => `该点共 ${n} 个集合通信库`,
+    eager: '即时执行',
+    graph: 'CUDA Graph 回放',
+    unstable: '延迟水平不稳定，各次试验结果不一致',
     best: '最佳',
     aria: 'CollectiveX 专家并行性能图表',
   },
@@ -240,7 +246,7 @@ export function CollectiveXChart({
                 lo: item.lo,
                 hi: item.hi,
                 libraries: item.libraries,
-                members: item.members.map(({ label, y }) => ({ label, y })),
+                members: item.members,
               },
             })),
           )
@@ -379,6 +385,15 @@ export function CollectiveXChart({
   const plot = useMemo(() => {
     const describe = (point: CollectiveXChartPoint) => {
       const measurement = point.point;
+      const details = (id: string, sample: typeof measurement) => {
+        const replay = seriesById.get(id)?.cuda_graph_replay;
+        return [
+          typeof replay === 'boolean' ? (replay ? t.graph : t.eager) : null,
+          sample.components.pair_period?.trials?.multimodal ? t.unstable : null,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      };
       const op = `${t.operation[operation]} · ${yAxis === 'latency' ? percentile : t.atLatency(percentile)}`;
       const summary = t.tokenCounts(
         formatTokenCount(measurement.tokens_per_rank, locale),
@@ -428,7 +443,9 @@ export function CollectiveXChart({
               : []),
           ],
           rows: members.map((member) => ({
-            label: member.label,
+            label: [member.label, details(member.seriesId, member.point)]
+              .filter(Boolean)
+              .join(' · '),
             value: formatMetric(member.y, yAxis),
             wide: true,
           })),
@@ -454,7 +471,9 @@ export function CollectiveXChart({
           : undefined;
       return {
         ...base,
-        date: `${summary} · ${t.latencyRanks}`,
+        date: [summary, t.latencyRanks, details(point.seriesId, measurement)]
+          .filter(Boolean)
+          .join(' · '),
         metrics: [{ value: formatMetric(point.y, yAxis), label: t.metric[yAxis] }],
         rows,
         topology: system && collectiveXTopologyLabel(system, locale),
@@ -564,7 +583,17 @@ export function CollectiveXChart({
               color: card.color,
               metrics: card.metrics,
               summary: card.summary,
-              warning: card.warning,
+              warning:
+                [
+                  card.warning,
+                  (point.range
+                    ? point.range.members.some(
+                        (member) => member.point.components.pair_period?.trials?.multimodal,
+                      )
+                    : point.point.components.pair_period?.trials?.multimodal) && t.unstable,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined,
             },
             { pinned: isPinned },
           );

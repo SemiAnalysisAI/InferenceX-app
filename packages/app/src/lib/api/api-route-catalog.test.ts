@@ -461,6 +461,11 @@ describe('published API documentation invariants', () => {
       const view = id === 'get-collectivex-view';
       const series = view ? fields.ep.properties!.series : fields.series;
       const coverage = view ? fields.coverage.items!.properties!.coverage : fields.coverage;
+      const fieldsBySeries = series.items!.properties!;
+      for (const key of ['source_sha', 'kernel_generation', 'cuda_graph_replay'])
+        expect(fieldsBySeries[key].type).toContain('null');
+      const pair = fieldsBySeries.points.items!.properties!.components.properties!.pair_period;
+      expect(pair.properties!.trials.properties!.multimodal.type).toBe('boolean');
       for (const rows of [series, coverage]) {
         expect(rows.items?.required).toEqual(['workload', 'routing', 'hidden', 'topk', 'experts']);
       }

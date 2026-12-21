@@ -934,6 +934,8 @@ it.each(['/colx', '/zh/colx'])('explains the selected fit and the scope of Best 
   fakeLayout(1280);
   window.history.replaceState(null, '', `${path}?cx_view=series&cx_axis=payload-rate`);
   const mounted = render(<CollectiveXDisplay />);
+  expect(document.body.textContent).toContain(zh ? '分发精度' : 'Dispatch precision');
+  expect(chart().textContent).toContain(zh ? '复制和填充' : 'copies and padding');
   expect(chart().textContent).toContain(
     zh ? '含 FP8 缩放因子所占的字节' : 'including FP8 scale bytes',
   );
@@ -949,6 +951,34 @@ it.each(['/colx', '/zh/colx'])('explains the selected fit and the scope of Best 
     zh ? '曲线上的每个点' : 'Each point shows the best value',
   );
 });
+
+it.each(['series', 'best'])(
+  'flags conflicting trials on hover and identifies replay in %s details',
+  async (view) => {
+    dataset = buildDataset();
+    for (const series of dataset.series) {
+      series.cuda_graph_replay = true;
+      for (const point of series.points)
+        point.components.pair_period!.trials = {
+          count: 3,
+          multimodal: true,
+          level_range_fraction: 0.3,
+          tail_excluded_count: 1,
+        };
+    }
+    window.history.replaceState(null, '', `/colx?cx_view=${view}`);
+    fakeLayout(1280);
+    render(<CollectiveXDisplay />);
+    const point = await eventually(() => get('.point', chart()));
+    hover(point);
+    await eventually(() =>
+      expect(get('[data-hover-notice]').textContent).toContain('unstable level: trials disagree'),
+    );
+    click(point);
+    await eventually(() => expect(details()).toContain('CUDA graph replay'));
+    expect(details()).toContain('unstable level: trials disagree');
+  },
+);
 
 it('names tied winners in deterministic order and shows the actual configuration count', async () => {
   dataset = buildDataset({ shards: [makeRawShard({ mode: 'low-latency' }), makeRawShard()] });
