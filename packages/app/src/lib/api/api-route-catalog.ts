@@ -1489,7 +1489,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/framework-aliases.ts',
-    sourceSha256: '4ebe854401c120eead826f923a1ec1d91300a6b7865dab63cd3e19fb21d1617a',
+    sourceSha256: '6ec8f171ddc13913152479ffa6f8624d6ada971f6356d33aad97317a18770b77',
     reviewArea: {
       en: 'Shared engine labels, family classification and dashboard/read-only view filter parity.',
       zh: '共享引擎标签、系列分类，以及仪表板与只读视图的筛选一致性。',
@@ -2441,6 +2441,9 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../constants/src/models.ts',
+    // Reviewed for DrafterVariant.nonStandardized: views/options now returns it on
+    // each engines entry (documented in views-api/docs/options.ts). No name, alias or
+    // parameter enum changes.
     // Reviewed again for the release-date corrections: values inside
     // MODEL_RELEASE_DATES only. No published model name, alias, or parameter enum
     // is touched, and no endpoint exposes a release date, so the docs stand.
@@ -2468,7 +2471,7 @@ export const apiContractSourceDigests = [
     // Reviewed for the Amazon Ergo addition (InferenceX#5545): one new DB key,
     // `ergo`, with its own display name, slug and release date. No endpoint or
     // parameter shape changes; the AgentX skill reference names the model.
-    sourceSha256: 'f704526dac359c030cc6623605ffaea7e163e03715b82061404c9afefaefd023',
+    sourceSha256: '3d93776ba4d37f3b5481308ed01450361244c439d0c671834286a597864690f4',
     reviewArea: {
       en: 'Published benchmark and TCO model names, aliases, and parameter enums.',
       zh: '已发布基准与 TCO 模型名称、别名和参数枚举。',
@@ -2492,7 +2495,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: 'src/lib/views-api/options-view.ts',
-    sourceSha256: '85181c3e375188dc868fc29c8682b9c2d27491906c838dca08b956d543c806b3',
+    sourceSha256: 'e896125259f083662aa6ce8777dc16434f72092803479d6fbe5f3b0d3d59b423',
     reviewArea: {
       en: 'The /api/v1/views/options payload and the API reference example taken from it.',
       zh: '/api/v1/views/options 的响应内容，以及取自该响应的 API 参考文档示例。',
@@ -2538,7 +2541,7 @@ export const apiContractSourceDigests = [
     // Version 24 is readable with both summary formats. The response projection
     // distinguishes pooled work from role-scoped service and frontend counts.
     // The pooled flag stays on the internal computation result for backfill only.
-    sourceSha256: '92d0a222e03dd31ad9111c4d85e5dfd1b9ddd5626d19ec167fd7da81f214693c',
+    sourceSha256: 'f4b554e87945a4c59c5ce0b84563efac0547589ba828efe35ec645615667d71c',
     reviewArea: {
       en: 'Server metric chart version, supported engine metrics, source identity, and missing-data semantics.',
       zh: '服务器指标图表版本、支持的引擎指标、来源标识以及缺失数据语义。',
@@ -2668,7 +2671,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/trace-server-metrics.ts',
-    sourceSha256: 'd7185f0e25ae5726536a06b384e2ae0eb997e2544dcd3a9026632fd260f77437',
+    sourceSha256: '7ab1ea894af7decd84fe2fdf676685825ff04dc3c741fbd16b931bed1ea83379',
     reviewArea: {
       en: 'Trace server metric metadata, time-series groups, source labels, and units.',
       zh: '跟踪服务器指标元数据、时间序列分组、来源标签和单位。',
