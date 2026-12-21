@@ -1,5 +1,6 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/redesign/redesign.css';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -15,6 +16,11 @@ import { UnofficialDomainNotice } from '@/components/ui/unofficial-domain-notice
 import { EasterEggThemeLazy } from '@/components/effects/easter-egg-theme-lazy';
 import { APP_THEMES } from '@/lib/themes/themes';
 import { ThemeProvider } from '@/components/ui/theme-provider';
+import { RedesignFooterBand } from '@/components/redesign/footer-band';
+import { RedesignProvider } from '@/components/redesign/provider';
+import { VariantPicker } from '@/components/redesign/variant-picker';
+import { getRedesignContent } from '@/lib/redesign/site-content';
+import { uivPrepaintScript } from '@/lib/redesign/uiv';
 import {
   AUTHOR_HANDLE,
   AUTHOR_NAME,
@@ -172,6 +178,7 @@ const jsonLd = {
 const landingBannerPrepaintScript = buildLandingBannerPrepaintScript();
 const landingBannerPrepaintStyle = buildLandingBannerPrepaintStyle();
 const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
+const redesignPrepaintScript = uivPrepaintScript();
 const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
@@ -203,6 +210,11 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: unofficialDomainPrepaintScript }}
         />
         <script
+          id="uiv-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: redesignPrepaintScript }}
+        />
+        <script
           id="theme-prepaint"
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
@@ -219,15 +231,19 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <PostHogPageView />
-              <Header />
-              <UnofficialDomainNotice />
-              <EasterEggThemeLazy />
-              <div className="grow flex flex-col">
-                <ModelFeatureBoundary>
-                  <RouteTransition>{children}</RouteTransition>
-                </ModelFeatureBoundary>
-              </div>
-              <Footer />
+              <RedesignProvider content={getRedesignContent()}>
+                <Header />
+                <UnofficialDomainNotice />
+                <EasterEggThemeLazy />
+                <div className="grow flex flex-col">
+                  <ModelFeatureBoundary>
+                    <RouteTransition>{children}</RouteTransition>
+                  </ModelFeatureBoundary>
+                </div>
+                <RedesignFooterBand />
+                <Footer />
+                <VariantPicker />
+              </RedesignProvider>
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}

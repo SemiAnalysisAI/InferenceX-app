@@ -28,6 +28,7 @@ import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
 import { useLanguageHref } from './use-language-href';
+import { RedesignHeaderStrip } from '@/components/redesign/header-extras';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -183,12 +184,14 @@ export const Header = () => {
       {...analyticsPlacement('header')}
       className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
     >
-      <div className="container mx-auto px-4 lg:px-8">
-        <div className="flex h-14 items-center gap-2 sm:gap-6">
+      <RedesignHeaderStrip />
+      <div className="container mx-auto px-4 lg:px-8" data-rd="header-container">
+        <div className="flex h-14 items-center gap-2 sm:gap-6" data-rd="header-row">
           <Link
             href={isZh ? '/zh' : '/'}
             prefetch={false}
             data-testid="header-brand"
+            data-rd="header-brand"
             className="flex items-center min-h-11 gap-2 shrink-0"
           >
             <InferenceXWordmark christmas />
@@ -206,6 +209,7 @@ export const Header = () => {
 
           <nav
             className="hidden min-w-0 items-center gap-1 overflow-hidden min-[1120px]:flex"
+            data-rd="header-nav"
             {...analyticsPlacement('header_desktop')}
           >
             {navLinks.map(({ href, displayHref, label, testId, event, active, colors }) => (
@@ -235,7 +239,10 @@ export const Header = () => {
             ))}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
+          <div
+            className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2"
+            data-rd="header-actions"
+          >
             <span className="hidden sm:flex">
               <GitHubStars owner="SemiAnalysisAI" repo="InferenceX" />
             </span>
