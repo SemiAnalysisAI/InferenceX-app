@@ -1186,6 +1186,17 @@ minus TTFT, then divides by `output_sequence_length - 1`. The same helper powers
 the one-time `db:backfill-full-response-interactivity` data migration, keeping
 historical rows and newly ingested rows on one definition.
 
+For E2E-normalized interactivity, ingest and trace replay divide each request's
+`full_response_request_latency` by its output token count. Older profiles use
+`time_to_first_token + full_decode_duration` when available, then
+`request_latency` for legacy turns. The app stores percentiles of seconds per
+token and displays their reciprocals. Existing cached percentiles stay unchanged
+until the profile statistics are rebuilt. From the repository root, admins can
+run `bun run --cwd packages/db db:backfill-aggregate-stats --force --run-id <github-run-id>`
+to rebuild profile and server statistics for traces linked to any attempt of
+that workflow run. This leaves the producer's `e2el` fields in
+`benchmark_results.metrics` unchanged.
+
 ### Disaggregated Throughput Basis
 
 Disaggregated rows store `input_tput_per_gpu` per prefill chip, `output_tput_per_gpu` per decode chip, and `tput_per_gpu` per deployment chip. The fixed-sequence producer writes that basis directly. The AgentX producer divides all three by every chip, so `etl/disagg-throughput.ts` moves multinode agentic disaggregated rows to the per-pool basis at ingest and copies the producer's rates to `input_tput_per_total_gpu` / `output_tput_per_total_gpu`.

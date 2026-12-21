@@ -182,6 +182,28 @@ describe('computeAggregateStats', () => {
     expect(stats.sequenceLengths.osl?.n).toBe(1);
   });
 
+  it('uses the full response of each turn before computing E2EL/OSL percentiles', async () => {
+    const metrics = {
+      input_sequence_length: 100,
+      output_sequence_length: 50,
+      request_latency: 500,
+      time_to_first_token: { value: 100, unit: 'ms' },
+      full_decode_duration: { value: 900, unit: 'ms' },
+    };
+    const profileBlob = gzipSync(
+      [
+        JSON.stringify({ metrics }),
+        JSON.stringify({ metrics: { ...metrics, full_response_request_latency: 2000 } }),
+      ].join('\n'),
+    );
+
+    const stats = await computeAggregateStats({ profileBlob, serverBlob: null });
+
+    expect(stats.e2elPerOsl?.n).toBe(2);
+    expect(stats.e2elPerOsl?.p75).toBeCloseTo(0.035, 8);
+    expect(stats.e2elPerOsl?.p90).toBeCloseTo(0.038, 8);
+  });
+
   it('accepts a gzip profile split across arbitrarily small compressed chunks', async () => {
     const blob = makeProfileBlob([
       { isl: 100, osl: 50, rl: 1000 },
