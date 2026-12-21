@@ -442,6 +442,8 @@ export interface ScatterGraphProps {
   queryEnergyOmitted?: number;
   utilizationBaseline?: UtilizationBaseline;
   onUtilizationHiddenChange?: (chartId: string, points: number | null) => void;
+  /** Optional featured series key for Round 2 Concept D: renders this curve in accent color and peers muted. */
+  featuredHwKey?: string | null;
 }
 
 export interface LegendItemProps {

@@ -28,6 +28,8 @@ import { GitHubStars } from './GithubStars';
 import { InferenceXWordmark } from './inferencex-wordmark';
 import { SiteSearchButton } from './site-search-button';
 import { useLanguageHref } from './use-language-href';
+import { TaskNavHeader } from '@/components/redesign/task-nav-header';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
 
 const DASHBOARD_TABS = DASHBOARD_ROUTES.map((route) => route.path);
 
@@ -115,6 +117,7 @@ function LanguageToggle({
 }
 
 export const Header = () => {
+  const uiVariant = useUiVariant();
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -176,6 +179,7 @@ export const Header = () => {
   }, []);
 
   if (isEmbedPathname(pathname)) return null;
+  if (uiVariant) return <TaskNavHeader />;
 
   return (
     <header

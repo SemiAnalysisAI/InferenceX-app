@@ -67,6 +67,10 @@ import {
 import { matchKnownConfigIssues, pointMatchesIssue } from '@/lib/benchmarks/known-issues';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { getLineLabelVendorIcon } from '@/lib/catalog/vendor-logos';
+import { useTheme } from 'next-themes';
+import { isDarkTheme } from '@/lib/themes/themes';
+import { getFeaturedPalette } from '@/lib/redesign/ui-variant';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
 import { cn, formatNumber, getDisplayLabel, updateRepoUrl } from '@/lib/shared/utils';
 import {
   getInferenceHardwareConfig,
@@ -690,7 +694,10 @@ const ScatterGraph = React.memo(
     queryEnergyOmitted = 0,
     utilizationBaseline,
     onUtilizationHiddenChange,
+    featuredHwKey = null,
   }: ScatterGraphProps) => {
+    const uiVariant = useUiVariant();
+    const { resolvedTheme } = useTheme();
     const {
       hardwareConfig: contextHardwareConfig,
       hwTypesWithData,
@@ -1015,12 +1022,23 @@ const ScatterGraph = React.memo(
       [effectiveOfficialHwTypes],
     );
     const stableHcKeys = useMemo(() => [...hwTypesWithData], [hwTypesWithData]);
-    const { resolveColor, getCssColor } = useThemeColors({
+    const { resolveColor: rawResolveColor, getCssColor } = useThemeColors({
       highContrast,
       identifiers: activeHwKeys,
       activeKeys: activeOfficialKeys,
       hcKeys: stableHcKeys,
     });
+    const resolveColor = useCallback(
+      (identifier: string, hardwareKey?: string) => {
+        if (featuredHwKey && uiVariant) {
+          const key = hardwareKey || identifier;
+          const palette = getFeaturedPalette(uiVariant, isDarkTheme(resolvedTheme));
+          return key === featuredHwKey ? palette.featured : palette.muted;
+        }
+        return rawResolveColor(identifier, hardwareKey);
+      },
+      [featuredHwKey, uiVariant, resolvedTheme, rawResolveColor],
+    );
 
     const legendChangelogs = useMemo(
       () =>

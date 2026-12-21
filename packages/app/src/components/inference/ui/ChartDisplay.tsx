@@ -38,6 +38,10 @@ import {
   noteInferenceChartShown,
 } from '@/lib/routing/agentic-detail-origin';
 import { AIR_COOLED_SYSTEM_PUE, LIQUID_COOLED_RACK_PUE } from '@/lib/power/facility-pue';
+import { useUiVariant } from '@/components/redesign/use-ui-variant';
+import { CompactFilterBar } from '@/components/redesign/compact-filter-bar';
+import { ChartProvenanceRow } from '@/components/redesign/chart-provenance-row';
+import { computeStatedResult, selectCuratedSeries } from '@/lib/redesign/weeks-curve-helpers';
 import { SYSTEM_POWER_MODEL_REVISION } from '@/lib/power/system-power-categories';
 import {
   ALL_IN_MEASURED_AGENTIC_NOTE,
@@ -393,7 +397,16 @@ export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+  homeStage = false,
+  featuredHwKey = null,
+}: {
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+  homeStage?: boolean;
+  featuredHwKey?: string | null;
+} = {}) {
+  const uiVariant = useUiVariant();
   const locale = useLocale();
   const t = STRINGS[locale];
   const chartRootRef = useRef<HTMLDivElement>(null);
@@ -464,8 +477,75 @@ export default function ChartDisplay({
     setPowerCompare,
     setPowerRole,
     setUtilization,
+    setHwFilter,
   } = useInferenceActions();
   const powerXSurface = usePowerXSurface();
+  const isCompactVariantDashboard = Boolean(
+    uiVariant && !embedded && !minimalChrome && !powerXSurface,
+  );
+  const [dashCuratedMode, setDashCuratedMode] = useState(true);
+  const dashCuratedAppliedRef = useRef<string>('');
+  const primaryGraphPoints = useMemo(() => graphs[0]?.data ?? [], [graphs]);
+  const dashCuration = useMemo(
+    () =>
+      isCompactVariantDashboard
+        ? selectCuratedSeries(primaryGraphPoints, selectedYAxisMetric, 5)
+        : { keys: [] as string[], featuredKey: null as string | null, totalAvailable: 0 },
+    [isCompactVariantDashboard, primaryGraphPoints, selectedYAxisMetric],
+  );
+  useEffect(() => {
+    if (!isCompactVariantDashboard || !dashCuratedMode) return;
+    if (selectedGPUs.length > 0 || dashCuration.keys.length === 0) return;
+    if (typeof window !== 'undefined') {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.has('i_hw') || qs.has('g_gpus')) return;
+    }
+    const sig = `${selectedModel}|${selectedYAxisMetric}|${dashCuration.keys.join(',')}`;
+    if (dashCuratedAppliedRef.current === sig) return;
+    dashCuratedAppliedRef.current = sig;
+    setHwFilter(dashCuration.keys);
+  }, [
+    dashCuratedMode,
+    dashCuration.keys,
+    isCompactVariantDashboard,
+    selectedGPUs.length,
+    selectedModel,
+    selectedYAxisMetric,
+    setHwFilter,
+  ]);
+  const effectiveFeaturedHwKey =
+    featuredHwKey ??
+    (isCompactVariantDashboard && dashCuratedMode ? dashCuration.featuredKey : null);
+  const dashStatedResult = useMemo(
+    () =>
+      isCompactVariantDashboard
+        ? computeStatedResult(
+            primaryGraphPoints,
+            selectedYAxisMetric,
+            selectedModel,
+            locale,
+            effectiveFeaturedHwKey,
+          )
+        : null,
+    [
+      effectiveFeaturedHwKey,
+      isCompactVariantDashboard,
+      locale,
+      primaryGraphPoints,
+      selectedModel,
+      selectedYAxisMetric,
+    ],
+  );
+  const handleToggleDashCurated = useCallback(() => {
+    if (dashCuratedMode) {
+      setDashCuratedMode(false);
+      setHwFilter(null);
+    } else {
+      setDashCuratedMode(true);
+      dashCuratedAppliedRef.current = '';
+      if (dashCuration.keys.length > 0) setHwFilter(dashCuration.keys);
+    }
+  }, [dashCuratedMode, dashCuration.keys, setHwFilter]);
   const [showNeonTip, setShowNeonTip] = useState(false);
   useEffect(() => {
     if (neonEnabled || !neonAvailable) setShowNeonTip(false);
@@ -2035,7 +2115,10 @@ export default function ChartDisplay({
                             overlayData={
                               overlayDataByChartType[graph.chartDefinition.chartType] ?? undefined
                             }
-                            plotHeight={powerXChartHeight}
+                            plotHeight={
+                              homeStage ? 430 : isCompactVariantDashboard ? 490 : powerXChartHeight
+                            }
+                            featuredHwKey={effectiveFeaturedHwKey}
                             utilizationBaseline={graph.utilizationBaseline}
                             onUtilizationHiddenChange={reportUtilizationHidden}
                             queryEnergyOmitted={queryEnergyOmitted}
@@ -2163,7 +2246,46 @@ export default function ChartDisplay({
           }}
         />
       )}
-      {!minimalChrome && (
+      {!minimalChrome && isCompactVariantDashboard && (
+        <section className="relative z-20 flex flex-col gap-1.5">
+          <CompactFilterBar
+            curatedActive={dashCuratedMode}
+            totalSeries={dashCuration.totalAvailable}
+            visibleSeriesCount={dashCuration.keys.length}
+            onToggleCurated={handleToggleDashCurated}
+            drawerContent={
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {t.inferencePerformance}
+                  </span>
+                  <ShareButton />
+                </div>
+                <ChartControls
+                  scenarioInFooter={!powerXSurface}
+                  drafterHelp={drafterHelp}
+                  showXAxisMode
+                  runContext={
+                    video === null && selectedGPUs.length === 0 ? (
+                      <WorkflowInfoDisplay />
+                    ) : undefined
+                  }
+                  hideGpuComparison={video !== null}
+                />
+              </div>
+            }
+          />
+          {dashStatedResult && (
+            <p
+              data-testid="uiv-dash-stated-result"
+              className="uiv-editorial-title truncate px-1 text-sm text-foreground sm:text-base"
+            >
+              {dashStatedResult.headline}
+            </p>
+          )}
+        </section>
+      )}
+      {!minimalChrome && !isCompactVariantDashboard && !(homeStage && embedded) && (
         <section className="relative z-20">
           <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
@@ -2273,8 +2395,8 @@ export default function ChartDisplay({
           <CustomPowers loading={loading} />
         </section>
       )}
-      {!minimalChrome && <ActiveQuickFilters />}
-      {!embedded && (!powerXSurface || linkedDrawer) && <ReproduceLinkHost />}
+      {!minimalChrome && !isCompactVariantDashboard && <ActiveQuickFilters />}
+      {!embedded && !uiVariant && (!powerXSurface || linkedDrawer) && <ReproduceLinkHost />}
       <div
         className="motion-stale flex flex-col gap-4"
         id={powerXLayout && powerXMounted ? powerXPanelId : undefined}
@@ -2294,6 +2416,9 @@ export default function ChartDisplay({
           />
         ) : (
           displayGraphs
+        )}
+        {isCompactVariantDashboard && (
+          <ChartProvenanceRow className="uiv-surface-card rounded-lg border border-border" />
         )}
         {!powerXSurface && !embedded && !minimalChrome && renderableGraphs.length === 0 && (
           <ResultContext

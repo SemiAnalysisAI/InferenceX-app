@@ -1,8 +1,9 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import './redesign-r2.css';
 
 import type { Metadata } from 'next';
-import { DM_Sans } from 'next/font/google';
+import { DM_Sans, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 
 import { VercelAnalytics } from '@/components/analytics/vercel-analytics';
 import { Footer } from '@/components/footer/footer';
@@ -34,11 +35,26 @@ import {
 } from '@/lib/nudges/landing-banner';
 import { unofficialDomainPrepaintScript as buildUnofficialDomainPrepaintScript } from '@/lib/runtime/unofficial-domain';
 import { themePrepaintScript as buildThemePrepaintScript } from '@/lib/themes/theme-prepaint';
+import { buildUiVariantPrepaintScript } from '@/lib/redesign/ui-variant';
+import { VariantPicker } from '@/components/redesign/variant-picker';
 
 const dm_sans = DM_Sans({
   subsets: ['latin'],
   display: 'optional',
   variable: '--font-dm-sans',
+});
+
+const instrument_serif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+  variable: '--font-instrument-serif',
+});
+
+const jetbrains_mono = JetBrains_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-jetbrains-mono',
 });
 
 export const metadata: Metadata = {
@@ -175,6 +191,7 @@ const unofficialDomainPrepaintScript = buildUnofficialDomainPrepaintScript();
 const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
+const uiVariantPrepaintScript = buildUiVariantPrepaintScript();
 
 export default function RootLayout({
   children,
@@ -183,7 +200,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
+      <body
+        className={`${dm_sans.variable} ${instrument_serif.variable} ${jetbrains_mono.variable} antialiased relative min-h-screen flex flex-col`}
+      >
+        <script
+          id="uiv-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: uiVariantPrepaintScript }}
+        />
         {LANDING_BANNER_ENABLED && (
           <>
             <style
@@ -228,6 +252,7 @@ export default function RootLayout({
                 </ModelFeatureBoundary>
               </div>
               <Footer />
+              <VariantPicker />
             </ThemeProvider>
           </QueryProvider>
           {process.env.VERCEL && <VercelAnalytics />}

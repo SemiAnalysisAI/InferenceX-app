@@ -1,0 +1,285 @@
+/* Round 2 Redesign — Concept D: "The Week's Curve" (v1, v2, v3)
+ * All rules are strictly scoped to html[data-uiv="1"|"2"|"3"].
+ * Default visitors without data-uiv see zero changes.
+ */
+
+/* ==========================================================================
+ * Variant 1: Dark Observatory (Obsidian telemetry stage + electric cyan)
+ * ========================================================================== */
+html[data-uiv='1'] {
+  --background: #090e17;
+  --foreground: #f1f5f9;
+  --card: #101726;
+  --card-foreground: #f1f5f9;
+  --popover: #111a2b;
+  --popover-foreground: #f1f5f9;
+  --primary: #38bdf8;
+  --primary-foreground: #07131f;
+  --secondary: #162033;
+  --secondary-foreground: #e2e8f0;
+  --muted: #141e30;
+  --muted-foreground: #94a3b8;
+  --accent: #1a2740;
+  --accent-foreground: #f8fafc;
+  --border: #1e2d44;
+  --input: #23344f;
+  --ring: #38bdf8;
+  --brand: #38bdf8;
+  --brand-fill: #38bdf8;
+  --brand-foreground: #07131f;
+  --uiv-accent: #38bdf8;
+  --uiv-accent-soft: rgba(56, 189, 248, 0.14);
+  --uiv-surface-alt: #0d1422;
+  --uiv-radius: 0.75rem;
+  color-scheme: dark;
+}
+
+html[data-uiv='1'].dark {
+  --background: #060a11;
+  --card: #0c121e;
+  --popover: #0e1624;
+  --uiv-surface-alt: #0a0f1a;
+  --border: #1a263a;
+}
+
+/* ==========================================================================
+ * Variant 2: Warm Broadsheet (Editorial paper + Instrument Serif + crimson)
+ * ========================================================================== */
+html[data-uiv='2'] {
+  --background: #f7f3eb;
+  --foreground: #1c1917;
+  --card: #fcfaf5;
+  --card-foreground: #1c1917;
+  --popover: #fcfaf5;
+  --popover-foreground: #1c1917;
+  --primary: #b91c1c;
+  --primary-foreground: #fffaf5;
+  --secondary: #ede6d9;
+  --secondary-foreground: #292524;
+  --muted: #efe9dd;
+  --muted-foreground: #57534e;
+  --accent: #ebe3d5;
+  --accent-foreground: #1c1917;
+  --border: #d8cfc0;
+  --input: #cfc4b2;
+  --ring: #b91c1c;
+  --brand: #b91c1c;
+  --brand-fill: #b91c1c;
+  --brand-foreground: #fffaf5;
+  --uiv-accent: #b91c1c;
+  --uiv-accent-soft: rgba(185, 28, 28, 0.09);
+  --uiv-surface-alt: #f1eadf;
+  --uiv-radius: 0.375rem;
+}
+
+html[data-uiv='2'].dark {
+  --background: #171412;
+  --foreground: #f5efe6;
+  --card: #211d1a;
+  --card-foreground: #f5efe6;
+  --popover: #24201c;
+  --popover-foreground: #f5efe6;
+  --primary: #f87171;
+  --primary-foreground: #1c1111;
+  --secondary: #2c2622;
+  --secondary-foreground: #f5efe6;
+  --muted: #26211d;
+  --muted-foreground: #b8aea2;
+  --accent: #312a25;
+  --accent-foreground: #faf6f0;
+  --border: #3a332d;
+  --input: #473e37;
+  --ring: #f87171;
+  --brand: #f87171;
+  --brand-fill: #f87171;
+  --brand-foreground: #1c1111;
+  --uiv-accent: #f87171;
+  --uiv-accent-soft: rgba(248, 113, 113, 0.14);
+  --uiv-surface-alt: #1d1916;
+}
+
+/* ==========================================================================
+ * Variant 3: Precision Spec (Swiss hairline laboratory + emerald callouts)
+ * ========================================================================== */
+html[data-uiv='3'] {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #047857;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #ecfdf5;
+  --accent-foreground: #064e3b;
+  --border: #d4d4d8;
+  --input: #d4d4d8;
+  --ring: #047857;
+  --brand: #047857;
+  --brand-fill: #047857;
+  --brand-foreground: #ffffff;
+  --uiv-accent: #047857;
+  --uiv-accent-soft: rgba(4, 120, 87, 0.09);
+  --uiv-surface-alt: #fafafa;
+  --uiv-radius: 0.25rem;
+}
+
+html[data-uiv='3'].dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111114;
+  --card-foreground: #fafafa;
+  --popover: #141418;
+  --popover-foreground: #fafafa;
+  --primary: #34d399;
+  --primary-foreground: #042f2e;
+  --secondary: #18181b;
+  --secondary-foreground: #f4f4f5;
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --accent: #064e3b;
+  --accent-foreground: #ecfdf5;
+  --border: #27272a;
+  --input: #3f3f46;
+  --ring: #34d399;
+  --brand: #34d399;
+  --brand-fill: #34d399;
+  --brand-foreground: #042f2e;
+  --uiv-accent: #34d399;
+  --uiv-accent-soft: rgba(52, 211, 153, 0.14);
+  --uiv-surface-alt: #0f0f12;
+}
+
+/* ==========================================================================
+ * Shared Concept D Typography & Structural Helpers
+ * ========================================================================== */
+html[data-uiv] body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+@media (max-width: 1023px) {
+  html[data-uiv] body {
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.uiv-editorial-title {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.18;
+}
+
+html[data-uiv='2'] .uiv-editorial-title {
+  font-family: var(--font-instrument-serif), Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.12;
+  font-size: clamp(1.45rem, 2.2vw, 2.05rem);
+}
+
+html[data-uiv='3'] .uiv-editorial-title {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+}
+
+.uiv-mono {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.uiv-surface-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--uiv-radius, 0.5rem);
+}
+
+html[data-uiv='1'] .uiv-surface-card {
+  box-shadow:
+    0 1px 0 rgba(148, 163, 184, 0.08) inset,
+    0 12px 32px -18px rgba(0, 0, 0, 0.65);
+}
+
+html[data-uiv='2'] .uiv-broadsheet-rule {
+  border-top: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-uiv='3'] .uiv-spec-grid {
+  background-image: linear-gradient(to right, var(--border) 1px, transparent 1px);
+  background-size: 25% 100%;
+}
+
+.uiv-accent-pill {
+  background-color: var(--uiv-accent-soft);
+  color: var(--uiv-accent);
+  border: 1px solid color-mix(in srgb, var(--uiv-accent) 30%, transparent);
+}
+
+.uiv-ticker-bar {
+  background-color: var(--uiv-surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.uiv-mobile-bottom-bar {
+  background-color: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Keep the chart compact at the top of the viewport under variants */
+html[data-uiv] .uiv-chart-stage [data-testid='inference-chart-display'] {
+  gap: 0.5rem;
+}
+
+html[data-uiv] .uiv-chart-stage .recharts-wrapper,
+html[data-uiv] .uiv-chart-stage svg {
+  max-width: 100%;
+}
+
+/* Compact top spacing for dashboard container under variants */
+html[data-uiv] .uiv-dashboard-main {
+  padding-top: 0.5rem;
+  gap: 0.5rem;
+}
+
+/* Stack ChartControls cleanly inside the 460px Settings drawer & mobile bottom sheet */
+html[data-uiv] .uiv-drawer-controls > div {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+html[data-uiv] .uiv-drawer-controls .grid,
+html[data-uiv] .uiv-drawer-controls .lg\:grid-cols-7,
+html[data-uiv] .uiv-drawer-controls .lg\:grid-cols-3,
+html[data-uiv] .uiv-drawer-controls .lg\:grid-cols-2,
+html[data-uiv] .uiv-drawer-controls .md\:grid-cols-2,
+html[data-uiv] .uiv-drawer-controls .sm\:grid-cols-2 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+html[data-uiv] .uiv-drawer-controls .lg\:flex-row,
+html[data-uiv] .uiv-drawer-controls .md\:flex-row,
+html[data-uiv] .uiv-drawer-controls .sm\:flex-row {
+  flex-direction: column;
+}
+
+html[data-uiv] .uiv-drawer-controls fieldset {
+  width: 100%;
+  min-width: 0;
+}
+
+html[data-uiv] .uiv-drawer-controls fieldset > div {
+  flex-direction: column;
+  align-items: stretch;
+}

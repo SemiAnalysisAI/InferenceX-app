@@ -23,6 +23,8 @@ import { enAlternates } from '@/lib/i18n/i18n';
 import { cn } from '@/lib/shared/utils';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { SITE_URL } from '@semianalysisai/inferencex-constants';
+import { CompactProofMasthead } from '@/components/redesign/compact-proof-masthead';
+import { VariantOnly } from '@/components/redesign/variant-slot';
 
 const faqJsonLd = buildFaqJsonLd(FAQ_ITEMS);
 
@@ -45,6 +47,9 @@ export default function AboutPage() {
     <main className="relative">
       <JsonLd data={faqJsonLd} />
       <div className={cn(ARTICLE_PAGE_CLASS, READING_TOP_CLASS, 'flex flex-col gap-12')}>
+        <VariantOnly>
+          <CompactProofMasthead locale="en" />
+        </VariantOnly>
         <section>
           <Eyebrow as="p">{about.title}</Eyebrow>
           <Heading as="h1" level="reading" className="mt-3">

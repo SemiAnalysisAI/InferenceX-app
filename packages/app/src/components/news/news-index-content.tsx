@@ -11,6 +11,8 @@ import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
 import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
+import { VariantSlot } from '@/components/redesign/variant-slot';
+import { WeeksCurveNewsIndex } from '@/components/redesign/weeks-curve-news-index';
 
 const LIST_ID = 'news-list';
 
@@ -36,7 +38,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
   const range = newsMonthRange(entries.map((entry) => entry.date));
   const rows = entries.map((entry) => ({ entry, facets: newsFacets(entry) }));
   const { engines, vendors } = newsFilterOptions(rows);
-  return (
+  const defaultView = (
     <NewsClickTracking
       {...analyticsPlacement('news_index')}
       className={cn(READING_PAGE_CLASS, 'flex flex-col gap-3 pt-3 lg:gap-2')}
@@ -93,5 +95,9 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
         <p className="text-base text-muted-foreground">{t.empty}</p>
       )}
     </NewsClickTracking>
+  );
+
+  return (
+    <VariantSlot fallback={defaultView} redesigned={<WeeksCurveNewsIndex locale={locale} />} />
   );
 }
