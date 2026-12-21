@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useReproduce } from '@/hooks/api/use-reproduce';
 import { useLocale } from '@/lib/i18n/use-locale';
 import {
+  dropUnclaimedReproduceLink,
   parseReproduceLink,
   pointFromReproducePayload,
   REPRODUCE_OPENED_EVENT,
@@ -43,7 +44,10 @@ export function ReproduceLinkHost() {
   // A drawer opened from a chart or table, before or after the record arrives, wins.
   useEffect(() => {
     if (!link) return;
-    const yieldLink = () => setLink(null);
+    const yieldLink = () => {
+      setLink(null);
+      dropUnclaimedReproduceLink();
+    };
     window.addEventListener(REPRODUCE_OPENED_EVENT, yieldLink);
     return () => window.removeEventListener(REPRODUCE_OPENED_EVENT, yieldLink);
   }, [link]);
@@ -77,7 +81,14 @@ export function ReproduceLinkHost() {
     >
       <span>{failed ? t.failed : t.loading}</span>
       {failed && (
-        <button type="button" aria-label={t.dismiss} onClick={() => setLink(null)}>
+        <button
+          type="button"
+          aria-label={t.dismiss}
+          onClick={() => {
+            setLink(null);
+            dropUnclaimedReproduceLink();
+          }}
+        >
           <X className="size-4" aria-hidden="true" />
         </button>
       )}
