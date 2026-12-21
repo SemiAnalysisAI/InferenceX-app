@@ -1,6 +1,6 @@
 // @test-environment jsdom
 
-import React, { act } from 'react';
+import React, { act, startTransition, useEffect, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { stubGlobal, unstubAllGlobals } from '@/test/helpers';
@@ -165,6 +165,31 @@ afterEach(() => {
   unstubAllGlobals();
 });
 
+/**
+ * Next restores the page Back landed on in a transition outside act(), so React runs the departing
+ * provider's passive cleanups in a later task than the commit. Removing the fullscreen surface ends
+ * fullscreen, and the browser fires fullscreenchange at its next rendering step, before those
+ * cleanups. Resolves from the restored page's passive effect, after the cleanups.
+ */
+function restorePageEndingFullscreen(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  function RestoredPage() {
+    useLayoutEffect(() => {
+      queueMicrotask(() => {
+        fullscreenElement = null;
+        document.dispatchEvent(new Event('fullscreenchange'));
+      });
+    }, []);
+    useEffect(() => resolve(), []);
+    return null;
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  startTransition(() => root.render(<RestoredPage />));
+  return promise.finally(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+}
+
 describe('OverviewPresentationSurface', () => {
   it('hands the surface to the Fullscreen API and mirrors presentation intent in the URL', () => {
     render();
@@ -241,6 +266,67 @@ describe('OverviewPresentationSurface', () => {
 
     expect(window.location.pathname).toBe('/infx/inference');
     expect(window.location.search).toBe('');
+  });
+
+  it('does not rewrite the page Back lands on when fullscreen ends before the cleanups run', async () => {
+    render();
+    act(() => toggle()?.click());
+    expect(window.location.search).toBe('?compare=30d&present=1');
+
+    act(() => {
+      window.history.replaceState({}, '', '/news?engine=vllm');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    await restorePageEndingFullscreen();
+
+    expect(window.location.pathname + window.location.search).toBe('/news?engine=vllm');
+  });
+
+  it('does not carry presentation intent onto the other locale entry Back lands on', () => {
+    render();
+    act(() => toggle()?.click());
+
+    act(() => {
+      window.history.replaceState({}, '', '/zh/overview?compare=30d');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    expect(window.location.pathname + window.location.search).toBe('/zh/overview?compare=30d');
+  });
+
+  it('keeps presentation intent when Back lands while the fullscreen request is pending', async () => {
+    stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    let grant: (() => void) | undefined;
+    requestFullscreen.mockImplementationOnce(() => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      grant = () => {
+        fullscreenElement = surface();
+        document.dispatchEvent(new Event('fullscreenchange'));
+        resolve();
+      };
+      return promise;
+    });
+    render();
+
+    act(() => serverSelection()?.click());
+    act(() => toggle()?.click());
+    expect(window.location.search).toBe('?present=1');
+
+    act(() => {
+      window.history.replaceState({}, '', '/overview?compare=30d');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {
+      grant?.();
+      await Promise.resolve();
+    });
+
+    expect(surface()?.dataset.presenting).toBe('true');
+    expect(window.location.search).toBe('?compare=30d&present=1');
   });
 
   it('preserves every other query parameter and the fragment while notifying persistent chrome', () => {

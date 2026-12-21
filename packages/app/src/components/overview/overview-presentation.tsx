@@ -98,18 +98,17 @@ export function OverviewPresentationProvider({
       const nextPresenting =
         surfaceRef.current !== null && document.fullscreenElement === surfaceRef.current;
       setPresenting(nextPresenting);
-      if (!nextPresenting) setPresentationIntent(false);
+      setPresentationIntent(nextPresenting);
     };
     document.addEventListener('fullscreenchange', syncPresenting);
     return () => document.removeEventListener('fullscreenchange', syncPresenting);
   }, [setPresentationIntent]);
 
   useEffect(() => {
+    const ownPath = locale === 'zh' ? '/zh/overview' : '/overview';
     const preserveIntentWhileFullscreen = () => {
-      const onOverview =
-        window.location.pathname === '/overview' || window.location.pathname === '/zh/overview';
       if (
-        onOverview &&
+        window.location.pathname === ownPath &&
         surfaceRef.current !== null &&
         document.fullscreenElement === surfaceRef.current
       ) {
@@ -125,7 +124,7 @@ export function OverviewPresentationProvider({
     };
     window.addEventListener('popstate', preserveIntentWhileFullscreen, true);
     return () => window.removeEventListener('popstate', preserveIntentWhileFullscreen, true);
-  }, []);
+  }, [locale]);
 
   const toggle = useCallback(() => {
     const surface = surfaceRef.current;
