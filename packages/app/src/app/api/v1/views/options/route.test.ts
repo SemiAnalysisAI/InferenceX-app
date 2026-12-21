@@ -150,7 +150,16 @@ describe('GET /api/v1/views/options', () => {
       id: 'csplash',
       label: expect.stringContaining('CSplash'),
       labelZh: expect.stringContaining('CSplash'),
+      nonStandardized: true,
     });
+    const kimiEngines = body.models.find(
+      (model: { name: string }) => model.name === 'Kimi-K3.1-Pro',
+    ).engines;
+    expect(kimiEngines.map((e: { nonStandardized: boolean }) => e.nonStandardized)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 
   it('returns default models in selector order without changing the selected default', async () => {
