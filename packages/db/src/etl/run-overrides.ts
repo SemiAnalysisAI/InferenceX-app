@@ -130,6 +130,7 @@ export const PURGED_RUNS: ReadonlySet<number> = new Set([
   34643185284, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX 1P1D HiCache (InferenceX PR #3021) | Reason: the decode worker's KV pool capped inputs at 218,362 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.3.0.dev1 predates ai-dynamo/dynamo#15065 and returned each rejection as a successful 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 383 of 2,865 profiling requests (13.4%; 10.5-16.7% per point) were rejected this way and no input above the limit was served; configs retired in InferenceX PR #5379
   35177419428, // 2026-12-03 | GLM-5.2 FP8 H200 Dynamo-SGLang AgentX agg TP8 (InferenceX PR #3112) | Reason: at mem-fraction-static 0.75 the KV pool capped inputs at 219,514 tokens and SGLang rejected every longer turn with a 400 abort; Dynamo 1.5.0.dev20260913 predates ai-dynamo/dynamo#15065 and returned each rejection as HTTP 200 with a 1-token completion, so the harness counted it as completed and the 10% error gate never saw it; 566 of 3,738 profiling requests (15.1%; 9.2-29.7% per point) were rejected this way and no input above the limit was served. The recipe left 34.5 GB per GPU unused, but the AgentX trace set has turns up to 950,586 input tokens, which need about 60 GB of KV per GPU at TP8 against 49 GB free after the FP8 weights load, so a larger pool on one 8xH200 node still cannot serve the full trace set; configs retired in InferenceX PR #5379
   49345139786, // 2026-12-15 | Kimi-K3.1-Pro FP4 GB300 llm-d vLLM AgentX (InferenceX #5613) | Reason: both DEP24 points (c752, c1024) used MXFP8 shared experts and KDA projections instead of native BF16.
+  50716537662, // 2026-12-21 | GLM-5.3 FP8 MI355X TileRT AgentX (InferenceX PR #5853) | Reason: the 2026-12-06 ionic driver update on the MI355X nodes left the TileRT decode image with 0 RDMA devices, so KV transfer fell back to TCP; decode wire_wait averaged 7.4 s, median TTFT was 8.9 s against 1.0 s published and output was 98 against 160 tok/s; #5853 is reverted in InferenceX PR #5877 and the 2026-10-07 result stays current
 ]);
 
 export const PURGED_RUN_ATTEMPTS: ReadonlyMap<number, ReadonlySet<number>> = new Map([
@@ -607,6 +608,18 @@ export const CHANGELOG_BACKFILLS: readonly ChangelogBackfill[] = [
     runAttempt: 1,
     baseRef: '515f368c52fcbfbc5204af4be367858ea79c30fe',
     headRef: 'ec3dc8fa21a13500d09230f613d3213ab0331624',
+    set: {
+      appendOnly: true,
+    },
+  },
+  {
+    id: 'run-50716574460-restore-append-only',
+    reason:
+      'Audited exception: PR #5856 reran the three DeepSeek-V4.1-Flash GB300 TileRT DEP32 points on tilert 0.2.1.post1 for decode metrics, and PR #5855 reran the TP8 and TP24 points of the same curve on 0.1.8.post1 in run 50716565768. The curve was one run before; split across two config keys and two PRs, the DEP32 run was ingested as a full replacement and hid the two TP points. Those points were measured the same day and carry forward.',
+    githubRunId: 50716574460,
+    runAttempt: 1,
+    baseRef: '0d5f4b1d61eabb7a426e3c5756e8f14a711a2ce5',
+    headRef: 'd39319ebf919c811b9bd7f19065b039b324e9b6d',
     set: {
       appendOnly: true,
     },
