@@ -261,6 +261,36 @@ describe('legacy dashboard paths', () => {
   });
 });
 
+describe('design preview', () => {
+  const origin = 'https://preview.example.com';
+  const event = { waitUntil: vi.fn() };
+  const select = (value: string, headers?: HeadersInit) =>
+    proxy(new NextRequest(`${origin}/?uiv=${value}`, { headers }), event);
+
+  it.each(['/', '/zh', '/news', '/zh/about', '/infx/inference/deepseek-v41-flash'])(
+    'switches on %s without dropping the chart query',
+    (path) => {
+      stubEnv('VERCEL_ENV', 'preview');
+      const url = `${path}?i_prec=fp4&uiv=3`;
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+      const response = proxy(new NextRequest(origin + url), event);
+      expect(response.headers.get('location')).toBe(`${origin}${path}?i_prec=fp4`);
+      expect(response.cookies.get('infx-uiv')?.value).toBe('3');
+    },
+  );
+
+  it('clears the cookie and ignores unknown designs, prefetches and production requests', () => {
+    expect(select('1').headers.has('set-cookie')).toBe(false);
+    stubEnv('VERCEL_ENV', 'preview');
+    expect(select('0').cookies.get('infx-uiv')?.expires?.valueOf()).toBe(0);
+    expect(select('01').headers.has('set-cookie')).toBe(false);
+    expect(select('constructor').headers.has('set-cookie')).toBe(false);
+    expect(select('2', { rsc: '1' }).headers.has('set-cookie')).toBe(false);
+    expect(select('2', { purpose: 'prefetch' }).headers.has('set-cookie')).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/api/v1/availability?uiv=1' })).toBe(false);
+  });
+});
+
 describe('proxy matcher', () => {
   it.each(['inferencex-cli/1.2.3', 'inferencex-skill/0.4.0'])(
     'runs on API requests from %s',

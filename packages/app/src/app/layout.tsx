@@ -1,5 +1,7 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/redesign/designs.css';
+import { previewDesign } from '@/components/redesign/server';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -176,13 +178,14 @@ const themePrepaintScript = buildThemePrepaintScript(
   (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 12),
 );
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const design = await previewDesign();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-uiv={design} suppressHydrationWarning>
       <body className={`${dm_sans.variable} antialiased relative min-h-screen flex flex-col`}>
         {LANDING_BANNER_ENABLED && (
           <>
@@ -207,7 +210,7 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
-        <AutumnLeaves shape="snowflake" />
+        {!design && <AutumnLeaves shape="snowflake" />}
         <PostHogProvider>
           <JsonLd data={jsonLd} />
           <QueryProvider>
@@ -219,7 +222,7 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <PostHogPageView />
-              <Header />
+              <Header design={design} />
               <UnofficialDomainNotice />
               <EasterEggThemeLazy />
               <div className="grow flex flex-col">

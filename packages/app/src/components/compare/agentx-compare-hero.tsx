@@ -487,7 +487,7 @@ const LANDING_HIDDEN_LEDGER_MODELS: ReadonlySet<string> = new Set([
   'deepseek-v41-flash',
 ]);
 
-const LANDING_HARDWARE_RESULTS = [
+export const LANDING_HARDWARE_RESULTS = [
   {
     id: 'jalapeno',
     vendor: 'OpenAI',
@@ -564,11 +564,11 @@ const LANDING_HARDWARE_RESULTS = [
 
 const MODEL_SIZE_SUFFIX = /\s(?<amount>\d+(?:\.\d+)?)(?<unit>[BT])$/;
 
-function ledgerTitle(label: string): string {
+export function ledgerTitle(label: string): string {
   return label.replace(MODEL_SIZE_SUFFIX, '');
 }
 
-function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
+export function ledgerSubtitle(label: string, locale: 'en' | 'zh'): string {
   const size = MODEL_SIZE_SUFFIX.exec(label)?.groups;
   if (!size) return 'AgentX';
   const { amount, unit } = size;
@@ -603,6 +603,8 @@ const STRINGS = {
     newModel: '新',
   },
 } as const;
+
+export { STRINGS as agentxCopy, MODEL_LOGOS, AMAZON_RESULT_MARK };
 
 export function AgentXCompareHero({
   locale,

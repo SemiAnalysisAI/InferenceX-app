@@ -12,6 +12,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { operatorXCategoryRedirectUrl } from '@/lib/routing/operatorx-category';
 import { legacyDashboardRedirectUrl } from '@/lib/routing/legacy-dashboard-redirect';
+import { parseDesign, UI_COOKIE } from '@/components/redesign/registry';
 
 const EMBED_CSP = 'frame-ancestors *';
 
@@ -31,6 +32,14 @@ const EMBED_CSP = 'frame-ancestors *';
 // other pages and static assets.
 export const config: ProxyConfig = {
   matcher: [
+    {
+      source: '/((?!api/|_next/|embed/|zh/embed/|.*[.][^/]+$).*)',
+      has: [{ type: 'query', key: 'uiv' }],
+      missing: [
+        { type: 'header', key: 'rsc' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
     {
       source: '/api/:path*',
       has: [{ type: 'header', key: 'user-agent', value: 'inferencex-(?:cli|skill)/.*' }],
@@ -72,6 +81,30 @@ export const config: ProxyConfig = {
 };
 
 export function proxy(request: NextRequest, event: Pick<NextFetchEvent, 'waitUntil'>) {
+  const selection = request.nextUrl.searchParams.get('uiv');
+  if (
+    process.env.VERCEL_ENV !== 'production' &&
+    request.method === 'GET' &&
+    !request.headers.has('rsc') &&
+    request.headers.get('purpose') !== 'prefetch' &&
+    !request.nextUrl.pathname.startsWith('/api/') &&
+    !isEmbedPathname(request.nextUrl.pathname) &&
+    (selection === '0' || parseDesign(selection))
+  ) {
+    // Consume the flag once. Refreshing a saved chart must not undo a later selection.
+    const destination = request.nextUrl.clone();
+    destination.searchParams.delete('uiv');
+    const response = NextResponse.redirect(destination);
+    response.headers.set('Cache-Control', 'private, no-store');
+    if (selection === '0') response.cookies.delete(UI_COOKIE);
+    else
+      response.cookies.set(UI_COOKIE, String(selection), {
+        path: '/',
+        sameSite: 'lax',
+        httpOnly: true,
+      });
+    return response;
+  }
   const capture = captureClientRequest(request);
   if (capture) event.waitUntil(capture);
   const legacy = legacyDashboardRedirectUrl(request.nextUrl);
