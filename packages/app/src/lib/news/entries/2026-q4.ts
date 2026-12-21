@@ -22,7 +22,6 @@ export const NEWS_2026_Q4: readonly NewsEntry[] = [
           { x: 150, pair: ['mi355x_vllm', 'b300_vllm'] },
           { x: 150, pair: ['gb300_dynamo-vllm', 'mi355x_vllm'] },
         ],
-        edge: [['mi355x_vllm', 'b300_vllm']],
       },
     },
     en: {
