@@ -1,4 +1,5 @@
 import type { DbClient } from '../connection.js';
+import type { RunIdentity } from './across-dbs.js';
 
 export interface SubmissionSummaryRow {
   model: string;
@@ -28,9 +29,19 @@ export interface SubmissionVolumeRow {
   datapoints: number;
 }
 
-/** Get per-run config submissions (one row per config × date).
+/** One run's submissions of a config on a date. mergeSubmissionSummaries adds the runs up. */
+export interface SubmissionSummaryRunRow
+  extends Omit<SubmissionSummaryRow, 'distinct_sequences' | 'distinct_concurrencies'>, RunIdentity {
+  /** `isl/osl` per distinct sequence, with an empty side for a null length. */
+  sequences: string[];
+  concurrencies: number[];
+}
+
+export interface SubmissionVolumeRunRow extends SubmissionVolumeRow, RunIdentity {}
+
+/** Get per-run config submissions (one row per config × date × run).
  *  Uses benchmark_results with error/workflow filters to include full history. */
-export async function getSubmissionSummary(sql: DbClient): Promise<SubmissionSummaryRow[]> {
+export async function getSubmissionSummary(sql: DbClient): Promise<SubmissionSummaryRunRow[]> {
   const rows = await sql`
     SELECT
       c.model,
@@ -47,35 +58,37 @@ export async function getSubmissionSummary(sql: DbClient): Promise<SubmissionSum
       c.decode_tp,
       c.decode_ep,
       br.date::text,
+      wr.github_run_id,
+      wr.run_attempt,
       COUNT(*)::int AS total_datapoints,
-      COUNT(DISTINCT (br.isl, br.osl))::int AS distinct_sequences,
-      COUNT(DISTINCT br.conc)::int AS distinct_concurrencies,
+      ARRAY_AGG(DISTINCT format('%s/%s', br.isl, br.osl)) AS sequences,
+      ARRAY_AGG(DISTINCT br.conc) AS concurrencies,
       MAX(br.conc)::int AS max_concurrency,
       (ARRAY_AGG(br.image) FILTER (WHERE br.image IS NOT NULL))[1] AS image
     FROM benchmark_results br
     JOIN configs c ON c.id = br.config_id
     JOIN latest_workflow_runs wr ON wr.id = br.workflow_run_id
     WHERE br.error IS NULL
-    GROUP BY c.model, c.hardware, c.framework, c.precision, c.spec_method, c.disagg, c.is_multinode, c.num_prefill_gpu, c.num_decode_gpu, c.prefill_tp, c.prefill_ep, c.decode_tp, c.decode_ep, br.date
-    ORDER BY br.date DESC, COUNT(*) DESC
+    GROUP BY c.model, c.hardware, c.framework, c.precision, c.spec_method, c.disagg, c.is_multinode, c.num_prefill_gpu, c.num_decode_gpu, c.prefill_tp, c.prefill_ep, c.decode_tp, c.decode_ep, br.date, wr.github_run_id, wr.run_attempt
   `;
-  return rows as unknown as SubmissionSummaryRow[];
+  return rows as unknown as SubmissionSummaryRunRow[];
 }
 
-/** Get daily datapoint counts by hardware for volume charts.
+/** Get daily datapoint counts by hardware and run for volume charts.
  *  Uses benchmark_results with error/workflow filters to include full history. */
-export async function getSubmissionVolume(sql: DbClient): Promise<SubmissionVolumeRow[]> {
+export async function getSubmissionVolume(sql: DbClient): Promise<SubmissionVolumeRunRow[]> {
   const rows = await sql`
     SELECT
       br.date::text,
       c.hardware,
+      wr.github_run_id,
+      wr.run_attempt,
       COUNT(*)::int AS datapoints
     FROM benchmark_results br
     JOIN configs c ON c.id = br.config_id
     JOIN latest_workflow_runs wr ON wr.id = br.workflow_run_id
     WHERE br.error IS NULL
-    GROUP BY br.date, c.hardware
-    ORDER BY br.date ASC
+    GROUP BY br.date, c.hardware, wr.github_run_id, wr.run_attempt
   `;
-  return rows as unknown as SubmissionVolumeRow[];
+  return rows as unknown as SubmissionVolumeRunRow[];
 }

@@ -1,18 +1,29 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
+import type { Sql } from '../etl/db-utils';
 import { DOWNSTREAM_ID_START } from '../lib/downstream-ids';
+import { reserveDownstreamIds } from '../lib/reserve-downstream-ids';
+import { purgeRuns } from '../lib/run-purge';
 import { migratedPglite, pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import {
   getLatestBenchmarksAcross,
   mergeBenchmarkHistory,
   mergeEvalResults,
+  mergeReliabilityStats,
   mergeSubmissionSummaries,
+  mergeSubmissionVolumes,
   mergeWorkflowRuns,
+  type RunIdentity,
 } from './across-dbs';
-import { getAllBenchmarksForHistory, getLatestBenchmarks } from './benchmarks';
-import type { EvalRow } from './evaluations';
-import type { SubmissionSummaryRow } from './submissions';
+import { getAllBenchmarksForHistory, getLatestBenchmarks, type BenchmarkRow } from './benchmarks';
+import { getAllEvalResults, type EvalRow } from './evaluations';
+import { getReliabilityStats } from './reliability';
+import {
+  getSubmissionSummary,
+  getSubmissionVolume,
+  type SubmissionSummaryRunRow,
+} from './submissions';
 import type { WorkflowRunRow } from './workflow-info';
 
 const OWN = DOWNSTREAM_ID_START;
@@ -140,8 +151,194 @@ describe('getLatestBenchmarksAcross', () => {
   });
 });
 
-function evalRow(overrides: Partial<EvalRow>): EvalRow {
+interface AttemptRun {
+  githubId: number;
+  attempt: number;
+  started: string;
+  concs: number[];
+}
+
+// R is promoted and still in both databases, and public's copy is still incomplete. Z's second
+// attempt was ingested downstream after public got the first one.
+const R: AttemptRun = { githubId: 4242, attempt: 1, started: '12:00', concs: [4, 8] };
+const PARTLY_COPIED_R: AttemptRun = { ...R, concs: [4] };
+const X: AttemptRun = { githubId: 111, attempt: 1, started: '10:00', concs: [16] };
+const Y: AttemptRun = { githubId: 222, attempt: 1, started: '14:00', concs: [32] };
+const Z1: AttemptRun = { githubId: 555, attempt: 1, started: '15:00', concs: [64] };
+const Z2: AttemptRun = { githubId: 555, attempt: 2, started: '16:00', concs: [128] };
+
+async function loadAttempts(db: PGlite, runs: AttemptRun[]): Promise<void> {
+  await db.exec(`INSERT INTO configs (hardware, framework, model, precision, spec_method, disagg,
+    is_multinode, prefill_tp, prefill_ep, prefill_dp_attention, prefill_num_workers, decode_tp,
+    decode_ep, decode_dp_attention, decode_num_workers, num_prefill_gpu, num_decode_gpu)
+    VALUES ('mi455x', 'vllm', 'dsr1', 'fp4', 'none', false, false, 8, 1, false, 0, 8, 1, false, 0,
+      8, 8)`);
+  for (const run of runs) {
+    await db.exec(`
+      INSERT INTO workflow_runs (github_run_id, run_attempt, name, status, conclusion, created_at,
+        run_started_at, date)
+      VALUES (${run.githubId}, ${run.attempt}, 'Run Sweep', 'completed', 'success',
+        '2026-09-11T${run.started}:00Z', '2026-09-11T${run.started}:00Z', '2026-09-11');
+      INSERT INTO benchmark_results (workflow_run_id, config_id, benchmark_type, date, isl, osl,
+        conc, metrics, offload_mode, image)
+      SELECT wr.id, c.id, 'single_turn', '2026-09-11', 1024, 1024, conc,
+        jsonb_build_object('tput_per_gpu', conc), 'off', 'img'
+      FROM workflow_runs wr, configs c, unnest(array[${run.concs.join(',')}]) AS conc
+      WHERE wr.github_run_id = ${run.githubId} AND wr.run_attempt = ${run.attempt};
+      INSERT INTO run_stats (workflow_run_id, date, hardware, n_success, total)
+      SELECT id, '2026-09-11', 'mi455x', ${run.concs.length}, ${run.concs.length}
+      FROM workflow_runs WHERE github_run_id = ${run.githubId} AND run_attempt = ${run.attempt};
+      INSERT INTO eval_results (workflow_run_id, config_id, task, date, conc, metrics)
+      SELECT wr.id, c.id, 'gsm8k', '2026-09-11', ${run.concs[0]},
+        jsonb_build_object('em', ${run.concs[0]})
+      FROM workflow_runs wr, configs c
+      WHERE wr.github_run_id = ${run.githubId} AND wr.run_attempt = ${run.attempt};
+    `);
+  }
+}
+
+function canonical(rows: object[]): string[] {
+  return rows.map((row) => JSON.stringify(row)).toSorted();
+}
+
+function evalView(rows: EvalRow[]): string[] {
+  return canonical(
+    rows.map(({ task, conc, date, metrics, timestamp }) => ({
+      task,
+      conc,
+      date,
+      metrics,
+      timestamp,
+    })),
+  );
+}
+
+function historyView(rows: BenchmarkRow[]): string[] {
+  return canonical(
+    rows.map(({ conc, curve_date, curve_run_started_at, metrics }) => ({
+      conc,
+      curve_date,
+      curve_run_started_at,
+      metrics,
+    })),
+  );
+}
+
+describe('a run both databases hold', () => {
+  const dbs: PGlite[] = [];
+  let combined: PgliteSql;
+  let split: PgliteSql[];
+
+  beforeAll(async () => {
+    dbs.push(await migratedPglite(), await migratedPglite(), await migratedPglite());
+    await loadAttempts(dbs[0]!, [R, X, Y, Z1, Z2]);
+    await loadAttempts(dbs[1]!, [PARTLY_COPIED_R, X, Z1]);
+    await loadAttempts(dbs[2]!, [R, Y, Z2]);
+    combined = await pgliteDriverSql(dbs[0]!);
+    split = [await pgliteDriverSql(dbs[1]!), await pgliteDriverSql(dbs[2]!)];
+  }, 60_000);
+
+  afterAll(async () => {
+    await Promise.all([combined, ...(split ?? [])].map((sql) => sql?.end()));
+    await Promise.all(dbs.map((db) => db.close()));
+  });
+
+  it('counts its run_stats once, from the latest attempt and the own copy', async () => {
+    const merged = mergeReliabilityStats(await Promise.all(split.map(getReliabilityStats)));
+    expect(canonical(merged)).toEqual(
+      canonical(mergeReliabilityStats([await getReliabilityStats(combined)])),
+    );
+    expect(merged.reduce((sum, row) => sum + row.total, 0)).toBe(5);
+  });
+
+  it('lists its eval results once', async () => {
+    const merged = mergeEvalResults(await Promise.all(split.map(getAllEvalResults)));
+    expect(evalView(merged)).toEqual(
+      evalView(mergeEvalResults([await getAllEvalResults(combined)])),
+    );
+    expect(merged.map((row) => row.conc).toSorted((a, b) => a! - b!)).toEqual([4, 16, 32, 128]);
+  });
+
+  it('counts its datapoints once in submission summaries and volumes', async () => {
+    const summaries = mergeSubmissionSummaries(await Promise.all(split.map(getSubmissionSummary)));
+    expect(summaries).toEqual(mergeSubmissionSummaries([await getSubmissionSummary(combined)]));
+    expect(summaries).toMatchObject([
+      {
+        total_datapoints: 5,
+        distinct_concurrencies: 5,
+        distinct_sequences: 1,
+        max_concurrency: 128,
+      },
+    ]);
+    const volumes = mergeSubmissionVolumes(await Promise.all(split.map(getSubmissionVolume)));
+    expect(volumes).toEqual(mergeSubmissionVolumes([await getSubmissionVolume(combined)]));
+    expect(volumes).toEqual([{ date: '2026-09-11', hardware: 'mi455x', datapoints: 5 }]);
+  });
+
+  it('lists each history point of the run once, from the own copy', async () => {
+    const parts = await Promise.all(
+      [...split, combined].map((sql) => getAllBenchmarksForHistory(sql, 'dsr1', 1024, 1024)),
+    );
+    const merged = mergeBenchmarkHistory(parts.slice(0, 2));
+    expect(historyView(merged)).toEqual(historyView(mergeBenchmarkHistory(parts.slice(2))));
+    expect(merged.map((row) => row.conc).toSorted((a, b) => a - b)).toEqual([4, 8, 16, 32, 128]);
+  });
+});
+
+it('finds the latest points of a run promoted while the own query stalls', async () => {
+  const [pub, own] = [await migratedPglite(), await migratedPglite()];
+  await loadAttempts(own, [R]);
+  const [pubSql, ownSql] = [await pgliteDriverSql(pub), await pgliteDriverSql(own)];
+  try {
+    const ownQueried = Promise.withResolvers<void>();
+    const ownConnection = Promise.withResolvers<void>();
+    const stalledOwn = ((strings: TemplateStringsArray, ...values: never[]) => {
+      ownQueried.resolve();
+      return ownConnection.promise.then(() => ownSql(strings, ...values));
+    }) as unknown as PgliteSql;
+    let publicQueried = false;
+    const watchedPublic = ((strings: TemplateStringsArray, ...values: never[]) => {
+      publicQueried = true;
+      return pubSql(strings, ...values);
+    }) as unknown as PgliteSql;
+    const latest = getLatestBenchmarksAcross([watchedPublic, stalledOwn], 'dsr1');
+    await ownQueried.promise;
+    // Public is asked only after the own database answers, so it sees whatever the promotion
+    // committed before that.
+    expect(publicQueried).toBe(false);
+    // The promotion copies R to public, then purges it downstream.
+    await loadAttempts(pub, [R]);
+    const [{ id }] = await ownSql`SELECT id FROM workflow_runs WHERE github_run_id = ${R.githubId}`;
+    await ownSql.begin((tx) => purgeRuns(tx as unknown as Sql, [Number(id)]));
+    ownConnection.resolve();
+    const rows = await latest;
+    expect(rows.map((row) => row.conc).toSorted((a, b) => a - b)).toEqual(R.concs);
+  } finally {
+    await Promise.all([pubSql.end(), ownSql.end()]);
+    await Promise.all([pub.close(), own.close()]);
+  }
+}, 60_000);
+
+it('takes the latest points of a run both databases hold from the own copy', async () => {
+  const [pub, own] = [await migratedPglite(), await migratedPglite()];
+  const [pubSql, ownSql] = [await pgliteDriverSql(pub), await pgliteDriverSql(own)];
+  try {
+    await reserveDownstreamIds(ownSql as unknown as Sql);
+    await loadAttempts(pub, [PARTLY_COPIED_R]);
+    await loadAttempts(own, [R]);
+    const rows = await getLatestBenchmarksAcross([pubSql, ownSql], 'dsr1');
+    expect(rows.map((row) => row.conc).toSorted((a, b) => a - b)).toEqual(R.concs);
+  } finally {
+    await Promise.all([pubSql.end(), ownSql.end()]);
+    await Promise.all([pub.close(), own.close()]);
+  }
+}, 60_000);
+
+// Each row is its own run unless the test says otherwise.
+function evalRow(overrides: Partial<EvalRow & RunIdentity>): EvalRow & RunIdentity {
   return {
+    github_run_id: overrides.id ?? 1,
+    run_attempt: 1,
     id: 1,
     config_id: 1,
     hardware: 'b200',
@@ -188,6 +385,14 @@ describe('mergeEvalResults', () => {
     expect(configOf[OWN + 1]).not.toBe(7);
   });
 
+  it('keeps the public config id for a run the own database wins', () => {
+    const [merged] = mergeEvalResults([
+      [evalRow({ id: 1, github_run_id: 42, config_id: 7 })],
+      [evalRow({ id: OWN, github_run_id: 42, config_id: 5 })],
+    ]);
+    expect(merged).toMatchObject({ id: OWN, config_id: 7 });
+  });
+
   it('orders rows newest first, then by hardware', () => {
     const merged = mergeEvalResults([
       [evalRow({ id: 1, date: '2026-09-10', hardware: 'b200' })],
@@ -200,25 +405,31 @@ describe('mergeEvalResults', () => {
   });
 });
 
-function summary(overrides: Partial<SubmissionSummaryRow>): SubmissionSummaryRow {
+const SUMMARY_CONFIG = {
+  model: MODEL,
+  hardware: 'b200',
+  framework: 'vllm',
+  precision: 'fp8',
+  spec_method: 'none',
+  disagg: false,
+  is_multinode: false,
+  num_prefill_gpu: 8,
+  num_decode_gpu: 8,
+  prefill_tp: 8,
+  prefill_ep: 1,
+  decode_tp: 8,
+  decode_ep: 1,
+  date: '2026-09-11',
+};
+
+function summaryRun(overrides: Partial<SubmissionSummaryRunRow>): SubmissionSummaryRunRow {
   return {
-    model: MODEL,
-    hardware: 'b200',
-    framework: 'vllm',
-    precision: 'fp8',
-    spec_method: 'none',
-    disagg: false,
-    is_multinode: false,
-    num_prefill_gpu: 8,
-    num_decode_gpu: 8,
-    prefill_tp: 8,
-    prefill_ep: 1,
-    decode_tp: 8,
-    decode_ep: 1,
-    date: '2026-09-11',
+    ...SUMMARY_CONFIG,
+    github_run_id: 1,
+    run_attempt: 1,
     total_datapoints: 10,
-    distinct_sequences: 2,
-    distinct_concurrencies: 3,
+    sequences: ['1024/1024'],
+    concurrencies: [8, 64],
     max_concurrency: 64,
     image: null,
     ...overrides,
@@ -226,17 +437,39 @@ function summary(overrides: Partial<SubmissionSummaryRow>): SubmissionSummaryRow
 }
 
 describe('mergeSubmissionSummaries', () => {
-  it('adds up a config both databases submitted on one date and keeps others apart', () => {
+  it('adds up the runs of a config on one date and keeps other configs apart', () => {
     const merged = mergeSubmissionSummaries([
-      [summary({ total_datapoints: 10, max_concurrency: 64 })],
+      [summaryRun({})],
       [
-        summary({ total_datapoints: 4, max_concurrency: 128, image: 'img' }),
-        summary({ hardware: 'mi455x', total_datapoints: 1 }),
+        summaryRun({
+          github_run_id: 2,
+          total_datapoints: 4,
+          sequences: ['1024/1024', '/'],
+          concurrencies: [64, 128],
+          max_concurrency: 128,
+          image: 'img',
+        }),
+        summaryRun({ github_run_id: 2, hardware: 'mi455x', total_datapoints: 1 }),
       ],
     ]);
     expect(merged).toEqual([
-      summary({ total_datapoints: 14, max_concurrency: 128, image: 'img' }),
-      summary({ hardware: 'mi455x', total_datapoints: 1 }),
+      {
+        ...SUMMARY_CONFIG,
+        total_datapoints: 14,
+        distinct_sequences: 2,
+        distinct_concurrencies: 3,
+        max_concurrency: 128,
+        image: 'img',
+      },
+      {
+        ...SUMMARY_CONFIG,
+        hardware: 'mi455x',
+        total_datapoints: 1,
+        distinct_sequences: 1,
+        distinct_concurrencies: 2,
+        max_concurrency: 64,
+        image: null,
+      },
     ]);
   });
 });
