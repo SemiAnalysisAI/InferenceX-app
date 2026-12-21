@@ -735,6 +735,30 @@ describe('computeChartSeries', () => {
             },
           ],
         },
+        'vllm:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 2 }],
+            },
+          ],
+        },
+        'vllm:num_requests_waiting': {
+          series: [
+            {
+              endpoint_url: 'http://p:8000/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 1 }],
+            },
+          ],
+        },
+        'tilert:num_requests_running': {
+          series: [
+            {
+              endpoint_url: 'http://d:5557/metrics',
+              timeslices: [{ start_ns: 0, end_ns: 1e9, avg: 4 }],
+            },
+          ],
+        },
       },
     });
 
@@ -745,6 +769,7 @@ describe('computeChartSeries', () => {
 
     expect(result?.prefillTps).toEqual([{ t: 0, value: 100 }]);
     expect(result?.decodeTps).toEqual([{ t: 0, value: 50 }]);
+    expect(result?.queueDepth).toEqual([{ t: 0, running: 2, waiting: 1, total: 3 }]);
   });
 
   it('extracts native TensorRT-LLM metrics and preserves disaggregated worker roles', async () => {

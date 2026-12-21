@@ -140,7 +140,6 @@ export const CHART_METRIC_KEYS = new Set([
   'vllm:generation_tokens',
   'vllm:prompt_tokens_by_source',
   'vllm:request_decode_time_seconds',
-  'tilert:num_requests_running',
   'tilert:prompt_tokens',
   'tilert:generation_tokens',
   'tokenspeed:kv_cache_usage_perc',
@@ -276,6 +275,8 @@ function tilertAsVllmDecode(raw: MetricsMap): MetricsMap {
   for (const [name, metric] of Object.entries(raw)) {
     if (!name.startsWith('tilert:')) continue;
     delete metrics[name];
+    // TileRT reports no waiting count, and a running count alone unpairs the queue depth.
+    if (name === 'tilert:num_requests_running') continue;
     const vllm = name.replace('tilert:', 'vllm:');
     const decode = (metric.series ?? []).map((s) => ({
       ...s,
