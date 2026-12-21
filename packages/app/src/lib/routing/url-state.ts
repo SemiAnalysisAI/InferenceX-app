@@ -306,6 +306,7 @@ function navigationUrlParams(pathname: string, search: string): NavigationUrlPar
 
 export function refreshUrlParams(): UrlStateParams {
   if (typeof window === 'undefined') return _initialParams;
+  pendingNavigation();
   return applyNavigationUrlParams(window.location.pathname, window.location.search);
 }
 
@@ -342,9 +343,44 @@ export function peekNavigationUrlParams(
 
 let lastRefreshedPathname: string | null = null;
 
+interface UrlStateSnapshot {
+  current: Record<string, string>;
+  initial: UrlStateParams;
+  explicit: UrlStateParams;
+}
+
+interface PreparedNavigation {
+  /** The page being left. It stays on screen, and can render again, until the router commits. */
+  from: string | null;
+  to: string;
+  search: string;
+  /** The URL state of the page being left, kept while the destination renders. */
+  source: UrlStateSnapshot | null;
+}
+
+let preparedNavigation: PreparedNavigation | null = null;
+
+/** The prepared navigation until the router commits it, when the address bar shows its path. */
+function pendingNavigation(): PreparedNavigation | null {
+  if (preparedNavigation?.to === window.location.pathname) preparedNavigation = null;
+  return preparedNavigation;
+}
+
+function restoreUrlState(snapshot: UrlStateSnapshot): void {
+  for (const key of URL_STATE_KEYS) {
+    delete currentState[key];
+    delete _initialParams[key];
+    delete explicitUrlParams[key];
+  }
+  Object.assign(currentState, snapshot.current);
+  Object.assign(_initialParams, snapshot.initial);
+  Object.assign(explicitUrlParams, snapshot.explicit);
+}
+
 /**
- * Applies the URL state of a client navigation the app is about to start. The destination page
- * renders before the browser URL changes, so its own refresh would read the previous page's query.
+ * Hands the URL state of a client navigation the app is about to start to the destination's first
+ * render. The destination renders before the browser URL changes, so its own refresh would read the
+ * previous page's query. Until then the page being left keeps its own state.
  */
 export function prepareNavigationUrlParams(href: string): void {
   if (typeof window === 'undefined') return;
@@ -354,13 +390,51 @@ export function prepareNavigationUrlParams(href: string): void {
     clearTimeout(writeTimer);
     settlePendingWrite();
   }
-  applyNavigationUrlParams(url.pathname, url.search);
-  lastRefreshedPathname = url.pathname;
+  preparedNavigation = {
+    from: lastRefreshedPathname,
+    to: url.pathname,
+    search: url.search,
+    source: null,
+  };
+}
+
+/**
+ * Forgets a prepared navigation the router no longer runs. If its destination rendered, the page
+ * being left gets its own state back.
+ */
+export function dropPreparedNavigation(): void {
+  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
+  if (!prepared) return;
+  if (prepared.source && lastRefreshedPathname === prepared.to) {
+    restoreUrlState(prepared.source);
+    lastRefreshedPathname = prepared.from;
+  }
+  preparedNavigation = null;
 }
 
 export function refreshUrlParamsOnNavigation(pathname: string): boolean {
   if (lastRefreshedPathname === pathname) return false;
+  const leaving = lastRefreshedPathname;
   lastRefreshedPathname = pathname;
+  const prepared = typeof window === 'undefined' ? null : pendingNavigation();
+  // The destination rendered without committing, and another render replaces it.
+  if (prepared?.source && leaving === prepared.to) restoreUrlState(prepared.source);
+  if (prepared && pathname === prepared.from) return true;
+  // Until the router commits, the address bar shows the page being left, which owns this write.
+  if (writeTimer !== null && window.location.pathname !== pathname) {
+    clearTimeout(writeTimer);
+    settlePendingWrite(true);
+  }
+  if (prepared && pathname === prepared.to) {
+    prepared.source = {
+      current: { ...currentState },
+      initial: { ..._initialParams },
+      explicit: { ...explicitUrlParams },
+    };
+    applyNavigationUrlParams(prepared.to, prepared.search);
+    return true;
+  }
+  preparedNavigation = null;
   refreshUrlParams();
   return true;
 }
@@ -398,26 +472,30 @@ export function writeUrlParams(params: UrlStateParams): void {
   writeTimer = setTimeout(settlePendingWrite, 150);
 }
 
-function settlePendingWrite(): void {
+function settlePendingWrite(duringRender = false): void {
   writeTimer = null;
   flushPendingParams();
   if (liveAddressBar) rememberChartStateInUrl();
-  else syncProfitRoute();
+  else syncProfitRoute(duringRender);
 }
 
-function syncProfitRoute(): void {
+function syncProfitRoute(duringRender = false): void {
   if (typeof window === 'undefined') return;
   const params = collectTabParams();
   const pathname = profitRoutePathname(window.location.pathname, params);
   if (pathname === null) return;
-  replaceClientPathname(pathname, [
-    ...URL_STATE_KEYS,
-    'percentile',
-    'c_chmode',
-    ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
-      isUnofficialRunParam(key),
-    ),
-  ]);
+  replaceClientPathname(
+    pathname,
+    [
+      ...URL_STATE_KEYS,
+      'percentile',
+      'c_chmode',
+      ...[...new URLSearchParams(window.location.search).keys()].filter((key) =>
+        isUnofficialRunParam(key),
+      ),
+    ],
+    { deferNotification: duringRender },
+  );
 }
 
 /**

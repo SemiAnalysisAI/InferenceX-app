@@ -50,6 +50,15 @@ export function replaceReproduceLink(link: ReproduceLink | null, owner: object):
   } else {
     linkOwner = owner;
   }
+  writeReproduceLink(link);
+}
+
+/** Drop a shared link from the address bar when it closes without a drawer having taken it over. */
+export function dropUnclaimedReproduceLink(): void {
+  if (linkOwner === null) writeReproduceLink(null);
+}
+
+function writeReproduceLink(link: ReproduceLink | null): void {
   const next = withReproduceLink(window.location.href, link);
   if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
 }

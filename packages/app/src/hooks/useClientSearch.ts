@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 
 import {
   CLIENT_PATHNAME_CHANGE_EVENT,
@@ -63,20 +63,22 @@ function getNewsLinkSnapshot(): string {
   );
 }
 
+// Next writes the URL of a router navigation during commit, after its consumers rendered, and
+// dispatches no event. Recheck after each commit so every subscriber catches up.
+function useCommittedSearch(getSnapshot: () => string): string {
+  const search = useSyncExternalStore(subscribeClientSearch, getSnapshot, getServerSearchSnapshot);
+  useLayoutEffect(() => {
+    if (getSnapshot() !== search) emitSearchChange();
+  });
+  return search;
+}
+
 export function useClientSearch(includeNewsEntry = false): string {
-  return useSyncExternalStore(
-    subscribeClientSearch,
-    includeNewsEntry ? getNewsLinkSnapshot : getClientSearchSnapshot,
-    getServerSearchSnapshot,
-  );
+  return useCommittedSearch(includeNewsEntry ? getNewsLinkSnapshot : getClientSearchSnapshot);
 }
 
 export function useClientRouteSearch(): string {
-  return useSyncExternalStore(
-    subscribeClientSearch,
-    getClientRouteSearchSnapshot,
-    getServerSearchSnapshot,
-  );
+  return useCommittedSearch(getClientRouteSearchSnapshot);
 }
 
 export function useClientSearchParams(): URLSearchParams {

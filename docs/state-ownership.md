@@ -289,6 +289,25 @@ effect. With the hook-level refresh, every provider sees the params of the page
 it actually landed on. The once-per-pathname guard keeps a late-mounting
 component from replaying a stale URL over subsequent filter changes.
 
+A router push renders the destination before it writes the new URL. When the destination
+renders a `useUrlState` component, a write still waiting for its debounce settles on the page
+being left, whose URL is still in the address bar, so Back returns to that page with the pick.
+The address-bar stores hear of that rewrite after the render, and not at all if the router has
+committed by then. Two cases keep the old behavior. On Back or Forward the address bar has
+already moved, so the write settles later on the page arrived at. A link to a page without a
+`useUrlState` component, outside the dashboard shell, still loses a pick made in the last
+150 ms.
+
+The tab switch between inference and the profit estimators prepares the destination's URL
+state with `prepareNavigationUrlParams` instead of letting the destination read the old
+address bar. The prepared state applies when the destination first renders. If a component
+of the page being left renders again before the router commits, it gets its own state back.
+Code that runs in an event handler on that page in this window reads the destination's
+state. When `TabNav`'s switch stops pending without committing, the prepared state is dropped
+and the page being left gets its state back. `TabNav` ignores a second click on the tab that
+is still loading, and a tab click that a later click superseded. A click it ignores sends no
+`tab_changed` event.
+
 ### Share URL construction
 
 `buildShareUrl()` preserves the exact current pathname, locale prefix, dynamic slug, and
