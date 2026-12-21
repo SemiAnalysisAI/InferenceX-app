@@ -24,7 +24,7 @@ import { writeChartSeriesBackfill } from '../lib/backfill-chart-series-row';
 import { applyAgentxScrape } from './agentx-ingest';
 import { mapBenchmarkRow } from './benchmark-mapper';
 import { createSkipTracker } from './skip-tracker';
-import { bulkIngestBenchmarkRows } from './benchmark-ingest';
+import { bulkIngestBenchmarkRows, insertServerLogFiles } from './benchmark-ingest';
 import { computeChartData, computeChartDataFromMetricPhases } from './compute-chart-series';
 import { encodeRequestChartColumns } from './request-chart-columns';
 import {
@@ -36,6 +36,7 @@ import { gunzipRequestTimeline, gzipRequestTimeline } from './request-timeline-c
 import {
   TRACE_REPLAY_UPLOAD_CHUNK_BYTES,
   cacheHitRatesFromPromptTokenTotals,
+  findUnlinkedTraceReplayIds,
   gzipTraceReplayInput,
   persistPreparedTraceReplay,
   prepareTraceReplay,
@@ -452,7 +453,8 @@ describe('persistPreparedTraceReplay (PostgreSQL)', () => {
       VALUES (1, 29181694248, 1, 'Run Sweep', 'completed', 'success', '2026-10-01T04:19:00Z', '2026-10-01');
       INSERT INTO configs (id, model, hardware, framework, precision, spec_method, disagg,
         is_multinode, prefill_tp, decode_tp, num_prefill_gpu, num_decode_gpu)
-      VALUES (1, 'dsv4', 'b200', 'vllm', 'fp4', 'none', false, false, 8, 8, 8, 8);
+      VALUES (1, 'dsv4', 'b200', 'vllm', 'fp4', 'none', false, false, 8, 8, 8, 8),
+             (2, 'dsv4', 'mi355x', 'atom', 'fp4', 'none', false, false, 8, 8, 8, 8);
       INSERT INTO benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
       VALUES (41, 1, 1, 'agentic_traces', '2026-10-01', 16, '{}'),
              (42, 1, 1, 'agentic_traces', '2026-10-01', 32, '{}'),
@@ -906,6 +908,80 @@ p,gauge,sglang:max_total_num_tokens,2000,prefill`);
       expect(afterSecondReingest.metrics).toEqual(expected);
     },
   );
+
+  it('derives ATOM capacity when the server log is linked after the trace', async () => {
+    const id = nextRowId++;
+    await pg`
+      insert into benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
+      values (${id}, 1, 2, 'agentic_traces', '2026-10-01', ${id}, '{}'::jsonb)
+    `;
+    const blocks = {
+      'atom:kv_cache_blocks_total': {
+        series: [{ timeslices: [{ avg: 60_372, start_ns: 0, end_ns: 1e9 }] }],
+      },
+    };
+    // The first ingest's server-log task failed, so the trace links before any log.
+    expect(
+      await persistPreparedTraceReplay(pg, [id], {
+        ...preparedFixture(),
+        serverMetricsJsonGz: gzipSync(JSON.stringify({ metrics: blocks })),
+        atomKvCacheBlocks: 60_372,
+      }),
+    ).toBe(1);
+
+    await insertServerLogFiles(
+      pg,
+      [id],
+      [
+        {
+          fileName: 'server.log',
+          logText:
+            '[atom 11:27:22] Concurrent capacity vs context length (max_model_len=1048576, ' +
+            'block_size=256, max_slots=192, pool_blocks=60372):\n',
+        },
+      ],
+    );
+
+    const [row] = await pg<{ tokens: string | null }[]>`
+      select metrics ->> 'kv_cache_pool_tokens' as tokens from benchmark_results where id = ${id}
+    `;
+    expect(row!.tokens).toBe('15455232');
+    expect(await findUnlinkedTraceReplayIds(pg, [id])).toEqual([]);
+  });
+
+  it('keeps a late server-log link when the stored trace metrics cannot be read', async () => {
+    const id = nextRowId++;
+    await pg`
+      insert into benchmark_results (id, workflow_run_id, config_id, benchmark_type, date, conc, metrics)
+      values (${id}, 1, 2, 'agentic_traces', '2026-10-01', ${id}, '{}'::jsonb)
+    `;
+    await persistPreparedTraceReplay(pg, [id], {
+      ...preparedFixture(),
+      serverMetricsJsonGz: Buffer.from('not gzip'),
+      atomKvCacheBlocks: 60_372,
+    });
+
+    await expect(
+      insertServerLogFiles(
+        pg,
+        [id],
+        [
+          {
+            fileName: 'server.log',
+            logText:
+              '[atom 11:27:22] Concurrent capacity vs context length (max_model_len=1048576, ' +
+              'block_size=256, max_slots=192, pool_blocks=60372):\n',
+          },
+        ],
+      ),
+    ).rejects.toThrow();
+
+    const [row] = await pg<{ linked: boolean; tokens: string | null }[]>`
+      select server_log_id is not null as linked, metrics ->> 'kv_cache_pool_tokens' as tokens
+      from benchmark_results where id = ${id}
+    `;
+    expect(row).toEqual({ linked: true, tokens: null });
+  });
 });
 
 const trtllmMetric = (prefill: number, decode: number) => ({
