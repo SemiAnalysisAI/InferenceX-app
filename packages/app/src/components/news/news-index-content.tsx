@@ -11,6 +11,7 @@ import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
 import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
+import { NewsChangelog } from '@/components/redesign/r2/news-changelog';
 
 const LIST_ID = 'news-list';
 
@@ -62,36 +63,39 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           <NewsFeedPromptButton locale={locale} />
         </div>
       </header>
-      {range ? (
-        <>
-          <NewsFilters
-            listId={LIST_ID}
-            engines={engines}
-            vendors={vendors}
-            calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
-            locale={locale}
-          />
-          <ol
-            id={LIST_ID}
-            className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
-          >
-            {rows.map(({ entry, facets }) => (
-              <li
-                key={entry.id}
-                id={entry.id}
-                data-engines={facets.engines.join(' ')}
-                data-vendors={facets.vendors.join(' ').toLowerCase()}
-                tabIndex={-1}
-                className="scroll-mt-24 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
-              >
-                <NewsRow entry={entry} locale={locale} headingAs="h2" />
-              </li>
-            ))}
-          </ol>
-        </>
-      ) : (
-        <p className="text-base text-muted-foreground">{t.empty}</p>
-      )}
+      <NewsChangelog locale={locale} />
+      <div data-r2="default-news">
+        {range ? (
+          <>
+            <NewsFilters
+              listId={LIST_ID}
+              engines={engines}
+              vendors={vendors}
+              calendar={{ ...range, byDate: groupNewsByDate(entries, locale) }}
+              locale={locale}
+            />
+            <ol
+              id={LIST_ID}
+              className="divide-y divide-border/30 overflow-hidden rounded-xl border border-border/30 bg-card"
+            >
+              {rows.map(({ entry, facets }) => (
+                <li
+                  key={entry.id}
+                  id={entry.id}
+                  data-engines={facets.engines.join(' ')}
+                  data-vendors={facets.vendors.join(' ').toLowerCase()}
+                  tabIndex={-1}
+                  className="scroll-mt-24 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+                >
+                  <NewsRow entry={entry} locale={locale} headingAs="h2" />
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <p className="text-base text-muted-foreground">{t.empty}</p>
+        )}
+      </div>
     </NewsClickTracking>
   );
 }

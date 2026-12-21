@@ -33,6 +33,7 @@ import {
 } from '@/lib/routing/inference-model-slug';
 import { socialMetadata } from '@/lib/seo/social-metadata';
 import { cn } from '@/lib/shared/utils';
+import { NewsChangelogRail } from '@/components/redesign/r2/news-changelog';
 import { NewsAbout } from './news-about';
 import { NewsChart } from './news-chart-lazy';
 import { NewsClickTracking } from './news-click-tracking';
@@ -126,56 +127,59 @@ export function NewsDetail({ slug, locale }: { slug: string; locale: Locale }) {
       className={cn(READING_PAGE_CLASS, 'pt-3 pb-12')}
       data-testid="news-detail"
     >
-      <article className="flex min-w-0 flex-col gap-3">
-        <header className="flex flex-col gap-2">
-          <div
-            className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
-            data-testid="news-topic"
-          >
-            <Link
-              href={`${localePath('/news', locale)}#${entry.id}`}
-              data-news-event="news_back_clicked"
-              className={READING_BACK_LINK_CLASS}
+      <div data-r2="article-grid">
+        <article className="flex min-w-0 flex-col gap-3">
+          <header className="flex flex-col gap-2">
+            <div
+              className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground"
+              data-testid="news-topic"
             >
-              <ArrowLeft className="size-4" aria-hidden />
-              {t.back}
-            </Link>
-            <span className="h-4 border-l" aria-hidden />
-            <NewsLogo {...newsLogos(entry)} className="size-7 [&>img]:size-5" />
-            <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
-            <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
-          </div>
-          <NewsSupporters locale={locale} />
-          <Heading as="h1" level="title" className="text-balance">
-            {title}
-          </Heading>
-          {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
-        </header>
-        {href &&
-          (chartModel ? (
-            <NewsChart
-              href={href}
-              model={chartModel}
-              locale={locale}
-              summary={summary}
-              caption={chartCaption(entry, locale)}
-            />
-          ) : (
-            <a
-              className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
-              href={href}
-              data-news-event="news_cta_clicked"
-            >
-              {entry.tag === 'article'
-                ? t.article
-                : entry.tag === 'supporter'
-                  ? t.supporters
-                  : t.open}
-              <ArrowUpRight aria-hidden />
-            </a>
-          ))}
-        <NewsAbout locale={locale} />
-      </article>
+              <Link
+                href={`${localePath('/news', locale)}#${entry.id}`}
+                data-news-event="news_back_clicked"
+                className={READING_BACK_LINK_CLASS}
+              >
+                <ArrowLeft className="size-4" aria-hidden />
+                {t.back}
+              </Link>
+              <span className="h-4 border-l" aria-hidden />
+              <NewsLogo {...newsLogos(entry)} className="size-7 [&>img]:size-5" />
+              <span className="font-medium text-foreground">{NEWS_TAGS[entry.tag][locale]}</span>
+              <time dateTime={entry.date}>{formatBlogDate(entry.date, locale)}</time>
+            </div>
+            <NewsSupporters locale={locale} />
+            <Heading as="h1" level="title" className="text-balance">
+              {title}
+            </Heading>
+            {!chartModel && <p className={READING_DEK_CLASS}>{summary}</p>}
+          </header>
+          {href &&
+            (chartModel ? (
+              <NewsChart
+                href={href}
+                model={chartModel}
+                locale={locale}
+                summary={summary}
+                caption={chartCaption(entry, locale)}
+              />
+            ) : (
+              <a
+                className={cn(buttonVariants({ variant: 'brand', size: 'lg' }), 'self-start')}
+                href={href}
+                data-news-event="news_cta_clicked"
+              >
+                {entry.tag === 'article'
+                  ? t.article
+                  : entry.tag === 'supporter'
+                    ? t.supporters
+                    : t.open}
+                <ArrowUpRight aria-hidden />
+              </a>
+            ))}
+          <NewsAbout locale={locale} />
+        </article>
+        <NewsChangelogRail locale={locale} />
+      </div>
     </NewsClickTracking>
   );
 }
