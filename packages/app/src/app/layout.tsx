@@ -1,5 +1,6 @@
 import '@/lib/runtime/polyfills';
 import './globals.css';
+import '@/components/redesign-r2/replay.css';
 
 import type { Metadata } from 'next';
 import { DM_Sans } from 'next/font/google';
@@ -7,6 +8,8 @@ import { DM_Sans } from 'next/font/google';
 import { VercelAnalytics } from '@/components/analytics/vercel-analytics';
 import { Footer } from '@/components/footer/footer';
 import { Header } from '@/components/header/header';
+import { ReplayChrome } from '@/components/redesign-r2/replay-chrome';
+import { replayPrepaintScript } from '@/components/redesign-r2/variant';
 import { RouteTransition } from '@/components/motion/route-transition';
 import { ModelFeatureBoundary } from '@/components/model-feature-boundary';
 import { JsonLd } from '@/components/seo/json-ld';
@@ -207,6 +210,11 @@ export default function RootLayout({
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: themePrepaintScript }}
         />
+        <script
+          id="replay-variant-prepaint"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: replayPrepaintScript }}
+        />
         <AutumnLeaves shape="snowflake" />
         <PostHogProvider>
           <JsonLd data={jsonLd} />
@@ -220,6 +228,7 @@ export default function RootLayout({
             >
               <PostHogPageView />
               <Header />
+              <ReplayChrome />
               <UnofficialDomainNotice />
               <EasterEggThemeLazy />
               <div className="grow flex flex-col">

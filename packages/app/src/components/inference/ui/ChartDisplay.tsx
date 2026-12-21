@@ -179,6 +179,10 @@ import { ActiveQuickFilters } from '@/components/inference/ui/ActiveQuickFilters
 import { ResultContext } from '@/components/ui/result-context';
 import { InferenceScenarioSelector } from './InferenceScenarioSelector';
 import { ModelLogo } from '@/components/ui/model-logo';
+import { ReplayDashboardHeader, ReplayProvenance } from '@/components/redesign-r2/replay-evidence';
+import { useReplayVariant } from '@/components/redesign-r2/variant';
+import { ReplayDashboardSeriesFrame } from '@/components/redesign-r2/replay-dashboard-series';
+import { replayScopedDashboardHardware } from '@/components/redesign-r2/replay-result';
 
 import ChartNotices from './ChartNotices';
 import { MetricExplanation } from './metric-explanation-lazy';
@@ -211,7 +215,9 @@ const ReproduceLinkHost = dynamic(
 const InferenceTable = dynamic(() => import('@/components/inference/ui/InferenceTable'), {
   loading: ChartViewSkeleton,
 });
-const GPUGraph = dynamic(() => import('./GPUGraph'), { loading: ChartViewSkeleton });
+const GPUGraph = dynamic(() => import('./GPUGraph'), {
+  loading: ChartViewSkeleton,
+});
 const PowerAnalysisPanels = dynamic(() => import('@/components/inference/ui/PowerAnalysisPanels'), {
   loading: ChartViewSkeleton,
 });
@@ -393,11 +399,27 @@ export default function ChartDisplay({
   embedded = false,
   centerOnEnter = false,
   headerLevel = 'title',
-}: { embedded?: boolean; centerOnEnter?: boolean; headerLevel?: 'title' | 'card' } = {}) {
+}: {
+  embedded?: boolean;
+  centerOnEnter?: boolean;
+  headerLevel?: 'title' | 'card';
+} = {}) {
   const locale = useLocale();
   const t = STRINGS[locale];
+  const replayVariant = useReplayVariant();
+  const [replaySettingsOpen, setReplaySettingsOpen] = useState(false);
+  const replaySettingsRef = useRef<HTMLElement>(null);
+  const [replayAllSeries, setReplayAllSeries] = useState(false);
+  const [initialExplicitReplayQuery] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      ['i_active', 'i_gpus'].some((key) => new URLSearchParams(window.location.search).has(key)),
+  );
   const chartRootRef = useRef<HTMLDivElement>(null);
   useFirstChartRenderTiming(chartRootRef);
+  useEffect(() => {
+    if (replaySettingsOpen) replaySettingsRef.current?.focus();
+  }, [replaySettingsOpen]);
   // An agentic detail page opened from this chart can then return with history.
   useEffect(() => {
     noteInferenceChartShown();
@@ -1006,7 +1028,10 @@ export default function ChartDisplay({
       officialRows: InferenceData[],
       overlay: Pick<OverlayData, 'data'> | null | undefined,
       // Series to show in place of the legend's, as the left-out note's Best per SKU count needs.
-      series?: { official?: ReadonlySet<string>; overlay?: ReadonlySet<string> },
+      series?: {
+        official?: ReadonlySet<string>;
+        overlay?: ReadonlySet<string>;
+      },
     ) => {
       const eligibleOfficialRows = officialRows.filter(
         (point) =>
@@ -1126,7 +1151,10 @@ export default function ChartDisplay({
       const best = bestSeriesPerSku(skuColumns(rows), direction, selectedPrecisions);
       return best.size > 0 ? best : undefined;
     };
-    const series = { official: meanBest(official?.mean), overlay: meanBest(overlay?.mean) };
+    const series = {
+      official: meanBest(official?.mean),
+      overlay: meanBest(overlay?.mean),
+    };
     const visible = (officialRows: InferenceData[], overlayRows: InferenceData[]) =>
       dateComparison
         ? visibleDateComparisonRows(
@@ -1136,7 +1164,10 @@ export default function ChartDisplay({
         : visibleComparisonRows(officialRows, { data: overlayRows }, series);
     const roles = (rows: InferenceData[]) =>
       powerXSurface ? powerRoleTableRows(rows, powerRole, meanMetric) : rows;
-    const view = { table: (viewModes[0] ?? 'chart') === 'table', optimalOnly: hideNonOptimal };
+    const view = {
+      table: (viewModes[0] ?? 'chart') === 'table',
+      optimalOnly: hideNonOptimal,
+    };
     return (
       shownQueryEnergyOmitted(official, view, (rows) => roles(visible(rows, []).officialRows)) +
       shownQueryEnergyOmitted(overlay, view, (rows) => roles(visible([], rows).overlayRows))
@@ -1269,6 +1300,29 @@ export default function ChartDisplay({
     selectedPercentile,
   ]);
 
+  const replayCuratedDashboard =
+    Boolean(replayVariant) &&
+    !embedded &&
+    !powerXSurface &&
+    !initialExplicitReplayQuery &&
+    selectedGPUs.length === 0 &&
+    !isUnofficialRun &&
+    !replayAllSeries;
+  const displayedReplayGraphs = useMemo(() => {
+    const hardware = replayScopedDashboardHardware(
+      renderableGraphs,
+      activeHwTypes,
+      replayCuratedDashboard,
+    );
+    if (!hardware) return renderableGraphs;
+    return renderableGraphs.map((graph) => ({
+      ...graph,
+      data: graph.data.filter((point) => hardware.has(point.hwKey)),
+      clippedData: graph.clippedData?.filter((entry) => hardware.has(entry.point.hwKey)),
+      tableData: graph.tableData?.filter((point) => hardware.has(point.hwKey)),
+    }));
+  }, [renderableGraphs, activeHwTypes, replayCuratedDashboard]);
+
   const utilizationHiddenPoints = (
     graph: (typeof renderableGraphs)[number],
     graphIndex: number,
@@ -1281,7 +1335,10 @@ export default function ChartDisplay({
       ((selectedDateRange.startDate && selectedDateRange.endDate) || selectedDates.length > 0);
     const hiddenRows = (isGpuComparison ? visibleDateComparisonRows : visibleComparisonRows)(
       graph.utilizationBaseline?.hidden ?? [],
-      overlay?.utilizationBaseline && { ...overlay, data: overlay.utilizationBaseline.hidden },
+      overlay?.utilizationBaseline && {
+        ...overlay,
+        data: overlay.utilizationBaseline.hidden,
+      },
     );
     return hiddenRows.officialRows.length + hiddenRows.overlayRows.length;
   };
@@ -1457,7 +1514,7 @@ export default function ChartDisplay({
                 : t.noChartData}
             </EmptyState>,
           ]
-        : renderableGraphs.map((graph, graphIndex) => {
+        : displayedReplayGraphs.map((graph, graphIndex) => {
             const resolvedXLabel = xAxisLabel(graph.chartDefinition, locale);
             const isTimelineMode = Boolean(
               selectedDateRange.startDate && selectedDateRange.endDate && selectedGPUs.length > 0,
@@ -2026,6 +2083,12 @@ export default function ChartDisplay({
                             modelLabel={graph.model}
                             data={graph.data}
                             clippedData={graph.clippedData}
+                            legendHardware={
+                              replayCuratedDashboard
+                                ? new Set(graph.data.map((point) => point.hwKey))
+                                : undefined
+                            }
+                            compactPreview={Boolean(replayVariant)}
                             onShowTable={() => handleViewModeChange(graphIndex, 'table')}
                             xLabel={resolvedXLabel}
                             yLabel={yMetricLabel(graph.chartDefinition)}
@@ -2136,14 +2199,41 @@ export default function ChartDisplay({
 
   const neonTipVisible = showNeonTip && !neonEnabled && neonAvailable;
   return (
-    <div
+    <ReplayDashboardSeriesFrame
       ref={chartRootRef}
+      enabled={Boolean(replayVariant) && !embedded && !powerXSurface}
+      requestedAll={replayAllSeries}
+      onRequestedAllChange={setReplayAllSeries}
       data-block-nudge-toasts={neonTipVisible ? '' : undefined}
       data-testid="inference-chart-display"
       // PowerX phones: globals.css enlarges shared chart chrome under this marker.
       data-powerx-surface={powerXLayout ? '' : undefined}
-      className="flex flex-col gap-4"
+      data-replay-provenance-root
+      data-r2-settings={replayVariant ? (replaySettingsOpen ? 'open' : 'closed') : undefined}
+      onKeyDown={
+        replayVariant
+          ? (event) => {
+              if (event.key === 'Escape') {
+                setReplaySettingsOpen(false);
+                event.currentTarget
+                  .querySelector<HTMLButtonElement>('.r2-settings-button')
+                  ?.focus();
+              }
+            }
+          : undefined
+      }
+      className={
+        replayVariant && !embedded && !powerXSurface
+          ? 'flex flex-col gap-4 r2-dashboard-chart'
+          : 'flex flex-col gap-4'
+      }
     >
+      {replayVariant && !embedded && !powerXSurface ? (
+        <ReplayDashboardHeader
+          settingsOpen={replaySettingsOpen}
+          onSettingsChange={setReplaySettingsOpen}
+        />
+      ) : null}
       <FocusCurveGlow />
       {neonTipVisible && (
         <BottomToast
@@ -2158,13 +2248,45 @@ export default function ChartDisplay({
             onClick: () => {
               setShowNeonTip(false);
               setNeonEnabled(true);
-              track('inference_neon_toggled', { enabled: true, source: 'png_export' });
+              track('inference_neon_toggled', {
+                enabled: true,
+                source: 'png_export',
+              });
             },
           }}
         />
       )}
       {!minimalChrome && (
-        <section className="relative z-20">
+        <section
+          ref={replaySettingsRef}
+          tabIndex={replayVariant && !embedded && !powerXSurface ? -1 : undefined}
+          role={
+            replayVariant && !embedded && !powerXSurface && replaySettingsOpen
+              ? 'dialog'
+              : undefined
+          }
+          aria-label={
+            replayVariant && !embedded && !powerXSurface
+              ? locale === 'zh'
+                ? '图表设置'
+                : 'Chart settings'
+              : undefined
+          }
+          className={
+            replayVariant && !embedded && !powerXSurface
+              ? 'relative z-20 r2-chart-settings'
+              : 'relative z-20'
+          }
+          id={replayVariant && !embedded && !powerXSurface ? 'r2-chart-settings' : undefined}
+        >
+          {replayVariant && !embedded && !powerXSurface ? (
+            <header className="r2-drawer-heading">
+              <strong>{locale === 'zh' ? '图表设置' : 'Chart settings'}</strong>
+              <button type="button" onClick={() => setReplaySettingsOpen(false)}>
+                {locale === 'zh' ? '关闭' : 'Close'}
+              </button>
+            </header>
+          ) : null}
           <Card className={powerXLayout ? 'p-3 md:p-4' : undefined}>
             <div className="flex flex-col gap-4">
               {!embedded && (
@@ -2288,7 +2410,9 @@ export default function ChartDisplay({
             message={t.loadError}
             analyticsEvent="inference_data_retry_clicked"
             onRetry={() =>
-              queryClient.refetchQueries({ predicate: (query) => query.state.status === 'error' })
+              queryClient.refetchQueries({
+                predicate: (query) => query.state.status === 'error',
+              })
             }
             testId="inference-query-error"
           />
@@ -2303,6 +2427,7 @@ export default function ChartDisplay({
           />
         )}
       </div>
-    </div>
+      {replayVariant && !embedded && !powerXSurface ? <ReplayProvenance /> : null}
+    </ReplayDashboardSeriesFrame>
   );
 }

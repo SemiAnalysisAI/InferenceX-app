@@ -104,6 +104,8 @@ export function NudgeEngine({ scope, onlyId, modalBodies }: NudgeEngineProps) {
   const activeInline = activeInlineId ? scopeNudges.find((n) => n.id === activeInlineId) : null;
 
   const showNudge = useCallback((def: NudgeDefinition) => {
+    // Benchmark Replay replaces first-visit nudges with its real-news rail.
+    if (document.documentElement.dataset.uiv) return;
     if (sessionDismissedRef.current.has(def.id)) return;
     // A PNG download can trigger a delayed star prompt while its Neon action is still open.
     // Skip this trigger before consuming the prompt's session allowance.

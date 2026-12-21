@@ -429,6 +429,10 @@ export interface ScatterGraphProps {
   onShowTable?: () => void;
   showAllHardwareTypes?: boolean;
   hardwareConfigOverride?: HardwareConfig;
+  /** Optional presentation-only scope for the legend; saved hardware filters stay unchanged. */
+  legendHardware?: ReadonlySet<string>;
+  /** Keep a preview marker and move its detailed warning into the surrounding provenance. */
+  compactPreview?: boolean;
   overlayData?: OverlayData;
   transitionDuration?: number;
   niceAxes?: boolean;

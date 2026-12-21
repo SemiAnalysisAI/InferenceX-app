@@ -38,6 +38,9 @@ export interface AnnotationRenderOptions {
   xScale: (value: number) => number;
   yScale: (value: number) => number;
   annotations: KnownIssueAnnotation[];
+  /** Show a tiny marker; the surrounding provenance carries the full warning. */
+  compactPreview?: boolean;
+  previewLabel?: string;
   background: string;
   foreground: string;
   mutedForeground: string;
@@ -236,21 +239,28 @@ export function renderKnownIssueAnnotations(
       issue === undefined
         ? `${preview!.summary}: ${preview!.detail}`
         : `${issue.summary}: filed since ${issue.filed} · `;
+    const compact = opts.compactPreview === true && issue === undefined;
     const text1 = anchor
       .append('text')
       .attr('font-size', LINE1_SIZE)
       .attr('font-weight', 600)
       .attr('fill', opts.foreground)
-      .text(label);
-    const text2 = anchor.append('text').attr('font-size', LINE2_SIZE);
-    text2.append('tspan').attr('fill', opts.mutedForeground).text(detail);
-    if (issue !== undefined) {
-      text2
-        .append('tspan')
-        .attr('fill', opts.foreground)
-        .attr('text-decoration', 'underline')
-        .text(issue.issueRef);
+      .text(compact ? (opts.previewLabel ?? 'Preview') : label);
+    const text2 = compact
+      ? anchor.append('text').attr('font-size', LINE2_SIZE).attr('visibility', 'hidden')
+      : anchor.append('text').attr('font-size', LINE2_SIZE);
+    if (!compact) {
+      text2.append('tspan').attr('fill', opts.mutedForeground).text(detail);
+      if (issue !== undefined) {
+        text2
+          .append('tspan')
+          .attr('fill', opts.foreground)
+          .attr('text-decoration', 'underline')
+          .text(issue.issueRef);
+      }
     }
+
+    if (compact) anchor.append('title').text(`${preview!.summary}: ${preview!.detail}`);
 
     const boxRight = width - BOX_RIGHT_GAP - (opts.rightInset ?? 0);
     const maxTextW = Math.max(0, boxRight - 2 - PAD_X * 2 - dismissSpace);
@@ -266,7 +276,7 @@ export function renderKnownIssueAnnotations(
       w1 = fitTextToWidth(text1, label, room, line1Font) + SWATCH_SPACE;
       w1 += logoDelta(text1.text());
     }
-    let w2 = measureTextWidth(detail + (issue?.issueRef ?? ''), line2Font);
+    let w2 = compact ? 0 : measureTextWidth(detail + (issue?.issueRef ?? ''), line2Font);
     if (w2 > maxTextW && issue && mobileDismiss) {
       // Keep the issue number visible without putting the link under the dismiss target.
       anchor.append('title').text(`${label}: ${detail}${issue.issueRef}`);
@@ -284,7 +294,7 @@ export function renderKnownIssueAnnotations(
       if (w2 > maxTextW) w2 = fitTextToWidth(detailTspan, summary, maxTextW, line2Font);
     }
     const boxW = Math.max(w1, w2) + PAD_X * 2 + dismissSpace;
-    const boxH = PAD_Y * 2 + LINE1_H + LINE2_H;
+    const boxH = PAD_Y * 2 + LINE1_H + (compact ? 0 : LINE2_H);
     const bx = Math.max(2, boxRight - boxW);
     const by = yCursor;
 
