@@ -3,6 +3,7 @@
 import { Suspense, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
+  continuePageview,
   hasPendingAnalyticsEvents,
   registerAnalyticsClient,
   trackPageview,
@@ -153,6 +154,7 @@ function PageViewTracker() {
       markNavigationStart(window.location.pathname);
       if (isPageviewPathnameChange(event))
         trackVirtualPageview(window.location.href, 'client_pathname_change');
+      else continuePageview(window.location.href);
     };
     window.addEventListener(CLIENT_PATHNAME_CHANGE_EVENT, onClientPathnameChange);
     return () => window.removeEventListener(CLIENT_PATHNAME_CHANGE_EVENT, onClientPathnameChange);

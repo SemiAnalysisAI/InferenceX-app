@@ -10,6 +10,8 @@ const NOISE_PATTERNS = [
   /^PostHog request timed out after \d+ms$/,
   // Safari 26.5 internal, not in our code or bundles.
   /^Can't find variable: EmptyRanges$/,
+  // Android WebView JavaScript bridge injected by the host app, after its Java side was released.
+  /^Error invoking postMessage: Java object is gone$/,
 ];
 
 interface ExceptionEntry {
