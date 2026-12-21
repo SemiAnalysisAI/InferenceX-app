@@ -85,8 +85,8 @@ export const COLLECTIVEX_KNOWN_FOOTNOTES: Record<string, CollectiveXKnownFootnot
     zh: '在 DeepSeek V4 Pro 测试中，EFA 上的低延迟 EP16 在所有解码测试点均通过正确性检查。T=1 时延迟下限约为 1.2 ms，NVLink 上的 EP8 约为 28 µs。预填充测试未能在单个用例 90 分钟的时限内完成。',
   },
   'b300-efa-deepep-aws-fork': {
-    en: 'On B300, DeepEP V2 EP16 uses the AWS fork built against NCCL 2.32.3 with GPU-initiated EFA (NCCL GIN type 5). EP16 still uses the CPU proxy for NCCL EP on B300 and all backends on H100. Historical DeepSeek V4 Pro EP16 timings on B300 were about 0.86 ms at T=1 and 7.3 ms for Prefill at T=8192.',
-    zh: 'B300 上的 DeepEP V2 EP16 使用基于 NCCL 2.32.3 构建的 AWS fork，由 GPU 发起 EFA 通信（NCCL GIN 类型 5）。B300 上的 NCCL EP 和 H100 上的所有后端在 EP16 下仍使用 CPU 代理。此前在 B300 上测得的 DeepSeek V4 Pro EP16 延迟在 T=1 时约为 0.86 ms，在 T=8192 的预填充阶段约为 7.3 ms。',
+    en: 'On B300, DeepEP V2 EP16 uses the AWS fork built against NCCL 2.32.3 and requests GPU-initiated EFA (NCCL GIN type 5). EP16 still uses the CPU proxy for NCCL EP on B300 and all backends on H100. Historical DeepSeek V4 Pro EP16 timings on B300 were about 0.86 ms at T=1 and 7.3 ms for Prefill at T=8192.',
+    zh: 'B300 上的 DeepEP V2 EP16 使用基于 NCCL 2.32.3 构建的 AWS fork，并请求使用由 GPU 发起的 EFA 通信（NCCL GIN 类型 5）。B300 上的 NCCL EP 和 H100 上的所有后端在 EP16 下仍使用 CPU 代理。此前在 B300 上测得的 DeepSeek V4 Pro EP16 延迟在 T=1 时约为 0.86 ms，在 T=8192 的预填充阶段约为 7.3 ms。',
   },
   'efa-no-ibgda': {
     en: "DeepEP V2's Low-latency path uses the bundled V1 buffer, which needs NVSHMEM IBGDA on Mellanox NICs; EFA has no IBGDA, and every rank segfaults at setup. DeepEP V2.5 removes V1 and its Low-latency mode; its single EPBuffer path covers Decode.",

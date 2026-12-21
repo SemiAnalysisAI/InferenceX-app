@@ -389,7 +389,9 @@ export function CollectiveXChart({
         const replay = seriesById.get(id)?.cuda_graph_replay;
         return [
           typeof replay === 'boolean' ? (replay ? t.graph : t.eager) : null,
-          sample.components.pair_period?.trials?.multimodal ? t.unstable : null,
+          operation === 'pair_period' && sample.components.pair_period?.trials?.multimodal
+            ? t.unstable
+            : null,
         ]
           .filter(Boolean)
           .join(' · ');
@@ -586,11 +588,13 @@ export function CollectiveXChart({
               warning:
                 [
                   card.warning,
-                  (point.range
-                    ? point.range.members.some(
-                        (member) => member.point.components.pair_period?.trials?.multimodal,
-                      )
-                    : point.point.components.pair_period?.trials?.multimodal) && t.unstable,
+                  operation === 'pair_period' &&
+                    (point.range
+                      ? point.range.members.some(
+                          (member) => member.point.components.pair_period?.trials?.multimodal,
+                        )
+                      : point.point.components.pair_period?.trials?.multimodal) &&
+                    t.unstable,
                 ]
                   .filter(Boolean)
                   .join(' · ') || undefined,

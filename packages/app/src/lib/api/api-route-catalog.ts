@@ -2508,7 +2508,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/collectivex/reader.ts',
-    sourceSha256: '073e0daa4e7d34c7eae65b4477b10658449ce4ddd0244b343b1f86f37f5b42ad',
+    sourceSha256: 'd5f894a2588b4a4aa9f440f558d2ead10c6f12449eed9c00fab641854a7706aa',
     reviewArea: {
       en: 'CollectiveX workload identity and coverage by GPU pool and case ID.',
       zh: 'CollectiveX 按 GPU 池和用例 ID 核对的工作负载信息及覆盖情况。',

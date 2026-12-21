@@ -980,6 +980,27 @@ it.each(['series', 'best'])(
   },
 );
 
+it('keeps the trial warning off operations other than the pair period', async () => {
+  dataset = buildDataset();
+  for (const series of dataset.series) {
+    series.cuda_graph_replay = true;
+    for (const point of series.points)
+      point.components.pair_period!.trials = {
+        count: 3,
+        multimodal: true,
+        level_range_fraction: 0.3,
+        tail_excluded_count: 1,
+      };
+  }
+  window.history.replaceState(null, '', '/colx?cx_view=series&cx_operation=dispatch');
+  fakeLayout(1280);
+  render(<CollectiveXDisplay />);
+  const point = await eventually(() => get('.point', chart()));
+  click(point);
+  await eventually(() => expect(details()).toContain('CUDA graph replay'));
+  expect(details()).not.toContain('unstable level: trials disagree');
+});
+
 it('names tied winners in deterministic order and shows the actual configuration count', async () => {
   dataset = buildDataset({ shards: [makeRawShard({ mode: 'low-latency' }), makeRawShard()] });
   window.history.replaceState(null, '', '/colx?cx_view=best');
