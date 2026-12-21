@@ -13,6 +13,7 @@ import { PointHitGrid, hitAreaPath } from './canvas-point-hit';
 import { joinedDrawOrder } from './canvas-point-order';
 import {
   CANVAS_POINT_LAYER_CLASS,
+  CANVAS_POINT_LAYER_SELECTOR,
   CANVAS_UNDERLAY_ATTRIBUTE,
   POINT_HIT_AREA_CLASS,
   POINT_LABEL_ANCHOR_CLASS,
@@ -171,20 +172,14 @@ interface UnderlayFrame {
   alphas: Map<Element, number>;
 }
 
-interface RedrawableLayer {
-  readonly element: Element;
-  invalidate: () => void;
-}
-
-const liveLayers = new Set<RedrawableLayer>();
 let themeObserver: MutationObserver | null = null;
 
 function observeTheme(): void {
   if (themeObserver || typeof MutationObserver === 'undefined') return;
+  // Found through the document so a removed chart's layer is not kept alive here.
   themeObserver = new MutationObserver(() => {
-    for (const layer of liveLayers) {
-      if (layer.element.isConnected) layer.invalidate();
-      else liveLayers.delete(layer);
+    for (const element of document.querySelectorAll(CANVAS_POINT_LAYER_SELECTOR)) {
+      canvasPointLayerOf(element)?.invalidate();
     }
   });
   themeObserver.observe(document.documentElement, {
@@ -201,7 +196,6 @@ export function ensureCanvasPointLayer<T extends ScatterDatum>(
   const layer = new CanvasPointLayer<T>(zoomGroup.ownerDocument);
   zoomGroup.append(layer.element);
   canvasPointLayers.set(layer.element, layer);
-  liveLayers.add(layer);
   observeTheme();
   return layer;
 }
@@ -889,7 +883,7 @@ export class CanvasPointLayer<T extends ScatterDatum> {
       );
     }
     this.draw();
-    if (animating || time < this.underlayUntil) this.invalidate();
+    if (this.element.isConnected && (animating || time < this.underlayUntil)) this.invalidate();
   }
 
   private advance(time: number): boolean {
