@@ -40,7 +40,7 @@ interface NavLink {
   event: string;
 }
 
-const NAV_LINKS: readonly NavLink[] = [
+export const NAV_LINKS: readonly NavLink[] = [
   { href: '/', label: 'Home', testId: 'nav-link-home', event: 'header_home_clicked' },
   {
     href: getDashboardRoute('inference').path,
@@ -66,7 +66,7 @@ const NAV_LINKS: readonly NavLink[] = [
   { href: '/about', label: 'About', testId: 'nav-link-about', event: 'header_about_clicked' },
 ] as const;
 
-function isActive(pathname: string, href: string): boolean {
+export function isActive(pathname: string, href: string): boolean {
   const enPathname = isZhPathname(pathname)
     ? pathname === ZH_PREFIX
       ? '/'
@@ -83,7 +83,7 @@ function isCurrentPage(pathname: string, displayHref: string): boolean {
   return pathname === displayHref;
 }
 
-function LanguageToggle({
+export function LanguageToggle({
   pathname: routerPathname,
   router,
 }: {
@@ -180,6 +180,7 @@ export const Header = () => {
   return (
     <header
       data-testid="header"
+      data-uiv-default
       {...analyticsPlacement('header')}
       className="vt-site-header sticky top-0 z-50 border-b border-border/30 mb-4 bg-background/95 backdrop-blur-md"
     >

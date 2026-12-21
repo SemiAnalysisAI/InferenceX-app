@@ -3,6 +3,7 @@
 @import './motion.css';
 @import '../components/ui/chart-point-details.css';
 @import '../components/inference/utils/pinnedTooltip.css';
+@import './redesign.css';
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:is(.dark *, .minecraft *, .csgo *, .gta *));
