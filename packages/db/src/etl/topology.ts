@@ -19,9 +19,12 @@ export function knownMixedPoolChips(
   src: Record<string, any>,
 ): Pick<RuntimeMetadata, 'prefill_hw' | 'decode_hw'> {
   const { prefill_hw, decode_hw } = extractRuntimeMetadata(src);
-  const sized = (role: 'prefill' | 'decode') =>
-    (roleChipCount(src[`num_${role}_gpu`]) ?? 0) > 0 ||
-    (`${role}_tp` in src && (parseInt2(src[`${role}_num_workers`]) ?? 0) > 0);
+  const sized = (role: 'prefill' | 'decode') => {
+    const explicit = roleChipCount(src[`num_${role}_gpu`]);
+    return explicit === undefined
+      ? `${role}_tp` in src && (parseInt2(src[`${role}_num_workers`]) ?? 0) > 0
+      : explicit > 0;
+  };
   return prefill_hw && decode_hw && sized('prefill') && sized('decode')
     ? { prefill_hw, decode_hw }
     : {};
@@ -38,7 +41,12 @@ export function resolveConfigTopology(
   framework: string,
   frameworkDisagg: boolean,
 ): ConfigTopology {
-  const disaggFromFw = frameworkDisagg || knownMixedPoolChips(src).prefill_hw !== undefined;
+  // Known mixed pools take the per-role path below, which sizes each pool from the same
+  // evidence `knownMixedPoolChips` accepts: its explicit count, else its TP times workers.
+  const mixedPools = knownMixedPoolChips(src).prefill_hw !== undefined;
+  const disaggFromFw = frameworkDisagg || mixedPools;
+  const roleTp = (role: 'prefill' | 'decode') =>
+    parseInt2(src[`${role}_tp`]) ?? (mixedPools ? parseInt2(src.tp) : undefined) ?? 1;
   const topologyMarker = parseOptionalBool(src.is_multinode);
   const isMultinode = topologyMarker === true;
   const agentxTopology =
@@ -91,12 +99,12 @@ export function resolveConfigTopology(
   let decodeTp: number, decodeEp: number, decodeDpAttn: boolean, decodeNumWorkers: number;
   let numPrefillGpu: number, numDecodeGpu: number;
 
-  if ('prefill_tp' in src && !mirroredAggregate) {
-    prefillTp = parseInt2(src.prefill_tp) ?? 1;
+  if (('prefill_tp' in src || mixedPools) && !mirroredAggregate) {
+    prefillTp = roleTp('prefill');
     prefillEp = parseInt2(src.prefill_ep) ?? 1;
     prefillDpAttn = parseBool(src.prefill_dp_attention);
     prefillNumWorkers = parseInt2(src.prefill_num_workers) ?? 0;
-    decodeTp = parseInt2(src.decode_tp) ?? 1;
+    decodeTp = roleTp('decode');
     decodeEp = parseInt2(src.decode_ep) ?? 1;
     decodeDpAttn = parseBool(src.decode_dp_attention);
     decodeNumWorkers = parseInt2(src.decode_num_workers) ?? 0;

@@ -25,6 +25,7 @@ export interface EvalRow {
   task: string;
   date: string;
   conc: number | null;
+  /** Numeric scores; a mixed-hardware row also carries string `prefill_hw` and `decode_hw`. */
   metrics: Record<string, number>;
   timestamp: string;
   run_url: string | null;

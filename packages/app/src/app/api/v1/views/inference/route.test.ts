@@ -56,6 +56,7 @@ mock.module('@/lib/cache/api-cache', () => ({
 }));
 
 import { GET } from './route';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function request(path: string): NextRequest {
   return new NextRequest(new URL(path, 'http://localhost'));
@@ -1499,12 +1500,8 @@ describe('GET /api/v1/views/inference', () => {
       const mixed = makeRow({
         hardware: 'gb200',
         framework: 'trt',
-        disagg: true,
+        ...EQUAL_POOL_COUNTS,
         is_multinode: true,
-        num_prefill_gpu: 8,
-        num_decode_gpu: 8,
-        prefill_num_workers: 0,
-        decode_num_workers: 0,
         metrics: {
           ...makeRow().metrics,
           prefill_hw: 'b200',

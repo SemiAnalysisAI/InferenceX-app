@@ -107,7 +107,7 @@ export const apiRouteCatalog = [
     method: 'GET',
     classification: 'published-read',
     operationId: 'get-calculator-view',
-    sourceSha256: 'f54f242ce99acd443d05517fe5dfc126011f7fafe4b466c45336f611d9fd3547',
+    sourceSha256: 'caa92534113a5dcbfad9ebb97c08c578cd8adcfb69e7b6f62c8cd167980ce132',
   },
   {
     source: 'src/app/api/v1/views/collectivex/route.ts',
@@ -2173,7 +2173,7 @@ export const apiContractSourceDigests = [
 
   {
     source: 'src/components/calculator/throughput-data.ts',
-    sourceSha256: '94684d8112324f5a7d5579c8078c3a8c822f228f17aabeeacd85c665d15fd99a',
+    sourceSha256: 'd4dbb1d0fa89b36478f0d7388473208063ecd75f9cb0aa7fc2954bbe8d7d16fd',
     reviewArea: {
       en: 'Dashboard read-only selector and calculation parity.',
       zh: '仪表板只读接口的选择项与计算一致性。',
@@ -2563,7 +2563,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/benchmark-siblings.ts',
-    sourceSha256: '7470a7c18dbceccb9ddae242caccbea05d7efe3382de7a5c6841ad40428bb261',
+    sourceSha256: '4bd68d4c0477abd7d1353859bee002a27300596f3fd3207307931fca7f6f83da',
     reviewArea: {
       en: 'Benchmark sibling SKU metadata and sibling navigation row shape.',
       zh: '基准同组 SKU 元数据和同组导航行结构。',
@@ -2595,7 +2595,7 @@ export const apiContractSourceDigests = [
   },
   {
     source: '../db/src/queries/evaluations.ts',
-    sourceSha256: '38abc2279f364bedfd3f6c077490851c3b2e518896006bed3b027329f77316c2',
+    sourceSha256: '7f8948b3582ba4a27f6293b04ef812021b612cbc0fe6c7be3372bbfbd0c3bfba',
     reviewArea: {
       en: 'Evaluation aggregate result fields, provenance, metrics, and latest-attempt selection.',
       zh: '评测汇总结果字段、来源、指标和最新尝试选择。',

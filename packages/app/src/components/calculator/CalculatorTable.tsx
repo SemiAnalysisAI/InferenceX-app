@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 
 import type { InterpolatedResult, CostType } from '@/components/calculator/types';
 import {
+  getCostForType,
   getThroughputForType,
   getTpPerMwForType,
 } from '@/components/calculator/ThroughputBarChart';
@@ -25,15 +26,9 @@ function getLabel(r: InterpolatedResult, hardwareConfig: HardwareConfig): string
   return r.precision ? `${baseName} (${r.precision.toUpperCase()})` : baseName;
 }
 
-function getCost(r: InterpolatedResult, costType: CostType): number {
-  if (costType === 'input') return r.costInput;
-  if (costType === 'output') return r.costOutput;
-  return r.cost;
-}
-
 /** `$0.520`, or a dash when the selected tier publishes no rate for the hardware (cost 0). */
 export function formatCalculatorTableCost(r: InterpolatedResult, costType: CostType): string {
-  const cost = getCost(r, costType);
+  const cost = getCostForType(r, costType);
   return cost > 0 ? `$${cost.toFixed(3)}` : '—';
 }
 
@@ -42,7 +37,7 @@ export function calculatorTableCostSortValue(
   r: InterpolatedResult,
   costType: CostType,
 ): number | null {
-  const cost = getCost(r, costType);
+  const cost = getCostForType(r, costType);
   return cost > 0 ? cost : null;
 }
 

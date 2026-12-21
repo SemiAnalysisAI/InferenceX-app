@@ -107,7 +107,10 @@ function collectorDisplayName(producer: string): string {
 
 interface Props {
   series: TelemetrySeries;
+  /** The chip every trace runs on; omit it when the traces may be on different chips. */
   hardware?: string;
+  /** False to draw no rated reference lines (a mixed-hardware run lists only one chip). */
+  ratedReferences?: boolean;
   /** Event prefix (`<prefix>_metric_changed`, …) and properties every event carries. */
   analyticsPrefix: string;
   analyticsProps: Record<string, string | number>;
@@ -132,6 +135,7 @@ interface Props {
 export function GpuTelemetryPanels({
   series,
   hardware,
+  ratedReferences,
   analyticsPrefix,
   analyticsProps,
   note,
@@ -280,6 +284,7 @@ export function GpuTelemetryPanels({
           metricKey={metricKey}
           artifactName={series.artifactName}
           hardware={hardware}
+          ratedReferences={ratedReferences}
           maxPoints={2000}
           display={display}
           overlay={overlay}

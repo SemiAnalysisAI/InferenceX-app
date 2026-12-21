@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { AggDataEntry } from '@/components/inference/types';
 import { getGpuSpecs } from '@/lib/catalog/constants';
 import { buildDerivedChartFields } from '@/lib/charts/chart-utils';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 const rates = { tput_per_gpu: 900, output_tput_per_gpu: 60, input_tput_per_gpu: 1400 };
 
@@ -90,16 +91,7 @@ describe('rows whose prefill and decode pools run on different chips', () => {
 });
 
 describe('equal-sized pools on different chips with no worker counts', () => {
-  const equal = {
-    hw: 'sn50',
-    disagg: true,
-    num_prefill_gpu: 8,
-    num_decode_gpu: 8,
-    prefill_num_workers: 0,
-    decode_num_workers: 0,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
-  };
+  const equal = { hw: 'sn50', ...EQUAL_POOL_COUNTS, prefill_hw: 'b200', decode_hw: 'sn50' };
   const b200 = getGpuSpecs('b200');
   const sn50 = getGpuSpecs('sn50');
 

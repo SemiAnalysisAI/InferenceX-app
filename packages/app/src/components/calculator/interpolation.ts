@@ -164,7 +164,11 @@ export function costCapPoints(
   costProvider: CostProvider,
   costType: 'total' | 'input' | 'output',
 ): GPUDataPoint[] {
-  const eligible = costEligiblePoints(points, costProvider);
+  // A point with no cost of the selected type (no throughput of that type measured) says
+  // nothing about the cap, so it is not a candidate either.
+  const priced = costEligiblePoints(points, costProvider);
+  const costed = priced.filter((p) => getCostField(p, costProvider, costType) > 0);
+  const eligible = costed.length === priced.length ? priced : costed;
   const rates = eligible.map((p) => p.deploymentSpecs?.[costProvider]);
   const sameRate = rates.every((rate) =>
     rate === undefined || rates[0] === undefined
@@ -172,10 +176,7 @@ export function costCapPoints(
       : Math.abs(rate - rates[0]) <= 1e-9 * Math.max(rate, rates[0]),
   );
   if (sameRate) return eligible;
-  return eligible.filter((p) => {
-    const cost = getCostField(p, costProvider, costType);
-    return cost > 0 && cost <= targetCost;
-  });
+  return eligible.filter((p) => getCostField(p, costProvider, costType) <= targetCost);
 }
 
 export function getCostField(
@@ -412,14 +413,6 @@ export function interpolateForGPU(
   const outputTputValue = buildMetric((p) => p.outputThroughput);
   const inputTputValue = buildMetric((p) => p.inputThroughput);
 
-  const totalTputAtTarget = mode === 'interactivity_to_throughput' ? value : clampedTarget;
-  const costAt = (costType: 'total' | 'input' | 'output', throughput: number) => {
-    const rate = recoverCostRateFor(sorted, costProvider, costType);
-    return rate === null
-      ? buildMetric((p) => getCostField(p, costProvider, costType))
-      : reciprocalMetricAt(rate, throughput);
-  };
-
   let nearestPoints: GPUDataPoint[];
   let nearestShare = 0;
   if (clampedTarget <= minInput) {
@@ -436,6 +429,21 @@ export function interpolateForGPU(
     const span = getInputValue(nearestPoints[1]) - from;
     nearestShare = span > 0 ? (clampedTarget - from) / span : 0;
   }
+  const totalTputAtTarget = mode === 'interactivity_to_throughput' ? value : clampedTarget;
+  const costAt = (costType: 'total' | 'input' | 'output', throughput: number) => {
+    const rate = recoverCostRateFor(sorted, costProvider, costType);
+    if (rate !== null) return reciprocalMetricAt(rate, throughput);
+    if (!nearestPoints.every((p) => p.deploymentSpecs)) {
+      return buildMetric((p) => getCostField(p, costProvider, costType));
+    }
+    // Mixed points in different pool ratios have different hourly rates: the rate follows
+    // the result between its two points, as fleet sizing does, over its own throughput.
+    const [lower, upper] = [nearestPoints[0], nearestPoints.at(-1)!].map(
+      (p) => getCostField(p, costProvider, costType) * TYPE_THROUGHPUT[costType](p),
+    );
+    return reciprocalMetricAt(lower + (upper - lower) * nearestShare, throughput);
+  };
+
   // A mixed-hardware point whose tier is unpublished has no cost, and neither does a
   // result that draws on it: a priced neighbour's rate must not price it.
   const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);

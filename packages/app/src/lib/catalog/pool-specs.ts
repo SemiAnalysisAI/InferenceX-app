@@ -102,6 +102,43 @@ export function benchmarkRowPoolHardware(row: ChipBasisRow): PoolHardware {
   };
 }
 
+const costPerMillion = (costPerHour: number, tps: number) =>
+  costPerHour && tps > 0 ? costPerHour / ((tps * 3600) / 1_000_000) : 0;
+const perMw = (tps: number, kw: number) => (kw > 0 ? (tps * 1000) / kw : 0);
+
+/**
+ * Cost per million tokens and throughput per MW of one stored row at the given
+ * throughputs, each token type on its own pool's chip; 0 where a figure is unavailable.
+ * A mixed-hardware row also carries the average chip its fleet is sized on.
+ */
+export function gpuPointRates(
+  row: ChipBasisRow,
+  hwKey: string,
+  tput: number,
+  inputTput: number,
+  outputTput: number,
+  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
+) {
+  const poolHardware = benchmarkRowPoolHardware(row);
+  const { total, input, output } = poolGpuSpecs(
+    poolHardware,
+    getGpuSpecs(hwKey, tcoBasis),
+    tcoBasis,
+  );
+  return {
+    costh: costPerMillion(total.costh, tput),
+    costr: costPerMillion(total.costr, tput),
+    costhi: costPerMillion(input.costh, inputTput),
+    costri: costPerMillion(input.costr, inputTput),
+    costhOutput: costPerMillion(output.costh, outputTput),
+    costrOutput: costPerMillion(output.costr, outputTput),
+    tpPerMw: perMw(tput, total.power),
+    inputTpPerMw: perMw(inputTput, input.power),
+    outputTpPerMw: perMw(outputTput, output.power),
+    ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: total } : {}),
+  };
+}
+
 /** A chip's rated TDP and all-in provisioned power in W; a figure the registry lacks is null. */
 function ratedWatts(specs: GpuSpecs): { tdpWatts: number | null; allInWatts: number | null } {
   return {

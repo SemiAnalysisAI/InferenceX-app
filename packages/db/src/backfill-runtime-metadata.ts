@@ -9,13 +9,11 @@ import { createSkipTracker } from './etl/skip-tracker.js';
 import { downloadArtifact, listRunArtifacts } from './lib/github-artifacts.js';
 import { confirmProceed, runBackfillMain } from './lib/backfill-runner.js';
 import { loadRedactedRunUrls } from './lib/redacted-run-urls.js';
-import {
-  backfillTarget,
-  storedRunRepository,
-  selectBenchmarkArtifacts,
-} from './lib/runtime-metadata-artifacts.js';
+import { storedRunRepository, selectBenchmarkArtifacts } from './lib/runtime-metadata-artifacts.js';
 
 const FIRST_METADATA_DATE = '2026-07-13';
+// Pool chip keys (`prefill_hw`, `decode_hw`) are not backfilled: they change which rows count
+// as two pools, so a row gains them only by re-ingest, which also rescales its throughput.
 const RUNTIME_KEYS = [
   'kv_offloading',
   'kv_offload_backend',
@@ -23,8 +21,6 @@ const RUNTIME_KEYS = [
   'kv_p2p_transfer',
   'router_name',
   'router_version',
-  'prefill_hw',
-  'decode_hw',
 ] as const;
 
 const sql = createAdminSql({ noSsl: hasNoSslFlag(), max: 2, onnotice: () => {} });
@@ -50,14 +46,14 @@ async function backfillRawRow(githubRunId: number, rawRow: Record<string, unknow
   );
   if (Object.keys(metadata).length === 0) return 'empty' as const;
 
-  // Every stored result of this run with the artifact row's natural key, whatever its recipe.
   const c = mapped.config;
-  const candidates = await sql<{ id: number; recipe_fingerprint: string | null }[]>`
-    select br.id, br.recipe_fingerprint
-    from benchmark_results br
-    join workflow_runs wr on br.workflow_run_id = wr.id
-    join configs cfg on br.config_id = cfg.id
-    where wr.github_run_id = ${githubRunId}
+  const updated = await sql<{ id: number }[]>`
+    update benchmark_results br
+    set metrics = br.metrics || ${sql.json(metadata)}
+    from workflow_runs wr, configs cfg
+    where br.workflow_run_id = wr.id
+      and br.config_id = cfg.id
+      and wr.github_run_id = ${githubRunId}
       and cfg.hardware = ${c.hardware}
       and cfg.framework = ${c.framework}
       and cfg.model = ${c.model}
@@ -80,22 +76,9 @@ async function backfillRawRow(githubRunId: number, rawRow: Record<string, unknow
       and br.osl is not distinct from ${mapped.osl}
       and br.conc = ${mapped.conc}
       and br.offload_mode = ${mapped.offloadMode}
+    returning br.id
   `;
-  const target = backfillTarget(candidates, mapped.recipeFingerprint);
-  if (target === 'ambiguous') {
-    console.warn(
-      `  run ${githubRunId}: ${candidates.length} stored results share one natural key and none ` +
-        `carries recipe fingerprint ${mapped.recipeFingerprint}; skipped`,
-    );
-    return 'ambiguous' as const;
-  }
-  if (target === null) return 'missing' as const;
-  await sql`
-    update benchmark_results
-    set metrics = metrics || ${sql.json(metadata)}
-    where id = ${target}
-  `;
-  return 'updated' as const;
+  return updated.length > 0 ? ('updated' as const) : ('missing' as const);
 }
 
 async function main(): Promise<void> {
@@ -120,7 +103,6 @@ async function main(): Promise<void> {
   let missing = 0;
   let empty = 0;
   let unmapped = 0;
-  let ambiguous = 0;
   // oxlint-disable-next-line no-unreachable-loop -- runs are intentionally processed sequentially
   for (const [index, run] of runs.entries()) {
     const runId = Number(run.github_run_id);
@@ -141,7 +123,6 @@ async function main(): Promise<void> {
             if (result === 'updated') updated++;
             else if (result === 'missing') missing++;
             else if (result === 'empty') empty++;
-            else if (result === 'ambiguous') ambiguous++;
             else unmapped++;
           }
         }
@@ -157,9 +138,9 @@ async function main(): Promise<void> {
 
   console.log(
     `  Rows: ${updated} updated, ${empty} without runtime metadata, ` +
-      `${unmapped} unmapped, ${missing} missing DB match, ${ambiguous} ambiguous (skipped)`,
+      `${unmapped} unmapped, ${missing} missing DB match`,
   );
-  if (missing > 0 || ambiguous > 0) process.exitCode = 1;
+  if (missing > 0) process.exitCode = 1;
 }
 
 runBackfillMain('backfill-runtime-metadata', sql, main);

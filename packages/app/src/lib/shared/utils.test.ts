@@ -186,6 +186,13 @@ describe('calculateCostsForGpus', () => {
   });
 });
 
+describe('calculateCostsForGpus without throughput', () => {
+  it('leaves the custom cost off instead of reporting $0', () => {
+    const item = pt({ tpPerGpu: { y: 0, roof: false } });
+    expect(calculateCostsForGpus([item], { h100: 3 })[0]).toBe(item);
+  });
+});
+
 describe('calculatePowerForGpus', () => {
   it('computes power correctly: tpPerMw=50, basePower=700, userPower=700 → 50.0', () => {
     const data = [pt({ hwKey: 'h100' as any, tpPerMw: { y: 50, roof: false } })];

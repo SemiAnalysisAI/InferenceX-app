@@ -189,17 +189,19 @@ describe('shared benchmark and eval topology', () => {
       name: 'different pool chips keep explicit pool sizes apart without a disagg marker',
       input: { ...mixedHardware, num_prefill_gpu: 8, num_decode_gpu: 16 },
       expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 },
+      poolChips: true,
     },
     {
       name: 'equal pool sizes on different chips are still two pools',
       input: { ...mixedHardware, num_prefill_gpu: 8, num_decode_gpu: 8 },
       expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 8 },
+      poolChips: true,
     },
-    {
-      name: 'different pool chips with only a deployment total are not split 50:50',
-      input: { ...mixedHardware, num_gpus: 24 },
-      expected: { disagg: false, numPrefillGpu: 24, numDecodeGpu: 24 },
-    },
+    ...['vllm', 'dynamo-vllm'].map((framework) => ({
+      name: `different pool chips with only a deployment total are not split 50:50 (${framework})`,
+      input: { ...mixedHardware, framework, num_gpus: 24 },
+      expected: { numPrefillGpu: 24, numDecodeGpu: 24 },
+    })),
     {
       name: 'different pool chips with per-role topology take their counts from it',
       input: {
@@ -210,17 +212,25 @@ describe('shared benchmark and eval topology', () => {
         decode_num_workers: 1,
       },
       expected: { disagg: true, numPrefillGpu: 16, numDecodeGpu: 8 },
+      poolChips: true,
     },
     {
-      name: 'one explicit pool size and one derived from workers are both known',
+      name: 'an explicit prefill size and a decode size from its workers, beside a total',
       input: {
         ...mixedHardware,
         num_prefill_gpu: 8,
-        prefill_tp: 8,
         decode_tp: 8,
         decode_num_workers: 2,
+        num_gpus: 24,
       },
       expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 },
+      poolChips: true,
+    },
+    {
+      name: 'an explicit decode size and a prefill size from its workers, with no aggregate TP',
+      input: { ...mixedHardware, num_decode_gpu: 4, prefill_tp: 8, prefill_num_workers: 2 },
+      expected: { disagg: true, numPrefillGpu: 16, numDecodeGpu: 4 },
+      poolChips: true,
     },
     {
       name: 'the same chip named for both pools stays aggregated',
@@ -240,45 +250,23 @@ describe('shared benchmark and eval topology', () => {
       },
       expected: { disagg: true, numPrefillGpu: 8, numDecodeGpu: 16 },
     },
-  ])('$name', ({ input, expected }) => {
+  ])('$name', ({ input, expected, ...rest }) => {
     const { benchmark, collected, individual } = mapAllFormats(input);
+    // Pool chips are stored only for rows that say how many chips each pool has.
+    const poolChips = 'poolChips' in rest ? { prefill_hw: 'b200', decode_hw: 'sn50' } : {};
     for (const result of [benchmark, collected, individual]) {
       expect(result.config).toMatchObject(expected);
       expect(configCacheKey(result.config)).toBe(configCacheKey(benchmark.config));
+      const { prefill_hw, decode_hw } = result.metrics as Record<string, unknown>;
+      expect({ prefill_hw, decode_hw }).toEqual({
+        prefill_hw: undefined,
+        decode_hw: undefined,
+        ...poolChips,
+      });
     }
     expect(benchmark.metrics.tput_per_gpu).toBe(100);
     expect(collected.metrics.em_strict).toBe(0.968);
     expect(individual.metrics.em_strict).toBe(0.968);
-  });
-});
-
-const stored = (topology: Record<string, unknown>) => {
-  const { benchmark, collected, individual } = mapAllFormats({ ...mixedHardware, ...topology });
-  return [benchmark, collected, individual].map(
-    ({ metrics }) => metrics as Record<string, unknown>,
-  );
-};
-
-describe('stored pool chips', () => {
-  it('are left out when the row gives only a deployment total', () => {
-    for (const framework of ['vllm', 'dynamo-vllm']) {
-      for (const metrics of stored({ framework, num_gpus: 24 })) {
-        expect(metrics.prefill_hw).toBeUndefined();
-        expect(metrics.decode_hw).toBeUndefined();
-      }
-    }
-  });
-
-  it.each([
-    ['both pool sizes are explicit', { num_prefill_gpu: 8, num_decode_gpu: 8 }],
-    [
-      'one pool size is explicit and the other follows from its workers',
-      { num_prefill_gpu: 8, prefill_tp: 8, decode_tp: 8, decode_num_workers: 2 },
-    ],
-  ])('are kept on benchmark and evaluation rows when %s', (_label, topology) => {
-    for (const metrics of stored(topology)) {
-      expect(metrics).toMatchObject({ prefill_hw: 'b200', decode_hw: 'sn50' });
-    }
   });
 });
 
@@ -292,11 +280,7 @@ const specMethod = (fields: Record<string, unknown>) => {
 
 describe('speculative decoding field', () => {
   it('reads the stored name when the producer name is absent, and prefers the producer name', () => {
-    expect(specMethod({ spec_method: 'draft_model' })).toEqual([
-      'draft_model',
-      'draft_model',
-      'draft_model',
-    ]);
+    expect(new Set(specMethod({ spec_method: 'draft_model' }))).toEqual(new Set(['draft_model']));
     expect(specMethod({ spec_decoding: 'mtp', spec_method: 'draft_model' })).toEqual([
       'mtp',
       'mtp',

@@ -32,12 +32,8 @@ import {
   fmtCost,
   fmtTput,
 } from '@/lib/compare/compare-table-view';
-import { getHardwareConfig, getGpuSpecs } from '@/lib/catalog/constants';
-import {
-  benchmarkRowPoolHardware,
-  mixedPoolHardware,
-  poolGpuSpecs,
-} from '@/lib/catalog/pool-specs';
+import { getHardwareConfig } from '@/lib/catalog/constants';
+import { gpuPointRates } from '@/lib/catalog/pool-specs';
 import { datasetJsonLd } from '@/lib/seo/dataset-jsonld';
 import { clampMetaDescription, META_DESCRIPTION_MAX } from '@/lib/seo/meta-text';
 import { AGENTX_ROUTE } from '@/lib/routing/dashboard-routes';
@@ -90,9 +86,6 @@ export function summarize(rows: BenchmarkRow[], hw: string): PairSummary {
   };
 }
 
-const computeGpuCost = (costPerHour: number, tps: number) =>
-  costPerHour && tps > 0 ? costPerHour / ((tps * 3600) / 1_000_000) : 0;
-
 export interface SsrInterpolatedRow {
   target: number;
   a: InterpolatedResult | null;
@@ -125,9 +118,6 @@ export function buildGpuDataPoints(
     if (!(tput > 0 && interactivity > 0)) continue;
     const outputTput = m.output_tput_per_gpu ?? tput;
     const inputTput = m.input_tput_per_gpu ?? 0;
-    const poolHardware = benchmarkRowPoolHardware(row);
-    const pools = poolGpuSpecs(poolHardware, getGpuSpecs(hwKey));
-    const power = pools.total.power;
 
     points.push({
       hwKey,
@@ -141,16 +131,7 @@ export function buildGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(pools.total.costh, tput),
-      costr: computeGpuCost(pools.total.costr, tput),
-      costhi: computeGpuCost(pools.input.costh, inputTput),
-      costri: computeGpuCost(pools.input.costr, inputTput),
-      costhOutput: computeGpuCost(pools.output.costh, outputTput),
-      costrOutput: computeGpuCost(pools.output.costr, outputTput),
-      tpPerMw: power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: pools.input.power > 0 ? (inputTput * 1000) / pools.input.power : 0,
-      outputTpPerMw: pools.output.power > 0 ? (outputTput * 1000) / pools.output.power : 0,
-      ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: pools.total } : {}),
+      ...gpuPointRates(row, hwKey, tput, inputTput, outputTput),
     });
   }
   return points;
@@ -160,14 +141,12 @@ function buildAgenticGpuDataPoints(
   rows: BenchmarkRow[],
   hw: string,
   precision: string,
-  specMethod?: string,
 ): GPUDataPoint[] {
   const points: GPUDataPoint[] = [];
   for (const row of rows) {
     if (row.hardware !== hw) continue;
     if (rowToScenario(row) !== 'agentic-traces') continue;
     if (row.precision !== precision) continue;
-    if (specMethod !== undefined && row.spec_method !== specMethod) continue;
 
     const entry = rowToAggDataEntry(row);
     const hwKey = getHardwareKey(entry);
@@ -180,9 +159,6 @@ function buildAgenticGpuDataPoints(
     if (!(tput > 0)) continue;
     const outputTput = entry.output_tput_per_gpu || tput;
     const inputTput = entry.input_tput_per_gpu;
-    const poolHardware = benchmarkRowPoolHardware(row);
-    const pools = poolGpuSpecs(poolHardware, getGpuSpecs(hwKey));
-    const power = pools.total.power;
 
     points.push({
       hwKey,
@@ -196,16 +172,7 @@ function buildAgenticGpuDataPoints(
       ep: row.decode_ep,
       dp_attention: row.decode_dp_attention,
       disagg: row.disagg,
-      costh: computeGpuCost(pools.total.costh, tput),
-      costr: computeGpuCost(pools.total.costr, tput),
-      costhi: computeGpuCost(pools.input.costh, inputTput),
-      costri: computeGpuCost(pools.input.costr, inputTput),
-      costhOutput: computeGpuCost(pools.output.costh, outputTput),
-      costrOutput: computeGpuCost(pools.output.costr, outputTput),
-      tpPerMw: power > 0 ? (tput * 1000) / power : 0,
-      inputTpPerMw: pools.input.power > 0 ? (inputTput * 1000) / pools.input.power : 0,
-      outputTpPerMw: pools.output.power > 0 ? (outputTput * 1000) / pools.output.power : 0,
-      ...(mixedPoolHardware(poolHardware) ? { deploymentSpecs: pools.total } : {}),
+      ...gpuPointRates(row, hwKey, tput, inputTput, outputTput),
     });
   }
   return points;

@@ -13,7 +13,7 @@ import {
   poolGpuSpecs,
   type PoolHardware,
 } from '@/lib/catalog/pool-specs';
-import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
+import { EQUAL_POOL_COUNTS, MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const PREFILL: GpuSpecs = { tdp: 1000, power: 1.7, costh: 1.5, costr: 3.5 };
 const DECODE: GpuSpecs = { tdp: 1250, power: 1.3, costh: 3, costr: 6 };
@@ -51,12 +51,7 @@ describe('mixedPoolHardware', () => {
 describe('mixedPoolHardware with equal-sized pools', () => {
   // Eight chips in each pool and no worker counts: the legacy mirrored shape, except
   // that the two pools are named as different chips.
-  const equal = mixedRow({
-    num_prefill_gpu: 8,
-    num_decode_gpu: 8,
-    prefill_num_workers: 0,
-    decode_num_workers: 0,
-  });
+  const equal = mixedRow(EQUAL_POOL_COUNTS);
 
   it('treats two different chips as two pools', () => {
     expect(mixedPoolHardware(equal)).toEqual({
@@ -143,9 +138,13 @@ describe('poolGpuSpecs', () => {
     expect(pools.total.costr).toBe(0);
     expect(pools.input.costr).toBe(0);
     expect(pools.output.costr).toBe(0);
-    expect(pools.total.costh).toBeGreaterThan(0);
-    expect(pools.input.costh).toBe(getGpuSpecs('b200').costh);
+    // The owned tier both chips publish: each pool at its own rate, the total at the average.
+    const b200 = getGpuSpecs('b200');
+    expect(pools.input.costh).toBe(b200.costh);
     expect(pools.output.costh).toBe(sn50.costh);
+    expect(pools.total.costh).toBeCloseTo((192 * b200.costh + 128 * sn50.costh) / 320, 10);
+    expect(pools.total.costh).toBeLessThan(sn50.costh);
+    expect(pools.total.power).toBeCloseTo((192 * b200.power + 128 * sn50.power) / 320, 10);
   });
 
   it('has no TDP when either chip lacks one', () => {
@@ -161,15 +160,6 @@ describe('poolGpuSpecs', () => {
     expect(external.input.costh).toBe(getGpuSpecs('tpuv7', 'external').costh);
     expect(internal.input.costh).toBe(getGpuSpecs('tpuv7', 'internal').costh);
     expect(internal.input.costh).not.toBe(external.input.costh);
-  });
-
-  it('prices the 128-socket SN50 run with B200 prefill at its own two rates', () => {
-    const sn50 = getGpuSpecs('sn50');
-    const b200 = getGpuSpecs('b200');
-    const pools = poolGpuSpecs(mixedRow(), sn50);
-    expect(pools.total.costh).toBeCloseTo((192 * b200.costh + 128 * sn50.costh) / 320, 10);
-    expect(pools.total.costh).toBeLessThan(sn50.costh);
-    expect(pools.total.power).toBeCloseTo((192 * b200.power + 128 * sn50.power) / 320, 10);
   });
 });
 

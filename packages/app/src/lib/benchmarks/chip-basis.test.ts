@@ -15,6 +15,7 @@ import {
   withChipBasis,
   withTotalChipQualifier,
 } from './chip-basis';
+import { EQUAL_POOL_COUNTS } from '@/lib/testing/mixed-pools';
 
 function row(overrides: Partial<BenchmarkRow> = {}): BenchmarkRow {
   return {
@@ -332,13 +333,7 @@ describe('hasPoolSplit', () => {
 
 describe('equal-sized pools on two chip types', () => {
   // Eight B200 prefill chips and eight SN50 decode chips, no worker counts recorded.
-  const equal = {
-    disagg: true,
-    num_prefill_gpu: 8,
-    num_decode_gpu: 8,
-    prefill_num_workers: 0,
-    decode_num_workers: 0,
-  };
+  const equal = EQUAL_POOL_COUNTS;
   const chips = { prefill_hw: 'b200', decode_hw: 'sn50' };
 
   it('reads two different chips as two real pools, not one mirrored deployment', () => {

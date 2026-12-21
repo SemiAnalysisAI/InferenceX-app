@@ -862,7 +862,13 @@ const evaluationsSchema = arraySchema(
     task: stringSchema,
     date: { type: 'string', format: 'date' },
     conc: nullableNumberSchema,
-    metrics: metricMapSchema,
+    metrics: {
+      ...metricMapSchema,
+      properties: {
+        prefill_hw: benchmarkMetricsSchema.properties!.prefill_hw,
+        decode_hw: benchmarkMetricsSchema.properties!.decode_hw,
+      },
+    },
     timestamp: { type: 'string', format: 'date-time' },
     run_url: nullableStringSchema,
   }),
@@ -1408,8 +1414,8 @@ export const apiOperations: readonly ApiOperation[] = [
         'query',
         false,
         'enum',
-        'Kimi-K3.1-Pro only: sglang, vllm or csplash. Keeps the rows that plot on that graph before selection and counting, so the boundary matches the dashboard’s graph for that drafter: the engine’s own rows plus the rows of other engines assigned to that graph (TokenSpeed with MTP plots on vllm, TokenSpeed with a draft model on sglang). Rows of an engine that no graph claims stay on every graph. csplash keeps the vLLM rows served with the Celeris CSplash draft model, which vllm leaves out, and no TokenSpeed rows. Omit it to use every row; other models reject any value.',
-        '仅适用于 Kimi-K3.1-Pro：sglang、vllm 或 csplash。在选择和计数前仅保留绘制在该图表上的数据行，使边界与仪表板中该 drafter 的图表一致：包括该引擎自身的数据行，以及归入该图表的其他引擎数据行（使用 MTP 的 TokenSpeed 归入 vllm，使用 draft model 的 TokenSpeed 归入 sglang）。没有任何图表认领的引擎，其数据行保留在每个图表上。csplash 保留使用 Celeris CSplash draft model 的 vLLM 数据行（vllm 不包含这些数据行），不包含 TokenSpeed 数据行。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
+        'Kimi-K3.1-Pro only: sglang, vllm or csplash. Keeps the rows that plot on that graph before selection and counting, so the boundary matches the dashboard’s graph for that drafter: the engine’s own rows plus the rows of other engines assigned to that graph (TokenSpeed with MTP plots on vllm, TokenSpeed with a draft model on sglang). Rows of an engine that no graph claims stay on every graph. csplash keeps the vLLM rows served with the Celeris CSplash draft model, which vllm leaves out; TokenSpeed MTP and draft-model rows plot on the other two graphs, never on csplash. Omit it to use every row; other models reject any value.',
+        '仅适用于 Kimi-K3.1-Pro：sglang、vllm 或 csplash。在选择和计数前仅保留绘制在该图表上的数据行，使边界与仪表板中该 drafter 的图表一致：包括该引擎自身的数据行，以及归入该图表的其他引擎数据行（使用 MTP 的 TokenSpeed 归入 vllm，使用 draft model 的 TokenSpeed 归入 sglang）。没有任何图表认领的引擎，其数据行保留在每个图表上。csplash 保留使用 Celeris CSplash draft model 的 vLLM 数据行（vllm 不包含这些数据行）；使用 MTP 或 draft model 的 TokenSpeed 数据行归入另外两个图表，不出现在 csplash 上。省略则使用全部数据行；其他模型传入任何取值都会被拒绝。',
         { type: 'string', enum: ['sglang', 'vllm', 'csplash'] },
         'sglang',
       ),
@@ -3183,6 +3189,7 @@ export const apiOperations: readonly ApiOperation[] = [
             github_run_id: 123456789,
             date: '2026-08-08',
             dataset_slug: 'cc-traces-weka',
+            mixed_pool_hardware: false,
           },
           siblings: [
             {

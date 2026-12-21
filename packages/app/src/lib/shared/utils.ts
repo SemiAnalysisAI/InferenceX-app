@@ -89,10 +89,11 @@ export function calculateCostsForGpus(
       userCostPerHour = userCosts[baseGpuKey];
     }
     userCostPerHour = mixedPoolValue(item, userCostPerHour, userCosts, 'costh', tcoBasis);
-    if (userCostPerHour !== undefined) {
-      const tputPerGpu = item.tpPerGpu.y;
+    const tputPerGpu = item.tpPerGpu.y;
+    // No throughput has no cost per token: the metric is left off, never $0.
+    if (userCostPerHour !== undefined && tputPerGpu > 0) {
       const millionTokensPerHour = (tputPerGpu * 3600) / 1_000_000;
-      const costPerMillion = millionTokensPerHour > 0 ? userCostPerHour / millionTokensPerHour : 0;
+      const costPerMillion = userCostPerHour / millionTokensPerHour;
       const tokensPerDollar = userCostPerHour > 0 ? (tputPerGpu * 3600) / userCostPerHour : 0;
       const costRounded = parseFloat(costPerMillion.toFixed(3));
       const tokensRounded = parseFloat(tokensPerDollar.toFixed(3));

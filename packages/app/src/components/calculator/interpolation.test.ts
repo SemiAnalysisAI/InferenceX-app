@@ -713,3 +713,43 @@ describe('a group mixing a priced and an unpriced configuration', () => {
     expect(at(30).nearestPoints).toEqual([unpricedPoint]);
   });
 });
+
+describe('interpolated cost between mixed points in different pool ratios', () => {
+  it('is the interpolated hourly rate over the interpolated throughput, as fleet sizing reads it', () => {
+    const points = [ratioPoint(20, 2000, 2.255), ratioPoint(40, 1000, 2.5175)];
+    const result = interpolateForGPU(points, 30, 'interactivity_to_throughput', 'costh')!;
+    expect(result.nearestShare).toBeCloseTo(0.5, 12);
+    const rate = (2.255 + 2.5175) / 2;
+    expect(result.cost).toBeCloseTo(rate / ((result.value * 3600) / 1e6), 9);
+    // On a measured point it is that point's own cost.
+    const atPoint = interpolateForGPU(points, 40, 'interactivity_to_throughput', 'costh')!;
+    expect(atPoint.cost).toBeCloseTo(points[1].costh, 9);
+  });
+});
+
+// The furthest point measured no input throughput, so it has no input cost (0).
+const withInput = (interactivity: number, throughput: number, inputThroughput: number) =>
+  ({
+    interactivity,
+    throughput,
+    inputThroughput,
+    outputThroughput: throughput / 10,
+    costh: 2 / ((throughput * 3600) / 1e6),
+    costhi: inputThroughput > 0 ? 2 / ((inputThroughput * 3600) / 1e6) : 0,
+    costhOutput: 2 / (((throughput / 10) * 3600) / 1e6),
+  }) as GPUDataPoint;
+
+describe('cost caps and points with no throughput of the capped token type', () => {
+  const points = [withInput(10, 1000, 900), withInput(20, 800, 700), withInput(30, 600, 0)];
+
+  it('never counts the missing cost as meeting the cap', () => {
+    expect(costCapPoints(points, 0.5, 'costh', 'input')).toEqual(points.slice(0, 2));
+    expect(maxInteractivityAtCost(points, 0.5, 'costh', 'input')).toBeNull();
+    expect(maxInteractivityAtCost(points, 10, 'costh', 'input')).toBe(20);
+  });
+
+  it('leaves the other token types, which the point does measure, alone', () => {
+    expect(costCapPoints(points, 10, 'costh', 'total')).toBe(points);
+    expect(maxInteractivityAtCost(points, 10, 'costh', 'total')).toBe(30);
+  });
+});

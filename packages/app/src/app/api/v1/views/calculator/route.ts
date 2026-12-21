@@ -28,7 +28,7 @@ import { FIXTURES_MODE } from '@semianalysisai/inferencex-db/connection';
 import { resolveDrafterVariant, rowInDrafterVariant } from '@semianalysisai/inferencex-constants';
 import type { BenchmarkRow } from '@semianalysisai/inferencex-db/queries/benchmarks';
 
-import { deploymentSpecsFor, sizeFleetForResult } from '@/components/calculator/fleet';
+import { sizeFleetForResult } from '@/components/calculator/fleet';
 import {
   costCapPoints,
   interpolateForGPU,
@@ -299,11 +299,12 @@ export function GET(request: NextRequest): Promise<Response> {
         value: result.value,
         inputThroughput: result.inputTputValue,
         outputThroughput: result.outputTputValue,
-        // No published rate for the selected tier: the cost is unavailable, never $0.
-        cost:
-          deploymentSpecsFor(result, getGpuSpecs(meta.hwKey, tcoBasis))[costProvider] > 0
-            ? { total: result.cost, input: result.costInput, output: result.costOutput }
-            : { total: null, input: null, output: null },
+        // A cost of 0 has no published rate or no throughput behind it: unavailable, never $0.
+        cost: {
+          total: result.cost > 0 ? result.cost : null,
+          input: result.costInput > 0 ? result.costInput : null,
+          output: result.costOutput > 0 ? result.costOutput : null,
+        },
         tpPerMw: result.tpPerMw,
         inputTpPerMw: result.inputTpPerMw,
         outputTpPerMw: result.outputTpPerMw,

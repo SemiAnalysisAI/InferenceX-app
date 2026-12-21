@@ -6,3 +6,12 @@ export const MIXED_POOLS = {
   prefill_hw: 'b200',
   decode_hw: 'sn50',
 };
+
+/** Test fixture: eight chips per pool and no worker counts, the legacy mirrored shape. */
+export const EQUAL_POOL_COUNTS = {
+  disagg: true,
+  num_prefill_gpu: 8,
+  num_decode_gpu: 8,
+  prefill_num_workers: 0,
+  decode_num_workers: 0,
+};
