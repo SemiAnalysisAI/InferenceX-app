@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import {
+  computeTcoSliderBounds,
   EditableTcoBadges,
   TcoPriceTable,
   TcoPriceTableSlotsProvider,
@@ -163,5 +164,82 @@ describe('TcoPriceTable', () => {
     expect(container.querySelector('[data-testid="reset"]')?.classList.contains('no-export')).toBe(
       true,
     );
+  });
+
+  it('opens a hover pop-up slider on pointer hover and updates live while dragging', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    act(() =>
+      root.render(
+        <TcoPriceTable
+          items={[{ base: 'jalapeno', label: 'OpenAI Jalapeño', value: '1.27' }]}
+          editable
+          onChange={onChange}
+          onCommit={onCommit}
+          testId="table"
+          cellTestId="cell"
+          inputIdPrefix="cost-input"
+        />,
+      ),
+    );
+
+    const input = container.querySelector<HTMLInputElement>('[data-testid="cost-input-jalapeno"]');
+    if (!input) throw new Error('missing input');
+    expect(document.querySelector('[data-testid="cost-input-jalapeno-slider"]')).toBeNull();
+
+    // Touch hover does not pop open the slider.
+    act(() => {
+      const touchEnter = new Event('pointerover', { bubbles: true });
+      Object.defineProperty(touchEnter, 'pointerType', { value: 'touch' });
+      input.dispatchEvent(touchEnter);
+    });
+    expect(document.querySelector('[data-testid="cost-input-jalapeno-slider"]')).toBeNull();
+
+    // Mouse hover opens the pop-up slider.
+    act(() => {
+      const mouseEnter = new Event('pointerover', { bubbles: true });
+      Object.defineProperty(mouseEnter, 'pointerType', { value: 'mouse' });
+      input.dispatchEvent(mouseEnter);
+    });
+
+    const slider = document.querySelector<HTMLInputElement>(
+      '[data-testid="cost-input-jalapeno-slider"]',
+    );
+    if (!slider) throw new Error('missing slider');
+    expect(slider.type).toBe('range');
+    expect(slider.min).toBe('0.1');
+    expect(slider.max).toBe('10');
+    expect(slider.value).toBe('1.27');
+    expect(
+      document.querySelector('[data-testid="cost-input-jalapeno-slider-value"]')?.textContent,
+    ).toBe('$1.27');
+
+    // Dragging emits live onChange and commits on pointerup.
+    act(() => {
+      slider.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(slider, '3.5');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(onChange).toHaveBeenCalledWith('jalapeno', '3.50');
+    expect(onCommit).not.toHaveBeenCalled();
+
+    act(() => {
+      window.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    });
+    expect(onCommit).toHaveBeenCalledWith('jalapeno', '3.50');
+  });
+});
+
+describe('computeTcoSliderBounds', () => {
+  it('returns $0.10 to at least $10.00 with $0.01 step for $/chip/hr', () => {
+    expect(computeTcoSliderBounds(1.27, true)).toEqual({ min: 0.1, max: 10, step: 0.01 });
+    expect(computeTcoSliderBounds(8.5, true)).toEqual({ min: 0.1, max: 26, step: 0.01 });
+    expect(computeTcoSliderBounds(0, true)).toEqual({ min: 0.1, max: 10, step: 0.01 });
+  });
+
+  it('uses finer bounds for non-two-decimal rates like $/kWh', () => {
+    expect(computeTcoSliderBounds(0.08, false)).toEqual({ min: 0.01, max: 0.5, step: 0.005 });
+    expect(computeTcoSliderBounds(0.25, false)).toEqual({ min: 0.01, max: 1, step: 0.005 });
   });
 });

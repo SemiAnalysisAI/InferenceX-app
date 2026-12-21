@@ -1,7 +1,19 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 
+import { rangeProgressStyle } from '@/components/ui/control-styles';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { getModelSortIndex } from '@/lib/catalog/constants';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { cn } from '@/lib/shared/utils';
@@ -13,6 +25,39 @@ export interface EditableTcoBadgeItem {
   overridden?: boolean;
 }
 
+export interface TcoSliderBounds {
+  min: number;
+  max: number;
+  step: number;
+}
+
+const SLIDER_CLOSE_DELAY_MS = 150;
+
+export function computeTcoSliderBounds(anchor: number, twoDecimals: boolean): TcoSliderBounds {
+  if (twoDecimals) {
+    const safeAnchor = Number.isFinite(anchor) && anchor > 0 ? anchor : 1;
+    return {
+      min: 0.1,
+      max: Math.max(10, Math.ceil(safeAnchor * 3)),
+      step: 0.01,
+    };
+  }
+  const safeAnchor = Number.isFinite(anchor) && anchor > 0 ? anchor : 0.1;
+  return {
+    min: 0.01,
+    max: Math.max(0.5, Math.ceil(safeAnchor * 4 * 100) / 100),
+    step: 0.005,
+  };
+}
+
+function formatSliderValue(value: number, twoDecimals: boolean): string {
+  return twoDecimals ? value.toFixed(2) : Number(value.toFixed(4)).toString();
+}
+
+function formatDisplayPrice(value: number, twoDecimals: boolean): string {
+  return `$${formatSliderValue(value, twoDecimals)}`;
+}
+
 function twoDecimalValue(value: string): string {
   const parsed = Number(value);
   return value.trim() !== '' && Number.isFinite(parsed) ? parsed.toFixed(2) : value;
@@ -22,6 +67,7 @@ function TcoCostInput({
   id,
   testId,
   ariaLabel,
+  chipLabel,
   value,
   overridden = false,
   twoDecimals = true,
@@ -32,6 +78,7 @@ function TcoCostInput({
   id: string;
   testId: string;
   ariaLabel: string;
+  chipLabel: string;
   value: string;
   overridden?: boolean;
   twoDecimals?: boolean;
@@ -40,35 +87,204 @@ function TcoCostInput({
   onCommit?: (raw: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [sliderAnchor, setSliderAnchor] = useState<number>(() => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : twoDecimals ? 1 : 0.1;
+  });
+
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pointerInsideRef = useRef(false);
+  const draggingRef = useRef(false);
+  const lastSliderValueRef = useRef<string | null>(null);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+
   const shown = draft ?? (twoDecimals ? twoDecimalValue(value) : value);
+  const parsedShown = Number(shown);
+  const numericValue =
+    shown.trim() !== '' && Number.isFinite(parsedShown) && parsedShown >= 0
+      ? parsedShown
+      : sliderAnchor;
+
+  const baseBounds = computeTcoSliderBounds(sliderAnchor, twoDecimals);
+  const effectiveMax =
+    !draggingRef.current && numericValue > baseBounds.max
+      ? twoDecimals
+        ? Math.ceil(numericValue * 1.5)
+        : Math.ceil(numericValue * 1.5 * 100) / 100
+      : baseBounds.max;
+  const clampedSliderValue = Math.min(effectiveMax, Math.max(baseBounds.min, numericValue));
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    clearCloseTimer();
+    if (draggingRef.current) return;
+    closeTimerRef.current = setTimeout(() => {
+      if (!pointerInsideRef.current && !draggingRef.current) {
+        setPopoverOpen(false);
+      }
+    }, SLIDER_CLOSE_DELAY_MS);
+  }, [clearCloseTimer]);
+
+  const openPopover = useCallback(
+    (event?: PointerEvent) => {
+      if (event?.pointerType === 'touch') return;
+      pointerInsideRef.current = true;
+      clearCloseTimer();
+      setPopoverOpen((wasOpen) => {
+        if (!wasOpen) {
+          const current = Number(value);
+          if (Number.isFinite(current) && current > 0) {
+            setSliderAnchor(current);
+          }
+        }
+        return true;
+      });
+    },
+    [clearCloseTimer, value],
+  );
+
+  const handlePointerLeave = useCallback(
+    (event?: PointerEvent) => {
+      if (event?.pointerType === 'touch') return;
+      pointerInsideRef.current = false;
+      scheduleClose();
+    },
+    [scheduleClose],
+  );
+
+  const finishDrag = useCallback(() => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    if (lastSliderValueRef.current !== null) {
+      onCommitRef.current?.(lastSliderValueRef.current);
+      lastSliderValueRef.current = null;
+    }
+    if (!pointerInsideRef.current) {
+      scheduleClose();
+    }
+  }, [scheduleClose]);
+
+  useEffect(() => {
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
+    return () => {
+      clearCloseTimer();
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+    };
+  }, [clearCloseTimer, finishDrag]);
+
   return (
     <>
-      <input
-        id={id}
-        data-testid={testId}
-        type="number"
-        inputMode="decimal"
-        min={0}
-        step={0.01}
-        aria-label={ariaLabel}
-        value={shown}
-        onFocus={() => setDraft(shown)}
-        onChange={(event) => {
-          if (draft !== null) setDraft(event.target.value);
-          onChange(event.target.value);
-        }}
-        onBlur={(event) => {
-          setDraft(null);
-          onCommit?.(event.target.value);
-        }}
-        onWheel={(event) => event.currentTarget.blur()}
-        style={{ width: `${Math.max(shown.length, 1) + 1.5}ch` }}
-        className={cn(
-          'no-export h-11 min-w-11 rounded-xs border-b border-dashed border-muted-foreground/50 bg-transparent px-0.5 text-base font-medium tabular-nums outline-none transition-colors hover:border-foreground/60 focus-visible:border-solid focus-visible:border-ring sm:h-5 sm:min-w-0 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
-          overridden ? 'text-brand' : 'text-foreground',
-          className,
-        )}
-      />
+      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+        <PopoverAnchor asChild>
+          <span
+            className="inline-flex items-baseline"
+            onPointerEnter={openPopover}
+            onPointerLeave={handlePointerLeave}
+          >
+            <input
+              id={id}
+              data-testid={testId}
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.01}
+              aria-label={ariaLabel}
+              value={shown}
+              onFocus={() => setDraft(shown)}
+              onChange={(event) => {
+                if (draft !== null) setDraft(event.target.value);
+                onChange(event.target.value);
+              }}
+              onBlur={(event) => {
+                setDraft(null);
+                onCommit?.(event.target.value);
+              }}
+              onWheel={(event) => event.currentTarget.blur()}
+              style={{ width: `${Math.max(shown.length, 1) + 1.5}ch` }}
+              className={cn(
+                'no-export h-11 min-w-11 rounded-xs border-b border-dashed border-muted-foreground/50 bg-transparent px-0.5 text-base font-medium tabular-nums outline-none transition-colors hover:border-foreground/60 focus-visible:border-solid focus-visible:border-ring sm:h-5 sm:min-w-0 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+                overridden ? 'text-brand' : 'text-foreground',
+                className,
+              )}
+            />
+          </span>
+        </PopoverAnchor>
+        <PopoverContent
+          side="top"
+          align="center"
+          sideOffset={6}
+          collisionPadding={8}
+          data-testid={`${testId}-slider-popover`}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onPointerEnter={openPopover}
+          onPointerLeave={handlePointerLeave}
+          className="no-export w-56 p-3"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-xs font-medium text-foreground">{chipLabel}</span>
+            <span
+              data-testid={`${testId}-slider-value`}
+              className={cn(
+                'shrink-0 text-xs font-semibold tabular-nums',
+                overridden ? 'text-brand' : 'text-foreground',
+              )}
+            >
+              {formatDisplayPrice(clampedSliderValue, twoDecimals)}
+            </span>
+          </div>
+          <input
+            type="range"
+            data-testid={`${testId}-slider`}
+            aria-label={ariaLabel}
+            min={baseBounds.min}
+            max={effectiveMax}
+            step={baseBounds.step}
+            value={clampedSliderValue}
+            onPointerDown={() => {
+              draggingRef.current = true;
+              clearCloseTimer();
+            }}
+            onChange={(event) => {
+              const formatted = formatSliderValue(Number(event.target.value), twoDecimals);
+              lastSliderValueRef.current = formatted;
+              setDraft(null);
+              onChange(formatted);
+            }}
+            onKeyUp={(event) => {
+              if (
+                event.key === 'ArrowLeft' ||
+                event.key === 'ArrowRight' ||
+                event.key === 'ArrowUp' ||
+                event.key === 'ArrowDown' ||
+                event.key === 'Home' ||
+                event.key === 'End' ||
+                event.key === 'PageUp' ||
+                event.key === 'PageDown'
+              ) {
+                const formatted = formatSliderValue(Number(event.currentTarget.value), twoDecimals);
+                onCommit?.(formatted);
+              }
+            }}
+            className="range-slider mt-2 block h-6 w-full"
+            style={rangeProgressStyle(clampedSliderValue, baseBounds.min, effectiveMax)}
+          />
+          <div className="mt-0.5 flex items-center justify-between text-2xs tabular-nums text-muted-foreground">
+            <span>{formatDisplayPrice(baseBounds.min, twoDecimals)}</span>
+            <span>{formatDisplayPrice(effectiveMax, twoDecimals)}</span>
+          </div>
+        </PopoverContent>
+      </Popover>
       <span
         className={cn(
           'export-only hidden font-medium',
@@ -117,7 +333,7 @@ export function EditableTcoBadges({
       data-testid={testId}
     >
       <span>{label}</span>
-      {items.map(({ base, label: chipLabel, value }) => {
+      {items.map(({ base, label: chipLabel, value, overridden }) => {
         const id = `${inputIdPrefix}-${base}`;
         return (
           <span
@@ -132,7 +348,9 @@ export function EditableTcoBadges({
               id={id}
               testId={`${inputTestIdPrefix}-${base}`}
               ariaLabel={inputLabel(chipLabel)}
+              chipLabel={chipLabel}
               value={value}
+              overridden={overridden}
               onChange={(raw) => onChange(base, raw)}
               onCommit={onCommit ? (raw) => onCommit(base, raw) : undefined}
             />
@@ -300,6 +518,7 @@ export function TcoPriceTable({
                       id={`${inputIdPrefix}-${base}`}
                       testId={`${inputTestIdPrefix}-${base}`}
                       ariaLabel={(inputLabel ?? t.input)(label)}
+                      chipLabel={label}
                       value={value}
                       overridden={overridden}
                       twoDecimals={twoDecimals}
