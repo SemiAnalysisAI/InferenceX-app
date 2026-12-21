@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'bun:test';
-import { checkChild, inspectRow, reviewAborts, reviewChange } from './review-agentx-counters';
+import { pgliteDriverSql } from './lib/test-pglite';
+import {
+  checkChild,
+  commitReview,
+  inspectRow,
+  reviewAborts,
+  reviewChange,
+} from './review-agentx-counters';
 
 const event = (phase: string, prompt: number, output: number) =>
   JSON.stringify({
@@ -311,5 +319,58 @@ f,histogram,dynamo_frontend_output_sequence_tokens,1,100,`),
     expect(blocked?.patch.server_counter_pair_verified).toBeUndefined();
     const repaired = await reviewChange({ ...row, profileIn: 10, profileOut: 10 }, () => []);
     expect(repaired?.patch.server_counter_pair_verified).toBe(1);
+  });
+});
+
+describe('commitReview', () => {
+  it('rolls back a quarantine planned from trace counts that were since corrected', async () => {
+    const db = await PGlite.create();
+    const sql = await pgliteDriverSql(db);
+    try {
+      await db.exec(`
+        create function public.current_database() returns name language sql as $$ select 'neondb'::name $$;
+        set search_path = public, pg_catalog;
+        set neon.branch_id = 'br-test';
+        set neon.endpoint_id = 'ep-test';
+        create table configs (id int primary key, framework text, disagg boolean);
+        create table agentic_trace_replay (id int primary key, server_metrics_csv bytea,
+          aggregate_stats jsonb);
+        create table benchmark_results (id bigint primary key, benchmark_type text, config_id int,
+          trace_replay_id int, metrics jsonb);
+        insert into configs values (1, 'vllm', false);
+        insert into agentic_trace_replay values (5, null, '{"isl":{"n":12},"osl":{"n":12}}');
+        insert into benchmark_results values (9, 'agentic_traces', 1, 5,
+          '{"total_requests_completed":10,"mean_input_tokens":100,"mean_output_tokens_actual":10}');
+      `);
+      const [row] = await sql<
+        (Parameters<typeof reviewChange>[0] & { trace: string; traceRevision: string })[]
+      >`
+        select b.id,b.xmin::text revision,b.metrics,a.id::text trace,a.xmin::text "traceRevision",
+          a.server_metrics_csv csv,
+          (a.aggregate_stats->'isl'->>'n')::int "profileIn",
+          (a.aggregate_stats->'osl'->>'n')::int "profileOut",
+          jsonb_build_object('framework',c.framework,'disagg',c.disagg) config
+        from benchmark_results b join configs c on b.config_id=c.id
+        join agentic_trace_replay a on a.id=b.trace_replay_id`;
+      const change = await reviewChange(row!, () => []);
+      expect(change?.patch.server_trace_identity_mismatch).toBe(1);
+
+      await sql`update agentic_trace_replay set aggregate_stats =
+        aggregate_stats || '{"isl":{"n":10},"osl":{"n":10}}'::jsonb where id = 5`;
+
+      await expect(
+        commitReview(
+          sql,
+          [{ ...change!, trace: row!.trace, traceRevision: row!.traceRevision }],
+          'br-test',
+          'ep-test',
+        ),
+      ).rejects.toThrow('Concurrent change');
+      const [after] = await sql`select metrics from benchmark_results where id = 9`;
+      expect(after!.metrics.server_trace_identity_mismatch).toBeUndefined();
+    } finally {
+      await sql.end();
+      await db.close();
+    }
   });
 });

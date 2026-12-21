@@ -41,9 +41,12 @@ The stored row:
 - One transaction takes a fixed advisory lock (`pg_advisory_xact_lock`, shared by every
   CollectiveX write) and then one statement inserts the row and its documents, so a reader
   sees the old latest run or the new one, never a mix. Under the lock the write first checks
-  that the highest stored `run_id` is still the one the upload merged against; if another
-  run landed in between, nothing is written and the CLI asks for a rerun, so two concurrent
-  uploads cannot drop each other's cases.
+  that the highest stored `run_id` is still the one the upload merged against, and that the
+  run it merged over still exists and is still the latest visible run of its version. If
+  another run landed in between, or the merge base was deleted, nothing is written and the
+  CLI asks for a rerun, so two concurrent uploads cannot drop each other's cases and a
+  deleted run's cases never come back. The upload's changelog links are written in the same
+  transaction as the run, so a failed link write stores neither.
 
 The DB stores raw documents; the shared reader (`packages/db/src/collectivex/reader.ts`)
 assembles the dataset at read time, so a reader fix applies to stored runs without

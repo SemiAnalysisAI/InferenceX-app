@@ -9,7 +9,7 @@ import { type ChangelogEntry, linkRows } from '../collectivex/changelog';
 import { historical } from '../collectivex/legacy-changelog-fixture';
 import { buildUploadedRun, validateResults } from '../collectivex/results-upload';
 import { makeRawMatrix, makeRawShard } from '../collectivex/test-fixture';
-import { planUpload } from '../ingest-collectivex';
+import { planUpload, storeUpload } from '../ingest-collectivex';
 import { pgliteDriverSql, type PgliteSql } from '../lib/test-pglite';
 import {
   collectiveXDatasetFromRow,
@@ -89,10 +89,12 @@ function resultsDir(docs: Json[], matrix: Json = cases): string {
 /** Plan and store one upload the way the CLI does. */
 async function upload(docs: Json[], now: Date) {
   const planned = await planUpload(sql, resultsDir(docs), now);
-  const stored = await upsertCollectiveXRun(sql, planned.run, planned.docs, {
-    expectedMaxRunId: planned.maxStoredRunId,
-  });
+  const stored = await storeUpload(sql, planned, []);
   return { ...planned, stored };
+}
+
+function skusOf(docs: unknown[]): string[] {
+  return docs.map((doc) => (doc as Json).identity.case_factors.sku as string).toSorted();
 }
 
 /** One run built from files alone, for direct upsert tests. */
@@ -205,6 +207,64 @@ describe('CollectiveX runs from uploaded results in PostgreSQL', () => {
       }),
     ).resolves.toBe('stale');
     expect(await listCollectiveXRuns(sql, 1)).toHaveLength(1);
+  });
+
+  it('does not bring back the cases of a merge base deleted after the upload was planned', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], SECOND_AT, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    expect(planned.plan.baseRunId).toBe(base.run.run_id);
+    await deleteCollectiveXRun(sql, base.run.run_id);
+
+    expect(await storeUpload(sql, planned, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).not.toContain('mi300x');
+  });
+
+  it('keeps the cases of an upload stored under the id of a deleted run', async () => {
+    const early = new Date('2026-10-01T00:00:00Z');
+    const base = await upload([mi300x], FIRST_AT);
+    const other = runOf([h200], early, base.run.run_id);
+    await upsertCollectiveXRun(sql, { ...other.run, version: 2 }, other.docs);
+    const stalePlan = await planUpload(sql, resultsDir([mi325x]), early);
+    await deleteCollectiveXRun(sql, other.run.run_id);
+    const reused = await upload([b200], early);
+    expect(reused.run.run_id).toBe(other.run.run_id);
+    expect(reused.stored).toBe('inserted');
+
+    expect(await storeUpload(sql, stalePlan, [])).toBe('stale');
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(skusOf(latest?.docs ?? [])).toContain('b200-nscale');
+  });
+
+  it('stores neither the run nor its changelog entries when linking fails', async () => {
+    const base = await upload([mi300x], FIRST_AT);
+    const planned = await planUpload(sql, resultsDir([mi325x]), SECOND_AT);
+    const [link] = linkRows(
+      [
+        {
+          index: 0,
+          date: '2026-10-29',
+          prNumber: 7,
+          prLink: 'https://github.com/SemiAnalysisAI/InferenceX/pull/7',
+          pools: ['mi325x'],
+          selectors: {},
+          description: 'new mi325x kernels',
+        },
+      ],
+      planned.run.matrix,
+      { runId: planned.run.run_id, docs: planned.docs },
+      planned.latest && { runId: planned.latest.run_id, docs: planned.latest.docs },
+    );
+    await expect(
+      storeUpload(sql, planned, [link, { ...link, entry_index: 1, description: null as never }]),
+    ).rejects.toThrow();
+
+    const latest = await getLatestCollectiveXRun(sql, 1);
+    expect(latest?.run_id).toBe(base.run.run_id);
+    const [{ count }] = await sql`SELECT count(*)::int AS count FROM cx_changelog_entries`;
+    expect(count).toBe(0);
   });
 
   it('refuses a run id held by another source', async () => {
