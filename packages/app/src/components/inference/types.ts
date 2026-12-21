@@ -592,6 +592,8 @@ export interface InferenceActionsContextType {
   toggleHwType: (hw: string) => void;
   removeHwType: (hw: string) => void;
   selectAllHwTypes: () => void;
+  /** Replaces the hardware selection with these keys (those with data on the chart). */
+  selectHwTypes: (keys: Iterable<string>) => void;
   setBestPerSku: (enabled: boolean, options?: { applySelection?: boolean }) => void;
   resolveComparisonSelection: (
     proposed: Set<string>,

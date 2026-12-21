@@ -11,6 +11,8 @@ import { getAllNews } from '@/lib/news/news';
 import { groupNewsByDate, newsMonthRange } from '@/lib/news/news-calendar';
 import { newsFacets, newsFilterOptions } from '@/lib/news/news-facets';
 import { cn } from '@/lib/shared/utils';
+import { workbenchNewsItem } from '@/lib/redesign/site-content';
+import { WorkbenchNewsChangelog } from '@/components/workbench/workbench-news';
 
 const LIST_ID = 'news-list';
 
@@ -62,8 +64,11 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
           <NewsFeedPromptButton locale={locale} />
         </div>
       </header>
+      {range && (
+        <WorkbenchNewsChangelog items={entries.map((entry) => workbenchNewsItem(entry, locale))} />
+      )}
       {range ? (
-        <>
+        <div data-wb="news-legacy" className="contents">
           <NewsFilters
             listId={LIST_ID}
             engines={engines}
@@ -88,7 +93,7 @@ export function NewsIndexContent({ locale }: { locale: Locale }) {
               </li>
             ))}
           </ol>
-        </>
+        </div>
       ) : (
         <p className="text-base text-muted-foreground">{t.empty}</p>
       )}

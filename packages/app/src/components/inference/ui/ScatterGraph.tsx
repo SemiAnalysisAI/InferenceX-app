@@ -54,8 +54,10 @@ import ChartLegend from '@/components/ui/chart-legend';
 import { useUnofficialRun } from '@/providers/unofficial-run-provider';
 import {
   OFFICIAL_PREVIEW_SERIES,
+  isPreviewResult,
   selectPreviewSeries,
 } from '@/components/ui/official-preview-notice';
+import { useUiv } from '@/components/workbench/use-uiv';
 import { getHardwareConfig, getModelSortIndex } from '@/lib/catalog/constants';
 import {
   getChartWatermark,
@@ -545,6 +547,9 @@ const lineLabelText = (
     .join(' ');
 };
 
+const previewSuffix = (mark: { keys: Set<string>; text: string } | null, hw: string) =>
+  mark?.keys.has(hw) ? mark.text : '';
+
 const pointCountEn = (count: number) => `${count} ${count === 1 ? 'point' : 'points'}`;
 
 const SCATTER_STRINGS = {
@@ -785,6 +790,8 @@ const ScatterGraph = React.memo(
       [showPowerEnvelope, paretoDirection, selectedYAxisMetric],
     );
     const locale = useLocale();
+    // Redesign variants mark preview series on their line label instead of a callout box.
+    const uiv = useUiv();
     // PowerX names the boundaries the way its Count control does.
     const powerXSurface = usePowerXSurface();
     const narrowViewport = useMediaQuery(POWERX_LEGEND_NOTICE_QUERY);
@@ -1247,6 +1254,18 @@ const ScatterGraph = React.memo(
       showPowerEnvelope,
     ]);
 
+    const previewMarks = useMemo(
+      () =>
+        uiv > 0
+          ? {
+              keys: new Set(filteredData.filter(isPreviewResult).map((p) => String(p.hwKey))),
+              text: ` · ${locale === 'zh' ? '预览' : 'Preview'}`,
+            }
+          : null,
+      [uiv, filteredData, locale],
+    );
+    const previewMarkRef = useRef(previewMarks);
+    previewMarkRef.current = previewMarks;
     const { dismissed: dismissedNotices, dismiss: dismissNotice } = useDismissedChartNotices();
     const noticeActions = {
       onLinkClick: ({ issue }: KnownIssueAnnotation) => {
@@ -1276,7 +1295,7 @@ const ScatterGraph = React.memo(
           .filter((p) => pointMatchesIssue(issue, p))
           .map((p) => ({ x: p.x, y: p.y })),
       }));
-      for (const previewConfig of OFFICIAL_PREVIEW_SERIES) {
+      for (const previewConfig of uiv > 0 ? [] : OFFICIAL_PREVIEW_SERIES) {
         const previewSeries = selectPreviewSeries(filteredData, previewConfig.baseGpuKeys);
         if (previewSeries === null) continue;
 
@@ -1295,6 +1314,7 @@ const ScatterGraph = React.memo(
       }
       return annotations.filter((annotation) => !dismissedNotices.has(chartNoticeKey(annotation)));
     }, [
+      uiv,
       dismissedNotices,
       modelLabel,
       filteredData,
@@ -3125,7 +3145,9 @@ const ScatterGraph = React.memo(
               .filter((entry) => showsLinePill(entry.hw, entry.points))
               .map((entry) => {
                 const identity = lineLabelIdentity(entry.hw, entry.points);
-                const suffix = lineLabelSuffix(identity, entry.points);
+                const suffix =
+                  previewSuffix(previewMarkRef.current, entry.hw) +
+                  lineLabelSuffix(identity, entry.points);
                 lineLabelMeta.set(entry.key, { variantId: identity.variantId, suffix, runTag: '' });
                 return {
                   key: entry.key,
@@ -3207,7 +3229,9 @@ const ScatterGraph = React.memo(
             for (const entry of entries) {
               if (labeledKeys.has(entry.key)) continue;
               const identity = lineLabelIdentity(entry.hw, entry.points);
-              const suffix = lineLabelSuffix(identity, entry.points);
+              const suffix =
+                previewSuffix(previewMarkRef.current, entry.hw) +
+                lineLabelSuffix(identity, entry.points);
               lineLabelMeta.set(entry.key, { variantId: identity.variantId, suffix, runTag: '' });
               lineLabels.push({
                 key: entry.key,
@@ -3276,8 +3300,23 @@ const ScatterGraph = React.memo(
               const runSegments = runTag
                 ? [{ className: 'll-run', text: runTag, fill: 'white', weight: '400' }]
                 : [];
-              const variantSegments = suffix
-                ? [{ className: 'll-variant', text: suffix, fill: 'white', weight: '500' }]
+              // The preview mark sits next to the system name so a narrow pill keeps it.
+              const previewText = previewMarkRef.current?.text ?? '';
+              const previewLead = previewText !== '' && suffix.startsWith(previewText);
+              const restSuffix = previewLead ? suffix.slice(previewText.length) : suffix;
+              const previewSegments =
+                previewLead && isHardwareLabel
+                  ? [{ className: 'll-variant', text: previewText, fill: 'white', weight: '500' }]
+                  : [];
+              const variantSegments = (isHardwareLabel ? restSuffix : suffix)
+                ? [
+                    {
+                      className: 'll-variant',
+                      text: isHardwareLabel ? restSuffix : suffix,
+                      fill: 'white',
+                      weight: '500',
+                    },
+                  ]
                 : [];
               const marker = compactPowerX && label.key.startsWith('overlay-') ? '✕ ' : '';
               const segments = isHardwareLabel
@@ -3298,6 +3337,7 @@ const ScatterGraph = React.memo(
                           },
                         ]
                       : []),
+                    ...previewSegments,
                     ...(engineLabel &&
                     showFrameworkLabel &&
                     (!compactPowerX || sharedGpuNames.has(config.label))

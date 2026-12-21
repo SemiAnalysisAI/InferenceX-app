@@ -1594,6 +1594,19 @@ export function InferenceProvider({
     setActiveHwTypes,
     requestEngineComparison,
   ]);
+  const selectHwTypes = useCallback(
+    (keys: Iterable<string>) => {
+      if (scopePickPending) return;
+      const proposed = new Set([...keys].filter((key) => selectableHwTypes.has(key)));
+      if (proposed.size === 0) return;
+      setHardwareDefaultsOverridden(true);
+      setBestPerSku(false);
+      setActivePresetId(null);
+      presetHwFilterRef.current = null;
+      setActiveHwTypes(resolveHwSelection(proposed).result);
+    },
+    [scopePickPending, selectableHwTypes, resolveHwSelection, setActiveHwTypes],
+  );
   const selectAllActiveDates = useCallback(
     () => selectAllDatesRaw(allDateIds),
     [selectAllDatesRaw, allDateIds],
@@ -2262,6 +2275,7 @@ export function InferenceProvider({
     toggleHwType,
     removeHwType,
     selectAllHwTypes,
+    selectHwTypes,
     setBestPerSku: setBestPerSkuAndApply,
     resolveComparisonSelection: resolveHwSelection,
     toggleComparisonSelection,

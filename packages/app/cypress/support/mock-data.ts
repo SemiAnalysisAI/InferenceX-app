@@ -172,6 +172,7 @@ export function createMockInferenceContextValues(
     toggleHwType: namedStub('toggleHwType'),
     removeHwType: namedStub('removeHwType'),
     selectAllHwTypes: namedStub('selectAllHwTypes'),
+    selectHwTypes: namedStub('selectHwTypes'),
     bestPerSku: true,
     requestedHwTypes: null,
     scopePickPending: false,
