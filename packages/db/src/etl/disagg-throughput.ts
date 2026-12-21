@@ -1,3 +1,5 @@
+import { hasDistinctPoolChips } from '@semianalysisai/inferencex-constants';
+
 /**
  * Disaggregated rows report input throughput per prefill chip and output
  * throughput per decode chip; `tput_per_gpu` stays per chip overall. The
@@ -78,19 +80,6 @@ interface PoolFields {
   decode_num_workers?: number;
   /** Stored metrics; `prefill_hw` and `decode_hw` are set only for mixed-hardware rows. */
   metrics?: Readonly<Record<string, unknown>>;
-}
-
-/** Whether a row's metrics name a different chip for each pool. */
-export function hasDistinctPoolChips(metrics: Readonly<Record<string, unknown>> | undefined) {
-  const prefillHw = metrics?.prefill_hw;
-  const decodeHw = metrics?.decode_hw;
-  return (
-    typeof prefillHw === 'string' &&
-    typeof decodeHw === 'string' &&
-    prefillHw !== '' &&
-    decodeHw !== '' &&
-    prefillHw !== decodeHw
-  );
 }
 
 /**

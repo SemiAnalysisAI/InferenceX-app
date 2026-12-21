@@ -1,3 +1,5 @@
+import { hasDistinctPoolChips } from '@semianalysisai/inferencex-constants';
+
 import type { BenchmarkRow } from '@/lib/api/api';
 
 /**
@@ -15,7 +17,7 @@ export const DEFAULT_CHIP_BASIS: ChipBasis = 'pool';
 /** A benchmark row that may carry rescaled per-total-chip rates. */
 export type ChipBasisRow<T extends BenchmarkRow = BenchmarkRow> = T & { chip_basis?: ChipBasis };
 
-interface ChipCounts {
+export interface ChipCounts {
   disagg?: boolean;
   prefill_num_workers?: number;
   decode_num_workers?: number;
@@ -29,18 +31,6 @@ interface ChipCounts {
 
 function chipCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
-
-/** Whether a row names a different chip for each of its two pools. */
-export function hasDistinctPoolChips(row: Pick<ChipCounts, 'prefill_hw' | 'decode_hw'>): boolean {
-  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row;
-  return (
-    typeof prefillHw === 'string' &&
-    typeof decodeHw === 'string' &&
-    prefillHw !== '' &&
-    decodeHw !== '' &&
-    prefillHw !== decodeHw
-  );
 }
 
 /**
@@ -190,10 +180,8 @@ export function inputTputPerTotalChip(row: RateRow): number | undefined {
 
 /** The pool chip keys a stored row's metrics carry, for the pool-split test. */
 export function storedPoolChips(metrics: unknown): Pick<ChipCounts, 'prefill_hw' | 'decode_hw'> {
-  const { prefill_hw: prefillHw, decode_hw: decodeHw } = (metrics ?? {}) as Record<string, unknown>;
-  return typeof prefillHw === 'string' && typeof decodeHw === 'string'
-    ? { prefill_hw: prefillHw, decode_hw: decodeHw }
-    : {};
+  const { prefill_hw, decode_hw } = (metrics ?? {}) as Record<string, string>;
+  return hasDistinctPoolChips({ prefill_hw, decode_hw }) ? { prefill_hw, decode_hw } : {};
 }
 
 /**

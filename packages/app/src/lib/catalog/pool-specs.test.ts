@@ -13,6 +13,7 @@ import {
   poolGpuSpecs,
   type PoolHardware,
 } from '@/lib/catalog/pool-specs';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const PREFILL: GpuSpecs = { tdp: 1000, power: 1.7, costh: 1.5, costr: 3.5 };
 const DECODE: GpuSpecs = { tdp: 1250, power: 1.3, costh: 3, costr: 6 };
@@ -21,13 +22,9 @@ const DECODE: GpuSpecs = { tdp: 1250, power: 1.3, costh: 3, costr: 6 };
 function mixedRow(overrides: Partial<PoolHardware> = {}): PoolHardware {
   return {
     hw: 'sn50',
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
+    ...MIXED_POOLS,
     prefill_num_workers: 12,
     decode_num_workers: 1,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
     ...overrides,
   };
 }

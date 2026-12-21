@@ -9,6 +9,7 @@ import {
   powerCompareVariants,
   powerSeriesLabel,
 } from './power-compare';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const ids = (metric: string, mode: 'boundaries' | 'provisioned' | 'all') =>
   powerCompareVariants(metric, mode).map((series) => series.variant.id);
@@ -155,11 +156,7 @@ const mixedPoint = (overrides: Partial<InferenceData> = {}) =>
     hw: 'sn50',
     x: 50,
     y: 900,
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
+    ...MIXED_POOLS,
     ...overrides,
   }) as InferenceData;
 const wattsMetric = (y: number) => ({ y, roof: false });

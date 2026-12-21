@@ -20,6 +20,7 @@ import {
   uniqueReferenceLines,
   timelineTdpWatts,
 } from './powerTimeline';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const RUN_URL = 'https://github.com/SemiAnalysisAI/InferenceX/actions/runs/34716669498';
 const NAME_B =
@@ -298,15 +299,7 @@ const poolRows = (count: number) => Array.from({ length: count }, (_, row) => ro
 
 describe('mixed-hardware rated references', () => {
   // 192 B200 prefill chips and 128 SN50 decode chips; the row itself is keyed `sn50`.
-  const mixed = {
-    hwKey: 'sn50_vllm',
-    hw: 'sn50',
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
-  };
+  const mixed = { hwKey: 'sn50_vllm', hw: 'sn50', ...MIXED_POOLS };
 
   it('draws each pool total against its own chip and all chips against the average', () => {
     const lines = mixedReferenceLines(

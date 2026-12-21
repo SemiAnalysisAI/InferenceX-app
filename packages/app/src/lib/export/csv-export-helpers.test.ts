@@ -8,6 +8,7 @@ import {
 } from './csv-export-helpers';
 import type { InferenceData } from '@/components/inference/types';
 import { expandPowerCompareSeries } from '@/components/inference/utils/power-compare';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const makePoint = (overrides: Partial<InferenceData> = {}): InferenceData => ({
   x: 100,
@@ -861,13 +862,7 @@ describe('inferenceChartToCsv P90 latencies and run metadata', () => {
 });
 
 describe('inferenceChartToCsv pool hardware', () => {
-  const pools = {
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
-  };
+  const pools = MIXED_POOLS;
 
   it('names each pool chip when an exported row runs its pools on different chips', () => {
     const single = makePoint();

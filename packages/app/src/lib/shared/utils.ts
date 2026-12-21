@@ -46,11 +46,9 @@ export function formatNumber(tickItem: number) {
 }
 
 /**
- * A user-entered per-chip value for a row. Values are entered per chip type, so a row
- * whose prefill and decode pools run on different chips takes the chip-count-weighted
- * average of the two entries; a chip with no entry keeps its published figure. When
- * that chip publishes no figure either, half the deployment is unpriced and so is the
- * row: undefined, never an average that counts the missing pool as 0.
+ * A user-entered per-chip value for a row. A mixed-hardware row takes the
+ * chip-count-weighted average of its two chips; a chip with no entry keeps its published
+ * figure on `tcoBasis`, and when it publishes none the row is unpriced (undefined).
  */
 function mixedPoolValue(
   item: InferenceData,
@@ -62,18 +60,18 @@ function mixedPoolValue(
   const mixed = mixedPoolHardware(item);
   if (!mixed) return ownValue;
   const entered = (hw: string) => (hw === item.hw ? (ownValue ?? userValues[hw]) : userValues[hw]);
+  const [prefillEntry, decodeEntry] = [entered(mixed.prefillHw), entered(mixed.decodeHw)];
   // No entry for either pool's chip: the row keeps its published metric.
-  if (entered(mixed.prefillHw) === undefined && entered(mixed.decodeHw) === undefined) {
-    return undefined;
-  }
-  // A chip with no entry keeps the figure of the selected TCO basis.
-  const registry = (hw: string) => getGpuSpecs(hw, tcoBasis)[field];
-  const valueFor = (hw: string) => entered(hw) ?? registry(hw);
-  const published = (hw: string) => entered(hw) !== undefined || registry(hw) > 0;
-  if (!published(mixed.prefillHw) || !published(mixed.decodeHw)) return undefined;
+  if (prefillEntry === undefined && decodeEntry === undefined) return undefined;
+  const published = (hw: string) => {
+    const value = getGpuSpecs(hw, tcoBasis)[field];
+    return value > 0 ? value : undefined;
+  };
+  const prefill = prefillEntry ?? published(mixed.prefillHw);
+  const decode = decodeEntry ?? published(mixed.decodeHw);
+  if (prefill === undefined || decode === undefined) return undefined;
   return (
-    (valueFor(mixed.prefillHw) * mixed.prefillChips +
-      valueFor(mixed.decodeHw) * mixed.decodeChips) /
+    (prefill * mixed.prefillChips + decode * mixed.decodeChips) /
     (mixed.prefillChips + mixed.decodeChips)
   );
 }
@@ -194,51 +192,6 @@ export function getDisplayLabel(config: { label: string; suffix?: string }): str
   return config.suffix ? `${config.label} ${config.suffix}` : config.label;
 }
 
-export function computeOutputCostFields(
-  data: InferenceData[],
-  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
-): InferenceData[] {
-  return data.map((item) => {
-    if (
-      item.costhOutput &&
-      item.costrOutput &&
-      item.outputTokensPerDollarH &&
-      item.outputTokensPerDollarR
-    ) {
-      return item;
-    }
-
-    const specs = poolGpuSpecs(item, getGpuSpecs(item.hwKey, tcoBasis), tcoBasis).output;
-
-    const outputTputPerGpu = item.outputTputPerGpu?.y ?? item.tpPerGpu.y * 0.875;
-    const outputTokensPerHour = outputTputPerGpu * 3600;
-    const millionOutputTokensPerHour = outputTokensPerHour / 1_000_000;
-    const costhOutput =
-      millionOutputTokensPerHour > 0 ? specs.costh / millionOutputTokensPerHour : 0;
-    const costrOutput =
-      millionOutputTokensPerHour > 0 ? specs.costr / millionOutputTokensPerHour : 0;
-
-    // Unpublished rates read as 0; leave those cost metrics off instead of plotting $0.
-    return {
-      ...item,
-      ...(specs.costh > 0 && {
-        costhOutput: item.costhOutput ?? { y: parseFloat(costhOutput.toFixed(3)), roof: false },
-        outputTokensPerDollarH: item.outputTokensPerDollarH ?? {
-          y: outputTokensPerHour / specs.costh,
-          roof: false,
-        },
-      }),
-      ...(specs.costr > 0 && {
-        costrOutput: item.costrOutput ?? { y: parseFloat(costrOutput.toFixed(3)), roof: false },
-        outputTokensPerDollarR: item.outputTokensPerDollarR ?? {
-          y: outputTokensPerHour / specs.costr,
-          roof: false,
-        },
-      }),
-    };
-  });
-}
-
 export function filterRunsByModel(
   availableRuns: Record<string, RunInfo> | null,
   modelPrefixes: string[],
@@ -287,85 +240,4 @@ export function filterRunsByModel(
     fallback[runId] = { ...runInfo, changelog: undefined };
   }
   return Object.keys(fallback).length > 0 ? fallback : null;
-}
-
-export function computeEnergyFields(data: InferenceData[]): InferenceData[] {
-  return data.map((item) => {
-    if (item.jTotal) {
-      return item;
-    }
-
-    const pools = poolGpuSpecs(item, getGpuSpecs(item.hwKey));
-    const hardwarePower = pools.total.power;
-    const outputPower = pools.output.power;
-    const inputPower = pools.input.power;
-    if (!(hardwarePower > 0)) return item;
-
-    const tputPerGpu = item.tpPerGpu.y;
-    const outputTputPerGpu = item.outputTputPerGpu?.y;
-    const inputTputPerGpu = item.inputTputPerGpu?.y;
-
-    const jTotal = hardwarePower && tputPerGpu ? (hardwarePower * 1000) / tputPerGpu : 0;
-
-    const result: InferenceData = {
-      ...item,
-      jTotal: { y: jTotal, roof: false },
-    };
-
-    if (outputTputPerGpu) {
-      result.jOutput = {
-        y: outputPower && outputTputPerGpu ? (outputPower * 1000) / outputTputPerGpu : 0,
-        roof: false,
-      };
-    }
-
-    if (inputTputPerGpu) {
-      result.jInput = {
-        y: inputPower && inputTputPerGpu ? (inputPower * 1000) / inputTputPerGpu : 0,
-        roof: false,
-      };
-    }
-
-    return result;
-  });
-}
-
-export function computeInputCostFields(
-  data: InferenceData[],
-  tcoBasis: TcoBasis = DEFAULT_TCO_BASIS,
-): InferenceData[] {
-  return data.map((item) => {
-    if (item.costhi && item.costri && item.inputTokensPerDollarH && item.inputTokensPerDollarR) {
-      return item;
-    }
-
-    const specs = poolGpuSpecs(item, getGpuSpecs(item.hwKey, tcoBasis), tcoBasis).input;
-
-    const inputTputPerGpu = item.inputTputPerGpu?.y ?? item.tpPerGpu.y * 0.125;
-    const inputTokensPerHour = inputTputPerGpu * 3600;
-    const millionInputTokensPerHour = inputTokensPerHour / 1_000_000;
-    // No input throughput (a fully cached prompt on the uncached basis) has no cost per
-    // input token; leave the metrics off instead of plotting $0.
-    if (!(millionInputTokensPerHour > 0)) return item;
-    const costhi = specs.costh / millionInputTokensPerHour;
-    const costri = specs.costr / millionInputTokensPerHour;
-
-    return {
-      ...item,
-      ...(specs.costh > 0 && {
-        costhi: item.costhi ?? { y: parseFloat(costhi.toFixed(3)), roof: false },
-        inputTokensPerDollarH: item.inputTokensPerDollarH ?? {
-          y: inputTokensPerHour / specs.costh,
-          roof: false,
-        },
-      }),
-      ...(specs.costr > 0 && {
-        costri: item.costri ?? { y: parseFloat(costri.toFixed(3)), roof: false },
-        inputTokensPerDollarR: item.inputTokensPerDollarR ?? {
-          y: inputTokensPerHour / specs.costr,
-          roof: false,
-        },
-      }),
-    };
-  });
 }

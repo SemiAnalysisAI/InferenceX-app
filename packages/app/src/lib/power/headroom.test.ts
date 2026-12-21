@@ -9,6 +9,7 @@ import {
   headroomCsvRows,
   headroomExample,
 } from './headroom';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const metric = (y: number) => ({ y, roof: false });
 
@@ -243,13 +244,7 @@ describe('buildHeadroomRows', () => {
 
 describe('buildHeadroomRows with mixed-hardware rows', () => {
   // 192 B200 prefill chips and 128 SN50 decode chips: 1100 W per chip on average.
-  const pools = {
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
-  };
+  const pools = MIXED_POOLS;
   const mixed = [
     point('sn50_vllm', 20, 4000, 900, 990, pools),
     point('sn50_vllm', 320, 500, 500, 550, pools),

@@ -319,3 +319,20 @@ export const VENDOR_HSL_ZONES: Record<string, { start: number; span: number }[]>
   google: [{ start: 205, span: 30 }],
   unknown: [{ start: 180, span: 25 }],
 };
+
+/**
+ * Whether a row, or a stored row's metrics, names a different chip for its prefill and
+ * decode pools. Ingest stores the two keys only for such rows with known pool sizes.
+ */
+export function hasDistinctPoolChips(
+  row: { prefill_hw?: unknown; decode_hw?: unknown } | null | undefined,
+): boolean {
+  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row ?? {};
+  return (
+    typeof prefillHw === 'string' &&
+    typeof decodeHw === 'string' &&
+    prefillHw !== '' &&
+    decodeHw !== '' &&
+    prefillHw !== decodeHw
+  );
+}

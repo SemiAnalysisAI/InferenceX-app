@@ -8,13 +8,12 @@ import {
   updateRepoUrl,
   calculateCostsForGpus,
   calculatePowerForGpus,
-  computeOutputCostFields,
-  computeInputCostFields,
   filterRunsByModel,
   getFrameworkLabel,
   getHardwareLabel,
   getDisplayLabel,
 } from '@/lib/shared/utils';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 describe('cn merging of custom typography tokens', () => {
   it('resolves conflicts between named tracking tokens and built-ins (last wins)', () => {
@@ -231,13 +230,9 @@ describe('custom values on a row whose pools run on different chips', () => {
   const mixed = {
     hw: 'sn50',
     hwKey: 'sn50' as any,
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
+    ...MIXED_POOLS,
     prefill_num_workers: 12,
     decode_num_workers: 1,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
   };
 
   it('weights the entered cost of each chip by its pool size', () => {
@@ -311,123 +306,6 @@ describe('custom values on a row whose pools run on different chips', () => {
       4 / 3.6,
       3,
     );
-  });
-});
-
-describe('computeOutputCostFields', () => {
-  it('skips computation when all output cost fields already exist', () => {
-    const existing = {
-      costhOutput: { y: 99, roof: false },
-      costrOutput: { y: 99, roof: false },
-    };
-    const item = pt(existing);
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(99);
-    expect(result[0].costrOutput?.y).toBe(99);
-  });
-
-  it('computes both output cost and output tokens per dollar', () => {
-    const item = pt({
-      outputTputPerGpu: { y: 1000, roof: false },
-    });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(0.778);
-    expect(result[0].costrOutput?.y).toBe(0.194);
-    expect(result[0].outputTokensPerDollarH?.y).toBeCloseTo(1_285_714.286, 3);
-    expect(result[0].costhOutput?.roof).toBe(false);
-  });
-
-  it('falls back to tpPerGpu * 0.875 when outputTputPerGpu is absent: tpPerGpu=1000', () => {
-    const item = pt({ tpPerGpu: { y: 1000, roof: false } });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(0.889);
-    expect(result[0].costrOutput?.y).toBe(0.222);
-    expect(result[0].outputTokensPerDollarH?.y).toBeCloseTo(1_125_000, 3);
-  });
-
-  it('does not overwrite an existing costhOutput field (partial override)', () => {
-    const item = pt({
-      costhOutput: { y: 42, roof: false },
-    });
-    const result = computeOutputCostFields([item]);
-    expect(result[0].costhOutput?.y).toBe(42);
-    expect(result[0].costrOutput?.y).toBe(0.222);
-  });
-
-  it('leaves rental fields out for hardware without a published rental rate', () => {
-    getGpuSpecs.mockReturnValueOnce({ power: 0, costh: 0.78, costr: 0 });
-    const [result] = computeOutputCostFields([
-      pt({ hwKey: 'a100', outputTputPerGpu: { y: 1000, roof: false } }),
-    ]);
-    expect(result.costhOutput?.y).toBeGreaterThan(0);
-    expect(result.costrOutput).toBeUndefined();
-    expect(result.outputTokensPerDollarR).toBeUndefined();
-  });
-
-  it('returns an empty array for empty input', () => {
-    expect(computeOutputCostFields([])).toEqual([]);
-  });
-});
-
-describe('computeInputCostFields', () => {
-  it('skips computation when all input cost fields already exist', () => {
-    const item = pt({
-      costhi: { y: 99, roof: false },
-      costri: { y: 99, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(99);
-    expect(result[0].costri?.y).toBe(99);
-  });
-
-  it('computes both input cost and input tokens per dollar', () => {
-    const item = pt({
-      costhi: undefined as any,
-      costri: undefined as any,
-      inputTputPerGpu: { y: 200, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(3.889);
-    expect(result[0].costri?.y).toBe(0.972);
-    expect(result[0].inputTokensPerDollarH?.y).toBeCloseTo(257_142.857, 3);
-    expect(result[0].costhi?.roof).toBe(false);
-  });
-
-  it('falls back to tpPerGpu * 0.125 when inputTputPerGpu is absent: tpPerGpu=1000', () => {
-    const item = pt({
-      costhi: undefined as any,
-      costri: undefined as any,
-      tpPerGpu: { y: 1000, roof: false },
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(6.222);
-    expect(result[0].costri?.y).toBe(1.556);
-    expect(result[0].inputTokensPerDollarH?.y).toBeCloseTo(160_714.286, 3);
-  });
-
-  it('does not overwrite an existing costhi field (partial override)', () => {
-    const item = pt({
-      costhi: { y: 77, roof: false },
-      costri: undefined as any,
-    });
-    const result = computeInputCostFields([item]);
-    expect(result[0].costhi?.y).toBe(77);
-    expect(result[0].costri?.y).toBe(1.556);
-  });
-
-  it('returns an empty array for empty input', () => {
-    expect(computeInputCostFields([])).toEqual([]);
-  });
-
-  it('adds no input cost when the row has no input throughput', () => {
-    const item = pt({
-      costhi: undefined,
-      costri: undefined,
-      inputTputPerGpu: { y: 0, roof: false },
-    });
-    const [result] = computeInputCostFields([item]);
-    expect(result).toBe(item);
-    expect(result.costhi).toBeUndefined();
   });
 });
 

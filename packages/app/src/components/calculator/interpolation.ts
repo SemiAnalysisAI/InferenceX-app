@@ -128,6 +128,10 @@ export function hermiteInterpolate(
   return h00 * ys[lo] + h10 * hh * m[lo] + h01 * ys[hi] + h11 * hh * m[hi];
 }
 
+/** A mixed-hardware point one of whose chips publishes no rate on the tier: cost 0. */
+const unpricedMixed = (p: GPUDataPoint, costProvider: CostProvider) =>
+  p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+
 /**
  * The points a cost cap may select from. A mixed-hardware point with a pool that has no
  * published rate stores its cost as 0; it has no cost to fit under a cap, so it must
@@ -138,8 +142,7 @@ export function costEligiblePoints(
   points: GPUDataPoint[],
   costProvider: CostProvider,
 ): GPUDataPoint[] {
-  const unpriced = (p: GPUDataPoint) =>
-    p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+  const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);
   return points.some(unpriced) ? points.filter((p) => !unpriced(p)) : points;
 }
 
@@ -435,8 +438,7 @@ export function interpolateForGPU(
   }
   // A mixed-hardware point whose tier is unpublished has no cost, and neither does a
   // result that draws on it: a priced neighbour's rate must not price it.
-  const unpriced = (p: GPUDataPoint) =>
-    p.deploymentSpecs !== undefined && !(p.deploymentSpecs[costProvider] > 0);
+  const unpriced = (p: GPUDataPoint) => unpricedMixed(p, costProvider);
   const priced =
     !(nearestShare < 1 && unpriced(nearestPoints[0])) &&
     !(nearestShare > 0 && unpriced(nearestPoints.at(-1)!));

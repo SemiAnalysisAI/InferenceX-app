@@ -612,7 +612,7 @@ export function powerTimelineStatus(input: PowerTimelineStatusInput): PowerTimel
 }
 
 /** One rated reference line of a trace whose pools run on different chips. */
-export interface MixedReferenceLine {
+interface MixedReferenceLine {
   kind: 'tdp' | 'utility';
   /** Whose rating the line draws; `all` is the deployment's chip-count-weighted average. */
   role: PowerPoolRole;

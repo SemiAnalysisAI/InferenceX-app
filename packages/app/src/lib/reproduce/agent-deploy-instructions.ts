@@ -1,6 +1,7 @@
+import { hasDistinctPoolChips } from '@semianalysisai/inferencex-constants';
+
 import type { InferenceData } from '@/components/inference/types';
 import { isPersistedBenchmarkId } from '@/lib/benchmarks/benchmark-id';
-import { hasDistinctPoolChips } from '@/lib/benchmarks/chip-basis';
 
 import type { LaunchCommand } from './launch-command';
 import { buildReproduceConfig, type ReproduceConfig } from './reproduce-config';

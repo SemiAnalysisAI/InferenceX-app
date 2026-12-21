@@ -327,7 +327,6 @@ const step = (
   date,
   result: {
     value,
-    hwKey: deploymentSpecs.power === 1.52 ? 'sn50_even' : 'sn50_decode_heavy',
     outputTputValue: value / 8,
     inputTokenShare: 0.875,
     cacheHitRate: 0,

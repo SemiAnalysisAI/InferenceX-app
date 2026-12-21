@@ -9,6 +9,7 @@ import {
 } from '@/components/inference/utils/tooltipUtils';
 import { detailsText } from '@/components/inference/utils/point-details-test-helpers';
 import { axisLabelUnit } from '@/lib/d3-chart/tooltip-shell';
+import { MIXED_POOLS } from '@/lib/testing/mixed-pools';
 
 const hardwareConfig: HardwareConfig = {
   b300_sglang: {
@@ -316,14 +317,7 @@ describe('generateHoverTooltipContent', () => {
 });
 
 describe('hover tooltip of a row whose pools run on different chips', () => {
-  const pools = {
-    disagg: true,
-    num_prefill_gpu: 192,
-    num_decode_gpu: 128,
-    prefill_hw: 'b200',
-    decode_hw: 'sn50',
-    physicalChips: 320,
-  };
+  const pools = { ...MIXED_POOLS, physicalChips: 320 };
 
   it('names each pool chip in place of the chip count', () => {
     const { text } = hover(config(agenticPoint(pools)));

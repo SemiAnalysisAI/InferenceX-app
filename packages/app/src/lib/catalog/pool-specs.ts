@@ -1,7 +1,12 @@
-import { HW_REGISTRY } from '@semianalysisai/inferencex-constants';
+import { hasDistinctPoolChips, HW_REGISTRY } from '@semianalysisai/inferencex-constants';
 
-import type { BenchmarkRow } from '@/lib/api/api';
-import { hasPoolSplit, type ChipBasis } from '@/lib/benchmarks/chip-basis';
+import {
+  hasPoolSplit,
+  storedPoolChips,
+  type ChipBasis,
+  type ChipBasisRow,
+  type ChipCounts,
+} from '@/lib/benchmarks/chip-basis';
 
 import {
   DEFAULT_TCO_BASIS,
@@ -11,28 +16,15 @@ import {
   type TcoBasis,
 } from './constants';
 
-/**
- * What a row must carry for its prefill and decode pools to be priced apart.
- * `prefill_hw` and `decode_hw` are chip keys, stored only when the two differ.
- */
-export interface PoolHardware {
+/** What a row must carry for its prefill and decode pools to be priced apart. */
+export interface PoolHardware extends ChipCounts {
   hw?: string;
-  disagg?: boolean;
   chip_basis?: ChipBasis;
-  num_prefill_gpu?: number;
-  num_decode_gpu?: number;
-  prefill_num_workers?: number;
-  decode_num_workers?: number;
-  prefill_hw?: string;
-  decode_hw?: string;
 }
 
 /**
- * The chip rates behind each token rate of one row.
- *
- * `total` prices `tput_per_gpu`, which is per chip across the deployment. `input`
- * and `output` price `input_tput_per_gpu` and `output_tput_per_gpu`, which are per
- * prefill chip and per decode chip on the pool basis.
+ * The chip rates behind each token rate of one row: `total` prices `tput_per_gpu`,
+ * `input` and `output` the per-prefill-chip and per-decode-chip rates of the pool basis.
  */
 export interface PoolGpuSpecs {
   total: GpuSpecs;
@@ -44,29 +36,21 @@ export interface PoolGpuSpecs {
 export function mixedPoolHardware(
   row: PoolHardware,
 ): { prefillHw: string; decodeHw: string; prefillChips: number; decodeChips: number } | null {
-  const { prefill_hw: prefillHw, decode_hw: decodeHw } = row;
-  if (!prefillHw || !decodeHw || prefillHw === decodeHw || !hasPoolSplit(row)) return null;
+  if (!hasDistinctPoolChips(row) || !hasPoolSplit(row)) return null;
   return {
-    prefillHw,
-    decodeHw,
+    prefillHw: row.prefill_hw!,
+    decodeHw: row.decode_hw!,
     prefillChips: row.num_prefill_gpu!,
     decodeChips: row.num_decode_gpu!,
   };
 }
 
 /**
- * Chip rates for a row whose prefill and decode pools may run on different chips.
- *
- * Rows with one chip type get `specs` back for all three, so nothing about them
- * changes. A mixed row prices input at the prefill chip's rates, output at the
- * decode chip's, and the total at the chip-count-weighted average; once the rates
- * are rescaled to every deployment chip (`chip_basis: 'total'`) all three use that
- * average. `specs` are the rates of the row's own `hw` and are kept for whichever
- * pool runs on it, so a caller's repriced rates survive; the other pool reads the
- * registry on `tcoBasis`.
- *
- * A power or cost tier that either chip lacks is unavailable (0) for the whole row,
- * and a TDP either chip lacks is null: half a deployment cannot be priced.
+ * Chip rates for a row. One chip type: `specs` for all three. Mixed pools: input at the
+ * prefill chip, output at the decode chip, total at their chip-count-weighted average,
+ * and that average for all three on `chip_basis: 'total'`. `specs` (the row's own `hw`)
+ * are kept for the pool that runs on it; the other pool reads the registry on `tcoBasis`.
+ * A tier either chip lacks is unavailable (0) for the whole row, and so is the TDP (null).
  */
 export function poolGpuSpecs(
   row: PoolHardware,
@@ -104,15 +88,8 @@ export function poolGpuSpecs(
     : { total, input: pool(prefill), output: pool(decode) };
 }
 
-function chipKey(value: unknown): string | undefined {
-  return typeof value === 'string' && value ? value : undefined;
-}
-
 /** The pool hardware fields of a stored benchmark row. */
-export function benchmarkRowPoolHardware(
-  row: BenchmarkRow & { chip_basis?: ChipBasis },
-): PoolHardware {
-  const metrics = row.metrics as Record<string, unknown>;
+export function benchmarkRowPoolHardware(row: ChipBasisRow): PoolHardware {
   return {
     hw: row.hardware,
     disagg: row.disagg,
@@ -121,8 +98,7 @@ export function benchmarkRowPoolHardware(
     num_decode_gpu: row.num_decode_gpu,
     prefill_num_workers: row.prefill_num_workers,
     decode_num_workers: row.decode_num_workers,
-    prefill_hw: chipKey(metrics.prefill_hw),
-    decode_hw: chipKey(metrics.decode_hw),
+    ...storedPoolChips(row.metrics),
   };
 }
 
@@ -148,12 +124,9 @@ export interface PoolRating {
 }
 
 /**
- * Rated power of each pool of a row whose prefill and decode pools run on different
- * chips, or null for every other row so callers keep their single-chip path.
- *
- * `prefill` and `decode` are the physical pools and read their own chip, whatever
- * basis the row's token rates are on. `all` is the average chip of the deployment,
- * the same figure the derived chart fields use, and is unknown when either chip is.
+ * Rated power of each pool of a mixed-hardware row, or null for every other row.
+ * `prefill` and `decode` read their own chip on either chip basis; `all` is the
+ * deployment's average chip, unknown when either chip is.
  */
 export function mixedPoolRatings(row: PoolHardware): Record<PoolRatingRole, PoolRating> | null {
   const mixed = mixedPoolHardware(row);
@@ -178,11 +151,8 @@ function sameRating(a: number | null, b: number | null): boolean {
 
 /**
  * The one rating per chip that describes every row of a group (a chart line, a fit).
- *
- * A group with no mixed-hardware row reads the registry for its first row, as the
- * callers always did. Once any row mixes two chips, each row is rated by its own
- * deployment and a figure is returned only when all rows agree: rows with different
- * chip mixes have no single rating, so it is null, not the first row's.
+ * Without a mixed-hardware row it is the first row's registry rating. With one, each row
+ * is rated by its own deployment and a figure is null unless all rows agree.
  */
 export function groupRating(rows: readonly (PoolHardware & { hwKey: string })[]): {
   tdpWatts: number | null;
