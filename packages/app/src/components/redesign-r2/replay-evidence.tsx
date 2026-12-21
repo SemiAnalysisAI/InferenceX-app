@@ -15,6 +15,7 @@ import { getModelLabel } from '@/lib/catalog/data-mappings';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { track } from '@/lib/analytics/analytics';
 
+import { ReplaySeriesToggle, useReplaySeriesToggle } from './replay-dashboard-series';
 import {
   formatReplayNumber,
   replayDataDate,
@@ -94,7 +95,9 @@ function metricUnit(metric: string, t: Record<'perGpu' | 'perMw' | 'perDollar', 
 export function ReplayResultStatement() {
   const locale = useLocale();
   const t = COPY[locale];
-  const { graphs } = useInferenceData();
+  const { graphs: inferenceGraphs } = useInferenceData();
+  const series = useReplaySeriesToggle();
+  const graphs = series?.graphs ?? inferenceGraphs;
   const { selectedYAxisMetric, selectedXAxisMode } = useInferenceDisplay();
   const speedUnit =
     selectedXAxisMode === 'interactivity' ? t.userSpeed : locale === 'zh' ? '秒/请求' : 's/request';
@@ -143,18 +146,21 @@ export function ReplayDashboardHeader({
         <span className="r2-condition-model">{getModelLabel(selectedModel)}</span>
         <span>{selectedScenario}</span>
         <span>{selectedPrecisions.join(' · ') || 'FP4'}</span>
-        <button
-          type="button"
-          className="r2-settings-button"
-          aria-expanded={settingsOpen}
-          aria-controls="r2-chart-settings"
-          onClick={() => {
-            onSettingsChange(!settingsOpen);
-            track('replay_settings_toggled', { enabled: !settingsOpen });
-          }}
-        >
-          <Settings2 aria-hidden /> {settingsOpen ? t.close : t.settings}
-        </button>
+        <div className="r2-dashboard-actions">
+          <ReplaySeriesToggle />
+          <button
+            type="button"
+            className="r2-settings-button"
+            aria-expanded={settingsOpen}
+            aria-controls="r2-chart-settings"
+            onClick={() => {
+              onSettingsChange(!settingsOpen);
+              track('replay_settings_toggled', { enabled: !settingsOpen });
+            }}
+          >
+            <Settings2 aria-hidden /> {settingsOpen ? t.close : t.settings}
+          </button>
+        </div>
       </div>
       <div className="r2-metric-tabs" role="group" aria-label={t.throughput}>
         {metrics.map((metric) => (
@@ -183,7 +189,9 @@ export async function copyReplayText(value: string): Promise<void> {
 export function ReplayProvenance({ sharePath }: { sharePath?: string }) {
   const locale = useLocale();
   const t = COPY[locale];
-  const { graphs } = useInferenceData();
+  const { graphs: inferenceGraphs } = useInferenceData();
+  const series = useReplaySeriesToggle();
+  const graphs = series?.graphs ?? inferenceGraphs;
   const [copied, setCopied] = useState<'cite' | 'link' | null>(null);
   const date = replayDataDate(graphs);
   const runUrl = replayRunUrl(graphs);
@@ -275,7 +283,9 @@ function EvidenceRow({
 export function ReplayEvidencePanel() {
   const locale = useLocale();
   const t = COPY[locale];
-  const { graphs } = useInferenceData();
+  const { graphs: inferenceGraphs } = useInferenceData();
+  const series = useReplaySeriesToggle();
+  const graphs = series?.graphs ?? inferenceGraphs;
   const { selectedYAxisMetric, selectedXAxisMode } = useInferenceDisplay();
   const evidence = replayEvidence(graphs);
   if (!evidence) return null;

@@ -701,6 +701,29 @@ html[data-uiv] main > .container:has(.r2-dashboard-chart) {
   font-size: 13px;
   font-weight: 750;
 }
+.r2-dashboard-actions {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+.r2-series-toggle {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--r2-rule);
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+  background: transparent;
+  color: var(--r2-ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.r2-series-toggle:hover,
+.r2-series-toggle:focus-visible,
+.r2-series-toggle[aria-pressed='true'] {
+  border-color: var(--r2-accent);
+  color: var(--r2-accent);
+}
 .r2-settings-button {
   display: inline-flex;
   align-items: center;
@@ -1295,6 +1318,7 @@ html[data-uiv] [data-testid='news-detail'] [data-testid='news-about'] p {
   .r2-condition-model {
     font-size: 11px;
   }
+  .r2-series-toggle,
   .r2-settings-button {
     min-height: 26px;
     padding: 2px 6px;

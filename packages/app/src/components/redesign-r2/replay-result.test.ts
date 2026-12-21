@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { InferenceData, RenderableGraph } from '@/components/inference/types';
-import { replayDataDate, replayEvidence, replayPeak, replaySeriesCount } from './replay-result';
+import {
+  replayCuratedHardware,
+  replayDataDate,
+  replayEvidence,
+  replayPeak,
+  replayScopedDashboardHardware,
+  replaySeriesCount,
+} from './replay-result';
 
 function point(overrides: Partial<InferenceData>): InferenceData {
   return {
@@ -35,12 +42,47 @@ describe('Benchmark Replay measured-result transformations', () => {
     expect(replaySeriesCount(graphs)).toBe(2);
   });
 
+  test('curates at most five hardware series and keeps the measured peak featured', () => {
+    const graphs = [
+      graph(
+        Array.from({ length: 7 }, (_, i) =>
+          point({
+            hwKey: `system-${i}`,
+            y: 1000 * (i + 1),
+          }),
+        ),
+      ),
+    ];
+    const selected = replayCuratedHardware(graphs);
+    expect(selected).toHaveLength(5);
+    expect(selected[0]).toBe('system-6');
+    expect(new Set(selected).size).toBe(5);
+    expect(selected.some((key) => /^[0-9]/.test(key))).toBe(false);
+    expect(replayScopedDashboardHardware(graphs, new Set(), false)).toBeNull();
+    const scope = replayScopedDashboardHardware(graphs, new Set(), true);
+    expect(scope?.size).toBe(5);
+    expect(scope?.has(selected[0])).toBe(true);
+    const narrowed = replayScopedDashboardHardware(graphs, new Set([selected[0]]), true);
+    expect(narrowed?.size).toBe(1);
+    expect(narrowed?.has(selected[0])).toBe(true);
+  });
+
   test('pairs matching hardware and concurrency without interpolating', () => {
     const graphs = [
       graph([
         point({ y: 5000, x: 120, run_url: 'https://example.test/current' }),
-        point({ y: 4000, x: 100, date: '2026-12-18', curve_date: '2026-12-18' }),
-        point({ y: 9000, conc: 32, date: '2026-12-18', curve_date: '2026-12-18' }),
+        point({
+          y: 4000,
+          x: 100,
+          date: '2026-12-18',
+          curve_date: '2026-12-18',
+        }),
+        point({
+          y: 9000,
+          conc: 32,
+          date: '2026-12-18',
+          curve_date: '2026-12-18',
+        }),
       ]),
     ];
     const evidence = replayEvidence(graphs);
@@ -55,7 +97,12 @@ describe('Benchmark Replay measured-result transformations', () => {
     const evidence = replayEvidence([
       graph([
         point({ y: 5000 }),
-        point({ y: 4000, hwKey: 'mi355x', date: '2026-12-18', curve_date: '2026-12-18' }),
+        point({
+          y: 4000,
+          hwKey: 'mi355x',
+          date: '2026-12-18',
+          curve_date: '2026-12-18',
+        }),
       ]),
     ]);
     expect(evidence?.baseline).toBeNull();
