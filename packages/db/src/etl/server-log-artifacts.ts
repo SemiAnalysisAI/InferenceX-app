@@ -139,11 +139,21 @@ export function primaryServerLogFile(files: readonly ServerLogFile[]): ServerLog
 const execFileAsync = promisify(execFile);
 const pendingExtractions = new Map<string, Promise<unknown>>();
 
+async function extractArchive(archivePath: string, extractedDir: string): Promise<void> {
+  const stagingDir = fs.mkdtempSync(`${extractedDir}.partial-`);
+  try {
+    await execFileAsync('tar', ['-xzf', archivePath, '-C', stagingDir]);
+    fs.renameSync(stagingDir, extractedDir);
+  } catch (error) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 async function extractArchiveOnce(archivePath: string, extractedDir: string): Promise<boolean> {
   let pending = pendingExtractions.get(extractedDir);
   if (!pending && !fs.existsSync(extractedDir) && fs.existsSync(archivePath)) {
-    fs.mkdirSync(extractedDir, { recursive: true });
-    pending = execFileAsync('tar', ['-xzf', archivePath, '-C', extractedDir]).finally(() =>
+    pending = extractArchive(archivePath, extractedDir).finally(() =>
       pendingExtractions.delete(extractedDir),
     );
     pendingExtractions.set(extractedDir, pending);

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -166,6 +167,24 @@ describe('server-log artifact discovery', () => {
     for (const sizes of sizesSeen) {
       expect(sizes).toEqual(Array.from({ length: 50 }, () => 100_001));
     }
+  });
+
+  it('never hands a later reader the partial output of a failed extraction', async () => {
+    const artifactDir = tempRoot();
+    const archivePath = path.join(artifactDir, 'multinode_server_logs.tar.gz');
+    writeLogsArchive(archivePath, {
+      'a-prefill.log': 'prefill line\n'.repeat(315),
+      'b-server.log': randomBytes(2 * 1024 * 1024).toString('hex'),
+    });
+    fs.truncateSync(archivePath, Math.floor(fs.statSync(archivePath).size / 2));
+
+    await expect(
+      serverLogArtifactRoot(artifactDir, 'multinode_server_logs_config-e'),
+    ).rejects.toThrow();
+    await expect(
+      serverLogArtifactRoot(artifactDir, 'multinode_server_logs_config-e'),
+    ).rejects.toThrow();
+    expect(listServerLogFilePaths(path.join(artifactDir, 'multinode_server_logs'))).toEqual([]);
   });
 
   it('removes PostgreSQL-incompatible null bytes', () => {

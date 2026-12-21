@@ -11,6 +11,7 @@ import {
   type ServerLogFilePath,
 } from './server-log-artifacts';
 import type { BenchmarkType, PowerAudit, WorkerPower } from './benchmark-mapper';
+import { updateAtomKvCachePoolTokensFromStoredTraces } from './atom-kv-capacity';
 import { redactText } from './log-redaction';
 import { kvCachePoolTokensFromServerLog } from './server-log-metrics';
 import { serverLogBlocksEnabled, writeTextAsBlocks } from './server-log-block-writer';
@@ -357,7 +358,7 @@ async function insertDeferredServerLogFiles(
       : null;
   const kvCachePoolTokens = serverLog ? kvCachePoolTokensFromServerLog(serverLog) : null;
 
-  await sql.begin(async (tx) => {
+  const newlyLinked = await sql.begin(async (tx) => {
     const rows = await tx<{ id: number; server_log_id: number | null }[]>`
       select id, server_log_id from benchmark_results
       where id = any(${benchmarkResultIds}::bigint[])
@@ -423,7 +424,10 @@ async function insertDeferredServerLogFiles(
         where id = any(${rows.map((row) => row.id)}::bigint[])
       `;
     }
+    return unlinked.map((row) => row.id);
   });
+  // Outside the link transaction, so an unreadable trace never undoes the link.
+  await updateAtomKvCachePoolTokensFromStoredTraces(sql, newlyLinked);
 }
 
 export async function insertServerLogFiles(

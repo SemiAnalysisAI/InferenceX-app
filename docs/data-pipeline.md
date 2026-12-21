@@ -811,7 +811,10 @@ selected pool and already sums independent DP pools. Do not sum worker estimates
 or multiply by TP. Checkpoints may share this nominal pool with token KV storage.
 Missing or inconsistent capacity metadata stays unset rather than guessed.
 
-Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact.
+Ingestion derives `metrics.kv_cache_pool_tokens` when it links the trace artifact, and again when
+a server log is linked after the trace (a rerun, or `backfill-server-log-files`), reading the block
+count from the stored trace. That late derivation runs after the log link commits, so a trace
+whose stored metrics cannot be read leaves the log linked and the capacity unset.
 The startup lines are pulled from `server_logs.server_log` in bounded 64 MiB character
 chunks (with a small overlap) because PostgreSQL's regex engine needs 4 bytes per
 character and rejects a single allocation over 1 GiB; LMCache runs store 290–690 MiB logs.
@@ -1019,7 +1022,10 @@ blocks are decoded and compared. Rerunning is safe because sanitized text is a f
 backfill exits 1 whenever a file failed, `--downstream` included.
 
 Besides log text, it clears `workflow_runs.html_url` for runs from repositories that are not
-public, once every file succeeded. Each cleared URL is first appended to an operator-only JSONL
+public, once every file succeeded. A run with a server log stored after the backfill listed its
+files keeps its URL until a rerun sanitizes that log. Do not run the backfill alongside an ingest
+of a private-repository run: a log linked after the URL is cleared keeps the repository name, and
+no rerun can find it. Each cleared URL is first appended to an operator-only JSONL
 file (`--url-map <path>`, default `~/.inferencex/redacted-run-urls/`, mode 600 even for an existing
 file) whose path is printed; `sync-public-db` records the URLs it does not copy the same way. Keep
 that file out of git and CI logs: it is the only record of those runs' repositories. Admin

@@ -324,7 +324,7 @@ describe('runs from repositories that are not public', () => {
       },
     ]);
     for (const file of files) await redactStored(file, true);
-    expect(await sanitizeRunUrls(sql, undefined, true, urlMapFile)).toBe(1);
+    expect(await sanitizeRunUrls(sql, undefined, true, urlMapFile, ['1', '2'])).toBe(1);
 
     expect(await stored()).toEqual({
       runs: [
@@ -364,8 +364,8 @@ describe('runs from repositories that are not public', () => {
       changed.push(result.changed);
     }
     expect(changed).toEqual([false, true, true]);
-    expect(await sanitizeRunUrls(sql, undefined, false, urlMapFile)).toBe(1);
-    expect(await sanitizeRunUrls(sql, 102, true, urlMapFile)).toBe(0);
+    expect(await sanitizeRunUrls(sql, undefined, false, urlMapFile, ['1', '2'])).toBe(1);
+    expect(await sanitizeRunUrls(sql, 102, true, urlMapFile, ['2'])).toBe(0);
     expect(fs.existsSync(urlMapFile)).toBe(false);
     expect(await stored()).toEqual(before);
     expect(before.runs).toEqual([
@@ -498,6 +498,65 @@ describe('backfillLogRedaction', () => {
     const router = 'router up on ***REDACTED***:8000\n';
     expect(await decodedBlocks(2, 'results/server.log', REDACTED.length)).toBe(REDACTED);
     expect(await decodedBlocks(2, 'results/router.log', router.length)).toBe(router);
+  });
+
+  it('keeps a private repository name recoverable when its run is stored during the backfill', async () => {
+    const lateUrl = 'https://github.com/example-org/other-private-repo/actions/runs/104';
+    let ingested = false;
+    // A concurrent ingest commits a private run and its log after the backfill listed its files.
+    const racing = new Proxy(sql, {
+      get: (target, property) =>
+        property === 'begin'
+          ? async (operation: (tx: TransactionSql) => Promise<unknown>) => {
+              if (!ingested) {
+                ingested = true;
+                await sql`
+                  insert into workflow_runs (id, github_run_id, run_attempt, name, created_at, date, html_url)
+                  values (4, 104, 1, 'Run Sweep', '2026-11-02T00:00:00Z', '2026-11-02', ${lateUrl})
+                `;
+                await sql`
+                  insert into server_logs (id, server_log, file_name, files_complete)
+                  values (4, 'cd /_work/other-private-repo/other-private-repo\n', 'results/server.log', true)
+                `;
+                await db.exec(`
+                  insert into benchmark_results
+                    (workflow_run_id, config_id, benchmark_type, date, isl, osl, conc, metrics, server_log_id)
+                  values (4, 1, 'single_turn', '2026-11-02', 1024, 1024, 1, '{}', 4)
+                `);
+              }
+              return target.begin(operation);
+            }
+          : Reflect.get(target, property),
+    });
+
+    await backfillLogRedaction(racing, { runId: undefined, write: true, concurrency: 1, ...quiet });
+    await backfillLogRedaction(sql, { runId: undefined, write: true, concurrency: 1, ...quiet });
+
+    const [late] = await sql<{ server_log: string }[]>`
+      select server_log from server_logs where id = 4
+    `;
+    expect(late!.server_log).toBe('cd /_work/***REDACTED***/***REDACTED***\n');
+  });
+
+  it('clears the URL of a private run that has no server logs', async () => {
+    await sql`
+      insert into workflow_runs (id, github_run_id, run_attempt, name, created_at, date, html_url)
+      values (5, 105, 1, 'Run Sweep', '2026-11-03T00:00:00Z', '2026-11-03',
+        'https://github.com/example-org/private-repo/actions/runs/105')
+    `;
+    await db.exec(`
+      insert into benchmark_results
+        (workflow_run_id, config_id, benchmark_type, date, isl, osl, conc, metrics)
+      values (5, 1, 'single_turn', '2026-11-03', 1024, 1024, 1, '{}')
+    `);
+
+    expect(
+      await backfillLogRedaction(sql, { runId: 105, write: true, concurrency: 1, ...quiet }),
+    ).toEqual({ files: 0, changed: 0, blockBacked: 0, failed: 0, runUrls: 1 });
+    const [run] = await sql<{ html_url: string | null }[]>`
+      select html_url from workflow_runs where github_run_id = 105
+    `;
+    expect(run!.html_url).toBeNull();
   });
 
   it('scopes to --run-id and leaves other runs alone', async () => {
